@@ -7,7 +7,7 @@ import { deriveLogUsage } from "./_logs/usage";
 import { projectIdForLog } from "./_logs/resolveProjectId";
 import { pruneSettledBackgroundAgents } from "./_sessions/backgroundAgents";
 import type { BackgroundAgentEntry } from "./_validators/tableFields";
-import { MAX_THREAD_REPLIES } from "./_messages/replies";
+import { bumpThreadRoot, MAX_THREAD_REPLIES } from "./_messages/replies";
 import { joinThread } from "./_messages/threadParticipants";
 import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
@@ -321,5 +321,52 @@ export const backfillCommentAnswers = dataMigrations.define({
         await ctx.db.patch(comment._id, { answerId: next._id });
       }
     }
+  },
+});
+
+const COMMENT_FOLLOW_UPS_BATCH = 20;
+
+/**
+ * Moves the coordinator's old follow-ups on preview comments out of the main
+ * chat and into each comment's thread, as `splitCoordinatorTurnReply` does
+ * now. The parts of one turn share a `timestamp`, so a row with the timestamp
+ * of the comment's own answer is the direct reply and stays in the chat.
+ * Notifies nobody. Safe to re-run:
+ *
+ *   npx convex run dataMigrations:moveCommentFollowUpsToThreads --prod
+ */
+export const moveCommentFollowUpsToThreads = dataMigrations.define({
+  table: "messages",
+  batchSize: COMMENT_FOLLOW_UPS_BATCH,
+  customRange: (q) =>
+    q.withIndex("by_reply_quote", (range) =>
+      range.gt("replyQuote.messageId", undefined),
+    ),
+  migrateOne: async (ctx, row) => {
+    if (
+      row.role !== "assistant" ||
+      row.replyTo !== undefined ||
+      row.replyQuote === undefined
+    ) {
+      return;
+    }
+    const comment = await ctx.db.get(row.replyQuote.messageId);
+    if (
+      comment?.annotation === undefined ||
+      comment.replyTo !== undefined ||
+      comment.parentId !== row.parentId
+    ) {
+      return;
+    }
+    const answer =
+      comment.answerId === undefined ? null : await ctx.db.get(comment.answerId);
+    if (answer?.timestamp === row.timestamp) return;
+    await ctx.db.patch(row._id, { replyTo: comment._id });
+    await bumpThreadRoot(
+      ctx,
+      comment._id,
+      undefined,
+      row.finishedAt ?? row.timestamp,
+    );
   },
 });
