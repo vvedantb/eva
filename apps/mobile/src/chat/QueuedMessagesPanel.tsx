@@ -23,6 +23,7 @@ import {
   SheetTitle,
   Textarea,
   MenuSheet,
+  UserAvatar,
 } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { impactHaptic } from "@vvedantb/native-ui/haptics";
@@ -32,7 +33,6 @@ import type { FunctionReturnType } from "convex/server";
 import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, Text, View, type TextInput } from "react-native";
 import { ModelIcon } from "@/chat/MessageDetails";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
 type QueuedRow = FunctionReturnType<typeof api.queuedMessages.listByParent>[number];
@@ -203,7 +203,7 @@ function QueueRow({
         }}
         className="min-w-0 flex-1 flex-row items-center gap-2.5 self-stretch rounded-lg px-1 active:opacity-70"
       >
-        <InitialsAvatar user={author} size={16} />
+        <UserAvatar user={author} size={16} />
         {row.model ? (
           <ModelIcon model={row.model} reasoningLevel={row.reasoningLevel} size={14} />
         ) : (

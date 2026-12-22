@@ -10,7 +10,7 @@ import {
   previewCommentWaitingText,
 } from "@eva/shared/previewComments";
 import { IconArrowBackUp, IconArrowDown, IconCheck, IconChevronLeft } from "@tabler/icons-react-native";
-import { Button, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
+import { Button, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -22,7 +22,6 @@ import { PreviewCommentContent } from "@/chat/PreviewCommentContent";
 import { ThreadCard } from "@/chat/ThreadCard";
 import { ThreadComposer, ThreadPosts, ViewCommentButton } from "@/chat/ThreadView";
 import { CommentOrderButton, useCommentOrder } from "@/ui/CommentOrderButton";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { StepButton } from "@/ui/StepButton";
 import { useScheme } from "@/ui/theme";
@@ -201,7 +200,7 @@ export function CommentCard({
   const waiting = previewCommentWaitingText(comment);
   return (
     <ThreadCard
-      avatar={<InitialsAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={16} />}
+      avatar={<UserAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={16} />}
       author={comment.author}
       at={comment.timestamp}
       dimmed={resolved !== undefined}

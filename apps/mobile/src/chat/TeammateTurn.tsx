@@ -10,9 +10,9 @@ import { tokens } from "@vvedantb/native-ui/theme";
 import type { ReactNode } from "react";
 import { Text, View, type ViewStyle } from "react-native";
 import { IconEva } from "@vvedantb/native-ui/brand";
+import { UserAvatar } from "@vvedantb/native-ui/primitives";
 import { renderChatLink } from "@/chat/DocLinkText";
 import { ModelIcon, type TurnModel } from "@/chat/MessageDetails";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
 const BUBBLE_PADDING_STYLE = { paddingHorizontal: CHAT_BUBBLE_PADDING_X };
@@ -77,7 +77,7 @@ export function TeammateBubble({
   children: ReactNode;
 }) {
   return (
-    <SideBubble avatar={<InitialsAvatar user={sender} size={CHAT_AVATAR_SIZE} />} joinsNext={joinsNext}>
+    <SideBubble avatar={<UserAvatar user={sender} size={CHAT_AVATAR_SIZE} />} joinsNext={joinsNext}>
       {children}
     </SideBubble>
   );

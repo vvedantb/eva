@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn, tokenTransition } from "@vvedantb/ui";
+import { UserAvatar, cn, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import {
   BOT_TYPER_ID,
@@ -7,7 +7,6 @@ import {
   typingLabelParts,
   type TypingUser,
 } from "@eva/shared/typingPresence";
-import { InitialsAvatar } from "@eva/shared/user-initials";
 import { CHAT_AVATAR_SIZE } from "@eva/shared/chatAvatar";
 import { IconEva } from "@vvedantb/ui/brand";
 
@@ -79,9 +78,9 @@ function TypingBubbleAvatar({ typer }: { typer: TypingUser }) {
     </span>
   ) : (
     <span title={typer.firstName} className="flex">
-      <InitialsAvatar
+      <UserAvatar
         user={{ firstName: typer.firstName, accentColor: typer.accentColor }}
-        size="chat"
+        size={CHAT_AVATAR_SIZE}
         className="outline-2 outline-background"
       />
     </span>
