@@ -12,7 +12,7 @@ Use the same machine and browser for comparisons. Negative median changes mean f
 
 ## Backend builds and MCP
 
-Run `pnpm bench:backend --output backend.json` and pass `--baseline backend.json` on subsequent runs. CI keeps one result per suite and compares the same base commit. Run `pnpm bench:scale` for Inbox, Needs You and the other query limits, including separate chats and alerts.
+Run `pnpm bench:backend --output backend.json` and pass `--baseline backend.json` on subsequent runs. CI keeps one result per suite and compares the same base commit. Run `pnpm bench:scale` for Inbox, Needs You and the other query limits, including separate chats and alerts. It also runs `payload.bench.ts`, which limits the size of what a query sends: one new step in a 100-step live turn (sent and written), the context meter and the tag picker. Sizes do not depend on the runner, so these limits are tight.
 
 The backend suite uses temporary outputs and fresh incremental TypeScript caches. Three forced comments builds include Node startup and the first build. Five repeats must hit the cache. The callback, annotation and benchmark runner scripts each build once to warm their typecheck cache, then run three times. For these small samples p95 is the maximum. Comments builds also have a 1,900-module limit.
 
