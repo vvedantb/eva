@@ -25,14 +25,12 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Model stateful logic as a state machine (a discriminated union of states with explicit transitions), so invalid states cannot exist.
 - Before you change stateful code whose flags can contradict each other, refactor it into a state machine first, then make the change.
 - Do not default to `useState`/`useRef` — pick the right state ownership first.
-- Never call a component as a function in render; name hook-calling helpers `use*` (the compiler memoises capitalised calls and skips them).
 - Do not run dev / lint / build unless the user asks.
 - After medium+ changes: `tsc` where relevant; `/changelog` (one file in `internal/changelog/<YYYY-MM-DD>/`).
 - Tests: default is no new test; a test must call real code and fail when behaviour breaks.
 - Before you push a change to async code, run `/parallel-awaits` with `--diff origin/main`.
 - Eliminate duplication; centralise your changes so they are easier to update.
 - Keep-alive UI hides with React `<Activity>`; use a `hidden` class only where effects must keep running (terminals, on WebGL xterm).
-- Never put a live `filter: blur()` / beam halo on a spinning BorderBeam; it has a measured GPU cost.
 - For debugging, use Eva MCP and Convex CLI for prod logs.
 - Encode repeated mistakes as a lint or test rather than adding prose.
 
@@ -47,7 +45,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - This repo is a platform for managing other codebases and running them remotely (sandbox app ≠ this codebase).
 - Rules in this file govern this codebase only; never copy them into prompts, defaults or plans for user repos.
 - Platform behaviour must work for any repo; make a repo-specific rule a per-repo or per-project setting, not a global default.
-- Sandbox provider is Vercel; Daytona is legacy. Sandboxes: IPv4 only (no IPv6).
+- Sandbox provider is Vercel. Sandboxes: IPv4 only (no IPv6).
 - Chat is one surface: sessions, quick tasks and projects share `ChatBody`/`SandboxChatPreInput`; ship chat changes to all three panels and workflow modules.
 - Every web or mobile change ships to the other app too; shared logic lives in `@eva/shared`, and the apps hold only UI and platform code.
 - Backend changes may break old APKs: delete old functions and args now, no compat shims; the Vercel production build deploys prod Convex on every push to main.

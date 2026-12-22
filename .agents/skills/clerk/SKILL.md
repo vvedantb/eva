@@ -35,7 +35,6 @@ All skills are written for the current SDK. When something differs in Core 2, it
 
 ## By Task
 
-**Adding Clerk to your project** → Use `clerk-setup`
 
 - Framework detection and quickstart
 - Environment setup, API keys, Keyless flow
@@ -54,7 +53,6 @@ All skills are written for the current SDK. When something differs in Core 2, it
 - Appearance and styling (themes, colors, layout)
 - `<Show>` component for conditional rendering
 
-**Advanced Next.js patterns** → Use `clerk-nextjs-patterns`
 
 - Server vs Client auth APIs
 - Middleware strategies
@@ -160,10 +158,8 @@ All skills are written for the current SDK. When something differs in Core 2, it
 
 If you know your task, you can directly access:
 
-- `/clerk-setup` - Framework setup
 - `/clerk-cli` - CLI operations and Clerk resource management
 - `/clerk-custom-ui` - Custom flows & appearance
-- `/clerk-nextjs-patterns` - Next.js patterns
 - `/clerk-react-patterns` - React patterns
 - `/clerk-react-router-patterns` - React Router patterns
 - `/clerk-vue-patterns` - Vue patterns
