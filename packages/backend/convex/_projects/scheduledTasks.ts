@@ -19,7 +19,7 @@ import {
   taskScheduledAt,
   type TaskRunTransition,
 } from "../_agentTasks/runState";
-import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
+import { scheduledRunBlocker } from "../_agentTasks/taskRunStatus";
 import { retireOwnedSession } from "../_sessions/ownedSession";
 import { closeTaskReports } from "./reports";
 import { requestCoordinatorWake } from "./coordinatorWake";
@@ -60,18 +60,21 @@ export async function startScheduledProjectTask(
     !project ||
     isEntityArchived(project) ||
     project.completedAt !== undefined ||
-    session.deletedAt !== undefined ||
-    session.workStatus !== "todo"
+    session.deletedAt !== undefined
   ) {
     return;
   }
-  if (await hasActiveTaskRun(ctx.db, session)) return;
-  if (!(await startProjectTask(ctx, session))) return;
+  const blocker =
+    (await scheduledRunBlocker(ctx.db, session)) ??
+    ((await startProjectTask(ctx, session)) ? null : "Its run failed to start.");
   await requestCoordinatorWake(ctx, {
     projectId,
     reason: "scheduled_start",
     key: `scheduled_start:${session._id}:${scheduledAt}`,
-    text: `Scheduled task ${taskLabel(session)} started.`,
+    text:
+      blocker === null
+        ? `Scheduled task ${taskLabel(session)} started.`
+        : `Scheduled task ${taskLabel(session)} did not start. ${blocker}`,
   });
 }
 

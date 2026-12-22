@@ -481,6 +481,10 @@ const schema = defineSchema({
   routedMessages: defineTable(routedMessageFields)
     .index("by_thread", ["threadId"])
     .index("by_thread_and_created", ["threadId", "createdAt"]),
+  githubWebhookDeliveries: defineTable({ deliveryId: v.string() }).index(
+    "by_delivery_id",
+    ["deliveryId"],
+  ),
   githubWebhookEvents: defineTable({
     event: v.string(),
     action: v.string(),

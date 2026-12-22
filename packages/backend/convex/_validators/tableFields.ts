@@ -916,11 +916,14 @@ export const automationFields = {
 export const automationRunEmailValidator = v.object({
   status: v.union(
     v.literal("draft"),
+    v.literal("sending"),
     v.literal("sent"),
+    v.literal("failed"),
     v.literal("discarded"),
   ),
   subject: v.string(),
   body: v.string(),
+  undeliveredUserIds: v.optional(v.array(v.id("users"))),
 });
 
 export const automationRunFields = {

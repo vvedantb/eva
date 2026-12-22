@@ -70,6 +70,13 @@ crons.interval(
 );
 
 crons.interval(
+  "github webhook delivery purge",
+  { hours: 1 },
+  internal._github.webhookDeliveries.purgeExpired,
+  {},
+);
+
+crons.interval(
   "connector oauth state purge",
   { hours: 1 },
   internal._connectors.tokens.purgeExpiredOauthStates,

@@ -7,7 +7,7 @@ import {
   verifyGithubStyleSignature,
 } from "@vvedantb/server";
 import { z } from "zod";
-import { httpAction } from "./_generated/server";
+import { httpAction, type ActionCtx } from "./_generated/server";
 import { registerPreviewCommentRoutes } from "./previewCommentsHttp";
 import { internal } from "./_generated/api";
 import { SANDBOX_JWT_ISSUER } from "./sandboxAuthConfig";
@@ -474,6 +474,174 @@ http.route({
   }),
 });
 
+async function handleGithubDelivery(
+  ctx: ActionCtx,
+  event: string | null,
+  body: string,
+): Promise<void> {
+  const repoEvents = parseRepoEvents(
+    event ?? "",
+    body,
+    process.env.GITHUB_APP_SLUG,
+  );
+  const ciPassed = parseCiPassed(event ?? "", body);
+  for (const repoEvent of repoEvents) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal._automationEvents.dispatch.dispatch,
+      { event: repoEvent },
+    );
+  }
+  for (const passed of ciPassed) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal._automationEvents.dispatch.noteCiPassed,
+      { passed },
+    );
+  }
+  const ciCompleted = parseCiCompleted(event ?? "", body);
+  const watchUrls = prWatchUrls(
+    parsePrCommentActivity(event ?? "", body),
+    ciCompleted,
+  );
+  if (watchUrls.length > 0) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal._pullRequests.watch.noteActivity,
+      { prUrls: watchUrls },
+    );
+  }
+  if (ciCompleted?.kind === "status" && ciCompleted.branches.length > 0) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal._pullRequests.watch.noteHeadStatus,
+      {
+        owner: ciCompleted.owner,
+        name: ciCompleted.name,
+        branches: ciCompleted.branches,
+      },
+    );
+  }
+
+  if (event === "pull_request") {
+    const parsed = prWebhookSchema.safeParse(JSON.parse(body));
+    if (!parsed.success) {
+      return;
+    }
+
+    const { action, pull_request: pullRequest } = parsed.data;
+    const prUrl = pullRequest.html_url;
+    if (!action || !prUrl) {
+      return;
+    }
+
+    const repository = parsed.data.repository;
+    const headRepo = pullRequest.head?.repo?.full_name ?? null;
+    const baseRepo = repository?.full_name ?? null;
+    const headInSameRepo =
+      headRepo !== null && baseRepo !== null
+        ? headRepo.toLowerCase() === baseRepo.toLowerCase()
+        : undefined;
+    await ctx.scheduler.runAfter(
+      0,
+      internal.githubWebhook.handlePullRequestEvent,
+      {
+        prUrl,
+        action,
+        draft: pullRequest.draft ?? undefined,
+        merged: pullRequest.merged ?? undefined,
+        mergeCommitSha: pullRequest.merge_commit_sha ?? undefined,
+        title: pullRequest.title ?? undefined,
+        headBranch: pullRequest.head?.ref ?? undefined,
+        baseBranch: pullRequest.base?.ref ?? undefined,
+        repoOwner: repository?.owner?.login ?? undefined,
+        repoName: repository?.name ?? undefined,
+        headInSameRepo,
+      },
+    );
+
+    const ARENA_ACTIONS = new Set([
+      "opened",
+      "reopened",
+      "synchronize",
+      "ready_for_review",
+    ]);
+    const headRef = pullRequest.head?.ref;
+    const headSha = pullRequest.head?.sha;
+    const prNumber = pullRequest.number;
+    if (
+      ARENA_ACTIONS.has(action) &&
+      pullRequest.draft !== true &&
+      headInSameRepo === true &&
+      repository?.name &&
+      repository.owner?.login &&
+      headRef &&
+      headSha &&
+      prNumber !== null
+    ) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.arenaBrowserWorkflow.startPrRuns,
+        {
+          owner: repository.owner.login,
+          name: repository.name,
+          prNumber,
+          headRef,
+          headSha,
+        },
+      );
+    }
+  }
+
+  if (event === "push") {
+    const parsed = pushWebhookSchema.safeParse(JSON.parse(body));
+    if (parsed.success && parsed.data.ref.startsWith("refs/heads/")) {
+      const branch = parsed.data.ref.slice("refs/heads/".length);
+      await ctx.scheduler.runAfter(
+        0,
+        internal._pullRequests.watch.noteBasePush,
+        {
+          owner: parsed.data.repository.owner.login,
+          name: parsed.data.repository.name,
+          branch,
+        },
+      );
+      await ctx.scheduler.runAfter(
+        0,
+        internal.githubWebhook.handlePushToBaseBranch,
+        {
+          owner: parsed.data.repository.owner.login,
+          name: parsed.data.repository.name,
+          branch,
+          touchedSkillsPath: pushMayTouch(
+            parsed.data.commits,
+            underRoots(SKILLS_ROOT_PREFIXES),
+          ),
+          touchedEvaConfig: pushMayTouch(
+            parsed.data.commits,
+            underRoots(EVA_CONFIG_ROOT_PREFIXES),
+          ),
+          touchedLogo: pushMayTouch(parsed.data.commits, isLogoSourcePath),
+        },
+      );
+      if (parsed.data.deleted !== true) {
+        await ctx.scheduler.runAfter(
+          0,
+          internal.githubWebhook.handlePushToProjectBranch,
+          {
+            owner: parsed.data.repository.owner.login,
+            name: parsed.data.repository.name,
+            branch,
+            ...(parsed.data.after !== undefined
+              ? { commit: parsed.data.after }
+              : {}),
+          },
+        );
+      }
+    }
+  }
+}
+
 http.route({
   path: "/api/github/webhook",
   method: "POST",
@@ -493,168 +661,24 @@ http.route({
       return new Response("Invalid signature", { status: 401 });
     }
 
-    const repoEvents = parseRepoEvents(
-      event ?? "",
-      body,
-      process.env.GITHUB_APP_SLUG,
+    const deliveryId = request.headers.get("X-GitHub-Delivery");
+    if (!deliveryId) {
+      return new Response("Missing delivery id", { status: 400 });
+    }
+    const claimed = await ctx.runMutation(
+      internal._github.webhookDeliveries.claim,
+      { deliveryId },
     );
-    const ciPassed = parseCiPassed(event ?? "", body);
-    for (const repoEvent of repoEvents) {
-      await ctx.scheduler.runAfter(
-        0,
-        internal._automationEvents.dispatch.dispatch,
-        { event: repoEvent },
-      );
-    }
-    for (const passed of ciPassed) {
-      await ctx.scheduler.runAfter(
-        0,
-        internal._automationEvents.dispatch.noteCiPassed,
-        { passed },
-      );
-    }
-    const ciCompleted = parseCiCompleted(event ?? "", body);
-    const watchUrls = prWatchUrls(
-      parsePrCommentActivity(event ?? "", body),
-      ciCompleted,
-    );
-    if (watchUrls.length > 0) {
-      await ctx.scheduler.runAfter(
-        0,
-        internal._pullRequests.watch.noteActivity,
-        { prUrls: watchUrls },
-      );
-    }
-    if (ciCompleted?.kind === "status" && ciCompleted.branches.length > 0) {
-      await ctx.scheduler.runAfter(
-        0,
-        internal._pullRequests.watch.noteHeadStatus,
-        {
-          owner: ciCompleted.owner,
-          name: ciCompleted.name,
-          branches: ciCompleted.branches,
-        },
-      );
-    }
+    if (!claimed) return new Response("Already handled", { status: 200 });
 
-    if (event === "pull_request") {
-      const parsed = prWebhookSchema.safeParse(JSON.parse(body));
-      if (!parsed.success) {
-        return new Response("OK", { status: 200 });
-      }
-
-      const { action, pull_request: pullRequest } = parsed.data;
-      const prUrl = pullRequest.html_url;
-      if (!action || !prUrl) {
-        return new Response("OK", { status: 200 });
-      }
-
-      const repository = parsed.data.repository;
-      const headRepo = pullRequest.head?.repo?.full_name ?? null;
-      const baseRepo = repository?.full_name ?? null;
-      const headInSameRepo =
-        headRepo !== null && baseRepo !== null
-          ? headRepo.toLowerCase() === baseRepo.toLowerCase()
-          : undefined;
-      await ctx.scheduler.runAfter(
-        0,
-        internal.githubWebhook.handlePullRequestEvent,
-        {
-          prUrl,
-          action,
-          draft: pullRequest.draft ?? undefined,
-          merged: pullRequest.merged ?? undefined,
-          mergeCommitSha: pullRequest.merge_commit_sha ?? undefined,
-          title: pullRequest.title ?? undefined,
-          headBranch: pullRequest.head?.ref ?? undefined,
-          baseBranch: pullRequest.base?.ref ?? undefined,
-          repoOwner: repository?.owner?.login ?? undefined,
-          repoName: repository?.name ?? undefined,
-          headInSameRepo,
-        },
-      );
-
-      const ARENA_ACTIONS = new Set([
-        "opened",
-        "reopened",
-        "synchronize",
-        "ready_for_review",
-      ]);
-      const headRef = pullRequest.head?.ref;
-      const headSha = pullRequest.head?.sha;
-      const prNumber = pullRequest.number;
-      if (
-        ARENA_ACTIONS.has(action) &&
-        pullRequest.draft !== true &&
-        headInSameRepo === true &&
-        repository?.name &&
-        repository.owner?.login &&
-        headRef &&
-        headSha &&
-        prNumber !== null
-      ) {
-        await ctx.scheduler.runAfter(
-          0,
-          internal.arenaBrowserWorkflow.startPrRuns,
-          {
-            owner: repository.owner.login,
-            name: repository.name,
-            prNumber,
-            headRef,
-            headSha,
-          },
-        );
-      }
+    try {
+      await handleGithubDelivery(ctx, event, body);
+    } catch (error) {
+      await ctx.runMutation(internal._github.webhookDeliveries.release, {
+        deliveryId,
+      });
+      throw error;
     }
-
-    if (event === "push") {
-      const parsed = pushWebhookSchema.safeParse(JSON.parse(body));
-      if (parsed.success && parsed.data.ref.startsWith("refs/heads/")) {
-        const branch = parsed.data.ref.slice("refs/heads/".length);
-        await ctx.scheduler.runAfter(
-          0,
-          internal._pullRequests.watch.noteBasePush,
-          {
-            owner: parsed.data.repository.owner.login,
-            name: parsed.data.repository.name,
-            branch,
-          },
-        );
-        await ctx.scheduler.runAfter(
-          0,
-          internal.githubWebhook.handlePushToBaseBranch,
-          {
-            owner: parsed.data.repository.owner.login,
-            name: parsed.data.repository.name,
-            branch,
-            touchedSkillsPath: pushMayTouch(
-              parsed.data.commits,
-              underRoots(SKILLS_ROOT_PREFIXES),
-            ),
-            touchedEvaConfig: pushMayTouch(
-              parsed.data.commits,
-              underRoots(EVA_CONFIG_ROOT_PREFIXES),
-            ),
-            touchedLogo: pushMayTouch(parsed.data.commits, isLogoSourcePath),
-          },
-        );
-        if (parsed.data.deleted !== true) {
-          await ctx.scheduler.runAfter(
-            0,
-            internal.githubWebhook.handlePushToProjectBranch,
-            {
-              owner: parsed.data.repository.owner.login,
-              name: parsed.data.repository.name,
-              branch,
-              ...(parsed.data.after !== undefined
-                ? { commit: parsed.data.after }
-                : {}),
-            },
-          );
-        }
-      }
-    }
-
     return new Response("OK", { status: 200 });
   }),
 });

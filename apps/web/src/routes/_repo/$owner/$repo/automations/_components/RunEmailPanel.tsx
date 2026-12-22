@@ -3,6 +3,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
+import { runEmailStatusLabel, type RunEmail } from "@eva/shared/automations";
 import {
   Button,
   Input,
@@ -20,7 +21,6 @@ import {
   withMutationToast,
 } from "@/lib/utils/mutationToast";
 
-type RunEmail = NonNullable<Doc<"automationRuns">["email"]>;
 type Mode = "preview" | "edit";
 const EMAIL_MODES: ReadonlyArray<Mode> = ["preview", "edit"];
 
@@ -36,8 +36,7 @@ export function RunEmailPanel({
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <IconMail size={12} className="shrink-0" />
         <span className="truncate">
-          {email.status === "sent" ? "Email sent" : "Email discarded"}:{" "}
-          {email.subject}
+          {runEmailStatusLabel(email)}: {email.subject}
         </span>
       </p>
     );
