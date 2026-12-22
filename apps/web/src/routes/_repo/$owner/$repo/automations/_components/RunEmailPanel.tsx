@@ -3,7 +3,11 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
-import { runEmailStatusLabel, type RunEmail } from "@eva/shared/automations";
+import {
+  canResendRunEmail,
+  runEmailStatusLabel,
+  type RunEmail,
+} from "@eva/shared/automations";
 import {
   Button,
   Input,
@@ -33,15 +37,38 @@ export function RunEmailPanel({
 }) {
   if (email.status !== "draft") {
     return (
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <IconMail size={12} className="shrink-0" />
         <span className="truncate">
           {runEmailStatusLabel(email)}: {email.subject}
         </span>
-      </p>
+        {canResendRunEmail(email) ? <ResendButton runId={runId} /> : null}
+      </div>
     );
   }
   return <EmailDraft runId={runId} email={email} />;
+}
+
+function ResendButton({ runId }: { runId: Doc<"automationRuns">["_id"] }) {
+  const resendEmail = useMutation(api.automations.resendRunEmail);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="shrink-0"
+      onClick={() =>
+        void withMutationToast(
+          resendEmail({ runId }),
+          "Sending email",
+          "Couldn't send the email",
+          "automation-email-send",
+        )
+      }
+    >
+      <IconSend size={14} />
+      Send again
+    </Button>
+  );
 }
 
 function EmailDraft({
@@ -150,7 +177,7 @@ function EmailDraft({
           onClick={() =>
             void withMutationToast(
               sendEmail({ runId }),
-              "Email sent",
+              "Sending email",
               "Couldn't send the email",
               "automation-email-send",
             )

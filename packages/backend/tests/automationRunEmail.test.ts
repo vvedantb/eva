@@ -1,6 +1,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { CHANGELOG_AUTOMATION_TITLE } from "../convex/_changelog/entry";
 import { modules } from "./_helpers/convexModules";
@@ -251,7 +252,7 @@ describe("automation run email", () => {
     async () => {
       const f = await succeededRun({ emailAutoSend: true });
       const finish = (outcome: { status: "sent" | "failed" }) =>
-        f.t.mutation(internal.automations.finishRunEmail, { runId: f.runId, outcome });
+        f.t.mutation(internal.automations.finishRunEmail, { runId: f.runId, attempt: 1, outcome });
       await finish({ status: "failed" });
       await finish({ status: "sent" });
       expect((await f.email())?.status).toBe("failed");
@@ -267,10 +268,43 @@ describe("automation run email", () => {
       stubEnv("ENCRYPTION_KEY", "test-key");
       stubEnv("CONVEX_SITE_URL", "https://convex.example.com");
       const f = await succeededRun({ emailAutoSend: true });
-      await f.t.action(internal.automationEmail.sendAutomationEmail, { runId: f.runId });
+      await f.t.action(internal.automationEmail.sendAutomationEmail, {
+        runId: f.runId,
+        attempt: 1,
+        reachedSomeone: false,
+      });
       const email = await f.email();
       expect(email?.status).toBe("failed");
       expect(email?.undeliveredUserIds).toHaveLength(2);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "sending again reaches only the missed people, and an old timeout cannot end it",
+    async () => {
+      const f = await succeededRun({ emailAutoSend: true });
+      const missed = (await f.forDelivery())?.recipients.find(
+        (person) => person.email === "teammate@example.com",
+      );
+      if (!missed) throw new Error("teammate missing");
+      const finish = (attempt: number, outcome: { status: "sent" | "failed"; undeliveredUserIds?: Id<"users">[] }) =>
+        f.t.mutation(internal.automations.finishRunEmail, { runId: f.runId, attempt, outcome });
+      const resend = () => f.owner.mutation(api.automations.resendRunEmail, { runId: f.runId });
+
+      await finish(1, { status: "sent", undeliveredUserIds: [missed.userId] });
+      await resend();
+      await expect(resend()).rejects.toThrow("nobody left");
+      expect((await f.forDelivery())?.recipients).toEqual([missed]);
+      expect(await f.deliveries()).toBe(2);
+
+      await finish(1, { status: "failed" });
+      expect((await f.email())?.status).toBe("sending");
+      await finish(2, { status: "sent" });
+      const email = await f.email();
+      expect(email?.status).toBe("sent");
+      expect(email?.undeliveredUserIds).toBeUndefined();
+      await expect(resend()).rejects.toThrow("nobody left");
     },
     TIMEOUT_MS,
   );
