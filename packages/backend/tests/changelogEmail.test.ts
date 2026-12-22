@@ -59,7 +59,7 @@ describe("buildChangelogEmailHtml", () => {
     expect(html.match(/Agent &lt;memory&gt;/g)).toHaveLength(1);
     expect(html).toContain("✨ New Features");
     expect(html).toContain("🐛 Bug Fixes");
-    expect(html).not.toContain("Smoother");
+    expect(html).not.toContain("Improvements");
   });
 
   it("puts item votes on the top pick only, plus one whole-email rating", () => {

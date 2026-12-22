@@ -1,19 +1,15 @@
-# Weekly changelog email redesign
+# Weekly changelog email matches the app
 
 ## Before
-- A row of four coloured category pills with "×N" counts under the heading.
-- The top pick sat on an indigo tint, with bare 👍/👎 links that rendered blue in some clients.
-- Extra new features were a two-column tile grid: uneven heights and an orphan tile on odd counts.
-- Other changes were one table with a coloured pill per row, so the pill column was ragged.
-- The rating and the footer sat in two separate grey bands at the bottom of the card.
+- Emails used indigo, blue-grey text and 8px button corners. The app uses neutral greys, near-black pills and 16px surfaces.
+- The changelog email had coloured category pills with counts, an uneven tile grid, and separate grey bands for the rating and footer.
 
 ## After
-- `buildChangelogEmailHtml` in `packages/backend/convex/emailTemplates.ts` is one calm column: week label, larger title, a plain summary line ("4 new · 1 faster · 1 fixed · 1 improved").
-- The top pick is a grey tone card with a "Try it" button (or "Open Eva" with no path) and "Yes" / "Not really" vote pills.
-- Every other item sits under its category heading from `CHANGELOG_CATEGORIES` (the same headings as the in-app markdown), with "Try it →" on its own line.
-- The email rating is a grey tone card at the end of the body, with labelled emoji pills.
-- `wrapEmailLayout` drops `closingHtml` and the unused `.eva-stack` media query. The footer now sits under the card on the page background, for every email.
+- `buildChangelogEmailHtml` (`packages/backend/convex/emailTemplates.ts`) mirrors the in-app `ChangelogDialog`: logo beside "What's New" and the week, soft grey surfaces, `CHANGELOG_CATEGORIES` headings, underlined "Try it" links, a black pill button.
+- The email constants are the light theme tokens of `@vvedantb/ui` as hex, because mail clients do not support `oklch` or CSS variables.
+- `renderButton`, `renderSecondaryButton` and `renderTextLink` follow the package button and link styles. Every Eva email uses them.
+- `wrapEmailLayout` takes an optional `headerHtml`, drops `closingHtml`, and puts the footer under the card.
 
 ## Decisions
-- Tone-based surfaces and neutral text, as in `docs/eva-ui.md`; brand colour only for the button, links and the "Top pick" label.
-- Rejected: keeping the grid with equal-height tiles; tables cannot equalise heights reliably across mail clients.
+- One design source: the dialog users already see for the same content.
+- Rejected: dark hero, serif editorial, colour blocks and compact two-column mockups. None matched the app.

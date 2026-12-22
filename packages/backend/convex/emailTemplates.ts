@@ -28,10 +28,14 @@ export interface DigestEmailOptions {
   subtext?: string;
 }
 
-const BRAND = "#4f46e5";
-const TEXT = "#111827";
-const MUTED = "#6b7280";
-const SURFACE = "#f3f4f6";
+const ACCENT = "#181818";
+const ACCENT_FOREGROUND = "#fcfcfc";
+const TEXT = "#181818";
+const MUTED = "#727272";
+const CANVAS = "#f5f5f5";
+const SURFACE = "#f8f8f8";
+const SECONDARY = "#ebebeb";
+const RADIUS = "16px";
 
 const FONT_STACK =
   "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
@@ -71,19 +75,34 @@ function buildLink(appUrl: string, href: string): string {
 }
 
 function renderButton(href: string, label: string): string {
-  return `<a href="${escapeHtml(href)}" style="display:inline-block;padding:10px 18px;font-size:14px;font-weight:600;color:#ffffff;background-color:${BRAND};border-radius:8px;text-decoration:none;">${escapeHtml(label)}</a>`;
+  return `<a href="${escapeHtml(href)}" style="display:inline-block;padding:10px 16px;font-size:14px;line-height:20px;font-weight:500;color:${ACCENT_FOREGROUND};background-color:${ACCENT};border-radius:999px;text-decoration:none;white-space:nowrap;">${escapeHtml(label)}</a>`;
+}
+
+function renderSecondaryButton(href: string, label: string): string {
+  return `<a href="${escapeHtml(href)}" style="display:inline-block;margin:4px 2px;padding:8px 12px;font-size:12px;line-height:16px;font-weight:500;color:${TEXT};background-color:${SECONDARY};border-radius:999px;text-decoration:none;white-space:nowrap;">${escapeHtml(label)}</a>`;
+}
+
+function renderTextLink(href: string, label: string): string {
+  return `<a href="${escapeHtml(href)}" style="font-weight:500;color:${TEXT};text-decoration:underline;text-underline-offset:3px;white-space:nowrap;">${escapeHtml(label)}</a>`;
 }
 
 const DEFAULT_FOOTER_TEXT =
   "You are receiving this email because you have unread notifications. Open the app to manage them.";
+
+function renderLogo(appUrl: string, size: number): string {
+  return `<img src="${escapeHtml(`${stripTrailingSlash(appUrl)}/icon.png`)}" width="${size}" height="${size}" alt="Eva" style="display:block;" />`;
+}
 
 export function wrapEmailLayout(opts: {
   title: string;
   bodyHtml: string;
   appUrl: string;
   footerText?: string;
+  headerHtml?: string;
 }): string {
-  const logoUrl = `${stripTrailingSlash(opts.appUrl)}/icon.png`;
+  const headerHtml =
+    opts.headerHtml ??
+    `<div style="margin-bottom:20px;">${renderLogo(opts.appUrl, 44)}</div>`;
   const footerText = opts.footerText ?? DEFAULT_FOOTER_TEXT;
   return `<!DOCTYPE html>
 <html lang="en">
@@ -95,14 +114,14 @@ export function wrapEmailLayout(opts: {
       @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     </style>
   </head>
-  <body style="margin:0;padding:0;background-color:${SURFACE};font-family:${FONT_STACK};color:${TEXT};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${SURFACE};padding:24px 0;">
+  <body style="margin:0;padding:0;background-color:${CANVAS};font-family:${FONT_STACK};letter-spacing:-0.02em;color:${TEXT};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${CANVAS};padding:24px 0;">
       <tr>
         <td align="center">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#ffffff;border-radius:12px;overflow:hidden;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#ffffff;border-radius:${RADIUS};overflow:hidden;">
             <tr>
-              <td style="padding:28px 32px;">
-                <img src="${escapeHtml(logoUrl)}" width="44" height="44" alt="Eva" style="display:block;border-radius:12px;margin-bottom:20px;" />
+              <td style="padding:24px;">
+                ${headerHtml}
                 ${opts.bodyHtml}
               </td>
             </tr>
@@ -131,9 +150,9 @@ function renderNotification(n: DigestNotification, appUrl: string): string {
     ? `<p style="margin:4px 0 0;font-size:14px;line-height:20px;color:${MUTED};">${escapeHtml(n.message)}</p>`
     : "";
   const link = n.href
-    ? `<a href="${escapeHtml(buildLink(appUrl, n.href))}" style="display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:${BRAND};text-decoration:none;">View &rarr;</a>`
+    ? `<p style="margin:8px 0 0;font-size:13px;line-height:18px;">${renderTextLink(buildLink(appUrl, n.href), "View")}</p>`
     : "";
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;background-color:${SURFACE};border-radius:10px;">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;background-color:${SURFACE};border-radius:${RADIUS};">
     <tr>
       <td style="padding:16px 18px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -168,7 +187,7 @@ export function buildNotificationDigestHtml(opts: DigestEmailOptions): string {
     <h1 style="margin:0 0 ${opts.subtext ? "6px" : "20px"};font-size:20px;line-height:28px;font-weight:700;color:${TEXT};">${heading}</h1>
     ${subtext}
     ${rows}
-    <a href="${escapeHtml(buildLink(opts.appUrl, "/inbox"))}" style="display:inline-block;margin-top:8px;padding:10px 18px;font-size:14px;font-weight:600;color:#ffffff;background-color:${BRAND};border-radius:8px;text-decoration:none;">View all notifications</a>
+    <p style="margin:20px 0 0;">${renderButton(buildLink(opts.appUrl, "/inbox"), "View all notifications")}</p>
   `;
 
   return wrapEmailLayout({ title: heading, bodyHtml, appUrl: opts.appUrl });
@@ -245,44 +264,45 @@ function formatChangelogWeek(publishedAt: number): string {
   return `Week ${isoWeek(start.getTime())} · ${from}–${formatDate(end.getTime())}`;
 }
 
-function renderVotePill(href: string, emoji: string, label: string): string {
-  return `<a href="${escapeHtml(href)}" style="display:inline-block;margin:0 6px 8px 0;padding:7px 14px;border-radius:999px;background-color:#ffffff;font-size:13px;line-height:18px;font-weight:600;color:${TEXT};text-decoration:none;white-space:nowrap;">${emoji}&nbsp;&nbsp;${label}</a>`;
+function renderSurface(innerHtml: string): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;background-color:${SURFACE};border-radius:${RADIUS};">
+    <tr>
+      <td style="padding:16px;">${innerHtml}</td>
+    </tr>
+  </table>`;
 }
 
-function renderWeekSummary(changelog: Changelog): string {
-  return changelogSections(changelog)
-    .map(
-      ({ category, items }) =>
-        `${items.length} ${CHANGELOG_CATEGORIES[category].tag.toLowerCase()}`,
-    )
-    .join(" &middot; ");
+function renderChangelogHeader(opts: ChangelogEmailOptions): string {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-bottom:20px;">
+    <tr>
+      <td style="padding-right:12px;vertical-align:middle;">${renderLogo(opts.appUrl, 40)}</td>
+      <td style="vertical-align:middle;">
+        <h1 style="margin:0;font-size:18px;line-height:24px;font-weight:600;color:${TEXT};">What&rsquo;s New</h1>
+        <p style="margin:0;font-size:14px;line-height:20px;color:${MUTED};">${escapeHtml(formatChangelogWeek(opts.publishedAt))}</p>
+      </td>
+    </tr>
+  </table>`;
 }
 
 function renderTopPick(
   { index, item }: IndexedChangelogItem,
   opts: ChangelogEmailOptions,
 ): string {
-  const href = item.path
-    ? buildLink(opts.appUrl, item.path)
-    : stripTrailingSlash(opts.appUrl);
-  const vote = (v: "up" | "down", emoji: string, label: string) =>
-    renderVotePill(
-      opts.feedbackUrl({ itemIndex: index, vote: v }),
-      emoji,
+  const button = item.path
+    ? renderButton(buildLink(opts.appUrl, item.path), "Try it")
+    : renderButton(stripTrailingSlash(opts.appUrl), "Open Eva");
+  const vote = (value: "up" | "down", label: string) =>
+    renderSecondaryButton(
+      opts.feedbackUrl({ itemIndex: index, vote: value }),
       label,
     );
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:28px 0 36px;background-color:${SURFACE};border-radius:16px;">
-    <tr>
-      <td style="padding:28px;">
-        <p style="margin:0 0 10px;font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:${BRAND};">Top pick</p>
-        <p style="margin:0;font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.01em;color:${TEXT};">${escapeHtml(item.title)}</p>
-        <p style="margin:10px 0 22px;font-size:15px;line-height:24px;color:${TEXT};">${escapeHtml(item.summary)}</p>
-        ${renderButton(href, item.path ? "Try it" : "Open Eva")}
-        <p style="margin:24px 0 10px;font-size:13px;line-height:18px;color:${MUTED};">Is this useful?</p>
-        ${vote("up", "&#128077;", "Yes")}${vote("down", "&#128078;", "Not really")}
-      </td>
-    </tr>
-  </table>`;
+  return renderSurface(`
+    <p style="margin:0 0 8px;font-size:12px;line-height:16px;font-weight:500;color:${MUTED};">Top pick</p>
+    <h2 style="margin:0;font-size:20px;line-height:28px;font-weight:600;color:${TEXT};">${escapeHtml(item.title)}</h2>
+    <p style="margin:4px 0 16px;font-size:14px;line-height:20px;color:${TEXT};">${escapeHtml(item.summary)}</p>
+    ${button}&nbsp;
+    ${vote("up", "👍 Useful")}${vote("down", "👎 Not useful")}
+  `);
 }
 
 function renderSection(
@@ -290,40 +310,34 @@ function renderSection(
   entries: IndexedChangelogItem[],
   appUrl: string,
 ): string {
-  const rows = entries.map(({ item }) => {
+  const items = entries.map(({ item }) => {
     const tryIt = item.path
-      ? `<p style="margin:6px 0 0;"><a href="${escapeHtml(buildLink(appUrl, item.path))}" style="font-size:13px;line-height:18px;font-weight:600;color:${BRAND};text-decoration:none;">Try it &rarr;</a></p>`
+      ? ` ${renderTextLink(buildLink(appUrl, item.path), "Try it")}`
       : "";
-    return `<tr><td style="padding:0 0 18px;">
-      <p style="margin:0;font-size:15px;line-height:22px;font-weight:600;color:${TEXT};">${escapeHtml(item.title)}</p>
-      <p style="margin:2px 0 0;font-size:14px;line-height:21px;color:${MUTED};">${escapeHtml(item.summary)}</p>
-      ${tryIt}
-    </td></tr>`;
+    return `<p style="margin:12px 0 0;font-size:14px;line-height:20px;color:${MUTED};"><strong style="font-weight:600;color:${TEXT};">${escapeHtml(item.title)}</strong><br />${escapeHtml(item.summary)}${tryIt}</p>`;
   });
-  return `<h2 style="margin:0 0 14px;font-size:16px;line-height:24px;font-weight:700;color:${TEXT};">${escapeHtml(CHANGELOG_CATEGORIES[category].heading)}</h2>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:14px;">${rows.join("")}</table>`;
+  return renderSurface(`
+    <h2 style="margin:0;font-size:14px;line-height:20px;font-weight:500;color:${TEXT};">${escapeHtml(CHANGELOG_CATEGORIES[category].heading)}</h2>
+    ${items.join("")}
+  `);
 }
 
 function renderEmailRating(opts: ChangelogEmailOptions): string {
-  const faces = [
-    { vote: "love", emoji: "&#128525;", label: "Loved it" },
-    { vote: "ok", emoji: "&#128578;", label: "It was fine" },
-    { vote: "meh", emoji: "&#128528;", label: "Not for me" },
+  const ratings = [
+    { vote: "love", label: "😍 Loved it" },
+    { vote: "ok", label: "🙂 It was fine" },
+    { vote: "meh", label: "😐 Not for me" },
   ] as const;
-  const links = faces
-    .map(({ vote, emoji, label }) =>
-      renderVotePill(opts.feedbackUrl({ vote }), emoji, label),
+  const buttons = ratings
+    .map(({ vote, label }) =>
+      renderSecondaryButton(opts.feedbackUrl({ vote }), label),
     )
     .join("");
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;background-color:${SURFACE};border-radius:16px;">
-    <tr>
-      <td align="center" style="padding:24px 20px 18px;">
-        <p style="margin:0 0 14px;font-size:15px;line-height:22px;font-weight:600;color:${TEXT};">How was this week&rsquo;s update?</p>
-        ${links}
-        <p style="margin:8px 0 0;font-size:13px;line-height:18px;color:${MUTED};">Or reply to this email and tell us anything.</p>
-      </td>
-    </tr>
-  </table>`;
+  return `<div style="padding-top:24px;text-align:center;">
+    <p style="margin:0 0 8px;font-size:14px;line-height:20px;font-weight:500;color:${TEXT};">How was this week&rsquo;s update?</p>
+    ${buttons}
+    <p style="margin:8px 0 0;font-size:12px;line-height:16px;color:${MUTED};">Or reply to this email and tell us anything.</p>
+  </div>`;
 }
 
 export function buildChangelogEmailHtml(opts: ChangelogEmailOptions): string {
@@ -337,18 +351,14 @@ export function buildChangelogEmailHtml(opts: ChangelogEmailOptions): string {
     },
   );
 
-  const bodyHtml = `
-    <p style="margin:0 0 6px;font-size:13px;line-height:18px;color:${MUTED};">${escapeHtml(formatChangelogWeek(opts.publishedAt))}</p>
-    <h1 style="margin:0 0 6px;font-size:28px;line-height:34px;font-weight:700;letter-spacing:-0.02em;color:${TEXT};">What&rsquo;s new in Eva</h1>
-    <p style="margin:0;font-size:14px;line-height:20px;color:${MUTED};">${renderWeekSummary(opts.changelog)}</p>
-    ${renderTopPick(topPick, opts)}
-    ${sections.join("")}
-    ${renderEmailRating(opts)}
-  `;
-
   return wrapEmailLayout({
-    title: "What's new in Eva",
-    bodyHtml,
+    title: "What's New",
+    headerHtml: renderChangelogHeader(opts),
+    bodyHtml: `
+      ${renderTopPick(topPick, opts)}
+      ${sections.join("")}
+      ${renderEmailRating(opts)}
+    `,
     appUrl: opts.appUrl,
     footerText:
       "You are receiving this email because email notifications are enabled. Open the app to manage them.",
