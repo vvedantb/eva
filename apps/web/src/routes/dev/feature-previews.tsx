@@ -1,7 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { HashPickerPreview } from "./_components/HashPickerPreview";
-import { BoardReviewPreview } from "./_components/BoardReviewPreview";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ActivityTasks, Button, WebPreview } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
@@ -65,7 +64,6 @@ const FEATURES = [
   "recap",
   "view-message",
   "hash-picker",
-  "board-review",
 ] as const;
 
 const searchSchema = z.object({
@@ -97,7 +95,6 @@ function FeaturePreviewsPage() {
   if (feature === "recap") return <RecapPreview />;
   if (feature === "view-message") return <ViewMessagePreview />;
   if (feature === "hash-picker") return <HashPickerPreview />;
-  if (feature === "board-review") return <BoardReviewPreview />;
   return <CitePreview />;
 }
 

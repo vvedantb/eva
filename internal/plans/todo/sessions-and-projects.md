@@ -1,7 +1,7 @@
 # Sessions and projects: the plan
 
 **Date:** 6 December 2026
-**Status (22 December 2026):** B2 is the only item left to build; its plan is rewritten and agreed. B1, B5, B7 to B14 and the multi-repo work shipped. B3, B4 and B6 are cancelled. Do not build B2 until the user says to start.
+**Status (22 December 2026):** B2 is built and waits for merge in two stacked PRs: #2256 (the Board, with the migration `dataMigrations:b2Statuses`) and #2258 (drops the old values; merge after the migration). It was the last item. B1, B5, B7 to B14 and the multi-repo work shipped. B3, B4 and B6 are cancelled.
 **Replaces:** `sessions-first.md` and `projects-as-orchestrator-v2-v3.md` (both folded in here). The v1 plan, `projects-as-orchestrator.md`, stays as history.
 **Mocks (on the branch `eva/session-n977xn87z6axaya82ccqdz5br98hktwd`, same folder; the B2 screen is the demo page instead):** `sessions-first-mock.html` (the agreed screens), `sessions-review-flow-mock.html` (review steps; its "Request review from Priya?" bar is superseded by mentions and Jev), `sessions-merge-mock-a-rail-board.html` and `sessions-merge-mock-b-app-board.html` (earlier options, for the record).
 
