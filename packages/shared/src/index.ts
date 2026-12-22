@@ -307,6 +307,7 @@ export {
 export {
   ENTITY_SECTION,
   entityHref,
+  ownerPageTabHref,
   parseEvaDocLink,
   parseEvaEntityLink,
   parseEvaTaskLink,

@@ -127,6 +127,17 @@ export function projectTaskHref(repo: RepoPathFields, projectNumId: number, task
   return projectTaskPath(repoBasePath(repo), projectNumId, taskNumId);
 }
 
+/**
+ * `tab` of a session that moved to `ownerHref`: its project task page, or its
+ * project page, whose tabs sit under `/eva`.
+ */
+export function ownerPageTabHref(ownerHref: string, tab: string | undefined): string {
+  if (tab === undefined) return ownerHref;
+  return parseProjectTaskHref(ownerHref) === null
+    ? `${ownerHref}/eva/${tab}`
+    : `${ownerHref}/${tab}`;
+}
+
 export interface ProjectTaskLink {
   projectNumId: number;
   taskNumId: number;

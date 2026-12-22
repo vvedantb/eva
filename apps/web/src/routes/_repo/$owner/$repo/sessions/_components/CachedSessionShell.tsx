@@ -6,14 +6,14 @@ import { api, type Id } from "@eva/backend";
 import { Spinner } from "@vvedantb/ui";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
-import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
+import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { RepoProvider, RepoGate, useRepo } from "@/lib/contexts/RepoContext";
 import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
 import { useSessionByNumId } from "@/lib/useResolveByNumId";
 import { SessionDetailClient } from "../SessionDetailClient";
 import { useSessionRouteSandboxTab } from "../_utils/useSessionRouteSandboxTab";
 import { SessionTaskPage } from "./SessionTaskPage";
-import { workspaceRootPath } from "@eva/shared";
+import { ownerPageTabHref, workspaceRootPath } from "@eva/shared";
 import {
   SESSION_TASK_SEGMENT,
   isStandaloneWorkSession,
@@ -161,6 +161,9 @@ function CachedSessionShellInner({
           const redirect = (
             <OwnedSessionRedirect
               sessionId={sessionDoc._id}
+              tab={
+                urlSandboxTab === SESSION_TASK_SEGMENT ? undefined : urlSandboxTab
+              }
               active={isActiveRoute}
             />
           );
@@ -195,9 +198,11 @@ function CachedSessionShellInner({
 
 function OwnedSessionRedirect({
   sessionId,
+  tab,
   active,
 }: {
   sessionId: Id<"sessions">;
+  tab: string | undefined;
   active: boolean;
 }) {
   const href = useQuery(api.sessions.ownerPageHref, { sessionId });
@@ -212,5 +217,7 @@ function OwnedSessionRedirect({
   if (href === null || !isInternalAppHref(href)) {
     return <EntityNotFound entityLabel="session" />;
   }
-  return <Navigate {...hrefToNavigateOptions(href)} replace />;
+  return (
+    <Navigate to={toInternalRepoHref(ownerPageTabHref(href, tab))} search replace />
+  );
 }

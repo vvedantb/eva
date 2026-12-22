@@ -91,6 +91,21 @@ async function coordinatorTurn(f: Fixture, reply: string, prompt?: string) {
 
 describe("a preview comment's work in a project", () => {
   test(
+    "a comment in the coordinator's chat links to the project's Preview tab",
+    async () => {
+      const f = await fixture();
+      await f.t.run((ctx) => ctx.db.patch(f.coordinatorId, { numId: 427 }));
+      expect(
+        await f.asUser.query(api.previewComments.links, { chatId: f.chatId }),
+      ).toMatchObject({
+        chatUrl: "https://eva.test/vvedantb/eva/projects/1",
+        previewUrl: "https://eva.test/vvedantb/eva/projects/1/preview",
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "the coordinator's result on a wake turn shows in the comment's thread, with its question",
     async () => {
       const f = await fixture();
