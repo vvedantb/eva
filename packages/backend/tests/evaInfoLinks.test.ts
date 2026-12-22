@@ -1,0 +1,47 @@
+import { expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { SYSTEM_SKILLS } from "../convex/_systemSkills/registry";
+
+const REPO_ROUTE = "/$owner/$repo";
+const REPO_LINK = "/acme/web";
+
+function webRoutes(): string[] {
+  const tree = readFileSync(
+    new URL("../../../apps/web/src/routeTree.gen.ts", import.meta.url),
+    "utf8",
+  );
+  const block = tree.match(/interface FileRoutesByTo \{\n([\s\S]*?)\n\}/)?.[1] ?? "";
+  return [...block.matchAll(/^ {2}'([^']+)'/gm)].map((match) => match[1]);
+}
+
+function matchesRoute(link: string, route: string): boolean {
+  const linkParts = link.split("/");
+  const routeParts = route.split("/");
+  return (
+    linkParts.length === routeParts.length &&
+    routeParts.every((part, i) => part.startsWith("$") || part === linkParts[i])
+  );
+}
+
+it("eva-info links only to pages the web app has", () => {
+  const routes = webRoutes();
+  const appRoutes = routes
+    .filter((route) => route.startsWith(`${REPO_ROUTE}/`))
+    .map((route) => route.slice(REPO_ROUTE.length));
+  const globalRoutes = routes.filter((route) => !route.startsWith(REPO_ROUTE));
+
+  const content = SYSTEM_SKILLS["eva-info"].buildContent({
+    owner: "acme",
+    name: "web",
+    baseBranch: "main",
+  });
+  const links = [...content.matchAll(/\]\((\/[^)]*)\)/g)].map((match) => match[1]);
+  expect(links.length).toBeGreaterThan(0);
+
+  const broken = links.filter((link) =>
+    link.startsWith(`${REPO_LINK}/`)
+      ? !appRoutes.some((route) => matchesRoute(link.slice(REPO_LINK.length), route))
+      : !globalRoutes.some((route) => matchesRoute(link, route)),
+  );
+  expect(broken).toEqual([]);
+});
