@@ -22,7 +22,8 @@ import {
 import { previewAnnotationValidator } from "./_validators/tableFields";
 import { listRepoTeammates, teammateValidator } from "./teamMembers";
 import { SHORTCUT_DEFS } from "./_validators/shortcuts";
-import { taskHref } from "./_agentTasks/taskHref";
+import { entityHref } from "@eva/shared";
+import { ownedSessionHref } from "./_sessions/addToProject";
 import { tryGetEvaBaseUrl } from "./_env/webAppUrl";
 import {
   markThreadRead,
@@ -121,7 +122,10 @@ async function linksOf(
   const { session } = await getSessionChatWithAccess(ctx.db, chatId, userId);
   const repo = await ctx.db.get(session.repoId);
   if (!repo) return null;
-  const chatUrl = `${tryGetEvaBaseUrl() ?? ""}${await taskHref(ctx.db, repo, session)}`;
+  const page =
+    (await ownedSessionHref(ctx.db, session)) ??
+    entityHref("session", repo, session.numId);
+  const chatUrl = `${tryGetEvaBaseUrl() ?? ""}${page}`;
   return { chatUrl, chatTitle: session.title, previewUrl: `${chatUrl}/preview` };
 }
 
