@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { PromptInputProvider, toast } from "@vvedantb/ui";
+import { PromptInputProvider, chatInputContainerClass, cn, toast } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
 import { EVA_MENTION_ITEM } from "@eva/shared";
 import type { MentionEditorHandle } from "@/lib/components/mentions";
@@ -102,7 +102,7 @@ function ReplyComposerBody({
 
   return (
     <div
-      className="rounded-surface bg-card px-3 py-2"
+      className={cn("rounded-surface px-3 py-2", chatInputContainerClass)}
       {...files.dropProps}
       {...files.pasteProps}
     >
