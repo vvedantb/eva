@@ -71,11 +71,30 @@ function taskRef(session: Doc<"sessions"> | null): string {
   return session.numId !== undefined ? `task #${session.numId}` : `task "${session.title}"`;
 }
 
+async function unansweredComment(
+  db: DatabaseReader,
+  link: Doc<"previewCommentTasks">,
+): Promise<Doc<"messages"> | null> {
+  const [comment, latestReply] = await Promise.all([
+    db.get(link.commentId),
+    db
+      .query("messages")
+      .withIndex("by_reply_quote", (q) => q.eq("replyQuote.messageId", link.commentId))
+      .order("desc")
+      .first(),
+  ]);
+  if (!isOpenComment(comment)) return null;
+  return latestReply !== null && latestReply.timestamp > link.linkedAt ? null : comment;
+}
+
 /**
- * Wake lines naming the open preview comments whose work went to these tasks,
- * so the coordinator can answer a finished result in the comment's thread
- * (`<reply to>` on a wake turn quotes the comment, and the comments drawer
- * shows that reply).
+ * Wake lines naming the unanswered preview comments whose work went to these
+ * tasks, so the coordinator can answer a finished result in the comment's
+ * thread (`<reply to>` on a wake turn quotes the comment, and the comments
+ * drawer shows that reply). A comment is answered once a reply that quotes it
+ * comes from a turn that started after the work was sent. The turn that sends
+ * the work starts before `linkedAt`, so its own reply does not count, and
+ * sending more work opens the comment again.
  */
 export async function commentHintLines(
   db: DatabaseReader,
@@ -90,10 +109,10 @@ export async function commentHintLines(
     const newest = links.sort((a, b) => b.linkedAt - a.linkedAt);
     const [session, comments] = await Promise.all([
       db.get(sessionId),
-      Promise.all(newest.map((link) => db.get(link.commentId))),
+      Promise.all(newest.map((link) => unansweredComment(db, link))),
     ]);
-    const open = comments.filter(isOpenComment);
-    for (const comment of open) {
+    for (const comment of comments) {
+      if (comment === null) continue;
       const words = replyQuoteText(parseAnnotationDisplay(comment.content)?.feedback ?? comment.content);
       lines.push(
         `- Preview comment ${comment._id} ("${words}") sent work to ${taskRef(session)}. When this update finishes that work or needs the commenter, put that part in ${replyPartOpenTag(comment._id)}…${REPLY_PART_CLOSE_TAG}; it also shows in the comment's thread.`,

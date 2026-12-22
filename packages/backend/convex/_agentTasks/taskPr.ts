@@ -4,9 +4,10 @@ import type { Id } from "../_generated/dataModel";
 import { taskBranchName } from "../_git/branchNames";
 import { normalizeAIModel } from "../validators";
 import { loadTaskBaseBranch } from "./resolveBaseBranch";
-import { ensureMainChat } from "../_sessionChats/helpers";
+import { ensureMainChat, findMainChat } from "../_sessionChats/helpers";
 import { queueSystemChatMessage } from "../_sessions/execution";
 import { loadWorkSession } from "../_sessions/record";
+import { LIST_LIMIT } from "../_shared/readLimits";
 import {
   findPullRequestByUrl,
   recordPullRequest,
@@ -42,6 +43,29 @@ export async function recordTaskPullRequest(
 
 function prOpenFollowUp(prUrl: string): string {
   return `PR ${prUrl} is open. If your brief or the coordinator told you to merge after CI, do it now (ready, watch checks, fix, merge). If not, end the turn.`;
+}
+
+/**
+ * Drops the "PR is open" follow-up still queued behind a running turn once
+ * that PR merged or closed: the agent often merges it in the same turn.
+ */
+export async function dropQueuedPrOpenFollowUp(
+  ctx: MutationCtx,
+  sessionId: Id<"sessions">,
+  prUrl: string,
+): Promise<void> {
+  const chat = await findMainChat(ctx.db, sessionId);
+  if (!chat) return;
+  const queued = await ctx.db
+    .query("queuedMessages")
+    .withIndex("by_parent_and_order", (q) => q.eq("parentId", chat._id))
+    .take(LIST_LIMIT);
+  const followUp = prOpenFollowUp(prUrl);
+  await Promise.all(
+    queued
+      .filter((row) => row.systemSender?.kind === "agent" && row.content === followUp)
+      .map((row) => ctx.db.delete(row._id)),
+  );
 }
 
 export const recordManualTaskPr = internalMutation({

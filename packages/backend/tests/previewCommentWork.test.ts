@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
+import { commentHintLines } from "../convex/_projects/commentTasks";
 import { requestCoordinatorWake } from "../convex/_projects/coordinatorWake";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { ensureOwnerChat } from "../convex/_sessions/ownedSession";
@@ -182,6 +183,46 @@ describe("a preview comment's work in a project", () => {
         return [...messages, ...queued].some((row) => row.content.includes("A: Keep"));
       });
       expect(sent).toBe(true);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an answered comment leaves the next updates until more work is sent for it",
+    async () => {
+      const f = await fixture();
+      const link = (linkedAt: number) =>
+        f.t.run(async (ctx) => {
+          const existing = await ctx.db.query("previewCommentTasks").first();
+          if (existing) await ctx.db.patch(existing._id, { linkedAt });
+          else {
+            await ctx.db.insert("previewCommentTasks", {
+              commentId: f.commentId,
+              sessionId: f.taskId,
+              linkedAt,
+            });
+          }
+        });
+      const reply = (timestamp: number) =>
+        f.t.run((ctx) =>
+          ctx.db.insert("messages", {
+            parentId: f.chatId,
+            role: "assistant",
+            content: "Reply",
+            timestamp,
+            finishedAt: timestamp + 50,
+            replyQuote: { messageId: f.commentId, text: "Bring back the four filters" },
+          }),
+        );
+      const hints = () => f.t.run((ctx) => commentHintLines(ctx.db, [f.taskId]));
+
+      await link(1_020);
+      await reply(1_000);
+      expect(await hints()).toHaveLength(1);
+      await reply(2_000);
+      expect(await hints()).toEqual([]);
+      await link(3_000);
+      expect(await hints()).toHaveLength(1);
     },
     TIMEOUT_MS,
   );
