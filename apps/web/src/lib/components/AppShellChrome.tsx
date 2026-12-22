@@ -11,11 +11,18 @@ import { NotificationToastStream } from "@/lib/components/NotificationToastStrea
 import { UpdateAvailableToast } from "@/lib/components/UpdateAvailableToast";
 import { ConnectionStatusToast } from "@/lib/components/ConnectionStatusToast";
 import { FollowProvider } from "@/lib/contexts/FollowContext";
+import { UserCardLocation } from "@/lib/components/UserCardLocation";
+import { UserCardFooterContext, type UserProfile } from "@eva/shared/userCardFooter";
+import type { Id } from "@eva/backend";
 import { SidebarProvider } from "@/lib/contexts/SidebarContext";
 import { PageTitleProvider } from "@/lib/contexts/PageTitleContext";
 import { SearchProvider } from "@/lib/contexts/SearchContext";
 import { ShortcutsProvider } from "@/lib/hotkeys/ShortcutsContext";
 import { ShortcutsCheatsheet } from "@/lib/hotkeys/ShortcutsCheatsheet";
+
+function renderUserCardLocation(userId: Id<"users">, user: UserProfile) {
+  return <UserCardLocation userId={userId} user={user} />;
+}
 
 export function AppShellChrome({
   children,
@@ -33,9 +40,11 @@ export function AppShellChrome({
             <ShortcutsProvider>
               <SearchProvider>
                 <FollowProvider>
-                  <AveLauncherProvider enabled={!embedded}>
-                    {embedded ? children : <Sidebar>{children}</Sidebar>}
-                  </AveLauncherProvider>
+                  <UserCardFooterContext value={embedded ? null : renderUserCardLocation}>
+                    <AveLauncherProvider enabled={!embedded}>
+                      {embedded ? children : <Sidebar>{children}</Sidebar>}
+                    </AveLauncherProvider>
+                  </UserCardFooterContext>
                   {embedded ? null : (
                     <>
                       <SpotlightSearch />

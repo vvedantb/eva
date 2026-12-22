@@ -1,6 +1,5 @@
 import { api, PERSONALISATION_PRESETS } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
 import {
   HoverCard,
   HoverCardContent,
@@ -11,13 +10,15 @@ import {
   TooltipTrigger,
   UserAvatar,
   cn,
+  userAvatarTone,
 } from "@vvedantb/ui";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { CHAT_AVATAR_SIZE } from "../chatAvatar";
 import { compactRelativeTime } from "../utils/dates";
 import { PRESENCE_DOT_COLOR, presenceOf, type Presence } from "../userPresence";
 import { userDisplayName } from "./userInitials";
+import { UserCardFooterContext, type UserProfile } from "./userCardFooter";
 import type { UserInitialsFields } from "./userInitialsFields";
 
 type UserFields = UserInitialsFields & { lastSeenAt?: number | null };
@@ -112,8 +113,6 @@ export function UserInitials({
   );
 }
 
-type UserProfile = NonNullable<FunctionReturnType<typeof api.users.get>>;
-
 function getRoleLabel(role: UserProfile["role"]): string | null {
   if (role === "business") return PERSONALISATION_PRESETS.business.label;
   if (role === "dev") return PERSONALISATION_PRESETS.dev.label;
@@ -129,10 +128,28 @@ function presenceLabel(presence: Presence): string {
   return "Offline";
 }
 
-function ProfileCardShell({ children }: { children: ReactNode }) {
+function ProfileCardShell({
+  washColor,
+  footer,
+  children,
+}: {
+  washColor?: string;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div className="flex min-h-19 items-center gap-3 rounded-surface bg-popover/95 p-3 text-popover-foreground smooth-shadow-ring-lg backdrop-blur-md">
-      {children}
+    <div
+      className="rounded-surface bg-popover/95 p-3 text-popover-foreground smooth-shadow-ring-lg backdrop-blur-md"
+      style={
+        washColor
+          ? {
+              backgroundImage: `linear-gradient(color-mix(in oklch, ${washColor} 18%, transparent), transparent 4.5rem)`,
+            }
+          : undefined
+      }
+    >
+      <div className="flex min-h-13 items-center gap-3">{children}</div>
+      {footer}
     </div>
   );
 }
@@ -142,6 +159,7 @@ export function UserProfileHoverCardBody({ userId }: { userId: string }) {
     api.users.get,
     isUsersTableId(userId) ? { id: userId } : "skip",
   );
+  const renderFooter = useContext(UserCardFooterContext);
 
   if (user === undefined) {
     return (
@@ -167,7 +185,14 @@ export function UserProfileHoverCardBody({ userId }: { userId: string }) {
     .join(" · ");
 
   return (
-    <ProfileCardShell>
+    <ProfileCardShell
+      washColor={userAvatarTone(user).bottom}
+      footer={
+        renderFooter && isUsersTableId(userId)
+          ? renderFooter(userId, user)
+          : null
+      }
+    >
       <div className="relative shrink-0">
         <UserAvatar user={user} size={40} />
         <span
