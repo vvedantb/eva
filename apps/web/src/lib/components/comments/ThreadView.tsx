@@ -21,7 +21,12 @@ import {
 import { api, type Id } from "@eva/backend";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
-import { PREVIEW_COMMENTS_COPY, previewCommentStatus } from "@eva/shared/previewComments";
+import {
+  isPreviewCommentCancel,
+  PREVIEW_COMMENTS_COPY,
+  previewCommentRequest,
+  previewCommentStatus,
+} from "@eva/shared/previewComments";
 import { MentionText } from "@/lib/components/mentions";
 import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { ChatMessageScroll } from "@/lib/components/chat/ChatMessageScroll";
@@ -187,7 +192,10 @@ export function ThreadView({
           key={rootId}
           repoId={repoId}
           placeholder={PREVIEW_COMMENTS_COPY.threadReplyPlaceholder}
-          onSend={(content, attachments) => reply({ rootId, content, attachments })}
+          request={comment ? previewCommentRequest(comment, thread?.posts ?? []) : null}
+          onSend={(content, attachments) =>
+            reply({ rootId, content, attachments, steer: isPreviewCommentCancel(content) })
+          }
         />
       </div>
     </>

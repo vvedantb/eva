@@ -58,6 +58,7 @@ export const postedCommentValidator = v.object({
   kind: v.literal("message"),
   id: v.id("messages"),
   ...commentFields,
+  mine: v.boolean(),
   reply: v.optional(replyValidator),
   unread: v.boolean(),
   work: v.optional(
@@ -305,6 +306,7 @@ export async function postedComments(
         feedback: feedbackOf(row.content),
         ...pin,
         canDelete,
+        mine: row.userId === userId,
         ...(wait && row.answerId !== undefined && wait.failedReplyIds.has(row.answerId)
           ? { heldUntil: wait.resumeAt }
           : {}),

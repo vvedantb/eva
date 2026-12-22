@@ -70,7 +70,8 @@ import { composerTraitFields } from "../_shared/composerTraits";
 import { cancelChatTurn } from "../_chat/cancelRace";
 import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
 import { touchUserActivity } from "../_sandbox/activity";
-import { bindTurnWorkflow, openSessionChatTurn } from "../_chat/turnStore";
+import { bindTurnWorkflow, findOpenTurn, openSessionChatTurn } from "../_chat/turnStore";
+import { steerQueuedMessage } from "../_chat/steer";
 import {
   hasOpenChatTurn,
   openTurnWorkflowId,
@@ -621,6 +622,16 @@ export const sendFromMcp = internalMutation({
   },
 });
 
+async function isTurnAnswering(ctx: MutationCtx, root: Doc<"messages">): Promise<boolean> {
+  const chatId = ctx.db.normalizeId("sessionChats", root.parentId);
+  const turn = chatId ? await findOpenTurn(ctx, chatId) : null;
+  if (!turn) return false;
+  return (
+    turn.replyTo === root._id ||
+    (root.answerId !== undefined && turn.placeholderMessageId === root.answerId)
+  );
+}
+
 export async function addThreadReply(
   ctx: MutationCtx,
   params: {
@@ -629,6 +640,7 @@ export async function addThreadReply(
     content: string;
     settings: TurnSettings;
     inChat?: Id<"sessionChats">;
+    steer?: boolean;
   },
 ): Promise<Id<"messages">> {
   const content = params.content.trim();
@@ -694,7 +706,7 @@ export async function addThreadReply(
   });
 
   if (mentionsEva(content)) {
-    await enqueueChatMessage(ctx, {
+    const queuedId = await enqueueChatMessage(ctx, {
       context,
       userId: params.userId,
       content: await buildThreadPrompt(ctx.db, { root, ask: content, session }),
@@ -702,7 +714,12 @@ export async function addThreadReply(
       settings: params.settings,
       replyTo: root._id,
     });
-    await drainChatQueueQuietly(ctx, chat._id);
+    const queued =
+      params.steer === true && (await isTurnAnswering(ctx, root))
+        ? await ctx.db.get(queuedId)
+        : null;
+    if (queued) await steerQueuedMessage(ctx, queued);
+    else await drainChatQueueQuietly(ctx, chat._id);
   }
   return replyId;
 }

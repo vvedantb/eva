@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import type { MutationCtx } from "../_generated/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { ChatEntityId } from "./surfaceAdapters";
@@ -67,7 +68,10 @@ export async function drainSteers(
     await ctx.db.patch(row._id, { steer: "delivering" });
     handoffs.push({
       id: row._id,
-      text: row.content,
+      text:
+        row.replyTo === undefined
+          ? row.content
+          : tokenizedToDisplayText(row.displayContent ?? row.content),
       prompt: steerPrompt(row.content, row.sentMessageIds),
     });
   }

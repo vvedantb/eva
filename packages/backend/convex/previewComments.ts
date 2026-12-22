@@ -521,6 +521,7 @@ export const threadReplyByToken = mutation({
     rootId: v.string(),
     content: v.string(),
     attachments: v.optional(v.array(v.id("_storage"))),
+    steer: v.optional(v.boolean()),
   },
   returns: v.id("messages"),
   handler: async (ctx, args) => {
@@ -531,6 +532,7 @@ export const threadReplyByToken = mutation({
       rootId: args.rootId,
       content: args.content,
       attachmentStorageIds: args.attachments ?? [],
+      steer: args.steer,
       inChat: caller.chatId,
     });
   },

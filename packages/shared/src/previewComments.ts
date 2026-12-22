@@ -228,6 +228,51 @@ export function previewCommentStatus(
   };
 }
 
+/** A one-tap ask to Eva about a comment she already has: the chip's label, and the reply it writes. */
+export interface PreviewCommentRequest {
+  kind: "cancel" | "undo";
+  label: string;
+  text: string;
+}
+
+const PREVIEW_COMMENT_REQUESTS: Record<PreviewCommentRequest["kind"], PreviewCommentRequest> = {
+  cancel: {
+    kind: "cancel",
+    label: "Cancel this",
+    text: "cancel this comment and undo any changes you made for it",
+  },
+  undo: { kind: "undo", label: "Undo this", text: "undo the changes you made for this comment" },
+};
+
+/** A reply that still holds the Cancel chip's words, which must reach Eva while she works. */
+export function isPreviewCommentCancel(content: string): boolean {
+  return content.includes(PREVIEW_COMMENT_REQUESTS.cancel.text);
+}
+
+/**
+ * The request to offer in a comment's thread: cancel while Eva or a session
+ * works on it, undo once she has answered. None for someone else's comment,
+ * one Eva never got, a resolved or held one, or when it was the last thing asked.
+ */
+export function previewCommentRequest(
+  comment: {
+    mine: boolean;
+    resolved?: object;
+    heldUntil?: number;
+    reply?: { status: "working" | "done" | "stopped" | "failed" };
+    work?: PreviewCommentWork;
+  },
+  posts: readonly { eva: boolean; text: string }[],
+): PreviewCommentRequest | null {
+  if (!comment.mine || comment.resolved || comment.heldUntil !== undefined) return null;
+  if (!comment.reply && !comment.work) return null;
+  const lastAsk = posts.reduce((last, post) => (post.eva ? last : post.text), "");
+  if (Object.values(PREVIEW_COMMENT_REQUESTS).some((request) => lastAsk.includes(request.text))) return null;
+  const open =
+    comment.reply?.status === "working" || comment.work === "queued" || comment.work === "building";
+  return PREVIEW_COMMENT_REQUESTS[open ? "cancel" : "undo"];
+}
+
 export type PreviewSelectMode = "off" | "once" | "sticky";
 
 export const PREVIEW_SELECT_EVENTS = ["button", "shortcut", "drawer", "commentSent", "exit"] as const;
