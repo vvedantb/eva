@@ -135,7 +135,7 @@ To change something on screen, use Select element in the Preview, write a commen
 
 ## Pull requests and reviews
 - Eva commits and pushes the chat's branch at the end of a turn, and opens a draft PR when there are commits.
-- Eva watches each PR of the chat. She wakes when checks fail, a reviewer comments, or the branch conflicts.
+- Eva watches each PR of the chat. She wakes when checks fail, a reviewer comments, or the branch conflicts. Her reply is a few lines: what she changed and what you must decide.
 - "Send for Code Review" marks the PR ready for review.
 - [Reviews](${repoPath}/reviews) lists the pull requests, with the diff, the checks and an AI recap. The user can approve, request changes, comment and merge there.
 - To ship part of a chat as its own PR, use \`/eva-extract-pr\`. To fix conflicts, use \`/eva-resolve-conflicts\`.
@@ -195,7 +195,7 @@ A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild 
 
 ## Personal settings
 Open them from the avatar menu. App settings are behind the gear in the left rail.
-- [Personalisation](/settings/personalisation): a role preset (Business, Developer or Designer) that sets how Eva writes, and custom instructions for every chat.
+- [Personalisation](/settings/personalisation): a role preset (Business, Developer or Designer) that sets how Eva writes, and custom instructions for every chat. Replies stay short with any role; ask for longer ones in custom instructions.
 - [Theme](/settings/theme) and [Shortcuts](/settings/shortcuts).
 - [Experimental](/settings/experimental): optional features, such as Simple view (hides developer tools), voice dictation, scope check, skill suggestions and reply chime.
 - Instructions for one app's agents: [App](${appSettings}/app). It also shows the app's commands.
