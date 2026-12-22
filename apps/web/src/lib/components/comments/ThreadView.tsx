@@ -21,7 +21,7 @@ import {
 import { api, type Id } from "@eva/backend";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
-import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import { PREVIEW_COMMENTS_COPY, previewCommentStatus } from "@eva/shared/previewComments";
 import { MentionText } from "@/lib/components/mentions";
 import { WorkingBubble } from "@/lib/components/chat/TypingIndicator";
 import { ChatMessageScroll } from "@/lib/components/chat/ChatMessageScroll";
@@ -38,7 +38,6 @@ import {
   ResolveButton,
   ResolvedNote,
   ViewButton,
-  WorkLabel,
   type PreviewComment,
 } from "@/lib/components/previewComments/PreviewCommentCard";
 import { catchMutationError } from "@/lib/utils/mutationToast";
@@ -249,6 +248,7 @@ function RootPost({
     <CommentPost
       author={personAuthor(comment)}
       at={comment.timestamp}
+      status={previewCommentStatus(comment)}
       content={comment.feedback}
       menuItems={commentMenuItems({ linkHref })}
     >
@@ -270,10 +270,9 @@ function RootPost({
       />
       <DetachedNote detached={detached} />
       <ResolvedNote comment={comment} />
-      {onView || comment.work ? (
-        <div className="mt-1.5 flex items-center">
-          <WorkLabel comment={comment} />
-          {onView ? <ViewButton comment={comment} onView={onView} /> : null}
+      {onView ? (
+        <div className="mt-1.5 flex">
+          <ViewButton comment={comment} onView={onView} />
         </div>
       ) : null}
     </CommentPost>

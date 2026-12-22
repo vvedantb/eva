@@ -24,6 +24,7 @@ export function ThreadCard({
   commentId,
   author,
   at,
+  status,
   content,
   menuItems,
   className,
@@ -35,6 +36,7 @@ export function ThreadCard({
   commentId?: string;
   author: CommentAuthor;
   at: number;
+  status?: string;
   content: string;
   menuItems: ChatMessageActionItem[];
   className?: string;
@@ -49,6 +51,7 @@ export function ThreadCard({
       commentId={commentId}
       author={author}
       at={at}
+      status={status}
       content={content}
       menuItems={menuItems}
       className={className}

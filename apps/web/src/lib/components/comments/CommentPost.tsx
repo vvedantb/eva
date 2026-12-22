@@ -25,7 +25,7 @@ export function personAuthor(post: {
 }
 
 /**
- * One comment or reply: avatar, name, time and the dots menu over `children`,
+ * One comment or reply: avatar, name, `status` and time, and the dots menu over `children`,
  * all inside the message context menu. Preview comment cards and threads and
  * the Replies list all render through this, so they cannot drift.
  */
@@ -33,6 +33,7 @@ export function CommentPost({
   commentId,
   author,
   at,
+  status,
   content,
   menuItems,
   card = false,
@@ -42,6 +43,7 @@ export function CommentPost({
   commentId?: string;
   author: CommentAuthor;
   at: number;
+  status?: string;
   content: string;
   menuItems: ChatMessageActionItem[];
   card?: boolean;
@@ -75,6 +77,7 @@ export function CommentPost({
             {author.kind === "eva" ? "Eva" : author.name}
           </span>
           <span className="ml-auto shrink-0 tabular-nums">
+            {status ? `${status} · ` : null}
             {compactRelativeTime(at)}
           </span>
           <ChatMessageMenuButton className="-my-1 size-5" />

@@ -4,7 +4,7 @@ import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { PREVIEW_COMMENT_WORK_LABELS, PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import { PREVIEW_COMMENTS_COPY, previewCommentStatus } from "@eva/shared/previewComments";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { Button, EmptyState, UserAvatar } from "@vvedantb/native-ui/primitives";
@@ -78,7 +78,7 @@ export function ThreadPosts({
   );
 }
 
-function PostHeader({ avatar, author, at }: { avatar: ReactNode; author: string; at: number }) {
+function PostHeader({ avatar, author, at, status }: { avatar: ReactNode; author: string; at: number; status?: string | undefined }) {
   const theme = EVA_THEME[useScheme()];
   return (
     <View className="flex-row items-center gap-2">
@@ -87,6 +87,7 @@ function PostHeader({ avatar, author, at }: { avatar: ReactNode; author: string;
         {author}
       </Text>
       <Text className="text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
+        {status ? `${status} · ` : null}
         {compactRelativeTime(at)}
       </Text>
     </View>
@@ -135,7 +136,7 @@ function RootPost({
   const { comment } = thread.root;
   return (
     <View className="gap-2">
-      <PostHeader avatar={<UserAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={24} />} author={comment.author} at={comment.timestamp} />
+      <PostHeader avatar={<UserAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={24} />} author={comment.author} at={comment.timestamp} status={previewCommentStatus(comment)} />
       <PreviewCommentContent
         page={<PreviewCommentPage comment={comment} onOpenPage={onOpenPage} />}
         text={<MessageMarkdown content={comment.feedback} />}
@@ -146,25 +147,12 @@ function RootPost({
           Resolved by {comment.resolved.byName} · {compactRelativeTime(comment.resolved.at)}
         </Text>
       ) : null}
-      {onView || comment.work ? (
-        <View className="flex-row items-center">
-          <WorkLabel work={comment.work} />
-          <View className="flex-1" />
-          {onView ? <ViewCommentButton onPress={() => onView(comment)} /> : null}
+      {onView ? (
+        <View className="flex-row justify-end">
+          <ViewCommentButton onPress={() => onView(comment)} />
         </View>
       ) : null}
     </View>
-  );
-}
-
-/** How far Eva's work on a preview comment is; in its card's footer and its thread. */
-export function WorkLabel({ work }: { work: PostedComment["work"] }) {
-  const theme = EVA_THEME[useScheme()];
-  if (!work) return null;
-  return (
-    <Text className="text-xs" style={{ color: theme.mutedForeground }}>
-      {PREVIEW_COMMENT_WORK_LABELS[work]}
-    </Text>
   );
 }
 

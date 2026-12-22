@@ -24,6 +24,7 @@ export function ThreadCard({
   avatar,
   author,
   at,
+  status,
   dimmed = false,
   thread,
   onOpenThread,
@@ -33,6 +34,7 @@ export function ThreadCard({
   avatar: ReactNode;
   author: string;
   at: number;
+  status?: string | undefined;
   dimmed?: boolean;
   thread: ThreadCardThread | null;
   onOpenThread: () => void;
@@ -48,6 +50,7 @@ export function ThreadCard({
           {author}
         </Text>
         <Text className="ml-auto text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
+          {status ? `${status} · ` : null}
           {compactRelativeTime(at)}
         </Text>
       </View>

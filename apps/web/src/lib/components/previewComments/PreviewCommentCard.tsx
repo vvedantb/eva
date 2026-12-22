@@ -3,8 +3,8 @@ import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import {
-  PREVIEW_COMMENT_WORK_LABELS,
   PREVIEW_COMMENTS_COPY,
+  previewCommentStatus,
   previewCommentWaitingText,
 } from "@eva/shared/previewComments";
 import { previewCommentImages } from "@eva/shared/attachmentLabels";
@@ -78,6 +78,7 @@ export function PreviewCommentCard({
       commentId={comment.id}
       author={personAuthor(comment)}
       at={comment.timestamp}
+      status={previewCommentStatus(comment)}
       content={comment.feedback}
       menuItems={
         comment.kind === "message"
@@ -105,7 +106,6 @@ export function PreviewCommentCard({
         comment.kind === "message" ? (
           <>
             <ResolveButton comment={comment} />
-            <WorkLabel comment={comment} />
             {onView ? <ViewButton comment={comment} onView={onView} /> : null}
           </>
         ) : null
@@ -210,16 +210,6 @@ export function DetachedNote({ detached }: { detached: boolean }) {
     <p className="mt-2 text-2xs text-warning">
       {PREVIEW_COMMENTS_COPY.detached}
     </p>
-  );
-}
-
-/** How far Eva's work on the comment is, in the card's footer and the thread. */
-export function WorkLabel({ comment }: { comment: PreviewComment }) {
-  if (comment.kind !== "message" || !comment.work) return null;
-  return (
-    <span className="text-xs text-muted-foreground">
-      {PREVIEW_COMMENT_WORK_LABELS[comment.work]}
-    </span>
   );
 }
 

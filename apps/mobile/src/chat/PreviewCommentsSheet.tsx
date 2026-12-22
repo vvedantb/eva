@@ -7,6 +7,7 @@ import {
   groupPreviewCommentsByPage,
   isPreviewCommentResolved,
   PREVIEW_COMMENTS_COPY,
+  previewCommentStatus,
   previewCommentWaitingText,
 } from "@eva/shared/previewComments";
 import { IconArrowBackUp, IconArrowDown, IconCheck, IconChevronLeft } from "@tabler/icons-react-native";
@@ -20,7 +21,7 @@ import { BackHandler, type NativeScrollEvent, type NativeSyntheticEvent, Pressab
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { PreviewCommentContent } from "@/chat/PreviewCommentContent";
 import { ThreadCard } from "@/chat/ThreadCard";
-import { ThreadComposer, ThreadPosts, ViewCommentButton, WorkLabel } from "@/chat/ThreadView";
+import { ThreadComposer, ThreadPosts, ViewCommentButton } from "@/chat/ThreadView";
 import { CommentOrderButton, useCommentOrder } from "@/ui/CommentOrderButton";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { StepButton } from "@/ui/StepButton";
@@ -203,6 +204,7 @@ export function CommentCard({
       avatar={<UserAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={16} />}
       author={comment.author}
       at={comment.timestamp}
+      status={previewCommentStatus(comment)}
       dimmed={resolved !== undefined}
       thread={comment.kind === "message" ? { rootId: comment.id, replyCount: comment.replies, lastReplyAt: comment.lastReplyAt } : null}
       onOpenThread={() => {
@@ -212,7 +214,6 @@ export function CommentCard({
         comment.kind === "message" ? (
           <>
             <ResolveButton comment={comment} />
-            <WorkLabel work={comment.work} />
             <View className="flex-1" />
             {onView ? <ViewCommentButton onPress={() => onView(comment)} /> : null}
           </>
