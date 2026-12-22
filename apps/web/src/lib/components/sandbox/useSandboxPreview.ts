@@ -1,4 +1,5 @@
 import { record } from "@/lib/rum";
+import { mutationError } from "@/lib/utils/mutationToast";
 import { useAuth } from "@clerk/react";
 import { rememberVisiblePreview, takePreview } from "./previewPrefetch";
 import { previewRetryDelay } from "@/lib/utils/previewRetry";
@@ -28,6 +29,7 @@ export interface SandboxPreviewApi {
   iframeKey: number;
   fetchPreview: () => Promise<void>;
   reloadPreview: () => Promise<void>;
+  restartProxy: () => Promise<void>;
   effectivePort: number;
   setPort: (next: number) => Promise<void>;
 }
@@ -94,6 +96,7 @@ export function useSandboxPreview({
   /* eslint-enable no-effect/no-event-handler */
 
   const getPreviewUrl = useAction(api.sandbox.getPreviewUrl);
+  const stopPreviewProxy = useAction(api.sandbox.stopPreviewProxy);
   const pollingStarted = useRef(0);
   const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const generationRef = useRef(0);
@@ -204,6 +207,25 @@ export function useSandboxPreview({
     await fetchPreview();
   };
 
+  const restartProxy = async () => {
+    if (!sandboxId || !isActive) return;
+    const generation = ++generationRef.current;
+    stopPolling();
+    setIsLoading(true);
+    const target = { sandboxId, repoId, port: effectivePort };
+    try {
+      await stopPreviewProxy(target);
+    } catch {
+      mutationError("Couldn't restart the preview proxy", "preview-proxy-restart");
+      if (generation === generationRef.current) setIsLoading(false);
+      return;
+    }
+    if (generation !== generationRef.current) return;
+    // A URL prefetched before the stop points at the dead proxy.
+    if (sessionId) takePreview(sessionId, target);
+    await reloadPreview();
+  };
+
   /* eslint-disable no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     if (!isRouteActive || (isActive && !previewOpen)) {
@@ -245,6 +267,7 @@ export function useSandboxPreview({
     iframeKey,
     fetchPreview,
     reloadPreview,
+    restartProxy,
     effectivePort,
     setPort,
   };
