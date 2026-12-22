@@ -63,10 +63,6 @@ export function avatarTone(user: UserInitialsFields): AvatarTone {
     : firstNameTone(userDisplayName(user) || (user.email ?? ""));
 }
 
-export function isAvatarAccent(value: string): value is AccentColor {
-  return Object.hasOwn(AVATAR_TONES, value);
-}
-
 /** CSS background, glass edge and embossed text for a tone; web and phone both accept these strings. */
 export function avatarToneStyle(tone: AvatarTone) {
   return {
