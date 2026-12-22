@@ -14,7 +14,6 @@ import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
 import { chatPosterId, withChatPoster } from "@eva/shared";
 import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
 import { isTaskEvent } from "./_messages/taskEvents";
-import { moveToBoardStatus } from "./_migrations/boardStatuses";
 
 export const dataMigrations = new Migrations<DataModel, typeof schema>(
   components.migrations,
@@ -323,17 +322,4 @@ export const backfillCommentAnswers = dataMigrations.define({
       }
     }
   },
-});
-
-/**
- * The Board's four statuses (B2): `code_review` and `business_review` become
- * `in_progress`, and `cancelled` becomes `done`. Then each session's `review`
- * is set from its open asks. Readers map the old values until this has run,
- * so nothing leaves the Board before it. Safe to re-run:
- *
- *   npx convex run dataMigrations:b2Statuses --prod
- */
-export const b2Statuses = dataMigrations.define({
-  table: "sessions",
-  migrateOne: moveToBoardStatus,
 });

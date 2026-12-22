@@ -15,7 +15,6 @@ export function taskClosed(session: Pick<Doc<"sessions">, "workStatus" | "prStat
   return (
     taskShipped(session) ||
     session.workStatus === "done" ||
-    session.workStatus === "cancelled" ||
     session.deletedAt !== undefined
   );
 }

@@ -7,7 +7,6 @@ import { isStandaloneSession } from "./_sessions/owner";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 import { countTaskRuns, readRepoTaskRuns } from "./_agentTasks/taskRuns";
 import { asWorkSessions, type WorkSession } from "./_sessions/record";
-import { STORED_TASK_STATUSES } from "./_validators/enums";
 
 type RepoId = Id<"githubRepos">;
 
@@ -70,19 +69,16 @@ async function readTasksUpdatedSince(
 }
 
 async function readDoneTasks(db: DatabaseReader, repoId: RepoId): Promise<WorkStat[]> {
-  const perStatus = await Promise.all(
-    STORED_TASK_STATUSES.done.map((status) =>
-      readAllPages((cursor) =>
-        pagedReader(db)
-          .query("sessions")
-          .withIndex("by_repo_workStatus_deleted_creator", (q) =>
-            q.eq("repoId", repoId).eq("workStatus", status).eq("deletedAt", undefined),
-          )
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      ),
+  return workStats(
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("sessions")
+        .withIndex("by_repo_workStatus_deleted_creator", (q) =>
+          q.eq("repoId", repoId).eq("workStatus", "done").eq("deletedAt", undefined),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     ),
   );
-  return workStats(perStatus.flat());
 }
 
 function percent(part: number, whole: number): number {

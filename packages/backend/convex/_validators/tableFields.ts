@@ -40,7 +40,7 @@ import {
   snapshotScheduleValidator,
   taskActivityFieldValidator,
   taskOriginValidator,
-  storedTaskStatusValidator,
+  taskStatusValidator,
   teamMemberRoleValidator,
   themeValidator,
   usageLimitCompletenessValidator,
@@ -543,7 +543,7 @@ export const sessionWorkFields = {
   coordinatorOf: v.optional(v.id("projects")),
   previewOf: v.optional(v.id("projects")),
   aveThreadOf: v.optional(v.id("aveThreads")),
-  workStatus: v.optional(storedTaskStatusValidator),
+  workStatus: v.optional(taskStatusValidator),
   review: v.optional(
     v.object({
       askedAt: v.number(),

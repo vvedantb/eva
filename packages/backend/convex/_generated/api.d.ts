@@ -236,7 +236,6 @@ import type * as _migrations_backfillExperimentalFlags from "../_migrations/back
 import type * as _migrations_backfillNumIds from "../_migrations/backfillNumIds.js";
 import type * as _migrations_backfillQueuedMessageOrder from "../_migrations/backfillQueuedMessageOrder.js";
 import type * as _migrations_backfillSessionChats from "../_migrations/backfillSessionChats.js";
-import type * as _migrations_boardStatuses from "../_migrations/boardStatuses.js";
 import type * as _migrations_deleteRepos from "../_migrations/deleteRepos.js";
 import type * as _migrations_excludeConvexUrlFromSandbox from "../_migrations/excludeConvexUrlFromSandbox.js";
 import type * as _migrations_handTriageToEva from "../_migrations/handTriageToEva.js";
@@ -900,7 +899,6 @@ declare const fullApi: ApiFromModules<{
   "_migrations/backfillNumIds": typeof _migrations_backfillNumIds;
   "_migrations/backfillQueuedMessageOrder": typeof _migrations_backfillQueuedMessageOrder;
   "_migrations/backfillSessionChats": typeof _migrations_backfillSessionChats;
-  "_migrations/boardStatuses": typeof _migrations_boardStatuses;
   "_migrations/deleteRepos": typeof _migrations_deleteRepos;
   "_migrations/excludeConvexUrlFromSandbox": typeof _migrations_excludeConvexUrlFromSandbox;
   "_migrations/handTriageToEva": typeof _migrations_handTriageToEva;

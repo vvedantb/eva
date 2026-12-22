@@ -2,21 +2,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import type { TaskStatus } from "@eva/shared/taskMeta";
 
-type StoredStatus = NonNullable<Doc<"sessions">["workStatus"]>;
-
-/** Maps a stored status to the one every reader uses (see `storedTaskStatusValidator`). */
-export function readTaskStatus(stored: StoredStatus): TaskStatus {
-  switch (stored) {
-    case "code_review":
-    case "business_review":
-      return "in_progress";
-    case "cancelled":
-      return "done";
-    default:
-      return stored;
-  }
-}
-
 /** A work session (standalone, project task or Draft): its row with the record fields set. */
 export type WorkSession = Doc<"sessions"> & { workStatus: TaskStatus };
 
@@ -50,9 +35,7 @@ export function sessionProjectRef(session: RoleFields): Id<"projects"> | undefin
 /** The session as a work session, or null for coordinator, preview and Ave sessions. */
 export function asWorkSession(session: Doc<"sessions">): WorkSession | null {
   const { workStatus } = session;
-  return workStatus === undefined
-    ? null
-    : { ...session, workStatus: readTaskStatus(workStatus) };
+  return workStatus === undefined ? null : { ...session, workStatus };
 }
 
 /** The rows that hold a record, as work sessions. */

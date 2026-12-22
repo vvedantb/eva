@@ -8,38 +8,11 @@ export function literalUnion<const Values extends readonly [string, ...string[]]
   return v.union(...values.map((value) => v.literal<Values[number]>(value)));
 }
 
-/** The statuses of a piece of work. */
+/** The statuses of a piece of work. The review and cancelled ones went after schema-narrowing-ok: b2Statuses. */
 export const taskStatusValidator = literalUnion(WORK_STATUSES);
-type TaskStatus = Infer<typeof taskStatusValidator>;
 
-/**
- * Statuses in the database only until `dataMigrations:b2Statuses` has run.
- * Every read maps them (`asWorkSession`); nothing writes them. They leave the
- * schema after schema-narrowing-ok: b2Statuses.
- */
-export const storedTaskStatusValidator = v.union(
-  taskStatusValidator,
-  literalUnion(["code_review", "business_review", "cancelled"]),
-);
-export type StoredTaskStatus = Infer<typeof storedTaskStatusValidator>;
-
-/** The stored values that read as `status`, for index reads. */
-export const STORED_TASK_STATUSES: Record<TaskStatus, readonly StoredTaskStatus[]> = {
-  draft: ["draft"],
-  todo: ["todo"],
-  in_progress: ["in_progress", "code_review", "business_review"],
-  done: ["done", "cancelled"],
-};
-
-export const OPEN_TASK_STATUSES = [
-  ...STORED_TASK_STATUSES.todo,
-  ...STORED_TASK_STATUSES.in_progress,
-] as const;
-
-export const NON_DRAFT_TASK_STATUSES = [
-  ...OPEN_TASK_STATUSES,
-  ...STORED_TASK_STATUSES.done,
-] as const;
+export const OPEN_TASK_STATUSES = ["todo", "in_progress"] as const;
+export const NON_DRAFT_TASK_STATUSES = [...OPEN_TASK_STATUSES, "done"] as const;
 
 export const RUN_STATUSES = [
   "queued",

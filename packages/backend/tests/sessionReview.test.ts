@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, mock, test, vi } from "bun:tes
 import type { BoardColumn } from "@eva/shared";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import { moveToBoardStatus } from "../convex/_migrations/boardStatuses";
 import schema from "../convex/schema";
 import { readBoard } from "./_helpers/board";
 import { modules } from "./_helpers/convexModules";
@@ -219,42 +218,6 @@ describe("In Review follows who was asked", () => {
       expect((await f.t.run((ctx) => ctx.db.get(askId)))?.read).toBe(true);
       await f.as("Ana").mutation(api.sessions.updateStatus, { id: f.sessionId, status: "in_progress" });
       expect(await waitingOn(f)).toBeUndefined();
-    },
-    TIMEOUT_MS,
-  );
-});
-
-describe("b2Statuses", () => {
-  test(
-    "maps the retired statuses, and the Board shows them the same before and after",
-    async () => {
-      const f = await fixture();
-      const stored = await f.t.run(async (ctx) => {
-        const base = await ctx.db.get(f.sessionId);
-        if (!base) throw new Error("session missing");
-        const { _id, _creationTime, ...row } = base;
-        return [
-          await ctx.db.insert("sessions", { ...row, workStatus: "code_review" }),
-          await ctx.db.insert("sessions", { ...row, workStatus: "business_review" }),
-          await ctx.db.insert("sessions", { ...row, workStatus: "cancelled" }),
-        ];
-      });
-      const counts = async () => [
-        await boardCount(f, "todo"),
-        await boardCount(f, "in_progress"),
-        await boardCount(f, "in_review"),
-        await boardCount(f, "done"),
-      ];
-      expect(await counts()).toEqual([0, 3, 0, 1]);
-      const pass = () =>
-        f.t.run(async (ctx) => {
-          for (const row of await ctx.db.query("sessions").collect()) await moveToBoardStatus(ctx, row);
-        });
-      await pass();
-      await pass();
-      expect(await counts()).toEqual([0, 3, 0, 1]);
-      const statuses = await f.t.run((ctx) => Promise.all(stored.map((id) => ctx.db.get(id))));
-      expect(statuses.map((row) => row?.workStatus)).toEqual(["in_progress", "in_progress", "done"]);
     },
     TIMEOUT_MS,
   );
