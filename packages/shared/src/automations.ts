@@ -4,12 +4,12 @@ import {
   triggerHasEvent,
   USER_REPO_EVENTS,
   type AutomationTrigger,
-  type Doc,
+  type RunEmail,
   type RepoEventKind,
 } from "@eva/backend";
 import cronstrue from "cronstrue";
 
-export { canRunByHand } from "@eva/backend";
+export { canResendRunEmail, canRunByHand, type RunEmail } from "@eva/backend";
 
 export const CRON_TRIGGER: AutomationTrigger = { kind: "cron" };
 
@@ -107,8 +107,6 @@ export function automationRunTone(status: string): "success" | "destructive" | "
 export function isAutomationRunActive(status: string): boolean {
   return status === "running" || status === "queued";
 }
-
-export type RunEmail = NonNullable<Doc<"automationRuns">["email"]>;
 
 export function runEmailStatusLabel(email: RunEmail): string {
   switch (email.status) {
