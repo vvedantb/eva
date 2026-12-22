@@ -7,12 +7,10 @@ export type SeededAppReturn = {
   status?: "running" | "seeded" | "fallback";
 };
 
-/** Legacy rows may still carry warmup fields that fail return validators. */
 export type SeededAppInput = SeededAppReturn & {
   warmupStatus?: string;
 };
 
-/** Drops legacy warmup fields still present on older prod rows. */
 export function sanitizeSeededApps(
   seededApps: SeededAppInput[] | undefined,
 ): SeededAppReturn[] | undefined {

@@ -4,24 +4,15 @@ import {
   reportedWindows,
   snapshotOf,
   type UsageAccountEntry,
-} from "./_utils";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
+} from "@eva/shared/usageLimits";
 import { UsageWindowRow } from "./UsageWindowRow";
+import { ListEnter } from "@vvedantb/ui";
 
 interface UsageProviderSectionProps {
   entry: UsageAccountEntry;
-  /** Passed in so every row in one card measures against the same instant. */
   now: number;
 }
 
-/**
- * One credential's reading: the plan windows the provider reported, or a line
- * saying why there are none to draw.
- *
- * The account's name trails the heading, muted: the plan is what the numbers
- * measure, and the label is the only thing telling two of the same plan apart —
- * so it is shown for every entry, the shared team credential ("Team") included.
- */
 export function UsageProviderSection({
   entry,
   now,

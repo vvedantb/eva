@@ -16,15 +16,14 @@ import {
   RUN_ID,
   SCRIPT_STARTED_AT,
   WORK_DIR,
-  hasMcpConfig,
 } from "./config.js";
+import { hasEvaMcpConfig } from "./evaMcp.js";
 import { runSdkDaemon } from "./providers/claudeSdkDaemon.js";
 import { runCodexAppServerDaemon } from "./providers/codexAppServerDaemon.js";
 import {
   runCursorDaemon,
   runCursorTurnWorker,
 } from "./providers/cursorSdkDaemon.js";
-import { callConvexWithRetry } from "./http/convexClient.js";
 import { ensureGithubToken } from "./providers/githubToken.js";
 import { callbackState as S } from "./runtime/state.js";
 import {
@@ -33,10 +32,7 @@ import {
 } from "./runtime/turnLease.js";
 import { waitForPendingClaudeUsageReport } from "./runtime/usageLimits.js";
 import { persistTurnWork } from "./runtime/turnPersist.js";
-import {
-  appendTurnCheckpoint,
-  beginTurnCheckpoint,
-} from "./runtime/turnCheckpoint.js";
+import { beginTurnCheckpoint } from "./runtime/turnCheckpoint.js";
 import { materializeSystemSkills } from "./runtime/systemSkills.js";
 import { startBranchWatcher } from "./runtime/branchWatcher.js";
 import {
@@ -55,6 +51,7 @@ import {
   providerAttemptTimedOut,
   providerAttemptWasInterrupted,
   resolveProviderAttemptOutcome,
+  sendTurnCompletion,
   writeDoneFile,
 } from "./runtime/completion.js";
 import {
@@ -65,12 +62,9 @@ import {
 import type { JsonObject } from "./types.js";
 import { hasNewTaskCommitSince, log, readGitHeadSha } from "./utils.js";
 import { writeOomScoreAdj } from "./runtime/daemonProcess.js";
-import { serializeSteps } from "./parse/stepBudget.js";
+import { startMemoryGuard } from "./runtime/vmMemory.js";
+import { serializeFinalSteps, serializeSteps } from "./parse/stepBudget.js";
 
-// Cursor chat turns run in disposable children so the SDK cannot retain heap
-// across messages. The lightweight parent daemon remains alive to claim turns
-// and process cancellation. Enter the worker before touching the parent's ready
-// marker or installing its process-exit bookkeeping.
 if (IS_CURSOR_TURN_WORKER) {
   try {
     await runCursorTurnWorker();
@@ -91,37 +85,24 @@ process.on("exit", (code) => {
   try {
     if (S.rawLogStream) S.rawLogStream.end();
   } catch {
-    /* ignore */
   }
 });
 
 try {
   unlinkSync(READY_FILE);
 } catch {
-  /* ignore */
 }
 
-// Bias the kernel OOM killer away from this callback. If the sandbox runs out
-// of memory during a heavy tool step (e.g. `npx tsc`), the agent subtree should
-// die — not the process responsible for heartbeats and failure reporting.
-// Lowering our own score requires privilege, so this is best-effort; a spawned
-// child's score is raised at spawn time (opencodeServer.ts) as the portable half.
 writeOomScoreAdj("self", "-600");
+
+startMemoryGuard();
 
 S.lastStepType = "thinking";
 
-// Before either provider path starts — the agent scans `.agents/skills` on
-// startup, so installed Eva skills must already be on disk.
 materializeSystemSkills();
 
-// Above the provider split on purpose: each daemon below blocks for the life of
-// the process, so this is the one place that runs exactly once per daemon
-// process for Claude, Codex and Cursor alike (and for one-shot job runs). The
-// Cursor turn worker exited further up, so it never doubles the reports.
 startBranchWatcher();
 
-// Interactive chats keep one provider process warm and claim staged turns.
-// Jobs (tasks / automations / arena) omit CLAIM_MUTATION and stay one-shot.
 if (CLAIM_MUTATION) {
   if (PROVIDER === "claude") {
     await runSdkDaemon();
@@ -143,14 +124,10 @@ if (!preflightOk) {
 
 startStreamingLoops();
 
-// Deliverable folders are not cleared at startup: the end-of-turn harvest
-// archives posted files into `.posted/`, so any top-level leftovers are
-// failed uploads from a crashed turn — this turn's harvest posts them.
 for (const d of [WORK_DIR + "/screenshots", WORK_DIR + "/recordings"]) {
   try {
     mkdirSync(d, { recursive: true });
   } catch {
-    /* ignore */
   }
 }
 
@@ -172,7 +149,7 @@ log(
     " sessionId=" +
     (process.env.CLAUDE_SESSION_ID || "none") +
     " mcp=" +
-    (hasMcpConfig ? "yes" : "no"),
+    (hasEvaMcpConfig ? "yes" : "no"),
 );
 
 try {
@@ -187,7 +164,7 @@ try {
 
   const initialSessionMode = prepareProviderSessionState();
   const firstAttempt = await runProviderAttempt(initialSessionMode);
-  await flushStreaming();
+  await flushStreaming({ force: true });
 
   let finalCode = firstAttempt.code;
   let finalTimedOutForNoOutput = Boolean(firstAttempt.timedOutForNoOutput);
@@ -232,46 +209,17 @@ try {
     timedOutForZombie: finalTimedOutForZombie,
     toolStallErrorMessage: finalToolStallErrorMessage,
   };
-  // Cursor can flush partial assistant text while a SIGTERM/SIGKILL is tearing
-  // down the process. extractResultEvent deliberately falls back to that text,
-  // so without this guard an interrupted recording turn reported its
-  // "recording now…" preamble as a successful final answer. Node reports a
-  // direct signal with `code=null`; shells can translate it to 137/143. Keep
-  // both forms so neither can masquerade as genuine completion.
   const agentWasInterrupted = providerAttemptWasInterrupted(finalAttempt);
   const attemptEndedDueToTimeout = providerAttemptTimedOut(finalAttempt);
   const { success: runSucceededWithResult, error: resolvedError } =
     resolveProviderAttemptOutcome(finalAttempt, finalResultEvent);
   let errorValue: string | null = resolvedError;
 
-  // The final result text is delivered separately (rendered as the chat
-  // message via `result`/`resultSummary`). If the last streamed "response"
-  // step carries essentially the same text, drop it so the response isn't
-  // shown twice. Trailing thinking steps are skipped when locating it (a
-  // status step may have been pushed after the response). Intermediate
-  // response steps (earlier turns before a tool call, etc.) are untouched.
-  const finalResultText = (finalResultEvent?.result ?? "").trim();
-  if (finalResultText) {
-    let lastIdx = S.accumulatedSteps.length - 1;
-    while (lastIdx >= 0 && S.accumulatedSteps[lastIdx].type === "thinking") {
-      lastIdx--;
-    }
-    const candidate = lastIdx >= 0 ? S.accumulatedSteps[lastIdx] : undefined;
-    if (candidate && candidate.type === "response") {
-      const detail = (candidate.detail ?? "").trim();
-      if (
-        detail &&
-        (finalResultText === detail ||
-          finalResultText.startsWith(detail) ||
-          detail.startsWith(finalResultText))
-      ) {
-        S.accumulatedSteps.splice(lastIdx, 1);
-      }
-    }
-  }
-
   for (const step of S.accumulatedSteps) step.status = "complete";
-  const activityLog = serializeSteps(S.accumulatedSteps);
+  const activityLog = serializeFinalSteps(
+    S.accumulatedSteps,
+    finalResultEvent?.result ?? "",
+  );
 
   let completionSuccess = agentWasInterrupted
     ? false
@@ -321,9 +269,6 @@ try {
   });
   appendCurrentTurnLease(completionArgs);
 
-  // Durability BEFORE completion: commit + push the turn's work so a VM death
-  // after this point cannot erase it (no-op for task runs — the commit gate
-  // and the run workflow's own push steps own those semantics).
   persistTurnWork();
 
   try {
@@ -336,11 +281,6 @@ try {
       exitCode: finalCode,
       error: errorValue,
     });
-    // Hard-exit: a tool step can leave a background child holding our stdio
-    // fds, which keeps the event loop alive forever. A lingering runner keeps
-    // holding the per-entity spawn flock, so every later one-shot launch for
-    // this entity loses the lock and the chat sticks on "Working…" (its
-    // heartbeat also keeps fooling the stall watchdog's liveness probe).
     process.exit(0);
   } catch (e) {
     console.error("Failed to send completion:", e);
@@ -353,10 +293,6 @@ try {
     process.exit(1);
   }
 } catch (err) {
-  // Durability BEFORE the failure completion, as the success path above does
-  // it: this process is about to exit, so nothing else publishes what the turn
-  // already committed. Best-effort — persistTurnWork logs and swallows every
-  // git failure, so the completion below always posts.
   persistTurnWork();
   syncProviderStateToPersist("fatal-error");
   await stopStreamingLoops();
@@ -383,11 +319,9 @@ try {
   };
   if (RUN_ID) errorArgs.runId = RUN_ID;
   appendCurrentTurnLease(errorArgs);
-  appendTurnCheckpoint(errorArgs);
   try {
-    await callConvexWithRetry("mutation", COMPLETION_MUTATION ?? "", errorArgs);
+    await sendTurnCompletion(COMPLETION_MUTATION ?? "", errorArgs);
   } catch {
-    /* ignore completion error path failures */
   }
   process.exit(1);
 }

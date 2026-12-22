@@ -1,0 +1,142 @@
+import { v } from "convex/values";
+import type { GenericDatabaseReader } from "convex/server";
+import type { DataModel, Doc, Id } from "../_generated/dataModel";
+import { internalMutation, type MutationCtx } from "../_generated/server";
+import {
+  sandboxActivitySourceValidator,
+  type SandboxActivitySource,
+} from "../_validators/tableFields";
+import { shouldTouchActivity } from "./idlePolicy";
+import { findSandboxOwnerBySandboxId, type ResolvedSandboxOwner } from "./owner";
+
+export interface SandboxActivityRef {
+  kind: Doc<"sandboxActivity">["kind"];
+  entityId: string;
+}
+
+export const sandboxActivityRefArgs = {
+  kind: v.literal("session"),
+  entityId: v.string(),
+};
+
+export function activityRefForOwner(
+  owner: ResolvedSandboxOwner,
+): SandboxActivityRef {
+  return { kind: owner.kind, entityId: String(owner.doc._id) };
+}
+
+export function activityRefForParentId(
+  db: GenericDatabaseReader<DataModel>,
+  parentId: string,
+): SandboxActivityRef | null {
+  return db.normalizeId("sessions", parentId)
+    ? { kind: "session", entityId: parentId }
+    : null;
+}
+
+export async function getSandboxActivity(
+  db: GenericDatabaseReader<DataModel>,
+  ref: SandboxActivityRef,
+): Promise<Doc<"sandboxActivity"> | null> {
+  return await db
+    .query("sandboxActivity")
+    .withIndex("by_entity", (q) =>
+      q.eq("kind", ref.kind).eq("entityId", ref.entityId),
+    )
+    .first();
+}
+
+export interface UserActivityAttribution {
+  source: SandboxActivitySource;
+  userId?: Id<"users">;
+}
+
+export async function touchUserActivity(
+  ctx: MutationCtx,
+  ref: SandboxActivityRef,
+  attribution: UserActivityAttribution,
+  now = Date.now(),
+): Promise<void> {
+  const row = await getSandboxActivity(ctx.db, ref);
+  const patch = {
+    lastUserActivityAt: now,
+    lastUserActivitySource: attribution.source,
+    lastUserActivityUserId: attribution.userId,
+  };
+  if (!row) {
+    await ctx.db.insert("sandboxActivity", { ...ref, ...patch });
+    return;
+  }
+  const sameAttribution =
+    row.lastUserActivitySource === attribution.source &&
+    row.lastUserActivityUserId === attribution.userId;
+  if (sameAttribution && !shouldTouchActivity(row.lastUserActivityAt, now)) {
+    return;
+  }
+  await ctx.db.patch(row._id, patch);
+}
+
+export async function touchAgentFinished(
+  ctx: MutationCtx,
+  ref: SandboxActivityRef,
+  now = Date.now(),
+): Promise<void> {
+  const row = await getSandboxActivity(ctx.db, ref);
+  if (!row) {
+    await ctx.db.insert("sandboxActivity", { ...ref, lastAgentFinishedAt: now });
+    return;
+  }
+  if (!shouldTouchActivity(row.lastAgentFinishedAt, now)) return;
+  await ctx.db.patch(row._id, { lastAgentFinishedAt: now });
+}
+
+export async function touchUserActivityBySandboxId(
+  ctx: MutationCtx,
+  sandboxId: string,
+  attribution: UserActivityAttribution,
+  now = Date.now(),
+): Promise<void> {
+  const owner = await findSandboxOwnerBySandboxId(ctx.db, sandboxId);
+  if (!owner) return;
+  await touchUserActivity(ctx, activityRefForOwner(owner), attribution, now);
+}
+
+export const touchBySandbox = internalMutation({
+  args: {
+    sandboxId: v.string(),
+    source: sandboxActivitySourceValidator,
+    clerkUserId: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const clerkUserId = args.clerkUserId;
+    const user = clerkUserId
+      ? await ctx.db
+          .query("users")
+          .withIndex("by_clerk_id", (q) => q.eq("clerkId", clerkUserId))
+          .first()
+      : null;
+    await touchUserActivityBySandboxId(ctx, args.sandboxId, {
+      source: args.source,
+      userId: user?._id,
+    });
+    return null;
+  },
+});
+
+export const touchUser = internalMutation({
+  args: {
+    ...sandboxActivityRefArgs,
+    source: sandboxActivitySourceValidator,
+    userId: v.optional(v.id("users")),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await touchUserActivity(
+      ctx,
+      { kind: args.kind, entityId: args.entityId },
+      { source: args.source, userId: args.userId },
+    );
+    return null;
+  },
+});

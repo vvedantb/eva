@@ -1,34 +1,44 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   cn,
+  CollapsibleUserMessageBody,
   formatModelDisplayLabel,
   Message as AIMessage,
   MessageContent,
-  MessageResponse,
-  motionFast,
+  tokenTransition,
   ProviderIcon,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@eva/ui";
-import { memo, type ReactNode } from "react";
+  Markdown,
+} from "@vvedantb/ui";
+import type { ReactNode } from "react";
 import { AnimatePresence, m } from "motion/react";
+import { CHAT_MARKDOWN_COMPONENTS } from "@/lib/components/chat/ChatMarkdownLink";
 import {
-  AgentSpawnCtaRow,
-  deriveAgentSpawnSummary,
-} from "@/lib/components/chat/_components/AgentSpawnCtaRow";
-import dayjs from "@eva/shared/dates";
-import { formatDuration } from "@eva/shared/duration";
+  isSystemSentMessage,
+  messageAttachments,
+  previewCommentAttachments,
+} from "@eva/shared";
 import {
+  previewCommentDisplay,
+  type PreviewCommentDisplay,
+} from "@eva/shared/previewAnnotationDisplay";
+import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
+import { formatMessageMeta } from "@eva/shared/dayLabel";
+import { useMutation } from "convex/react";
+import {
+  api,
   findAIModelOption,
   getReasoningLevelLabel,
-  type BackgroundAgentEntry,
   type Id,
 } from "@eva/backend";
 import { AgentMedia } from "@/lib/components/AgentMedia";
 import { ReviewCommentMessage } from "@/lib/components/chat/ReviewCommentMessage";
-import { CollapsibleUserMessageBody } from "@/lib/components/chat/CollapsibleUserMessageBody";
-import { ChatMessageActions } from "@/lib/components/chat/ChatMessageActions";
-import { ChatMessageContextMenu } from "@/lib/components/chat/ChatMessageContextMenu";
+import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
+import { messageMenuLabel } from "@eva/shared/messageMenu";
+import { isPlainTextReply } from "@eva/shared/evaReply";
+import {
+  ChatMessageContextMenu,
+  type ChatMessageActionItem,
+} from "@/lib/components/chat/ChatMessageContextMenu";
 import {
   useTurnCheckpointActions,
   type TurnCheckpointContext,
@@ -39,11 +49,25 @@ import {
 } from "@/lib/components/StreamingActivityDisplay";
 import { SystemAlertMessage } from "@/lib/components/SystemAlertMessage";
 import { UserMessageAttachments } from "@/lib/components/chat/imageAttachments";
-import { ChangedFilesCard } from "@/lib/components/chat/ChangedFilesCard";
-import { EvaIcon } from "@/lib/components/EvaIcon";
+import { IconEva } from "@vvedantb/ui/brand";
+import {
+  IconGitFork,
+  IconMessages,
+  IconLink,
+  IconPlayerStop,
+} from "@tabler/icons-react";
+import {
+  copyMessageLink,
+  useShowMessage,
+} from "@/lib/components/chat/messageLink";
+import { QuoteCard } from "@/lib/components/chat/QuoteCard";
 import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
-import { tokenizedToDisplayText } from "@/lib/components/mentions";
-import type { ChatBodyMessage } from "@/lib/components/chat/chatBodyUtils";
+import type { TaskThread, UserInitialsFields } from "@eva/shared";
+import type {
+  BubbleChat,
+  ChatBodyMessage,
+  ChatRepo,
+} from "@/lib/components/chat/chatBodyUtils";
 import {
   collectQuestionSteps,
   getAssistantTurnState,
@@ -55,128 +79,121 @@ import { ChatUiPanelTabs } from "@/lib/components/chat/generativeUi/ChatUiPanelT
 import { ScopeCheckChip } from "@/lib/components/chat/_components/ScopeCheckChip";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
+import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
+import { PreviewCommentContent } from "@/lib/components/previewComments/PreviewCommentContent";
+import {
+  ForwardedAttachments,
+  ForwardedTaskMedia,
+  SystemLines,
+  TaskThreadLine,
+} from "@/lib/components/chat/UpdateFold";
+import {
+  EvaReplyFrame,
+  EvaTeammateTurn,
+  OWN_BUBBLE_CLASS,
+  type SenderModel,
+  TeammateBubbleRow,
+  TeammateName,
+  BUBBLE_PADDING_STYLE,
+  TINTED_BUBBLE_CLASS,
+  USER_BUBBLE_CLASS,
+} from "@/lib/components/chat/MessageBubble";
 
-const EVA_ICON = <EvaIcon />;
+const EVA_ICON = <IconEva title="Eva" size={20} />;
 
-/** Squares the bottom-left corner against a teammate's side avatar. */
-function otherUserBubbleRadius(): string {
-  const r = "clamp(0.75rem, var(--radius), 1.25rem)";
-  return `${r} ${r} ${r} 0`;
+function turnSenderModel(
+  model: string | undefined,
+  reasoningLevel: string | undefined,
+  account: string | undefined,
+): SenderModel | undefined {
+  const option = model ? findAIModelOption(model) : undefined;
+  if (!option) return undefined;
+  const label = [
+    formatModelDisplayLabel(option.provider, option.label),
+    reasoningLevel ? getReasoningLevelLabel(reasoningLevel) : undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join(" · ");
+  return { label, account, provider: option.provider };
 }
 
-/** Provider mark under an assistant turn; tooltip lists model, effort, account. */
-function MessageModelIcon({
+function MessageMetaLine({
+  message,
   model,
-  reasoningLevel,
-  credentialSourceLabel,
 }: {
-  model: string;
-  reasoningLevel?: string;
-  credentialSourceLabel?: string;
+  message: ChatBodyMessage;
+  model: ReturnType<typeof turnSenderModel>;
 }) {
-  const option = findAIModelOption(model);
-  const modelLabel = formatModelDisplayLabel(option.provider, option.label);
-  const effortLabel = reasoningLevel
-    ? getReasoningLevelLabel(reasoningLevel)
-    : null;
-  const parts = [modelLabel];
-  if (effortLabel) parts.push(effortLabel);
-  if (credentialSourceLabel) parts.push(credentialSourceLabel);
-  const tooltip = parts.join(" · ");
-
+  const time = formatMessageMeta(
+    message.timestamp,
+    message.role === "assistant" ? message.finishedAt : undefined,
+  );
+  const parts = model ? [model.label, model.account] : [];
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/70"
-          aria-label={tooltip}
-        >
-          <ProviderIcon provider={option.provider} size={12} />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
+    <>
+      {model ? <ProviderIcon provider={model.provider} size={12} /> : null}
+      <span className="min-w-0 truncate">
+        {[...parts, time].filter((part) => part !== undefined).join(" · ")}
+      </span>
+    </>
   );
 }
 
 interface ChatMessageProps {
   message: ChatBodyMessage;
-  /**
-   * False for rows the user has already scrolled past — the transcript backlog
-   * mounts a whole chat at once, and 80 simultaneous enter animations is both
-   * wrong (nothing arrived) and the most expensive part of that commit.
-   */
+  updateFold?: ChatBodyMessage[];
+  taskThread?: TaskThread<ChatBodyMessage>;
   animateIn?: boolean;
-  repoBasePath: string;
-  isLatestAssistantTurn: boolean;
-  /** False in simple view, which hides diff surfaces entirely. */
-  showChangedFiles?: boolean;
-  changedFilesExpanded?: boolean;
-  onChangedFilesExpandedChange: (messageId: string, expanded: boolean) => void;
-  /** True when this user turn belongs to a teammate (left-aligned). */
+  repo?: ChatRepo;
+  showScopeCheck?: boolean;
   isOtherUser?: boolean;
-  /** First name shown above teammate bubbles. */
   senderFirstName?: string;
-  /** This user turn switches to a different model provider. */
+  sender?: UserInitialsFields;
+  bubbleChat?: BubbleChat;
+  joinsNext?: boolean;
+  joinsPrevious?: boolean;
   isHandoffBoundary?: boolean;
-  /**
-   * Preceding user turn's model snapshot — shown under the assistant reply
-   * (model lives on the user message at send/dequeue time).
-   */
   turnModel?: string;
   turnReasoningLevel?: string;
-  /** "Team" or the selected userProviderAccounts label/first name. */
   turnCredentialSourceLabel?: string;
   streamingActivity?: string;
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
-  /**
-   * Opens the Agents sandbox tab. Undefined on surfaces without one (tasks,
-   * projects), which also suppresses the sub-agent CTA row entirely.
-   */
-  onOpenAgentsTab?: () => void;
-  /** Entity-wide sub-agent lifecycle entries; narrowed to this turn's spawns. */
-  backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
   sandboxRunning?: boolean;
-  /**
-   * Sessions only: enables "Diff this turn" / "Restore to before this turn"
-   * on assistant turns that carry checkpoint shas.
-   */
   turnCheckpoint?: TurnCheckpointContext;
-  /**
-   * Re-sends the turn's prompt. Undefined while a turn is executing or the chat
-   * is read-only, which is what hides the Retry action on a failed turn.
-   */
+  citeHighlight?: boolean;
+  linkHighlight?: boolean;
+  onFork?: (messageId: string) => void;
+  onReply?: (messageId: string) => void;
   onRetryTurn?: (
     content: string,
     attachmentStorageIds?: Id<"_storage">[],
   ) => void;
-  /** The preceding user turn, i.e. what Retry re-sends. */
   precedingUser?: {
     content: string;
     attachmentStorageIds?: Id<"_storage">[];
   };
-  /**
-   * Agent-composed panels (`render_ui`) for this turn. On a settled assistant
-   * reply they take the prose's slot behind a UI / Text tab strip, so only one
-   * of the two renderings is on screen. Otherwise (user turn, still streaming,
-   * failed turn, no prose) they render directly above the meta row so a panel
-   * is never dropped.
-   */
   belowContent?: ReactNode;
+  artifacts?: ReactNode;
+  canRate?: boolean;
+  feedbackSentiment?: FeedbackSentiment;
+  feedbackComment?: string;
 }
 
-export const ChatMessage = memo(function ChatMessage({
+export function ChatMessage({
   message,
+  updateFold,
+  taskThread,
   animateIn = true,
-  repoBasePath,
-  isLatestAssistantTurn,
-  showChangedFiles = true,
-  changedFilesExpanded,
-  onChangedFilesExpandedChange,
+  repo,
+  showScopeCheck = false,
   isOtherUser = false,
   senderFirstName,
+  sender,
+  bubbleChat,
+  joinsNext = false,
+  joinsPrevious = false,
   isHandoffBoundary = false,
   turnModel,
   turnReasoningLevel,
@@ -185,14 +202,21 @@ export const ChatMessage = memo(function ChatMessage({
   streamingContent,
   onOpenFile,
   onViewDiff,
-  onOpenAgentsTab,
-  backgroundAgents,
   sandboxRunning,
   turnCheckpoint,
+  citeHighlight = false,
+  linkHighlight = false,
+  onFork,
+  onReply,
   onRetryTurn,
   precedingUser,
   belowContent,
+  artifacts,
+  canRate = false,
+  feedbackSentiment,
+  feedbackComment,
 }: ChatMessageProps) {
+  const rateTurn = useMutation(api.feedback.rateTurn);
   const checkpoint = useTurnCheckpointActions({
     message,
     context: turnCheckpoint,
@@ -203,73 +227,618 @@ export const ChatMessage = memo(function ChatMessage({
       <SystemAlertMessage
         content={message.content ?? ""}
         errorDetail={message.errorDetail}
+        alertTone={message.alertTone}
         timestamp={message.timestamp}
       />
     );
   }
 
-  const { isStreamingPlaceholder, changedFiles, questionSteps } =
-    getAssistantTurnState(message);
-  // While the turn is live the settled activityLog is not written yet, so the
-  // just-answered question comes off the streaming payload instead — that is
-  // what makes the record appear the moment the user submits.
-  const streamingQuestionSteps = isStreamingPlaceholder
-    ? collectQuestionSteps(parseActivitySteps(streamingActivity) ?? [])
-    : [];
-
-  const copySource =
-    message.content.trim().length > 0
-      ? message.content
-      : (streamingContent ?? "");
-  const copyPlain = copySource ? tokenizedToDisplayText(copySource) : undefined;
-
-  // Two MCP provenances, never both on one row: a child chat shows the turns
-  // posted from outside the composer, Eva shows the wake-ups its children fired.
-  const isOrchestratorNotification = message.orchestratorNotification === true;
-  const sentViaMcp = message.sentViaOrchestrator === true;
-  const orchestratorTag = isOrchestratorNotification
-    ? "agent update"
-    : sentViaMcp
-      ? "via MCP"
+  const turnState = getAssistantTurnState(message);
+  const copySource = turnCopySource(message.content, streamingContent);
+  const streaming = turnState.isStreamingPlaceholder;
+  const rowActions = [
+    streaming ? undefined : buildLinkAction(message._id),
+    buildForkAction(onFork, message._id),
+    streaming ? undefined : buildReplyAction(onReply, message._id),
+    ...checkpoint.items,
+  ].filter((action): action is ChatMessageActionItem => action !== undefined);
+  const rating =
+    message.role === "assistant" && canRate && !streaming
+      ? {
+          sentiment: feedbackSentiment,
+          comment: feedbackComment,
+          onRate: (
+            sentiment: FeedbackSentiment | null,
+            comment?: string,
+          ) =>
+            rateTurn({
+              messageId: message._id,
+              sentiment,
+              ...(comment !== undefined ? { comment } : {}),
+            }),
+        }
+      : undefined;
+  const threadControl =
+    onReply && (message.replyCount ?? 0) > 0 ? (
+      <ThreadSummary
+        rootId={message._id}
+        replyCount={message.replyCount ?? 0}
+        replierIds={message.replierIds ?? []}
+        lastReplyAt={message.lastReplyAt}
+        onOpen={() => onReply(message._id)}
+      />
+    ) : null;
+  const systemSent = isSystemSentMessage(message);
+  const evaTeammate =
+    message.role === "assistant" &&
+    bubbleChat !== "ave" &&
+    !systemSent &&
+    !streaming &&
+    isPlainTextReply({
+      content: message.content,
+      activityLog: message.activityLog,
+      errorType: message.errorType,
+      hasMedia: (message.media?.length ?? 0) > 0,
+      hasCards:
+        belowContent !== undefined ||
+        artifacts !== undefined ||
+        (showScopeCheck && message.scopeCheck !== undefined),
+    });
+  const sideTurn = isOtherUser || evaTeammate;
+  const senderModel =
+    message.role === "assistant"
+      ? turnSenderModel(
+          turnModel,
+          turnReasoningLevel,
+          turnCredentialSourceLabel,
+        )
       : undefined;
 
-  const mediaEntries = message.media ?? [];
+  return (
+    <>
+      <ChatMessageContextMenu
+        content={copySource}
+        extraItems={rowActions}
+        rating={rating}
+        meta={
+          streaming ? undefined : (
+            <MessageMetaLine message={message} model={senderModel} />
+          )
+        }
+      >
+        <m.div
+          data-message-id={message._id}
+          initial={animateIn ? { opacity: 0, y: 10 } : false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={tokenTransition.fast}
+          className={cn(
+            citeHighlight && "rounded-md ring-2 ring-primary/50",
+            linkHighlight && "rounded-md t-anchor-flash",
+          )}
+        >
+          {systemSent ? (
+            <SystemSentTurn
+              message={message}
+              updateFold={updateFold}
+              taskThread={taskThread}
+              belowContent={belowContent}
+              artifacts={artifacts}
+            />
+          ) : (
+            <AIMessage
+              from={evaTeammate ? "user" : message.role}
+              className={
+                sideTurn ? "ml-0 mr-auto justify-start gap-1.5" : undefined
+              }
+            >
+              {message.role === "user" ? (
+                <UserTurn
+                  message={message}
+                  repo={repo}
+                  isOtherUser={isOtherUser}
+                  senderFirstName={senderFirstName}
+                  sender={sender}
+                  joinsNext={joinsNext}
+                  isHandoffBoundary={isHandoffBoundary}
+                  belowContent={belowContent}
+                  artifacts={artifacts}
+                  bubble={bubbleChat}
+                />
+              ) : evaTeammate ? (
+                <EvaTeammateTurn
+                  showName={!joinsPrevious}
+                  joinsNext={joinsNext}
+                  capWidth={bubbleChat !== undefined}
+                  at={message.timestamp}
+                  model={senderModel}
+                >
+                  <PlainReplyBody message={message} />
+                </EvaTeammateTurn>
+              ) : (
+                <AssistantTurn
+                  message={message}
+                  turnState={turnState}
+                  showScopeCheck={showScopeCheck}
+                  bubble={bubbleChat}
+                  joinsPrevious={joinsPrevious}
+                  joinsNext={joinsNext}
+                  turnModel={turnModel}
+                  senderModel={senderModel}
+                  streamingActivity={streamingActivity}
+                  streamingContent={streamingContent}
+                  onOpenFile={onOpenFile}
+                  onViewDiff={onViewDiff}
+                  onRetryTurn={onRetryTurn}
+                  precedingUser={precedingUser}
+                  belowContent={belowContent}
+                  artifacts={artifacts}
+                />
+              )}
+            </AIMessage>
+          )}
+          {threadControl ? (
+            <div
+              className={cn(
+                "mt-1 flex flex-wrap items-center gap-2",
+                systemSent
+                  ? "justify-center"
+                  : message.role === "user" && !isOtherUser
+                    ? "justify-end"
+                    : cn(
+                        "justify-start",
+                        (sideTurn || bubbleChat) && "pl-8",
+                      ),
+              )}
+            >
+              {threadControl}
+            </div>
+          ) : null}
+        </m.div>
+      </ChatMessageContextMenu>
+      {checkpoint.dialogs}
+    </>
+  );
+}
 
-  // Only surfaces with an Agents tab get the doorway to it.
-  const agentSpawn = !onOpenAgentsTab
-    ? null
-    : deriveAgentSpawnSummary({
-        activityLog: message.activityLog,
-        streamingActivity,
-        backgroundAgents,
-        sandboxRunning,
-      });
-  const agentSpawnRow =
-    agentSpawn && onOpenAgentsTab ? (
-      <AgentSpawnCtaRow summary={agentSpawn} onOpen={onOpenAgentsTab} />
-    ) : null;
+function turnCopySource(content: string, streamingContent?: string): string {
+  return content.trim().length > 0 ? content : (streamingContent ?? "");
+}
 
+function buildForkAction(
+  onFork: ChatMessageProps["onFork"],
+  messageId: ChatBodyMessage["_id"],
+): ChatMessageActionItem | undefined {
+  return onFork
+    ? {
+        key: "fork",
+        label: messageMenuLabel("fork"),
+        icon: <IconGitFork className="size-4" />,
+        onClick: () => onFork(messageId),
+      }
+    : undefined;
+}
+
+function buildReplyAction(
+  onReply: ChatMessageProps["onReply"],
+  messageId: ChatBodyMessage["_id"],
+): ChatMessageActionItem | undefined {
+  return onReply
+    ? {
+        key: "reply",
+        label: messageMenuLabel("reply"),
+        icon: <IconMessages className="size-4" />,
+        onClick: () => onReply(messageId),
+      }
+    : undefined;
+}
+
+function buildLinkAction(
+  messageId: ChatBodyMessage["_id"],
+): ChatMessageActionItem {
+  return {
+    key: "copy-link",
+    label: messageMenuLabel("copy-link"),
+    icon: <IconLink className="size-4" />,
+    onClick: () => copyMessageLink(messageId),
+  };
+}
+
+function SystemSentTurn({
+  message,
+  updateFold,
+  taskThread,
+  belowContent,
+  artifacts,
+}: {
+  message: ChatBodyMessage;
+  updateFold?: ChatBodyMessage[];
+  taskThread?: TaskThread<ChatBodyMessage>;
+  belowContent?: ReactNode;
+  artifacts?: ReactNode;
+}) {
+  const rows = taskThread?.rows ?? updateFold ?? [message];
+  return (
+    <div className="flex w-full flex-col gap-2">
+      {taskThread ? (
+        <TaskThreadLine thread={taskThread} />
+      ) : (
+        <SystemLines rows={rows} />
+      )}
+      <ForwardedTaskMedia messages={rows} />
+      <ForwardedAttachments messages={rows} />
+      {belowContent}
+      {artifacts}
+    </div>
+  );
+}
+
+function UserTurn({
+  message,
+  repo,
+  isOtherUser,
+  senderFirstName,
+  sender,
+  joinsNext,
+  isHandoffBoundary,
+  belowContent,
+  artifacts,
+  bubble,
+}: {
+  joinsNext: boolean;
+  message: ChatBodyMessage;
+  repo?: ChatRepo;
+  isOtherUser: boolean;
+  senderFirstName?: string;
+  sender?: UserInitialsFields;
+  isHandoffBoundary: boolean;
+  belowContent?: ReactNode;
+  artifacts?: ReactNode;
+  bubble: BubbleChat | undefined;
+}) {
+  const comment = previewCommentDisplay(message);
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-0.5",
+        isOtherUser ? "items-start" : "items-end",
+      )}
+    >
+      {isOtherUser && senderFirstName ? (
+        <TeammateName name={senderFirstName} pii at={message.timestamp} />
+      ) : null}
+      <UserTurnBubble
+        message={message}
+        comment={comment}
+        repo={repo}
+        isOtherUser={isOtherUser}
+        sender={sender}
+        joinsNext={joinsNext}
+        bubble={bubble}
+      />
+      {isHandoffBoundary && message.model !== undefined ? (
+        <HandoffModelChip
+          model={message.model}
+          className={isOtherUser ? "ml-8" : undefined}
+        />
+      ) : null}
+      {belowContent ? (
+        <div className="mt-1 flex w-full flex-col gap-2">{belowContent}</div>
+      ) : null}
+      {artifacts ? (
+        <div className="mt-1 flex w-full flex-col gap-2">{artifacts}</div>
+      ) : null}
+    </div>
+  );
+}
+
+function UserTurnBubble({
+  message,
+  comment,
+  repo,
+  isOtherUser,
+  sender,
+  joinsNext,
+  bubble,
+}: {
+  message: ChatBodyMessage;
+  comment: PreviewCommentDisplay | null;
+  repo?: ChatRepo;
+  isOtherUser: boolean;
+  sender?: UserInitialsFields;
+  joinsNext: boolean;
+  bubble: BubbleChat | undefined;
+}) {
+  const body =
+    comment === null ? (
+      <UserMessageBody message={message} repo={repo} />
+    ) : (
+      <PreviewCommentContent
+        page={<PreviewCommentPage messageId={message._id} comment={comment} />}
+        text={<UserMessageText text={comment.text} repo={repo} />}
+        attachments={
+          <UserMessageAttachments
+            attachments={previewCommentAttachments(message)}
+            className="mt-2 mb-0"
+          />
+        }
+      />
+    );
+  const content = isOtherUser ? (
+    <TeammateBubbleRow
+      avatar={
+        <UserMessageAvatar
+          userId={message.userId}
+          user={sender}
+          size="chat"
+        />
+      }
+      joinsNext={joinsNext}
+    >
+      {body}
+    </TeammateBubbleRow>
+  ) : (
+    <div className="flex min-w-0 max-w-full items-end gap-2">
+      <MessageContent
+        className={cn(USER_BUBBLE_CLASS, OWN_BUBBLE_CLASS)}
+        style={BUBBLE_PADDING_STYLE}
+      >
+        {body}
+      </MessageContent>
+    </div>
+  );
+  return bubble ? (
+    <div className="min-w-0 max-w-[70%]">{content}</div>
+  ) : (
+    content
+  );
+}
+
+interface AssistantTurnProps {
+  message: ChatBodyMessage;
+  turnState: ReturnType<typeof getAssistantTurnState>;
+  showScopeCheck: boolean;
+  bubble: BubbleChat | undefined;
+  joinsPrevious: boolean;
+  joinsNext: boolean;
+  turnModel?: string;
+  senderModel?: SenderModel;
+  streamingActivity?: string;
+  streamingContent?: string;
+  onOpenFile?: (path: string) => void;
+  onViewDiff?: (repoRelativePath?: string) => void;
+  onRetryTurn?: ChatMessageProps["onRetryTurn"];
+  precedingUser?: ChatMessageProps["precedingUser"];
+  belowContent?: ReactNode;
+  artifacts?: ReactNode;
+}
+
+function AssistantTurn({
+  message,
+  turnState,
+  showScopeCheck,
+  bubble,
+  joinsPrevious,
+  joinsNext,
+  turnModel,
+  senderModel,
+  streamingActivity,
+  streamingContent,
+  onOpenFile,
+  onViewDiff,
+  onRetryTurn,
+  precedingUser,
+  belowContent,
+  artifacts,
+}: AssistantTurnProps) {
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const turnErrorTitle = getTurnErrorTitle({
     errorType: message.errorType,
     turnModel,
     messageModel: message.model,
   });
-  // A panel and the prose that introduced it are two renderings of one answer,
-  // so the panel takes the slot and the prose moves behind a tab. Needs real
-  // prose to switch to, and a failed turn shows its error notice instead.
   const panelTabs =
     belowContent !== undefined &&
     turnErrorTitle === null &&
     message.content.trim().length > 0;
-  /* wrap-anywhere: without it a long unbreakable token is silently clipped by
-     MessageContent's overflow-hidden. */
-  const turnProse = (
-    <MessageResponse className="prose prose-sm dark:prose-invert max-w-none wrap-anywhere">
-      {message.content}
-    </MessageResponse>
+
+  return (
+    <>
+      <AssistantTurnContent
+        bubble={bubble}
+        senderModel={senderModel}
+        joinsPrevious={joinsPrevious}
+        joinsNext={joinsNext}
+        message={message}
+        turnState={turnState}
+        streamingActivity={streamingActivity}
+        streamingContent={streamingContent}
+        onOpenFile={onOpenFile}
+        onRetryTurn={onRetryTurn}
+        precedingUser={precedingUser}
+        belowContent={belowContent}
+        turnErrorTitle={turnErrorTitle}
+        panelTabs={panelTabs}
+      />
+      {artifacts ? (
+        <div className="mt-1 flex flex-col gap-2">{artifacts}</div>
+      ) : null}
+      {showScopeCheck && message.scopeCheck ? (
+        <div className="mt-1">
+          <ScopeCheckChip
+            check={message.scopeCheck}
+            {...(!simpleSandboxTabs && onViewDiff ? { onViewDiff } : {})}
+          />
+        </div>
+      ) : null}
+      {belowContent && !panelTabs ? (
+        <div className="mt-2 flex flex-col gap-2">{belowContent}</div>
+      ) : null}
+    </>
   );
-  // Retrying means re-sending the prompt this turn answered, so it needs the
-  // turn before it; a failure with nothing above it has nothing to repeat.
+}
+
+function AssistantTurnContent({
+  message,
+  turnState,
+  streamingActivity,
+  streamingContent,
+  onOpenFile,
+  onRetryTurn,
+  precedingUser,
+  belowContent,
+  turnErrorTitle,
+  panelTabs,
+  bubble,
+  joinsPrevious,
+  joinsNext,
+  senderModel,
+}: Omit<
+  AssistantTurnProps,
+  "showScopeCheck" | "turnModel" | "artifacts"
+> & {
+  turnErrorTitle: string | null;
+  panelTabs: boolean;
+}) {
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const { isStreamingPlaceholder, questionSteps } = turnState;
+  const streamingSteps = isStreamingPlaceholder
+    ? (parseActivitySteps(streamingActivity) ?? [])
+    : [];
+  const streamingQuestionSteps = collectQuestionSteps(streamingSteps);
+  const streamingTextIsInline =
+    !simpleChatActivity && streamingSteps.some((step) => step.type === "response");
+
+  const mediaEntries = message.media ?? [];
+
+  const content = (
+    <MessageContent
+      className={bubble ? TINTED_BUBBLE_CLASS : "px-1 py-2"}
+      style={bubble ? BUBBLE_PADDING_STYLE : undefined}
+    >
+      {isStreamingPlaceholder && bubble ? (
+        <AssistantQuestionCards steps={streamingQuestionSteps} />
+      ) : isStreamingPlaceholder ? (
+        <>
+          <StreamingActivityDisplay
+            activity={streamingActivity}
+            name="Eva"
+            startedAt={message.timestamp}
+            onOpenFile={onOpenFile}
+          />
+          {simpleChatActivity ? (
+            <AssistantQuestionCards steps={streamingQuestionSteps} />
+          ) : null}
+          {streamingContent && !streamingTextIsInline ? (
+            <div data-assistant-cite-source={message._id}>
+              <Markdown
+                className="mt-2"
+                mode="streaming"
+                components={CHAT_MARKDOWN_COMPONENTS}
+              >
+                {streamingContent}
+              </Markdown>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {message.replyQuote ? <ReplyQuote quote={message.replyQuote} /> : null}
+          {message.activityLog && !bubble && (
+            <ActivityLogDisplay
+              activityLog={message.activityLog}
+              messageId={message._id}
+              name="Eva"
+              icon={EVA_ICON}
+              startedAt={message.timestamp}
+              finishedAt={message.finishedAt}
+              onOpenFile={onOpenFile}
+            />
+          )}
+          {bubble || simpleChatActivity ? (
+            <AssistantQuestionCards steps={questionSteps} />
+          ) : null}
+          <AssistantTurnOutcome
+            message={message}
+            turnErrorTitle={turnErrorTitle}
+            panelTabs={panelTabs}
+            belowContent={belowContent}
+            onRetryTurn={onRetryTurn}
+            precedingUser={precedingUser}
+          />
+          <AgentMedia entries={mediaEntries} />
+        </>
+      )}
+    </MessageContent>
+  );
+
+  return bubble === "coordinator" ? (
+    <EvaReplyFrame
+      showName={!joinsPrevious}
+      showAvatar={!joinsNext}
+      at={message.timestamp}
+      model={senderModel}
+    >
+      {content}
+    </EvaReplyFrame>
+  ) : bubble ? (
+    <div className="w-full min-w-0">
+      <div className="min-w-0 w-fit max-w-full">{content}</div>
+    </div>
+  ) : (
+    content
+  );
+}
+
+function PlainReplyBody({ message }: { message: ChatBodyMessage }) {
+  return (
+    <div data-assistant-cite-source={message._id}>
+      {message.replyQuote ? <ReplyQuote quote={message.replyQuote} /> : null}
+      <Markdown mode="static" components={CHAT_MARKDOWN_COMPONENTS}>
+        {message.content}
+      </Markdown>
+      {message.stopped ? (
+        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+          <IconPlayerStop size={12} />
+          Stopped
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ReplyQuote({ quote }: { quote: { messageId: string; text: string } }) {
+  const showMessage = useShowMessage();
+  return (
+    <div className="mb-2">
+      <QuoteCard
+        text={quote.text}
+        lines={2}
+        onShow={() => showMessage(quote.messageId)}
+      />
+    </div>
+  );
+}
+
+function AssistantTurnOutcome({
+  message,
+  turnErrorTitle,
+  panelTabs,
+  belowContent,
+  onRetryTurn,
+  precedingUser,
+}: {
+  message: ChatBodyMessage;
+  turnErrorTitle: string | null;
+  panelTabs: boolean;
+  belowContent?: ReactNode;
+  onRetryTurn?: ChatMessageProps["onRetryTurn"];
+  precedingUser?: ChatMessageProps["precedingUser"];
+}) {
+  const turnProse = (
+    <Markdown mode="static" components={CHAT_MARKDOWN_COMPONENTS}>
+      {message.content}
+    </Markdown>
+  );
   const retryAction =
     onRetryTurn && precedingUser
       ? {
@@ -283,291 +852,72 @@ export const ChatMessage = memo(function ChatMessage({
       : null;
 
   return (
-    <>
-      <ChatMessageContextMenu
-        content={copySource}
-        extraItems={checkpoint.items}
-      >
+    <AnimatePresence mode="wait" initial={false}>
+      {turnErrorTitle !== null ? (
         <m.div
-          data-message-id={message._id}
-          initial={animateIn ? { opacity: 0, y: 10 } : false}
-          animate={{ opacity: 1, y: 0 }}
-          transition={motionFast}
+          key="turn-error"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={tokenTransition.fast}
         >
-          <AIMessage
-            from={message.role}
-            className={
-              isOtherUser ? "ml-0 mr-auto justify-start gap-1.5" : undefined
-            }
-          >
-            {message.role === "user" ? (
-              <div
-                className={cn(
-                  "flex flex-col gap-0.5",
-                  isOtherUser ? "items-start" : "items-end",
-                )}
-              >
-                {isOtherUser && senderFirstName ? (
-                  <span
-                    data-pii
-                    className={cn(
-                      "text-[11px] font-medium text-muted-foreground",
-                      // Avatar (16) + gap (8) + bubble px-3 (12) → align with bubble text
-                      "pl-9",
-                    )}
-                  >
-                    {senderFirstName}
-                  </span>
-                ) : null}
-                {orchestratorTag ? (
-                  <span
-                    className={cn(
-                      "rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground",
-                      isOtherUser ? "ml-9" : undefined,
-                    )}
-                  >
-                    {orchestratorTag}
-                  </span>
-                ) : null}
-                {/* min-w-0 stops the default `min-width: auto` on this flex item
-                  from letting one unbreakable token (a JWT, a long URL) stretch
-                  the bubble past the message column. */}
-                <div className="flex min-w-0 max-w-full items-end gap-2">
-                  {isOtherUser ? (
-                    <div className="shrink-0">
-                      <UserMessageAvatar userId={message.userId} />
-                    </div>
-                  ) : null}
-                  <MessageContent
-                    className={cn(
-                      "group px-3 py-2 text-foreground",
-                      isOtherUser
-                        ? "bg-secondary group-[.is-user]:ml-0 group-[.is-user]:bg-secondary"
-                        : isOrchestratorNotification || sentViaMcp
-                          ? // Not typed in the Eva composer — drop it a tone
-                            // step off the accent bubble.
-                            "rounded-surface bg-muted group-[.is-user]:bg-muted"
-                          : "rounded-surface bg-primary/10 group-[.is-user]:bg-primary/10",
-                    )}
-                    style={
-                      isOtherUser
-                        ? { borderRadius: otherUserBubbleRadius() }
-                        : undefined
-                    }
-                  >
-                    <UserMessageBody
-                      message={message}
-                      repoBasePath={repoBasePath}
-                    />
-                  </MessageContent>
-                </div>
-                {isHandoffBoundary && message.model !== undefined ? (
-                  <HandoffModelChip
-                    model={message.model}
-                    className={isOtherUser ? "ml-6" : undefined}
-                  />
-                ) : null}
-                {belowContent ? (
-                  <div className="mt-1 flex w-full flex-col gap-2">
-                    {belowContent}
-                  </div>
-                ) : null}
-                <UserMessageMeta
-                  align={isOtherUser ? "start" : "end"}
-                  copyPlain={copyPlain}
-                  timestamp={message.timestamp}
-                  className={isOtherUser ? "pl-6" : undefined}
-                />
-              </div>
-            ) : (
-              <>
-                <MessageContent className="px-1 py-2">
-                  {isStreamingPlaceholder ? (
-                    <>
-                      <StreamingActivityDisplay
-                        activity={streamingActivity}
-                        name="Eva"
-                        startedAt={message.timestamp}
-                        onOpenFile={onOpenFile}
-                      />
-                      {agentSpawnRow}
-                      <AssistantQuestionCards steps={streamingQuestionSteps} />
-                      {streamingContent ? (
-                        <MessageResponse className="prose prose-sm dark:prose-invert max-w-none mt-2 wrap-anywhere">
-                          {streamingContent}
-                        </MessageResponse>
-                      ) : null}
-                    </>
-                  ) : (
-                    <>
-                      {message.activityLog && (
-                        <ActivityLogDisplay
-                          activityLog={message.activityLog}
-                          messageId={message._id}
-                          name="Eva"
-                          icon={EVA_ICON}
-                          startedAt={message.timestamp}
-                          finishedAt={message.finishedAt}
-                          finalText={message.content}
-                          onOpenFile={onOpenFile}
-                        />
-                      )}
-                      {agentSpawnRow}
-                      <AssistantQuestionCards steps={questionSteps} />
-                      <AnimatePresence mode="wait" initial={false}>
-                        {turnErrorTitle !== null ? (
-                          <m.div
-                            key="turn-error"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            transition={motionFast}
-                          >
-                            <TurnErrorNotice
-                              title={turnErrorTitle}
-                              detail={stripErrorPrefix(message.content)}
-                              {...(retryAction ? { action: retryAction } : {})}
-                            />
-                          </m.div>
-                        ) : (
-                          <m.div
-                            key="turn-content"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            transition={motionFast}
-                          >
-                            {panelTabs ? (
-                              <ChatUiPanelTabs
-                                panel={belowContent}
-                                text={turnProse}
-                              />
-                            ) : (
-                              turnProse
-                            )}
-                          </m.div>
-                        )}
-                      </AnimatePresence>
-                      {showChangedFiles && changedFiles.length > 0 ? (
-                        <ChangedFilesCard
-                          files={changedFiles}
-                          isLatestAssistantTurn={isLatestAssistantTurn}
-                          expanded={changedFilesExpanded}
-                          onExpandedChange={(nextExpanded) =>
-                            onChangedFilesExpandedChange(
-                              message._id,
-                              nextExpanded,
-                            )
-                          }
-                          onOpenFile={onOpenFile}
-                          onViewDiff={onViewDiff}
-                        />
-                      ) : null}
-                      <AgentMedia entries={mediaEntries} />
-                    </>
-                  )}
-                </MessageContent>
-                {/* Sits above `belowContent` so agent-composed panels keep
-                    their promised slot directly over the meta row, and so the
-                    chip stays next to the changed-files card it judges.
-                    Deliberately not gated on `showChangedFiles`: the verdict is
-                    a safety signal, and simple view hiding it is exactly the
-                    reader who needs it. The hover card's per-hunk rows only
-                    link out when the diff surface exists — simple view bounces
-                    away from that tab, so they degrade to plain rows there. */}
-                {message.scopeCheck ? (
-                  <div className="mt-1">
-                    <ScopeCheckChip
-                      check={message.scopeCheck}
-                      {...(showChangedFiles && onViewDiff
-                        ? { onViewDiff }
-                        : {})}
-                    />
-                  </div>
-                ) : null}
-                {/* Only the panels the tab strip did not claim — a still-
-                    streaming or failed turn has no prose to trade places with. */}
-                {belowContent && !panelTabs ? (
-                  <div className="mt-2 flex flex-col gap-2">{belowContent}</div>
-                ) : null}
-                {turnModel || copyPlain || checkpoint.items.length > 0 ? (
-                  <div className="reveal-on-hover transition-opacity mt-0.5 flex items-center gap-2">
-                    {turnModel ? (
-                      <MessageModelIcon
-                        model={turnModel}
-                        reasoningLevel={turnReasoningLevel}
-                        credentialSourceLabel={turnCredentialSourceLabel}
-                      />
-                    ) : null}
-                    {copyPlain || checkpoint.items.length > 0 ? (
-                      <>
-                        <ChatMessageActions
-                          copyText={copyPlain}
-                          actions={checkpoint.items}
-                          className="ml-0.5"
-                          revealOnHover={false}
-                        />
-                        {message.finishedAt && message.timestamp ? (
-                          <span className="text-[11px] tabular-nums text-muted-foreground/60">
-                            {/* The turn's clock time is when Eva finished, not
-                                when it started — the duration next to it already
-                                says how long the reply took. */}
-                            {dayjs(message.finishedAt).format("h:mm A")} ·{" "}
-                            {formatDuration(
-                              message.timestamp,
-                              message.finishedAt,
-                            )}
-                          </span>
-                        ) : null}
-                      </>
-                    ) : null}
-                  </div>
-                ) : null}
-              </>
-            )}
-          </AIMessage>
+          <TurnErrorNotice
+            title={turnErrorTitle}
+            detail={stripErrorPrefix(message.content)}
+            {...(retryAction ? { action: retryAction } : {})}
+          />
         </m.div>
-      </ChatMessageContextMenu>
-      {checkpoint.dialogs}
-    </>
+      ) : (
+        <m.div
+          key="turn-content"
+          data-assistant-cite-source={message._id}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={tokenTransition.fast}
+        >
+          {panelTabs ? (
+            <ChatUiPanelTabs panel={belowContent} text={turnProse} />
+          ) : (
+            turnProse
+          )}
+          {message.stopped ? (
+            <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+              <IconPlayerStop size={12} />
+              Stopped
+            </p>
+          ) : null}
+        </m.div>
+      )}
+    </AnimatePresence>
   );
-});
+}
 
 function UserMessageBody({
   message,
-  repoBasePath,
+  repo,
 }: {
   message: ChatBodyMessage;
-  repoBasePath: string;
+  repo?: ChatRepo;
 }) {
   return (
     <>
-      <UserMessageAttachments
-        attachments={
-          message.attachments ??
-          message.attachmentUrls?.map((url) => ({
-            url,
-            contentType: url ? "image/*" : null,
-          }))
-        }
-      />
+      <UserMessageAttachments attachments={messageAttachments(message)} />
       {message.content ? (
-        <CollapsibleUserMessageBody text={message.content}>
-          <ReviewCommentMessage
-            text={message.content}
-            repoBasePath={repoBasePath}
-          />
-        </CollapsibleUserMessageBody>
+        <UserMessageText text={message.content} repo={repo} />
       ) : null}
     </>
   );
 }
 
-/**
- * Provider mark under the user turn that switched providers — the quiet twin of
- * the "Handed off from X to Y" alert row. Matches the `orchestratorTag` chip
- * above the bubble so both provenance tags read as one family.
- */
+function UserMessageText({ text, repo }: { text: string; repo?: ChatRepo }) {
+  return (
+    <CollapsibleUserMessageBody text={text}>
+      <ReviewCommentMessage text={text} repo={repo} />
+    </CollapsibleUserMessageBody>
+  );
+}
+
 function HandoffModelChip({
   model,
   className,
@@ -579,46 +929,15 @@ function HandoffModelChip({
   return (
     <m.span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground",
+        "inline-flex items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground",
         className,
       )}
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={motionFast}
+      transition={tokenTransition.fast}
     >
       <ProviderIcon provider={option.provider} size={10} />
       {formatModelDisplayLabel(option.provider, option.label)}
     </m.span>
-  );
-}
-
-function UserMessageMeta({
-  align,
-  copyPlain,
-  timestamp,
-  className,
-}: {
-  align: "start" | "end";
-  copyPlain?: string;
-  timestamp?: number;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "reveal-on-hover transition-opacity flex items-center gap-3",
-        align === "start" ? "justify-start" : "justify-end",
-        className,
-      )}
-    >
-      {copyPlain ? (
-        <ChatMessageActions copyText={copyPlain} revealOnHover={false} />
-      ) : null}
-      {timestamp ? (
-        <span className="text-[11px] text-muted-foreground/60">
-          {dayjs(timestamp).format("h:mm A")}
-        </span>
-      ) : null}
-    </div>
   );
 }

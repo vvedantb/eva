@@ -1,0 +1,130 @@
+import { reopenProject } from "../_projects/completion";
+import { internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
+import { syncSessionWorkArchive } from "./sessionTask";
+import { coordinatorProjectId, isStandaloneWork } from "./record";
+
+type ArchiveFields = Pick<Doc<"sessions">, "archive">;
+
+export function isSessionArchived(session: ArchiveFields): boolean {
+  return session.archive !== undefined;
+}
+
+export function sessionDeleteAfter(session: ArchiveFields): number | undefined {
+  return session.archive?.sandboxDeleteAfter;
+}
+
+export async function archiveSession(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+): Promise<void> {
+  const now = Date.now();
+  const sandboxDeleteAfter = session.sandboxId
+    ? now + SANDBOX_DELETE_GRACE_MS
+    : undefined;
+  const archivedAt = session.archive?.archivedAt ?? now;
+  await ctx.db.patch(session._id, {
+    archive: { archivedAt, sandboxDeleteAfter },
+    updatedAt: now,
+  });
+  await syncSessionWorkArchive(ctx, session._id, true);
+  if (sandboxDeleteAfter === undefined) return;
+  await ctx.scheduler.runAfter(
+    SANDBOX_DELETE_GRACE_MS,
+    internal.sandboxCleanup.maybeDeleteSessionSandbox,
+    { sessionId: session._id },
+  );
+}
+
+export async function unarchiveSession(
+  ctx: MutationCtx,
+  sessionId: Id<"sessions">,
+  options: { touch: boolean },
+): Promise<void> {
+  await ctx.db.patch(sessionId, {
+    archive: undefined,
+    ...(options.touch ? { updatedAt: Date.now() } : {}),
+  });
+  await syncSessionWorkArchive(ctx, sessionId, false);
+}
+
+export async function reopenDoneSession(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+): Promise<Doc<"sessions">> {
+  if (!isSessionArchived(session) || !(await reopensOnMessage(ctx.db, session))) {
+    return session;
+  }
+  const projectId = coordinatorProjectId(session);
+  if (projectId !== undefined) await reopenProject(ctx, projectId);
+  await unarchiveSession(ctx, session._id, { touch: true });
+  return { ...session, archive: undefined };
+}
+
+async function reopensOnMessage(
+  db: DatabaseReader,
+  session: Doc<"sessions">,
+): Promise<boolean> {
+  if (isStandaloneWork(session)) return true;
+  const projectId = coordinatorProjectId(session);
+  if (projectId === undefined) return false;
+  const project = await db.get(projectId);
+  return project?.archivedAt === undefined && project?.completedAt !== undefined;
+}
+
+export async function clearDeletedSessionSandbox(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+): Promise<void> {
+  const { archive } = session;
+  await ctx.db.patch(session._id, {
+    sandboxId: undefined,
+    archive: archive && { archivedAt: archive.archivedAt },
+  });
+}
+
+/**
+ * A repo's standalone work sessions, live or archived (the Sessions list),
+ * newest first when `newest` is set. Rows outside any project include
+ * coordinator, preview and Ave sessions and saved Drafts, which are skipped.
+ */
+export async function listRepoSessionsByArchive(
+  db: DatabaseReader,
+  repoId: Id<"githubRepos">,
+  archived: boolean,
+  newest?: number,
+): Promise<Doc<"sessions">[]> {
+  const query = (reader: DatabaseReader) =>
+    reader
+      .query("sessions")
+      .withIndex("by_repo_project_deleted_archived", (q) => {
+        const notDeleted = q
+          .eq("repoId", repoId)
+          .eq("projectId", undefined)
+          .eq("deletedAt", undefined);
+        return archived
+          ? notDeleted.gte("archive.archivedAt", 0)
+          : notDeleted.eq("archive.archivedAt", undefined);
+      });
+  const listed = (session: Doc<"sessions">) =>
+    isStandaloneWork(session) && session.workStatus !== "draft";
+  if (newest === undefined) {
+    return (await query(db).collect()).filter(listed);
+  }
+  const rows: Doc<"sessions">[] = [];
+  for await (const session of query(db).order("desc")) {
+    if (!listed(session)) continue;
+    rows.push(session);
+    if (rows.length >= newest) break;
+  }
+  return rows;
+}
+
+/** Drops sessions that have not started: To do and Draft work. */
+export function filterStartedSessions(sessions: Doc<"sessions">[]): Doc<"sessions">[] {
+  return sessions.filter(
+    (session) => session.workStatus !== "todo" && session.workStatus !== "draft",
+  );
+}

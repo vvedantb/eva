@@ -1,93 +1,94 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
-import { authQuery, hasRepoAccess } from "../functions";
+import { authQuery, hasRepoAccess, hasTaskAccess } from "../functions";
 import { entityVisible, filterActiveEntities } from "../numId";
 import { firstUserMessagePreview } from "../_messages/preview";
+import { findMainChat } from "../_sessionChats/helpers";
 import {
+  aiModelValidator,
   deploymentStatusValidator,
+  normalizeAIModel,
   entityNumIdFields,
+  softDeleteFields,
   prStateValidator,
   sessionStatusValidator,
-  aiModelValidator,
-  reasoningLevelValidator,
 } from "../validators";
 import { sessionValidator } from "./helpers";
 import {
-  openSessionIdsForRepo,
+  filterStartedSessions,
+  isSessionArchived,
+  listRepoSessionsByArchive,
+} from "./archive";
+import {
+  chatTurnFlagsForRepos,
   sessionIsExecuting,
 } from "../_chat/turnProjection";
+import { unreadLookupForList } from "../chatReads";
+import {
+  findCoordinatorSession,
+  isStandaloneSession,
+  ownedSessionOwnerValidator,
+  type OwnedSessionOwner,
+} from "./owner";
+import { asWorkSession } from "./record";
+import { taskStatusValidator } from "../_validators/enums";
+import {
+  chatSeedSettings,
+  chatSeedValidator,
+  loadOwnerEntity,
+  type OwnerEntity,
+} from "./ownedSession";
+import { findWorkChat } from "./ownerState";
 
-/** The primary repo a linked-in session actually belongs to. */
 const linkedFromValidator = v.object({
   owner: v.string(),
   name: v.string(),
   rootDirectory: v.optional(v.string()),
+  label: v.optional(v.string()),
 });
 
-/**
- * Sidebar list shape: omit heavy session fields (planContent, terminal tail,
- * pendingTurn, etc.) so list subscriptions stay small. Detail views use `get`.
- *
- * First-message hover preview is not included — that would N+1 into messages
- * for every row. Hover cards fetch `getFirstMessagePreview` on demand.
- */
 const sessionListItemValidator = v.object({
   _id: v.id("sessions"),
   _creationTime: v.number(),
   ...entityNumIdFields,
+  ...softDeleteFields,
   repoId: v.id("githubRepos"),
   userId: v.id("users"),
   title: v.string(),
-  /** Set while "Regenerate title" is running; the sidebar disables the action and hints. */
   titleRegeneration: v.optional(v.object({ startedAt: v.number() })),
   branchName: v.optional(v.string()),
   baseBranch: v.optional(v.string()),
   prUrl: v.optional(v.string()),
   prState: v.optional(prStateValidator),
   sandboxId: v.optional(v.string()),
-  /** Last wake failure — the row's dot turns red instead of reading "Asleep". */
   sandboxError: v.optional(v.string()),
   updatedAt: v.optional(v.number()),
   status: sessionStatusValidator,
-  archived: v.optional(v.boolean()),
+  archived: v.boolean(),
   createdBy: v.optional(v.id("users")),
-  lastModel: v.optional(aiModelValidator),
-  lastReasoningLevel: v.optional(reasoningLevelValidator),
-  lastThinkingEnabled: v.optional(v.boolean()),
-  lastUse1mContext: v.optional(v.boolean()),
-  lastFastMode: v.optional(v.boolean()),
   deploymentStatus: v.optional(deploymentStatusValidator),
   deploymentUrl: v.optional(v.string()),
-  /** True for the user's persistent master session (badged in the sidebar). */
-  isOrchestrator: v.optional(v.boolean()),
-  /**
-   * True while a turn is in flight — either a tracked chat workflow, or a
-   * daemon-minted continuation (`/loop`), which never gets an
-   * `activeWorkflowId`. Same window as composer BorderBeam in practice
-   * (message-level isExecuting needs the open thread; list rows use this field
-   * instead of N+1 into messages).
-   */
   isExecuting: v.boolean(),
-  /**
-   * Set only on rows this repo sees through a linked checkout rather than as
-   * the session's own repo: the identity of the session's PRIMARY repo, so the
-   * sidebar can badge the row and link to it under the right app.
-   */
+  hasUnread: v.boolean(),
+  isAwaitingAnswer: v.boolean(),
   linkedFrom: v.optional(linkedFromValidator),
-  /** Number of linked repos cloned beside the primary (sidebar `+N` badge). */
   linkedRepoCount: v.optional(v.number()),
+  forkedFromSessionId: v.optional(v.id("sessions")),
 });
 
-/** Maps a full session doc to the slim list payload. */
 function toSessionListItem(
   session: Doc<"sessions">,
   openSessionIds: ReadonlySet<string>,
-  linkedFrom?: { owner: string; name: string; rootDirectory?: string },
+  awaitingAnswerIds: ReadonlySet<string>,
+  hasUnread: boolean,
+  linkedFrom: { owner: string; name: string; rootDirectory?: string } | undefined,
 ) {
   return {
     linkedFrom,
     linkedRepoCount: session.linkedRepoCount,
+    forkedFromSessionId: session.forkedFromSessionId,
     _id: session._id,
     _creationTime: session._creationTime,
     numId: session.numId,
@@ -104,67 +105,65 @@ function toSessionListItem(
     sandboxError: session.sandboxError,
     updatedAt: session.updatedAt,
     status: session.status,
-    archived: session.archived,
+    archived: isSessionArchived(session),
     createdBy: session.createdBy,
-    lastModel: session.lastModel,
-    lastReasoningLevel: session.lastReasoningLevel,
-    lastThinkingEnabled: session.lastThinkingEnabled,
-    lastUse1mContext: session.lastUse1mContext,
-    lastFastMode: session.lastFastMode,
     deploymentStatus: session.deploymentStatus,
     deploymentUrl: session.deploymentUrl,
-    isOrchestrator: session.isOrchestrator,
     isExecuting: sessionIsExecuting(session, openSessionIds),
+    hasUnread,
+    isAwaitingAnswer: awaitingAnswerIds.has(String(session._id)),
   };
 }
 
-/** Sorts sessions by most recently updated (falling back to creation time). */
 function byMostRecentlyUpdated(a: Doc<"sessions">, b: Doc<"sessions">): number {
   return (b.updatedAt ?? b._creationTime) - (a.updatedAt ?? a._creationTime);
 }
 
-/** A session this repo only sees because it is cloned into that session. */
 type LinkedSession = {
   session: Doc<"sessions">;
   linkedFrom: { owner: string; name: string; rootDirectory?: string };
 };
 
-/**
- * Sessions whose PRIMARY repo is some other app, but which clone this repo as a
- * linked checkout. They belong in this repo's sidebar too — the work happens
- * here — tagged with the primary's identity so the row links to the right app.
- *
- * `alreadyListed` holds the ids the caller found through `by_repo`, so a session
- * that is both primary and linked here is never listed twice.
- */
 async function gatherLinkedSessions(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
   archived: boolean,
   alreadyListed: ReadonlySet<string>,
 ): Promise<LinkedSession[]> {
-  const links = await db
-    .query("sessionRepos")
-    .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-    .collect();
+  const links = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessionRepos")
+      .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const seen = new Set<string>(alreadyListed);
-  const primaryRepos = new Map<string, Doc<"githubRepos"> | null>();
-  const rows: LinkedSession[] = [];
-
+  const sessionIds: Array<Id<"sessions">> = [];
   for (const link of links) {
     const sessionKey = String(link.sessionId);
     if (seen.has(sessionKey)) continue;
     seen.add(sessionKey);
-    const session = await db.get(link.sessionId);
-    if (!session) continue;
-    if (session.deletedAt !== undefined) continue;
-    if ((session.archived === true) !== archived) continue;
+    sessionIds.push(link.sessionId);
+  }
+  const fetched = await Promise.all(sessionIds.map((id) => db.get(id)));
+  const sessions = fetched.filter(
+    (session): session is Doc<"sessions"> =>
+      session !== null &&
+      isStandaloneSession(session) &&
+      session.deletedAt === undefined &&
+      isSessionArchived(session) === archived,
+  );
+  const primaryRepoIds = [...new Set(sessions.map((s) => s.repoId))];
+  const primaryRepoDocs = await Promise.all(
+    primaryRepoIds.map((id) => db.get(id)),
+  );
+  const primaryRepos = new Map<string, Doc<"githubRepos"> | null>();
+  primaryRepoIds.forEach((id, i) => {
+    primaryRepos.set(String(id), primaryRepoDocs[i]);
+  });
+  const rows: LinkedSession[] = [];
 
-    const repoKey = String(session.repoId);
-    if (!primaryRepos.has(repoKey)) {
-      primaryRepos.set(repoKey, await db.get(session.repoId));
-    }
-    const primaryRepo = primaryRepos.get(repoKey);
+  for (const session of sessions) {
+    const primaryRepo = primaryRepos.get(String(session.repoId));
     if (!primaryRepo) continue;
     rows.push({
       session,
@@ -178,122 +177,76 @@ async function gatherLinkedSessions(
   return rows;
 }
 
-/**
- * Open-turn ids for every repo the listed sessions actually run under. Turns are
- * filed against a session's primary repo, so a linked-in row's turn is invisible
- * to this repo's own `by_repo_open` range.
- */
-async function openIdsIncludingLinked(
+function turnFlagsIncludingLinked(
   db: DatabaseReader,
-  ownOpenIds: ReadonlySet<string>,
+  repoId: Id<"githubRepos">,
   linked: ReadonlyArray<LinkedSession>,
-): Promise<ReadonlySet<string>> {
-  if (linked.length === 0) return ownOpenIds;
-  const repoIds = new Map<string, Id<"githubRepos">>();
-  for (const row of linked) {
-    repoIds.set(String(row.session.repoId), row.session.repoId);
-  }
-  const sets = await Promise.all(
-    [...repoIds.values()].map((id) => openSessionIdsForRepo(db, id)),
-  );
-  const merged = new Set<string>(ownOpenIds);
-  for (const set of sets) {
-    for (const id of set) merged.add(id);
-  }
-  return merged;
+) {
+  return chatTurnFlagsForRepos(db, [
+    repoId,
+    ...linked.map((row) => row.session.repoId),
+  ]);
 }
 
-/** Lists all non-archived sessions for a repo, sorted by most recently updated. */
+async function toSessionListItems(
+  db: DatabaseReader,
+  userId: Id<"users">,
+  repoId: Id<"githubRepos">,
+  sessions: Doc<"sessions">[],
+  archived: boolean,
+) {
+  const [linked, hasUnread] = await Promise.all([
+    gatherLinkedSessions(
+      db,
+      repoId,
+      archived,
+      new Set(sessions.map((session) => String(session._id))),
+    ),
+    unreadLookupForList(db, userId, repoId, sessions.length),
+  ]);
+  const rows = [...sessions, ...linked.map((row) => row.session)];
+  const { openIds: openSessionIds, awaitingAnswerIds } =
+    await turnFlagsIncludingLinked(db, repoId, linked);
+  const linkedFromBySession = new Map(
+    linked.map((row) => [String(row.session._id), row.linkedFrom]),
+  );
+  return Promise.all(
+    rows
+      .sort(byMostRecentlyUpdated)
+      .map(async (session) =>
+        toSessionListItem(
+          session,
+          openSessionIds,
+          awaitingAnswerIds,
+          await hasUnread(session),
+          linkedFromBySession.get(String(session._id)),
+        ),
+      ),
+  );
+}
+
 export const list = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessionGroups = await Promise.all(
-      [undefined, false].map((archived) =>
-        ctx.db
-          .query("sessions")
-          .withIndex("by_repo_archived_and_deleted", (q) =>
-            q
-              .eq("repoId", args.repoId)
-              .eq("archived", archived)
-              .eq("deletedAt", undefined),
-          )
-          .collect(),
-      ),
+    const sessions = filterStartedSessions(
+      await listRepoSessionsByArchive(ctx.db, args.repoId, false),
     );
-    const sessions = sessionGroups.flat();
-    const linked = await gatherLinkedSessions(
-      ctx.db,
-      args.repoId,
-      false,
-      new Set(sessions.map((session) => String(session._id))),
-    );
-    const openSessionIds = await openIdsIncludingLinked(
-      ctx.db,
-      await openSessionIdsForRepo(ctx.db, args.repoId),
-      linked,
-    );
-    const linkedFromBySession = new Map(
-      linked.map((row) => [String(row.session._id), row.linkedFrom]),
-    );
-    return [...sessions, ...linked.map((row) => row.session)]
-      .sort(byMostRecentlyUpdated)
-      .map((session) =>
-        toSessionListItem(
-          session,
-          openSessionIds,
-          linkedFromBySession.get(String(session._id)),
-        ),
-      );
+    return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
   },
 });
 
-/** Lists all archived sessions for a repo, sorted by most recently updated. */
 export const listArchived = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_repo_archived_and_deleted", (q) =>
-        q
-          .eq("repoId", args.repoId)
-          .eq("archived", true)
-          .eq("deletedAt", undefined),
-      )
-      .collect();
-    const linked = await gatherLinkedSessions(
-      ctx.db,
-      args.repoId,
-      true,
-      new Set(sessions.map((session) => String(session._id))),
-    );
-    const openSessionIds = await openIdsIncludingLinked(
-      ctx.db,
-      await openSessionIdsForRepo(ctx.db, args.repoId),
-      linked,
-    );
-    const linkedFromBySession = new Map(
-      linked.map((row) => [String(row.session._id), row.linkedFrom]),
-    );
-    return [...sessions, ...linked.map((row) => row.session)]
-      .sort(byMostRecentlyUpdated)
-      .map((session) =>
-        toSessionListItem(
-          session,
-          openSessionIds,
-          linkedFromBySession.get(String(session._id)),
-        ),
-      );
+    const sessions = await listRepoSessionsByArchive(ctx.db, args.repoId, true);
+    return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, true);
   },
 });
 
-/**
- * Point-in-time first user-message preview for sidebar hover cards.
- * Messages stay the only source of truth — list subscriptions never join them.
- */
 export const getFirstMessagePreview = authQuery({
   args: { id: v.id("sessions") },
   returns: v.union(v.string(), v.null()),
@@ -301,26 +254,108 @@ export const getFirstMessagePreview = authQuery({
     const session = await ctx.db.get(args.id);
     if (!session) return null;
     if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
-    return await firstUserMessagePreview(ctx.db, args.id);
+    const mainChat = await findMainChat(ctx.db, args.id);
+    if (!mainChat) return null;
+    return await firstUserMessagePreview(ctx.db, mainChat._id);
   },
 });
 
-/** Counts non-archived sessions with "active" status for a repo. */
+/**
+ * The status of a work session's record, for the sidebar hover card. Null
+ * for a coordinator, preview or Ave session, or without access.
+ */
+export const recordStatus = authQuery({
+  args: { id: v.id("sessions") },
+  returns: v.union(taskStatusValidator, v.null()),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.id);
+    if (!session) return null;
+    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
+    return asWorkSession(session)?.workStatus ?? null;
+  },
+});
+
+const forkLinkValidator = v.object({
+  _id: v.id("sessions"),
+  title: v.string(),
+  numId: v.optional(v.number()),
+  repo: linkedFromValidator,
+});
+
+async function toForkLink(
+  db: DatabaseReader,
+  userId: Id<"users">,
+  session: Doc<"sessions"> | null,
+) {
+  const visible = entityVisible(session);
+  if (!visible) return null;
+  if (!(await hasRepoAccess(db, visible.repoId, userId))) return null;
+  const repo = await db.get(visible.repoId);
+  if (!repo) return null;
+  return {
+    _id: visible._id,
+    title: visible.title,
+    numId: visible.numId,
+    repo: {
+      owner: repo.owner,
+      name: repo.name,
+      rootDirectory: repo.rootDirectory,
+      label: repo.label,
+    },
+  };
+}
+
+export const getForkLinks = authQuery({
+  args: { id: v.id("sessions") },
+  returns: v.object({
+    forkedFrom: v.union(forkLinkValidator, v.null()),
+    forks: v.array(forkLinkValidator),
+  }),
+  handler: async (ctx, args) => {
+    const empty = { forkedFrom: null, forks: [] };
+    const session = await ctx.db.get(args.id);
+    if (!session) return empty;
+    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
+      return empty;
+    }
+    const forkedFrom = session.forkedFromSessionId
+      ? await toForkLink(
+          ctx.db,
+          ctx.userId,
+          await ctx.db.get(session.forkedFromSessionId),
+        )
+      : null;
+    const children = await ctx.db
+      .query("sessions")
+      .withIndex("by_forked_from", (q) => q.eq("forkedFromSessionId", args.id))
+      .take(20);
+    const forks = (
+      await Promise.all(
+        children.map((child) => toForkLink(ctx.db, ctx.userId, child)),
+      )
+    ).filter((link) => link !== null);
+    return { forkedFrom, forks };
+  },
+});
+
 export const countActive = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.number(),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return 0;
     const sessions = filterActiveEntities(
-      await ctx.db
-        .query("sessions")
-        .withIndex("by_repo_and_status", (q) =>
-          q.eq("repoId", args.repoId).eq("status", "active"),
-        )
-        .filter((q) => q.neq(q.field("archived"), true))
-        .collect(),
+      await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("sessions")
+          .withIndex("by_repo_and_status", (q) =>
+            q.eq("repoId", args.repoId).eq("status", "active"),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
     );
-    return sessions.length;
+    return sessions.filter(
+      (session) => isStandaloneSession(session) && !isSessionArchived(session),
+    ).length;
   },
 });
 
@@ -336,7 +371,84 @@ export const get = authQuery({
   },
 });
 
-/** Resolves a session by per-repo numeric id (URL segment). */
+export async function loadOwnerEntityWithAccess(
+  db: DatabaseReader,
+  owner: OwnedSessionOwner,
+  userId: Id<"users">,
+): Promise<OwnerEntity | null> {
+  const entity = await loadOwnerEntity(db, owner);
+  if (!entity) return null;
+  const allowed =
+    entity.kind === "work"
+      ? await hasTaskAccess(db, entity.session, userId)
+      : await hasRepoAccess(db, entity.project.repoId, userId);
+  return allowed ? entity : null;
+}
+
+export const ownerChatRefValidator = v.object({
+  sessionId: v.id("sessions"),
+  chatId: v.id("sessionChats"),
+});
+
+async function readOwned(
+  db: DatabaseReader,
+  userId: Id<"users">,
+  owner: OwnedSessionOwner,
+) {
+  const entity = await loadOwnerEntityWithAccess(db, owner, userId);
+  if (!entity) return null;
+  const [session, found] = await Promise.all([
+    entity.kind === "work"
+      ? entity.session
+      : findCoordinatorSession(db, entity.project._id),
+    findWorkChat(db, entity),
+  ]);
+  return {
+    entity,
+    session: session ? { sessionId: session._id, chatId: found?.chat._id } : null,
+  };
+}
+
+const ownedSessionRefValidator = v.object({
+  sessionId: v.id("sessions"),
+  chatId: v.optional(v.id("sessionChats")),
+});
+
+/**
+ * The session a task or project works on (its sandbox) and the chat it talks
+ * in (the Main chat of its own session), for the owner's chat and sandbox
+ * panels. `session` is null until the session exists; `chatId` absent until
+ * the chat exists. `ensureOwned`
+ * creates both. `chatSeed` is what the chat starts on (`chatSeedSettings`):
+ * clients show it until the chat has its own picks; `model` is the one it runs
+ * on now. Null when the owner is gone or not visible.
+ */
+export const getOwnedWithSeed = authQuery({
+  args: { owner: ownedSessionOwnerValidator },
+  returns: v.union(
+    v.object({
+      session: v.union(ownedSessionRefValidator, v.null()),
+      chatSeed: chatSeedValidator,
+      model: aiModelValidator,
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const read = await readOwned(ctx.db, ctx.userId, args.owner);
+    if (!read) return null;
+    const chatId = read.session?.chatId;
+    const [chatSeed, chat] = await Promise.all([
+      chatSeedSettings(ctx.db, read.entity),
+      chatId !== undefined ? ctx.db.get(chatId) : null,
+    ]);
+    return {
+      session: read.session,
+      chatSeed,
+      model: normalizeAIModel(chat?.lastModel ?? chatSeed.model),
+    };
+  },
+});
+
 export const getByNumId = authQuery({
   args: {
     repoId: v.id("githubRepos"),

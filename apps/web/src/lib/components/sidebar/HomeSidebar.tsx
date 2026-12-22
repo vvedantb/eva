@@ -1,10 +1,9 @@
-"use client";
-
 import { Link } from "@tanstack/react-router";
 import {
   IconLayoutDashboard,
   IconSparkles,
   IconStack2,
+  IconThumbUp,
 } from "@tabler/icons-react";
 import {
   SharedLayoutNav,
@@ -19,6 +18,7 @@ const WHATS_NEW_HREF = "/whats-new";
 const HOME_NAV = [
   { name: "Artifacts", href: "/artifacts", icon: IconLayoutDashboard },
   { name: "What's New", href: WHATS_NEW_HREF, icon: IconSparkles },
+  { name: "Feedback", href: "/feedback", icon: IconThumbUp },
 ] as const;
 
 interface HomeSidebarProps {
@@ -26,7 +26,6 @@ interface HomeSidebarProps {
   onNavigate?: () => void;
 }
 
-/** Second sidebar column for the global home routes (see `HOME_ROOTS`). */
 export function HomeSidebar({ pathname, onNavigate }: HomeSidebarProps) {
   const codebasesActive = pathname === "/home" || pathname.startsWith("/home/");
 

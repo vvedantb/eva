@@ -1,22 +1,20 @@
-import { useState } from "react";
 import { useMutation } from "convex/react";
 import { useNavigate } from "@tanstack/react-router";
-import { api, normalizeAIModel } from "@eva/backend";
+import { api, triggerHasEvent } from "@eva/backend";
 import type { Doc } from "@eva/backend";
-import { Button, ModelSelect, Switch, toast } from "@eva/ui";
-import { CronScheduleCard } from "@/lib/components/CronScheduleCard";
-import { SettingsStack } from "@/lib/components/settings/SettingsStack";
-import { SettingsSection } from "@/lib/components/settings/SettingsSection";
-import { SettingsField } from "@/lib/components/settings/SettingsField";
-import { SettingsToggleRow } from "@/lib/components/settings/SettingsToggleRow";
+import { Button, Switch, toast, SettingsStack, SettingsToggleRow, SettingsSection } from "@vvedantb/ui";
+import { LazyAutomationCronField } from "./LazyAutomationCronField";
 import { useRepo } from "@/lib/contexts/RepoContext";
-import { useAvailableAiModels } from "@/lib/hooks/useAvailableAiModels";
+import { AutomationModelSection } from "./AutomationModelSection";
+import { AlertWebhookFields } from "./AlertWebhookFields";
+import { EmailSettingsRows } from "./EmailSettingsRows";
+import { IssueLabelField } from "./TriggerSection";
+import {
+  automationTriggerOf,
+  createsTasks,
+  describeTrigger,
+} from "./trigger";
 
-/**
- * Settings tab for an installed system automation. eva owns the title, prompt
- * and mode; the schedule, model and the install-level toggles belong to the
- * user, as does uninstalling it from this app.
- */
 export function SystemAutomationSettings({
   automation,
   systemKey,
@@ -28,35 +26,61 @@ export function SystemAutomationSettings({
   repoOwner: string;
   repoName: string;
 }) {
-  const { repo, repoId } = useRepo();
+  const { repoId } = useRepo();
   const navigate = useNavigate();
   const updateAutomation = useMutation(api.automations.update);
   const uninstall = useMutation(api.automations.uninstallSystemAutomation);
-  // Mirrors SettingsForm: the cron field is controlled with a live local-time
-  // preview, so it needs an editing buffer and saves on blur.
-  const [cronDraft, setCronDraft] = useState(automation.cronSchedule);
-  const model = normalizeAIModel(automation.model ?? repo.defaultModel);
-  const { options: modelOptions } = useAvailableAiModels(repoId, model);
+  const trigger = automationTriggerOf(automation);
 
   const commit = (
     fields: Omit<Parameters<typeof updateAutomation>[0], "id">,
-  ) => {
-    void updateAutomation({ id: automation._id, ...fields })
-      .then(() => toast.success("Saved", { id: "automation-saved" }))
-      .catch(() =>
-        toast.error("Couldn't save changes", { id: "automation-saved" }),
-      );
-  };
+  ) =>
+    updateAutomation({ id: automation._id, ...fields })
+      .then(() => {
+        toast.success("Saved", { id: "automation-saved" });
+      })
+      .catch(() => {
+        toast.error("Couldn't save changes", { id: "automation-saved" });
+      });
 
   return (
     <SettingsStack>
-      <CronScheduleCard
-        value={cronDraft}
-        onChange={setCronDraft}
-        onBlurCommit={(v) => {
-          if (v !== automation.cronSchedule) commit({ cronSchedule: v });
-        }}
-      />
+      {trigger.kind === "cron" ? (
+        <LazyAutomationCronField
+          cronSchedule={automation.cronSchedule}
+          onSave={(cronSchedule) => commit({ cronSchedule })}
+        />
+      ) : (
+        <SettingsSection
+          title="Trigger"
+          description={describeTrigger(trigger)}
+          bodyVariant={
+            triggerHasEvent(trigger, "issue_labeled") ||
+            triggerHasEvent(trigger, "production_alert")
+              ? "form"
+              : "compact"
+          }
+          bodyClassName={
+            triggerHasEvent(trigger, "production_alert")
+              ? "grid gap-5"
+              : undefined
+          }
+        >
+          {trigger.kind === "event" &&
+          triggerHasEvent(trigger, "issue_labeled") ? (
+            <IssueLabelField
+              trigger={trigger}
+              onChange={(next) => commit({ trigger: next })}
+            />
+          ) : triggerHasEvent(trigger, "production_alert") ? (
+            <AlertWebhookFields automationId={automation._id} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Runs automatically; there is no schedule to set.
+            </p>
+          )}
+        </SettingsSection>
+      )}
 
       <SettingsSection title="Prompt">
         <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
@@ -64,40 +88,28 @@ export function SystemAutomationSettings({
         </p>
       </SettingsSection>
 
+      {createsTasks(trigger) || trigger.kind === "cron" ? (
       <SettingsSection title="Behaviour" bodyVariant="list">
-        <SettingsToggleRow
-          title="Enabled"
-          description="Run this automation on its schedule for this app."
-          action={
-            <Switch
-              checked={automation.enabled}
-              onCheckedChange={(next) => commit({ enabled: next })}
-              aria-label="Enabled"
-            />
-          }
-        />
-        <SettingsToggleRow
-          title="Send email"
-          description="Email this automation's run summary to all users when a run succeeds."
-          action={
-            <Switch
-              checked={automation.sendEmail === true}
-              onCheckedChange={(next) => commit({ sendEmail: next })}
-              aria-label="Send email"
-            />
-          }
-        />
-      </SettingsSection>
-
-      <SettingsSection title="Model">
-        <SettingsField label="Provider and model">
-          <ModelSelect
-            value={model}
-            options={modelOptions}
-            onValueChange={(m) => commit({ model: m })}
+        {createsTasks(trigger) ? (
+          <SettingsToggleRow
+            title="Start tasks automatically"
+            description="Start each new task as soon as it is created. When off, tasks wait in To do for someone to start them."
+            action={
+              <Switch
+                checked={automation.autoStartTasks !== false}
+                onCheckedChange={(next) => commit({ autoStartTasks: next })}
+                aria-label="Start tasks automatically"
+              />
+            }
           />
-        </SettingsField>
+        ) : null}
+        {trigger.kind === "cron" ? (
+          <EmailSettingsRows automation={automation} commit={commit} />
+        ) : null}
       </SettingsSection>
+      ) : null}
+
+      <AutomationModelSection automation={automation} commit={commit} />
 
       <SettingsSection
         title="Uninstall"
@@ -128,8 +140,11 @@ export function SystemAutomationSettings({
       </SettingsSection>
 
       <p className="px-4 text-xs leading-relaxed text-muted-foreground">
-        This automation is built into eva. Its title, prompt and report-only
-        mode are managed by eva; the schedule and model are yours to change.
+        This automation is built into eva. Its title, prompt, trigger and
+        report-only mode are managed by eva;{" "}
+        {trigger.kind === "cron"
+          ? "the schedule and model are yours to change."
+          : "the model is yours to change."}
       </p>
     </SettingsStack>
   );

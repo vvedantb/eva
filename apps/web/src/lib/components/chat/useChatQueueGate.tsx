@@ -1,0 +1,173 @@
+import { useState } from "react";
+import { queuePanelLabel } from "@eva/shared";
+import { useMutation } from "convex/react";
+import {
+  api,
+  DEFAULT_AI_MODEL,
+  findAIModelOption,
+  findUsageLimitHold,
+  getAIModelProvider,
+  isHeldByUsageLimit,
+  normalizeAIModel,
+  type AIModel,
+  type Id,
+} from "@eva/backend";
+import {
+  formatModelDisplayLabel,
+  getProviderLabel,
+  ConfirmDialog,
+} from "@vvedantb/ui";
+import type { ModelAccount } from "@vvedantb/ui";
+import { formatResetDistanceMs } from "@eva/shared/usageLimits";
+import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
+import {
+  QUEUE_SWITCH_COPY,
+  queueSwitchAccountLabel,
+  queueSwitchDescription,
+  resolveCredentialSourceLabel,
+} from "@eva/shared/usageLimitRecovery";
+import { catchMutationError } from "@/lib/utils/mutationToast";
+import type { ChatBodyMessage, ChatBodyQueuedMessage } from "./chatBodyUtils";
+
+type PendingSwitch =
+  | { kind: "model"; model: AIModel }
+  | { kind: "account"; accountId: string | null };
+
+export function useChatQueueGate({
+  parentId,
+  messages,
+  queuedMessages,
+  model,
+  accountId,
+  accounts,
+  resolveAccountId,
+  isSandboxActive,
+  setModel,
+  setAccount,
+}: {
+  parentId: Id<"sessionChats"> | undefined;
+  messages: ReadonlyArray<ChatBodyMessage>;
+  queuedMessages: ReadonlyArray<ChatBodyQueuedMessage>;
+  model: AIModel;
+  accountId: string | null;
+  accounts: ReadonlyArray<Pick<ModelAccount, "id" | "label">>;
+  resolveAccountId: (
+    id: string | null,
+  ) => Id<"userProviderAccounts"> | undefined;
+  isSandboxActive: boolean;
+  setModel: (model: AIModel) => void;
+  setAccount: (accountId: string | null) => Promise<void>;
+}) {
+  const now = useQuantizedNow(60_000);
+  const switchQueuedCredential = useMutation(
+    api.queuedMessages.switchCredential,
+  );
+  const [pending, setPending] = useState<PendingSwitch | null>(null);
+  const [isSwitching, setIsSwitching] = useState(false);
+
+  const hold = findUsageLimitHold(messages.toReversed(), now);
+  const heldCount = queuedMessages.filter((message) =>
+    isHeldByUsageLimit(
+      hold,
+      message.model ?? DEFAULT_AI_MODEL,
+      message.providerAccountId ?? null,
+    ),
+  ).length;
+  const releasesQueue = (nextModel: AIModel, nextAccountId: string | null) =>
+    heldCount > 0 && !isHeldByUsageLimit(hold, nextModel, nextAccountId);
+
+  const queueLabel = (isExecuting: boolean): string | undefined =>
+    queuePanelLabel({
+      isExecuting,
+      queuedCount: queuedMessages.length,
+      isSandboxActive,
+      heldResetIn:
+        hold !== null && heldCount > 0
+          ? formatResetDistanceMs(hold.resumeAt - now)
+          : undefined,
+    });
+
+  const guardedSetModel = (next: AIModel) => {
+    if (releasesQueue(next, accountId)) {
+      setPending({ kind: "model", model: next });
+      return;
+    }
+    setModel(next);
+  };
+
+  const guardedSetAccount = (next: string | null) => {
+    if (releasesQueue(model, next)) {
+      setPending({ kind: "account", accountId: next });
+      return;
+    }
+    void setAccount(next);
+  };
+
+  const confirmSwitch = (next: PendingSwitch) => {
+    setIsSwitching(true);
+    const nextModel = next.kind === "model" ? next.model : model;
+    const nextAccountId = next.kind === "account" ? next.accountId : accountId;
+    const ready =
+      next.kind === "account" ? setAccount(next.accountId) : Promise.resolve();
+    const queueParentId = parentId;
+    void catchMutationError(
+      ready.then(() =>
+        queueParentId === undefined
+          ? null
+          : switchQueuedCredential({
+              parentId: queueParentId,
+              model: nextModel,
+              providerAccountId: resolveAccountId(nextAccountId),
+            }),
+      ),
+      QUEUE_SWITCH_COPY.failed,
+      "chat-queue-switch-credential",
+    )
+      .then(() => {
+        if (next.kind === "model") setModel(next.model);
+        setPending(null);
+        setIsSwitching(false);
+      })
+      .catch(() => setIsSwitching(false));
+  };
+
+  const heldLabel =
+    hold?.model === undefined
+      ? ""
+      : getProviderLabel(getAIModelProvider(normalizeAIModel(hold.model)));
+  const pendingLabel =
+    pending === null
+      ? ""
+      : pending.kind === "model"
+        ? formatModelDisplayLabel(
+            getAIModelProvider(pending.model),
+            findAIModelOption(pending.model).label,
+          )
+        : queueSwitchAccountLabel(
+            resolveCredentialSourceLabel(pending.accountId, accounts),
+          );
+  const switchDialog = (
+    <ConfirmDialog
+      size="md"
+      open={pending !== null}
+      onOpenChange={(open) => {
+        if (!open) setPending(null);
+      }}
+      title={QUEUE_SWITCH_COPY.title}
+      description={queueSwitchDescription(heldCount, heldLabel, pendingLabel)}
+      confirmLabel={QUEUE_SWITCH_COPY.confirm}
+      onConfirm={() => {
+        if (pending !== null) confirmSwitch(pending);
+      }}
+      pending={isSwitching}
+    />
+  );
+
+  return {
+    isUsageLimitHeld: isHeldByUsageLimit(hold, model, accountId),
+    queueLabel,
+    setModel: guardedSetModel,
+    setAccount: guardedSetAccount,
+    switchDialog,
+  };
+}

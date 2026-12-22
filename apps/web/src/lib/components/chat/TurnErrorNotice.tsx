@@ -1,23 +1,12 @@
-import { Button } from "@eva/ui";
+import { Button } from "@vvedantb/ui";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
 interface TurnErrorNoticeProps {
-  /** What went wrong, in Eva's words: "Claude usage limit reached". */
   title: string;
-  /** The provider's own text, kept verbatim under the title. */
   detail?: string;
-  /**
-   * Way out of the failure, on the row itself (usually Retry). Omitted when the
-   * chat is read-only or there is nothing to re-send.
-   */
   action?: { label: string; onClick: () => void };
 }
 
-/**
- * A turn that failed, rendered as a failure rather than as a reply. The same
- * text as markdown body copy reads like Eva answering with the word "Error" in
- * it; the tone step and the icon say the turn did not run at all.
- */
 export function TurnErrorNotice({
   title,
   detail,

@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -13,15 +11,14 @@ import {
   DialogFooter,
   Button,
   Spinner,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 
-/** Starts selected quick tasks. Shared by the modal and Alt-click bypass. */
 export function useBulkRunTasks() {
-  const startExecution = useMutation(api.agentTasks.startExecution);
+  const startExecution = useMutation(api.sessions.startExecution);
 
   return async (
-    selectedTaskIds: Set<Id<"agentTasks">>,
+    selectedTaskIds: Set<Id<"sessions">>,
   ): Promise<{ startedCount: number; count: number }> => {
     const count = selectedTaskIds.size;
     const taskIds = [...selectedTaskIds];
@@ -43,7 +40,7 @@ export function useBulkRunTasks() {
 interface RunTasksModalProps {
   isOpen: boolean;
   onClose: () => void;
-  selectedTaskIds: Set<Id<"agentTasks">>;
+  selectedTaskIds: Set<Id<"sessions">>;
   onSuccess: () => void;
 }
 
@@ -62,8 +59,6 @@ export function RunTasksModal({
   const handleRun = async () => {
     setIsLoading(true);
     setRunError(null);
-    // Built out here: a ternary inside the `try` bails the React Compiler out
-    // of this whole file. See CLAUDE.md.
     const successMessage = `Started ${count} task${count === 1 ? "" : "s"}`;
     try {
       const { startedCount } = await runSelected(selectedTaskIds);

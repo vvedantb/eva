@@ -1,18 +1,5 @@
 "use node";
 
-/**
- * Provider factory: turns resolved {@link SandboxCredentials} into one
- * {@link SandboxClient} that routes every call to the provider that owns it.
- *
- * - `create` goes to the repo's preferred provider (`githubRepos.sandboxProvider`).
- * - `get` / `getSnapshot` / `deleteSnapshot` go by the id: Boat ids are `bx_…`,
- *   everything else is Vercel. A repo that switched provider therefore keeps
- *   reaching the sandboxes and snapshots it created before the switch, with no
- *   provider column on the eight tables that store a `sandboxId`.
- *
- * Credentials come from `resolveSandboxCredentials` in ../envVarResolver.ts.
- */
-
 import { providerForId } from "./boatApi";
 import { createBoatClient } from "./boatProvider";
 import type {
@@ -33,7 +20,7 @@ class RoutingSandboxClient implements SandboxClient {
     this.kind = credentials.preferred;
     this.clients = {
       ...(credentials.vercel
-        ? { vercel: createVercelClient(credentials.vercel) }
+        ? { vercel: createVercelClient(credentials.vercel, credentials.vercel.vcpus) }
         : {}),
       ...(credentials.boat ? { boat: createBoatClient(credentials.boat) } : {}),
     };
@@ -52,7 +39,8 @@ class RoutingSandboxClient implements SandboxClient {
   }
 
   async create(params: SandboxCreateParams): Promise<SandboxHandle> {
-    return await this.client(this.kind).create(params);
+    const kind = params.forkFrom ? providerForId(params.forkFrom) : this.kind;
+    return await this.client(kind, params.forkFrom).create(params);
   }
 
   async get(sandboxId: string): Promise<SandboxHandle> {

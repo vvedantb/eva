@@ -1,18 +1,8 @@
-"use client";
-
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import type { SandboxTab } from "@/lib/search-params";
 
-/**
- * Tab order matches `SandboxTabBar`'s always-visible rail (Preview, Browser,
- * Review). Editor / Computer follow when the surface enables them.
- */
 const SANDBOX_TAB_BAR_ORDER: SandboxTab[] = ["preview", "browser", "review"];
 
-/**
- * Returns the Shift+Tab cycle order: enabled builtins, then Editor/Computer
- * when shown, then File Viewer / PRD if shown, then custom tab slugs.
- */
 function getCyclableSandboxTabs(
   enabledTabs?: ReadonlyArray<SandboxTab>,
   showPrdTab?: boolean,
@@ -21,9 +11,9 @@ function getCyclableSandboxTabs(
   showFilesTab?: boolean,
   showComputerTab?: boolean,
   showEditorTab?: boolean,
-  showAgentsTab?: boolean,
   showArtifactsTab?: boolean,
   showDocumentsTab?: boolean,
+  leadingTabSlugs: ReadonlyArray<string> = [],
 ): string[] {
   const tabs = enabledTabs
     ? SANDBOX_TAB_BAR_ORDER.filter((tab) => enabledTabs.includes(tab))
@@ -33,8 +23,7 @@ function getCyclableSandboxTabs(
     ? [...withEditor, "computer"]
     : withEditor;
   const withFiles = showFilesTab ? [...withComputer, "files"] : withComputer;
-  const withAgents = showAgentsTab ? [...withFiles, "agents"] : withFiles;
-  const withPrd = showPrdTab ? [...withAgents, "prd"] : withAgents;
+  const withPrd = showPrdTab ? [...withFiles, "prd"] : withFiles;
   const withDesigns = showDesignsTab ? [...withPrd, "designs"] : withPrd;
   const withArtifacts = showArtifactsTab
     ? [...withDesigns, "artifacts"]
@@ -42,11 +31,19 @@ function getCyclableSandboxTabs(
   const withDocuments = showDocumentsTab
     ? [...withArtifacts, "documents"]
     : withArtifacts;
-  if (!customTabSlugs || customTabSlugs.length === 0) return withDocuments;
-  return [...withDocuments, ...customTabSlugs];
+  return [...leadingTabSlugs, ...withDocuments, ...(customTabSlugs ?? [])];
 }
 
-/** Cycles the visible right-panel tabs with `cycleSandboxTab`. */
+export function stepSandboxTab(
+  tabs: ReadonlyArray<string>,
+  activeTab: string,
+  step: 1 | -1,
+): string | undefined {
+  if (tabs.length === 0) return undefined;
+  const currentIndex = Math.max(tabs.indexOf(activeTab), 0);
+  return tabs[(currentIndex + step + tabs.length) % tabs.length];
+}
+
 export function useCycleSandboxTabHotkey({
   activeTab,
   onTabChange,
@@ -55,9 +52,9 @@ export function useCycleSandboxTabHotkey({
   showDesignsTab,
   showFilesTab,
   customTabSlugs,
+  leadingTabSlugs,
   showComputerTab,
   showEditorTab,
-  showAgentsTab,
   showArtifactsTab,
   showDocumentsTab,
   enabled = true,
@@ -69,9 +66,9 @@ export function useCycleSandboxTabHotkey({
   showDesignsTab?: boolean;
   showFilesTab?: boolean;
   customTabSlugs?: ReadonlyArray<string>;
+  leadingTabSlugs?: ReadonlyArray<string>;
   showComputerTab?: boolean;
   showEditorTab?: boolean;
-  showAgentsTab?: boolean;
   showArtifactsTab?: boolean;
   showDocumentsTab?: boolean;
   enabled?: boolean;
@@ -84,21 +81,19 @@ export function useCycleSandboxTabHotkey({
     showFilesTab,
     showComputerTab,
     showEditorTab,
-    showAgentsTab,
-    showArtifactsTab,
+      showArtifactsTab,
     showDocumentsTab,
+    leadingTabSlugs,
   );
 
-  useShortcut(
-    "cycleSandboxTab",
-    (e) => {
-      if (cyclableTabs.length === 0) return;
-      e.preventDefault();
-      const currentIndex = cyclableTabs.indexOf(activeTab);
-      const safeIndex = currentIndex === -1 ? 0 : currentIndex;
-      const nextIndex = (safeIndex + 1) % cyclableTabs.length;
-      onTabChange(cyclableTabs[nextIndex]);
-    },
-    { enabled: enabled && cyclableTabs.length > 1 },
-  );
+  const options = { enabled: enabled && cyclableTabs.length > 1 };
+  const cycle = (e: KeyboardEvent, step: 1 | -1) => {
+    const next = stepSandboxTab(cyclableTabs, activeTab, step);
+    if (next === undefined) return;
+    e.preventDefault();
+    onTabChange(next);
+  };
+
+  useShortcut("cycleSandboxTab", (e) => cycle(e, 1), options);
+  useShortcut("cycleSandboxTabBack", (e) => cycle(e, -1), options);
 }

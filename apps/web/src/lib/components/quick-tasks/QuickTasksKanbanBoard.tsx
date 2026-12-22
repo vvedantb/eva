@@ -1,185 +1,119 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useMutation } from "convex/react";
-import { api } from "@eva/backend";
+import { api, taskScheduledAt } from "@eva/backend";
+import { workCreatedAt } from "@eva/shared";
 import type { Id } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
-import { useState } from "react";
 import { KanbanBoard } from "@/lib/components/kanban/KanbanBoard";
 import { QuickTaskCard } from "./QuickTaskCard";
-import { isTaskAgentActive } from "@/lib/components/tasks/taskAgentActivity";
 import type { SelectionToggleOptions } from "./selectionRange";
 import { RunAllDialog } from "./RunAllDialog";
-import { Button, Spinner, toast } from "@eva/ui";
+import { Button, Spinner, ConfirmSkipHint, skipConfirmTitle } from "@vvedantb/ui";
 import { IconPlayerPlay } from "@tabler/icons-react";
-import { useRepo } from "@/lib/contexts/RepoContext";
+import type { TaskPlacement } from "@/lib/components/quick-tasks/taskPlacement";
 import {
-  ConfirmSkipHint,
-  requestConfirm,
-  skipConfirmTitle,
-  useAltHeld,
-} from "@/lib/confirm";
-import { entityPathSegment } from "@/lib/numId";
-import { useQuickTaskFilters } from "@/routes/_repo/$owner/$repo/quick-tasks/_utils";
+  useQuickTaskFilters,
+  useQuickTaskTodoDrafts,
+  type QuickTask as Task,
+  type QuickTaskColumns,
+} from "./boardFilters";
+import { ColumnLoadingMore } from "./ColumnLoadingMore";
+import { QuickTaskDraftRow } from "./QuickTaskDraftRow";
+import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";
+import { useBoardTaskMenu } from "./useBoardTaskMenu";
 import type { DisplayTaskStatus } from "@/lib/components/tasks/TaskStatusBadge";
 
-type Task = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
-type TaskStatus = Task["status"];
+type TaskStatus = Task["workStatus"];
 
 interface QuickTasksKanbanBoardProps {
-  tasks: Task[];
-  projectNames: Map<string, string>;
+  columns: QuickTaskColumns;
   isSelecting: boolean;
-  selectedIds: Set<Id<"agentTasks">>;
+  selectedIds: Set<Id<"sessions">>;
   onToggleSelect: (
-    id: Id<"agentTasks">,
-    options?: SelectionToggleOptions<Id<"agentTasks">>,
+    id: Id<"sessions">,
+    options?: SelectionToggleOptions<Id<"sessions">>,
   ) => void;
+  archived?: boolean;
+  placement: TaskPlacement;
 }
 
 export function QuickTasksKanbanBoard({
-  tasks: externalTasks,
-  projectNames,
+  columns,
   isSelecting,
   selectedIds,
   onToggleSelect,
+  archived = false,
+  placement,
 }: QuickTasksKanbanBoardProps) {
-  const { repoId, basePath } = useRepo();
-  const currentUserId = useQuery(api.auth.me);
-  const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
+  const { repoIds } = placement;
   const users = useQuery(api.users.listAll);
-  const projects = useQuery(api.projects.list, { repoId });
-  const projectNumIds = new Map(
-    (projects ?? []).flatMap((project) =>
-      project.numId === undefined ? [] : [[project._id, project.numId] as const],
-    ),
-  );
-  const updateStatus = useMutation(
-    api.agentTasks.updateStatus,
-  ).withOptimisticUpdate((localStore, args) => {
-    const current = localStore.getQuery(api.agentTasks.getAllTasks, { repoId });
-    if (current !== undefined) {
-      localStore.setQuery(
-        api.agentTasks.getAllTasks,
-        { repoId },
-        current.map((task) =>
-          task._id === args.id
-            ? { ...task, status: args.status, updatedAt: Date.now() }
-            : task,
-        ),
-      );
-    }
-  });
-  const startExecution = useMutation(api.agentTasks.startExecution);
   const [{ statuses }] = useQuickTaskFilters();
+  const liveTodoDrafts = useQuickTaskTodoDrafts(repoIds);
+  const todoDrafts = archived ? [] : liveTodoDrafts;
   const visibleStatuses = new Set<DisplayTaskStatus>(statuses);
-  const [isRunningAll, setIsRunningAll] = useState(false);
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const altHeld = useAltHeld();
 
-  // Respect the sort order applied by QuickTasksClient (default: updatedAt).
-  // Re-sorting here would override the user's chosen sort.
-  const tasks = externalTasks;
+  const tasks = columns.tasks ?? [];
+  const taskMenu = useBoardTaskMenu({ tasks, placement, archived });
+  const {
+    errorTaskIdSet,
+    changeStatus,
+    showRunAll,
+    isRunningAll,
+    requestRunAll,
+    runAllDialog,
+  } = useQuickTaskBoardActions(tasks, archived);
 
-  const taskIds = tasks.map((t) => t._id);
-  const errorTaskIds = useQuery(api.agentRuns.getTaskIdsWithLatestRunError, {
-    repoId,
-    taskIds,
-  });
-  const errorTaskIdSet = new Set(errorTaskIds ?? []);
-  const deploymentStatuses = useQuery(
-    api.agentRuns.getLatestDeploymentStatuses,
-    {
-      repoId,
-      taskIds,
-    },
-  );
-  const deploymentStatusMap = new Map<
-    string,
-    "queued" | "building" | "deployed" | "error"
-  >();
-  for (const entry of deploymentStatuses ?? []) {
-    deploymentStatusMap.set(entry.taskId, entry.deploymentStatus);
-  }
-
-  // Shift-click spans one column. `KanbanBoard` groups by status in `tasks`
-  // order, so grouping the same way here reproduces each column's visible order.
-  const idsByStatus = new Map<TaskStatus, Id<"agentTasks">[]>();
+  const idsByStatus = new Map<TaskStatus, Id<"sessions">[]>();
   for (const task of tasks) {
-    const column = idsByStatus.get(task.status);
+    const column = idsByStatus.get(task.workStatus);
     if (column) {
       column.push(task._id);
     } else {
-      idsByStatus.set(task.status, [task._id]);
+      idsByStatus.set(task.workStatus, [task._id]);
     }
   }
 
-  if (tasks.length === 0) {
+  if (tasks.length === 0 && todoDrafts.length === 0) {
     return null;
   }
 
   const handleStatusChange = async (id: string, status: TaskStatus) => {
     const task = tasks.find((t) => t._id === id);
-    if (task) await updateStatus({ id: task._id, status });
-  };
-
-  const todoTasks = tasks.filter((t) => t.status === "todo");
-  const ownedTodoTasks = todoTasks.filter((t) => t.createdBy === currentUserId);
-  const skippedCount = todoTasks.length - ownedTodoTasks.length;
-
-  const handleRunAll = async () => {
-    if (ownedTodoTasks.length === 0) return;
-    setIsRunningAll(true);
-    try {
-      const results = await Promise.all(
-        ownedTodoTasks.map(async (task) => {
-          try {
-            await startExecution({ id: task._id });
-            return true;
-          } catch (err) {
-            console.error(`Failed to start task ${task._id}:`, err);
-            return false;
-          }
-        }),
-      );
-      const failedCount = results.filter((started) => !started).length;
-      if (failedCount > 0) {
-        console.error(
-          `Run All started ${ownedTodoTasks.length - failedCount} of ${ownedTodoTasks.length} tasks`,
-        );
-        toast.error(
-          `Could not start ${failedCount} of ${ownedTodoTasks.length} tasks.`,
-        );
-      }
-    } catch (err) {
-      console.error("Failed to run all:", err);
-    }
-    setIsRunningAll(false);
+    if (task) await changeStatus(task._id, status);
   };
 
   return (
     <>
+      {taskMenu.wrap(
       <KanbanBoard
+        scrollKey={placement.scrollKey}
         items={tasks}
         visibleStatuses={visibleStatuses}
         onStatusChange={handleStatusChange}
         fillHeight
+        columnCount={columns.count}
+        onColumnEndReached={(status) => columns.column(status).loadMore()}
+        columnFooter={(status) => (
+          <ColumnLoadingMore status={columns.column(status).status} />
+        )}
+        columnLead={(status) =>
+          status === "todo"
+            ? todoDrafts.map((draft) => (
+                <div key={draft._id} className="pb-1.5">
+                  <QuickTaskDraftRow
+                    id={draft._id}
+                    repoId={draft.repoId}
+                    title={draft.title}
+                    description={draft.description}
+                  />
+                </div>
+              ))
+            : []
+        }
         columnExtra={(status) =>
-          status === "todo" && todoTasks.length > 0 ? (
+          status === "todo" && showRunAll && placement.oneAppActions !== false ? (
             <Button
               size="sm"
               title={skipConfirmTitle("Run All")}
-              onClick={(event) =>
-                requestConfirm(
-                  altHeld,
-                  () => setIsConfirmOpen(true),
-                  () => {
-                    void handleRunAll();
-                  },
-                  event,
-                )
-              }
+              onClick={requestRunAll}
               disabled={isRunningAll}
             >
               {isRunningAll ? (
@@ -192,107 +126,77 @@ export function QuickTasksKanbanBoard({
             </Button>
           ) : null
         }
-        renderCard={(task) => (
+        renderCard={(task) => {
+          const card = (
           <QuickTaskCard
+            app={placement.appFor?.(task)}
             id={task._id}
             title={task.title}
-            description={task.description}
-            status={task.status}
-            isAgentActive={isTaskAgentActive(task)}
+            description={task.descriptionPreview}
+            status={task.workStatus}
+            isAgentActive={task.isExecuting}
+            hasUnread={task.hasUnread}
+            isAwaitingAnswer={task.isAwaitingAnswer}
             priority={task.priority}
             numId={task.numId}
-            projectNumId={
-              task.projectId ? projectNumIds.get(task.projectId) : undefined
-            }
             hasError={errorTaskIdSet.has(task._id)}
-            deploymentStatus={deploymentStatusMap.get(task._id)}
-            sandboxStatus={task.reviewTaskSandboxStatus}
-            scheduledAt={task.scheduledAt}
+            sandboxStatus={task.sandboxStatus}
+            scheduledAt={taskScheduledAt(task)}
             tags={task.tags}
             createdByUser={users?.find((u) => u._id === task.createdBy)}
-            createdAt={task.createdAt}
-            projectName={
-              task.projectId ? projectNames.get(task.projectId) : undefined
-            }
-            href={
-              entityPathSegment(task)
-                ? `${basePath}/quick-tasks/${entityPathSegment(task)}`
-                : `${basePath}/quick-tasks`
-            }
+            createdAt={workCreatedAt(task)}
+            href={placement.hrefFor(task)}
+            onOpenMenu={(button) => taskMenu.openKebab(task._id, button)}
             onClick={
               isSelecting
                 ? (event) => {
                     event.preventDefault();
                     onToggleSelect(task._id, {
                       range: event.shiftKey,
-                      orderedIds: idsByStatus.get(task.status),
+                      orderedIds: idsByStatus.get(task.workStatus),
                     });
                   }
                 : undefined
             }
-            groupedCodebases={groupedCodebases ?? undefined}
             isSelecting={isSelecting}
             isSelected={selectedIds.has(task._id)}
             onToggleSelect={(event) =>
               onToggleSelect(task._id, {
                 range: event.shiftKey,
-                orderedIds: idsByStatus.get(task.status),
+                orderedIds: idsByStatus.get(task.workStatus),
               })
             }
-            assignedTo={task.assignedTo}
-            model={task.model}
-            providerAccountId={task.providerAccountId}
-            projectId={task.projectId}
-            repoId={task.repoId ?? repoId}
-            users={users ?? undefined}
-            currentUserId={currentUserId ?? undefined}
-            projects={projects ?? undefined}
           />
-        )}
-        renderOverlay={(task) => (
-          <QuickTaskCard
-            id={task._id}
-            title={task.title}
-            description={task.description}
-            status={task.status}
-            isAgentActive={isTaskAgentActive(task)}
-            priority={task.priority}
-            numId={task.numId}
-            projectNumId={
-              task.projectId ? projectNumIds.get(task.projectId) : undefined
-            }
-            hasError={errorTaskIdSet.has(task._id)}
-            deploymentStatus={deploymentStatusMap.get(task._id)}
-            sandboxStatus={task.reviewTaskSandboxStatus}
-            scheduledAt={task.scheduledAt}
-            tags={task.tags}
-            createdByUser={users?.find((u) => u._id === task.createdBy)}
-            createdAt={task.createdAt}
-            projectName={
-              task.projectId ? projectNames.get(task.projectId) : undefined
-            }
-            groupedCodebases={groupedCodebases ?? undefined}
-            isSelecting={isSelecting}
-            isSelected={selectedIds.has(task._id)}
-            assignedTo={task.assignedTo}
-            model={task.model}
-            providerAccountId={task.providerAccountId}
-            projectId={task.projectId}
-            repoId={task.repoId ?? repoId}
-            users={users ?? undefined}
-            currentUserId={currentUserId ?? undefined}
-            projects={projects ?? undefined}
-          />
-        )}
-      />
-      <RunAllDialog
-        isOpen={isConfirmOpen}
-        onOpenChange={setIsConfirmOpen}
-        ownedCount={ownedTodoTasks.length}
-        skippedCount={skippedCount}
-        onConfirm={handleRunAll}
-        isLoading={isRunningAll}
-      />
+          );
+          return placement.scopeCard ? placement.scopeCard(task, card) : card;
+        }}
+        renderOverlay={(task) => {
+          const card = (
+            <QuickTaskCard
+              id={task._id}
+              title={task.title}
+              description={task.descriptionPreview}
+              status={task.workStatus}
+              isAgentActive={task.isExecuting}
+              hasUnread={task.hasUnread}
+              isAwaitingAnswer={task.isAwaitingAnswer}
+              priority={task.priority}
+              numId={task.numId}
+              hasError={errorTaskIdSet.has(task._id)}
+              sandboxStatus={task.sandboxStatus}
+              scheduledAt={taskScheduledAt(task)}
+              tags={task.tags}
+              createdByUser={users?.find((u) => u._id === task.createdBy)}
+              createdAt={workCreatedAt(task)}
+              isSelecting={isSelecting}
+              isSelected={selectedIds.has(task._id)}
+            />
+          );
+          return placement.scopeCard ? placement.scopeCard(task, card) : card;
+        }}
+      />,
+      )}
+      <RunAllDialog {...runAllDialog} />
     </>
   );
 }

@@ -9,34 +9,22 @@ import {
   IconUsers,
 } from "@tabler/icons-react";
 import {
-  AutomationsIcon,
-  DocumentsIcon,
-  DraftsIcon,
-  InboxIcon,
-  ProjectsIcon,
-  QuickTasksIcon,
-  ReviewsIcon,
-  SessionsIcon,
-  StatsIcon,
-  TestingArenaIcon,
-} from "@/lib/components/sidebar/icons/AnimatedNavIcons";
+  AutomationIcon,
+  BarChartIcon,
+  BoardIcon,
+  ChecklistIcon,
+  DocumentIcon,
+  DraftIcon,
+  FlaskIcon,
+  InboxArrowIcon,
+  ReviewIcon,
+  TerminalIcon,
+} from "@vvedantb/ui";
 import type { BrandName } from "./BrandMark";
-
-/**
- * Every string on the marketing page lives here so copy can be reviewed in one
- * file rather than hunted across a dozen components. Only features that ship in
- * production are listed — `Designs` is `devOnly` in the repo nav and is
- * deliberately absent.
- */
 
 export const EVA_GITHUB_URL = "https://github.com/vvedantb/eva";
 export const EVA_SETUP_URL = `${EVA_GITHUB_URL}#self-hosting`;
 
-/**
- * Identifies the mock panel a feature shows in its pillar showcase. The union is
- * closed so `LANDING_PREVIEWS` can be an exhaustive record — adding a feature
- * without a preview is then a type error rather than a blank panel.
- */
 export type LandingPreviewKey =
   | "documents"
   | "projects"
@@ -53,13 +41,6 @@ export type LandingPreviewKey =
   | "inbox"
   | "teams";
 
-/**
- * Icon shape a feature tab can render. Deliberately narrower than either source
- * it accepts: the animated sidebar icons take `size` and `className` and
- * nothing else, and Tabler's icons take a superset, so this is the widest type
- * both satisfy. Features that exist in the product nav reuse that exact icon so
- * the marketing page and the app agree; the rest fall back to Tabler.
- */
 type LandingIcon = ComponentType<{
   size?: number;
   className?: string;
@@ -74,12 +55,9 @@ export interface LandingFeature {
 }
 
 export interface LandingPillar {
-  /** Anchor target for the nav and for deep links. */
   id: string;
   step: string;
-  /** Short name used by the workflow strip and the section eyebrow. */
   label: string;
-  /** One line describing the stage, shown in the workflow strip. */
   tagline: string;
   heading: string;
   intro: string;
@@ -93,14 +71,18 @@ export const LANDING_NAV_LINKS = [
   { label: "Open source", href: "#open-source" },
 ] as const;
 
-/** Verbs an agent can actually perform in a sandbox — shown under the hero. */
-export const LANDING_HERO_CAPABILITIES = [
-  "run shell commands",
-  "install dependencies",
-  "execute tests",
-  "build and preview",
-  "drive a browser",
-  "open pull requests",
+export const LANDING_HERO = {
+  headline: "Think it. Sleep. Eva gets it done.",
+  lede: "Eva gives coding agents a real cloud dev environment — your repository cloned, dependencies installed, a dev server running and a browser they can drive. They run the tests and open the pull request.",
+  compactLede:
+    "Your AI coworker. Hand off the work, wake up to changes ready to review.",
+} as const;
+
+export const LANDING_AGENTS = [
+  "Claude Code",
+  "Codex",
+  "opencode",
+  "Cursor",
 ] as const;
 
 export const LANDING_PILLARS: readonly LandingPillar[] = [
@@ -114,7 +96,7 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
       "Requirements, structure and half-formed ideas live beside the repository, so a task starts with context instead of a prompt.",
     features: [
       {
-        icon: DocumentsIcon,
+        icon: DocumentIcon,
         name: "Documents",
         summary: "PRDs and specs the agent reads.",
         points: [
@@ -125,7 +107,7 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
         preview: "documents",
       },
       {
-        icon: ProjectsIcon,
+        icon: BoardIcon,
         name: "Projects",
         summary: "Multi-task work with a build pipeline.",
         points: [
@@ -136,7 +118,7 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
         preview: "projects",
       },
       {
-        icon: DraftsIcon,
+        icon: DraftIcon,
         name: "Drafts",
         summary: "Somewhere to put an idea.",
         points: [
@@ -158,7 +140,7 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
       "Sit with one in a live environment, or fire off a batch of small changes and come back when they are done.",
     features: [
       {
-        icon: SessionsIcon,
+        icon: TerminalIcon,
         name: "Sessions",
         summary: "Pair programming in a live sandbox.",
         points: [
@@ -169,11 +151,11 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
         preview: "sessions",
       },
       {
-        icon: QuickTasksIcon,
-        name: "Quick Tasks",
+        icon: ChecklistIcon,
+        name: "Sessions board",
         summary: "Small changes, many at once.",
         points: [
-          "Self-contained tasks that run in parallel",
+          "Self-contained sessions that run in parallel",
           "Kanban and list views, filters and bulk actions",
           "Each one gets its own sandbox and branch",
         ],
@@ -202,7 +184,7 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
       "Every change arrives with a diff, a written recap, and whatever checks you have configured.",
     features: [
       {
-        icon: ReviewsIcon,
+        icon: ReviewIcon,
         name: "Reviews",
         summary: "Every pull request in one place.",
         points: [
@@ -213,7 +195,7 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
         preview: "reviews",
       },
       {
-        icon: TestingArenaIcon,
+        icon: FlaskIcon,
         name: "Testing Arena",
         summary: "Check the code against the spec.",
         points: [
@@ -235,7 +217,7 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
       "Scheduling, environments, conventions, and the numbers that tell you whether any of it worked.",
     features: [
       {
-        icon: AutomationsIcon,
+        icon: AutomationIcon,
         name: "Automations",
         summary: "Agent runs on a cron.",
         points: [
@@ -268,7 +250,7 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
         preview: "skills",
       },
       {
-        icon: StatsIcon,
+        icon: BarChartIcon,
         name: "Stats",
         summary: "See what actually shipped.",
         points: [
@@ -279,7 +261,7 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
         preview: "stats",
       },
       {
-        icon: InboxIcon,
+        icon: InboxArrowIcon,
         name: "Inbox",
         summary: "Know when something needs you.",
         points: [
@@ -304,11 +286,6 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
   },
 ] as const;
 
-/**
- * Sandbox contents, mirroring the image definition in
- * `packages/backend/convex/snapshotActions.ts`. Versions are pinned there, so
- * update both together.
- */
 export const LANDING_SANDBOX_SPEC = [
   { label: "Runtime", items: "Node 24 · pnpm · Docker Engine" },
   { label: "Agent CLIs", items: "Claude Code · Codex · opencode · Cursor" },
@@ -327,11 +304,6 @@ export const LANDING_SANDBOX_SPEC = [
   },
 ] as const;
 
-/**
- * Startup log for the sandbox terminal mock, revealed a line at a time as the
- * section scrolls into view. Timings are representative of a snapshot boot, not
- * a measurement of any particular run.
- */
 export type LandingBootKind = "command" | "info" | "ok";
 
 export const LANDING_SANDBOX_BOOT: readonly {
@@ -382,11 +354,10 @@ export const LANDING_MCP_CARDS = [
   },
 ] as const;
 
-/** Tool calls shown in the MCP panel, in the order they animate in. */
 export const LANDING_MCP_CALLS = [
   { tool: "list_repos", result: "4 repositories" },
   { tool: "get_document", result: "Checkout rework — PRD" },
-  { tool: "create_task", result: "acme/web #142" },
+  { tool: "create_session", result: "acme/web #142" },
   { tool: "run_query", result: "18 rows" },
 ] as const;
 
@@ -396,7 +367,6 @@ export const LANDING_OPEN_SOURCE_FACTS = [
   { label: "Your data", value: "Stays yours" },
 ] as const;
 
-/** What the app is built on, shown as a logo row in the open-source section. */
 export const LANDING_STACK: readonly { brand: BrandName; name: string }[] = [
   { brand: "vite", name: "Vite" },
   { brand: "tanstack", name: "TanStack Router" },

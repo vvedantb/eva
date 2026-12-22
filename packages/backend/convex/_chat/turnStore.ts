@@ -1,3 +1,11 @@
+import {
+  onTaskRunTurnClosed,
+  onTaskRunTurnOpened,
+} from "../_agentTasks/taskRunStatus";
+import { settleTaskOnTurnClose } from "../_agentTasks/settle";
+import { TURN_BACKSTOP_ERROR } from "@eva/shared/agentTurnLimits";
+import { isSilentReply } from "@eva/shared";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { TurnState } from "../validators";
@@ -10,6 +18,17 @@ import {
   turnLeaseExpiry,
   type TerminalTurnState,
 } from "./turnLease";
+import {
+  activityRefForParentId,
+  touchAgentFinished,
+} from "../_sandbox/activity";
+import { chatParentIdOf } from "./chatParent";
+import { requestTurnEndWake } from "../_projects/turnEndWake";
+import {
+  holdFinishedTaskSession,
+  releaseFinishedTaskSession,
+} from "../_sessions/finishedTaskSession";
+import { stampChatActivity } from "../chatReads";
 
 export type TurnLeaseIdentity = {
   turnId: Id<"turns">;
@@ -37,44 +56,75 @@ export type CompletionTurnResolution =
   | { status: "legacy" }
   | { status: "stale" };
 
-export async function findOpenSessionTurn(
+export type TurnEntityId = Doc<"turns">["entityId"];
+
+export type ChatTurnEntityId = Id<"sessionChats"> | Id<"sessions">;
+
+export async function findOpenTurn(
   ctx: QueryCtx,
-  sessionId: Id<"sessions">,
+  entityId: TurnEntityId,
 ): Promise<Doc<"turns"> | null> {
   return await ctx.db
     .query("turns")
     .withIndex("by_entity_open", (q) =>
-      q
-        .eq("surface", "session")
-        .eq("entityId", String(sessionId))
-        .eq("open", true),
+      q.eq("entityId", entityId).eq("open", true),
     )
     .first();
 }
 
-export async function openSessionTurn(
+export async function findLatestTurn(
+  ctx: QueryCtx,
+  entityId: TurnEntityId,
+): Promise<Doc<"turns"> | null> {
+  return (
+    (await findOpenTurn(ctx, entityId)) ??
+    (await ctx.db
+      .query("turns")
+      .withIndex("by_entity_open", (q) =>
+        q.eq("entityId", entityId).eq("open", false),
+      )
+      .order("desc")
+      .first())
+  );
+}
+
+export async function findOpenSessionTurn(
+  ctx: QueryCtx,
+  sessionId: Id<"sessions">,
+): Promise<Doc<"turns"> | null> {
+  return await findOpenTurn(ctx, sessionId);
+}
+
+type OpenTurnFields = {
+  streamingEntityId: string;
+  placeholderMessageId?: Id<"messages">;
+  replyTo?: Id<"messages">;
+  askedBy?: Id<"users">;
+  taskRun?: Doc<"turns">["taskRun"];
+  prompt?: string;
+  attachmentStorageIds?: Id<"_storage">[];
+  model: Doc<"turns">["model"];
+  sandboxId?: string;
+  repoId: Id<"githubRepos">;
+};
+
+export async function openTurn(
   ctx: MutationCtx,
-  params: {
-    sessionId: Id<"sessions">;
-    streamingEntityId: string;
-    placeholderMessageId: Id<"messages">;
-    prompt: string;
-    attachmentStorageIds?: Id<"_storage">[];
-    model: Doc<"turns">["model"];
-    sandboxId?: string;
-    repoId: Id<"githubRepos">;
+  params: OpenTurnFields & {
+    entityId: TurnEntityId;
+    sessionId?: Id<"sessions">;
   },
 ): Promise<Id<"turns">> {
   const now = Date.now();
-  const previous = await findOpenSessionTurn(ctx, params.sessionId);
+  const previous = await findOpenTurn(ctx, params.entityId);
   if (previous) {
     await closeTurn(ctx, previous, "cancelled", {
       error: "Superseded by a newer turn",
     });
   }
-  const turnId = await ctx.db.insert("turns", {
-    surface: "session",
-    entityId: String(params.sessionId),
+  return await ctx.db.insert("turns", {
+    entityId: params.entityId,
+    sessionId: params.sessionId,
     streamingEntityId: params.streamingEntityId,
     state: "staged",
     open: true,
@@ -86,14 +136,56 @@ export async function openSessionTurn(
     }),
     leaseGeneration: 0,
     placeholderMessageId: params.placeholderMessageId,
+    replyTo: params.replyTo,
+    askedBy: params.replyTo === undefined ? undefined : params.askedBy,
     prompt: params.prompt,
     attachmentStorageIds: params.attachmentStorageIds,
     model: params.model,
     sandboxId: params.sandboxId,
     repoId: params.repoId,
+    taskRun: params.taskRun,
   });
-  await ctx.db.patch(params.sessionId, { turnLifecycleVersion: 2 });
+}
+
+export async function openSessionChatTurn(
+  ctx: MutationCtx,
+  params: OpenTurnFields & {
+    chatId: Id<"sessionChats">;
+    sessionId: Id<"sessions">;
+  },
+): Promise<Id<"turns">> {
+  const { chatId, sessionId, ...turn } = params;
+  const turnId = await openTurn(ctx, { ...turn, entityId: chatId, sessionId });
+  if (turn.taskRun !== undefined) await onTaskRunTurnOpened(ctx, sessionId);
+  await holdFinishedTaskSession(ctx, sessionId);
   return turnId;
+}
+
+export async function leaseSyntheticTurn(
+  ctx: MutationCtx,
+  turnId: Id<"turns">,
+): Promise<TurnLeaseIdentity> {
+  const turn = await ctx.db.get(turnId);
+  if (!turn) throw new Error("Synthetic turn was not created");
+  const lease = await acquireTurnLease(ctx, turn, "running");
+  if (!lease) throw new Error("Synthetic turn lease was not acquired");
+  return lease;
+}
+
+export async function claimStagedTurn(
+  ctx: MutationCtx,
+  turnId: Id<"turns">,
+): Promise<
+  | { status: "leased"; lease: TurnLeaseIdentity }
+  | { status: "drop" }
+  | { status: "busy" }
+> {
+  const turn = await ctx.db.get(turnId);
+  if (!turn || !turn.open || turn.state === "running") {
+    return { status: "drop" };
+  }
+  const lease = await acquireTurnLease(ctx, turn, "running");
+  return lease === null ? { status: "busy" } : { status: "leased", lease };
 }
 
 export async function bindTurnWorkflow(
@@ -174,24 +266,15 @@ export async function renewTurnLease(
   if (turn.leaseGeneration !== params.leaseGeneration) {
     return { status: "terminal", reason: "superseded" };
   }
-  const sessionId = ctx.db.normalizeId("sessions", turn.entityId);
-  if (!sessionId) return { status: "terminal", reason: "unknown_turn" };
-  const current = await findOpenSessionTurn(ctx, sessionId);
-  if (!current || current._id !== turn._id) {
-    return { status: "terminal", reason: "superseded" };
-  }
   const now = Date.now();
   if (turnExceededAbsoluteLimit(turn.turnStartedAt, now)) {
     await closeTurn(ctx, turn, "error", {
-      error: "Turn exceeded the 2-hour limit",
+      error: TURN_BACKSTOP_ERROR,
     });
     return { status: "terminal", reason: "timeout" };
   }
   const state = turn.state === "finalizing" ? "finalizing" : "running";
   const durationMs = turnLeaseDurationMs(state);
-  // A turn the reconciler marked silent must always write, even when the
-  // renewal-throttle would skip it: the write is what clears `silentSince`,
-  // and without it a recovered daemon stays on the grace clock.
   if (
     turn.silentSince === undefined &&
     !shouldWriteTurnLeaseRenewal({
@@ -218,16 +301,16 @@ export async function renewTurnLease(
     leaseExpiresAt,
     silentSince: undefined,
   });
+  if (turn.sandboxId !== undefined) {
+    await ctx.scheduler.runAfter(0, internal.sandbox.extendSandboxDeadline, {
+      sandboxId: turn.sandboxId,
+      repoId: turn.repoId,
+      durationMs: durationMs * 2,
+    });
+  }
   return { status: "renewed", leaseExpiresAt, durationMs };
 }
 
-/**
- * Extends an expired lease for a turn whose sandbox process the watchdog can
- * still see running. Stamps `silentSince` on the first grace cycle so the
- * reconciler can bound how long it keeps waiting; later cycles keep the
- * original stamp. The absolute 2-hour limit is enforced exactly as
- * `renewTurnLease` does.
- */
 export async function graceExpiredTurnLease(
   ctx: MutationCtx,
   turn: Doc<"turns">,
@@ -236,7 +319,7 @@ export async function graceExpiredTurnLease(
   if (!turn.open || isTerminalTurnState(turn.state)) return;
   if (turnExceededAbsoluteLimit(turn.turnStartedAt, now)) {
     await closeTurn(ctx, turn, "error", {
-      error: "Turn exceeded the 2-hour limit",
+      error: TURN_BACKSTOP_ERROR,
     });
     return;
   }
@@ -253,13 +336,13 @@ export async function graceExpiredTurnLease(
 export async function resolveCompletionTurn(
   ctx: MutationCtx,
   params: {
-    sessionId: Id<"sessions">;
+    entityId: TurnEntityId;
     turnId?: string;
     leaseGeneration?: number;
     placeholderMessageId?: Id<"messages">;
   },
 ): Promise<CompletionTurnResolution> {
-  const current = await findOpenSessionTurn(ctx, params.sessionId);
+  const current = await findOpenTurn(ctx, params.entityId);
   if (params.turnId === undefined || params.leaseGeneration === undefined) {
     return current ? { status: "stale" } : { status: "legacy" };
   }
@@ -269,7 +352,7 @@ export async function resolveCompletionTurn(
   if (
     !turn ||
     !turn.open ||
-    turn.entityId !== String(params.sessionId) ||
+    turn.entityId !== params.entityId ||
     turn.leaseGeneration !== params.leaseGeneration ||
     !current ||
     current._id !== turn._id ||
@@ -281,39 +364,100 @@ export async function resolveCompletionTurn(
   return { status: "current", turn };
 }
 
+export function isSupersededChatResult(
+  turn: Doc<"turns"> | null,
+  activeWorkflowId: string | undefined,
+): boolean {
+  return (
+    turn !== null &&
+    !turn.open &&
+    activeWorkflowId !== undefined &&
+    activeWorkflowId !== turn.workflowId
+  );
+}
+
 export async function closeTurn(
   ctx: MutationCtx,
   turn: Doc<"turns">,
   state: TerminalTurnState,
   patch: { error?: string } = {},
 ): Promise<void> {
-  if (!turn.open || !canTransitionTurn(turn.state, state)) return;
-  await ctx.db.patch(turn._id, {
+  const current = await ctx.db.get(turn._id);
+  if (!current?.open || !canTransitionTurn(current.state, state)) return;
+  const finishedAt = Date.now();
+  const closed = {
     state,
     open: false,
-    finishedAt: Date.now(),
+    finishedAt,
     ...(patch.error !== undefined ? { error: patch.error } : {}),
-  });
+  };
+  await ctx.db.patch(turn._id, closed);
+  const ended = { ...current, ...closed };
+  if (ended.taskRun !== undefined) {
+    await onTaskRunTurnClosed(ctx, ended, state, finishedAt);
+  }
+  if (ended.sessionId !== undefined) {
+    await settleTaskOnTurnClose(ctx, ended.sessionId);
+    await releaseFinishedTaskSession(ctx, ended.sessionId);
+    await requestTurnEndWake(ctx, ended, state);
+  }
+  const chatParentId =
+    chatParentIdOf(ctx.db, turn.entityId);
+  const reply =
+    turn.placeholderMessageId === undefined
+      ? null
+      : await ctx.db.get(turn.placeholderMessageId);
+  if (chatParentId && !(reply !== null && isSilentReply(reply))) {
+    await stampChatActivity(ctx, chatParentId, {
+      lastTurnFinishedAt: finishedAt,
+    });
+  }
+  const activityRef = activityRefForParentId(
+    ctx.db,
+    turn.sessionId ?? turn.entityId,
+  );
+  if (activityRef) await touchAgentFinished(ctx, activityRef, finishedAt);
 }
 
-export async function closeOpenSessionTurn(
+export async function closeOpenTurn(
   ctx: MutationCtx,
-  sessionId: Id<"sessions">,
+  entityId: TurnEntityId,
   state: TerminalTurnState,
   patch: { error?: string } = {},
 ): Promise<void> {
-  const turn = await findOpenSessionTurn(ctx, sessionId);
+  const turn = await findOpenTurn(ctx, entityId);
   if (turn) await closeTurn(ctx, turn, state, patch);
 }
 
 export async function closeTurnForWorkflow(
   ctx: MutationCtx,
-  sessionId: Id<"sessions">,
+  entityId: TurnEntityId,
   workflowId: string,
   state: TerminalTurnState,
   patch: { error?: string } = {},
 ): Promise<void> {
-  const turn = await findOpenSessionTurn(ctx, sessionId);
+  const turn = await findOpenTurn(ctx, entityId);
   if (!turn || turn.workflowId !== workflowId) return;
   await closeTurn(ctx, turn, state, patch);
+}
+
+export async function settleAgentTurnCompletion(
+  ctx: MutationCtx,
+  params: {
+    entityId: TurnEntityId;
+    turnId?: string;
+    leaseGeneration?: number;
+    success: boolean;
+    error: string | null;
+  },
+): Promise<Doc<"turns"> | null> {
+  const resolution = await resolveCompletionTurn(ctx, params);
+  if (resolution.status !== "current") return null;
+  await closeTurn(
+    ctx,
+    resolution.turn,
+    params.success ? "done" : "error",
+    params.success ? {} : { error: params.error ?? "Agent failed" },
+  );
+  return resolution.turn;
 }

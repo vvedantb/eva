@@ -1,15 +1,7 @@
-/**
- * Boat (boat.dev) public API v1, validated with Zod at the fetch boundary.
- *
- * Kept free of `"use node"` and SDK imports so the id helpers below can be used
- * from queries/mutations (routing decisions) as well as the Node provider.
- */
-
 import { z } from "zod";
 
 const BASE_URL = "https://boat.dev/api/v1";
 
-/** Boat sandbox ids: `bx_` + 8 chars of Boat's alphabet. Vercel names never match. */
 const BOAT_SANDBOX_ID = /^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/;
 
 /** True when a stored sandbox (or template/snapshot) id belongs to Boat. */
@@ -117,7 +109,6 @@ const errorBody = z.object({
     .optional(),
 });
 
-/** Parses a response body as JSON, reporting non-JSON (a proxy's HTML 502) as a schema issue. */
 const json = z.string().transform((text, ctx) => {
   try {
     return JSON.parse(text === "" ? "{}" : text);
@@ -154,7 +145,6 @@ export async function boatRequest<S extends z.ZodTypeAny>(
   const text = await response.text();
   const envelope = json.pipe(errorBody).safeParse(text);
   const body = envelope.success ? envelope.data : {};
-  // Every v1 response carries `ok`; a failure is `ok: false` whatever the status.
   if (!response.ok || body.ok === false) {
     throw new BoatApiError(
       response.status,

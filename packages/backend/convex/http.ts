@@ -1,36 +1,61 @@
 import { httpRouter } from "convex/server";
+import {
+  extractBearerToken,
+  registerMcpRoutes,
+  sha256Hex,
+  timingSafeEqual,
+  verifyGithubStyleSignature,
+} from "@vvedantb/server";
 import { z } from "zod";
-import { httpAction } from "./_generated/server";
+import { httpAction, type ActionCtx } from "./_generated/server";
+import { registerPreviewCommentRoutes } from "./previewCommentsHttp";
 import { internal } from "./_generated/api";
 import { SANDBOX_JWT_ISSUER } from "./sandboxAuthConfig";
+import { tryGetEvaBaseUrl } from "./_env/webAppUrl";
+import {
+  CONNECTOR_CALLBACK_PATH,
+  CONNECTOR_CLIENT_METADATA_PATH,
+  connectorRedirectUri,
+  metadataClientId,
+  safeConnectorReturnPath,
+} from "./_connectors/providers";
+import { CONNECTOR_GATEWAY_PATH_PREFIX } from "./_connectors/launchEntry";
+import {
+  connectorGateway,
+  connectorGatewayGet,
+} from "./_connectors/gateway";
 import { parseHarnessCatalogReport } from "./_harnessSkills/report";
-import { streamingHeartbeatHmacMessage } from "./_sandbox_runtime/callbackAuth";
+import {
+  previewActivityHmacMessage,
+  streamingHeartbeatHmacMessage,
+} from "./_sandbox_runtime/callbackAuth";
+import {
+  parseCiCompleted,
+  parseCiPassed,
+  parsePrCommentActivity,
+  parseRepoEvents,
+} from "./_automationEvents/events";
+import { parseAxiomAlert } from "./_automationEvents/axiomAlert";
+import { AXIOM_ALERT_PATH_PREFIX } from "./_automations/alertWebhook";
+import { prWatchUrls } from "./_pullRequests/watchEvaluate";
+import { hmacSha256Hex } from "./_shared/hmac";
+import { isLogoSourcePath } from "./_githubRepos/logo";
+import {
+  CHANGELOG_EMAIL_RATINGS,
+  CHANGELOG_ITEM_VOTES,
+  changelogVoteHmacMessage,
+} from "./_changelog/entry";
+import { buildChangelogVotePageHtml } from "./emailTemplates";
+import {
+  health,
+  mcpHandler,
+  oauthMetadata,
+  protectedResourceMetadata,
+} from "./mcp/native";
 
 const http = httpRouter();
+registerPreviewCommentRoutes(http);
 
-/** Compares two strings in constant time to prevent timing attacks. */
-function timingSafeEqual(a: string, b: string): boolean {
-  const encoder = new TextEncoder();
-  const bufA = encoder.encode(a);
-  const bufB = encoder.encode(b);
-  if (bufA.byteLength !== bufB.byteLength) return false;
-  let mismatch = 0;
-  for (let i = 0; i < bufA.byteLength; i++) {
-    mismatch |= (bufA[i] ?? 0) ^ (bufB[i] ?? 0);
-  }
-  return mismatch === 0;
-}
-
-/** Verifies the MCP bootstrap authorization token from the request header. */
-function verifyMcpBootstrapToken(request: Request): boolean {
-  const auth = request.headers.get("Authorization");
-  if (!auth) return false;
-  const expected = process.env.MCP_BOOTSTRAP_SECRET;
-  if (!expected) return false;
-  return timingSafeEqual(auth, `MCPBootstrap ${expected}`);
-}
-
-/** Verifies the EVA deploy key from the request Authorization header. */
 function verifyDeployKey(request: Request): boolean {
   const auth = request.headers.get("Authorization");
   if (!auth) return false;
@@ -39,36 +64,12 @@ function verifyDeployKey(request: Request): boolean {
   return timingSafeEqual(auth, `Convex ${expected}`);
 }
 
-/**
- * Computes the scoped HMAC a launched sandbox must present for a heartbeat.
- * The message is domain-separated from every other callback credential.
- */
 async function computeScopedHmac(message: string): Promise<string | null> {
   const secret = process.env.ENCRYPTION_KEY;
   if (!secret) return null;
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
-  return Array.from(new Uint8Array(sig))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+  return hmacSha256Hex(secret, message);
 }
 
-async function sha256Hex(value: string): Promise<string> {
-  const bytes = new TextEncoder().encode(value);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-/** Reads a required form field from an x-www-form-urlencoded request body. */
 function requiredFormValue(
   params: URLSearchParams,
   key: string,
@@ -102,59 +103,76 @@ http.route({
         status: 500,
       });
     }
-    const validCurrent = timingSafeEqual(hmac, expected);
-    // Warm callbacks launched before domain separation still sign their raw
-    // entity id. Keep that narrow compatibility path, but never for the old
-    // catalog namespace whose credential caused the cross-route collision.
-    const legacyExpected = validCurrent
-      ? null
-      : await computeScopedHmac(entityId);
-    const validLegacy =
-      !entityId.startsWith("harness-catalog:") &&
-      legacyExpected !== null &&
-      timingSafeEqual(hmac, legacyExpected);
-    if (!validCurrent && !validLegacy) {
+    if (!timingSafeEqual(hmac, expected)) {
       return new Response("Invalid heartbeat signature", { status: 401 });
     }
 
     const turnId = params.get("turnId");
-    if (turnId !== null) {
-      const leaseGeneration = Number(params.get("leaseGeneration"));
-      if (!Number.isSafeInteger(leaseGeneration) || leaseGeneration <= 0) {
-        return new Response("Invalid turn lease generation", { status: 400 });
-      }
-      const lease = await ctx.runMutation(internal.turns.heartbeat, {
-        turnId,
-        leaseGeneration,
-        entityId,
-        touchOnly,
-        currentActivity: currentActivity ?? undefined,
-        currentContent: params.get("currentContent") ?? "",
-        pendingQuestion: params.get("pendingQuestion") ?? undefined,
+    if (turnId === null) {
+      return Response.json({
+        ok: true,
+        lease: { status: "terminal", reason: "unknown_turn" },
       });
-      return Response.json({ ok: true, lease });
     }
-
-    const accepted = await ctx.runMutation(internal.turns.legacyHeartbeat, {
+    const leaseGeneration = Number(params.get("leaseGeneration"));
+    if (!Number.isSafeInteger(leaseGeneration) || leaseGeneration <= 0) {
+      return new Response("Invalid turn lease generation", { status: 400 });
+    }
+    const memAvailableMb = params.get("memAvailableMb");
+    if (memAvailableMb !== null) {
+      console.log(
+        `[heartbeat][vm] entityId=${entityId} turnId=${turnId} memAvailableMb=${memAvailableMb} memTotalMb=${params.get("memTotalMb") ?? "?"} swapUsedMb=${params.get("swapUsedMb") ?? "?"} oomKills=${params.get("oomKills") ?? "?"} memGuardKills=${params.get("memGuardKills") ?? "0"} memGuardVictim=${params.get("memGuardVictim") ?? "none"}`,
+      );
+    }
+    const lease = await ctx.runMutation(internal.turns.heartbeat, {
+      turnId,
+      leaseGeneration,
       entityId,
       touchOnly,
       currentActivity: currentActivity ?? undefined,
       currentContent: params.get("currentContent") ?? "",
       pendingQuestion: params.get("pendingQuestion") ?? undefined,
     });
-    return Response.json({
-      ok: true,
-      accepted,
-      lease: accepted ? null : { status: "terminal", reason: "superseded" },
-    });
+    const name = params.get("timing");
+    const value = Number(params.get("elapsed") ?? NaN);
+    if (lease.status === "renewed" && (name === "agentFirstDelta" || name === "agentFirstBlock" || name === "agentDeltaGap" || name === "toolDuration")
+        && Number.isSafeInteger(value) && value >= 0 && value <= 86_400_000) {
+      await ctx.runMutation(internal.performanceMetrics.backend, { name, value }).catch(() => null);
+    }
+    return Response.json({ ok: true, lease });
   }),
 });
 
-/**
- * Records the built-in slash-command catalog a sandbox's harness CLI ships
- * with. A short-lived, single-use token is issued for one sandbox launch, so a
- * value exposed to repo code cannot become a permanent fleet-wide write key.
- */
+http.route({
+  path: "/api/preview/activity",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const params = new URLSearchParams(await request.text());
+    const sandboxId = requiredFormValue(params, "sandboxId");
+    const hmac = requiredFormValue(params, "hmac");
+    if (!sandboxId || !hmac) {
+      return new Response("Missing required activity fields", { status: 400 });
+    }
+    const expected = await computeScopedHmac(
+      previewActivityHmacMessage(sandboxId),
+    );
+    if (!expected) {
+      return new Response("ENCRYPTION_KEY is not configured", {
+        status: 500,
+      });
+    }
+    if (!timingSafeEqual(hmac, expected)) {
+      return new Response("Invalid activity signature", { status: 401 });
+    }
+    await ctx.runMutation(internal._sandbox.activity.touchBySandbox, {
+      sandboxId,
+      source: "preview-page",
+      clerkUserId: params.get("subject") || undefined,
+    });
+    return Response.json({ ok: true });
+  }),
+});
+
 http.route({
   path: "/api/harness-skills/report",
   method: "POST",
@@ -203,7 +221,6 @@ http.route({
   }),
 });
 
-/** Parses and validates the request body for the env-vars endpoint. */
 const envVarsBodySchema = z.object({
   repoId: z.string().min(1),
   userId: z.string().min(1),
@@ -215,24 +232,6 @@ function parseEnvVarsBody(
   const parsed = envVarsBodySchema.safeParse(body);
   return parsed.success ? parsed.data : null;
 }
-
-http.route({
-  path: "/api/mcp/bootstrap",
-  method: "GET",
-  handler: httpAction(async (_ctx, request) => {
-    if (!verifyMcpBootstrapToken(request)) {
-      return new Response("Unauthorized", { status: 401 });
-    }
-    const deployKey = process.env.EVA_DEPLOY_KEY;
-    if (!deployKey) {
-      return new Response(
-        "EVA_DEPLOY_KEY is not configured in Convex env vars",
-        { status: 500 },
-      );
-    }
-    return Response.json({ deployKey });
-  }),
-});
 
 http.route({
   path: "/api/mcp/env-vars",
@@ -266,26 +265,8 @@ http.route({
   }),
 });
 
-/** Extracts the bearer secret from an Authorization header, or null if absent/malformed. */
-function extractBearerSecret(request: Request): string | null {
-  const auth = request.headers.get("Authorization");
-  if (!auth) return null;
-  const prefix = "Bearer ";
-  if (!auth.startsWith(prefix)) return null;
-  const secret = auth.slice(prefix.length).trim();
-  return secret.length > 0 ? secret : null;
-}
-
-/**
- * Body the in-sandbox credential helper posts. `path` is git's `path=`
- * component (e.g. `owner/name.git`), present once `credential.useHttpPath` is
- * on; absent for an old baked helper script, which still gets a primary token.
- * Any other shape (or unparsable JSON) degrades to `{}` rather than erroring —
- * a malformed body must not break the credential handshake.
- */
 const gitCredentialsBodySchema = z.object({ path: z.string().optional() });
 
-/** Reads the requested repository path from the helper's body, if any. */
 function parseGitCredentialsPath(body: unknown): string | undefined {
   const parsed = gitCredentialsBodySchema.safeParse(body);
   return parsed.success ? parsed.data.path : undefined;
@@ -295,11 +276,10 @@ http.route({
   path: "/api/git-credentials",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const secret = extractBearerSecret(request);
+    const secret = extractBearerToken(request.headers.get("Authorization"));
     if (!secret) {
       return new Response("Unauthorized", { status: 401 });
     }
-    // Old baked helper scripts send an empty body; treat unparseable as `{}`.
     const body: unknown = await request.json().catch(() => ({}));
     const resolved = await ctx.runQuery(
       internal.sandboxGitCredentials.resolveCredentialRequest,
@@ -309,11 +289,8 @@ http.route({
       console.warn(`[git-credentials][denied] ${resolved.reason}`);
       return new Response("Forbidden", { status: 403 });
     }
-    if (resolved.kind === "sibling") {
-      console.log(
-        `[git-credentials][sibling-read] sandbox=${resolved.sandboxId} user=${resolved.userId} repo=${resolved.owner}/${resolved.name} installation=${resolved.installationId}`,
-      );
-      const siblingToken: string = await ctx.runAction(
+    if (resolved.kind === "read_only") {
+      const readOnly = await ctx.runAction(
         internal.githubAuth.mintReadOnlyRepoToken,
         {
           installationId: resolved.installationId,
@@ -321,24 +298,33 @@ http.route({
           name: resolved.name,
         },
       );
-      return Response.json({
-        username: "x-access-token",
-        token: siblingToken,
-      });
+      return Response.json({ username: "x-access-token", ...readOnly });
+    }
+    if (resolved.kind === "sibling") {
+      console.log(
+        `[git-credentials][sibling] sandbox=${resolved.sandboxId} user=${resolved.userId} repo=${resolved.owner}/${resolved.name} installation=${resolved.installationId}`,
+      );
+      const sibling = await ctx.runAction(
+        internal.githubAuth.mintSiblingRepoToken,
+        {
+          installationId: resolved.installationId,
+          githubId: resolved.githubId,
+          name: resolved.name,
+        },
+      );
+      return Response.json({ username: "x-access-token", ...sibling });
     }
     if (resolved.kind === "linked") {
-      // A multi-repo session's linked repo: a full token, but for that repo's
-      // own installation rather than the primary's.
       console.log(
         `[git-credentials][linked-repo] sandbox=${resolved.sandboxId} repo=${resolved.owner}/${resolved.name} installation=${resolved.installationId}`,
       );
     }
 
-    const token: string = await ctx.runAction(
+    const credential = await ctx.runAction(
       internal.githubAuth.mintInstallationToken,
-      { installationId: resolved.installationId },
+      { installationId: resolved.installationId, name: resolved.name },
     );
-    return Response.json({ username: "x-access-token", token });
+    return Response.json({ username: "x-access-token", ...credential });
   }),
 });
 
@@ -380,76 +366,6 @@ http.route({
   }),
 });
 
-const EXTENSION_ID = process.env.EXTENSION_ID ?? "eva-extension";
-
-http.route({
-  path: "/api/updates/extension/updates.xml",
-  method: "GET",
-  handler: httpAction(async (ctx) => {
-    const release = await ctx.runQuery(
-      internal.extensionReleases.getLatestInternal,
-      {},
-    );
-
-    if (!release) {
-      const xml = `<?xml version='1.0' encoding='UTF-8'?>
-<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
-  <app appid='${EXTENSION_ID}'>
-    <updatecheck status='noupdate' />
-  </app>
-</gupdate>`;
-      return new Response(xml, {
-        headers: {
-          "Content-Type": "application/xml",
-          "Cache-Control": "no-cache",
-        },
-      });
-    }
-
-    const siteUrl = process.env.CONVEX_SITE_URL ?? "";
-    const crxUrl = release.crxUrl ?? `${siteUrl}/api/updates/extension/eva.crx`;
-
-    const xml = `<?xml version='1.0' encoding='UTF-8'?>
-<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
-  <app appid='${EXTENSION_ID}'>
-    <updatecheck codebase='${crxUrl}' version='${release.version}' />
-  </app>
-</gupdate>`;
-
-    return new Response(xml, {
-      headers: {
-        "Content-Type": "application/xml",
-        "Cache-Control": "no-cache",
-      },
-    });
-  }),
-});
-
-http.route({
-  path: "/api/updates/extension/eva.crx",
-  method: "GET",
-  handler: httpAction(async (ctx) => {
-    const release = await ctx.runQuery(
-      internal.extensionReleases.getLatestInternal,
-      {},
-    );
-
-    if (!release?.crxUrl) {
-      return Response.json(
-        { error: "No extension release found. Run ext:release first." },
-        { status: 404 },
-      );
-    }
-
-    return Response.redirect(release.crxUrl, 302);
-  }),
-});
-
-// Boundary schema for the GitHub pull_request webhook. Only `action` and
-// `pull_request.html_url` are required — a payload missing them is ignored with
-// a 200 (matching the old early-returns). Every other field is lenient:
-// `.nullable().catch(null)` turns a missing/mistyped value into null, exactly
-// like the previous getString/getBoolean/getNumber helpers.
 const nullableString = z.string().nullable().catch(null);
 const loginObject = z.object({ login: nullableString }).nullable().catch(null);
 
@@ -463,13 +379,22 @@ const prWebhookSchema = z.object({
     title: nullableString,
     merge_commit_sha: nullableString,
     head: z
-      .object({ ref: nullableString, sha: nullableString })
+      .object({
+        ref: nullableString,
+        sha: nullableString,
+        repo: z.object({ full_name: nullableString }).nullable().catch(null),
+      })
       .nullable()
       .catch(null),
+    base: z.object({ ref: nullableString }).nullable().catch(null),
     user: loginObject,
   }),
   repository: z
-    .object({ name: nullableString, owner: loginObject })
+    .object({
+      name: nullableString,
+      full_name: nullableString,
+      owner: loginObject,
+    })
     .nullable()
     .catch(null),
 });
@@ -482,6 +407,8 @@ const pushCommitPathsSchema = z.object({
 
 const pushWebhookSchema = z.object({
   ref: z.string(),
+  after: z.string().optional(),
+  deleted: z.boolean().optional(),
   repository: z.object({
     name: z.string(),
     owner: z.object({ login: z.string() }),
@@ -490,76 +417,229 @@ const pushWebhookSchema = z.object({
 });
 
 const SKILLS_ROOT_PREFIXES = [".agents/skills", ".claude/skills"];
+const EVA_CONFIG_ROOT_PREFIXES = [".eva"];
 
-/** True when a commit touches a supported skill root, or when GitHub sent no
- * path lists (force-push / truncated payloads) so we still resync. */
-function pushTouchesSkills(
-  commits: Array<{
-    added: string[];
-    modified: string[];
-    removed: string[];
-  }>,
+type PushCommit = { added: string[]; modified: string[]; removed: string[] };
+
+function pushMayTouch(
+  commits: ReadonlyArray<PushCommit>,
+  matches: (path: string) => boolean,
 ): boolean {
-  if (commits.length === 0) return true;
-  let sawAnyPath = false;
-  for (const commit of commits) {
-    for (const path of [
-      ...commit.added,
-      ...commit.modified,
-      ...commit.removed,
-    ]) {
-      sawAnyPath = true;
-      if (
-        SKILLS_ROOT_PREFIXES.some(
-          (prefix) => path === prefix || path.startsWith(`${prefix}/`),
-        )
-      ) {
-        return true;
+  const paths = commits.flatMap((c) => [...c.added, ...c.modified, ...c.removed]);
+  return paths.length === 0 || paths.some(matches);
+}
+
+function underRoots(prefixes: ReadonlyArray<string>) {
+  return (path: string) =>
+    prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
+const MAX_ALERT_BODY_BYTES = 256 * 1024;
+
+http.route({
+  pathPrefix: AXIOM_ALERT_PATH_PREFIX,
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const automationId = new URL(request.url).pathname.slice(
+      AXIOM_ALERT_PATH_PREFIX.length,
+    );
+    const body = await request.text();
+    if (body.length > MAX_ALERT_BODY_BYTES) {
+      return new Response("Alert body too large", { status: 413 });
+    }
+    const token = extractBearerToken(request.headers.get("Authorization")) ?? "";
+
+    const parsed = parseAxiomAlert(body);
+    if (parsed.kind === "invalid") {
+      return new Response("Expected Axiom's default webhook JSON", {
+        status: 400,
+      });
+    }
+    const result = await ctx.runMutation(
+      internal._automationEvents.dispatch.receiveAlert,
+      {
+        automationId,
+        secretHash: token === "" ? null : await sha256Hex(token),
+        alert: parsed.kind === "alert" ? parsed.alert : null,
+      },
+    );
+    switch (result) {
+      case "unauthorized":
+        return new Response("Invalid secret", { status: 401 });
+      case "not_found":
+        return new Response("Unknown alert webhook", { status: 404 });
+      default:
+        return new Response(result, { status: 200 });
+    }
+  }),
+});
+
+async function handleGithubDelivery(
+  ctx: ActionCtx,
+  event: string | null,
+  body: string,
+): Promise<void> {
+  const repoEvents = parseRepoEvents(
+    event ?? "",
+    body,
+    process.env.GITHUB_APP_SLUG,
+  );
+  const ciPassed = parseCiPassed(event ?? "", body);
+  for (const repoEvent of repoEvents) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal._automationEvents.dispatch.dispatch,
+      { event: repoEvent },
+    );
+  }
+  for (const passed of ciPassed) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal._automationEvents.dispatch.noteCiPassed,
+      { passed },
+    );
+  }
+  const ciCompleted = parseCiCompleted(event ?? "", body);
+  const watchUrls = prWatchUrls(
+    parsePrCommentActivity(event ?? "", body),
+    ciCompleted,
+  );
+  if (watchUrls.length > 0) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal._pullRequests.watch.noteActivity,
+      { prUrls: watchUrls },
+    );
+  }
+  if (ciCompleted?.kind === "status" && ciCompleted.branches.length > 0) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal._pullRequests.watch.noteHeadStatus,
+      {
+        owner: ciCompleted.owner,
+        name: ciCompleted.name,
+        branches: ciCompleted.branches,
+      },
+    );
+  }
+
+  if (event === "pull_request") {
+    const parsed = prWebhookSchema.safeParse(JSON.parse(body));
+    if (!parsed.success) {
+      return;
+    }
+
+    const { action, pull_request: pullRequest } = parsed.data;
+    const prUrl = pullRequest.html_url;
+    if (!action || !prUrl) {
+      return;
+    }
+
+    const repository = parsed.data.repository;
+    const headRepo = pullRequest.head?.repo?.full_name ?? null;
+    const baseRepo = repository?.full_name ?? null;
+    const headInSameRepo =
+      headRepo !== null && baseRepo !== null
+        ? headRepo.toLowerCase() === baseRepo.toLowerCase()
+        : undefined;
+    await ctx.scheduler.runAfter(
+      0,
+      internal.githubWebhook.handlePullRequestEvent,
+      {
+        prUrl,
+        action,
+        draft: pullRequest.draft ?? undefined,
+        merged: pullRequest.merged ?? undefined,
+        mergeCommitSha: pullRequest.merge_commit_sha ?? undefined,
+        title: pullRequest.title ?? undefined,
+        headBranch: pullRequest.head?.ref ?? undefined,
+        baseBranch: pullRequest.base?.ref ?? undefined,
+        repoOwner: repository?.owner?.login ?? undefined,
+        repoName: repository?.name ?? undefined,
+        headInSameRepo,
+      },
+    );
+
+    const ARENA_ACTIONS = new Set([
+      "opened",
+      "reopened",
+      "synchronize",
+      "ready_for_review",
+    ]);
+    const headRef = pullRequest.head?.ref;
+    const headSha = pullRequest.head?.sha;
+    const prNumber = pullRequest.number;
+    if (
+      ARENA_ACTIONS.has(action) &&
+      pullRequest.draft !== true &&
+      headInSameRepo === true &&
+      repository?.name &&
+      repository.owner?.login &&
+      headRef &&
+      headSha &&
+      prNumber !== null
+    ) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.arenaBrowserWorkflow.startPrRuns,
+        {
+          owner: repository.owner.login,
+          name: repository.name,
+          prNumber,
+          headRef,
+          headSha,
+        },
+      );
+    }
+  }
+
+  if (event === "push") {
+    const parsed = pushWebhookSchema.safeParse(JSON.parse(body));
+    if (parsed.success && parsed.data.ref.startsWith("refs/heads/")) {
+      const branch = parsed.data.ref.slice("refs/heads/".length);
+      await ctx.scheduler.runAfter(
+        0,
+        internal._pullRequests.watch.noteBasePush,
+        {
+          owner: parsed.data.repository.owner.login,
+          name: parsed.data.repository.name,
+          branch,
+        },
+      );
+      await ctx.scheduler.runAfter(
+        0,
+        internal.githubWebhook.handlePushToBaseBranch,
+        {
+          owner: parsed.data.repository.owner.login,
+          name: parsed.data.repository.name,
+          branch,
+          touchedSkillsPath: pushMayTouch(
+            parsed.data.commits,
+            underRoots(SKILLS_ROOT_PREFIXES),
+          ),
+          touchedEvaConfig: pushMayTouch(
+            parsed.data.commits,
+            underRoots(EVA_CONFIG_ROOT_PREFIXES),
+          ),
+          touchedLogo: pushMayTouch(parsed.data.commits, isLogoSourcePath),
+        },
+      );
+      if (parsed.data.deleted !== true) {
+        await ctx.scheduler.runAfter(
+          0,
+          internal.githubWebhook.handlePushToProjectBranch,
+          {
+            owner: parsed.data.repository.owner.login,
+            name: parsed.data.repository.name,
+            branch,
+            ...(parsed.data.after !== undefined
+              ? { commit: parsed.data.after }
+              : {}),
+          },
+        );
       }
     }
   }
-  return !sawAnyPath;
-}
-
-// Boundary schemas for the deploy-key-protected MCP OAuth endpoints. These are
-// internal, so they are strict: any missing/mistyped field yields a 400.
-const oauthClientSchema = z.object({
-  clientId: z.string().min(1),
-  clientSecret: z.string().optional(),
-  redirectUris: z.array(z.string()).catch([]),
-});
-
-const oauthAuthCodeSchema = z.object({
-  code: z.string().min(1),
-  clerkUserId: z.string().min(1),
-  codeChallenge: z.string().min(1),
-  codeChallengeMethod: z.string().min(1),
-  redirectUri: z.string().min(1),
-  clientId: z.string().min(1),
-  expiresAt: z.number(),
-});
-
-/** Verifies a GitHub webhook HMAC-SHA256 signature against the shared secret. */
-async function verifyWebhookSignature(
-  body: string,
-  signature: string,
-  secret: string,
-): Promise<boolean> {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(body));
-  const computed =
-    "sha256=" +
-    Array.from(new Uint8Array(sig))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  return timingSafeEqual(computed, signature);
 }
 
 http.route({
@@ -577,126 +657,39 @@ http.route({
       });
     }
 
-    if (
-      !signature ||
-      !(await verifyWebhookSignature(body, signature, secret))
-    ) {
+    if (!(await verifyGithubStyleSignature(secret, body, signature))) {
       return new Response("Invalid signature", { status: 401 });
     }
 
-    if (event === "pull_request") {
-      const parsed = prWebhookSchema.safeParse(JSON.parse(body));
-      if (!parsed.success) {
-        return new Response("OK", { status: 200 });
-      }
-
-      const { action, pull_request: pullRequest } = parsed.data;
-      const prUrl = pullRequest.html_url;
-      if (!action || !prUrl) {
-        return new Response("OK", { status: 200 });
-      }
-
-      const merged = pullRequest.merged;
-      const draft = pullRequest.draft;
-
-      // head.ref carries the source branch name. Passed through so the
-      // closed-handler can fall back to branch-based reconciliation when no
-      // run has the PR URL recorded (e.g. if it was lost during PR creation).
-      const branchName = pullRequest.head?.ref ?? null;
-
-      // Always sync session PR state for any state-changing action.
-      const STATE_ACTIONS = new Set([
-        "opened",
-        "reopened",
-        "ready_for_review",
-        "converted_to_draft",
-        "closed",
-      ]);
-      if (STATE_ACTIONS.has(action)) {
-        await ctx.scheduler.runAfter(
-          0,
-          internal.githubWebhook.handleSessionPrEvent,
-          {
-            prUrl,
-            action,
-            draft: draft ?? undefined,
-            merged: merged ?? undefined,
-            prNumber: pullRequest.number ?? undefined,
-            mergeCommitSha: pullRequest.merge_commit_sha ?? undefined,
-          },
-        );
-        await ctx.scheduler.runAfter(
-          0,
-          internal.githubWebhook.handleProjectPrEvent,
-          {
-            prUrl,
-            action,
-            draft: draft ?? undefined,
-          },
-        );
-      }
-
-      // Publish the scope-check warning onto a PR Eva did not open. Eva's own
-      // PRs get it when each verdict lands (`_scopeCheck/mutations.ts`); this
-      // covers a PR someone opened by hand over commits Eva wrote, which is
-      // how the change that motivated the feature reached production.
-      const repoOwnerLogin = parsed.data.repository?.owner?.login ?? null;
-      const repoName = parsed.data.repository?.name ?? null;
-      if (
-        (action === "opened" || action === "reopened") &&
-        repoOwnerLogin !== null &&
-        repoName !== null
-      ) {
-        await ctx.scheduler.runAfter(
-          0,
-          internal.github.publishScopeSectionForPr,
-          { prUrl, owner: repoOwnerLogin, name: repoName },
-        );
-      }
-
-      // agentTasks/projects path stays as-is (close-only).
-      if (action === "closed" && merged !== null) {
-        await ctx.scheduler.runAfter(0, internal.githubWebhook.handlePrClosed, {
-          prUrl,
-          merged,
-          branchName: branchName ?? undefined,
-        });
-      }
+    const deliveryId = request.headers.get("X-GitHub-Delivery");
+    if (!deliveryId) {
+      return new Response("Missing delivery id", { status: 400 });
     }
+    const claimed = await ctx.runMutation(
+      internal._github.webhookDeliveries.claim,
+      { deliveryId },
+    );
+    if (!claimed) return new Response("Already handled", { status: 200 });
 
-    if (event === "push") {
-      const parsed = pushWebhookSchema.safeParse(JSON.parse(body));
-      if (parsed.success && parsed.data.ref.startsWith("refs/heads/")) {
-        const branch = parsed.data.ref.slice("refs/heads/".length);
-        await ctx.scheduler.runAfter(
-          0,
-          internal.githubWebhook.handlePushForSkillSync,
-          {
-            owner: parsed.data.repository.owner.login,
-            name: parsed.data.repository.name,
-            branch,
-            touchedSkillsPath: pushTouchesSkills(parsed.data.commits),
-          },
-        );
-      }
+    try {
+      await handleGithubDelivery(ctx, event, body);
+    } catch (error) {
+      await ctx.runMutation(internal._github.webhookDeliveries.release, {
+        deliveryId,
+      });
+      throw error;
     }
-
     return new Response("OK", { status: 200 });
   }),
 });
 
-/**
- * Where to send the browser back to after the GitHub authorize hop. Known
- * installations resume setup; anything else lands on the codebase list.
- */
 function githubAuthReturnUrl(installationId: number | null): string {
-  const webAppUrl = process.env.WEB_APP_URL ?? "";
+  const webAppUrl = tryGetEvaBaseUrl() ?? "";
   return installationId === null
     ? `${webAppUrl}/home`
     : `${webAppUrl}/setup/${installationId}`;
 }
 
-/** Reads a positive integer query parameter, or null when absent/malformed. */
 function integerParam(params: URLSearchParams, key: string): number | null {
   const raw = params.get(key);
   if (raw === null) return null;
@@ -704,9 +697,6 @@ function integerParam(params: URLSearchParams, key: string): number | null {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-// The GitHub App's Setup URL. GitHub appends `?installation_id=` to whatever is
-// configured, which a path-parameter route in the SPA cannot read, so the hop
-// happens here and hands the id to /setup/:id.
 http.route({
   path: "/api/github/setup",
   method: "GET",
@@ -729,9 +719,6 @@ http.route({
       return new Response("Missing state", { status: 400 });
     }
 
-    // The nonce is the only thing tying this request to an Eva account, and it
-    // is single-use: redeeming it here means a replayed callback cannot attach a
-    // second token to somebody else's account.
     const claim = await ctx.runMutation(
       internal._github.userTokens.consumeOauthState,
       { nonce: state },
@@ -742,8 +729,6 @@ http.route({
       });
     }
 
-    // GitHub sends `error` instead of `code` when the user declines. Nothing to
-    // store, so return them to the page that asked and let it re-prompt.
     const code = params.get("code");
     if (!code) {
       return Response.redirect(githubAuthReturnUrl(claim.installationId), 302);
@@ -755,8 +740,6 @@ http.route({
         code,
       });
     } catch {
-      // The redirect target re-checks authorization, so a failed exchange shows
-      // the connect prompt again rather than a raw error page.
       return Response.redirect(githubAuthReturnUrl(claim.installationId), 302);
     }
 
@@ -764,179 +747,148 @@ http.route({
   }),
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MCP OAuth State Endpoints
-// ─────────────────────────────────────────────────────────────────────────────
+function connectorAuthReturnUrl(returnPath: string | null): string {
+  const webAppUrl = tryGetEvaBaseUrl() ?? "";
+  return `${webAppUrl}${safeConnectorReturnPath(returnPath)}`;
+}
 
 http.route({
-  path: "/api/mcp/oauth/clients",
-  method: "POST",
-  handler: httpAction(async (ctx, request) => {
-    if (!verifyDeployKey(request)) {
-      return new Response("Unauthorized", { status: 401 });
-    }
-
-    const parsed = oauthClientSchema.safeParse(await request.json());
-    if (!parsed.success) {
-      return new Response("Invalid request body", { status: 400 });
-    }
-
-    await ctx.runMutation(internal.mcp.oauth.registerClient, {
-      clientId: parsed.data.clientId,
-      clientSecret: parsed.data.clientSecret,
-      redirectUris: parsed.data.redirectUris,
-    });
-
-    return new Response("OK", { status: 200 });
+  path: CONNECTOR_CLIENT_METADATA_PATH,
+  method: "GET",
+  handler: httpAction(async () => {
+    const clientId = metadataClientId();
+    if (!clientId) return new Response("Not found", { status: 404 });
+    return Response.json(
+      {
+        client_id: clientId,
+        client_name: "Eva",
+        client_uri: tryGetEvaBaseUrl() ?? undefined,
+        redirect_uris: [connectorRedirectUri()],
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+      },
+      { headers: { "Cache-Control": "public, max-age=3600" } },
+    );
   }),
 });
 
 http.route({
-  path: "/api/mcp/oauth/clients/:clientId",
+  path: CONNECTOR_CALLBACK_PATH,
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    if (!verifyDeployKey(request)) {
-      return new Response("Unauthorized", { status: 401 });
+    const requestUrl = new URL(request.url);
+    const params = requestUrl.searchParams;
+    const state = params.get("state");
+    if (!state) {
+      return new Response("Missing state", { status: 400 });
     }
 
-    const url = new URL(request.url);
-    const pathParts = url.pathname.split("/");
-    const clientId = pathParts[pathParts.length - 1];
-
-    if (!clientId) {
-      return new Response("clientId required", { status: 400 });
+    const claim = await ctx.runMutation(
+      internal._connectors.tokens.consumeOauthState,
+      { nonce: state },
+    );
+    if (!claim) {
+      return new Response("Authorization request expired. Start again.", {
+        status: 400,
+      });
     }
 
-    const client = await ctx.runQuery(internal.mcp.oauth.getClient, {
-      clientId,
-      now: Date.now(),
-    });
-
-    if (!client) {
-      return Response.json({ found: false }, { status: 404 });
-    }
-
-    return Response.json({ found: true, client });
-  }),
-});
-
-http.route({
-  path: "/api/mcp/oauth/auth-codes",
-  method: "POST",
-  handler: httpAction(async (ctx, request) => {
-    if (!verifyDeployKey(request)) {
-      return new Response("Unauthorized", { status: 401 });
-    }
-
-    const parsed = oauthAuthCodeSchema.safeParse(await request.json());
-    if (!parsed.success) {
-      return new Response("Missing required fields", { status: 400 });
-    }
-
-    await ctx.runMutation(internal.mcp.oauth.storeAuthCode, parsed.data);
-
-    return new Response("OK", { status: 200 });
-  }),
-});
-
-http.route({
-  path: "/api/mcp/oauth/auth-codes/:code",
-  method: "DELETE",
-  handler: httpAction(async (ctx, request) => {
-    if (!verifyDeployKey(request)) {
-      return new Response("Unauthorized", { status: 401 });
-    }
-
-    const url = new URL(request.url);
-    const pathParts = url.pathname.split("/");
-    const code = pathParts[pathParts.length - 1];
-
+    const code = params.get("code");
     if (!code) {
-      return new Response("code required", { status: 400 });
+      return Response.redirect(connectorAuthReturnUrl(claim.returnPath), 302);
     }
 
-    const entry = await ctx.runMutation(internal.mcp.oauth.consumeAuthCode, {
-      code,
-    });
-
-    if (!entry) {
-      return Response.json({ found: false }, { status: 404 });
+    try {
+      await ctx.runAction(internal._connectors.oauth.completeAuthorization, {
+        userId: claim.userId,
+        teamId: claim.teamId,
+        provider: claim.provider,
+        actor: claim.actor,
+        code,
+        redirectUri: connectorRedirectUri(),
+        codeVerifier: claim.codeVerifier,
+      });
+    } catch {
+      return Response.redirect(connectorAuthReturnUrl(claim.returnPath), 302);
     }
 
-    return Response.json({ found: true, entry });
+    return Response.redirect(connectorAuthReturnUrl(claim.returnPath), 302);
   }),
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Convex-Native MCP Server (Node.js runtime)
-// ─────────────────────────────────────────────────────────────────────────────
+for (const method of ["POST", "DELETE"] as const) {
+  http.route({
+    pathPrefix: CONNECTOR_GATEWAY_PATH_PREFIX,
+    method,
+    handler: connectorGateway,
+  });
+}
+http.route({
+  pathPrefix: CONNECTOR_GATEWAY_PATH_PREFIX,
+  method: "GET",
+  handler: connectorGatewayGet,
+});
 
-import {
-  oauthMetadata,
+registerMcpRoutes(http, {
+  authorizationServerMetadata: oauthMetadata,
   protectedResourceMetadata,
-  register,
-  authorizeGet,
-  token,
-  mcpHandler,
-  health,
-} from "./mcp/native";
+  endpoints: [{ handler: mcpHandler }],
+  health: { handler: health },
+});
 
-// OAuth metadata endpoints
+const changelogLinkFields = {
+  run: z.string().min(1),
+  user: z.string().min(1),
+  sig: z.string().min(1),
+};
+
+const changelogFeedbackQuerySchema = z.union([
+  z.object({
+    ...changelogLinkFields,
+    item: z.coerce.number().int().min(0),
+    vote: z.enum(CHANGELOG_ITEM_VOTES),
+  }),
+  z.object({
+    ...changelogLinkFields,
+    vote: z.enum(CHANGELOG_EMAIL_RATINGS),
+  }),
+]);
+
 http.route({
-  path: "/.well-known/oauth-authorization-server",
+  path: "/api/changelog/vote",
   method: "GET",
-  handler: oauthMetadata,
-});
-
-http.route({
-  path: "/.well-known/oauth-protected-resource",
-  method: "GET",
-  handler: protectedResourceMetadata,
-});
-
-// OAuth flow endpoints
-http.route({
-  path: "/mcp/oauth/register",
-  method: "POST",
-  handler: register,
-});
-
-http.route({
-  path: "/mcp/oauth/authorize",
-  method: "GET",
-  handler: authorizeGet,
-});
-
-http.route({
-  path: "/mcp/oauth/token",
-  method: "POST",
-  handler: token,
-});
-
-// MCP endpoint
-http.route({
-  path: "/mcp",
-  method: "GET",
-  handler: mcpHandler,
-});
-
-http.route({
-  path: "/mcp",
-  method: "POST",
-  handler: mcpHandler,
-});
-
-http.route({
-  path: "/mcp",
-  method: "DELETE",
-  handler: mcpHandler,
-});
-
-// Health check
-http.route({
-  path: "/health",
-  method: "GET",
-  handler: health,
+  handler: httpAction(async (ctx, request) => {
+    const parsed = changelogFeedbackQuerySchema.safeParse(
+      Object.fromEntries(new URL(request.url).searchParams),
+    );
+    if (!parsed.success) {
+      return new Response("Invalid vote link", { status: 400 });
+    }
+    const { run, user, sig } = parsed.data;
+    const expected = await computeScopedHmac(
+      changelogVoteHmacMessage(run, user),
+    );
+    const appUrl = tryGetEvaBaseUrl();
+    if (!expected || !appUrl) {
+      return new Response("ENCRYPTION_KEY or WEB_APP_URL is not configured", {
+        status: 500,
+      });
+    }
+    if (!timingSafeEqual(sig, expected)) {
+      return new Response("Invalid vote signature", { status: 401 });
+    }
+    const recorded = await ctx.runMutation(internal.changelog.recordVote, {
+      runId: run,
+      userId: user,
+      itemIndex: "item" in parsed.data ? parsed.data.item : undefined,
+      vote: parsed.data.vote,
+    });
+    return new Response(buildChangelogVotePageHtml({ appUrl, recorded }), {
+      status: recorded ? 200 : 404,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  }),
 });
 
 export default http;

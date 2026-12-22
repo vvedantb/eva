@@ -1,19 +1,25 @@
 import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
+import { DIGEST_CRON } from "./_notifications/digestWindow";
 
 const crons = cronJobs();
 
-// Send the unread-notification digest at 08:00 UTC on weekdays (Mon-Fri).
+crons.interval("expire performance samples", { hours: 1 }, internal.performanceMetrics.expire, {});
+
 crons.cron(
   "daily notification digest",
-  "0 8 * * 1-5",
+  DIGEST_CRON,
   internal.notificationDigest.sendDailyDigests,
   {},
 );
 
-// Check every 15 minutes whether the configured daily sandbox auto-stop time
-// has been reached and, if so, stop every active sandbox. The action itself is
-// a no-op when auto-stop is disabled or already ran for today's occurrence.
+crons.cron(
+  "3-day reminders for waiting mentions",
+  "0 8 * * *",
+  internal._notifications.reminders.remindWaiting,
+  {},
+);
+
 crons.interval(
   "sandbox auto-stop sweep",
   { minutes: 15 },
@@ -21,20 +27,27 @@ crons.interval(
   {},
 );
 
-// Rescan supported skill roots on every connected codebase every 6 hours. Push
-// webhooks also trigger an immediate sync when the base branch changes skills;
-// this cron is the backup when push events are not subscribed or a sync fails.
 crons.interval(
+  "sandbox idle pause sweep",
+  { minutes: 5 },
+  internal.sandboxIdlePause.run,
+  {},
+);
+
+crons.interval(
+  "sandbox leak sweep",
+  { minutes: 10 },
+  internal.sandboxLeakSweep.run,
+  {},
+);
+
+crons.cron(
   "repo skills github sync",
-  { hours: 6 },
+  "0 4 * * *",
   internal._repoSkills.sync.syncAllRepos,
   {},
 );
 
-// Truth-sync eva's "active" sandbox statuses against the provider. Vercel
-// stops VMs on its own (session-timeout cap, platform stops) with no webhook;
-// without this, a session page left open showed "active" + a dead Preview
-// until the next page-mount prewarm happened to probe it.
 crons.interval(
   "stale active sandbox reconcile",
   { minutes: 5 },
@@ -49,8 +62,6 @@ crons.interval(
   {},
 );
 
-// Drop GitHub authorize-hop nonces nobody came back with. They expire after 10
-// minutes regardless; this only stops the table growing.
 crons.interval(
   "github oauth state purge",
   { hours: 1 },
@@ -58,12 +69,38 @@ crons.interval(
   {},
 );
 
-// Safety net: delete sandboxes for archived sessions / done|cancelled tasks
-// whose 48h grace has elapsed (or never got a grace schedule).
+crons.interval(
+  "github webhook delivery purge",
+  { hours: 1 },
+  internal._github.webhookDeliveries.purgeExpired,
+  {},
+);
+
+crons.interval(
+  "connector oauth state purge",
+  { hours: 1 },
+  internal._connectors.tokens.purgeExpiredOauthStates,
+  {},
+);
+
 crons.cron(
   "dead sandbox sweep",
   "0 3 * * 0",
   internal.sandboxCleanup.sweepDeadSandboxes,
+  {},
+);
+
+crons.cron(
+  "orphan snapshot purge",
+  "30 3 * * 0",
+  internal.snapshotActions.purgeOrphanSnapshotsScheduled,
+  {},
+);
+
+crons.cron(
+  "sandbox security audit",
+  "15 5 * * *",
+  internal.snapshotActions.auditSandboxSecurity,
   {},
 );
 

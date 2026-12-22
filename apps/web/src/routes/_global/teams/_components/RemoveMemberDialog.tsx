@@ -8,19 +8,14 @@ import {
   DialogTitle,
   CrossfadeIcon,
   Spinner,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { IconTrash } from "@tabler/icons-react";
 
 export interface RemoveMemberTarget {
-  /** Full name when we have one, email otherwise — whatever the row showed. */
   label: string;
   teamName: string;
 }
 
-/**
- * Removing a member is instant and silent on their side, so it is the one
- * member action that asks first. Alt-click skips this (see `requestConfirm`).
- */
 export function RemoveMemberDialog({
   target,
   onClose,
@@ -45,8 +40,8 @@ export function RemoveMemberDialog({
             Remove {target?.label} from {target?.teamName}?
           </DialogTitle>
           <DialogDescription>
-            They lose access to the team&apos;s repos, shared accounts and env vars
-            immediately.
+            They lose access to the team&apos;s repos, shared accounts and env
+            vars immediately.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

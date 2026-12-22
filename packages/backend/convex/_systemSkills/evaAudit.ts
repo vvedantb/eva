@@ -23,10 +23,6 @@ const DEFAULT_CATEGORIES = [
   },
 ];
 
-/**
- * Content served by the `get_skill` MCP tool for `eva-audit`. Reviews the branch
- * against `DEFAULT_CATEGORIES` and reports in chat as markdown.
- */
 export function buildEvaAuditContent(hydration: SystemSkillHydration): string {
   const categoryList = DEFAULT_CATEGORIES.map(
     (category, index) => `${index + 1}. **${category.name}** — ${category.description}`,

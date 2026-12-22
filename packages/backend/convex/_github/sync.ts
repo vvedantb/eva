@@ -1,15 +1,28 @@
 "use node";
 
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import { action } from "../_generated/server";
 import { api, internal } from "../_generated/api";
 import { getInstallationOctokit } from "../githubAuth";
 import { detectAppsForRepo } from "./helpers";
 
-/** Syncs all GitHub App installation repos into the database, detecting monorepo apps and updating connected status. */
+const newAppValidator = v.object({
+  owner: v.string(),
+  name: v.string(),
+  installationId: v.number(),
+  teamId: v.optional(v.id("teams")),
+  appName: v.string(),
+  path: v.string(),
+  hasDevScript: v.boolean(),
+});
+
 export const syncRepos = action({
   args: {},
-  returns: v.object({ success: v.boolean(), synced: v.number() }),
+  returns: v.object({
+    success: v.boolean(),
+    synced: v.number(),
+    newApps: v.array(newAppValidator),
+  }),
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) {
@@ -19,12 +32,6 @@ export const syncRepos = action({
     const accessibleRepos = await ctx.runQuery(api.githubRepos.list, {
       includeHidden: true,
     });
-    const syncSettings = await ctx.runQuery(api.syncSettings.list, {});
-    const disabledRepos = new Set(
-      syncSettings
-        .filter((s: { enabled: boolean }) => !s.enabled)
-        .map((s: { owner: string; name: string }) => `${s.owner}/${s.name}`),
-    );
 
     const detectedApps: Array<{
       owner: string;
@@ -32,11 +39,12 @@ export const syncRepos = action({
       paths: string[];
     }> = [];
     const monorepos: Array<{ owner: string; name: string }> = [];
+    const newApps: Array<Infer<typeof newAppValidator>> = [];
     let totalAdded = 0;
     const seenCodebases = new Set<string>();
     for (const existingRepo of accessibleRepos) {
       const codebaseKey = `${existingRepo.owner}/${existingRepo.name}`;
-      if (seenCodebases.has(codebaseKey) || disabledRepos.has(codebaseKey)) {
+      if (seenCodebases.has(codebaseKey)) {
         continue;
       }
       seenCodebases.add(codebaseKey);
@@ -46,18 +54,20 @@ export const syncRepos = action({
         owner: existingRepo.owner,
         repo: existingRepo.name,
       });
-      const id = await ctx.runMutation(internal.githubRepos.upsert, {
-        owner: repo.owner.login,
-        name: repo.name,
-        installationId: existingRepo.installationId,
-        githubId: repo.id,
-        teamId: existingRepo.teamId,
-      });
-
-      const apps = await detectAppsForRepo(octokit, repo.owner.login, repo.name);
+      const [id, apps] = await Promise.all([
+        ctx.runMutation(internal.githubRepos.upsert, {
+          owner: repo.owner.login,
+          name: repo.name,
+          installationId: existingRepo.installationId,
+          githubId: repo.id,
+          teamId: existingRepo.teamId,
+        }),
+        detectAppsForRepo(octokit, repo.owner.login, repo.name),
+      ]);
       const appPaths: string[] = [];
+      let hasAddedApp = false;
       for (const app of apps) {
-        await ctx.runMutation(internal.githubRepos.upsert, {
+        const state = await ctx.runMutation(internal.githubRepos.syncDetectedApp, {
           owner: repo.owner.login,
           name: repo.name,
           installationId: existingRepo.installationId,
@@ -67,13 +77,25 @@ export const syncRepos = action({
           parentRepoId: id,
         });
         appPaths.push(app.path);
+        if (state === "kept") hasAddedApp = true;
+        if (state === "new") {
+          newApps.push({
+            owner: repo.owner.login,
+            name: repo.name,
+            installationId: existingRepo.installationId,
+            teamId: existingRepo.teamId,
+            appName: app.name,
+            path: app.path,
+            hasDevScript: app.hasDevScript,
+          });
+        }
       }
       detectedApps.push({
         owner: repo.owner.login,
         name: repo.name,
         paths: appPaths,
       });
-      if (apps.length > 0) {
+      if (hasAddedApp) {
         monorepos.push({ owner: repo.owner.login, name: repo.name });
       }
       totalAdded++;
@@ -87,6 +109,6 @@ export const syncRepos = action({
       monorepos,
     });
 
-    return { success: true, synced: totalAdded };
+    return { success: true, synced: totalAdded, newApps };
   },
 });

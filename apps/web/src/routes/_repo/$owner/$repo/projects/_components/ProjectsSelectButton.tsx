@@ -1,21 +1,18 @@
 import { m, AnimatePresence } from "motion/react";
 import {
   Button,
-  motionFast,
+  tokenTransition,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { IconCheckbox } from "@tabler/icons-react";
 
 interface ProjectsSelectButtonProps {
-  /** Hidden in the timeline view and once the selection bar has taken over. */
   visible: boolean;
   onClick: () => void;
 }
 
-/** The projects board's entry point into selection mode — the same affordance
- *  the quick-tasks toolbar uses, so the two surfaces stay learnable together. */
 export function ProjectsSelectButton({
   visible,
   onClick,
@@ -28,7 +25,7 @@ export function ProjectsSelectButton({
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
-          transition={motionFast}
+          transition={tokenTransition.fast}
         >
           <Tooltip>
             <TooltipTrigger asChild>
@@ -39,8 +36,6 @@ export function ProjectsSelectButton({
                 onClick={onClick}
               >
                 <IconCheckbox size={16} aria-hidden />
-                {/* `sr-only`, not `hidden`: the tooltip below is hover-only,
-                    so on touch this span is the button's only name. */}
                 <span className="max-sm:sr-only">Select</span>
               </Button>
             </TooltipTrigger>

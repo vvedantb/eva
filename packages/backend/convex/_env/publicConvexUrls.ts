@@ -1,11 +1,11 @@
-export type PublicConvexUrlEnv = {
-  EVA_PUBLIC_CONVEX_URL?: string;
-  EVA_PUBLIC_CONVEX_SITE_URL?: string;
-  CONVEX_CLOUD_URL?: string;
-  CONVEX_SITE_URL?: string;
-};
+/**
+ * Any env map, `process.env` included. Reads EVA_PUBLIC_CONVEX_URL,
+ * EVA_PUBLIC_CONVEX_SITE_URL, CONVEX_CLOUD_URL and CONVEX_SITE_URL. A map, not
+ * an all-optional object: TypeScript's weak-type check rejects a
+ * `process.env` whose type declares other keys (Expo's NODE_ENV).
+ */
+export type PublicConvexUrlEnv = Readonly<Record<string, string | undefined>>;
 
-/** Cloud URL sandboxes / external callers should use (tunnel override wins). */
 export function resolvePublicConvexCloudUrl(
   env: PublicConvexUrlEnv,
 ): string | undefined {
@@ -13,10 +13,6 @@ export function resolvePublicConvexCloudUrl(
   return url ? url : undefined;
 }
 
-/**
- * HTTP-actions site URL. Prefer an explicit site override, otherwise rewrite
- * the public cloud URL (`.convex.cloud` → `.convex.site`).
- */
 export function resolvePublicConvexSiteUrl(
   env: PublicConvexUrlEnv,
   fallbackCloudUrl?: string,
@@ -26,4 +22,26 @@ export function resolvePublicConvexSiteUrl(
   const cloud = fallbackCloudUrl ?? resolvePublicConvexCloudUrl(env);
   if (!cloud) return undefined;
   return cloud.replace(".convex.cloud", ".convex.site");
+}
+
+const CONVEX_CLOUD_HOST = /^([a-z0-9-]+\.)+convex\.cloud$/;
+
+export function customerConvexOrigin(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error("Convex URL is not a valid URL");
+  }
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    !CONVEX_CLOUD_HOST.test(parsed.hostname)
+  ) {
+    throw new Error(
+      "Convex URL must be an https://<deployment>.convex.cloud URL",
+    );
+  }
+  return parsed.origin;
 }

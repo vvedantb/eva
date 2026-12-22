@@ -1,22 +1,20 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
+  cn,
   Checkbox,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
   CrossfadeIcon,
-  cn,
-} from "@eva/ui";
+} from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import {
   IconChevronDown,
   IconChevronRight,
   IconExternalLink,
 } from "@tabler/icons-react";
-import { MarqueeOnHover } from "@/lib/components/ui/MarqueeOnHover";
 import { entityPathSegment } from "@/lib/numId";
 import {
   effectiveSeverity,
@@ -46,15 +44,15 @@ export function FindingRow({
   repoName: string;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const hasTaskCreated = finding.taskId !== undefined;
+  const hasTaskCreated = finding.sessionId !== undefined;
   const task = useQuery(
-    api.agentTasks.get,
-    hasTaskCreated && finding.taskId ? { id: finding.taskId } : "skip",
+    api.sessions.getWork,
+    finding.sessionId ? { id: finding.sessionId } : "skip",
   );
   const taskSegment = task ? entityPathSegment(task) : null;
   const taskUrl =
     taskSegment !== null
-      ? `/${repoOwner}/${repoName}/quick-tasks/${taskSegment}`
+      ? `/${repoOwner}/${repoName}/sessions/${taskSegment}`
       : null;
   const severity = effectiveSeverity(finding);
   const duplicateNumId = isLikelyDuplicate(finding)
@@ -65,7 +63,7 @@ export function FindingRow({
     <Collapsible
       open={expanded}
       onOpenChange={setExpanded}
-      className={cn("rounded-surface bg-muted/40 overflow-hidden")}
+      className={cn("rounded-surface bg-surface-secondary/40 overflow-hidden")}
     >
       <div className="group flex items-center gap-3 px-3 py-2.5">
         <Checkbox
@@ -89,7 +87,7 @@ export function FindingRow({
           />
           <span
             className={cn(
-              "inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium",
+              "inline-flex items-center rounded-md px-1.5 py-0.5 text-3xs font-medium",
               SEVERITY_COLORS[severity],
             )}
             title={
@@ -114,12 +112,11 @@ export function FindingRow({
           </a>
         )}
       </div>
-      {/* Outside the trigger: an anchor inside a button is invalid markup. */}
       {duplicateNumId !== undefined && (
         <p className="pb-2 pl-10 pr-3 text-xs text-muted-foreground">
           Looks like task{" "}
           <a
-            href={`/${repoOwner}/${repoName}/quick-tasks/${duplicateNumId}`}
+            href={`/${repoOwner}/${repoName}/sessions/${duplicateNumId}`}
             className="text-primary hover:underline"
           >
             #{duplicateNumId}
@@ -139,7 +136,7 @@ export function FindingRow({
               {finding.filePaths.map((fp) => (
                 <span
                   key={fp}
-                  className="inline-block max-sm:max-w-full max-sm:break-all rounded bg-muted px-1.5 py-0.5 text-xs font-mono"
+                  className="inline-block max-sm:max-w-full max-sm:break-all rounded bg-surface-secondary px-1.5 py-0.5 text-xs font-mono"
                 >
                   {fp}
                 </span>

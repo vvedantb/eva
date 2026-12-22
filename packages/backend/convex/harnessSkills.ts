@@ -8,12 +8,6 @@ import {
   isHarnessCatalogUnchanged,
 } from "./_harnessSkills/filter";
 
-/**
- * The built-in slash commands a harness CLI ships with, reported live from the
- * sandboxes that run it. One global row per provider — every sandbox boots from
- * the same image, so the CLI build is fleet-wide, not per repo.
- */
-
 const catalogValidator = v.object({
   cliVersion: v.string(),
   skills: v.array(harnessSkillValidator),
@@ -71,7 +65,6 @@ export const upsertForProvider = internalMutation({
   },
 });
 
-/** Explicit admin/reset path for a bad or obsolete provider catalog. */
 export const clearForProvider = internalMutation({
   args: { provider: aiProviderValidator },
   returns: v.null(),
@@ -87,7 +80,6 @@ export const clearForProvider = internalMutation({
 
 const REPORT_TOKEN_GC_BATCH = 20;
 
-/** Registers a random per-launch report token generated in the Node action. */
 export const issueReportToken = internalMutation({
   args: {
     tokenHash: v.string(),

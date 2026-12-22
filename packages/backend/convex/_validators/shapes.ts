@@ -1,9 +1,10 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import {
   accentColorValidator,
   auditSeverityValidator,
   findingSeverityValidator,
   fontFamilyValidator,
+  interactionModeValidator,
   letterSpacingValidator,
   logLevelValidator,
   radiusValidator,
@@ -16,27 +17,50 @@ export const repoShaValidator = v.object({
   sha: v.string(),
 });
 
-/**
- * Turn checkpoint shas the sandbox callback stamps on every completion it posts
- * (`callback-src/runtime/turnCheckpoint.ts`), whatever the surface. Every
- * completion receiver must spread these into its args: a closed validator
- * rejects the whole call with ArgumentValidationError, the reply is lost and
- * the turn hangs on "Working…". Session, quick-task and project chat persist
- * them (`messageFields.beforeSha`); other surfaces accept and ignore them, and
- * the callback's own allow-list stops it stamping those in the first place.
- */
 export const turnCheckpointArgs = {
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
-  /**
-   * Multi-repo turn checkpoints (see `messageFields.beforeShas`): one entry
-   * per checked-out repo. Every completion receiver accepts these so the
-   * sandbox callback's argument shape stays uniform across surfaces; the three
-   * chat surfaces persist them.
-   */
   beforeShas: v.optional(v.array(repoShaValidator)),
   afterShas: v.optional(v.array(repoShaValidator)),
 };
+
+export const turnLeaseFenceArgs = {
+  turnId: v.optional(v.string()),
+  leaseGeneration: v.optional(v.number()),
+};
+
+export const completionCallbackArgs = {
+  success: v.boolean(),
+  result: v.union(v.string(), v.null()),
+  error: v.union(v.string(), v.null()),
+  activityLog: v.union(v.string(), v.null()),
+  rawResultEvent: v.optional(v.string()),
+  ...turnCheckpointArgs,
+};
+
+const daemonClaimDrainFields = {
+  attachmentUrls: v.array(v.string()),
+  stopTaskToolUseIds: v.array(v.string()),
+  cancelRequested: v.boolean(),
+  usageRefreshRequested: v.boolean(),
+  interactionMode: v.optional(interactionModeValidator),
+  steers: v.optional(v.array(v.object({ id: v.string(), text: v.string(), prompt: v.string() }))),
+};
+
+export const daemonClaimResultValidator = v.union(
+  v.object({
+    prompt: v.null(),
+    turnLifecycle: v.literal("legacy"),
+    ...daemonClaimDrainFields,
+  }),
+  v.object({
+    prompt: v.string(),
+    turnLifecycle: v.literal("durable"),
+    turnId: v.id("turns"),
+    leaseGeneration: v.number(),
+    ...daemonClaimDrainFields,
+  }),
+);
 
 export const workflowCompleteValidator = v.object({
   success: v.boolean(),
@@ -57,7 +81,7 @@ export const evalResultValidator = v.object({
 /**
  * A single issue flagged by a testing-arena run. Unlike evalResultValidator this
  * is not tied to a fixed requirement list: the agent returns however many issues
- * it finds, ranked by severity. `taskId` marks an issue already converted to a task.
+ * it finds, ranked by severity. `sessionId` marks an issue already turned into a session.
  */
 export const evalIssueValidator = v.object({
   id: v.string(),
@@ -66,7 +90,19 @@ export const evalIssueValidator = v.object({
   severity: auditSeverityValidator,
   filePaths: v.optional(v.array(v.string())),
   suggestedFix: v.optional(v.string()),
-  taskId: v.optional(v.id("agentTasks")),
+  sessionId: v.optional(v.id("sessions")),
+});
+
+/**
+ * One browser scenario's outcome in a testing-arena browser run. Title is
+ * copied in so the run stays readable after the scenario is edited or deleted.
+ */
+export const arenaScenarioResultValidator = v.object({
+  scenarioId: v.id("arenaScenarios"),
+  title: v.string(),
+  passed: v.boolean(),
+  notes: v.string(),
+  screenshotStorageId: v.optional(v.id("_storage")),
 });
 
 export const userFlowValidator = v.object({
@@ -99,14 +135,20 @@ export const terminalPaneValidator = v.object({
   createdAt: v.number(),
 });
 
+/**
+ * Sticky Preview path of one extra (non-main) preview pane. The main pane
+ * keeps the owner's `previewPath`, which the agent's set_preview_path writes.
+ */
+export const previewPanePathValidator = v.object({
+  paneId: v.string(),
+  path: v.string(),
+});
+
 export const conversationMessageValidator = v.object({
   role: roleValidator,
   content: v.string(),
   activityLog: v.optional(v.string()),
   userId: v.optional(v.id("users")),
-  // Set when the assistant placeholder is inserted; cleared at completion.
-  // Used by the project interview UI to show a live timer on the activity
-  // accordion (matching tasks/sessions chat behaviour).
   startedAt: v.optional(v.number()),
   finishedAt: v.optional(v.number()),
 });
@@ -119,13 +161,12 @@ export const conversationMessageValidator = v.object({
  */
 export const findingTriageValidator = v.object({
   severity: findingSeverityValidator,
-  duplicateOfTaskId: v.optional(v.id("agentTasks")),
+  duplicateOfSessionId: v.optional(v.id("sessions")),
   duplicateOfNumId: v.optional(v.number()),
   duplicateProbability: v.number(),
   evaluatedAt: v.number(),
 });
 
-/** What a reader sees change; mirrors `_scopeCheck/describe.ts`. */
 export const changeKindValidator = v.union(
   v.literal("icon"),
   v.literal("colour"),
@@ -138,30 +179,16 @@ export const changeKindValidator = v.union(
   v.literal("internal"),
 );
 
-/**
- * One diff hunk Jev judged the prompt did not ask for.
- *
- * Everything past `necessary` is optional: rows written before the plain-English
- * pass, and hunks whose extra Jev calls failed, still render from the file and
- * header alone.
- */
 export const scopeCheckHunkValidator = v.object({
-  /** Repo-relative path of the file the hunk touches. */
   file: v.string(),
-  /** The hunk's `@@ -a,b +c,d @@ context` line, for locating it in a diff. */
   header: v.string(),
-  /** P(the prompt asked for this change), 0..1. */
   requested: v.number(),
-  /** P(the change is required to make a requested change work), 0..1. */
   necessary: v.number(),
-  /** What a user sees change, for grouping and for the visible/invisible split. */
   kind: v.optional(changeKindValidator),
-  /** Plain-English headline, e.g. `Icon changed (IconAward → IconTrophy)`. */
   summary: v.optional(v.string()),
-  /** Plain-English screen name, e.g. `Awarded panel`. */
   surface: v.optional(v.string()),
-  /** P(the assistant's reply told the user about this change), 0..1. */
   mentioned: v.optional(v.number()),
+  visible: v.optional(v.number()),
 });
 
 /**
@@ -171,17 +198,18 @@ export const scopeCheckHunkValidator = v.object({
  * the turn changed no code, the diff never became fetchable, or Jev failed.
  */
 export const scopeCheckValidator = v.object({
-  /** P(this turn contains changes the prompt did not ask for), whole-diff question. */
   unrequestedProbability: v.number(),
-  /** Hunks in the turn diff after dropping lockfiles and binaries. */
   totalHunks: v.number(),
-  /** Hunks actually judged — capped, so may be below `totalHunks`. */
   judgedHunks: v.number(),
-  /** Judged hunks under the requested/necessary threshold, worst first, capped. */
   flagged: v.array(scopeCheckHunkValidator),
-  /** True when the diff was clipped or hunks past the cap were skipped. */
   partial: v.boolean(),
   evaluatedAt: v.number(),
+  screenshots: v.optional(
+    v.object({
+      checked: v.number(),
+      showsRequest: v.optional(v.number()),
+    }),
+  ),
 });
 
 export const automationFindingValidator = v.object({
@@ -191,13 +219,10 @@ export const automationFindingValidator = v.object({
   severity: findingSeverityValidator,
   filePaths: v.optional(v.array(v.string())),
   suggestedFix: v.optional(v.string()),
-  taskId: v.optional(v.id("agentTasks")),
+  sessionId: v.optional(v.id("sessions")),
   triage: v.optional(findingTriageValidator),
 });
 
-// Task-count breakdown for a project, used by both the single-project
-// (getTaskProgress) and batched (listTaskProgress) queries. Defined once so the
-// two return shapes never drift apart.
 export const taskProgressFields = {
   total: v.number(),
   todo: v.number(),
@@ -210,28 +235,81 @@ export const taskProgressFields = {
 
 export const taskProgressValidator = v.object(taskProgressFields);
 
-/** Known per-user experimental opt-in keys (settings → Experimental). */
 export const experimentalFlagKeyValidator = v.union(
   v.literal("sessionTabs"),
   v.literal("blurPid"),
   v.literal("voiceDictation"),
   v.literal("composerAutocomplete"),
-  v.literal("simpleView"),
+  v.literal("composerPredictions"),
+  v.literal("simpleViewSandboxControls"),
+  v.literal("simpleViewSandboxTabs"),
+  v.literal("simpleViewModelPicker"),
+  v.literal("simpleViewUsageDetails"),
+  v.literal("simpleViewGitDetails"),
+  v.literal("simpleViewChatActivity"),
+  v.literal("simpleViewBackgroundChips"),
+  v.literal("simpleViewNavigation"),
   v.literal("replyChime"),
+  v.literal("notificationBell"),
   v.literal("disablePageMotion"),
   v.literal("viewVercelDeployment"),
+  v.literal("askTeammates"),
+  v.literal("claudeStyleActivity"),
+  v.literal("openPrsOnGithub"),
+  v.literal("scopeCheck"),
+  v.literal("manualSideBranchPublish"),
+  v.literal("draftReadiness"),
+  v.literal("skillSuggestions"),
+  v.literal("workspaceTabs"),
+  v.literal("viewPrsChip"),
+  v.literal("popOutPreview"),
+  v.literal("hideChatJumpRail"),
 );
 
-/** Stored shape on `users.experimentalFlags` — missing key means off. */
+/**
+ * Work in the sandbox checkout that is not on GitHub yet, reported live with
+ * `sandboxBranch` (see callback-src/runtime/branchWatcher.ts). Counts use the
+ * same media exclusions as the turn-end commit, so they match what a
+ * "Commit & push" would publish.
+ */
+export const sandboxGitSyncValidator = v.object({
+  uncommittedFiles: v.number(),
+  unpushedCommits: v.number(),
+});
+
 export const experimentalFlagsFields = {
   sessionTabs: v.optional(v.boolean()),
   blurPid: v.optional(v.boolean()),
   voiceDictation: v.optional(v.boolean()),
   composerAutocomplete: v.optional(v.boolean()),
+  composerPredictions: v.optional(v.boolean()),
   simpleView: v.optional(v.boolean()),
+  simpleViewSandboxControls: v.optional(v.boolean()),
+  simpleViewSandboxTabs: v.optional(v.boolean()),
+  simpleViewModelPicker: v.optional(v.boolean()),
+  simpleViewUsageDetails: v.optional(v.boolean()),
+  simpleViewGitDetails: v.optional(v.boolean()),
+  simpleViewChatActivity: v.optional(v.boolean()),
+  simpleViewBackgroundChips: v.optional(v.boolean()),
+  simpleViewNavigation: v.optional(v.boolean()),
   replyChime: v.optional(v.boolean()),
+  notificationBell: v.optional(v.boolean()),
   disablePageMotion: v.optional(v.boolean()),
   viewVercelDeployment: v.optional(v.boolean()),
+  disableAutoArchive: v.optional(v.boolean()),
+  askTeammates: v.optional(v.boolean()),
+  claudeStyleActivity: v.optional(v.boolean()),
+  openPrsOnGithub: v.optional(v.boolean()),
+  scopeCheck: v.optional(v.boolean()),
+  manualSideBranchPublish: v.optional(v.boolean()),
+  prWatch: v.optional(v.boolean()),
+  draftReadiness: v.optional(v.boolean()),
+  skillSuggestions: v.optional(v.boolean()),
+  workspaceTabs: v.optional(v.boolean()),
+  viewPrsChip: v.optional(v.boolean()),
+  popOutPreview: v.optional(v.boolean()),
+  sidebarHoverPin: v.optional(v.boolean()),
+  hideChatJumpRail: v.optional(v.boolean()),
 };
 
 export const experimentalFlagsValidator = v.object(experimentalFlagsFields);
@@ -242,10 +320,30 @@ export const resolvedExperimentalFlagsValidator = v.object({
   blurPid: v.boolean(),
   voiceDictation: v.boolean(),
   composerAutocomplete: v.boolean(),
-  simpleView: v.boolean(),
+  composerPredictions: v.boolean(),
+  simpleViewSandboxControls: v.boolean(),
+  simpleViewSandboxTabs: v.boolean(),
+  simpleViewModelPicker: v.boolean(),
+  simpleViewUsageDetails: v.boolean(),
+  simpleViewGitDetails: v.boolean(),
+  simpleViewChatActivity: v.boolean(),
+  simpleViewBackgroundChips: v.boolean(),
+  simpleViewNavigation: v.boolean(),
   replyChime: v.boolean(),
+  notificationBell: v.boolean(),
   disablePageMotion: v.boolean(),
   viewVercelDeployment: v.boolean(),
+  askTeammates: v.boolean(),
+  claudeStyleActivity: v.boolean(),
+  openPrsOnGithub: v.boolean(),
+  scopeCheck: v.boolean(),
+  manualSideBranchPublish: v.boolean(),
+  draftReadiness: v.boolean(),
+  skillSuggestions: v.boolean(),
+  workspaceTabs: v.boolean(),
+  viewPrsChip: v.boolean(),
+  popOutPreview: v.boolean(),
+  hideChatJumpRail: v.boolean(),
 });
 
 /**
@@ -260,3 +358,24 @@ export const usageLimitWindowValidator = v.object({
   utilization: v.optional(v.number()),
   resetsAt: v.optional(v.number()),
 });
+
+export const envVarEntryValidator = v.object({
+  key: v.string(),
+  value: v.string(),
+  sandboxExclude: v.optional(v.boolean()),
+  seedOnly: v.optional(v.boolean()),
+});
+
+/** An env var entry as listed to the client: value masked, flag resolved. */
+export const maskedEnvVarEntryValidator = v.object({
+  key: v.string(),
+  value: v.string(),
+  sandboxExclude: v.boolean(),
+  seedOnly: v.boolean(),
+});
+
+export const chatRefValidator = v.union(
+  v.object({ kind: v.literal("session"), sessionId: v.id("sessions") }),
+  v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
+);
+export type ChatRef = Infer<typeof chatRefValidator>;

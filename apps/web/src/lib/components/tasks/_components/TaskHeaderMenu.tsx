@@ -1,0 +1,116 @@
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { api, type Id } from "@eva/backend";
+import type { WorkSession } from "@eva/shared";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@vvedantb/ui";
+import { IconDots } from "@tabler/icons-react";
+import { useRecapChat } from "@/lib/components/chat/useRecapChat";
+import { RecapChatMenuItem } from "@/lib/components/chat/RecapChatMenuItem";
+import { useRepo } from "@/lib/contexts/RepoContext";
+import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/railViewPaths";
+import { usePrLinkMenuItems } from "@/lib/components/PrLinkMenuItems";
+import { TaskCardMenuItems } from "@/lib/components/quick-tasks/_components/TaskCardMenuItems";
+import { useTaskMenu } from "@/lib/components/quick-tasks/_components/useTaskMenu";
+import {
+  TaskSandboxMenuItems,
+  type TaskSandboxMenuItemsProps,
+} from "./TaskFooterMoreMenu";
+
+interface TaskHeaderMenuProps extends TaskSandboxMenuItemsProps {
+  task: WorkSession;
+  chatId: Id<"sessionChats"> | undefined;
+  buttonSize: "default" | "sm";
+  iconSize: number;
+  createPr: { enabled: boolean; isCreating: boolean; onCreate: () => void };
+}
+
+export function TaskHeaderMenu({
+  task,
+  chatId,
+  buttonSize,
+  iconSize,
+  createPr,
+  ...sandboxItems
+}: TaskHeaderMenuProps) {
+  const { basePath } = useRepo();
+  const navigate = useNavigate();
+  const projects = useQuery(
+    api.projects.list,
+    task.repoId ? { repoId: task.repoId } : "skip",
+  );
+  const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
+  const createPrItem = usePrLinkMenuItems({
+    createPr,
+    prUrl: undefined,
+    hasDeployment: false,
+  });
+  const { numId: sessionNumId } = useParams({ strict: false });
+  const { menuProps, dialogs } = useTaskMenu({
+    id: task._id,
+    title: task.title,
+    status: task.workStatus,
+    href:
+      sessionNumId !== undefined
+        ? `${basePath}/sessions/${sessionNumId}`
+        : undefined,
+    projectId: task.projectId,
+    repoId: task.repoId,
+    groupedCodebases: groupedCodebases ?? undefined,
+    projects: projects ?? undefined,
+    archived: task.deletedAt !== undefined,
+    onRemoved: () => {
+      void navigate({ to: SESSIONS_BOARD_PATH });
+    },
+  });
+  const hasCommands = sandboxItems.visibility.showResolveConflicts;
+  const recapChat = useRecapChat(chatId);
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="secondary"
+            size={buttonSize === "sm" ? "icon-sm" : "icon"}
+            aria-label="More"
+          >
+            <IconDots size={iconSize} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <TaskCardMenuItems
+            variant="dropdown"
+            {...menuProps}
+            showRunEva={false}
+            leading={
+              recapChat || hasCommands || createPrItem.hasItems ? (
+                <>
+                  {recapChat ? (
+                    <>
+                      <RecapChatMenuItem onSelect={recapChat} />
+                      {hasCommands || createPrItem.hasItems ? (
+                        <DropdownMenuSeparator />
+                      ) : null}
+                    </>
+                  ) : null}
+                  <TaskSandboxMenuItems {...sandboxItems} />
+                  {hasCommands && createPrItem.hasItems ? (
+                    <DropdownMenuSeparator />
+                  ) : null}
+                  {createPrItem.items}
+                </>
+              ) : undefined
+            }
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {dialogs}
+    </>
+  );
+}

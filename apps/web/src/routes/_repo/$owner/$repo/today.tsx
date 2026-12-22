@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { TodayClient } from "./today/TodayClient";
+import { RedirectToCrossAppPage } from "@/lib/components/RedirectToCrossAppPage";
 
 export const Route = createFileRoute("/_repo/$owner/$repo/today")({
-  staticData: { title: "Today" },
-  component: TodayClient,
+  component: RepoTodayRedirect,
 });
+
+function RepoTodayRedirect() {
+  return <RedirectToCrossAppPage path="/today" />;
+}

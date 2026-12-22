@@ -1,8 +1,23 @@
 import { useEffect } from "react";
 import { RouterProvider, type AnyRouter } from "@tanstack/react-router";
-import { useAuth } from "@clerk/clerk-react";
+import { useConvexAuth } from "convex/react";
+import { ConvexProviderWithClerk } from "convex/react-clerk";
+import { useStableAuth } from "@vvedantb/ui";
+import { convex } from "./lib/convex";
+import { useAuth } from "@clerk/react";
 import { AuthLoadingScreen } from "./lib/components/AuthLoadingScreen";
 import { writeSignedInHint } from "./lib/authHint";
+
+const convexAuth = { client: convex, useAuth: useStableAuth };
+
+function AuthTiming() {
+  const { isAuthenticated } = useConvexAuth();
+  useEffect(() => {
+    if (isAuthenticated && !performance.getEntriesByName("eva-convex-ready").length)
+      performance.mark("eva-convex-ready");
+  }, [isAuthenticated]);
+  return null;
+}
 
 export function InnerApp({
   hadSession,
@@ -13,31 +28,28 @@ export function InnerApp({
 }) {
   const { isLoaded, isSignedIn } = useAuth();
 
-  /* eslint-disable no-effect/no-event-handler --
-     Clerk resolving the session is the event, and it happens outside React:
-     the cookie write and the router invalidation both have to follow it. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (!isLoaded) return;
+    if (!performance.getEntriesByName("eva-clerk-ready").length) performance.mark("eva-clerk-ready");
     writeSignedInHint(isSignedIn ?? false);
-    // The early anonymous render below was a guess. If Clerk disagrees (hint
-    // cleared but a session exists), re-run route guards so `/` redirects to
-    // /home the way a blocking boot would have.
     if (!hadSession && isSignedIn) {
       void router.invalidate();
     }
   }, [isLoaded, isSignedIn]);
   /* eslint-enable no-effect/no-event-handler */
 
-  // Returning signed-in users keep the previous behavior: hold paint until
-  // the session is restored, so protected routes never flash the landing.
   if (!isLoaded && hadSession) {
     return <AuthLoadingScreen />;
   }
 
   return (
-    <RouterProvider
-      router={router}
-      context={{ isSignedIn: isSignedIn ?? false }}
-    />
+    <ConvexProviderWithClerk {...convexAuth}>
+      <AuthTiming />
+      <RouterProvider
+        router={router}
+        context={{ isSignedIn: isSignedIn ?? false }}
+      />
+    </ConvexProviderWithClerk>
   );
 }

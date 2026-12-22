@@ -1,24 +1,22 @@
-"use client";
-
 import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
-  Button,
   Checkbox,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
   Spinner,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import type { ThemeTypes } from "@pierre/diffs";
 import {
   IconArrowsDiagonal,
+  IconChevronRight,
   IconCopy,
-  IconDots,
   IconExternalLink,
+  IconFileText,
   IconMessage,
 } from "@tabler/icons-react";
 import { useState } from "react";
@@ -26,10 +24,11 @@ import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import type { DiffView } from "@/lib/search-params";
+import { toSandboxFilePath, type DiffFileEntry } from "@eva/shared";
+import { useOpenSandboxFile } from "@/lib/contexts/OpenSandboxFileContext";
 import { usePendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
-import { DiffCountBar, FileStatusChip } from "./DiffFileBadges";
+import { PrDiffStat } from "@/lib/components/reviews/_components/prReviewParts";
 import { DiffFileLazyBody } from "./DiffFileLazyBody";
-import type { DiffFileEntry } from "./diffFiles";
 import {
   ReviewableFileDiff,
   type FullFileContents,
@@ -43,14 +42,10 @@ interface DiffFileAccordionItemProps {
   onViewedChange: (viewed: boolean) => void;
   wrapLines: boolean;
   repoId: Id<"githubRepos">;
-  /** Commits the diff was taken between — needed to read whole file contents. */
-  baseSha: string;
-  headSha: string;
-  /** `https://github.com/<owner>/<name>`, for the "View file" link. */
+  refs: { baseSha: string; headSha: string } | null;
   repoUrl: string;
-  /** Scrolling ancestor, so the diff body can defer until it is near view. */
+  viewRef: string;
   scrollRoot: Element | null;
-  /** Skip deferral for the file being scrolled to. */
   eager: boolean;
 }
 
@@ -66,12 +61,6 @@ const UNAVAILABLE_LABEL: Record<"too-large" | "binary", string> = {
   binary: "File is binary, so it cannot be expanded.",
 };
 
-/**
- * One collapsible file in the Diffs list. The header mirrors GitHub's file bar:
- * status chip, change counts, pending-comment count, a per-file menu, and a
- * Viewed checkbox (the parent also collapses/expands on toggle, as GitHub does).
- * It sticks to the top of the scroll area while its diff is on screen.
- */
 export function DiffFileAccordionItem({
   entry,
   diffView,
@@ -80,35 +69,27 @@ export function DiffFileAccordionItem({
   onViewedChange,
   wrapLines,
   repoId,
-  baseSha,
-  headSha,
+  refs,
   repoUrl,
+  viewRef,
   scrollRoot,
   eager,
 }: DiffFileAccordionItemProps) {
-  const { path, patch, status, additions, deletions, renamedFrom } = entry;
+  const { path, patch, additions, deletions, renamedFrom } = entry;
   const getPrFileContents = useAction(api.github.getPrFileContents);
   const review = usePendingReviewComments();
+  const openSandboxFile = useOpenSandboxFile();
+  const openInFiles = openSandboxFile
+    ? () => openSandboxFile(toSandboxFilePath(path))
+    : undefined;
   const [fullFile, setFullFile] = useState<FullFileState>({ status: "idle" });
 
   const pendingComments =
     review?.comments.filter((comment) => comment.filePath === path).length ?? 0;
-
-  const fileName = path.includes("/")
-    ? path.slice(path.lastIndexOf("/") + 1)
-    : path;
-  const dirPath = path.includes("/")
-    ? path.slice(0, path.lastIndexOf("/"))
-    : null;
-
-  /**
-   * Pulls both ends of the file so the diff can be re-derived from whole files.
-   * That is the only way to offer GitHub's "expand unchanged lines": the PR
-   * patch itself only carries a few lines of context around each hunk.
-   */
   const loadFullFile = () => {
+    if (refs === null) return;
     setFullFile({ status: "loading" });
-    getPrFileContents({ repoId, path, baseSha, headSha })
+    getPrFileContents({ repoId, path, ...refs })
       .then((res) => {
         if (res.skipped !== null) {
           setFullFile({ status: "unavailable", reason: res.skipped });
@@ -126,109 +107,112 @@ export function DiffFileAccordionItem({
   };
 
   const canExpandContext =
-    entry.hasHunks && !entry.binary && fullFile.status !== "ready";
+    refs !== null &&
+    entry.hasHunks &&
+    !entry.binary &&
+    fullFile.status !== "ready";
 
   return (
-    // AccordionItem defaults to `last:border-b-0`; keep `last:border-b` so the
-    // final card still has a full hairline outline.
     <AccordionItem
       value={path}
-      className="rounded-md border border-border bg-card last:border-b"
+      className="group/item overflow-clip rounded-lg border border-border bg-background last:border-b"
     >
-      <div className="sticky top-0 z-10 flex items-center gap-2 rounded-t-md border-b border-border bg-muted/95 px-2 backdrop-blur-sm">
-        <AccordionTrigger className="min-w-0 flex-1 py-2 hover:no-underline">
-          <span className="mr-2 flex min-w-0 flex-1 items-baseline gap-1.5 text-left font-mono text-xs">
-            {renamedFrom ? (
-              <span
-                className="truncate text-muted-foreground line-through"
-                title={renamedFrom}
-              >
-                {renamedFrom}
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div className="group sticky top-0 z-10 flex items-center gap-3 border-border bg-background/95 pr-3 pl-3 backdrop-blur-sm group-data-[state=open]/item:border-b">
+            <AccordionTrigger className="min-w-0 flex-1 py-3 hover:no-underline [&>svg:last-child]:hidden">
+              <span className="flex min-w-0 flex-1 items-start gap-2 text-left">
+                <IconChevronRight
+                  aria-hidden
+                  className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-[var(--motion-base)] group-data-[state=open]:rotate-90"
+                />
+                <span className="min-w-0 flex-1 text-sm font-normal break-words text-foreground">
+                  {renamedFrom ? (
+                    <>
+                      <span className="text-muted-foreground line-through">
+                        {renamedFrom}
+                      </span>
+                      <span className="text-muted-foreground"> → </span>
+                    </>
+                  ) : null}
+                  <BreakablePath path={path} />
+                </span>
               </span>
-            ) : null}
-            {renamedFrom ? <span className="shrink-0">→</span> : null}
-            {dirPath ? (
-              <span className="truncate text-muted-foreground" title={path}>
-                {dirPath}/
-              </span>
-            ) : null}
-            <span className="shrink-0 font-medium text-foreground">
-              {fileName}
-            </span>
-          </span>
-        </AccordionTrigger>
+            </AccordionTrigger>
 
-        <div className="flex shrink-0 items-center gap-2 py-1.5">
-          <FileStatusChip status={status} />
-          {pendingComments > 0 ? (
-            <span
-              className="flex items-center gap-1 text-xs text-muted-foreground"
-              title={`${pendingComments} pending comment(s)`}
-            >
-              <IconMessage className="size-3.5" />
-              {pendingComments}
-            </span>
-          ) : null}
-          {entry.binary ? null : (
-            <DiffCountBar additions={additions} deletions={deletions} />
-          )}
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="File actions">
-                <IconDots className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {canExpandContext ? (
-                <DropdownMenuItem
-                  onSelect={loadFullFile}
-                  disabled={fullFile.status === "loading"}
+            <div className="flex shrink-0 items-center gap-2.5">
+              {pendingComments > 0 ? (
+                <span
+                  className="flex items-center gap-1 text-xs text-muted-foreground"
+                  title={`${pendingComments} pending comment(s)`}
                 >
-                  <IconArrowsDiagonal className="size-4" />
-                  {fullFile.status === "error"
-                    ? "Retry loading full file"
-                    : "Load full file context"}
-                </DropdownMenuItem>
+                  <IconMessage className="size-3.5" />
+                  {pendingComments}
+                </span>
               ) : null}
-              <DropdownMenuItem
-                onSelect={() => void navigator.clipboard.writeText(path)}
+              {entry.binary ? null : (
+                <PrDiffStat
+                  additions={additions}
+                  deletions={deletions}
+                  hideZero
+                  className="font-sans text-sm"
+                />
+              )}
+              <span
+                className="flex items-center"
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => event.stopPropagation()}
               >
-                <IconCopy className="size-4" />
-                Copy path
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <a
-                  href={`${repoUrl}/blob/${headSha}/${path}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <IconExternalLink className="size-4" />
-                  View file on GitHub
-                </a>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <label
-            className="flex cursor-pointer items-center gap-1.5 pr-1 text-xs text-muted-foreground hover:text-foreground"
-            // Keep the checkbox out of the accordion trigger so checking Viewed
-            // does not fight the expand/collapse control.
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
+                <Checkbox
+                  checked={viewed}
+                  onCheckedChange={(checked) =>
+                    onViewedChange(checked === true)
+                  }
+                  aria-label={`Mark ${path} as viewed`}
+                  title="Viewed"
+                  className="size-5 rounded-md border-border bg-surface-secondary/60"
+                />
+              </span>
+            </div>
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          {canExpandContext ? (
+            <ContextMenuItem
+              onSelect={loadFullFile}
+              disabled={fullFile.status === "loading"}
+            >
+              <IconArrowsDiagonal className="size-4" />
+              {fullFile.status === "error"
+                ? "Retry loading full file"
+                : "Load full file context"}
+            </ContextMenuItem>
+          ) : null}
+          <ContextMenuItem
+            onSelect={() => void navigator.clipboard.writeText(path)}
           >
-            <Checkbox
-              checked={viewed}
-              onCheckedChange={(checked) => onViewedChange(checked === true)}
-              aria-label={`Mark ${path} as viewed`}
-            />
-            {/* The checkbox carries the accessible name, so the word can go on a
-                phone and give the file path back its width. */}
-            <span className="hidden sm:inline">Viewed</span>
-          </label>
-        </div>
-      </div>
+            <IconCopy className="size-4" />
+            Copy path
+          </ContextMenuItem>
+          {openInFiles ? (
+            <ContextMenuItem onSelect={openInFiles} data-testid="open-in-files">
+              <IconFileText className="size-4" />
+              Open in Files
+            </ContextMenuItem>
+          ) : null}
+          <ContextMenuSeparator />
+          <ContextMenuItem asChild>
+            <a
+              href={`${repoUrl}/blob/${viewRef}/${path}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <IconExternalLink className="size-4" />
+              View file on GitHub
+            </a>
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
 
       <AccordionContent className="pb-0">
         {entry.binary ? (
@@ -285,4 +269,18 @@ export function DiffFileAccordionItem({
       </AccordionContent>
     </AccordionItem>
   );
+}
+
+function BreakablePath({ path }: { path: string }) {
+  const parts = path.split("/");
+  return parts.map((part, index) => (
+    <span key={index}>
+      {part}
+      {index < parts.length - 1 ? (
+        <>
+          /<wbr />
+        </>
+      ) : null}
+    </span>
+  ));
 }

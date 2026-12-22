@@ -2,28 +2,29 @@ import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { IconCode } from "@tabler/icons-react";
+import { EDITOR_PORT } from "@eva/shared";
 import {
   SandboxIframeService,
   type StartResult,
 } from "@/lib/components/sandbox/SandboxIframeService";
+import type { SandboxWake } from "@/lib/components/sandbox/SandboxAsleepState";
 
 interface EditorPanelProps {
   cacheKey: string;
   sandboxId: string | undefined;
   isActive: boolean;
   repoId: Id<"githubRepos">;
+  externalHref?: string;
+  wake?: SandboxWake;
 }
 
-/**
- * Code-server (in-browser VS Code) panel. Thin wrapper around
- * `SandboxIframeService` — supplies the port (8080), the toggle action, and
- * editor-specific copy. State machine + UI live in the shared component.
- */
 export function EditorPanel({
   cacheKey,
   sandboxId,
   isActive,
   repoId,
+  externalHref,
+  wake,
 }: EditorPanelProps) {
   const toggleCodeServer = useAction(api.sandbox.toggleCodeServer);
 
@@ -44,7 +45,7 @@ export function EditorPanel({
       sandboxId={sandboxId}
       isActive={isActive}
       repoId={repoId}
-      port={8080}
+      port={EDITOR_PORT}
       startAction={startAction}
       stopAction={stopAction}
       maxAttempts={20}
@@ -57,6 +58,8 @@ export function EditorPanel({
       startFailedError="Failed to start editor"
       loadFailedError="Failed to load editor"
       iframeAllow="clipboard-read; clipboard-write"
+      externalHref={externalHref}
+      wake={wake}
     />
   );
 }

@@ -1,0 +1,22 @@
+import { useQuery } from "convex/react";
+import { api } from "@eva/backend";
+
+export function MaintenanceGate({ children }: { children: React.ReactNode }) {
+  const inMaintenance = useQuery(api.maintenance.status);
+  return inMaintenance === true ? <MaintenanceScreen /> : children;
+}
+
+export function MaintenanceScreen() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-background p-4">
+      <div className="ui-surface w-full max-w-md p-6 text-center">
+        <h1 className="text-balance text-lg font-medium text-foreground">
+          Eva is down for maintenance
+        </h1>
+        <p className="mt-2 text-pretty text-sm text-muted-foreground">
+          We are updating Eva. This page comes back on its own when we are done.
+        </p>
+      </div>
+    </div>
+  );
+}

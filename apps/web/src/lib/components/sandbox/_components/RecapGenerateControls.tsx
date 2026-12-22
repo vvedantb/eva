@@ -1,12 +1,10 @@
-"use client";
-
 import {
   normalizeAIModel,
   type AIModel,
   type Id,
   type StoredModelTraits,
 } from "@eva/backend";
-import { Button, CrossfadeIcon, Spinner } from "@eva/ui";
+import { Button, CrossfadeIcon, Spinner } from "@vvedantb/ui";
 import { IconRefresh } from "@tabler/icons-react";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
 import { useAvailableAiModels } from "@/lib/hooks/useAvailableAiModels";
@@ -24,11 +22,6 @@ interface RecapGenerateControlsProps {
   variant?: "default" | "ghost";
 }
 
-/**
- * Model picker (traits live in the same menu) and Generate button for a PR
- * recap. Mounted in both the empty state and the panel toolbar so a recap can
- * be regenerated on a different model without leaving the tab.
- */
 export function RecapGenerateControls({
   repoId,
   model,

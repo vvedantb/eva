@@ -1,29 +1,16 @@
-"use client";
-
-import { Badge, KanbanBoard, cn } from "@eva/ui";
-import { useCallback, type ReactNode, type RefCallback } from "react";
+import { cn, Badge, KanbanBoard } from "@vvedantb/ui";
+import type { ReactNode, RefCallback } from "react";
 
 import type { IconCircle } from "@tabler/icons-react";
 import { TASK_STATUSES } from "@/lib/components/tasks/TaskStatusBadge";
 
 export { TASK_STATUSES as KANBAN_STATUSES };
 
-/**
- * Width sizing for a kanban column wrapper. Each breakpoint fixes how many
- * columns fit on screen — 1 on mobile (with a peek of the next one to signal
- * the scroll), 2 on tablet, 3 on small desktops, 4 on large ones, 5 on the
- * widest. The basis subtracts the `gap-3` gutters between those columns, so an
- * n-column step subtracts (n-1) × 0.75rem. Columns never shrink, so
- * extra statuses push the board into a horizontal scroll rather than squishing
- * every column; boards with fewer columns than the breakpoint allows still grow
- * to fill the width.
- */
 export const KANBAN_COLUMN_WIDTH_CLASS =
   "min-w-[70vw] flex-1 sm:min-w-0 sm:flex-[1_0_calc((100%-0.75rem)/2)] lg:flex-[1_0_calc((100%-1.5rem)/3)] xl:flex-[1_0_calc((100%-2.25rem)/4)] 2xl:flex-[1_0_calc((100%-3rem)/5)]";
 
 interface ColumnConfig {
   bg: string;
-  /** Kept for callers; columns use a flat muted wash. */
   cardBg?: string;
   text: string;
   label: string;
@@ -34,6 +21,7 @@ interface KanbanColumnProps {
   id: string;
   config: ColumnConfig;
   count: number;
+  countLabel?: string;
   children: ReactNode;
   droppable?: boolean;
   headerExtra?: ReactNode;
@@ -46,6 +34,7 @@ export function KanbanColumn({
   id,
   config,
   count,
+  countLabel,
   children,
   droppable = true,
   headerExtra,
@@ -55,19 +44,12 @@ export function KanbanColumn({
 }: KanbanColumnProps) {
   const Icon = config.icon;
 
-  const ref = useCallback(
-    (node: HTMLDivElement | null) => {
-      scrollRef?.(node);
-    },
-    [scrollRef],
-  );
-
   return (
     <KanbanBoard
       id={id}
       disabled={!droppable}
       className={cn(
-        "flex min-h-0 min-w-0 flex-1 self-stretch flex-col overflow-clip bg-muted/40",
+        "flex min-h-0 min-w-0 flex-1 self-stretch flex-col overflow-clip bg-surface-secondary/40",
         className,
       )}
     >
@@ -78,12 +60,14 @@ export function KanbanColumn({
         >
           <Icon size={14} className={config.text} />
           {config.label}
-          <span className="tabular-nums text-foreground/50">{count}</span>
+          <span className="tabular-nums text-foreground/50">
+            {countLabel ?? count}
+          </span>
         </Badge>
         {headerExtra}
       </div>
       <div
-        ref={ref}
+        ref={scrollRef}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain p-1.5 pt-0 scrollbar scroll-fade md:p-1.5 md:pt-0"
       >
         {count === 0 ? (

@@ -9,15 +9,18 @@ import {
   HARNESS_CATALOG_TOKEN,
   REPO_ID,
   STREAMING_HMAC,
+  STREAMING_ENTITY_ID,
   STREAMING_HEARTBEAT_MAX_RETRIES,
 } from "../config.js";
 import type { ConvexCallType, JsonObject, JsonValue } from "../types.js";
-import { log, readResponseJson } from "../utils.js";
+import { isJsonObject, log, readResponseJson } from "../utils.js";
 import {
   getCurrentTurnLease,
   noteHeartbeatResponse,
   type TurnLeaseIdentity,
 } from "../runtime/turnLease.js";
+import { callbackState } from "../runtime/state.js";
+import { appendVmMemory } from "../runtime/vmMemory.js";
 
 function appendTurnLease(
   body: URLSearchParams,
@@ -26,9 +29,13 @@ function appendTurnLease(
   if (identity === null) return;
   body.set("turnId", identity.turnId);
   body.set("leaseGeneration", String(identity.leaseGeneration));
+  if (!body.has("timing") && callbackState.pendingTiming) {
+    body.set("timing", callbackState.pendingTiming.name);
+    body.set("elapsed", String(callbackState.pendingTiming.value));
+    callbackState.pendingTiming = null;
+  }
 }
 
-/** Wraps fetch with an AbortController timeout. */
 export async function fetchWithTimeout(
   url: string,
   options: RequestInit,
@@ -43,14 +50,12 @@ export async function fetchWithTimeout(
   }
 }
 
-/** Calculates exponential backoff delay with jitter for retry attempts. */
 function buildRetryDelayMs(attempt: number): number {
   const exponential = Math.pow(2, attempt - 1) * CALLBACK_HTTP_RETRY_BASE_MS;
   const jitter = Math.floor(Math.random() * 500);
   return exponential + jitter;
 }
 
-/** Runs an HTTP callback, retrying with exponential backoff on failure. */
 async function withRetries<T>(
   label: string,
   maxRetries: number,
@@ -66,8 +71,6 @@ async function withRetries<T>(
       attempt++;
       if (attempt > maxRetries || !shouldRetry(error)) throw e;
       const delayMs = buildRetryDelayMs(attempt);
-      // Timestamped: these lines are the only record of a daemon stalling
-      // between heartbeats, and an untimestamped one says nothing about when.
       log(
         label +
           " attempt " +
@@ -92,15 +95,10 @@ export class HttpResponseError extends Error {
   }
 }
 
-/** Network failures and server errors may recover; deterministic 4xx do not. */
 export function shouldRetryHttpError(error: Error): boolean {
   return !(error instanceof HttpResponseError) || error.status >= 500;
 }
 
-/**
- * POSTs a signed form body to a Convex HTTP route. The routes authenticate the
- * scoped HMAC in the body, not the sandbox's Convex identity token.
- */
 async function postSignedForm(
   url: string,
   body: URLSearchParams,
@@ -118,7 +116,39 @@ async function postSignedForm(
   return res.text();
 }
 
-/** Calls a Convex mutation or action via HTTP API. */
+const renewal = process.env.EVA_VM_RENEWAL;
+delete process.env.EVA_VM_RENEWAL;
+let accessToken = CONVEX_TOKEN;
+let refreshAt = Date.now() + 12 * 60_000;
+let refreshing: Promise<string> | undefined;
+
+async function renewVmToken(ticket: string): Promise<string> {
+  const response = await fetchWithTimeout(CONVEX_URL + "/api/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      path: "sandboxJwt:renewVm",
+      args: { renewal: ticket },
+      format: "json",
+    }),
+  });
+  const data = await readResponseJson(response);
+  if (!response.ok || !isJsonObject(data) || typeof data.value !== "string") {
+    throw new Error("Sandbox session renewal failed");
+  }
+  accessToken = data.value;
+  refreshAt = Date.now() + 12 * 60_000;
+  return accessToken;
+}
+
+export async function currentVmToken(): Promise<string | undefined> {
+  if (!renewal || Date.now() < refreshAt) return accessToken;
+  refreshing ??= renewVmToken(renewal).finally(() => {
+    refreshing = undefined;
+  });
+  return refreshing;
+}
+
 async function callConvex(
   type: ConvexCallType,
   path: string,
@@ -128,7 +158,8 @@ async function callConvex(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  if (CONVEX_TOKEN) headers["Authorization"] = "Bearer " + CONVEX_TOKEN;
+  const token = await currentVmToken();
+  if (token) headers["Authorization"] = "Bearer " + token;
   const res = await fetchWithTimeout(CONVEX_URL + endpoint, {
     method: "POST",
     headers,
@@ -143,7 +174,6 @@ async function callConvex(
   return (await readResponseJson(res)) ?? null;
 }
 
-/** Calls Convex with automatic retry on failure. */
 export async function callConvexWithRetry(
   type: ConvexCallType,
   path: string,
@@ -155,18 +185,12 @@ export async function callConvexWithRetry(
   );
 }
 
-/** One built-in slash command as the harness CLI describes it. */
 export interface HarnessCommandReport {
   name: string;
   description: string;
   argumentHint?: string;
 }
 
-/**
- * Reports the harness CLI's built-in slash-command catalog. Returns null when
- * the launcher injected no signature (older backend, or no ENCRYPTION_KEY) —
- * the catalog is a nicety, so an unsigned daemon simply does not report.
- */
 export async function callHarnessSkillCatalogReport(
   provider: string,
   cliVersion: string,
@@ -196,19 +220,32 @@ export async function callHarnessSkillCatalogReport(
   );
 }
 
-/** Lightweight heartbeat that only bumps streamingActivity.lastUpdatedAt in Convex. */
+export async function reportFirstText(name: "agentFirstDelta" | "agentFirstBlock", value: number) {
+  const identity = getCurrentTurnLease();
+  if (!identity || !CONVEX_SITE_URL || !STREAMING_HMAC || !STREAMING_ENTITY_ID) return;
+  const body = new URLSearchParams({
+    entityId: STREAMING_ENTITY_ID,
+    hmac: STREAMING_HMAC,
+    touchOnly: "1",
+    timing: name,
+    elapsed: String(value),
+  });
+  appendTurnLease(body, identity);
+  await postSignedForm(CONVEX_SITE_URL + "/api/streaming/heartbeat", body, "First text timing");
+}
+
 async function callStreamingHeartbeatTouchOnce(
   entityId: string,
 ): Promise<string | JsonValue> {
-  // Captured once: the verdict must be judged against the lease the request
-  // carried, not whatever this process owns by the time the reply lands.
   const identity = getCurrentTurnLease();
+  if (identity === null) return null;
   if (CONVEX_SITE_URL && STREAMING_HMAC) {
     const body = new URLSearchParams();
     body.set("entityId", entityId);
     body.set("hmac", STREAMING_HMAC);
     body.set("touchOnly", "1");
     appendTurnLease(body, identity);
+    appendVmMemory(body);
     const response = await postSignedForm(
       CONVEX_SITE_URL + "/api/streaming/heartbeat",
       body,
@@ -218,23 +255,16 @@ async function callStreamingHeartbeatTouchOnce(
     return response;
   }
 
-  const response =
-    identity === null
-      ? await callConvex("mutation", "turns:legacyHeartbeatFromCallback", {
-          entityId,
-          touchOnly: true,
-        })
-      : await callConvex("mutation", "turns:heartbeatFromCallback", {
-          entityId,
-          touchOnly: true,
-          turnId: identity.turnId,
-          leaseGeneration: identity.leaseGeneration,
-        });
+  const response = await callConvex("mutation", "turns:heartbeatFromCallback", {
+    entityId,
+    touchOnly: true,
+    turnId: identity.turnId,
+    leaseGeneration: identity.leaseGeneration,
+  });
   noteHeartbeatResponse(response, identity);
   return response;
 }
 
-/** Sends one streaming heartbeat request through the scoped HMAC endpoint or legacy mutation fallback. */
 async function callStreamingHeartbeatOnce(
   entityId: string,
   currentActivity: string,
@@ -242,6 +272,7 @@ async function callStreamingHeartbeatOnce(
   pendingQuestion?: string,
 ): Promise<string | JsonValue> {
   const identity = getCurrentTurnLease();
+  if (identity === null) return null;
   if (CONVEX_SITE_URL && STREAMING_HMAC) {
     const body = new URLSearchParams();
     body.set("entityId", entityId);
@@ -249,6 +280,7 @@ async function callStreamingHeartbeatOnce(
     body.set("currentActivity", currentActivity);
     body.set("currentContent", currentContent || "");
     appendTurnLease(body, identity);
+    appendVmMemory(body);
     if (pendingQuestion) {
       body.set("pendingQuestion", pendingQuestion);
     }
@@ -266,24 +298,21 @@ async function callStreamingHeartbeatOnce(
     touchOnly: false,
     currentActivity,
     currentContent,
+    turnId: identity.turnId,
+    leaseGeneration: identity.leaseGeneration,
   };
   if (pendingQuestion) {
     args.pendingQuestion = pendingQuestion;
   }
-  const path =
-    identity === null
-      ? "turns:legacyHeartbeatFromCallback"
-      : "turns:heartbeatFromCallback";
-  if (identity !== null) {
-    args.turnId = identity.turnId;
-    args.leaseGeneration = identity.leaseGeneration;
-  }
-  const response = await callConvex("mutation", path, args);
+  const response = await callConvex(
+    "mutation",
+    "turns:heartbeatFromCallback",
+    args,
+  );
   noteHeartbeatResponse(response, identity);
   return response;
 }
 
-/** Sends a streaming heartbeat update with current activity and content. */
 export async function callStreamingHeartbeat(
   entityId: string,
   currentActivity: string,
@@ -303,10 +332,6 @@ export async function callStreamingHeartbeat(
   );
 }
 
-/**
- * Convex `/api/mutation` wraps returns in `{ status, value }`. Readers accept
- * either that envelope or a bare object so older/unwrapped fixtures still work.
- */
 export function unwrapConvexMutationPayload(
   result: JsonValue,
 ): JsonObject | null {
@@ -319,7 +344,6 @@ export function unwrapConvexMutationPayload(
     : result;
 }
 
-/** Retries a lightweight touch heartbeat (no activity payload). */
 export async function callStreamingHeartbeatTouch(
   entityId: string,
 ): Promise<string | JsonValue> {

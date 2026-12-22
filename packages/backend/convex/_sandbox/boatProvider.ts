@@ -1,28 +1,5 @@
 "use node";
 
-/**
- * Boat (boat.dev) implementation of the provider-neutral contract (./provider.ts).
- *
- * Provider deltas vs Vercel:
- * - Identity: Boat ids are `bx_…` (see `isBoatSandboxId`); `./factory.ts`
- *   routes existing sandboxes by that prefix, so a repo can switch provider
- *   while its old sandboxes keep working.
- * - Snapshots are *template sandboxes*: `createSnapshot` stops the sandbox and
- *   returns its own id, and `create({ snapshot })` forks it. Boat caps named
- *   snapshots at 10 per account; stopped templates are free and unlimited.
- *   Tearing down the prep sandbox with `preserveSnapshotIds: [ownId]` keeps it.
- * - Lifecycle: `ttlSeconds` counts from create/resume and a PATCH resets it to
- *   now + ttl, so `extendTimeout` maps onto it directly. Stop always snapshots
- *   (Boat keeps the latest per sandbox for free); processes die, files persist.
- * - Commands: the API caps sync runs at 600s and defaults to 30s, so every exec
- *   passes an explicit timeout and longer ones go detached + polled.
- * - Files: the file API only writes under /home/user or /tmp; anything else is
- *   staged in /tmp and moved into place.
- * - Platform: Ubuntu 24.04 as `user` (passwordless sudo) with Docker, Chrome,
- *   tmux, jq and ffmpeg preinstalled. `bootstrap` lays down the paths the
- *   Vercel-era runtime assumes (/vercel/sandbox env file, /home/eva).
- */
-
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import {
@@ -56,58 +33,37 @@ import {
   type SandboxSnapshotInfo,
   type SandboxState,
 } from "./provider";
-import {
-  APT_DESKTOP_INSTALL,
-  ShellDesktop,
-  ShellGit,
-} from "./shellCapabilities";
-import { EVA_ENV_FILE } from "./vercelEnvFile";
+import { sandboxNetworkPolicy } from "./networkPolicy";
+import { ShellDesktop, ShellGit } from "./shellCapabilities";
+import { foreignSandboxDeployment } from "./tags";
+import { EVA_ENV_SOURCE_CMD } from "./vercelEnvFile";
 
 type BoatMachineType = "small" | "default" | "large";
 
-function boatMachineType(): BoatMachineType {
+function boatMachineType(vcpus: number): BoatMachineType {
   const configured = process.env.SANDBOX_BOAT_TYPE;
-  return configured === "small" || configured === "default"
-    ? configured
-    : "large";
+  if (configured === "small" || configured === "default") return configured;
+  if (vcpus <= 2) return "small";
+  return vcpus <= 4 ? "default" : "large";
 }
 
-/** Boat's sync command cap; longer commands run detached and are polled. */
 const SYNC_EXEC_MAX_SECONDS = 600;
-/**
- * Floor on create/fork readiness waits. Callers pass Vercel-tuned values (30s
- * from a snapshot, where restores are sub-second); a Boat fork of a full
- * seeded Eva template took 40s in the 2026-09-30 run.
- */
 const MIN_READY_TIMEOUT_SECONDS = 180;
-/** Auto-stop ceiling on Boat free-trial accounts. */
 const TRIAL_MAX_TTL_SECONDS = 2 * 60 * 60;
-/** Boat's own maximum numeric TTL (30 days). */
 const MAX_TTL_SECONDS = 30 * 24 * 60 * 60;
 const STOP_CONFIRMATION_TIMEOUT_MS = 180_000;
 const POLL_MS = 1_000;
-/** Boat reports `ready` a moment before its agent accepts commands; probe until it does. */
 const COMMAND_READY_TIMEOUT_MS = 30_000;
-/** Sandbox `name` carries eva's labels (Boat has no tags) so sweeps can filter by them. */
 const NAME_MAX_LENGTH = 200;
 
-const SOURCE_ENV = `[ -f ${EVA_ENV_FILE} ] && . ${EVA_ENV_FILE};`;
+const SOURCE_ENV = `${EVA_ENV_SOURCE_CMD};`;
 
-/** Single-quotes a string for bash. */
 function shq(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
-/** Home-directory store behind the paths Boat snapshots would otherwise drop. */
 const PERSIST_ROOT = "/home/user/.eva-persist";
 
-/**
- * Paths the Vercel-era runtime hard-codes, each linked into {@link PERSIST_ROOT}.
- * Boat snapshots (every resume and fork) capture only /home/user, Docker
- * volumes and system dirs — never /tmp, /vercel or /home/eva — so without the
- * links a resumed or forked sandbox came back without its repo, env file or
- * agent config (seen in the 2026-09-30 e2e: a fork lost /tmp/repo).
- */
 const PERSISTED_PATHS: ReadonlyArray<readonly [path: string, store: string]> = [
   ["/tmp/repo", "repo"],
   ["/tmp/workspace", "workspace"],
@@ -121,16 +77,14 @@ const PERSISTED_PATHS: ReadonlyArray<readonly [path: string, store: string]> = [
  * boot while their targets persist), and a temp dir on the same filesystem as
  * the repo (Convex's local backend renames temp files into its storage dir
  * and fails with EXDEV across mounts). Idempotent.
+ *
+ * Links stay root-owned: fs.protected_symlinks stops root following a
+ * `user`-owned link in sticky /tmp, which broke every sudo exec in /tmp/repo.
  */
 export const BOOTSTRAP_SCRIPT = [
   "set -e",
   `mkdir -p /home/user/tmp ${PERSISTED_PATHS.map(([, store]) => `${PERSIST_ROOT}/${store}`).join(" ")}`,
   `chmod 777 ${PERSIST_ROOT}/home-eva`,
-  // A real directory at a linked path (created before the link existed) is
-  // merged into the store, then replaced by the link. Links stay root-owned:
-  // fs.protected_symlinks stops root following a `user`-owned link in sticky
-  // /tmp, which broke every sudo exec with cwd /tmp/repo; a root-owned link in
-  // root-owned /tmp is followable by both.
   'link() { if [ -L "$1" ]; then sudo chown -h root:root "$1"; return 0; fi; if [ -d "$1" ]; then sudo cp -a "$1/." "$2/"; sudo rm -rf "$1"; fi; sudo mkdir -p "$(dirname "$1")"; sudo ln -sfn "$2" "$1"; }',
   ...PERSISTED_PATHS.map(
     ([path, store]) => `link ${path} ${PERSIST_ROOT}/${store}`,
@@ -148,8 +102,6 @@ export function normalizeBoatState(raw: string): SandboxState {
       return "running";
     case "archived":
       return "stopped";
-    // Mid-stop must NOT look like idle-stopped (see VercelSandboxHandle.state):
-    // callers that resume a "stopped" sandbox would wake one the user just stopped.
     case "archiving":
     case "init":
     case "creating":
@@ -215,7 +167,6 @@ function providerError(message: string, error: unknown): SandboxProviderError {
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Paths the file API accepts (canonicalised under /home/user or /tmp). */
 function isDirectWritePath(path: string): boolean {
   return (
     path.startsWith("/tmp/") ||
@@ -224,7 +175,6 @@ function isDirectWritePath(path: string): boolean {
   );
 }
 
-/** A handle to one Boat sandbox, exposing the neutral {@link SandboxHandle}. */
 class BoatSandboxHandle implements SandboxHandle {
   readonly desktop: SandboxDesktop;
 
@@ -232,7 +182,7 @@ class BoatSandboxHandle implements SandboxHandle {
     private sandbox: BoatSandbox,
     private readonly creds: BoatCredentials,
   ) {
-    this.desktop = new ShellDesktop(this, APT_DESKTOP_INSTALL);
+    this.desktop = new ShellDesktop(this);
   }
 
   private api<S extends z.ZodTypeAny>(
@@ -298,7 +248,6 @@ class BoatSandboxHandle implements SandboxHandle {
     }
   }
 
-  /** Wraps a command the way Vercel exec does: login shell, env file sourced, optional sudo. */
   private wrap(cmd: string, opts?: SandboxExecOptions): string {
     const exports = Object.entries(opts?.env ?? {})
       .map(([k, v]) => `export ${k}=${shq(v)};`)
@@ -326,7 +275,6 @@ class BoatSandboxHandle implements SandboxHandle {
         },
       });
       return {
-        // Vercel reports a killed command as a non-zero exit; match it.
         exitCode: result.exitCode ?? (result.timedOut ? 124 : 1),
         output: result.stdout + result.stderr,
       };
@@ -338,7 +286,6 @@ class BoatSandboxHandle implements SandboxHandle {
     }
   }
 
-  /** Commands over the sync cap: start detached, poll until exit or the caller's deadline. */
   private async execLong(
     cmd: string,
     timeoutSeconds: number,
@@ -387,8 +334,6 @@ class BoatSandboxHandle implements SandboxHandle {
   }
 
   async execDetached(cmd: string, opts?: SandboxExecOptions): Promise<void> {
-    // Boat runs detached commands under the sandbox user's systemd manager, so
-    // they outlive the API call like Vercel's native detached exec.
     await this.startDetached(cmd, opts);
   }
 
@@ -423,7 +368,6 @@ class BoatSandboxHandle implements SandboxHandle {
     }
   }
 
-  /** Polls until Boat's agent answers a trivial command (it lags `ready` briefly). */
   async waitForCommands(): Promise<void> {
     const deadline = Date.now() + COMMAND_READY_TIMEOUT_MS;
     let lastError: unknown;
@@ -442,7 +386,6 @@ class BoatSandboxHandle implements SandboxHandle {
     );
   }
 
-  /** Polls until the sandbox is running, or throws when it errors or the deadline passes. */
   async waitForRunning(timeoutSeconds: number): Promise<void> {
     const deadline = Date.now() + timeoutSeconds * 1000;
     while (Date.now() < deadline) {
@@ -489,9 +432,6 @@ class BoatSandboxHandle implements SandboxHandle {
   ): Promise<void> {
     await this.refresh();
     if (this.state === "running") return;
-    // Same contract as Vercel: an in-flight stop is waited out, then only an
-    // explicit user start resumes — background callers must not resurrect a
-    // sandbox the user just stopped.
     if (this.sandbox.state === "archiving") {
       await this.waitForArchived();
       if (opts?.resumeAfterStop !== true) {
@@ -515,7 +455,6 @@ class BoatSandboxHandle implements SandboxHandle {
     await this.bootstrap();
   }
 
-  /** See {@link BOOTSTRAP_SCRIPT}; must run after every boot, before caller I/O. */
   async bootstrap(): Promise<void> {
     const boot = await this.exec(BOOTSTRAP_SCRIPT, { timeoutSeconds: 60 });
     if (boot.exitCode !== 0) {
@@ -541,8 +480,6 @@ class BoatSandboxHandle implements SandboxHandle {
   }
 
   async extendTimeout(durationMs: number): Promise<void> {
-    // PATCH ttlSeconds resets the auto-archive to now + ttl, so only ask once
-    // the current deadline is inside the window the caller wants covered.
     const archiveAt = this.sandbox.archiveAfter
       ? Date.parse(this.sandbox.archiveAfter)
       : undefined;
@@ -563,7 +500,6 @@ class BoatSandboxHandle implements SandboxHandle {
   async delete(options?: {
     preserveSnapshotIds?: ReadonlyArray<string>;
   }): Promise<void> {
-    // A template sandbox IS its snapshot: keeping the snapshot means keeping it.
     if (options?.preserveSnapshotIds?.includes(this.id)) {
       console.log(`[boat] delete skipped: ${this.id} is a preserved template`);
       return;
@@ -579,9 +515,6 @@ class BoatSandboxHandle implements SandboxHandle {
   }
 
   async previewUrl(port: number): Promise<PreviewUrl> {
-    // Public: Eva's own preview grant (in-sandbox auth proxy) is the gate, as
-    // on Vercel. Boat's `_token` gate would sit in front of it and break the
-    // grant redirect flow.
     try {
       const { url } = await this.api(hostResponse, "POST", "/host", {
         body: { port, public: true },
@@ -598,7 +531,6 @@ class BoatSandboxHandle implements SandboxHandle {
   async createSnapshot(
     params: CreateSnapshotParams,
   ): Promise<{ snapshotId: string }> {
-    // The stopped sandbox becomes the template; `getSnapshot` polls its archive.
     try {
       await this.api(sandboxResponse, "PATCH", "", {
         body: { name: labelsToName({ template: params.name ?? "unnamed" }) },
@@ -614,7 +546,6 @@ class BoatSandboxHandle implements SandboxHandle {
   }
 }
 
-/** Boat-backed provider client, scoped to one API key. */
 class BoatSandboxClient implements SandboxClient {
   readonly kind: SandboxProviderKind = "boat";
 
@@ -630,28 +561,24 @@ class BoatSandboxClient implements SandboxClient {
   }
 
   async create(params: SandboxCreateParams): Promise<SandboxHandle> {
-    // Env is written to EVA_ENV_FILE by callers after create, like Vercel.
-    // Boat has no 4 KB cap, but one delivery path for both keeps them in step.
-    // Auto-archive is the leak backstop only (Start/Stop own the lifecycle), so
-    // it is floored to a day like Vercel's session cap.
+    if (sandboxNetworkPolicy(params.lifecycle.labels)) {
+      throw new Error(
+        "This repo has an outbound network policy (EVA_SANDBOX_EGRESS), which Eva does not apply on Boat. Use Vercel as its sandbox provider.",
+      );
+    }
     const ttlSeconds = Math.min(
       Math.max(params.lifecycle.autoStopMinutes, 24 * 60) * 60,
       MAX_TTL_SECONDS,
     );
     const body = {
-      type: boatMachineType(),
-      // Never hand the Boat account's own secrets/repos to eva sandboxes.
+      type: boatMachineType(params.vcpus ?? this.creds.vcpus),
       noEnv: true,
     };
-    // Only Boat templates can seed a Boat sandbox; a stale Vercel `snap_*`
-    // left on a repo that just switched boots bare instead of failing.
-    const template =
-      params.snapshot && isBoatSandboxId(params.snapshot)
-        ? params.snapshot
-        : undefined;
-    if (params.snapshot && !template) {
+    const source = params.forkFrom ?? params.snapshot;
+    const template = source && isBoatSandboxId(source) ? source : undefined;
+    if (source && !template) {
       console.warn(
-        `[boat] ignoring non-Boat snapshot ${params.snapshot}; booting a fresh sandbox`,
+        `[boat] ignoring non-Boat snapshot ${source}; booting a fresh sandbox`,
       );
     }
     const path = template ? sandboxPath(template, "/fork") : "/sandboxes";
@@ -665,9 +592,6 @@ class BoatSandboxClient implements SandboxClient {
       try {
         created = (await post(ttlSeconds)).sandbox;
       } catch (error) {
-        // Trial accounts cap auto-stop at 2h. The stall watchdog extends the
-        // deadline during live work (extendTimeout), so a shorter backstop is
-        // safe; retry at the cap rather than refusing to create.
         if (
           !(error instanceof BoatApiError) ||
           error.code !== "trial_auto_stop_required"
@@ -692,7 +616,6 @@ class BoatSandboxClient implements SandboxClient {
       );
       await handle.bootstrap();
     } catch (error) {
-      // Never leak a billing sandbox the caller has no id for.
       await handle.delete().catch(() => undefined);
       throw error;
     }
@@ -703,16 +626,23 @@ class BoatSandboxClient implements SandboxClient {
   }
 
   async get(sandboxId: string): Promise<SandboxHandle> {
+    let found: BoatSandbox;
     try {
       const { sandbox } = await this.api(
         sandboxResponse,
         "GET",
         sandboxPath(sandboxId),
       );
-      return new BoatSandboxHandle(sandbox, this.creds);
+      found = sandbox;
     } catch (error) {
       throw providerError(`boat get failed (sandbox=${sandboxId})`, error);
     }
+    const owner = foreignSandboxDeployment(labelsFromName(found.name));
+    if (owner !== null) {
+      const detail = `sandbox ${sandboxId} belongs to Convex deployment ${owner}`;
+      throw new SandboxProviderError(detail, { httpStatus: 404, detail });
+    }
+    return new BoatSandboxHandle(found, this.creds);
   }
 
   async getSnapshot(ref: string): Promise<SandboxSnapshotInfo | null> {
@@ -751,7 +681,7 @@ class BoatSandboxClient implements SandboxClient {
 
 /** Every sandbox on the account, with the labels Eva encoded into its name. */
 export async function listBoatSandboxes(
-  creds: BoatCredentials,
+  creds: Pick<BoatCredentials, "apiKey">,
 ): Promise<
   Array<{ id: string; state: string; labels: Record<string, string> }>
 > {

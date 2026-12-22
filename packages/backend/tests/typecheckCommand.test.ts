@@ -1,4 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   buildTypecheckCommand,
   shellSingleQuote,
@@ -24,5 +27,16 @@ describe("buildTypecheckCommand", () => {
     expect(buildTypecheckCommand("apps/web")).toContain(
       "cd '/tmp/repo/apps/web' &&",
     );
+  });
+
+  test("skips the check and exits 0 when the directory has no tsconfig.json", () => {
+    const directory = mkdtempSync(join(tmpdir(), "eva-typecheck-"));
+    const command = buildTypecheckCommand("").replace(
+      "cd '/tmp/repo'",
+      `cd ${shellSingleQuote(directory)}`,
+    );
+    const result = Bun.spawnSync(["bash", "-c", command]);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString()).toContain("typecheck skipped");
   });
 });

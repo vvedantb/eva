@@ -1,11 +1,10 @@
-"use client";
-
 import { useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
+  cn,
   Button,
   Checkbox,
   Collapsible,
@@ -13,17 +12,16 @@ import {
   CollapsibleTrigger,
   CrossfadeIcon,
   Spinner,
-  cn,
-  motionFast,
-} from "@eva/ui";
+  tokenTransition,
+  ListEnter,
+} from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { AnimatePresence, m } from "motion/react";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import {
   IconChevronDown,
   IconChevronRight,
   IconExternalLink,
 } from "@tabler/icons-react";
-import { MarqueeOnHover } from "@/lib/components/ui/MarqueeOnHover";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { withMutationToast } from "@/lib/utils/mutationToast";
@@ -40,18 +38,13 @@ const SEVERITY_COLORS: Record<Issue["severity"], string> = {
   low: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
 };
 
-/**
- * Renders a run's flagged issues as a checkbox list. Selected issues (those not
- * already converted to a task) can be turned into agent tasks — optionally
- * auto-started — mirroring the automations "actions only" flow.
- */
 export function IssuesList({ report }: { report: EvaluationReport }) {
   const issues = report.issues ?? [];
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [isCreating, setIsCreating] = useState(false);
   const createTasks = useMutation(api.evaluationReports.createTasksFromIssues);
 
-  const selectableIssues = issues.filter((i) => !i.taskId);
+  const selectableIssues = issues.filter((i) => i.sessionId === undefined);
   const allSelected =
     selectableIssues.length > 0 &&
     selectableIssues.every((i) => selected.has(i.id));
@@ -77,8 +70,6 @@ export function IssuesList({ report }: { report: EvaluationReport }) {
     if (selected.size === 0) return;
     const count = selected.size;
     setIsCreating(true);
-    // Ternaries inside the `try`, and a `try`/`finally` with no `catch`, each
-    // bail the React Compiler out of this whole file. See CLAUDE.md.
     const plural = count === 1 ? "" : "s";
     const successMessage = autoRun
       ? `Created and started ${count} task${plural}`
@@ -143,7 +134,7 @@ export function IssuesList({ report }: { report: EvaluationReport }) {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
           >
             <Button
               size="sm"
@@ -180,20 +171,20 @@ function IssueRow({
 }) {
   const { basePath } = useRepo();
   const [expanded, setExpanded] = useState(false);
-  const hasTaskCreated = issue.taskId !== undefined;
+  const hasTaskCreated = issue.sessionId !== undefined;
   const task = useQuery(
-    api.agentTasks.get,
-    hasTaskCreated && issue.taskId ? { id: issue.taskId } : "skip",
+    api.sessions.getWork,
+    issue.sessionId ? { id: issue.sessionId } : "skip",
   );
   const taskSegment = task ? entityPathSegment(task) : null;
   const taskUrl =
-    taskSegment !== null ? `${basePath}/quick-tasks/${taskSegment}` : null;
+    taskSegment !== null ? `${basePath}/sessions/${taskSegment}` : null;
 
   return (
     <Collapsible
       open={expanded}
       onOpenChange={setExpanded}
-      className="rounded-surface bg-muted/40 overflow-hidden"
+      className="rounded-surface bg-surface-secondary/40 overflow-hidden"
     >
       <div className="group flex items-center gap-3 px-3 py-2.5">
         <Checkbox
@@ -215,7 +206,7 @@ function IssueRow({
           />
           <span
             className={cn(
-              "inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium",
+              "inline-flex items-center rounded-md px-1.5 py-0.5 text-3xs font-medium",
               SEVERITY_COLORS[issue.severity],
             )}
           >
@@ -236,36 +227,36 @@ function IssueRow({
         )}
       </div>
       <CollapsibleContent className="px-3 pb-3 pl-10 space-y-2">
-          <p className="text-sm text-muted-foreground whitespace-pre-wrap">
-            {issue.description}
-          </p>
-          {issue.filePaths && issue.filePaths.length > 0 && (
-            <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">
-                Files
-              </p>
-              <div className="flex flex-wrap gap-1">
-                {issue.filePaths.map((fp) => (
-                  <span
-                    key={fp}
-                    className="inline-block max-sm:max-w-full max-sm:break-all rounded bg-muted px-1.5 py-0.5 text-xs font-mono"
-                  >
-                    {fp}
-                  </span>
-                ))}
-              </div>
+        <p className="text-sm text-muted-foreground whitespace-pre-wrap">
+          {issue.description}
+        </p>
+        {issue.filePaths && issue.filePaths.length > 0 && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground mb-1">
+              Files
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {issue.filePaths.map((fp) => (
+                <span
+                  key={fp}
+                  className="inline-block max-sm:max-w-full max-sm:break-all rounded bg-surface-secondary px-1.5 py-0.5 text-xs font-mono"
+                >
+                  {fp}
+                </span>
+              ))}
             </div>
-          )}
-          {issue.suggestedFix && (
-            <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">
-                Suggested Fix
-              </p>
-              <p className="text-sm text-muted-foreground whitespace-pre-wrap">
-                {issue.suggestedFix}
-              </p>
-            </div>
-          )}
+          </div>
+        )}
+        {issue.suggestedFix && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground mb-1">
+              Suggested Fix
+            </p>
+            <p className="text-sm text-muted-foreground whitespace-pre-wrap">
+              {issue.suggestedFix}
+            </p>
+          </div>
+        )}
       </CollapsibleContent>
     </Collapsible>
   );

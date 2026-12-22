@@ -1,7 +1,6 @@
-"use client";
-
 import { useState, useEffect, useRef } from "react";
 import {
+  cn,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -12,9 +11,8 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-  CircleSpinner,
-  cn,
-} from "@eva/ui";
+  Spinner,
+} from "@vvedantb/ui";
 import { IconGitBranch, IconCheck, IconChevronDown } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { useBranches } from "@/lib/hooks/useBranches";
@@ -46,9 +44,7 @@ export function BranchSelect({
   );
   const listRef = useRef<HTMLDivElement>(null);
 
-  /* eslint-disable no-effect/no-event-handler --
-     Resets the popover list's DOM scroll position; the list only exists once
-     Radix has mounted it, so this cannot run in the trigger's click handler. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (open && listRef.current) {
       listRef.current.scrollTop = 0;
@@ -83,6 +79,7 @@ export function BranchSelect({
     >
       <PopoverTrigger asChild>
         <Button
+          shape="rounded"
           variant="outline"
           role="combobox"
           aria-expanded={open}
@@ -114,14 +111,12 @@ export function BranchSelect({
           />
           <CommandList
             ref={listRef}
-            // `dvh` cap so the list stays inside the visible area once a phone
-            // keyboard is up over the search field.
             className="max-h-[min(300px,55dvh)]"
             onWheel={(e) => e.stopPropagation()}
           >
             {isLoading ? (
               <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
-                <CircleSpinner size="sm" className="size-3.5" />
+                <Spinner variant="circle" size="sm" className="size-3.5" />
                 <span>Loading branches...</span>
               </div>
             ) : (

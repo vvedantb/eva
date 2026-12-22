@@ -1,62 +1,72 @@
-import { v } from "convex/values";
+import { reopenProject } from "../_projects/completion";
+import { retagTaskLogs } from "../_logs/resolveProjectId";
+import { ConvexError, v, type ObjectType } from "convex/values";
+import { reconcileTaskCloseTimes } from "./closeTimes";
 import type { Doc, Id } from "../_generated/dataModel";
+import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import {
   taskStatusValidator,
   aiModelValidator,
   priorityValidator,
-  reasoningLevelValidator,
 } from "../validators";
-import { createNotification } from "../notifications";
 import { ensureSubscribed, notifySubscribers } from "../taskSubscribers";
 import {
+  assertProjectNotArchived,
   authMutation,
-  hasRepoAccess,
-  hasTaskAccess,
-  softDeleteAgentTask,
-  recomputeProjectPhase,
+  getProjectWithAccess,
+  getRepoWithAccess,
+  getTaskWithAccess,
+  archiveAgentTask,
+  normalizeIdOrThrow,
+  onProjectTasksChanged,
 } from "../functions";
 import { allocateNumId } from "../numId";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   normalizeTaskTags,
   buildTaskNotificationMessage,
   runTraitFields,
 } from "./helpers";
-import { buildProjectBranchName } from "../_projects/helpers";
-import { resolveNewTaskBaseBranch } from "../_taskWorkflow/resolveBaseBranch";
-import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { logTaskActivity } from "../taskActivity";
-import { schedulePrTitleSync } from "../_github/prTitleSync";
+import { startProjectBranch } from "../_projects/projectBranch";
+import { FALLBACK_GIT_BASE_BRANCH, MAX_CHAT_ATTACHMENTS } from "@eva/shared";
+import { logTaskEvent } from "./taskEvents";
+import { moveTaskRunSummary, taskHasRun } from "./runSummary";
+import { newWorkChatSeed } from "./taskChatSeed";
+import { cancelTaskRunSchedule } from "./runState";
 import {
-  assertProviderAccountUsableBy,
-  reconcileProviderAccountForModel,
-  resolveDefaultProviderAccountId,
-} from "../_userProviderAccounts/defaults";
-import { createTaskRunSummary, moveTaskRunSummary } from "./runSummary";
-import { extractPrNumber } from "../_github/prUrl";
+  isLiveSandboxStatus,
+  retireOwnedSession,
+  reviveOwnedSession,
+  syncOwnedSessionWithTaskStatus,
+} from "../_sessions/ownedSession";
+import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
+import { moveSessionIntoProject } from "../_sessions/addToProject";
+import { taskLeavesProject } from "../_sessions/leaveProject";
+import { insertWorkSession } from "../_sessions/work";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import {
-  schedulePrLifecycleActions,
-  selectPrLifecycleTransition,
-} from "../_github/prLifecycleActions";
+  applyPrLifecycleTransition,
+  findPrimaryPullRequest,
+} from "../_pullRequests/store";
+import { selectPrLifecycleTransition } from "../_github/prLifecycleActions";
 import {
-  composerTraitFields,
-  hasComposerTraitUpdate,
-} from "../_shared/composerTraits";
+  buildTaskUpdates,
+  logTaskUpdateActivity,
+  updateTaskArgs,
+} from "./updateTask";
+import { closeTaskReports } from "../_projects/reports";
+import { handTasksToCoordinator } from "../_projects/scheduler";
+import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
+import {
+  editableWork,
+  scheduleTaskExecution,
+  startTaskExecution,
+  type TaskSubmission,
+} from "./execution";
 
-/** Highest taskNumber among a project's tasks, or 0 if none are numbered. */
-function maxTaskNumberOf(tasks: Doc<"agentTasks">[]): number {
-  let max = 0;
-  for (const t of tasks) {
-    if (t.taskNumber !== undefined && t.taskNumber > max) {
-      max = t.taskNumber;
-    }
-  }
-  return max;
-}
+type AuthMutationCtx = MutationCtx & { userId: Id<"users"> };
 
-// Status transitions that notify subscribers. Mid-run automated transitions
-// (todo/in_progress) are intentionally excluded; those patch status directly
-// elsewhere and never flow through this user-facing mutation anyway.
 const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
   "code_review",
   "business_review",
@@ -64,308 +74,112 @@ const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
   "cancelled",
 ]);
 
-/** Updates editable fields on an agent task and notifies on assignment changes. */
+async function moveWorkToRepo(
+  ctx: MutationCtx,
+  session: WorkSession,
+  repoId: Id<"githubRepos">,
+): Promise<void> {
+  if (isLiveSandboxStatus(session.status) || (await taskHasRun(ctx.db, session._id))) {
+    throw new ConvexError("A session that has run stays in its repo.");
+  }
+  await ctx.db.patch(session._id, {
+    repoId,
+    numId: await allocateNumId(ctx.db, repoId, "sessions"),
+  });
+  const chats = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("sessionChats")
+      .withIndex("by_session", (q) => q.eq("sessionId", session._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  for (const chat of chats) await ctx.db.patch(chat._id, { repoId });
+  await moveTaskRunSummary(ctx, session._id, repoId);
+}
+
+async function joinProject(
+  ctx: AuthMutationCtx,
+  session: WorkSession,
+  project: Doc<"projects">,
+): Promise<boolean> {
+  if (session.workStatus !== "draft") {
+    await moveSessionIntoProject(ctx, {
+      session,
+      project,
+      creator: session.createdBy ?? session.userId,
+    });
+    return false;
+  }
+  await ctx.db.patch(session._id, { projectId: project._id, updatedAt: Date.now() });
+  await retagTaskLogs(ctx.db, session, project._id);
+  return true;
+}
+
 export const update = authMutation({
-  args: {
-    id: v.id("agentTasks"),
-    title: v.optional(v.string()),
-    description: v.optional(v.string()),
-    repoId: v.optional(v.id("githubRepos")),
-    projectId: v.optional(v.union(v.id("projects"), v.null())),
-    tags: v.optional(v.array(v.string())),
-    taskNumber: v.optional(v.number()),
-    assignedTo: v.optional(v.union(v.id("users"), v.null())),
-    model: v.optional(aiModelValidator),
-    // null = clear to team credentials. undefined = no change.
-    providerAccountId: v.optional(
-      v.union(v.id("userProviderAccounts"), v.null()),
-    ),
-    ...runTraitFields,
-    baseBranch: v.optional(v.string()),
-    priority: v.optional(v.union(priorityValidator, v.null())),
-  },
+  args: updateTaskArgs,
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    const updates: Record<string, unknown> = { updatedAt: Date.now() };
-    if (args.title !== undefined) updates.title = args.title;
-    if (args.description !== undefined) updates.description = args.description;
-    if (args.repoId !== undefined) updates.repoId = args.repoId;
-    if (args.projectId !== undefined) {
-      const newProjectId = args.projectId ?? undefined;
-      updates.projectId = newProjectId;
-      // Position the task at the end when moving it into a different project
-      // by computing taskNumber as max(existing) + 1. Mirrors createQuickTask
-      // and assignToProject.
-      if (newProjectId && newProjectId !== task.projectId) {
-        const existingTasks = await ctx.db
-          .query("agentTasks")
-          .withIndex("by_project", (q) => q.eq("projectId", newProjectId))
-          .collect();
-        updates.taskNumber = maxTaskNumberOf(existingTasks) + 1;
+    const session = await editableWork(ctx, args.id);
+    if (args.repoId !== undefined && args.repoId !== session.repoId) {
+      await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
+      await moveWorkToRepo(ctx, session, args.repoId);
+    }
+    const targetProject =
+      args.projectId && args.projectId !== session.projectId
+        ? await getProjectWithAccess(ctx.db, args.projectId, ctx.userId)
+        : null;
+    if (targetProject) assertProjectNotArchived(targetProject);
+    await ctx.db.patch(args.id, buildTaskUpdates(args));
+    if (args.projectId === null && session.projectId !== undefined) {
+      await ctx.db.patch(args.id, { projectId: undefined });
+      await retagTaskLogs(ctx.db, session, undefined);
+      await taskLeavesProject(ctx, args.id);
+      await onProjectTasksChanged(ctx, session.projectId);
+    }
+    if (targetProject) {
+      const current = await loadWorkSession(ctx.db, args.id);
+      if (current && (await joinProject(ctx, current, targetProject))) {
+        await handTasksToCoordinator(ctx, targetProject._id, [args.id]);
       }
     }
-    if (args.tags !== undefined) updates.tags = normalizeTaskTags(args.tags);
-    if (args.taskNumber !== undefined) updates.taskNumber = args.taskNumber;
-    if (args.assignedTo !== undefined)
-      updates.assignedTo = args.assignedTo ?? undefined;
-    if (args.model !== undefined) updates.model = args.model;
-    // Only the task owner may set a personal account; must be their own.
-    let nextProviderAccountId = task.providerAccountId;
-    if (args.providerAccountId !== undefined) {
-      if (ctx.userId !== task.createdBy) {
-        throw new Error("Only the task owner can change the provider account");
-      }
-      nextProviderAccountId = await assertProviderAccountUsableBy(
-        ctx.db,
-        args.providerAccountId,
-        task.createdBy,
-      );
-      updates.providerAccountId = nextProviderAccountId;
-    }
-    // Owner changes model alone → keep matching personal account or re-default.
-    // When providerAccountId is also in this update (picker chose Team/personal
-    // with the model), the explicit account wins — do not reconcile over it.
-    if (
-      args.model !== undefined &&
-      args.providerAccountId === undefined &&
-      ctx.userId === task.createdBy
-    ) {
-      nextProviderAccountId = await reconcileProviderAccountForModel(
-        ctx.db,
-        task.createdBy,
-        args.model,
-        nextProviderAccountId,
-      );
-      updates.providerAccountId = nextProviderAccountId;
-    }
-    if (args.reasoningLevel !== undefined)
-      updates.reasoningLevel = args.reasoningLevel;
-    if (args.thinkingEnabled !== undefined)
-      updates.thinkingEnabled = args.thinkingEnabled;
-    if (args.use1mContext !== undefined)
-      updates.use1mContext = args.use1mContext;
-    if (args.fastMode !== undefined) updates.fastMode = args.fastMode;
-    if (args.baseBranch !== undefined) updates.baseBranch = args.baseBranch;
-    if (args.priority !== undefined)
-      updates.priority = args.priority ?? undefined;
-    await ctx.db.patch(args.id, updates);
-    if (args.repoId !== undefined && args.repoId !== task.repoId) {
-      await moveTaskRunSummary(ctx, args.id, args.repoId);
-    }
-
-    if (args.title !== undefined && args.title !== task.title) {
-      await logTaskActivity(
-        ctx,
-        args.id,
-        ctx.userId,
-        "title",
-        task.title,
-        args.title,
-      );
-      if (task.repoId) {
-        const runs = await ctx.db
-          .query("agentRuns")
-          .withIndex("by_task", (q) => q.eq("taskId", args.id))
-          .collect();
-        const prUrl = runs
-          .sort(
-            (a, b) =>
-              (b.startedAt ?? b._creationTime) -
-              (a.startedAt ?? a._creationTime),
-          )
-          .find((run) => run.prUrl)?.prUrl;
-        if (prUrl) {
-          await schedulePrTitleSync(ctx, {
-            repoId: task.repoId,
-            prUrl,
-            title: args.title,
-          });
-        }
-      }
-    }
-    if (
-      args.description !== undefined &&
-      args.description !== task.description
-    ) {
-      await logTaskActivity(
-        ctx,
-        args.id,
-        ctx.userId,
-        "description",
-        task.description ?? undefined,
-        args.description,
-      );
-    }
-    if (
-      args.assignedTo !== undefined &&
-      (args.assignedTo ?? undefined) !== task.assignedTo
-    ) {
-      await logTaskActivity(
-        ctx,
-        args.id,
-        ctx.userId,
-        "assignee",
-        task.assignedTo,
-        args.assignedTo ?? undefined,
-      );
-    }
-    if (
-      args.projectId !== undefined &&
-      (args.projectId ?? undefined) !== task.projectId
-    ) {
-      await logTaskActivity(
-        ctx,
-        args.id,
-        ctx.userId,
-        "project",
-        task.projectId,
-        args.projectId ?? undefined,
-      );
-    }
-    if (
-      args.priority !== undefined &&
-      (args.priority ?? undefined) !== task.priority
-    ) {
-      await logTaskActivity(
-        ctx,
-        args.id,
-        ctx.userId,
-        "priority",
-        task.priority,
-        args.priority ?? undefined,
-      );
-    }
-    if (args.tags !== undefined) {
-      const oldTags = (task.tags ?? []).join(", ");
-      const normalized = normalizeTaskTags(args.tags) ?? [];
-      const newTags = normalized.join(", ");
-      if (oldTags !== newTags) {
-        await logTaskActivity(
-          ctx,
-          args.id,
-          ctx.userId,
-          "tags",
-          oldTags || undefined,
-          newTags || undefined,
-        );
-      }
-    }
-    if (args.model !== undefined && args.model !== task.model) {
-      await logTaskActivity(
-        ctx,
-        args.id,
-        ctx.userId,
-        "model",
-        task.model,
-        args.model,
-      );
-    }
-    if (args.baseBranch !== undefined && args.baseBranch !== task.baseBranch) {
-      await logTaskActivity(
-        ctx,
-        args.id,
-        ctx.userId,
-        "baseBranch",
-        task.baseBranch,
-        args.baseBranch,
-      );
-    }
-
-    if (args.assignedTo !== undefined && args.assignedTo !== task.assignedTo) {
-      if (args.assignedTo) {
-        await ensureSubscribed(ctx, args.id, args.assignedTo);
-      }
-      if (args.assignedTo && args.assignedTo !== ctx.userId) {
-        await createNotification(ctx, {
-          userId: args.assignedTo,
-          type: "task_assigned",
-          title: `Assigned: "${task.title}"`,
-          repoId: task.repoId,
-          projectId: task.projectId,
-          taskId: args.id,
-          message: buildTaskNotificationMessage(task, "assigned"),
-        });
-      }
-    }
+    await logTaskUpdateActivity(ctx, session, args);
     return null;
   },
 });
 
-/** Transitions a task to a new status, enforcing dependency constraints and notifying on completion. */
 export const updateStatus = authMutation({
   args: {
-    id: v.id("agentTasks"),
+    id: v.id("sessions"),
     status: taskStatusValidator,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    const workStatuses = [
-      "todo",
-      "in_progress",
-      "code_review",
-      "business_review",
-    ];
-    if (workStatuses.includes(args.status)) {
-      const dependencies = await ctx.db
-        .query("taskDependencies")
-        .withIndex("by_task", (q) => q.eq("taskId", args.id))
-        .collect();
-      for (const dep of dependencies) {
-        const dependsOnTask = await ctx.db.get(dep.dependsOnId);
-        if (dependsOnTask && dependsOnTask.status !== "done") {
-          throw new Error(
-            `Cannot move to ${args.status}: task is blocked by "${dependsOnTask.title}"`,
-          );
-        }
-      }
-    }
-    const clearSchedule =
-      args.status !== "todo" && task.scheduledFunctionId !== undefined;
-    if (clearSchedule && task.scheduledFunctionId) {
-      try {
-        await ctx.scheduler.cancel(task.scheduledFunctionId);
-      } catch {
-        // may have already fired
-      }
-    }
-    const previousStatus = task.status;
+    const session = await editableWork(ctx, args.id);
+    if (args.status !== "todo") await cancelTaskRunSchedule(ctx, args.id);
+    const previousStatus = session.workStatus;
     await ctx.db.patch(args.id, {
-      status: args.status,
+      workStatus: args.status,
       updatedAt: Date.now(),
-      ...(clearSchedule && {
-        scheduledAt: undefined,
-        scheduledFunctionId: undefined,
-      }),
     });
+    if (session.projectId !== undefined && args.status === "todo") {
+      await handTasksToCoordinator(ctx, session.projectId, [args.id]);
+    }
 
     if (previousStatus !== args.status) {
-      await logTaskActivity(
+      await logTaskEvent(
         ctx,
         args.id,
-        ctx.userId,
-        "status",
-        previousStatus,
-        args.status,
+        { kind: "person", userId: ctx.userId },
+        { field: "status", oldValue: previousStatus, newValue: args.status },
       );
     }
+    await syncOwnedSessionWithTaskStatus(ctx, session, previousStatus, args.status);
+    await reconcileTaskCloseTimes(ctx, args.id);
 
-    // Sync the GitHub PR state for quick tasks. Project tasks share one PR
-    // across many tasks, so individual task status changes don't map cleanly
-    // to PR state — skip them.
-    //   entering code_review → mark PR ready for review
-    //   leaving code_review (not to done/cancelled) → convert PR back to draft
-    //   entering cancelled → close PR (mirrors the PR-closed → task-cancelled webhook)
-    //   leaving cancelled (not to done) → reopen PR; ready for code_review, draft otherwise
     const enteringCodeReview =
       args.status === "code_review" && previousStatus !== "code_review";
     const enteringCancelled =
       args.status === "cancelled" && previousStatus !== "cancelled";
+    if (enteringCancelled) await closeTaskReports(ctx, args.id);
     const leavingCancelled =
       previousStatus === "cancelled" &&
       args.status !== "cancelled" &&
@@ -375,22 +189,11 @@ export const updateStatus = authMutation({
       args.status !== "code_review" &&
       args.status !== "done" &&
       args.status !== "cancelled";
-    if (
-      !task.projectId &&
-      task.repoId &&
-      (enteringCodeReview ||
-        leavingCodeReview ||
-        enteringCancelled ||
-        leavingCancelled)
-    ) {
-      const run = await ctx.db
-        .query("agentRuns")
-        .withIndex("by_task", (q) => q.eq("taskId", args.id))
-        .order("desc")
-        .first();
-      const prUrl = run?.prUrl;
-      const prNumber = prUrl ? extractPrNumber(prUrl) : null;
-      const repo = prNumber ? await ctx.db.get(task.repoId) : null;
+    if (enteringCodeReview || leavingCodeReview || enteringCancelled || leavingCancelled) {
+      const owner = { kind: "session" as const, sessionId: args.id };
+      const primaryPr = await findPrimaryPullRequest(ctx.db, owner);
+      const prUrl = primaryPr?.prUrl;
+      const repo = await ctx.db.get(session.repoId);
       const transition = selectPrLifecycleTransition({
         enteringCancelled,
         leavingCancelled,
@@ -398,84 +201,92 @@ export const updateStatus = authMutation({
         leavingCodeReview,
         asReadyOnReopen: args.status === "code_review",
       });
-      if (prNumber && repo && transition) {
-        await schedulePrLifecycleActions(
-          ctx,
-          {
-            installationId: repo.installationId,
-            repoOwner: repo.owner,
-            repoName: repo.name,
-            prNumber,
-          },
-          transition,
-        );
+      if (transition) {
+        await applyPrLifecycleTransition(ctx, owner, transition);
       }
-
-      // Write the reviewer-facing description here rather than at the end of
-      // every run: this is the moment the work is offered for review, so the
-      // diff is final and it costs one model call per review instead of one
-      // per run (mirrors a session's "Send for review"). Scheduled, not
-      // awaited, and best-effort — a failure leaves the static PR body in
-      // place. The run stops the sandbox on its way out, so the action resumes
-      // it for the model call and stops it again unless the reviewer already
-      // has it open.
-      if (enteringCodeReview && prUrl && repo && task.sandboxId) {
+      const current = await ctx.db.get(args.id);
+      const sandboxId = current?.sandboxId;
+      if (enteringCodeReview && prUrl && repo && sandboxId) {
         await ctx.scheduler.runAfter(0, internal.github.generatePrDescription, {
           installationId: repo.installationId,
           repoOwner: repo.owner,
           repoName: repo.name,
           prUrl,
-          sandboxId: task.sandboxId,
-          repoId: task.repoId,
-          restoreStoppedSandbox: task.reviewTaskSandboxStatus !== "active",
+          sandboxId,
+          repoId: session.repoId,
+          owner: { kind: "session", sessionId: args.id },
+          restoreStoppedSandbox: current?.status !== "active",
         });
       }
     }
 
-    if (
-      previousStatus !== args.status &&
-      STATUS_CHANGE_NOTIFY.has(args.status)
-    ) {
+    if (previousStatus !== args.status && STATUS_CHANGE_NOTIFY.has(args.status)) {
       const isDone = args.status === "done";
       await notifySubscribers(ctx, {
-        taskId: args.id,
+        sessionId: args.id,
         type: isDone ? "task_complete" : "status_changed",
         title: isDone
-          ? `Completed: "${task.title}"`
-          : `"${task.title}" moved to ${args.status.replace(/_/g, " ")}`,
+          ? `Completed: "${session.title}"`
+          : `"${session.title}" moved to ${args.status.replace(/_/g, " ")}`,
         message: isDone
-          ? buildTaskNotificationMessage(task, "done")
+          ? buildTaskNotificationMessage(session)
           : `Status changed to ${args.status.replace(/_/g, " ")}.`,
-        repoId: task.repoId,
-        projectId: task.projectId,
+        repoId: session.repoId,
+        projectId: session.projectId,
         actorId: ctx.userId,
       });
     }
-    if (task.projectId) {
-      await recomputeProjectPhase(ctx, task.projectId);
+    if (session.projectId) {
+      await onProjectTasksChanged(ctx, session.projectId);
     }
     return null;
   },
 });
 
 /**
- * Detaches one user-attached file from a task and deletes its blob. Destructive
- * and irreversible: the blob is gone, so the UI confirms first. A no-op when the
- * file is already detached, which keeps double-clicks harmless.
+ * Attaches files the user uploaded to a work session, after the ones it has.
+ * It keeps at most `MAX_CHAT_ATTACHMENTS` files, the same cap as create. The
+ * next run sends the files added since the last run (`taskRunTurn.ts`).
  */
-export const removeAttachment = authMutation({
-  args: { taskId: v.id("agentTasks"), storageId: v.id("_storage") },
+export const addAttachments = authMutation({
+  args: {
+    sessionId: v.id("sessions"),
+    storageIds: v.array(v.id("_storage")),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.taskId);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    const remaining = (task.attachmentStorageIds ?? []).filter(
+    const session = await editableWork(ctx, args.sessionId);
+    const current = session.attachmentStorageIds ?? [];
+    const added = args.storageIds.filter((id) => !current.includes(id));
+    if (added.length === 0) return null;
+    if (current.length + added.length > MAX_CHAT_ATTACHMENTS)
+      throw new ConvexError(
+        `A task can have up to ${MAX_CHAT_ATTACHMENTS} files.`,
+      );
+    await ctx.db.patch(args.sessionId, {
+      attachmentStorageIds: [...current, ...added],
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+/**
+ * Detaches one user-attached file from a work session and deletes its blob.
+ * Destructive and irreversible: the blob is gone, so the UI confirms first. A
+ * no-op when the file is already detached, which keeps double-clicks harmless.
+ */
+export const removeAttachment = authMutation({
+  args: { sessionId: v.id("sessions"), storageId: v.id("_storage") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const session = await editableWork(ctx, args.sessionId);
+    const remaining = (session.attachmentStorageIds ?? []).filter(
       (storageId) => storageId !== args.storageId,
     );
-    if (remaining.length === (task.attachmentStorageIds ?? []).length)
+    if (remaining.length === (session.attachmentStorageIds ?? []).length)
       return null;
-    await ctx.db.patch(args.taskId, {
+    await ctx.db.patch(args.sessionId, {
       attachmentStorageIds: remaining,
       updatedAt: Date.now(),
     });
@@ -484,141 +295,201 @@ export const removeAttachment = authMutation({
   },
 });
 
-/** Soft-deletes a task (row retained; hidden from lists and direct URLs). */
-export const remove = authMutation({
-  args: { id: v.id("agentTasks") },
+/** Deletes a piece of work (soft): its sandbox stops and it leaves every list; `restoreWork` brings it back. */
+export const archive = authMutation({
+  args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    await softDeleteAgentTask(ctx, args.id);
+    const session = await getTaskWithAccess(ctx.db, args.id, ctx.userId);
+    if (session.workStatus === "draft") throw new ConvexError("Delete the draft instead");
+    await archiveAgentTask(ctx, args.id);
+    await retireOwnedSession(ctx, { kind: "work", sessionId: args.id });
+    if (session.projectId) await onProjectTasksChanged(ctx, session.projectId);
     return null;
   },
 });
 
-/**
- * Clears a soft delete, putting the task back in the lists it vanished from —
- * the Undo behind bulk delete.
- *
- * Only the row returns. `softDeleteAgentTask` also cancels the task's scheduled
- * run, drops its run summary and queues its sandbox for deletion; none of those
- * can be undone, so a restored task comes back without them.
- */
-export const restore = authMutation({
-  args: { id: v.id("agentTasks") },
+/** Restores a deleted piece of work. */
+export const unarchive = authMutation({
+  args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    if (task.deletedAt === undefined) return null;
+    const session = await getTaskWithAccess(ctx.db, args.id, ctx.userId);
+    if (session.deletedAt === undefined) return null;
     await ctx.db.patch(args.id, {
       deletedAt: undefined,
       updatedAt: Date.now(),
     });
+    await reconcileTaskCloseTimes(ctx, args.id);
+    if (!isTerminalTaskStatus(session.workStatus)) {
+      await reviveOwnedSession(ctx, { kind: "work", sessionId: args.id });
+    }
+    if (session.projectId) await onProjectTasksChanged(ctx, session.projectId);
     return null;
   },
 });
 
-/** Creates a single task in "todo" status, optionally assigned to a project. */
-export const createQuickTask = authMutation({
+export const newTaskFields = {
+  repoId: v.id("githubRepos"),
+  baseBranch: v.optional(v.string()),
+  model: v.optional(aiModelValidator),
+  providerAccountId: v.optional(
+    v.union(v.id("userProviderAccounts"), v.null()),
+  ),
+  ...runTraitFields,
+  projectId: v.optional(v.id("projects")),
+  tags: v.optional(v.array(v.string())),
+  priority: v.optional(priorityValidator),
+  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
+};
+
+export type NewTodoTask = ObjectType<typeof newTaskFields> & {
+  title?: string;
+  description?: string;
+  phaseLabel?: string;
+  linkedRepoIds?: Id<"githubRepos">[];
+};
+
+async function loadLinkedRepos(
+  ctx: MutationCtx,
+  repoIds: readonly Id<"githubRepos">[] | undefined,
+): Promise<Doc<"githubRepos">[]> {
+  const repos = await Promise.all((repoIds ?? []).map((id) => ctx.db.get(id)));
+  return repos.filter((repo) => repo !== null);
+}
+
+/**
+ * Files a new piece of work as a session in Todo: status closed and no
+ * sandbox until it runs. A project session goes to the coordinator, or, with
+ * `start`, is approved to start now.
+ */
+export async function createTodoTask(
+  ctx: AuthMutationCtx,
+  args: NewTodoTask,
+  options: {
+    start: boolean;
+  },
+): Promise<Id<"sessions">> {
+  const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
+  const { title, generate } = initialTitle(args.title, args.description);
+  const now = Date.now();
+  if (args.projectId) {
+    await getProjectWithAccess(ctx.db, args.projectId, ctx.userId);
+  }
+  const tags = normalizeTaskTags(args.tags);
+  const session = await insertWorkSession(ctx, {
+    repo,
+    createdBy: ctx.userId,
+    title,
+    workStatus: "todo",
+    description: args.description,
+    projectId: args.projectId,
+    baseBranch: args.baseBranch,
+    tags,
+    priority: args.priority,
+    attachmentStorageIds: args.attachmentStorageIds,
+    phaseLabel:
+      args.projectId !== undefined ? args.phaseLabel?.trim() || undefined : undefined,
+    approvedAt: args.projectId !== undefined && options.start ? now : undefined,
+    linkedRepos: await loadLinkedRepos(ctx, args.linkedRepoIds),
+    chat: await newWorkChatSeed(ctx, repo, args),
+  });
+  const sessionId = session._id;
+  if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
+  await ensureSubscribed(ctx, sessionId, ctx.userId);
+  if (generate) {
+    await scheduleGeneratedTitle(
+      ctx,
+      { kind: "work", sessionId },
+      args.description ?? "",
+      title,
+    );
+  }
+  if (args.projectId !== undefined) {
+    if (options.start) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.buildWorkflow.scheduleReadyTasks,
+        { projectId: args.projectId },
+      );
+    } else {
+      await handTasksToCoordinator(ctx, args.projectId, [sessionId]);
+    }
+  }
+  await ctx.scheduler.runAfter(0, internal.textGen.generateTaskTags, {
+    sessionId,
+    title,
+    description: args.description,
+    existingTags: tags ?? [],
+  });
+  return sessionId;
+}
+
+export async function createFormTask(
+  ctx: AuthMutationCtx,
+  fields: NewTodoTask,
+  submission: TaskSubmission,
+): Promise<Id<"sessions">> {
+  const sessionId = await createTodoTask(ctx, fields, {
+    start: submission.kind === "run",
+  });
+  if (submission.kind === "schedule") {
+    await scheduleTaskExecution(ctx, sessionId, submission.at);
+  } else if (submission.kind === "run" && fields.projectId === undefined) {
+    await startTaskExecution(ctx, sessionId);
+  }
+  return sessionId;
+}
+
+export const createAgentTask = internalMutation({
   args: {
-    repoId: v.id("githubRepos"),
-    title: v.string(),
-    description: v.optional(v.string()),
+    userId: v.string(),
+    run: v.boolean(),
+    repoId: v.string(),
+    projectId: v.optional(v.string()),
+    fromProjectTask: v.optional(v.boolean()),
+    title: v.optional(v.string()),
+    description: v.string(),
     baseBranch: v.optional(v.string()),
-    model: v.optional(aiModelValidator),
-    // null = Team; omitted = default to creator's personal account for model.
-    providerAccountId: v.optional(
-      v.union(v.id("userProviderAccounts"), v.null()),
-    ),
-    ...runTraitFields,
-    projectId: v.optional(v.id("projects")),
-    tags: v.optional(v.array(v.string())),
-    assignedTo: v.optional(v.id("users")),
-    priority: v.optional(priorityValidator),
+    phaseLabel: v.optional(v.string()),
     attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   },
-  returns: v.id("agentTasks"),
+  returns: v.object({
+    sessionId: v.id("sessions"),
+    joinedProject: v.boolean(),
+  }),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId)))
-      throw new Error("Not authorized");
-    const repo = await ctx.db.get(args.repoId);
-    if (!repo) throw new Error("Repo not found");
-    const now = Date.now();
-    let taskNumber: number | undefined;
-    if (args.projectId) {
-      const existingTasks = await ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect();
-      taskNumber = maxTaskNumberOf(existingTasks) + 1;
-    }
-    const project = args.projectId ? await ctx.db.get(args.projectId) : null;
-    const numId = await allocateNumId(ctx.db, args.repoId, "agentTasks");
-    const model = args.model ?? repo.defaultModel;
-    const providerAccountId =
-      args.providerAccountId === undefined
-        ? await resolveDefaultProviderAccountId(ctx.db, ctx.userId, model)
-        : await assertProviderAccountUsableBy(
-            ctx.db,
-            args.providerAccountId,
-            ctx.userId,
-          );
-    const taskId = await ctx.db.insert("agentTasks", {
-      title: args.title,
-      description: args.description,
-      repoId: args.repoId,
-      status: "todo",
-      createdAt: now,
-      updatedAt: now,
-      createdBy: ctx.userId,
-      baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo, project),
-      model,
-      providerAccountId,
-      reasoningLevel: args.reasoningLevel ?? repo.defaultReasoningLevel,
-      thinkingEnabled: args.thinkingEnabled ?? repo.defaultThinkingEnabled,
-      use1mContext: args.use1mContext ?? repo.defaultUse1mContext,
-      fastMode: args.fastMode ?? repo.defaultFastMode,
-      projectId: args.projectId,
-      taskNumber,
-      tags: normalizeTaskTags(args.tags),
-      assignedTo: args.assignedTo,
-      priority: args.priority,
-      attachmentStorageIds: args.attachmentStorageIds,
-      numId,
-    });
-    await createTaskRunSummary(ctx, taskId, args.repoId);
-    await ensureSubscribed(ctx, taskId, ctx.userId);
-    await ctx.scheduler.runAfter(0, internal.textGen.generateTaskTags, {
-      taskId,
-      title: args.title,
-      description: args.description,
-      existingTags: normalizeTaskTags(args.tags) ?? [],
-    });
-    if (args.assignedTo) {
-      await ensureSubscribed(ctx, taskId, args.assignedTo);
-    }
-    if (args.assignedTo && args.assignedTo !== ctx.userId) {
-      const task = await ctx.db.get(taskId);
-      if (task) {
-        await createNotification(ctx, {
-          userId: args.assignedTo,
-          type: "task_assigned",
-          title: `Assigned: "${args.title}"`,
-          repoId: args.repoId,
-          projectId: args.projectId,
-          taskId,
-          message: buildTaskNotificationMessage(task, "assigned"),
-        });
-      }
-    }
-    return taskId;
+    const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
+    const repoId = normalizeIdOrThrow(ctx.db, "githubRepos", args.repoId, "Repo");
+    const requestedProjectId =
+      args.projectId === undefined
+        ? undefined
+        : normalizeIdOrThrow(ctx.db, "projects", args.projectId, "Project");
+    const project =
+      requestedProjectId === undefined ? null : await ctx.db.get(requestedProjectId);
+    const projectId =
+      requestedProjectId !== undefined &&
+      (args.fromProjectTask !== true || project?.repoId === repoId)
+        ? requestedProjectId
+        : undefined;
+    const sessionId = await createTodoTask(
+      { ...ctx, userId },
+      {
+        repoId,
+        projectId,
+        title: args.title,
+        description: args.description,
+        baseBranch: args.baseBranch,
+        phaseLabel: args.phaseLabel,
+        attachmentStorageIds: args.attachmentStorageIds,
+      },
+      { start: args.run && !(args.fromProjectTask === true && projectId !== undefined) },
+    );
+    return { sessionId, joinedProject: projectId !== undefined };
   },
 });
 
-/** Creates multiple tasks at once for a given repo. */
+/** Files several sessions in Todo at once (the Board's bulk add). */
 export const createQuickTasksBatch = authMutation({
   args: {
     repoId: v.id("githubRepos"),
@@ -629,91 +500,62 @@ export const createQuickTasksBatch = authMutation({
       }),
     ),
   },
-  returns: v.array(v.id("agentTasks")),
+  returns: v.array(v.id("sessions")),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId)))
-      throw new Error("Not authorized");
-    const repo = await ctx.db.get(args.repoId);
-    if (!repo) throw new Error("Repo not found");
-    const now = Date.now();
-    const taskIds: Id<"agentTasks">[] = [];
+    const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
+    const sessionIds: Id<"sessions">[] = [];
     for (const task of args.tasks) {
-      const numId = await allocateNumId(ctx.db, args.repoId, "agentTasks");
-      const taskId = await ctx.db.insert("agentTasks", {
-        title: task.title,
-        description: task.description,
-        repoId: args.repoId,
-        status: "todo",
-        createdAt: now,
-        updatedAt: now,
+      const session = await insertWorkSession(ctx, {
+        repo,
         createdBy: ctx.userId,
-        baseBranch: repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
-        model: repo.defaultModel,
-        reasoningLevel: repo.defaultReasoningLevel,
-        thinkingEnabled: repo.defaultThinkingEnabled,
-        use1mContext: repo.defaultUse1mContext,
-        fastMode: repo.defaultFastMode,
-        numId,
+        title: task.title,
+        workStatus: "todo",
+        description: task.description,
       });
-      await createTaskRunSummary(ctx, taskId, args.repoId);
-      await ensureSubscribed(ctx, taskId, ctx.userId);
-      taskIds.push(taskId);
+      await ensureSubscribed(ctx, session._id, ctx.userId);
+      sessionIds.push(session._id);
     }
-    return taskIds;
+    return sessionIds;
   },
 });
 
-/** Assigns one or more existing tasks to a project with sequential task numbers. */
+/** Adds pieces of work to a project, handing the ones that wait to its coordinator. */
 export const assignToProject = authMutation({
   args: {
-    taskIds: v.array(v.id("agentTasks")),
+    sessionIds: v.array(v.id("sessions")),
     projectId: v.id("projects"),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const project = await ctx.db.get(args.projectId);
-    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
-      throw new Error("Project not found");
-    if (args.taskIds.length === 0) {
+    const project = await getProjectWithAccess(
+      ctx.db,
+      args.projectId,
+      ctx.userId,
+    );
+    assertProjectNotArchived(project);
+    if (args.sessionIds.length === 0) {
       throw new Error("At least one task is required");
     }
-    const existingProjectTaskIds = new Set<string>();
-    const existingTasks = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-      .collect();
-    let maxTaskNumber = 0;
-    for (const t of existingTasks) {
-      existingProjectTaskIds.add(t._id);
-      if (t.taskNumber !== undefined && t.taskNumber > maxTaskNumber) {
-        maxTaskNumber = t.taskNumber;
-      }
+    const handed: Id<"sessions">[] = [];
+    for (const sessionId of args.sessionIds) {
+      const session = await editableWork(ctx, sessionId);
+      if (session.projectId === args.projectId) continue;
+      if (await joinProject(ctx, session, project)) handed.push(sessionId);
     }
-    let assigned = 0;
-    for (const taskId of args.taskIds) {
-      if (existingProjectTaskIds.has(taskId)) continue;
-      const task = await ctx.db.get(taskId);
-      if (!task) throw new Error(`Task ${taskId} not found`);
-      assigned++;
-      await ctx.db.patch(taskId, {
-        projectId: args.projectId,
-        taskNumber: maxTaskNumber + assigned,
-        updatedAt: Date.now(),
-      });
-    }
+    if (handed.length > 0) await reopenProject(ctx, args.projectId);
+    await handTasksToCoordinator(ctx, args.projectId, handed);
     return null;
   },
 });
 
-/** Creates multiple tasks with inter-task dependencies and optionally wraps them in a new project. */
-export const createBatchWithDependencies = authMutation({
+export const createTasksBatch = authMutation({
   args: {
     repoId: v.id("githubRepos"),
     tasks: v.array(
       v.object({
-        title: v.string(),
+        title: v.optional(v.string()),
         description: v.optional(v.string()),
-        dependsOn: v.optional(v.array(v.number())),
+        attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
       }),
     ),
     projectTitle: v.optional(v.string()),
@@ -721,171 +563,64 @@ export const createBatchWithDependencies = authMutation({
     model: v.optional(aiModelValidator),
   },
   returns: v.object({
-    taskIds: v.array(v.id("agentTasks")),
+    sessionIds: v.array(v.id("sessions")),
     projectId: v.optional(v.id("projects")),
   }),
   handler: async (ctx, args) => {
     if (args.tasks.length === 0) {
       throw new Error("At least one task is required");
     }
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId)))
-      throw new Error("Not authorized");
-    const repo = await ctx.db.get(args.repoId);
-    if (!repo) throw new Error("Repo not found");
-
+    const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
     const now = Date.now();
-    const baseBranch =
-      args.baseBranch ?? repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
-    const model = args.model ?? repo.defaultModel;
+    const baseBranch = args.baseBranch ?? repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
 
-    const taskIds: Id<"agentTasks">[] = [];
-    for (let i = 0; i < args.tasks.length; i++) {
-      const task = args.tasks[i];
-      const numId = await allocateNumId(ctx.db, args.repoId, "agentTasks");
-      const taskId = await ctx.db.insert("agentTasks", {
-        title: task.title,
-        description: task.description,
-        repoId: args.repoId,
-        taskNumber: i + 1,
-        status: "todo",
-        createdAt: now,
-        updatedAt: now,
+    const projectId = args.projectTitle
+      ? await ctx.db.insert("projects", {
+          repoId: args.repoId,
+          userId: ctx.userId,
+          title: args.projectTitle,
+          rawInput: args.projectTitle,
+          baseBranch,
+          projectStartDate: now,
+          numId: await allocateNumId(ctx.db, args.repoId, "projects"),
+        })
+      : undefined;
+    if (projectId !== undefined) await startProjectBranch(ctx, projectId);
+    const chat =
+      args.model === undefined
+        ? undefined
+        : await newWorkChatSeed(ctx, repo, { model: args.model, projectId });
+    const sessionIds: Id<"sessions">[] = [];
+    for (const task of args.tasks) {
+      const { title, generate } = initialTitle(task.title, task.description);
+      const session = await insertWorkSession(ctx, {
+        repo,
         createdBy: ctx.userId,
+        title,
+        workStatus: "todo",
+        description: task.description,
         baseBranch,
-        model,
-        reasoningLevel: repo.defaultReasoningLevel,
-        thinkingEnabled: repo.defaultThinkingEnabled,
-        use1mContext: repo.defaultUse1mContext,
-        fastMode: repo.defaultFastMode,
-        numId,
+        projectId,
+        attachmentStorageIds: task.attachmentStorageIds,
+        chat,
       });
-      await createTaskRunSummary(ctx, taskId, args.repoId);
-      await ensureSubscribed(ctx, taskId, ctx.userId);
-      taskIds.push(taskId);
-    }
-
-    for (let i = 0; i < args.tasks.length; i++) {
-      const deps = args.tasks[i].dependsOn;
-      if (!deps) continue;
-      for (const depIndex of deps) {
-        if (depIndex < 0 || depIndex >= args.tasks.length) {
-          throw new Error(`Task ${i} has invalid dependency index ${depIndex}`);
-        }
-        if (depIndex === i) {
-          throw new Error(`Task ${i} cannot depend on itself`);
-        }
-        await ctx.db.insert("taskDependencies", {
-          taskId: taskIds[i],
-          dependsOnId: taskIds[depIndex],
-        });
+      await ensureSubscribed(ctx, session._id, ctx.userId);
+      if (generate) {
+        await scheduleGeneratedTitle(
+          ctx,
+          { kind: "work", sessionId: session._id },
+          task.description ?? "",
+          title,
+        );
       }
+      sessionIds.push(session._id);
     }
 
-    let projectId: Id<"projects"> | undefined;
-    if (args.projectTitle) {
-      const projectNumId = await allocateNumId(ctx.db, args.repoId, "projects");
-      projectId = await ctx.db.insert("projects", {
-        repoId: args.repoId,
-        userId: ctx.userId,
-        title: args.projectTitle,
-        rawInput: args.projectTitle,
-        phase: "business_review",
-        planningMode: "tasks_only",
-        baseBranch,
-        projectStartDate: now,
-        numId: projectNumId,
-      });
-      await ctx.db.patch(projectId, {
-        branchName: buildProjectBranchName(projectId),
-      });
-      for (const taskId of taskIds) {
-        await ctx.db.patch(taskId, { projectId });
-      }
+    if (projectId !== undefined) {
+      await handTasksToCoordinator(ctx, projectId, sessionIds);
+      await onProjectTasksChanged(ctx, projectId);
     }
 
-    return { taskIds, projectId };
-  },
-});
-
-/** Reorders tasks within a project by reassigning task numbers. */
-export const reorderProjectTasks = authMutation({
-  args: {
-    projectId: v.id("projects"),
-    taskIds: v.array(v.id("agentTasks")),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const project = await ctx.db.get(args.projectId);
-    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
-      throw new Error("Project not found");
-    const now = Date.now();
-    const existingNumbers: number[] = [];
-    for (const taskId of args.taskIds) {
-      const task = await ctx.db.get(taskId);
-      existingNumbers.push(task?.taskNumber ?? 0);
-    }
-    const sortedNumbers = [...existingNumbers].sort((a, b) => a - b);
-    for (let i = 0; i < args.taskIds.length; i++) {
-      await ctx.db.patch(args.taskIds[i], {
-        taskNumber: sortedNumbers[i],
-        updatedAt: now,
-      });
-    }
-    return null;
-  },
-});
-
-/** Soft-deletes a task and all tasks that transitively depend on it. */
-export const deleteCascade = authMutation({
-  args: { id: v.id("agentTasks") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
-      throw new Error("Task not found");
-    const tasksToDelete: Id<"agentTasks">[] = [args.id];
-    const collectDependents = async (taskId: Id<"agentTasks">) => {
-      const dependents = await ctx.db
-        .query("taskDependencies")
-        .withIndex("by_dependency", (q) => q.eq("dependsOnId", taskId))
-        .collect();
-      for (const dep of dependents) {
-        if (!tasksToDelete.includes(dep.taskId)) {
-          tasksToDelete.push(dep.taskId);
-          await collectDependents(dep.taskId);
-        }
-      }
-    };
-    await collectDependents(args.id);
-    for (const taskId of tasksToDelete) {
-      await softDeleteAgentTask(ctx, taskId);
-    }
-    return null;
-  },
-});
-
-/**
- * Sticky sandbox-chat traits (effort / thinking / 1M). No `updatedAt` bump.
- * Only provided fields are patched.
- */
-export const setTraits = authMutation({
-  args: {
-    id: v.id("agentTasks"),
-    reasoningLevel: v.optional(reasoningLevelValidator),
-    thinkingEnabled: v.optional(v.boolean()),
-    use1mContext: v.optional(v.boolean()),
-    fastMode: v.optional(v.boolean()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId))) {
-      throw new Error("Task not found");
-    }
-    if (!hasComposerTraitUpdate(args)) {
-      return null;
-    }
-    await ctx.db.patch(args.id, composerTraitFields(args));
-    return null;
+    return { sessionIds, projectId };
   },
 });

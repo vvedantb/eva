@@ -8,6 +8,7 @@ description: >-
   video or screen-recording walkthrough, or mentions the `video/` Remotion project — even if
   they don't say "Remotion". It encodes hard-won defaults (resolution, zoom/framing, theme,
   pacing, music sync, rendering, QA) so you don't repeat past mistakes.
+disable-model-invocation: true
 ---
 
 # eva product video
@@ -145,8 +146,7 @@ Register any new one in `video/src/Root.tsx` at 1280×720 / 30fps.
 
 ## Gotchas that cost time before
 
-- **Sign-in URL is `/?agent=true`** (boolean), not `/?agent` — the route validates `agent` as a zod
-  boolean and `/?agent` throws "Expected boolean, received string". If the callback hangs on
+- **Sign-in URL is `/?agent`** (`/?agent=true` also works). If the callback hangs on
   "Signing in…" with `You're already signed in`, navigate straight to the target page.
 - **Dev overlays land in the screenshot.** react-scan renders an FPS toolbar into a shadow root on
   `#react-scan-root`, and agentation into `[data-agentation-root]`. A stylesheet alone doesn't kill

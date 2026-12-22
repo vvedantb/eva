@@ -1,5 +1,5 @@
 import { m } from "motion/react";
-import { Button, Card, CardContent, motionBase } from "@eva/ui";
+import { Button, Card, CardContent, tokenTransition } from "@vvedantb/ui";
 import { IconX, IconSparkles } from "@tabler/icons-react";
 import { PLATFORM_SECTIONS } from "@/lib/content/platformSections";
 
@@ -9,7 +9,7 @@ export function WelcomeBanner({ onDismiss }: { onDismiss: () => void }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={motionBase}
+      transition={tokenTransition.base}
     >
       <Card className="ui-surface-strong mb-6 overflow-hidden">
         <CardContent className="p-4 sm:p-5">
@@ -20,7 +20,7 @@ export function WelcomeBanner({ onDismiss }: { onDismiss: () => void }) {
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
                   <IconSparkles size={14} className="text-primary" />
                 </div>
-                <p className="text-sm font-semibold text-foreground">
+                <p className="text-sm font-medium text-foreground">
                   Getting started with Eva
                 </p>
               </div>
@@ -50,7 +50,7 @@ export function WelcomeBanner({ onDismiss }: { onDismiss: () => void }) {
                   <p className="text-xs font-medium text-foreground">
                     {section.label}
                   </p>
-                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  <p className="text-2xs leading-relaxed text-muted-foreground">
                     {section.shortDesc}
                   </p>
                 </div>

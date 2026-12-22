@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Button,
   Dialog,
@@ -9,7 +7,7 @@ import {
   DialogDescription,
   DialogFooter,
   DialogClose,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 
 export function DocTestGenDialog({
   open,

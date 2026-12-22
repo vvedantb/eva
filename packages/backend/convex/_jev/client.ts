@@ -1,31 +1,13 @@
 "use node";
 
-/**
- * The one place Eva calls TypeSafe Jev. Every caller — the `evaluate` MCP tool
- * action and in-repo features like task tagging — goes through
- * {@link evaluateDecision}, so the caps, the timeout, the zero-data-retention
- * flag and the error mapping are defined once.
- *
- * Imports stay confined to the SDK and the two leaf modules beside this file;
- * reaching into `mcp/*` or `functions.ts` would put a `"use node"` chunk in an
- * import cycle, which breaks the Convex prod push.
- */
-
 import {
-  experimental_evaluate as evaluate,
-  Experimental_EvaluationUnsupportedQuestionTypeError,
-  InvalidArgumentError,
-  InvalidResponseDataError,
-  NoSuchModelError,
-  RetryError,
+  experimental_decide as decide,
+  Experimental_DecisionRefusalError,
+  Experimental_DecisionUnsupportedQuestionTypeError,
+  type Experimental_DecisionState,
+  type Experimental_DecisionStatePart,
 } from "ai";
-import {
-  GatewayAuthenticationError,
-  GatewayError,
-  GatewayInvalidRequestError,
-  GatewayModelNotFoundError,
-  GatewayRateLimitError,
-} from "@ai-sdk/gateway";
+import { classifyGatewayError, errorMessageOf } from "@vvedantb/server/ai";
 import {
   EVALUATE_MODEL,
   evaluateInput,
@@ -33,11 +15,11 @@ import {
   type EvaluateInputRaw,
   type EvaluateOutcome,
 } from "./schema";
+import type { LoadedImage } from "./images";
 import { jsonValue } from "./jsonValue";
+import { AI_GATEWAY_KEY_MISSING, readAiGatewayKey } from "../_env/aiGateway";
 
-/** Jev answers in well under a second; anything past this is the gateway stalling. */
 const REQUEST_TIMEOUT_MS = 30_000;
-/** One retry on transient gateway failures; callers see `retryable` for the rest. */
 const MAX_RETRIES = 1;
 
 type Failure = Extract<EvaluateOutcome, { ok: false }>;
@@ -50,72 +32,57 @@ function failure(
   return { ok: false, errorCode, error, retryable };
 }
 
-function messageOf(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "string") return error;
-  return "Unknown error";
-}
-
-/**
- * Maps SDK and gateway failures onto the three caller-facing error codes.
- * Never includes the request body or the API key; the SDK messages do not
- * carry them either, but the guard is the point.
- */
 function classifyError(error: unknown): Failure {
-  if (RetryError.isInstance(error)) return classifyError(error.lastError);
-  if (
-    Experimental_EvaluationUnsupportedQuestionTypeError.isInstance(error) ||
-    InvalidArgumentError.isInstance(error) ||
-    GatewayInvalidRequestError.isInstance(error)
-  ) {
-    return failure("invalid_request", messageOf(error));
+  if (Experimental_DecisionUnsupportedQuestionTypeError.isInstance(error)) {
+    return failure("invalid_request", errorMessageOf(error));
   }
-  if (GatewayAuthenticationError.isInstance(error)) {
-    return failure(
-      "missing_config",
-      `AI Gateway rejected AI_GATEWAY_API_KEY: ${messageOf(error)}`,
-    );
+  if (Experimental_DecisionRefusalError.isInstance(error)) {
+    return failure("provider_error", `Jev declined: ${errorMessageOf(error)}`);
   }
-  if (
-    NoSuchModelError.isInstance(error) ||
-    GatewayModelNotFoundError.isInstance(error)
-  ) {
-    return failure(
-      "provider_error",
-      `Model ${EVALUATE_MODEL} is not available on AI Gateway (check the model id and the team's model allow-list): ${messageOf(error)}`,
-    );
+  const gatewayFailure = classifyGatewayError(error);
+  const { message, retryable } = gatewayFailure;
+  switch (gatewayFailure.kind) {
+    case "invalid_request":
+      return failure("invalid_request", message);
+    case "auth":
+      return failure(
+        "missing_config",
+        `AI Gateway rejected AI_GATEWAY_API_KEY: ${message}`,
+      );
+    case "model_not_found":
+      return failure(
+        "provider_error",
+        `Model ${EVALUATE_MODEL} is not available on AI Gateway (check the model id and the team's model allow-list): ${message}`,
+      );
+    case "gateway":
+      return failure(
+        "provider_error",
+        `AI Gateway error ${gatewayFailure.statusCode ?? "unknown"}: ${message}`,
+        retryable,
+      );
+    case "malformed_response":
+      return failure(
+        "provider_error",
+        `Jev returned a malformed answer set: ${message}`,
+        true,
+      );
+    case "quota":
+      return failure(
+        "provider_error",
+        `AI Gateway quota or credit limit reached: ${message}`,
+      );
+    case "timeout":
+      return failure(
+        "provider_error",
+        `Jev did not answer within ${REQUEST_TIMEOUT_MS / 1000} seconds`,
+        true,
+      );
+    case "rate_limit":
+    case "other":
+      return failure("provider_error", message, retryable);
   }
-  if (GatewayRateLimitError.isInstance(error)) {
-    return failure("provider_error", messageOf(error), true);
-  }
-  if (GatewayError.isInstance(error)) {
-    return failure(
-      "provider_error",
-      `AI Gateway error ${error.statusCode}: ${messageOf(error)}`,
-      error.isRetryable,
-    );
-  }
-  if (InvalidResponseDataError.isInstance(error)) {
-    return failure(
-      "provider_error",
-      `Jev returned a malformed answer set: ${messageOf(error)}`,
-      true,
-    );
-  }
-  if (
-    error instanceof Error &&
-    (error.name === "TimeoutError" || error.name === "AbortError")
-  ) {
-    return failure(
-      "provider_error",
-      `Jev did not answer within ${REQUEST_TIMEOUT_MS / 1000} seconds`,
-      true,
-    );
-  }
-  return failure("provider_error", messageOf(error));
 }
 
-/** Copies only the fields callers are promised, so SDK extras never leak through. */
 function normaliseAnswers(
   answers: Record<string, EvaluateAnswer>,
 ): Record<string, EvaluateAnswer> {
@@ -159,21 +126,31 @@ function describeWarning(warning: {
   return warning.details ? `${feature}: ${warning.details}` : feature;
 }
 
-/**
- * Asks Jev the caller's typed questions about one piece of state. Errors come
- * back as data rather than throwing, so a background caller can log and move
- * on. `tag` is the gateway usage tag that attributes the spend to a feature.
- */
+function buildState(
+  state: EvaluateInputRaw["state"],
+  images: readonly LoadedImage[],
+): Experimental_DecisionState {
+  if (images.length === 0 && !Array.isArray(state)) return state;
+  const parts: Experimental_DecisionStatePart[] = [
+    typeof state === "string"
+      ? { type: "text", text: state }
+      : { type: "json", value: state },
+  ];
+  for (const image of images) {
+    parts.push(
+      { type: "text", text: `Image \`${image.name}\`:` },
+      { type: "file", mediaType: image.mediaType, data: image.data },
+    );
+  }
+  return parts;
+}
+
 export async function evaluateDecision(
   input: EvaluateInputRaw,
-  options: { tag: string },
+  options: { tag: string; images?: readonly LoadedImage[] },
 ): Promise<EvaluateOutcome> {
-  const apiKey = process.env.AI_GATEWAY_API_KEY;
-  if (!apiKey || apiKey.trim().length === 0) {
-    return failure(
-      "missing_config",
-      "AI_GATEWAY_API_KEY is not set on this Convex deployment.",
-    );
+  if (!readAiGatewayKey()) {
+    return failure("missing_config", AI_GATEWAY_KEY_MISSING);
   }
 
   const parsed = evaluateInput.safeParse(input);
@@ -185,17 +162,17 @@ export async function evaluateDecision(
   }
 
   try {
-    const result = await evaluate({
+    const result = await decide({
       model: EVALUATE_MODEL,
-      state: parsed.data.state,
+      state: buildState(parsed.data.state, options.images ?? []),
       questions: parsed.data.questions,
       maxRetries: MAX_RETRIES,
       abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       providerOptions: {
         gateway: { zeroDataRetention: true, tags: [options.tag] },
+        ...(parsed.data.longContext ? { typesafe: { longContext: true } } : {}),
       },
     });
-    // Provider metadata is JSON on the wire; parse rather than trust the type.
     const metadata = jsonValue.safeParse(result.providerMetadata ?? null);
     return {
       ok: true,

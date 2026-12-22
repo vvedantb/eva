@@ -1,13 +1,5 @@
-"use client";
+import { cn, Shimmer, Spinner } from "@vvedantb/ui";
 
-import { cn, Shimmer, Spinner } from "@eva/ui";
-
-/**
- * One line for the whole sandbox startup run: the Eva mark tracing itself
- * beside shimmering copy. Simple view hides the plumbing steps (cloning,
- * installing, checking out) because none of them is a decision the reader
- * makes — all they need to know is that Eva is coming up.
- */
 export function SandboxStartupIndicator({
   label = "Invoking Eva",
   className,

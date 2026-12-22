@@ -4,6 +4,12 @@ import { internalMutation, internalQuery } from "./_generated/server";
 import { authQuery, hasRepoAccess } from "./functions";
 import { resolveCanonicalRepoId } from "./_githubRepos/helpers";
 import { upsertRepoSkillContent } from "./_repoSkills/content";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 export { syncFromGithub } from "./_repoSkills/sync";
 
@@ -35,7 +41,6 @@ const repoSkillContentValidator = v.object({
   content: v.string(),
 });
 
-/** Lists all skills for a repo (resolved to canonical repo for monorepos). */
 export const listByRepo = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(repoSkillListItemValidator),
@@ -47,7 +52,7 @@ export const listByRepo = authQuery({
     const skills = await ctx.db
       .query("repoSkills")
       .withIndex("by_repo", (q) => q.eq("repoId", canonicalId))
-      .collect();
+      .take(LIST_LIMIT);
 
     return skills
       .map((skill) => ({
@@ -70,7 +75,6 @@ export const listByRepo = authQuery({
   },
 });
 
-/** Returns full SKILL.md content for the settings viewer (lazy-loaded). */
 export const getContentById = authQuery({
   args: { skillId: v.id("repoSkills") },
   returns: v.union(v.null(), repoSkillContentValidator),
@@ -103,7 +107,6 @@ const syncTargetValidator = v.object({
   ref: v.string(),
 });
 
-/** Resolves the GitHub repo and ref used by the authenticated sync action. */
 export const getSyncTarget = internalQuery({
   args: { repoId: v.id("githubRepos"), userId: v.id("users") },
   returns: syncTargetValidator,
@@ -158,7 +161,11 @@ export const listCanonicalReposForSkillSync = internalQuery({
   args: {},
   returns: v.array(v.id("githubRepos")),
   handler: async (ctx) => {
-    const repos = await ctx.db.query("githubRepos").collect();
+    const repos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const byCodebase = new Map<string, (typeof repos)[number]>();
 
     for (const repo of repos) {
@@ -180,11 +187,11 @@ export const listCanonicalReposForSkillSync = internalQuery({
       }
     }
 
-    const ids: Array<(typeof repos)[number]["_id"]> = [];
-    for (const repo of byCodebase.values()) {
-      ids.push(await resolveCanonicalRepoId(ctx.db, repo._id));
-    }
-    return ids;
+    return Promise.all(
+      [...byCodebase.values()].map((repo) =>
+        resolveCanonicalRepoId(ctx.db, repo._id),
+      ),
+    );
   },
 });
 
@@ -201,10 +208,12 @@ export const applyGithubSync = internalMutation({
     stale: v.number(),
   }),
   handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("repoSkills")
-      .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .collect();
+    const existing = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("repoSkills")
+        .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
 
     const existingBySourcePath = new Map(
       existing

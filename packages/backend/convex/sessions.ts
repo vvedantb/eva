@@ -4,7 +4,10 @@ export {
   get,
   getByNumId,
   getFirstMessagePreview,
+  recordStatus,
+  getForkLinks,
   countActive,
+  getOwnedWithSeed,
 } from "./_sessions/queries";
 
 export {
@@ -12,51 +15,52 @@ export {
   listLinkedReposInternal,
   getSessionRepoInternal,
   patchSessionRepo,
-  findSessionRepoByPrUrl,
 } from "./_sessions/repos";
 
 export {
-  create,
-  addMessage,
-  updateStatus,
+  postSendError,
   update,
-  setModel,
-  setProviderAccountId,
-  setTraits,
-  updateSummary,
-  archive,
-  unarchive,
+  markDone,
+  reopen,
   updatePlanContent,
-  updateLastMessage,
+  ensureOwned,
 } from "./_sessions/mutations";
 
 export {
-  updateSandbox,
-  clearSandbox,
   startSandbox,
   forcePushBranch,
   stopSandbox,
+  requestStopSandbox,
+
+  patchSessionDevServer,
   sandboxReady,
   clearSandboxSetupPending,
+  stagedChatDaemonPrewarms,
   clearSandboxServicesPending,
   sandboxError,
   sandboxStartupWarning,
 } from "./_sessions/sandbox";
 
-export {
-  getOrchestratorSession,
-  ensureOrchestratorSession,
-  resetOrchestratorSession,
-} from "./_sessions/orchestrator";
+export { stopWorkSandbox } from "./_sessions/stop";
 
-export { updatePtySession, updatePtySessionInternal } from "./_sessions/pty";
+export { addToProject, ownerPageHref } from "./_sessions/addToProject";
+
+export { groupIntoProject } from "./_sessions/groupIntoProject";
+export { moveTargets } from "./_sessions/moveTargets";
+
+export {
+  getForkSource,
+  createForkedSession,
+  settleForkSource,
+} from "./_sessions/fork";
 
 export {
   getInternal,
+  getForEntityInternal,
   getBySandboxInternal,
-  setPrUrl,
-  setPrState,
-  clearPrUrlIfMatches,
+  recordSessionPr,
+  setSessionPrState,
+  detachForeignMergedPr,
   updateDeploymentStatus,
   applyGeneratedTitle,
   getTitleContext,
@@ -64,3 +68,43 @@ export {
   applyRegeneratedTitle,
   getRevertContext,
 } from "./_sessions/internal";
+
+export {
+  listByProject,
+  getWork,
+  legacyTaskPage,
+  listTags,
+  listDeletedWork,
+  listAttachments,
+} from "./_agentTasks/queries";
+
+export { listBoardPage, countBoard } from "./_agentTasks/listPage";
+
+export {
+  update as updateWork,
+  updateStatus,
+  archive as deleteWork,
+  unarchive as restoreWork,
+  addAttachments,
+  removeAttachment,
+  createQuickTasksBatch as createBatch,
+  assignToProject,
+} from "./_agentTasks/mutations";
+
+export { submitNewWork } from "./_agentTasks/newWork";
+
+export { getRunFacts, listFailedRunIds } from "./_agentTasks/runFacts";
+
+export {
+  startExecution,
+  scheduleExecution,
+  cancelScheduledExecution,
+  updateScheduledExecution,
+} from "./_agentTasks/execution";
+
+export {
+  listDrafts,
+  countDrafts,
+  saveDraft,
+  deleteDraft,
+} from "./_agentTasks/drafts";

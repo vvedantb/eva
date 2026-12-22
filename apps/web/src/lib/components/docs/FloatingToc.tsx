@@ -1,25 +1,24 @@
-"use client";
-
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { cn, motionFast } from "@eva/ui";
+import {
+  cn,
+  tokenTransition,
+  ListEnter,
+  useFirstPaintGate,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { ListEnter, useFirstPaintGate } from "@/lib/components/ui/ListEnter";
 import {
   assignHeadingIds,
   getHeadingElements,
+  markdownTocItems,
   type TocItem,
 } from "./_utils/tocUtils";
 
 interface FloatingTocProps {
-  // Scroll container holding the rendered headings. Doubles as the scroll root
-  // for active-section tracking.
   containerRef: RefObject<HTMLElement | null>;
-  // Re-scan headings whenever the document content changes.
   content: string;
   className?: string;
 }
 
-/** Offset from the top of the scroll container when picking / scrolling to a section. */
 const SCROLL_SPY_OFFSET = 96;
 
 function headingTopInContainer(
@@ -33,46 +32,27 @@ function headingTopInContainer(
   );
 }
 
-/**
- * Scroll-spy "On this page" navigation for doc content.
- *
- * Scans the rendered DOM after paint, assigns stable ids, and builds the
- * section list from what is actually on screen. Highlights the section at the
- * viewport top while scrolling; clicking a section scrolls it into view.
- */
 export function FloatingToc({
   containerRef,
   content,
   className,
 }: FloatingTocProps) {
-  const [items, setItems] = useState<TocItem[]>([]);
+  const items = markdownTocItems(content);
   const [scrollActiveId, setScrollActiveId] = useState<string | null>(null);
   const [clickActiveId, setClickActiveId] = useState<string | null>(null);
   const clickScrollingRef = useRef(false);
 
   const activeId = clickActiveId ?? scrollActiveId ?? items[0]?.id ?? null;
 
-  // Scan rendered headings whenever content changes.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    const scan = () => {
-      const next = assignHeadingIds(container);
-      setItems(next);
-      if (next.length > 0) {
-        setScrollActiveId((current) => current ?? next[0].id);
-      }
-    };
-
-    const raf = requestAnimationFrame(scan);
+    const raf = requestAnimationFrame(() => assignHeadingIds(container));
     return () => cancelAnimationFrame(raf);
   }, [containerRef, content]);
 
-  /* eslint-disable no-effect/no-external-store-subscription --
-     Reads live scroll position and element geometry on every scroll/resize;
-     useSyncExternalStore would re-measure the whole heading list per render. */
-  // Highlight the last heading that has scrolled past the top of the viewport.
+  /* eslint-disable no-effect/no-external-store-subscription */
   useEffect(() => {
     const container = containerRef.current;
     if (!container || items.length === 0) return;
@@ -133,7 +113,7 @@ export function FloatingToc({
     items.length >= 2 ? Math.min(...items.map((item) => item.level)) : 0;
 
   return (
-    <AnimatePresence>
+    <AnimatePresence initial={false}>
       {items.length >= 2 ? (
         <m.nav
           key="toc"
@@ -142,9 +122,9 @@ export function FloatingToc({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={motionFast}
+          transition={tokenTransition.fast}
         >
-          <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          <p className="mb-2 px-3 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
             On this page
           </p>
           <FloatingTocItems
@@ -170,8 +150,6 @@ function FloatingTocItems({
   minLevel: number;
   onItemClick: (id: string) => void;
 }) {
-  // Mounts with the nav shell (headings >= 2). Later content edits keep this
-  // mounted, so `useFirstPaintGate` blocks restagger after the first scan.
   const firstPaint = useFirstPaintGate();
 
   return (
@@ -193,7 +171,7 @@ function FloatingTocItems({
                 paddingLeft: `${(item.level - minLevel) * 12 + 12}px`,
               }}
               className={cn(
-                "-ml-px block w-full border-l-2 py-1 pr-3 text-left text-[13px] leading-snug transition-colors",
+                "-ml-px block w-full border-l-2 py-1 pr-3 text-left text-2sm leading-snug transition-colors",
                 isActive
                   ? "border-primary font-medium text-foreground"
                   : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",

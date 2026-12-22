@@ -1,6 +1,5 @@
-"use client";
-
 import { createContext, useContext, useState } from "react";
+import { begin } from "@/lib/rum";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 
 interface SearchContextValue {
@@ -16,12 +15,13 @@ export function SearchProvider({ children }: { children: React.ReactNode }) {
 
   useShortcut("openSearch", (e) => {
     e.preventDefault();
+    if (!isOpen) begin("paletteOpen");
     setIsOpen((prev) => !prev);
   });
 
   return (
     <SearchContext.Provider
-      value={{ isOpen, setIsOpen, openSearch: () => setIsOpen(true) }}
+      value={{ isOpen, setIsOpen, openSearch: () => { begin("paletteOpen"); setIsOpen(true); } }}
     >
       {children}
     </SearchContext.Provider>

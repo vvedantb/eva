@@ -1,8 +1,15 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute(
   "/_repo/$owner/$repo/projects/$numId/overview",
 )({
-  // Shell is rendered by the `$numId` layout so the header stays mounted.
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/$owner/$repo/projects/$numId/details",
+      params,
+      search: true,
+      replace: true,
+    });
+  },
   component: () => null,
 });

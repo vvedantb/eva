@@ -1,9 +1,5 @@
 import type { SystemSkillHydration } from "./registry";
 
-/**
- * Content served by the `get_skill` MCP tool for `eva-ask`. Teaching voice
- * only — tools stay the session set; the skill tells the agent not to write.
- */
 export function buildEvaAskContent(hydration: SystemSkillHydration): string {
   const rootDirectoryLine = hydration.rootDirectory
     ? `\n- App directory: \`/tmp/repo/${hydration.rootDirectory}\` — start there unless the question is clearly about something else.`
@@ -38,7 +34,7 @@ Answer the user's question:
 If the question is ambiguous, ask one clarifying question instead of covering every interpretation.
 
 ## Rules
-- Do not edit source files, write \`plan.md\`, or create design variations. Those are \`eva-plan\` and \`eva-design\`.
+- Do not edit source files, write a plan, or create design variations. Those are \`eva-plan\` and \`eva-design\`.
 - Do not implement, refactor, or "while I'm here" fixes.
 - No build, lint, or test runs unless the user asks.
 - Never use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`.

@@ -1,4 +1,23 @@
 import {
+  CHAT_LOG_ENTRY_KINDS,
+  FEEDBACK_AUTHORS,
+  FEEDBACK_SENTIMENTS,
+} from "@eva/backend";
+import {
+  PROJECT_SORT_FIELDS,
+  PR_LIST_STATES,
+  QUICK_TASK_FILTER_DEFAULTS,
+  QUICK_TASK_SORT_FIELDS,
+  QUICK_TASK_TIME_RANGES,
+  TASK_STATUSES,
+} from "@eva/shared";
+import { SANDBOX_TABS, type SandboxTab } from "@eva/shared/appTabSlug";
+import type { DocViewerTab } from "./docViewerTabs";
+import {
+  PROJECT_STAGES,
+} from "@eva/shared/projectView";
+import {
+  parseAsBoolean,
   parseAsString,
   parseAsStringLiteral,
   parseAsArrayOf,
@@ -12,27 +31,12 @@ export const searchParser = parseAsString
   .withDefault("")
   .withOptions(searchOptions);
 
-const taskStatuses = [
-  "todo",
-  "in_progress",
-  "business_review",
-  "code_review",
-  "done",
-  "cancelled",
-] as const;
-export const statusesParser = parseAsArrayOf(parseAsStringLiteral(taskStatuses))
-  .withDefault([...taskStatuses])
+export const statusesParser = parseAsArrayOf(
+  parseAsStringLiteral(TASK_STATUSES),
+)
+  .withDefault([...TASK_STATUSES])
   .withOptions(searchOptions);
 
-const projectPhases = [
-  "draft",
-  "finalized",
-  "in_progress",
-  "business_review",
-  "code_review",
-  "completed",
-  "cancelled",
-] as const;
 const sortDirections = ["asc", "desc"] as const;
 export const sortDirParser = parseAsStringLiteral(sortDirections)
   .withDefault("desc")
@@ -43,129 +47,79 @@ export const timeRangeParser = parseAsStringLiteral(timeRanges)
   .withDefault("30d")
   .withOptions(searchOptions);
 
-// Quick Tasks list filters (shareable "what you're looking at" state). View
-// mode is a per-user presentation preference and stays in localStorage —
-// see quick-tasks/_utils.ts.
-const quickTaskSortFields = [
-  "status",
-  "lastRun",
-  "updated",
-  "created",
-  "title",
-  "priority",
-] as const;
-// No default here (unlike most parsers): the fallback depends on the active
-// view, so quick-tasks/_utils.ts resolves null against a per-view default.
-export const quickTaskSortFieldParser =
-  parseAsStringLiteral(quickTaskSortFields).withOptions(searchOptions);
+export const appOverrideParser = parseAsString.withOptions(searchOptions);
 
-// Same reason as quickTaskSortFieldParser — the default direction pairs with
-// the per-view default field, so it cannot be baked in here.
+export const quickTaskSortFieldParser = parseAsStringLiteral(
+  QUICK_TASK_SORT_FIELDS,
+).withOptions(searchOptions);
+
 export const quickTaskSortDirParser =
   parseAsStringLiteral(sortDirections).withOptions(searchOptions);
 
-// Quick Tasks default to "all time" (unlike the generic timeRangeParser's
-// "30d" default used elsewhere) and have no hourly view, so they keep their
-// own vocabulary and default.
-const quickTaskTimeRanges = ["7d", "30d", "90d", "all"] as const;
 export const quickTaskTimeRangeParser = parseAsStringLiteral(
-  quickTaskTimeRanges,
+  QUICK_TASK_TIME_RANGES,
 )
-  .withDefault("all")
-  .withOptions(searchOptions);
-
-export const quickTaskProjectParser = parseAsString
-  .withDefault("none")
+  .withDefault(QUICK_TASK_FILTER_DEFAULTS.timeRange)
   .withOptions(searchOptions);
 
 export const quickTaskUserParser = parseAsString
-  .withDefault("all")
-  .withOptions(searchOptions);
-
-export const quickTaskAssigneeParser = parseAsString
-  .withDefault("all")
+  .withDefault(QUICK_TASK_FILTER_DEFAULTS.user)
   .withOptions(searchOptions);
 
 export const quickTaskTagsParser = parseAsArrayOf(parseAsString)
   .withDefault([])
   .withOptions(searchOptions);
 
-/**
- * The state "no filters applied" means, read off the parsers themselves.
- *
- * Both "is anything filtered?" and "clear all filters" have to agree with the
- * parser defaults, and spelling those out a second time is how `project` ended
- * up cleared to "all" while the parser defaulted to "none" — leaving ?project=all
- * in the URL and treating the default as an active filter.
- */
-export const QUICK_TASK_FILTER_DEFAULTS = {
-  project: quickTaskProjectParser.defaultValue,
-  user: quickTaskUserParser.defaultValue,
-  assignee: quickTaskAssigneeParser.defaultValue,
-  tags: quickTaskTagsParser.defaultValue,
-  statuses: statusesParser.defaultValue,
-  timeRange: quickTaskTimeRangeParser.defaultValue,
-};
-
-// Projects list filters (shareable "what you're looking at" state). View,
-// timelineRange, and timelineZoom are per-user presentation preferences and
-// stay in localStorage — see projects/_utils.ts.
-// hiddenPhases stores exclusions (blocklist), so the default is empty —
-// reuses the same phase set as `projectPhases` above.
-export const hiddenProjectPhasesParser = parseAsArrayOf(
-  parseAsStringLiteral(projectPhases),
+export const hiddenProjectStagesParser = parseAsArrayOf(
+  parseAsStringLiteral(PROJECT_STAGES),
 )
   .withDefault([])
   .withOptions(searchOptions);
 
-const projectSortFields = ["created", "title", "priority"] as const;
-export const projectSortFieldParser = parseAsStringLiteral(projectSortFields)
+export const projectSortFieldParser = parseAsStringLiteral(PROJECT_SORT_FIELDS)
   .withDefault("created")
   .withOptions(searchOptions);
 
-const sandboxTabs = [
-  "preview",
-  "browser",
-  "editor",
-  "computer",
-  "review",
-  "files",
-  "agents",
-  "prd",
-  "designs",
-  "artifacts",
-  "documents",
-] as const;
-export type SandboxTab = (typeof sandboxTabs)[number];
+export type { SandboxTab };
 
-// Full sandbox path of the file open in the session File Viewer tab, persisted
-// in the URL so a viewed file survives reload and is shareable.
 export const fileViewerPathParser = parseAsString
   .withDefault("")
   .withOptions(searchOptions);
 
-// Whether a markdown file in the File Viewer shows rendered output or its
-// source. In the URL alongside `?file=` so the choice survives reload.
 const markdownViews = ["rendered", "source"] as const;
 export const markdownViewParser = parseAsStringLiteral(markdownViews)
   .withDefault("rendered")
   .withOptions(searchOptions);
 
 export function isSessionSandboxTab(s: string): s is SandboxTab {
-  return sandboxTabs.some((tab) => tab === s);
+  return SANDBOX_TABS.some((tab) => tab === s);
 }
 
-/** Old Computer-tab URL segment; redirect to `computer`. */
+const NON_VM_SANDBOX_TABS = new Set([
+  "tasks",
+  "review",
+  "prd",
+  "designs",
+  "artifacts",
+  "documents",
+  "replies",
+  "task-replies",
+  "routines",
+]);
+
+export function isSandboxVmTab(tab: string): boolean {
+  const id = sandboxTabIdFromParam(tab);
+  return id.length > 0 && !NON_VM_SANDBOX_TABS.has(id);
+}
+
 export function isLegacyDesktopSandboxTab(s: string): boolean {
   return s === "desktop";
 }
 
-/** Old Diffs-tab URL segment; redirect to `review/diffs`. */
 export function isLegacyDiffsSandboxTab(s: string): boolean {
   return s === "diffs";
 }
 
-/** Old Review-tab URL segment (`pr`); redirect to `review`. */
 export function isLegacyPrSandboxTab(s: string): boolean {
   return s === "pr";
 }
@@ -177,9 +131,9 @@ const taskRouteSandboxTabs = [
   "computer",
   "review",
   "files",
-  "agents",
   "artifacts",
   "documents",
+  "replies",
 ] as const;
 export type TaskRouteSandboxTab = (typeof taskRouteSandboxTabs)[number];
 
@@ -187,33 +141,24 @@ export function isTaskRouteSandboxTab(s: string): s is TaskRouteSandboxTab {
   return taskRouteSandboxTabs.some((tab) => tab === s);
 }
 
-/**
- * The review tab set, shared by the standalone Reviews page
- * (`/reviews/$prNumber/$reviewTab`) and the sandbox Review tab
- * (`…/review/$tab`). One union so the two surfaces cannot drift apart.
- *
- * The ids are URL slugs and outlive their labels: `overview` is presented as
- * "Activity" and `diffs` as "Changes" (see `REVIEW_TAB_META`). Renaming the
- * slugs would break every link anybody has pasted into a task or a PR comment
- * for the sake of two words nothing renders, so the labels moved and the slugs
- * stayed. `canonicalReviewTab` accepts the label-shaped spellings too.
- */
-const reviewTabs = ["overview", "commits", "checks", "diffs", "recap"] as const;
+const reviewTabs = ["summary", "timeline", "diffs", "prs"] as const;
 export type ReviewTab = (typeof reviewTabs)[number];
-export const REVIEW_DEFAULT_TAB: ReviewTab = "overview";
+export const REVIEW_DEFAULT_TAB: ReviewTab = "summary";
 
 export function isReviewTab(s: string): s is ReviewTab {
   return reviewTabs.some((tab) => tab === s);
 }
 
-/** Slugs a tab used to answer to, or is labelled as, redirected to canonical. */
 export function canonicalReviewTab(s: string): ReviewTab | undefined {
-  if (s === "diff" || s === "changes") return "diffs";
-  if (s === "activity") return "overview";
+  if (s === "diff" || s === "changes" || s === "code") return "diffs";
+  if (s === "overview" || s === "activity" || s === "checks" || s === "recap") {
+    return "summary";
+  }
+  if (s === "commits") return "timeline";
+  if (s === "pulls" || s === "pull-requests") return "prs";
   return isReviewTab(s) ? s : undefined;
 }
 
-// Layout for the Diffs tab — path segment (`/review/diffs/unified`).
 const diffViews = ["unified", "split"] as const;
 export type DiffView = (typeof diffViews)[number];
 export function isDiffView(s: string): s is DiffView {
@@ -221,22 +166,20 @@ export function isDiffView(s: string): s is DiffView {
 }
 
 export type ReviewPathTarget =
-  | { kind: "overview" }
-  | { kind: "recap" }
+  | { kind: "summary" }
+  | { kind: "timeline" }
   | { kind: "diffs"; diffView: DiffView };
 
-/**
- * Map legacy `?prTab=` / `?diffView=` (or defaults) onto a Review path target.
- * Used when redirecting bare `/review` and old query-backed URLs.
- */
 export function reviewPathFromSearch(search: {
   prTab?: unknown;
   diffView?: unknown;
 }): ReviewPathTarget {
-  if (typeof search.prTab === "string" && isReviewTab(search.prTab)) {
-    if (search.prTab === "overview") return { kind: "overview" };
-    if (search.prTab === "recap") return { kind: "recap" };
-  }
+  const tab =
+    typeof search.prTab === "string"
+      ? canonicalReviewTab(search.prTab)
+      : undefined;
+  if (tab === "summary") return { kind: "summary" };
+  if (tab === "timeline") return { kind: "timeline" };
   const diffView =
     typeof search.diffView === "string" && isDiffView(search.diffView)
       ? search.diffView
@@ -262,10 +205,6 @@ function decodeCorruptedSearchValue(raw: string | null): string | undefined {
   }
 }
 
-/**
- * Peel a corrupted `$sandboxTab` (`files?file=/abs/path`) into a clean tab
- * plus the search keys that were trapped in the segment.
- */
 export function splitCorruptedSandboxTabParam(raw: string): {
   tab: string;
   diffFile?: string;
@@ -286,7 +225,6 @@ export function splitCorruptedSandboxTabParam(raw: string): {
   return { tab, diffFile, diffView, file };
 }
 
-/** Search fields used by the PR/Diffs tab (quick-tasks validateSearch must allow these). */
 export function parseDiffSearchFields(search: {
   diffFile?: string;
   diffView?: string;
@@ -303,25 +241,10 @@ export function parseDiffSearchFields(search: {
         ? search.diffView
         : undefined,
     prTab:
-      typeof search.prTab === "string" && isReviewTab(search.prTab)
-        ? search.prTab
+      typeof search.prTab === "string"
+        ? canonicalReviewTab(search.prTab)
         : undefined,
   };
-}
-
-/**
- * The comment anchor a notification click-through carries. A route with a
- * `validateSearch` drops any key it does not name, so every route a comment
- * notification can land on has to spread this in — otherwise TanStack strips
- * the param before nuqs ever sees it.
- */
-export function parseCommentAnchorSearchField(search: { comment?: string }): {
-  comment?: string;
-} {
-  // Optional rather than `comment: string | undefined`: TanStack derives the
-  // route's search type from this return, and a required-but-undefined key
-  // would force every `navigate({ search })` under the route to restate it.
-  return typeof search.comment === "string" ? { comment: search.comment } : {};
 }
 
 export const designVariationParser = parseAsString
@@ -333,30 +256,19 @@ export const viewModeParser = parseAsStringLiteral(viewModes)
   .withDefault("desktop")
   .withOptions(tabOptions);
 
-const snapshotSettingsTabs = [
-  "configuration",
-  "status",
-  "builds",
-  "config-files",
-] as const;
+export const snapshotSettingsTabs = ["configuration", "status", "builds"] as const;
 export type SnapshotSettingsTab = (typeof snapshotSettingsTabs)[number];
 
 export function isSnapshotSettingsTab(s: string): s is SnapshotSettingsTab {
   return snapshotSettingsTabs.some((tab) => tab === s);
 }
 
-// `content`/`html` are PRD docs; `recap`/`summary` are PR-recap docs.
-// Legacy recap URLs still use `html`/`content` and canonicalize at the viewer.
-const docViewerTabs = ["content", "html", "recap", "summary"] as const;
-export type DocViewerTab = (typeof docViewerTabs)[number];
+export {
+  DOC_VIEWER_DEFAULT_TAB,
+  isDocViewerTab,
+  type DocViewerTab,
+} from "./docViewerTabs";
 
-export function isDocViewerTab(s: string): s is DocViewerTab {
-  return docViewerTabs.some((tab) => tab === s);
-}
-
-export const DOC_VIEWER_DEFAULT_TAB: DocViewerTab = "content";
-
-/** Canonical recap sub-tabs (legacy `html`→recap, `content`→summary). */
 export type RecapDocTab = "recap" | "summary";
 
 export function canonicalizeRecapDocTab(tab: DocViewerTab): RecapDocTab {
@@ -370,10 +282,20 @@ export const docModeParser = parseAsStringLiteral(docModes)
   .withDefault("editing")
   .withOptions(searchOptions);
 
-const docCommentFilters = ["open", "resolved"] as const;
-export const docCommentFilterParser = parseAsStringLiteral(docCommentFilters)
-  .withDefault("open")
-  .withOptions(searchOptions);
+export const sourcePanelItemParser = parseAsString.withOptions(tabOptions);
+
+export const CHAT_LOG_PANEL_ITEM = "log";
+
+export const chatLogKindParser =
+  parseAsStringLiteral(CHAT_LOG_ENTRY_KINDS).withOptions(searchOptions);
+
+export const feedbackSentimentParser =
+  parseAsStringLiteral(FEEDBACK_SENTIMENTS).withOptions(searchOptions);
+export const feedbackAuthorParser =
+  parseAsStringLiteral(FEEDBACK_AUTHORS).withOptions(searchOptions);
+export const feedbackRepoParser = parseAsString.withOptions(searchOptions);
+
+export const reviewPullRequestParser = parseAsString.withOptions(searchOptions);
 
 const automationTabs = ["latest", "run-history", "settings"] as const;
 export type AutomationTab = (typeof automationTabs)[number];
@@ -384,66 +306,44 @@ export function isAutomationTab(s: string): s is AutomationTab {
 
 export const AUTOMATION_DEFAULT_TAB: AutomationTab = "latest";
 
-// "archived" is a separate list rather than a third state of the same one: the
-// backend splits the 100-row window on `archivedAt`, so Unread only ever means
-// "unread and not archived".
-export const inboxFilters = ["all", "unread", "archived"] as const;
-export type InboxFilter = (typeof inboxFilters)[number];
-export const inboxFilterParser = parseAsStringLiteral(inboxFilters)
-  .withDefault("all")
-  .withOptions(searchOptions);
-
-export function isInboxFilter(s: string): s is InboxFilter {
-  return inboxFilters.some((filter) => filter === s);
-}
-
-// How the inbox list is sectioned. Presentation, but shareable: "group by repo"
-// is part of what you are looking at, so it rides the URL with the filter.
-export const inboxGroups = ["day", "repo", "type", "urgency"] as const;
-export type InboxGroup = (typeof inboxGroups)[number];
-export const inboxGroupParser = parseAsStringLiteral(inboxGroups)
-  .withDefault("day")
-  .withOptions(searchOptions);
-
-export function isInboxGroup(s: string): s is InboxGroup {
-  return inboxGroups.some((group) => group === s);
-}
-
-// Selected notification id in the two-pane inbox, kept in the URL so the
-// selection survives reload and a notification can be linked directly.
 export const inboxSelectedParser = parseAsString.withOptions(searchOptions);
 
-// The comment a notification click-through is aimed at. Written by the backend
-// into the notification href (`?comment=<id>`), never by the UI, so it replaces
-// rather than pushes — going back should leave the page, not the highlight.
-export const commentAnchorParser = parseAsString.withOptions(searchOptions);
+export const inboxHistoryParser = parseAsBoolean
+  .withDefault(false)
+  .withOptions(searchOptions);
 
-const pullRequestListStates = ["open", "closed", "all"] as const;
-export type PullRequestListState = (typeof pullRequestListStates)[number];
-export const pullRequestListStateParser = parseAsStringLiteral(
-  pullRequestListStates,
-)
+export const messageLinkParser = parseAsString.withOptions(searchOptions);
+export const previewCommentLinkParser = parseAsString.withOptions(searchOptions);
+export const threadReplyLinkParser = parseAsString.withOptions(searchOptions);
+
+export type { PullRequestListState } from "@eva/shared";
+export const pullRequestListStateParser = parseAsStringLiteral(PR_LIST_STATES)
   .withDefault("open")
   .withOptions(searchOptions);
 
 export const previewPortParser = parseAsInteger.withOptions(searchOptions);
 
+export const subagentParser = parseAsString.withOptions(tabOptions);
+
+export const replyThreadParser = parseAsString.withOptions(tabOptions);
+
 export const branchParser = parseAsString
   .withDefault("main")
   .withOptions(searchOptions);
 
-const envVarScopes = ["repo", "team"] as const;
+export const envVarScopes = ["repo", "team"] as const;
 export type EnvVarScope = (typeof envVarScopes)[number];
 
 export function isEnvVarScope(s: string): s is EnvVarScope {
   return envVarScopes.some((scope) => scope === s);
 }
 
-const teamDetailTabs = [
+export const teamDetailTabs = [
   "activity",
   "members",
   "codebases",
-  "env",
+  "secrets",
+  "connections",
   "artifacts",
 ] as const;
 export type TeamDetailTab = (typeof teamDetailTabs)[number];
@@ -452,16 +352,14 @@ export function isTeamDetailTab(s: string): s is TeamDetailTab {
   return teamDetailTabs.some((tab) => tab === s);
 }
 
-const logViews = ["overview", "type", "project"] as const;
-export const logViewParser = parseAsStringLiteral(logViews)
-  .withDefault("overview")
+export const runGroupParser = parseAsString.withOptions(searchOptions);
+
+const statsViews = ["impact", "usage", "runs"] as const;
+export type StatsView = (typeof statsViews)[number];
+export const statsViewParser = parseAsStringLiteral(statsViews)
+  .withDefault("impact")
   .withOptions(searchOptions);
 
-// New-session "linked codebases" picker (multi-repo sessions). Comma-separated
-// repo ids resolved against `githubRepos.list` by the picker — stale/unknown
-// ids are dropped rather than passed into `sessions.create` unbranded. Saved
-// codebase groups whose primary is a DIFFERENT repo deep-link here with these
-// same keys prefilled (see CodebasesPicker.tsx).
 export const linkedRepoIdsParser = parseAsArrayOf(parseAsString)
   .withDefault([])
   .withOptions(searchOptions);
@@ -477,8 +375,9 @@ export const installDependenciesParser = parseAsStringLiteral(
   .withDefault("1")
   .withOptions(searchOptions);
 
-// Session Files tab root selector (multi-repo sessions): "" is the primary
-// repo (/tmp/repo), otherwise a linked repo's sandbox path.
+export const stackOnPrParser = parseAsInteger.withOptions(searchOptions);
+export const stackBaseParser = parseAsString.withOptions(searchOptions);
+
 export const filesRootParser = parseAsString
   .withDefault("")
   .withOptions(searchOptions);

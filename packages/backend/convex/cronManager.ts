@@ -3,7 +3,6 @@ import type { FunctionArgs, SchedulableFunctionReference } from "convex/server";
 import { components } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 
-/** Shared crons component client. */
 export const crons = new Crons(components.crons);
 
 /**
@@ -25,12 +24,16 @@ export async function safeDeleteCron(
   }
 }
 
-/** Deletes the named cron if present and registers a new one when cronspec is non-null. */
+/**
+ * Deletes the named cron if present and registers a new one when cronspec is
+ * non-null. `tz` reads the cronspec in that IANA zone (default UTC).
+ */
 export async function safeReplaceCron<F extends SchedulableFunctionReference>(
   ctx: MutationCtx,
   params: {
     name: string;
     cronspec: string | null;
+    tz?: string;
     handler: F;
     args: FunctionArgs<F>;
   },
@@ -39,7 +42,9 @@ export async function safeReplaceCron<F extends SchedulableFunctionReference>(
   if (!params.cronspec) return undefined;
   const id = await crons.register(
     ctx,
-    { kind: "cron", cronspec: params.cronspec },
+    params.tz === undefined
+      ? { kind: "cron", cronspec: params.cronspec }
+      : { kind: "cron", cronspec: params.cronspec, tz: params.tz },
     params.handler,
     params.args,
     params.name,

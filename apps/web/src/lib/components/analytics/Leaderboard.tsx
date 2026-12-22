@@ -1,14 +1,12 @@
-"use client";
-
 import { IconStar, IconUser } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { motionBase, motionStagger } from "@eva/ui";
+import { tokenTransition, staggerDelay } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { Widget } from "@/lib/components/Widget";
 import type { FunctionReturnType } from "convex/server";
 import { type api } from "@eva/backend";
 import { ScoreBar } from "./ScoreBar";
 import { StatusChip } from "./StatusChip";
-import { MarqueeOnHover } from "@/lib/components/ui/MarqueeOnHover";
 
 type LeaderboardEntry = FunctionReturnType<
   typeof api.analytics.getLeaderboard
@@ -18,8 +16,6 @@ interface LeaderboardProps {
   entries: LeaderboardEntry[];
 }
 
-// Combined PR + task activity drives the relative score bar — real data,
-// not an invented score. Each bar is sized against the top contributor.
 function activityOf(entry: LeaderboardEntry): number {
   return entry.prsCreated + entry.tasksCompleted;
 }
@@ -44,11 +40,14 @@ export function Leaderboard({ entries }: LeaderboardProps) {
             const isTop = index === 0;
             return (
               <m.div
-                key={entry.clerkId}
+                key={entry.userId}
                 className="space-y-2"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ ...motionBase, delay: motionStagger(index) }}
+                transition={{
+                  ...tokenTransition.base,
+                  delay: staggerDelay(index),
+                }}
               >
                 <div className="group flex items-center gap-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground">

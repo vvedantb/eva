@@ -1,0 +1,117 @@
+import { z } from "zod";
+import { prNumberFromGithubUrl, type PrState } from "@eva/shared";
+
+export interface PullRequestContext {
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+  readonly headBranch?: string;
+  readonly baseBranch?: string;
+  readonly state: "open" | "merged" | "closed";
+  readonly isDraft: boolean;
+}
+
+export const PULL_REQUEST_DRAG_MIME = "application/x-eva-pull-request";
+
+const MAX_TITLE_LENGTH = 300;
+const MAX_BRANCH_LENGTH = 255;
+
+const pullRequestContextSchema = z
+  .object({
+    number: z.number().int().positive(),
+    title: z.string().max(MAX_TITLE_LENGTH),
+    url: z
+      .string()
+      .regex(/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+$/),
+    headBranch: z.string().min(1).max(MAX_BRANCH_LENGTH).optional(),
+    baseBranch: z.string().min(1).max(MAX_BRANCH_LENGTH).optional(),
+    state: z.enum(["open", "merged", "closed"]),
+    isDraft: z.boolean(),
+  })
+  .refine((pr) => prNumberFromGithubUrl(pr.url) === pr.number);
+
+export function pullRequestContextFromRow(row: {
+  prNumber: number;
+  prUrl: string;
+  title?: string;
+  headBranch?: string;
+  baseBranch?: string;
+  state: PrState;
+}): PullRequestContext {
+  return {
+    number: row.prNumber,
+    title: row.title ?? `Pull request #${row.prNumber}`,
+    url: row.prUrl,
+    headBranch: row.headBranch,
+    baseBranch: row.baseBranch,
+    state: row.state === "draft" ? "open" : row.state,
+    isDraft: row.state === "draft",
+  };
+}
+
+export function encodePullRequestDragPayload(pr: PullRequestContext): string {
+  return JSON.stringify(pr);
+}
+
+export function decodePullRequestDragPayload(
+  raw: string,
+): PullRequestContext | null {
+  try {
+    const parsed = pullRequestContextSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setPullRequestDragData(
+  dataTransfer: DataTransfer,
+  pr: PullRequestContext,
+): void {
+  dataTransfer.effectAllowed = "copyLink";
+  dataTransfer.setData(
+    PULL_REQUEST_DRAG_MIME,
+    encodePullRequestDragPayload(pr),
+  );
+  dataTransfer.setData("text/uri-list", pr.url);
+  dataTransfer.setData("text/plain", pr.url);
+}
+
+export function addPullRequestContext(
+  current: ReadonlyArray<PullRequestContext>,
+  pr: PullRequestContext,
+): ReadonlyArray<PullRequestContext> {
+  return current.some((item) => item.url === pr.url)
+    ? current
+    : [...current, pr];
+}
+
+function pullRequestStateLabel(pr: PullRequestContext): string {
+  return pr.isDraft ? "draft" : pr.state;
+}
+
+function escapePullRequestText(value: string): string {
+  return value.replace(/\s+/g, " ").replaceAll("<", "\\u003c");
+}
+
+export function formatPullRequestBlock(pr: PullRequestContext): string {
+  const lines = [
+    `number: ${pr.number}`,
+    `title: ${pr.title}`,
+    `url: ${pr.url}`,
+    ...(pr.headBranch ? [`head: ${pr.headBranch}`] : []),
+    ...(pr.baseBranch ? [`base: ${pr.baseBranch}`] : []),
+    `state: ${pullRequestStateLabel(pr)}`,
+  ].map(escapePullRequestText);
+  return `<pull_request>\n${lines.join("\n")}\n</pull_request>`;
+}
+
+export function appendPullRequestsToPrompt(
+  prompt: string,
+  pullRequests: ReadonlyArray<PullRequestContext>,
+): string {
+  if (pullRequests.length === 0) return prompt;
+  const blocks = pullRequests.map(formatPullRequestBlock).join("\n\n");
+  const trimmed = prompt.trim();
+  return trimmed.length > 0 ? `${trimmed}\n\n${blocks}` : blocks;
+}

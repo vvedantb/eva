@@ -1,5 +1,3 @@
-"use client";
-
 import { useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -7,12 +5,17 @@ import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import type { Id } from "@eva/backend";
 import { UserInitials } from "@eva/shared/user-initials";
-import { Button, cn, LIST_ROW_CONTROL_CLASS, motionFast } from "@eva/ui";
+import {
+  cn,
+  Button,
+  LIST_ROW_CONTROL_CLASS,
+  tokenTransition,
+  RelativeDateTime,
+  CountPop,
+  ListEnter,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { IconX, IconCheck, IconArrowBackUp } from "@tabler/icons-react";
-import { RelativeDateTime } from "@/lib/components/RelativeDateTime";
-import { CountPop } from "@/lib/components/ui/CountPop";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import {
   collectSuggestions,
   acceptSuggestion,
@@ -24,7 +27,6 @@ import {
 } from "@/lib/components/editor/suggestChanges";
 import { DOC_SIDE_PANEL_CLASS } from "./docSidePanel";
 
-/** 24px beside a pointer, a full 40px tap target below `sm`. */
 const PANEL_ACTION_CLASS = "h-6 px-1.5 text-xs max-sm:h-10 max-sm:px-3";
 
 const KIND_LABEL: Record<SuggestionInfo["kind"], string> = {
@@ -67,7 +69,6 @@ export function DocSuggestionsPanel({
         <Button
           size="icon-sm"
           variant="ghost"
-          // 24px on desktop, as before; `icon-sm` is 32px and only wanted on touch.
           className="sm:size-6"
           aria-label="Close suggestions"
           onClick={onClose}
@@ -84,7 +85,7 @@ export function DocSuggestionsPanel({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
           >
             <Button
               size="sm"
@@ -120,7 +121,7 @@ export function DocSuggestionsPanel({
               <m.div
                 key={s.id}
                 exit={{ opacity: 0 }}
-                transition={motionFast}
+                transition={tokenTransition.fast}
               >
                 <ListEnter index={index} fast>
                   <SuggestionRow editor={editor} suggestion={s} />
@@ -143,11 +144,7 @@ function SuggestionRow({
 }) {
   const userId = toUserId(suggestion.userId);
   return (
-    <div className="relative border-b border-border p-3 transition-colors hover:bg-accent/40">
-      {/* A real button stretched across the row rather than `onClick` on the
-          wrapper: the row had no keyboard path and no role at all. The row keeps
-          its own controls, which is why this is an overlay and not a wrapper —
-          they opt back above it with `LIST_ROW_CONTROL_CLASS`. */}
+    <div className="relative border-b border-border p-3 transition-colors hover:bg-accent-soft/40">
       <button
         type="button"
         aria-label={`Reveal ${KIND_LABEL[suggestion.kind].toLowerCase()} in the document`}
@@ -163,13 +160,13 @@ function SuggestionRow({
         />
         {userId ? <UserInitials userId={userId} size="sm" /> : null}
         <SuggestionAuthorName userId={userId} />
-        <span className="text-[10px] text-muted-foreground">
+        <span className="text-3xs text-muted-foreground">
           {KIND_LABEL[suggestion.kind]}
         </span>
         {suggestion.createdAt !== null && (
           <RelativeDateTime
             at={suggestion.createdAt}
-            className="ml-auto text-[10px] text-muted-foreground"
+            className="ml-auto text-3xs text-muted-foreground"
           />
         )}
       </div>
@@ -243,14 +240,12 @@ function authorName(
   return "Unknown";
 }
 
-/** Matches a Convex users-table id (mirrors the guard in user-initials.tsx). */
 const USER_ID_PATTERN = /^[a-z0-9_]{16,40}$/;
 
 function isUserId(id: string): id is Id<"users"> {
   return USER_ID_PATTERN.test(id);
 }
 
-/** Narrows a suggestion id's author segment to a real users-table id. */
 function toUserId(userId: string | null): Id<"users"> | null {
   return userId && isUserId(userId) ? userId : null;
 }

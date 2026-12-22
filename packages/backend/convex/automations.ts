@@ -7,7 +7,11 @@ export {
   remove,
 } from "./_automations/crud";
 
-export { triggerAutomation, runNow } from "./_automations/triggers";
+export {
+  triggerAutomation,
+  runNow,
+  startEventRun,
+} from "./_automations/triggers";
 
 export {
   listSystemAutomations,
@@ -20,14 +24,27 @@ export {
   acknowledgeRun,
   countUnreadAll,
   getAutomationData,
-  getRunForEmail,
   getRunForTriage,
   setFindingsTriage,
   updateRunStatus,
   clearRunWorkflow,
   cancelRun,
-  handleCompletion,
 } from "./_automations/runs";
+
+export {
+  getAlertWebhook,
+  rotateAlertSecret,
+} from "./_automations/alertWebhook";
+
+export {
+  getRunForEmail,
+  previewRunEmail,
+  updateRunEmail,
+  sendRunEmail,
+  discardRunEmail,
+  finishRunEmail,
+  resendRunEmail,
+} from "./_automations/email";
 
 export {
   createTasksFromFindings,

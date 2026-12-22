@@ -1,6 +1,4 @@
-"use client";
-
-import { Tabs, TabsList, TabsTrigger } from "@eva/ui";
+import { Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
 import type { PullRequestListState } from "@/lib/search-params";
 
 const PR_LIST_STATES = ["open", "closed", "all"] as const;
@@ -17,7 +15,6 @@ interface ReviewsListStateTabsProps {
   onChange: (state: PullRequestListState) => void;
 }
 
-/** Segmented Open / Closed / All switch for the Reviews sidebar. */
 export function ReviewsListStateTabs({
   state,
   onChange,
@@ -29,7 +26,7 @@ export function ReviewsListStateTabs({
         if (isPullRequestListState(value)) onChange(value);
       }}
     >
-      <TabsList className="tabs-segmented h-8 w-full">
+      <TabsList variant="segmented" className="h-8 w-full">
         <TabsTrigger value="open" className="flex-1 px-2.5 py-1 text-xs">
           Open
         </TabsTrigger>

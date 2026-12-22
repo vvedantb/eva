@@ -1,3 +1,4 @@
+import { ATTEMPT_MAX_RUNTIME_ERROR_FRAGMENT } from "@eva/shared/agentTurnLimits";
 import {
   CODEX_PRICING_PER_MILLION,
   COMPLETION_MUTATION,
@@ -35,9 +36,15 @@ import type {
   ProviderAttemptResult,
   ResultEvent,
 } from "../types.js";
-import { attemptElapsedMs, readResponseJson, tryParseJson } from "../utils.js";
+import {
+  attemptElapsedMs,
+  readResponseJson,
+  tryParseJsonObject,
+} from "../utils.js";
+import { redactSecrets } from "@eva/shared/redactSecrets";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -46,15 +53,6 @@ import {
 } from "fs";
 import { createHash } from "crypto";
 
-function parseJsonObject(line: string): JsonObject | null {
-  const parsed = tryParseJson(line);
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
-  return parsed;
-}
-
-/** Idempotent done-file writer. */
 export function writeDoneFile(
   status: string,
   extras?: Record<string, string | number | boolean | null>,
@@ -85,7 +83,7 @@ export function writeDoneFile(
   }
 }
 
-export function computeCodexCostUsd(
+function computeCodexCostUsd(
   model: string,
   inputTokens: number,
   cachedInputTokens: number,
@@ -101,7 +99,7 @@ export function computeCodexCostUsd(
   );
 }
 
-export function buildClaudeShapedResult(args: {
+function buildClaudeShapedResult(args: {
   provider: string;
   totalCostUsd: number;
   durationMs: number;
@@ -126,6 +124,29 @@ export function buildClaudeShapedResult(args: {
   });
 }
 
+export function buildCodexResultEvent(usage: {
+  inputTokens: number;
+  cachedInputTokens: number;
+  cacheWriteInputTokens: number;
+  outputTokens: number;
+}): string {
+  return buildClaudeShapedResult({
+    provider: "codex",
+    totalCostUsd: computeCodexCostUsd(
+      normalizedCodexModel,
+      usage.inputTokens,
+      usage.cachedInputTokens,
+      usage.outputTokens,
+    ),
+    durationMs: attemptElapsedMs(),
+    inputTokens: Math.max(0, usage.inputTokens - usage.cachedInputTokens),
+    outputTokens: usage.outputTokens,
+    cacheReadInputTokens: usage.cachedInputTokens,
+    cacheCreationInputTokens: usage.cacheWriteInputTokens,
+    model: normalizedCodexModel,
+  });
+}
+
 type SyntheticResult = {
   sawResult: boolean;
   resultText: string;
@@ -137,17 +158,9 @@ type SyntheticResult = {
   cacheReadTokens: number;
   cacheWriteTokens: number;
   model: string;
-  /** Fallback prose from `type:"assistant"` lines (Cursor emits these). */
   assistantText: string;
 };
 
-/**
- * Reads the `{type:"result"}` line an SDK runner pushes at the end of a turn.
- *
- * Runners that own their own event loop (Cursor, OpenCode) also own the turn's
- * usage numbers, so completion picks up one line instead of reparsing the whole
- * stdout buffer — the reparse OpenCode needed while it ran as a CLI is gone.
- */
 function readSyntheticResult(output: string): SyntheticResult {
   const found: SyntheticResult = {
     sawResult: false,
@@ -171,7 +184,7 @@ function readSyntheticResult(output: string): SyntheticResult {
     const clean = line.trim();
     if (!clean) continue;
     try {
-      const parsed = parseJsonObject(clean);
+      const parsed = tryParseJsonObject(clean);
       if (!parsed) continue;
       if (parsed.type === "result") {
         found.sawResult = true;
@@ -179,11 +192,8 @@ function readSyntheticResult(output: string): SyntheticResult {
         found.durationMs = readNumberField(parsed, "duration_ms");
         found.totalCostUsd = readNumberField(parsed, "total_cost_usd");
         found.model = typeof parsed.model === "string" ? parsed.model : "";
-        if (typeof parsed.result === "string") {
-          found.resultText = parsed.result;
-        } else if (parsed.result !== undefined) {
-          found.resultText = JSON.stringify(parsed.result);
-        }
+        const resultText = resultEventText(parsed);
+        if (resultText !== null) found.resultText = resultText;
         if (
           parsed.usage &&
           typeof parsed.usage === "object" &&
@@ -222,14 +232,12 @@ function readSyntheticResult(output: string): SyntheticResult {
         }
       }
     } catch {
-      /* skip malformed lines */
     }
   }
   found.assistantText = assistantParts.join("");
   return found;
 }
 
-/** Extracts the final result event from a provider attempt's event stream. */
 export function extractResultEvent(output: string): ResultEvent | null {
   if (PROVIDER === "cursor" || PROVIDER === "opencode") {
     const found = readSyntheticResult(output);
@@ -245,8 +253,6 @@ export function extractResultEvent(output: string): ResultEvent | null {
           outputTokens: found.outputTokens,
           cacheReadInputTokens: found.cacheReadTokens,
           cacheCreationInputTokens: found.cacheWriteTokens,
-          // OpenCode reports the model the server actually served the turn
-          // with; Cursor's runner does not, so fall back to the configured id.
           model:
             found.model ||
             (PROVIDER === "opencode"
@@ -275,7 +281,7 @@ export function extractResultEvent(output: string): ResultEvent | null {
       const clean = line.trim();
       if (!clean) continue;
       try {
-        const parsed = parseJsonObject(clean);
+        const parsed = tryParseJsonObject(clean);
         if (!parsed) continue;
         if (
           parsed.type === "item.completed" &&
@@ -309,28 +315,17 @@ export function extractResultEvent(output: string): ResultEvent | null {
           }
         }
       } catch {
-        /* skip malformed lines */
       }
     }
     if (!finalText) return null;
-    const nonCachedInput = Math.max(0, lastInputTokens - lastCachedInputTokens);
     return {
       result: finalText,
       isError: false,
-      rawResultEvent: buildClaudeShapedResult({
-        provider: "codex",
-        totalCostUsd: computeCodexCostUsd(
-          normalizedCodexModel,
-          lastInputTokens,
-          lastCachedInputTokens,
-          lastOutputTokens,
-        ),
-        durationMs: attemptElapsedMs(),
-        inputTokens: nonCachedInput,
+      rawResultEvent: buildCodexResultEvent({
+        inputTokens: lastInputTokens,
+        cachedInputTokens: lastCachedInputTokens,
+        cacheWriteInputTokens: lastCacheWriteInputTokens,
         outputTokens: lastOutputTokens,
-        cacheReadInputTokens: lastCachedInputTokens,
-        cacheCreationInputTokens: lastCacheWriteInputTokens,
-        model: normalizedCodexModel,
       }),
     };
   }
@@ -340,25 +335,23 @@ export function extractResultEvent(output: string): ResultEvent | null {
     const clean = line.trim();
     if (!clean) continue;
     try {
-      const parsed = parseJsonObject(clean);
+      const parsed = tryParseJsonObject(clean);
       if (!parsed) continue;
       if (parsed.type === "result") {
-        const r = parsed.result ?? "";
         const withProvider = JSON.stringify({ ...parsed, provider: "claude" });
         resultEvent = {
-          result: typeof r === "string" ? r : JSON.stringify(r),
+          result: resultEventText(parsed) ?? "",
           isError: Boolean(parsed.is_error),
           rawResultEvent: withProvider,
         };
       }
     } catch {
-      /* skip malformed lines */
     }
   }
   return resultEvent;
 }
 
-export function buildErrorMessage(
+function buildErrorMessage(
   code: number,
   fatalHeartbeatError: string,
   toolStallError: string,
@@ -388,7 +381,9 @@ export function buildErrorMessage(
   if (timedOutForMaxRuntime) {
     return (
       agentName +
-      " terminated after max runtime of " +
+      " " +
+      ATTEMPT_MAX_RUNTIME_ERROR_FRAGMENT +
+      " " +
       MAX_TOTAL_RUNTIME_MS +
       "ms"
     );
@@ -425,11 +420,6 @@ export function buildErrorMessage(
       "ms"
     );
   }
-  // Signal kills (128 + signal number) reached here only when no timeout flag
-  // fired, so the process was stopped by something outside the callback: a new
-  // message cancelling the run, the sandbox being stopped or hitting its
-  // timeout, or the kernel OOM-killer. Report it as an interruption, not a raw
-  // exit code — an interrupted turn is never a success.
   if (code === 137 || code === 143) {
     return (
       agentName +
@@ -442,7 +432,6 @@ export function buildErrorMessage(
   return agentName + " exited with code " + code;
 }
 
-/** Signal death (direct or shell-translated) is never a successful result. */
 export function providerAttemptWasInterrupted(
   attempt: Pick<ProviderAttemptResult, "code" | "terminatedBySignal">,
 ): boolean {
@@ -451,7 +440,6 @@ export function providerAttemptWasInterrupted(
   );
 }
 
-/** Any watchdog timeout or tool stall counts as a timed-out attempt. */
 export function providerAttemptTimedOut(
   attempt: ProviderAttemptResult,
 ): boolean {
@@ -466,10 +454,6 @@ export function providerAttemptTimedOut(
   );
 }
 
-/**
- * Maps a provider attempt + parsed result event to `{ success, error }`.
- * One-shot still owns task-commit and response-step dedup on top of this.
- */
 export function resolveProviderAttemptOutcome(
   attempt: ProviderAttemptResult,
   resultEvent: ResultEvent | null,
@@ -505,31 +489,28 @@ export function resolveProviderAttemptOutcome(
   return { success: runSucceededWithResult, error: null };
 }
 
-/** Drain the stream into steps and mark them complete before reading the log. */
 export async function drainStreamingAndCompleteSteps(): Promise<void> {
-  await flushStreaming();
+  await flushStreaming({ force: true });
   for (const step of S.accumulatedSteps) step.status = "complete";
 }
 
-/**
- * Final streaming reconcile then persist. True means skip the completion
- * (lease lost or already finalizing).
- */
 export async function reconcileStreamingAndPersist(): Promise<boolean> {
   if (await setFinalizingState()) return true;
   persistTurnWork();
   return false;
 }
 
-/** Shared success/failure completion envelope. Callers still decide the fields. */
 export function buildTurnCompletionPayload(params: {
   success: boolean;
   result: JsonValue;
   error: string | null;
   activityLog: string | null;
   resultEvent?: ResultEvent | null;
+  rawResultEvent?: string;
   entityFieldFallback?: string;
 }): JsonObject {
+  const rawResultEvent =
+    params.resultEvent?.rawResultEvent ?? params.rawResultEvent;
   return buildEntityMutationArgs(
     ENTITY_ID_FIELD ?? params.entityFieldFallback,
     ENTITY_ID,
@@ -539,9 +520,7 @@ export function buildTurnCompletionPayload(params: {
       error: params.error,
       activityLog: params.activityLog,
       ...(RUN_ID ? { runId: RUN_ID } : {}),
-      ...(params.resultEvent?.rawResultEvent
-        ? { rawResultEvent: params.resultEvent.rawResultEvent }
-        : {}),
+      ...(rawResultEvent ? { rawResultEvent } : {}),
       ...(S.pendingQuestionData
         ? { pendingQuestion: S.pendingQuestionData }
         : {}),
@@ -549,11 +528,6 @@ export function buildTurnCompletionPayload(params: {
   );
 }
 
-/**
- * Posts a failure completion without media harvest. Callers persist first,
- * then choose whether to exit. A null activityLog tells Convex to keep the
- * last streaming snapshot.
- */
 export async function postClaimedTurnFailureCompletion(params: {
   error: string;
   activityLog: string | null;
@@ -566,13 +540,7 @@ export async function postClaimedTurnFailureCompletion(params: {
     ...(RUN_ID ? { runId: RUN_ID } : {}),
   });
   appendClaimedTurnCompletion(completionArgs);
-  appendTurnCheckpoint(completionArgs);
-  releaseTurnLeaseForCompletion();
-  await callConvexWithRetry(
-    "mutation",
-    COMPLETION_MUTATION ?? "",
-    completionArgs,
-  );
+  await sendTurnCompletion(COMPLETION_MUTATION ?? "", completionArgs);
 }
 
 export function appendDiagnosticTail(message: string): string {
@@ -633,101 +601,68 @@ async function uploadMediaFile(
   throw new Error("Missing storageId in upload response");
 }
 
-/**
- * Which chat message a harvest attaches to: an exact one for a synthetic turn,
- * otherwise the parent's latest. Named rather than inline so the signatures
- * below stay on one line — the deliverable-contract tests read these function
- * bodies as text.
- */
-type MediaTarget = { messageId?: string };
+type MediaTarget = { messageId?: string; turnId?: string };
 
-/** Attaches uploaded media to the chat message the turn just wrote. */
-async function attachChatMediaIfAny(
+async function reportChatMedia(
   uploaded: { storageId: string; fileName: string }[],
   target: MediaTarget,
 ): Promise<void> {
-  if (uploaded.length === 0) return;
+  if (uploaded.length === 0 && !target.messageId && !target.turnId) return;
   const mediaArgs: JsonObject = {
     parentId: ENTITY_ID ?? "",
     mediaStorageIds: uploaded.map((item) => item.storageId),
+    mediaNames: Object.fromEntries(
+      uploaded.map((item) => [item.storageId, item.fileName]),
+    ),
   };
   if (target.messageId) mediaArgs.messageId = target.messageId;
+  if (target.turnId) mediaArgs.turnId = target.turnId;
   await callConvexWithRetry("action", "screenshots:attachMedia", mediaArgs, 3);
 }
 
-/**
- * Attaches uploaded media to the run doc, for task runs.
- *
- * A run writes no `messages` row — the quick task's first-run chat turn and the
- * timeline row are both rendered from the run itself — so its media hangs off
- * the run instead of the last message.
- */
-async function attachRunMediaIfAny(
-  uploaded: { storageId: string; fileName: string }[],
+const REDACTED_COMPLETION_FIELDS: readonly string[] = [
+  "result",
+  "error",
+  "rawResultEvent",
+];
+
+export async function sendTurnCompletion(
+  mutation: string,
+  args: JsonObject,
 ): Promise<void> {
-  if (uploaded.length === 0) return;
-  await callConvexWithRetry(
-    "mutation",
-    "agentRuns:attachMedia",
-    {
-      id: RUN_ID ?? "",
-      mediaStorageIds: uploaded.map((item) => item.storageId),
-    },
-    3,
-  );
+  for (const field of REDACTED_COMPLETION_FIELDS) {
+    const value = args[field];
+    if (typeof value === "string") args[field] = redactSecrets(value);
+  }
+  appendTurnCheckpoint(args);
+  releaseTurnLeaseForCompletion();
+  await callConvexWithRetry("mutation", mutation, args);
 }
 
-/**
- * Sends the completion mutation and attaches sandbox media around it.
- *
- * A chat turn harvests after completion, so `screenshots:attachMedia` can patch
- * the assistant message that was just written. A task run harvests *before*:
- * its media hangs off the run doc, which already exists, and completing a run
- * hands control back to the task workflow — which pushes, opens the PR and
- * stops the sandbox out from under a late upload.
- */
 export async function deliverCompletionWithMedia(
   completionArgs: JsonObject,
 ): Promise<void> {
-  // Every success path runs persistTurnWork() before this, so the checkpoint's
-  // afterSha is the pushed turn-end tip.
-  appendTurnCheckpoint(completionArgs);
-  // The payload already carries the lease; stop heartbeating under it before
-  // the server closes the turn, or the media upload window below emits
-  // heartbeats that come back `closed` and read as a takeover (session 225).
-  releaseTurnLeaseForCompletion();
-  if (RUN_ID) await uploadAndAttachSandboxMedia({});
-  await callConvexWithRetry(
-    "mutation",
-    COMPLETION_MUTATION ?? "",
-    completionArgs,
-  );
-  if (!RUN_ID) await uploadAndAttachSandboxMedia({});
+  const { turnId } = completionArgs;
+  await sendTurnCompletion(COMPLETION_MUTATION ?? "", completionArgs);
+  if (!RUN_ID) {
+    await uploadAndAttachSandboxMedia(
+      typeof turnId === "string" ? { turnId } : {},
+    );
+  }
 }
 
-/**
- * Scans sandbox `recordings/` then `screenshots/` under the repo root and the
- * app rootDirectory, uploads all captured media (videos first, in capture
- * order), and attaches it to the last chat message — or, for a task run, to the
- * run doc that the chat renders its first turn from.
- * Shared by the one-shot callback and the Claude sdk-daemon finalize path —
- * daemon turns previously skipped this, so chat never showed agent
- * recordings.
- *
- * Posted files move into `<dir>/.posted/` rather than being deleted, so a
- * later turn can reuse a capture (PR/Linear embeds) without recapturing.
- * Files whose upload failed stay at the top level and are retried by the
- * next turn's harvest — deleting them destroyed the only copy.
- *
- * Prefer calling via `deliverCompletionWithMedia` so the message exists before
- * attachMedia patches it.
- */
-/**
- * Moves a posted deliverable into `<dir>/.posted/`. Same-name files
- * overwrite, so a re-posted capture keeps only its latest copy. The `.posted`
- * entry itself never matches the harvest's extension filters, so archived
- * files are not re-posted.
- */
+function harvestableFile(dir: string, file: string): string | null {
+  if (file === "." || file === ".." || file.includes("/")) return null;
+  try {
+    if (!lstatSync(dir).isDirectory()) return null;
+    const fp = dir + "/" + file;
+    const st = lstatSync(fp);
+    return st.isFile() && st.nlink === 1 ? fp : null;
+  } catch {
+    return null;
+  }
+}
+
 function archivePostedFile(dir: string, file: string): void {
   const postedDir = dir + "/.posted";
   mkdirSync(postedDir, { recursive: true });
@@ -738,10 +673,6 @@ export async function uploadAndAttachSandboxMedia(
   target: MediaTarget,
 ): Promise<void> {
   const uploaded: { storageId: string; fileName: string }[] = [];
-  // Agents re-capture the same frame more than once (a retried screenshot, a
-  // verify loop); byte-identical files add chat noise, so only the first copy
-  // of any content uploads. Distinct captures are the prompt's job — the
-  // deliverable folders are documented as post-everything-to-chat.
   const seenDigests = new Set<string>();
   const isDuplicate = (filePath: string): boolean => {
     const digest = createHash("sha256")
@@ -758,7 +689,8 @@ export async function uploadAndAttachSandboxMedia(
     if (!existsSync(recDir)) continue;
     for (const file of readdirSync(recDir)) {
       if (!/\.(webm|mp4|mov|avi)$/i.test(file)) continue;
-      const fp = recDir + "/" + file;
+      const fp = harvestableFile(recDir, file);
+      if (!fp) continue;
       const mimeType = file.endsWith(".mp4") ? "video/mp4" : "video/webm";
       try {
         if (!isDuplicate(fp)) {
@@ -767,7 +699,6 @@ export async function uploadAndAttachSandboxMedia(
         }
         archivePostedFile(recDir, file);
       } catch {
-        /* upload failed — leave the file for the next turn's harvest */
       }
     }
   }
@@ -783,7 +714,8 @@ export async function uploadAndAttachSandboxMedia(
     if (!existsSync(ssDir)) continue;
     for (const file of readdirSync(ssDir)) {
       if (!/\.(png|jpg|jpeg|gif|webp)$/i.test(file)) continue;
-      const fp = ssDir + "/" + file;
+      const fp = harvestableFile(ssDir, file);
+      if (!fp) continue;
       const ext = file.split(".").pop()?.toLowerCase() ?? "png";
       const mimeType = mimeMap[ext] || "image/png";
       try {
@@ -793,17 +725,12 @@ export async function uploadAndAttachSandboxMedia(
         }
         archivePostedFile(ssDir, file);
       } catch {
-        /* upload failed — leave the file for the next turn's harvest */
       }
     }
   }
 
   try {
-    if (RUN_ID) {
-      await attachRunMediaIfAny(uploaded);
-    } else {
-      await attachChatMediaIfAny(uploaded, target);
-    }
+    await reportChatMedia(uploaded, target);
   } catch (e) {
     console.error("Failed to attach sandbox media:", e);
   }
@@ -811,4 +738,10 @@ export async function uploadAndAttachSandboxMedia(
 
 export function hasToolActivity(): boolean {
   return S.accumulatedSteps.some((step) => TOOL_STEP_TYPES.has(step.type));
+}
+
+function resultEventText(parsed: JsonObject): string | null {
+  const answer = parsed.structured_output ?? parsed.result;
+  if (answer === undefined) return null;
+  return typeof answer === "string" ? answer : JSON.stringify(answer);
 }

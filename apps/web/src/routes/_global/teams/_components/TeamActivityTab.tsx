@@ -1,19 +1,15 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { Button, Card, CardContent } from "@eva/ui";
+import { Button, Card, CardContent, ListEnter } from "@vvedantb/ui";
 import { IconEye, IconEyeOff, IconUsers } from "@tabler/icons-react";
 import { UserInitials } from "@eva/shared/user-initials";
 import { useFollow } from "@/lib/contexts/FollowContext";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import { describeLocation } from "../_utils";
 
 type Member = FunctionReturnType<typeof api.teamMembers.list>[number];
 
-/** Same window the sidebar's online avatars use, so the two never disagree. */
 const ONLINE_WINDOW_MS = 2 * 60 * 1000;
 
 function getDisplayName(user: Member["user"]): string {
@@ -26,17 +22,10 @@ function getDisplayName(user: Member["user"]): string {
   );
 }
 
-/**
- * Who on this team is online right now, what page they are on, and a button to
- * follow them. Follow goes through the same `FollowContext` as the sidebar's
- * online avatars, so `FollowOverlay` drives the navigation either way.
- */
 export function TeamActivityTab({ members }: { members: Array<Member> }) {
   const currentUserId = useQuery(api.auth.me);
   const { following, startFollowing, stopFollowing } = useFollow();
 
-  // Presence is decided here, not in the query: the server returns a raw
-  // `lastSeenAt` and only a client can re-evaluate the window as time passes.
   const now = useQuantizedNow(30_000);
   const onlineMembers = members.filter(
     (member) =>
@@ -78,7 +67,7 @@ export function TeamActivityTab({ members }: { members: Array<Member> }) {
                         {name}
                       </span>
                       {isSelf ? (
-                        <span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+                        <span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 text-3xs font-normal text-muted-foreground">
                           You
                         </span>
                       ) : null}

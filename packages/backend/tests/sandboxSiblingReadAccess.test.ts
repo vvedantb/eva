@@ -1,27 +1,16 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
-import { internal } from "../convex/_generated/api";
+import { describe, expect, test } from "bun:test";
+import { decodeJwt, exportJWK, generateKeyPair } from "jose";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { listReadableSiblingRepos } from "../convex/_githubRepos/sandboxRead";
+import { modules } from "./_helpers/convexModules";
 
-/**
- * A sandbox's git credential helper sends the repository git asked about, so
- * the backend can hand a read-only single-repo token for a sibling codebase
- * the sandbox owner can reach in eva — and nothing else. These tests pin who
- * gets a token, who gets 403, and that the home repo keeps its full token.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
-const testsDir = dirname(fileURLToPath(import.meta.url));
 
 const SECRET = "sandbox-secret-abc";
 const SANDBOX_ID = "sbx_home";
 
-/** Home repo the sandbox is bound to, plus one sibling repo shared by a team. */
 async function fixture(options: {
   entity?: "session" | "task" | "project";
   siblingHidden?: boolean;
@@ -86,36 +75,29 @@ async function fixture(options: {
       createdAt: now,
     });
 
-    if (entityKind === "session") {
-      await ctx.db.insert("sessions", {
-        repoId: homeRepoId,
-        userId: ownerUserId,
-        title: "Sibling read session",
-        status: "active",
-        sandboxId: SANDBOX_ID,
-      });
-    } else if (entityKind === "task") {
-      await ctx.db.insert("agentTasks", {
-        repoId: homeRepoId,
-        title: "Sibling read task",
-        status: "in_progress",
-        createdAt: now,
-        updatedAt: now,
-        createdBy: ownerUserId,
-        sandboxId: SANDBOX_ID,
-      });
-    } else {
-      await ctx.db.insert("projects", {
-        repoId: homeRepoId,
-        userId: ownerUserId,
-        title: "Sibling read project",
-        phase: "in_progress",
-        rawInput: "build it",
-        sandboxId: SANDBOX_ID,
-      });
-    }
+    const projectId =
+      entityKind === "session"
+        ? undefined
+        : await ctx.db.insert("projects", {
+            repoId: homeRepoId,
+            userId: ownerUserId,
+            title: "Sibling read project",
+            rawInput: "build it",
+          });
+    const role =
+      entityKind === "project"
+        ? { coordinatorOf: projectId }
+        : { workStatus: "in_progress" as const, projectId };
+    const sessionId = await ctx.db.insert("sessions", {
+      ...role,
+      repoId: homeRepoId,
+      userId: ownerUserId,
+      title: "Sibling read session",
+      status: "active",
+      sandboxId: SANDBOX_ID,
+    });
 
-    return { ownerUserId, homeRepoId, siblingRepoId, teamId };
+    return { ownerUserId, homeRepoId, siblingRepoId, teamId, sessionId };
   });
   return { t, ids };
 }
@@ -132,14 +114,77 @@ function resolve(
 }
 
 describe("resolveCredentialRequest — home repository", () => {
-  test("no path keeps today's full installation token", async () => {
+  test("no path uses the home repository scope", async () => {
     const { t } = await fixture({});
-    expect(await resolve(t)).toEqual({ kind: "home", installationId: 1 });
+    expect(await resolve(t)).toEqual({ kind: "home", installationId: 1, name: "eva" });
+  });
+
+  test("a launch ticket renews a short VM token only for the active session", async () => {
+    const { t, ids } = await fixture({});
+    const { privateKey } = await generateKeyPair("ES256", { extractable: true });
+    const oldKey = process.env.SANDBOX_JWT_PRIVATE_KEY;
+    try {
+      process.env.SANDBOX_JWT_PRIVATE_KEY = JSON.stringify(await exportJWK(privateKey));
+      const tokens = await t.action(internal.sandboxJwt.mintSandboxSessionTokens, {
+        userId: ids.ownerUserId, repoId: ids.homeRepoId, enableMcp: false,
+        session: { sandboxId: SANDBOX_ID, attempt: 0 },
+        entityId: ids.sessionId, entityKind: "session", readOnlyGit: true,
+      });
+      const renewal = tokens.renewal;
+      if (!renewal) throw new Error("Missing session renewal");
+      const renewed = await t.action(api.sandboxJwt.renewVm, { renewal });
+      for (const token of [tokens.sandboxToken, renewed]) {
+        const claims = decodeJwt(token);
+        expect(claims.exp).toBe((claims.iat ?? 0) + 900);
+        expect(claims.sub).toBe("clerk|sibling-read-owner");
+        expect(claims.evaReadOnlyGit).toBe(true);
+      }
+      await expect(t.action(api.sandboxJwt.renewVm, { renewal: renewed })).rejects.toThrow();
+      await t.run(ctx => ctx.db.patch(ids.sessionId, { status: "closed" }));
+      await expect(t.action(api.sandboxJwt.renewVm, { renewal })).rejects.toThrow("Sandbox session has ended");
+    } finally {
+      if (oldKey === undefined) delete process.env.SANDBOX_JWT_PRIVATE_KEY;
+      else process.env.SANDBOX_JWT_PRIVATE_KEY = oldKey;
+    }
+  });
+
+  test("session credentials stop working on a new attempt or stop", async () => {
+    const { t, ids } = await fixture({});
+    const args = {
+      sessionId: ids.sessionId, repoId: ids.homeRepoId, sandboxId: SANDBOX_ID,
+      attempt: 0, clerkId: "clerk|sibling-read-owner",
+    };
+    const access = internal.sandboxGitCredentials.activeSessionAccess;
+    expect(await t.query(access, args)).toBe(true);
+    expect(await t.query(access, { ...args, attempt: 1 })).toBe(false);
+    await t.run(ctx => ctx.db.patch(ids.sessionId, { status: "closed" }));
+    expect(await t.query(access, args)).toBe(false);
+    expect((await resolve(t)).kind).toBe("denied");
+  });
+
+  test("losing access stops new home credentials", async () => {
+    const { t, ids } = await fixture({});
+    await t.run((ctx) => ctx.db.patch(ids.homeRepoId, { connectedBy: undefined }));
+    expect((await resolve(t)).kind).toBe("denied");
+  });
+
+  test("a delayed stop cannot revoke a newer credential", async () => {
+    const { t } = await fixture({});
+    await t.mutation(internal.sandboxGitCredentials.deleteBySandboxId, {
+      sandboxId: SANDBOX_ID,
+      issuedBefore: 0,
+    });
+    expect((await resolve(t)).kind).toBe("home");
+    await t.mutation(internal.sandboxGitCredentials.deleteBySandboxId, {
+      sandboxId: SANDBOX_ID,
+      issuedBefore: Date.now(),
+    });
+    expect((await resolve(t)).kind).toBe("denied");
   });
 
   test("empty path is treated as the home repository", async () => {
     const { t } = await fixture({});
-    expect(await resolve(t, "")).toEqual({ kind: "home", installationId: 1 });
+    expect(await resolve(t, "")).toEqual({ kind: "home", installationId: 1, name: "eva" });
   });
 
   test.each([
@@ -149,7 +194,7 @@ describe("resolveCredentialRequest — home repository", () => {
     "VVedantB/EVA.git",
   ])("path %s resolves to the home repository", async (path) => {
     const { t } = await fixture({});
-    expect(await resolve(t, path)).toEqual({ kind: "home", installationId: 1 });
+    expect(await resolve(t, path)).toEqual({ kind: "home", installationId: 1, name: "eva" });
   });
 });
 
@@ -184,7 +229,6 @@ describe("resolveCredentialRequest — sibling repositories", () => {
   test("sandboxReadExcluded on any app row denies the whole repository", async () => {
     const { t, ids } = await fixture({});
     await t.run(async (ctx) => {
-      // Second app row of the same GitHub repo carries the opt-out.
       await ctx.db.insert("githubRepos", {
         owner: "AcmeOrg",
         name: "design-system",
@@ -250,10 +294,6 @@ describe("resolveCredentialRequest — sibling repositories", () => {
 });
 
 describe("resolveCredentialRequest — sandboxes bound to no entity", () => {
-  // Snapshot seed-prep sandboxes and ephemeral automation / test-gen /
-  // evaluation runs have no session, task or project row. The helper install
-  // pins their home repository on the credential row instead; without that
-  // pin every private-repo fetch and push 403'd (prod, 10–15 Sep 2026).
   async function orphanFixture(options: { pinHome: boolean }) {
     const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
@@ -274,9 +314,9 @@ describe("resolveCredentialRequest — sandboxes bound to no entity", () => {
     "evalucom/carepulse-ts.git",
     "/Evalucom/CarePulse-TS.git",
     "evalucom/carepulse-ts",
-  ])("pinned home repository %s gets the full installation token", async (path) => {
+  ])("pinned home repository %s gets a repository-scoped token", async (path) => {
     const t = await orphanFixture({ pinHome: true });
-    expect(await resolve(t, path)).toEqual({ kind: "home", installationId: 9 });
+    expect(await resolve(t, path)).toEqual({ kind: "home", installationId: 9, name: "carepulse-ts" });
   });
 
   test("a pinned sandbox asking about another repo is still denied", async () => {
@@ -295,9 +335,6 @@ describe("resolveCredentialRequest — sandboxes bound to no entity", () => {
     );
   });
 
-  // The write half of the fix. Every sandbox create and resume reinstalls the
-  // helper, which is how legacy rows are meant to recover — so the upsert's
-  // patch branch must pin the repository, not only its insert branch.
   test("a first install pins the home repository on a new row", async () => {
     const t = convexTest(schema, modules);
     await t.mutation(internal.sandboxGitCredentials.upsertForSandbox, {
@@ -309,6 +346,7 @@ describe("resolveCredentialRequest — sandboxes bound to no entity", () => {
     });
     expect(await resolve(t, "evalucom/carepulse-ts.git")).toEqual({
       kind: "home",
+      name: "carepulse-ts",
       installationId: 9,
     });
   });
@@ -325,8 +363,7 @@ describe("resolveCredentialRequest — sandboxes bound to no entity", () => {
 
     expect(
       await resolve(t, "evalucom/carepulse-ts.git", "rotated-secret"),
-    ).toEqual({ kind: "home", installationId: 9 });
-    // One row per sandbox: the rotation retires the previous secret.
+    ).toEqual({ kind: "home", installationId: 9, name: "carepulse-ts" });
     expect(await resolve(t, "evalucom/carepulse-ts.git")).toEqual({
       kind: "denied",
       reason: "unknown secret",
@@ -346,6 +383,7 @@ describe("resolveCredentialRequest — sandboxes bound to no entity", () => {
     expect(ids.homeRepoId).toBeDefined();
     expect(await resolve(t, "vvedantb/eva.git")).toEqual({
       kind: "home",
+      name: "eva",
       installationId: 1,
     });
     expect(await resolve(t, "AcmeOrg/design-system.git")).toEqual({
@@ -356,8 +394,8 @@ describe("resolveCredentialRequest — sandboxes bound to no entity", () => {
 });
 
 describe("resolveCredentialRequest — entity kinds", () => {
-  test.each(["session", "task", "project"] as const)(
-    "sandbox bound via a %s resolves its owner",
+  test.each(["session", "task"] as const)(
+    "sandbox bound via a %s's session resolves its owner",
     async (entity) => {
       const { t, ids } = await fixture({ entity });
       const result = await resolve(t, "AcmeOrg/design-system.git");
@@ -368,6 +406,17 @@ describe("resolveCredentialRequest — entity kinds", () => {
       });
     },
   );
+
+  test("a project coordinator's sandbox only ever gets read-only tokens", async () => {
+    const { t } = await fixture({ entity: "project" });
+    expect(await resolve(t, "AcmeOrg/design-system.git")).toMatchObject({
+      kind: "read_only",
+      installationId: 2,
+      owner: "AcmeOrg",
+      name: "design-system",
+    });
+    expect(await resolve(t, undefined)).toMatchObject({ kind: "read_only" });
+  });
 });
 
 describe("listReadableSiblingRepos", () => {
@@ -382,7 +431,6 @@ describe("listReadableSiblingRepos", () => {
         rootDirectory: "packages/tokens",
         teamId: ids.teamId,
       });
-      // A second app row of the home repo must not leak back in either.
       await ctx.db.insert("githubRepos", {
         owner: "vvedantb",
         name: "eva",
@@ -441,29 +489,5 @@ describe("listReadableSiblingRepos", () => {
     );
     expect(strangerRepoId).toBeDefined();
     expect(readable.some((repo) => repo.owner === "stranger")).toBe(false);
-  });
-});
-
-describe("in-sandbox credential helper contract", () => {
-  const source = readFileSync(
-    join(testsDir, "../convex/_sandbox_runtime/gitCredentials.ts"),
-    "utf8",
-  );
-
-  test("git is configured to send the repository path", () => {
-    expect(source).toContain("useHttpPath true");
-  });
-
-  test("the token cache is keyed per requested path", () => {
-    expect(source).toContain("git-cred-cache-");
-  });
-
-  test("the requested path is posted as JSON built by jq", () => {
-    expect(source).toContain("{path:$p}");
-  });
-
-  test("the install pins the sandbox's home repository on the row", () => {
-    expect(source).toContain("repoOwner: homeRepo.owner");
-    expect(source).toContain("repoName: homeRepo.name");
   });
 });

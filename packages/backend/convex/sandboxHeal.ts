@@ -1,28 +1,14 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
+import { findSandboxOwnerBySandboxId } from "./_sandbox/owner";
 
-/** Proves that a sandbox is attached to an entity in the supplied repository. */
 export const isBoundToRepo = internalQuery({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    const session = await ctx.db
-      .query("sessions")
-      .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
-      .first();
-    if (session) return session.repoId === args.repoId;
-
-    const project = await ctx.db
-      .query("projects")
-      .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
-      .first();
-    if (project) return project.repoId === args.repoId;
-
-    const task = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
-      .first();
-    return task?.repoId === args.repoId;
+    const owner = await findSandboxOwnerBySandboxId(ctx.db, args.sandboxId);
+    return owner?.doc.repoId === args.repoId;
   },
 });
 
@@ -35,7 +21,6 @@ export const isBoundToRepo = internalQuery({
  */
 export const BG_HEAL_MIN_INTERVAL_MS = 45_000;
 
-/** Stamps older than this belong to long-gone sandboxes; reaped on claim. */
 const STAMP_GC_AGE_MS = 24 * 60 * 60 * 1000;
 const STAMP_GC_BATCH = 5;
 
@@ -47,7 +32,10 @@ const STAMP_GC_BATCH = 5;
  * same sandbox) race-free — exactly one wins per interval.
  */
 export const claim = internalMutation({
-  args: { sandboxId: v.string() },
+  args: {
+    sandboxId: v.string(),
+    scheduleForRepo: v.optional(v.id("githubRepos")),
+  },
   returns: v.boolean(),
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -58,19 +46,15 @@ export const claim = internalMutation({
     if (stamp && now - stamp.lastHealAt < BG_HEAL_MIN_INTERVAL_MS) {
       return false;
     }
-    // A session between early-ready and final-ready is about to launch these
-    // daemons itself. Healing now would launch them first (a fresh VM has no
-    // pid files), and the lifecycle's own launch ~15s later kills those
-    // wrappers, orphans their children and truncates the logs. Read after the
-    // rate-limit check so a healthy sandbox pays one session-row read per
-    // interval, and return before stamping so the first poll after final-ready
-    // heals immediately (during the ~1min startup window every tick reads the
-    // row — cheap, indexed). Task/project sandboxes have no session row and
-    // are unaffected.
     const session = await ctx.db
       .query("sessions")
       .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
       .first();
+    if (
+      args.scheduleForRepo &&
+      (session?.repoId !== args.scheduleForRepo || session.status !== "active")
+    )
+      return false;
     if (session?.sandboxServicesPending === true) {
       console.log(
         `[sandbox] preview heal skipped: session services still starting sandbox=${args.sandboxId}`,
@@ -85,8 +69,6 @@ export const claim = internalMutation({
         lastHealAt: now,
       });
     }
-    // Opportunistic GC so stamps for destroyed sandboxes never pile up — no
-    // sandbox teardown path needs to know this table exists.
     const dead = await ctx.db
       .query("sandboxHealStamps")
       .withIndex("by_last_heal", (q) =>
@@ -95,6 +77,13 @@ export const claim = internalMutation({
       .take(STAMP_GC_BATCH);
     for (const row of dead) {
       await ctx.db.delete(row._id);
+    }
+    if (args.scheduleForRepo) {
+      await ctx.scheduler.runAfter(0, internal.sandbox.runBackgroundCommands, {
+        sandboxId: args.sandboxId,
+        repoId: args.scheduleForRepo,
+        onlyRestartDead: true,
+      });
     }
     return true;
   },

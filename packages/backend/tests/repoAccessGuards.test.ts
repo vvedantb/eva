@@ -1,0 +1,285 @@
+import { convexTest } from "convex-test";
+import workflow from "@convex-dev/workflow/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+import { api } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { cancelTrackedWorkflow } from "../convex/workflowManager";
+import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "./_helpers/sessions";
+
+const TIMEOUT_MS = 30_000;
+const OWNER = "clerk|access-owner";
+const STRANGER = "clerk|access-stranger";
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function fixture() {
+  const t = convexTest(schema, modules);
+  workflow.register(t);
+  const ids = await t.run(async (ctx) => {
+    const ownerUserId = await ctx.db.insert("users", { clerkId: OWNER });
+    await ctx.db.insert("users", { clerkId: STRANGER });
+    const repoId = await ctx.db.insert("githubRepos", {
+      owner: "vvedantb",
+      name: "eva",
+      installationId: 1,
+      connectedBy: ownerUserId,
+    });
+    const otherRepoId = await ctx.db.insert("githubRepos", {
+      owner: "vvedantb",
+      name: "other",
+      installationId: 1,
+      connectedBy: ownerUserId,
+    });
+    const now = Date.now();
+    const docId = await ctx.db.insert("docs", {
+      repoId,
+      title: "Spec",
+      content: "secret",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const projectId = await ctx.db.insert("projects", {
+      repoId,
+      userId: ownerUserId,
+      title: "Billing",
+      rawInput: "billing",
+      numId: 1,
+    });
+    const sessionId = await insertStandaloneSession(ctx.db, {
+      repoId,
+      userId: ownerUserId,
+      title: "Fix the login bug",
+      status: "active",
+      ptySessionId: "pty_owner",
+    });
+    const taskId = await ctx.db.insert("sessions", {
+      title: "Owner task",
+      workStatus: "todo",
+      status: "closed",
+      numId: 2,
+      repoId,
+      userId: ownerUserId,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: ownerUserId,
+    });
+    return { repoId, otherRepoId, docId, projectId, sessionId, taskId };
+  });
+  return {
+    t,
+    owner: t.withIdentity({ subject: OWNER }),
+    stranger: t.withIdentity({ subject: STRANGER }),
+    ...ids,
+  };
+}
+
+describe("public functions refuse callers without repo access", () => {
+  test(
+    "docs",
+    async () => {
+      const f = await fixture();
+      await expect(
+        f.stranger.mutation(api.docs.update, { id: f.docId, title: "pwned" }),
+      ).rejects.toThrow("Not authorized");
+      await expect(
+        f.stranger.mutation(api.docs.clearInterview, { id: f.docId }),
+      ).rejects.toThrow("Not authorized");
+      await expect(
+        f.stranger.mutation(api.docs.addInterviewMessage, {
+          id: f.docId,
+          role: "user",
+          content: "hi",
+        }),
+      ).rejects.toThrow("Not authorized");
+      await expect(
+        f.stranger.mutation(api.testGenWorkflow.startTestGen, {
+          docId: f.docId,
+        }),
+      ).rejects.toThrow("Not authorized");
+      await expect(
+        f.stranger.mutation(api.testGenWorkflow.cancelTestGen, {
+          docId: f.docId,
+        }),
+      ).rejects.toThrow("Not authorized");
+      await expect(
+        f.stranger.mutation(api.docInterviewWorkflow.startInterview, {
+          docId: f.docId,
+          docTitle: "Spec",
+          previousAnswers: [],
+        }),
+      ).rejects.toThrow("Not authorized");
+      await expect(
+        f.stranger.mutation(api.docInterviewWorkflow.startGenerate, {
+          docId: f.docId,
+          docTitle: "Spec",
+          previousAnswers: [],
+        }),
+      ).rejects.toThrow("Not authorized");
+      const title = await f.t.run(
+        async (ctx) => (await ctx.db.get(f.docId))?.title,
+      );
+      expect(title).toBe("Spec");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "projects",
+    async () => {
+      const f = await fixture();
+      await expect(
+        f.stranger.mutation(api.projects.update, {
+          id: f.projectId,
+          title: "x",
+        }),
+      ).rejects.toThrow("Not authorized");
+      await expect(
+        f.stranger.mutation(api.projects.archive, { id: f.projectId }),
+      ).rejects.toThrow("Not authorized");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a project cannot adopt another repo's task",
+    async () => {
+      const f = await fixture();
+      await expect(
+        f.owner.mutation(api.projects.createFromTasks, {
+          repoId: f.otherRepoId,
+          title: "Grab",
+          sessionIds: [f.taskId],
+        }),
+      ).rejects.toThrow("Tasks must belong to this repository");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "only authorized users can read task details",
+    async () => {
+      const f = await fixture();
+      expect(await f.stranger.query(api.sessions.getWork, { id: f.taskId })).toBeNull();
+      expect(await f.owner.query(api.sessions.getWork, { id: f.taskId })).toMatchObject({
+        _id: f.taskId,
+        workStatus: "todo",
+      });
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("the doc workflow slot", () => {
+  test(
+    "a second start waits for the running one, and cancel only stops test gen",
+    async () => {
+      const f = await fixture();
+      await f.owner.mutation(api.docInterviewWorkflow.startInterview, {
+        docId: f.docId,
+        docTitle: "Spec",
+        previousAnswers: [],
+      });
+      const slot = () =>
+        f.t.run(async (ctx) => (await ctx.db.get(f.docId))?.activeWorkflowId);
+      const interviewId = await slot();
+      expect(interviewId).toBeDefined();
+
+      await expect(
+        f.owner.mutation(api.testGenWorkflow.startTestGen, { docId: f.docId }),
+      ).rejects.toThrow("Another document task is still running");
+      await expect(
+        f.owner.mutation(api.docInterviewWorkflow.startGenerate, {
+          docId: f.docId,
+          docTitle: "Spec",
+          previousAnswers: [],
+        }),
+      ).rejects.toThrow("Another document task is still running");
+      await f.owner.mutation(api.testGenWorkflow.cancelTestGen, {
+        docId: f.docId,
+      });
+      expect(await slot()).toBe(interviewId);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a slot left by an ended or unknown workflow does not block a new start",
+    async () => {
+      const f = await fixture();
+      await f.owner.mutation(api.docInterviewWorkflow.startInterview, {
+        docId: f.docId,
+        docTitle: "Spec",
+        previousAnswers: [],
+      });
+      const slot = () =>
+        f.t.run(async (ctx) => (await ctx.db.get(f.docId))?.activeWorkflowId);
+      const interviewId = await slot();
+      expect(interviewId).toBeDefined();
+
+      await f.t.run(async (ctx) => {
+        await cancelTrackedWorkflow(ctx, interviewId);
+        await ctx.db.patch(f.docId, { activeWorkflowId: interviewId });
+      });
+      await f.owner.mutation(api.testGenWorkflow.startTestGen, {
+        docId: f.docId,
+      });
+      const testGenId = await slot();
+      expect(testGenId).toBeDefined();
+      expect(testGenId).not.toBe(interviewId);
+
+      await f.t.run(async (ctx) => {
+        await cancelTrackedWorkflow(ctx, testGenId);
+        await ctx.db.patch(f.docId, { activeWorkflowId: "wf_gone" });
+      });
+      await f.owner.mutation(api.docInterviewWorkflow.startGenerate, {
+        docId: f.docId,
+        docTitle: "Spec",
+        previousAnswers: [],
+      });
+      expect(await slot()).not.toBe("wf_gone");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("pending questions", () => {
+  test(
+    "a stranger cannot read, replace or answer another team's question",
+    async () => {
+      const f = await fixture();
+      const entityId = String(f.sessionId);
+      await f.owner.mutation(api.pendingQuestions.post, {
+        entityId,
+        toolUseId: "tool_1",
+        payload: "{}",
+      });
+      await expect(
+        f.stranger.mutation(api.pendingQuestions.post, {
+          entityId,
+          toolUseId: "tool_2",
+          payload: "{}",
+        }),
+      ).rejects.toThrow("Not authorized");
+      await expect(
+        f.stranger.mutation(api.pendingQuestions.answer, {
+          entityId,
+          toolUseId: "tool_1",
+          answer: "{}",
+        }),
+      ).rejects.toThrow("Not authorized");
+      expect(
+        await f.stranger.query(api.pendingQuestions.getActive, { entityId }),
+      ).toBeNull();
+      expect(
+        await f.owner.query(api.pendingQuestions.getActive, { entityId }),
+      ).toEqual({ toolUseId: "tool_1", payload: "{}" });
+    },
+    TIMEOUT_MS,
+  );
+});

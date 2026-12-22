@@ -1,7 +1,6 @@
-﻿"use client";
-
-import { useNavigate } from "@tanstack/react-router";
+import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import {
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -10,14 +9,12 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-  cn,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { IconChevronDown, IconPlus, IconX } from "@tabler/icons-react";
 import { useClosedSessionTabs } from "@/lib/components/sidebar/session-tabs/useClosedSessionTabs";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import {
-  repoSessionsIndexPath,
   sessionHrefForRow,
   sessionRowMatchesPath,
   type RepoPathParts,
@@ -30,7 +27,6 @@ interface OverflowSession {
   title: string;
   updatedAt?: number;
   _creationTime: number;
-  /** Linked-in row: the session's primary repo owns its URL. */
   linkedFrom?: RepoPathParts;
 }
 
@@ -41,23 +37,16 @@ export interface OverflowGroup {
 
 interface SessionTabsOverflowMenuProps {
   groups: OverflowGroup[];
-  /** All apps - so empty apps still get a New session entry. */
   allRepos: RepoWithLogo[];
   pathname: string;
 }
 
-/**
- * Full active-session list by app (Chrome-style overflow) + new-session links.
- *
- * This is also how a closed tab comes back: every active session is listed here
- * whether or not its tab is in the strip, and opening one from here reopens it.
- */
 export function SessionTabsOverflowMenu({
   groups,
   allRepos,
   pathname,
 }: SessionTabsOverflowMenuProps) {
-  const navigate = useNavigate();
+  const newWork = useNewWork();
   const { isClosed, reopen } = useClosedSessionTabs();
   const sessionsByRepoId = new Map(
     groups.map((group) => [group.repo._id, group.sessions]),
@@ -94,7 +83,7 @@ export function SessionTabsOverflowMenu({
                     logoUrl={repo.logoUrl}
                     size={16}
                     fallback={
-                      <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[9px] font-semibold text-muted-foreground">
+                      <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-surface-secondary text-[9px] font-medium text-muted-foreground">
                         {label.charAt(0).toUpperCase()}
                       </span>
                     }
@@ -124,13 +113,11 @@ export function SessionTabsOverflowMenu({
                           <DynamicLink
                             to={href}
                             title={
-                              closed
-                                ? "Closed tab — opens it again"
-                                : undefined
+                              closed ? "Closed tab — opens it again" : undefined
                             }
                             className={cn(
                               "cursor-pointer",
-                              isSelected && "bg-accent",
+                              isSelected && "bg-accent-soft",
                             )}
                           >
                             <span className="truncate">{session.title}</span>
@@ -148,12 +135,10 @@ export function SessionTabsOverflowMenu({
                   )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    onSelect={() => {
-                      navigate({ to: repoSessionsIndexPath(repo) });
-                    }}
+                    onSelect={() => newWork.open({ repoId: repo._id })}
                   >
                     <IconPlus size={14} />
-                    New session
+                    New
                   </DropdownMenuItem>
                 </DropdownMenuSubContent>
               </DropdownMenuSub>

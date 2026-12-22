@@ -6,8 +6,12 @@ import { visualizer } from "rollup-plugin-visualizer";
 import path from "path";
 import { tablerDeepImports } from "./vite/deepImports";
 import { tablerIconData } from "./vite/tablerIconData";
-import { originHints } from "./vite/originHints";
+import { shikiTrim } from "./vite/shikiTrim";
+import { originHints } from "@vvedantb/config";
+import { authHints } from "./vite/authHints";
+import { staleDeployReload } from "@vvedantb/ui/vite";
 import { convexDevProxy } from "./vite/convexDevProxy";
+import { redline } from "@vvedantb/redline/vite";
 
 function agentLoginPlugin(): Plugin {
   let env: Record<string, string>;
@@ -17,7 +21,18 @@ function agentLoginPlugin(): Plugin {
     configureServer(server) {
       env = loadEnv("development", server.config.root, "");
 
-      server.middlewares.use("/api/auth/agent-login", async (_req, res) => {
+      server.middlewares.use("/api/auth/agent-login", async (req, res) => {
+        const remote = req.socket.remoteAddress;
+        if (
+          remote !== "127.0.0.1" &&
+          remote !== "::1" &&
+          remote !== "::ffff:127.0.0.1"
+        ) {
+          res.writeHead(403, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Forbidden" }));
+          return;
+        }
+
         const secretKey = env.CLERK_SECRET_KEY;
         const agentUserId = env.AGENT_CLERK_USER_ID;
 
@@ -72,31 +87,52 @@ function agentLoginPlugin(): Plugin {
   };
 }
 
+function previewAuthEntryPlugin(): Plugin {
+  return {
+    name: "preview-auth-entry",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (
+          req.url &&
+          /^\/p\/(session|task|project)\/[^/?]+\/?(?:\?|$)/.test(req.url)
+        ) {
+          req.url = req.url.replace(/^[^?]+/, "/preview-auth.html");
+        } else if (
+          req.url === "/preview-auth" ||
+          req.url?.startsWith("/preview-auth?")
+        ) {
+          req.url = req.url.replace("/preview-auth", "/preview-auth.html");
+        }
+        next();
+      });
+    },
+  };
+}
+
+const COMPILER_EXCLUDE = [
+  /\/node_modules\//,
+  /\/src\/lib\/stageshow\//,
+];
+
 export default defineConfig({
   plugins: [
     tailwindcss(),
     tanstackRouter({
       routesDirectory: "./src/routes",
-      // The generator tests this against each bare directory-entry name (not the
-      // full path), so a plain `_utils` excludes both the `_utils.ts` helper file
-      // and the `_utils/` folder — mirroring how `_components` is matched.
       routeFileIgnorePattern:
         "(_components|_utils|Client\\.tsx|Panel\\.tsx|\\.test\\.tsx?)",
       autoCodeSplitting: true,
     }),
-    // React Compiler for both dev and build so local runtime matches production
-    // memoization. `compiler: true` runs oxc-transform-react (Rust) in-process —
-    // no Babel pass. Bailouts surface as build warnings; `pnpm compiler:check`
-    // is the gate that fails on a new one.
-    react({ compiler: true }),
-    // Nothing imports the icon barrel anymore: static imports are rewritten to
-    // deep paths here, and icon-by-name resolution reads raw path data from
-    // the virtual module below — see lib/components/TablerIconByName.tsx.
+    redline(),
+    react({ compiler: true, exclude: COMPILER_EXCLUDE }),
     tablerDeepImports(),
     tablerIconData(),
-    originHints(),
+    shikiTrim(),
+    authHints(originHints()),
+    staleDeployReload({ appName: "Eva" }),
     convexDevProxy(),
     agentLoginPlugin(),
+    previewAuthEntryPlugin(),
     process.env.ANALYZE === "true" &&
       visualizer({
         filename: "stats.html",
@@ -105,16 +141,67 @@ export default defineConfig({
         brotliSize: true,
       }),
   ].filter(Boolean),
+  optimizeDeps: {
+    exclude: ["@vvedantb/ui"],
+    include: [
+      "@vvedantb/ui > @dnd-kit/core",
+      "@vvedantb/ui > @dnd-kit/modifiers",
+      "@vvedantb/ui > @dnd-kit/sortable",
+      "@vvedantb/ui > @dnd-kit/utilities",
+      "@vvedantb/ui > @radix-ui/react-accordion",
+      "@vvedantb/ui > @radix-ui/react-checkbox",
+      "@vvedantb/ui > @radix-ui/react-collapsible",
+      "@vvedantb/ui > @radix-ui/react-context-menu",
+      "@vvedantb/ui > @radix-ui/react-dialog",
+      "@vvedantb/ui > @radix-ui/react-dropdown-menu",
+      "@vvedantb/ui > @radix-ui/react-hover-card",
+      "@vvedantb/ui > @radix-ui/react-label",
+      "@vvedantb/ui > @radix-ui/react-popover",
+      "@vvedantb/ui > @radix-ui/react-progress",
+      "@vvedantb/ui > @radix-ui/react-scroll-area",
+      "@vvedantb/ui > @radix-ui/react-select",
+      "@vvedantb/ui > @radix-ui/react-separator",
+      "@vvedantb/ui > @radix-ui/react-slider",
+      "@vvedantb/ui > @radix-ui/react-slot",
+      "@vvedantb/ui > @radix-ui/react-switch",
+      "@vvedantb/ui > @radix-ui/react-tabs",
+      "@vvedantb/ui > @radix-ui/react-tooltip",
+      "@vvedantb/ui > @radix-ui/react-use-controllable-state",
+      "@vvedantb/ui > @radix-ui/react-visually-hidden",
+      "@vvedantb/ui > @streamdown/cjk",
+      "@vvedantb/ui > @streamdown/code",
+      "@vvedantb/ui > @streamdown/math",
+      "@vvedantb/ui > @streamdown/mermaid",
+      "@vvedantb/ui > @tabler/icons-react",
+      "@vvedantb/ui > @tanstack/react-hotkeys",
+      "@vvedantb/ui > @vvedantb/server",
+      "@vvedantb/ui > ai",
+      "@vvedantb/ui > class-variance-authority",
+      "@vvedantb/ui > clsx",
+      "@vvedantb/ui > cmdk",
+      "@vvedantb/ui > dayjs",
+      "@vvedantb/ui > dayjs/plugin/relativeTime",
+      "@vvedantb/ui > dayjs/plugin/relativeTime.js",
+      "@vvedantb/ui > embla-carousel-react",
+      "@vvedantb/ui > media-chrome/react",
+      "@vvedantb/ui > motion/react",
+      "@vvedantb/ui > nanoid",
+      "@vvedantb/ui > radix-ui",
+      "@vvedantb/ui > react-day-picker",
+      "@vvedantb/ui > shiki",
+      "@vvedantb/ui > sonner",
+      "@vvedantb/ui > streamdown",
+      "@vvedantb/ui > tailwind-merge",
+      "@vvedantb/ui > use-stick-to-bottom",
+      "@vvedantb/ui > vaul",
+      "@vvedantb/ui > zod",
+    ],
+  },
   server: {
     host: "0.0.0.0",
     cors: false,
-    // boat.dev sandbox preview URLs hit Vite directly with their own Host header
     allowedHosts: [".on.boat.dev"],
   },
-  // The @pierre/diffs highlight worker keeps a dynamic `import("shiki/wasm")`
-  // that never runs (we stay on the JS highlighter). Vite's default `iife`
-  // worker format cannot code-split, so it would inline that ~1MB wasm payload
-  // into the worker bundle; ES workers leave it as a lazy chunk.
   worker: {
     format: "es",
   },
@@ -122,9 +209,6 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
-    // Packages using React Context MUST be deduplicated to prevent "Context not found" errors
-    // When pnpm installs multiple copies (different peer deps), each has its own context instance
-    // This forces all imports to resolve to the same instance at bundle time
     dedupe: [
       "react",
       "react-dom",
@@ -132,7 +216,7 @@ export default defineConfig({
       "convex-helpers",
       "@tanstack/react-router",
       "@tanstack/react-query",
-      "@clerk/clerk-react",
+      "@clerk/react",
       "@tiptap/react",
       "@tiptap/core",
       "@convex-dev/prosemirror-sync",
@@ -140,29 +224,26 @@ export default defineConfig({
       "@pierre/diffs",
       "@pierre/trees",
       "shiki",
-      "frimousse",
       "sonner",
+      "@vvedantb/ui",
     ],
   },
   build: {
     rolldownOptions: {
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        previewAuth: path.resolve(__dirname, "preview-auth.html"),
+      },
+      treeshake: {
+        moduleSideEffects: (id) => !/\/packages\/(backend|shared)\//.test(id),
+      },
       output: {
         codeSplitting: {
-          // Only group packages whose whole cost we are happy to load eagerly.
-          //
-          // A group's `test` claims EVERY module under the matched path,
-          // including third-party utilities the package bundles inside its own
-          // dist (dayjs inside mermaid, clsx inside streamdown). One eager
-          // import of such a utility pulls the entire group chunk into the
-          // entry graph, so index.html modulepreloads all of it. That is how
-          // mermaid/shiki/streamdown/katex were costing 1.2 MB gzip on first
-          // load — do not add groups for them.
+          inlineChunks: {
+            maxSize: 5 * 1024,
+            maxDuplicatedSize: 2 * 1024,
+          },
           groups: [
-            {
-              name: "vendor-radix",
-              test: /node_modules[\\/]@radix-ui/,
-              priority: 15,
-            },
             {
               name: "vendor-convex",
               test: /node_modules[\\/](convex|convex-helpers)/,
@@ -171,11 +252,6 @@ export default defineConfig({
             {
               name: "vendor-clerk",
               test: /node_modules[\\/]@clerk/,
-              priority: 15,
-            },
-            {
-              name: "vendor-motion",
-              test: /node_modules[\\/](motion|framer-motion)/,
               priority: 15,
             },
           ],

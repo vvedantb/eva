@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { deploymentPoll } from "../_deployment/poll";
 import {
   aiModelValidator,
   aiProviderValidator,
@@ -9,17 +10,26 @@ import {
   backgroundProcessStatusValidator,
   deploymentStatusValidator,
   docKindValidator,
+  chatLogEntryKindValidator,
+  chatLogAuthorValidator,
+  feedbackAuthorValidator,
+  feedbackSentimentValidator,
   docVersionSourceValidator,
   errorTypeValidator,
   evaluationStatusValidator,
   evalFixStatusValidator,
-  phaseValidator,
+  notificationTypeValidator,
+  notificationUrgencyValidator,
+  notificationPrefsValidator,
+  evaluationKindValidator,
+  evaluationTriggerValidator,
   prRecapOriginValidator,
   prRecapStatusValidator,
   priorityValidator,
-  reactionTargetValidator,
   roleUserValidator,
   roleValidator,
+  routedAuthorKindValidator,
+  routedThreadStatusValidator,
   runModeValidator,
   runStatusValidator,
   sandboxProviderKindValidator,
@@ -28,30 +38,59 @@ import {
   snapshotBuildKindValidator,
   snapshotBuildStatusValidator,
   snapshotBuildTriggerValidator,
+  snapshotScheduleValidator,
   taskActivityFieldValidator,
-  taskSandboxEventValidator,
-  taskSandboxStatusValidator,
+  taskOriginValidator,
   taskStatusValidator,
+  teamMemberRoleValidator,
   themeValidator,
   usageLimitCompletenessValidator,
   usageLimitProviderValidator,
   usageLimitStatusValidator,
+  chatEntityKindValidator,
 } from "./enums";
 import {
   automationFindingValidator,
-  conversationMessageValidator,
   customThemeValidator,
+  envVarEntryValidator,
   evalIssueValidator,
+  arenaScenarioResultValidator,
   experimentalFlagsValidator,
-  logEntryValidator,
   repoShaValidator,
+  sandboxGitSyncValidator,
   scopeCheckValidator,
   terminalPaneValidator,
+  previewPanePathValidator,
   usageLimitWindowValidator,
   userFlowValidator,
   variationValidator,
 } from "./shapes";
 import { shortcutOverridesValidator } from "./shortcuts";
+import { recapWalkthroughStepValidator } from "../_prRecapWorkflow/walkthrough";
+
+const avePageContextArgFields = {
+  path: v.string(),
+  title: v.string(),
+  timeZone: v.string(),
+  selection: v.optional(v.string()),
+};
+export const avePageContextArgValidator = v.object(avePageContextArgFields);
+
+export const avePageEntityValidator = v.object({
+  kind: v.union(
+    v.literal("session"),
+    v.literal("quick task"),
+    v.literal("project"),
+    v.literal("doc"),
+  ),
+  title: v.string(),
+  status: v.optional(v.string()),
+});
+
+export const avePageContextValidator = v.object({
+  ...avePageContextArgFields,
+  entity: v.optional(avePageEntityValidator),
+});
 
 export const userFields = {
   clerkId: v.optional(v.string()),
@@ -65,81 +104,116 @@ export const userFields = {
   customTheme: v.optional(customThemeValidator),
   toolbarVisible: v.optional(v.boolean()),
   customInstructions: v.optional(v.string()),
-  /** Leftover; writers use `userPresence`. Readers merge until backfill. */
   lastSeenAt: v.optional(v.number()),
   lastSeenPath: v.optional(v.string()),
   lastChangelogDismissedAt: v.optional(v.number()),
   onboardingCompletedAt: v.optional(v.number()),
-  emailNotificationsEnabled: v.optional(v.boolean()),
-  /** Opt-in experimental features (settings → Experimental). */
+  notificationPrefs: v.optional(notificationPrefsValidator),
   experimentalFlags: v.optional(experimentalFlagsValidator),
-  /** Rebound keyboard shortcuts (settings → Shortcuts). Sparse: missing = default. */
   shortcutOverrides: v.optional(shortcutOverridesValidator),
-  // The user's single persistent orchestrator ("master") session. Absent until
-  // first opened; repointed if the master is archived/deleted and recreated.
-  orchestratorSessionId: v.optional(v.id("sessions")),
-  /** Grok Bot routine webhook (Settings → Grok Bot). Host is allowlisted. */
   grokBotWebhookUrl: v.optional(v.string()),
-  /** AES-GCM ciphertext of the routine bearer key (`enc:…`). Never returned. */
   grokBotWebhookKey: v.optional(v.string()),
+  timeZone: v.optional(v.string()),
 };
 
-/** Heartbeat/path writes. Isolated so they do not invalidate `users` subscribers. */
 export const userPresenceFields = {
   userId: v.id("users"),
   lastSeenAt: v.optional(v.number()),
   lastSeenPath: v.optional(v.string()),
 };
 
-// A user's own coding-agent login ("bring your own account"). Each row is one
-// account for one provider (e.g. a personal Claude Code OAuth token, a Cursor
-// API key). `credentials` holds the provider's auth env vars with values
-// encrypted at rest (see `encryption.ts`); the plaintext is only decrypted at
-// sandbox-launch time to override the shared team credential, so the user's own
-// usage bills to their account. Selected per session/task in the model picker.
 export const userProviderAccountFields = {
   userId: v.id("users"),
   provider: aiProviderValidator,
   label: v.string(),
   credentials: v.array(v.object({ key: v.string(), value: v.string() })),
-  // When true, teammates (anyone sharing a team with the owner) can select this
-  // account and run on its credentials. They never see or edit the values.
   shared: v.optional(v.boolean()),
-  // Last time these credentials were actually injected into a sandbox, and who
-  // for. Written at launch so the owner can see a forgotten share being used.
   lastUsedAt: v.optional(v.number()),
   lastUsedByUserId: v.optional(v.id("users")),
   createdAt: v.number(),
   updatedAt: v.number(),
 };
 
-// A user's own GitHub App user access token, obtained by sending them through
-// the App's OAuth authorize step. Used to answer "is this person really in
-// installation N?" — GitHub's docs are explicit that a client-supplied
-// `installation_id` cannot be trusted, and only a user token can verify the
-// caller's own entitlement. `accessToken`/`refreshToken` hold ciphertext (see
-// `encryption.ts`); plaintext exists only inside a node action. One row per user.
 export const githubUserTokenFields = {
   userId: v.id("users"),
   accessToken: v.string(),
-  /** Epoch ms. GitHub App user tokens last 8h when the App expires them. */
   accessTokenExpiresAt: v.number(),
-  // Both absent when the App has token expiry turned off: the access token then
-  // never expires and GitHub issues no refresh token.
   refreshToken: v.optional(v.string()),
   refreshTokenExpiresAt: v.optional(v.number()),
   createdAt: v.number(),
   updatedAt: v.number(),
 };
 
-// Short-lived CSRF nonce for the GitHub OAuth authorize hop. The callback is a
-// plain browser redirect with no Convex auth, so the row is what ties the
-// returned `code` back to the user who started the flow. Consumed on first use.
 export const githubOauthStateFields = {
   nonce: v.string(),
   userId: v.id("users"),
-  /** Installation the user was mid-connecting, restored after the redirect. */
   installationId: v.optional(v.number()),
+  expiresAt: v.number(),
+};
+
+export const connectorProviderValidator = v.union(
+  v.literal("linear"),
+  v.literal("figma"),
+  v.literal("paper"),
+  v.literal("sentry"),
+  v.literal("posthog"),
+  v.literal("vercel"),
+  v.literal("axiom"),
+  v.literal("supabase"),
+);
+
+export const teamConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  allowWrites: v.optional(v.boolean()),
+});
+
+export const repoConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  scope: v.optional(v.string()),
+});
+
+export const appConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  allowWrites: v.optional(v.boolean()),
+  scope: v.optional(v.string()),
+});
+
+export const connectorActorValidator = v.union(
+  v.literal("user"),
+  v.literal("app"),
+);
+
+export const connectedAccountStatusValidator = v.union(
+  v.literal("active"),
+  v.literal("needsReconnect"),
+);
+
+export const connectedAccountFields = {
+  userId: v.id("users"),
+  teamId: v.id("teams"),
+  provider: connectorProviderValidator,
+  actor: connectorActorValidator,
+  workspaceId: v.optional(v.string()),
+  workspaceName: v.optional(v.string()),
+  accountLabel: v.optional(v.string()),
+  accessToken: v.string(),
+  accessTokenExpiresAt: v.number(),
+  refreshToken: v.optional(v.string()),
+  refreshTokenExpiresAt: v.optional(v.number()),
+  scopes: v.optional(v.string()),
+  status: v.optional(connectedAccountStatusValidator),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+};
+
+export const connectorOauthStateFields = {
+  nonce: v.string(),
+  userId: v.id("users"),
+  provider: connectorProviderValidator,
+  actor: connectorActorValidator,
+  returnPath: v.optional(v.string()),
+  teamId: v.optional(v.id("teams")),
+  codeVerifier: v.optional(v.string()),
   expiresAt: v.number(),
 };
 
@@ -147,7 +221,6 @@ export const repoEntityTypeValidator = v.union(
   v.literal("sessions"),
   v.literal("docs"),
   v.literal("projects"),
-  v.literal("agentTasks"),
   v.literal("automations"),
 );
 
@@ -157,9 +230,11 @@ export const repoEntityCounterFields = {
   nextNumId: v.number(),
 };
 
-/** Per-repo sequential id for readable URLs. Optional until backfill completes. */
 export const entityNumIdFields = {
   numId: v.optional(v.number()),
+};
+
+export const softDeleteFields = {
   deletedAt: v.optional(v.number()),
 };
 
@@ -181,6 +256,15 @@ export const backgroundAgentEntryValidator = v.object(
 
 export type BackgroundAgentEntry = Infer<typeof backgroundAgentEntryValidator>;
 
+export const agentGoalValidator = v.object({
+  objective: v.string(),
+  status: v.union(v.literal("active"), v.literal("complete")),
+  checks: v.number(),
+  lastCheck: v.optional(v.string()),
+});
+
+export type AgentGoal = Infer<typeof agentGoalValidator>;
+
 export const turnStateValidator = v.union(
   v.literal("staged"),
   v.literal("launching"),
@@ -193,10 +277,85 @@ export const turnStateValidator = v.union(
 
 export type TurnState = Infer<typeof turnStateValidator>;
 
-/** Durable ownership record for one session chat turn. */
+export const chatParentIdValidator = v.union(
+  v.id("sessionChats"),
+  v.id("sessions"),
+);
+
+export type ChatParentId = Infer<typeof chatParentIdValidator>;
+
+export const chatReadParentIdValidator = v.union(
+  v.id("sessionChats"),
+  v.id("sessions"),
+  v.id("projects"),
+);
+
+export const turnEntityIdValidator = v.union(
+  v.id("sessionChats"),
+  v.id("sessions"),
+  v.id("automationRuns"),
+  v.id("docs"),
+  v.id("evaluationReports"),
+);
+
+export const taskRunMarkerValidator = v.object({ mode: runModeValidator });
+
+export const taskEventValidator = v.object({
+  field: taskActivityFieldValidator,
+  oldValue: v.optional(v.string()),
+  newValue: v.optional(v.string()),
+  actorId: v.optional(v.id("users")),
+});
+
+/**
+ * A message between a project's coordinator and one of its tasks. `to_task`:
+ * the coordinator's message in the task's chat. `to_coordinator`: the task's
+ * report or question in the coordinator's chat. `_projects/exchange.ts` reads
+ * both directions as one read-only thread.
+ */
+export const coordinatorLinkValidator = v.object({
+  projectId: v.id("projects"),
+  sessionId: v.optional(v.id("sessions")),
+  direction: v.union(v.literal("to_task"), v.literal("to_coordinator")),
+});
+
+/**
+ * The copy, in the coordinator's own chat, of a message it sent to one task
+ * (`send_chat_message`). It shows on the "Messaged" line; the task gets the
+ * message itself as a `coordinatorLink` row.
+ */
+export const sentToTaskValidator = v.object({
+  projectId: v.id("projects"),
+  sessionId: v.optional(v.id("sessions")),
+});
+
+/** Who sent a message no person typed; the chat names it on the system line. */
+export const systemSenderValidator = v.union(
+  v.object({ kind: v.literal("ave") }),
+  v.object({ kind: v.literal("agent"), name: v.string() }),
+  v.object({ kind: v.literal("prCheck") }),
+  v.object({
+    kind: v.literal("projectUpdate"),
+    sessionId: v.optional(v.id("sessions")),
+  }),
+  v.object({ kind: v.literal("automation"), name: v.string() }),
+  v.object({
+    kind: v.literal("routine"),
+    routineId: v.id("projectRoutines"),
+    name: v.string(),
+  }),
+);
+export type SystemSender = Infer<typeof systemSenderValidator>;
+
+/** The coordinator's MCP send to one project session, as raw ids from the caller. */
+export const coordinatorTaskArgValidator = v.object({
+  projectId: v.string(),
+  sessionId: v.string(),
+});
+
 export const turnFields = {
-  surface: v.literal("session"),
-  entityId: v.string(),
+  entityId: turnEntityIdValidator,
+  sessionId: v.optional(v.id("sessions")),
   streamingEntityId: v.string(),
   state: turnStateValidator,
   open: v.boolean(),
@@ -207,18 +366,27 @@ export const turnFields = {
   error: v.optional(v.string()),
   workflowId: v.optional(v.string()),
   placeholderMessageId: v.optional(v.id("messages")),
+  replyTo: v.optional(v.id("messages")),
+  askedBy: v.optional(v.id("users")),
   prompt: v.optional(v.string()),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   model: aiModelValidator,
   sandboxId: v.optional(v.string()),
   repoId: v.id("githubRepos"),
-  /**
-   * Set by the lease reconciler the first time it finds the lease expired
-   * while the sandbox process was still alive; cleared by the next successful
-   * lease renewal. Bounds how long a silent-but-alive turn is tolerated.
-   */
+  taskRun: v.optional(taskRunMarkerValidator),
   silentSince: v.optional(v.number()),
 };
+
+export const coordinatorContextValidator = v.object({
+  summaryHash: v.optional(v.string()),
+  tableHash: v.optional(v.string()),
+  rulesHash: v.optional(v.string()),
+  briefHash: v.optional(v.string()),
+  repoPromptHash: v.optional(v.string()),
+  instructionsHash: v.optional(v.string()),
+  platformHash: v.optional(v.string()),
+  taskBriefHash: v.optional(v.string()),
+});
 
 export const pendingTurnFields = {
   prompt: v.string(),
@@ -226,186 +394,33 @@ export const pendingTurnFields = {
   turnId: v.optional(v.id("turns")),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   model: v.optional(aiModelValidator),
-  /** Build vs plan; the daemon maps this onto Claude `setPermissionMode`. */
   interactionMode: v.optional(interactionModeValidator),
+  coordinatorContext: v.optional(coordinatorContextValidator),
+  daemonLaunch: v.optional(
+    v.object({
+      userId: v.id("users"),
+      ...modelTraitsExecutionFields,
+      providerAccountId: v.optional(v.id("userProviderAccounts")),
+      credentialOwnerUserId: v.optional(v.id("users")),
+    }),
+  ),
 };
 
 export const pendingTurnValidator = v.optional(v.object(pendingTurnFields));
-
-/** Small daemon-poll row kept separate from heavyweight session documents. */
-export const sessionDaemonStateFields = {
-  sessionId: v.id("sessions"),
-  repoId: v.id("githubRepos"),
-  userId: v.id("users"),
-  pendingTurn: pendingTurnValidator,
-  pendingTaskStops: v.optional(v.array(v.string())),
-  cancelRequestedAt: v.optional(v.number()),
-  sandboxSetupPending: v.optional(v.boolean()),
-  // Level-triggered: the usage chip asks the live Claude daemon to report
-  // plan windows via the Agent SDK. claimPendingTurn returns it without
-  // clearing; the refresh action clears it when it stops waiting.
-  usageRefreshRequestedAt: v.optional(v.number()),
-  // Mirrors sessions.claimPausedUntil — the prewarm kill fence is read off
-  // this compact row on the 50ms claim poll.
-  claimPausedUntil: v.optional(v.number()),
-};
 
 export const chatDaemonEntityFields = {
   pendingTurn: pendingTurnValidator,
   syntheticTurnMessageId: v.optional(v.id("messages")),
   backgroundAgents: v.optional(v.array(backgroundAgentEntryValidator)),
+  goal: v.optional(agentGoalValidator),
   pendingTaskStops: v.optional(v.array(v.string())),
-  // Interrupt-cancel signal for a warm Claude daemon: cancelExecution sets this
-  // instead of killing the sandbox process; claimPendingTurn drains it
-  // unconditionally (even mid-turn, with no pendingTurn) so the daemon's poll
-  // loop notices and aborts its in-flight SDK query.
   cancelRequestedAt: v.optional(v.number()),
-  // Same level-triggered flag as sessionDaemonStates.usageRefreshRequestedAt,
-  // for project and task chat daemons.
+  steerRequestedAt: v.optional(v.number()),
+  queueHeldAt: v.optional(v.number()),
   usageRefreshRequestedAt: v.optional(v.number()),
-  // Self-expiring fence set by prewarm around a daemon kill. See
-  // `_chat/daemonClaimPause.ts`: while it is in the future claimPendingTurn
-  // hands back an empty claim so a dying daemon cannot take the turn (and its
-  // 2-minute running lease) with it.
   claimPausedUntil: v.optional(v.number()),
-  /**
-   * When the daemon last claimed `pendingTurn` (cleared when the turn
-   * finalizes). Lets the workflow's re-stage tell "claimed and running" from
-   * "wiped by a cancel race" — tasks/projects have no `turns` row to consult,
-   * unlike sessions. See `_chat/pendingTurnRestage.ts`.
-   */
-  pendingTurnClaimedAt: v.optional(v.number()),
 };
 
-export const agentTaskFields = {
-  ...entityNumIdFields,
-  title: v.string(),
-  description: v.optional(v.string()),
-  // User-attached input files (paperclip / paste in the quick task composer),
-  // stored via Convex file storage. Materialized into the sandbox as
-  // /tmp/eva-attachment-* at launch so the agent can read them.
-  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
-  repoId: v.optional(v.id("githubRepos")),
-  projectId: v.optional(v.id("projects")),
-  tags: v.optional(v.array(v.string())),
-  taskNumber: v.optional(v.number()),
-  status: taskStatusValidator,
-  priority: v.optional(priorityValidator),
-  createdAt: v.number(),
-  updatedAt: v.number(),
-  createdBy: v.id("users"),
-  assignedTo: v.optional(v.id("users")),
-  model: v.optional(aiModelValidator),
-  // The user provider account whose credentials run this task (overriding the
-  // team credential). Absent = use the shared team credential. Resolved at
-  // launch in `signAndLaunchScript`.
-  providerAccountId: v.optional(v.id("userProviderAccounts")),
-  // Model traits for this task's runs (the sandbox chat keeps its own sticky
-  // `last*` copies below). Absent = the model's own default. Turned into
-  // AI_* env vars in `getTaskData` -> `launchOnExistingSandbox`.
-  reasoningLevel: v.optional(reasoningLevelValidator),
-  thinkingEnabled: v.optional(v.boolean()),
-  use1mContext: v.optional(v.boolean()),
-  fastMode: v.optional(v.boolean()),
-  baseBranch: v.optional(v.string()),
-  activeWorkflowId: v.optional(v.string()),
-  scheduledRetryAt: v.optional(v.number()),
-  scheduledAt: v.optional(v.number()),
-  scheduledFunctionId: v.optional(v.id("_scheduled_functions")),
-  // Canonical sandbox shared across run/preview/resolve_conflicts. Persists
-  // across the task lifecycle so reviewers can resume in-sandbox state (DB,
-  // generated fixtures) instead of re-bootstrapping from the branch.
-  sandboxId: v.optional(v.string()),
-  /** Earliest time a dead task's sandbox may be deleted (grace after done/cancelled). */
-  sandboxDeleteAfter: v.optional(v.number()),
-  // Separate from `activeWorkflowId` so a task can host an in-sandbox chat
-  // (via the sandbox view) concurrently with — and without conflicting with —
-  // its main run workflow.
-  activeChatWorkflowId: v.optional(v.string()),
-  // UI state for the reviewer-facing Start/Stop sandbox button.
-  reviewTaskSandboxStatus: v.optional(taskSandboxStatusValidator),
-  // Resolved dev server port + full command for the current sandbox. Stored
-  // so the task panel can route the preview iframe to the right port and
-  // auto-run the dev server in the first terminal pane. Populated by
-  // taskSandboxReady from startSessionServices() output. User Preview port
-  // changes also patch `devPort` (sticky, mirrors sessions).
-  devPort: v.optional(v.number()),
-  devCommand: v.optional(v.string()),
-  // Sticky Preview URL path for this task sandbox (e.g. "/dashboard").
-  previewPath: v.optional(v.string()),
-  // Last ~500 lines of the Preview Console PTY (debounced client writes).
-  terminalHistoryTail: v.optional(v.string()),
-  terminalPanes: v.optional(v.array(terminalPaneValidator)),
-  // The change-request comment that put this task back to "todo" via "Make
-  // changes". Project-task change runs start later (Build Project), decoupled
-  // from the comment, so the id is parked here and copied onto the run's
-  // `triggeringCommentId` when the run is created, then cleared. Lets the
-  // timeline label project re-runs "made changes" like quick-task re-runs.
-  pendingChangeRequestCommentId: v.optional(v.id("taskComments")),
-  ...chatDaemonEntityFields,
-  // Last model used in sandbox chat; page-open prewarm matches the composer.
-  lastChatModel: v.optional(aiModelValidator),
-  // Sticky sandbox-chat traits (mirrors sessions.lastReasoningLevel / …).
-  lastReasoningLevel: v.optional(reasoningLevelValidator),
-  lastThinkingEnabled: v.optional(v.boolean()),
-  lastUse1mContext: v.optional(v.boolean()),
-  lastFastMode: v.optional(v.boolean()),
-  // Soft UX lock while the agent drives the shared desktop Chrome via
-  // browser_lock/browser_unlock MCP tools (mirrors sessions.agentBrowsingAt).
-  agentBrowsingAt: v.optional(v.number()),
-  // Orchestrator session watching this task for completion notifications
-  // (mirrors sessions.watchedByOrchestrator).
-  watchedByOrchestrator: v.optional(v.id("sessions")),
-  /**
-   * Branch the sandbox worktree is actually on, reported live by the in-sandbox
-   * daemon (see callback-src/runtime/branchWatcher.ts). Tasks store no intended
-   * branch — that is derived as `eva/task-<id>` — so this is the only record of
-   * where the checkout really is. Detached HEAD is reported as the short sha.
-   */
-  sandboxBranch: v.optional(v.string()),
-};
-
-export const agentRunFields = {
-  taskId: v.id("agentTasks"),
-  status: runStatusValidator,
-  logs: v.array(logEntryValidator),
-  startedAt: v.optional(v.number()),
-  finishedAt: v.optional(v.number()),
-  finalizingAt: v.optional(v.number()),
-  resultSummary: v.optional(v.string()),
-  prUrl: v.optional(v.string()),
-  error: v.optional(v.string()),
-  prError: v.optional(v.string()),
-  errorType: v.optional(errorTypeValidator),
-  limitResetAt: v.optional(v.number()),
-  exitReason: v.optional(v.string()),
-  sandboxId: v.optional(v.string()),
-  repoId: v.optional(v.id("githubRepos")),
-  deploymentStatus: v.optional(deploymentStatusValidator),
-  deploymentUrl: v.optional(v.string()),
-  mode: v.optional(runModeValidator),
-  // Who started this run (button click or "Make changes" submit). Absent on
-  // runs created before this field existed.
-  triggeredBy: v.optional(v.id("users")),
-  // The change-request comment that started this run, set only for "Make
-  // changes" runs. Lets the timeline link a run to its comment explicitly
-  // rather than guessing by timestamp.
-  triggeringCommentId: v.optional(v.id("taskComments")),
-  // Snapshot of which credential powered this run ("Team" or the account
-  // label). Stored at insert so history stays readable if the account is
-  // renamed or deleted later.
-  credentialSourceLabel: v.optional(v.string()),
-  // Snapshot of the model used for this run. Absent on runs created before
-  // this field existed.
-  model: v.optional(aiModelValidator),
-  // Screenshots and recordings the agent left in the sandbox deliverable
-  // folders, uploaded as the run finishes. A run has no `messages` row to hang
-  // media on — it renders as the quick task's first chat turn or as a timeline
-  // row, both built from this doc — so the ids live here instead.
-  mediaStorageIds: v.optional(v.array(v.id("_storage"))),
-};
-
-/** Lifecycle of a pull request Eva opened, shared by every surface that tracks one. */
 export const prStateValidator = v.union(
   v.literal("draft"),
   v.literal("open"),
@@ -413,201 +428,236 @@ export const prStateValidator = v.union(
   v.literal("closed"),
 );
 
-export const sessionFields = {
-  ...entityNumIdFields,
+export const prOwnerValidator = v.union(
+  v.object({
+    kind: v.literal("session"),
+    sessionId: v.id("sessions"),
+    sessionRepoId: v.optional(v.id("sessionRepos")),
+  }),
+  v.object({
+    kind: v.literal("project"),
+    projectId: v.id("projects"),
+  }),
+);
+
+export const prOwnerRefValidator = v.union(
+  v.object({ kind: v.literal("session"), sessionId: v.id("sessions") }),
+  v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
+);
+
+export const prOriginValidator = v.union(
+  v.literal("eva"),
+  v.literal("agent"),
+);
+
+export const prCiStateValidator = v.union(
+  v.literal("pending"),
+  v.literal("green"),
+  v.literal("red"),
+  v.literal("none"),
+);
+
+export const prWatchValidator = v.object({
+  startedAt: v.number(),
+  headSha: v.optional(v.string()),
+  failedChecks: v.array(v.string()),
+  ciState: v.optional(prCiStateValidator),
+  passed: v.optional(v.boolean()),
+  conflicting: v.boolean(),
+  remarksThrough: v.number(),
+  commentWakes: v.number(),
+  botWakes: v.optional(v.number()),
+  checkAt: v.optional(v.number()),
+  unreadableSince: v.optional(v.number()),
+});
+
+export const pullRequestFields = {
   repoId: v.id("githubRepos"),
-  userId: v.id("users"),
-  title: v.string(),
-  // Set while "Regenerate title" runs so every sidebar shows the in-progress
-  // state live; cleared on success or failure. Clients treat a startedAt older
-  // than a couple of minutes as stale.
-  titleRegeneration: v.optional(v.object({ startedAt: v.number() })),
-  branchName: v.optional(v.string()),
-  // Base branch this session checks out from and creates its branch off of.
-  // Chosen at creation (defaults to the repo default). Persisted so sandbox
-  // restarts/restores rebuild the session branch from the same base instead of
-  // silently falling back to the repo default.
+  prUrl: v.string(),
+  prNumber: v.number(),
+  headBranch: v.optional(v.string()),
   baseBranch: v.optional(v.string()),
+  title: v.optional(v.string()),
+  state: prStateValidator,
+  stateOnArchive: v.optional(v.union(v.literal("draft"), v.literal("open"))),
+  primary: v.boolean(),
+  origin: prOriginValidator,
+  owner: prOwnerValidator,
+  watch: v.optional(prWatchValidator),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+};
+
+const prSummaryFields = {
   prUrl: v.optional(v.string()),
   prState: v.optional(prStateValidator),
-  /** Live PR status (open/draft) Eva closed when archiving. Unarchive reopens it. */
-  prStateOnArchive: v.optional(v.union(v.literal("draft"), v.literal("open"))),
-  sandboxId: v.optional(v.string()),
-  /**
-   * Short, user-safe reason the last wake attempt failed (≤200 chars, stack and
-   * request-id noise stripped). Set wherever a failed start puts the row back to
-   * `closed`; cleared at the start of every new attempt and on every transition
-   * to `active`. Without it a failed start is indistinguishable from a sleeping
-   * sandbox — a grey dot with no explanation and no retry.
-   */
-  sandboxError: v.optional(v.string()),
-  /** Earliest time an archived session's sandbox may be deleted (48h grace). */
-  sandboxDeleteAfter: v.optional(v.number()),
-  ptySessionId: v.optional(v.string()),
-  updatedAt: v.optional(v.number()),
-  status: sessionStatusValidator,
-  archived: v.optional(v.boolean()),
-  summary: v.optional(v.array(v.string())),
+  prCount: v.optional(v.number()),
+};
+
+export const pinnedQuestionValidator = v.object({
+  payload: v.string(),
+  askedAt: v.number(),
+  messageId: v.optional(v.id("messages")),
+});
+
+export const sessionChatFields = {
+  sessionId: v.id("sessions"),
+  repoId: v.id("githubRepos"),
+  userId: v.id("users"),
   createdBy: v.optional(v.id("users")),
-  planContent: v.optional(v.string()),
-  /** Sticky Plan/Build toggle. Absent sessions are Build. */
-  lastInteractionMode: v.optional(interactionModeValidator),
-  activeWorkflowId: v.optional(v.string()),
-  /**
-   * Set the first time this session opens a durable Turn. Missing sessions may
-   * still have a pre-cutover workflow in flight, so projections temporarily
-   * consult the legacy workflow fields until this marker is written.
-   */
-  turnLifecycleVersion: v.optional(v.literal(2)),
-  // The user provider account chosen for this session's runs (overriding the
-  // team credential). Session-scoped so the page-open daemon prewarm — which
-  // has no per-message context — still injects the right account. Absent = team
-  // credential. Set by startExecute from the composer's picker.
+  updatedAt: v.optional(v.number()),
+  lastTurnFinishedAt: v.optional(v.number()),
+  lastPersonMessageAt: v.optional(v.number()),
   providerAccountId: v.optional(v.id("userProviderAccounts")),
-  // The AI provider the session started on, taken from the model chosen at
-  // creation. Not a lock — the composer can move a session onto any visible
-  // model, including another provider's. Read as the fallback "previous
-  // provider" when a turn's predecessor carries no model stamp, so unstamped
-  // history is not replayed to the provider that already holds it (see
-  // `_shared/modelHandoff.ts`). Absent on older sessions.
   provider: v.optional(aiProviderValidator),
-  // Last model the user sent on this session. Page-open prewarm uses this so
-  // the warm daemon matches the composer's picker instead of defaulting to sonnet.
   lastModel: v.optional(aiModelValidator),
-  // Sticky composer effort for this session (mirrors lastModel). Without this,
-  // effort only lived in localStorage and reloads fell back to the model
-  // default (Claude → high), silently undoing a Medium pick.
   lastReasoningLevel: v.optional(reasoningLevelValidator),
-  // Sticky thinking / 1M context / Fast toggles (same contract as lastReasoningLevel).
   lastThinkingEnabled: v.optional(v.boolean()),
   lastUse1mContext: v.optional(v.boolean()),
   lastFastMode: v.optional(v.boolean()),
-  // Sticky Preview URL path for this session (e.g. "/dashboard"). Device
-  // viewport stays tab-local; port reuses `devPort` below.
+  claudePersistenceSeed: v.optional(v.string()),
+  pinnedQuestion: v.optional(pinnedQuestionValidator),
+  posterIds: v.optional(v.array(v.id("users"))),
+  coordinatorContext: v.optional(
+    v.object({ ...coordinatorContextValidator.fields, fromTime: v.number() }),
+  ),
+  ...chatDaemonEntityFields,
+};
+
+export const taskRunValidator = v.object({
+  state: v.literal("scheduled"),
+  at: v.number(),
+  jobId: v.id("_scheduled_functions"),
+});
+
+/**
+ * What a session is, and a work session's record (B14). Every work session
+ * (standalone, project task, Draft) has `workStatus`; a project's coordinator
+ * chat has `coordinatorOf`, its preview `previewOf`, and a Manager Ave chat
+ * `aveThreadOf`. `legacyTaskNumber` is the old task `numId`, kept so old
+ * `/projects/P/<task number>` links redirect. The old `owner` field went
+ * after schema-narrowing-ok: sessionOwnerMarkers, and the leftover task ids
+ * across tables after schema-narrowing-ok: clearTaskIdFields.
+ */
+export const sessionWorkFields = {
+  projectId: v.optional(v.id("projects")),
+  coordinatorOf: v.optional(v.id("projects")),
+  previewOf: v.optional(v.id("projects")),
+  aveThreadOf: v.optional(v.id("aveThreads")),
+  workStatus: v.optional(taskStatusValidator),
+  description: v.optional(v.string()),
+  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
+  tags: v.optional(v.array(v.string())),
+  priority: v.optional(priorityValidator),
+  origin: v.optional(taskOriginValidator),
+  run: v.optional(taskRunValidator),
+  createdAt: v.optional(v.number()),
+  shippedAt: v.optional(v.number()),
+  closedAt: v.optional(v.number()),
+  approvedAt: v.optional(v.number()),
+  handedToCoordinatorAt: v.optional(v.number()),
+  mergedIntoSessionId: v.optional(v.id("sessions")),
+  coordinatorRetries: v.optional(v.number()),
+  phaseLabel: v.optional(v.string()),
+  legacyTaskNumber: v.optional(v.number()),
+};
+
+export const sessionFields = {
+  ...entityNumIdFields,
+  ...softDeleteFields,
+  ...sessionWorkFields,
+  repoId: v.id("githubRepos"),
+  userId: v.id("users"),
+  title: v.string(),
+  titleRegeneration: v.optional(v.object({ startedAt: v.number() })),
+  branchName: v.optional(v.string()),
+  baseBranch: v.optional(v.string()),
+  stackOnPrNumber: v.optional(v.number()),
+  prUrl: v.optional(v.string()),
+  prState: v.optional(prStateValidator),
+  prCount: v.optional(v.number()),
+  sandboxId: v.optional(v.string()),
+  sandboxError: v.optional(v.string()),
+  ptySessionId: v.optional(v.string()),
+  updatedAt: v.optional(v.number()),
+  status: sessionStatusValidator,
+  sandboxStartAttempt: v.optional(v.number()),
+  archive: v.optional(
+    v.object({
+      archivedAt: v.number(),
+      sandboxDeleteAfter: v.optional(v.number()),
+    }),
+  ),
+  createdBy: v.optional(v.id("users")),
+  planContent: v.optional(v.string()),
+  lastInteractionMode: v.optional(interactionModeValidator),
   previewPath: v.optional(v.string()),
-  // Last ~500 lines of the Preview Console PTY (debounced client writes). Cap
-  // keeps sessions.get reads small; full scrollback stays in sessionStorage.
+  previewPanePaths: v.optional(v.array(previewPanePathValidator)),
   terminalHistoryTail: v.optional(v.string()),
   devPort: v.optional(v.number()),
   devCommand: v.optional(v.string()),
   terminalPanes: v.optional(v.array(terminalPaneValidator)),
+  deploymentPoll: v.optional(deploymentPoll),
   deploymentStatus: v.optional(deploymentStatusValidator),
   deploymentUrl: v.optional(v.string()),
   ...chatDaemonEntityFields,
-  // Soft UX lock while the agent drives the shared desktop Chrome via
+  lastTurnFinishedAt: v.optional(v.number()),
+  lastPersonMessageAt: v.optional(v.number()),
   agentBrowsingAt: v.optional(v.number()),
-  // True while a new session's sandbox finishes pulling the latest base branch
-  // and reinstalling drifted dependencies, after early-ready already unlocked
-  // chat. `claimPendingTurn` withholds the queued first turn until this clears,
-  // so the agent never runs against a stale snapshot checkout or baked modules.
   sandboxSetupPending: v.optional(v.boolean()),
-  // True from early-ready until final-ready, i.e. while the session lifecycle
-  // is still launching background/startup services. Gates the Preview poll's
-  // background heal so it never relaunches daemons the lifecycle is about to
-  // launch itself (double launch orphaned children and truncated logs).
   sandboxServicesPending: v.optional(v.boolean()),
-  // Persistent per-user master ("orchestrator") session. Set only at creation —
-  // the sandbox token's orchestrator claim is minted at launch, never toggled.
-  isOrchestrator: v.optional(v.boolean()),
-  // Orchestrator session watching this one for completion notifications. Set
-  // implicitly when the master touches this session (send/create) or via
-  // watch_agent; cleared by unwatch_agent or when the master is gone.
-  watchedByOrchestrator: v.optional(v.id("sessions")),
-  /**
-   * Branch the sandbox worktree is actually on, reported live by the in-sandbox
-   * daemon (see callback-src/runtime/branchWatcher.ts). Distinct from
-   * `branchName`, which is what Eva asked the sandbox to check out at boot.
-   * Detached HEAD is reported as the short commit sha.
-   */
+  watchedByAve: v.optional(v.id("aveThreads")),
   sandboxBranch: v.optional(v.string()),
-  // Saved codebase group the session was created from, when one prefilled the
-  // linked repo selection. Informational: the `sessionRepos` rows are the
-  // source of truth, so editing the group later never rewrites this session.
+  sandboxGitSync: v.optional(sandboxGitSyncValidator),
   repoGroupId: v.optional(v.id("repoGroups")),
-  // How many `sessionRepos` rows this session has. Denormalised so list rows
-  // and resume paths can tell a multi-repo session apart without a join.
   linkedRepoCount: v.optional(v.number()),
+  forkedFromSessionId: v.optional(v.id("sessions")),
+  forkSourceSandboxId: v.optional(v.string()),
+  forkRestartsSource: v.optional(v.boolean()),
+  groupingProjectId: v.optional(v.id("projects")),
 };
 
-/**
- * One extra GitHub repo cloned into a session's sandbox alongside the primary.
- * The primary stays at `/tmp/repo` (symlinked into the workspace); every linked
- * repo is a whole checkout at `/tmp/workspace/<name>` on the same branch name as
- * the primary, with its own optional pull request.
- *
- * A row is always the entire repository — monorepo sibling app rows share one
- * checkout, so `rootDirectory` has no meaning here and is deliberately absent.
- */
 export const sessionRepoFields = {
   sessionId: v.id("sessions"),
   repoId: v.id("githubRepos"),
   owner: v.string(),
   name: v.string(),
   installationId: v.number(),
-  /** Absolute clone path in the sandbox: `/tmp/workspace/<name>`. */
   path: v.string(),
-  /** The session branch, identical to the primary's `eva/session-<id>`. */
   branchName: v.string(),
   baseBranch: v.string(),
-  prUrl: v.optional(v.string()),
-  prState: v.optional(prStateValidator),
   installDependencies: v.boolean(),
-  /** Set once the sandbox has finished cloning this repo. */
   clonedAt: v.optional(v.number()),
   devPort: v.optional(v.number()),
   devCommand: v.optional(v.string()),
 };
 
-/**
- * A saved "codebase group": one primary repo plus the linked repos that should
- * be cloned with it. Prefills the new-session picker; never edits live sessions.
- */
 export const repoGroupFields = {
   name: v.string(),
   createdBy: v.id("users"),
-  /** Copied from the primary repo so teammates see the group. */
   teamId: v.optional(v.id("teams")),
   primaryRepoId: v.id("githubRepos"),
   linkedRepoIds: v.array(v.id("githubRepos")),
   installDependencies: v.optional(v.boolean()),
-  // Seeded multi-repo snapshot captured for this exact membership, and the
-  // fingerprint of the inputs it was built from (mirrors `githubRepos`).
   seededSnapshotName: v.optional(v.string()),
   seededFingerprint: v.optional(v.string()),
   createdAt: v.number(),
   updatedAt: v.optional(v.number()),
 };
 
-export const syncSettingFields = {
-  owner: v.string(),
-  name: v.string(),
-  enabled: v.boolean(),
-};
-
-/** One built-in slash command reported by a harness CLI's init handshake. */
 export const harnessSkillValidator = v.object({
   name: v.string(),
   description: v.string(),
   argumentHint: v.optional(v.string()),
 });
 
-/**
- * The built-in skill catalog a harness CLI ships with, one row per provider.
- * Deliberately global rather than per repo: every sandbox boots from the same
- * image, so the CLI build — and therefore its command list — is fleet-wide.
- * Reported by the provider daemon at session start (see
- * `harnessSkills.upsertForProvider`) and read by the composer's `/` picker,
- * which falls back to a static list until the first sandbox reports.
- */
 export const harnessSkillCatalogFields = {
   provider: aiProviderValidator,
-  /** Harness CLI version the catalog was read from, e.g. "2.1.239". */
   cliVersion: v.string(),
   skills: v.array(harnessSkillValidator),
   updatedAt: v.number(),
 };
 
-/** One short-lived, single-use credential for a sandbox catalog report. */
 export const harnessSkillReportTokenFields = {
   tokenHash: v.string(),
   provider: aiProviderValidator,
@@ -620,7 +670,6 @@ export const repoSkillFields = {
   repoId: v.id("githubRepos"),
   title: v.string(),
   description: v.optional(v.string()),
-  /** Full SKILL.md body from the last successful GitHub sync. */
   content: v.optional(v.string()),
   sourcePath: v.optional(v.string()),
   sourceSha: v.optional(v.string()),
@@ -631,38 +680,24 @@ export const repoSkillFields = {
   createdAt: v.number(),
 };
 
-/** Large SKILL.md body split from repoSkills so list queries read metadata only. */
 export const repoSkillContentFields = {
   skillId: v.id("repoSkills"),
   content: v.string(),
 };
 
-/**
- * One installed Eva system skill per canonical repo. The definition itself
- * lives in `convex/_systemSkills/registry.ts`; this row only records that the
- * repo opted in, so nothing is written to the user's codebase.
- */
 export const repoSystemSkillFields = {
   repoId: v.id("githubRepos"),
-  /** Registry key, e.g. "eva-capture". */
   name: v.string(),
   installedBy: v.id("users"),
   installedAt: v.number(),
 };
 
-// Lifecycle of a single app's seeded-snapshot build within Step 5: actively
-// seeding, captured successfully, or fell back to the base Image.
 export const seededAppStatusValidator = v.union(
   v.literal("running"),
   v.literal("seeded"),
   v.literal("fallback"),
 );
 
-// Per-app outcome of a seeded-snapshot build (recorded per snapshotBuild during
-// Step 5). status tracks the lifecycle (running while in progress); is optional
-// for build records created before the field existed (treat absent as terminal,
-// inferred from seededSnapshotName). seededSnapshotName is the captured snapshot
-// name on success, or null while running / when it fell back to the base Image.
 export const seededAppResultValidator = v.object({
   repoId: v.id("githubRepos"),
   app: v.optional(v.string()),
@@ -670,28 +705,26 @@ export const seededAppResultValidator = v.object({
   seededSnapshotName: v.union(v.string(), v.null()),
 });
 
-/** Fields for `snapshotBuilds` — schema and query returns share this. */
 export const snapshotBuildFields = {
   repoSnapshotId: v.id("repoSnapshots"),
   status: snapshotBuildStatusValidator,
   triggeredBy: snapshotBuildTriggerValidator,
-  // "base" (image only) vs "seeded" (boots + seeds DB before capture).
-  // Optional: legacy rows predate this field and render without a type.
   kind: v.optional(snapshotBuildKindValidator),
-  // Sandbox provider used for this build (set at workflow start).
-  provider: v.optional(sandboxProviderKindValidator),
   logs: v.string(),
   error: v.optional(v.string()),
   workflowRunId: v.optional(v.number()),
-  // Workflow driving this build, so a cancel can stop the run rather than
-  // only relabelling the row. Optional: rows predating the field have none.
   workflowId: v.optional(v.string()),
   startedAt: v.number(),
   completedAt: v.optional(v.number()),
   retryCount: v.optional(v.number()),
-  // Per-app seeding outcomes captured during Step 5 of the build workflow.
   seededApps: v.optional(v.array(seededAppResultValidator)),
 };
+
+export const sandboxSizeValidator = v.union(
+  v.literal("small"),
+  v.literal("medium"),
+  v.literal("large"),
+);
 
 export const githubRepoFields = {
   owner: v.string(),
@@ -711,160 +744,178 @@ export const githubRepoFields = {
   defaultFastMode: v.optional(v.boolean()),
   sessionsVncEnabled: v.optional(v.boolean()),
   sessionsVscodeEnabled: v.optional(v.boolean()),
-  // Opt-out: when true, other sandboxes may not mint read tokens for this
-  // repository (see _githubRepos/sandboxRead.ts). Shared across sibling app rows.
   sandboxReadExcluded: v.optional(v.boolean()),
-  // Which provider creates this codebase's NEW sandboxes (unset = vercel).
-  // Existing sandboxes stay on the provider that made them (routed by id, see
-  // _sandbox/factory.ts). Shared across sibling app rows.
   sandboxProvider: v.optional(sandboxProviderKindValidator),
+  agentMemoryEnabled: v.optional(v.boolean()),
+  sandboxSize: v.optional(sandboxSizeValidator),
   hidden: v.optional(v.boolean()),
   deploymentProjectName: v.optional(v.string()),
   domains: v.optional(v.array(v.string())),
   mcpRootPrompt: v.optional(v.string()),
   startupCommands: v.optional(v.array(v.string())),
   backgroundCommands: v.optional(v.array(v.string())),
-  // Clean-shutdown commands run before snapshotting a seeded sandbox so on-disk
-  // volumes (e.g. local Postgres) flush consistently. Used by the seeded-snapshot
-  // build stage; not run on normal sandbox starts.
   stopCommands: v.optional(v.array(v.string())),
-  // Name of this app's seeded running-sandbox snapshot (filesystem snapshot with
-  // the DB already seeded), set by the seeded-snapshot build when it succeeds.
-  // Preferred over the base Image snapshot at sandbox-create time for fast starts.
   seededSnapshotName: v.optional(v.string()),
-  // Fingerprint of the seed inputs (startup/background/stop commands + config
-  // file blobs) captured when seededSnapshotName was built. When unchanged, the
-  // build workflow skips re-seeding — the existing snapshot's data is identical
-  // and re-capturing it would only contend with the image build.
   seededFingerprint: v.optional(v.string()),
+  evaConfig: v.optional(
+    v.object({
+      ref: v.string(),
+      syncedAt: v.number(),
+      error: v.optional(v.string()),
+      appListed: v.optional(v.boolean()),
+      mcpServers: v.array(
+        v.object({
+          name: v.string(),
+          kind: v.union(v.literal("http"), v.literal("stdio")),
+          target: v.string(),
+        }),
+      ),
+    }),
+  ),
   devPort: v.optional(v.number()),
   devCommand: v.optional(v.string()),
   systemPrompt: v.optional(v.string()),
-  // Convex storage id of an uploaded logo image shown next to the repo in repo
-  // lists. Per-app (not shared across monorepo siblings). Resolved to a URL by
-  // list/listByTeam via ctx.storage.getUrl.
   logoStorageId: v.optional(v.id("_storage")),
-  // Optional display name shown in the sidebar / repo lists instead of the
-  // GitHub name (or monorepo leaf). Per-app; empty clears back to the default.
   label: v.optional(v.string()),
+  connectors: v.optional(v.array(repoConnectorSettingValidator)),
 };
 
-/** Eva team (personal or shared). Logo/background resolve to URLs in list/get. */
 export const teamFields = {
   name: v.string(),
+  connectors: v.optional(v.array(teamConnectorSettingValidator)),
   createdBy: v.id("users"),
   createdAt: v.number(),
   isPersonal: v.optional(v.boolean()),
-  // Convex storage id of an uploaded team icon. Resolved to a URL by
-  // teams.list / teams.get / users.listTeamWithMembers via ctx.storage.getUrl.
   logoStorageId: v.optional(v.id("_storage")),
-  // Wide banner image shown behind the app sidebar header for this team's repos.
   backgroundStorageId: v.optional(v.id("_storage")),
 };
 
+export const projectPreviewSyncValidator = v.union(
+  v.object({
+    kind: v.literal("syncing"),
+    attempt: v.number(),
+    commit: v.optional(v.string()),
+    startedAt: v.number(),
+  }),
+  v.object({
+    kind: v.literal("ready"),
+    attempt: v.number(),
+    commit: v.string(),
+    at: v.number(),
+  }),
+  v.object({
+    kind: v.literal("failed"),
+    attempt: v.number(),
+    commit: v.optional(v.string()),
+    logTail: v.string(),
+    at: v.number(),
+  }),
+);
+
+export const projectPreviewSyncModeValidator = v.union(
+  v.literal("pull"),
+  v.literal("restart"),
+);
+
 export const projectFields = {
   ...entityNumIdFields,
+  archivedAt: v.optional(v.number()),
+  completedAt: v.optional(v.number()),
   repoId: v.id("githubRepos"),
+  summaryDocId: v.optional(v.id("docs")),
+  phaseLabels: v.optional(v.array(v.string())),
   userId: v.id("users"),
   title: v.string(),
   description: v.optional(v.string()),
   branchName: v.optional(v.string()),
   baseBranch: v.optional(v.string()),
-  prUrl: v.optional(v.string()),
-  sandboxId: v.optional(v.string()),
-  lastSandboxActivity: v.optional(v.number()),
-  // UI state for the project-level Start/Stop preview sandbox button.
-  // Mirrors `agentTasks.reviewTaskSandboxStatus` lifecycle.
-  reviewProjectSandboxStatus: v.optional(taskSandboxStatusValidator),
-  // Dev port + full command for the active project preview sandbox.
-  // Populated by `projectSandboxReady` from `startSessionServices` output.
-  // User Preview port changes also patch `devPort` (sticky, mirrors sessions).
-  devPort: v.optional(v.number()),
-  devCommand: v.optional(v.string()),
-  // Sticky Preview URL path for this project sandbox (e.g. "/dashboard").
-  previewPath: v.optional(v.string()),
-  // Last ~500 lines of the Preview Console PTY (debounced client writes).
-  terminalHistoryTail: v.optional(v.string()),
-  terminalPanes: v.optional(v.array(terminalPaneValidator)),
-  phase: phaseValidator,
-  /** How the project was created: AI interview/plan vs tasks-only container. */
-  planningMode: v.optional(
-    v.union(v.literal("interview"), v.literal("tasks_only")),
-  ),
+  ...prSummaryFields,
   priority: v.optional(priorityValidator),
   rawInput: v.string(),
   projectLead: v.optional(v.id("users")),
   members: v.optional(v.array(v.id("users"))),
   projectStartDate: v.optional(v.number()),
   projectEndDate: v.optional(v.number()),
-  activeWorkflowId: v.optional(v.string()),
-  activeBuildWorkflowId: v.optional(v.string()),
-  // Separate from build + spec workflows so the in-sandbox chat can run
-  // independently of the project's other lifecycle workflows.
-  activeChatWorkflowId: v.optional(v.string()),
-  scheduledBuildAt: v.optional(v.number()),
-  scheduledBuildFunctionId: v.optional(v.id("_scheduled_functions")),
-  lastBuildError: v.optional(v.string()),
   branchVersion: v.optional(v.number()),
-  // Set when chat or other queue helpers touch the project. Mirrors
-  // `sessions.updatedAt` so the same queue/list helpers work uniformly.
+  usesProjectBranch: v.optional(v.boolean()),
   updatedAt: v.optional(v.number()),
-  codeReviewer: v.optional(v.id("users")),
   tags: v.optional(v.array(v.string())),
-  model: v.optional(aiModelValidator),
-  // Whose credential this project's model preference is tied to (null/absent =
-  // team). Mirrors agentTasks.providerAccountId for the project metadata picker.
-  providerAccountId: v.optional(v.id("userProviderAccounts")),
-  ...chatDaemonEntityFields,
-  // Last model used in sandbox chat; page-open prewarm matches the composer.
-  lastChatModel: v.optional(aiModelValidator),
-  // Sticky sandbox-chat traits (mirrors sessions.lastReasoningLevel / …).
-  lastReasoningLevel: v.optional(reasoningLevelValidator),
-  lastThinkingEnabled: v.optional(v.boolean()),
-  lastUse1mContext: v.optional(v.boolean()),
-  lastFastMode: v.optional(v.boolean()),
-  // Soft UX lock while the agent drives the shared desktop Chrome via
-  // browser_lock/browser_unlock MCP tools (mirrors sessions.agentBrowsingAt).
-  agentBrowsingAt: v.optional(v.number()),
-  /**
-   * Branch the sandbox worktree is actually on, reported live by the in-sandbox
-   * daemon (see callback-src/runtime/branchWatcher.ts). Distinct from
-   * `branchName`, which is what Eva asked the sandbox to check out at boot.
-   * Detached HEAD is reported as the short commit sha.
-   */
-  sandboxBranch: v.optional(v.string()),
+  lastTurnFinishedAt: v.optional(v.number()),
+  lastPersonMessageAt: v.optional(v.number()),
+  timeZone: v.optional(v.string()),
+  watchedByAve: v.optional(v.id("aveThreads")),
+  preview: v.optional(projectPreviewSyncValidator),
+  previewStopped: v.optional(v.boolean()),
+  taskModel: v.optional(aiModelValidator),
+  maxOpusTasks: v.optional(v.number()),
 };
 
-export const projectDetailsFields = {
-  projectId: v.id("projects"),
-  conversationHistory: v.array(conversationMessageValidator),
-  generatedSpec: v.optional(v.string()),
-};
+/**
+ * Repo events an automation can react to (see `_automationEvents/events.ts`).
+ * `ci_failed` and `pr_feedback` only ever fire for PRs Eva opened.
+ */
+export const repoEventKindValidator = v.union(
+  v.literal("ci_failed"),
+  v.literal("pr_feedback"),
+  v.literal("issue_labeled"),
+  v.literal("pr_opened"),
+  v.literal("pr_merged"),
+  v.literal("pr_updated"),
+  v.literal("mentioned"),
+  v.literal("production_alert"),
+);
+
+export const automationTriggerValidator = v.union(
+  v.object({ kind: v.literal("cron") }),
+  v.object({
+    kind: v.literal("event"),
+    events: v.array(repoEventKindValidator),
+    label: v.optional(v.string()),
+  }),
+);
 
 export const automationFields = {
   ...entityNumIdFields,
+  ...softDeleteFields,
   repoId: v.id("githubRepos"),
   title: v.string(),
   description: v.string(),
   cronSchedule: v.string(),
+  trigger: v.optional(automationTriggerValidator),
   model: v.optional(aiModelValidator),
+  providerAccountId: v.optional(v.id("userProviderAccounts")),
+  reasoningLevel: v.optional(reasoningLevelValidator),
+  thinkingEnabled: v.optional(v.boolean()),
+  use1mContext: v.optional(v.boolean()),
+  fastMode: v.optional(v.boolean()),
   enabled: v.boolean(),
   readOnly: v.optional(v.boolean()),
   actionsEnabled: v.optional(v.boolean()),
   shared: v.optional(v.boolean()),
-  // When true, a successful run broadcasts its result summary by email to every
-  // user with email notifications enabled (see automationEmail.sendAutomationEmail).
   sendEmail: v.optional(v.boolean()),
+  autoStartTasks: v.optional(v.boolean()),
+  alertSecretHash: v.optional(v.string()),
+  emailAutoSend: v.optional(v.boolean()),
   cronJobId: v.optional(v.string()),
-  // Set when this row is a per-repo install of a hardcoded system automation
-  // (see _automations/systemAutomations.ts). Content fields hold placeholders;
-  // the catalog overlays title/description/cronSchedule/readOnly/actionsEnabled
-  // at read and run time, so editing the code updates every install at once.
   systemKey: v.optional(v.string()),
   createdBy: v.id("users"),
   createdAt: v.number(),
   updatedAt: v.number(),
 };
+
+export const automationRunEmailValidator = v.object({
+  status: v.union(
+    v.literal("draft"),
+    v.literal("sending"),
+    v.literal("sent"),
+    v.literal("failed"),
+    v.literal("discarded"),
+  ),
+  subject: v.string(),
+  body: v.string(),
+  undeliveredUserIds: v.optional(v.array(v.id("users"))),
+  attempt: v.optional(v.number()),
+});
 
 export const automationRunFields = {
   automationId: v.id("automations"),
@@ -880,14 +931,34 @@ export const automationRunFields = {
   activeWorkflowId: v.optional(v.string()),
   activityLog: v.optional(v.string()),
   findings: v.optional(v.array(automationFindingValidator)),
+  email: v.optional(automationRunEmailValidator),
+  eventKind: v.optional(repoEventKindValidator),
+  eventKey: v.optional(v.string()),
+  targetUrl: v.optional(v.string()),
+  eventCursor: v.optional(v.number()),
+  createdSessionId: v.optional(v.id("sessions")),
+  superseded: v.optional(v.boolean()),
+  headSha: v.optional(v.string()),
+  headShas: v.optional(v.array(v.string())),
+  checkRunId: v.optional(v.number()),
+  pushedSha: v.optional(v.string()),
+  commentNodeId: v.optional(v.string()),
 };
 
-/**
- * Usage columns denormalised from `rawResultEvent` at write time (see
- * `_logs/usage.ts`) so the Usage page aggregates without parsing JSON blobs.
- * Optional until the backfill migration has run; rows without a result event
- * never get them.
- */
+export const changelogVoteFields = {
+  runId: v.id("automationRuns"),
+  userId: v.id("users"),
+  itemIndex: v.optional(v.number()),
+  vote: v.union(
+    v.literal("up"),
+    v.literal("down"),
+    v.literal("love"),
+    v.literal("ok"),
+    v.literal("meh"),
+  ),
+  updatedAt: v.number(),
+};
+
 export const logUsageFields = {
   costUsd: v.optional(v.number()),
   model: v.optional(v.string()),
@@ -900,6 +971,11 @@ export const logUsageFields = {
   contextWindow: v.optional(v.number()),
 };
 
+/**
+ * One completion's usage row. `rawResultEvent` is legacy: new rows keep the
+ * raw JSON in `logResultEvents` so list and summary reads stay small, and
+ * `dataMigrations:splitLogResultEvents` moves old rows' JSON across.
+ */
 export const logFields = {
   entityType: v.string(),
   entityId: v.string(),
@@ -911,6 +987,32 @@ export const logFields = {
   ...logUsageFields,
 };
 
+export const logResultEventFields = {
+  logId: v.id("logs"),
+  rawResultEvent: v.string(),
+};
+
+export const previewPagePointValidator = v.object({ x: v.number(), y: v.number() });
+
+const previewAnnotationFields = {
+  pagePath: v.string(),
+  element: v.string(),
+  selector: v.optional(v.string()),
+  path: v.optional(v.string()),
+  text: v.optional(v.string()),
+  point: v.optional(previewPagePointValidator),
+  pageTitle: v.optional(v.string()),
+  snapshot: v.optional(v.id("_storage")),
+};
+
+export const previewAnnotationValidator = v.object(previewAnnotationFields);
+
+export const storedPreviewAnnotationValidator = v.object({
+  ...previewAnnotationFields,
+  resolvedAt: v.optional(v.number()),
+  resolvedBy: v.optional(v.id("users")),
+});
+
 export const messageFields = {
   role: roleValidator,
   content: v.string(),
@@ -918,79 +1020,70 @@ export const messageFields = {
   finishedAt: v.optional(v.number()),
   activityLog: v.optional(v.string()),
   userId: v.optional(v.id("users")),
-  parentId: v.union(v.id("sessions"), v.id("projects"), v.id("agentTasks")),
-  // Client-generated id (crypto.randomUUID) set when a user message is sent
-  // optimistically. Lets the client dedup its local pending row against the
-  // server row once the reactive query delivers it.
+  parentId: chatParentIdValidator,
   clientId: v.optional(v.string()),
+  annotation: v.optional(storedPreviewAnnotationValidator),
   isSystemAlert: v.optional(v.boolean()),
+  alertTone: v.optional(v.literal("warning")),
   errorDetail: v.optional(v.string()),
-  // Assistant rows: why the turn failed, when the client needs to react to the
-  // class of failure (the usage-limit recovery banner). Only "rate_limit" is
-  // stamped today; unclassified failures leave it unset.
+  stopped: v.optional(v.literal(true)),
   errorType: v.optional(errorTypeValidator),
+  limitResetAt: v.optional(v.number()),
   variations: v.optional(v.array(variationValidator)),
   imageStorageId: v.optional(v.id("_storage")),
   videoStorageId: v.optional(v.id("_storage")),
-  // Agent-captured media (recordings/screenshots), in capture order.
-  // Supersedes imageStorageId/videoStorageId, which remain only for
-  // pre-migration docs.
   mediaStorageIds: v.optional(v.array(v.id("_storage"))),
-  // User-attached input images (pasted/dropped in the composer), stored via
-  // Convex file storage. Delivered to the agent as files it can read.
+  mediaNames: v.optional(v.record(v.id("_storage"), v.string())),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   pendingQuestion: v.optional(v.string()),
-  // Convex-side guard only — synthetic continuations are rendered like normal
-  // turns; the UI does not read this flag.
   isSyntheticTurn: v.optional(v.boolean()),
-  // Snapshot of which credential powered this chat turn ("Team" or the
-  // account label). Set on user messages at send/dequeue time.
+  taskRun: v.optional(taskRunMarkerValidator),
   credentialSourceLabel: v.optional(v.string()),
-  // User rows: model chosen in the composer, snapshotted at send/dequeue so the
-  // chat can show a provider icon + tooltip later. Assistant rows: the provider
-  // checkpoint, stamped on successful completion — everything after the last
-  // checkpoint for a provider is what a cross-provider catch-up replays (see
-  // `_shared/modelHandoff.ts`).
+  credentialAccountId: v.optional(v.id("userProviderAccounts")),
   model: v.optional(aiModelValidator),
   reasoningLevel: v.optional(reasoningLevelValidator),
-  // User-role message injected via MCP (master session or user OAuth
-  // connector). Drives a "via MCP" badge in chat.
   sentViaOrchestrator: v.optional(v.boolean()),
-  // User-role wake-up row inserted into the master session when a watched
-  // child agent finishes. Drives distinct UI styling.
+  systemSender: v.optional(systemSenderValidator),
+  coordinatorLink: v.optional(coordinatorLinkValidator),
+  sentToTask: v.optional(sentToTaskValidator),
   orchestratorNotification: v.optional(v.boolean()),
-  // Turn checkpoint (assistant rows on session, quick-task and project chat):
-  // sandbox git HEAD when the turn started and after persistTurnWork
-  // committed/pushed at turn end. Equal shas mean the turn changed no code.
-  // Absent on turns from pre-checkpoint callback bundles and on task runs.
+  quietReply: v.optional(v.literal(true)),
+  quiet: v.optional(v.literal(true)),
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
-  // Multi-repo turn checkpoints: one entry per checked-out repo, the primary
-  // filed under "/tmp/repo" and each linked repo under its workspace path.
-  // Supersede `beforeSha`/`afterSha` when present; single-repo sessions keep
-  // writing only the scalars.
   beforeShas: v.optional(v.array(repoShaValidator)),
   afterShas: v.optional(v.array(repoShaValidator)),
-  // Assistant rows: Jev's verdict on whether the turn's diff strayed beyond
-  // what the prompt asked for. Needs beforeSha/afterSha, so it follows the same
-  // three chat surfaces; task runs never checkpoint and so never carry one.
   scopeCheck: v.optional(scopeCheckValidator),
+  replyTo: v.optional(v.id("messages")),
+  answerId: v.optional(v.id("messages")),
+  replyCount: v.optional(v.number()),
+  lastReplyAt: v.optional(v.number()),
+  replierIds: v.optional(v.array(v.id("users"))),
+  threadSessionIds: v.optional(v.array(v.id("sessions"))),
+  taskEvent: v.optional(taskEventValidator),
+  replyQuote: v.optional(
+    v.object({ messageId: v.id("messages"), text: v.string() }),
+  ),
+};
+
+/** One person's Manager Ave chat: its session (`aveThreadOf` set) runs in the sandbox. */
+export const aveThreadFields = {
+  userId: v.id("users"),
+  sessionId: v.optional(v.id("sessions")),
+  readAt: v.optional(v.number()),
+  archivedAt: v.optional(v.number()),
+  updatedAt: v.number(),
 };
 
 export const queuedMessageFields = {
-  parentId: v.union(v.id("sessions"), v.id("projects"), v.id("agentTasks")),
+  parentId: chatParentIdValidator,
   content: v.string(),
-  /** Compact chat-display text; `content` remains the full agent message. */
   displayContent: v.optional(v.string()),
+  annotation: v.optional(previewAnnotationValidator),
   createdAt: v.number(),
-  // Sort key for queue run order. Enqueue sets Date.now() (appends to the end);
-  // the reorder mutation rewrites this to 0-based positions. Optional so the
-  // field deploys without a migration; legacy rows without it sort first.
   order: v.optional(v.number()),
   userId: v.id("users"),
   model: v.optional(aiModelValidator),
-  // Carried alongside `model` so a queued message runs on the same user account
-  // that was selected when it was enqueued.
   providerAccountId: v.optional(v.id("userProviderAccounts")),
   reasoningLevel: v.optional(reasoningLevelValidator),
   thinkingEnabled: v.optional(v.boolean()),
@@ -998,132 +1091,184 @@ export const queuedMessageFields = {
   fastMode: v.optional(v.boolean()),
   responseLength: v.optional(v.string()),
   interactionMode: v.optional(interactionModeValidator),
-  // Carried from the composer through the queue to the started user message.
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
-  // Set when a child-completion wake-up had to be queued because the master was
-  // busy. Copied onto the started user message so the row still renders as a
-  // notification rather than a plain user turn (mirrors
-  // messageFields.orchestratorNotification).
-  orchestratorNotification: v.optional(v.boolean()),
-  // Same idea for a message the orchestrator sent to a BUSY child: without it
-  // the "via orchestrator" badge was lost on exactly the messages that had to
-  // queue (mirrors messageFields.sentViaOrchestrator).
   sentViaOrchestrator: v.optional(v.boolean()),
+  systemSender: v.optional(systemSenderValidator),
+  coordinatorLink: v.optional(coordinatorLinkValidator),
+  steer: v.optional(v.union(v.literal("requested"), v.literal("delivering"))),
+  shownAsSent: v.optional(v.boolean()),
+  sentMessageIds: v.optional(v.array(v.id("messages"))),
+  replyTo: v.optional(v.id("messages")),
+  taskRun: v.optional(taskRunMarkerValidator),
 };
 
-export const taskSandboxEventFields = {
-  taskId: v.id("agentTasks"),
-  event: taskSandboxEventValidator,
-  errorDetail: v.optional(v.string()),
-  createdAt: v.number(),
-};
-
-export const taskActivityFields = {
-  taskId: v.id("agentTasks"),
-  field: taskActivityFieldValidator,
-  oldValue: v.optional(v.string()),
-  newValue: v.optional(v.string()),
-  userId: v.optional(v.id("users")),
-  createdAt: v.number(),
-};
-
-export const taskCommentFields = {
-  taskId: v.id("agentTasks"),
-  content: v.string(),
-  authorId: v.optional(v.id("users")),
-  parentId: v.optional(v.id("taskComments")),
-  deletedAt: v.optional(v.number()),
-  createdAt: v.number(),
-};
-
-// One row per (target, user, emoji). Polymorphic within a task: `targetType`
-// + `targetId` identify what is reacted to (a comment or the description).
-// `targetId` is a string because it spans tables (commentId vs taskId), and is
-// never used with `db.get` — access is always gated by the real `taskId`.
-export const taskReactionFields = {
-  taskId: v.id("agentTasks"),
-  targetType: reactionTargetValidator,
-  targetId: v.string(),
-  emoji: v.string(),
-  userId: v.id("users"),
-  createdAt: v.number(),
-};
-
-// One row per (task, user). `subscribed: false` is a sticky opt-out tombstone —
-// it stops auto-subscribe triggers (commenting, being mentioned) from silently
-// re-adding a user who explicitly unsubscribed. Absence of a row = never involved.
 export const taskSubscriberFields = {
-  taskId: v.id("agentTasks"),
+  sessionId: v.optional(v.id("sessions")),
   userId: v.id("users"),
   subscribed: v.boolean(),
   createdAt: v.number(),
   updatedAt: v.number(),
 };
 
-// Per-sandbox bearer secret the in-sandbox git credential helper presents to
-// /api/git-credentials to receive a freshly minted GitHub App installation
-// token. One row per sandbox; rotated every time the helper is
-// reinstalled.
-// App-wide singleton settings (a single row). Currently holds the daily
-// sandbox auto-stop schedule: a wall-clock time + IANA timezone at which the
-// `sandboxAutoStop` cron stops every active sandbox so none are left running
-// overnight. `sandboxAutoStopLastRunDate` is the once-per-day dedup guard
-// (the local date "YYYY-MM-DD" of the last occurrence that was swept).
+export const threadParticipantFields = {
+  rootId: v.id("messages"),
+  userId: v.id("users"),
+  following: v.boolean(),
+  lastReadAt: v.optional(v.number()),
+};
+
+export const chatReadFields = {
+  inboxNested: v.optional(v.literal(true)),
+  inboxRank: v.optional(v.number()),
+  userId: v.id("users"),
+  parentId: chatReadParentIdValidator,
+  repoId: v.id("githubRepos"),
+  lastReadAt: v.number(),
+  lastVisitedAt: v.optional(v.number()),
+  doneAt: v.optional(v.number()),
+  seenNewAt: v.optional(v.number()),
+  joinedAt: v.optional(v.number()),
+};
+
+export const standupReadFields = {
+  userId: v.id("users"),
+  repoId: v.id("githubRepos"),
+  lastReadAt: v.number(),
+};
+
+export const chatRecapKindValidator = v.union(
+  v.literal("away"),
+  v.literal("full"),
+);
+export const chatRecapFields = {
+  userId: v.id("users"),
+  parentId: chatParentIdValidator,
+  kind: chatRecapKindValidator,
+  since: v.number(),
+  createdAt: v.number(),
+  text: v.optional(v.string()),
+};
+
+export const sandboxIdlePauseModeValidator = v.union(
+  v.literal("off"),
+  v.literal("on"),
+);
+
 export const appSettingsFields = {
   sandboxAutoStopEnabled: v.boolean(),
   sandboxAutoStopTime: v.string(),
   sandboxAutoStopTimeZone: v.string(),
   sandboxAutoStopLastRunDate: v.optional(v.string()),
+  sandboxIdlePauseMode: v.optional(sandboxIdlePauseModeValidator),
+  sandboxIdleAfterAgentMinutes: v.optional(v.number()),
+  sandboxIdleAfterInteractionMinutes: v.optional(v.number()),
+  aveSandboxRepoId: v.optional(v.id("githubRepos")),
+};
+
+export const sandboxActivitySourceValidator = v.union(
+  v.literal("chat"),
+  v.literal("start"),
+  v.literal("viewing"),
+  v.literal("preview-tab"),
+  v.literal("preview-page"),
+  v.literal("terminal"),
+  v.literal("files"),
+  v.literal("services"),
+);
+export type SandboxActivitySource = Infer<
+  typeof sandboxActivitySourceValidator
+>;
+
+export const sandboxActivityFields = {
+  kind: v.literal("session"),
+  entityId: v.string(),
+  lastUserActivityAt: v.optional(v.number()),
+  lastUserActivitySource: v.optional(sandboxActivitySourceValidator),
+  lastUserActivityUserId: v.optional(v.id("users")),
+  lastAgentFinishedAt: v.optional(v.number()),
 };
 
 export const sandboxGitCredentialsFields = {
   sandboxId: v.string(),
   installationId: v.number(),
-  // Every installation the sandbox may mint a token for. A multi-repo session
-  // clones repos from more than one GitHub App installation, so the helper's
-  // single `installationId` above is only the primary's. Absent on rows written
-  // before linked repos existed; readers fall back to `[installationId]`.
   installationIds: v.optional(v.array(v.number())),
   secret: v.string(),
-  // GitHub repository the sandbox was created for. /api/git-credentials grants
-  // the full installation token for this repository without the sandbox being
-  // bound to a session/task/project — snapshot seed-prep and ephemeral
-  // automation sandboxes never are. Optional: rows written before the pin lack
-  // it until the helper is next reinstalled (every create/resume rotates it).
   repoOwner: v.optional(v.string()),
   repoName: v.optional(v.string()),
   createdAt: v.number(),
 };
 
+export const chatSourceFields = {
+  sourceKind: v.optional(chatEntityKindValidator),
+  sourceSessionId: v.optional(v.id("sessions")),
+  sourceProjectId: v.optional(v.id("projects")),
+};
+
+export const chatLogEntryFields = {
+  ...chatSourceFields,
+  repoId: v.optional(v.id("githubRepos")),
+  kind: chatLogEntryKindValidator,
+  author: chatLogAuthorValidator,
+  title: v.string(),
+  body: v.optional(v.string()),
+  supersedesId: v.optional(v.id("chatLogEntries")),
+  messageId: v.optional(v.id("messages")),
+  beforeSha: v.optional(v.string()),
+  afterSha: v.optional(v.string()),
+  createdAt: v.number(),
+};
+
+const feedbackSharedFields = {
+  repoId: v.optional(v.id("githubRepos")),
+  userId: v.id("users"),
+  sentiment: feedbackSentimentValidator,
+  comment: v.optional(v.string()),
+  createdAt: v.number(),
+};
+
+export const feedbackChatFields = {
+  origin: v.optional(v.literal("chat")),
+  ...chatSourceFields,
+  parentId: messageFields.parentId,
+  messageId: v.optional(v.id("messages")),
+  recapId: v.optional(v.id("chatRecaps")),
+  author: feedbackAuthorValidator,
+  ...feedbackSharedFields,
+};
+
+export const feedbackExternalFields = {
+  origin: v.literal("external"),
+  author: v.literal("agent"),
+  client: v.optional(v.string()),
+  ...feedbackSharedFields,
+};
+
+export const feedbackValidator = v.union(
+  v.object(feedbackChatFields),
+  v.object(feedbackExternalFields),
+);
+
 export const docFields = {
   ...entityNumIdFields,
+  ...softDeleteFields,
   repoId: v.id("githubRepos"),
   kind: v.optional(docKindValidator),
   sessionId: v.optional(v.id("sessions")),
-  // Chat that created this doc (`create_eva_doc` from a sandbox token, or
-  // Save-as-document from a session plan). Manual New Document leaves these
-  // unset. Distinct from `sessionId`, which is the Plan tab's one linked doc.
-  sourceKind: v.optional(
-    v.union(v.literal("session"), v.literal("task"), v.literal("project")),
-  ),
-  sourceSessionId: v.optional(v.id("sessions")),
-  sourceTaskId: v.optional(v.id("agentTasks")),
-  sourceProjectId: v.optional(v.id("projects")),
+  ...chatSourceFields,
+  chatParentId: v.optional(chatParentIdValidator),
+  messageId: v.optional(v.id("messages")),
   title: v.string(),
   content: v.string(),
-  // Stored HTML for the doc's HTML tab; rendered read-only in an iframe.
   html: v.optional(v.string()),
+  recapWalkthrough: v.optional(v.array(recapWalkthroughStepValidator)),
   prUrl: v.optional(v.string()),
   prNumber: v.optional(v.number()),
   headSha: v.optional(v.string()),
   prRecapStatus: v.optional(prRecapStatusValidator),
   prRecapOrigin: v.optional(prRecapOriginValidator),
   prRecapError: v.optional(v.string()),
-  // Model and traits that produced the current recap. Written by `startPrRecap`
-  // on every run: shown in the panel badge and reused when revising.
   prRecapModel: v.optional(aiModelValidator),
   ...modelTraitsExecutionFields,
-  pendingAgentCommentIds: v.optional(v.array(v.id("docComments"))),
   description: v.optional(v.string()),
   userFlows: v.optional(v.array(userFlowValidator)),
   requirements: v.optional(v.array(v.string())),
@@ -1141,26 +1286,12 @@ export const docFields = {
   activeWorkflowId: v.optional(v.string()),
   testGenStatus: v.optional(evaluationStatusValidator),
   testPrUrl: v.optional(v.string()),
+  arenaPrRunsUserId: v.optional(v.id("users")),
   contentUpdatedAt: v.optional(v.number()),
   lastParsedAt: v.optional(v.number()),
-  /** Set on create going forward; optional so legacy docs need no backfill. */
   createdBy: v.optional(v.id("users")),
   createdAt: v.number(),
   updatedAt: v.number(),
-};
-
-export const docCommentFields = {
-  docId: v.id("docs"),
-  content: v.string(),
-  authorId: v.optional(v.id("users")),
-  parentId: v.optional(v.id("docComments")),
-  anchorId: v.optional(v.string()),
-  anchorText: v.optional(v.string()),
-  resolutionTarget: v.optional(v.union(v.literal("agent"), v.literal("human"))),
-  resolvedAt: v.optional(v.number()),
-  resolvedBy: v.optional(v.id("users")),
-  deletedAt: v.optional(v.number()),
-  createdAt: v.number(),
 };
 
 export const docSubscriberFields = {
@@ -1188,33 +1319,17 @@ export const docVersionDraftFields = {
   updatedAt: v.number(),
 };
 
-// One row per (user, surface target). `kind` names the input surface so the
-// table stays extensible. Exactly one target FK group is set, matching `kind`.
-// Content is stored TOKENIZED (@[Label](id)) so mentions survive reload.
-//
-// Drafts ≠ prompt stashes: a draft is the single live WIP for one composer
-// surface (autosaved upsert). A prompt stash is an explicit multi-entry queue
-// of frozen snapshots (see `promptStashFields`) — do not merge the tables.
 export const draftFields = {
   userId: v.id("users"),
   repoId: v.id("githubRepos"),
-  kind: v.union(
-    v.literal("taskComment"),
-    v.literal("taskChat"),
-    v.literal("projectChat"),
-    v.literal("sessionChat"),
-  ),
-  taskId: v.optional(v.id("agentTasks")),
-  parentCommentId: v.optional(v.id("taskComments")),
+  kind: v.literal("sessionChat"),
   projectId: v.optional(v.id("projects")),
   sessionId: v.optional(v.id("sessions")),
+  chatId: v.optional(v.id("sessionChats")),
   content: v.string(),
   updatedAt: v.number(),
 };
 
-// Per-user per-repo queue of frozen composer snapshots (⌘S). Cap enforced in
-// `promptStash.ts`. Content is tokenized; "" allowed for attachment-only.
-// Ordering uses Convex `_creationTime` (no separate createdAt).
 export const promptStashFields = {
   userId: v.id("users"),
   repoId: v.id("githubRepos"),
@@ -1225,8 +1340,9 @@ export const promptStashFields = {
 export const evaluationReportFields = {
   repoId: v.id("githubRepos"),
   docId: v.id("docs"),
+  kind: v.optional(evaluationKindValidator),
+  trigger: v.optional(evaluationTriggerValidator),
   status: evaluationStatusValidator,
-  // Severity-ranked issues flagged against the document.
   issues: v.optional(v.array(evalIssueValidator)),
   summary: v.optional(v.string()),
   error: v.optional(v.string()),
@@ -1234,39 +1350,30 @@ export const evaluationReportFields = {
   fixStatus: v.optional(evalFixStatusValidator),
   fixBranchName: v.optional(v.string()),
   prUrl: v.optional(v.string()),
-  // Branch the evaluation ran against, so an opt-in fix uses the same base.
   branchName: v.optional(v.string()),
+  scenarioResults: v.optional(v.array(arenaScenarioResultValidator)),
+  prNumber: v.optional(v.number()),
+  headSha: v.optional(v.string()),
+  checkRunId: v.optional(v.number()),
   createdAt: v.number(),
   updatedAt: v.number(),
 };
 
-// Discriminated target for get/set — explicit per surface, no field-sniffing.
-export const draftTarget = v.union(
-  v.object({
-    kind: v.literal("taskComment"),
-    taskId: v.id("agentTasks"),
-    parentCommentId: v.optional(v.id("taskComments")),
-  }),
-  v.object({
-    kind: v.literal("taskChat"),
-    taskId: v.id("agentTasks"),
-  }),
-  v.object({
-    kind: v.literal("projectChat"),
-    projectId: v.id("projects"),
-  }),
-  v.object({
-    kind: v.literal("sessionChat"),
-    sessionId: v.id("sessions"),
-  }),
-);
+export const arenaScenarioFields = {
+  repoId: v.id("githubRepos"),
+  docId: v.id("docs"),
+  title: v.string(),
+  instructions: v.string(),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+};
 
-// A hosted Claude "Cowork" artifact: a self-contained HTML page uploaded to eva
-// that calls the Eva MCP read-only tools via an in-app bridge. boundTeamId scopes
-// listing/visibility only — tool calls target any repo the signed-in user can
-// access (enforced per call). declaredTools is advisory metadata parsed from the
-// artifact's cowork-artifact-meta header; the runtime read-only whitelist is the
-// real gate. New row per upload; manual delete.
+export const draftTarget = v.object({
+  kind: v.literal("sessionChat"),
+  sessionId: v.id("sessions"),
+  chatId: v.id("sessionChats"),
+});
+
 export const artifactFields = {
   name: v.string(),
   description: v.optional(v.string()),
@@ -1275,20 +1382,26 @@ export const artifactFields = {
   htmlStorageId: v.id("_storage"),
   uploadedBy: v.id("users"),
   createdAt: v.number(),
-  // Chat that created this artifact (`create_artifact` from a sandbox token).
-  // Manual uploads leave these unset. Indexes skip rows with no source.
-  sourceKind: v.optional(
-    v.union(v.literal("session"), v.literal("task"), v.literal("project")),
+  ...chatSourceFields,
+  chatParentId: v.optional(
+    v.union(
+      v.id("sessionChats"),
+      v.id("sessions"),
+      v.id("projects"),
+    ),
   ),
-  sourceSessionId: v.optional(v.id("sessions")),
-  sourceTaskId: v.optional(v.id("agentTasks")),
-  sourceProjectId: v.optional(v.id("projects")),
+  messageId: v.optional(v.id("messages")),
 };
 
-// A user-defined sandbox tab for an app (a `githubRepos` row). Points at a port
-// inside the sandbox, resolved through the same auth proxy as the Preview tab.
-// `icon` is a free-text Tabler icon name (e.g. "IconBolt"); unknown names fall
-// back to a placeholder at render. `order` sorts tabs within the app's list.
+export const artifactStateFields = {
+  artifactId: v.id("artifacts"),
+  ownerId: v.optional(v.id("users")),
+  key: v.string(),
+  value: v.string(),
+  updatedBy: v.id("users"),
+  updatedAt: v.number(),
+};
+
 export const appTabFields = {
   repoId: v.id("githubRepos"),
   name: v.string(),
@@ -1298,11 +1411,6 @@ export const appTabFields = {
   order: v.number(),
 };
 
-/**
- * Agent-spawned background Bash process tracked for the session chat panel.
- * `key` is the Bash tool_use id (idempotency for HTTP retries). `pid` is filled
- * by the first successful reconcile match.
- */
 export const backgroundProcessFields = {
   sessionId: v.id("sessions"),
   key: v.string(),
@@ -1314,81 +1422,285 @@ export const backgroundProcessFields = {
   exitedAt: v.optional(v.number()),
 };
 
-/**
- * The latest plan usage-limit reading for one agent credential, captured in the
- * sandbox at the end of every turn and upserted here (one row per connected
- * account, plus one per team for the shared credential). Each row is a whole
- * snapshot, so a field the provider stopped reporting disappears rather than
- * going stale.
- *
- * Plan windows only: Claude reports `subscriptionType`, `status` and `windows`
- * (5-hour, weekly, per-model). A provider that exposes no plan limits does not
- * belong here — its spend is the per-turn cost gauge's business.
- */
 export const agentUsageLimitFields = {
-  /**
-   * Legacy. Readings used to be keyed per repo, and the rows written then still
-   * name the repo they were reported on; new rows never set it. Nothing reads
-   * them — plan headroom is a fact about the credential, so a per-repo row was
-   * the same number filed under the wrong key — and they age out of the 24h
-   * freshness window on their own, so `report` just deletes any it walks past.
-   */
-  repoId: v.optional(v.id("githubRepos")),
   provider: usageLimitProviderValidator,
-  /**
-   * The connected account the run authenticated as. Plan limits are per
-   * account, so this is the row's identity: without it a second account's
-   * reading would overwrite the first. Absent on the team row below.
-   */
   providerAccountId: v.optional(v.id("userProviderAccounts")),
-  /**
-   * The team whose shared credential (`CLAUDE_CODE_OAUTH_TOKEN`, from team or
-   * repo env vars) this reading measures. Set only on that row, and never
-   * alongside `providerAccountId`: a run authenticates as one or the other.
-   */
   teamId: v.optional(v.id("teams")),
-  /** Epoch ms the sandbox took this reading. */
   capturedAt: v.number(),
-  /** claude.ai plan, e.g. "max". Absent for API-key sessions. */
   subscriptionType: v.optional(v.string()),
   status: v.optional(usageLimitStatusValidator),
   windows: v.optional(v.array(usageLimitWindowValidator)),
-  /**
-   * What the latest observation covered, so a windowless row says why. Absent
-   * on rows written by callback bundles that predate the discriminant; readers
-   * treat that as "unknown", not as any of the three states.
-   */
   completeness: v.optional(usageLimitCompletenessValidator),
 };
 
-/**
- * One agent-generated UI panel rendered inline in a chat. `spec` is a
- * json-render Spec serialised as JSON — kept as a string because its shape is
- * the catalog's business, not the database's, and it is re-parsed at the
- * client boundary (`@eva/shared/generativeUi`).
- */
 export const chatUiPanelFields = {
-  parentId: v.union(v.id("sessions"), v.id("projects"), v.id("agentTasks")),
-  /** The assistant turn the panel appeared under; absent anchors it last. */
+  parentId: chatParentIdValidator,
   messageId: v.optional(v.id("messages")),
   title: v.optional(v.string()),
-  /** The layout request the agent made, kept for debugging and provenance. */
   prompt: v.string(),
   spec: v.string(),
   elementCount: v.number(),
   createdAt: v.number(),
 };
 
-/** A captured ExitPlanMode plan, linked to the turn that proposed it. */
-export const proposedPlanFields = {
-  sessionId: v.id("sessions"),
-  turnId: v.optional(v.id("turns")),
+export const chatHtmlRenderFields = {
+  parentId: chatParentIdValidator,
   messageId: v.optional(v.id("messages")),
-  planMarkdown: v.string(),
-  /** Dedup key: `tool:<toolUseId>` or `plan:<markdown>`. */
-  captureKey: v.string(),
-  implementedAt: v.optional(v.number()),
-  implementationSessionId: v.optional(v.id("sessions")),
+  title: v.string(),
+  height: v.number(),
+  bodyId: v.id("chatHtmlRenderBodies"),
+  createdAt: v.number(),
+};
+
+export const chatHtmlRenderBodyFields = {
+  html: v.string(),
+};
+
+export const envVarRequestScopeValidator = v.union(
+  v.literal("repo"),
+  v.literal("team"),
+);
+
+export const envVarRequestFields = {
+  parentId: chatParentIdValidator,
+  messageId: v.optional(v.id("messages")),
+  key: v.string(),
+  reason: v.string(),
+  scope: envVarRequestScopeValidator,
+  repoId: v.id("githubRepos"),
+  otherRepo: v.optional(v.string()),
+  teamId: v.optional(v.id("teams")),
+  sandboxId: v.optional(v.string()),
+  status: v.union(
+    v.literal("pending"),
+    v.literal("saved"),
+    v.literal("declined"),
+  ),
+  createdAt: v.number(),
+  answeredAt: v.optional(v.number()),
+};
+
+export const sessionProposalFields = {
+  parentId: v.union(
+    v.id("sessionChats"),
+    v.id("sessions"),
+    v.id("projects"),
+  ),
+  messageId: v.optional(v.id("messages")),
+  repoId: v.id("githubRepos"),
+  title: v.string(),
+  reason: v.string(),
+  brief: v.string(),
+  status: v.union(
+    v.literal("pending"),
+    v.literal("started"),
+    v.literal("here"),
+  ),
+  sessionId: v.optional(v.id("sessions")),
+  sessionNumId: v.optional(v.number()),
+  createdAt: v.number(),
+  answeredAt: v.optional(v.number()),
+};
+
+export const previewToolCallFields = {
+  parentId: v.union(
+    v.id("sessionChats"),
+    v.id("sessions"),
+    v.id("projects"),
+  ),
+  kind: v.union(v.literal("list"), v.literal("invoke")),
+  name: v.optional(v.string()),
+  argumentsJson: v.optional(v.string()),
+  status: v.union(
+    v.literal("pending"),
+    v.literal("claimed"),
+    v.literal("done"),
+    v.literal("error"),
+  ),
+  claimedBy: v.optional(v.string()),
+  resultJson: v.optional(v.string()),
+  error: v.optional(v.string()),
+  createdAt: v.number(),
+};
+
+export const projectTaskReportFields = {
+  projectId: v.id("projects"),
+  sessionId: v.optional(v.id("sessions")),
+  kind: v.union(v.literal("report"), v.literal("ask")),
+  text: v.string(),
+  state: v.union(v.literal("open"), v.literal("answered"), v.literal("closed")),
+  answeredBy: v.optional(v.union(v.literal("coordinator"), v.id("users"))),
+  answeredAt: v.optional(v.number()),
+  createdAt: v.number(),
+};
+
+export const projectTaskBatchFields = {
+  projectId: v.id("projects"),
+  sessionIds: v.optional(v.array(v.id("sessions"))),
+  createdAt: v.number(),
+};
+
+export const projectCoordinatorWakeFields = {
+  projectId: v.id("projects"),
+  reason: v.union(
+    v.literal("ask"),
+    v.literal("failed"),
+    v.literal("batch_done"),
+    v.literal("triage"),
+    v.literal("turn_end"),
+    v.literal("scheduled_start"),
+    v.literal("routine"),
+    v.literal("preview_failed"),
+  ),
+  sessionId: v.optional(v.id("sessions")),
+  key: v.string(),
+  text: v.string(),
+  createdAt: v.number(),
+  sentAt: v.optional(v.number()),
+  captureHold: v.optional(
+    v.object({ until: v.number(), deliveryWaiting: v.boolean() }),
+  ),
+};
+
+export const projectRoutineEventValidator = v.union(
+  v.literal("pr_merged"),
+  v.literal("ci_failed"),
+  v.literal("pr_feedback"),
+);
+
+export const projectRoutineTriggerValidator = v.union(
+  v.object({ kind: v.literal("cron"), cron: v.string(), timeZone: v.string() }),
+  v.object({
+    kind: v.literal("event"),
+    events: v.array(projectRoutineEventValidator),
+  }),
+);
+
+export const projectRoutineGateValidator = v.union(
+  v.literal("task_failed_or_stuck"),
+  v.literal("pr_ci_failing"),
+  v.literal("pr_new_review_comments"),
+);
+
+export const projectRoutineOutcomeValidator = v.union(
+  v.literal("woke"),
+  v.literal("skipped"),
+  v.literal("failed"),
+);
+
+const routineFields = {
+  title: v.string(),
+  prompt: v.string(),
+  createdBy: v.id("users"),
+  enabled: v.boolean(),
+  trigger: projectRoutineTriggerValidator,
+  gate: v.optional(projectRoutineGateValidator),
+  lastRunAt: v.optional(v.number()),
+  lastOutcome: v.optional(projectRoutineOutcomeValidator),
+  nextRunAt: v.optional(v.number()),
+  failureCount: v.number(),
+  cronJobId: v.optional(v.string()),
   createdAt: v.number(),
   updatedAt: v.number(),
+};
+
+/** A routine belongs to one project (it wakes the coordinator) or one standalone session. */
+export const projectRoutineValidator = v.union(
+  v.object({ projectId: v.id("projects"), ...routineFields }),
+  v.object({ sessionId: v.id("sessions"), ...routineFields }),
+);
+
+export const notificationFields = {
+  userId: v.id("users"),
+  type: notificationTypeValidator,
+  title: v.string(),
+  message: v.optional(v.string()),
+  read: v.boolean(),
+  href: v.optional(v.string()),
+  repoId: v.optional(v.id("githubRepos")),
+  createdAt: v.number(),
+  contextLabel: v.optional(v.string()),
+  emailedAt: v.optional(v.number()),
+  archivedAt: v.optional(v.number()),
+  urgency: v.optional(notificationUrgencyValidator),
+  chatTarget: v.optional(v.string()),
+  threadRootId: v.optional(v.id("messages")),
+  remindedAt: v.optional(v.number()),
+};
+
+export const repoEnvVarFields = {
+  repoId: v.id("githubRepos"),
+  vars: v.array(envVarEntryValidator),
+  updatedAt: v.number(),
+};
+
+export const repoSnapshotFields = {
+  repoId: v.id("githubRepos"),
+  schedule: snapshotScheduleValidator,
+  enabled: v.optional(v.boolean()),
+  cronJobId: v.optional(v.string()),
+  buildCommands: v.optional(v.array(v.string())),
+  seedCommands: v.optional(v.array(v.string())),
+  baseSnapshotId: v.optional(v.string()),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+};
+
+export const teamMemberFields = {
+  teamId: v.id("teams"),
+  userId: v.id("users"),
+  role: teamMemberRoleValidator,
+  joinedAt: v.number(),
+};
+
+export const teamEnvVarFields = {
+  teamId: v.id("teams"),
+  vars: v.array(envVarEntryValidator),
+  updatedAt: v.number(),
+};
+
+export const workProfileFields = {
+  teamId: v.id("teams"),
+  userId: v.id("users"),
+  role: v.optional(roleUserValidator),
+  headline: v.string(),
+  owns: v.string(),
+  askMeAbout: v.string(),
+  updatedAt: v.number(),
+};
+
+export const routedThreadFields = {
+  teamId: v.id("teams"),
+  repoId: v.id("githubRepos"),
+  sourceKind: chatEntityKindValidator,
+  sourceId: v.string(),
+  sourceNumId: v.optional(v.number()),
+  sourceTitle: v.string(),
+  topicKey: v.string(),
+  title: v.string(),
+  status: routedThreadStatusValidator,
+  lastMessageAt: v.number(),
+  lastPreview: v.string(),
+  createdAt: v.number(),
+  resolvedAt: v.optional(v.number()),
+};
+
+export const routedParticipantFields = {
+  threadId: v.id("routedThreads"),
+  userId: v.id("users"),
+  teamId: v.id("teams"),
+  lastMessageAt: v.number(),
+  needsReply: v.boolean(),
+  addedAt: v.number(),
+  repliedAt: v.optional(v.number()),
+};
+
+export const routedMessageFields = {
+  threadId: v.id("routedThreads"),
+  authorKind: routedAuthorKindValidator,
+  authorUserId: v.optional(v.id("users")),
+  body: v.string(),
+  context: v.optional(v.string()),
+  createdAt: v.number(),
+  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
 };

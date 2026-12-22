@@ -1,3 +1,4 @@
+import { reportFirstText } from "../http/convexClient.js";
 import { completedLabels, PROVIDER } from "../config.js";
 import { claudeParseLine } from "../providers/claude.js";
 import { codexParseLine } from "../providers/codex.js";
@@ -11,7 +12,7 @@ import type {
   TodoItem,
   ToolCompleteResult,
 } from "../types.js";
-import { tryParseJson } from "../utils.js";
+import { tryParseJsonObject } from "../utils.js";
 import { headCap, STEP_FIELD_CAPS } from "./stepBudget.js";
 import {
   completeStatusOnNonStatusMessage,
@@ -19,7 +20,6 @@ import {
   parseClaudeSdkTaxonomy,
 } from "./sdkTaxonomy.js";
 
-/** Push-time timestamps for durationMs (not persisted across serialize). */
 const stepStartedAt = new WeakMap<ProgressStep, number>();
 
 function mergeToolResult(step: ProgressStep, result: ToolCompleteResult): void {
@@ -40,8 +40,14 @@ function mergeToolResult(step: ProgressStep, result: ToolCompleteResult): void {
   }
 }
 
-/** Flips one step to complete and swaps its in-progress label for the past-tense one. */
 function markStepComplete(step: ProgressStep): void {
+  if (!S.sentToolDuration && shouldRecordProgressStep(step)) {
+    const started = stepStartedAt.get(step);
+    if (started !== undefined) {
+      S.sentToolDuration = true;
+      if (Math.random() < 0.1) S.pendingTiming ??= { name: "toolDuration", value: Date.now() - started };
+    }
+  }
   step.status = "complete";
   if (completedLabels[step.label]) {
     step.label = completedLabels[step.label];
@@ -56,18 +62,11 @@ function markStepComplete(step: ProgressStep): void {
   }
 }
 
-/** Marks the last accumulated step as complete and updates its label. */
 export function markLastComplete(): void {
   if (S.accumulatedSteps.length === 0) return;
   markStepComplete(S.accumulatedSteps[S.accumulatedSteps.length - 1]);
 }
 
-/**
- * Completes the step whose `toolUseId` matches this tool_result (Claude sets it
- * on every tool_use). Falls back to the last step for providers/steps without an
- * id. Matching by id is what lets a subagent's parent `Agent` step stay active
- * until its own tool_result, rather than being closed by its first child.
- */
 function completeToolStep(
   trackingId?: string,
   result?: ToolCompleteResult,
@@ -82,25 +81,20 @@ function completeToolStep(
       }
     }
   }
-  if (S.accumulatedSteps.length > 0) {
-    const last = S.accumulatedSteps[S.accumulatedSteps.length - 1];
-    if (result) mergeToolResult(last, result);
-    markStepComplete(last);
+  for (let i = S.accumulatedSteps.length - 1; i >= 0; i--) {
+    const step = S.accumulatedSteps[i];
+    if (step.type === "response") continue;
+    if (result) mergeToolResult(step, result);
+    markStepComplete(step);
     return;
   }
 }
 
-/** Short "N of M done" summary used as the todos step's fallback detail. */
 function summarizeTodos(todos: TodoItem[]): string {
   const done = todos.filter((t) => t.status === "completed").length;
   return `${done} of ${todos.length} done`;
 }
 
-/**
- * Applies a todo checklist snapshot. TodoWrite/TaskCreate/TaskUpdate fire many
- * times per turn; rather than one activity row per call, we keep ONE evolving
- * "todos" step and update it in place so the UI shows a single live checklist.
- */
 function applyTodosSnapshot(todos: TodoItem[]): void {
   const existing = S.accumulatedSteps.find((step) => step.type === "todos");
   if (existing) {
@@ -119,23 +113,12 @@ function applyTodosSnapshot(todos: TodoItem[]): void {
   S.lastStepType = "tool";
 }
 
-/** Appends a reasoning delta, or supersedes with a fuller snapshot; head-capped. */
 function appendReasoningDetail(step: ProgressStep, next: string): void {
   const current = step.detail ?? "";
-  // Snapshot providers resend the whole thought (prefix of `current`); delta
-  // providers send only the new fragment. Same heuristic as streamed text.
   const merged = next.startsWith(current) ? next : current + next;
   step.detail = headCap(merged, STEP_FIELD_CAPS.reasoning).text;
 }
 
-/**
- * Streams the model's reasoning into ONE evolving "reasoning" step. Reasoning
- * fires many times per turn (thousands of deltas); like the todos snapshot we
- * keep a single live row updated in place rather than one row per delta. A new
- * burst after any tool step opens a fresh row (the tool push completes the
- * prior reasoning row), so thinking interleaves with tools in timeline order.
- * The prose rides `detail`, matching the frontend's reasoning-block convention.
- */
 function applyReasoningSnapshot(text: string): void {
   const next = String(text);
   if (!next) return;
@@ -157,18 +140,42 @@ function applyReasoningSnapshot(text: string): void {
   S.lastStepType = "thinking";
 }
 
-/**
- * Appends ONE already-finished activity row. Unlike `updateThinkingStep` this
- * survives into the message's activityLog, so a one-off event the user must be
- * able to see after the turn (a session rotation, say) leaves a trace instead of
- * a vanished thinking line. Pushed directly rather than through
- * `applyCanonicalEvents` so it never touches the in-flight tool counter.
- */
+function appendResponseText(added: string): void {
+  if (!added) return;
+  const last = S.accumulatedSteps[S.accumulatedSteps.length - 1];
+  if (last && last.type === "response" && last.status === "active") {
+    last.detail = headCap(
+      (last.detail ?? "") + added,
+      STEP_FIELD_CAPS.response,
+    ).text;
+    return;
+  }
+  const text = added.trimStart();
+  if (!text) return;
+  markLastComplete();
+  const step: ProgressStep = {
+    type: "response",
+    label: "Response",
+    status: "active",
+    detail: headCap(text, STEP_FIELD_CAPS.response).text,
+  };
+  S.accumulatedSteps.push(step);
+  stepStartedAt.set(step, Date.now());
+}
+
 export function pushNoticeStep(label: string, detail?: string): void {
   pushProgressStep({ type: "notice", label, detail, status: "complete" });
 }
 
-/** Thinking is streamed as liveness but never persisted in the final log. */
+export function pushSteerStep(text: string): void {
+  pushProgressStep({
+    type: "steer",
+    label: "Steered",
+    detail: text,
+    status: "complete",
+  });
+}
+
 export function updateThinkingStep(label: string, detail?: string): void {
   S.transientThinkingStep = {
     type: "thinking",
@@ -179,7 +186,6 @@ export function updateThinkingStep(label: string, detail?: string): void {
   S.lastStepType = "thinking";
 }
 
-/** Removes startup/thinking filler once durable activity or text begins. */
 function clearThinkingStep(): void {
   S.transientThinkingStep = null;
 }
@@ -197,9 +203,6 @@ function pushProgressStep(step: ProgressStep): void {
     updateThinkingStep(step.label, step.detail);
     return;
   }
-  // When pushing the FIRST step inside a subagent, don't auto-complete its
-  // parent `Agent` step — the parent stays active until its own tool_result
-  // (completed by toolUseId). Sibling children still close each other normally.
   const last = S.accumulatedSteps[S.accumulatedSteps.length - 1];
   const isFirstChildUnderParent =
     step.parentToolUseId !== undefined &&
@@ -213,7 +216,6 @@ function pushProgressStep(step: ProgressStep): void {
   S.lastStepType = "tool";
 }
 
-/** Provider-specific canonical events via adapter parseLine. */
 export function parseToCanonical(
   event: JsonObject,
   provider: string = PROVIDER,
@@ -224,10 +226,24 @@ export function parseToCanonical(
   return claudeParseLine(event);
 }
 
-/** Applies canonical events to module state. */
 export function applyCanonicalEvents(events: CanonicalEvent[]): boolean {
   if (events.length === 0) return false;
   for (const ev of events) {
+    if (!S.firstRuntimeText && (ev.kind === "stream_text_delta" || ev.kind === "append_text") &&
+        ev.text && S.activeAttemptStartedAt > 0) {
+      const name = ev.kind === "stream_text_delta" ? "agentFirstDelta" : "agentFirstBlock";
+      const value = Date.now() - S.activeAttemptStartedAt;
+      S.firstRuntimeText = { name, value };
+      if (Math.random() < 0.1) void reportFirstText(name, value).catch(() => {});
+    }
+    if (ev.kind === "stream_text_delta" && ev.text && S.deltaAt >= 0) {
+      if (S.deltaAt === 0) S.deltaAt = Date.now();
+      else {
+        const gap = Date.now() - S.deltaAt;
+        S.deltaAt = -1;
+        if (Math.random() < 0.1) S.pendingTiming ??= { name: "agentDeltaGap", value: gap };
+      }
+    }
     switch (ev.kind) {
       case "update_thinking":
         updateThinkingStep(ev.label, ev.detail);
@@ -256,33 +272,23 @@ export function applyCanonicalEvents(events: CanonicalEvent[]): boolean {
         break;
       case "append_text":
         clearThinkingStep();
-        // A whole (non-streamed) assistant text block — always a boundary, so a
-        // paragraph break separates it from any prior block.
         appendStreamedContent(ev.text, true);
+        break;
+      case "push_subagent_text":
+        clearThinkingStep();
+        S.accumulatedSteps.push(ev.step);
         break;
       case "stream_text_delta":
         clearThinkingStep();
-        // Live provider token delta. Appends exactly like append_text but marks
-        // the flag so Claude's FINAL assistant message duplicate is skipped
-        // (see claudeParseLine dedup). The break is applied only on the first
-        // delta after an explicit message boundary.
         appendStreamedContent(ev.text, S.pendingParagraphBreak);
         S.pendingParagraphBreak = false;
         S.streamedAssistantTextThisMessage = true;
         break;
       case "mark_message_start":
-        // A new assistant message is beginning; clear the per-message dedup flag
-        // so its text blocks stream fresh, and request a paragraph break before
-        // this message's first streamed text.
         S.streamedAssistantTextThisMessage = false;
         S.pendingParagraphBreak = true;
         break;
       case "mark_text_block_start":
-        // A new text content block is opening inside the current message. With
-        // interleaved thinking the model emits text → thinking → text within one
-        // message (no message_start between them), so request a paragraph break
-        // here too — otherwise consecutive text blocks butt together. The break
-        // itself only lands when there is prior content (see appendStreamedContent).
         S.pendingParagraphBreak = true;
         break;
       case "update_reasoning":
@@ -309,12 +315,9 @@ export function applyCanonicalEvents(events: CanonicalEvent[]): boolean {
   return true;
 }
 
-/** Parses a single JSON stream event line and updates accumulated steps. */
 export function parseStreamEvent(line: string): boolean {
-  const event = tryParseJson(line);
-  if (!event || typeof event !== "object" || Array.isArray(event)) {
-    return false;
-  }
+  const event = tryParseJsonObject(line);
+  if (!event) return false;
   try {
     completeStatusOnNonStatusMessage(event);
     if (consumesClaudeSdkTaxonomyMessage(event)) {
@@ -327,15 +330,18 @@ export function parseStreamEvent(line: string): boolean {
   }
 }
 
-/** Appends new text to the current streamed content buffer. */
 function appendStreamedContent(text: string, isBlockBoundary = false): void {
+  const before = S.currentStreamedContent;
+  writeStreamedContent(text, isBlockBoundary);
+  appendResponseText(S.currentStreamedContent.slice(before.length));
+}
+
+function writeStreamedContent(text: string, isBlockBoundary: boolean): void {
   const nextText = String(text);
   if (!nextText) {
     return;
   }
   if (nextText.startsWith(S.currentStreamedContent)) {
-    // A full snapshot supersedes the accumulated streamed text (dedup); never a
-    // boundary, so no separator is inserted.
     S.currentStreamedContent = nextText;
     return;
   }
@@ -345,8 +351,6 @@ function appendStreamedContent(text: string, isBlockBoundary = false): void {
     !S.currentStreamedContent.endsWith("\n") &&
     !nextText.startsWith("\n")
   ) {
-    // Distinct assistant message/block — keep a paragraph break so the end of
-    // one block does not butt against the start of the next.
     S.currentStreamedContent += "\n\n";
   }
   S.currentStreamedContent += nextText;

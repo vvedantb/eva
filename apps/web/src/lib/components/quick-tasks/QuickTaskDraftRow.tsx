@@ -1,0 +1,61 @@
+import { cn, Badge, ListRow } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
+import type { Id } from "@eva/backend";
+import { tokenizedToDisplayText } from "@eva/shared";
+import { useNewWork } from "@/lib/components/new-work/useNewWork";
+import { statusConfig } from "@/lib/components/tasks/TaskStatusBadge";
+
+interface QuickTaskDraftRowProps {
+  id: Id<"sessions">;
+  repoId: Id<"githubRepos"> | undefined;
+  title: string;
+  description?: string;
+}
+
+const draftStyle = statusConfig.draft;
+
+export function QuickTaskDraftRow({
+  id,
+  repoId,
+  title,
+  description,
+}: QuickTaskDraftRowProps) {
+  const snippet = description ? tokenizedToDisplayText(description) : "";
+  const label = title || "Untitled";
+  const Icon = draftStyle.icon;
+  const newWork = useNewWork();
+  return (
+    <ListRow
+      accentClassName={draftStyle.bar}
+      onClick={() => newWork.open({ repoId, draftId: id })}
+      aria-label={`Draft: ${label}`}
+      contentClassName="flex flex-col gap-1.5 px-2.5 py-2 pl-3 sm:px-3 sm:py-2.5 sm:pl-3.5"
+    >
+      <MarqueeOnHover
+        className={cn(
+          "min-w-0 text-2sm font-medium leading-5 transition-colors duration-[var(--motion-base)] group-hover:text-primary",
+          title ? "text-foreground" : "italic text-muted-foreground",
+        )}
+      >
+        {label}
+      </MarqueeOnHover>
+      {snippet ? (
+        <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+          {snippet}
+        </p>
+      ) : null}
+      <div className="flex items-center gap-1">
+        <Badge
+          className={cn(
+            "gap-0.5 border-transparent px-1.5 py-0 text-3xs font-medium leading-4",
+            draftStyle.bg,
+            draftStyle.text,
+          )}
+        >
+          <Icon className="size-2.5 shrink-0" />
+          {draftStyle.label}
+        </Badge>
+      </div>
+    </ListRow>
+  );
+}

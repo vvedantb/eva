@@ -2,17 +2,11 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   BOAT_PTY_BRIDGE_SCRIPT,
   BOAT_PTY_BRIDGE_VERSION,
 } from "../convex/_pty/boatBridge";
-
-/**
- * Runs the real in-VM terminal bridge locally and drives it the way the web
- * TerminalPanel does with Vercel's controller-hosted PTY: a `start` frame,
- * then binary keystrokes and a `resize`, expecting `control` / `exit` frames.
- */
 
 const PORT = 17000 + Math.floor(Math.random() * 500);
 let bridge: ChildProcess;
@@ -27,7 +21,6 @@ beforeAll(async () => {
       const res = await fetch(`http://127.0.0.1:${PORT}/`);
       if ((await res.text()) === BOAT_PTY_BRIDGE_VERSION) return;
     } catch {
-      // not listening yet
     }
     await new Promise((r) => setTimeout(r, 100));
   }

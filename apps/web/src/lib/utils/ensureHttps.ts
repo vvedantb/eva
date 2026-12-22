@@ -4,8 +4,8 @@ export function ensureHttps(url: string): string {
     if (parsed.protocol === "http:") {
       parsed.protocol = "https:";
     }
-    return parsed.toString();
+    return parsed.protocol === "https:" ? parsed.toString() : "about:blank";
   } catch {
-    return url;
+    return "about:blank";
   }
 }

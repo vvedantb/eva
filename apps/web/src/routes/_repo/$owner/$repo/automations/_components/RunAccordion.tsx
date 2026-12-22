@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence, m } from "motion/react";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
@@ -8,13 +8,14 @@ import {
   ActivityTasks,
   Badge,
   Button,
-  useElapsedSeconds,
-  formatElapsed,
+  useActivityElapsedSeconds,
+  formatActivityElapsed,
   Spinner as UISpinner,
   Surface,
-  motionFast,
-} from "@eva/ui";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
+  tokenTransition,
+  Markdown,
+  ListEnter,
+} from "@vvedantb/ui";
 import {
   IconAlertTriangle,
   IconCheck,
@@ -27,13 +28,8 @@ import dayjs from "@eva/shared/dates";
 import { formatDuration } from "@eva/shared/duration";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { withMutationToast } from "@/lib/utils/mutationToast";
-import { Streamdown } from "streamdown";
-import { cjk } from "@streamdown/cjk";
-import { math } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
 import { FindingsList } from "./FindingsList";
-
-const summaryPlugins = { cjk, math, mermaid };
+import { RunEmailPanel } from "./RunEmailPanel";
 
 export function LatestRun({
   run,
@@ -154,13 +150,11 @@ function RunAccordion({
   const [expanded, setExpanded] = useState(defaultExpanded ?? isActive);
   const cancelRun = useMutation(api.automations.cancelRun);
 
-  const streamingEntityId = `automation-run-${run._id}`;
-  const streaming = useQuery(
-    api.streaming.get,
-    isActive ? { entityId: streamingEntityId } : "skip",
+  const streaming = useStreamingActivity(
+    isActive ? `automation-run-${run._id}` : undefined,
   );
 
-  const elapsed = useElapsedSeconds(run.startedAt, isActive);
+  const elapsed = useActivityElapsedSeconds(run.startedAt, isActive);
 
   const badgeVariant =
     run.status === "success"
@@ -175,7 +169,7 @@ function RunAccordion({
     run.finishedAt && run.startedAt
       ? formatDuration(run.startedAt, run.finishedAt)
       : isActive && run.startedAt
-        ? formatElapsed(elapsed)
+        ? formatActivityElapsed(elapsed)
         : "";
 
   const liveSteps = streaming?.currentActivity
@@ -184,8 +178,6 @@ function RunAccordion({
   const completedSteps = run.activityLog
     ? parseActivitySteps(run.activityLog)
     : null;
-  // When findings render below instead of resultSummary, the activity's
-  // trailing response text isn't shown as adjacent final text.
   const showsFindings = Boolean(
     actionsEnabled && run.findings && run.findings.length > 0,
   );
@@ -202,7 +194,7 @@ function RunAccordion({
             onAcknowledge();
           }
         }}
-        className="flex w-full flex-wrap items-center gap-2 px-3 py-3 text-left transition-colors hover:bg-muted/50 sm:flex-nowrap sm:gap-3 sm:px-4"
+        className="flex w-full flex-wrap items-center gap-2 px-3 py-3 text-left transition-colors hover:bg-surface-secondary/50 sm:flex-nowrap sm:gap-3 sm:px-4"
       >
         {expanded ? (
           <IconChevronDown
@@ -216,6 +208,9 @@ function RunAccordion({
           />
         )}
         <Badge variant={badgeVariant}>{run.status}</Badge>
+        {run.email?.status === "draft" ? (
+          <Badge variant="secondary">email draft</Badge>
+        ) : null}
         <span className="text-xs text-muted-foreground sm:text-sm">
           {dayjs(run.startedAt).format("DD/MM HH:mm")}
         </span>
@@ -239,7 +234,7 @@ function RunAccordion({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={motionFast}
+              transition={tokenTransition.fast}
             >
               <Button
                 size="sm"
@@ -268,7 +263,7 @@ function RunAccordion({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={motionFast}
+              transition={tokenTransition.fast}
             >
               <Button
                 size="sm"
@@ -290,7 +285,7 @@ function RunAccordion({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={motionFast}
+              transition={tokenTransition.fast}
             >
               Read
             </m.span>
@@ -303,7 +298,7 @@ function RunAccordion({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
             className="px-4 py-3 space-y-3"
           >
             {isActive && liveSteps && (
@@ -339,16 +334,12 @@ function RunAccordion({
                   )}
                 {run.resultSummary && (
                   <div>
-                    <Streamdown
-                      className="text-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
-                      plugins={summaryPlugins}
-                    >
-                      {run.resultSummary}
-                    </Streamdown>
+                    <Markdown className="text-sm">{run.resultSummary}</Markdown>
                   </div>
                 )}
               </>
             )}
+            {run.email && <RunEmailPanel runId={run._id} email={run.email} />}
             {run.error && (
               <div>
                 <p className="text-xs font-medium text-destructive mb-1">

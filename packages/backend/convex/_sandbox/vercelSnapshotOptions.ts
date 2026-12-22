@@ -1,12 +1,3 @@
-/**
- * Snapshot TTL / retention knobs for Vercel sandboxes.
- *
- * Persistent sandboxes never expire snapshots (0); we delete the sandbox
- * (which cascades snap_* purge) when the owning entity dies, after a grace.
- * Ephemeral keeps a 1-day safety TTL (Vercel rejects 0 < x < 1d).
- */
-
-/** Persistent auto-snapshots: never expire — lifecycle owned by delete paths. */
 export const SNAPSHOT_TTL_MS = 0;
 
 /**
@@ -17,7 +8,6 @@ export const SNAPSHOT_TTL_MS = 0;
  */
 export const EPHEMERAL_SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000;
 
-/** Delay after entity death before deleting its sandbox (+ snapshots). */
 export const SANDBOX_DELETE_GRACE_MS = 48 * 60 * 60 * 1000;
 
 /**
@@ -33,10 +23,6 @@ export const KEEP_LAST_SNAPSHOTS = {
   expiration: SNAPSHOT_TTL_MS,
 } as const;
 
-/**
- * Create-time snapshot billing knobs for Vercel sandboxes.
- * Persistent: never-expire + keep-last-1. Ephemeral: 1-day safety TTL only.
- */
 export function vercelSnapshotCreateOptions(persistent: boolean): {
   snapshotExpiration: number;
   keepLastSnapshots?: typeof KEEP_LAST_SNAPSHOTS;

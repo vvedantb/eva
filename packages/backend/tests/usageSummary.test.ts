@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import {
   DAY_MS,
   HOUR_MS,
@@ -7,7 +7,7 @@ import {
   summariseUsage,
 } from "../convex/_logs/usageSummary";
 
-const T0 = Date.UTC(2026, 8, 1, 12, 0, 0); // 01 Sep 2026 12:00 UTC
+const T0 = Date.UTC(2026, 8, 1, 12, 0, 0);
 
 function row(fields: {
   createdAt?: number;
@@ -28,12 +28,8 @@ describe("bucketStartFor", () => {
     expect(bucketStartFor(T0, DAY_MS, 0)).toBe(Date.UTC(2026, 8, 1));
   });
 
-  /**
-   * `getTimezoneOffset` is UTC minus local: -60 for BST. 00:30 BST is 23:30
-   * UTC the previous day; the local-day bucket must still be 1 Sep 00:00 BST.
-   */
   test("aligns day buckets to the caller's local midnight", () => {
-    const bstMidnight = Date.UTC(2026, 7, 31, 23, 0, 0); // 1 Sep 00:00 BST
+    const bstMidnight = Date.UTC(2026, 7, 31, 23, 0, 0);
     const tzMs = -60 * 60_000;
     expect(bucketStartFor(bstMidnight + 30 * 60_000, DAY_MS, tzMs)).toBe(
       bstMidnight,
@@ -44,7 +40,7 @@ describe("bucketStartFor", () => {
   });
 
   test("positive offsets (west of UTC) shift the other way", () => {
-    const nyMidnight = Date.UTC(2026, 8, 1, 4, 0, 0); // 1 Sep 00:00 EDT
+    const nyMidnight = Date.UTC(2026, 8, 1, 4, 0, 0);
     const tzMs = 240 * 60_000;
     expect(bucketStartFor(nyMidnight + HOUR_MS, DAY_MS, tzMs)).toBe(
       nyMidnight,
@@ -81,7 +77,6 @@ describe("summariseUsage", () => {
     expect(totals.cacheCreationTokens).toBe(5);
     expect(totals.completions).toBe(2);
     expect(totals.unpricedCompletions).toBe(0);
-    // Opus 4.6: 1M cache reads × ($5 − $0.50) / 1M.
     expect(totals.cacheSavingsUsd).toBeCloseTo(4.5);
   });
 
@@ -138,7 +133,7 @@ describe("summariseUsage", () => {
       [
         row({ createdAt: T0 + HOUR_MS, costUsd: 1, model: "b", inputTokens: 1 }),
         row({ createdAt: T0 + 10, costUsd: 2, model: "a", outputTokens: 3 }),
-        row({ createdAt: T0 + 20, costUsd: 3, model: "a" }),
+        row({ createdAt: T0 + 20, costUsd: 3, model: "a", cacheReadTokens: 7, cacheCreationTokens: 2 }),
         row({ createdAt: T0 + 30, costUsd: 4, model: "b" }),
       ],
       { bucketMs: HOUR_MS, tzOffsetMs: 0 },
@@ -152,6 +147,8 @@ describe("summariseUsage", () => {
         completions: 2,
         inputTokens: 0,
         outputTokens: 3,
+        cacheReadTokens: 7,
+        cacheCreationTokens: 2,
       },
       {
         bucketStart: T0,
@@ -160,6 +157,8 @@ describe("summariseUsage", () => {
         completions: 1,
         inputTokens: 0,
         outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
       },
       {
         bucketStart: T0 + HOUR_MS,
@@ -168,6 +167,8 @@ describe("summariseUsage", () => {
         completions: 1,
         inputTokens: 1,
         outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
       },
     ]);
   });

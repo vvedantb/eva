@@ -1,24 +1,36 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { isTaskDetailTab } from "@/lib/components/tasks/_components/task-detail-constants";
+import {
+  projectTaskPanelFromSegment,
+  projectTaskPanelSegment,
+} from "@/lib/components/projects/projectSandboxTabs";
 
 export const Route = createFileRoute(
   "/_repo/$owner/$repo/projects/$numId/$taskNumId/$detailTab",
 )({
   beforeLoad: ({ params }) => {
-    if (!isTaskDetailTab(params.detailTab)) {
+    const tab = projectTaskPanelFromSegment(params.detailTab);
+    const segment = tab === undefined ? undefined : projectTaskPanelSegment(tab);
+    if (segment === params.detailTab) return;
+    const taskParams = {
+      owner: params.owner,
+      repo: params.repo,
+      numId: params.numId,
+      taskNumId: params.taskNumId,
+    };
+    if (segment !== undefined) {
       throw redirect({
         to: "/$owner/$repo/projects/$numId/$taskNumId/$detailTab",
-        params: {
-          owner: params.owner,
-          repo: params.repo,
-          numId: params.numId,
-          detailTab: "activity",
-          taskNumId: params.taskNumId,
-        },
+        params: { ...taskParams, detailTab: segment },
+        search: true,
+        replace: true,
       });
     }
+    throw redirect({
+      to: "/$owner/$repo/projects/$numId/$taskNumId",
+      params: taskParams,
+      search: true,
+      replace: true,
+    });
   },
-  // Shell is rendered by the `$numId` layout so the task list and header stay
-  // mounted while switching between tasks.
   component: () => null,
 });

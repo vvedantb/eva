@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Button,
   DropdownMenu,
@@ -7,7 +5,7 @@ import {
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { IconCalendar } from "@tabler/icons-react";
 import {
   TIME_RANGES,
@@ -19,7 +17,6 @@ import {
 interface TimeRangeFilterProps {
   value: TimeRange;
   onChange: (value: TimeRange) => void;
-  /** Subset of ranges to offer; defaults to every range. */
   ranges?: readonly TimeRange[];
 }
 

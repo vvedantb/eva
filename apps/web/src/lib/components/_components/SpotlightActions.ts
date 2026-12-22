@@ -1,5 +1,4 @@
 import {
-  IconChecklist,
   IconContrast,
   IconDeviceDesktop,
   IconKeyboard,
@@ -16,25 +15,18 @@ import type { ShortcutId } from "@/lib/hotkeys/registry";
 export interface SpotlightAction {
   id: string;
   title: string;
-  /** Matched against the query but never shown — synonyms for the title. */
   keywords: string;
   icon: SpotlightIcon;
-  /** Shown as a key cap when the action also has a shortcut. */
   shortcutId?: ShortcutId;
   run: () => void;
 }
 
 interface SpotlightActionDeps {
   navigate: (href: string) => void;
+  openNewWork: () => void;
   toggleSidebar: () => void;
   setTheme: (mode: ThemeMode) => void;
   openShortcutsCheatsheet: () => void;
-  /**
-   * The current URL's repo, as a quick-tasks link. Quick tasks belong to an
-   * app, so the action is omitted rather than guessing one when the user is
-   * somewhere global.
-   */
-  quickTasksHref: string | null;
 }
 
 const THEME_ACTIONS: Array<{ mode: ThemeMode; label: string; icon: SpotlightIcon }> =
@@ -45,35 +37,19 @@ const THEME_ACTIONS: Array<{ mode: ThemeMode; label: string; icon: SpotlightIcon
     { mode: "system", label: "System", icon: IconDeviceDesktop },
   ];
 
-/**
- * The commands spotlight offers alongside the things it finds — the half of a
- * command palette that is not search. Built per render from the handlers the
- * dialog holds, so nothing here needs its own state.
- */
 export function buildSpotlightActions(
   deps: SpotlightActionDeps,
 ): SpotlightAction[] {
   const actions: SpotlightAction[] = [
     {
-      id: "new-session",
-      title: "New session",
-      keywords: "create start chat agent",
+      id: "new-work",
+      title: "New",
+      keywords: "create start session task chat agent",
       icon: IconTerminal2,
-      run: () => deps.navigate("/sessions"),
+      shortcutId: "newQuickTask",
+      run: deps.openNewWork,
     },
   ];
-
-  const quickTasksHref = deps.quickTasksHref;
-  if (quickTasksHref !== null) {
-    actions.push({
-      id: "new-quick-task",
-      title: "New quick task",
-      keywords: "create todo work item",
-      icon: IconChecklist,
-      shortcutId: "newQuickTask",
-      run: () => deps.navigate(quickTasksHref),
-    });
-  }
 
   actions.push({
     id: "toggle-sidebar",
@@ -115,7 +91,6 @@ export function buildSpotlightActions(
   return actions;
 }
 
-/** Actions are filtered here rather than by cmdk, which the dialog has off. */
 export function filterSpotlightActions(
   actions: SpotlightAction[],
   query: string,

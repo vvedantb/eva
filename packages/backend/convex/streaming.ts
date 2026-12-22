@@ -1,23 +1,41 @@
+import { joinActivity } from "@eva/shared/liveActivity";
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   internalMutation,
   internalQuery,
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { authQuery, authMutation } from "./functions";
+import { authQuery, hasRepoAccess } from "./functions";
 import { cancelledMessageOutcome } from "./_chat/cancelledMessage";
+import {
+  AUTOMATION_RUN_STREAM_PREFIX,
+  PR_RECAP_STREAM_PREFIX,
+} from "./_chat/agentStreamIds";
+import {
+  parseSandboxStartupEntityId,
+  resolveSandboxOwnerForUser,
+  type SandboxOwner,
+} from "./_sandbox/owner";
+import { findDocWithAccess } from "./_docs/access";
+import { hashChunk, splitActivity } from "./_streaming/activityChunks";
+import {
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 /**
  * Finalize an in-flight assistant message after the user hits stop.
- * Keeps whatever streamed text / tool timeline exists; deletes the bubble when
- * nothing was produced (avoids leaving "Execution cancelled by user.").
+ * Keeps whatever streamed text / tool timeline exists and marks the row
+ * `stopped`, so the chat labels it; deletes the bubble when nothing was
+ * produced (avoids leaving "Execution cancelled by user.").
  */
 export async function finalizeCancelledAssistantMessage(
   ctx: MutationCtx,
   message: Doc<"messages">,
-  streaming: Doc<"streamingActivity"> | null,
+  streaming: StreamingActivity | null,
 ): Promise<void> {
   const outcome = cancelledMessageOutcome(message, streaming);
   if (outcome.kind === "skip") return;
@@ -31,18 +49,8 @@ export async function finalizeCancelledAssistantMessage(
       ? { activityLog: outcome.activityLog }
       : {}),
     finishedAt: Date.now(),
+    stopped: true,
   });
-}
-
-/** Overlapping heartbeat + flush both bump lastUpdatedAt; 2s is far below the 5-minute stale threshold. */
-export const STREAMING_TOUCH_COALESCE_MS = 2_000;
-
-export function shouldCoalesceStreamingTouch(
-  lastUpdatedAt: number | undefined,
-  now: number,
-): boolean {
-  if (lastUpdatedAt === undefined) return false;
-  return now - lastUpdatedAt < STREAMING_TOUCH_COALESCE_MS;
 }
 
 const activityStateValidator = v.union(
@@ -61,20 +69,78 @@ const setArgs = {
   pendingQuestion: v.optional(v.string()),
 };
 
-async function readStreamingActivity(ctx: QueryCtx, entityId: string) {
-  const streaming = await ctx.db
+export type StreamingActivity = {
+  currentActivity: string;
+  currentContent: string;
+  pendingQuestion: string | undefined;
+};
+
+function findStreamingRow(db: QueryCtx["db"], entityId: string) {
+  return db
     .query("streamingActivity")
     .withIndex("by_entity", (q) => q.eq("entityId", entityId))
     .first();
+}
+
+/**
+ * The live output of an entity. The row's own `currentActivity` holds only the
+ * steps after the last full chunk, so read the step list through here.
+ */
+export async function readStreamingActivity(
+  ctx: Pick<QueryCtx, "db">,
+  entityId: string,
+): Promise<StreamingActivity | null> {
+  const streaming = await findStreamingRow(ctx.db, entityId);
   if (!streaming) return null;
+  const chunks = await Promise.all(
+    (streaming.chunks ?? []).map((chunk) => ctx.db.get(chunk.id)),
+  );
   return {
-    currentActivity: streaming.currentActivity,
+    currentActivity: joinActivity(
+      chunks.flatMap((chunk) => (chunk ? [chunk.steps] : [])),
+      streaming.currentActivity,
+    ),
     currentContent: streaming.currentContent ?? "",
     pendingQuestion: streaming.pendingQuestion,
   };
 }
 
-/** Updates or creates streaming activity state for an entity, only writing on actual changes. */
+type StoredChunks = NonNullable<Doc<"streamingActivity">["chunks"]>;
+
+async function storeChunks(
+  ctx: MutationCtx,
+  entityId: string,
+  stored: StoredChunks,
+  chunks: readonly string[],
+): Promise<{ chunks: StoredChunks; changed: boolean }> {
+  const hashes = await Promise.all(chunks.map(hashChunk));
+  const next: StoredChunks = [];
+  let changed = stored.length !== chunks.length;
+  for (const [index, steps] of chunks.entries()) {
+    const hash = hashes[index];
+    const existing = stored[index];
+    if (existing?.hash === hash) {
+      next.push(existing);
+      continue;
+    }
+    changed = true;
+    if (existing) await ctx.db.replace(existing.id, { entityId, steps });
+    const id =
+      existing?.id ??
+      (await ctx.db.insert("streamingActivityChunks", { entityId, steps }));
+    next.push({ id, hash });
+  }
+  for (const extra of stored.slice(chunks.length)) {
+    await ctx.db.delete(extra.id);
+  }
+  return { chunks: next, changed };
+}
+
+/**
+ * Stores the live output of an entity. Every beat sends the whole turn so far,
+ * and only the chunks and fields that differ are written. A beat that changes
+ * nothing writes nothing: the turn lease, not this row, says an agent is alive.
+ */
 export async function upsertStreamingActivity(
   ctx: MutationCtx,
   args: {
@@ -84,123 +150,184 @@ export async function upsertStreamingActivity(
     pendingQuestion?: string;
   },
 ): Promise<void> {
-  const existing = await ctx.db
-    .query("streamingActivity")
-    .withIndex("by_entity", (q) => q.eq("entityId", args.entityId))
-    .first();
-  const now = Date.now();
-  const nextContent = args.currentContent ?? "";
-  if (existing) {
-    const activityChanged = existing.currentActivity !== args.currentActivity;
-    const contentChanged = (existing.currentContent ?? "") !== nextContent;
-    const questionChanged =
-      (existing.pendingQuestion ?? "") !== (args.pendingQuestion ?? "");
-    if (activityChanged || contentChanged || questionChanged) {
-      await ctx.db.patch(existing._id, {
-        currentActivity: args.currentActivity,
-        currentContent: nextContent,
-        pendingQuestion: args.pendingQuestion,
-        lastUpdatedAt: now,
-      });
-    } else if (!shouldCoalesceStreamingTouch(existing.lastUpdatedAt, now)) {
-      await ctx.db.patch(existing._id, {
-        lastUpdatedAt: now,
-      });
-    }
-  } else {
-    await ctx.db.insert("streamingActivity", {
-      entityId: args.entityId,
-      currentActivity: args.currentActivity,
-      currentContent: nextContent,
-      pendingQuestion: args.pendingQuestion,
-      lastUpdatedAt: now,
-    });
+  const existing = await findStreamingRow(ctx.db, args.entityId);
+  const { chunks, tail } = splitActivity(args.currentActivity);
+  const stored = await storeChunks(
+    ctx,
+    args.entityId,
+    existing?.chunks ?? [],
+    chunks,
+  );
+  const next = {
+    entityId: args.entityId,
+    currentActivity: tail,
+    currentContent: args.currentContent ?? "",
+    pendingQuestion: args.pendingQuestion,
+    lastUpdatedAt: Date.now(),
+    chunks: stored.chunks.length > 0 ? stored.chunks : undefined,
+  };
+  if (!existing) {
+    await ctx.db.insert("streamingActivity", next);
+    return;
+  }
+  const changed =
+    stored.changed ||
+    existing.currentActivity !== next.currentActivity ||
+    (existing.currentContent ?? "") !== next.currentContent ||
+    (existing.pendingQuestion ?? "") !== (next.pendingQuestion ?? "");
+  if (changed) await ctx.db.replace(existing._id, next);
+}
+
+export async function clearStreamingActivity(
+  ctx: MutationCtx,
+  entityId: string,
+): Promise<void> {
+  const streamingRows = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("streamingActivity")
+      .withIndex("by_entity", (q) => q.eq("entityId", entityId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  for (const streaming of streamingRows) {
+    for (const chunk of streaming.chunks ?? []) await ctx.db.delete(chunk.id);
+    await ctx.db.delete(streaming._id);
   }
 }
 
-/** Gets the current streaming activity state for an entity (task, session, etc.). */
+type StreamOwner =
+  | { kind: "sandboxOwner"; owner: SandboxOwner }
+  | { kind: "sessionChat"; chatId: Id<"sessionChats"> }
+  | { kind: "doc"; docId: Id<"docs"> }
+  | { kind: "report"; reportId: Id<"evaluationReports"> }
+  | { kind: "automationRun"; runId: Id<"automationRuns"> };
+
+function parseStreamOwner(
+  db: QueryCtx["db"],
+  entityId: string,
+): StreamOwner | null {
+  const startup = parseSandboxStartupEntityId(db, entityId);
+  if (startup) return { kind: "sandboxOwner", owner: startup };
+  const after = (prefix: string) =>
+    entityId.startsWith(prefix) ? entityId.slice(prefix.length) : null;
+
+  const automationRun = after(AUTOMATION_RUN_STREAM_PREFIX);
+  if (automationRun !== null) {
+    const runId = db.normalizeId("automationRuns", automationRun);
+    return runId ? { kind: "automationRun", runId } : null;
+  }
+  const recap = after(PR_RECAP_STREAM_PREFIX);
+  if (recap !== null) {
+    const docId = db.normalizeId("docs", recap);
+    return docId ? { kind: "doc", docId } : null;
+  }
+
+  const chatId = db.normalizeId("sessionChats", entityId);
+  if (chatId) return { kind: "sessionChat", chatId };
+  const sessionId = db.normalizeId("sessions", entityId);
+  if (sessionId) {
+    return { kind: "sandboxOwner", owner: { kind: "session", sessionId } };
+  }
+  const docId = db.normalizeId("docs", entityId);
+  if (docId) return { kind: "doc", docId };
+  const reportId = db.normalizeId("evaluationReports", entityId);
+  if (reportId) return { kind: "report", reportId };
+  return null;
+}
+
+async function canReadStream(
+  db: QueryCtx["db"],
+  userId: Id<"users">,
+  entityId: string,
+): Promise<boolean> {
+  const owner = parseStreamOwner(db, entityId);
+  if (!owner) return false;
+  switch (owner.kind) {
+    case "sandboxOwner":
+      return (
+        (await resolveSandboxOwnerForUser(db, userId, owner.owner)) !== null
+      );
+    case "sessionChat": {
+      const chat = await db.get(owner.chatId);
+      return chat !== null && (await hasRepoAccess(db, chat.repoId, userId));
+    }
+    case "doc":
+      return (await findDocWithAccess(db, owner.docId, userId)) !== null;
+    case "report": {
+      const report = await db.get(owner.reportId);
+      const doc = report ? await db.get(report.docId) : null;
+      return doc !== null && (await hasRepoAccess(db, doc.repoId, userId));
+    }
+    case "automationRun": {
+      const run = await db.get(owner.runId);
+      return run !== null && (await hasRepoAccess(db, run.repoId, userId));
+    }
+  }
+}
+
+/**
+ * The whole live output of an entity in one read. Any id the caller cannot
+ * read, including one no surface streams under, reads as null. A screen that
+ * stays open subscribes through `live` and `steps` instead: this one sends the
+ * whole turn again on every change.
+ */
 export const get = authQuery({
   args: { entityId: v.string() },
   returns: activityStateValidator,
-  handler: async (ctx, args) => readStreamingActivity(ctx, args.entityId),
+  handler: async (ctx, args) =>
+    (await canReadStream(ctx.db, ctx.userId, args.entityId))
+      ? readStreamingActivity(ctx, args.entityId)
+      : null,
 });
 
-/** Updates or creates streaming activity state for an entity, only writing on actual changes. */
-export const set = authMutation({
-  args: setArgs,
-  returns: v.null(),
+/** The part of an entity's live output that changes: read the rest by chunk. */
+export const live = authQuery({
+  args: { entityId: v.string() },
+  returns: v.union(
+    v.object({
+      tail: v.string(),
+      currentContent: v.string(),
+      pendingQuestion: v.optional(v.string()),
+      chunkIds: v.array(v.id("streamingActivityChunks")),
+    }),
+    v.null(),
+  ),
   handler: async (ctx, args) => {
-    await upsertStreamingActivity(ctx, args);
-    return null;
+    if (!(await canReadStream(ctx.db, ctx.userId, args.entityId))) return null;
+    const streaming = await findStreamingRow(ctx.db, args.entityId);
+    if (!streaming) return null;
+    return {
+      tail: streaming.currentActivity,
+      currentContent: streaming.currentContent ?? "",
+      pendingQuestion: streaming.pendingQuestion,
+      chunkIds: (streaming.chunks ?? []).map((chunk) => chunk.id),
+    };
   },
 });
 
-/** Gets streaming activity state (internal use, no auth check). */
+/** One chunk of finished steps, or null when it is gone or not readable. */
+export const steps = authQuery({
+  args: { chunkId: v.id("streamingActivityChunks") },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args) => {
+    const chunk = await ctx.db.get(args.chunkId);
+    if (!chunk || !(await canReadStream(ctx.db, ctx.userId, chunk.entityId))) {
+      return null;
+    }
+    return chunk.steps;
+  },
+});
+
 export const internalGet = internalQuery({
   args: { entityId: v.string() },
   returns: activityStateValidator,
   handler: async (ctx, args) => readStreamingActivity(ctx, args.entityId),
 });
 
-export async function touchStreamingEntity(
-  ctx: MutationCtx,
-  entityId: string,
-): Promise<boolean> {
-  const now = Date.now();
-  const existing = await ctx.db
-    .query("streamingActivity")
-    .withIndex("by_entity", (q) => q.eq("entityId", entityId))
-    .first();
-  if (!existing) {
-    await ctx.db.insert("streamingActivity", {
-      entityId,
-      currentActivity: "[]",
-      currentContent: "",
-      lastUpdatedAt: now,
-    });
-    return true;
-  }
-  if (shouldCoalesceStreamingTouch(existing.lastUpdatedAt, now)) {
-    return true;
-  }
-  await ctx.db.patch(existing._id, { lastUpdatedAt: now });
-  return true;
-}
-
-/** Bumps lastUpdatedAt only — used for lightweight watchdog heartbeats (callback token). */
-export const touch = authMutation({
-  args: { entityId: v.string() },
-  returns: v.boolean(),
-  handler: async (ctx, args) => touchStreamingEntity(ctx, args.entityId),
-});
-
-/** Internal touch for HTTP heartbeat route and liveness probe refresh. */
-export const internalTouch = internalMutation({
-  args: { entityId: v.string() },
-  returns: v.boolean(),
-  handler: async (ctx, args) => touchStreamingEntity(ctx, args.entityId),
-});
-
-/** Updates or creates streaming activity state (internal use, no auth check). */
 export const internalSet = internalMutation({
   args: setArgs,
   returns: v.null(),
   handler: async (ctx, args) => {
     await upsertStreamingActivity(ctx, args);
-    return null;
-  },
-});
-
-/** Removes the streaming activity record for an entity. */
-export const clear = authMutation({
-  args: { entityId: v.string() },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("streamingActivity")
-      .withIndex("by_entity", (q) => q.eq("entityId", args.entityId))
-      .first();
-    if (existing) await ctx.db.delete(existing._id);
     return null;
   },
 });

@@ -1,27 +1,24 @@
-"use client";
-
 import type { FunctionReturnType } from "convex/server";
 import { type api } from "@eva/backend";
 import { IconLayoutDashboard } from "@tabler/icons-react";
-import { EmptyState } from "@/lib/components/ui/EmptyState";
 import { SessionSourceEmpty } from "@/lib/components/sandbox/SessionSourcePane";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import { ArtifactCard } from "./ArtifactCard";
+import { ListEnter, EmptyState } from "@vvedantb/ui";
 
 type ArtifactRow = FunctionReturnType<typeof api.artifacts.listAll>[number];
 
-/** Responsive grid of artifact tiles, or an empty state. */
 export function ArtifactList({
   artifacts,
   emptyDescription,
   showSource = true,
   compact = false,
+  onOpen,
 }: {
   artifacts: ArtifactRow[];
   emptyDescription: string;
-  showSource?: boolean;
-  /** Single column — the sandbox Artifacts pane is too narrow for the grid. */
+  showSource?: boolean | "task";
   compact?: boolean;
+  onOpen?: (artifactId: string) => void;
 }) {
   if (artifacts.length === 0) {
     if (compact) {
@@ -35,13 +32,11 @@ export function ArtifactList({
     }
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center py-16">
-        <EmptyState
-          icon={
-            <IconLayoutDashboard size={24} className="text-muted-foreground" />
-          }
-          title="No artifacts yet"
-          description={emptyDescription}
-        />
+        <EmptyState.Root>
+          <EmptyState.Icon icon={IconLayoutDashboard} size={24} />
+          <EmptyState.Title>No artifacts yet</EmptyState.Title>
+          <EmptyState.Description>{emptyDescription}</EmptyState.Description>
+        </EmptyState.Root>
       </div>
     );
   }
@@ -59,6 +54,7 @@ export function ArtifactList({
             artifact={artifact}
             showSource={showSource}
             compact={compact}
+            onOpen={onOpen}
           />
         </ListEnter>
       ))}

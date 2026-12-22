@@ -1,8 +1,7 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@eva/backend";
+import { patchLoadedQuery } from "@vvedantb/server";
 import {
   Dialog,
   DialogContent,
@@ -13,13 +12,8 @@ import {
   DialogFooter,
   Button,
   Surface,
-  cn,
-  STREAMDOWN_TABLE_RADIUS_CLASS,
-} from "@eva/ui";
-import { Streamdown } from "streamdown";
-import { cjk } from "@streamdown/cjk";
-import { math } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
+  Markdown,
+} from "@vvedantb/ui";
 import { IconSparkles } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import {
@@ -27,10 +21,7 @@ import {
   useDevPreviewSearchKey,
 } from "@/lib/dev/preview";
 
-const changelogPlugins = { cjk, math, mermaid };
-
 export function ChangelogDialog() {
-  // Keyed by preview search so reopening `?changelog` resets dismiss without an effect.
   const [dismissedPreviewKey, setDismissedPreviewKey] = useState<string | null>(
     null,
   );
@@ -42,17 +33,12 @@ export function ChangelogDialog() {
   const dismiss = useMutation(
     api.changelog.dismissChangelog,
   ).withOptimisticUpdate((localStore) => {
-    const current = localStore.getQuery(api.changelog.getLatestChangelog, {});
-    if (current) {
-      localStore.setQuery(
-        api.changelog.getLatestChangelog,
-        {},
-        {
-          ...current,
-          show: false,
-        },
-      );
-    }
+    patchLoadedQuery(
+      localStore,
+      api.changelog.getLatestChangelog,
+      {},
+      (current) => current && { ...current, show: false },
+    );
   });
 
   if (!changelog) return null;
@@ -91,15 +77,7 @@ export function ChangelogDialog() {
         <DialogBody>
           <div className="max-h-[60dvh] overflow-y-auto">
             <Surface>
-              <Streamdown
-                className={cn(
-                  "text-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-                  STREAMDOWN_TABLE_RADIUS_CLASS,
-                )}
-                plugins={changelogPlugins}
-              >
-                {changelog.content}
-              </Streamdown>
+              <Markdown className="text-sm">{changelog.content}</Markdown>
             </Surface>
           </div>
         </DialogBody>

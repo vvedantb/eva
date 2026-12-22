@@ -1,4 +1,3 @@
-/** Canonical tag vocabulary. The model may only pick from this list. */
 export const TASK_TAGS = [
   "bug",
   "feature",
@@ -26,11 +25,6 @@ export const TASK_TAGS = [
 
 export type TaskTag = (typeof TASK_TAGS)[number];
 
-/**
- * One rubric line per tag. These are the instructions the decision model is
- * asked against, so they have to read as a test a single task either passes
- * or fails — not as a category label.
- */
 export const TASK_TAG_DESCRIPTIONS: Record<TaskTag, string> = {
   bug: "fixes incorrect behaviour, a crash or a regression",
   feature: "adds new user-facing capability",
@@ -57,18 +51,10 @@ export const TASK_TAG_DESCRIPTIONS: Record<TaskTag, string> = {
   integration: "connects Eva to an external service or API",
 };
 
-/** Most tags one generation may add. Not a limit on a task's total tags. */
 export const MAX_GENERATED_TAGS = 3;
 
-/** How sure the model must be before a tag is applied without a human asking. */
 export const TAG_PROBABILITY_THRESHOLD = 0.6;
 
-/**
- * Picks the tags to apply from per-tag probabilities. Confident tags win over
- * many weak ones, so anything below the threshold is dropped before the cap
- * applies. Ties keep {@link TASK_TAGS} order, which makes the result stable
- * across runs that score two tags alike.
- */
 export function selectTagsByProbability(
   probabilities: Partial<Record<TaskTag, number>>,
   alreadyApplied: readonly string[],
@@ -88,7 +74,7 @@ export function selectTagsByProbability(
   }
 
   return scored
-    .toSorted((a, b) => b.probability - a.probability)
+    .sort((a, b) => b.probability - a.probability)
     .slice(0, max)
     .map((entry) => entry.tag);
 }
@@ -97,11 +83,6 @@ const TASK_TAG_BY_VALUE: ReadonlyMap<string, TaskTag> = new Map(
   TASK_TAGS.map((tag) => [tag, tag]),
 );
 
-/**
- * Turns the model's comma-separated reply into valid tags. Drops anything
- * off-vocabulary, anything the user already applied, and duplicates. Emits
- * canonical lowercase entries from {@link TASK_TAGS}.
- */
 export function parseGeneratedTags(
   raw: string,
   alreadyApplied: readonly string[],

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import type { Id } from "@eva/backend";
 import {
@@ -12,19 +10,14 @@ import {
   DialogTitle,
   Input,
   Spinner,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { usePrEdit } from "@/lib/components/reviews/usePrEdit";
 
-/** The pull request being renamed, or null when the dialog is closed. */
 export interface PrToRename {
   readonly number: number;
   readonly title: string;
 }
 
-/**
- * Renames a pull request from the reviews sidebar. One dialog serves the whole
- * list, so the row itself stays presentational.
- */
 export function PrRenameDialog({
   repoId,
   pr,
@@ -48,8 +41,6 @@ export function PrRenameDialog({
             The new title is pushed to GitHub as the eva app.
           </DialogDescription>
         </DialogHeader>
-        {/* Keyed on the pull request, so opening a different row starts its form
-            from that row's title instead of the last one's. */}
         {pr === null ? null : (
           <RenameForm
             key={pr.number}
@@ -107,9 +98,7 @@ function RenameForm({
         </Button>
         <Button
           onClick={submit}
-          disabled={
-            trimmed.length === 0 || trimmed === pr.title || edit.saving
-          }
+          disabled={trimmed.length === 0 || trimmed === pr.title || edit.saving}
         >
           {edit.saving ? <Spinner size="sm" /> : null}
           Rename

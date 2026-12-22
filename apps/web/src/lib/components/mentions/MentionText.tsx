@@ -1,13 +1,13 @@
 import { Fragment, type ReactNode } from "react";
+import { MarkdownLink } from "@vvedantb/ui";
 import { MENTION_CHIP_CLASS, SKILL_CHIP_CLASS } from "./mentionChipStyles";
-import { MENTION_TOKEN_REGEX } from "./mentionToken";
-import { SKILL_TOKEN_REGEX } from "./skillToken";
-import { LINK_URL_SOURCE } from "./linkChipUtils";
-import { LinkChip } from "./LinkChip";
+import { CHIP_TOKEN_REGEX, chipKindOfToken } from "@eva/shared";
+import { LINK_URL_SOURCE } from "./linkUrls";
 
 interface MentionMatch {
   label: string;
   id: string;
+  prefix: "@" | "#";
 }
 
 interface SkillMatch {
@@ -18,11 +18,6 @@ interface SkillMatch {
 interface MentionTextProps {
   text: string;
   className?: string;
-  /**
-   * Root element. Defaults to a block `<p>`. Use `"span"` when the text must be
-   * inline single-line content — e.g. inside MarqueeOnHover, whose overflow
-   * measurement and ellipsis only work with inline children, not a block box.
-   */
   as?: "p" | "span";
   renderMention?: (match: MentionMatch, key: number) => ReactNode;
   renderSkill?: (match: SkillMatch, key: number) => ReactNode;
@@ -57,7 +52,7 @@ type Segment =
 
 function parseSegments(text: string): Segment[] {
   const combined = new RegExp(
-    `${MENTION_TOKEN_REGEX.source}|${SKILL_TOKEN_REGEX.source}|${LINK_URL_SOURCE}`,
+    `${CHIP_TOKEN_REGEX.source}|${LINK_URL_SOURCE}`,
     "g",
   );
 
@@ -72,17 +67,17 @@ function parseSegments(text: string): Segment[] {
     }
 
     const token = match[0];
-    if (/^https?:\/\//.test(token)) {
+    const chipKind = chipKindOfToken(token);
+    const label = match[2];
+    const id = match[3];
+    if (chipKind === null || label === undefined || id === undefined) {
       segments.push({ kind: "link", url: token });
-    } else if (token.startsWith("@")) {
-      segments.push({
-        kind: "mention",
-        match: { label: match[1], id: match[2] },
-      });
+    } else if (chipKind === "slash") {
+      segments.push({ kind: "skill", match: { label, id } });
     } else {
       segments.push({
-        kind: "skill",
-        match: { label: match[3], id: match[4] },
+        kind: "mention",
+        match: { label, id, prefix: chipKind === "hash" ? "#" : "@" },
       });
     }
 
@@ -98,7 +93,8 @@ function parseSegments(text: string): Segment[] {
 
 const defaultRenderMention = (match: MentionMatch, key: number): ReactNode => (
   <span key={key} className={MENTION_CHIP_CLASS}>
-    @{match.label}
+    {match.prefix}
+    {match.label}
   </span>
 );
 
@@ -109,7 +105,9 @@ const defaultRenderSkill = (match: SkillMatch, key: number): ReactNode => (
 );
 
 const defaultRenderLink = (url: string, key: number): ReactNode => (
-  <LinkChip key={key} url={url} />
+  <MarkdownLink key={key} href={url}>
+    {url}
+  </MarkdownLink>
 );
 
 export function MentionText({
@@ -125,7 +123,8 @@ export function MentionText({
   return (
     <Tag
       className={
-        className ?? "text-sm text-foreground whitespace-pre-wrap wrap-break-word"
+        className ??
+        "text-sm text-foreground whitespace-pre-wrap wrap-break-word"
       }
     >
       {segments.map((segment, i) => {

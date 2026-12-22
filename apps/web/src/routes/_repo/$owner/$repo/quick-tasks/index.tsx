@@ -1,8 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { RedirectToCrossAppPage } from "@/lib/components/RedirectToCrossAppPage";
+import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/railViewPaths";
 
-// The quick-tasks page is rendered by the layout route (route.tsx). The index
-// match only needs to exist so `/quick-tasks` resolves; QuickTasksClient reads
-// the (absent) task selection from params.
 export const Route = createFileRoute("/_repo/$owner/$repo/quick-tasks/")({
-  component: () => null,
+  component: QuickTasksRedirect,
 });
+
+function QuickTasksRedirect() {
+  return <RedirectToCrossAppPage path={SESSIONS_BOARD_PATH} />;
+}

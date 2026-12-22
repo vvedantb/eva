@@ -1,9 +1,9 @@
+import { requiredEnv } from "@vvedantb/server";
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { authMutation } from "../functions";
-
-/** How long an authorize-hop nonce stays redeemable. */
-const STATE_TTL_MS = 10 * 60 * 1000;
+import { rejectSandboxCaller } from "../_auth/sandboxIdentity";
+import { OAUTH_STATE_TTL_MS } from "../_connectors/tokens";
 
 const storedTokenValidator = v.object({
   accessToken: v.string(),
@@ -12,12 +12,6 @@ const storedTokenValidator = v.object({
   refreshTokenExpiresAt: v.union(v.number(), v.null()),
 });
 
-/**
- * The caller's stored GitHub token row, ciphertext included.
- *
- * Internal-only: the values decrypt to a credential that can act as the user on
- * GitHub, so this must never be reachable from a client query.
- */
 export const getStoredToken = internalQuery({
   args: { userId: v.id("users") },
   returns: v.union(storedTokenValidator, v.null()),
@@ -36,7 +30,6 @@ export const getStoredToken = internalQuery({
   },
 });
 
-/** Writes (or replaces) the caller's token row. Values must arrive encrypted. */
 export const putStoredToken = internalMutation({
   args: {
     userId: v.id("users"),
@@ -72,31 +65,19 @@ export const putStoredToken = internalMutation({
   },
 });
 
-/**
- * Starts the GitHub authorize hop and returns the URL to send the browser to.
- *
- * The nonce is minted here rather than accepted from the client: the callback
- * trusts it alone to establish who came back, so a caller-chosen value would let
- * an attacker attach their own GitHub authorization to another Eva account.
- */
 export const startUserAuthorization = authMutation({
   args: { installationId: v.union(v.number(), v.null()) },
   returns: v.string(),
   handler: async (ctx, args) => {
-    const clientId = process.env.GITHUB_CLIENT_ID;
-    if (!clientId) {
-      throw new Error("GITHUB_CLIENT_ID is not set in Convex env");
-    }
-    const siteUrl = process.env.CONVEX_SITE_URL;
-    if (!siteUrl) {
-      throw new Error("CONVEX_SITE_URL is not set");
-    }
+    await rejectSandboxCaller(ctx);
+    const clientId = requiredEnv("GITHUB_CLIENT_ID");
+    const siteUrl = requiredEnv("CONVEX_SITE_URL");
     const nonce = crypto.randomUUID();
     await ctx.db.insert("githubOauthStates", {
       nonce,
       userId: ctx.userId,
       installationId: args.installationId ?? undefined,
-      expiresAt: Date.now() + STATE_TTL_MS,
+      expiresAt: Date.now() + OAUTH_STATE_TTL_MS,
     });
     const params = new URLSearchParams({
       client_id: clientId,
@@ -107,12 +88,6 @@ export const startUserAuthorization = authMutation({
   },
 });
 
-/**
- * Redeems a nonce, returning the user it was issued to.
- *
- * Deletes the row first so a replayed callback cannot mint a second token, and
- * returns null for anything expired or unknown.
- */
 export const consumeOauthState = internalMutation({
   args: { nonce: v.string() },
   returns: v.union(
@@ -137,7 +112,6 @@ export const consumeOauthState = internalMutation({
   },
 });
 
-/** Drops expired authorize-hop nonces. Scheduled from crons. */
 export const purgeExpiredOauthStates = internalMutation({
   args: {},
   returns: v.null(),
@@ -145,7 +119,7 @@ export const purgeExpiredOauthStates = internalMutation({
     const now = Date.now();
     const stale = await ctx.db
       .query("githubOauthStates")
-      .filter((q) => q.lt(q.field("expiresAt"), now))
+      .withIndex("by_expires_at", (q) => q.lt("expiresAt", now))
       .take(200);
     for (const row of stale) {
       await ctx.db.delete(row._id);

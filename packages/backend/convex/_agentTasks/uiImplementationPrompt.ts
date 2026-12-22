@@ -1,0 +1,43 @@
+import { isUiImplementationTask } from "@eva/shared/uiTaskPrompt";
+
+export const UI_LOCATE_STEP = `1. Locate the UI before editing: find the exact control the task refers to, because similar controls often share a label.
+   - If the description includes Route, Control or Acceptance, treat those as authoritative.
+   - Grep for the visible label text (e.g. "Status") in the app's page files — not just internal field names like \`status\`.
+   - Distinguish similar controls: list-page filters vs edit modals vs create forms often share labels but live in different files.
+   - Name each candidate file and why it matches or does not. Only then edit the file that renders the control on the stated route.
+   - Leave unrelated selects and dropdowns that share a similar field name unchanged.`;
+
+export function detectUiImplementationTask(task: {
+  title: string;
+  description?: string;
+}): boolean {
+  return isUiImplementationTask(task);
+}
+
+export function buildImplementationSteps(
+  typecheckCommand: string,
+  commitMessage: string,
+  uiTask: boolean,
+): string {
+  const implementStep = uiTask ? "2" : "1";
+  const typecheckStep = uiTask ? "3" : "2";
+  const commitStep = uiTask ? "4" : "3";
+
+  const locateBlock = uiTask ? `${UI_LOCATE_STEP}\n` : "";
+
+  return `${locateBlock}${implementStep}. Implement changes by editing source code files
+${typecheckStep}. Run \`${typecheckCommand}\`. If it reports errors, fix every one and run it again, up to 3 attempts. If errors remain, commit anyway and list them in your summary.
+${commitStep}. Commit with message "${commitMessage}"
+The task description wins over these steps (for example "no commits"): skip the matching step.`;
+}
+
+export function buildSummarySection(uiTask: boolean): string {
+  const uiRules = `- One bullet names the route and the specific control you changed (e.g. "/orders — Status filter scrollbar always visible").
+- If you edited any file that renders a page, a user-facing route changed: name it.`;
+
+  const defaultRules = `- If user-facing routes changed, one bullet naming them (e.g. "/settings/billing — manage billing"). If none (backend-only, schema, cron, etc.), one bullet: "No user-facing routes changed."`;
+
+  return `## Summary
+When you finish, output 3–5 short bullet lines for a non-technical reader (plain text, each line starting with "- "). Outcomes only — no headings, code, jargon, file paths, or function names. Say what users can do differently, not how it was built.
+${uiTask ? uiRules : defaultRules}`;
+}

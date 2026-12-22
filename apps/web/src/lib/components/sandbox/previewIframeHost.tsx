@@ -1,7 +1,5 @@
-"use client";
-
 import { useSyncExternalStore } from "react";
-import { cn, useWebPreview } from "@eva/ui";
+import { cn, DOCK_MOTION_EVENT, useWebPreview } from "@vvedantb/ui";
 import {
   armPreviewMiniPlayer,
   disarmPreviewMiniPlayer,
@@ -15,38 +13,19 @@ import {
   previewContainedLayout,
   resolveMiniPlayerLogicalSize,
 } from "./previewContain";
-
-/**
- * Global preview-iframe keep-alive.
- *
- * Preview iframes are the one thing React unmounting destroys irrecoverably:
- * detaching an iframe from the DOM discards its document, so any remount
- * reloads the app under development. Route changes (/home, cross-app cold
- * switches) unmount the session tree no matter how it is cached, so the
- * iframes live OUTSIDE the router instead — in {@link PreviewIframeHost},
- * mounted once at the app root. Panels render a measured placeholder
- * ({@link PersistentPreviewBody}); the host overlays the real iframe on the
- * placeholder's rect. The iframe element never moves in the DOM (moving also
- * reloads it) — it only repositions, and hides via `display: none` (which
- * keeps the document alive) while its placeholder is hidden or unmounted.
- */
+import { setPreviewDocumentLoading } from "./previewDocumentLoading";
 
 interface PreviewInfo {
   url: string;
   port: number;
 }
 
-/**
- * Per sandbox:port resolution state, kept so a remounting useSandboxPreview
- * can seed itself and skip the loading overlay + iframe remount entirely.
- */
 export interface PreviewMeta {
   previewInfo: PreviewInfo;
   strippedTarget: string;
   epoch: number;
 }
 
-/** Viewport-relative box the host paints a hosted iframe into. */
 export interface Rect {
   top: number;
   left: number;
@@ -60,36 +39,20 @@ interface LogicalSize {
 }
 
 interface HostEntry {
-  /** Placeholder identity (pathStorageKey) — stable across remounts. */
   key: string;
-  /** `${sandboxId}:${port}` — evicted together when the sandbox stops. */
   group: string;
   src: string;
-  /** Bump = deliberate reload; the host remounts the iframe on change. */
   epoch: number;
   anchor: HTMLElement | null;
   rect: Rect | null;
   element: HTMLIFrameElement | null;
-  /** Guest CSS viewport; null = fill the placeholder. */
   logical: LogicalSize | null;
-  /** Device emulation active — host wrapper draws the device edge borders. */
   bordered: boolean;
   attachedAt: number;
 }
-
-/** Hidden iframes keep running dev apps (HMR sockets, timers) — cap RAM. */
 const MAX_IFRAMES = 3;
 
-/**
- * A mini-player drag or resize in flight, as offsets from the anchor's rect at
- * press. Moving a window changes neither its size nor any scroll position, so
- * nothing would tell the host to re-measure; and measuring after the fact
- * paints the iframe a frame behind the window it sits in. The window publishes
- * the offsets it is applying instead, and the overlay takes them in the same
- * commit.
- */
 export interface PreviewGesture {
-  /** Anchor being manipulated — every other overlay is unaffected. */
   key: string;
   dx: number;
   dy: number;
@@ -119,11 +82,6 @@ export function setPreviewGesture(next: PreviewGesture): void {
   notify();
 }
 
-/**
- * Ends the gesture on the next frame, once the released window has committed
- * its final position: the offsets are dropped and the anchors re-measured in
- * one notify, so no frame paints at the pre-gesture rect.
- */
 export function endPreviewGesture(): void {
   if (gesture === null) return;
   requestAnimationFrame(() => {
@@ -141,7 +99,39 @@ function getPreviewGesture(): PreviewGesture | null {
   return gesture;
 }
 
-/** The rect to paint at: the measured anchor, plus any live gesture offsets. */
+const movingPanels = new Map<Element, number>();
+
+function onDockMotion(event: Event): void {
+  if (!("ms" in event) || typeof event.ms !== "number") return;
+  const panel = event.target;
+  if (!(panel instanceof Element)) return;
+  window.clearTimeout(movingPanels.get(panel));
+  movingPanels.set(
+    panel,
+    window.setTimeout(() => {
+      movingPanels.delete(panel);
+      for (const [key, entry] of entries) {
+        if (entry.anchor === null) continue;
+        entries.set(key, { ...entry, rect: measure(entry.anchor) });
+      }
+      notify();
+    }, event.ms),
+  );
+  notify();
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener(DOCK_MOTION_EVENT, onDockMotion);
+}
+
+function isSteppedAside(anchor: HTMLElement | null): boolean {
+  if (anchor === null) return false;
+  for (const panel of movingPanels.keys()) {
+    if (panel.contains(anchor)) return true;
+  }
+  return false;
+}
+
 export function overlayRect(
   entry: { key: string; rect: Rect | null },
   live: PreviewGesture | null,
@@ -188,8 +178,6 @@ function sameRect(a: Rect | null, b: Rect | null): boolean {
 }
 
 let remeasureRaf = 0;
-
-/** Anchors inside `hidden` shells/tabs paint at 0×0 — skip them and their listeners. */
 function anchorNeedsLayoutTracking(anchor: HTMLElement): boolean {
   if (document.visibilityState !== "visible") return false;
   const rect = anchor.getBoundingClientRect();
@@ -205,11 +193,6 @@ function hasActiveLayoutAnchor(): boolean {
   return false;
 }
 
-/**
- * Window-level layout listeners exist only while at least one visible
- * placeholder needs tracking. Scroll uses capture so scrolling inside any
- * container repositions the overlay, not just document scrolls.
- */
 let layoutListenersAttached = false;
 function syncLayoutListeners(): void {
   const shouldAttach = hasActiveLayoutAnchor();
@@ -235,8 +218,6 @@ if (typeof document !== "undefined") {
     syncLayoutListeners();
   });
 }
-
-/** Coalesce scroll/resize/RO into one measure per frame. */
 function scheduleRemeasure(): void {
   if (document.visibilityState !== "visible") return;
   if (remeasureRaf !== 0) return;
@@ -245,11 +226,7 @@ function scheduleRemeasure(): void {
     remeasureAll();
   });
 }
-
-/** Re-reads every anchored placeholder's rect; notifies only on change. */
 function remeasureAll(): void {
-  // Mid-gesture the anchor has already moved, so re-measuring it here would
-  // double-count the offsets the window is publishing.
   if (gesture !== null) return;
   if (document.visibilityState !== "visible") {
     syncLayoutListeners();
@@ -258,7 +235,6 @@ function remeasureAll(): void {
   let changed = false;
   for (const [key, entry] of entries) {
     if (entry.anchor === null) continue;
-    if (!anchorNeedsLayoutTracking(entry.anchor)) continue;
     const rect = measure(entry.anchor);
     if (!sameRect(rect, entry.rect)) {
       entries.set(key, { ...entry, rect });
@@ -273,7 +249,6 @@ function evictOverCap(): void {
   if (entries.size <= MAX_IFRAMES) return;
   let oldest: HostEntry | null = null;
   for (const entry of entries.values()) {
-    // Anchored = a mounted panel is showing it; never evict those.
     if (entry.anchor !== null) continue;
     if (oldest === null || entry.attachedAt < oldest.attachedAt) {
       oldest = entry;
@@ -287,31 +262,19 @@ function evictOverCap(): void {
 interface AttachOptions {
   anchor: HTMLElement;
   group: string;
-  /** Undefined = nothing to show (loading/error) — hides any cached iframe. */
   src: string | undefined;
   epoch: number;
   logical: LogicalSize | null;
-  /** Receives the live iframe element (panels wire it into iframeRef). */
   onElement: (el: HTMLIFrameElement | null) => void;
-  /** A pane anchor wins over an auto mini-player; a mini-player anchor does not. */
   role: PreviewAnchorRole;
-  /**
-   * Pane only: float into the mini-player if this anchor detaches for good.
-   * Undefined disarms (pane hidden, collapsed, mobile, or nothing to show).
-   */
   miniPlayer?: PreviewMiniPlayerSource;
 }
 
-/**
- * Claims the host slot for `key` while the placeholder is mounted. Returns
- * the detach cleanup: the iframe is hidden but kept cached for the next visit.
- */
 function attach(key: string, options: AttachOptions): (() => void) | undefined {
   const existing = entries.get(key);
   notePreviewAnchorAttached(key, options.role);
 
   if (options.src === undefined) {
-    // Loading or error state — the panel is showing an overlay there instead.
     if (options.role === "panel") disarmPreviewMiniPlayer(key);
     if (existing !== undefined) {
       entries.set(key, { ...existing, anchor: null, rect: null });
@@ -324,17 +287,12 @@ function attach(key: string, options: AttachOptions): (() => void) | undefined {
   entries.set(key, {
     key,
     group: options.group,
-    // Same epoch = the cached document must be kept; a revalidated src for
-    // the same target carries a fresh grant and would reload it.
     src: sameEpoch ? existing.src : options.src,
     epoch: options.epoch,
     anchor: options.anchor,
     rect: measure(options.anchor),
     element: sameEpoch ? existing.element : null,
     logical: options.logical,
-    // Device chrome belongs on the pane's contained box, not the mini-player
-    // body — that overlay is the letterbox, so a border there would frame the
-    // bars instead of the page.
     bordered: options.role === "panel" && options.logical !== null,
     attachedAt: Date.now(),
   });
@@ -376,8 +334,6 @@ function attach(key: string, options: AttachOptions): (() => void) | undefined {
     }
     options.onElement(null);
     const entry = entries.get(key);
-    // Only the anchor that still owns the slot un-anchors it; a superseded
-    // anchor (pane took over from the mini-player) must not report a detach.
     if (entry !== undefined && entry.anchor === options.anchor) {
       entries.set(key, { ...entry, anchor: null, rect: null });
       notify();
@@ -387,11 +343,6 @@ function attach(key: string, options: AttachOptions): (() => void) | undefined {
   };
 }
 
-/**
- * Stable per-key iframe ref callbacks. Inline closures would change identity
- * every host render, making React detach/re-run them and ping-pong `notify`
- * into an infinite render loop.
- */
 const iframeRefByKey = new Map<
   string,
   (el: HTMLIFrameElement | null) => void
@@ -402,6 +353,7 @@ function iframeRefFor(key: string): (el: HTMLIFrameElement | null) => void {
   const callback = (el: HTMLIFrameElement | null) => {
     const entry = entries.get(key);
     if (entry === undefined || entry.element === el) return;
+    if (el !== null) setPreviewDocumentLoading(el, true);
     entries.set(key, { ...entry, element: el });
     onElementByKey.get(key)?.(el);
     notify();
@@ -418,7 +370,6 @@ export function setPreviewMeta(group: string, meta: PreviewMeta): void {
   metaByGroup.set(group, meta);
 }
 
-/** Sandbox stopped: every port's cached documents are dead weight — free them. */
 export function dropPreviewGroup(sandboxId: string): void {
   dropPreviewMiniPlayerForSandbox(sandboxId);
   const prefix = `${sandboxId}:`;
@@ -437,7 +388,6 @@ export function dropPreviewGroup(sandboxId: string): void {
   if (changed) notify();
 }
 
-/** Live iframe element for a placeholder key (null until the host mounts it). */
 export function usePreviewIframeElement(key: string): HTMLIFrameElement | null {
   return useSyncExternalStore(
     subscribe,
@@ -457,11 +407,6 @@ export function useFullscreenElement(): Element | null {
   );
 }
 
-/**
- * The root-mounted overlay that owns every preview iframe. z-40 keeps the
- * iframes above routed content (their rect never covers anything but the
- * placeholder) while Radix portals (z-50) still stack above them.
- */
 export function PreviewIframeHost() {
   const hosted = useSyncExternalStore(subscribe, getSnapshot);
   const live = useSyncExternalStore(subscribe, getPreviewGesture);
@@ -471,6 +416,7 @@ export function PreviewIframeHost() {
       {hosted.map((entry) => {
         const rect = overlayRect(entry, live);
         const visible = rect !== null && rect.width > 0 && rect.height > 0;
+        const steppedAside = isSteppedAside(entry.anchor);
         const logical = entry.logical;
         const contained =
           logical && rect ? previewContainedLayout(rect, logical) : null;
@@ -479,12 +425,11 @@ export function PreviewIframeHost() {
             key={entry.key}
             className={cn(
               "absolute overflow-hidden",
-              // Dark canvas so contain letterbox reads as bars, not leftover
-              // chrome — muted matches the title bar and hides the ratio.
               logical ? "bg-black" : "bg-background",
-              // Iframes swallow pointer events, so every overlay goes inert
-              // for the duration of a gesture, not just the dragged one.
-              live !== null ? "pointer-events-none" : "pointer-events-auto",
+              live !== null || steppedAside
+                ? "pointer-events-none"
+                : "pointer-events-auto",
+              steppedAside ? "opacity-0" : "transition-opacity duration-150",
               entry.bordered && "border border-border",
               !visible && "hidden",
             )}
@@ -503,7 +448,14 @@ export function PreviewIframeHost() {
               key={entry.epoch}
               ref={iframeRefFor(entry.key)}
               src={entry.src}
+              data-preview-sandbox={entry.group.split(":")[0]}
               title="Preview"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"
+              referrerPolicy="no-referrer"
+              allow="tools; camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'"
+              onLoad={(event) => {
+                setPreviewDocumentLoading(event.currentTarget, false);
+              }}
               className={
                 logical ? "block border-0" : "block size-full border-0"
               }
@@ -526,30 +478,16 @@ export function PreviewIframeHost() {
 }
 
 interface PreviewAnchorProps {
-  /** Stable placeholder identity — the panel's pathStorageKey. */
   entryKey: string;
-  /** `${sandboxId}:${port}` for group eviction. */
   group: string;
   src: string | undefined;
   epoch: number;
-  /** Guest CSS viewport; null = fill the placeholder. */
   logicalSize: { width: number; height: number } | null;
   role: PreviewAnchorRole;
-  /** Pane only — see {@link AttachOptions.miniPlayer}. */
   miniPlayer?: PreviewMiniPlayerSource;
   onElement?: (el: HTMLIFrameElement | null) => void;
 }
 
-/**
- * The measured placeholder the host overlays its iframe on. Context-free so
- * the mini-player can host the same entry without a WebPreview provider.
- *
- * The anchor div is keyed by everything the host reads at attach time, so a
- * change remounts it and re-runs the ref callback — an explicit update
- * channel that does not depend on closure identity. A keyed remount is a
- * detach + attach in one commit, which the mini-player store treats as no
- * detach at all.
- */
 export function PreviewAnchor({
   entryKey,
   group,
@@ -566,7 +504,7 @@ export function PreviewAnchor({
   const armKey =
     miniPlayer === undefined
       ? "idle"
-      : `${miniPlayer.sessionId}:${miniPlayer.sandboxId}:${miniPlayer.returnTo}:${miniPlayer.title}`;
+      : `${miniPlayer.owner.kind}:${miniPlayer.sandboxId}:${miniPlayer.returnTo}:${miniPlayer.title}`;
 
   return (
     <div
@@ -594,17 +532,10 @@ interface PersistentPreviewBodyProps extends Omit<
   "role" | "src" | "onElement"
 > {
   src: string | undefined;
-  /** True while an error overlay must show — hides the hosted iframe. */
   covered: boolean;
   loading?: React.ReactNode;
 }
 
-/**
- * Drop-in replacement for WebPreviewBody: renders the pane's
- * {@link PreviewAnchor} and wires the hosted iframe element into the
- * enclosing WebPreview's iframeRef so nav/history/annotation consumers keep
- * working.
- */
 export function PersistentPreviewBody({
   src,
   covered,

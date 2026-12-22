@@ -1,18 +1,6 @@
-import type { Id } from "../_generated/dataModel";
+import { EVA_BRANCH_PREFIX } from "@eva/shared/branchPublish";
+import type { Doc, Id } from "../_generated/dataModel";
 
-/**
- * Every branch Eva creates and publishes is namespaced under this prefix, and
- * four independent gates key off it: Vercel skips git deployments for
- * `eva/**` (root and `apps/web/vercel.json`), `persistTurnWork` only pushes a
- * turn's uncommitted work on an eva-owned branch, `turnCheckpoint` only
- * checkpoints on one, and `isEvaOwnedBranch` allows force-push recovery only
- * on one. A builder that escapes the prefix loses all four silently — it
- * type-checks, publishes fine, and only shows up as wasted Vercel builds plus
- * turns whose work is erased when the sandbox VM dies.
- */
-export const EVA_BRANCH_PREFIX = "eva/";
-
-/** Per-run automation branch so each run can open a fresh PR. */
 export function buildAutomationRunBranchName(
   automationId: Id<"automations">,
   runId: Id<"automationRuns">,
@@ -20,7 +8,6 @@ export function buildAutomationRunBranchName(
   return `${EVA_BRANCH_PREFIX}automation-${String(automationId)}-${String(runId)}`;
 }
 
-/** Project sandbox branch; v2+ after merge so the next cycle gets a new name. */
 export function buildProjectBranchName(
   projectId: Id<"projects">,
   branchVersion?: number,
@@ -32,7 +19,39 @@ export function buildProjectBranchName(
   return `${EVA_BRANCH_PREFIX}project-${projectId}-v${version}`;
 }
 
-/** Converts text to a URL-safe lowercase slug, truncated to 50 characters. */
+export function resolveProjectBranchName(
+  projectId: Id<"projects">,
+  project:
+    | Pick<Doc<"projects">, "branchName" | "branchVersion">
+    | null
+    | undefined,
+): string {
+  return (
+    project?.branchName ??
+    buildProjectBranchName(projectId, project?.branchVersion)
+  );
+}
+
+export function buildSessionBranchName(sessionId: Id<"sessions">): string {
+  return `${EVA_BRANCH_PREFIX}session-${String(sessionId)}`;
+}
+
+type BranchSession = Pick<Doc<"sessions">, "_id" | "branchName">;
+
+/** The branch a work session runs on. */
+export function taskBranchName(session: BranchSession): string {
+  return session.branchName ?? buildSessionBranchName(session._id);
+}
+
+const VERSIONED_OWNER_BRANCH = /^(.*-(?:session|task)-[^-]+)-(\d+)$/;
+
+/** The next branch for a work session that reopens after its PR merged: `<branch>-2`, then `-3`. */
+export function nextTaskBranchName(session: BranchSession): string {
+  const current = taskBranchName(session);
+  const match = VERSIONED_OWNER_BRANCH.exec(current);
+  return match ? `${match[1]}-${Number(match[2]) + 1}` : `${current}-2`;
+}
+
 function slugify(text: string): string {
   const slug = text
     .toLowerCase()
@@ -42,7 +61,6 @@ function slugify(text: string): string {
   return slug || "untitled";
 }
 
-/** Test-generation branch for a doc, named from its title. */
 export function buildTestGenBranchName(docTitle: string): string {
   return `${EVA_BRANCH_PREFIX}tests-doc-${slugify(docTitle)}`;
 }

@@ -1,7 +1,6 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useAction, useMutation } from "convex/react";
+import { patchLoadedQuery } from "@vvedantb/server";
 import type { OptimisticLocalStore } from "convex/browser";
 import { api } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -9,18 +8,18 @@ import { SkillRow } from "./skills/_components/SkillRow";
 import { SystemSkillRow } from "./skills/_components/SystemSkillRow";
 import {
   Button,
-  motionBase,
-  motionFast,
-  motionStagger,
+  tokenTransition,
+  staggerDelay,
   RefreshSpinIcon,
-} from "@eva/ui";
+  SettingsSection,
+  SettingsEmptyState,
+  ListEnter,
+  CenteredSpinner,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { IconSparkles } from "@tabler/icons-react";
 import { useState } from "react";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
-import { SettingsSection } from "@/lib/components/settings/SettingsSection";
-import { SettingsEmptyState } from "@/lib/components/settings/SettingsEmptyState";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
 export function SkillsClient() {
@@ -29,16 +28,14 @@ export function SkillsClient() {
   const systemSkills = useQuery(api.repoSystemSkills.listForRepo, { repoId });
   const setInstalled = (name: string, installed: boolean) => {
     return (localStore: OptimisticLocalStore) => {
-      const current = localStore.getQuery(api.repoSystemSkills.listForRepo, {
-        repoId,
-      });
-      if (current === undefined) return;
-      localStore.setQuery(
+      patchLoadedQuery(
+        localStore,
         api.repoSystemSkills.listForRepo,
         { repoId },
-        current.map((skill) =>
-          skill.name === name ? { ...skill, installed } : skill,
-        ),
+        (skills) =>
+          skills.map((skill) =>
+            skill.name === name ? { ...skill, installed } : skill,
+          ),
       );
     };
   };
@@ -58,7 +55,13 @@ export function SkillsClient() {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  if (!skills) return null;
+  if (skills === undefined || systemSkills === undefined) {
+    return (
+      <SettingsPage title="Skills">
+        <CenteredSpinner label="Loading skills" />
+      </SettingsPage>
+    );
+  }
 
   const availableSkills = skills.filter((skill) => skill.available);
   const staleSkills = skills.filter((skill) => !skill.available);
@@ -103,7 +106,7 @@ export function SkillsClient() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
           >
             {error}
           </m.p>
@@ -115,7 +118,7 @@ export function SkillsClient() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
           >
             {syncSummary}
           </m.p>
@@ -126,7 +129,7 @@ export function SkillsClient() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
           >
             <SettingsSection title="Sync warnings" bodyVariant="compact">
               <div className="grid gap-1">
@@ -145,16 +148,18 @@ export function SkillsClient() {
 
       <SettingsSection
         title="Eva skills"
-        description="Built-in skills Eva maintains. Installing one makes it available to this repo's agents without committing anything to your codebase — the agent fetches the instructions from Eva when it runs the skill."
         bodyVariant="list"
       >
         <div className="divide-y divide-border/50">
-          {(systemSkills ?? []).map((skill, index) => (
+          {systemSkills.map((skill, index) => (
             <m.div
               key={skill.name}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ ...motionBase, delay: motionStagger(index) }}
+              transition={{
+                ...tokenTransition.base,
+                delay: staggerDelay(index),
+              }}
             >
               <SystemSkillRow
                 repoId={repoId}
@@ -183,13 +188,6 @@ export function SkillsClient() {
 
       <SettingsSection
         title="Repo skills"
-        description={
-          <>
-            Synced from <code>.agents/skills</code> and{" "}
-            <code>.claude/skills</code> on the base branch. Claude-only skills
-            are labelled in the <code>/</code> picker.
-          </>
-        }
         bodyVariant="list"
       >
         {skills.length > 0 ? (
@@ -199,7 +197,10 @@ export function SkillsClient() {
                 key={skill._id}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ ...motionBase, delay: motionStagger(index) }}
+                transition={{
+                  ...tokenTransition.base,
+                  delay: staggerDelay(index),
+                }}
               >
                 <SkillRow skill={skill} />
               </m.div>

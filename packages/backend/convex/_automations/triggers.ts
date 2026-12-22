@@ -1,84 +1,178 @@
 import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "../_generated/server";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { DEFAULT_AI_MODEL, normalizeAIModel } from "../validators";
-import { authMutation, hasRepoAccess } from "../functions";
+import {
+  DEFAULT_AI_MODEL,
+  launchTraitsFromStored,
+  normalizeAIModel,
+} from "../validators";
+import { authMutation } from "../functions";
 import { workflow } from "../workflowManager";
-import { buildAutomationRunBranchName } from "./helpers";
-import { resolveAutomationDoc } from "./systemAutomations";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import {
+  buildAutomationRunBranchName,
+  getAutomationWithAccess,
+} from "./helpers";
+import {
+  describeRepoEvent,
+  EVENT_RUN_MAX_WAIT_MS,
+  EVENT_RUN_RETRY_MS,
+  prEventHeadBranch,
+  prEventHeadSha,
+  repoEventValidator,
+  withLatestHead,
+} from "../_automationEvents/events";
+import { syncCheckRunLater } from "./checkRun";
+import { automationAction, resolveAutomationDoc } from "./systemAutomations";
+import { startAgentJob } from "../_agentJobs/slot";
+import { reconcileProviderAccountForModel } from "../_userProviderAccounts/defaults";
+import { canRunByHand } from "../_automationEvents/labels";
 
-/** True when the automation already has a queued or running execution. */
-async function hasRunInFlight(
+async function hasRunInFlightOnTarget(
   ctx: MutationCtx,
-  automationId: Doc<"automations">["_id"],
+  automationId: Id<"automations">,
+  targetUrl: string,
 ): Promise<boolean> {
-  const lastRun = await ctx.db
-    .query("automationRuns")
-    .withIndex("by_automation", (q) => q.eq("automationId", automationId))
-    .order("desc")
-    .first();
-  return (
-    lastRun !== null &&
-    (lastRun.status === "queued" || lastRun.status === "running")
+  const runs = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("automationRuns")
+      .withIndex("by_automation_and_targetUrl", (q) =>
+        q.eq("automationId", automationId).eq("targetUrl", targetUrl),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return runs.some(
+    (run) =>
+      run.status === "running" ||
+      (run.status === "queued" && run.activeWorkflowId !== undefined),
   );
 }
 
-/**
- * Inserts a queued automation run and starts its execution workflow.
- * Shared by the cron triggers and the manual "run now" path — both enqueue an
- * identical run once their eligibility checks pass. The workflow never re-reads
- * the row, so this is where the system-automation catalog overlay is applied.
- */
+async function hasRunInFlight(
+  ctx: MutationCtx,
+  automationId: Id<"automations">,
+): Promise<boolean> {
+  const running = await ctx.db
+    .query("automationRuns")
+    .withIndex("by_automation_and_status", (q) =>
+      q.eq("automationId", automationId).eq("status", "running"),
+    )
+    .first();
+  if (running !== null) return true;
+  const queued = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("automationRuns")
+      .withIndex("by_automation_and_status", (q) =>
+        q.eq("automationId", automationId).eq("status", "queued"),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return queued.some((run) => run.activeWorkflowId !== undefined);
+}
+
+export const recordPushedSha = internalMutation({
+  args: { runId: v.id("automationRuns"), pushedSha: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { runId, pushedSha }) => {
+    await ctx.db.patch(runId, { pushedSha });
+    return null;
+  },
+});
+
+async function onlyAutomationPushes(
+  ctx: MutationCtx,
+  headShas: ReadonlyArray<string> | undefined,
+): Promise<boolean> {
+  if (headShas === undefined || headShas.length === 0) return false;
+  const pushers = await Promise.all(
+    headShas.map((headSha) =>
+      ctx.db
+        .query("automationRuns")
+        .withIndex("by_pushedSha", (q) => q.eq("pushedSha", headSha))
+        .first(),
+    ),
+  );
+  return pushers.every((pusher) => pusher !== null);
+}
+
 async function startAutomationRun(
   ctx: MutationCtx,
   storedAutomation: Doc<"automations">,
   repo: Doc<"githubRepos">,
+  event?: {
+    runId: Id<"automationRuns">;
+    context: string;
+    prBranch: string | undefined;
+  },
 ): Promise<void> {
   const automation = resolveAutomationDoc(storedAutomation);
-  const runId = await ctx.db.insert("automationRuns", {
-    automationId: automation._id,
-    repoId: automation.repoId,
-    status: "queued",
-    startedAt: Date.now(),
-    acknowledged: false,
-  });
-
-  const branchName = buildAutomationRunBranchName(automation._id, runId);
-
-  const workflowId = await workflow.start(
-    ctx,
-    internal.automationWorkflow.automationExecutionWorkflow,
-    {
-      runId,
+  const runId =
+    event?.runId ??
+    (await ctx.db.insert("automationRuns", {
       automationId: automation._id,
       repoId: automation.repoId,
-      installationId: repo.installationId,
-      branchName,
-      description: automation.description,
-      title: automation.title,
-      model: normalizeAIModel(
-        automation.model ?? repo.defaultModel ?? DEFAULT_AI_MODEL,
-      ),
-      rootDirectory: repo.rootDirectory ?? "",
-      userId: automation.createdBy,
-      readOnly: automation.readOnly === true,
-      actionsEnabled: automation.actionsEnabled === true,
-    },
-  );
+      status: "queued",
+      startedAt: Date.now(),
+      acknowledged: false,
+    }));
+  const description =
+    event === undefined
+      ? automation.description
+      : `${automation.description}\n\n## Trigger event\n${event.context}`;
 
-  await ctx.db.patch(runId, {
-    activeWorkflowId: String(workflowId),
-  });
+  const branchName = buildAutomationRunBranchName(automation._id, runId);
+  const model = normalizeAIModel(
+    automation.model ?? repo.defaultModel ?? DEFAULT_AI_MODEL,
+  );
+  const providerAccountId =
+    automation.providerAccountId === undefined
+      ? undefined
+      : await reconcileProviderAccountForModel(
+          ctx.db,
+          automation.createdBy,
+          model,
+          automation.providerAccountId,
+        );
+
+  await startAgentJob(ctx, runId, () =>
+    workflow.start(
+      ctx,
+      internal.automationWorkflow.automationExecutionWorkflow,
+      {
+        runId,
+        automationId: automation._id,
+        repoId: automation.repoId,
+        installationId: repo.installationId,
+        branchName,
+        description,
+        title: automation.title,
+        model,
+        providerAccountId,
+        ...launchTraitsFromStored(model, {
+          reasoningLevel: automation.reasoningLevel ?? repo.defaultReasoningLevel,
+          thinkingEnabled:
+            automation.thinkingEnabled ?? repo.defaultThinkingEnabled,
+          use1mContext: automation.use1mContext ?? repo.defaultUse1mContext,
+          fastMode: automation.fastMode ?? repo.defaultFastMode,
+        }),
+        rootDirectory: repo.rootDirectory ?? "",
+        userId: automation.createdBy,
+        readOnly: automation.readOnly === true,
+        actionsEnabled: automation.actionsEnabled === true,
+        prBranch: event?.prBranch,
+      },
+    ),
+  );
 }
 
-/** Called by the cron scheduler to trigger an automation run if eligible. */
 export const triggerAutomation = internalMutation({
   args: { automationId: v.id("automations") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const automation = await ctx.db.get(args.automationId);
     if (!automation || !automation.enabled) return null;
+    if (automationAction(automation) !== "run") return null;
 
     const repo = await ctx.db.get(automation.repoId);
     if (!repo) return null;
@@ -91,21 +185,21 @@ export const triggerAutomation = internalMutation({
   },
 });
 
-/** Frontend trigger to immediately run an automation outside its cron schedule. */
 export const runNow = authMutation({
   args: { automationId: v.id("automations") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const stored = await ctx.db.get(args.automationId);
-    if (!stored) throw new Error("Automation not found");
-    if (!(await hasRepoAccess(ctx.db, stored.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
-    // Resolved so the prompt guard sees the catalog definition, not the
-    // placeholder stored on a system install.
+    const stored = await getAutomationWithAccess(
+      ctx.db,
+      args.automationId,
+      ctx.userId,
+    );
     const automation = resolveAutomationDoc(stored);
     if (!automation.description) {
       throw new Error("Automation has no description/prompt configured");
+    }
+    if (!canRunByHand(automation.trigger)) {
+      throw new Error("This automation only runs when its event happens");
     }
 
     const repo = await ctx.db.get(automation.repoId);
@@ -117,6 +211,69 @@ export const runNow = authMutation({
 
     await startAutomationRun(ctx, automation, repo);
 
+    return null;
+  },
+});
+
+export const startEventRun = internalMutation({
+  args: { runId: v.id("automationRuns"), event: repoEventValidator },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run || run.status !== "queued") return null;
+    if (
+      args.event.kind !== "mentioned" &&
+      (await onlyAutomationPushes(ctx, run.headShas))
+    ) {
+      await ctx.db.delete(args.runId);
+      return null;
+    }
+    const automation = await ctx.db.get(run.automationId);
+    const repo = automation ? await ctx.db.get(automation.repoId) : null;
+    if (!automation || !automation.enabled || !repo) {
+      await ctx.db.patch(args.runId, {
+        status: "error",
+        error: "Automation is disabled or its repo is gone",
+        finishedAt: Date.now(),
+      });
+      await syncCheckRunLater(ctx, run);
+      return null;
+    }
+    const busy =
+      args.event.kind === "mentioned" && run.targetUrl !== undefined
+        ? await hasRunInFlightOnTarget(ctx, automation._id, run.targetUrl)
+        : await hasRunInFlight(ctx, automation._id);
+    if (busy) {
+      if (Date.now() - run.startedAt > EVENT_RUN_MAX_WAIT_MS) {
+        await ctx.db.patch(args.runId, {
+          status: "error",
+          error: "Skipped: the automation stayed busy for a day",
+          finishedAt: Date.now(),
+        });
+        await syncCheckRunLater(ctx, run);
+        return null;
+      }
+      await ctx.scheduler.runAfter(
+        EVENT_RUN_RETRY_MS,
+        internal.automations.startEventRun,
+        args,
+      );
+      return null;
+    }
+    const prBranch = prEventHeadBranch(args.event);
+    const headSha = run.headSha ?? prEventHeadSha(args.event);
+    if (run.headSha === undefined && headSha !== undefined) {
+      await ctx.db.patch(args.runId, { headSha });
+    }
+    const context = describeRepoEvent(withLatestHead(args.event, headSha));
+    await startAutomationRun(ctx, automation, repo, {
+      runId: args.runId,
+      context:
+        prBranch === undefined
+          ? context
+          : `${context}\nYou are on the PR's branch \`${prBranch}\`.${automation.readOnly === true ? "" : " Edits you commit are pushed to this PR."}`,
+      prBranch,
+    });
     return null;
   },
 });

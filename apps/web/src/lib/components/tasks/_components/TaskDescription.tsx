@@ -1,28 +1,19 @@
-"use client";
-
 import { useState, useRef } from "react";
-import { Button, cn } from "@eva/ui";
+import { cn, Button } from "@vvedantb/ui";
 import { IconPencil } from "@tabler/icons-react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
+import { patchLoadedQuery } from "@vvedantb/server";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { MarkdownMentionText } from "@/lib/components/chat/MarkdownMentionText";
 import {
   DescriptionMentionEditor,
   type DescriptionMentionEditorHandle,
 } from "./DescriptionMentionEditor";
-import { ReactionBar } from "./ReactionBar";
-import { EmojiReactionPicker } from "./EmojiReactionPicker";
-import { useReactions } from "./TaskReactionsProvider";
-import { taskTextLockReason } from "./task-detail-constants";
+import { taskTextLockReason } from "@eva/shared/taskDetail";
+import { useAddTaskFiles } from "./useAddTaskFiles";
 
-/**
- * Descriptions are authored and stored as Markdown. Legacy/imported content can
- * carry stray HTML (e.g. `<p>` wrappers from Linear) which Markdown should not
- * contain — strip those tags so they don't render literally, turning block tags
- * into line breaks. Non-tag angle brackets (e.g. `<3`) are preserved.
- */
 function stripHtml(raw: string): string {
   return raw
     .replace(/<\/(p|div|li)>\s*/gi, "\n")
@@ -42,31 +33,28 @@ export function TaskDescription({
   description: string | undefined;
   canEditTaskText: boolean;
   hasActiveRun: boolean;
-  taskId: Id<"agentTasks">;
-  /** Kept for call-site compatibility; description no longer uses a nested max-height scroll. */
+  taskId: Id<"sessions">;
   inline: boolean;
 }) {
-  const { repo, basePath } = useRepo();
-  const { groups, toggle } = useReactions("description", taskId);
+  const { basePath } = useRepo();
   const [isEditing, setIsEditing] = useState(false);
   const mentionRef = useRef<DescriptionMentionEditorHandle>(null);
+  const addFiles = useAddTaskFiles(taskId);
 
-  const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
+  const updateTask = useMutation(api.sessions.updateWork).withOptimisticUpdate(
     (localStore, args) => {
-      const cached = localStore.getQuery(api.agentTasks.get, { id: taskId });
-      if (cached) {
-        const {
-          id: _id,
-          priority,
-          projectId,
-          assignedTo,
-          providerAccountId,
-          ...safeFields
-        } = args;
-        localStore.setQuery(
-          api.agentTasks.get,
-          { id: taskId },
-          {
+      const {
+        id: _id,
+        priority,
+        projectId,
+        ...safeFields
+      } = args;
+      patchLoadedQuery(
+        localStore,
+        api.sessions.getWork,
+        { id: taskId },
+        (cached) =>
+          cached && {
             ...cached,
             ...safeFields,
             ...(priority !== undefined
@@ -75,22 +63,14 @@ export function TaskDescription({
             ...(projectId !== undefined
               ? { projectId: projectId ?? undefined }
               : {}),
-            ...(assignedTo !== undefined
-              ? { assignedTo: assignedTo ?? undefined }
-              : {}),
-            ...(providerAccountId !== undefined
-              ? { providerAccountId: providerAccountId ?? undefined }
-              : {}),
           },
-        );
-      }
+      );
     },
   );
 
   const desc = stripHtml(description ?? "");
   const [editValue, setEditValue] = useState(desc);
 
-  // Keep the draft synced to the server text while not editing.
   if (!isEditing && editValue !== desc) {
     setEditValue(desc);
   }
@@ -115,12 +95,6 @@ export function TaskDescription({
 
   return (
     <div className="group">
-      {/* The rendered description can contain links and mentions, so the
-          click-to-edit target cannot be a stretched `<button>` overlay the way
-          `<ListRow>` does it — the overlay would swallow every link. The div
-          click stays as a pointer convenience; the keyboard path is the
-          placeholder button below (empty description) or the explicit Edit
-          button in the reaction row (non-empty). */}
       <div
         onClick={isEmptyPlaceholder ? undefined : handleClick}
         title={
@@ -133,7 +107,7 @@ export function TaskDescription({
           !isEditing &&
             canEditTaskText &&
             !isEmptyPlaceholder &&
-            "cursor-pointer hover:bg-muted/50",
+            "cursor-pointer hover:bg-surface-secondary/50",
         )}
       >
         {isEditing ? (
@@ -143,6 +117,7 @@ export function TaskDescription({
               value={editValue}
               onValueChange={setEditValue}
               onBlur={handleSave}
+              onImageFiles={(files) => void addFiles.add(files)}
               placeholder="Add description..."
               minHeight="min-h-[160px]"
               className="rounded-none border-0 px-0 py-0 shadow-none focus-visible:ring-0"
@@ -152,16 +127,13 @@ export function TaskDescription({
           <MarkdownMentionText
             text={desc}
             repoBasePath={basePath}
-            repoId={repo._id}
             className="text-sm text-muted-foreground wrap-break-word [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
           />
         ) : canEditTaskText ? (
-          // Nothing to click through to yet, so the placeholder itself is the
-          // control — a real button, reachable by keyboard and touch.
           <button
             type="button"
             onClick={handleClick}
-            className="rounded text-sm text-muted-foreground/60 max-sm:flex max-sm:min-h-10 max-sm:w-full max-sm:items-center max-sm:text-left max-sm:hover:bg-muted/50"
+            className="rounded text-sm text-muted-foreground/60 max-sm:flex max-sm:min-h-10 max-sm:w-full max-sm:items-center max-sm:text-left max-sm:hover:bg-surface-secondary/50"
           >
             Add description...
           </button>
@@ -170,34 +142,18 @@ export function TaskDescription({
         )}
       </div>
 
-      {/* Reactions live outside the click-to-edit area so toggling a reaction
-          never enters edit mode. Only shown when there's description content. */}
-      {!isEditing && desc ? (
-        <div className="mt-1.5 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-1">
-          {groups.length > 0 ? (
-            <ReactionBar groups={groups} toggle={toggle} />
-          ) : (
-            <EmojiReactionPicker
-              onSelect={toggle}
-              variant="ghost"
-              alwaysVisible
-            />
-          )}
-          {canEditTaskText ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              onClick={handleClick}
-              aria-label="Edit description"
-              // Touch-only: desktop still edits by clicking the description text,
-              // exactly as before, and a hover-revealed pencil there would be new
-              // chrome on a surface this work was not meant to touch.
-              className="text-muted-foreground sm:hidden"
-            >
-              <IconPencil size={14} />
-            </Button>
-          ) : null}
+      {!isEditing && desc && canEditTaskText ? (
+        <div className="mt-1.5 sm:hidden">
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            onClick={handleClick}
+            aria-label="Edit description"
+            className="text-muted-foreground"
+          >
+            <IconPencil size={14} />
+          </Button>
         </div>
       ) : null}
     </div>

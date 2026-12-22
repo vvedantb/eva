@@ -1,14 +1,12 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "bun:test";
 import {
   appendClaimedTurnCompletion,
   claimedTurnLifecycleStatus,
   finishClaimedTurn,
   readClaimedTurn,
-  shouldParkClaimedTurn,
+  routeClaimedTurn,
   startClaimedTurn,
+  type ClaimedTurn,
 } from "../providers/claimedTurnLifecycle.js";
 import {
   canSendTurnHeartbeat,
@@ -31,101 +29,32 @@ describe("the shared claimed-turn lifecycle", () => {
     ).toThrow("Durable claimed turn did not include a lease identity");
   });
 
-  test("rejects a lease on a claim explicitly marked legacy", () => {
-    expect(() =>
-      readClaimedTurn({
-        prompt: "Fix it",
-        turnLifecycle: "legacy",
-        turnId: "turn-1",
-        leaseGeneration: 2,
-      }),
-    ).toThrow("Legacy claimed turn unexpectedly included a lease identity");
-  });
-
-  test("preserves durable ownership across heartbeat and completion", () => {
-    const turn = readClaimedTurn({
-      prompt: "Fix it",
-      turnLifecycle: "durable",
-      turnId: "turn-1",
-      leaseGeneration: 2,
-    });
-    expect(turn).not.toBeNull();
-    if (turn === null) return;
-
-    startClaimedTurn(turn);
-
-    expect(claimedTurnLifecycleStatus()).toBe("active");
+  test("a prompt without a durable lease is no claim", () => {
     expect(
-      canSendTurnHeartbeat({
-        claimMutation: "sessions:claimPendingTurn",
-        ownership: getTurnOwnership(),
-      }),
-    ).toBe(true);
-    const completion: JsonObject = { success: true };
-    appendClaimedTurnCompletion(completion);
-    expect(completion).toEqual({
-      success: true,
-      turnId: "turn-1",
-      leaseGeneration: 2,
-    });
-
-    finishClaimedTurn();
-
-    expect(claimedTurnLifecycleStatus()).toBe("idle");
-    expect(getCurrentTurnLease()).toBeNull();
-    expect(
-      canSendTurnHeartbeat({
-        claimMutation: "sessions:claimPendingTurn",
-        ownership: getTurnOwnership(),
-      }),
-    ).toBe(false);
+      readClaimedTurn({ prompt: "Fix it", turnLifecycle: "legacy" }),
+    ).toBeNull();
+    expect(readClaimedTurn({ prompt: "Fix it" })).toBeNull();
   });
 
   test("claimed turns always run as build", () => {
+    const lease = {
+      turnLifecycle: "durable",
+      turnId: "turn-1",
+      leaseGeneration: 1,
+    };
     expect(
       readClaimedTurn({
         prompt: "Plan the checkout",
         interactionMode: "plan",
+        ...lease,
       }),
     ).toMatchObject({ interactionMode: "default" });
-    expect(readClaimedTurn({ prompt: "Ship it" })).toMatchObject({
+    expect(readClaimedTurn({ prompt: "Ship it", ...lease })).toMatchObject({
       interactionMode: "default",
     });
   });
 
-  test("keeps explicitly legacy claims unfenced", () => {
-    const turn = readClaimedTurn({
-      prompt: "Legacy task chat",
-      turnLifecycle: "legacy",
-    });
-    expect(turn).not.toBeNull();
-    if (turn === null) return;
-
-    startClaimedTurn(turn);
-    const completion: JsonObject = { success: true };
-    appendClaimedTurnCompletion(completion);
-
-    expect(getCurrentTurnLease()).toBeNull();
-    expect(
-      canSendTurnHeartbeat({
-        claimMutation: "projectChatWorkflow:claimPendingTurn",
-        ownership: getTurnOwnership(),
-      }),
-    ).toBe(true);
-    expect(completion).toEqual({ success: true });
-
-    finishClaimedTurn();
-    expect(
-      canSendTurnHeartbeat({
-        claimMutation: "projectChatWorkflow:claimPendingTurn",
-        ownership: getTurnOwnership(),
-      }),
-    ).toBe(false);
-  });
-
   test("fences the completion from the same state that gates heartbeats", () => {
-    // The completion fence and the heartbeat gate used to be separate globals
-    // and drifted apart. One ownership state cannot disagree with itself.
     const turn = readClaimedTurn({
       prompt: "Fix it",
       turnLifecycle: "durable",
@@ -136,6 +65,12 @@ describe("the shared claimed-turn lifecycle", () => {
     if (turn === null) return;
 
     startClaimedTurn(turn);
+    expect(claimedTurnLifecycleStatus()).toBe("active");
+    expect(getCurrentTurnLease()).toEqual({
+      turnId: "turn-1",
+      leaseGeneration: 2,
+    });
+    expect(canSendTurnHeartbeat(getTurnOwnership())).toBe(true);
     const ownership = getTurnOwnership();
     expect(ownership).toEqual({
       status: "owned",
@@ -152,12 +87,9 @@ describe("the shared claimed-turn lifecycle", () => {
 
     finishClaimedTurn();
 
-    expect(
-      canSendTurnHeartbeat({
-        claimMutation: "sessions:claimPendingTurn",
-        ownership: getTurnOwnership(),
-      }),
-    ).toBe(false);
+    expect(claimedTurnLifecycleStatus()).toBe("idle");
+    expect(getCurrentTurnLease()).toBeNull();
+    expect(canSendTurnHeartbeat(getTurnOwnership())).toBe(false);
     expect(() => appendClaimedTurnCompletion({ success: false })).toThrow(
       "Cannot complete a claimed turn before it starts",
     );
@@ -179,149 +111,92 @@ describe("the shared claimed-turn lifecycle", () => {
       "Cannot start a claimed turn while another claim is active",
     );
   });
-
-  test("does not allow completion before a claim starts", () => {
-    finishClaimedTurn();
-    expect(() => appendClaimedTurnCompletion({ success: false })).toThrow(
-      "Cannot complete a claimed turn before it starts",
-    );
-  });
 });
 
-describe("canSendTurnHeartbeat follows claim ownership", () => {
-  const CLAIM = "sessionWorkflow:claimPendingTurn";
-
-  function claim(payload: JsonObject): void {
-    const turn = readClaimedTurn(payload);
-    expect(turn).not.toBeNull();
-    if (turn === null) return;
-    startClaimedTurn(turn);
-  }
-
-  function allowed(claimMutation: string | undefined): boolean {
-    return canSendTurnHeartbeat({
-      claimMutation,
-      ownership: getTurnOwnership(),
-    });
-  }
-
-  test("a one-shot job with no claim mutation always heartbeats", () => {
-    expect(allowed(undefined)).toBe(true);
+describe("routeClaimedTurn", () => {
+  const claim = (turnId: string): ClaimedTurn => ({
+    prompt: "Fix it",
+    attachmentUrls: [],
+    interactionMode: "default",
+    turnLease: { turnId, leaseGeneration: 1 },
+  });
+  let parked: ClaimedTurn[] = [];
+  const parkInto = (turn: ClaimedTurn) => (): boolean => {
+    parked.push(turn);
+    return true;
+  };
+  afterEach(() => {
+    parked = [];
   });
 
-  test("an idle daemon that has claimed nothing stays silent", () => {
-    expect(allowed(CLAIM)).toBe(false);
-  });
-
-  test("a legacy claim heartbeats even though it carries no lease", () => {
-    claim({ prompt: "Legacy task chat", turnLifecycle: "legacy" });
-    expect(getCurrentTurnLease()).toBeNull();
-    expect(allowed(CLAIM)).toBe(true);
-  });
-
-  test("a durable claim heartbeats while it holds the lease", () => {
-    claim({
-      prompt: "Fix it",
-      turnLifecycle: "durable",
-      turnId: "turn-1",
-      leaseGeneration: 2,
-    });
-    expect(getCurrentTurnLease()).toEqual({
-      turnId: "turn-1",
-      leaseGeneration: 2,
-    });
-    expect(allowed(CLAIM)).toBe(true);
-  });
-
-  test("a durable claim goes silent again once the lease is released", () => {
-    claim({
-      prompt: "Fix it",
-      turnLifecycle: "durable",
-      turnId: "turn-1",
-      leaseGeneration: 2,
-    });
-    finishClaimedTurn();
-    expect(getCurrentTurnLease()).toBeNull();
-    expect(allowed(CLAIM)).toBe(false);
-  });
-});
-
-describe("shouldParkClaimedTurn", () => {
-  test("parks idle, cancel, and finalizing claims", () => {
+  test("parks a claim when no real turn is active", () => {
+    const turn = claim("turn-1");
     expect(
-      shouldParkClaimedTurn({
+      routeClaimedTurn({
+        turn,
         hasActiveRealTurn: false,
         isCancellationInFlight: false,
-        isFinalizing: false,
-        currentLeaseTurnId: null,
-        claimedLeaseTurnId: "turn-2",
+        park: parkInto(turn),
+        logPrefix: "test daemon",
       }),
-    ).toBe(true);
+    ).toBe("parked");
+    expect(parked).toEqual([turn]);
+  });
+
+  test("reports a duplicate when the park slot is taken", () => {
     expect(
-      shouldParkClaimedTurn({
+      routeClaimedTurn({
+        turn: claim("turn-1"),
+        hasActiveRealTurn: false,
+        isCancellationInFlight: false,
+        park: () => false,
+        logPrefix: "test daemon",
+      }),
+    ).toBe("duplicate");
+  });
+
+  test("parks a claim that a cancel hands back while a turn runs", () => {
+    startClaimedTurn(claim("turn-1"));
+    const next = claim("turn-1");
+    expect(
+      routeClaimedTurn({
+        turn: next,
         hasActiveRealTurn: true,
         isCancellationInFlight: true,
-        isFinalizing: false,
-        currentLeaseTurnId: "turn-1",
-        claimedLeaseTurnId: "turn-2",
+        park: parkInto(next),
+        logPrefix: "test daemon",
       }),
-    ).toBe(true);
-    expect(
-      shouldParkClaimedTurn({
-        hasActiveRealTurn: true,
-        isCancellationInFlight: false,
-        isFinalizing: true,
-        currentLeaseTurnId: null,
-        claimedLeaseTurnId: "turn-2",
-      }),
-    ).toBe(true);
+    ).toBe("parked");
+    expect(parked).toEqual([next]);
   });
 
-  test("discards a same-turn restage and parks a follow-up turn", () => {
+  test("discards a same-turn restage while that turn runs", () => {
+    startClaimedTurn(claim("turn-1"));
+    const restage = claim("turn-1");
     expect(
-      shouldParkClaimedTurn({
+      routeClaimedTurn({
+        turn: restage,
         hasActiveRealTurn: true,
         isCancellationInFlight: false,
-        isFinalizing: false,
-        currentLeaseTurnId: "turn-1",
-        claimedLeaseTurnId: "turn-1",
+        park: parkInto(restage),
+        logPrefix: "test daemon",
       }),
-    ).toBe(false);
+    ).toBe("discarded");
+    expect(parked).toEqual([]);
+  });
+
+  test("parks a follow-up turn while another turn runs", () => {
+    startClaimedTurn(claim("turn-1"));
+    const followUp = claim("turn-2");
     expect(
-      shouldParkClaimedTurn({
+      routeClaimedTurn({
+        turn: followUp,
         hasActiveRealTurn: true,
         isCancellationInFlight: false,
-        isFinalizing: false,
-        currentLeaseTurnId: "turn-1",
-        claimedLeaseTurnId: "turn-2",
+        park: parkInto(followUp),
+        logPrefix: "test daemon",
       }),
-    ).toBe(true);
+    ).toBe("parked");
+    expect(parked).toEqual([followUp]);
   });
 });
-
-describe("persistent providers obey the same lifecycle contract", () => {
-  const providerPaths = [
-    "providers/claudeSdkDaemon.ts",
-    "providers/cursorSdkDaemon.ts",
-    "providers/codexAppServerDaemon.ts",
-  ];
-
-  for (const providerPath of providerPaths) {
-    test(providerPath, () => {
-      const source = readSource(providerPath);
-      expect(source).toContain("readClaimedTurn");
-      expect(source).toContain("startClaimedTurn(turn)");
-      expect(source).toContain("appendClaimedTurnCompletion(completionArgs)");
-      expect(source).toContain("finishClaimedTurn()");
-      expect(source).not.toContain("function readClaimedTurn(");
-      expect(source).not.toContain('beginTurnOwnership("claim"');
-    });
-  }
-});
-
-function readSource(relativePath: string): string {
-  return readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), "..", relativePath),
-    "utf8",
-  ).replaceAll("\r\n", "\n");
-}

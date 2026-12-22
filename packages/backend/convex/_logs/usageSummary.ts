@@ -1,6 +1,5 @@
 import { computeCacheSavingsUsd } from "@eva/shared/modelPricing";
 
-/** The denormalised columns `usage.summary` aggregates; JSON is never parsed here. */
 export interface UsageRow {
   createdAt: number;
   costUsd?: number;
@@ -20,7 +19,6 @@ export interface UsageTotals {
   cacheReadTokens: number;
   cacheCreationTokens: number;
   completions: number;
-  /** Completions whose model has no published rate; they add 0 to savings. */
   unpricedCompletions: number;
 }
 
@@ -36,6 +34,8 @@ export interface UsageBucket {
   completions: number;
   inputTokens: number;
   outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
 }
 
 export interface UsageSummary {
@@ -44,7 +44,6 @@ export interface UsageSummary {
   buckets: UsageBucket[];
 }
 
-/** Label for rows written before the usage columns existed and not yet backfilled. */
 export const UNKNOWN_MODEL = "unknown";
 
 export const HOUR_MS = 3_600_000;
@@ -81,12 +80,6 @@ function addRow(
   }
 }
 
-/**
- * Start of the local-time bucket containing `createdAt`. Buckets are aligned
- * to the caller's UTC offset so a "day" bar is the user's calendar day, not
- * the UTC one. `tzOffsetMs` follows `Date.prototype.getTimezoneOffset`
- * (UTC minus local, so negative east of UTC) converted to milliseconds.
- */
 export function bucketStartFor(
   createdAt: number,
   bucketMs: number,
@@ -97,7 +90,6 @@ export function bucketStartFor(
   );
 }
 
-/** Aggregates completion rows into period totals, a per-model table, and chart buckets. */
 export function summariseUsage(
   rows: ReadonlyArray<UsageRow>,
   options: { bucketMs: number; tzOffsetMs: number },
@@ -108,8 +100,6 @@ export function summariseUsage(
 
   for (const row of rows) {
     const model = row.model ?? UNKNOWN_MODEL;
-    // Null when the model has no published rate (or the row predates the
-    // usage columns); such rows count as unpriced instead of adding zero.
     const savings =
       row.model === undefined
         ? null
@@ -145,6 +135,8 @@ export function summariseUsage(
       bucket.completions += 1;
       bucket.inputTokens += row.inputTokens ?? 0;
       bucket.outputTokens += row.outputTokens ?? 0;
+      bucket.cacheReadTokens += row.cacheReadTokens ?? 0;
+      bucket.cacheCreationTokens += row.cacheCreationTokens ?? 0;
     } else {
       buckets.set(key, {
         bucketStart,
@@ -153,6 +145,8 @@ export function summariseUsage(
         completions: 1,
         inputTokens: row.inputTokens ?? 0,
         outputTokens: row.outputTokens ?? 0,
+        cacheReadTokens: row.cacheReadTokens ?? 0,
+        cacheCreationTokens: row.cacheCreationTokens ?? 0,
       });
     }
   }

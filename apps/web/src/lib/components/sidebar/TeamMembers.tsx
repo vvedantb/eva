@@ -1,8 +1,11 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@eva/ui";
+import {
+  cn,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@vvedantb/ui";
 import { UserInitials } from "@eva/shared/user-initials";
 import { useFollow } from "@/lib/contexts/FollowContext";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
@@ -19,14 +22,10 @@ function getDisplayName(user: {
   );
 }
 
-/** Online teammates as followable avatars (above the sidebar stats). */
 export function OnlineTeamAvatars({ collapsed }: { collapsed: boolean }) {
   const teamData = useQuery(api.users.listTeamWithMembers, {});
   const { following, startFollowing, stopFollowing } = useFollow();
 
-  // Presence is decided here rather than in the query: `listTeamWithMembers`
-  // returns every teammate with their `lastSeenAt`, and only a client can
-  // re-evaluate "seen in the last two minutes" as time passes.
   const now = useQuantizedNow(30_000);
   const twoMinutes = 2 * 60 * 1000;
 
@@ -78,7 +77,7 @@ export function OnlineTeamAvatars({ collapsed }: { collapsed: boolean }) {
           );
         })}
         {onlineMembers.length > 3 && (
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-3xs text-muted-foreground">
             +{onlineMembers.length - 3}
           </span>
         )}
@@ -93,7 +92,7 @@ export function OnlineTeamAvatars({ collapsed }: { collapsed: boolean }) {
           className="size-1.5 shrink-0 rounded-full bg-success"
           aria-hidden
         />
-        <span className="truncate text-[10px] text-muted-foreground">
+        <span className="truncate text-3xs text-muted-foreground">
           {onlineMembers.length} online
         </span>
       </div>

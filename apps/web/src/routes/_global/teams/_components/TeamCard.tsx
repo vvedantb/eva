@@ -13,7 +13,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { IconDots, IconUsers } from "@tabler/icons-react";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { useTeamLogoUpload } from "@/lib/hooks/useTeamLogoUpload";
@@ -22,7 +22,6 @@ import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
 
 type Team = FunctionReturnType<typeof api.teams.list>[number];
 
-/** Team list card with logo display and a right-click menu for logo and delete. */
 export function TeamCard({
   team,
   onDelete,
@@ -61,9 +60,7 @@ export function TeamCard({
               params={{ teamId: team._id }}
               className="block rounded-surface focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35"
             >
-              <Card className="h-full transition-colors hover:bg-muted/50">
-                {/* `max-sm:pr-10` reserves the lane the touch kebab sits in so
-                    the role pill never runs under it. */}
+              <Card className="h-full transition-colors hover:bg-surface-secondary/50">
                 <CardHeader className="max-sm:pr-10">
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-2">
@@ -85,9 +82,6 @@ export function TeamCard({
                 </CardHeader>
               </Card>
             </Link>
-            {/* Touch has no right-click, so below `sm` the same items get a
-                visible kebab. It is a sibling of the <Link> rather than a child
-                (a button may not nest in an anchor) and sits above it at z-2. */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button

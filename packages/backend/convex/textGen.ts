@@ -2,25 +2,29 @@
 
 import { ActionCache } from "@convex-dev/action-cache";
 import { generateText } from "ai";
+import { FLEX_GATEWAY_PROVIDER_OPTIONS } from "@vvedantb/server/ai";
 import {
   isTitleRegenerating,
   selectTagsByProbability,
   TASK_TAGS,
   TASK_TAG_DESCRIPTIONS,
+  tokenizedToDisplayText,
   type TaskTag,
 } from "@eva/shared";
 import { v } from "convex/values";
-import { components, internal } from "./_generated/api";
+import { api, components, internal } from "./_generated/api";
 import { action, internalAction } from "./_generated/server";
 import { getActionRepoWithAccess } from "./functions";
 import { readBoolean } from "./_jev/answers";
 import { evaluateDecision } from "./_jev/client";
 import { buildTitleDigest } from "./_sessions/prompts";
+import { ownedSessionOwnerValidator } from "./_sessions/owner";
+import { chatParentIdValidator } from "./validators";
 
-/** Cheap gateway model for session titles — one-line change later. */
-const TEXT_GEN_MODEL = "openai/gpt-5-nano";
+const TEXT_GEN_MODEL = "openai/gpt-6-luna";
 
-/** Trims, then strips one pair of wrapping quotes the model sometimes adds. */
+const NO_REASONING = { reasoningEffort: "none", textVerbosity: "low" };
+
 function stripWrappingQuotes(raw: string): string {
   const text = raw.trim();
   const wrappedDouble = text.startsWith('"') && text.endsWith('"');
@@ -31,16 +35,43 @@ function stripWrappingQuotes(raw: string): string {
   return text;
 }
 
-/** Strips wrapping quotes the model sometimes adds around the title. */
 function cleanGeneratedTitle(raw: string): string {
   return stripWrappingQuotes(raw);
 }
 
+async function generateRequestTitle(
+  noun: "task" | "project",
+  request: string,
+): Promise<string> {
+  const { text } = await generateText({
+    model: TEXT_GEN_MODEL,
+    prompt: `Generate a concise 3-8 word title for this coding ${noun}. Summarize the request, don't restate it. Reply with the title only — no quotes, no trailing punctuation.\n\n${noun === "task" ? "Task" : "Project"}: ${request.slice(0, 2000)}`,
+    providerOptions: { ...FLEX_GATEWAY_PROVIDER_OPTIONS },
+  });
+  return cleanGeneratedTitle(text);
+}
+
+async function generateRegeneratedTitle(
+  noun: "session" | "project",
+  previousTitle: string,
+  digest: string,
+): Promise<string> {
+  const { text } = await generateText({
+    model: TEXT_GEN_MODEL,
+    prompt: `Write a new title for this coding ${noun} based on the whole conversation below. The title should describe the work the ${noun} is about — not claim it is finished. 3-8 words, under 40 characters. Reply with the title only — plain text, no quotes, no trailing punctuation.
+
+Previous title: ${previousTitle}
+
+Conversation:
+${digest}`,
+    providerOptions: { ...FLEX_GATEWAY_PROVIDER_OPTIONS },
+  });
+  return cleanGeneratedTitle(text);
+}
+
 /**
  * Generates a short session title from the first user message via AI Gateway.
- * Uses flex service tier (~0.5x cost, higher latency OK — titles are background).
  * Non-fatal: missing key / model errors leave the placeholder title in place.
- * If flex can't be applied, Gateway falls back to default tier/rate (best-effort).
  */
 export const generateSessionTitle = internalAction({
   args: {
@@ -50,16 +81,7 @@ export const generateSessionTitle = internalAction({
   returns: v.null(),
   handler: async (ctx, args) => {
     try {
-      const { text } = await generateText({
-        model: TEXT_GEN_MODEL,
-        prompt: `Generate a concise 3-8 word title for this coding task. Summarize the request, don't restate it. Reply with the title only — no quotes, no trailing punctuation.\n\nTask: ${args.message.slice(0, 2000)}`,
-        providerOptions: {
-          gateway: {
-            serviceTier: "flex",
-          },
-        },
-      });
-      const title = cleanGeneratedTitle(text);
+      const title = await generateRequestTitle("task", args.message);
       if (!title) {
         return null;
       }
@@ -69,6 +91,39 @@ export const generateSessionTitle = internalAction({
       });
     } catch (error) {
       console.error("[textGen.generateSessionTitle]", error);
+    }
+    return null;
+  },
+});
+
+/**
+ * Generates a task's or project's title from its prompt, as a session's from
+ * its first message (`_shared/ownerTitle.ts`). Non-fatal: a failure leaves
+ * the first-line title in place.
+ */
+export const generateOwnerTitle = internalAction({
+  args: {
+    owner: ownedSessionOwnerValidator,
+    prompt: v.string(),
+    fallbackTitle: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    try {
+      const title = await generateRequestTitle(
+        args.owner.kind === "work" ? "task" : "project",
+        tokenizedToDisplayText(args.prompt),
+      );
+      if (!title) {
+        return null;
+      }
+      await ctx.runMutation(internal._shared.ownerTitle.applyGeneratedTitle, {
+        owner: args.owner,
+        fallbackTitle: args.fallbackTitle,
+        title,
+      });
+    } catch (error) {
+      console.error("[textGen.generateOwnerTitle]", error);
     }
     return null;
   },
@@ -104,21 +159,7 @@ export const regenerateSessionTitle = action({
     });
     let title: string;
     try {
-      const { text } = await generateText({
-        model: TEXT_GEN_MODEL,
-        prompt: `Write a new title for this coding session based on the whole conversation below. The title should describe the work the session is about — not claim it is finished. 3-8 words, under 40 characters. Reply with the title only — plain text, no quotes, no trailing punctuation.
-
-Previous title: ${context.title}
-
-Conversation:
-${digest}`,
-        providerOptions: {
-          gateway: {
-            serviceTier: "flex",
-          },
-        },
-      });
-      title = cleanGeneratedTitle(text);
+      title = await generateRegeneratedTitle("session", context.title, digest);
     } catch (error) {
       await ctx.runMutation(internal.sessions.applyRegeneratedTitle, {
         sessionId: args.sessionId,
@@ -136,6 +177,41 @@ ${digest}`,
 });
 
 /**
+ * Re-titles a project from its description and coordinator chat, on demand
+ * from the project menu, as `regenerateSessionTitle` does a session. Runs
+ * while the user waits, so failures surface as a toast.
+ */
+export const regenerateProjectTitle = action({
+  args: { projectId: v.id("projects") },
+  returns: v.object({ title: v.string() }),
+  handler: async (ctx, args): Promise<{ title: string }> => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const context = await ctx.runQuery(internal._projects.title.getTitleContext, {
+      projectId: args.projectId,
+    });
+    if (!context) throw new Error("Project not found");
+    await getActionRepoWithAccess(ctx, context.repoId);
+    if (context.archived) throw new Error("Project is archived");
+    const brief = context.description?.trim();
+    const digest = [
+      brief ? `Project brief: ${brief.slice(0, 2000)}` : "",
+      buildTitleDigest(context.messages),
+    ]
+      .filter((part) => part.length > 0)
+      .join("\n\n");
+    if (!digest) throw new Error("Nothing to title yet");
+    const title = await generateRegeneratedTitle("project", context.title, digest);
+    if (!title) throw new Error("The model returned an empty title");
+    await ctx.runMutation(internal._projects.title.applyRegeneratedTitle, {
+      projectId: args.projectId,
+      title,
+    });
+    return { title };
+  },
+});
+
+/**
  * Suggests up to three vocabulary tags for a newly created task.
  *
  * One Jev boolean per candidate tag rather than a prose prompt: each tag is
@@ -145,7 +221,7 @@ ${digest}`,
  */
 export const generateTaskTags = internalAction({
   args: {
-    taskId: v.id("agentTasks"),
+    sessionId: v.id("sessions"),
     title: v.string(),
     description: v.optional(v.string()),
     existingTags: v.array(v.string()),
@@ -201,8 +277,8 @@ export const generateTaskTags = internalAction({
       if (tags.length === 0) {
         return null;
       }
-      await ctx.runMutation(internal.agentTasks.applyGeneratedTags, {
-        taskId: args.taskId,
+      await ctx.runMutation(internal._agentTasks.internal.applyGeneratedTags, {
+        sessionId: args.sessionId,
         tags,
       });
     } catch (error) {
@@ -212,24 +288,16 @@ export const generateTaskTags = internalAction({
   },
 });
 
-/** Longest prefix we send to the model — the tail is what matters, not the head. */
 const MAX_COMPLETION_INPUT = 2000;
 
-/** Identical prefixes are common (retyping, undo); an hour of reuse is plenty. */
 const COMPLETION_CACHE_TTL_MS = 60 * 60 * 1000;
 
-/**
- * Trims the model's continuation down to a single clause. The model is asked for
- * one sentence, but it occasionally adds a second or wraps the whole thing in
- * quotes, so clip rather than trust.
- */
 function cleanCompletion(raw: string): string {
   const firstLine = raw.split("\n")[0] ?? "";
   let text = firstLine.trim();
   if (text.startsWith('"') && text.endsWith('"') && text.length >= 2) {
     text = text.slice(1, -1).trim();
   }
-  // Keep everything up to and including the first sentence end.
   const sentenceEnd = text.search(/[.!?](\s|$)/);
   if (sentenceEnd !== -1) {
     text = text.slice(0, sentenceEnd + 1);
@@ -247,7 +315,6 @@ function cleanCompletion(raw: string): string {
 export const completeTextInternal = internalAction({
   args: {
     text: v.string(),
-    /** What the field is for, e.g. "description of a coding task for acme/web". */
     contextHint: v.string(),
   },
   returns: v.string(),
@@ -261,14 +328,7 @@ Continue the partial text below from exactly where it stops. Reply with the cont
 
 Partial text:
 ${args.text.slice(-MAX_COMPLETION_INPUT)}`,
-        // gpt-5 counts reasoning tokens against maxOutputTokens, so a tight cap
-        // returns an empty string. Keep reasoning off and clip in cleanCompletion.
-        providerOptions: {
-          openai: {
-            reasoningEffort: "minimal",
-            textVerbosity: "low",
-          },
-        },
+        providerOptions: { openai: NO_REASONING },
         maxOutputTokens: 256,
         stopSequences: ["\n"],
       });
@@ -310,7 +370,89 @@ export const completeText = action({
   },
 });
 
-/** Transcripts run long; the head is what matters, and 8k chars is minutes of speech. */
+const MAX_PREDICTION_CHARS = 280;
+
+const PREDICTION_DIGEST = { totalBudget: 6_000, entryCap: 1_500 };
+
+function cleanPrediction(raw: string): string {
+  const firstLine = stripWrappingQuotes(raw).split("\n")[0] ?? "";
+  return stripWrappingQuotes(firstLine.replace(/^USER:\s*/i, "")).slice(
+    0,
+    MAX_PREDICTION_CHARS,
+  );
+}
+
+/**
+ * Uncached next-message prediction — wrapped by the ActionCache below. Access
+ * is enforced by the public `predictNextMessage` wrapper before `fetch`.
+ * `replyId` is only the cache key: the digest is read fresh, and the reply it
+ * names is the newest message in it.
+ */
+export const predictNextMessageInternal = internalAction({
+  args: {
+    parentId: chatParentIdValidator,
+    replyId: v.id("messages"),
+  },
+  returns: v.string(),
+  handler: async (ctx, args): Promise<string> => {
+    try {
+      const messages = await ctx.runQuery(
+        internal.composerPredictionContext.getPredictionMessages,
+        { parentId: args.parentId },
+      );
+      const digest = buildTitleDigest(messages, PREDICTION_DIGEST);
+      if (!digest) return "";
+      const { text } = await generateText({
+        model: TEXT_GEN_MODEL,
+        prompt: `You predict the next message a user will send to an AI coding agent. Read the conversation below. The agent just finished its reply.
+
+Write the single most likely next USER message, in the user's own voice and style: a short, direct instruction or question of at most 25 words. Reply with the message only — no quotes, no label, no explanation. If the next step is unclear, reply with nothing.
+
+Conversation:
+${digest}`,
+        providerOptions: { openai: NO_REASONING },
+        maxOutputTokens: 256,
+      });
+      return cleanPrediction(text);
+    } catch (error) {
+      console.error("[textGen.predictNextMessageInternal]", error);
+      return "";
+    }
+  },
+});
+
+const predictionCache = new ActionCache(components.actionCache, {
+  action: internal.textGen.predictNextMessageInternal,
+  name: "composerPredictionV1",
+  ttl: COMPLETION_CACHE_TTL_MS,
+});
+
+/**
+ * Composer prediction: the user's likely next message after the agent finishes
+ * a turn, shown as ghost text in the empty composer. Returns "" when the chat
+ * does not wait on the user or the model has no confident guess.
+ *
+ * One model call per finished reply: the cache key is the reply id, so other
+ * tabs, reloads and teammates viewing the same chat reuse it.
+ */
+export const predictNextMessage = action({
+  args: {
+    parentId: chatParentIdValidator,
+  },
+  returns: v.string(),
+  handler: async (ctx, args): Promise<string> => {
+    const replyId = await ctx.runQuery(
+      api.composerPredictionContext.getPredictionTarget,
+      { parentId: args.parentId },
+    );
+    if (!replyId) return "";
+    return await predictionCache.fetch(ctx, {
+      parentId: args.parentId,
+      replyId,
+    });
+  },
+});
+
 const MAX_TRANSCRIPT_INPUT = 8000;
 
 /**
@@ -348,14 +490,7 @@ Rewrite the transcript so it reads as if it were typed, following every rule:
 
 Transcript:
 ${args.transcript.slice(0, MAX_TRANSCRIPT_INPUT)}`,
-        // gpt-5 counts reasoning tokens against maxOutputTokens, and the output
-        // roughly mirrors the input length, so keep reasoning off and the cap high.
-        providerOptions: {
-          openai: {
-            reasoningEffort: "minimal",
-            textVerbosity: "low",
-          },
-        },
+        providerOptions: { openai: NO_REASONING },
         maxOutputTokens: 2048,
       });
       return stripWrappingQuotes(text);
@@ -363,5 +498,98 @@ ${args.transcript.slice(0, MAX_TRANSCRIPT_INPUT)}`,
       console.error("[textGen.polishTranscript]", error);
       return "";
     }
+  },
+});
+
+const RECAP_MODEL = "anthropic/claude-haiku-5.5";
+
+function formatAway(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 90) return `${minutes} minutes`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} hours`;
+  return `${Math.round(hours / 24)} days`;
+}
+
+function keepKnownMentions(text: string, allowedIds: ReadonlyArray<string>): string {
+  return text.replace(/@\[([^\]]+)\]\(([^)]+)\)/g, (token, label: string, id: string) =>
+    allowedIds.includes(id) ? token : label,
+  );
+}
+
+interface RecapContext {
+  kind: "away" | "full";
+  awayMs: number;
+  transcript: string;
+  log: string;
+  allowedIds: ReadonlyArray<string>;
+}
+
+/** One recap from `model`. Exported for model comparisons; throws on a gateway error. */
+export async function writeRecap(model: string, context: RecapContext): Promise<string> {
+  const away = formatAway(context.awayMs);
+  const chips =
+    context.allowedIds.length > 0
+      ? "\n- When you name a task chat, copy its @[Title](id) token exactly as written in the transcript. Use each token at most once."
+      : "";
+  const opening =
+    context.kind === "away"
+      ? `The user was away from this coding chat for ${away}. Write a short recap of what happened while they were away, so they can pick up in seconds.
+
+Rules:
+- Start with "In the last ${away}," and say the main outcome in one sentence.`
+      : `Write a short recap of this whole coding chat, so the user can pick it up in seconds.
+
+Rules:
+- Start with what the chat set out to do and where it stands now, in one sentence.`;
+  const result = await generateText({
+    model,
+    prompt: `${opening}
+- Then at most two short paragraphs, separated by a blank line: first what was built or decided, then what is waiting on the user (approvals, questions, unpushed work, failures).
+- Write them as normal sentences. Never start a paragraph with a label such as "Built:" or "Waiting on the user:".
+- If nothing is waiting on the user, leave that out; do not say so.
+- The reader scans this card in seconds: keep only what they need to act. Plain prose, no headings, no bullet lists, no code or backticks.
+- Write in the third person about the agent ("the agent", or no subject); never copy its "I" sentences.
+- State only facts from the transcript. Do not invent names, numbers or results.${chips}
+
+Log entries:
+${context.log || "(none)"}
+
+Transcript, oldest first (the newest part when it is long):
+${context.transcript || "(no messages)"}`,
+    providerOptions: { ...FLEX_GATEWAY_PROVIDER_OPTIONS },
+  });
+  if (result.finishReason !== "stop") {
+    throw new Error(`Recap did not finish: ${result.finishReason}`);
+  }
+  return keepKnownMentions(stripWrappingQuotes(result.text), context.allowedIds);
+}
+
+/**
+ * Writes the "Since you've been gone" recap a `chatRecaps` row asks for
+ * (started by `chatReads.markRead`). Background work on the flex tier; a
+ * failure drops the row, so the card simply does not show.
+ */
+export const generateChatRecap = internalAction({
+  args: { recapId: v.id("chatRecaps") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const context = await ctx.runQuery(internal.chatRecaps.recapContext, {
+      recapId: args.recapId,
+    });
+    if (!context) return null;
+    let text = "";
+    try {
+      if (context.transcript || context.log) {
+        text = await writeRecap(RECAP_MODEL, context);
+      }
+    } catch (error) {
+      console.error("[textGen.generateChatRecap]", error);
+    }
+    await ctx.runMutation(internal.chatRecaps.applyRecap, {
+      recapId: args.recapId,
+      text,
+    });
+    return null;
   },
 });

@@ -1,5 +1,7 @@
-"use client";
-
+import { useNewWork } from "@/lib/components/new-work/useNewWork";
+import { begin } from "@/lib/rum";
+import { useSearchTiming } from "@/lib/hooks/usePerformance";
+import { SPOTLIGHT_PLACEHOLDER } from "@eva/shared/spotlight";
 import { useDeferredValue, useState } from "react";
 import {
   Command,
@@ -9,8 +11,8 @@ import {
   CommandList,
   Dialog,
   DialogContent,
-} from "@eva/ui";
-import { useNavigate, useParams } from "@tanstack/react-router";
+} from "@vvedantb/ui";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { useSearch } from "@/lib/contexts/SearchContext";
@@ -30,8 +32,8 @@ import {
   iconForRecent,
 } from "@/lib/components/_components/spotlightGroups";
 import { SpotlightItem } from "@/lib/components/_components/SpotlightItem";
+import { isInternalAppHref } from "@eva/shared/safeUrl";
 
-/** What a selected row records in Recents — the shape both hits and recents share. */
 interface SelectableHit {
   type: string;
   title: string;
@@ -44,23 +46,24 @@ export function SpotlightSearch() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const navigate = useNavigate();
+  const newWork = useNewWork();
   const { collapsed, setCollapsed } = useSidebar();
   const { setTheme } = useThemeMode();
   const { recents, record } = useRecentSpotlightItems();
-  // Quick tasks belong to an app, so the action needs the repo in the URL.
-  const { owner, repo } = useParams({ strict: false });
 
   const results = useQuery(
     api.spotlight.search,
     isOpen ? { query: deferredSearch, limit: 40 } : "skip",
   );
 
+  useSearchTiming(isOpen && search === deferredSearch && results !== undefined, search);
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open);
     if (!open) setSearch("");
   };
 
   const handleSelect = (hit: SelectableHit) => {
+    if (!isInternalAppHref(hit.href)) return;
     record({
       type: hit.type,
       title: hit.title,
@@ -81,13 +84,10 @@ export function SpotlightSearch() {
   const actions = filterSpotlightActions(
     buildSpotlightActions({
       navigate: (href) => navigate({ to: href }),
+      openNewWork: () => newWork.open(),
       toggleSidebar: () => setCollapsed(!collapsed),
       setTheme,
       openShortcutsCheatsheet,
-      quickTasksHref:
-        owner !== undefined && repo !== undefined
-          ? `/${owner}/${repo}/quick-tasks`
-          : null,
     }),
     search,
   );
@@ -107,15 +107,14 @@ export function SpotlightSearch() {
         >
           <CommandInput
             autoFocus
-            placeholder="Search across your teams and repos…"
+            placeholder={SPOTLIGHT_PLACEHOLDER}
             value={search}
-            onValueChange={setSearch}
+            onValueChange={(value) => { begin("search"); setSearch(value); }}
           />
           <CommandList className="min-h-0 flex-1 max-h-none">
             <CommandEmpty className="flex h-full min-h-48 items-center justify-center py-0">
               {results === undefined ? "Searching…" : "No results found"}
             </CommandEmpty>
-            {/* Where you were, then what you can do, then what was found. */}
             {showRecents ? (
               <CommandGroup heading="Recent">
                 {recents.map((item, index) => (

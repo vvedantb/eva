@@ -1,0 +1,77 @@
+import { convexTest } from "convex-test";
+import { describe, expect, test } from "bun:test";
+import { computeHasUnread, isOwnChat } from "../convex/chatReads";
+import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
+
+const TIMEOUT_MS = 30_000;
+
+async function twoUsers() {
+  const t = convexTest(schema, modules);
+  return t.run(async (ctx) => ({
+    me: await ctx.db.insert("users", { clerkId: "clerk|chat-reads-me" }),
+    other: await ctx.db.insert("users", { clerkId: "clerk|chat-reads-other" }),
+  }));
+}
+
+describe("isOwnChat", () => {
+  test(
+    "owner, creator and project member count; a teammate's chat does not",
+    async () => {
+      const { me, other } = await twoUsers();
+      expect(isOwnChat(me, { userId: me })).toBe(true);
+      expect(isOwnChat(me, { userId: other, createdBy: me })).toBe(true);
+      expect(isOwnChat(me, { createdBy: me })).toBe(true);
+      expect(isOwnChat(me, { userId: other, members: [other, me] })).toBe(
+        true,
+      );
+      expect(isOwnChat(me, { userId: other, members: [other] })).toBe(false);
+      expect(isOwnChat(me, { createdBy: other })).toBe(false);
+      expect(isOwnChat(me, {})).toBe(false);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("computeHasUnread", () => {
+  const base = {
+    isOwn: true,
+    hasReadRow: false,
+    lastActivityAt: 200,
+    lastReadAt: undefined,
+  };
+
+  test("own chat with a finished turn and no read row is unread", () => {
+    expect(computeHasUnread(base)).toBe(true);
+  });
+
+  test("a chat with no activity is never unread (no backfill)", () => {
+    expect(computeHasUnread({ ...base, lastActivityAt: undefined })).toBe(
+      false,
+    );
+  });
+
+  test("reading at or after the turn end clears it; a later turn relights it", () => {
+    expect(
+      computeHasUnread({ ...base, hasReadRow: true, lastReadAt: 200 }),
+    ).toBe(false);
+    expect(
+      computeHasUnread({ ...base, hasReadRow: true, lastReadAt: 300 }),
+    ).toBe(false);
+    expect(
+      computeHasUnread({ ...base, hasReadRow: true, lastReadAt: 100 }),
+    ).toBe(true);
+  });
+
+  test("a teammate's chat stays quiet until the user opens it once", () => {
+    expect(computeHasUnread({ ...base, isOwn: false })).toBe(false);
+    expect(
+      computeHasUnread({
+        ...base,
+        isOwn: false,
+        hasReadRow: true,
+        lastReadAt: 100,
+      }),
+    ).toBe(true);
+  });
+});

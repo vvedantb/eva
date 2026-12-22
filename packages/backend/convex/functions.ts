@@ -1,11 +1,16 @@
+import { hasActiveTaskRun } from "./_agentTasks/taskRunStatus";
+import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
 import {
   customCtx,
   customMutation,
   customQuery,
   customAction,
 } from "convex-helpers/server/customFunctions";
+import { createAuthFunctions } from "@vvedantb/server";
 import type { GenericDatabaseReader } from "convex/server";
 import { makeFunctionReference } from "convex/server";
+import { ConvexError } from "convex/values";
+import { archiveCopy } from "@eva/shared";
 import {
   query,
   mutation,
@@ -16,30 +21,31 @@ import {
 } from "./_generated/server";
 import type { ActionCtx, MutationCtx } from "./_generated/server";
 import { api, internal } from "./_generated/api";
-import { getCurrentUserId } from "./_auth/currentUser";
-import type { DataModel, Doc, Id } from "./_generated/dataModel";
-import { scheduleProjectPrSync } from "./_projects/prSync";
-import { isEntityDeleted } from "./numId";
+import { requireCurrentUserId } from "./_auth/currentUser";
+import { assertNotInMaintenance } from "./maintenance";
+import type {
+  DataModel,
+  Doc,
+  Id,
+  TableNames,
+} from "./_generated/dataModel";
+import { isEntityArchived } from "./numId";
+import { cancelTaskRunSchedule } from "./_agentTasks/runState";
+import { readProjectWorkSessions } from "./_agentTasks/workSessions";
+import {
+  loadWorkSession,
+  type WorkSession,
+} from "./_sessions/record";
 
-/** Checks a loaded repo against connector ownership or team membership. */
 export async function userCanAccessRepo(
   db: GenericDatabaseReader<DataModel>,
   repo: Doc<"githubRepos">,
   userId: Id<"users">,
 ): Promise<boolean> {
   if (repo.connectedBy === userId) return true;
-  const teamId = repo.teamId;
-  if (!teamId) return false;
-  const membership = await db
-    .query("teamMembers")
-    .withIndex("by_team_and_user", (q) =>
-      q.eq("teamId", teamId).eq("userId", userId),
-    )
-    .first();
-  return membership !== null;
+  return repo.teamId !== undefined && hasTeamAccess(db, repo.teamId, userId);
 }
 
-/** Checks if a user has access to a repo — either as the connector or via team membership. */
 export async function hasRepoAccess(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -49,7 +55,19 @@ export async function hasRepoAccess(
   return repo ? await userCanAccessRepo(db, repo, userId) : false;
 }
 
-/** Loads a repo and throws unless the user may access it. */
+/** The distinct ids in `repoIds` the user may access, in order. */
+export async function accessibleRepoIds(
+  db: GenericDatabaseReader<DataModel>,
+  repoIds: ReadonlyArray<Id<"githubRepos">>,
+  userId: Id<"users">,
+): Promise<Id<"githubRepos">[]> {
+  const unique = [...new Set(repoIds)];
+  const allowed = await Promise.all(
+    unique.map((repoId) => hasRepoAccess(db, repoId, userId)),
+  );
+  return unique.filter((_, i) => allowed[i]);
+}
+
 export async function getRepoWithAccess(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -63,7 +81,6 @@ export async function getRepoWithAccess(
   return repo;
 }
 
-/** Loads a repo from an action through an access-controlled query. */
 export async function getActionRepoWithAccess(
   ctx: Pick<ActionCtx, "runQuery">,
   repoId: Id<"githubRepos">,
@@ -75,7 +92,6 @@ export async function getActionRepoWithAccess(
   return repo;
 }
 
-/** Verifies both repository access and the repository-to-sandbox binding. */
 export async function assertActionSandboxAccess(
   ctx: Pick<ActionCtx, "runQuery">,
   repoId: Id<"githubRepos">,
@@ -89,7 +105,6 @@ export async function assertActionSandboxAccess(
   if (!isBound) throw new Error("Not authorized to access this sandbox");
 }
 
-/** Verifies team membership from an action through the access-controlled public query. */
 export async function assertActionTeamAccess(
   ctx: Pick<ActionCtx, "runQuery">,
   teamId: Id<"teams">,
@@ -98,50 +113,122 @@ export async function assertActionTeamAccess(
   if (!team) throw new Error("Not authorized to access this team");
 }
 
-/** Checks if a user has access to a team — i.e. is a member of it. */
-export async function hasTeamAccess(
+/** Fetches a user's membership row for a team, or null if they aren't a member. */
+export function getTeamMembership(
   db: GenericDatabaseReader<DataModel>,
   teamId: Id<"teams">,
   userId: Id<"users">,
-): Promise<boolean> {
-  const membership = await db
+): Promise<Doc<"teamMembers"> | null> {
+  return db
     .query("teamMembers")
     .withIndex("by_team_and_user", (q) =>
       q.eq("teamId", teamId).eq("userId", userId),
     )
     .first();
-  return membership !== null;
 }
 
-/** Checks if a user can access a task by verifying access to its parent repo or project. */
-export async function hasTaskAccess(
+export async function requireAppAdmin(
   db: GenericDatabaseReader<DataModel>,
-  task: { repoId?: Id<"githubRepos">; projectId?: Id<"projects"> },
+  userId: Id<"users">,
+): Promise<void> {
+  const user = await db.get(userId);
+  if (user?.isAdmin !== true) {
+    throw new Error("Only app admins can change app-wide settings");
+  }
+}
+
+export async function hasTeamAccess(
+  db: GenericDatabaseReader<DataModel>,
+  teamId: Id<"teams">,
   userId: Id<"users">,
 ): Promise<boolean> {
-  if (task.repoId) return hasRepoAccess(db, task.repoId, userId);
-  if (task.projectId) {
-    const project = await db.get(task.projectId);
-    return project ? hasRepoAccess(db, project.repoId, userId) : false;
-  }
-  return false;
+  return (await getTeamMembership(db, teamId, userId)) !== null;
 }
 
-/** Loads a task and verifies access through its repository or project. */
+export async function requireTeamOwner(
+  db: GenericDatabaseReader<DataModel>,
+  teamId: Id<"teams">,
+  userId: Id<"users">,
+  errorMessage: string,
+): Promise<void> {
+  const membership = await getTeamMembership(db, teamId, userId);
+  if (!membership || membership.role !== "owner") {
+    throw new Error(errorMessage);
+  }
+}
+
+type VisibilityFields = Pick<Doc<"sessions">, "workStatus" | "createdBy" | "userId">;
+
+/** A Draft is private to its creator; every other piece of work is shared. */
+export function isTaskVisibleTo(
+  session: VisibilityFields,
+  userId: Id<"users">,
+): boolean {
+  return session.workStatus !== "draft" || (session.createdBy ?? session.userId) === userId;
+}
+
+/** Checks if a user can open a work session: Draft privacy, then its repo. */
+export async function hasTaskAccess(
+  db: GenericDatabaseReader<DataModel>,
+  session: VisibilityFields & Pick<Doc<"sessions">, "repoId">,
+  userId: Id<"users">,
+): Promise<boolean> {
+  if (!isTaskVisibleTo(session, userId)) return false;
+  return hasRepoAccess(db, session.repoId, userId);
+}
+
+/**
+ * A project's work sessions the user may know of (no one else's Drafts), each
+ * with whether the user can open it (`hasTaskAccess`: a session in a repo they
+ * cannot access is locked). With `deleted`, the sessions deleted on their own
+ * instead. The caller checks access to the project.
+ */
+export async function listProjectTaskRows(
+  db: GenericDatabaseReader<DataModel>,
+  projectId: Id<"projects">,
+  userId: Id<"users">,
+  deleted: boolean | "all" = false,
+): Promise<Array<{ session: WorkSession; canAccess: boolean }>> {
+  const sessions = (await readProjectWorkSessions(db, projectId)).filter(
+    (session) =>
+      (deleted === "all" || (session.deletedAt !== undefined) === deleted) &&
+      isTaskVisibleTo(session, userId),
+  );
+  const access = new Map<Id<"githubRepos">, Promise<boolean>>();
+  return Promise.all(sessions.map(async (session) => {
+    let allowed = access.get(session.repoId);
+    if (!allowed) {
+      allowed = hasRepoAccess(db, session.repoId, userId);
+      access.set(session.repoId, allowed);
+    }
+    return { session, canAccess: await allowed };
+  }));
+}
+
+/** `listProjectTaskRows` without the locked rows: the project sessions the user can open. */
+export async function listProjectTasksForUser(
+  db: GenericDatabaseReader<DataModel>,
+  projectId: Id<"projects">,
+  userId: Id<"users">,
+  deleted: boolean | "all" = false,
+): Promise<WorkSession[]> {
+  const rows = await listProjectTaskRows(db, projectId, userId, deleted);
+  return rows.flatMap((row) => (row.canAccess ? [row.session] : []));
+}
+
 export async function getTaskWithAccess(
   db: GenericDatabaseReader<DataModel>,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   userId: Id<"users">,
-): Promise<Doc<"agentTasks">> {
-  const task = await db.get(taskId);
-  if (!task) throw new Error("Task not found");
-  if (!(await hasTaskAccess(db, task, userId))) {
+): Promise<WorkSession> {
+  const session = await loadWorkSession(db, sessionId);
+  if (!session) throw new Error("Session not found");
+  if (!(await hasTaskAccess(db, session, userId))) {
     throw new Error("Not authorized");
   }
-  return task;
+  return session;
 }
 
-/** Loads a session and verifies access through its repository. */
 export async function getSessionWithAccess(
   db: GenericDatabaseReader<DataModel>,
   sessionId: Id<"sessions">,
@@ -155,13 +242,23 @@ export async function getSessionWithAccess(
   return session;
 }
 
-/** Verifies access to a message parent regardless of its entity kind. */
 export async function assertMessageParentAccess(
   db: GenericDatabaseReader<DataModel>,
-  parentId: Id<"sessions"> | Id<"projects"> | Id<"agentTasks">,
+  parentId:
+    | Id<"sessionChats">
+    | Id<"sessions">
+    | Id<"projects">,
   userId: Id<"users">,
 ): Promise<void> {
   const rawId = String(parentId);
+  const chatId = db.normalizeId("sessionChats", rawId);
+  if (chatId) {
+    const chat = await db.get(chatId);
+    if (!chat) throw new Error("Chat not found");
+    await getSessionWithAccess(db, chat.sessionId, userId);
+    return;
+  }
+
   const sessionId = db.normalizeId("sessions", rawId);
   if (sessionId) {
     await getSessionWithAccess(db, sessionId, userId);
@@ -174,116 +271,50 @@ export async function assertMessageParentAccess(
     return;
   }
 
-  const taskId = db.normalizeId("agentTasks", rawId);
-  if (taskId) {
-    const task = await db.get(taskId);
-    if (task && (await hasTaskAccess(db, task, userId))) return;
-  }
-
   throw new Error("Not authorized");
 }
 
-/** Patches a project's phase and fires PR sync for the transition. */
-async function applyPhaseTransition(
-  ctx: MutationCtx,
-  project: Doc<"projects">,
-  newPhase: Doc<"projects">["phase"],
-): Promise<void> {
-  const previousPhase = project.phase;
-  await ctx.db.patch(project._id, { phase: newPhase });
-  const updated = await ctx.db.get(project._id);
-  if (updated) {
-    await scheduleProjectPrSync(ctx, updated, previousPhase, newPhase);
-  }
-}
-
-/** Recalculates a project's delivery phase from child task statuses. */
-export async function recomputeProjectPhase(
+/**
+ * The hook every child task status change, run end and child PR merge calls:
+ * it schedules the project's next ready tasks (`scheduleReadyTasks`).
+ * Scheduled, as this module stays a leaf; idempotent, so a call with nothing
+ * new starts nothing. A project's stage comes from its tasks and its Done
+ * mark (`projectStage`).
+ */
+export async function onProjectTasksChanged(
   ctx: MutationCtx,
   projectId: Id<"projects">,
 ): Promise<void> {
-  const db = ctx.db;
-  const project = await db.get(projectId);
-  if (!project) return;
-  if (
-    project.phase !== "in_progress" &&
-    project.phase !== "business_review" &&
-    project.phase !== "code_review" &&
-    project.phase !== "completed" &&
-    project.phase !== "finalized" &&
-    project.phase !== "cancelled"
-  ) {
-    return;
-  }
+  await ctx.scheduler.runAfter(0, internal.buildWorkflow.scheduleReadyTasks, {
+    projectId,
+  });
+}
 
-  if (project.activeBuildWorkflowId) {
-    if (project.phase !== "in_progress") {
-      await applyPhaseTransition(ctx, project, "in_progress");
-    }
-    return;
-  }
-
-  const businessReviewTask = await db
-    .query("agentTasks")
-    .withIndex("by_project_and_status", (q) =>
-      q.eq("projectId", projectId).eq("status", "business_review"),
-    )
-    .first();
-  if (businessReviewTask) {
-    if (project.phase !== "business_review") {
-      await applyPhaseTransition(ctx, project, "business_review");
-    }
-    return;
-  }
-
-  const codeReviewTask = await db
-    .query("agentTasks")
-    .withIndex("by_project_and_status", (q) =>
-      q.eq("projectId", projectId).eq("status", "code_review"),
-    )
-    .first();
-  if (codeReviewTask) {
-    if (project.phase !== "code_review") {
-      await applyPhaseTransition(ctx, project, "code_review");
-    }
-    return;
-  }
-
-  const nonDoneStatuses = ["draft", "cancelled"] as const;
-  const nonDoneChecks = await Promise.all(
-    nonDoneStatuses.map((status) =>
-      db
-        .query("agentTasks")
-        .withIndex("by_project_and_status", (q) =>
-          q.eq("projectId", projectId).eq("status", status),
-        )
-        .first(),
-    ),
-  );
-  const hasNonDone = nonDoneChecks.some((t) => t !== null);
-
-  const hasDone = await db
-    .query("agentTasks")
-    .withIndex("by_project_and_status", (q) =>
-      q.eq("projectId", projectId).eq("status", "done"),
-    )
-    .first();
-
-  if (!hasDone && !hasNonDone) {
-    // Build-only phase: demote stale in_progress when no active build remains.
-    if (project.phase === "in_progress") {
-      await applyPhaseTransition(ctx, project, "business_review");
-    }
-    return;
-  }
-
-  const allDone = hasDone !== null && !hasNonDone;
-  if (allDone && project.phase !== "completed") {
-    await applyPhaseTransition(ctx, project, "completed");
+/**
+ * Refuses an edit to an archived project: it is read-only until unarchived.
+ * Every mutation that edits a project (or approves its tasks) calls this.
+ */
+export function assertProjectNotArchived(project: { archivedAt?: number }): void {
+  if (isEntityArchived(project)) {
+    throw new ConvexError(archiveCopy("project").readOnly);
   }
 }
 
-/** Fetches a project by ID, throwing if not found or the user lacks access. */
+/**
+ * Refuses an edit to a deleted work session, or to one of an archived project
+ * (a project archives as one unit). Every mutation that edits work calls this.
+ */
+export async function assertTaskNotArchived(
+  db: GenericDatabaseReader<DataModel>,
+  session: Pick<Doc<"sessions">, "deletedAt" | "projectId">,
+): Promise<void> {
+  if (session.deletedAt !== undefined) {
+    throw new ConvexError(archiveCopy("task").readOnly);
+  }
+  const project = session.projectId ? await db.get(session.projectId) : null;
+  if (project) assertProjectNotArchived(project);
+}
+
 export async function getProjectWithAccess(
   db: GenericDatabaseReader<DataModel>,
   projectId: Id<"projects">,
@@ -297,180 +328,32 @@ export async function getProjectWithAccess(
   return project;
 }
 
-/** Returns true if the given task has any queued or running agent runs. */
-export async function hasActiveRun(
+/**
+ * A run of the work is scheduled, going or queued: its schedule is set
+ * (`sessions.run`) or a task-mode turn is open or queued in its chat.
+ */
+export async function taskRunPending(
   db: GenericDatabaseReader<DataModel>,
-  taskId: Id<"agentTasks">,
+  session: WorkSession,
 ): Promise<boolean> {
-  const queued = await db
-    .query("agentRuns")
-    .withIndex("by_task_and_status", (q) =>
-      q.eq("taskId", taskId).eq("status", "queued"),
-    )
-    .first();
-  if (queued) return true;
-  const running = await db
-    .query("agentRuns")
-    .withIndex("by_task_and_status", (q) =>
-      q.eq("taskId", taskId).eq("status", "running"),
-    )
-    .first();
-  return running !== null;
-}
-
-/** True when a later-started run exists on the same task (stale workflow completion). */
-export async function isSupersededTaskRun(
-  db: GenericDatabaseReader<DataModel>,
-  taskId: Id<"agentTasks">,
-  runId: Id<"agentRuns">,
-): Promise<boolean> {
-  const run = await db.get(runId);
-  if (!run || run.taskId !== taskId) return true;
-  const runStartedAt = run.startedAt ?? run._creationTime;
-  const runs = await db
-    .query("agentRuns")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
-    .collect();
-  return runs.some((other) => {
-    if (other._id === runId) return false;
-    const otherStartedAt = other.startedAt ?? other._creationTime;
-    return otherStartedAt > runStartedAt;
-  });
-}
-
-/** Determines if a PR should be created (no existing PR on project or any task run). */
-export async function isFirstTaskOnBranch(
-  db: GenericDatabaseReader<DataModel>,
-  taskId: Id<"agentTasks">,
-  projectId?: Id<"projects">,
-): Promise<boolean> {
-  if (projectId) {
-    const project = await db.get(projectId);
-    if (project?.prUrl) return false;
-    return true;
-  }
-  // Check if any run for this task already created a PR
-  const runs = await db
-    .query("agentRuns")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
-    .collect();
-  return !runs.some((run) => run.prUrl);
-}
-
-/** Deletes a task and all its related data (runs, dependencies, scheduled functions, sandbox). */
-export async function deleteTaskRelatedData(
-  ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
-): Promise<void> {
-  const task = await ctx.db.get(taskId);
-  if (task?.scheduledFunctionId) {
-    try {
-      await ctx.scheduler.cancel(task.scheduledFunctionId);
-    } catch {
-      // may have already fired
-    }
-  }
-  // Quick tasks persist a sandbox; clean it up so we don't leak compute.
-  // Project tasks share their sandbox via `project.sandboxId` — leave that alone.
-  if (task && !task.projectId && task.sandboxId && task.repoId) {
-    await ctx.scheduler.runAfter(0, internal.sandbox.deleteSandbox, {
-      sandboxId: task.sandboxId,
-      repoId: task.repoId,
-    });
-  }
-  const runs = await ctx.db
-    .query("agentRuns")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
-    .collect();
-  for (const run of runs) {
-    await ctx.db.delete(run._id);
-  }
-  const dependencies = await ctx.db
-    .query("taskDependencies")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
-    .collect();
-  for (const dep of dependencies) {
-    await ctx.db.delete(dep._id);
-  }
-  const dependents = await ctx.db
-    .query("taskDependencies")
-    .withIndex("by_dependency", (q) => q.eq("dependsOnId", taskId))
-    .collect();
-  for (const dep of dependents) {
-    await ctx.db.delete(dep._id);
-  }
-  const activityEvents = await ctx.db
-    .query("taskActivity")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
-    .collect();
-  for (const event of activityEvents) {
-    await ctx.db.delete(event._id);
-  }
-  const runSummary = await ctx.db
-    .query("agentTaskRunSummaries")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
-    .unique();
-  if (runSummary) {
-    await ctx.db.delete(runSummary._id);
-  }
-  await ctx.db.delete(taskId);
+  return session.run !== undefined || (await hasActiveTaskRun(db, session));
 }
 
 /**
- * Soft-deletes a task: cancels schedules and sandbox cleanup, but keeps the row.
+ * Deletes a piece of work (soft, `deletedAt`): cancels its scheduled run and
+ * hides it from lists. The row and its chat stay; `restoreWork` brings it
+ * back. The caller stops its sandbox.
  */
-export async function softDeleteAgentTask(
+export async function archiveAgentTask(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<void> {
-  const task = await ctx.db.get(taskId);
-  if (!task || isEntityDeleted(task)) return;
-  if (task.scheduledFunctionId) {
-    try {
-      await ctx.scheduler.cancel(task.scheduledFunctionId);
-    } catch {
-      // may have already fired
-    }
-  }
-  if (!task.projectId && task.sandboxId && task.repoId) {
-    await ctx.scheduler.runAfter(0, internal.sandbox.deleteSandbox, {
-      sandboxId: task.sandboxId,
-      repoId: task.repoId,
-    });
-  }
-  const runSummary = await ctx.db
-    .query("agentTaskRunSummaries")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
-    .unique();
-  if (runSummary) {
-    await ctx.db.delete(runSummary._id);
-  }
-  await ctx.db.patch(taskId, { deletedAt: Date.now() });
+  const session = await loadWorkSession(ctx.db, sessionId);
+  if (!session || session.deletedAt !== undefined) return;
+  await cancelTaskRunSchedule(ctx, sessionId);
+  await ctx.db.patch(sessionId, { deletedAt: Date.now() });
+  await reconcileTaskCloseTimes(ctx, sessionId);
 }
-
-/** Authenticated query wrapper — injects userId into context, throws if not authenticated. */
-export const authQuery = customQuery(
-  query,
-  customCtx(async (ctx) => {
-    const userId = await getCurrentUserId(ctx);
-    if (!userId) {
-      throw new Error("Not authenticated");
-    }
-    return { userId };
-  }),
-);
-
-/** Authenticated mutation wrapper — injects userId into context, throws if not authenticated. */
-export const authMutation = customMutation(
-  mutation,
-  customCtx(async (ctx) => {
-    const userId = await getCurrentUserId(ctx);
-    if (!userId) {
-      throw new Error("Not authenticated");
-    }
-    return { userId };
-  }),
-);
 
 const getUserIdFromIdentityRef = makeFunctionReference<
   "query",
@@ -478,7 +361,6 @@ const getUserIdFromIdentityRef = makeFunctionReference<
   Id<"users"> | null
 >("auth:getUserIdFromIdentity");
 
-/** Resolves the authenticated user's ID from within an action context by running a query. */
 async function resolveActionUserId(ctx: ActionCtx): Promise<Id<"users">> {
   const userId = await ctx.runQuery(getUserIdFromIdentityRef);
   if (!userId) {
@@ -487,44 +369,50 @@ async function resolveActionUserId(ctx: ActionCtx): Promise<Id<"users">> {
   return userId;
 }
 
-/** Authenticated action wrapper — injects userId into context via a query roundtrip. */
-export const authAction = customAction(
+/**
+ * Authenticated function wrappers — inject `userId` into the handler context,
+ * throw if not authenticated, and throw while maintenance mode is on (see
+ * `maintenance.ts`). Actions resolve the userId through a query roundtrip.
+ */
+export const { authQuery, authMutation, authAction } = createAuthFunctions({
+  customFunctions: { customQuery, customMutation, customAction, customCtx },
+  query,
+  mutation,
   action,
-  customCtx(async (ctx: ActionCtx) => {
-    const userId = await resolveActionUserId(ctx);
-    return { userId };
-  }),
-);
+  resolveUserId: (ctx) => requireCurrentUserId(ctx),
+  resolveActionUserId: (ctx) => resolveActionUserId(ctx),
+  beforeEach: () => assertNotInMaintenance(),
+});
 
-/** Internal authenticated query — same as authQuery but for internal-only queries. */
-export const internalAuthQuery = customQuery(
-  internalQuery,
-  customCtx(async (ctx) => {
-    const userId = await getCurrentUserId(ctx);
-    if (!userId) {
-      throw new Error("Not authenticated");
-    }
-    return { userId };
-  }),
-);
+/**
+ * Internal authenticated wrappers — same as the public ones but on the
+ * internal builders and with no maintenance gate, so they run during
+ * maintenance.
+ */
+export const {
+  authQuery: internalAuthQuery,
+  authMutation: internalAuthMutation,
+  authAction: internalAuthAction,
+} = createAuthFunctions({
+  customFunctions: { customQuery, customMutation, customAction, customCtx },
+  query: internalQuery,
+  mutation: internalMutation,
+  action: internalAction,
+  resolveUserId: (ctx) => requireCurrentUserId(ctx),
+  resolveActionUserId: (ctx) => resolveActionUserId(ctx),
+});
 
-/** Internal authenticated mutation — same as authMutation but for internal-only mutations. */
-export const internalAuthMutation = customMutation(
-  internalMutation,
-  customCtx(async (ctx) => {
-    const userId = await getCurrentUserId(ctx);
-    if (!userId) {
-      throw new Error("Not authenticated");
-    }
-    return { userId };
-  }),
-);
-
-/** Internal authenticated action — same as authAction but for internal-only actions. */
-export const internalAuthAction = customAction(
-  internalAction,
-  customCtx(async (ctx: ActionCtx) => {
-    const userId = await resolveActionUserId(ctx);
-    return { userId };
-  }),
-);
+/**
+ * A string id from outside Convex's validators (an MCP tool's argument),
+ * checked against its table. Throws `${what} not found` when it is not one.
+ */
+export function normalizeIdOrThrow<Table extends TableNames>(
+  db: GenericDatabaseReader<DataModel>,
+  table: Table,
+  id: string,
+  what: string,
+): Id<Table> {
+  const normalized = db.normalizeId(table, id);
+  if (normalized === null) throw new Error(`${what} not found`);
+  return normalized;
+}

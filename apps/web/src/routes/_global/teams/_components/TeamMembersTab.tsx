@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
+import { patchLoadedQuery } from "@vvedantb/server";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -13,16 +14,17 @@ import {
   SelectContent,
   SelectItem,
   SelectValue,
-} from "@eva/ui";
+  skipConfirmTitle,
+  useRequestConfirm,
+  SettingsEmptyState,
+  ListEnter,
+} from "@vvedantb/ui";
 import { IconTrash, IconUsers } from "@tabler/icons-react";
 import { UserInitials } from "@eva/shared/user-initials";
-import { SettingsEmptyState } from "@/lib/components/settings/SettingsEmptyState";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import {
   catchMutationError,
   withMutationToast,
 } from "@/lib/utils/mutationToast";
-import { requestConfirm, skipConfirmTitle, useAltHeld } from "@/lib/confirm";
 import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
 import {
   RemoveMemberDialog,
@@ -38,7 +40,6 @@ interface TeamMembersTabProps {
   isOwner: boolean;
 }
 
-/** The row's own label, so the confirmation names whoever the user just saw. */
 function memberLabel(member: Member): string {
   return member.user?.fullName || member.user?.email || "this member";
 }
@@ -52,47 +53,38 @@ export function TeamMembersTab({
   const currentUserId = useQuery(api.auth.me);
   const removeMember = useMutation(api.teamMembers.remove).withOptimisticUpdate(
     (localStore, args) => {
-      const current = localStore.getQuery(api.teamMembers.list, {
-        teamId: args.teamId,
-      });
-      if (current !== undefined) {
-        localStore.setQuery(
-          api.teamMembers.list,
-          { teamId: args.teamId },
-          current.filter((member) => member.userId !== args.userId),
-        );
-      }
+      patchLoadedQuery(
+        localStore,
+        api.teamMembers.list,
+        { teamId: args.teamId },
+        (members) => members.filter((member) => member.userId !== args.userId),
+      );
     },
   );
   const updateRole = useMutation(
     api.teamMembers.updateRole,
   ).withOptimisticUpdate((localStore, args) => {
-    const current = localStore.getQuery(api.teamMembers.list, {
-      teamId: args.teamId,
-    });
-    if (current !== undefined) {
-      localStore.setQuery(
-        api.teamMembers.list,
-        { teamId: args.teamId },
-        current.map((member) =>
+    patchLoadedQuery(
+      localStore,
+      api.teamMembers.list,
+      { teamId: args.teamId },
+      (members) =>
+        members.map((member) =>
           member.userId === args.userId
             ? { ...member, role: args.role }
             : member,
         ),
-      );
-    }
+    );
   });
 
   const [removeTarget, setRemoveTarget] = useState<
     (RemoveMemberTarget & { userId: Member["userId"] }) | null
   >(null);
   const [isRemoving, setIsRemoving] = useState(false);
-  const altHeld = useAltHeld();
+  const { request: requestConfirm } = useRequestConfirm();
 
   const runRemove = (userId: Member["userId"]) => {
     setIsRemoving(true);
-    // `withMutationToast` rethrows after toasting; the dialog closes either way
-    // because the optimistic list already rolled back on failure.
     void withMutationToast(
       removeMember({ teamId, userId }),
       "Member removed",
@@ -157,8 +149,6 @@ export function TeamMembersTab({
                           )
                         }
                       >
-                        {/* 28px is under the comfortable tap floor, so the
-                          trigger grows to 40px on touch only. */}
                         <SelectTrigger className="h-10 w-[100px] border-0 bg-secondary text-xs sm:h-7">
                           <SelectValue />
                         </SelectTrigger>
@@ -180,7 +170,6 @@ export function TeamMembersTab({
                         title={skipConfirmTitle("Remove member")}
                         onClick={(event) =>
                           requestConfirm(
-                            altHeld,
                             () =>
                               setRemoveTarget({
                                 userId: member.userId,

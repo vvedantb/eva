@@ -1,21 +1,9 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalQuery } from "./_generated/server";
-import { defineEvent } from "@convex-dev/workflow";
 import { workflow } from "./workflowManager";
-import { authMutation } from "./functions";
-import {
-  workflowCompleteValidator,
-  aiModelValidator,
-  modelTraitsExecutionFields,
-  turnCheckpointArgs,
-} from "./validators";
-import {
-  clearStreamingActivity,
-  recordCompletionLog,
-  sendCompletionEvent,
-} from "./_taskWorkflow/helpers";
-import { prepareSandboxSteps } from "./_sandbox_runtime/prepareSandboxSteps";
+import { aiModelValidator, modelTraitsExecutionFields } from "./validators";
+import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
 import {
   buildPrRecapPrompt,
   parsePrRecapOutput,
@@ -32,20 +20,10 @@ import {
   pickDefaultVisibleAppRepo,
   resolveSandboxRepoId,
 } from "./_githubRepos/helpers";
-
-const prRecapCompleteEvent = defineEvent({
-  name: "prRecapComplete",
-  validator: workflowCompleteValidator,
-});
+import { prRecapStreamingEntityId } from "./_chat/agentStreamIds";
 
 const MIN_DIFF_LINES = 3;
 
-const reviewerFeedbackItemValidator = v.object({
-  anchorText: v.optional(v.string()),
-  content: v.string(),
-});
-
-/** Runs PR recap generation: fetch diff, Claude Code in sandbox, save doc, upsert GitHub comment. */
 export const prRecapWorkflow = workflow.define({
   args: {
     docId: v.id("docs"),
@@ -56,9 +34,6 @@ export const prRecapWorkflow = workflow.define({
     prUrl: v.string(),
     prTitle: v.string(),
     headSha: v.string(),
-    reviewerFeedback: v.optional(v.array(reviewerFeedbackItemValidator)),
-    consumeAgentCommentIds: v.optional(v.array(v.id("docComments"))),
-    /** Already resolved by `startPrRecap`, which records it on the recap doc. */
     model: aiModelValidator,
     ...modelTraitsExecutionFields,
   },
@@ -113,105 +88,59 @@ export const prRecapWorkflow = workflow.define({
         changedFiles: diff.changedFiles,
         truncated: diff.truncated,
       },
-      reviewerFeedback: args.reviewerFeedback,
     });
 
-    // Sandbox credentials (esp. VERCEL_PROJECT_ID) live on app rows, not the
-    // codebase root that startRecap passes as args.repoId.
-    const sandboxRepoId = repoData.sandboxRepoId;
-
-    let sandboxId: string | undefined;
-    try {
-      try {
-        ({ sandboxId } = await prepareSandboxSteps(step, {
-          installationId: args.installationId,
-          repoOwner: repoData.repoOwner,
-          repoName: repoData.repoName,
-          repoId: sandboxRepoId,
-          ephemeral: true,
-          streamingEntityId: `pr-recap:${String(args.docId)}`,
-          baseBranch: repoData.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
-          createRetry: { maxAttempts: 1, initialBackoffMs: 2000, base: 2 },
-          // Recap agents only read the diff in-repo; no convex import / dev daemons.
-          skipStartupCommands: true,
-        }));
-
-        await step.runAction(internal.sandbox.launchOnExistingSandbox, {
-          sandboxId,
-          entityId: String(args.docId),
-          streamingEntityId: `pr-recap:${String(args.docId)}`,
-          prompt,
-          userId: args.userId,
-          completionMutation: "prRecapWorkflow:handleCompletion",
-          entityIdField: "docId",
-          model: args.model,
-          ...buildTraitsExecutionPayload(args.model, {
-            effortLevel: args.reasoningLevel,
-            thinkingEnabled: args.thinkingEnabled,
-            use1mContext: args.use1mContext,
-            fastMode: args.fastMode,
-          }),
-          allowedTools: "",
-          repoId: sandboxRepoId,
-        });
-
-        const result = await step.awaitEvent(prRecapCompleteEvent);
-
-        if (result.success && result.result) {
-          const parsed = parsePrRecapOutput(result.result);
-          if (!parsed.ok) {
-            await finalize({
-              kind: "error",
-              message: INCOMPLETE_PR_RECAP_ERROR,
-            });
-            return;
-          }
+    await runOneShotAgent(step, {
+      ownerId: args.docId,
+      userId: args.userId,
+      installationId: args.installationId,
+      repo: {
+        id: repoData.sandboxRepoId,
+        owner: repoData.repoOwner,
+        name: repoData.repoName,
+      },
+      sandbox: {
+        kind: "ephemeral",
+        baseBranch: repoData.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
+        createRetry: { maxAttempts: 1, initialBackoffMs: 2000, base: 2 },
+        skipStartupCommands: true,
+      },
+      streamingEntityId: prRecapStreamingEntityId(args.docId),
+      agent: {
+        model: args.model,
+        ...buildTraitsExecutionPayload(args.model, {
+          effortLevel: args.reasoningLevel,
+          thinkingEnabled: args.thinkingEnabled,
+          use1mContext: args.use1mContext,
+          fastMode: args.fastMode,
+        }),
+        allowedTools: "",
+      },
+      prompt,
+      onResult: async (result) => {
+        if (!result.success || !result.result) {
           await finalize({
-            kind: "ready",
-            content: parsed.markdown,
-            html: parsed.html,
+            kind: "error",
+            message: result.error ?? "Recap generation failed",
           });
-          if (
-            args.consumeAgentCommentIds &&
-            args.consumeAgentCommentIds.length > 0
-          ) {
-            await step.runMutation(
-              internal.docComments.resolveRecapAgentComments,
-              {
-                docId: args.docId,
-                commentIds: args.consumeAgentCommentIds,
-                resolvedBy: args.userId,
-              },
-            );
-          }
           return;
         }
-
-        await finalize({
-          kind: "error",
-          message: result.error ?? "Recap generation failed",
-        });
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Recap generation failed";
-        await finalize({ kind: "error", message });
-      }
-    } finally {
-      if (sandboxId) {
-        try {
-          await step.runAction(internal.sandbox.deleteSandbox, {
-            sandboxId,
-            repoId: sandboxRepoId,
-          });
-        } catch (cleanupError) {
-          console.error("Failed to cleanup PR recap sandbox:", cleanupError);
+        const parsed = parsePrRecapOutput(result.result, diff.filePaths);
+        if (!parsed.ok) {
+          await finalize({ kind: "error", message: INCOMPLETE_PR_RECAP_ERROR });
+          return;
         }
-      }
-    }
+        await finalize({
+          kind: "ready",
+          content: parsed.markdown,
+          walkthrough: parsed.walkthrough,
+        });
+      },
+      onError: (message) => finalize({ kind: "error", message }),
+    });
   },
 });
 
-/** Loads repo settings needed for PR recap generation. */
 export const getRepoData = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.object({
@@ -219,7 +148,6 @@ export const getRepoData = internalQuery({
     repoName: v.string(),
     defaultBaseBranch: v.optional(v.string()),
     linkRootDirectory: v.optional(v.string()),
-    /** App row used for sandbox credentials (VERCEL_PROJECT_ID lives here). */
     sandboxRepoId: v.id("githubRepos"),
   }),
   handler: async (ctx, args) => {
@@ -239,42 +167,5 @@ export const getRepoData = internalQuery({
       linkRootDirectory: linkRepo?.rootDirectory,
       sandboxRepoId,
     };
-  },
-});
-
-/** Receives sandbox completion callback and forwards the event to the active recap workflow. */
-export const handleCompletion = authMutation({
-  args: {
-    docId: v.id("docs"),
-    success: v.boolean(),
-    result: v.union(v.string(), v.null()),
-    error: v.union(v.string(), v.null()),
-    activityLog: v.union(v.string(), v.null()),
-    rawResultEvent: v.optional(v.string()),
-    ...turnCheckpointArgs,
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.docId);
-    if (!doc || !doc.activeWorkflowId) return null;
-
-    await clearStreamingActivity(ctx, `pr-recap:${String(args.docId)}`);
-
-    await sendCompletionEvent(ctx, prRecapCompleteEvent, doc.activeWorkflowId, {
-      success: args.success,
-      result: args.result,
-      error: args.error,
-      activityLog: args.activityLog,
-    });
-
-    await recordCompletionLog(ctx, {
-      entityType: "doc",
-      entityId: String(args.docId),
-      entityTitle: doc.title,
-      repoId: doc.repoId,
-      rawResultEvent: args.rawResultEvent,
-    });
-
-    return null;
   },
 });

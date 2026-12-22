@@ -1,10 +1,7 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { useState } from "react";
-import { useRepo } from "@/lib/contexts/RepoContext";
 import {
   Dialog,
   DialogContent,
@@ -16,11 +13,12 @@ import {
   Spinner,
   Input,
   Badge,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { withMutationToast } from "@/lib/utils/mutationToast";
+import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 interface TaskForLabel {
-  _id: Id<"agentTasks">;
+  _id: Id<"sessions">;
   tags?: string[];
 }
 
@@ -37,23 +35,10 @@ export function AddLabelsModal({
   selectedTasks,
   onSuccess,
 }: AddLabelsModalProps) {
-  const { repoId } = useRepo();
-  const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
+  const updateTask = useMutation(api.sessions.updateWork).withOptimisticUpdate(
     (localStore, args) => {
-      const current = localStore.getQuery(api.agentTasks.getAllTasks, {
-        repoId,
-      });
-      if (current !== undefined) {
-        localStore.setQuery(
-          api.agentTasks.getAllTasks,
-          { repoId },
-          current.map((task) =>
-            task._id === args.id
-              ? { ...task, tags: args.tags ?? task.tags }
-              : task,
-          ),
-        );
-      }
+      if (args.tags === undefined) return;
+      patchQuickTask(localStore, args.id, { tags: args.tags });
     },
   );
   const [labelsInput, setLabelsInput] = useState("");
@@ -73,8 +58,6 @@ export function AddLabelsModal({
   const handleAdd = async () => {
     if (newLabels.length === 0) return;
     setIsLoading(true);
-    // Built out here: a ternary inside the `try` bails the React Compiler out
-    // of this whole file. See CLAUDE.md.
     const successMessage = `Added labels to ${count} task${count === 1 ? "" : "s"}`;
     try {
       await withMutationToast(

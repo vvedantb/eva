@@ -1,37 +1,39 @@
-"use client";
-
-import { useQuery, useMutation } from "convex/react";
-import { api } from "@eva/backend";
-import { Spinner, Switch } from "@eva/ui";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
+import { useState } from "react";
+import {
+  EXPERIMENTAL_FLAG_GROUPS,
+  EXPERIMENTAL_FLAGS_INTRO,
+  searchExperimentalFlags,
+  useExperimentalFlagSettings,
+  type ExperimentalFlagKey,
+} from "@eva/shared/experimentalFlags";
+import { simpleViewState } from "@eva/shared/simpleView";
+import {
+  SearchInput,
+  Spinner,
+  Switch,
+  SettingsToggleRow,
+  SettingsSection,
+  ListEnter,
+} from "@vvedantb/ui";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
-import { SettingsSection } from "@/lib/components/settings/SettingsSection";
-import { SettingsToggleRow } from "@/lib/components/settings/SettingsToggleRow";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
-type ExperimentalFlagKey =
-  | "sessionTabs"
-  | "blurPid"
-  | "voiceDictation"
-  | "composerAutocomplete"
-  | "simpleView"
-  | "replyChime"
-  | "disablePageMotion"
-  | "viewVercelDeployment";
+const GROUP_START_INDEX = EXPERIMENTAL_FLAG_GROUPS.map((_, groupIndex) =>
+  EXPERIMENTAL_FLAG_GROUPS.slice(0, groupIndex).reduce(
+    (count, group) => count + group.flags.length,
+    0,
+  ),
+);
+
+const pageDescription = (
+  <p className="px-4 text-pretty text-sm text-muted-foreground">
+    {EXPERIMENTAL_FLAGS_INTRO}
+  </p>
+);
 
 export function ExperimentalSettingsClient() {
-  const flags = useQuery(api.auth.getExperimentalFlags);
-  const setFlag = useMutation(api.auth.setExperimentalFlag).withOptimisticUpdate(
-    (localStore, args) => {
-      const current = localStore.getQuery(api.auth.getExperimentalFlags, {});
-      if (current === undefined) return;
-      localStore.setQuery(
-        api.auth.getExperimentalFlags,
-        {},
-        { ...current, [args.key]: args.enabled },
-      );
-    },
-  );
+  const [search, setSearch] = useState("");
+  const { flags, setFlag, setSimpleView } = useExperimentalFlagSettings();
 
   const toggle = (key: ExperimentalFlagKey, enabled: boolean) => {
     void catchMutationError(
@@ -41,14 +43,18 @@ export function ExperimentalSettingsClient() {
     );
   };
 
+  const toggleSimpleView = (enabled: boolean) => {
+    void catchMutationError(
+      setSimpleView({ enabled }),
+      "Couldn't update setting",
+      "experimental-simpleView",
+    );
+  };
+
   if (flags === undefined) {
     return (
       <SettingsPage title="Experimental">
-        <SettingsSection
-          title="Flags"
-          description="Optional features. Off by default until you turn them on."
-          bodyVariant="list"
-        />
+        {pageDescription}
         <div className="flex items-center justify-center py-12">
           <Spinner />
         </div>
@@ -56,124 +62,99 @@ export function ExperimentalSettingsClient() {
     );
   }
 
+  const visibleGroups = searchExperimentalFlags(search).map((group) => ({
+    group,
+    groupIndex: EXPERIMENTAL_FLAG_GROUPS.findIndex(
+      (candidate) => candidate.title === group.title,
+    ),
+    flags: group.flags,
+  }));
+
   return (
     <SettingsPage title="Experimental">
-      <SettingsSection
-        title="Flags"
-        description="Optional features. Off by default until you turn them on."
-        bodyVariant="list"
-      >
-        <ListEnter index={0} fast staggerMax={7}>
-          <SettingsToggleRow
-            title="Disable page animations"
-            description="Skip page and list enters, chart draws, and panel motion. Hover marquees, loading UI, the composer beam, and the sessions sidebar working indicator stay on."
-            action={
-              <Switch
-                checked={flags.disablePageMotion === true}
-                onCheckedChange={(checked) =>
-                  toggle("disablePageMotion", checked)
-                }
-                aria-label="Disable page animations"
-              />
-            }
-          />
-        </ListEnter>
-        <ListEnter index={1} fast staggerMax={7}>
-          <SettingsToggleRow
-            title="Chrome-style session tabs"
-            description="Use horizontal tabs grouped by app. Archived and merged PRs move into an Archived menu."
-            action={
-              <Switch
-                checked={flags.sessionTabs}
-                onCheckedChange={(checked) => toggle("sessionTabs", checked)}
-                aria-label="Chrome-style session tabs"
-              />
-            }
-          />
-        </ListEnter>
-        <ListEnter index={2} fast staggerMax={7}>
-          <SettingsToggleRow
-            title="Blur personal info"
-            description="Blur names and emails when screen recording. Avatars stay visible."
-            action={
-              <Switch
-                checked={flags.blurPid}
-                onCheckedChange={(checked) => toggle("blurPid", checked)}
-                aria-label="Blur personal info"
-              />
-            }
-          />
-        </ListEnter>
-        <ListEnter index={3} fast staggerMax={7}>
-          <SettingsToggleRow
-            title="Voice dictation"
-            description="Use speech-to-text in chat and quick tasks. Requires microphone permission."
-            action={
-              <Switch
-                checked={flags.voiceDictation}
-                onCheckedChange={(checked) => toggle("voiceDictation", checked)}
-                aria-label="Voice dictation"
-              />
-            }
-          />
-        </ListEnter>
-        <ListEnter index={4} fast staggerMax={7}>
-          <SettingsToggleRow
-            title="Composer autocomplete"
-            description="Suggest inline completions while typing in chat and task composers. Press Tab to accept."
-            action={
-              <Switch
-                checked={flags.composerAutocomplete}
-                onCheckedChange={(checked) =>
-                  toggle("composerAutocomplete", checked)
-                }
-                aria-label="Composer autocomplete"
-              />
-            }
-          />
-        </ListEnter>
-        <ListEnter index={5} fast staggerMax={7}>
-          <SettingsToggleRow
-            title="Reply chime"
-            description="Play the notification sound when the agent finishes replying to you. Only your turns chime, and only on this machine."
-            action={
-              <Switch
-                checked={flags.replyChime}
-                onCheckedChange={(checked) => toggle("replyChime", checked)}
-                aria-label="Reply chime"
-              />
-            }
-          />
-        </ListEnter>
-        <ListEnter index={6} fast staggerMax={7}>
-          <SettingsToggleRow
-            title="View Vercel Deployment"
-            description="Show the Vercel deployment status in quick task properties, and the View Preview item in the More menu."
-            action={
-              <Switch
-                checked={flags.viewVercelDeployment === true}
-                onCheckedChange={(checked) =>
-                  toggle("viewVercelDeployment", checked)
-                }
-                aria-label="View Vercel Deployment"
-              />
-            }
-          />
-        </ListEnter>
-        <ListEnter index={7} fast staggerMax={7}>
-          <SettingsToggleRow
-            title="Simple view"
-            description="Hide reviews, diffs, tool activity steps, sandbox system messages, context usage, automations, model traits and older models, sandbox Files / Console / Editor / Computer / New Preview, repo settings entirely, global Sandboxes / Sync, and team Codebases / Env Variables. Chat plus Preview, Browser, Plan, and Designs. The model picker becomes a five-step slider; Advanced restores the list."
-            action={
-              <Switch
-                checked={flags.simpleView === true}
-                onCheckedChange={(checked) => toggle("simpleView", checked)}
-                aria-label="Simple view"
-              />
-            }
-          />
-        </ListEnter>
-      </SettingsSection>
+      {pageDescription}
+      <div className="px-4">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          onClear={() => setSearch("")}
+          placeholder="Search experimental features"
+          className="w-full max-w-none"
+          inputClassName="h-9 rounded-lg text-sm"
+        />
+      </div>
+      {visibleGroups.length === 0 && (
+        <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+          No features match "{search.trim()}".
+        </p>
+      )}
+      {visibleGroups.map(({ group, groupIndex, flags: groupFlags }) => (
+        <SettingsSection
+          key={group.title}
+          title={group.title}
+          bodyVariant="list"
+        >
+          {groupFlags.map((flag, flagIndex) => (
+            <ListEnter
+              key={"key" in flag ? flag.key : flag.master}
+              index={GROUP_START_INDEX[groupIndex] + flagIndex}
+              fast
+              staggerMax={8}
+            >
+              {"key" in flag ? (
+                <SettingsToggleRow
+                  title={flag.title}
+                  description={flag.description}
+                  action={
+                    <Switch
+                      checked={flags[flag.key]}
+                      onCheckedChange={(checked) => toggle(flag.key, checked)}
+                      aria-label={flag.title}
+                    />
+                  }
+                />
+              ) : (
+                <>
+                  <SettingsToggleRow
+                    title={flag.title}
+                    description={flag.description}
+                    action={
+                      <div className="flex items-center gap-2">
+                        {simpleViewState(flags) === "mixed" ? (
+                          <span className="text-xs text-muted-foreground">
+                            Mixed
+                          </span>
+                        ) : null}
+                        <Switch
+                          checked={simpleViewState(flags) === "on"}
+                          onCheckedChange={toggleSimpleView}
+                          aria-label={flag.title}
+                        />
+                      </div>
+                    }
+                  />
+                  {flag.parts.map((part) => (
+                    <div key={part.key} className="pl-6">
+                      <SettingsToggleRow
+                        title={part.title}
+                        action={
+                          <Switch
+                            checked={flags[part.key]}
+                            onCheckedChange={(checked) =>
+                              toggle(part.key, checked)
+                            }
+                            aria-label={part.title}
+                          />
+                        }
+                      />
+                    </div>
+                  ))}
+                </>
+              )}
+            </ListEnter>
+          ))}
+        </SettingsSection>
+      ))}
     </SettingsPage>
   );
 }

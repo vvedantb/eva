@@ -1,177 +1,155 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api, contextWindowForRawModel } from "@eva/backend";
-import type { Id } from "@eva/backend";
+import { api } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
+import {
+  CONTEXT_OVERLOAD_RATIO,
+  contextCompactsAutomatically,
+  contextUsageScope,
+  contextUsedRatio,
+} from "@eva/shared/contextUsage";
+import type { Id, PrOwnerRef } from "@eva/backend";
 import {
   Button,
-  Context,
-  ContextTrigger,
-  ContextContent,
-  ContextContentHeader,
-  ContextContentBody,
-  ContextContentFooter,
-  ContextInputUsage,
-  ContextOutputUsage,
-  ContextCacheReadUsage,
-  ContextCacheWriteUsage,
-} from "@eva/ui";
-import { parseResultEvent } from "@/lib/utils/logs";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
+  ContextUsage,
+  ContextUsageTrigger,
+  ContextUsageContent,
+  ContextUsageContentHeader,
+  ContextUsageContentBody,
+  ContextUsageContentFooter,
+} from "@vvedantb/ui";
+import {
+  ContextCostFooter,
+  ContextMeterButton,
+  ContextMeterHeader,
+  ContextUsageRows,
+} from "@/lib/components/context-usage/RollingContextParts";
 
 const UNKNOWN_WINDOW_TITLE = "Context window unknown for this model";
 
-type AggregatableLog = { rawResultEvent: string | undefined };
+const compactNumber = new Intl.NumberFormat("en-US", { notation: "compact" });
+const compactFormat = (value: number) => compactNumber.format(value);
 
-/**
- * Context-window occupancy is the latest result, not the sum of every turn's
- * cache reads. Session 65 summed ~29M cache-read tokens against a 200k default
- * window and rendered 14,530.8%. Cost still sums across the session.
- */
-export function aggregateUsage(logs: AggregatableLog[] | undefined) {
-  if (!logs || logs.length === 0) return null;
-
-  let totalCostUsd = 0;
-  let latest: ReturnType<typeof parseResultEvent> | null = null;
-
-  for (const log of logs) {
-    const parsed = parseResultEvent(log.rawResultEvent);
-    totalCostUsd += parsed.costUsd;
-    if (latest === null && parsed.model !== "-") {
-      latest = parsed;
-    }
-  }
-
-  if (latest === null) {
-    const first = logs[0];
-    if (first === undefined) return null;
-    latest = parseResultEvent(first.rawResultEvent);
-  }
-
-  // The run's own reported window wins (it accounts for traits like Claude's 1M
-  // mode); otherwise fall back to the catalogue, which returns null rather than
-  // a guess when it does not recognise the model.
-  const maxTokens =
-    latest.contextWindow > 0
-      ? latest.contextWindow
-      : contextWindowForRawModel(latest.model);
-
-  return {
-    usedTokens: latest.contextUsedTokens,
-    maxTokens,
-    usage: {
-      inputTokens: latest.inputTokens,
-      outputTokens: latest.outputTokens,
-      cachedInputReadTokens: latest.cacheReadTokens,
-      cachedInputWriteTokens: latest.cacheCreationTokens,
-    },
-    costs: {
-      totalUSD: totalCostUsd,
-    },
-  };
-}
-
-function ContextUsageDisplay({
+export function ContextUsageDisplay({
   aggregated,
+  defaultOpen = false,
+  onCompact,
 }: {
-  aggregated: ReturnType<typeof aggregateUsage>;
+  aggregated: FunctionReturnType<typeof api.logs.contextUsage>;
+  defaultOpen?: boolean;
+  onCompact?: () => void;
 }) {
   if (!aggregated) return null;
-
   const { maxTokens } = aggregated;
-  // `Context` requires a numeric `maxTokens`, so an unknown window passes the
-  // used tokens as the denominator and suppresses every percentage instead: a
-  // hardcoded 200k denominator is what made this meter lie in the first place.
+  const overloaded =
+    contextUsedRatio(aggregated.usedTokens, maxTokens) > CONTEXT_OVERLOAD_RATIO;
+  const remainingLabel =
+    maxTokens === null
+      ? null
+      : compactFormat(Math.max(0, maxTokens - aggregated.usedTokens));
+  const autoCompact = contextCompactsAutomatically(aggregated.model);
+
   return (
-    <Context
+    <ContextUsage
+      {...(defaultOpen ? { open: true } : {})}
       usedTokens={aggregated.usedTokens}
       maxTokens={maxTokens ?? aggregated.usedTokens}
       usage={aggregated.usage}
       costs={aggregated.costs}
     >
       {maxTokens === null ? (
-        <ContextTrigger>
+        <ContextUsageTrigger>
           <Button
             type="button"
             variant="ghost"
             size="sm"
+            data-testid="context-meter"
             title={UNKNOWN_WINDOW_TITLE}
           >
             <span className="font-medium text-muted-foreground text-xs tabular-nums">
               —
             </span>
           </Button>
-        </ContextTrigger>
+        </ContextUsageTrigger>
       ) : (
-        <ContextTrigger />
+        <ContextUsageTrigger>
+          <ContextMeterButton
+            ratio={contextUsedRatio(aggregated.usedTokens, maxTokens)}
+            className={overloaded ? "text-destructive" : undefined}
+          />
+        </ContextUsageTrigger>
       )}
-      <ContextContent>
+      <ContextUsageContent data-testid="context-meter-popover">
         {maxTokens === null ? (
-          <ContextContentHeader>
+          <ContextUsageContentHeader>
             <div className="flex items-center justify-between gap-3 text-xs tabular-nums">
               <p title={UNKNOWN_WINDOW_TITLE}>—</p>
               <p className="font-mono text-muted-foreground">
-                {new Intl.NumberFormat("en-US", {
-                  notation: "compact",
-                }).format(aggregated.usedTokens)}{" "}
-                used
+                {compactFormat(aggregated.usedTokens)} used
               </p>
             </div>
             <p className="text-xs text-muted-foreground">
               {UNKNOWN_WINDOW_TITLE}
             </p>
-          </ContextContentHeader>
+          </ContextUsageContentHeader>
         ) : (
-          <ContextContentHeader />
+          <ContextUsageContentHeader>
+            <ContextMeterHeader
+              usedTokens={aggregated.usedTokens}
+              maxTokens={maxTokens}
+            />
+          </ContextUsageContentHeader>
         )}
-        <ContextContentBody className="space-y-1">
-          <ContextInputUsage />
-          <ContextOutputUsage />
-          <ContextCacheReadUsage />
-          <ContextCacheWriteUsage />
-        </ContextContentBody>
-        <ContextContentFooter />
-      </ContextContent>
-    </Context>
+        <ContextUsageContentBody className="space-y-1">
+          <ContextUsageRows usage={aggregated.usage} />
+        </ContextUsageContentBody>
+        <div className="space-y-2 px-3 pb-3 text-2xs leading-4 text-muted-foreground">
+          {remainingLabel === null ? null : (
+            <p>
+              {remainingLabel} tokens left
+              {overloaded ? " · window is nearly full" : ""}
+            </p>
+          )}
+          {autoCompact ? (
+            <p>Context compacts automatically when needed.</p>
+          ) : null}
+          {onCompact ? (
+            <button
+              type="button"
+              data-testid="context-meter-compact"
+              className="inline-flex h-7 w-full items-center justify-center rounded-md border border-border bg-background text-xs text-foreground hover:bg-surface-secondary"
+              onClick={onCompact}
+            >
+              Compact
+            </button>
+          ) : null}
+        </div>
+        <ContextUsageContentFooter>
+          <ContextCostFooter totalUSD={aggregated.costs.totalUSD} />
+        </ContextUsageContentFooter>
+      </ContextUsageContent>
+    </ContextUsage>
   );
 }
 
-interface EntityContextUsageProps {
-  repoId: Id<"githubRepos">;
-  entityId: string;
-}
-
-export function EntityContextUsage({
+export function OwnerContextUsage({
   repoId,
-  entityId,
-}: EntityContextUsageProps) {
-  const simpleView = useSimpleView();
-  const logs = useQuery(
-    api.logs.getByEntityId,
-    simpleView ? "skip" : { repoId, entityId },
-  );
-  if (simpleView) return null;
-  const aggregated = aggregateUsage(logs);
-  return <ContextUsageDisplay aggregated={aggregated} />;
-}
-
-interface ProjectContextUsageProps {
+  owner,
+  chatId,
+}: {
   repoId: Id<"githubRepos">;
-  projectId: Id<"projects">;
-}
-
-// Aggregates usage across every log tagged with the projectId — project chats,
-// project tasks, interviews — so the project header reflects total spend.
-export function ProjectContextUsage({
-  repoId,
-  projectId,
-}: ProjectContextUsageProps) {
-  const simpleView = useSimpleView();
-  const logs = useQuery(
-    api.logs.getByProjectId,
-    simpleView ? "skip" : { repoId, projectId },
+  owner: PrOwnerRef;
+  chatId: Id<"sessionChats"> | undefined;
+}) {
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
+  const scope = contextUsageScope(
+    owner.kind === "project" ? owner.projectId : undefined,
+    chatId,
   );
-  if (simpleView) return null;
-  const aggregated = aggregateUsage(logs);
-  return <ContextUsageDisplay aggregated={aggregated} />;
+  const usage = useQuery(
+    api.logs.contextUsage,
+    hideUsageDetails || scope === undefined ? "skip" : { repoId, scope },
+  );
+  if (hideUsageDetails) return null;
+  return <ContextUsageDisplay aggregated={usage ?? null} />;
 }

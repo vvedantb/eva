@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import {
   cn,
@@ -12,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
   WebPreviewNavigationButton,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import {
   IconLink,
   IconLinkOff,
@@ -94,9 +92,12 @@ export function PreviewDeviceToolbar({
   function updateDraft(axis: "width" | "height", value: string) {
     setDraft((current) => {
       const next = {
-        width: axis === "width" ? value : (current?.width ?? String(viewport.width)),
+        width:
+          axis === "width" ? value : (current?.width ?? String(viewport.width)),
         height:
-          axis === "height" ? value : (current?.height ?? String(viewport.height)),
+          axis === "height"
+            ? value
+            : (current?.height ?? String(viewport.height)),
       };
       const numeric = Number(value);
       if (
@@ -145,7 +146,7 @@ export function PreviewDeviceToolbar({
 
   return (
     <div
-      className="flex flex-wrap items-center gap-1 bg-muted px-2 py-1"
+      className="flex flex-wrap items-center gap-1 bg-surface-secondary px-2 py-1"
       onBlur={(event) => {
         const next = event.relatedTarget;
         if (next instanceof Node && event.currentTarget.contains(next)) return;
@@ -217,11 +218,14 @@ export function PreviewDeviceToolbar({
         )}
       />
       <WebPreviewNavigationButton
-        tooltip={aspectRatio === null ? "Lock aspect ratio" : "Unlock aspect ratio"}
+        tooltip={
+          aspectRatio === null ? "Lock aspect ratio" : "Unlock aspect ratio"
+        }
         aria-pressed={aspectRatio !== null}
         className={cn(
           "max-sm:hit-target",
-          aspectRatio !== null && "bg-secondary text-primary hover:text-primary",
+          aspectRatio !== null &&
+            "bg-secondary text-primary hover:text-primary",
         )}
         onClick={() => {
           if (aspectRatio !== null) {

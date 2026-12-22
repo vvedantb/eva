@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
@@ -12,7 +10,7 @@ import {
   DialogFooter,
   Button,
   Surface,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
@@ -126,11 +124,11 @@ export function SetupBanner() {
                       {entry.keys.join(" or ")}
                     </code>
                     {entry.required ? (
-                      <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive">
+                      <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-3xs font-medium text-destructive">
                         Required
                       </span>
                     ) : (
-                      <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[10px] font-medium text-warning">
+                      <span className="rounded-full bg-warning/10 px-2 py-0.5 text-3xs font-medium text-warning">
                         Optional
                       </span>
                     )}

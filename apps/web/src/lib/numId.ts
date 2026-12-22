@@ -1,4 +1,3 @@
-/** Parses a TanStack route param into a positive integer numId, or null if invalid. */
 export function parseRouteNumId(value: string): number | null {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 1) {
@@ -7,26 +6,16 @@ export function parseRouteNumId(value: string): number | null {
   return parsed;
 }
 
-export type EntityResolveStatus = "loading" | "not-found" | "ready";
+type EntityResolveStatus = "loading" | "not-found" | "ready";
 
-/** Outcome of turning a numId (or legacy Convex id) route param into a document. */
 export type EntityResolveResult<TDoc extends { _id: string }> = {
   status: EntityResolveStatus;
   doc: TDoc | null;
   convexId: TDoc["_id"] | null;
   numId: number | null;
-  /**
-   * Canonical path when the param holds a legacy Convex id. Status stays
-   * `loading` while this is set — the owning route renders the redirect.
-   */
   redirectTo: string | null;
 };
 
-/**
- * Swaps a legacy Convex id segment for its numId, keeping the rest of the path.
- * Route-shape agnostic, so nested ids (`/projects/:id/:taskId`) each redirect on
- * their own without either one needing to know the other's route.
- */
 export function replaceRouteIdSegment(
   pathname: string,
   legacyId: string,
@@ -38,22 +27,12 @@ export function replaceRouteIdSegment(
     .join("/");
 }
 
-/**
- * Outcome of the legacy Convex-id lookup that fronts every numId route.
- * `none` means the param is a normal numId and the lookup never ran.
- */
 export type LegacyRedirect =
   | { kind: "none" }
   | { kind: "loading" }
   | { kind: "not-found" }
   | { kind: "redirect"; to: string };
 
-/**
- * Turns a route param, its document and the legacy lookup into one resolve
- * result. Pure, and deliberately separate from the hooks that feed it: the
- * loading/not-found/redirect ordering is the part that breaks, and getting it
- * wrong flashes "not found" over a link that was about to redirect fine.
- */
 export function resolveEntity<TDoc extends { _id: string }>(
   param: string | undefined,
   doc: TDoc | null | undefined,
@@ -106,22 +85,6 @@ export function resolveEntity<TDoc extends { _id: string }>(
   };
 }
 
-/** Human label for entity num ids: `#12` or `#12/34` when nested under a project. */
-export function formatEntityNumLabel(options: {
-  numId?: number;
-  projectNumId?: number;
-}): string | null {
-  const { numId, projectNumId } = options;
-  if (numId === undefined) {
-    return null;
-  }
-  if (projectNumId !== undefined) {
-    return `#${projectNumId}/${numId}`;
-  }
-  return `#${numId}`;
-}
-
-/** URL path segment for an entity with a per-repo numId. */
 export function entityPathSegment(entity: { numId?: number }): string | null {
   if (entity.numId === undefined) {
     return null;
@@ -129,7 +92,6 @@ export function entityPathSegment(entity: { numId?: number }): string | null {
   return String(entity.numId);
 }
 
-/** First path segment after `basePath` (the numId in entity detail URLs). */
 export function routeNumIdFromPath(
   pathname: string,
   basePath: string,

@@ -1,16 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import {
   duplicateFromChoice,
   duplicateOptionKey,
-  FINDING_SEVERITIES,
   MAX_DUPLICATE_CANDIDATES,
   SEVERITY_LEVELS,
   severityFromScore,
   type DuplicateCandidate,
 } from "../convex/_automations/triageMapping";
+import { FINDING_SEVERITIES } from "../convex/_validators/enums";
 
-// The mapping is generic over the id type, so plain strings stand in for the
-// `Id<"agentTasks">` the action passes.
 const tasks: Array<DuplicateCandidate<string>> = [
   { _id: "task_a", numId: 12, title: "Fix flaky login test" },
   { _id: "task_b", numId: 34, title: "Rewrite billing webhook" },
@@ -62,7 +60,7 @@ describe("duplicateFromChoice", () => {
     expect(
       duplicateFromChoice("task-34", { "task-34": 0.82, none: 0.18 }, tasks),
     ).toEqual({
-      duplicateOfTaskId: "task_b",
+      duplicateOfSessionId: "task_b",
       duplicateOfNumId: 34,
       duplicateProbability: 0.82,
     });
@@ -70,7 +68,7 @@ describe("duplicateFromChoice", () => {
 
   it("defaults the probability to 0 when Jev reported none", () => {
     expect(duplicateFromChoice("task-12", {}, tasks)).toEqual({
-      duplicateOfTaskId: "task_a",
+      duplicateOfSessionId: "task_a",
       duplicateOfNumId: 12,
       duplicateProbability: 0,
     });

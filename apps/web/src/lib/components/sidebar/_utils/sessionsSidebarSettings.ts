@@ -1,19 +1,39 @@
-/** localStorage key for Sessions sidebar sort / preview prefs. */
+import {
+  isSessionListGrouping,
+  type SessionListGrouping,
+  APP_SORT_ORDERS,
+  clampSessionPreviewCount,
+  DEFAULT_SESSION_PREVIEW_COUNT,
+  SESSION_SORT_ORDERS,
+  type AppSortOrder,
+  type SessionSortOrder,
+} from "@eva/shared";
+
 export const SESSIONS_SIDEBAR_SETTINGS_KEY = "eva:sessions-sidebar-settings:v1";
 
-/** Per-app expand/collapse in global Sessions sidebar + chrome tabs. */
 export const SESSIONS_APP_GROUPS_OPEN_KEY = "eva:sessions-app-groups-open:v1";
 
-export const APP_SORT_ORDERS = ["updated_at", "created_at", "manual"] as const;
-export type AppSortOrder = (typeof APP_SORT_ORDERS)[number];
-
-export const SESSION_SORT_ORDERS = ["updated_at", "created_at"] as const;
-export type SessionSortOrder = (typeof SESSION_SORT_ORDERS)[number];
+export {
+  APP_SORT_ORDERS,
+  SESSION_SORT_ORDERS,
+  type AppSortOrder,
+  type SessionSortOrder,
+};
+export { clampSessionPreviewCount, DEFAULT_SESSION_PREVIEW_COUNT };
+export {
+  APP_SORT_LABELS,
+  filterSessionsStartedBy,
+  MAX_SESSION_PREVIEW_COUNT,
+  MIN_SESSION_PREVIEW_COUNT,
+  SESSION_SORT_LABELS,
+  sessionActivityAt,
+  sortAppsForSidebar,
+  sortSessionsForSidebar,
+} from "@eva/shared";
 
 const SESSION_LIST_MODES = ["active", "archived"] as const;
 export type SessionListMode = (typeof SESSION_LIST_MODES)[number];
 
-/** Row density: single-line list vs two-line folder. */
 export const SESSION_LAYOUTS = ["list", "folder"] as const;
 export type SessionLayout = (typeof SESSION_LAYOUTS)[number];
 
@@ -22,35 +42,22 @@ export const SESSION_LAYOUT_LABELS: Record<SessionLayout, string> = {
   folder: "Folder",
 };
 
-export const MIN_SESSION_PREVIEW_COUNT = 2;
-export const MAX_SESSION_PREVIEW_COUNT = 10;
-export const DEFAULT_SESSION_PREVIEW_COUNT = 3;
-
-export const APP_SORT_LABELS: Record<AppSortOrder, string> = {
-  updated_at: "Last user message",
-  created_at: "Created at",
-  manual: "Manual",
-};
-
-export const SESSION_SORT_LABELS: Record<SessionSortOrder, string> = {
-  updated_at: "Last user message",
-  created_at: "Created at",
-};
-
 export interface SessionsSidebarSettings {
   appSortOrder: AppSortOrder;
   sessionSortOrder: SessionSortOrder;
   sessionPreviewCount: number;
-  listMode: SessionListMode;
   layout: SessionLayout;
+  showAll: boolean;
+  groupBy: SessionListGrouping;
 }
 
 export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
   appSortOrder: "updated_at",
   sessionSortOrder: "updated_at",
   sessionPreviewCount: DEFAULT_SESSION_PREVIEW_COUNT,
-  listMode: "active",
   layout: "list",
+  showAll: false,
+  groupBy: "status",
 };
 
 export function isAppSortOrder(value: string): value is AppSortOrder {
@@ -81,62 +88,30 @@ export function isSessionLayout(value: string): value is SessionLayout {
   return false;
 }
 
-export function clampSessionPreviewCount(value: number): number {
-  if (!Number.isFinite(value)) return DEFAULT_SESSION_PREVIEW_COUNT;
-  return Math.min(
-    MAX_SESSION_PREVIEW_COUNT,
-    Math.max(MIN_SESSION_PREVIEW_COUNT, Math.round(value)),
-  );
-}
-
-/** Activity timestamp for sidebar session rows. */
-export function sessionActivityAt(session: {
-  updatedAt?: number;
-  _creationTime: number;
-}): number {
-  return session.updatedAt ?? session._creationTime;
-}
-
 /**
- * Orders a repo's sessions for any sidebar list, and drops Manager Ave.
- *
- * Manager Ave is one persistent session per user reached from the floating
- * launcher, not a piece of work in a repo — listed here it sat at the top of every
- * list forever. Excluded at this single choke point because every sidebar
- * surface (global list, chrome tabs, session switcher) sorts through it;
- * filtering in `sessions:list` instead would add a post-read filter to a query
- * whose I/O discipline is pinned by `convexHotPathIoContract`.
+ * Normalises stored prefs. Builds a fresh object so stale keys from older
+ * versions (for example `listMode`, or `grouping`, which `groupBy` replaced so
+ * the status default reaches every device) drop out.
  */
-export function sortSessionsForSidebar<
-  T extends {
-    updatedAt?: number;
-    _creationTime: number;
-    isOrchestrator?: boolean;
-  },
->(sessions: T[], order: SessionSortOrder): T[] {
-  const listed = sessions.filter((session) => session.isOrchestrator !== true);
-  if (order === "updated_at") {
-    return listed.toSorted(
-      (a, b) => sessionActivityAt(b) - sessionActivityAt(a),
-    );
-  }
-  return listed.toSorted((a, b) => b._creationTime - a._creationTime);
-}
-
-export function sortAppsForSidebar<
-  T extends { _id: string; _creationTime: number },
->(
-  apps: T[],
-  order: AppSortOrder,
-  latestActivityByAppId: ReadonlyMap<string, number>,
-): T[] {
-  if (order === "manual") return apps;
-  if (order === "created_at") {
-    return apps.toSorted((a, b) => b._creationTime - a._creationTime);
-  }
-  return apps.toSorted((a, b) => {
-    const aAt = latestActivityByAppId.get(a._id) ?? a._creationTime;
-    const bAt = latestActivityByAppId.get(b._id) ?? b._creationTime;
-    return bAt - aAt;
-  });
+export function parseSessionsSidebarSettings(
+  raw: SessionsSidebarSettings,
+): SessionsSidebarSettings {
+  return {
+    appSortOrder: isAppSortOrder(raw.appSortOrder)
+      ? raw.appSortOrder
+      : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.appSortOrder,
+    sessionSortOrder: isSessionSortOrder(raw.sessionSortOrder)
+      ? raw.sessionSortOrder
+      : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.sessionSortOrder,
+    sessionPreviewCount: clampSessionPreviewCount(raw.sessionPreviewCount),
+    layout:
+      typeof raw.layout === "string" && isSessionLayout(raw.layout)
+        ? raw.layout
+        : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.layout,
+    showAll: raw.showAll === true,
+    groupBy:
+      typeof raw.groupBy === "string" && isSessionListGrouping(raw.groupBy)
+        ? raw.groupBy
+        : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.groupBy,
+  };
 }

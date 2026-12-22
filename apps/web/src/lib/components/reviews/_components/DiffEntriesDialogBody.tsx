@@ -1,22 +1,17 @@
-"use client";
-
-import type { ReactNode } from "react";
-import { DialogBody } from "@eva/ui";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
+import { useId, useState, type ReactNode } from "react";
+import type { GitStatus } from "@pierre/trees";
+import { cn, DialogBody, ListEnter } from "@vvedantb/ui";
+import { ResizableSidebar } from "@/lib/components/ResizableSidebar";
 import {
   DiffCountBar,
   FileStatusChip,
 } from "@/lib/components/sandbox/DiffFileBadges";
-import type { DiffFileEntry } from "@/lib/components/sandbox/diffFiles";
+import { DiffFileTree } from "@/lib/components/sandbox/DiffFileTree";
+import type { DiffFileEntry } from "@eva/shared";
 import { ReviewableFileDiff } from "@/lib/components/sandbox/ReviewableFileDiff";
 import { NoPendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
 
-/**
- * A read-only list of per-file diffs inside a dialog — one commit, or the span
- * between two checkpoints. Counts default to the sum over `entries`; callers
- * with GitHub's own commit totals pass them in.
- */
 export function DiffEntriesDialogBody({
   entries,
   additions: additionsProp,
@@ -28,29 +23,37 @@ export function DiffEntriesDialogBody({
   additions?: number;
   deletions?: number;
   changedFiles?: number;
-  /** Shown under the diff when the payload was clipped; null when it was not. */
   truncatedNotice: ReactNode;
 }) {
   const { resolvedTheme } = useThemeMode();
-  // Computed as statements rather than parameter defaults: React Compiler
-  // cannot reorder calls/member access in a default initialiser and bails.
   const additions =
     additionsProp ?? entries.reduce((sum, entry) => sum + entry.additions, 0);
   const deletions =
     deletionsProp ?? entries.reduce((sum, entry) => sum + entry.deletions, 0);
   const changedFiles = changedFilesProp ?? entries.length;
+  const fileIdPrefix = useId();
+  const [showContentSignal, setShowContentSignal] = useState(0);
+  const paths = entries.map((entry) => entry.path);
+  const statuses = Object.fromEntries(
+    entries.map((entry): [string, GitStatus] => [entry.path, entry.status]),
+  );
 
-  return (
-    <DialogBody className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-        <span>
-          {changedFiles} changed {changedFiles === 1 ? "file" : "files"}
-        </span>
-        <DiffCountBar additions={additions} deletions={deletions} />
-      </div>
+  const handleSelect = (path: string) => {
+    setShowContentSignal((n) => n + 1);
+    requestAnimationFrame(() => {
+      document
+        .getElementById(`${fileIdPrefix}-${paths.indexOf(path)}`)
+        ?.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
+  };
 
-      {/* Read-only: these line numbers belong to the commit, so a review comment
-          drafted here would land on the wrong lines of the pull request diff. */}
+  const fileDiffs = (
+    <div
+      className={cn(
+        "min-h-0 flex-1 space-y-3 overflow-y-auto",
+        entries.length > 1 && "pl-3",
+      )}
+    >
       <NoPendingReviewComments>
         <div className="space-y-3">
           {entries.map((entry, index) => (
@@ -61,7 +64,10 @@ export function DiffEntriesDialogBody({
               slide={false}
               className="overflow-hidden rounded-md border border-border"
             >
-              <div className="flex min-w-0 items-center gap-2 border-b border-border bg-muted/40 px-3 py-2">
+              <div
+                id={`${fileIdPrefix}-${index}`}
+                className="flex min-w-0 items-center gap-2 border-b border-border bg-surface-secondary/40 px-3 py-2"
+              >
                 <span
                   className="min-w-0 flex-1 truncate font-mono text-xs"
                   title={entry.path}
@@ -96,6 +102,47 @@ export function DiffEntriesDialogBody({
       </NoPendingReviewComments>
 
       {truncatedNotice}
+    </div>
+  );
+
+  return (
+    <DialogBody
+      className={cn(
+        "flex flex-col gap-3",
+        entries.length > 1 && "h-[75dvh] overflow-hidden",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+        <span>
+          {changedFiles} changed {changedFiles === 1 ? "file" : "files"}
+        </span>
+        <DiffCountBar additions={additions} deletions={deletions} />
+      </div>
+
+      {entries.length > 1 ? (
+        <div className="min-h-0 flex-1">
+          <ResizableSidebar
+            storageKey="diff-dialog-file-tree"
+            mobilePaneLabels={{ left: "Files", right: "Diff" }}
+            showContentSignal={showContentSignal}
+            minSidebarWidthPx={140}
+            minContentWidthPx={200}
+            sidebar={
+              <DiffFileTree
+                key={paths.join("\n")}
+                files={paths}
+                statuses={statuses}
+                initialSelectedPath={null}
+                onSelect={handleSelect}
+              />
+            }
+          >
+            {fileDiffs}
+          </ResizableSidebar>
+        </div>
+      ) : (
+        fileDiffs
+      )}
     </DialogBody>
   );
 }

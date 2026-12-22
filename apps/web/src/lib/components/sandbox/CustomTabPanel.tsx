@@ -1,10 +1,8 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { Spinner, Button } from "@eva/ui";
+import { Spinner, Button } from "@vvedantb/ui";
 import {
   IconRefresh,
   IconMaximize,
@@ -12,6 +10,10 @@ import {
 } from "@tabler/icons-react";
 import { ensureHttps } from "@/lib/utils/ensureHttps";
 import { stripPreviewGrant } from "@/lib/utils/previewGrant";
+import {
+  SandboxAsleepState,
+  type SandboxWake,
+} from "@/lib/components/sandbox/SandboxAsleepState";
 
 type PanelState = "loading" | "running" | "error";
 
@@ -20,34 +22,15 @@ interface CustomTabPanelProps {
   port: number;
   sandboxId: string | undefined;
   isActive: boolean;
-  /**
-   * False while another sandbox tab is selected. Keeps the iframe mounted
-   * (parent hides this panel) but pauses readiness polling.
-   */
   isForeground?: boolean;
-  /**
-   * App Preview port; custom tabs are served through the Preview's auth proxy
-   * under /__tab/<port>/ because Vercel exposes a single public app slot.
-   */
   previewPort: number;
   repoId: Id<"githubRepos">;
+  externalHref?: string;
+  wake?: SandboxWake;
 }
 
 const MAX_ATTEMPTS = 40;
 
-/**
- * Renders a user-defined custom tab: a fixed sandbox port shown in an iframe.
- * Vercel sandboxes expose a single public app slot, so the tab is not given its
- * own public origin — it is served by the Preview's auth proxy under
- * `/__tab/<port>/`, which is why this asks for the Preview port and passes the
- * tab's own port as `customTabPort`. Unlike the Editor /
- * Desktop panels there is no start/stop gate — the service (Supabase, Convex,
- * ...) is started by the app's own dev / startup commands, so this auto-polls
- * `getPreviewUrl` until the port is reachable.
- *
- * Stays mounted while hidden so returning to the tab restores the iframe
- * without re-polling; polling only runs while the tab is foreground.
- */
 export function CustomTabPanel({
   name,
   port,
@@ -56,22 +39,18 @@ export function CustomTabPanel({
   isForeground = true,
   previewPort,
   repoId,
+  externalHref,
+  wake,
 }: CustomTabPanelProps) {
   const [url, setUrl] = useState<string | null>(null);
   const [state, setState] = useState<PanelState>("loading");
   const [error, setError] = useState<string | null>(null);
   const [iframeKey, setIframeKey] = useState(0);
-  // Bumped by Retry so the poll effect restarts without clearing a cached URL
-  // on ordinary foreground toggles.
   const [retryNonce, setRetryNonce] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const pollTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const attempts = useRef(0);
-  // Bumped on every config change so an in-flight poll continuation bails
-  // instead of re-arming after the sandbox stopped or the tab unmounted.
   const generation = useRef(0);
-  // Written in an effect (not during render) so React Compiler can compile the
-  // file; the async poll continuations that read it only run after commit.
   const foregroundRef = useRef(isForeground);
   useEffect(() => {
     foregroundRef.current = isForeground;
@@ -84,10 +63,7 @@ export function CustomTabPanel({
     pollTimer.current = undefined;
   };
 
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change --
-     The reset also cancels the in-flight poll and bumps a generation counter,
-     so it has to happen as a side effect rather than during render. */
-  // Clear cached URL when the sandbox / port identity changes (not on tab hide).
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     generation.current += 1;
     stopPolling();
@@ -98,15 +74,11 @@ export function CustomTabPanel({
     return stopPolling;
   }, [isActive, sandboxId, port, previewPort, retryNonce]);
   /* eslint-enable no-effect/no-adjust-state-on-prop-change */
-
-  // Poll only while the sandbox is up and this tab is foreground; keep iframe
-  // state when the user switches away.
   useEffect(() => {
     stopPolling();
     if (!isActive || !sandboxId || !isForeground) {
       return stopPolling;
     }
-    // Already resolved — keep the cached iframe, do not re-poll.
     if (url !== null && state === "running") {
       return stopPolling;
     }
@@ -184,9 +156,10 @@ export function CustomTabPanel({
 
   if (!isActive || !sandboxId) {
     return (
-      <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
-        Wake Eva up to use {name}.
-      </div>
+      <SandboxAsleepState
+        label={`Wake Eva up to use ${name}.`}
+        wake={isActive ? undefined : wake}
+      />
     );
   }
 
@@ -214,7 +187,7 @@ export function CustomTabPanel({
           </Button>
           <Button size="icon" variant="ghost" className="size-8" asChild>
             <a
-              href={stripPreviewGrant(url)}
+              href={externalHref ?? ensureHttps(stripPreviewGrant(url))}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={`Open ${name} in a new tab`}

@@ -1,24 +1,14 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
+import {
+  insertCoordinatorSession,
+  insertProjectSession,
+  insertStandaloneSession,
+} from "./_helpers/sessions";
 
-/**
- * `sandboxGit.reportBranch` is written by the in-sandbox branch watcher every
- * time it reads `.git/HEAD` — an inotify hit plus a 15s poll, on every live
- * sandbox at once. Two properties keep that cheap and safe, and neither is
- * visible from the daemon side:
- *
- *  - It patches `sandboxBranch` and nothing else. Bumping `updatedAt` or
- *    `lastSandboxActivity` here would reorder every sidebar on a timer.
- *  - An unchanged reading writes nothing at all, because several daemon
- *    processes can share one filesystem.
- *
- * A refactor routing this through a generic "touch the entity" helper would
- * break both without failing a type check.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|sandbox-branch";
 const STRANGER_CLERK_ID = "clerk|sandbox-branch-stranger";
@@ -37,7 +27,7 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Branch chip",
@@ -46,26 +36,46 @@ async function fixture() {
       branchName: "eva/session-boot",
       updatedAt: STAMP,
     });
-    const taskId = await ctx.db.insert("agentTasks", {
-      repoId,
-      title: "Quick task",
-      status: "code_review",
-      numId: 2,
-      createdAt: STAMP,
-      updatedAt: STAMP,
-      createdBy: userId,
-    });
     const projectId = await ctx.db.insert("projects", {
       repoId,
       userId,
       title: "Project",
-      phase: "in_progress",
       rawInput: "branch",
       numId: 3,
       updatedAt: STAMP,
-      lastSandboxActivity: STAMP,
     });
-    return { userId, strangerUserId, repoId, sessionId, taskId, projectId };
+    const taskSessionId = await insertProjectSession(ctx.db, {
+      projectId,
+      repoId,
+      userId,
+      title: "Project task",
+      status: "active",
+      numId: 2,
+      updatedAt: STAMP,
+    });
+    const taskChatId = await ctx.db.insert("sessionChats", {
+      sessionId: taskSessionId,
+      repoId,
+      userId,
+    });
+    const projectSessionId = await insertCoordinatorSession(ctx.db, {
+      projectId,
+      repoId,
+      userId,
+      title: "Project",
+      status: "active",
+      updatedAt: STAMP,
+    });
+    return {
+      userId,
+      strangerUserId,
+      repoId,
+      sessionId,
+      taskChatId,
+      projectId,
+      taskSessionId,
+      projectSessionId,
+    };
   });
   return {
     t,
@@ -77,7 +87,7 @@ async function fixture() {
 
 describe("sandboxGit.reportBranch", () => {
   test(
-    "records the live branch on each surface without touching activity stamps",
+    "records the live branch on the session behind each surface without touching activity stamps",
     async () => {
       const f = await fixture();
 
@@ -86,7 +96,7 @@ describe("sandboxGit.reportBranch", () => {
         branch: "feature/live",
       });
       await f.asUser.mutation(api.sandboxGit.reportBranch, {
-        target: { kind: "task", taskId: f.taskId },
+        target: { kind: "sessionChat", chatId: f.taskChatId },
         branch: "feature/live",
       });
       await f.asUser.mutation(api.sandboxGit.reportBranch, {
@@ -95,18 +105,18 @@ describe("sandboxGit.reportBranch", () => {
       });
 
       await f.t.run(async (ctx) => {
-        const session = await ctx.db.get(f.sessionId);
-        const task = await ctx.db.get(f.taskId);
+        const sessions = await Promise.all(
+          [f.sessionId, f.taskSessionId, f.projectSessionId].map((id) =>
+            ctx.db.get(id),
+          ),
+        );
+        for (const session of sessions) {
+          expect(session?.sandboxBranch).toBe("feature/live");
+          expect(session?.updatedAt).toBe(STAMP);
+        }
+        expect(sessions[0]?.branchName).toBe("eva/session-boot");
         const project = await ctx.db.get(f.projectId);
-        expect(session?.sandboxBranch).toBe("feature/live");
-        expect(task?.sandboxBranch).toBe("feature/live");
-        expect(project?.sandboxBranch).toBe("feature/live");
-        // The branch Eva booted on is a separate fact and stays put.
-        expect(session?.branchName).toBe("eva/session-boot");
-        expect(session?.updatedAt).toBe(STAMP);
-        expect(task?.updatedAt).toBe(STAMP);
         expect(project?.updatedAt).toBe(STAMP);
-        expect(project?.lastSandboxActivity).toBe(STAMP);
       });
     },
     TIMEOUT_MS,
@@ -150,30 +160,6 @@ describe("sandboxGit.reportBranch", () => {
       expect(
         (await f.t.run((ctx) => ctx.db.get(f.sessionId)))?.sandboxBranch,
       ).toBe(undefined);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "a task with no repo has nothing to authorise against and is refused",
-    async () => {
-      const f = await fixture();
-      const orphanTaskId = await f.t.run((ctx) =>
-        ctx.db.insert("agentTasks", {
-          title: "Repo-less task",
-          status: "todo",
-          numId: 9,
-          createdAt: STAMP,
-          updatedAt: STAMP,
-          createdBy: f.userId,
-        }),
-      );
-      await expect(
-        f.asUser.mutation(api.sandboxGit.reportBranch, {
-          target: { kind: "task", taskId: orphanTaskId },
-          branch: "feature/live",
-        }),
-      ).rejects.toThrow();
     },
     TIMEOUT_MS,
   );

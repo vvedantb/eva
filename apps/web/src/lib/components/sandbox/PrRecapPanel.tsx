@@ -1,15 +1,13 @@
-"use client";
-
 import { useState } from "react";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useAction } from "convex/react";
 import {
   api,
   DEFAULT_AI_MODEL,
   INCOMPLETE_PR_RECAP_MESSAGE,
+  hasStoredRecap,
   isIncompleteReadyRecap,
-  isViewableRecap,
   normalizeAIModel,
   type AIModel,
   type Id,
@@ -23,22 +21,24 @@ import {
   Tabs,
   TabsBar,
   TabsList,
+  TabsTransition,
   TabsTrigger,
-} from "@eva/ui";
+  Markdown,
+} from "@vvedantb/ui";
 import {
   IconAlertTriangle,
   IconExternalLink,
   IconGitPullRequest,
 } from "@tabler/icons-react";
-import { Streamdown } from "streamdown";
 import { DynamicLink } from "@/lib/components/DynamicLink";
-import { HtmlPreviewFrame } from "@/lib/components/docs/_components/HtmlPreviewFrame";
 import { RecapGenerateControls } from "@/lib/components/sandbox/_components/RecapGenerateControls";
 import { RecapRunBadge } from "@/lib/components/sandbox/_components/RecapRunBadge";
+import { RecapStaleBanner } from "@/lib/components/sandbox/_components/RecapStaleBanner";
+import { RecapTourBody } from "@/lib/components/sandbox/_components/RecapTourBody";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { storedRunTraits, toRunTraitArgs } from "@/lib/utils/runTraits";
+import { storedRunTraits, toRunTraitArgs } from "@eva/shared";
 
 type RecapDoc = FunctionReturnType<typeof api.docs.getRecapByPrUrl>;
 
@@ -48,18 +48,15 @@ interface PrRecapPanelProps {
   recapDoc: RecapDoc | undefined;
 }
 
-/**
- * Recap sub-tab for the sandbox PR panel — generate/stream/ready states for
- * Eva-origin (and any) PR recaps keyed by prUrl.
- */
+const PR_RECAP_VIEWS = ["recap", "summary"] as const;
+type PrRecapView = (typeof PR_RECAP_VIEWS)[number];
+
 export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
   const { basePath, repo } = useRepo();
   const generatePrRecap = useAction(api.docs.generatePrRecap);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
-  const [view, setView] = useState<"recap" | "summary">("recap");
-  // Only the pending override lives in state; the last run's setup is read off
-  // the recap doc, so a reload shows what actually produced the recap.
+  const [view, setView] = useState<PrRecapView>("recap");
   const [pendingModel, setPendingModel] = useState<AIModel>();
   const [pendingTraits, setPendingTraits] = useState<StoredModelTraits>();
 
@@ -71,13 +68,8 @@ export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
   );
   const traits = pendingTraits ?? storedRunTraits(recapDoc);
 
-  const streamingEntityId =
-    recapDoc !== null && recapDoc !== undefined
-      ? `pr-recap:${recapDoc._id}`
-      : "";
-  const streaming = useQuery(
-    api.streaming.get,
-    streamingEntityId ? { entityId: streamingEntityId } : "skip",
+  const streaming = useStreamingActivity(
+    recapDoc ? `pr-recap:${recapDoc._id}` : undefined,
   );
   const streamingSteps = parseActivitySteps(streaming?.currentActivity);
 
@@ -156,12 +148,7 @@ export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
 
   const isPending = recapDoc.prRecapStatus === "pending";
   const isErrored = recapDoc.prRecapStatus === "error";
-  // Pending with no workflow behind it means the run died: show the failure and
-  // re-enable Generate instead of spinning on a stale activity trail forever.
   const isStalled = isPending && recapDoc.activeWorkflowId === undefined;
-  // Older runs stored progress text as "ready" with no HTML walkthrough. The
-  // write path rejects that now; the shared helper keeps this view and the docs
-  // one reading those rows the same way.
   const isIncompleteReady = isIncompleteReadyRecap(recapDoc);
   const docPath = entityPathSegment(recapDoc);
   const shortSha =
@@ -176,6 +163,7 @@ export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
       className="flex h-full min-h-0 flex-col"
     >
       <TabsBar
+        className="border-b-0"
         actions={
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {shortSha ? <span className="font-mono">{shortSha}</span> : null}
@@ -197,7 +185,7 @@ export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
             {recapDoc.prNumber !== undefined ? (
               <DynamicLink
                 to={toInternalRepoHref(
-                  `${basePath}/reviews/${recapDoc.prNumber}/recap`,
+                  `${basePath}/reviews/${recapDoc.prNumber}/summary`,
                 )}
                 className="hover:text-foreground"
               >
@@ -205,7 +193,7 @@ export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
               </DynamicLink>
             ) : docPath ? (
               <DynamicLink
-                to={toInternalRepoHref(`${basePath}/docs/${docPath}/recap`)}
+                to={toInternalRepoHref(`${basePath}/documents/${docPath}/recap`)}
                 className="hover:text-foreground"
               >
                 Open in Documents
@@ -225,7 +213,7 @@ export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
               isGenerating={isGenerating}
               disabled={isPending && !isStalled}
               variant="ghost"
-              label={isViewableRecap(recapDoc) ? "Regenerate" : "Generate"}
+              label={hasStoredRecap(recapDoc) ? "Regenerate" : "Generate"}
             />
           </div>
         }
@@ -259,6 +247,16 @@ export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
         </div>
       ) : null}
 
+      {recapDoc.headSha !== undefined &&
+      hasStoredRecap(recapDoc) &&
+      !isPending ? (
+        <RecapStaleBanner
+          prUrl={prUrl}
+          repoId={repoId}
+          recapSha={recapDoc.headSha}
+        />
+      ) : null}
+
       {isPending && !isStalled && (
         <div className="shrink-0 px-3 py-2">
           <Surface density="tight" className="space-y-2">
@@ -282,23 +280,15 @@ export function PrRecapPanel({ prUrl, repoId, recapDoc }: PrRecapPanelProps) {
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-auto px-3 py-3">
-        {view === "recap" ? (
-          recapDoc.html ? (
-            <HtmlPreviewFrame html={recapDoc.html} title="PR recap" />
+        <TabsTransition value={view} order={PR_RECAP_VIEWS}>
+          {view === "recap" ? (
+            <RecapTourBody doc={recapDoc} repoId={repoId} />
           ) : (
-            <p className="text-sm text-muted-foreground">
-              {isIncompleteReady || isErrored
-                ? INCOMPLETE_PR_RECAP_MESSAGE
-                : "No recap yet. It is created the next time this review runs."}
-            </p>
-          )
-        ) : (
-          <Surface>
-            <Streamdown className="prose prose-sm dark:prose-invert max-w-none text-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-              {recapDoc.content}
-            </Streamdown>
-          </Surface>
-        )}
+            <Surface>
+              <Markdown className="text-sm">{recapDoc.content}</Markdown>
+            </Surface>
+          )}
+        </TabsTransition>
       </div>
     </Tabs>
   );

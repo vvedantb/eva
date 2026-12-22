@@ -1,5 +1,3 @@
-"use client";
-
 import { useLocalStorage } from "usehooks-ts";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
@@ -7,7 +5,7 @@ import { repoMatchesPath } from "@/lib/components/sidebar/_utils/repoSessionPath
 
 type RepoRow = FunctionReturnType<typeof api.githubRepos.list>[number];
 
-function parseOpenByRepoId(
+function parseOpenById(
   value: Record<string, boolean>,
 ): Record<string, boolean> {
   const out: Record<string, boolean> = {};
@@ -17,26 +15,49 @@ function parseOpenByRepoId(
   return out;
 }
 
-interface SidebarAppGroupOpenOptions {
-  /** localStorage key — one per sidebar section so they do not collide. */
-  storageKey: string;
-  /** URL segment that marks the section, e.g. `/sessions`. */
-  sectionSegment: string;
+function useStoredGroupOpen(storageKey: string) {
+  const [openById, setOpenById] = useLocalStorage<Record<string, boolean>>(
+    storageKey,
+    {},
+  );
+
+  const storedOpen = (id: string): boolean | undefined =>
+    parseOpenById(openById)[id];
+
+  const setGroupOpen = (
+    id: string,
+    open: boolean,
+    liveIds?: ReadonlySet<string>,
+  ) => {
+    setOpenById((prev) => {
+      const next: Record<string, boolean> = {};
+      for (const [key, value] of Object.entries(parseOpenById(prev))) {
+        if (key === id) continue;
+        if (liveIds === undefined || liveIds.has(key)) next[key] = value;
+      }
+      next[id] = open;
+      return next;
+    });
+  };
+
+  return { storedOpen, setGroupOpen };
 }
 
-/** Persisted expand/collapse for app groups in a global sidebar section. */
+interface SidebarAppGroupOpenOptions {
+  storageKey: string;
+  sectionSegment: string;
+  repos: RepoRow[] | undefined;
+}
+
 export function useSidebarAppGroupOpen(
   pathname: string,
   options: SidebarAppGroupOpenOptions,
 ) {
-  const [openByRepoId, setOpenByRepoId] = useLocalStorage<
-    Record<string, boolean>
-  >(options.storageKey, {});
+  const stored = useStoredGroupOpen(options.storageKey);
 
   const isGroupOpen = (repo: RepoRow): boolean => {
-    const stored = parseOpenByRepoId(openByRepoId)[repo._id];
-    if (stored !== undefined) return stored;
-    // Default: collapsed unless this app owns the active URL in this section.
+    const open = stored.storedOpen(repo._id);
+    if (open !== undefined) return open;
     return (
       repoMatchesPath(repo, pathname) &&
       pathname.includes(options.sectionSegment)
@@ -44,10 +65,10 @@ export function useSidebarAppGroupOpen(
   };
 
   const setGroupOpen = (repoId: string, open: boolean) => {
-    setOpenByRepoId((prev) => ({
-      ...parseOpenByRepoId(prev),
-      [repoId]: open,
-    }));
+    const liveIds = options.repos
+      ? new Set<string>(options.repos.map((repo) => repo._id))
+      : undefined;
+    stored.setGroupOpen(repoId, open, liveIds);
   };
 
   return { isGroupOpen, setGroupOpen };

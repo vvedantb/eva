@@ -1,13 +1,16 @@
+import { record } from "@/lib/rum";
 import { useEffect, useRef, useState, useLayoutEffect } from "react";
-import { Button, Spinner } from "@eva/ui";
+import { Button, Spinner } from "@vvedantb/ui";
 import { IconRefresh, IconTerminal2 } from "@tabler/icons-react";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { SandboxOwner } from "@eva/backend";
+import { terminalHistoryTail } from "@eva/shared";
 import { useSessionStorage } from "usehooks-ts";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import {
   attachNormalBufferWheelScroll,
@@ -17,11 +20,17 @@ import {
   parseTerminalControlMessage,
   parseVercelExitMessage,
   sendVercelPtyControl,
-  terminalHistoryTail,
   type PtyProtocol,
   type TerminalHistoryWriter,
 } from "./_utils";
 import { TerminalKeyRow } from "./_components/TerminalKeyRow";
+import {
+  MAX_RECONNECT_ATTEMPTS,
+  isTerminalLoading,
+  reduceTerminalConnection,
+  type TerminalConnection,
+  type TerminalConnectionEvent,
+} from "./_utils/terminalConnection";
 
 interface TerminalPanelProps {
   owner: SandboxOwner;
@@ -31,24 +40,28 @@ interface TerminalPanelProps {
   isForeground: boolean;
   runDevCommandOnConnect: boolean;
   devCommand?: string;
-  /**
-   * Session Preview Console only: Convex-backed scrollback seed (last ~500
-   * lines). Tab-local sessionStorage still caches a larger buffer.
-   */
   stickyHistoryTail?: string;
   onStickyHistoryTailChange?: (tail: string) => void;
 }
 
-const MAX_RECONNECT_ATTEMPTS = 3;
 const RECONNECT_DELAY_MS = 1000;
 
-/**
- * xterm takes the font size at construction, so this is read once per init
- * rather than tracked as reactive state. At 13px a 390px pane fits roughly 44
- * columns, which wraps most command output into unreadable soup; 10px gets it
- * to about 60. FitAddon still recomputes cols/rows on rotation, so only the
- * glyph size is fixed for the life of the connection.
- */
+interface PtySocket {
+  ws: WebSocket;
+  close: () => void;
+}
+
+interface ConnectionMount {
+  active: boolean;
+  state: TerminalConnection;
+  reconnectTimer: ReturnType<typeof setTimeout> | null;
+  handshakeTimer: ReturnType<typeof setTimeout> | null;
+  dispatch: (event: TerminalConnectionEvent) => TerminalConnection;
+}
+
+const CONNECT_FAILED_MESSAGE = "Failed to initialize terminal";
+const HANDSHAKE_TIMEOUT_MS = 20_000;
+
 function initialTerminalFontSize(): number {
   return window.matchMedia("(max-width: 767px)").matches ? 10 : 13;
 }
@@ -74,6 +87,15 @@ function getCssRgba(
   return `rgba(${value.split(/\s+/).join(", ")}, ${alpha})`;
 }
 
+function loadWebglRenderer(terminal: Terminal) {
+  try {
+    const webgl = new WebglAddon();
+    webgl.onContextLoss(() => webgl.dispose());
+    terminal.loadAddon(webgl);
+  } catch {
+  }
+}
+
 export function TerminalPanel({
   owner,
   sandboxId,
@@ -86,37 +108,26 @@ export function TerminalPanel({
   onStickyHistoryTailChange,
 }: TerminalPanelProps) {
   const terminalRef = useRef<HTMLDivElement>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [connection, setConnection] = useState<TerminalConnection>({
+    status: "initialising",
+  });
   const [retryCount, setRetryCount] = useState(0);
   const terminalInstanceRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
+  const socketRef = useRef<PtySocket | null>(null);
   const ptyProtocolRef = useRef<PtyProtocol>("vercel");
-  const intentionalCloseRef = useRef(false);
-  /** Set when the Vercel interactive shell sends an exit frame — do not reconnect. */
-  const shellExitedRef = useRef(false);
-  const reconnectAttemptsRef = useRef(0);
   const terminalHistoryKey = buildTerminalHistoryKey(
     owner,
     sandboxId ?? "no-sandbox",
     ptyInstanceId,
   );
-  const ownerKey =
-    owner.kind === "session"
-      ? `session:${owner.sessionId}`
-      : owner.kind === "task"
-        ? `task:${owner.taskId}`
-        : `project:${owner.projectId}`;
+  const ownerKey = `session:${owner.sessionId}`;
   const [terminalHistory, setTerminalHistory] = useSessionStorage(
     terminalHistoryKey,
     "",
   );
-  // Prefer Convex sticky seed when this tab has no local scrollback yet.
   const seededHistoryRef = useRef(false);
-  /* eslint-disable no-effect/no-event-handler --
-     Seeds sessionStorage scrollback from the Convex sticky tail the first time
-     it arrives; both sides are stores outside React. */
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (seededHistoryRef.current) return;
     if (stickyHistoryTail === undefined) return;
@@ -132,7 +143,6 @@ export function TerminalPanel({
     terminalHistoryRef.current = terminalHistory;
   }, [terminalHistory]);
 
-  // Debounced Convex persist of last 500 lines (sessions console only).
   const stickyPersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -178,26 +188,21 @@ export function TerminalPanel({
     resizePtyRef.current = resizePtyAction;
   }, [resizePtyAction]);
 
-  // Keep connect logic off the connect-effect dep list. Listing the function
-  // itself re-ran the effect on every parent render (preview poll, Convex
-  // updates), which tore down the WebSocket, called connectPty again (log
-  // spam), and cleared the Vercel console — looks like a permanent refresh.
   const connectWebSocketRef = useRef<
     (
       terminal: Terminal,
-      mounted: { current: boolean },
+      mount: ConnectionMount,
       historyWriter: TerminalHistoryWriter,
     ) => Promise<void>
   >(async () => {});
 
-  // Sync latest connect closure into a ref each commit (not during render) so
-  // the mount effect can call a stable ref without re-subscribing.
   useEffect(() => {
     connectWebSocketRef.current = async (
       terminal: Terminal,
-      mounted: { current: boolean },
+      mount: ConnectionMount,
       historyWriter: TerminalHistoryWriter,
     ) => {
+      const startedConnecting = performance.now();
       const {
         wsUrl,
         isNewPty,
@@ -211,7 +216,7 @@ export function TerminalPanel({
         ptyInstanceId,
       });
 
-      if (!mounted.current) return;
+      if (!mount.active) return;
 
       ptyProtocolRef.current = ptyProtocol;
       if (ptyProtocol === "vercel") {
@@ -220,7 +225,20 @@ export function TerminalPanel({
       }
       const ws = new WebSocket(wsUrl);
       ws.binaryType = "arraybuffer";
-      wsRef.current = ws;
+      let closedIntentionally = false;
+      socketRef.current = {
+        ws,
+        close: () => {
+          closedIntentionally = true;
+          ws.close();
+        },
+      };
+      mount.dispatch({ type: "ptyReady" });
+      if (mount.handshakeTimer !== null) clearTimeout(mount.handshakeTimer);
+      mount.handshakeTimer = setTimeout(() => {
+        mount.handshakeTimer = null;
+        if (mount.active && socketRef.current?.ws === ws) ws.close();
+      }, HANDSHAKE_TIMEOUT_MS);
       if (initialOutput && initialOutput.length > 0) {
         terminal.write(initialOutput.replace(/\n/g, "\r\n"));
       }
@@ -233,18 +251,16 @@ export function TerminalPanel({
         if (ptyProtocol === "vercel") {
           vercelHandshakeComplete = true;
         }
-        // Only clear reconnect budget after a real handshake — not on bare
-        // ws.onopen (shell can exit immediately and was resetting the counter).
-        reconnectAttemptsRef.current = 0;
+        if (mount.handshakeTimer !== null) {
+          clearTimeout(mount.handshakeTimer);
+          mount.handshakeTimer = null;
+        }
+        record("terminal", performance.now() - startedConnecting);
+        mount.dispatch({ type: "handshake" });
         terminalInstanceRef.current.writeln(
           "\x1b[32m* Connected to sandbox\x1b[0m\r\n",
         );
-        // Vercel Console attaches via tmux; sessions usually start the server
-        // from the backend into that tmux session. Tasks/projects still auto-
-        // start here when isNewPty (no prior tmux session).
-        /* eslint-disable no-effect/no-event-handler --
-           Runs on the PTY websocket's connect handshake, which is a socket
-           event rather than anything React dispatched. */
+        /* eslint-disable no-effect/no-event-handler */
         if (
           isNewPty &&
           runDevCommandOnConnect &&
@@ -273,10 +289,9 @@ export function TerminalPanel({
             rows: terminal.rows,
             sessionName: sharedPtySessionName,
           });
-          // Wait for the interactive "connected" frame before clearing
-          // reconnect budget — open alone can precede an immediate shell exit.
         } else {
-          reconnectAttemptsRef.current = 0;
+          record("terminal", performance.now() - startedConnecting);
+          mount.dispatch({ type: "handshake" });
         }
       };
 
@@ -300,10 +315,11 @@ export function TerminalPanel({
           }
           const exitFrame = parseVercelExitMessage(event.data);
           if (exitFrame) {
-            shellExitedRef.current = true;
+            const code = exitFrame.code ?? 0;
             terminalInstanceRef.current.writeln(
-              `\r\n\x1b[33m* Shell exited (${exitFrame.code ?? 0})\x1b[0m\r\n`,
+              `\r\n\x1b[33m* Shell exited (${code})\x1b[0m\r\n`,
             );
+            mount.dispatch({ type: "shellExited", code });
             return;
           }
           terminalInstanceRef.current.write(event.data);
@@ -320,33 +336,29 @@ export function TerminalPanel({
       };
 
       ws.onclose = () => {
-        if (
-          !mounted.current ||
-          intentionalCloseRef.current ||
-          shellExitedRef.current ||
-          reconnectAttemptsRef.current >= MAX_RECONNECT_ATTEMPTS
-        ) {
-          return;
-        }
+        if (closedIntentionally || !mount.active) return;
+        const next = mount.dispatch({ type: "socketLost" });
+        if (next.status !== "reconnecting") return;
 
-        reconnectAttemptsRef.current++;
         if (terminalInstanceRef.current) {
           terminalInstanceRef.current.writeln(
-            `\r\n\x1b[33m* Reconnecting (${reconnectAttemptsRef.current}/${MAX_RECONNECT_ATTEMPTS})...\x1b[0m`,
+            `\r\n\x1b[33m* Reconnecting (${next.attempt}/${MAX_RECONNECT_ATTEMPTS})...\x1b[0m`,
           );
         }
 
-        setTimeout(() => {
-          if (
-            mounted.current &&
-            terminalInstanceRef.current &&
-            !shellExitedRef.current &&
-            !intentionalCloseRef.current
-          ) {
-            connectWebSocketRef
-              .current(terminalInstanceRef.current, mounted, historyWriter)
-              .catch(() => {});
-          }
+        mount.reconnectTimer = setTimeout(() => {
+          mount.reconnectTimer = null;
+          const currentTerminal = terminalInstanceRef.current;
+          if (!mount.active || !currentTerminal) return;
+          connectWebSocketRef
+            .current(currentTerminal, mount, historyWriter)
+            .catch((err) => {
+              mount.dispatch({
+                type: "failed",
+                message:
+                  err instanceof Error ? err.message : CONNECT_FAILED_MESSAGE,
+              });
+            });
         }, RECONNECT_DELAY_MS);
       };
     };
@@ -357,7 +369,18 @@ export function TerminalPanel({
       return;
     }
 
-    const mounted = { current: true };
+    const mount: ConnectionMount = {
+      active: true,
+      state: { status: "initialising" },
+      reconnectTimer: null,
+      handshakeTimer: null,
+      dispatch: (event) => {
+        if (!mount.active) return mount.state;
+        mount.state = reduceTerminalConnection(mount.state, event);
+        setConnection(mount.state);
+        return mount.state;
+      },
+    };
     const containerEl = terminalRef.current;
     const historyWriter = createTerminalHistoryWriter(
       setTerminalHistoryWithSticky,
@@ -365,17 +388,12 @@ export function TerminalPanel({
     let detachWheelScroll = () => {};
 
     const initTerminal = async () => {
-      setIsLoading(true);
-      setError(null);
-      intentionalCloseRef.current = false;
-      shellExitedRef.current = false;
-      reconnectAttemptsRef.current = 0;
+      mount.dispatch({ type: "init" });
 
       try {
-        if (wsRef.current) {
-          intentionalCloseRef.current = true;
-          wsRef.current.close();
-          wsRef.current = null;
+        if (socketRef.current) {
+          socketRef.current.close();
+          socketRef.current = null;
         }
         if (terminalInstanceRef.current) {
           terminalInstanceRef.current.dispose();
@@ -410,17 +428,16 @@ export function TerminalPanel({
         terminal.loadAddon(fitAddon);
         terminal.loadAddon(webLinksAddon);
         terminal.open(containerEl);
+        loadWebglRenderer(terminal);
 
         terminalInstanceRef.current = terminal;
         fitAddonRef.current = fitAddon;
         detachWheelScroll = attachNormalBufferWheelScroll(terminal);
 
         terminal.onData((data) => {
-          // Early returns rather than `?.`: this callback is created inside the
-          // try below, and React Compiler bails on the whole file when an
-          // optional-chaining expression sits inside a try/catch.
-          const currentWs = wsRef.current;
-          if (!currentWs) return;
+          const socket = socketRef.current;
+          if (!socket) return;
+          const currentWs = socket.ws;
           if (currentWs.readyState !== WebSocket.OPEN) return;
           if (ptyProtocolRef.current === "vercel") {
             currentWs.send(new TextEncoder().encode(data));
@@ -442,39 +459,35 @@ export function TerminalPanel({
         }
 
         if (restoredHistory.length === 0) {
-          // Pad the viewport so the connecting notice sits at the bottom.
-          // Written as one repeated string rather than a writeln loop: React
-          // Compiler bails on the whole file when a loop sits inside a
-          // try/catch.
           terminal.write("\r\n".repeat(Math.max(0, terminal.rows - 1)));
         }
         terminal.writeln("\x1b[33m* Connecting to sandbox...\x1b[0m");
 
-        await connectWebSocketRef.current(terminal, mounted, historyWriter);
+        await connectWebSocketRef.current(terminal, mount, historyWriter);
       } catch (err) {
-        if (mounted.current) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Failed to initialize terminal",
-          );
-          setIsLoading(false);
-        }
-      }
-      if (mounted.current) {
-        setIsLoading(false);
+        mount.dispatch({
+          type: "failed",
+          message: err instanceof Error ? err.message : CONNECT_FAILED_MESSAGE,
+        });
       }
     };
 
     void initTerminal();
 
     return () => {
-      mounted.current = false;
-      intentionalCloseRef.current = true;
+      mount.active = false;
+      if (mount.reconnectTimer !== null) {
+        clearTimeout(mount.reconnectTimer);
+        mount.reconnectTimer = null;
+      }
+      if (mount.handshakeTimer !== null) {
+        clearTimeout(mount.handshakeTimer);
+        mount.handshakeTimer = null;
+      }
       detachWheelScroll();
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
+      if (socketRef.current) {
+        socketRef.current.close();
+        socketRef.current = null;
       }
       if (terminalInstanceRef.current) {
         terminalInstanceRef.current.dispose();
@@ -482,9 +495,6 @@ export function TerminalPanel({
       }
       historyWriter.dispose();
     };
-    // connectWebSocketRef / setTerminalHistory intentionally omitted — see
-    // comment above connectWebSocketRef. ownerKey (not owner) so a fresh
-    // { kind, id } object from a parent render does not reconnect.
   }, [isActive, sandboxId, ownerKey, retryCount, ptyInstanceId]);
 
   useLayoutEffect(() => {
@@ -496,11 +506,12 @@ export function TerminalPanel({
     }
     fitAddonRef.current.fit();
     const { cols, rows } = terminalInstanceRef.current;
+    const ws = socketRef.current?.ws;
     if (
       ptyProtocolRef.current === "vercel" &&
-      wsRef.current?.readyState === WebSocket.OPEN
+      ws?.readyState === WebSocket.OPEN
     ) {
-      sendVercelPtyControl(wsRef.current, { type: "resize", cols, rows });
+      sendVercelPtyControl(ws, { type: "resize", cols, rows });
     } else {
       resizePtyRef
         .current({ owner, cols, rows, ptyInstanceId })
@@ -528,11 +539,12 @@ export function TerminalPanel({
       if (fitAddonRef.current && terminalInstanceRef.current) {
         fitAddonRef.current.fit();
         const { cols, rows } = terminalInstanceRef.current;
+        const ws = socketRef.current?.ws;
         if (
           ptyProtocolRef.current === "vercel" &&
-          wsRef.current?.readyState === WebSocket.OPEN
+          ws?.readyState === WebSocket.OPEN
         ) {
-          sendVercelPtyControl(wsRef.current, { type: "resize", cols, rows });
+          sendVercelPtyControl(ws, { type: "resize", cols, rows });
         } else {
           resizePtyRef
             .current({ owner, cols, rows, ptyInstanceId })
@@ -542,7 +554,7 @@ export function TerminalPanel({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ownerKey, owner, ptyInstanceId, isForeground]);
+  }, [ownerKey, owner, ptyInstanceId, isForeground, retryCount]);
 
   if (!isActive || !sandboxId) {
     return (
@@ -557,36 +569,46 @@ export function TerminalPanel({
     );
   }
 
-  if (error) {
+  const retry = () => {
+    setConnection({ status: "initialising" });
+    setRetryCount((c) => c + 1);
+  };
+  const retryButton = (
+    <Button size="sm" variant="secondary" onClick={retry}>
+      <IconRefresh className="h-4 w-4" />
+      Retry
+    </Button>
+  );
+
+  if (connection.status === "failed") {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <p className="text-sm text-destructive">{error}</p>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => setRetryCount((c) => c + 1)}
-        >
-          <IconRefresh className="h-4 w-4" />
-          Retry
-        </Button>
+        <p className="text-sm text-destructive">{connection.message}</p>
+        {retryButton}
       </div>
     );
   }
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-card">
-      {isLoading && (
+      {isTerminalLoading(connection) && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-card">
           <Spinner size="lg" />
         </div>
       )}
       <div ref={terminalRef} className="min-h-0 flex-1 overflow-hidden" />
+      {connection.status === "exited" ? (
+        <div className="flex shrink-0 items-center gap-3 px-3 py-2">
+          {retryButton}
+          <p className="text-sm text-muted-foreground">
+            Shell exited ({connection.code})
+          </p>
+        </div>
+      ) : null}
       <TerminalKeyRow
         onKey={(data) => {
           const terminal = terminalInstanceRef.current;
           if (!terminal) return;
-          // `input` routes through the same `onData` handler as typing, so the
-          // bytes reach the pty over the existing socket.
           terminal.input(data);
           terminal.focus();
         }}

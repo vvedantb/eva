@@ -1,60 +1,64 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api, isViewableRecap, type Id } from "@eva/backend";
-import type { ReviewTab } from "@/lib/search-params";
-import { prNumberFromGithubUrl } from "@/lib/githubPr";
+import { useQueryState } from "nuqs";
+import {
+  api,
+  isViewableRecap,
+  type Id,
+  type PrOwnerRef,
+} from "@eva/backend";
+import { reviewPullRequestParser, type ReviewTab } from "@/lib/search-params";
+import { prNumberFromGithubUrl } from "@eva/shared";
 import { ReviewTabsPanel } from "@/lib/components/reviews/ReviewTabsPanel";
 import { usePrTabParam } from "./usePrTabParam";
 
 interface PrPanelProps {
+  owner: PrOwnerRef;
   prUrl?: string;
   repoId: Id<"githubRepos">;
   isActive: boolean;
 }
 
-/**
- * Sandbox Review tab. Owns only what is specific to this surface — reading the
- * active tab from the path (`…/review/overview`, `…/review/diffs/…`,
- * `…/review/recap`, with `?prTab=` as a fallback) and defaulting to Recap when
- * a ready recap exists. The tabs themselves come from `ReviewTabsPanel`, shared
- * with the standalone Reviews page.
- */
-export function PrPanel({ prUrl, repoId, isActive }: PrPanelProps) {
+export function PrPanel({ owner, prUrl, repoId, isActive }: PrPanelProps) {
   const { prTab, setPrTab } = usePrTabParam();
-  // Same cached query as ReviewTabsPanel's, so this costs no extra request.
+  const pullRequests = useQuery(api.pullRequests.listForOwner, { owner });
+  const [selectedParam] = useQueryState("pr", reviewPullRequestParser);
+  const selected =
+    pullRequests?.find((pr) => pr._id === selectedParam) ?? pullRequests?.[0];
+  const reviewUrl = selected?.prUrl ?? prUrl;
+  const reviewRepoId = selected?.repoId ?? repoId;
   const recapDoc = useQuery(
     api.docs.getRecapByPrUrl,
-    prUrl ? { repoId, prUrl } : "skip",
+    reviewUrl ? { repoId: reviewRepoId, prUrl: reviewUrl } : "skip",
   );
   const [resolvedDefault, setResolvedDefault] = useState<ReviewTab | null>(
     null,
   );
   const prNumber =
-    prUrl !== undefined ? prNumberFromGithubUrl(prUrl) : undefined;
-
-  // Resolve the default tab once recap query settles (adjust during render).
+    reviewUrl !== undefined ? prNumberFromGithubUrl(reviewUrl) : undefined;
   if (isActive && resolvedDefault === null) {
-    if (!prUrl) {
+    if (!reviewUrl) {
       setResolvedDefault("diffs");
     } else if (recapDoc !== undefined) {
-      // Only open on Recap when there is a walkthrough to show: a "ready" doc
-      // with no html would land the reader on an empty tab.
       setResolvedDefault(
-        recapDoc !== null && isViewableRecap(recapDoc) ? "recap" : "diffs",
+        recapDoc !== null && isViewableRecap(recapDoc) ? "summary" : "diffs",
       );
     }
   }
 
   return (
     <ReviewTabsPanel
-      repoId={repoId}
-      prUrl={prUrl}
+      key={reviewUrl ?? "none"}
+      repoId={reviewRepoId}
+      prUrl={reviewUrl}
       prNumber={prNumber}
       activeTab={prTab ?? resolvedDefault ?? "diffs"}
       onTabChange={setPrTab}
-      compact
+      pullRequests={{
+        items: pullRequests ?? [],
+        selectedId: selected?._id,
+        onSelect: (id) => setPrTab("summary", id),
+      }}
     />
   );
 }

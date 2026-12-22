@@ -1,37 +1,72 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import {
+  notePreviewStartupFailure,
+  requestProjectPreviewSync,
+} from "../_projects/preview";
+import {
   internalAction,
   internalMutation,
+  internalQuery,
+  type DatabaseReader,
   type MutationCtx,
 } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { authMutation, getSessionWithAccess } from "../functions";
-import { workflow } from "../workflowManager";
-import { resolveSessionBaseBranch } from "./baseBranch";
 import {
-  seedSandboxStartupActivity,
-  clearSandboxStartupActivity,
-} from "../_sandbox/startupActivity";
+  authMutation,
+  getSessionWithAccess,
+} from "../functions";
+import { workflow } from "../workflowManager";
+import { chatDaemonPrewarmArgs } from "./daemonTurn";
+import { chatDaemonPrewarmArgsFields } from "./daemonPrewarmArgs";
+import { normalizeAIModel } from "../validators";
+import { resolveSessionBaseBranch } from "./baseBranch";
+import { seedSandboxStartupActivity } from "../_sandbox/startupActivity";
 import { markAllRunningExited } from "../backgroundProcesses";
-import { clearStreamingActivity } from "../_taskWorkflow/helpers";
-import { finalizeCancelledAssistantMessage } from "../streaming";
-import { clearPendingQuestionsForEntity } from "../pendingQuestions";
-import { startNextQueuedSessionMessageAfterSandboxReady } from "../_queues/helpers";
+import {
+  clearStreamingActivity,
+  readStreamingActivity,
+  finalizeCancelledAssistantMessage,
+} from "../streaming";
+import { detachPendingQuestions } from "../pendingQuestions";
+import { clearPreviewToolCallsForParent } from "../_previewToolCalls/calls";
 import { settleOrphanedBackgroundAgents } from "./backgroundAgents";
-import { syncSessionDaemonState } from "./daemonState";
-import { STUCK_STOPPING_RECOVER_MS } from "../_sandbox/stopRecovery";
-import { isEvaOwnedBranch } from "../_sandbox_runtime/divergedPublish";
+import {
+  ensureMainChat,
+  findMainChat,
+  sessionChatStreamingEntityId,
+} from "../_sessionChats/helpers";
+import {
+  scheduleDrainAfterStopSettles,
+  STUCK_STOPPING_RECOVER_MS,
+} from "../_sandbox/stopRecovery";
+import {
+  stopAlertText,
+  stopPostsDivider,
+  stopReasonValidator,
+  type StopReason,
+} from "../_sandbox/stopReason";
+import { touchUserActivity } from "../_sandbox/activity";
+import { sandboxStartupEntityId } from "@eva/shared";
+import {
+  canRequestSandboxStart,
+  discardUntrackedSandbox,
+  isCurrentSandboxStartAttempt,
+  nextSandboxStartAttempt,
+  scheduleStuckStartExpiry,
+  shouldApplySandboxStartFailure,
+} from "../_sandbox/transitions";
+import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
+import { buildSessionBranchName } from "../_git/branchNames";
+import { errorMessage } from "@vvedantb/server";
+import { isProjectSession, asWorkSession } from "./record";
+import {
+  isPreviewSandboxAllowed,
+  previewSandboxNotAllowedError,
+} from "../_agentTasks/previewGate";
 
-/** Longest `sandboxError` we persist — it is read as one line of chat header copy. */
 const SANDBOX_ERROR_MAX_LENGTH = 200;
 
-/**
- * Turns a thrown start error into the short line the UI shows next to
- * "Eva couldn't wake up". Action errors arrive with a Convex prefix, a request
- * id, and a stack — none of which mean anything to the person reading them, and
- * all of which would blow past the 200-char budget.
- */
 export function toUserFacingSandboxError(raw: string): string {
   const cleaned = (raw.split("\n")[0] ?? "")
     .replace(/\[Request ID:[^\]]*\]/g, "")
@@ -46,50 +81,6 @@ export function toUserFacingSandboxError(raw: string): string {
     : cleaned;
 }
 
-/** Updates sandbox-related fields (sandbox ID, branch, PR URL) on a session. */
-export const updateSandbox = authMutation({
-  args: {
-    id: v.id("sessions"),
-    sandboxId: v.optional(v.string()),
-    branchName: v.optional(v.string()),
-    prUrl: v.optional(v.string()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await getSessionWithAccess(ctx.db, args.id, ctx.userId);
-    const updates: {
-      sandboxId?: string;
-      branchName?: string;
-      prUrl?: string;
-      updatedAt: number;
-    } = { updatedAt: Date.now() };
-    if (args.sandboxId !== undefined) updates.sandboxId = args.sandboxId;
-    if (args.branchName !== undefined) updates.branchName = args.branchName;
-    if (args.prUrl !== undefined) updates.prUrl = args.prUrl;
-    await ctx.db.patch(args.id, updates);
-    return null;
-  },
-});
-
-/** Clears the sandbox association and marks the session as closed. */
-export const clearSandbox = authMutation({
-  args: { id: v.id("sessions") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await getSessionWithAccess(ctx.db, args.id, ctx.userId);
-    await markAllRunningExited(ctx.db, args.id);
-    await ctx.db.patch(args.id, {
-      sandboxId: undefined,
-      // The association is being reset, so a previous wake failure no longer
-      // describes anything the user can act on.
-      sandboxError: undefined,
-      status: "closed",
-    });
-    return null;
-  },
-});
-
-/** Starts or restarts a sandbox for a session by launching the startup workflow. */
 export const startSandbox = authMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -101,61 +92,86 @@ export const startSandbox = authMutation({
       args.sessionId,
       ctx.userId,
     );
-    const repo = await ctx.db.get(session.repoId);
-    if (!repo) throw new Error("Repository not found");
-    const branchName = session.branchName || `eva/session-${args.sessionId}`;
-    const baseBranch = resolveSessionBaseBranch(session, repo);
-    await ctx.db.patch(args.sessionId, {
-      status: "starting",
-      // A new attempt owns the outcome: drop the previous failure so the dot
-      // leaves "Couldn't wake up" the moment Try again is pressed.
-      sandboxError: undefined,
-      updatedAt: Date.now(),
-    });
-    // Seed startup streaming immediately so the UI shows a real step instead of
-    // the random "Eva is inferring…" spinner while the workflow schedules.
-    await seedSandboxStartupActivity(
-      ctx.db,
-      `session-startup-${args.sessionId}`,
-    );
-    const reusableSandboxId = session.sandboxId;
-    console.log(
-      `[sessions] startSandbox sessionId=${args.sessionId} existingSandboxId=${session.sandboxId ?? "none"} sandboxId=${reusableSandboxId ?? "none"}`,
-    );
-    const startArgs = {
-      sessionId: args.sessionId,
-      existingSandboxId: session.sandboxId,
-      installationId: repo.installationId,
-      repoOwner: repo.owner,
-      repoName: repo.name,
-      branchName,
-      baseBranch,
-      repoId: session.repoId,
-      hasLinkedRepos: (session.linkedRepoCount ?? 0) > 0,
-    };
-    // Vercel: schedule the start action directly. Workflow step scheduling was
-    // measured at ~6s before the first action ran.
-    // Multi-repo sessions cannot take that shortcut: `startSessionSandbox`
-    // arms `sandboxSetupPending` for them and only the workflow's
-    // `prepareLinkedRepo` steps clear it again, so a direct schedule would
-    // leave the gate armed forever (and re-clone nothing when a failed resume
-    // falls back to a fresh sandbox).
-    if (reusableSandboxId && !startArgs.hasLinkedRepos) {
-      await ctx.scheduler.runAfter(
-        0,
-        internal.sandbox.startSessionSandbox,
-        startArgs,
-      );
-    } else {
-      await workflow.start(
-        ctx,
-        internal.sessionWorkflow.sessionSandboxStartupWorkflow,
-        startArgs,
-      );
-    }
+    const blocked = await previewBlockedError(ctx.db, session);
+    if (blocked) throw blocked;
+    await requestSessionSandboxStart(ctx, session);
     return null;
   },
 });
+
+async function previewBlockedError(
+  db: DatabaseReader,
+  session: Doc<"sessions">,
+): Promise<Error | null> {
+  if (session.sandboxId !== undefined) return null;
+  if (!isProjectSession(session)) return null;
+  const work = asWorkSession(session);
+  if (!work || (await isPreviewSandboxAllowed(db, work))) return null;
+  return previewSandboxNotAllowedError(work);
+}
+
+export async function requestSessionSandboxStart(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+): Promise<void> {
+  if (await previewBlockedError(ctx.db, session)) {
+    console.log(
+      `[sessions] startSandbox skipped sessionId=${session._id}: its owner cannot preview yet`,
+    );
+    return;
+  }
+  if (!canRequestSandboxStart(session.status)) {
+    console.log(
+      `[sessions] startSandbox skipped sessionId=${session._id} status=${session.status}`,
+    );
+    return;
+  }
+  const repo = await ctx.db.get(session.repoId);
+  if (!repo) throw new Error("Repository not found");
+  const branchName = session.branchName || buildSessionBranchName(session._id);
+  const baseBranch = resolveSessionBaseBranch(session, repo);
+  const startAttempt = nextSandboxStartAttempt(session.sandboxStartAttempt);
+  await ctx.db.patch(session._id, {
+    status: "starting",
+    sandboxStartAttempt: startAttempt,
+    sandboxError: undefined,
+    updatedAt: Date.now(),
+  });
+  await seedSandboxStartupActivity(
+    ctx,
+    sandboxStartupEntityId({ kind: "session", sessionId: session._id }),
+  );
+  const reusableSandboxId = session.sandboxId;
+  console.log(
+    `[sessions] startSandbox sessionId=${session._id} existingSandboxId=${session.sandboxId ?? "none"} sandboxId=${reusableSandboxId ?? "none"}`,
+  );
+  const startArgs = {
+    sessionId: session._id,
+    existingSandboxId: session.sandboxId,
+    installationId: repo.installationId,
+    repoOwner: repo.owner,
+    repoName: repo.name,
+    branchName,
+    baseBranch,
+    repoId: session.repoId,
+    hasLinkedRepos: (session.linkedRepoCount ?? 0) > 0,
+    startAttempt,
+  };
+  await scheduleStuckStartExpiry(ctx, session._id, startAttempt);
+  if (reusableSandboxId && !startArgs.hasLinkedRepos) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal.sandbox.startSessionSandbox,
+      startArgs,
+    );
+  } else {
+    await workflow.start(
+      ctx,
+      internal.sessionWorkflow.sessionSandboxStartupWorkflow,
+      startArgs,
+    );
+  }
+}
 
 /**
  * User-confirmed recovery for the rewritten-branch publish refusal: replaces
@@ -181,8 +197,6 @@ export const forcePushBranch = authMutation({
     if (session.status !== "active" || !session.sandboxId) {
       throw new Error("Start the sandbox before force-pushing");
     }
-    // Access is the session's; the linked row must still belong to it, or a
-    // session id the caller can reach would rewrite an unrelated branch.
     let linkedRepo: Doc<"sessionRepos"> | null = null;
     if (args.sessionRepoId !== undefined) {
       linkedRepo = await ctx.db.get(args.sessionRepoId);
@@ -190,24 +204,20 @@ export const forcePushBranch = authMutation({
         throw new Error("Linked repository not found for this session");
       }
     }
-    const branchName = linkedRepo
-      ? linkedRepo.branchName
-      : session.branchName;
+    const branchName = linkedRepo ? linkedRepo.branchName : session.branchName;
     if (!branchName) {
       throw new Error("Session has no branch to publish");
     }
-    // Only eva-owned session branches may ever be rewritten on GitHub; a base
-    // branch must never be reachable through this path.
     if (!isEvaOwnedBranch(branchName)) {
-      throw new Error(`Refusing to force-push non-session branch ${branchName}`);
+      throw new Error(
+        `Refusing to force-push non-session branch ${branchName}`,
+      );
     }
     const repo = await ctx.db.get(session.repoId);
     if (!repo) throw new Error("Repository not found");
     await ctx.scheduler.runAfter(0, internal.sandbox.performForcePushBranch, {
       sessionId: args.sessionId,
       sandboxId: session.sandboxId,
-      // The sandbox (and therefore its provider credentials) always belongs to
-      // the primary repo, linked clones included.
       repoId: session.repoId,
       repoOwner: repo.owner,
       repoName: repo.name,
@@ -220,33 +230,47 @@ export const forcePushBranch = authMutation({
   },
 });
 
-/**
- * Shared stop path for the user Stop button and PR-terminal webhook auto-stop.
- * Marks the session `"stopping"` then schedules provider teardown.
- */
+export const patchSessionDevServer = internalMutation({
+  args: {
+    sessionId: v.id("sessions"),
+    devPort: v.number(),
+    devCommand: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.sessionId, {
+      devPort: args.devPort,
+      devCommand: args.devCommand,
+    });
+    return null;
+  },
+});
+
 export async function requestSessionSandboxStop(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
+  options: { stopReason?: StopReason } = {},
 ): Promise<void> {
   const session = await ctx.db.get(sessionId);
   if (!session) return;
+  const { stopReason } = options;
 
-  // Stopping kills the paused turn, so any blocking AskUserQuestion can never
-  // be claimed — clear it or it hides the composer forever.
-  await clearPendingQuestionsForEntity(ctx.db, String(sessionId));
+  const chat = await findMainChat(ctx.db, sessionId);
+  if (chat) {
+    await detachPendingQuestions(
+      ctx.db,
+      sessionChatStreamingEntityId(chat._id),
+    );
+    await clearPreviewToolCallsForParent(ctx.db, chat._id);
+  }
 
-  // Allow stop from closed when a sandboxId remains — start can early-ready
-  // then fail and leave a live Vercel VM while UI shows inactive.
   if (session.status === "stopping") {
-    // Already stopping — but a previous finalize may have stalled (e.g. its
-    // action was killed while a racing resume held the VM). Re-issue the
-    // idempotent finalize so clicking Stop again recovers a stuck `stopping`
-    // row instead of being a no-op that leaves it wedged forever.
     if (session.sandboxId) {
       await scheduleFinalizeStop(ctx, {
         sessionId,
         sandboxId: session.sandboxId,
         repoId: session.repoId,
+        stopReason,
       });
     } else {
       await ctx.db.patch(sessionId, {
@@ -262,9 +286,9 @@ export async function requestSessionSandboxStop(
       sessionId,
       sandboxId: session.sandboxId,
       repoId: session.repoId,
+      stopReason,
     });
   } else {
-    // No sandbox to stop — close immediately.
     await ctx.db.patch(sessionId, {
       ptySessionId: undefined,
       status: "closed",
@@ -273,27 +297,23 @@ export async function requestSessionSandboxStop(
     return;
   }
 
-  // Clear leftover start steps so the chat does not re-show "Starting
-  // sandbox..." / cold-storage copy while status is stopping.
-  await clearSandboxStartupActivity(ctx.db, `session-startup-${sessionId}`);
+  await clearStreamingActivity(
+    ctx,
+    sandboxStartupEntityId({ kind: "session", sessionId }),
+  );
 
-  if (session.syntheticTurnMessageId) {
-    const syntheticMessage = await ctx.db.get(session.syntheticTurnMessageId);
+  if (chat?.syntheticTurnMessageId) {
+    const streamingEntityId = sessionChatStreamingEntityId(chat._id);
+    const syntheticMessage = await ctx.db.get(chat.syntheticTurnMessageId);
     if (syntheticMessage && syntheticMessage.finishedAt === undefined) {
-      const streaming = await ctx.db
-        .query("streamingActivity")
-        .withIndex("by_entity", (q) => q.eq("entityId", String(sessionId)))
-        .first();
+      const streaming = await readStreamingActivity(ctx, streamingEntityId);
       await finalizeCancelledAssistantMessage(ctx, syntheticMessage, streaming);
     }
-    await clearStreamingActivity(ctx, String(sessionId));
+    await clearStreamingActivity(ctx, streamingEntityId);
+    await ctx.db.patch(chat._id, { syntheticTurnMessageId: undefined });
   }
 
-  // The "Sandbox stopped" / "Failed to stop sandbox" divider is inserted by
-  // `markSandboxClosed` once the sandbox's stop call settles, so the divider
-  // matches the actual outcome rather than being optimistic.
   await ctx.db.patch(sessionId, {
-    // Keep sandboxId so we can resume the stopped sandbox later.
     ptySessionId: undefined,
     status: "stopping",
     syntheticTurnMessageId: undefined,
@@ -311,7 +331,6 @@ export const stopSandbox = authMutation({
   },
 });
 
-/** Internal stop used by PR merge/close webhooks (no user auth context). */
 export const requestStopSandbox = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
@@ -321,17 +340,13 @@ export const requestStopSandbox = internalMutation({
   },
 });
 
-/**
- * Schedules session teardown. Every path that flips a session to `"stopping"`
- * must go through here, or a transient on the finalize action wedges that path
- * with no recovery.
- */
 export async function scheduleFinalizeStop(
   ctx: MutationCtx,
   args: {
     sessionId: Id<"sessions">;
     sandboxId: string;
     repoId: Id<"githubRepos">;
+    stopReason?: StopReason;
   },
 ): Promise<void> {
   await ctx.scheduler.runAfter(
@@ -339,25 +354,19 @@ export async function scheduleFinalizeStop(
     internal._sessions.sandbox.finalizeStopSandbox,
     args,
   );
-  // Actions are not auto-retried. A Convex "Transient error while executing
-  // action" (0ms) leaves status stuck on "stopping" forever — re-issue once.
   await ctx.scheduler.runAfter(
     STUCK_STOPPING_RECOVER_MS,
     internal._sessions.sandbox.recoverStuckStopping,
-    { sessionId: args.sessionId },
+    { sessionId: args.sessionId, stopReason: args.stopReason },
   );
 }
 
-/**
- * Awaits provider stop and finalizes session status. Only marks `"closed"`
- * after a successful stop — on failure reverts to `"active"` so the UI matches
- * a still-running Vercel VM and the user can retry Stop.
- */
 export const finalizeStopSandbox = internalAction({
   args: {
     sessionId: v.id("sessions"),
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
+    stopReason: stopReasonValidator,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -368,23 +377,19 @@ export const finalizeStopSandbox = internalAction({
         repoId: args.repoId,
       });
     } catch (err) {
-      stopError = err instanceof Error ? err.message : String(err);
+      stopError = errorMessage(err);
     }
     await ctx.runMutation(internal._sessions.sandbox.markSandboxClosed, {
       sessionId: args.sessionId,
       error: stopError,
+      stopReason: args.stopReason,
     });
     return null;
   },
 });
 
-/**
- * Re-issues finalizeStopSandbox if the session is still `"stopping"`.
- * Scheduled after Stop so a platform transient on the first action doesn't
- * leave the UI wedged; no-ops if stop already finished.
- */
 export const recoverStuckStopping = internalMutation({
-  args: { sessionId: v.id("sessions") },
+  args: { sessionId: v.id("sessions"), stopReason: stopReasonValidator },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
@@ -398,37 +403,35 @@ export const recoverStuckStopping = internalMutation({
         sessionId: args.sessionId,
         sandboxId: session.sandboxId,
         repoId: session.repoId,
+        stopReason: args.stopReason,
       },
     );
     return null;
   },
 });
 
-/**
- * Internal: after stop settles, either close the session (success) or revert
- * to active (failure) so Eva never shows "off" while Vercel is still running.
- */
 export const markSandboxClosed = internalMutation({
   args: {
     sessionId: v.id("sessions"),
     error: v.optional(v.string()),
+    stopReason: stopReasonValidator,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    // Only flip if still stopping — don't overwrite a fresh start.
     if (session.status !== "stopping") return null;
+    await scheduleDrainAfterStopSettles(ctx, args.sessionId);
+    const mainChat = await ensureMainChat(ctx, session);
     if (args.error) {
       await ctx.db.insert("messages", {
-        parentId: args.sessionId,
+        parentId: mainChat._id,
         role: "assistant",
         content: "Failed to stop sandbox",
         timestamp: Date.now(),
         isSystemAlert: true,
         errorDetail: args.error,
       });
-      // VM is still running — keep UI active so Stop can be retried.
       await ctx.db.patch(args.sessionId, {
         status: "active",
         sandboxError: undefined,
@@ -436,13 +439,15 @@ export const markSandboxClosed = internalMutation({
       });
       return null;
     }
-    await ctx.db.insert("messages", {
-      parentId: args.sessionId,
-      role: "assistant",
-      content: "Sandbox stopped",
-      timestamp: Date.now(),
-      isSystemAlert: true,
-    });
+    if (stopPostsDivider(args.stopReason)) {
+      await ctx.db.insert("messages", {
+        parentId: mainChat._id,
+        role: "assistant",
+        content: stopAlertText(args.stopReason),
+        timestamp: Date.now(),
+        isSystemAlert: true,
+      });
+    }
     await markAllRunningExited(ctx.db, args.sessionId);
     await ctx.db.patch(args.sessionId, {
       status: "closed",
@@ -452,7 +457,6 @@ export const markSandboxClosed = internalMutation({
   },
 });
 
-/** Marks a session sandbox as ready, updating its status to active (internal use). */
 export const sandboxReady = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -463,49 +467,57 @@ export const sandboxReady = internalMutation({
     usedSnapshot: v.optional(v.boolean()),
     devPort: v.optional(v.number()),
     devCommand: v.optional(v.string()),
-    // Set only by early-ready on a new snapshot-restored session: gate the
-    // queued first turn until the base pull + dependency install finish. Final-
-    // ready never passes it (setup has by then cleared the flag explicitly).
     markSetupPending: v.optional(v.boolean()),
-    // Set by every early-ready call: services (background + startup commands)
-    // are still coming up, so the Preview heal must not launch them itself.
-    // Final-ready omits it, which clears the flag.
     markServicesPending: v.optional(v.boolean()),
-    /** Existing sandbox id was unresumable; we created a fresh one. */
     resumeFellBack: v.optional(v.boolean()),
+    startAttempt: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    // User may have clicked Stop while start/resume was still running. Never
-    // flip closed/stopping back to active — that left Vercel running with UI
-    // showing stopped, or re-activated after stop confirmation.
+    if (
+      !isCurrentSandboxStartAttempt(
+        session.sandboxStartAttempt,
+        args.startAttempt,
+      )
+    ) {
+      console.log(
+        `[sessions] sandboxReady ignored stale attempt ${args.startAttempt} (current ${session.sandboxStartAttempt}) sessionId=${args.sessionId}`,
+      );
+      await discardUntrackedSandbox(ctx, {
+        sandboxId: args.sandboxId,
+        trackedSandboxId: session.sandboxId,
+        repoId: session.repoId,
+        isNew: args.isNew,
+      });
+      return null;
+    }
     if (session.status === "stopping" || session.status === "closed") {
       console.log(
         `[sessions] sandboxReady ignored sessionId=${args.sessionId} status=${session.status} sandboxId=${args.sandboxId}`,
       );
+      if (args.startAttempt !== undefined) {
+        await discardUntrackedSandbox(ctx, {
+          sandboxId: args.sandboxId,
+          trackedSandboxId: session.sandboxId,
+          repoId: session.repoId,
+          isNew: args.isNew,
+        });
+      }
       return null;
     }
-    // Early-ready (right after Sandbox.create) + final-ready (after services)
-    // both call this. Only emit the system alert once; still patch latest
-    // sandbox/dev metadata on every call.
     const alreadyActive =
       session.status === "active" && session.sandboxId === args.sandboxId;
+    const mainChat = await ensureMainChat(ctx, session);
     if (!alreadyActive) {
-      // Fresh boot / resume — prior VM processes are gone.
       await markAllRunningExited(ctx.db, args.sessionId);
-      // Subagents died with the old VM, so settle any the dead daemon never
-      // reported terminal — they gate the message queue (see
-      // `runningBackgroundAgents`) and nothing else would ever clear them.
       const settledAgents = settleOrphanedBackgroundAgents(
-        session.backgroundAgents,
+        mainChat.backgroundAgents,
         Date.now(),
       );
       if (settledAgents) {
-        await ctx.db.patch(args.sessionId, {
-          backgroundAgents: settledAgents,
-        });
+        await ctx.db.patch(mainChat._id, { backgroundAgents: settledAgents });
       }
       const content = args.resumeFellBack
         ? "Previous sandbox expired — started a fresh one. Uncommitted changes from the old sandbox are gone."
@@ -513,7 +525,7 @@ export const sandboxReady = internalMutation({
           ? "Sandbox started"
           : "Sandbox reconnected";
       await ctx.db.insert("messages", {
-        parentId: args.sessionId,
+        parentId: mainChat._id,
         role: "assistant",
         content,
         timestamp: Date.now(),
@@ -525,36 +537,60 @@ export const sandboxReady = internalMutation({
       sandboxId: args.sandboxId,
       branchName: args.branchName,
       status: "active",
-      // Awake: whatever the last attempt failed on is history.
       sandboxError: undefined,
       ...(args.devPort !== undefined ? { devPort: args.devPort } : {}),
       ...(args.devCommand !== undefined ? { devCommand: args.devCommand } : {}),
       ...(args.markSetupPending ? { sandboxSetupPending: true } : {}),
-      // Early-ready arms the Preview-heal gate; final-ready (which never passes
-      // the flag) always disarms it, so a heal can resume as soon as the
-      // lifecycle has launched services itself.
       sandboxServicesPending: args.markServicesPending ? true : undefined,
     });
-    if (args.markSetupPending) {
-      await syncSessionDaemonState(ctx, session, {
-        sandboxSetupPending: true,
-      });
+    if (session.previewOf !== undefined && !args.markServicesPending) {
+      await requestProjectPreviewSync(ctx, session.previewOf, { mode: "pull" });
     }
-    // Drain first-message (and any other) queued turns now that chat can run.
-    // Early + final ready both call this; second no-ops while activeWorkflowId is set.
-    // Starting a sandbox is not a turn ending, so this drain must not wake a
-    // watching orchestrator when the queue turns out to be empty.
-    await startNextQueuedSessionMessageAfterSandboxReady(ctx, args.sessionId);
+    await touchUserActivity(
+      ctx,
+      { kind: "session", entityId: String(args.sessionId) },
+      { source: "start" },
+    );
+    await ctx.scheduler.runAfter(
+      0,
+      internal._queues.helpers.drainQueueQuietly,
+      {
+        parentId: args.sessionId,
+      },
+    );
     return null;
   },
 });
 
-/**
- * Releases the setup gate set by early-ready so a queued first turn can be
- * claimed. Called once the new session's sandbox is on the latest base branch
- * with current dependencies (or when post-ready setup failed, so the turn is
- * never wedged behind a gate that will never clear). Idempotent.
- */
+const STAGED_CHAT_SCAN_LIMIT = 50;
+
+export const stagedChatDaemonPrewarms = internalQuery({
+  args: { sessionId: v.id("sessions") },
+  returns: v.array(v.object(chatDaemonPrewarmArgsFields)),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.sessionId);
+    const sandboxId = session?.sandboxId;
+    if (!session || !sandboxId) return [];
+    const chats = await ctx.db
+      .query("sessionChats")
+      .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
+      .take(STAGED_CHAT_SCAN_LIMIT);
+    return chats.flatMap((chat) => {
+      const daemonLaunch = chat.pendingTurn?.daemonLaunch;
+      if (!daemonLaunch) return [];
+      return [
+        chatDaemonPrewarmArgs(
+          sandboxId,
+          session,
+          chat,
+          normalizeAIModel(chat.pendingTurn?.model),
+          daemonLaunch,
+        ),
+      ];
+    });
+  },
+});
+
 export const clearSandboxSetupPending = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
@@ -562,19 +598,10 @@ export const clearSandboxSetupPending = internalMutation({
     const session = await ctx.db.get(args.sessionId);
     if (!session || session.sandboxSetupPending !== true) return null;
     await ctx.db.patch(args.sessionId, { sandboxSetupPending: undefined });
-    await syncSessionDaemonState(ctx, session, {
-      sandboxSetupPending: undefined,
-    });
     return null;
   },
 });
 
-/**
- * Releases the Preview-heal gate set by early-ready without a final-ready.
- * Only the start failure path needs this: it deliberately leaves an active
- * sandbox running, and a flag left armed would suppress the background heal on
- * that sandbox forever. Idempotent.
- */
 export const clearSandboxServicesPending = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
@@ -586,19 +613,37 @@ export const clearSandboxServicesPending = internalMutation({
   },
 });
 
-/** Records a sandbox startup failure and marks the session as closed (internal use). */
 export const sandboxError = internalMutation({
   args: {
     sessionId: v.id("sessions"),
     error: v.string(),
+    startAttempt: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
+    if (
+      !isCurrentSandboxStartAttempt(
+        session.sandboxStartAttempt,
+        args.startAttempt,
+      )
+    ) {
+      console.log(
+        `[sessions] sandboxError ignored stale attempt ${args.startAttempt} (current ${session.sandboxStartAttempt}) sessionId=${args.sessionId}`,
+      );
+      return null;
+    }
+    if (!shouldApplySandboxStartFailure(session.status)) {
+      console.log(
+        `[sessions] sandboxError ignored sessionId=${args.sessionId} status=${session.status}: ${args.error}`,
+      );
+      return null;
+    }
     await markAllRunningExited(ctx.db, args.sessionId);
+    const mainChat = await ensureMainChat(ctx, session);
     await ctx.db.insert("messages", {
-      parentId: args.sessionId,
+      parentId: mainChat._id,
       role: "assistant",
       content: "Failed to start sandbox",
       timestamp: Date.now(),
@@ -607,16 +652,10 @@ export const sandboxError = internalMutation({
     });
     await ctx.db.patch(args.sessionId, {
       status: "closed",
-      // Read by the sidebar dot and the chat header's retry notice — a start
-      // that fails is otherwise indistinguishable from a sleeping sandbox.
       sandboxError: toUserFacingSandboxError(args.error),
       updatedAt: Date.now(),
     });
-    // A watched child whose sandbox never started will never reach the
-    // queue-drain hook (its queued first turn stays queued), so without this
-    // the orchestrator waits on it forever. Notify only — deliberately no
-    // drain, which would start that turn on a session just marked closed.
-    if (session.watchedByOrchestrator !== undefined) {
+    if (session.watchedByAve !== undefined) {
       await ctx.scheduler.runAfter(
         0,
         internal.orchestratorNotify.notifyOrchestratorOfChild,
@@ -630,10 +669,6 @@ export const sandboxError = internalMutation({
   },
 });
 
-/**
- * Non-fatal: a late startup step failed after early-ready already unlocked the
- * session. Keep status active — do not stop/delete the sandbox the user is on.
- */
 export const sandboxStartupWarning = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -643,23 +678,22 @@ export const sandboxStartupWarning = internalMutation({
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    // The copy says the session is still running. A stop that raced startup
-    // used to insert this row minutes later against a closed chat (session 125).
     if (session.status !== "active") return null;
-    // Step labels are prefixed onto the error by runLoggedSessionStep, so the
-    // message can name what actually broke instead of a generic "unfinished".
-    // Branch-checkout failures are recoverable (publish self-heals the branch),
-    // which the generic copy misrepresents as a services problem.
+    if (session.previewOf !== undefined) {
+      await notePreviewStartupFailure(ctx, session.previewOf, args.error);
+    }
     const isBranchCheckoutFailure =
       /\.(checkoutSessionBranch|checkoutBranch):/.test(args.error);
+    const mainChat = await ensureMainChat(ctx, session);
     await ctx.db.insert("messages", {
-      parentId: args.sessionId,
+      parentId: mainChat._id,
       role: "assistant",
       content: isBranchCheckoutFailure
         ? "Session branch could not be created — the session is running on its base branch. Eva will recover the branch when it publishes your changes."
         : "Sandbox startup unfinished — session left running. Some services may still be starting.",
       timestamp: Date.now(),
       isSystemAlert: true,
+      alertTone: "warning",
       errorDetail: args.error,
     });
     return null;

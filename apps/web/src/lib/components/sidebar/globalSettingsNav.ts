@@ -1,8 +1,8 @@
 import {
+  IconActivity,
   IconBell,
   IconCode,
   IconFlask,
-  IconGitBranch,
   IconKey,
   IconKeyboard,
   IconPalette,
@@ -11,7 +11,6 @@ import {
 } from "@tabler/icons-react";
 import { GrokMark } from "@/lib/components/grokBot/GrokMark";
 
-/** Shared nav for the rail settings menu and the global Settings sidebar. */
 export const GLOBAL_SETTINGS_NAV = [
   {
     name: "Theme",
@@ -49,9 +48,9 @@ export const GLOBAL_SETTINGS_NAV = [
     icon: IconServerBolt,
   },
   {
-    name: "Sync",
-    href: "/settings/sync",
-    icon: IconGitBranch,
+    name: "Sandbox status",
+    href: "/settings/sandbox-status",
+    icon: IconActivity,
   },
   {
     name: "Experimental",
@@ -60,9 +59,10 @@ export const GLOBAL_SETTINGS_NAV = [
   },
 ] as const;
 
-/** Dev-only entry shown under Settings. */
 export const GLOBAL_SETTINGS_TESTING = {
   name: "Testing",
   href: "/testing",
   icon: IconCode,
 } as const;
+
+export const USER_SETTINGS_HREF = GLOBAL_SETTINGS_NAV[0].href;

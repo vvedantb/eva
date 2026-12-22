@@ -1,34 +1,32 @@
 import type { GenericDatabaseReader } from "convex/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
-import { authQuery, authMutation, hasRepoAccess } from "./functions";
+import {
+  authQuery,
+  authMutation,
+  getTeamMembership,
+  hasRepoAccess,
+  requireTeamOwner,
+} from "./functions";
 import { getUserPresenceRow, mergeLastSeen } from "./_users/lastSeen";
-import { teamMemberRoleValidator } from "./validators";
+import { accentColorValidator, teamMemberRoleValidator } from "./validators";
+import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
+import { LIST_LIMIT } from "./_shared/readLimits";
 
-/** Fetches a user's membership row for a team, or null if they aren't a member. */
-function getTeamMembership(
+async function assertNotLastOwner(
   db: GenericDatabaseReader<DataModel>,
-  teamId: Id<"teams">,
-  userId: Id<"users">,
-): Promise<Doc<"teamMembers"> | null> {
-  return db
-    .query("teamMembers")
-    .withIndex("by_team_and_user", (q) =>
-      q.eq("teamId", teamId).eq("userId", userId),
-    )
-    .first();
-}
-
-/** Throws with the given message unless the user is an owner of the team. */
-async function requireTeamOwner(
-  db: GenericDatabaseReader<DataModel>,
-  teamId: Id<"teams">,
-  userId: Id<"users">,
-  errorMessage: string,
+  membership: Doc<"teamMembers">,
+  action: "remove" | "demote",
 ): Promise<void> {
-  const membership = await getTeamMembership(db, teamId, userId);
-  if (!membership || membership.role !== "owner") {
-    throw new Error(errorMessage);
+  if (membership.role !== "owner") return;
+  const owners = await db
+    .query("teamMembers")
+    .withIndex("by_team_and_role", (q) =>
+      q.eq("teamId", membership.teamId).eq("role", "owner"),
+    )
+    .take(2);
+  if (owners.length < 2) {
+    throw new Error(`Cannot ${action} the last owner from the team`);
   }
 }
 
@@ -50,8 +48,6 @@ export const list = authQuery({
           fullName: v.optional(v.string()),
           firstName: v.optional(v.string()),
           lastName: v.optional(v.string()),
-          // Presence, for the team page's Activity tab. Deliberately raw: only
-          // a client can re-evaluate "seen in the last two minutes" over time.
           lastSeenAt: v.optional(v.number()),
           lastSeenPath: v.optional(v.string()),
         }),
@@ -71,36 +67,70 @@ export const list = authQuery({
     const members = await ctx.db
       .query("teamMembers")
       .withIndex("by_team", (q) => q.eq("teamId", args.teamId))
-      .collect();
+      .take(LIST_LIMIT);
 
-    const membersWithUsers = [];
-    for (const member of members) {
-      const user = await ctx.db.get(member.userId);
-      if (!user) {
-        membersWithUsers.push({ ...member, user: null });
-        continue;
-      }
-      const seen = mergeLastSeen(
-        await getUserPresenceRow(ctx.db, member.userId),
-        user,
-      );
-      membersWithUsers.push({
-        ...member,
-        user: {
-          _id: user._id,
-          email: user.email,
-          fullName: user.fullName,
-          firstName: user.firstName,
-          lastName: user.lastName,
-          lastSeenAt: seen.lastSeenAt,
-          lastSeenPath: seen.lastSeenPath,
-        },
-      });
-    }
-
-    return membersWithUsers;
+    return await Promise.all(
+      members.map(async (member) => {
+        const [user, presence] = await Promise.all([
+          ctx.db.get(member.userId),
+          getUserPresenceRow(ctx.db, member.userId),
+        ]);
+        if (!user) return { ...member, user: null };
+        const seen = mergeLastSeen(presence, user);
+        return {
+          ...member,
+          user: {
+            _id: user._id,
+            email: user.email,
+            fullName: user.fullName,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            lastSeenAt: seen.lastSeenAt,
+            lastSeenPath: seen.lastSeenPath,
+          },
+        };
+      }),
+    );
   },
 });
+
+export const teammateValidator = v.object({
+  _id: v.id("users"),
+  fullName: v.optional(v.string()),
+  email: v.optional(v.string()),
+  accentColor: v.optional(accentColorValidator),
+});
+
+export async function listRepoTeammates(
+  db: GenericDatabaseReader<DataModel>,
+  repoId: Id<"githubRepos">,
+  userId: Id<"users">,
+): Promise<Infer<typeof teammateValidator>[]> {
+  if (!(await hasRepoAccess(db, repoId, userId))) return [];
+  const repo = await db.get(repoId);
+  const teamId = repo?.teamId;
+  if (!teamId) return [];
+
+  const members = await db
+    .query("teamMembers")
+    .withIndex("by_team", (q) => q.eq("teamId", teamId))
+    .take(LIST_LIMIT);
+
+  const callerOnTeam = members.some((m) => m.userId === userId);
+  const users = await Promise.all(members.map((member) => db.get(member.userId)));
+  return users.flatMap((user) =>
+    user
+      ? [
+          {
+            _id: user._id,
+            fullName: user.fullName,
+            email: callerOnTeam ? user.email : undefined,
+            accentColor: user.customTheme?.accentColor,
+          },
+        ]
+      : [],
+  );
+}
 
 /**
  * Lists the user profiles that can be `@`-mentioned in a repo: the members of
@@ -111,39 +141,10 @@ export const list = authQuery({
  */
 export const listForRepo = authQuery({
   args: { repoId: v.id("githubRepos") },
-  returns: v.array(
-    v.object({
-      _id: v.id("users"),
-      fullName: v.optional(v.string()),
-      email: v.optional(v.string()),
-    }),
-  ),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const repo = await ctx.db.get(args.repoId);
-    const teamId = repo?.teamId;
-    if (!teamId) return [];
-
-    const members = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team", (q) => q.eq("teamId", teamId))
-      .collect();
-
-    const users = [];
-    for (const member of members) {
-      const user = await ctx.db.get(member.userId);
-      if (!user) continue;
-      users.push({
-        _id: user._id,
-        fullName: user.fullName,
-        email: user.email,
-      });
-    }
-    return users;
-  },
+  returns: v.array(teammateValidator),
+  handler: (ctx, args) => listRepoTeammates(ctx.db, args.repoId, ctx.userId),
 });
 
-/** Adds a user to a team by email. Only team owners can add members. */
 export const add = authMutation({
   args: {
     teamId: v.id("teams"),
@@ -151,6 +152,7 @@ export const add = authMutation({
   },
   returns: v.id("teamMembers"),
   handler: async (ctx, args) => {
+    await rejectSandboxCaller(ctx);
     await requireTeamOwner(
       ctx.db,
       args.teamId,
@@ -196,6 +198,7 @@ export const remove = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    await rejectSandboxCaller(ctx);
     await requireTeamOwner(
       ctx.db,
       args.teamId,
@@ -213,25 +216,13 @@ export const remove = authMutation({
       throw new Error("User is not a member of this team");
     }
 
-    if (args.userId === ctx.userId) {
-      const allOwners = await ctx.db
-        .query("teamMembers")
-        .withIndex("by_team_and_role", (q) =>
-          q.eq("teamId", args.teamId).eq("role", "owner"),
-        )
-        .collect();
-
-      if (allOwners.length === 1) {
-        throw new Error("Cannot remove the last owner from the team");
-      }
-    }
+    await assertNotLastOwner(ctx.db, targetMembership, "remove");
 
     await ctx.db.delete(targetMembership._id);
     return null;
   },
 });
 
-/** Changes a team member's role (owner/member). Only owners can change roles. */
 export const updateRole = authMutation({
   args: {
     teamId: v.id("teams"),
@@ -240,6 +231,7 @@ export const updateRole = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    await rejectSandboxCaller(ctx);
     await requireTeamOwner(
       ctx.db,
       args.teamId,
@@ -255,6 +247,10 @@ export const updateRole = authMutation({
 
     if (!targetMembership) {
       throw new Error("User is not a member of this team");
+    }
+
+    if (args.role !== "owner") {
+      await assertNotLastOwner(ctx.db, targetMembership, "demote");
     }
 
     await ctx.db.patch(targetMembership._id, { role: args.role });

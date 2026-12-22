@@ -1,4 +1,11 @@
-import { mkdirSync, readFileSync } from "fs";
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "fs";
+import * as nodeModule from "node:module";
 import type {
   Agent,
   AgentOptions,
@@ -14,13 +21,12 @@ import type {
 } from "@cursor/sdk";
 import type { SqliteLocalAgentStore } from "@cursor/sdk/sqlite";
 import {
+  CURSOR_RUNTIME_HOME_DIR,
   CURSOR_SDK_STORE_DIR,
   MAX_TOTAL_RUNTIME_MS,
-  NO_WRITES,
   NO_OUTPUT_CHECK_INTERVAL_MS,
   NO_OUTPUT_TIMEOUT_MS,
   AGENT_CWD,
-  SYSTEM_PROMPT,
   cursorFastMode,
   cursorReasoningLevel,
   cursorUse1mContext,
@@ -31,12 +37,11 @@ import { cursorCompactionEventPhase } from "./cursor.js";
 import { pushNoticeStep, updateThinkingStep } from "../parse/canonical.js";
 import { emitParsedStreamLine } from "../parse/streamRouter.js";
 import {
-  appendToRawLogFile,
   recordSdkAttemptFailure,
   recordSdkRetry,
   trimBufferHead,
 } from "../runtime/buffers.js";
-import { callbackState as S, resetAttemptState } from "../runtime/state.js";
+import { callbackState as S } from "../runtime/state.js";
 import {
   syncCursorStateToPersist,
   writeCursorSessionState,
@@ -46,21 +51,20 @@ import type {
   ProviderAttemptResult,
   SessionMode,
 } from "../types.js";
-import { log } from "../utils.js";
-import { buildStandardSdkAttemptResult } from "./attemptResult.js";
+import {
+  isJsonObject,
+  log,
+  readTurnPrompt,
+  withSystemPrompt,
+} from "../utils.js";
+import { beginSdkAttempt, finishSdkAttempt } from "./attemptResult.js";
 import { resolvePinnedSdkEntry, type JsonLike } from "./claudeSdk.js";
 
 const SDK_PACKAGE = "@cursor/sdk";
 const SDK_VERSION = "1.0.28";
-/** ESM entry inside the package (its exports map's `import` target). */
 const SDK_ENTRY_RELPATH = "/dist/esm/index.js";
-/**
- * SQLite store entry (`@cursor/sdk/sqlite`). The package ships it apart from
- * the main entry so importing the SDK does not load the sqlite driver.
- */
 const SDK_SQLITE_ENTRY_RELPATH = "/dist/esm/sqlite.js";
 
-/** SDK setup should return a local handle quickly; model work happens later. */
 const CURSOR_AGENT_SETUP_TIMEOUT_MS = 30_000;
 /**
  * Env var the SDK reads inside `Agent.create`/`Agent.resume` instead of its own
@@ -74,20 +78,8 @@ const CURSOR_AGENT_SETUP_TIMEOUT_MS = 30_000;
  */
 export const CURSOR_SDK_LOCAL_MODEL_CATALOG_ENV =
   "CURSOR_SDK_LOCAL_MODEL_CATALOG_JSON";
-/** `Agent.send` only creates the run. A minute here is a wedged SDK session. */
 const CURSOR_SEND_START_TIMEOUT_MS = 60_000;
-/**
- * Silence budget before the first visible event, rolling from the last SDK
- * event of ANY type: a stream still emitting lifecycle events (status, usage,
- * compaction summaries) is a live agent, not a stall. Only total silence
- * trips it — and before visible output, replaying the SAME agent is still
- * safe. Matches Claude's `NO_OUTPUT_TIMEOUT_MS × 5` silence kill: a resumed
- * grok-4.6 xhigh turn routinely thinks (or silently compacts) for more than
- * one minute before thinking/assistant/tool_call, and the old 60s budget
- * false-triggered a replacement agent that wiped the session.
- */
 const CURSOR_FIRST_VISIBLE_EVENT_TIMEOUT_MS = NO_OUTPUT_TIMEOUT_MS * 5;
-/** Once output exists, allow long model pauses without replaying or aborting. */
 const CURSOR_POST_EVENT_SILENCE_TIMEOUT_MS = NO_OUTPUT_TIMEOUT_MS * 5;
 const CURSOR_RESULT_SETTLE_TIMEOUT_MS = 30_000;
 
@@ -129,7 +121,6 @@ export async function waitForCursorPhase<T>(args: {
       try {
         args.onTimeout?.();
       } catch {
-        /* the timeout still owns the result */
       }
       reject(new CursorPhaseTimeoutError(args.phase, args.timeoutMs));
     }, args.timeoutMs);
@@ -141,7 +132,6 @@ export async function waitForCursorPhase<T>(args: {
   }
 }
 
-/** Safe to retry only before a resumed run emitted anything user-visible. */
 export function shouldRetryStalledCursorResume(error: Error): boolean {
   return (
     error instanceof CursorPhaseTimeoutError &&
@@ -150,11 +140,6 @@ export function shouldRetryStalledCursorResume(error: Error): boolean {
   );
 }
 
-/**
- * A creation that never returned a handle has no context to lose, so reissuing
- * it is always safe. Creation is only the first turn or a wiped store
- * (`agent_not_found`); a stalled resume must never reach this path.
- */
 export function shouldRetryStalledCursorCreate(error: Error): boolean {
   return (
     error instanceof CursorPhaseTimeoutError &&
@@ -162,17 +147,10 @@ export function shouldRetryStalledCursorCreate(error: Error): boolean {
   );
 }
 
-/**
- * The persisted agent IS the session, the way Claude's `resume: sessionId`
- * is. A replacement is only legal when the store no longer has that agent —
- * any other error (including a pre-output stall) must keep the saved id so
- * the next turn resumes it instead of minting a blank conversation.
- */
 export function canReplaceCursorAgent(error: Error): boolean {
   return isAgentNotFound(error);
 }
 
-/** SDK events that prove the user has seen model work and replay is unsafe. */
 export function cursorEventHasVisibleActivity(type: string): boolean {
   return type === "thinking" || type === "assistant" || type === "tool_call";
 }
@@ -184,9 +162,6 @@ export function cursorEventWaitTimeoutMs(args: {
   toolInFlight: boolean;
   compactionInFlight: boolean;
 }): number {
-  // An in-place compaction can outlast every silence budget and MUST NOT be
-  // mistaken for a hang: replacing a compacting agent is exactly the agent
-  // rotation the resume-always design exists to prevent.
   if (args.toolInFlight || args.compactionInFlight) return MAX_TOTAL_RUNTIME_MS;
   if (args.sawVisibleActivity) return CURSOR_POST_EVENT_SILENCE_TIMEOUT_MS;
   return Math.max(
@@ -195,7 +170,6 @@ export function cursorEventWaitTimeoutMs(args: {
   );
 }
 
-/** Official SDK types are erased from the standalone callback bundle. */
 type SdkModelParameterValue = ModelParameterValue;
 type SdkModelSelection = ModelSelection;
 
@@ -254,29 +228,6 @@ export function filterModeParamsByModel(
 
 type SdkAgentOptions = AgentOptions;
 
-/**
- * Cursor's built-in tools that modify the workspace, denied when `NO_WRITES`.
- *
- * A denylist rather than the sibling `tools` allowlist: the SDK documents
- * `disallowedTools` as "everything else in the default toolset remains
- * available — including tools added to the platform after this SDK was
- * released", so an SDK bump cannot silently strip Ave's read-only tools. An
- * allowlist would have to be revisited on every upgrade.
- *
- * `shell` and `mcp` are deliberately absent: the master reads production logs
- * through the shell, and `mcp` is a capability group whose omission "disables
- * MCP entirely" — which would remove the very orchestration tools it exists to
- * use. Shell writes are therefore prompt-enforced, not tool-enforced.
- *
- * Passed via the shared `options` object, so it reaches both `Agent.create` and
- * `Agent.resume` — required, because the SDK does not persist it on the agent.
- */
-const CURSOR_WRITE_TOOLS: NonNullable<AgentOptions["disallowedTools"]> = [
-  "edit",
-  "delete",
-  "applyAgentDiff",
-];
-
 type SdkTokenUsage = TokenUsage;
 type SdkAgentUsage = AgentUsage;
 type SdkUsageCost = UsageCost;
@@ -292,52 +243,71 @@ type CursorSdkSqliteModule = {
   SqliteLocalAgentStore: typeof SqliteLocalAgentStore;
 };
 
-let loadedSdk: CursorSdkModule | null = null;
-let loadedSdkSqlite: CursorSdkSqliteModule | null = null;
+function enableSdkCompileCache(): void {
+  try {
+    nodeModule.enableCompileCache?.();
+  } catch {
+  }
+}
 
-/**
- * Imports the Cursor SDK version `cursorParseLine` was written against. Taking
- * whatever the sandbox happens to hold is not safe here: the parser matches the
- * 1.0.x message type names exactly, so a drifted SDK streams events it drops on
- * the floor and the turn renders as a bare "Working..." for its whole duration.
- */
-async function loadCursorSdk(): Promise<CursorSdkModule> {
-  // Memoized so the warm daemon pays the resolve (`npm root -g`, manifest
-  // reads) and the import once for the whole session instead of once per turn.
-  // The one-shot path calls this exactly once, so nothing changes there.
-  if (loadedSdk) return loadedSdk;
-  const mod: CursorSdkModule = await import(
+function flushSdkCompileCache(): void {
+  try {
+    nodeModule.flushCompileCache?.();
+  } catch {
+  }
+}
+
+let loadedSdk: Promise<CursorSdkModule> | null = null;
+let loadedSdkSqlite: Promise<CursorSdkSqliteModule> | null = null;
+
+function loadCursorSdk(): Promise<CursorSdkModule> {
+  enableSdkCompileCache();
+  loadedSdk ??= import(
     resolvePinnedSdkEntry({
       packageName: SDK_PACKAGE,
       version: SDK_VERSION,
       entryRelPath: SDK_ENTRY_RELPATH,
     })
+  ).then(
+    (mod: CursorSdkModule) => {
+      flushSdkCompileCache();
+      return mod;
+    },
+    (error: Error) => {
+      loadedSdk = null;
+      throw error;
+    },
   );
-  loadedSdk = mod;
-  return mod;
+  return loadedSdk;
 }
 
-/**
- * Imports the same pinned SDK's separate sqlite entry. Kept apart from
- * `loadCursorSdk` because the package ships it as its own export precisely so
- * the main entry does not pull in the sqlite driver, and the two imports must
- * stay independent for that to hold.
- */
-async function loadCursorSdkSqlite(): Promise<CursorSdkSqliteModule> {
-  if (loadedSdkSqlite) return loadedSdkSqlite;
-  const mod: CursorSdkSqliteModule = await import(
+function loadCursorSdkSqlite(): Promise<CursorSdkSqliteModule> {
+  enableSdkCompileCache();
+  loadedSdkSqlite ??= import(
     resolvePinnedSdkEntry({
       packageName: SDK_PACKAGE,
       version: SDK_VERSION,
       entryRelPath: SDK_SQLITE_ENTRY_RELPATH,
     })
+  ).then(
+    (mod: CursorSdkSqliteModule) => {
+      flushSdkCompileCache();
+      return mod;
+    },
+    (error: Error) => {
+      loadedSdkSqlite = null;
+      throw error;
+    },
   );
-  loadedSdkSqlite = mod;
-  return mod;
+  return loadedSdkSqlite;
 }
 
-function readPromptText(): string {
-  return readFileSync("/tmp/design-prompt.txt", "utf8");
+export function preloadCursorSdk(): void {
+  try {
+    loadCursorSdk().catch(() => undefined);
+    loadCursorSdkSqlite().catch(() => undefined);
+  } catch {
+  }
 }
 
 /**
@@ -368,72 +338,147 @@ export function cursorModelCatalogJson(
   );
 }
 
-/**
- * Builds the SDK ModelSelection for the configured eva model. Eva slugs bake a
- * reasoning level into the id (grok-4.5-low); the SDK's model list carries the
- * base id with reasoning exposed as a per-model parameter whose id is not
- * documented — so discover it from Cursor.models.list() at runtime: first a
- * parameter definition allowing the level value, then a variant carrying it.
- * A reasoning miss (no level, list unavailable, model/parameter absent) keeps
- * the base id and any explicitly selected Fast or context parameters.
- */
+type CursorModelResolution = {
+  selection: SdkModelSelection;
+  catalog: string | null;
+};
+
+const CURSOR_MODEL_RESOLUTION_CACHE_FILE =
+  CURSOR_RUNTIME_HOME_DIR + "/model-resolution.json";
+const CURSOR_MODEL_RESOLUTION_MAX_AGE_MS = 60 * 60 * 1000;
+
+function cursorModelResolutionKey(): string {
+  return [
+    normalizedCursorModel,
+    cursorReasoningLevel,
+    String(cursorFastMode),
+    String(cursorUse1mContext),
+  ].join("|");
+}
+
+function readCachedCursorModelResolution(): CursorModelResolution | null {
+  try {
+    const ageMs =
+      Date.now() - statSync(CURSOR_MODEL_RESOLUTION_CACHE_FILE).mtimeMs;
+    if (ageMs > CURSOR_MODEL_RESOLUTION_MAX_AGE_MS) return null;
+    const cached: JsonLike = JSON.parse(
+      readFileSync(CURSOR_MODEL_RESOLUTION_CACHE_FILE, "utf8"),
+    );
+    if (!isJsonObject(cached)) {
+      return null;
+    }
+    const selection = cached.selection;
+    if (
+      cached.key !== cursorModelResolutionKey() ||
+      typeof cached.catalog !== "string" ||
+      !selection ||
+      typeof selection !== "object" ||
+      Array.isArray(selection) ||
+      typeof selection.id !== "string"
+    ) {
+      return null;
+    }
+    const params: SdkModelParameterValue[] = [];
+    for (const param of Array.isArray(selection.params)
+      ? selection.params
+      : []) {
+      if (!isJsonObject(param)) continue;
+      if (typeof param.id !== "string" || typeof param.value !== "string") {
+        continue;
+      }
+      params.push({ id: param.id, value: param.value });
+    }
+    return {
+      selection:
+        params.length > 0 ? { id: selection.id, params } : { id: selection.id },
+      catalog: cached.catalog,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedCursorModelResolution(
+  resolution: CursorModelResolution,
+): void {
+  try {
+    mkdirSync(CURSOR_RUNTIME_HOME_DIR, { recursive: true });
+    const tmpFile =
+      CURSOR_MODEL_RESOLUTION_CACHE_FILE + "." + String(process.pid);
+    writeFileSync(
+      tmpFile,
+      JSON.stringify({ key: cursorModelResolutionKey(), ...resolution }),
+    );
+    renameSync(tmpFile, CURSOR_MODEL_RESOLUTION_CACHE_FILE);
+  } catch (error) {
+    log(
+      "resolveCursorModelSelection: cache write failed (" +
+        (error instanceof Error ? error.message : String(error)) +
+        ")",
+    );
+  }
+}
+
 async function resolveCursorModelSelection(
   sdk: CursorSdkModule,
 ): Promise<SdkModelSelection> {
-  const base = normalizedCursorModel;
-  const level = cursorReasoningLevel;
-  // Cursor first-party models can default to their higher-priced Fast variant,
-  // so send the explicit boolean — but only once the model's parameter list
-  // confirms the undocumented id (filterModeParamsByModel). Context is opt-in.
-  const candidates = cursorModeParams(base, cursorFastMode, cursorUse1mContext);
-  const opted = { fastMode: cursorFastMode, use1mContext: cursorUse1mContext };
-  if (candidates.length === 0 && !level) {
-    return { id: base };
+  const cached = readCachedCursorModelResolution();
+  const resolution = cached ?? (await fetchCursorModelSelection(sdk));
+  if (cached) {
+    void fetchCursorModelSelection(sdk).catch(() => undefined);
   }
+  if (resolution.catalog) {
+    process.env[CURSOR_SDK_LOCAL_MODEL_CATALOG_ENV] = resolution.catalog;
+  }
+  return resolution.selection;
+}
 
-  let model: SdkModel | undefined;
-  let listUnavailable = false;
+async function fetchCursorModelSelection(
+  sdk: CursorSdkModule,
+): Promise<CursorModelResolution> {
+  const base = normalizedCursorModel;
+  let models: SdkModel[] | null = null;
   try {
     const list = sdk.Cursor?.models?.list;
     if (list) {
-      // The fetch had no deadline of its own, so a hung list could burn the
-      // whole turn before agent setup even started.
-      const models = await waitForCursorPhase({
+      const listed = await waitForCursorPhase({
         task: list(),
         phase: "fetching the model list",
         timeoutMs: CURSOR_AGENT_SETUP_TIMEOUT_MS,
       });
-      if (Array.isArray(models)) {
-        // Hand the SDK the list it would otherwise fetch again itself inside
-        // Agent.create/Agent.resume, so agent setup stays local.
-        const catalog = cursorModelCatalogJson(models);
-        if (catalog) process.env[CURSOR_SDK_LOCAL_MODEL_CATALOG_ENV] = catalog;
-      }
-      model = Array.isArray(models)
-        ? models.find(
-            (entry) => entry && typeof entry === "object" && entry.id === base,
-          )
-        : undefined;
-      if (!model) {
-        log(
-          "resolveCursorModelSelection: model " +
-            base +
-            " not in Cursor.models.list — keeping opted-in params only",
-        );
-      }
-    } else {
-      listUnavailable = true;
+      if (Array.isArray(listed)) models = listed;
     }
   } catch (error) {
     const messageText = error instanceof Error ? error.message : String(error);
-    listUnavailable = true;
     log(
       "resolveCursorModelSelection: model list failed — keeping opted-in params only (" +
         messageText +
         ")",
     );
   }
+  const model = models?.find(
+    (entry) => entry && typeof entry === "object" && entry.id === base,
+  );
+  if (models && !model) {
+    log(
+      "resolveCursorModelSelection: model " +
+        base +
+        " not in Cursor.models.list — keeping opted-in params only",
+    );
+  }
+  const catalog = models ? cursorModelCatalogJson(models) : null;
+  const selection = selectCursorModel(model);
+  if (catalog && model) {
+    writeCachedCursorModelResolution({ selection, catalog });
+  }
+  return { selection, catalog };
+}
 
+function selectCursorModel(model: SdkModel | undefined): SdkModelSelection {
+  const base = normalizedCursorModel;
+  const level = cursorReasoningLevel;
+  const candidates = cursorModeParams(base, cursorFastMode, cursorUse1mContext);
+  const opted = { fastMode: cursorFastMode, use1mContext: cursorUse1mContext };
   const params = filterModeParamsByModel(candidates, model, opted);
   if (params.length < candidates.length && model) {
     log(
@@ -447,7 +492,7 @@ async function resolveCursorModelSelection(
         " — dropped",
     );
   }
-  if (!level || listUnavailable || !model) {
+  if (!level || !model) {
     return params.length > 0 ? { id: base, params } : { id: base };
   }
 
@@ -493,7 +538,6 @@ async function resolveCursorModelSelection(
   return params.length > 0 ? { id: base, params } : { id: base };
 }
 
-/** Reads an SDK error's `code` field without assertions (Error → overlap via message). */
 function errorCode(error: Error): string {
   const withCode: { message: string; code?: string } = error;
   return typeof withCode.code === "string" ? withCode.code : "";
@@ -506,14 +550,7 @@ function isAgentNotFound(error: Error): boolean {
   );
 }
 
-/**
- * Cursor's backend rejects a run with the Connect-RPC code
- * `resource_exhausted` (its HTTP 429: rate limit or usage quota) — observed in
- * prod as a grok-4.6 turn erroring after ~40s with zero tokens used. The
- * condition is usually transient, so retry with backoff before surfacing, and
- * surface a readable message instead of the raw `[resource_exhausted] Error`.
- */
-export const RESOURCE_EXHAUSTED_RETRY_DELAYS_MS = [15_000, 30_000];
+const RESOURCE_EXHAUSTED_RETRY_DELAYS_MS = [15_000, 30_000];
 
 export function isResourceExhaustedMessage(text: string): boolean {
   return text.includes("resource_exhausted");
@@ -536,29 +573,19 @@ export type CursorTurnOutcome = {
   resultText: string;
   durationMs: number;
   usage: UsageTokens;
-  /** Undiscounted model cost of this turn, absent when Cursor did not report it. */
   costUsd?: number;
 };
 
-/**
- * Cost the Cursor backend has billed an agent, normalized from `getUsage()`.
- * `null` cost means "not reported (yet)", which is distinct from a reported 0
- * (request-priced, plan-included and BYOK usage all bill 0 raw cents).
- */
 export type CursorCostSnapshot = {
-  /** Agent-lifetime raw cost in float cents. */
   totalRawCents: number | null;
-  /** Per-turn groups, keyed by the backend's usage UUID (not our run id). */
   entries: { runId: string; rawCents: number | null }[];
 };
 
-/** A never-billed agent: the correct baseline for an agent created just now. */
 export const EMPTY_CURSOR_COST_SNAPSHOT: CursorCostSnapshot = {
   totalRawCents: null,
   entries: [],
 };
 
-/** Reads the `AgentUsage` returned by `agent.getUsage()` into a cost snapshot. */
 export function readCursorCostSnapshot(
   value: SdkAgentUsage | JsonLike | undefined,
 ): CursorCostSnapshot {
@@ -635,31 +662,21 @@ export function attributeCursorTurnRawCents(
  */
 export const COST_LOOKUP_RETRY_DELAYS_MS = [2_000, 2_000];
 
-/**
- * Dollars this turn cost, or `undefined` when Cursor never reported it — the
- * downstream parser then defaults to 0, so a missing cost is never fatal.
- * A missing baseline (`before === null`, i.e. the pre-send lookup failed on a
- * resumed agent) resolves to `undefined` rather than charging this turn for the
- * agent's whole history.
- */
 export async function resolveCursorTurnCostUsd(deps: {
   before: CursorCostSnapshot | null;
   fetchAfter: () => Promise<CursorCostSnapshot | null>;
   sleep: (delayMs: number) => Promise<void>;
-  retryDelaysMs?: readonly number[];
 }): Promise<number | undefined> {
   if (!deps.before) return undefined;
-  const delays = deps.retryDelaysMs ?? COST_LOOKUP_RETRY_DELAYS_MS;
   for (let attempt = 0; ; attempt++) {
     const after = await deps.fetchAfter();
     const rawCents = after
       ? attributeCursorTurnRawCents(deps.before, after)
       : null;
     if (rawCents !== null) {
-      // Float cents to dollars, at a precision cents can actually carry.
       return Math.round((rawCents / 100) * 1e6) / 1e6;
     }
-    const delayMs = delays[attempt];
+    const delayMs = COST_LOOKUP_RETRY_DELAYS_MS[attempt];
     if (delayMs === undefined) return undefined;
     await deps.sleep(delayMs);
   }
@@ -724,7 +741,6 @@ export async function runTurnWithResourceExhaustedRetries(deps: {
   }
 }
 
-/** Extracts camelCase TokenUsage fields from a stream `usage` event or RunResult. */
 function readUsageTokens(
   value: JsonLike | SdkTokenUsage | undefined,
 ): UsageTokens | null {
@@ -738,46 +754,15 @@ function readUsageTokens(
 }
 
 export type CursorAttemptOverrides = {
-  /**
-   * The turn's prompt. One-shot runs omit it and read the prompt file the
-   * launch uploaded; the warm daemon has no such file (it launches with an
-   * empty prompt) and passes the prompt it claimed instead.
-   */
   promptText?: string;
-  /**
-   * Receives a handle that aborts this attempt's run. The daemon calls it when
-   * a claim response drains a user cancel, so the attempt returns instead of
-   * running to completion.
-   */
-  onAbortHandle?: (abort: () => void) => void;
 };
 
-/**
- * Runs one Cursor turn via the Cursor SDK (local agent in-process).
- *
- * Integration model mirrors runClaudeSdkAttempt: every SDK stream event is
- * serialized to a JSON line and pushed through the realtime pipeline
- * (processRealtimeStdoutChunk -> cursorParseLine -> canonical events ->
- * accumulated steps / session capture), so streaming, activity, session
- * persistence and completion share the same parser plumbing as other
- * providers. The turn result has no stream event in the SDK — it is
- * synthesized from run.wait() as a final `{type:"result"}` line, carrying the
- * SDK's real token usage (the CLI reported zeros).
- */
 export async function runCursorSdkAttempt(
   sessionMode: SessionMode,
   overrides: CursorAttemptOverrides = {},
 ): Promise<ProviderAttemptResult> {
-  resetAttemptState();
-  S.activeAttemptStartedAt = Date.now();
-  const startupActivity = cursorAgentStartupActivity(sessionMode);
-  updateThinkingStep(startupActivity.label, startupActivity.detail);
-  log(
-    "runCursorSdkAttempt started (mode=" +
-      sessionMode.mode +
-      ", sessionId=" +
-      (sessionMode.sessionId || "none") +
-      ")",
+  beginSdkAttempt("runCursorSdkAttempt", sessionMode, () =>
+    cursorAgentStartupActivity(sessionMode),
   );
 
   let attemptOutput = "";
@@ -790,56 +775,27 @@ export async function runCursorSdkAttempt(
   let attemptErrorMessage = "";
   let lastStreamUsage: UsageTokens | null = null;
   let activeRun: SdkRun | null = null;
-  let abortedByCaller = false;
 
   const cancelRun = (): void => {
     if (!activeRun) return;
     activeRun.cancel().catch(() => {
-      /* already finished */
     });
   };
-  // Registered before the first await so a cancel racing agent setup is not
-  // dropped: `runTurn` re-applies the abort once the run exists.
-  overrides.onAbortHandle?.(() => {
-    abortedByCaller = true;
-    cancelRun();
-  });
 
   const sdk = await loadCursorSdk();
   const sqlite = await loadCursorSdkSqlite();
   mkdirSync(CURSOR_SDK_STORE_DIR, { recursive: true });
-  // SQLite, not the SDK's JSONL store, because the JSONL store re-reads and
-  // re-parses the whole file on every `get` and rewrites it whole on every
-  // append, while a resumed `send()` hydrates the conversation one
-  // `checkpoints.get` per stored blob — 56 of them after a single 12-tool-call
-  // turn. Resume therefore cost time quadratic in conversation length and blew
-  // CURSOR_SEND_START_TIMEOUT_MS twice per turn after a heavy first turn
-  // (prod, 3 Sep 2026). In that reproduction the same resumed `send()` took
-  // 24 ms against SQLite, whose reads and appends stay constant-time.
-  //
-  // Legacy `*.ndjson` files left in this directory are ignored: an agent id
-  // saved before this change resumes as `agent_not_found` and the existing
-  // recovery starts a fresh agent once. Deliberately no migration — reading
-  // those files is the slow path being removed.
   const store = await sqlite.SqliteLocalAgentStore.open({
-    // Same directory the agent runs in, so stored agents stay keyed to the
-    // workspace they were created against (AGENT_CWD is WORK_DIR unless a
-    // multi-repo session roots the harness at the workspace instead).
     workspaceRef: AGENT_CWD,
     stateRoot: CURSOR_SDK_STORE_DIR,
   });
   const options: SdkAgentOptions = {
     apiKey: (process.env.CURSOR_API_KEY || "").trim(),
     model: await resolveCursorModelSelection(sdk),
-    // Manual smoke test (tests/linkedReposHarness.manual.md) decides whether
-    // Cursor can edit outside cwd in a multi-repo session; if not, set
-    // EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace instead — no
-    // rebuild needed.
     local: { cwd: AGENT_CWD, store },
     ...(Object.keys(evaMcpServers).length > 0
       ? { mcpServers: evaMcpServers }
       : {}),
-    ...(NO_WRITES ? { disallowedTools: [...CURSOR_WRITE_TOOLS] } : {}),
   };
 
   const persistAgentId = (agentId: string): void => {
@@ -863,8 +819,6 @@ export async function runCursorSdkAttempt(
     try {
       created = await create();
     } catch (error) {
-      // First turn or a wiped store: a stalled create holds no context, so
-      // give it one more go before the turn dies.
       if (!(error instanceof Error) || !shouldRetryStalledCursorCreate(error)) {
         throw error;
       }
@@ -896,12 +850,6 @@ export async function runCursorSdkAttempt(
     return resumed;
   };
 
-  // Resume is Claude-shaped: the persisted agent id is the conversation.
-  // A wiped store (`agent_not_found`) is the only case that may mint a
-  // replacement — Cursor cannot reopen a missing id the way Claude retries
-  // `session` with the same id. Transient resume failures retry the SAME
-  // agent; they must not fall through to createFreshAgent, which would
-  // persist a blank id and make every later turn start over.
   let resumedExistingAgent = false;
   let agent: SdkAgent;
   if (sessionMode.mode === "resume" && sessionMode.sessionId) {
@@ -952,10 +900,9 @@ export async function runCursorSdkAttempt(
     agent = await createFreshAgent();
   }
 
-  const promptText = overrides.promptText ?? readPromptText();
-  const combinedPrompt = SYSTEM_PROMPT
-    ? SYSTEM_PROMPT + "\n\n" + promptText
-    : promptText;
+  const combinedPrompt = withSystemPrompt(
+    overrides.promptText ?? readTurnPrompt(),
+  );
 
   const healthTimer = setInterval(() => {
     const now = Date.now();
@@ -965,11 +912,6 @@ export async function runCursorSdkAttempt(
       cancelRun();
       return;
     }
-    // The SDK emits nothing between a tool call and its result, so a long
-    // silent tool is indistinguishable from a hang by message silence alone:
-    // while a tool is in flight only the hard runtime cap applies, and the
-    // silence clock restarts once the tool result lands. An in-place
-    // compaction (summary-started .. summary-completed) is the same shape.
     if (S.inFlightToolUses > 0 || compactionInFlight) {
       lastMessageAt = now;
     }
@@ -988,7 +930,6 @@ export async function runCursorSdkAttempt(
     attemptOutput = trimBufferHead(attemptOutput + line);
   };
 
-  /** `getUsage()` is one cloud round trip; a failure only costs us the cost. */
   const readCostSnapshot = async (
     activeAgent: SdkAgent,
   ): Promise<CursorCostSnapshot | null> => {
@@ -1010,18 +951,9 @@ export async function runCursorSdkAttempt(
     activeAgent: SdkAgent,
     agentIsFresh: boolean,
   ): Promise<CursorTurnOutcome> => {
-    // An agent created in this attempt has never been billed, so its baseline
-    // is zero by construction — no round trip, and a lookup failure can never
-    // cost a first turn its cost. A resumed agent's totals carry its prior
-    // turns, so read the baseline; the request is issued before the send and
-    // only awaited after the run, so it never delays the turn. (A rejected
-    // resource_exhausted retry bills nothing, so a fresh agent's baseline stays
-    // zero across the retries within this attempt.)
     const costBefore = agentIsFresh
       ? Promise.resolve(EMPTY_CURSOR_COST_SNAPSHOT)
       : readCostSnapshot(activeAgent);
-    // `force` expires a run left marked active by a killed prior callback
-    // (user stop is a process-level kill); a no-op otherwise.
     updateThinkingStep(
       "Waiting for Cursor...",
       "Starting the Grok model run...",
@@ -1035,13 +967,9 @@ export async function runCursorSdkAttempt(
       onTimeout: () => activeAgent.close(),
     });
     activeRun = run;
-    if (abortedByCaller) cancelRun();
     updateThinkingStep("Waiting for Grok...", "The model is thinking...");
     const messages = run.stream()[Symbol.asyncIterator]();
     let sawVisibleActivity = false;
-    // Rolling liveness clock: any received SDK event restarts the pre-visible
-    // window, so a resume that streams lifecycle events (status, compaction
-    // summaries) while it warms up is never misread as a stall.
     lastMessageAt = Date.now();
     compactionInFlight = false;
     while (true) {
@@ -1077,8 +1005,7 @@ export async function runCursorSdkAttempt(
       if (message.type === "usage") {
         lastStreamUsage = readUsageTokens(message.usage) ?? lastStreamUsage;
       }
-      if (timedOutForMaxRuntime || timedOutForNoOutput || abortedByCaller)
-        break;
+      if (timedOutForMaxRuntime || timedOutForNoOutput) break;
     }
     const result = await waitForCursorPhase({
       task: run.wait(),
@@ -1112,7 +1039,6 @@ export async function runCursorSdkAttempt(
       is_error: outcome.isError,
       result: outcome.resultText,
       duration_ms: outcome.durationMs,
-      // Omitted when Cursor reported no cost; the parser then defaults to 0.
       ...(outcome.costUsd === undefined
         ? {}
         : { total_cost_usd: outcome.costUsd }),
@@ -1135,8 +1061,7 @@ export async function runCursorSdkAttempt(
     emitTurnResult(
       await runTurnWithResourceExhaustedRetries({
         runTurn: () => runTurn(activeAgent, agentIsFresh),
-        aborted: () =>
-          timedOutForMaxRuntime || timedOutForNoOutput || abortedByCaller,
+        aborted: () => timedOutForMaxRuntime || timedOutForNoOutput,
         onRetry: (retryDelayMs, attempt) => {
           log(
             "runCursorSdkAttempt: resource_exhausted — retrying in " +
@@ -1161,13 +1086,10 @@ export async function runCursorSdkAttempt(
     );
   };
 
-  // Closes the failed agent and clears the attempt's stall bookkeeping so the
-  // next recovery attempt starts from a clean clock.
   const resetForRecovery = (failedAgent: SdkAgent): void => {
     try {
       failedAgent.close();
     } catch {
-      /* already closed */
     }
     activeRun = null;
     timedOutForNoOutput = false;
@@ -1179,14 +1101,6 @@ export async function runCursorSdkAttempt(
     try {
       await runTurnWithRetries(agent, !resumedExistingAgent);
     } catch (error) {
-      // A resumed agent whose stored runs are unreadable can throw
-      // agent_not_found past resume (at send/stream/wait), and a resumed run
-      // can stall before its first event. The session's agent IS its memory
-      // (Claude just resumes the same id and lets the model compact), so a
-      // stall reopens the SAME agent once. A second stall fails the turn
-      // instead of minting a blank replacement — persistAgentId on create
-      // would overwrite the saved id and every later turn would start over.
-      // Only a definitive agent_not_found may create: the store is gone.
       if (!resumedExistingAgent || !(error instanceof Error)) {
         throw error;
       }
@@ -1259,49 +1173,25 @@ export async function runCursorSdkAttempt(
     try {
       agent.close();
     } catch {
-      /* already closed */
     }
     try {
       await store.dispose();
     } catch {
-      /* already closed */
     }
   }
 
-  const code =
-    sawResult &&
-    !resultIsError &&
-    !timedOutForMaxRuntime &&
-    !timedOutForNoOutput
-      ? 0
-      : 1;
-  log(
-    "runCursorSdkAttempt finished in " +
-      String(Date.now() - S.activeAttemptStartedAt) +
-      "ms (code=" +
-      code +
-      ", sawResult=" +
-      sawResult +
-      ", resultIsError=" +
-      resultIsError +
-      ", timedOutForNoOutput=" +
-      timedOutForNoOutput +
-      ", timedOutForMaxRuntime=" +
-      timedOutForMaxRuntime +
-      ", outputBytes=" +
-      attemptOutput.length +
-      (attemptErrorMessage ? ", runError=" + attemptErrorMessage : "") +
-      ")",
-  );
-  return buildStandardSdkAttemptResult({
-    code,
-    output: attemptOutput,
+  return finishSdkAttempt({
+    name: "runCursorSdkAttempt",
+    sawResult,
+    resultIsError,
     timedOutForNoOutput,
     timedOutForMaxRuntime,
+    output: attemptOutput,
+    errorLabel: "runError",
+    errorMessage: attemptErrorMessage,
   });
 }
 
-/** User-facing startup copy must say whether this turn resumes or creates. */
 export function cursorAgentStartupActivity(sessionMode: SessionMode): {
   label: string;
   detail: string;

@@ -1,13 +1,8 @@
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { userCanAccessRepo } from "../functions";
-import { gatherAccessibleRepos } from "./helpers";
+import { findReposByOwnerAndName, gatherAccessibleRepos } from "./helpers";
 
-/**
- * A GitHub repository a sandbox may mint a read-only token for: the owner/name
- * git asked about plus the installation (and repository id) the token is scoped
- * to. One entry per GitHub repository, not per eva app row.
- */
 export type ReadableSiblingRepo = {
   owner: string;
   name: string;
@@ -15,12 +10,10 @@ export type ReadableSiblingRepo = {
   githubId: number | undefined;
 };
 
-/** Case-insensitive owner/name key: GitHub treats `Org/Repo` and `org/repo` as one repository. */
 function repoKey(repo: { owner: string; name: string }): string {
   return `${repo.owner.toLowerCase()}/${repo.name.toLowerCase()}`;
 }
 
-/** True when two owner/name pairs name the same GitHub repository. */
 export function isSameGitHubRepo(
   a: { owner: string; name: string },
   b: { owner: string; name: string },
@@ -28,68 +21,55 @@ export function isSameGitHubRepo(
   return repoKey(a) === repoKey(b);
 }
 
-/**
- * Every `githubRepos` row for the same owner/name as the given rows, including
- * rows the user cannot access. The opt-out flag is shared across sibling app
- * rows, so the exclusion check must see the whole group to stay fail-closed.
- */
 async function collectGroupRows(
   db: GenericDatabaseReader<DataModel>,
   rows: Array<Doc<"githubRepos">>,
 ): Promise<Array<Doc<"githubRepos">>> {
   const byId = new Map<string, Doc<"githubRepos">>();
-  const queriedPairs = new Set<string>();
+  const pairs = new Map<string, { owner: string; name: string }>();
   for (const row of rows) {
     byId.set(String(row._id), row);
+    pairs.set(`${row.owner}/${row.name}`, { owner: row.owner, name: row.name });
   }
-  for (const row of rows) {
-    const pair = `${row.owner}/${row.name}`;
-    if (queriedPairs.has(pair)) continue;
-    queriedPairs.add(pair);
-    const siblings = await db
-      .query("githubRepos")
-      .withIndex("by_owner_and_name", (q) =>
-        q.eq("owner", row.owner).eq("name", row.name),
-      )
-      .collect();
-    for (const sibling of siblings) {
-      byId.set(String(sibling._id), sibling);
-    }
+  const siblingGroups = await Promise.all(
+    [...pairs.values()].map((pair) => findReposByOwnerAndName(db, pair)),
+  );
+  for (const sibling of siblingGroups.flat()) {
+    byId.set(String(sibling._id), sibling);
   }
   return [...byId.values()];
 }
 
-/**
- * Sibling GitHub repositories (deduped by owner/name, case-insensitive) that
- * `userId` may read from a sandbox whose home repo is `homeRepoId`.
- *
- * Excludes the home repository itself (same owner/name), rows with
- * `hidden === true`, rows with `connected === false`, and any repository whose
- * sibling group carries the `sandboxReadExcluded` opt-out. A hidden or
- * disconnected row does not by itself exclude a repository that still has a
- * usable sibling row. Sorted by `owner/name`.
- */
 export async function listReadableSiblingRepos(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
   homeRepoId: Id<"githubRepos">,
 ): Promise<ReadableSiblingRepo[]> {
-  const homeRepo = await db.get(homeRepoId);
-  const candidates = await gatherAccessibleRepos(db, userId, true);
+  const [homeRepo, candidates] = await Promise.all([
+    db.get(homeRepoId),
+    gatherAccessibleRepos(db, userId, true),
+  ]);
+  const canAccess = await Promise.all(
+    candidates.map((repo) => userCanAccessRepo(db, repo, userId)),
+  );
 
   const groups = new Map<string, Array<Doc<"githubRepos">>>();
-  for (const repo of candidates) {
-    if (!(await userCanAccessRepo(db, repo, userId))) continue;
-    if (homeRepo && isSameGitHubRepo(repo, homeRepo)) continue;
+  candidates.forEach((repo, i) => {
+    if (!canAccess[i]) return;
+    if (homeRepo && isSameGitHubRepo(repo, homeRepo)) return;
     const key = repoKey(repo);
     const existing = groups.get(key);
     if (existing) existing.push(repo);
     else groups.set(key, [repo]);
-  }
+  });
 
+  const groupList = [...groups.values()];
+  const groupRowsList = await Promise.all(
+    groupList.map((accessibleRows) => collectGroupRows(db, accessibleRows)),
+  );
   const readable: ReadableSiblingRepo[] = [];
-  for (const accessibleRows of groups.values()) {
-    const groupRows = await collectGroupRows(db, accessibleRows);
+  for (const [i, accessibleRows] of groupList.entries()) {
+    const groupRows = groupRowsList[i];
     if (groupRows.some((row) => row.sandboxReadExcluded === true)) continue;
     const representative = accessibleRows.find(
       (row) => row.hidden !== true && row.connected !== false,
@@ -106,10 +86,6 @@ export async function listReadableSiblingRepos(
   return readable.sort((a, b) => repoKey(a).localeCompare(repoKey(b)));
 }
 
-/**
- * Resolves one requested repository for a sandbox credential request.
- * Returns null when the repository is unknown, opted out, or out of reach.
- */
 export async function resolveSiblingReadAccess(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,

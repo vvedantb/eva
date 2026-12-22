@@ -1,0 +1,48 @@
+import type { PrState } from "./prState";
+
+export type SessionMenuAction =
+  | "rename"
+  | "regenerateTitle"
+  | "fork"
+  | "copyTitle"
+  | "copyLink"
+  | "copyBranchName"
+  | "commitPush"
+  | "openPr"
+  | "sendForReview"
+  | "addToProject"
+  | "groupIntoProject"
+  | "reopen"
+  | "markDone";
+
+export function sessionMenuActions(session: {
+  archived: boolean;
+  branchName?: string;
+  prUrl?: string;
+  hideGit: boolean;
+  prState?: PrState;
+  hasUnpushedWork?: boolean;
+}): SessionMenuAction[][] {
+  const showGit = !session.hideGit;
+  const main: SessionMenuAction[] = ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"];
+  if (showGit && session.branchName) main.push("copyBranchName");
+  const pr: SessionMenuAction[] = [];
+  if (session.hasUnpushedWork) pr.push("commitPush");
+  if (showGit && session.prUrl) pr.push("openPr");
+  if (showGit && canSendSessionForReview(session)) pr.push("sendForReview");
+  const lastAction = session.archived ? "reopen" : "markDone";
+  const move: SessionMenuAction[] = session.archived ? [] : ["addToProject", "groupIntoProject"];
+  const groups: SessionMenuAction[][] = [main, pr, move, [lastAction]];
+  return groups.filter((group) => group.length > 0);
+}
+
+export function canSendSessionForReview(session: { branchName?: string; prState?: PrState }): boolean {
+  if (!session.branchName) return false;
+  return session.prState === undefined || session.prState === "draft";
+}
+
+export function sessionForkBlockedReason(session: { sandboxId?: string; isExecuting?: boolean }): string | null {
+  if (session.sandboxId === undefined) return "No sandbox";
+  if (session.isExecuting === true) return "Agent working";
+  return null;
+}

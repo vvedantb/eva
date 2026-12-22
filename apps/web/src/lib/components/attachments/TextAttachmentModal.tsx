@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import {
   Button,
@@ -9,7 +7,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 
 interface TextAttachmentModalProps {
   title: string;
@@ -19,10 +17,6 @@ interface TextAttachmentModalProps {
   onClose: () => void;
 }
 
-/**
- * Viewer/editor for a text-family chat attachment. Mounted fresh per open
- * (parent fetches text in the click handler and only renders when ready).
- */
 export function TextAttachmentModal({
   title,
   text,

@@ -1,85 +1,215 @@
+import { LIST_LIMIT } from "../_shared/readLimits";
 import { v } from "convex/values";
+import { findLivePullRequestOnBranch } from "../_pullRequests/store";
 import { authQuery, hasRepoAccess } from "../functions";
 import { internalQuery } from "../_generated/server";
-import { entityVisible, filterActiveEntities } from "../numId";
-import { taskSandboxStatusValidator } from "../_validators/enums";
+import { filterUnarchived } from "../numId";
 import {
   taskProgressValidator,
   taskProgressFields,
 } from "../_validators/shapes";
 import type { GenericDatabaseReader } from "convex/server";
-import type { DataModel, Doc } from "../_generated/dataModel";
+import type { DataModel, Id } from "../_generated/dataModel";
 import {
-  projectWithDetailsValidator,
+  projectValidator,
   projectListItemValidator,
-  resolveProjectPlanningMode,
-  getProjectDetails,
-  buildProjectBranchName,
 } from "./helpers";
-import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import { resolveProjectBranchName } from "../_git/branchNames";
+import { resolveProjectBaseBranch } from "../_agentTasks/resolveBaseBranch";
+import { unreadLookupForList } from "../chatReads";
+import { awaitingAnswerEntityIdsForRepo } from "../_chat/turnProjection";
+import { projectRunning, projectStatus } from "@eva/shared/projectStatus";
+import { listProjectTasks, projectDisplayFacts } from "./scheduler";
+import type { WorkSession } from "../_sessions/record";
+import {
+  chatSeedSettings,
+  liveOwnedSessionStatuses,
+  projectSandboxStatus,
+  type OwnerEntity,
+} from "../_sessions/ownedSession";
+import { findWorkChat } from "../_sessions/ownerState";
+import { aiModelValidator, normalizeAIModel } from "../validators";
+import { projectMaxOpusTasks, projectTaskModel } from "./modelBudget";
 
-/** Builds a project's detail payload (conversation history + optional generated
- *  spec) from a single projectDetails read, matching projectWithDetailsValidator.
- *  Shared by `get` and `getByNumId` so both stay in sync and avoid reading the
- *  projectDetails row twice. */
-async function buildProjectWithDetails(
+function projectsForRepo(
   db: GenericDatabaseReader<DataModel>,
-  project: Doc<"projects">,
+  repoId: Id<"githubRepos">,
+  archived = false,
 ) {
-  const details = await getProjectDetails(db, project._id);
-  return {
-    ...project,
-    conversationHistory: details?.conversationHistory ?? [],
-    ...(details?.generatedSpec !== undefined
-      ? { generatedSpec: details.generatedSpec }
-      : {}),
-  };
+  const query = db.query("projects").withIndex("by_repo_and_archived", (q) =>
+    archived
+      ? q.eq("repoId", repoId).gte("archivedAt", 0)
+      : q.eq("repoId", repoId).eq("archivedAt", undefined),
+  );
+  return archived
+    ? query.order("desc").take(LIST_LIMIT)
+    : query.take(LIST_LIMIT);
 }
 
-/** Lists all projects for a repo. */
+async function toProjectListItems(
+  db: GenericDatabaseReader<DataModel>,
+  userId: Id<"users">,
+  repoId: Id<"githubRepos">,
+  archived: boolean,
+) {
+  const [projects, awaitingAnswerIds] = await Promise.all([
+    projectsForRepo(db, repoId, archived),
+    awaitingAnswerEntityIdsForRepo(db, repoId),
+  ]);
+  const hasUnread = await unreadLookupForList(
+    db,
+    userId,
+    repoId,
+    projects.length,
+  );
+  return await Promise.all(
+    projects.map(async (project) => ({
+      ...project,
+      sandboxStatus: await projectSandboxStatus(db, project),
+      hasUnread: await hasUnread(project),
+      isAwaitingAnswer: awaitingAnswerIds.has(String(project._id)),
+    })),
+  );
+}
+
 export const list = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(projectListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const projects = filterActiveEntities(
-      await ctx.db
-        .query("projects")
-        .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-        .collect(),
+    return toProjectListItems(ctx.db, ctx.userId, args.repoId, false);
+  },
+});
+
+export const listAwakeProjectOwners = authQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.array(
+    v.object({
+      userId: v.id("users"),
+      projectLead: v.optional(v.id("users")),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    const sessionStatuses = await liveOwnedSessionStatuses(
+      ctx.db,
+      [args.repoId],
+      "project",
     );
+    const awakeProjects = await Promise.all(
+      [...sessionStatuses]
+        .filter(([, status]) => status === "active" || status === "starting")
+        .map(([projectId]) => {
+          const id = ctx.db.normalizeId("projects", projectId);
+          return id ? ctx.db.get(id) : null;
+        }),
+    );
+    return filterUnarchived(
+      awakeProjects.filter((project) => project !== null),
+    ).map(({ userId, projectLead }) => ({ userId, projectLead }));
+  },
+});
+
+export const listArchived = authQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.array(projectListItemValidator),
+  handler: async (ctx, args) => {
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    return toProjectListItems(ctx.db, ctx.userId, args.repoId, true);
+  },
+});
+
+const displayStatusCountsValidator = v.object({
+  working: v.number(),
+  blocked: v.number(),
+  idle: v.number(),
+  archived: v.number(),
+});
+
+export const listStatusesForRepo = authQuery({
+  args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
+  returns: v.array(
+    v.object({
+      projectId: v.id("projects"),
+      stage: v.union(
+        v.literal("done"),
+        v.literal("in_progress"),
+        v.literal("todo"),
+      ),
+      counts: displayStatusCountsValidator,
+      needsYouCount: v.number(),
+      running: v.boolean(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
-      projects.map(async (project) => ({
-        ...project,
-        planningMode: await resolveProjectPlanningMode(ctx.db, project),
-      })),
+      projects.map(async (project) => {
+        const { facts, coordinatorTurnOpen } = await projectDisplayFacts(ctx.db, project);
+        const status = projectStatus(facts, project.completedAt);
+        return {
+          projectId: project._id,
+          stage: status.stage,
+          counts: status.counts,
+          needsYouCount: status.needsYou.length,
+          running: projectRunning(coordinatorTurnOpen),
+        };
+      }),
     );
   },
 });
 
-/** Retrieves a project by ID with its conversation history and generated spec. */
 export const get = authQuery({
   args: { id: v.id("projects") },
-  returns: v.union(projectWithDetailsValidator, v.null()),
+  returns: v.union(projectValidator, v.null()),
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.id);
     if (!project) {
       return null;
     }
     if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) return null;
-    const visible = entityVisible(project);
-    if (!visible) return null;
-    return await buildProjectWithDetails(ctx.db, visible);
+    return project;
   },
 });
 
-/** Resolves a project by per-repo numeric id (URL segment). */
+/**
+ * The project's model budget as its fields show it: Eva's model (her chat's,
+ * or the model her chat will start on), the default task model and the Opus
+ * cap, each with its default applied. Null without access.
+ */
+export const getModelBudget = authQuery({
+  args: { id: v.id("projects") },
+  returns: v.union(
+    v.object({
+      coordinatorModel: aiModelValidator,
+      taskModel: aiModelValidator,
+      maxOpusTasks: v.number(),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.id);
+    if (!project) return null;
+    if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) return null;
+    const entity: OwnerEntity = { kind: "project", project };
+    const eva = await findWorkChat(ctx.db, entity);
+    const coordinatorModel =
+      eva?.chat.lastModel ?? (await chatSeedSettings(ctx.db, entity)).model;
+    return {
+      coordinatorModel: normalizeAIModel(coordinatorModel),
+      taskModel: projectTaskModel(project),
+      maxOpusTasks: projectMaxOpusTasks(project),
+    };
+  },
+});
+
 export const getByNumId = authQuery({
   args: {
     repoId: v.id("githubRepos"),
     numId: v.number(),
   },
-  returns: v.union(projectWithDetailsValidator, v.null()),
+  returns: v.union(projectValidator, v.null()),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return null;
     const project = await ctx.db
@@ -88,13 +218,10 @@ export const getByNumId = authQuery({
         q.eq("repoId", args.repoId).eq("numId", args.numId),
       )
       .first();
-    const visible = entityVisible(project);
-    if (!visible) return null;
-    return await buildProjectWithDetails(ctx.db, visible);
+    return project;
   },
 });
 
-/** Returns the number of tasks in a project. */
 export const getTaskCount = authQuery({
   args: { projectId: v.id("projects") },
   returns: v.number(),
@@ -102,72 +229,11 @@ export const getTaskCount = authQuery({
     const project = await ctx.db.get(args.projectId);
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
       return 0;
-    const tasks = filterActiveEntities(
-      await ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect(),
-    );
-    return tasks.length;
+    const sessions = await listProjectTasks(ctx.db, args.projectId);
+    return sessions.length;
   },
 });
 
-/** Counts projects that currently have an active build workflow running. */
-export const countBuilding = authQuery({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.number(),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return 0;
-    const projects = filterActiveEntities(
-      await ctx.db
-        .query("projects")
-        .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-        .collect(),
-    );
-    return projects.filter((p) => p.activeBuildWorkflowId !== undefined).length;
-  },
-});
-
-/** Returns projects with an active build workflow or an active/starting preview sandbox. */
-export const getActive = authQuery({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.array(
-    v.object({
-      _id: v.id("projects"),
-      numId: v.optional(v.number()),
-      title: v.string(),
-      activeBuildWorkflowId: v.optional(v.string()),
-      reviewProjectSandboxStatus: v.optional(taskSandboxStatusValidator),
-    }),
-  ),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const projects = filterActiveEntities(
-      await ctx.db
-        .query("projects")
-        .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-        .collect(),
-    );
-    return projects
-      .map((p) => ({
-        _id: p._id,
-        numId: p.numId,
-        title: p.title,
-        activeBuildWorkflowId: p.activeBuildWorkflowId,
-        reviewProjectSandboxStatus: p.reviewProjectSandboxStatus,
-      }))
-      .filter(
-        (p) =>
-          p.activeBuildWorkflowId !== undefined ||
-          p.reviewProjectSandboxStatus === "active" ||
-          p.reviewProjectSandboxStatus === "starting",
-      );
-  },
-});
-
-/** Fetches everything the manual Create PR action needs for a project: repo
- * metadata for the GitHub call, branch derivation, and the list of completed
- * tasks to include in the PR body. */
 export const getProjectPrCreationData = internalQuery({
   args: {
     projectId: v.id("projects"),
@@ -197,24 +263,17 @@ export const getProjectPrCreationData = internalQuery({
     const repo = await ctx.db.get(project.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const branchName =
-      project.branchName ??
-      buildProjectBranchName(args.projectId, project.branchVersion);
+    const branchName = resolveProjectBranchName(args.projectId, project);
 
-    const tasks = filterActiveEntities(
-      await ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect(),
-    );
-    const completedTasks = tasks
+    const sessions = await listProjectTasks(ctx.db, args.projectId);
+    const completedTasks = sessions
       .filter(
         (t) =>
-          t.status === "code_review" ||
-          t.status === "business_review" ||
-          t.status === "done",
+          t.workStatus === "code_review" ||
+          t.workStatus === "business_review" ||
+          t.workStatus === "done",
       )
-      .sort((a, b) => a.createdAt - b.createdAt)
+      .sort((a, b) => (a.createdAt ?? a._creationTime) - (b.createdAt ?? b._creationTime))
       .map((t) => ({ title: t.title, description: t.description }));
 
     return {
@@ -223,34 +282,32 @@ export const getProjectPrCreationData = internalQuery({
       repoOwner: repo.owner,
       repoName: repo.name,
       branchName,
-      baseBranch:
-        project.baseBranch ??
-        repo.defaultBaseBranch ??
-        FALLBACK_GIT_BASE_BRANCH,
+      baseBranch: resolveProjectBaseBranch(project, repo),
       projectTitle: project.title,
       projectDescription: project.description,
       rootDirectory: repo.rootDirectory ?? "",
-      existingPrUrl: project.prUrl ?? null,
+      existingPrUrl:
+        (await findLivePullRequestOnBranch(ctx.db, project.repoId, branchName))
+          ?.prUrl ?? null,
       completedTasks,
     };
   },
 });
 
-/** Reduces a project's tasks into a status-count breakdown. Shared by the
- *  single-project and batched progress queries so the shape stays in sync. */
-function computeTaskProgress(tasks: Doc<"agentTasks">[]) {
+function computeTaskProgress(sessions: readonly WorkSession[]) {
+  const count = (status: WorkSession["workStatus"]) =>
+    sessions.filter((t) => t.workStatus === status).length;
   return {
-    total: tasks.length,
-    todo: tasks.filter((t) => t.status === "todo").length,
-    in_progress: tasks.filter((t) => t.status === "in_progress").length,
-    code_review: tasks.filter((t) => t.status === "code_review").length,
-    business_review: tasks.filter((t) => t.status === "business_review").length,
-    done: tasks.filter((t) => t.status === "done").length,
-    cancelled: tasks.filter((t) => t.status === "cancelled").length,
+    total: sessions.length,
+    todo: count("todo"),
+    in_progress: count("in_progress"),
+    code_review: count("code_review"),
+    business_review: count("business_review"),
+    done: count("done"),
+    cancelled: count("cancelled"),
   };
 }
 
-/** Returns a breakdown of task counts by status for a project. */
 export const getTaskProgress = authQuery({
   args: { projectId: v.id("projects") },
   returns: taskProgressValidator,
@@ -262,41 +319,22 @@ export const getTaskProgress = authQuery({
     ) {
       return computeTaskProgress([]);
     }
-    const tasks = filterActiveEntities(
-      await ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect(),
-    );
-    return computeTaskProgress(tasks);
+    return computeTaskProgress(await listProjectTasks(ctx.db, args.projectId));
   },
 });
 
-/** Returns task-progress breakdowns for every project in a repo in a single
- *  query, so the timeline can render per-project progress without issuing one
- *  request per row. */
 export const listTaskProgress = authQuery({
-  args: { repoId: v.id("githubRepos") },
+  args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
   returns: v.array(
     v.object({ projectId: v.id("projects"), ...taskProgressFields }),
   ),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const projects = filterActiveEntities(
-      await ctx.db
-        .query("projects")
-        .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-        .collect(),
-    );
+    const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const tasks = filterActiveEntities(
-          await ctx.db
-            .query("agentTasks")
-            .withIndex("by_project", (q) => q.eq("projectId", project._id))
-            .collect(),
-        );
-        return { projectId: project._id, ...computeTaskProgress(tasks) };
+        const sessions = await listProjectTasks(ctx.db, project._id);
+        return { projectId: project._id, ...computeTaskProgress(sessions) };
       }),
     );
   },

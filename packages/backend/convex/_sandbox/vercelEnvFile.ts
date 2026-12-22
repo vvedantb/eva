@@ -1,7 +1,9 @@
-/** Path for the sourced env file written into Vercel sandboxes. */
 export const EVA_ENV_FILE = "/vercel/sandbox/.eva-env.sh";
 
-/** Shell snippet that loads sandbox env when the file exists. */
+export const RUNTIME_DIR = "/dev/shm/eva-runtime";
+export const RUNTIME_ENV = `${RUNTIME_DIR}/env.sh`;
+export const RUNTIME_ENV_LOADER = `if [ -f ${RUNTIME_ENV} ]; then . ${RUNTIME_ENV}; fi\n`;
+
 export const EVA_ENV_SOURCE_CMD = `[ -f ${EVA_ENV_FILE} ] && . ${EVA_ENV_FILE}`;
 
 /**
@@ -23,7 +25,11 @@ export const COREPACK_SANDBOX_ENV: Record<string, string> = {
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
 };
 
-/** Renders env vars as sourceable `export K='V'` lines (single-quote-escaped). */
+export const CLAUDE_CLI_INSTALL_DIR = "/tmp/claude-cli";
+export const CODEX_CLI_INSTALL_DIR = "/tmp/codex-cli";
+
+export const AGENT_CLI_PATH_LINE = `export PATH="${CLAUDE_CLI_INSTALL_DIR}/bin:${CODEX_CLI_INSTALL_DIR}/bin:$PATH"\n`;
+
 export function renderEvaEnvFile(env: Record<string, string>): string {
   return (
     Object.entries(env)
@@ -32,15 +38,10 @@ export function renderEvaEnvFile(env: Record<string, string>): string {
   );
 }
 
-/**
- * `tmux new-session` command that starts an interactive bash with sandbox env
- * already loaded (so Console typing matches agent/`exec` and launch scripts).
- */
 export function tmuxNewSessionWithEvaEnv(
   sessionName: string,
   cwd: string,
 ): string {
-  // Single-quoted -c body: EVA_ENV_SOURCE_CMD has no quotes.
   return `tmux new-session -d -s ${sessionName} -c ${cwd} -- bash -c '${EVA_ENV_SOURCE_CMD}; exec bash -i'`;
 }
 
@@ -56,7 +57,6 @@ export function ensureEvaEnvInteractiveHookScript(): string {
   return [
     `printf '%s\\n' '${EVA_ENV_SOURCE_CMD}' | sudo tee /etc/profile.d/eva-sandbox-env.sh >/dev/null`,
     `sudo chmod 644 /etc/profile.d/eva-sandbox-env.sh`,
-    // Entire for-loop is one statement so join("; ") cannot produce `do;`.
-    `for rc in /home/eva/.bashrc /root/.bashrc; do grep -qF '${marker}' "$rc" 2>/dev/null || printf '%s\\n' '' '${marker}' '${EVA_ENV_SOURCE_CMD}' >> "$rc" 2>/dev/null || true; done`,
+    `for rc in "$HOME/.bashrc" /home/eva/.bashrc /root/.bashrc; do grep -qF '${marker}' "$rc" 2>/dev/null || printf '%s\\n' '' '${marker}' '${EVA_ENV_SOURCE_CMD}' >> "$rc" 2>/dev/null || true; done`,
   ].join("; ");
 }

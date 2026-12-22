@@ -1,23 +1,19 @@
-"use client";
-
 import { formatExactDateTime } from "@eva/shared/dates";
-import { useCountUpDisplay } from "@/lib/components/analytics/useCountUpDisplay";
+import { useCountUpDisplay } from "@vvedantb/ui";
 import {
   formatUtilization,
   resetsInLabel,
   toneForUtilization,
-  USAGE_TONE_TEXT_CLASS,
   type UsageWindow,
-} from "./_utils";
+} from "@eva/shared/usageLimits";
+import { USAGE_TONE_TEXT_CLASS } from "./toneClasses";
 import { UsageBar } from "./UsageBar";
 
 interface UsageWindowRowProps {
   usageWindow: UsageWindow;
-  /** Passed in so every row in one card measures against the same instant. */
   now: number;
 }
 
-/** One plan window: its label, how full it is, and when it frees up again. */
 export function UsageWindowRow({ usageWindow, now }: UsageWindowRowProps) {
   const utilization = usageWindow.utilization ?? 0;
   const tone = toneForUtilization(utilization);
@@ -35,7 +31,7 @@ export function UsageWindowRow({ usageWindow, now }: UsageWindowRowProps) {
       <UsageBar utilization={utilization} tone={tone} />
       {resetsAt !== undefined && (
         <p
-          className="text-[11px] text-muted-foreground"
+          className="text-2xs text-muted-foreground"
           title={formatExactDateTime(resetsAt)}
         >
           {resetsInLabel(resetsAt, now)}

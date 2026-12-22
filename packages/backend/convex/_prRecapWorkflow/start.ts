@@ -6,7 +6,6 @@ import {
   hasCodebaseRepoAccess,
 } from "../_githubRepos/helpers";
 
-/** Picks the workflow repo row for a codebase: the root row, else the first sibling. */
 function pickWorkflowRepo(
   siblings: Array<Doc<"githubRepos">>,
 ): Doc<"githubRepos"> | undefined {
@@ -15,7 +14,6 @@ function pickWorkflowRepo(
   );
 }
 
-/** Manual Generate context: access-checked; recaps only ever run from the panel button. */
 export const getManualRecapContext = internalQuery({
   args: {
     repoId: v.id("githubRepos"),

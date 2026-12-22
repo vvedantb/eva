@@ -1,0 +1,62 @@
+import { cn } from "@vvedantb/ui";
+
+export function PrDiffStat({
+  additions,
+  deletions,
+  hideZero = false,
+  className,
+}: {
+  additions: number;
+  deletions: number;
+  hideZero?: boolean;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 gap-1 font-mono tabular-nums",
+        className,
+      )}
+      aria-label={`${additions} additions, ${deletions} deletions`}
+    >
+      {hideZero && additions === 0 ? null : (
+        <span className="text-emerald-600 dark:text-emerald-400">
+          +{additions.toLocaleString()}
+        </span>
+      )}
+      {hideZero && deletions === 0 ? null : (
+        <span className="text-destructive">−{deletions.toLocaleString()}</span>
+      )}
+    </span>
+  );
+}
+
+export function PrAvatar({
+  login,
+  avatarUrl,
+  className,
+}: {
+  login: string | null;
+  avatarUrl: string | null;
+  className?: string;
+}) {
+  if (avatarUrl !== null) {
+    return (
+      <img
+        src={avatarUrl}
+        alt=""
+        className={cn("size-4 shrink-0 rounded-full bg-surface-secondary", className)}
+      />
+    );
+  }
+  return (
+    <span
+      className={cn(
+        "flex size-4 shrink-0 items-center justify-center rounded-full bg-surface-secondary text-[8px] font-medium uppercase text-muted-foreground",
+        className,
+      )}
+    >
+      {login === null ? "?" : login.slice(0, 2)}
+    </span>
+  );
+}

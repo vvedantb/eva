@@ -32,8 +32,6 @@ agent-browser get url                     # expect .../home
 
 **Gotchas:**
 
-- The URL must be `?agent=true` (boolean). `/?agent` (no value) throws a `SearchParamError`
-  ("Expected boolean, received string") and you land on an error boundary.
 - If it sticks on `/agent-callback?ticket=…` showing "Signing in…", check
   `agent-browser console` — `You're already signed in` means the session is fine; just
   navigate straight to your target page (e.g. `…/home` or a repo page).
@@ -80,7 +78,7 @@ agent-browser screenshot .../captures/task-input.png
 ## 4. Footage strategy: finished states, staged inputs
 
 - **Outputs** (agent work, diff, merged/deployed, PR) → record _existing completed_ tasks. Live
-  agent runs need a running Daytona sandbox (slow, flaky) — don't wait on them.
+  agent runs need a running sandbox (slow, flaky) — don't wait on them.
 - **Inputs** (describe a task) → stage a clean, relatable prompt yourself (e.g. "Add a dark mode
   toggle"). It reads better than real, messy task titles.
 - **Stage inputs, never submit them.** Type the prompt, open the mention/model picker, then

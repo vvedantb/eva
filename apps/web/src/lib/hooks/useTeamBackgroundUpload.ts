@@ -4,10 +4,6 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { parseStorageId } from "@/lib/components/artifacts/_meta";
 
-/**
- * Team sidebar-background upload/remove. Same Convex storage flow as
- * useTeamLogoUpload, scoped to backgroundStorageId.
- */
 export function useTeamBackgroundUpload() {
   const generateUploadUrl = useMutation(api.teams.generateBackgroundUploadUrl);
   const setBackground = useMutation(api.teams.setBackground);
@@ -16,8 +12,6 @@ export function useTeamBackgroundUpload() {
   const uploadBackground = async (teamId: Id<"teams">, file: File) => {
     setUploading(true);
     let uploadError: Error | undefined;
-    // Built outside the try: React Compiler bails on the whole file when a
-    // logical expression sits inside a try/catch.
     const contentType = file.type || "application/octet-stream";
     try {
       const uploadUrl = await generateUploadUrl({ teamId });

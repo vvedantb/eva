@@ -1,16 +1,9 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
 
-/**
- * Artifacts created from a sandbox token are stored against that session /
- * task / project so the chat Artifacts tab and the global Artifacts page
- * share one row. These hit the real queries: a source-level index name
- * check would miss a list that still ranged over by_team.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|artifact-source";
 const STRANGER_CLERK_ID = "clerk|artifact-source-stranger";
@@ -43,14 +36,18 @@ async function fixture() {
     const sessionId = await ctx.db.insert("sessions", {
       repoId,
       userId,
+      createdBy: userId,
+      workStatus: "in_progress",
       title: "Build the artifacts tab",
       status: "active",
       numId: 42,
     });
-    const taskId = await ctx.db.insert("agentTasks", {
+    const quickSessionId = await ctx.db.insert("sessions", {
       repoId,
+      userId,
       title: "Quick artifact",
-      status: "code_review",
+      status: "closed",
+      workStatus: "code_review",
       numId: 7,
       createdAt: now,
       updatedAt: now,
@@ -60,7 +57,6 @@ async function fixture() {
       repoId,
       userId,
       title: "Artifacts project",
-      phase: "in_progress",
       rawInput: "artifacts",
       numId: 3,
       updatedAt: now,
@@ -91,7 +87,7 @@ async function fixture() {
       strangerUserId,
       teamId,
       sessionId,
-      taskId,
+      quickSessionId,
       projectId,
       sessionArtifactId,
       unlinkedId,
@@ -124,7 +120,7 @@ describe("artifact source linkage", () => {
 
       expect(
         await f.asUser.query(api.artifacts.listForSource, {
-          source: { kind: "task", taskId: f.taskId },
+          source: { kind: "session", sessionId: f.quickSessionId },
         }),
       ).toEqual([]);
     },

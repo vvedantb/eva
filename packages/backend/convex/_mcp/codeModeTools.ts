@@ -1,32 +1,26 @@
 "use node";
-/**
- * Code mode: the whole Eva tool catalog behind two MCP tools. These two sit
- * beside the flat tools rather than replacing them — `execute` runs
- * model-written JavaScript in the QuickJS sandbox with a `tools` proxy that
- * dispatches to the same `EvaTool` definitions the flat mount exposes one by
- * one; `search_tools` (and `tools.search` inside a script) lets the model find
- * names and schemas without every definition sitting in its context.
- */
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
 import { defineTool, type EvaTool } from "../mcp/registry";
 import {
   DEFAULT_EXECUTE_LIMITS,
-  executeCode,
-  type ExecuteOutcome,
+  runSandboxedScript,
+  serializeExecuteOutcome,
+  toolErrorResult,
+  toolJsonResult,
+  toolTextResult,
   type SandboxTool,
-} from "./codeModeRuntime";
-
-/** Serialized `execute` payloads longer than this are cut down to a preview. */
-const RESULT_CHAR_CAP = 100_000;
+} from "@vvedantb/server";
 
 const searchArgs = z.object({ query: z.string().optional() });
 
-/** The first paragraph of a tool description: enough to pick a tool by. */
 function summarize(description: string): string {
   const [first] = description.split(/\n\s*\n/);
   return (first ?? description).trim();
+}
+
+export function toolInputJsonSchema(shape: z.ZodRawShape) {
+  return z.toJSONSchema(z.object(shape), { unrepresentable: "any" });
 }
 
 function searchTools(tools: readonly EvaTool[], query: string) {
@@ -40,16 +34,10 @@ function searchTools(tools: readonly EvaTool[], query: string) {
       name: tool.name,
       mutating: tool.mutating,
       description: summarize(tool.description),
-      inputSchema: zodToJsonSchema(z.object(tool.inputShape)),
+      inputSchema: toolInputJsonSchema(tool.inputShape),
     }));
 }
 
-/**
- * Converts a tool's MCP result into the JSON text a script receives. A single
- * text block that already is JSON passes through untouched, so scripts get
- * objects back from `textResult` tools; anything else becomes a JSON string or
- * the raw content array. Error results become rejections the script can catch.
- */
 function resultToJson(result: CallToolResult): string {
   const texts = result.content.flatMap((block) =>
     block.type === "text" ? [block.text] : [],
@@ -92,36 +80,6 @@ function toSandboxTool(tool: EvaTool): SandboxTool {
   };
 }
 
-function text(value: string, isError: boolean): CallToolResult {
-  return isError
-    ? { content: [{ type: "text", text: value }], isError: true }
-    : { content: [{ type: "text", text: value }] };
-}
-
-/** Serializes an outcome, replacing an oversized result with a preview. */
-function serializeOutcome(outcome: ExecuteOutcome): string {
-  const base = { logs: outcome.logs, calls: outcome.calls, ms: outcome.ms };
-  const full = JSON.stringify(
-    outcome.ok
-      ? { result: outcome.result, ...base }
-      : { error: outcome.error, ...base },
-    null,
-    2,
-  );
-  if (full.length <= RESULT_CHAR_CAP || !outcome.ok) return full;
-  const preview = JSON.stringify(outcome.result);
-  return JSON.stringify(
-    {
-      truncated: true,
-      note: `Result was ${preview.length} characters; showing the first ${RESULT_CHAR_CAP}. Filter or summarise inside the script instead.`,
-      resultPreview: `${preview.slice(0, RESULT_CHAR_CAP)}…`,
-      ...base,
-    },
-    null,
-    2,
-  );
-}
-
 function executeDescription(tools: readonly EvaTool[]): string {
   const names = (mutating: boolean) =>
     tools
@@ -147,7 +105,6 @@ function executeDescription(tools: readonly EvaTool[]): string {
   ].join("\n");
 }
 
-/** Builds the two code-mode tools over the given catalog. */
 export function codeModeTools(tools: readonly EvaTool[]): EvaTool[] {
   const catalog = [...tools].sort((a, b) => a.name.localeCompare(b.name));
   const searchTool: SandboxTool = {
@@ -164,7 +121,6 @@ export function codeModeTools(tools: readonly EvaTool[]): EvaTool[] {
     defineTool({
       name: "execute",
       description: executeDescription(catalog),
-      // Scripts may call state-changing tools, so the wrapper counts as one.
       mutating: true,
       input: {
         code: z
@@ -176,8 +132,9 @@ export function codeModeTools(tools: readonly EvaTool[]): EvaTool[] {
           ),
       },
       handler: async ({ code }) => {
-        const outcome = await executeCode(code, sandboxTools);
-        return text(serializeOutcome(outcome), !outcome.ok);
+        const outcome = await runSandboxedScript(code, sandboxTools);
+        const text = serializeExecuteOutcome(outcome);
+        return outcome.ok ? toolTextResult(text) : toolErrorResult(text);
       },
     }),
     defineTool({
@@ -195,10 +152,7 @@ export function codeModeTools(tools: readonly EvaTool[]): EvaTool[] {
       },
       handler: async ({ query }) => {
         const matches = searchTools(catalog, query ?? "");
-        return text(
-          JSON.stringify({ tools: matches, count: matches.length }, null, 2),
-          false,
-        );
+        return toolJsonResult({ tools: matches, count: matches.length });
       },
     }),
   ];

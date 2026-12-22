@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import {
   boatTemplateStatus,
   createBoatClient,
@@ -13,13 +13,12 @@ import {
 } from "../convex/_sandbox/boatApi";
 import { getSandboxClient } from "../convex/_sandbox/factory";
 import { SandboxProviderError } from "../convex/_sandbox/provider";
+import { classifySandboxError } from "../convex/_sandbox_runtime/sandboxErrors";
 import { selectBoatApiKey } from "../convex/_envVars/boatCredentials";
-
-/**
- * The Boat adapter against a fake Boat API: each test scripts the responses a
- * real account returned during the 2026-09 spike (shapes copied from
- * docs.boat.dev/api/v1), and asserts on the requests the adapter sends.
- */
+import {
+  sandboxEligibleEnvVars,
+  seedOnlyEnvVars,
+} from "../convex/_envVars/documentStore";
 
 type Call = { method: string; path: string; body: unknown; headers: Headers };
 
@@ -32,33 +31,35 @@ const sandbox = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-/** Installs a fake `fetch` that answers from `route` and records every call. */
 function fakeBoat(route: (call: Call) => unknown): Call[] {
   const calls: Call[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: string, init: RequestInit) => {
-      const url = new URL(input);
-      const call: Call = {
-        method: init.method ?? "GET",
-        path: url.pathname.replace("/api/v1", "") + url.search,
-        body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
-        headers: new Headers(init.headers),
-      };
-      calls.push(call);
-      const reply = route(call);
-      const status =
-        reply !== null && typeof reply === "object" && "status" in reply
-          ? Number(reply.status)
-          : 200;
-      return new Response(JSON.stringify(reply), { status });
-    }),
+  spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      async (input: string | URL | Request, init: RequestInit = {}) => {
+        const url = new URL(String(input));
+        const call: Call = {
+          method: init.method ?? "GET",
+          path: url.pathname.replace("/api/v1", "") + url.search,
+          body:
+            typeof init.body === "string" ? JSON.parse(init.body) : undefined,
+          headers: new Headers(init.headers),
+        };
+        calls.push(call);
+        const reply = route(call);
+        const status =
+          reply !== null && typeof reply === "object" && "status" in reply
+            ? Number(reply.status)
+            : 200;
+        return new Response(JSON.stringify(reply), { status });
+      },
+      { preconnect: () => undefined },
+    ),
   );
   return calls;
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  mock.restore();
 });
 
 describe("ids and routing", () => {
@@ -81,8 +82,8 @@ describe("ids and routing", () => {
     const calls = fakeBoat(() => ({ ok: true, sandbox: sandbox() }));
     const client = getSandboxClient({
       preferred: "vercel",
-      vercel: { token: "t", teamId: "team", projectId: "prj" },
-      boat: { apiKey: "boat_key" },
+      vercel: { token: "t", teamId: "team", projectId: "prj", vcpus: 8 },
+      boat: { apiKey: "boat_key", vcpus: 8 },
     });
     expect(client.kind).toBe("vercel");
     const handle = await client.get(ID);
@@ -93,7 +94,7 @@ describe("ids and routing", () => {
   test("missing Boat credentials name the variable instead of guessing a provider", async () => {
     const client = getSandboxClient({
       preferred: "vercel",
-      vercel: { token: "t", teamId: "team", projectId: "prj" },
+      vercel: { token: "t", teamId: "team", projectId: "prj", vcpus: 8 },
     });
     await expect(client.get(ID)).rejects.toThrow(/BOAT_API_KEY/);
   });
@@ -136,7 +137,7 @@ describe("handle", () => {
         ? { ok: true, exitCode: 3, stdout: "out\n", stderr: "err\n" }
         : { ok: true, sandbox: sandbox() },
     );
-    const handle = await createBoatClient({ apiKey: "k" }).get(ID);
+    const handle = await createBoatClient({ apiKey: "k", vcpus: 8 }).get(ID);
     const result = await handle.exec("echo hi", { cwd: "/tmp/repo" });
     expect(result).toEqual({ exitCode: 3, output: "out\nerr\n" });
     const body = calls[1]?.body;
@@ -151,7 +152,7 @@ describe("handle", () => {
         ? { ok: true, exitCode: null, timedOut: true, stdout: "", stderr: "" }
         : { ok: true, sandbox: sandbox() },
     );
-    const handle = await createBoatClient({ apiKey: "k" }).get(ID);
+    const handle = await createBoatClient({ apiKey: "k", vcpus: 8 }).get(ID);
     expect(
       (await handle.exec("sleep 99", { timeoutSeconds: 1 })).exitCode,
     ).toBe(124);
@@ -165,7 +166,7 @@ describe("handle", () => {
           ? { ok: true }
           : { ok: true, sandbox: sandbox() },
     );
-    const handle = await createBoatClient({ apiKey: "k" }).get(ID);
+    const handle = await createBoatClient({ apiKey: "k", vcpus: 8 }).get(ID);
     await handle.writeFile("/vercel/sandbox/.eva-env.sh", "export A=1\n");
     const put = calls.find((c) => c.method === "PUT");
     expect(JSON.stringify(put?.body)).toMatch(/"path":"\/tmp\/\.eva-upload-/);
@@ -188,7 +189,7 @@ describe("handle", () => {
         ? { ok: true, url: "https://box-node-1-3000.on.boat.dev" }
         : { ok: true, sandbox: sandbox() },
     );
-    const handle = await createBoatClient({ apiKey: "k" }).get(ID);
+    const handle = await createBoatClient({ apiKey: "k", vcpus: 8 }).get(ID);
     const preview = await handle.previewUrl(3000);
     expect(preview.url).toBe("https://box-node-1-3000.on.boat.dev");
     expect(calls[1]?.body).toEqual({ port: 3000, public: true });
@@ -196,7 +197,7 @@ describe("handle", () => {
 
   test("deleting a template keeps it when its own id is preserved", async () => {
     const calls = fakeBoat(() => ({ ok: true, sandbox: sandbox() }));
-    const handle = await createBoatClient({ apiKey: "k" }).get(ID);
+    const handle = await createBoatClient({ apiKey: "k", vcpus: 8 }).get(ID);
     await handle.delete({ preserveSnapshotIds: [ID] });
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
     await handle.delete();
@@ -206,7 +207,7 @@ describe("handle", () => {
 
   test("extendTimeout only patches once the deadline is inside the window", async () => {
     const calls = fakeBoat(() => ({ ok: true, sandbox: sandbox() }));
-    const handle = await createBoatClient({ apiKey: "k" }).get(ID);
+    const handle = await createBoatClient({ apiKey: "k", vcpus: 8 }).get(ID);
     await handle.extendTimeout(60_000);
     expect(calls.some((c) => c.method === "PATCH")).toBe(false);
     await handle.extendTimeout(7_200_000);
@@ -222,16 +223,32 @@ describe("handle", () => {
       code: "not_found",
       message: "Sandbox not found",
     }));
-    const error = await createBoatClient({ apiKey: "k" })
+    const error = await createBoatClient({ apiKey: "k", vcpus: 8 })
       .get(ID)
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(SandboxProviderError);
     expect(error instanceof SandboxProviderError && error.httpStatus).toBe(404);
   });
 
+  test("a stopped disk past Boat's retention classifies as gone, so the session boots fresh", async () => {
+    fakeBoat((call) =>
+      call.path.endsWith("/resume")
+        ? {
+            ok: false,
+            status: 409,
+            code: "snapshot_data_expired",
+            message: "Resume failed",
+          }
+        : { ok: true, sandbox: sandbox({ state: "archived" }) },
+    );
+    const handle = await createBoatClient({ apiKey: "k", vcpus: 8 }).get(ID);
+    const error = await handle.start(1).catch((e: unknown) => e);
+    expect(classifySandboxError(error).kind).toBe("sandbox-gone");
+  });
+
   test("createSnapshot renames the sandbox out of seed-prep sweeps, stops it and returns its own id", async () => {
     const calls = fakeBoat(() => ({ ok: true, sandbox: sandbox() }));
-    const handle = await createBoatClient({ apiKey: "k" }).get(ID);
+    const handle = await createBoatClient({ apiKey: "k", vcpus: 8 }).get(ID);
     const { snapshotId } = await handle.createSnapshot({ name: "seeded-k9" });
     expect(snapshotId).toBe(ID);
     expect(calls[1]).toMatchObject({
@@ -244,18 +261,16 @@ describe("handle", () => {
 
 describe("create", () => {
   test("a Vercel snapshot on a Boat repo boots fresh instead of failing", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     const calls = fakeBoat((call) =>
       call.path.endsWith("/commands")
         ? { ok: true, exitCode: 0, stdout: "", stderr: "" }
         : { ok: true, sandbox: sandbox() },
     );
-    const handle = await createBoatClient({ apiKey: "k" }).create({
+    const handle = await createBoatClient({ apiKey: "k", vcpus: 8 }).create({
       snapshot: "snap_old",
       envVars: {},
       lifecycle: { autoStopMinutes: 10, labels: { "eva.repoId": "k9" } },
     });
-    vi.useRealTimers();
     expect(handle.id).toBe(ID);
     const create = calls[0];
     expect(create?.path).toBe("/sandboxes");
@@ -278,16 +293,74 @@ describe("create", () => {
         ? { ok: true, exitCode: 0, stdout: "", stderr: "" }
         : { ok: true, sandbox: sandbox({ id: "bx_forked22" }) },
     );
-    await createBoatClient({ apiKey: "k" }).create({
+    await createBoatClient({ apiKey: "k", vcpus: 8 }).create({
       snapshot: ID,
       envVars: {},
       lifecycle: { autoStopMinutes: 24 * 60 },
     });
     expect(calls[0]?.path).toBe(`/sandboxes/${ID}/fork`);
   });
+
+  const created = () =>
+    fakeBoat((call) =>
+      call.path.endsWith("/commands")
+        ? { ok: true, exitCode: 0, stdout: "", stderr: "" }
+        : { ok: true, sandbox: sandbox() },
+    );
+
+  test("a session fork goes to the source's provider, whichever is preferred", async () => {
+    const calls = created();
+    await getSandboxClient({
+      preferred: "vercel",
+      vercel: { token: "t", teamId: "team", projectId: "prj", vcpus: 8 },
+      boat: { apiKey: "k", vcpus: 8 },
+    }).create({
+      forkFrom: ID,
+      snapshot: "snap_old",
+      envVars: {},
+      lifecycle: { autoStopMinutes: 10 },
+    });
+    expect(calls[0]?.path).toBe(`/sandboxes/${ID}/fork`);
+  });
+
+  test("the app's sandbox size picks the machine; a per-sandbox size wins", async () => {
+    const calls = created();
+    const client = createBoatClient({ apiKey: "k", vcpus: 4 });
+    const params = { envVars: {}, lifecycle: { autoStopMinutes: 10 } };
+    await client.create(params);
+    expect(calls[0]?.body).toMatchObject({ type: "default" });
+    calls.length = 0;
+    await client.create({ ...params, vcpus: 2 });
+    expect(calls[0]?.body).toMatchObject({ type: "small" });
+  });
+
+  test("a repo with an egress policy is refused, because Eva does not apply it on Boat", async () => {
+    const calls = created();
+    process.env.EVA_SANDBOX_EGRESS = JSON.stringify({ k9: ["example.com"] });
+    try {
+      await expect(
+        createBoatClient({ apiKey: "k", vcpus: 8 }).create({
+          envVars: {},
+          lifecycle: { autoStopMinutes: 10, labels: { "eva.repoId": "k9" } },
+        }),
+      ).rejects.toThrow(/outbound network policy/);
+      expect(calls).toHaveLength(0);
+    } finally {
+      delete process.env.EVA_SANDBOX_EGRESS;
+    }
+  });
 });
 
 describe("credentials", () => {
+  test("the Boat key never reaches a sandbox, whatever its toggles say", () => {
+    const vars = [
+      { key: "BOAT_API_KEY", value: "k" },
+      { key: "BOAT_API_KEY", value: "k", sandboxExclude: true, seedOnly: true },
+    ];
+    expect(sandboxEligibleEnvVars(vars)).toEqual([]);
+    expect(seedOnlyEnvVars(vars)).toEqual([]);
+  });
+
   test("Boat key comes from the target, else the first sibling that has one", () => {
     expect(
       selectBoatApiKey({ BOAT_API_KEY: "a" }, [{ BOAT_API_KEY: "b" }]),

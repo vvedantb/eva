@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+import { isChatSideBranch, isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import {
-  isEvaOwnedBranch,
   parseGitNameOnlyList,
   publishErrorNeedsForcePush,
   rewrittenBranchIsOwnHistory,
@@ -19,7 +19,6 @@ describe("publishErrorNeedsForcePush", () => {
   test("matches the rewritten-branch refusal, including the workflow's prefixed form", () => {
     const raw = rewrittenBranchPublishError("feature/x");
     expect(publishErrorNeedsForcePush(raw)).toBe(true);
-    // sessionWorkflow prefixes the git error before storing it as errorDetail.
     expect(
       publishErrorNeedsForcePush(
         `Session completed locally, but Eva could not publish the branch to GitHub. The sandbox was preserved for recovery. ${raw}`,
@@ -64,15 +63,12 @@ describe("rewrittenBranchIsOwnHistory", () => {
   const foreignTip = "c".repeat(40);
 
   test("the remote tip the local branch once pointed at is the sandbox's own history", () => {
-    // reflog show --format=%H lists the newest entry first.
     expect(
       rewrittenBranchIsOwnHistory(`${oldTip}\n`, [rewrittenTip, oldTip]),
     ).toBe(true);
   });
 
   test("a remote tip the branch never held was pushed by someone else, however much it changed", () => {
-    // Quick task 220: 118 commits and 532 files landed on GitHub that the
-    // sandbox never fetched. That is concurrent work to merge, not a rewrite.
     expect(
       rewrittenBranchIsOwnHistory(foreignTip, [rewrittenTip, oldTip]),
     ).toBe(false);
@@ -81,5 +77,16 @@ describe("rewrittenBranchIsOwnHistory", () => {
   test("no reflog or no tip means merge, not force", () => {
     expect(rewrittenBranchIsOwnHistory(oldTip, [])).toBe(false);
     expect(rewrittenBranchIsOwnHistory("", [oldTip])).toBe(false);
+  });
+});
+
+describe("isChatSideBranch", () => {
+  test("matches only <chat branch>-<slug> of an eva/ chat branch", () => {
+    expect(isChatSideBranch("eva/session-abc-main", "eva/session-abc")).toBe(true);
+    expect(isChatSideBranch("eva/session-abc", "eva/session-abc")).toBe(false);
+    expect(isChatSideBranch("eva/session-abc-", "eva/session-abc")).toBe(false);
+    expect(isChatSideBranch("eva/session-abcd", "eva/session-abc")).toBe(false);
+    expect(isChatSideBranch("main", "eva/session-abc")).toBe(false);
+    expect(isChatSideBranch("feature-x", "feature")).toBe(false);
   });
 });

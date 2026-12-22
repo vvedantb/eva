@@ -1,3 +1,4 @@
+import { toolErrorResult, toolJsonResult } from "@vvedantb/server";
 import { z } from "zod";
 import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -9,31 +10,27 @@ import {
   entityRefArgs,
   entitySummary,
   repoRefArgs,
+  withSelfDefault,
   type EntityLocation,
-  type EntityRef,
+  type EntityTarget,
 } from "./entityRef";
 import {
-  errorResult,
   mcpGetContext,
   mcpListUserRepos,
-  textResult,
+  queueParentId,
   type McpCredentials,
 } from "./toolShared";
+import { applyProjectPreviewSandbox } from "./projectPreviewTarget";
+import { coordinatorPreviewRefusal, projectCallerOf } from "./projectScope";
 import { defineTool, type EvaTool } from "./registry";
-import { getEvaBaseUrl } from "../_taskWorkflow/urls";
+import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
+import {
+  DEFAULT_PREVIEW_PORT,
+  chatPreviewWakeKind,
+  previewWakeUrl,
+} from "@eva/shared";
 
-/** Port the Preview pane falls back to when nothing recorded a dev port. */
-const DEFAULT_PREVIEW_PORT = 3000;
-
-/**
- * Turns a live preview URL into one that is safe to hand a person: the grant
- * param is a five-minute bearer token, so it must never be persisted or shared
- * (same rule the web app's "open in new tab" follows). Without it the proxy
- * bounces the opener through Eva sign-in and back.
- *
- * `path` replaces the route while keeping any query the proxy put there.
- */
 function shareablePreviewUrl(rawUrl: string, path?: string): string {
   const url = new URL(rawUrl);
   url.searchParams.delete(PREVIEW_GRANT_PARAM);
@@ -52,12 +49,18 @@ function shareablePreviewUrl(rawUrl: string, path?: string): string {
   return url.toString();
 }
 
-/**
- * The permanent Eva page for a chat's Preview tab, for a caller who would
- * rather open it in Eva than hit the sandbox directly. Omitted rather than
- * thrown when the chat has no number yet or the deployment has no web app
- * configured — a missing second link must not cost the caller the first one.
- */
+async function withProjectPreviewSandbox(
+  ctx: ActionCtx,
+  target: EntityTarget,
+): Promise<EntityTarget> {
+  if (target.kind !== "project") return target;
+  const view = await ctx.runQuery(
+    internal._projects.preview.coordinatorPreview,
+    { projectId: target.targetId },
+  );
+  return applyProjectPreviewSandbox(target, view?.sandbox ?? null);
+}
+
 function evaPreviewUrl(location: EntityLocation): { evaUrl?: string } {
   const previewPath = entityPreviewPath(location);
   if (previewPath === undefined) return {};
@@ -68,51 +71,58 @@ function evaPreviewUrl(location: EntityLocation): { evaUrl?: string } {
   }
 }
 
-/**
- * Tools that inspect and operate the chats a caller already has: what exists,
- * whether its preview VM is up, where that VM is serving the app, and what is
- * still waiting in its queue.
- *
- * Deliberately absent: anything that patches a session, task or project's
- * status or review state. Those stay a person's call, so an agent can drive a
- * sandbox without also moving work through the board.
- */
+function wakePreviewUrl(
+  target: EntityTarget,
+  mode: string,
+  path: string | undefined,
+): string | undefined {
+  if (mode !== "on") return undefined;
+  try {
+    return previewWakeUrl(getEvaBaseUrl(), {
+      kind: chatPreviewWakeKind(target.kind),
+      id: target.targetId,
+      port: target.devPort,
+      path,
+    });
+  } catch {
+    return undefined;
+  }
+}
+
 export function entityTools(
   credentials: McpCredentials,
   ctx: ActionCtx,
 ): EvaTool[] {
   const tools: EvaTool[] = [];
-  const { clerkUserId, entityId, entityKind } = credentials;
-  // Chat tools use the per-user check only: every chat the user can open in
-  // Eva is reachable, whichever repo minted the token (see entityAccess).
-  const { assertUserRepoAccess, resolveRepoRef, resolveEntityTarget } =
-    entityAccess(ctx, credentials);
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // list_entities
-  // ───────────────────────────────────────────────────────────────────────────
+  const { clerkUserId } = credentials;
+  const {
+    assertUserRepoAccess,
+    resolveRepoRef,
+    resolveEntityTarget,
+    resolveChat,
+  } = entityAccess(ctx, credentials);
 
   tools.push(
     defineTool({
       name: "list_entities",
-      description: `List the Eva sessions, quick tasks and projects you can reach, most recently updated first. Use it to find something that already exists — and to avoid creating a second copy of work that is already in flight.
+      description: `List the Eva sessions and projects you can reach, most recently updated first. Use it to find something that already exists — and to avoid creating a second copy of work that is already in flight.
 
-Each row carries the Convex "id" and "numId" that send_chat_message, start_sandbox and cancel_queued_message accept, plus "status", "sandboxStatus", "isExecuting" and "prUrl" so you can tell what is safe to merge, retry or leave alone.
+Each row carries the Convex "id" and "numId" that send_chat_message, start_sandbox and cancel_queued_message accept, plus "status", "sandboxStatus", "isExecuting" and "prUrl" so you can tell what is safe to merge, retry or leave alone. A session or project can hold several pull requests: "prUrl" is its main one, and "prUrls" lists every one when there is more than one. Any of them works as "prUrl" in send_chat_message.
 
-Only entities you could already open in Eva are returned. The page is capped; "truncated" is true when more matched than fit. Listing is per repo, so a project's child task that has no repo of its own is not listed — reach it by id instead.`,
+Only entities you could already open in Eva are returned. The page is capped; "truncated" is true when more matched than fit. A project session carries its "projectId".`,
       mutating: false,
       input: {
         kind: z
           .enum(ENTITY_KINDS)
           .optional()
           .describe(
-            'Limit to one surface: "session", "task" (quick task) or "project". Omit for all three.',
+            'Limit to one surface: "session" or "project". Omit for both.',
           ),
         status: z
           .string()
           .optional()
           .describe(
-            'Exact lifecycle value to filter on: a session\'s sandbox status ("active", "starting", "stopping", "closed"), a task\'s status ("draft", "todo", "in_progress", "code_review", "business_review", "done", "cancelled"), or a project\'s phase ("draft", "finalized", "in_progress", "business_review", "code_review", "completed", "cancelled"). A value that belongs to another surface simply matches nothing there.',
+            'Exact value to filter on: a session\'s status ("draft", "todo", "in_progress", "code_review", "business_review", "done", "cancelled") or sandbox status ("active", "starting", "stopping", "closed"), or a project\'s stage ("todo", "in_progress", "done"). A value that belongs to another surface simply matches nothing there.',
           ),
         limit: z
           .number()
@@ -125,12 +135,10 @@ Only entities you could already open in Eva are returned. The page is capped; "t
       handler: async ({ kind, status, limit, repoId, repoName, app }) => {
         const { userId } = await mcpGetContext(ctx, clerkUserId);
 
-        // Naming a repo narrows the scan; naming none lists across every repo
-        // the caller can reach, which is the same set either way.
         let repos = await mcpListUserRepos(ctx, userId);
         if (repoId !== undefined || repoName !== undefined) {
           const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
-          if ("isError" in ref) return ref;
+          if ("content" in ref) return ref;
           await assertUserRepoAccess(ref.repoId, userId);
           repos = repos.filter((repo) => repo.id === ref.repoId);
         }
@@ -156,17 +164,18 @@ Only entities you could already open in Eva are returned. The page is capped; "t
           isExecuting: entity.isExecuting,
           archived: entity.archived,
           prUrl: entity.prUrl,
+          ...(entity.prUrls ? { prUrls: entity.prUrls } : {}),
           branch: entity.branchName,
           updatedAt: entity.updatedAt,
           repo: `${entity.repoOwner}/${entity.repoName}`,
           path: entityPath(entity),
-          // Only sessions carry this, and only when they have linked repos.
+          ...(entity.projectId ? { projectId: entity.projectId } : {}),
           ...(entity.linkedRepoCount
             ? { linkedRepoCount: entity.linkedRepoCount }
             : {}),
         }));
 
-        return textResult({
+        return toolJsonResult({
           entities,
           count: entities.length,
           truncated: result.truncated,
@@ -175,22 +184,18 @@ Only entities you could already open in Eva are returned. The page is capped; "t
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // start_sandbox / stop_sandbox
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "start_sandbox",
-      description: `Start the preview sandbox for a session, quick task or project — the same Start button the Eva UI has. Returns only once the VM is genuinely active, or fails saying why; it never leaves you guessing at "resuming sandbox".
+      description: `Start the preview sandbox for a session or project — the same Start button the Eva UI has. Returns only once the VM is genuinely active, or fails saying why; it never leaves you guessing at "resuming sandbox".
 
-Already-active sandboxes are left alone. Each surface has its own gate: a quick task must be in code_review, business_review or done, and a project must be in in_progress, business_review or code_review, before a preview sandbox will start.`,
+Already-active sandboxes are left alone.`,
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
         const { userId } = await mcpGetContext(ctx, clerkUserId);
         const resolved = await resolveEntityTarget(ref, userId);
-        if ("isError" in resolved) return resolved;
+        if ("content" in resolved) return resolved;
         const { target } = resolved;
 
         const result = await ctx.runAction(
@@ -198,7 +203,7 @@ Already-active sandboxes are left alone. Each surface has its own gate: a quick 
           { clerkUserId, kind: target.kind, id: target.targetId },
         );
 
-        return textResult({
+        return toolJsonResult({
           ...entitySummary(target),
           sandboxStatus: result.sandboxStatus,
           started: result.startRequested,
@@ -210,15 +215,15 @@ Already-active sandboxes are left alone. Each surface has its own gate: a quick 
   tools.push(
     defineTool({
       name: "stop_sandbox",
-      description: `Tear down the preview sandbox for a session, quick task or project — the same Stop button the Eva UI has. Call this when you are finished with a chat you woke up, so the VM does not keep running after send_chat_message.
+      description: `Tear down the preview sandbox for a session or project — the same Stop button the Eva UI has. Call this when you are finished with a chat you woke up, so the VM does not keep running after send_chat_message.
 
-If a turn is in flight this is REJECTED rather than killing that turn: wait for it to finish and stop again, or cancel it deliberately with stop_agent first. An already-stopped sandbox is a no-op. The reply reports the settled state, which is "stopping" if teardown is still finishing.`,
+If an agent is working in the sandbox (a turn in flight or a run) this is REJECTED rather than killing that work: wait for it to finish and stop again, or cancel it deliberately first (stop_agent). An already-stopped sandbox is a no-op. The reply reports the settled state, which is "stopping" if teardown is still finishing.`,
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
         const { userId } = await mcpGetContext(ctx, clerkUserId);
         const resolved = await resolveEntityTarget(ref, userId);
-        if ("isError" in resolved) return resolved;
+        if ("content" in resolved) return resolved;
         const { target } = resolved;
 
         const result = await ctx.runAction(
@@ -226,7 +231,7 @@ If a turn is in flight this is REJECTED rather than killing that turn: wait for 
           { clerkUserId, kind: target.kind, id: target.targetId },
         );
 
-        return textResult({
+        return toolJsonResult({
           ...entitySummary(target),
           sandboxStatus: result.sandboxStatus,
           stopped: result.stopRequested,
@@ -235,32 +240,14 @@ If a turn is in flight this is REJECTED rather than killing that turn: wait for 
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // get_preview_url
-  // ───────────────────────────────────────────────────────────────────────────
-
-  /**
-   * An agent asked "what is my preview link?" has no id for itself, and used to
-   * answer that no link existed. Naming no chat therefore means "the one I am
-   * running in", which the sandbox token already states.
-   */
-  const withSelfDefault = (ref: EntityRef): EntityRef => {
-    const named =
-      ref.id !== undefined ||
-      ref.prUrl !== undefined ||
-      ref.numId !== undefined;
-    if (named || entityId === undefined || entityKind === undefined) return ref;
-    return { ...ref, id: entityId, kind: entityKind };
-  };
-
   tools.push(
     defineTool({
       name: "get_preview_url",
       description: `The live web address of a chat's running app — the same thing the Preview tab shows. Call this whenever the user asks for "the link", "the preview", "the URL" or wants to open what you just built; do not tell them no link exists until this has said so.
 
-Name no chat and it answers for the one you are running in. "path" points the link at a route you built, e.g. "/demo/referral-portal".
+Name no chat and it answers for the one you are running in. A project coordinator gets only the project preview: naming a session is refused. "path" points the link at a route you built, e.g. "/demo/referral-portal".
 
-The returned "previewUrl" is served straight from the sandbox, so it only works while that sandbox is running, and opening it requires an Eva login — it is for the user and their team, not a public address. "evaUrl" is the permanent Eva page holding the same preview. When the sandbox is not running there is no previewUrl: "sandboxStatus" says so, and start_sandbox brings it up. A "ready" of false means the VM is up but the dev server is still compiling — wait and call again.`,
+"previewUrl" opens the app and needs an Eva login: it is for the user and their team, not public. With idle pause on it is a stable Eva link that wakes a paused sandbox on open; otherwise it works only while the sandbox runs. "rawPreviewUrl" is the sandbox's own address (null while not running). "evaUrl" is the permanent Eva page for the same preview. With the sandbox stopped and idle pause off there is no previewUrl: "sandboxStatus" says so, and start_sandbox brings it up. "ready": false means the dev server is not answering yet (a cold compile takes 1-2 minutes): call again.`,
       mutating: false,
       input: {
         ...entityRefArgs,
@@ -272,12 +259,20 @@ The returned "previewUrl" is served straight from the sandbox, so it only works 
           ),
       },
       handler: async ({ path, ...ref }) => {
-        const { userId } = await mcpGetContext(ctx, clerkUserId);
-        const chatRef = withSelfDefault(ref);
-        const resolved = await resolveEntityTarget(chatRef, userId);
-        if ("isError" in resolved) return resolved;
-        const { target } = resolved;
-
+        const [{ userId }, idlePause] = await Promise.all([
+          mcpGetContext(ctx, clerkUserId),
+          ctx.runQuery(internal.sandboxIdlePause.getSettingsInternal, {}),
+        ]);
+        const chatRef = withSelfDefault(ref, credentials);
+        const resolved = await resolveEntityTarget(chatRef, userId, "read");
+        if ("content" in resolved) return resolved;
+        const refusal = coordinatorPreviewRefusal(
+          projectCallerOf(credentials.owner),
+          resolved.target,
+        );
+        if (refusal !== null) return toolErrorResult(refusal);
+        const target = await withProjectPreviewSandbox(ctx, resolved.target);
+        const wakeUrl = wakePreviewUrl(target, idlePause.mode, path);
         const summary = {
           ...entitySummary(target),
           sandboxStatus: target.sandboxStatus,
@@ -288,11 +283,15 @@ The returned "previewUrl" is served straight from the sandbox, so it only works 
           target.sandboxId === undefined ||
           target.sandboxStatus !== "active"
         ) {
-          return textResult({
+          return toolJsonResult({
             ...summary,
-            previewUrl: null,
+            previewUrl: wakeUrl ?? null,
+            rawPreviewUrl: null,
             ready: false,
-            note: `This ${target.kind}'s sandbox is "${target.sandboxStatus}", so nothing is being served. Call start_sandbox and try again.`,
+            note:
+              wakeUrl !== undefined
+                ? `This ${target.kind}'s sandbox is "${target.sandboxStatus}". Opening previewUrl wakes it and waits for the dev server; start_sandbox does the same without a browser.`
+                : `This ${target.kind}'s sandbox is "${target.sandboxStatus}", so nothing is being served. Call start_sandbox and try again.`,
           });
         }
 
@@ -307,20 +306,22 @@ The returned "previewUrl" is served straight from the sandbox, so it only works 
           },
         );
 
-        // An unreachable dev server comes back as an empty url, not an error.
         if (preview.url.length === 0) {
-          return textResult({
+          return toolJsonResult({
             ...summary,
-            previewUrl: null,
+            previewUrl: wakeUrl ?? null,
+            rawPreviewUrl: null,
             ready: false,
             port: preview.port,
             note: "The sandbox is not serving anything on the app port yet. Eva restarts the dev server automatically; wait a minute and call again.",
           });
         }
 
-        return textResult({
+        const rawPreviewUrl = shareablePreviewUrl(preview.url, path);
+        return toolJsonResult({
           ...summary,
-          previewUrl: shareablePreviewUrl(preview.url, path),
+          previewUrl: wakeUrl ?? rawPreviewUrl,
+          rawPreviewUrl,
           port: preview.port,
           ready: preview.ready,
           ...(preview.ready
@@ -333,14 +334,10 @@ The returned "previewUrl" is served straight from the sandbox, so it only works 
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // cancel_queued_message
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "cancel_queued_message",
-      description: `Drop a follow-up that is still waiting in a chat's queue and has not started running. Use it to take back a message send_chat_message queued behind a busy turn.
+      description: `Drop a follow-up that is still waiting in a chat's queue and has not started running. Use it to take back a message send_chat_message queued behind a busy turn. Name no chat and it acts on the one you are running in.
 
 This only removes queued messages. A turn that is already running is cancelled with stop_agent instead — this tool never interrupts one. Pass "queuedMessageId" for one message, or "all" to clear the whole pending queue; passing both is rejected.
 
@@ -352,7 +349,7 @@ A message the chat dequeued in the same instant is already running and cannot be
           .string()
           .optional()
           .describe(
-            "The queued message to cancel, as listed by get_agent_state. Omit only when passing all.",
+            "The queued message to cancel, as listed by list_queued_messages. Omit only when passing all.",
           ),
         all: z
           .boolean()
@@ -363,27 +360,32 @@ A message the chat dequeued in the same instant is already running and cannot be
       },
       handler: async ({ queuedMessageId, all, ...ref }) => {
         if (!all && queuedMessageId === undefined) {
-          return errorResult(
+          return toolErrorResult(
             'Name what to cancel: pass "queuedMessageId", or "all": true to clear the pending queue.',
           );
         }
         if (all && queuedMessageId !== undefined) {
-          return errorResult(
+          return toolErrorResult(
             'Pass "queuedMessageId" or "all", not both — cancelling one message and cancelling every message are different requests.',
           );
         }
 
-        const { userId } = await mcpGetContext(ctx, clerkUserId);
-        const resolved = await resolveEntityTarget(ref, userId);
-        if ("isError" in resolved) return resolved;
+        const resolved = await resolveChat(ref);
+        if ("content" in resolved) return resolved;
         const { target } = resolved;
 
+        const parentId = queueParentId(target, credentials);
+        if (parentId === undefined) {
+          return toolErrorResult(
+            "Nothing is queued on this chat. A turn already running is cancelled with stop_agent, not here.",
+          );
+        }
         const result = await ctx.runAction(
           internal.mcp.nodeActions.mcpCancelQueuedMessages,
-          { clerkUserId, id: target.targetId, queuedMessageId, all },
+          { clerkUserId, id: parentId, queuedMessageId, all },
         );
 
-        return textResult({
+        return toolJsonResult({
           ...entitySummary(target),
           cancelled: result.cancelled,
           cancelledCount: result.cancelled.length,

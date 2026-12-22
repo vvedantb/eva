@@ -1,11 +1,15 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
-  motionBase,
+  cn,
   PromptInputProvider,
   toast,
-  type ModelAccount,
-  type ModelOption,
-  type PromptInputMessage,
-} from "@eva/ui";
+  usePromptInputController,
+} from "@vvedantb/ui";
+import type {
+  ModelAccount,
+  ModelOption,
+  PromptInputMessage,
+} from "@vvedantb/ui";
 import {
   describeFailedAttachments,
   useUploadChatAttachments,
@@ -15,25 +19,25 @@ import { ChatDraftSync } from "@/lib/components/chat/ChatDraftSync";
 import { LocalChatDraftSync } from "@/lib/components/chat/LocalChatDraftSync";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import { ChatTypeToFocus } from "@/lib/components/chat/ChatTypeToFocus";
-import { ChatTypingLayer } from "@/lib/components/chat/ChatTypingLayer";
+import { PromptInputTypingBridge } from "@/lib/components/chat/PromptInputTypingBridge";
+import type { TypingPresence } from "@/lib/hooks/useTypingPresence";
 import { ComposerInputChrome } from "@/lib/components/chat/_components/ComposerInputChrome";
-import { ComposerStash } from "@/lib/components/chat/_components/ComposerStash";
+import {
+  ComposerDock,
+  ComposerStash,
+} from "@/lib/components/chat/_components/ComposerStash";
 import { SkillSuggestionChips } from "@/lib/components/chat/_components/SkillSuggestionChips";
 import { useSkillSuggestions } from "@/lib/components/chat/_components/useSkillSuggestions";
 import { DraftReadinessBanner } from "@/lib/components/draft-readiness/DraftReadinessBanner";
 import { useDraftReadiness } from "@/lib/components/draft-readiness/useDraftReadiness";
+import { shouldNudge } from "@/lib/components/draft-readiness/readinessHints";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
 import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
-import {
-  mergeMentionItems,
-  tokenizedToEditable,
-} from "@/lib/components/mentions";
+import { mergeMentionItems } from "@/lib/components/mentions";
+import { queuedMessagePreview } from "@eva/shared";
 import { useRef, useState, type ReactNode } from "react";
-import { m, AnimatePresence } from "motion/react";
-import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
-  api,
   getAIModelProvider,
   type AIModel,
   type Id,
@@ -41,7 +45,6 @@ import {
   type StoredModelTraits,
 } from "@eva/backend";
 import { MessageMentionText } from "@/lib/components/chat/MessageMentionText";
-import { stripReviewCommentBlocks } from "@/lib/reviewComments";
 import { type MentionTextareaHandle } from "@/lib/components/chat/MentionTextarea";
 import { useSkillSlashItems } from "@/lib/hooks/useSkillSlashItems";
 import { QueuedMessagesPanel } from "@/lib/components/QueuedMessagesPanel";
@@ -49,119 +52,128 @@ import {
   composerTaskStepsFromActivity,
   ComposerTasksPanel,
 } from "@/lib/components/chat/_components/ComposerTasksPanel";
-import type { ChatBodyQueuedMessage } from "@/lib/components/chat/chatBodyUtils";
-import { useQueuedMessageMutations } from "@/lib/components/chat/useQueuedMessageMutations";
+import type {
+  ChatBodyQueuedMessage,
+  ChatHeldFollowUp,
+  ChatRepo,
+} from "@/lib/components/chat/chatBodyUtils";
+import type { ComposerPredictionTarget } from "@/lib/hooks/useComposerPrediction";
+import { useQueuedMessageMutations } from "@eva/shared/queuedMessageMutations";
+import { PendingSketchDrain } from "@/lib/components/chat/_components/PendingSketchDrain";
 
-/** localStorage-backed draft seed (no Convex row yet — e.g. new session). */
-type LocalChatDraft = {
+export type LocalChatDraft = {
   initialDisplay: string;
-  mentionMap: Map<string, string>;
-  skillMap: Map<string, string>;
+  tokenMap: Map<string, string>;
   onSave: (tokenized: string) => void;
 };
 
-interface ChatComposerProps {
-  repoId: Id<"githubRepos">;
-  repoBasePath: string;
-  conversationId: string;
-  queuedMessages: ChatBodyQueuedMessage[];
-  messageHistory: string[];
-  isExecuting: boolean;
-  isInputDisabled: boolean;
-  /** Why the composer will not send, for the toast on a blocked Enter. */
-  disabledReason?: string;
-  /** Wakes the sandbox; gives that toast its action. */
-  onStartSandbox?: () => void;
-  placeholder: string;
+export interface ChatModelPicker {
   model: AIModel;
+  pending?: boolean;
   setModel: (model: AIModel) => void;
   modelOptions: ReadonlyArray<ModelOption<AIModel>>;
   accounts?: ReadonlyArray<ModelAccount>;
   accountId?: string | null;
   onAccountChange?: (accountId: string | null) => void;
-  displayTraits?: {
+  displayTraits: {
     effortLevel: ReasoningLevel | undefined;
     thinkingEnabled: boolean;
     use1mContext: boolean;
     fastMode: boolean;
   };
-  onTraitsChange?: (partial: Partial<StoredModelTraits>) => void;
+  onTraitsChange: (partial: Partial<StoredModelTraits>) => void;
+}
+
+interface ChatComposerProps {
+  repo?: ChatRepo;
+  mentionEva?: boolean;
+  queuedMessages: ChatBodyQueuedMessage[];
+  queueLabel?: string;
+  heldFollowUps?: ChatHeldFollowUp[];
+  messageHistory: string[];
+  isExecuting: boolean;
+  isInputDisabled: boolean;
+  disabledReason?: string;
+  onStartSandbox?: () => void;
+  placeholder: string;
+  modelPicker?: ChatModelPicker;
   onSend: (
     content: string,
     attachmentStorageIds?: Id<"_storage">[],
   ) => Promise<void>;
   onCancel: () => Promise<void>;
-  beforeQueuedContent?: React.ReactNode;
+  sendsInstantly?: boolean;
   preInputContent?: React.ReactNode;
-  /** Live turn activity JSON — its todo snapshot feeds the Tasks panel. */
+  statusChips?: React.ReactNode;
   streamingActivity?: string;
-  /** Message id of the streaming turn; scopes Tasks-panel dismissal to it. */
   streamingTurnId?: string;
-  /**
-   * Optional left-side control on the under-input bar (e.g. base branch).
-   * The bar itself always renders so the model picker has a home on every
-   * composer surface; this slot is only the extra leading control.
-   */
+  usageMeter?: React.ReactNode;
   underCardLeading?: React.ReactNode;
   draft?: ChatDraftSeed;
-  /** Persist draft in localStorage when no Convex conversation exists yet. */
   localDraft?: LocalChatDraft;
   isDraftLoading?: boolean;
   hasPendingContext?: boolean;
   allowEmptySubmit?: boolean;
+  predictionTarget?: ComposerPredictionTarget;
+  typing?: Pick<TypingPresence, "onActivity" | "stopTyping">;
 }
 
 export function ChatComposer({
-  repoId,
-  repoBasePath,
-  conversationId,
+  repo,
+  mentionEva,
   queuedMessages,
+  queueLabel,
+  heldFollowUps = [],
   messageHistory,
   isExecuting,
   isInputDisabled,
   disabledReason,
   onStartSandbox,
   placeholder,
-  model,
-  setModel,
-  modelOptions,
-  accounts,
-  accountId,
-  onAccountChange,
-  displayTraits,
-  onTraitsChange,
+  modelPicker,
   onSend,
   onCancel,
-  beforeQueuedContent,
+  sendsInstantly = false,
   preInputContent,
+  statusChips,
   streamingActivity,
   streamingTurnId,
+  usageMeter,
   underCardLeading,
   draft,
   localDraft,
   isDraftLoading,
   hasPendingContext = false,
   allowEmptySubmit = false,
+  predictionTarget,
+  typing,
 }: ChatComposerProps) {
-  const skillItems = useSkillSlashItems(repoId, getAIModelProvider(model));
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
+  const visibleModelPicker = simpleModelPicker ? undefined : modelPicker;
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
+  const visibleUsageMeter = hideUsageDetails ? undefined : usageMeter;
+  const skillItems = useSkillSlashItems(
+    repo?.id,
+    modelPicker ? getAIModelProvider(modelPicker.model) : undefined,
+  );
   const suggestions = useSkillSuggestions(skillItems);
-  const dataMentions = useDataMentionItems(repoId);
-  const peopleMentions = usePeopleMentionItems(repoId);
+  const dataMentions = useDataMentionItems(repo?.id);
+  const peopleMentions = usePeopleMentionItems(repo?.id);
   const { items: plusDataItems } = mergeMentionItems(
     peopleMentions,
     dataMentions,
   );
-  const currentUserId = useQuery(api.auth.me);
   const mentionRef = useRef<MentionTextareaHandle>(null);
   const uploadChatAttachments = useUploadChatAttachments();
   const [isUploading, setIsUploading] = useState(false);
   const readiness = useDraftReadiness();
-  // The composer's text lives inside PromptInput; the readiness verdict is
-  // keyed by the exact text it judged, so the last draft is mirrored here.
-  const [draftText, setDraftText] = useState("");
-  const { updateQueuedMessage, deleteQueuedMessage, reorderQueuedMessages } =
-    useQueuedMessageMutations(queuedMessages);
-  // Convex draft wins when both are passed (existing sessions).
+  const judgesDraft = messageHistory.length === 0;
+  const {
+    updateQueuedMessage,
+    deleteQueuedMessage,
+    reorderQueuedMessages,
+    steerQueuedMessage,
+  } = useQueuedMessageMutations(queuedMessages[0]?.parentId);
   const seed = draft ?? localDraft;
 
   const handleSubmit = async (
@@ -171,11 +183,7 @@ export function ChatComposer({
     const visible = text.trim();
     let uploads: ChatAttachmentUploads = { ids: [], failed: [] };
     if (files.length > 0) {
-      // Fetch uploads report no bytes, so the only honest progress signal is
-      // that the send is busy: the submit button spins and stops accepting.
       setIsUploading(true);
-      // Reset is duplicated into the catch rather than using `finally`: the
-      // React Compiler bails on the whole file when it meets one.
       try {
         uploads = await uploadChatAttachments(files);
       } catch (error) {
@@ -192,9 +200,6 @@ export function ChatComposer({
           description: "Remove them or try again.",
         },
       );
-      // Sending anyway produced a turn the user believed carried a screenshot
-      // Eva never received. PromptInput keeps the text and the files exactly
-      // when onSubmit rejects, so throwing is what preserves the composer.
       throw new Error("Chat attachments failed to upload");
     }
     if (
@@ -206,8 +211,6 @@ export function ChatComposer({
       return;
     }
     const content = mentionRef.current?.tokenize(visible) ?? visible;
-    // The judged draft is gone once it is sent; a nudge about it is not.
-    setDraftText("");
     readiness.reset();
     await onSend(content, uploads.ids.length > 0 ? uploads.ids : undefined);
   };
@@ -223,52 +226,130 @@ export function ChatComposer({
     model: message.model,
     reasoningLevel: message.reasoningLevel,
     userId: message.userId,
+    steering: message.steer !== undefined,
   }));
 
-  const mutedBar = (stashButton: ReactNode) => (
-    <div className="mx-auto flex w-[calc(100%-1.5rem)] md:w-[calc(100%-2rem)] items-center gap-0.5 rounded-b-surface bg-muted/70 px-2 py-0.5">
-      {/* On a phone the bar is ~340px wide and the model name is long, so a
-          `shrink-0` picker left the leading control (the base branch) one
-          letter. Both sides give width there: the leading control takes a share
-          of the free space, the picker shrinks and truncates. Desktop keeps the
-          picker at its natural width. */}
-      {underCardLeading ? (
-        <div className="min-w-0 max-sm:flex-1 max-sm:basis-0">
-          {underCardLeading}
+  const mutedBar = (stashButton: ReactNode) =>
+    !underCardLeading && !stashButton && !visibleModelPicker && !visibleUsageMeter ? null : (
+      <div className="mx-auto flex w-[calc(100%-1.5rem)] md:w-[calc(100%-2rem)] items-center gap-0.5 rounded-b-surface bg-surface-secondary/70 px-2 py-0.5">
+        {underCardLeading ? (
+          <div className="min-w-0 max-sm:flex-1 max-sm:basis-0">
+            {underCardLeading}
+          </div>
+        ) : null}
+        {stashButton}
+        <div className="ml-auto flex min-h-8 min-w-0 items-center gap-0.5">
+          {visibleUsageMeter ? (
+            <div className="shrink-0">{visibleUsageMeter}</div>
+          ) : null}
+          {visibleModelPicker ? (
+            <div
+              className={cn(
+                "min-w-0 max-sm:shrink sm:shrink-0",
+                visibleModelPicker.pending && "invisible",
+              )}
+            >
+              <ModelSelectWithTraits
+                value={visibleModelPicker.model}
+                options={visibleModelPicker.modelOptions}
+                onValueChange={visibleModelPicker.setModel}
+                accounts={visibleModelPicker.accounts}
+                accountId={visibleModelPicker.accountId}
+                onAccountChange={visibleModelPicker.onAccountChange}
+                traits={visibleModelPicker.displayTraits}
+                onTraitsChange={visibleModelPicker.onTraitsChange}
+                className="h-7 w-auto max-w-full justify-start border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-surface-secondary hover:text-foreground max-sm:[&>span.whitespace-nowrap]:sr-only"
+              />
+            </div>
+          ) : null}
         </div>
-      ) : null}
-      {stashButton}
-      <div className="ml-auto min-w-0 max-sm:shrink sm:shrink-0">
-        <ModelSelectWithTraits
-          value={model}
-          options={modelOptions}
-          onValueChange={setModel}
-          accounts={accounts}
-          accountId={accountId}
-          onAccountChange={onAccountChange}
-          traits={displayTraits}
-          onTraitsChange={onTraitsChange}
-          className="h-7 w-auto max-w-full justify-start border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
-        />
       </div>
-    </div>
+    );
+
+  const renderQueuedContent = (content: string) => (
+    <MessageMentionText
+      as="span"
+      text={queuedMessagePreview(content)}
+      repo={repo}
+      className="text-xs leading-4 text-foreground/90"
+    />
+  );
+
+  const dockPanels = (
+    <>
+      <ComposerTasksPanel
+        steps={composerTaskStepsFromActivity(streamingActivity)}
+        turnId={streamingTurnId}
+      />
+      <QueuedMessagesPanel
+        items={queuedMessageItems}
+        {...(queueLabel !== undefined ? { label: queueLabel } : {})}
+        renderContent={renderQueuedContent}
+        onEdit={async (id, content) => {
+          await updateQueuedMessage({ id, content });
+        }}
+        onDelete={async (id) => {
+          await deleteQueuedMessage({ id });
+        }}
+        onReorder={async (orderedIds) => {
+          const parentId = queuedMessages[0]?.parentId;
+          if (!parentId) return;
+          await reorderQueuedMessages({ parentId, orderedIds });
+        }}
+        onSteer={async (id) => {
+          await steerQueuedMessage({ id });
+        }}
+      />
+      <QueuedMessagesPanel
+        items={heldFollowUps}
+        renderContent={renderQueuedContent}
+      />
+      {judgesDraft && <ComposerReadinessBanner readiness={readiness} />}
+    </>
+  );
+
+  const inputChrome = (
+    <ComposerInputChrome
+      repo={repo}
+      mentionEva={mentionEva}
+      mentionRef={mentionRef}
+      skillItems={skillItems}
+      plusDataItems={plusDataItems}
+      placeholder={isExecuting ? "Add a follow-up..." : placeholder}
+      isExecuting={isExecuting}
+      isInputDisabled={isInputDisabled}
+      isUploading={isUploading}
+      disabledReason={disabledReason}
+      onStartSandbox={onStartSandbox}
+      hasPendingContext={hasPendingContext}
+      onPromptSubmit={handlePromptSubmit}
+      onCancel={onCancel}
+      sendsInstantly={sendsInstantly}
+      seedTokenMap={seed?.tokenMap}
+      messageHistory={messageHistory}
+      allowEmptySubmit={allowEmptySubmit}
+      predictionTarget={predictionTarget}
+      warnFor={(text) => judgesDraft && shouldNudge(readiness.resultFor(text))}
+      onDraftChange={(text) => {
+        suggestions.noteDraft(text);
+        if (judgesDraft) readiness.noteChange(text);
+      }}
+    />
   );
 
   return (
-    <div className="p-3 md:p-4 max-w-3xl mx-auto w-full">
-      <AnimatePresence initial={false}>
-        {beforeQueuedContent ? (
-          <m.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={motionBase}
-          >
-            {beforeQueuedContent}
-          </m.div>
-        ) : null}
-      </AnimatePresence>
+    <div className="relative p-3 md:px-4 md:pt-4 md:pb-2 max-w-3xl mx-auto w-full">
       {preInputContent}
+      <div className="pointer-events-none absolute inset-x-6 bottom-[calc(100%-0.75rem)] z-10 flex flex-wrap items-center gap-x-1.5 md:inset-x-7 md:bottom-[calc(100%-1rem)] [&>*]:pointer-events-auto">
+        {statusChips}
+        <SkillSuggestionChips
+          chips={suggestions.chips}
+          onPick={(item) => {
+            mentionRef.current?.insertSkill(item);
+            suggestions.dismiss(item.id);
+          }}
+        />
+      </div>
       {isDraftLoading ? (
         <>
           <div
@@ -280,11 +361,14 @@ export function ChatComposer({
         </>
       ) : (
         <PromptInputProvider initialInput={seed?.initialDisplay}>
-          <ChatTypingLayer
-            roomId={`typing:chat:${conversationId}`}
-            userId={currentUserId}
-          />
+          {typing ? (
+            <PromptInputTypingBridge
+              onActivity={typing.onActivity}
+              onIdle={typing.stopTyping}
+            />
+          ) : null}
           <ChatTypeToFocus mentionRef={mentionRef} />
+          <PendingSketchDrain />
           {draft && (
             <ChatDraftSync
               target={draft.target}
@@ -299,92 +383,37 @@ export function ChatComposer({
               onSave={localDraft.onSave}
             />
           )}
-          <DraftReadinessBanner
-            result={readiness.resultFor(draftText)}
-            onDismiss={readiness.dismiss}
-            className="mx-0 mb-2"
-          />
-          <SkillSuggestionChips
-            chips={suggestions.chips}
-            onPick={(item) => {
-              mentionRef.current?.insertSkill(item);
-              suggestions.dismiss(item.id);
-            }}
-          />
-          <ComposerStash
-            repoId={repoId}
-            mentionRef={mentionRef}
-            panels={
-              <>
-                <ComposerTasksPanel
-                  steps={composerTaskStepsFromActivity(streamingActivity)}
-                  turnId={streamingTurnId}
-                />
-                <QueuedMessagesPanel
-                  items={queuedMessageItems}
-                  renderContent={(content) => {
-                    const stripped = stripReviewCommentBlocks(content);
-                    const display = tokenizedToEditable(
-                      stripped.text,
-                    ).displayText;
-                    const suffix =
-                      stripped.reviewCommentCount > 0
-                        ? ` · ${stripped.reviewCommentCount} review comment${stripped.reviewCommentCount === 1 ? "" : "s"}`
-                        : "";
-                    return (
-                      <MessageMentionText
-                        as="span"
-                        text={`${display}${suffix}`}
-                        repoBasePath={repoBasePath}
-                        className="text-xs leading-4 text-foreground/90"
-                      />
-                    );
-                  }}
-                  onEdit={async (id, content) => {
-                    await updateQueuedMessage({ id, content });
-                  }}
-                  onDelete={async (id) => {
-                    await deleteQueuedMessage({ id });
-                  }}
-                  onReorder={async (orderedIds) => {
-                    const parentId = queuedMessages[0]?.parentId;
-                    if (!parentId) return;
-                    await reorderQueuedMessages({ parentId, orderedIds });
-                  }}
-                />
-              </>
-            }
-            bar={mutedBar}
-          >
-            <ComposerInputChrome
-              repoId={repoId}
-              repoBasePath={repoBasePath}
+          {repo ? (
+            <ComposerStash
+              repoId={repo.id}
               mentionRef={mentionRef}
-              skillItems={skillItems}
-              plusDataItems={plusDataItems}
-              skillsSettingsHref={`${repoBasePath}/settings/skills`}
-              placeholder={isExecuting ? "Add a follow-up..." : placeholder}
-              isExecuting={isExecuting}
-              isInputDisabled={isInputDisabled}
-              isUploading={isUploading}
-              disabledReason={disabledReason}
-              onStartSandbox={onStartSandbox}
-              hasPendingContext={hasPendingContext}
-              onPromptSubmit={handlePromptSubmit}
-              onCancel={onCancel}
-              seedMentionMap={seed?.mentionMap}
-              seedSkillMap={seed?.skillMap}
-              messageHistory={messageHistory}
-              allowEmptySubmit={allowEmptySubmit}
-              onDraftChange={(text) => {
-                suggestions.noteDraft(text);
-                setDraftText(text);
-                readiness.noteChange(text);
-              }}
-            />
-          </ComposerStash>
+              panels={dockPanels}
+              bar={mutedBar}
+            >
+              {inputChrome}
+            </ComposerStash>
+          ) : (
+            <ComposerDock panels={dockPanels} bar={mutedBar(null)}>
+              {inputChrome}
+            </ComposerDock>
+          )}
         </PromptInputProvider>
       )}
     </div>
+  );
+}
+
+function ComposerReadinessBanner({
+  readiness,
+}: {
+  readiness: ReturnType<typeof useDraftReadiness>;
+}) {
+  const { textInput } = usePromptInputController();
+  return (
+    <DraftReadinessBanner
+      result={readiness.resultFor(textInput.value)}
+      onDismiss={readiness.dismiss}
+      className="rounded-b-none rounded-t-surface"
+    />
   );
 }

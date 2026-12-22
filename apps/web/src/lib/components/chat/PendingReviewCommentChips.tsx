@@ -1,6 +1,9 @@
-"use client";
-
-import { Tooltip, TooltipContent, TooltipTrigger, motionFast } from "@eva/ui";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  tokenTransition,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { IconMessage, IconX } from "@tabler/icons-react";
 import { usePendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
@@ -20,7 +23,7 @@ export function PendingReviewCommentChips() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}
-          transition={motionFast}
+          transition={tokenTransition.fast}
         >
           <AnimatePresence initial={false} mode="popLayout">
             {comments.map((comment) => {
@@ -33,7 +36,7 @@ export function PendingReviewCommentChips() {
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 8 }}
-                  transition={motionFast}
+                  transition={tokenTransition.fast}
                 >
                   <Tooltip>
                     <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-card py-0.5 pl-2 pr-1 text-xs text-foreground">
@@ -52,10 +55,7 @@ export function PendingReviewCommentChips() {
                       </TooltipTrigger>
                       <button
                         type="button"
-                        // 20px painted, so it needs `hit-target` to reach the 40px
-                        // minimum — it is the smallest control in the chat composer and
-                        // the one most often missed.
-                        className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-muted"
+                        className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-surface-secondary"
                         aria-label={`Remove comment on ${label}`}
                         onClick={() => review.remove(comment.id)}
                       >

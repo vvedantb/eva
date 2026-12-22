@@ -7,12 +7,16 @@ import type {
   GenericDatabaseWriter,
 } from "convex/server";
 import type { RepoEntityType } from "../numId";
+import {
+  pagedReader,
+  READ_PAGE_SIZE,
+  readAllPages,
+} from "../_shared/readLimits";
 
 const ENTITY_TYPES: RepoEntityType[] = [
   "sessions",
   "docs",
   "projects",
-  "agentTasks",
   "automations",
 ];
 
@@ -25,30 +29,33 @@ async function listEntitiesForRepo(
 ) {
   switch (table) {
     case "sessions":
-      return db
-        .query("sessions")
-        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-        .collect();
+      return readAllPages((cursor) =>
+        pagedReader(db)
+          .query("sessions")
+          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
     case "docs":
-      return db
-        .query("docs")
-        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-        .collect();
+      return readAllPages((cursor) =>
+        pagedReader(db)
+          .query("docs")
+          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
     case "projects":
-      return db
-        .query("projects")
-        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-        .collect();
-    case "agentTasks":
-      return db
-        .query("agentTasks")
-        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-        .collect();
+      return readAllPages((cursor) =>
+        pagedReader(db)
+          .query("projects")
+          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
     case "automations":
-      return db
-        .query("automations")
-        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-        .collect();
+      return readAllPages((cursor) =>
+        pagedReader(db)
+          .query("automations")
+          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
   }
 }
 
@@ -93,11 +100,6 @@ async function backfillEntityTypeForRepo(
   return sorted.length;
 }
 
-/**
- * Backfills per-repo numIds for one entity type across all repos.
- * Schedules the next entity type until all six are done.
- * Safe to re-run; skips rows that already have numId.
- */
 export const backfillNumIdsForEntityType = internalMutation({
   args: {
     entityTypeIndex: v.number(),
@@ -110,7 +112,11 @@ export const backfillNumIdsForEntityType = internalMutation({
       return null;
     }
 
-    const repos = await ctx.db.query("githubRepos").collect();
+    const repos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     let patched = 0;
     for (const repo of repos) {
       patched += await backfillEntityTypeForRepo(ctx.db, repo._id, entityType);
@@ -133,7 +139,6 @@ export const backfillNumIdsForEntityType = internalMutation({
   },
 });
 
-/** Entry point — starts the per-entity-type backfill chain. */
 export const backfillNumIds = internalMutation({
   args: {},
   returns: v.null(),

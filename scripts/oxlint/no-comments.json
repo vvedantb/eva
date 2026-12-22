@@ -1,0 +1,14 @@
+{
+  "$schema": "../../node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "jsPlugins": [{ "name": "vvedantb", "specifier": "@vvedantb/config/oxlint/plugin.mjs" }],
+  "categories": {},
+  "rules": { "vvedantb/no-comments": "error" },
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/*.gen.ts",
+    "**/_generated/**",
+    "**/*.d.ts",
+    "**/stageshow/**"
+  ]
+}

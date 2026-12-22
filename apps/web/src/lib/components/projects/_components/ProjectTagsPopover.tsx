@@ -1,28 +1,27 @@
-"use client";
-
 import { useRef, useState } from "react";
 import {
+  cn,
   Badge,
   Input,
   Popover,
   PopoverTrigger,
   PopoverContent,
-  cn,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { IconTags } from "@tabler/icons-react";
 import { FIELD_TEXT_CLASS } from "@/lib/components/fields/FieldsSection";
 
 interface ProjectTagsPopoverProps {
   tags: string[] | undefined;
   onUpdate: (tags: string[]) => void;
-  /** Trigger classes — lets a field-row caller swap the inline bar sizing. */
   className?: string;
+  disabled?: boolean;
 }
 
 export function ProjectTagsPopover({
   tags,
   onUpdate,
   className,
+  disabled = false,
 }: ProjectTagsPopoverProps) {
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -53,8 +52,9 @@ export function ProjectTagsPopover({
     <Popover>
       <PopoverTrigger asChild>
         <button
+          disabled={disabled}
           className={cn(
-            "flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-muted/60",
+            "flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-surface-secondary/60",
             FIELD_TEXT_CLASS,
             currentTags.length === 0 && "text-muted-foreground",
             className,
@@ -94,7 +94,7 @@ export function ProjectTagsPopover({
             ref={inputRef}
             value={draft}
             placeholder="Add tag..."
-            className="h-7 text-[13px]"
+            className="h-7 text-2sm"
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => {
               if (draft.trim()) {

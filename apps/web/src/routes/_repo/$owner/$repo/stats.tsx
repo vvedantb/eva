@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { StatsClient } from "./stats/StatsClient";
+import { RedirectToCrossAppPage } from "@/lib/components/RedirectToCrossAppPage";
 
 export const Route = createFileRoute("/_repo/$owner/$repo/stats")({
-  staticData: { title: "Stats" },
-  component: StatsClient,
+  component: RepoStatsRedirect,
 });
+
+function RepoStatsRedirect() {
+  return <RedirectToCrossAppPage path="/stats" />;
+}

@@ -11,9 +11,12 @@ import {
   shortcutOverridesValidator,
 } from "./validators";
 import { authQuery, authMutation } from "./functions";
-import { getCurrentUserId } from "./_auth/currentUser";
+import { getCurrentUserId, userAuth } from "./_auth/currentUser";
 import { resolveExperimentalFlags } from "./_auth/experimentalFlags";
 import type { ExperimentalFlagKey } from "./_auth/experimentalFlags";
+import type { Doc } from "./_generated/dataModel";
+import { resolveNotificationPrefs } from "@eva/shared/notificationRouting";
+import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
 
 /** Returns the Clerk ID for a given user, or null if the user doesn't exist. */
 export const getUserClerkId = internalQuery({
@@ -25,7 +28,6 @@ export const getUserClerkId = internalQuery({
   },
 });
 
-/** Looks up a full user document by their Clerk ID. */
 export const getUserByClerkId = internalQuery({
   args: { clerkId: v.string() },
   returns: v.union(
@@ -37,15 +39,10 @@ export const getUserByClerkId = internalQuery({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
-      .first();
-    return user ?? null;
+    return userAuth.getUserByClerkId(ctx, args.clerkId);
   },
 });
 
-/** Thin wrapper around getCurrentUserId for use as a function reference in actions. */
 export const getUserIdFromIdentity = internalQuery({
   args: {},
   returns: v.union(v.id("users"), v.null()),
@@ -54,7 +51,6 @@ export const getUserIdFromIdentity = internalQuery({
   },
 });
 
-/** Returns the authenticated user's ID. */
 export const me = authQuery({
   args: {},
   returns: v.id("users"),
@@ -63,10 +59,18 @@ export const me = authQuery({
   },
 });
 
+type ProfileField = "email" | "firstName" | "lastName" | "fullName";
+const PROFILE_FIELDS: ReadonlyArray<ProfileField> = [
+  "email",
+  "firstName",
+  "lastName",
+  "fullName",
+];
+
 /**
  * Resolves the current Clerk identity to a user record, creating one only as a
- * last resort. Lookup order: Clerk ID, then email (rebinding that record's
- * Clerk ID), then insert.
+ * last resort. Lookup order: Clerk ID, then verified email (rebinding that
+ * record's Clerk ID), then insert.
  */
 export const ensureUserExists = mutation({
   args: {},
@@ -87,12 +91,16 @@ export const ensureUserExists = mutation({
       throw new Error("Clerk user ID is required");
     }
 
-    const firstName =
-      typeof identity.firstName === "string" ? identity.firstName : undefined;
-    const lastName =
-      typeof identity.lastName === "string" ? identity.lastName : undefined;
-    const fullName =
-      typeof identity.name === "string" ? identity.name : undefined;
+    const profile: Partial<Pick<Doc<"users">, ProfileField>> = {
+      ...(email ? { email } : {}),
+      ...(typeof identity.firstName === "string"
+        ? { firstName: identity.firstName }
+        : {}),
+      ...(typeof identity.lastName === "string"
+        ? { lastName: identity.lastName }
+        : {}),
+      ...(typeof identity.name === "string" ? { fullName: identity.name } : {}),
+    };
 
     const existingUser = await ctx.db
       .query("users")
@@ -100,19 +108,13 @@ export const ensureUserExists = mutation({
       .first();
 
     if (existingUser) {
-      const needsUpdate =
-        existingUser.email !== (email || undefined) ||
-        existingUser.firstName !== firstName ||
-        existingUser.lastName !== lastName ||
-        existingUser.fullName !== fullName;
-
+      const needsUpdate = PROFILE_FIELDS.some(
+        (field) =>
+          profile[field] !== undefined &&
+          profile[field] !== existingUser[field],
+      );
       if (needsUpdate) {
-        await ctx.db.patch(existingUser._id, {
-          email: email || undefined,
-          firstName,
-          lastName,
-          fullName,
-        });
+        await ctx.db.patch(existingUser._id, profile);
       }
 
       return {
@@ -121,17 +123,7 @@ export const ensureUserExists = mutation({
       };
     }
 
-    // No record for this Clerk ID. Before creating one, check whether this
-    // person already exists under a stale Clerk ID from a different Clerk
-    // instance — copying a prod snapshot into dev carries prod's Clerk IDs,
-    // which never match the dev instance's IDs for the same human. Rebinding
-    // the existing record beats stranding its data behind an orphaned ID.
-    //
-    // Email is the only identifier shared across instances. Clerk keeps
-    // addresses unique per instance, so within one instance this can only fire
-    // after an account is deleted and recreated, where reclaiming the record is
-    // also what you want.
-    if (email) {
+    if (email && identity.emailVerified === true) {
       const userWithSameEmail = await ctx.db
         .query("users")
         .withIndex("by_email", (q) => q.eq("email", email))
@@ -143,10 +135,8 @@ export const ensureUserExists = mutation({
         );
 
         await ctx.db.patch(userWithSameEmail._id, {
+          ...profile,
           clerkId: clerkUserId,
-          firstName,
-          lastName,
-          fullName,
         });
 
         return {
@@ -157,11 +147,8 @@ export const ensureUserExists = mutation({
     }
 
     const userId = await ctx.db.insert("users", {
+      ...profile,
       clerkId: clerkUserId,
-      email: email || undefined,
-      firstName,
-      lastName,
-      fullName,
     });
 
     return {
@@ -171,7 +158,6 @@ export const ensureUserExists = mutation({
   },
 });
 
-/** Returns the current user's selected theme preference. */
 export const getTheme = authQuery({
   args: {},
   returns: v.union(themeValidator, v.null()),
@@ -181,7 +167,6 @@ export const getTheme = authQuery({
   },
 });
 
-/** Updates the current user's theme preference. */
 export const setTheme = authMutation({
   args: { theme: themeValidator },
   returns: v.null(),
@@ -191,25 +176,33 @@ export const setTheme = authMutation({
   },
 });
 
-/**
- * Returns whether the current user has opted in to email notifications
- * (daily summary + weekly changelog). Defaults to false (opt-in).
- */
-export const getEmailNotificationsEnabled = authQuery({
+/** The current user's email and push choices, defaults filled in. */
+export const getNotificationPrefs = authQuery({
   args: {},
-  returns: v.boolean(),
+  returns: v.object({
+    email: v.boolean(),
+    push: v.boolean(),
+    productUpdates: v.boolean(),
+  }),
   handler: async (ctx) => {
     const user = await ctx.db.get(ctx.userId);
-    return user?.emailNotificationsEnabled ?? false;
+    return resolveNotificationPrefs(user?.notificationPrefs);
   },
 });
 
-/** Updates the current user's email notification opt-in preference. */
-export const setEmailNotificationsEnabled = authMutation({
-  args: { enabled: v.boolean() },
+/** Sets the given notification choices; a missing key keeps its value. */
+export const setNotificationPrefs = authMutation({
+  args: {
+    email: v.optional(v.boolean()),
+    push: v.optional(v.boolean()),
+    productUpdates: v.optional(v.boolean()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await ctx.db.patch(ctx.userId, { emailNotificationsEnabled: args.enabled });
+    const user = await ctx.db.get(ctx.userId);
+    await ctx.db.patch(ctx.userId, {
+      notificationPrefs: { ...user?.notificationPrefs, ...args },
+    });
     return null;
   },
 });
@@ -227,7 +220,14 @@ export const getExperimentalFlags = authQuery({
   },
 });
 
-/** Updates one experimental flag on the current user. */
+export const getExperimentalFlagsInternal = internalQuery({
+  args: { userId: v.id("users") },
+  returns: resolvedExperimentalFlagsValidator,
+  handler: async (ctx, args) => {
+    return resolveExperimentalFlags(await ctx.db.get(args.userId));
+  },
+});
+
 export const setExperimentalFlag = authMutation({
   args: {
     key: experimentalFlagKeyValidator,
@@ -244,6 +244,25 @@ export const setExperimentalFlag = authMutation({
       experimentalFlags: {
         ...user.experimentalFlags,
         [key]: args.enabled,
+      },
+    });
+    return null;
+  },
+});
+
+/** The Simple view master toggle: sets every Simple view part at once. */
+export const setSimpleView = authMutation({
+  args: { enabled: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user = await ctx.db.get(ctx.userId);
+    if (!user) {
+      throw new Error("User not found");
+    }
+    await ctx.db.patch(ctx.userId, {
+      experimentalFlags: {
+        ...user.experimentalFlags,
+        ...simpleViewFlagsPatch(args.enabled),
       },
     });
     return null;
@@ -274,8 +293,6 @@ export const setShortcutOverride = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // The id vocabulary is derived from SHORTCUT_DEFS rather than repeated as a
-    // validator union, so the check happens here instead of in `args`.
     if (!isShortcutId(args.id)) {
       throw new Error(`Unknown shortcut id: ${args.id}`);
     }
@@ -294,7 +311,6 @@ export const setShortcutOverride = authMutation({
   },
 });
 
-/** Clears every shortcut override, restoring all defaults. */
 export const resetShortcutOverrides = authMutation({
   args: {},
   returns: v.null(),
@@ -304,7 +320,6 @@ export const resetShortcutOverrides = authMutation({
   },
 });
 
-/** Returns the current user's custom theme configuration. */
 export const getCustomTheme = authQuery({
   args: {},
   returns: v.union(customThemeValidator, v.null()),
@@ -314,7 +329,6 @@ export const getCustomTheme = authQuery({
   },
 });
 
-/** Updates the current user's custom theme configuration. */
 export const setCustomTheme = authMutation({
   args: { customTheme: customThemeValidator },
   returns: v.null(),
@@ -324,7 +338,6 @@ export const setCustomTheme = authMutation({
   },
 });
 
-/** Returns the current user's personalisation settings (role + custom instructions). */
 export const getPersonalisation = authQuery({
   args: {},
   returns: v.object({
@@ -340,7 +353,6 @@ export const getPersonalisation = authQuery({
   },
 });
 
-/** Updates the current user's custom instructions. */
 export const setCustomInstructions = authMutation({
   args: { customInstructions: v.string() },
   returns: v.null(),
@@ -352,7 +364,6 @@ export const setCustomInstructions = authMutation({
   },
 });
 
-/** Updates the current user's functional role preset. */
 export const setRole = authMutation({
   args: { role: v.union(roleUserValidator, v.null()) },
   returns: v.null(),
@@ -364,7 +375,6 @@ export const setRole = authMutation({
   },
 });
 
-/** Whether the welcome setup dialog should appear for the current user. */
 export const getOnboardingStatus = authQuery({
   args: {},
   returns: v.object({ show: v.boolean() }),
@@ -387,7 +397,6 @@ export const completeOnboarding = authMutation({
   },
 });
 
-/** Returns whether the toolbar is visible for the current user. */
 export const getToolbarVisible = authQuery({
   args: {},
   returns: v.union(v.boolean(), v.null()),
@@ -397,7 +406,6 @@ export const getToolbarVisible = authQuery({
   },
 });
 
-/** Toggles the toolbar visibility preference for the current user. */
 export const setToolbarVisible = authMutation({
   args: { visible: v.boolean() },
   returns: v.null(),

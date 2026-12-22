@@ -1,21 +1,14 @@
-/** localStorage key for early-paint theme hint (read by index.html). */
-export const CUSTOM_THEME_HINT_KEY = "eva-custom-theme-hint";
+import type { ThemeMode } from "@/lib/hooks/useThemeMode";
 
-export type ThemeHintMode = "light" | "neutral" | "dark" | "system";
+export const CUSTOM_THEME_HINT_KEY = "eva-custom-theme-hint";
 
 type ThemeHint = {
   accentColor?: string;
   radius?: string;
   fontFamily?: string;
   letterSpacing?: string;
-  /** Resolved appearance for FOUC. Convex owns the real preference. */
   appearance?: "light" | "neutral" | "dark";
-  /**
-   * The preference behind `appearance`. Needed because "system" resolves to a
-   * light/dark appearance, so the appearance alone cannot round-trip it.
-   * Absent in hints written before this field existed.
-   */
-  mode?: ThemeHintMode;
+  mode?: ThemeMode;
 };
 
 function getStringProp(value: object, key: string): string | undefined {
@@ -30,7 +23,7 @@ function isAppearance(
   return value === "light" || value === "neutral" || value === "dark";
 }
 
-function isMode(value: string | undefined): value is ThemeHintMode {
+function isMode(value: string | undefined): value is ThemeMode {
   return isAppearance(value) || value === "system";
 }
 
@@ -68,35 +61,24 @@ function writeThemeHint(patch: ThemeHint) {
       JSON.stringify({ ...readThemeHint(), ...patch }),
     );
   } catch {
-    // Ignore quota / private mode failures — live query still wins.
   }
 }
 
-/**
- * Merge the preference and its resolved appearance into the FOUC hint (no
- * `"theme"` localStorage). Both are needed: index.html paints from
- * `appearance`, but re-resolves it against the OS when `mode` is "system".
- */
 export function writeThemeAppearanceHint(
   appearance: "light" | "neutral" | "dark",
-  mode: ThemeHintMode,
+  mode: ThemeMode,
 ) {
   writeThemeHint({ appearance, mode });
 }
 
-/**
- * Preference and resolved appearance from the FOUC hint, for seeding the first
- * client render. Hints written before `mode` existed return `mode: undefined`.
- */
 export function readThemeHintSeed(): {
-  mode: ThemeHintMode | undefined;
+  mode: ThemeMode | undefined;
   appearance: "light" | "neutral" | "dark" | undefined;
 } {
   const hint = readThemeHint();
   return { mode: hint.mode, appearance: hint.appearance };
 }
 
-/** Merge custom-theme fields into the FOUC hint. */
 export function writeCustomThemeHint(fields: {
   accentColor: string;
   radius: string;

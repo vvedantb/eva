@@ -1,13 +1,13 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation, useAction } from "convex/react";
+import { patchLoadedQuery } from "@vvedantb/server";
 import { api } from "@eva/backend";
+import { ENV_VAR_SCOPE_DESCRIPTIONS } from "@eva/shared/envVars";
 import { Link } from "@tanstack/react-router";
 import { IconUsers } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { EnvVarsTable } from "@/lib/components/EnvVarsTable";
-import { SettingsEmptyState } from "@/lib/components/settings/SettingsEmptyState";
+import { SettingsEmptyState } from "@vvedantb/ui";
 
 export function TeamEnvVarsClient() {
   const { repo } = useRepo();
@@ -27,34 +27,25 @@ export function TeamEnvVarsClient() {
   const removeTeamVar = useMutation(
     api.teamEnvVars.removeVar,
   ).withOptimisticUpdate((localStore, args) => {
-    const current = localStore.getQuery(api.teamEnvVars.list, {
-      teamId: args.teamId,
-    });
-    if (current !== undefined) {
-      localStore.setQuery(
-        api.teamEnvVars.list,
-        { teamId: args.teamId },
-        current.filter((v) => v.key !== args.key),
-      );
-    }
+    patchLoadedQuery(
+      localStore,
+      api.teamEnvVars.list,
+      { teamId: args.teamId },
+      (vars) => vars.filter((v) => v.key !== args.key),
+    );
   });
   const toggleSandboxExclude = useMutation(
     api.teamEnvVars.toggleSandboxExclude,
   ).withOptimisticUpdate((localStore, args) => {
-    const current = localStore.getQuery(api.teamEnvVars.list, {
-      teamId: args.teamId,
-    });
-    if (current !== undefined) {
-      localStore.setQuery(
-        api.teamEnvVars.list,
-        { teamId: args.teamId },
-        current.map((v) =>
-          v.key === args.key
-            ? { ...v, sandboxExclude: args.sandboxExclude }
-            : v,
+    patchLoadedQuery(
+      localStore,
+      api.teamEnvVars.list,
+      { teamId: args.teamId },
+      (vars) =>
+        vars.map((v) =>
+          v.key === args.key ? { ...v, sandboxExclude: args.sandboxExclude } : v,
         ),
-      );
-    }
+    );
   });
 
   if (!repo.teamId || !team) {
@@ -71,7 +62,6 @@ export function TeamEnvVarsClient() {
 
   return (
     <div className="space-y-4">
-      {/* Which team these variables belong to reads before the variables. */}
       <div className="flex flex-wrap items-center gap-2 rounded-control border border-border px-3 py-2">
         <IconUsers size={16} className="text-muted-foreground" />
         <p className="text-xs">
@@ -91,14 +81,15 @@ export function TeamEnvVarsClient() {
       <EnvVarsTable
         vars={teamEnvVars}
         scope="team"
-        description="Team variables inherited by every codebase. Use known slots for shared agent credentials."
-        onUpsert={async (key, value, sandboxExclude) => {
+        description={ENV_VAR_SCOPE_DESCRIPTIONS.team}
+        onUpsert={async (key, value, sandboxExclude, seedOnly) => {
           if (!repo.teamId) return;
           await upsertTeamVar({
             teamId: repo.teamId,
             key,
             value,
             sandboxExclude,
+            seedOnly,
           });
         }}
         onReveal={async (key) => {
@@ -109,12 +100,13 @@ export function TeamEnvVarsClient() {
           if (!repo.teamId) return;
           await removeTeamVar({ teamId: repo.teamId, key });
         }}
-        onToggleSandboxExclude={async (key, sandboxExclude) => {
+        onToggleSandboxExclude={async (key, sandboxExclude, seedOnly) => {
           if (!repo.teamId) return;
           await toggleSandboxExclude({
             teamId: repo.teamId,
             key,
             sandboxExclude,
+            seedOnly,
           });
         }}
       />

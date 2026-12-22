@@ -1,12 +1,15 @@
-"use client";
-
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
-import { Button, Checkbox, Spinner, motionFast } from "@eva/ui";
+import {
+  Button,
+  Checkbox,
+  Spinner,
+  tokenTransition,
+  ListEnter,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 import { FindingRow } from "./FindingRow";
 import {
@@ -28,18 +31,13 @@ interface FindingsListProps {
 
 export function FindingsList({ run, repoOwner, repoName }: FindingsListProps) {
   const findings = run.findings ?? [];
-  /**
-   * Which findings the user has flipped away from the triaged default, not
-   * which are ticked. Storing the diff means a triage landing while the panel
-   * is open re-ranks the list without discarding the user's clicks.
-   */
   const [overrides, setOverrides] = useState<Set<string>>(new Set());
   const [isCreating, setIsCreating] = useState(false);
   const createTasks = useMutation(api.automations.createTasksFromFindings);
 
   const defaults = defaultSelectedIds(findings);
   const sorted = sortFindings(findings);
-  const selectableFindings = sorted.filter((f) => !f.taskId);
+  const selectableFindings = sorted.filter((f) => !f.sessionId);
   const selectableIds = selectableFindings.map((f) => f.id);
   const selectedIds = selectableIds.filter((id) =>
     isSelected(id, defaults, overrides),
@@ -59,8 +57,6 @@ export function FindingsList({ run, repoOwner, repoName }: FindingsListProps) {
     if (selectedIds.length === 0) return;
     const count = selectedIds.length;
     setIsCreating(true);
-    // Ternaries inside the `try`, and a `try`/`finally` with no `catch`, each
-    // bail the React Compiler out of this whole file. See CLAUDE.md.
     const plural = count === 1 ? "" : "s";
     const successMessage = autoRun
       ? `Created and started ${count} task${plural}`
@@ -80,7 +76,6 @@ export function FindingsList({ run, repoOwner, repoName }: FindingsListProps) {
         errorMessage,
         toastId,
       );
-      // Back to the defaults, which now exclude the findings just linked.
       setOverrides(new Set());
     } catch (error) {
       setIsCreating(false);
@@ -99,7 +94,7 @@ export function FindingsList({ run, repoOwner, repoName }: FindingsListProps) {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
           >
             <Checkbox
               className="max-sm:hit-target"
@@ -136,7 +131,7 @@ export function FindingsList({ run, repoOwner, repoName }: FindingsListProps) {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
           >
             <Button
               size="sm"

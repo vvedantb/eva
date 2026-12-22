@@ -26,7 +26,6 @@ export const getSettings = authQuery({
   },
 });
 
-/** Drops the saved webhook URL and key for the signed-in user. */
 export const clearSettings = authMutation({
   args: {},
   returns: v.null(),
@@ -40,10 +39,12 @@ export const clearSettings = authMutation({
 });
 
 export const getStored = internalQuery({
-  args: { userId: v.id("users") },
+  args: { userId: v.string() },
   returns: storedWebhookValidator,
   handler: async (ctx, args) => {
-    const user = await ctx.db.get(args.userId);
+    const userId = ctx.db.normalizeId("users", args.userId);
+    if (!userId) return null;
+    const user = await ctx.db.get(userId);
     if (!user?.grokBotWebhookUrl || !user.grokBotWebhookKey) {
       return null;
     }

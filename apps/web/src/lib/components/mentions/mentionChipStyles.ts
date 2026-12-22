@@ -1,16 +1,12 @@
-/**
- * Pill styling for @ doc/PRD mentions and / skill chips.
- * Uses theme accent tokens so chips follow the user's accent color (Settings → Theme).
- *
- * `max-w-full` is for `LinkChip`: an unrecognised provider falls back to the
- * whole URL as the label, and an unconstrained inline-flex pill would push the
- * message bubble (and the page) wider than a phone viewport.
- */
 export const MENTION_CHIP_CLASS =
-  "inline-flex max-sm:max-w-full items-center rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground";
+  "inline-flex max-sm:max-w-full items-center rounded-full bg-mention px-2 py-0.5 text-xs font-medium text-mention-foreground";
 
 export const SKILL_CHIP_CLASS = MENTION_CHIP_CLASS;
 
-/** Applied in the editor when doc/skill chips navigate on click. */
+export const MENTION_CHIP_SELF_CLASS = MENTION_CHIP_CLASS.replace(
+  "bg-mention ",
+  "bg-mention-self ",
+);
+
 export const EDITOR_CHIP_CLICKABLE_CLASS =
   "cursor-pointer transition-[background-color] hover:bg-primary/20";

@@ -3,7 +3,13 @@ import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { githubRepoFields } from "../validators";
 import { hasRepoAccess } from "../functions";
-import { pickSandboxRepoId } from "./sandboxRepoPick";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import {
+  pickDefaultVisibleAppRepo,
+  pickSandboxRepoId,
+} from "./sandboxRepoPick";
+
+export { repoBasePath } from "@eva/shared";
 
 export {
   pickDefaultVisibleAppRepo,
@@ -12,25 +18,6 @@ export {
   type AppRepoPickFields,
 } from "./sandboxRepoPick";
 
-/** True when the user connected the repo or shares its team. */
-export async function userCanAccessRepo(
-  db: GenericDatabaseReader<DataModel>,
-  userId: Id<"users">,
-  repo: Doc<"githubRepos">,
-): Promise<boolean> {
-  if (repo.connectedBy === userId) return true;
-  const teamId = repo.teamId;
-  if (!teamId) return false;
-  const membership = await db
-    .query("teamMembers")
-    .withIndex("by_team_and_user", (q) =>
-      q.eq("teamId", teamId).eq("userId", userId),
-    )
-    .first();
-  return membership !== null;
-}
-
-/** Resolves a repo ID to its parent repo ID if it is a sub-app, otherwise returns itself. */
 export async function resolveCanonicalRepoId(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -44,7 +31,6 @@ export async function resolveCanonicalRepoId(
   return repoId;
 }
 
-/** Stable repo id for codebase-wide docs (PR recaps). Prefers root row, else first connected sibling. */
 export async function resolveCodebaseDocsRepoId(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -61,7 +47,6 @@ export async function resolveCodebaseDocsRepoId(
   return repoId;
 }
 
-/** True when the user can access any repo row for the same GitHub owner/name codebase. */
 export async function hasCodebaseRepoAccess(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -74,23 +59,62 @@ export async function hasCodebaseRepoAccess(
   return false;
 }
 
-/** Finds all repo rows sharing the same GitHub owner and name (root + sub-apps). */
+export async function findRepoByPath(
+  db: GenericDatabaseReader<DataModel>,
+  path: { owner: string; name: string; appName?: string },
+): Promise<Doc<"githubRepos"> | null> {
+  const candidates = await findReposByOwnerAndName(db, path);
+  const repo = path.appName
+    ? candidates.find(
+        (r) => r.rootDirectory?.split("/").pop() === path.appName,
+      )
+    : (candidates.find((r) => !r.rootDirectory && r.hidden !== true) ??
+      pickDefaultVisibleAppRepo(candidates));
+  return repo && repo.hidden !== true ? repo : null;
+}
+
+export function findReposByOwnerAndName(
+  db: GenericDatabaseReader<DataModel>,
+  repo: { owner: string; name: string },
+): Promise<Array<Doc<"githubRepos">>> {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("githubRepos")
+      .withIndex("by_owner_and_name", (q) =>
+        q.eq("owner", repo.owner).eq("name", repo.name),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
+type SiblingScope = Pick<Doc<"githubRepos">, "teamId" | "connectedBy">;
+
+export function isSameTeamSibling(a: SiblingScope, b: SiblingScope): boolean {
+  if (a.teamId !== undefined || b.teamId !== undefined) {
+    return a.teamId === b.teamId;
+  }
+  return a.connectedBy !== undefined && a.connectedBy === b.connectedBy;
+}
+
+export async function findSiblingsOf(
+  db: GenericDatabaseReader<DataModel>,
+  repo: Doc<"githubRepos">,
+): Promise<Array<Doc<"githubRepos">>> {
+  const rows = await findReposByOwnerAndName(db, repo);
+  return rows.filter(
+    (row) => row._id === repo._id || isSameTeamSibling(repo, row),
+  );
+}
+
 export async function findSiblingRepos(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<Array<Doc<"githubRepos">>> {
   const repo = await db.get(repoId);
   if (!repo) return [];
-
-  return await db
-    .query("githubRepos")
-    .withIndex("by_owner_and_name", (q) =>
-      q.eq("owner", repo.owner).eq("name", repo.name),
-    )
-    .collect();
+  return await findSiblingsOf(db, repo);
 }
 
-/** Finds all repo entry ids sharing the same owner and name (root + sub-apps). */
 export async function findAllSiblingRepoIds(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -100,33 +124,36 @@ export async function findAllSiblingRepoIds(
   return siblings.map((s) => s._id);
 }
 
-/**
- * All repos the user can access (connected + team), de-duplicated.
- * Shared by list queries and cross-repo spotlight search.
- */
 export async function gatherAccessibleRepos(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
   includeHidden: boolean,
 ): Promise<Array<Doc<"githubRepos">>> {
-  const userTeamMemberships = await db
-    .query("teamMembers")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
-
-  const teamRepoResults = await Promise.all(
-    userTeamMemberships.map((m) =>
-      db
-        .query("githubRepos")
-        .withIndex("by_team", (q) => q.eq("teamId", m.teamId))
-        .collect(),
+  const [teamRepoResults, connectedRepos] = await Promise.all([
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("teamMembers")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ).then((memberships) =>
+      Promise.all(
+        memberships.map((m) =>
+          readAllPages((cursor) =>
+            pagedReader(db)
+              .query("githubRepos")
+              .withIndex("by_team", (q) => q.eq("teamId", m.teamId))
+              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+          ),
+        ),
+      ),
     ),
-  );
-
-  const connectedRepos = await db
-    .query("githubRepos")
-    .withIndex("by_connected_by", (q) => q.eq("connectedBy", userId))
-    .collect();
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("githubRepos")
+        .withIndex("by_connected_by", (q) => q.eq("connectedBy", userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+  ]);
 
   const seen = new Set<string>();
   const repos: Array<Doc<"githubRepos">> = [];
@@ -139,19 +166,6 @@ export async function gatherAccessibleRepos(
   return repos;
 }
 
-/** Frontend path prefix for a githubRepos row (monorepo apps use `name/app`). */
-export function repoBasePath(repo: {
-  owner: string;
-  name: string;
-  rootDirectory?: string;
-}): string {
-  if (!repo.rootDirectory) return `/${repo.owner}/${repo.name}`;
-  const appName = repo.rootDirectory.split("/").pop();
-  if (!appName) return `/${repo.owner}/${repo.name}`;
-  return `/${repo.owner}/${repo.name}/${appName}`;
-}
-
-/** Custom label when set; otherwise leaf folder or GitHub name. */
 export function repoDisplayLabel(repo: {
   label?: string;
   name: string;
@@ -166,11 +180,6 @@ export function repoDisplayLabel(repo: {
   return repo.name;
 }
 
-/**
- * Picks which githubRepos row to use for sandbox credentials.
- * Shared automations and PR recaps often run against the monorepo root, which
- * has no VERCEL_PROJECT_ID — credentials live on app rows.
- */
 export async function resolveSandboxRepoId(
   db: GenericDatabaseReader<DataModel>,
   workflowRepoId: Id<"githubRepos">,
@@ -188,18 +197,12 @@ export async function resolveSandboxRepoId(
   });
 }
 
-/** Validator for the full githubRepos document shape including system fields. */
 export const githubRepoValidator = v.object({
   _id: v.id("githubRepos"),
   _creationTime: v.number(),
   ...githubRepoFields,
 });
 
-/**
- * Repo document plus a resolved `logoUrl` (from `logoStorageId`) for the list
- * views that render the logo. Only `list`/`listByTeam` pay the storage lookup;
- * the plain `githubRepoValidator` stays cheap for every other query.
- */
 export const githubRepoWithLogoValidator = v.object({
   _id: v.id("githubRepos"),
   _creationTime: v.number(),

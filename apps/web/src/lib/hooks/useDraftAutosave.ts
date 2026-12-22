@@ -1,48 +1,40 @@
-import type { RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { api } from "@eva/backend";
-import { useSingleFlight } from "@/lib/hooks/useSingleFlight";
+import { useSingleFlight } from "@vvedantb/ui";
+import { DRAFT_SAVE_DELAY_MS } from "@eva/shared";
 
-/**
- * Minimal shape the autosave needs from a mention editor ref: a tokenizer that
- * converts the editor's display text (with @Label / /Label chips) into the
- * stored `@[Label](id)` token form. Satisfied by `MentionEditorHandle` and its
- * aliases (`MentionTextareaHandle`, `CommentMentionInputHandle`).
- */
 interface DraftTokenizer {
   tokenize: (text: string) => string;
 }
 
-/** Draft target union — sourced from the backend mutation so it stays in sync. */
 type DraftTarget = FunctionArgs<typeof api.drafts.set>["target"];
 
-/**
- * Centralizes the draft write mechanic shared by every composer surface
- * (session chat, design chat, task comments, comment replies):
- *
- * - `save(rawValue)` tokenizes the editor value via the mention ref, then
- *   persists it through a single-flight-wrapped `drafts.set` so rapid
- *   keystrokes coalesce to one in-flight save.
- * - `clear()` writes empty content, which the mutation treats as "delete the
- *   row" — call it after a successful send.
- *
- * The read/seed counterpart lives in `tokenizedToEditable` / `useChatDraftSeed`.
- */
 export function useDraftAutosave<T extends DraftTokenizer>(
   target: DraftTarget,
   mentionRef: RefObject<T | null>,
 ): { save: (rawValue: string) => void; clear: () => void } {
   const setDraft = useMutation(api.drafts.set);
   const saveDraft = useSingleFlight(setDraft);
+  const pendingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelPending = (): void => {
+    if (pendingRef.current !== null) clearTimeout(pendingRef.current);
+    pendingRef.current = null;
+  };
 
   const save = (rawValue: string): void => {
-    // Tokenize at save time so stored content carries mention/skill ids.
     const content = mentionRef.current?.tokenize(rawValue) ?? rawValue;
-    void saveDraft({ target, content });
+    cancelPending();
+    pendingRef.current = setTimeout(() => {
+      pendingRef.current = null;
+      void saveDraft({ target, content });
+    }, DRAFT_SAVE_DELAY_MS);
   };
 
   const clear = (): void => {
+    cancelPending();
     void saveDraft({ target, content: "" });
   };
 

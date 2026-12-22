@@ -1,44 +1,42 @@
 "use node";
 
-export const CALLBACK_SCRIPT = `// callback-src/index.ts
+export const CALLBACK_SCRIPT = `var __defProp = Object.defineProperty;
+var __export = (target2, all) => {
+  for (var name in all)
+    __defProp(target2, name, { get: all[name], enumerable: true });
+};
+
+// packages/backend/callback-src/index.ts
 import { mkdirSync as mkdirSync10, unlinkSync as unlinkSync3 } from "fs";
 
-// callback-src/config.ts
+// packages/backend/callback-src/config.ts
 import { existsSync } from "fs";
 
-// callback-src/evaMcp.ts
-function buildEvaMcpServers({
-  auth,
-  baseUrl
-}) {
-  if (!auth || !baseUrl) return {};
-  return {
-    eva: {
-      type: "http",
-      url: \`\${baseUrl}/mcp\`,
-      headers: { Authorization: \`Bearer \${auth}\` }
-    }
-  };
+// packages/shared/src/agentTurnLimits.ts
+var TURN_MAX_RUNTIME_MS = 3 * 60 * 60 * 1e3;
+var TURN_BACKSTOP_MS = TURN_MAX_RUNTIME_MS + 30 * 60 * 1e3;
+var TURN_MAX_RUNTIME_HOURS = TURN_MAX_RUNTIME_MS / 36e5;
+var TURN_BACKSTOP_ERROR = \`Turn exceeded the \${TURN_BACKSTOP_MS / 36e5}-hour limit\`;
+var TURN_MAX_RUNTIME_ERROR = "The assistant exceeded the maximum turn runtime.";
+var ATTEMPT_MAX_RUNTIME_ERROR_FRAGMENT = "terminated after max runtime of";
+var TURN_CONTINUE_DISPLAY = \`Continue: the last turn hit the \${TURN_MAX_RUNTIME_HOURS}-hour limit.\`;
+var TURN_CONTINUE_PROMPT = \`Your last turn reached the \${TURN_MAX_RUNTIME_HOURS}-hour runtime limit and was stopped. Eva committed your work at that point. Check git status and git log, then continue the task from where you stopped. Do not repeat finished steps. If a step is very long (a benchmark or load test), run it in the background and check on it, so one turn does not hit the limit again.\`;
+var USAGE_LIMIT_PATTERN = /out of extra usage|rate limit|usage limit|session limit|spend limit|token limit exceeded|hit your [\\w\\s-]*limit/;
+function isUsageLimitError(text) {
+  return USAGE_LIMIT_PATTERN.test(text.toLowerCase());
 }
-function consumeEvaMcpEnvironment(env) {
-  const auth = env.EVA_MCP_AUTH;
-  const baseUrl = env.EVA_MCP_BASE_URL;
-  const servers = buildEvaMcpServers({ auth, baseUrl });
-  delete env.EVA_MCP_AUTH;
-  delete env.EVA_MCP_BASE_URL;
-  return {
-    servers,
-    workerHandoffEnv: auth && baseUrl ? { EVA_MCP_AUTH: auth, EVA_MCP_BASE_URL: baseUrl } : {}
-  };
-}
-var consumed = consumeEvaMcpEnvironment(process.env);
-var evaMcpServers = consumed.servers;
-var evaMcpWorkerHandoffEnv = consumed.workerHandoffEnv;
-var hasEvaMcpConfig = Object.keys(evaMcpServers).length > 0;
 
-// callback-src/linkedRepos.ts
+// packages/backend/callback-src/jsonGuards.ts
+function isJsonObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function trimmedString(value) {
+  return typeof value === "string" ? value.trim() || void 0 : void 0;
+}
+
+// packages/backend/callback-src/linkedRepos.ts
 function isLinkedRepo(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isJsonObject(value)) {
     return false;
   }
   return typeof value.owner === "string" && typeof value.name === "string" && typeof value.path === "string" && typeof value.branchName === "string" && typeof value.baseBranch === "string";
@@ -76,9 +74,9 @@ function resolveAgentCwd(workDir, workspaceRoot, useRoot) {
   return useRoot && workspaceRoot ? workspaceRoot : workDir;
 }
 
-// ../shared/src/modelPricing.ts
+// packages/shared/src/modelPricing.ts
 var ANTHROPIC_PRICING_URL = "https://platform.claude.com/docs/en/about-claude/pricing";
-var ANTHROPIC_PRICING_AS_OF = "2026-09-01";
+var ANTHROPIC_PRICING_AS_OF = "2026-12-21";
 function anthropicRow(inputPerMillion, cacheReadPerMillion, cacheWritePerMillion, outputPerMillion) {
   return {
     inputPerMillion,
@@ -90,29 +88,33 @@ function anthropicRow(inputPerMillion, cacheReadPerMillion, cacheWritePerMillion
   };
 }
 var CLAUDE_PRICING_PER_MILLION = {
+  "claude-fable-5-2": anthropicRow(8, 0.2, 10, 40),
+  "claude-mythos-5-2": anthropicRow(8, 0.2, 10, 40),
   "claude-fable-5-1": anthropicRow(10, 0.25, 12.5, 50),
   "claude-mythos-5-1": anthropicRow(10, 0.25, 12.5, 50),
   "claude-fable-5": anthropicRow(10, 1, 12.5, 50),
   "claude-mythos-5": anthropicRow(10, 1, 12.5, 50),
+  "claude-opus-5-6": anthropicRow(4, 0.2, 5, 20),
+  "claude-opus-5-5": anthropicRow(4, 0.2, 5, 20),
   "claude-opus-5": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-8": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-7": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-6": anthropicRow(5, 0.5, 6.25, 25),
   "claude-opus-4-5": anthropicRow(5, 0.5, 6.25, 25),
+  "claude-sonnet-5-6": anthropicRow(2, 0.1, 2.5, 10),
+  "claude-sonnet-5-5": anthropicRow(2, 0.1, 2.5, 10),
   "claude-sonnet-5": anthropicRow(2, 0.2, 2.5, 10),
   "claude-sonnet-4-6": anthropicRow(3, 0.3, 3.75, 15),
   "claude-sonnet-4-5": anthropicRow(3, 0.3, 3.75, 15),
+  "claude-haiku-5-5": anthropicRow(0.1, 0.01, 0.125, 0.5),
   "claude-haiku-4-5": anthropicRow(1, 0.1, 1.25, 5)
 };
 var CODEX_PRICING_PER_MILLION = {
-  // OpenAI API list prices (per 1M tokens).
-  // GPT-6 Astra — third-party report of the OpenAI pricing page, read
   // 2026-09-11; verify against https://developers.openai.com/api/docs/pricing.
   "gpt-6-astra": { input: 10, cached: 1, output: 50 },
   "gpt-5.6-sol": { input: 5, cached: 0.5, output: 30 },
   "gpt-5.6-terra": { input: 2, cached: 0.2, output: 12 },
   "gpt-5.6-luna": { input: 0.2, cached: 0.02, output: 1.2 },
-  // Legacy — kept so in-flight sandboxes still cost-account correctly.
   "gpt-5.5": { input: 5, cached: 0.5, output: 30 },
   "gpt-5.5-pro": { input: 30, cached: 30, output: 180 },
   "gpt-5.4": { input: 1.25, cached: 0.125, output: 10 },
@@ -121,11 +123,8 @@ var CODEX_PRICING_PER_MILLION = {
   "gpt-5.2-codex": { input: 1.25, cached: 0.125, output: 10 },
   "gpt-5-codex": { input: 1.25, cached: 0.125, output: 10 }
 };
-var CLAUDE_KEYS_BY_LENGTH = Object.keys(CLAUDE_PRICING_PER_MILLION).sort(
-  (a, b) => b.length - a.length
-);
 
-// callback-src/config.ts
+// packages/backend/callback-src/config.ts
 var CONVEX_URL = process.env.CONVEX_URL;
 var CONVEX_SITE_URL = process.env.CONVEX_SITE_URL || CONVEX_URL;
 var CONVEX_TOKEN = process.env.CONVEX_TOKEN;
@@ -145,21 +144,15 @@ var CLAIM_MUTATION = process.env.CLAIM_MUTATION;
 var OPEN_SYNTHETIC_TURN_MUTATION = process.env.OPEN_SYNTHETIC_TURN_MUTATION;
 var COMPLETE_SYNTHETIC_TURN_MUTATION = process.env.COMPLETE_SYNTHETIC_TURN_MUTATION;
 var UPDATE_BACKGROUND_AGENTS_MUTATION = process.env.UPDATE_BACKGROUND_AGENTS_MUTATION;
+var UPDATE_GOAL_MUTATION = process.env.UPDATE_GOAL_MUTATION;
 var REQUIRE_TASK_COMMIT = process.env.REQUIRE_TASK_COMMIT === "true";
 var PROVIDER = process.env.AI_PROVIDER || "claude";
 var MODEL = process.env.AI_MODEL || process.env.CLAUDE_MODEL || "claude:sonnet";
 var ALLOWED_TOOLS = process.env.ALLOWED_TOOLS || "Read,Glob,Grep";
-var NO_WRITES = process.env.EVA_NO_WRITES === "1";
-var QUESTION_ANSWERING_ENTITY_FIELDS = /* @__PURE__ */ new Set([
-  "sessionId",
-  "taskId",
-  "projectId"
-]);
-var BLOCKING_QUESTIONS_ENABLED = RUN_ID === null && ENTITY_ID_FIELD !== void 0 && QUESTION_ANSWERING_ENTITY_FIELDS.has(ENTITY_ID_FIELD);
+var BLOCKING_QUESTIONS_ENABLED = RUN_ID === null && ENTITY_ID_FIELD === "chatId";
 var CALLBACK_SCRIPT_FP = process.env.CALLBACK_SCRIPT_FP || "";
 var DAEMON_OPTS_SIG = process.env.EVA_DAEMON_OPTS || "";
 var CURSOR_TURN_WORKER_PROMPT_FILE = process.env.EVA_CURSOR_TURN_WORKER_PROMPT_FILE || "";
-var CURSOR_TURN_WORKER_LIFECYCLE = process.env.EVA_CURSOR_TURN_WORKER_LIFECYCLE || "";
 var CURSOR_TURN_WORKER_TURN_ID = process.env.EVA_CURSOR_TURN_WORKER_TURN_ID || "";
 var parsedCursorWorkerLeaseGeneration = Number(
   process.env.EVA_CURSOR_TURN_WORKER_LEASE_GENERATION
@@ -169,6 +162,7 @@ var CURSOR_TURN_WORKER_LEASE_GENERATION = Number.isSafeInteger(
 ) ? parsedCursorWorkerLeaseGeneration : 0;
 var IS_CURSOR_TURN_WORKER = CURSOR_TURN_WORKER_PROMPT_FILE.length > 0;
 var SYSTEM_PROMPT = process.env.SYSTEM_PROMPT || "";
+var PROMPT_FILE = "/tmp/design-prompt.txt";
 var WORK_DIR = existsSync("/tmp/repo") ? "/tmp/repo" : existsSync("/workspace/repo") ? "/workspace/repo" : "/tmp/repo";
 var WORKSPACE_ROOT = process.env.EVA_WORKSPACE_ROOT || null;
 var LINKED_REPOS = parseLinkedReposEnv(process.env.EVA_LINKED_REPOS);
@@ -185,6 +179,7 @@ var AGENT_CWD = resolveAgentCwd(
 var NO_OUTPUT_TIMEOUT_MS = Number(
   process.env.CLAUDE_NO_OUTPUT_TIMEOUT_MS || "60000"
 );
+var NO_MESSAGE_TIMEOUT_MS = NO_OUTPUT_TIMEOUT_MS * 5;
 var FIRST_EVENT_TIMEOUT_MS = Number(
   process.env.CLAUDE_FIRST_EVENT_TIMEOUT_MS || "90000"
 );
@@ -196,7 +191,7 @@ var FIRST_ASSISTANT_EVENT_TIMEOUT_MS = Number(
 );
 var NO_OUTPUT_CHECK_INTERVAL_MS = 5e3;
 var MAX_TOTAL_RUNTIME_MS = Number(
-  process.env.CLAUDE_MAX_TOTAL_RUNTIME_MS || "5400000"
+  process.env.CLAUDE_MAX_TOTAL_RUNTIME_MS || String(TURN_MAX_RUNTIME_MS)
 );
 var SCRIPT_STARTED_AT = Date.now();
 var CALLBACK_HTTP_TIMEOUT_MS = Number(
@@ -289,11 +284,10 @@ var REASONING_EFFORT = process.env.AI_REASONING_EFFORT || "";
 var AI_THINKING_ENABLED = process.env.AI_THINKING_ENABLED || "";
 var AI_CONTEXT_1M = process.env.AI_CONTEXT_1M || "";
 var AI_FAST_MODE = process.env.AI_FAST_MODE || "";
+var OUTPUT_SCHEMA_JSON = process.env.AI_OUTPUT_SCHEMA || "";
 var CLAUDE_EFFORT_LEVELS = /* @__PURE__ */ new Set(["low", "medium", "high", "xhigh", "max"]);
 var claudeEffort = PROVIDER === "claude" && CLAUDE_EFFORT_LEVELS.has(REASONING_EFFORT) ? REASONING_EFFORT : "";
 var CODEX_REASONING_EFFORT = {
-  // GPT-5.6 Sol/Terra/Luna: none through \`max\`. GPT-6 Astra accepts
-  // low through \`max\` — the picker never offers "off" for it.
   off: "none",
   low: "low",
   medium: "medium",
@@ -305,20 +299,13 @@ var codexReasoningEffort = PROVIDER === "codex" ? CODEX_REASONING_EFFORT[REASONI
 var codexFastMode = PROVIDER === "codex" && AI_FAST_MODE === "1";
 var cursorFastMode = PROVIDER === "cursor" && AI_FAST_MODE === "1";
 var cursorUse1mContext = PROVIDER === "cursor" && AI_CONTEXT_1M === "1";
-var claudeThinkingDisabled = AI_THINKING_ENABLED === "0" || PROVIDER === "claude" && REASONING_EFFORT === "off";
-function buildSettingsJson() {
-  const settings = {
-    attribution: { commit: "", pr: "" }
-  };
-  if (claudeThinkingDisabled) {
-    settings.alwaysThinkingEnabled = false;
-  }
-  return JSON.stringify(settings);
-}
-var settingsJson = buildSettingsJson();
-var hasMcpConfig = hasEvaMcpConfig;
+var claudeThinkingDisabled = PROVIDER === "claude" && AI_THINKING_ENABLED === "0";
+var settingsJson = JSON.stringify({
+  attribution: { commit: "", pr: "" }
+});
 var claudeModelBase = MODEL.startsWith("claude:") ? MODEL.slice("claude:".length) : MODEL;
 var normalizedClaudeModel = PROVIDER === "claude" && AI_CONTEXT_1M === "1" ? \`\${claudeModelBase}[1m]\` : claudeModelBase;
+var CLAUDE_AUTO_COMPACT_WINDOW_TOKENS = process.env.AUTO_COMPACT_WINDOW_TOKENS || "400000";
 var normalizedCodexModel = MODEL.startsWith("codex:") ? MODEL.slice("codex:".length) : MODEL;
 var normalizedOpencodeModel = MODEL.startsWith("opencode:") ? MODEL.slice("opencode:".length) : MODEL;
 var CURSOR_REASONING_LEVELS = ["xhigh", "medium", "low", "high"];
@@ -392,34 +379,12 @@ var completedLabels = {
   "Asking a question...": "Asked a question"
 };
 
-// callback-src/providers/claudeSdkDaemon.ts
-import { readdirSync as readdirSync3 } from "fs";
-import { homedir } from "os";
+// packages/backend/callback-src/evaMcp.ts
+import { existsSync as existsSync3, readFileSync as readFileSync2 } from "fs";
+import { join } from "path";
 
-// callback-src/providers/daemonPaths.ts
-var LEGACY_DAEMON_PID = "/tmp/eva-daemon.pid";
-var LEGACY_DAEMON_ENTITY = "/tmp/eva-daemon.entity";
-var LEGACY_DAEMON_OPTS = "/tmp/eva-daemon.opts";
-function resolveDaemonPaths(entityIdField = ENTITY_ID_FIELD, entityId = ENTITY_ID) {
-  const field = entityIdField ?? "sessionId";
-  const id = entityId ?? "";
-  const suffix = \`\${field}-\${id}\`;
-  return {
-    pid: \`/tmp/eva-daemon.\${suffix}.pid\`,
-    entity: \`/tmp/eva-daemon.\${suffix}.entity\`,
-    opts: \`/tmp/eva-daemon.\${suffix}.opts\`
-  };
-}
-function resolveLegacySessionDaemonPaths() {
-  return {
-    pid: LEGACY_DAEMON_PID,
-    entity: LEGACY_DAEMON_ENTITY,
-    opts: LEGACY_DAEMON_OPTS
-  };
-}
-
-// callback-src/utils.ts
-import { spawnSync } from "child_process";
+// packages/backend/callback-src/utils.ts
+import { spawnSync as spawnSync2 } from "child_process";
 import {
   cpSync,
   existsSync as existsSync2,
@@ -430,12 +395,79 @@ import {
   writeFileSync
 } from "fs";
 
-// callback-src/parse/questionInput.ts
+// packages/shared/src/redactSecrets.ts
+var TOKEN_START = String.raw\`(?:(?<![A-Za-z0-9_])|(?<=%[0-9A-Fa-f]{2}))\`;
+var SECRET_PATTERNS = [
+  [/gh[spour]_[A-Za-z0-9_]+/g, "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}github_pat_[A-Za-z0-9_]+\`, "g"), "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}sk-[A-Za-z0-9_-]{10,}\\b\`, "g"), "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}AKIA[0-9A-Z]{16}\\b\`, "g"), "***"],
+  [/(?<=\\bBearer\\s+)[A-Za-z0-9._~+/=-]{20,}/gi, "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+\`, "g"), "***"],
+  [/\\/\\/([^/\\s:@]+):[^@\\s/]+@/g, "//\$1:***@"]
+];
+function redactSecrets(text) {
+  let out = text;
+  for (const [pattern, replacement] of SECRET_PATTERNS) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}
+
+// packages/backend/callback-src/runtime/gitExec.ts
+import { spawnSync } from "child_process";
+
+// packages/shared/src/gitDefaults.ts
+var AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
+var CHAT_BRANCH_GIT_CONFIG = "eva.chatBranch";
+var READ_ONLY_CHECKOUT_GIT_CONFIG = "eva.readOnlyCheckout";
+var COMMIT_EXCLUDE_PATHSPECS = [
+  ":!*.png",
+  ":!*.jpg",
+  ":!*.jpeg",
+  ":!*.gif",
+  ":!*.webp",
+  ":!*.webm",
+  ":!*.mp4",
+  ":!*.mov",
+  ":!screenshots/",
+  ":!recordings/",
+  ":!plan.md"
+];
+
+// packages/backend/callback-src/runtime/gitExec.ts
+var GIT_STEP_TIMEOUT_MS = 2e4;
+function git(args, {
+  cwd = WORK_DIR,
+  timeoutMs = GIT_STEP_TIMEOUT_MS
+} = {}) {
+  const result = spawnSync("git", ["-C", cwd, ...args], {
+    encoding: "utf8",
+    timeout: timeoutMs,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }
+  });
+  const stdout = (result.stdout || "").trim();
+  const out = ((result.stdout || "") + (result.stderr || "")).trim();
+  return { ok: result.status === 0, out, stdout };
+}
+function readCurrentBranch(options = {}) {
+  const result = git(["rev-parse", "--abbrev-ref", "HEAD"], options);
+  return result.ok ? result.stdout : "";
+}
+function readGitConfig(key) {
+  const value = git(["config", "--get", key]);
+  return value.ok ? value.stdout : "";
+}
+function isReadOnlyCheckout() {
+  return readGitConfig(READ_ONLY_CHECKOUT_GIT_CONFIG) === "true";
+}
+
+// packages/backend/callback-src/parse/questionInput.ts
 function parseQuestionOptions(value) {
   if (!Array.isArray(value)) return [];
   const options = [];
   for (const raw of value) {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    if (!isJsonObject(raw)) continue;
     if (typeof raw.label !== "string" || !raw.label) continue;
     options.push({
       label: raw.label,
@@ -448,7 +480,7 @@ function parseQuestionInput(input) {
   if (!Array.isArray(input.questions)) return void 0;
   const questions = [];
   for (const raw of input.questions) {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    if (!isJsonObject(raw)) continue;
     if (typeof raw.question !== "string" || !raw.question) continue;
     questions.push({
       question: raw.question,
@@ -460,9 +492,76 @@ function parseQuestionInput(input) {
   return questions.length > 0 ? questions : void 0;
 }
 
-// callback-src/runtime/state.ts
+// packages/backend/callback-src/runtime/state.ts
+function nonEmptyString(value) {
+  return typeof value === "string" && value ? value : void 0;
+}
+function parsePriorOutput(value) {
+  if (!isJsonObject(value) || typeof value.text !== "string") {
+    return void 0;
+  }
+  return {
+    text: value.text,
+    exitCode: typeof value.exitCode === "number" ? value.exitCode : void 0,
+    truncated: value.truncated === true ? true : void 0
+  };
+}
+function parsePriorEdits(values) {
+  const edits = [];
+  for (const edit of values) {
+    if (!isJsonObject(edit)) continue;
+    if (typeof edit.oldText !== "string" || typeof edit.newText !== "string") {
+      continue;
+    }
+    edits.push({ oldText: edit.oldText, newText: edit.newText });
+  }
+  return edits.length > 0 ? edits : void 0;
+}
+function parsePriorFiles(values) {
+  const files = [];
+  for (const file of values) {
+    const trimmed = trimmedString(file);
+    if (trimmed) {
+      files.push(trimmed);
+    }
+  }
+  return files.length > 0 ? files : void 0;
+}
+function parsePriorTodos(values) {
+  const todos = [];
+  for (const item of values) {
+    if (!isJsonObject(item)) continue;
+    if (typeof item.content !== "string" || !item.content) continue;
+    const status = item.status === "in_progress" || item.status === "completed" ? item.status : "pending";
+    todos.push({ content: item.content, status });
+  }
+  return todos.length > 0 ? todos : void 0;
+}
+function parsePriorAnswers(value) {
+  const answers = {};
+  for (const [question, answer] of Object.entries(value)) {
+    if (typeof answer === "string") {
+      answers[question] = answer;
+    }
+  }
+  return Object.keys(answers).length > 0 ? answers : void 0;
+}
+function addPriorStepPayload(step, value) {
+  const output = parsePriorOutput(value.output);
+  if (output) step.output = output;
+  const edits = Array.isArray(value.edits) ? parsePriorEdits(value.edits) : void 0;
+  if (edits) step.edits = edits;
+  const files = Array.isArray(value.files) ? parsePriorFiles(value.files) : void 0;
+  if (files) step.files = files;
+  const todos = Array.isArray(value.todos) ? parsePriorTodos(value.todos) : void 0;
+  if (todos) step.todos = todos;
+  const questions = Array.isArray(value.questions) ? parseQuestionInput({ questions: value.questions }) : void 0;
+  if (questions) step.questions = questions;
+  const answers = isJsonObject(value.answers) ? parsePriorAnswers(value.answers) : void 0;
+  if (answers) step.answers = answers;
+}
 function parsePriorStep(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isJsonObject(value)) {
     return null;
   }
   const label = value.label;
@@ -482,84 +581,21 @@ function parsePriorStep(value) {
     path: typeof path3 === "string" ? path3 : void 0,
     status: "complete"
   };
-  if (typeof value.toolUseId === "string" && value.toolUseId.trim()) {
-    step.toolUseId = value.toolUseId.trim();
-  }
-  if (typeof value.parentToolUseId === "string" && value.parentToolUseId.trim()) {
-    step.parentToolUseId = value.parentToolUseId.trim();
-  }
-  if (typeof value.command === "string" && value.command) {
-    step.command = value.command;
-  }
-  if (typeof value.contentPreview === "string" && value.contentPreview) {
-    step.contentPreview = value.contentPreview;
-  }
+  const toolUseId = trimmedString(value.toolUseId);
+  if (toolUseId) step.toolUseId = toolUseId;
+  const parentToolUseId = trimmedString(value.parentToolUseId);
+  if (parentToolUseId) step.parentToolUseId = parentToolUseId;
+  const command = nonEmptyString(value.command);
+  if (command) step.command = command;
+  const contentPreview = nonEmptyString(value.contentPreview);
+  if (contentPreview) step.contentPreview = contentPreview;
   if (value.isError === true) {
     step.isError = true;
   }
   if (typeof value.durationMs === "number" && Number.isFinite(value.durationMs)) {
     step.durationMs = value.durationMs;
   }
-  if (value.output && typeof value.output === "object" && !Array.isArray(value.output) && typeof value.output.text === "string") {
-    step.output = {
-      text: value.output.text,
-      exitCode: typeof value.output.exitCode === "number" ? value.output.exitCode : void 0,
-      truncated: value.output.truncated === true ? true : void 0
-    };
-  }
-  if (Array.isArray(value.edits)) {
-    const edits = [];
-    for (const edit of value.edits) {
-      if (!edit || typeof edit !== "object" || Array.isArray(edit)) continue;
-      if (typeof edit.oldText !== "string" || typeof edit.newText !== "string") {
-        continue;
-      }
-      edits.push({ oldText: edit.oldText, newText: edit.newText });
-    }
-    if (edits.length > 0) {
-      step.edits = edits;
-    }
-  }
-  if (Array.isArray(value.files)) {
-    const files = [];
-    for (const file of value.files) {
-      if (typeof file === "string" && file.trim()) {
-        files.push(file.trim());
-      }
-    }
-    if (files.length > 0) {
-      step.files = files;
-    }
-  }
-  if (Array.isArray(value.todos)) {
-    const todos = [];
-    for (const item of value.todos) {
-      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-      if (typeof item.content !== "string" || !item.content) continue;
-      const status = item.status === "in_progress" || item.status === "completed" ? item.status : "pending";
-      todos.push({ content: item.content, status });
-    }
-    if (todos.length > 0) {
-      step.todos = todos;
-    }
-  }
-  if (Array.isArray(value.questions)) {
-    const questions = parseQuestionInput({ questions: value.questions });
-    if (questions) {
-      step.questions = questions;
-    }
-  }
-  if (value.answers && typeof value.answers === "object" && !Array.isArray(value.answers)) {
-    const answers = {};
-    for (const [question, answer] of Object.entries(value.answers)) {
-      if (typeof answer === "string") {
-        answers[question] = answer;
-      }
-    }
-    if (Object.keys(answers).length > 0) {
-      step.answers = answers;
-    }
-  }
+  addPriorStepPayload(step, value);
   return step;
 }
 var callbackState = {
@@ -588,6 +624,10 @@ var callbackState = {
   claudeInitAt: 0,
   activeAttemptStartedAt: 0,
   firstAssistantEventAt: 0,
+  pendingTiming: null,
+  deltaAt: 0,
+  sentToolDuration: false,
+  firstRuntimeText: null,
   firstTextBlockAt: 0,
   currentStreamedContent: "",
   streamedAssistantTextThisMessage: false,
@@ -651,6 +691,10 @@ function assignRawLogStream(stream) {
   callbackState.rawLogStream = stream;
 }
 function resetDaemonTurnStreamingState() {
+  callbackState.firstRuntimeText = null;
+  callbackState.pendingTiming = null;
+  callbackState.deltaAt = 0;
+  callbackState.sentToolDuration = false;
   callbackState.accumulatedSteps.length = 0;
   callbackState.currentStreamedContent = "";
   callbackState.streamedAssistantTextThisMessage = false;
@@ -665,6 +709,10 @@ function resetDaemonTurnStreamingState() {
   callbackState.lastStepType = "thinking";
 }
 function resetAttemptState() {
+  callbackState.firstRuntimeText = null;
+  callbackState.pendingTiming = null;
+  callbackState.deltaAt = 0;
+  callbackState.sentToolDuration = false;
   callbackState.transientThinkingStep = null;
   callbackState.realtimeOutputBuffer = "";
   callbackState.resultEventSeen = false;
@@ -682,7 +730,7 @@ function resetAttemptState() {
   callbackState.questionAnswers.clear();
 }
 
-// callback-src/utils.ts
+// packages/backend/callback-src/utils.ts
 function narrowJsonValue(value) {
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value;
@@ -711,7 +759,7 @@ function narrowJsonValue(value) {
   return obj;
 }
 function log(msg) {
-  const line = "[callback " + (/* @__PURE__ */ new Date()).toISOString() + "] " + msg + "\\n";
+  const line = "[callback " + (/* @__PURE__ */ new Date()).toISOString() + "] " + redactSecrets(msg) + "\\n";
   console.error(line.trim());
   try {
     writeFileSync("/tmp/callback-debug.log", line, { flag: "a" });
@@ -719,7 +767,7 @@ function log(msg) {
   }
 }
 function asJsonObject(value) {
-  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return isJsonObject(value) ? value : {};
 }
 function tryParseJson(text) {
   try {
@@ -731,6 +779,23 @@ function tryParseJson(text) {
   } catch {
     return null;
   }
+}
+function tryParseJsonObject(text) {
+  const parsed = tryParseJson(text);
+  return isJsonObject(parsed) ? parsed : null;
+}
+function readStringField(obj, keys) {
+  for (const key of keys) {
+    const value = obj[key];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return "";
+}
+function readTurnPrompt() {
+  return readFileSync(PROMPT_FILE, "utf8");
+}
+function withSystemPrompt(prompt) {
+  return SYSTEM_PROMPT ? SYSTEM_PROMPT + "\\n\\n" + prompt : prompt;
 }
 async function readResponseJson(res) {
   const parsed = await res.json();
@@ -752,7 +817,7 @@ function decodeBase64(value) {
   return Buffer.from(value, "base64").toString("utf8");
 }
 function runTimedBashSync(script, label) {
-  const result = spawnSync("bash", ["-lc", script], {
+  const result = spawnSync2("bash", ["-lc", script], {
     encoding: "utf8",
     env: { ...process.env },
     timeout: CLAUDE_SYNC_TIMEOUT_MS
@@ -769,14 +834,11 @@ function runTimedBashSync(script, label) {
   return true;
 }
 function readGitHeadSha(dir = WORK_DIR) {
-  const result = spawnSync("git", ["-C", dir, "rev-parse", "HEAD"], {
-    encoding: "utf8",
-    timeout: CLAUDE_SYNC_TIMEOUT_MS
+  const result = git(["rev-parse", "HEAD"], {
+    cwd: dir,
+    timeoutMs: CLAUDE_SYNC_TIMEOUT_MS
   });
-  if (result.status !== 0) {
-    return "";
-  }
-  return (result.stdout || "").trim();
+  return result.ok ? result.stdout : "";
 }
 function hasNewTaskCommitSince(baselineHead) {
   if (!baselineHead) {
@@ -786,15 +848,14 @@ function hasNewTaskCommitSince(baselineHead) {
   if (!currentHead || currentHead === baselineHead) {
     return false;
   }
-  const countResult = spawnSync(
-    "git",
-    ["-C", WORK_DIR, "rev-list", "--count", baselineHead + ".." + currentHead],
-    { encoding: "utf8", timeout: CLAUDE_SYNC_TIMEOUT_MS }
+  const countResult = git(
+    ["rev-list", "--count", baselineHead + ".." + currentHead],
+    { timeoutMs: CLAUDE_SYNC_TIMEOUT_MS }
   );
-  if (countResult.status !== 0) {
+  if (!countResult.ok) {
     return true;
   }
-  const count = Number((countResult.stdout || "").trim());
+  const count = Number(countResult.stdout);
   return Number.isFinite(count) && count > 0;
 }
 function copyBaseClaudeConfig() {
@@ -822,9 +883,12 @@ function copyBaseClaudeConfig() {
     "copyBaseClaudeConfig finished in " + String(Date.now() - startedAt) + "ms"
   );
 }
+function isSafeClaudeSessionId(sessionId) {
+  return /^[A-Za-z0-9._-]+\$/.test(sessionId) && !/^\\.+\$/.test(sessionId);
+}
 function logTranscriptStats(sessionId, label) {
-  if (!sessionId) {
-    log(label + ": no session id");
+  if (!isSafeClaudeSessionId(sessionId)) {
+    log(label + ": no valid session id");
     return;
   }
   const transcriptPath = buildClaudeTranscriptPath(
@@ -847,6 +911,9 @@ function logTranscriptStats(sessionId, label) {
   }
 }
 function buildClaudeTranscriptPath(projectDir, sessionId) {
+  if (!isSafeClaudeSessionId(sessionId)) {
+    throw new Error("Invalid Claude session id");
+  }
   return projectDir + "/" + sessionId + ".jsonl";
 }
 function attemptElapsedMs() {
@@ -856,7 +923,200 @@ function elapsedAttemptMs() {
   return attemptElapsedMs();
 }
 
-// callback-src/runtime/turnLease.ts
+// packages/backend/callback-src/evaMcp.ts
+var EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
+function buildEvaMcpServers({
+  auth,
+  baseUrl
+}) {
+  if (!auth || !baseUrl) return {};
+  return {
+    eva: {
+      type: "http",
+      url: \`\${baseUrl}/mcp\`,
+      headers: { Authorization: \`Bearer \${auth}\` }
+    }
+  };
+}
+function connectorServer(entry) {
+  return {
+    type: "http",
+    url: entry.url,
+    headers: { Authorization: \`Bearer \${entry.auth}\` }
+  };
+}
+function stringField(value, key) {
+  const field = value[key];
+  return typeof field === "string" && field.length > 0 ? field : null;
+}
+function parseConnectorMcpEntries(text) {
+  const parsed = text ? tryParseJson(text) : null;
+  if (!Array.isArray(parsed)) return [];
+  return parsed.flatMap((item) => {
+    if (!isJsonObject2(item)) return [];
+    const name = stringField(item, "name");
+    const url = stringField(item, "url");
+    const auth = stringField(item, "auth");
+    if (!name || !url || !auth) return [];
+    return [
+      {
+        name,
+        label: stringField(item, "label") ?? name,
+        url,
+        auth
+      }
+    ];
+  });
+}
+function consumeEvaMcpEnvironment(env) {
+  const evaAuth = env.EVA_MCP_AUTH;
+  const evaBase = env.EVA_MCP_BASE_URL;
+  const connectorText = env[EVA_CONNECTOR_MCP_ENV];
+  delete env.EVA_MCP_AUTH;
+  delete env.EVA_MCP_BASE_URL;
+  delete env[EVA_CONNECTOR_MCP_ENV];
+  const servers = buildEvaMcpServers({
+    auth: evaAuth,
+    baseUrl: evaBase
+  });
+  for (const entry of parseConnectorMcpEntries(connectorText)) {
+    if (entry.name !== "eva") servers[entry.name] = connectorServer(entry);
+  }
+  return {
+    servers,
+    workerHandoffEnv: {
+      ...evaAuth && evaBase ? { EVA_MCP_AUTH: evaAuth, EVA_MCP_BASE_URL: evaBase } : {},
+      ...connectorText ? { [EVA_CONNECTOR_MCP_ENV]: connectorText } : {}
+    }
+  };
+}
+function isJsonObject2(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+var SkipServer = class extends Error {
+};
+function substituteVars(value, env) {
+  return value.replace(/\\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}/g, (_, name) => {
+    const resolved = env[name];
+    if (!resolved) throw new SkipServer("missing env var " + name);
+    return resolved;
+  });
+}
+function stringRecord(value, field, env) {
+  if (value === void 0) return {};
+  if (!isJsonObject2(value)) throw new SkipServer(field + " must be an object");
+  const out = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry !== "string") {
+      throw new SkipServer(field + "." + key + " must be a string");
+    }
+    out[key] = substituteVars(entry, env);
+  }
+  return out;
+}
+function parseRepoMcpServer(raw, env) {
+  if (!isJsonObject2(raw)) throw new SkipServer("entry must be an object");
+  const { type, url, command, args } = raw;
+  const kind = type ?? (command !== void 0 ? "stdio" : url !== void 0 ? "http" : "");
+  if (kind === "http" || kind === "sse") {
+    if (typeof url !== "string") throw new SkipServer("url must be a string");
+    return {
+      type: kind,
+      url: substituteVars(url, env),
+      headers: stringRecord(raw.headers, "headers", env)
+    };
+  }
+  if (kind === "stdio") {
+    if (typeof command !== "string") {
+      throw new SkipServer("command must be a string");
+    }
+    if (args !== void 0 && !Array.isArray(args)) {
+      throw new SkipServer("args must be an array");
+    }
+    return {
+      type: "stdio",
+      command: substituteVars(command, env),
+      args: (args ?? []).map((arg) => {
+        if (typeof arg !== "string") throw new SkipServer("args must be strings");
+        return substituteVars(arg, env);
+      }),
+      env: stringRecord(raw.env, "env", env)
+    };
+  }
+  throw new SkipServer("unsupported type " + JSON.stringify(type));
+}
+function parseRepoMcpConfig(text, env) {
+  const parsed = tryParseJson(text);
+  if (!isJsonObject2(parsed) || !isJsonObject2(parsed.mcpServers)) {
+    return {
+      servers: {},
+      warnings: ["invalid JSON or missing mcpServers object"]
+    };
+  }
+  const servers = {};
+  const warnings = [];
+  for (const [name, raw] of Object.entries(parsed.mcpServers)) {
+    try {
+      servers[name] = parseRepoMcpServer(raw, env);
+    } catch (error) {
+      if (!(error instanceof SkipServer)) throw error;
+      warnings.push("skipped server " + name + ": " + error.message);
+    }
+  }
+  return { servers, warnings };
+}
+function mergeRepoMcpServers(evaServers, repoServers) {
+  const kept = {};
+  const warnings = [];
+  for (const [name, server] of Object.entries(repoServers)) {
+    if (name === "eva" || name in evaServers) {
+      warnings.push("skipped server " + name + ": Eva provides " + name);
+    } else {
+      kept[name] = server;
+    }
+  }
+  return { servers: { ...kept, ...evaServers }, warnings };
+}
+var REPO_MCP_PATH = join(WORK_DIR, ".eva", "mcp.json");
+var hasRepoMcpFile = existsSync3(REPO_MCP_PATH);
+function loadRepoMcpServers(evaServers) {
+  if (!hasRepoMcpFile) return evaServers;
+  let text;
+  try {
+    text = readFileSync2(REPO_MCP_PATH, "utf8");
+  } catch (error) {
+    log(".eva/mcp.json unreadable: " + String(error));
+    return evaServers;
+  }
+  const repo = parseRepoMcpConfig(text, process.env);
+  const merged = mergeRepoMcpServers(evaServers, repo.servers);
+  for (const warning of [...repo.warnings, ...merged.warnings]) {
+    log(".eva/mcp.json: " + warning);
+  }
+  return merged.servers;
+}
+var consumed = consumeEvaMcpEnvironment(process.env);
+var evaMcpServers = loadRepoMcpServers(consumed.servers);
+var evaMcpWorkerHandoffEnv = consumed.workerHandoffEnv;
+var hasEvaMcpConfig = Object.keys(evaMcpServers).length > 0;
+
+// packages/backend/callback-src/providers/claudeSdkDaemon.ts
+import { readdirSync as readdirSync4 } from "fs";
+import { homedir } from "os";
+
+// packages/backend/callback-src/providers/daemonPaths.ts
+function resolveDaemonPaths(entityIdField = ENTITY_ID_FIELD, entityId = ENTITY_ID) {
+  const field = entityIdField ?? "sessionId";
+  const id = entityId ?? "";
+  const suffix = \`\${field}-\${id}\`;
+  return {
+    pid: \`/tmp/eva-daemon.\${suffix}.pid\`,
+    entity: \`/tmp/eva-daemon.\${suffix}.entity\`,
+    opts: \`/tmp/eva-daemon.\${suffix}.opts\`
+  };
+}
+
+// packages/backend/callback-src/runtime/turnLease.ts
 var turnOwnership = TURN_ID !== null && TURN_LEASE_GENERATION !== null ? {
   status: "owned",
   owner: "provider",
@@ -880,8 +1140,8 @@ function releaseTurnLeaseForCompletion() {
 function getCurrentTurnLease() {
   return turnOwnership.status === "owned" ? turnOwnership.turnLease : null;
 }
-function canSendTurnHeartbeat(input) {
-  return input.claimMutation === void 0 || input.ownership.status === "owned";
+function canSendTurnHeartbeat(ownership) {
+  return ownership.status === "owned";
 }
 function appendCurrentTurnLease(args) {
   const identity = getCurrentTurnLease();
@@ -893,7 +1153,7 @@ function getLeaseTerminalReason() {
   return terminalReason;
 }
 function isSameTurnLease(a, b) {
-  if (a === null || b === null) return a === b;
+  if (b === null) return false;
   return a.turnId === b.turnId && a.leaseGeneration === b.leaseGeneration;
 }
 function decideTurnLeaseExit(input) {
@@ -919,13 +1179,13 @@ function noteHeartbeatResponse(response, sentUnder) {
   } else {
     parsed = response;
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  if (!isJsonObject(parsed)) {
     return false;
   }
   const responseValue = parsed.value;
   const payload = typeof responseValue === "object" && responseValue !== null && !Array.isArray(responseValue) ? responseValue : parsed;
   const lease = payload.lease;
-  if (typeof lease !== "object" || lease === null || Array.isArray(lease)) {
+  if (!isJsonObject(lease)) {
     return false;
   }
   if (lease.status !== "terminal") return false;
@@ -933,7 +1193,7 @@ function noteHeartbeatResponse(response, sentUnder) {
   const current = getCurrentTurnLease();
   if (!isSameTurnLease(sentUnder, current)) {
     log(
-      "stale turn lease verdict ignored (" + reason + ") sentUnder=" + String(sentUnder?.turnId) + " current=" + String(current?.turnId)
+      "stale turn lease verdict ignored (" + reason + ") sentUnder=" + sentUnder.turnId + " current=" + String(current?.turnId)
     );
     return false;
   }
@@ -942,11 +1202,186 @@ function noteHeartbeatResponse(response, sentUnder) {
   return true;
 }
 
-// callback-src/http/convexClient.ts
+// packages/backend/callback-src/runtime/vmMemory.ts
+import { readFileSync as readFileSync3, readdirSync as readdirSync2, statSync as statSync2, writeFileSync as writeFileSync2 } from "fs";
+var VM_MEMORY_SAMPLE_INTERVAL_MS = 3e4;
+var lastSampleAt = 0;
+function parseMeminfo(text) {
+  const kb = (key) => {
+    const match = new RegExp(\`^\${key}:\\\\s+(\\\\d+) kB\$\`, "m").exec(text);
+    return match ? Number(match[1]) : null;
+  };
+  const total = kb("MemTotal");
+  const available = kb("MemAvailable");
+  const swapTotal = kb("SwapTotal");
+  const swapFree = kb("SwapFree");
+  if (total === null || available === null || swapTotal === null || swapFree === null) {
+    return null;
+  }
+  return {
+    memTotalMb: Math.round(total / 1024),
+    memAvailableMb: Math.round(available / 1024),
+    swapTotalMb: Math.round(swapTotal / 1024),
+    swapUsedMb: Math.round((swapTotal - swapFree) / 1024)
+  };
+}
+function parseOomKills(vmstat) {
+  const match = /^oom_kill (\\d+)\$/m.exec(vmstat);
+  return match ? Number(match[1]) : null;
+}
+function readVmMemory() {
+  try {
+    return parseMeminfo(readFileSync3("/proc/meminfo", "utf8"));
+  } catch {
+    return null;
+  }
+}
+function readOomKills() {
+  try {
+    return parseOomKills(readFileSync3("/proc/vmstat", "utf8"));
+  } catch {
+    return null;
+  }
+}
+function appendVmMemory(body, now = Date.now()) {
+  if (now - lastSampleAt < VM_MEMORY_SAMPLE_INTERVAL_MS) return;
+  const sample = readVmMemory();
+  if (sample === null) return;
+  lastSampleAt = now;
+  body.set("memTotalMb", String(sample.memTotalMb));
+  body.set("memAvailableMb", String(sample.memAvailableMb));
+  body.set("swapUsedMb", String(sample.swapUsedMb));
+  const oomKills = readOomKills();
+  if (oomKills !== null) body.set("oomKills", String(oomKills));
+  if (memoryGuardKills > 0) {
+    body.set("memGuardKills", String(memoryGuardKills));
+    body.set("memGuardVictim", lastMemoryGuardVictim);
+  }
+}
+var LOW_MEMORY_AVAILABLE_MB = 1024;
+function isLowMemory(sample) {
+  return sample.memAvailableMb < LOW_MEMORY_AVAILABLE_MB || sample.swapTotalMb > 0 && sample.swapUsedMb * 2 > sample.swapTotalMb;
+}
+var lowMemoryReported = false;
+function lowMemoryNotice(sample = readVmMemory()) {
+  if (sample === null) return null;
+  const alreadyReported = lowMemoryReported;
+  lowMemoryReported = isLowMemory(sample);
+  if (!lowMemoryReported || alreadyReported) return null;
+  return [
+    \`Eva: this sandbox is low on memory (\${sample.memAvailableMb} MB RAM free, \${sample.swapUsedMb} of \${sample.swapTotalMb} MB swap used).\`,
+    "A memory-heavy command now can freeze the VM and end this turn.",
+    "Avoid full-repo type checks, builds and test suites; check one package or file instead.",
+    "Never start a second dev server."
+  ].join(" ");
+}
+var MEMORY_GUARD_INTERVAL_MS = 2e3;
+var MEMORY_GUARD_COOLDOWN_MS = 1e4;
+var CRITICAL_MEMORY_AVAILABLE_MB = 256;
+var MIN_VICTIM_RSS_MB = 200;
+var SANDBOX_WIDE_GUARD_COOLDOWN_STAMP = "/tmp/eva-memory-guard-kill";
+var memoryGuardKills = 0;
+var lastMemoryGuardVictim = "";
+function isCriticalMemory(sample) {
+  return sample.memAvailableMb < CRITICAL_MEMORY_AVAILABLE_MB && sample.swapUsedMb * 10 >= sample.swapTotalMb * 9;
+}
+function rankOomVictims(candidates, protectedPids) {
+  return candidates.filter(
+    (candidate) => !protectedPids.has(candidate.pid) && candidate.oomScore > 0 && candidate.rssMb >= MIN_VICTIM_RSS_MB
+  ).sort((a, b) => b.oomScore - a.oomScore);
+}
+function readOomCandidate(pid) {
+  try {
+    const status = readFileSync3(\`/proc/\${pid}/status\`, "utf8");
+    const rss = /^VmRSS:\\s+(\\d+) kB\$/m.exec(status);
+    if (!rss) return null;
+    return {
+      pid,
+      name: readFileSync3(\`/proc/\${pid}/comm\`, "utf8").trim(),
+      oomScore: Number(readFileSync3(\`/proc/\${pid}/oom_score\`, "utf8").trim()),
+      rssMb: Math.round(Number(rss[1]) / 1024)
+    };
+  } catch {
+    return null;
+  }
+}
+function readOomCandidates() {
+  let entries;
+  try {
+    entries = readdirSync2("/proc");
+  } catch {
+    return [];
+  }
+  return entries.flatMap((entry) => {
+    if (!/^\\d+\$/.test(entry)) return [];
+    const candidate = readOomCandidate(Number(entry));
+    return candidate ? [candidate] : [];
+  });
+}
+function killWorstProcess(sample) {
+  const victims = rankOomVictims(
+    readOomCandidates(),
+    /* @__PURE__ */ new Set([1, process.pid])
+  );
+  for (const victim of victims) {
+    try {
+      process.kill(victim.pid, "SIGKILL");
+    } catch {
+      continue;
+    }
+    memoryGuardKills += 1;
+    lastMemoryGuardVictim = victim.name;
+    log(
+      \`memory guard killed pid=\${victim.pid} name=\${victim.name} rssMb=\${victim.rssMb} oomScore=\${victim.oomScore} memAvailableMb=\${sample.memAvailableMb} swapUsedMb=\${sample.swapUsedMb}/\${sample.swapTotalMb}\`
+    );
+    return victim.name;
+  }
+  return null;
+}
+function startMemoryGuard() {
+  const timer = setInterval(() => {
+    const sample = readVmMemory();
+    if (sample === null || !isCriticalMemory(sample)) return;
+    if (Date.now() - lastGuardKillAt() < MEMORY_GUARD_COOLDOWN_MS) return;
+    const victimName = killWorstProcess(sample);
+    if (victimName === null) return;
+    try {
+      writeFileSync2(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, victimName);
+    } catch {
+    }
+  }, MEMORY_GUARD_INTERVAL_MS);
+  timer.unref();
+}
+function lastGuardKillAt() {
+  try {
+    return statSync2(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+var lastReportedKillAt = Date.now();
+function memoryKillNotice() {
+  const killedAt = lastGuardKillAt();
+  if (killedAt <= lastReportedKillAt) return null;
+  lastReportedKillAt = killedAt;
+  let victimName = "";
+  try {
+    victimName = readFileSync3(SANDBOX_WIDE_GUARD_COOLDOWN_STAMP, "utf8");
+  } catch {
+  }
+  return \`Eva stopped the process \${victimName || "(unknown)"} because this sandbox was about to run out of memory. If it was your command, run it on one package or file instead. If it was the dev server, Eva restarts it.\`;
+}
+
+// packages/backend/callback-src/http/convexClient.ts
 function appendTurnLease(body, identity) {
   if (identity === null) return;
   body.set("turnId", identity.turnId);
   body.set("leaseGeneration", String(identity.leaseGeneration));
+  if (!body.has("timing") && callbackState.pendingTiming) {
+    body.set("timing", callbackState.pendingTiming.name);
+    body.set("elapsed", String(callbackState.pendingTiming.value));
+    callbackState.pendingTiming = null;
+  }
 }
 async function fetchWithTimeout(url, options, timeoutMs = CALLBACK_HTTP_TIMEOUT_MS) {
   const controller = new AbortController();
@@ -1002,12 +1437,43 @@ async function postSignedForm(url, body, label) {
   }
   return res.text();
 }
+var renewal = process.env.EVA_VM_RENEWAL;
+delete process.env.EVA_VM_RENEWAL;
+var accessToken = CONVEX_TOKEN;
+var refreshAt = Date.now() + 12 * 6e4;
+var refreshing;
+async function renewVmToken(ticket) {
+  const response = await fetchWithTimeout(CONVEX_URL + "/api/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      path: "sandboxJwt:renewVm",
+      args: { renewal: ticket },
+      format: "json"
+    })
+  });
+  const data = await readResponseJson(response);
+  if (!response.ok || !isJsonObject(data) || typeof data.value !== "string") {
+    throw new Error("Sandbox session renewal failed");
+  }
+  accessToken = data.value;
+  refreshAt = Date.now() + 12 * 6e4;
+  return accessToken;
+}
+async function currentVmToken() {
+  if (!renewal || Date.now() < refreshAt) return accessToken;
+  refreshing ??= renewVmToken(renewal).finally(() => {
+    refreshing = void 0;
+  });
+  return refreshing;
+}
 async function callConvex(type, path3, args) {
   const endpoint = type === "mutation" ? "/api/mutation" : "/api/action";
   const headers = {
     "Content-Type": "application/json"
   };
-  if (CONVEX_TOKEN) headers["Authorization"] = "Bearer " + CONVEX_TOKEN;
+  const token = await currentVmToken();
+  if (token) headers["Authorization"] = "Bearer " + token;
   const res = await fetchWithTimeout(CONVEX_URL + endpoint, {
     method: "POST",
     headers,
@@ -1047,14 +1513,29 @@ async function callHarnessSkillCatalogReport(provider, cliVersion, skills) {
     shouldRetryHttpError
   );
 }
+async function reportFirstText(name, value) {
+  const identity = getCurrentTurnLease();
+  if (!identity || !CONVEX_SITE_URL || !STREAMING_HMAC || !STREAMING_ENTITY_ID) return;
+  const body = new URLSearchParams({
+    entityId: STREAMING_ENTITY_ID,
+    hmac: STREAMING_HMAC,
+    touchOnly: "1",
+    timing: name,
+    elapsed: String(value)
+  });
+  appendTurnLease(body, identity);
+  await postSignedForm(CONVEX_SITE_URL + "/api/streaming/heartbeat", body, "First text timing");
+}
 async function callStreamingHeartbeatTouchOnce(entityId) {
   const identity = getCurrentTurnLease();
+  if (identity === null) return null;
   if (CONVEX_SITE_URL && STREAMING_HMAC) {
     const body = new URLSearchParams();
     body.set("entityId", entityId);
     body.set("hmac", STREAMING_HMAC);
     body.set("touchOnly", "1");
     appendTurnLease(body, identity);
+    appendVmMemory(body);
     const response2 = await postSignedForm(
       CONVEX_SITE_URL + "/api/streaming/heartbeat",
       body,
@@ -1063,10 +1544,7 @@ async function callStreamingHeartbeatTouchOnce(entityId) {
     noteHeartbeatResponse(response2, identity);
     return response2;
   }
-  const response = identity === null ? await callConvex("mutation", "turns:legacyHeartbeatFromCallback", {
-    entityId,
-    touchOnly: true
-  }) : await callConvex("mutation", "turns:heartbeatFromCallback", {
+  const response = await callConvex("mutation", "turns:heartbeatFromCallback", {
     entityId,
     touchOnly: true,
     turnId: identity.turnId,
@@ -1077,6 +1555,7 @@ async function callStreamingHeartbeatTouchOnce(entityId) {
 }
 async function callStreamingHeartbeatOnce(entityId, currentActivity, currentContent, pendingQuestion) {
   const identity = getCurrentTurnLease();
+  if (identity === null) return null;
   if (CONVEX_SITE_URL && STREAMING_HMAC) {
     const body = new URLSearchParams();
     body.set("entityId", entityId);
@@ -1084,6 +1563,7 @@ async function callStreamingHeartbeatOnce(entityId, currentActivity, currentCont
     body.set("currentActivity", currentActivity);
     body.set("currentContent", currentContent || "");
     appendTurnLease(body, identity);
+    appendVmMemory(body);
     if (pendingQuestion) {
       body.set("pendingQuestion", pendingQuestion);
     }
@@ -1099,17 +1579,18 @@ async function callStreamingHeartbeatOnce(entityId, currentActivity, currentCont
     entityId,
     touchOnly: false,
     currentActivity,
-    currentContent
+    currentContent,
+    turnId: identity.turnId,
+    leaseGeneration: identity.leaseGeneration
   };
   if (pendingQuestion) {
     args.pendingQuestion = pendingQuestion;
   }
-  const path3 = identity === null ? "turns:legacyHeartbeatFromCallback" : "turns:heartbeatFromCallback";
-  if (identity !== null) {
-    args.turnId = identity.turnId;
-    args.leaseGeneration = identity.leaseGeneration;
-  }
-  const response = await callConvex("mutation", path3, args);
+  const response = await callConvex(
+    "mutation",
+    "turns:heartbeatFromCallback",
+    args
+  );
   noteHeartbeatResponse(response, identity);
   return response;
 }
@@ -1140,18 +1621,17 @@ async function callStreamingHeartbeatTouch(entityId) {
   );
 }
 
-// callback-src/parse/stepBudget.ts
+// packages/backend/callback-src/parse/stepBudget.ts
 var STEP_FIELD_CAPS = {
   command: 600,
+  commandDetail: 300,
   output: 1200,
   editSide: 1e3,
   editsMax: 4,
   filesMax: 10,
   contentPreview: 1e3,
-  /** Reasoning prose per burst; head-capped so one turn's thinking cannot
-   * dominate the payload. Prose rides \`detail\` (see applyReasoningSnapshot). */
   reasoning: 6e3,
-  /** Soft ceiling for the whole steps JSON payload (under Convex 1 MiB). */
+  response: 4e3,
   jsonBytes: 600 * 1024
 };
 function headCap(text, max) {
@@ -1186,10 +1666,21 @@ function stripHeavyField(step, field) {
   }
   return false;
 }
+function isSubagentText(step) {
+  return step.type === "response" && step.parentToolUseId !== void 0;
+}
 function enforceStepBudget(steps) {
   let encoded = JSON.stringify(steps);
   if (encoded.length <= STEP_FIELD_CAPS.jsonBytes) {
     return steps;
+  }
+  for (const step of steps) {
+    if (encoded.length <= STEP_FIELD_CAPS.jsonBytes) {
+      return steps;
+    }
+    if (isSubagentText(step) && stripHeavyField(step, "output")) {
+      encoded = JSON.stringify(steps);
+    }
   }
   for (const field of HEAVY_FIELDS) {
     for (const step of steps) {
@@ -1206,8 +1697,19 @@ function enforceStepBudget(steps) {
 function serializeSteps(steps) {
   return JSON.stringify(enforceStepBudget(steps));
 }
+function serializeFinalSteps(steps, finalText2) {
+  const final = finalText2.trim();
+  const kept = final ? steps.filter((step) => {
+    if (step.type !== "response" || step.parentToolUseId !== void 0) {
+      return true;
+    }
+    const detail = (step.detail ?? "").trim();
+    return !final.includes(detail) && !detail.startsWith(final);
+  }) : steps;
+  return serializeSteps(kept);
+}
 
-// callback-src/parse/toolResultCapture.ts
+// packages/backend/callback-src/parse/toolResultCapture.ts
 function capCommand(command) {
   return headCap(command, STEP_FIELD_CAPS.command).text;
 }
@@ -1215,7 +1717,7 @@ function capContentPreview(content) {
   return headCap(content, STEP_FIELD_CAPS.contentPreview).text;
 }
 function buildStepOutput(text, exitCode) {
-  const trimmed = text.trim();
+  const trimmed = redactSecrets(text).trim();
   if (!trimmed && exitCode === void 0) {
     return void 0;
   }
@@ -1241,7 +1743,7 @@ function extractClaudeEdits(input) {
   if (Array.isArray(input.edits)) {
     for (const item of input.edits) {
       if (edits.length >= STEP_FIELD_CAPS.editsMax) break;
-      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      if (!isJsonObject(item)) continue;
       const oldText = typeof item.old_string === "string" ? item.old_string : typeof item.oldText === "string" ? item.oldText : typeof item.old_text === "string" ? item.old_text : "";
       const newText = typeof item.new_string === "string" ? item.new_string : typeof item.newText === "string" ? item.newText : typeof item.new_text === "string" ? item.new_text : "";
       if (oldText || newText) {
@@ -1250,15 +1752,6 @@ function extractClaudeEdits(input) {
     }
   }
   return edits.length > 0 ? edits : void 0;
-}
-function readStringField(obj, keys) {
-  for (const key of keys) {
-    const value = obj[key];
-    if (typeof value === "string" && value.trim()) {
-      return value;
-    }
-  }
-  return "";
 }
 function readNumberField(obj, keys) {
   for (const key of keys) {
@@ -1346,7 +1839,7 @@ function extractFilePaths(obj) {
   }
   if (Array.isArray(obj.changes)) {
     for (const change of obj.changes) {
-      if (!change || typeof change !== "object" || Array.isArray(change)) {
+      if (!isJsonObject(change)) {
         continue;
       }
       if (typeof change.path === "string") add(change.path);
@@ -1391,126 +1884,90 @@ function probeOpencodeStateResult(state) {
   };
 }
 
-// callback-src/parse/toolSteps.ts
-function opencodeToolToStep(part) {
-  const tool = typeof part.tool === "string" ? part.tool : "tool";
-  const stateObj = part.state && typeof part.state === "object" && !Array.isArray(part.state) ? part.state : null;
-  const input = stateObj && "input" in stateObj && stateObj.input && typeof stateObj.input === "object" && !Array.isArray(stateObj.input) ? stateObj.input : {};
-  const rawPath = typeof input.filePath === "string" ? input.filePath : typeof input.file_path === "string" ? input.file_path : typeof input.path === "string" ? input.path : "";
-  const path3 = rawPath ? shortenPath(rawPath) : "";
-  const toolUseId = pickToolCallId(part) ?? (typeof part.callID === "string" && part.callID.trim() ? part.callID.trim() : void 0);
-  let step;
+// packages/backend/callback-src/parse/toolSteps.ts
+function stringOrUndefined(value) {
+  return typeof value === "string" ? value : void 0;
+}
+function fileStep(type, label, rawPath, extra = {}) {
+  return {
+    type,
+    label,
+    detail: rawPath ? shortenPath(rawPath) : void 0,
+    path: rawPath || void 0,
+    status: "active",
+    ...extra
+  };
+}
+function bashStep(command, label = "Running command...", fallbackDetail) {
+  return {
+    type: "bash",
+    label,
+    detail: command ? command.slice(0, STEP_FIELD_CAPS.commandDetail) : fallbackDetail,
+    command: command ? capCommand(command) : void 0,
+    status: "active"
+  };
+}
+function searchStep(kind, detail) {
+  return kind === "files" ? { type: "search_files", label: "Searching files...", detail, status: "active" } : { type: "search_code", label: "Searching code...", detail, status: "active" };
+}
+function webStep(kind, detail) {
+  return kind === "fetch" ? { type: "web_fetch", label: "Fetching URL...", detail, status: "active" } : { type: "web_search", label: "Searching web...", detail, status: "active" };
+}
+function subtaskStep(detail) {
+  return { type: "subtask", label: "Running agent...", detail, status: "active" };
+}
+function toolStep(label, detail) {
+  return { type: "tool", label, detail, status: "active" };
+}
+function tasksStep() {
+  return toolStep("Updating tasks...");
+}
+function opencodeStepFor(tool, input, rawPath) {
   switch (tool) {
     case "read":
-      step = {
-        type: "read",
-        label: "Reading file...",
-        detail: path3 || void 0,
-        path: rawPath || void 0,
-        status: "active"
-      };
-      break;
+      return fileStep("read", "Reading file...", rawPath);
     case "glob":
-      step = {
-        type: "search_files",
-        label: "Searching files...",
-        detail: typeof input.pattern === "string" ? input.pattern : void 0,
-        status: "active"
-      };
-      break;
+      return searchStep("files", stringOrUndefined(input.pattern));
     case "grep":
-      step = {
-        type: "search_code",
-        label: "Searching code...",
-        detail: typeof input.pattern === "string" ? input.pattern : void 0,
-        status: "active"
-      };
-      break;
+      return searchStep("code", stringOrUndefined(input.pattern));
     case "write": {
-      const content = typeof input.content === "string" ? input.content : void 0;
-      step = {
-        type: "write",
-        label: "Creating file...",
-        detail: path3 || void 0,
-        path: rawPath || void 0,
-        contentPreview: content ? capContentPreview(content) : void 0,
-        status: "active"
-      };
-      break;
+      const content = stringOrUndefined(input.content);
+      return fileStep("write", "Creating file...", rawPath, {
+        contentPreview: content ? capContentPreview(content) : void 0
+      });
     }
     case "edit":
-      step = {
-        type: "edit",
-        label: "Editing file...",
-        detail: path3 || void 0,
-        path: rawPath || void 0,
-        edits: extractClaudeEdits(input),
-        status: "active"
-      };
-      break;
-    case "bash": {
-      const rawCommand = typeof input.command === "string" ? input.command : "";
-      step = {
-        type: "bash",
-        label: "Running command...",
-        detail: rawCommand ? rawCommand.slice(0, 300) : void 0,
-        command: rawCommand ? capCommand(rawCommand) : void 0,
-        status: "active"
-      };
-      break;
-    }
+      return fileStep("edit", "Editing file...", rawPath, {
+        edits: extractClaudeEdits(input)
+      });
+    case "bash":
+      return bashStep(stringOrUndefined(input.command) ?? "");
     case "webfetch":
-      step = {
-        type: "web_fetch",
-        label: "Fetching URL...",
-        detail: typeof input.url === "string" ? input.url : void 0,
-        status: "active"
-      };
-      break;
+      return webStep("fetch", stringOrUndefined(input.url));
     case "websearch":
-      step = {
-        type: "web_search",
-        label: "Searching web...",
-        detail: typeof input.query === "string" ? input.query : void 0,
-        status: "active"
-      };
-      break;
+      return webStep("search", stringOrUndefined(input.query));
     case "task":
-      step = {
-        type: "subtask",
-        label: "Running agent...",
-        detail: typeof input.description === "string" ? input.description : void 0,
-        status: "active"
-      };
-      break;
+      return subtaskStep(stringOrUndefined(input.description));
     case "todowrite":
     case "todoread":
-      step = { type: "tool", label: "Updating tasks...", status: "active" };
-      break;
+      return tasksStep();
     default:
-      step = {
-        type: "tool",
-        label: "Using " + tool + "...",
-        status: "active"
-      };
-      break;
+      return toolStep("Using " + tool + "...");
   }
+}
+function opencodeToolToStep(part) {
+  const tool = typeof part.tool === "string" ? part.tool : "tool";
+  const input = asJsonObject(asJsonObject(part.state).input);
+  const rawPath = stringOrUndefined(input.filePath) ?? stringOrUndefined(input.file_path) ?? stringOrUndefined(input.path) ?? "";
+  const toolUseId = pickToolCallId(part) ?? trimmedString(part.callID);
+  const step = opencodeStepFor(tool, input, rawPath);
   if (toolUseId) {
     step.toolUseId = toolUseId;
   }
   return step;
 }
-function cursorSdkToolToStep(name, args) {
-  const pickString = (keys) => {
-    for (const key of keys) {
-      const value = args[key];
-      if (typeof value === "string" && value.trim()) {
-        return value;
-      }
-    }
-    return "";
-  };
-  const rawPath = pickString([
+function getCursorToolFields(args) {
+  const rawPath = readStringField(args, [
     "path",
     "file_path",
     "filePath",
@@ -1519,324 +1976,198 @@ function cursorSdkToolToStep(name, args) {
     "relativePath",
     "relative_path"
   ]);
-  const path3 = rawPath ? shortenPath(rawPath) : "";
-  const command = pickString(["command", "cmd"]);
-  const query = pickString([
-    "query",
-    "pattern",
-    "url",
-    "glob_pattern",
-    "globPattern"
+  return {
+    args,
+    rawPath,
+    path: rawPath ? shortenPath(rawPath) : "",
+    command: readStringField(args, ["command", "cmd"]),
+    query: readStringField(args, [
+      "query",
+      "pattern",
+      "url",
+      "glob_pattern",
+      "globPattern"
+    ])
+  };
+}
+function cursorShellStep(fields) {
+  return bashStep(fields.command);
+}
+function cursorEditStep(fields) {
+  return fileStep("edit", "Editing file...", fields.rawPath, {
+    edits: extractClaudeEdits(fields.args)
+  });
+}
+function cursorDeleteStep(fields) {
+  return fileStep("edit", "Deleting file...", fields.rawPath);
+}
+function cursorMcpStep(fields) {
+  const server = readStringField(fields.args, [
+    "server",
+    "serverName",
+    "server_name",
+    "toolName",
+    "tool_name"
   ]);
-  switch (name) {
-    case "read":
-      return {
-        type: "read",
-        label: "Reading file...",
-        detail: path3 || void 0,
-        path: rawPath || void 0,
-        status: "active"
-      };
-    case "write": {
-      const fileText = pickString([
+  return toolStep(server ? "Using MCP " + server + "..." : "Using MCP tool...");
+}
+function cursorSearchCodeStep(fields) {
+  return searchStep("code", fields.query || fields.path || void 0);
+}
+var CURSOR_KNOWN_TOOL_STEPS = /* @__PURE__ */ new Map([
+  ["read", (f) => fileStep("read", "Reading file...", f.rawPath)],
+  [
+    "write",
+    (f) => {
+      const fileText = readStringField(f.args, [
         "fileText",
         "file_text",
         "content",
         "contents"
       ]);
-      return {
-        type: "write",
-        label: "Creating file...",
-        detail: path3 || void 0,
-        path: rawPath || void 0,
-        contentPreview: fileText ? capContentPreview(fileText) : void 0,
-        status: "active"
-      };
+      return fileStep("write", "Creating file...", f.rawPath, {
+        contentPreview: fileText ? capContentPreview(fileText) : void 0
+      });
     }
-    case "edit":
-      return {
-        type: "edit",
-        label: "Editing file...",
-        detail: path3 || void 0,
-        path: rawPath || void 0,
-        edits: extractClaudeEdits(args),
-        status: "active"
-      };
-    case "delete":
-      return {
-        type: "edit",
-        label: "Deleting file...",
-        detail: path3 || void 0,
-        path: rawPath || void 0,
-        status: "active"
-      };
-    case "glob":
-      return {
-        type: "search_files",
-        label: "Searching files...",
-        detail: query || path3 || void 0,
-        status: "active"
-      };
-    case "ls":
-      return {
-        type: "search_files",
-        label: "Searching files...",
-        detail: path3 || void 0,
-        status: "active"
-      };
-    case "grep":
-    case "semSearch":
-      return {
-        type: "search_code",
-        label: "Searching code...",
-        detail: query || path3 || void 0,
-        status: "active"
-      };
-    case "shell":
-      return {
-        type: "bash",
-        label: "Running command...",
-        detail: command ? command.slice(0, 300) : void 0,
-        command: command ? capCommand(command) : void 0,
-        status: "active"
-      };
-    case "task":
-      return {
-        type: "subtask",
-        label: "Running agent...",
-        detail: pickString(["description", "prompt"]) || void 0,
-        status: "active"
-      };
-    case "createPlan":
-    case "updateTodos":
-      return { type: "tool", label: "Updating tasks...", status: "active" };
-    case "mcp": {
-      const server = pickString([
-        "server",
-        "serverName",
-        "server_name",
-        "toolName",
-        "tool_name"
-      ]);
-      return {
-        type: "tool",
-        label: server ? "Using MCP " + server + "..." : "Using MCP tool...",
-        status: "active"
-      };
-    }
+  ],
+  ["edit", cursorEditStep],
+  ["delete", cursorDeleteStep],
+  ["glob", (f) => searchStep("files", f.query || f.path || void 0)],
+  ["ls", (f) => searchStep("files", f.path || void 0)],
+  ["grep", cursorSearchCodeStep],
+  ["semSearch", cursorSearchCodeStep],
+  ["shell", cursorShellStep],
+  [
+    "task",
+    (f) => subtaskStep(readStringField(f.args, ["description", "prompt"]) || void 0)
+  ],
+  ["createPlan", tasksStep],
+  ["updateTodos", tasksStep],
+  ["mcp", cursorMcpStep]
+]);
+var CURSOR_HEURISTIC_TOOL_STEPS = [
+  {
+    matches: (tool) => tool.includes("read"),
+    toStep: (f) => fileStep("read", "Reading file...", f.rawPath)
+  },
+  {
+    matches: (tool) => tool.includes("write") || tool.includes("create"),
+    toStep: (f) => fileStep("write", "Creating file...", f.rawPath)
+  },
+  {
+    matches: (tool) => tool.includes("edit") || tool.includes("patch") || tool.includes("apply") || tool.includes("replace"),
+    toStep: cursorEditStep
+  },
+  {
+    matches: (tool) => tool.includes("delete") || tool.includes("remove"),
+    toStep: cursorDeleteStep
+  },
+  {
+    matches: (tool) => tool.includes("glob") || tool.includes("list"),
+    toStep: (f) => searchStep("files", f.query || f.path || void 0)
+  },
+  {
+    matches: (tool) => tool.includes("websearch") || tool.includes("web_search"),
+    toStep: (f) => webStep("search", f.query || void 0)
+  },
+  {
+    matches: (tool) => tool.includes("grep") || tool.includes("search"),
+    toStep: (f, tool) => searchStep(
+      tool.includes("file") ? "files" : "code",
+      f.query || f.path || void 0
+    )
+  },
+  {
+    matches: (tool) => tool.includes("bash") || tool.includes("shell") || tool.includes("exec") || tool.includes("command") || tool.includes("terminal"),
+    toStep: cursorShellStep
+  },
+  {
+    matches: (tool) => tool.includes("webfetch") || tool.includes("web_fetch") || tool.includes("fetch") && !tool.includes("search"),
+    toStep: (f) => webStep("fetch", f.query || void 0)
+  },
+  {
+    matches: (tool) => tool.includes("todo") || tool.includes("plan"),
+    toStep: tasksStep
+  },
+  {
+    matches: (tool) => tool.includes("mcp"),
+    toStep: cursorMcpStep
+  }
+];
+function cursorSdkToolToStep(name, args) {
+  const fields = getCursorToolFields(args);
+  const known = CURSOR_KNOWN_TOOL_STEPS.get(name);
+  if (known) {
+    return known(fields);
   }
   const tool = name.toLowerCase();
-  if (tool.includes("read")) {
-    return {
-      type: "read",
-      label: "Reading file...",
-      detail: path3 || void 0,
-      path: rawPath || void 0,
-      status: "active"
-    };
+  const rule = CURSOR_HEURISTIC_TOOL_STEPS.find((r) => r.matches(tool));
+  if (rule) {
+    return rule.toStep(fields, tool);
   }
-  if (tool.includes("write") || tool.includes("create")) {
-    return {
-      type: "write",
-      label: "Creating file...",
-      detail: path3 || void 0,
-      path: rawPath || void 0,
-      status: "active"
-    };
-  }
-  if (tool.includes("edit") || tool.includes("patch") || tool.includes("apply") || tool.includes("replace")) {
-    return {
-      type: "edit",
-      label: "Editing file...",
-      detail: path3 || void 0,
-      path: rawPath || void 0,
-      status: "active",
-      edits: extractClaudeEdits(args)
-    };
-  }
-  if (tool.includes("delete") || tool.includes("remove")) {
-    return {
-      type: "edit",
-      label: "Deleting file...",
-      detail: path3 || void 0,
-      path: rawPath || void 0,
-      status: "active"
-    };
-  }
-  if (tool.includes("glob") || tool.includes("list")) {
-    return {
-      type: "search_files",
-      label: "Searching files...",
-      detail: query || path3 || void 0,
-      status: "active"
-    };
-  }
-  if (tool.includes("grep") || tool.includes("search")) {
-    return {
-      type: tool.includes("file") ? "search_files" : "search_code",
-      label: tool.includes("file") ? "Searching files..." : "Searching code...",
-      detail: query || path3 || void 0,
-      status: "active"
-    };
-  }
-  if (tool.includes("bash") || tool.includes("shell") || tool.includes("exec") || tool.includes("command") || tool.includes("terminal")) {
-    return {
-      type: "bash",
-      label: "Running command...",
-      detail: command ? command.slice(0, 300) : void 0,
-      command: command ? capCommand(command) : void 0,
-      status: "active"
-    };
-  }
-  if (tool.includes("webfetch") || tool.includes("web_fetch") || tool.includes("fetch") && !tool.includes("search")) {
-    return {
-      type: "web_fetch",
-      label: "Fetching URL...",
-      detail: query || void 0,
-      status: "active"
-    };
-  }
-  if (tool.includes("websearch") || tool.includes("web_search")) {
-    return {
-      type: "web_search",
-      label: "Searching web...",
-      detail: query || void 0,
-      status: "active"
-    };
-  }
-  if (tool.includes("todo") || tool.includes("plan")) {
-    return { type: "tool", label: "Updating tasks...", status: "active" };
-  }
-  if (tool.includes("mcp")) {
-    const server = pickString([
-      "server",
-      "serverName",
-      "server_name",
-      "toolName",
-      "tool_name"
-    ]);
-    return {
-      type: "tool",
-      label: server ? "Using MCP " + server + "..." : "Using MCP tool...",
-      status: "active"
-    };
-  }
-  return {
-    type: "tool",
-    label: "Using " + (name || "tool") + "...",
-    status: "active"
-  };
+  return toolStep("Using " + (name || "tool") + "...");
 }
 function toolCallToStep(name, input) {
-  const rawPath = typeof input.file_path === "string" ? String(input.file_path) : "";
-  const path3 = rawPath ? shortenPath(rawPath) : "";
+  const rawPath = stringOrUndefined(input.file_path) ?? "";
   switch (name) {
     case "Read":
-      return {
-        type: "read",
-        label: "Reading file...",
-        detail: path3 || void 0,
-        path: rawPath || void 0,
-        status: "active"
-      };
+      return fileStep("read", "Reading file...", rawPath);
     case "Glob":
-      return {
-        type: "search_files",
-        label: "Searching files...",
-        detail: typeof input.pattern === "string" ? String(input.pattern) : void 0,
-        status: "active"
-      };
+      return searchStep("files", stringOrUndefined(input.pattern));
     case "Grep":
-      return {
-        type: "search_code",
-        label: "Searching code...",
-        detail: typeof input.pattern === "string" ? String(input.pattern) : void 0,
-        status: "active"
-      };
+      return searchStep("code", stringOrUndefined(input.pattern));
     case "Write": {
-      const content = typeof input.content === "string" ? input.content : void 0;
-      return {
-        type: "write",
-        label: "Creating file...",
-        detail: path3 || void 0,
-        path: rawPath || void 0,
-        contentPreview: content ? capContentPreview(content) : void 0,
-        status: "active"
-      };
+      const content = stringOrUndefined(input.content);
+      return fileStep("write", "Creating file...", rawPath, {
+        contentPreview: content ? capContentPreview(content) : void 0
+      });
     }
-    case "Edit": {
-      const edits = extractClaudeEdits(input);
-      return {
-        type: "edit",
-        label: "Editing file...",
-        detail: path3 || void 0,
-        path: rawPath || void 0,
-        edits,
-        status: "active"
-      };
-    }
+    case "Edit":
+      return fileStep("edit", "Editing file...", rawPath, {
+        edits: extractClaudeEdits(input)
+      });
     case "Bash":
-    case "bash": {
-      const rawCommand = typeof input.command === "string" ? String(input.command) : "";
-      return {
-        type: "bash",
-        label: input.run_in_background === true ? "Running in background..." : "Running command...",
-        detail: rawCommand ? rawCommand.slice(0, 300) : void 0,
-        command: rawCommand ? capCommand(rawCommand) : void 0,
-        status: "active"
-      };
-    }
+    case "bash":
+      return bashStep(
+        stringOrUndefined(input.command) ?? "",
+        input.run_in_background === true ? "Running in background..." : "Running command..."
+      );
     case "KillShell":
-      return {
-        type: "bash",
-        label: "Stopping background process...",
-        detail: typeof input.shell_id === "string" ? String(input.shell_id) : typeof input.shellId === "string" ? String(input.shellId) : void 0,
-        status: "active"
-      };
+      return bashStep(
+        "",
+        "Stopping background process...",
+        stringOrUndefined(input.shell_id) ?? stringOrUndefined(input.shellId)
+      );
     case "Skill":
-      return {
-        type: "tool",
-        label: "Using Skill...",
-        detail: typeof input.skill === "string" ? String(input.skill) : void 0,
-        status: "active"
-      };
+      return toolStep("Using Skill...", stringOrUndefined(input.skill));
     case "WebFetch":
-      return {
-        type: "web_fetch",
-        label: "Fetching URL...",
-        detail: typeof input.url === "string" ? String(input.url) : void 0,
-        status: "active"
-      };
+      return webStep("fetch", stringOrUndefined(input.url));
     case "WebSearch":
-      return {
-        type: "web_search",
-        label: "Searching web...",
-        detail: typeof input.query === "string" ? String(input.query) : void 0,
-        status: "active"
-      };
-    case "NotebookEdit":
+      return webStep("search", stringOrUndefined(input.query));
+    case "NotebookEdit": {
+      const notebookPath = stringOrUndefined(input.notebook_path);
       return {
         type: "notebook",
         label: "Editing notebook...",
-        detail: typeof input.notebook_path === "string" ? shortenPath(String(input.notebook_path)) : void 0,
-        path: typeof input.notebook_path === "string" ? String(input.notebook_path) : void 0,
+        detail: notebookPath !== void 0 ? shortenPath(notebookPath) : void 0,
+        path: notebookPath,
         status: "active"
       };
-    // Subagent spawn. Named \`Agent\` since claude-code v2.1.63; older CLIs emit
-    // \`Task\`. Match both so subagent runs are always recognised (a bare \`Task\`
-    // previously fell through to the generic "Using Task..." row).
+    }
     case "Agent":
-    case "Task":
+    case "Task": {
+      const prompt = trimmedString(input.prompt);
       return {
-        type: "subtask",
-        label: "Running agent...",
-        detail: typeof input.description === "string" ? String(input.description) : typeof input.subagent_type === "string" ? String(input.subagent_type) : void 0,
-        status: "active"
+        ...subtaskStep(
+          stringOrUndefined(input.description) ?? stringOrUndefined(input.subagent_type)
+        ),
+        contentPreview: prompt ? capContentPreview(prompt) : void 0
       };
+    }
     case "TodoWrite":
-      return { type: "tool", label: "Updating tasks...", status: "active" };
+      return tasksStep();
     case "TodoRead":
-      return { type: "tool", label: "Reading tasks...", status: "active" };
+      return toolStep("Reading tasks...");
     case "AskUserQuestion": {
       const questions = parseQuestionInput(input);
       return {
@@ -1848,35 +2179,14 @@ function toolCallToStep(name, input) {
       };
     }
     default:
-      return {
-        type: "tool",
-        label: "Using " + name + "...",
-        status: "active"
-      };
+      return toolStep("Using " + name + "...");
   }
 }
 function getCodexFieldValue(item, keys) {
-  const sources = [item];
-  if (item.input && typeof item.input === "object" && !Array.isArray(item.input)) {
-    sources.push(item.input);
-  }
-  for (const source of sources) {
-    for (const key of keys) {
-      if (typeof source[key] === "string" && source[key].trim()) {
-        return source[key].trim();
-      }
-    }
-  }
-  return "";
+  return readStringField(item, keys).trim() || readStringField(asJsonObject(item.input), keys).trim();
 }
 function getCodexThreadId(event) {
-  if (typeof event.thread_id === "string" && event.thread_id.trim()) {
-    return event.thread_id.trim();
-  }
-  if (event.thread && typeof event.thread === "object" && !Array.isArray(event.thread) && typeof event.thread.id === "string" && event.thread.id.trim()) {
-    return event.thread.id.trim();
-  }
-  return "";
+  return trimmedString(event.thread_id) ?? trimmedString(asJsonObject(event.thread).id) ?? "";
 }
 function getCodexAgentMessageText(item) {
   if (item.type !== "agent_message" && item.type !== "agentMessage") {
@@ -1890,7 +2200,7 @@ function getCodexAgentMessageText(item) {
   }
   const parts = [];
   for (const block of item.content) {
-    if (!block || typeof block !== "object" || Array.isArray(block)) continue;
+    if (!isJsonObject(block)) continue;
     if (typeof block.text === "string" && block.text) {
       parts.push(block.text);
       continue;
@@ -1901,9 +2211,8 @@ function getCodexAgentMessageText(item) {
   }
   return parts.join("");
 }
-function codexItemToStep(item) {
-  const itemType = item && typeof item.type === "string" && item.type.trim() ? item.type.trim() : "tool";
-  const normalizedType = itemType.toLowerCase();
+function getCodexItemFields(item) {
+  const itemType = trimmedString(item.type) ?? "tool";
   const pathValue = getCodexFieldValue(item, [
     "file_path",
     "path",
@@ -1911,133 +2220,109 @@ function codexItemToStep(item) {
     "target_path",
     "notebook_path"
   ]);
-  const queryValue = getCodexFieldValue(item, ["query", "pattern", "url"]);
-  const commandValue = getCodexFieldValue(item, ["command", "cmd"]);
-  const descriptionValue = getCodexFieldValue(item, [
-    "description",
-    "name",
-    "tool",
-    "skill"
-  ]);
-  const normalizedDescription = descriptionValue.toLowerCase();
-  const pathDetail = pathValue ? shortenPath(String(pathValue)) : "";
-  const itemId = typeof item.id === "string" && item.id.trim() ? item.id.trim() : void 0;
-  const withId = (step) => {
-    if (itemId) step.toolUseId = itemId;
-    return step;
+  return {
+    item,
+    itemType,
+    pathValue,
+    queryValue: getCodexFieldValue(item, ["query", "pattern", "url"]),
+    commandValue: getCodexFieldValue(item, ["command", "cmd"]),
+    descriptionValue: getCodexFieldValue(item, [
+      "description",
+      "name",
+      "tool",
+      "skill"
+    ]),
+    pathDetail: pathValue ? shortenPath(pathValue) : ""
   };
-  if (normalizedType.includes("file_change") || normalizedType === "filechange") {
-    const files = extractFilePaths(item);
-    return withId({
-      type: "edit",
-      label: "Editing file...",
-      detail: files[0] ? shortenPath(files[0]) : pathDetail || void 0,
-      path: files[0] || pathValue || void 0,
-      files: files.length > 0 ? files : void 0,
-      status: "active"
-    });
-  }
-  if (normalizedType === "mcp_tool_call" || normalizedType === "mcptoolcall") {
-    if (normalizedDescription.includes("fetch_file")) {
-      return withId({
-        type: "read",
-        label: "Reading file...",
-        detail: descriptionValue || void 0,
-        status: "active"
-      });
-    }
-    if (normalizedDescription.includes("search") || normalizedDescription.includes("list_repositories") || normalizedDescription.includes("list_mcp_resources")) {
-      return withId({
-        type: "search_code",
-        label: "Searching code...",
-        detail: descriptionValue || void 0,
-        status: "active"
-      });
-    }
-    return withId({
-      type: "tool",
-      label: "Using MCP...",
-      detail: descriptionValue || void 0,
-      status: "active"
-    });
-  }
-  if (normalizedType.includes("web")) {
-    return withId({
-      type: normalizedType.includes("search") ? "web_search" : "web_fetch",
-      label: normalizedType.includes("search") ? "Searching web..." : "Fetching URL...",
-      detail: queryValue || pathDetail || void 0,
-      status: "active"
-    });
-  }
-  if (normalizedType.includes("read")) {
-    return withId({
-      type: "read",
-      label: "Reading file...",
-      detail: pathDetail || void 0,
-      path: pathValue || void 0,
-      status: "active"
-    });
-  }
-  if (normalizedType.includes("grep") || normalizedType.includes("search")) {
-    return withId({
-      type: normalizedType.includes("file") ? "search_files" : "search_code",
-      label: normalizedType.includes("file") ? "Searching files..." : "Searching code...",
-      detail: queryValue || pathDetail || void 0,
-      status: "active"
-    });
-  }
-  if (normalizedType.includes("glob") || normalizedType.includes("list")) {
-    return withId({
-      type: "search_files",
-      label: "Searching files...",
-      detail: queryValue || pathDetail || void 0,
-      status: "active"
-    });
-  }
-  if (normalizedType.includes("write") || normalizedType.includes("create")) {
-    return withId({
-      type: "write",
-      label: "Creating file...",
-      detail: pathDetail || void 0,
-      path: pathValue || void 0,
-      status: "active"
-    });
-  }
-  if (normalizedType.includes("edit") || normalizedType.includes("patch") || normalizedType.includes("apply")) {
-    return withId({
-      type: "edit",
-      label: "Editing file...",
-      detail: pathDetail || void 0,
-      path: pathValue || void 0,
-      status: "active"
-    });
-  }
-  if (normalizedType.includes("command") || normalizedType.includes("shell") || normalizedType.includes("bash") || normalizedType.includes("exec")) {
-    return withId({
-      type: "bash",
-      label: "Running command...",
-      detail: commandValue || descriptionValue || void 0,
-      command: commandValue ? capCommand(commandValue) : void 0,
-      status: "active"
-    });
-  }
-  if (normalizedType.includes("agent") || normalizedType === "collabtoolcall") {
-    return withId({
-      type: "subtask",
-      label: "Running agent...",
-      detail: descriptionValue || void 0,
-      status: "active"
-    });
-  }
-  return withId({
-    type: "tool",
-    label: "Using " + itemType + "...",
-    detail: descriptionValue || pathDetail || queryValue || void 0,
-    status: "active"
+}
+function codexFileChangeStep(fields) {
+  const files = extractFilePaths(fields.item);
+  return fileStep("edit", "Editing file...", files[0] || fields.pathValue, {
+    files: files.length > 0 ? files : void 0
   });
 }
+function codexMcpToolStep(fields) {
+  const { descriptionValue } = fields;
+  const normalizedDescription = descriptionValue.toLowerCase();
+  if (normalizedDescription.includes("fetch_file")) {
+    return {
+      type: "read",
+      label: "Reading file...",
+      detail: descriptionValue || void 0,
+      status: "active"
+    };
+  }
+  if (normalizedDescription.includes("search") || normalizedDescription.includes("list_repositories") || normalizedDescription.includes("list_mcp_resources")) {
+    return searchStep("code", descriptionValue || void 0);
+  }
+  return toolStep("Using MCP...", descriptionValue || void 0);
+}
+var CODEX_ITEM_STEPS = [
+  {
+    matches: (type) => type.includes("file_change") || type === "filechange",
+    toStep: codexFileChangeStep
+  },
+  {
+    matches: (type) => type === "mcp_tool_call" || type === "mcptoolcall",
+    toStep: codexMcpToolStep
+  },
+  {
+    matches: (type) => type.includes("web"),
+    toStep: (f, type) => webStep(
+      type.includes("search") ? "search" : "fetch",
+      f.queryValue || f.pathDetail || void 0
+    )
+  },
+  {
+    matches: (type) => type.includes("read"),
+    toStep: (f) => fileStep("read", "Reading file...", f.pathValue)
+  },
+  {
+    matches: (type) => type.includes("grep") || type.includes("search"),
+    toStep: (f, type) => searchStep(
+      type.includes("file") ? "files" : "code",
+      f.queryValue || f.pathDetail || void 0
+    )
+  },
+  {
+    matches: (type) => type.includes("glob") || type.includes("list"),
+    toStep: (f) => searchStep("files", f.queryValue || f.pathDetail || void 0)
+  },
+  {
+    matches: (type) => type.includes("write") || type.includes("create"),
+    toStep: (f) => fileStep("write", "Creating file...", f.pathValue)
+  },
+  {
+    matches: (type) => type.includes("edit") || type.includes("patch") || type.includes("apply"),
+    toStep: (f) => fileStep("edit", "Editing file...", f.pathValue)
+  },
+  {
+    matches: (type) => type.includes("command") || type.includes("shell") || type.includes("bash") || type.includes("exec"),
+    toStep: (f) => bashStep(
+      f.commandValue,
+      "Running command...",
+      f.descriptionValue || void 0
+    )
+  },
+  {
+    matches: (type) => type.includes("agent") || type === "collabtoolcall",
+    toStep: (f) => subtaskStep(f.descriptionValue || void 0)
+  }
+];
+function codexItemToStep(item) {
+  const fields = getCodexItemFields(item);
+  const normalizedType = fields.itemType.toLowerCase();
+  const itemId = trimmedString(item.id);
+  const rule = CODEX_ITEM_STEPS.find((r) => r.matches(normalizedType));
+  const step = rule ? rule.toStep(fields, normalizedType) : toolStep(
+    "Using " + fields.itemType + "...",
+    fields.descriptionValue || fields.pathDetail || fields.queryValue || void 0
+  );
+  if (itemId) step.toolUseId = itemId;
+  return step;
+}
 
-// callback-src/runtime/sandboxMedia.ts
+// packages/backend/callback-src/runtime/sandboxMedia.ts
 function mediaCandidateRoots(workDir, rootDirectory) {
   const roots = [workDir];
   const trimmed = rootDirectory?.trim() ?? "";
@@ -2057,7 +2342,7 @@ function mediaSearchDirs(workDir, rootDirectory) {
   };
 }
 
-// callback-src/providers/claimPendingTurnParse.ts
+// packages/backend/callback-src/providers/claimPendingTurnParse.ts
 function readStopTaskToolUseIds(result) {
   const payload = unwrapConvexMutationPayload(result);
   if (!payload) {
@@ -2090,8 +2375,51 @@ function readTurnLeaseIdentity(result) {
   return { turnId, leaseGeneration };
 }
 
-// callback-src/runtime/turnCheckpoint.ts
-import { spawnSync as spawnSync2 } from "child_process";
+// packages/shared/src/branchPublish.ts
+var EVA_BRANCH_PREFIX = "eva/";
+function isEvaOwnedBranch(branchName) {
+  return branchName.startsWith(EVA_BRANCH_PREFIX);
+}
+function isChatSideBranch(currentBranch, chatBranch) {
+  return isEvaOwnedBranch(chatBranch) && currentBranch.length > chatBranch.length + 1 && currentBranch.startsWith(\`\${chatBranch}-\`);
+}
+function isDetachedHead(currentBranch) {
+  return currentBranch === "" || currentBranch === "HEAD";
+}
+function planBranchPublish(facts) {
+  const { currentBranch, chatBranch } = facts;
+  if (currentBranch === chatBranch) {
+    return { action: "publish", branch: chatBranch };
+  }
+  if (isChatSideBranch(currentBranch, chatBranch)) {
+    return facts.pinned ? {
+      action: "skip",
+      reason: \`side branch \${currentBranch} is left unpublished by the branch policy\`
+    } : { action: "publish", branch: currentBranch };
+  }
+  if (isDetachedHead(currentBranch)) {
+    if (!facts.chatBranchExists) {
+      return {
+        action: "refuse",
+        reason: \`sandbox is on a detached HEAD and \${chatBranch} does not exist\`
+      };
+    }
+    if (facts.strayCommits > 0) {
+      return {
+        action: "refuse",
+        reason: \`sandbox is on a detached HEAD with \${facts.strayCommits} commit(s) on no branch. Run \\\`git switch -c <name>\\\` to keep them, then \\\`git switch \${chatBranch}\\\`\`
+      };
+    }
+    return { action: "switch-to-chat" };
+  }
+  if (!facts.chatBranchExists) return { action: "create-chat" };
+  return {
+    action: "refuse",
+    reason: \`sandbox is on \${currentBranch}, not \${chatBranch}. Run \\\`git switch \${chatBranch}\\\`\`
+  };
+}
+
+// packages/backend/callback-src/runtime/turnCheckpoint.ts
 var turnStartSha = "";
 var turnStartShas = [];
 function readAllRepoShas() {
@@ -2111,25 +2439,10 @@ function resetTurnCheckpoint() {
   turnStartSha = "";
   turnStartShas = [];
 }
-function currentBranch() {
-  const result = spawnSync2(
-    "git",
-    ["-C", WORK_DIR, "rev-parse", "--abbrev-ref", "HEAD"],
-    { encoding: "utf8", timeout: 2e4 }
-  );
-  return result.status === 0 ? (result.stdout || "").trim() : "";
-}
-var CHECKPOINTED_ENTITY_ID_FIELDS = /* @__PURE__ */ new Set([
-  "sessionId",
-  "taskId",
-  "projectId"
-]);
 function appendTurnCheckpoint(args) {
-  if (ENTITY_ID_FIELD === void 0 || !CHECKPOINTED_ENTITY_ID_FIELDS.has(ENTITY_ID_FIELD)) {
-    return;
-  }
+  if (ENTITY_ID_FIELD !== "chatId") return;
   if (RUN_ID || turnStartSha === "") return;
-  if (!currentBranch().startsWith("eva/")) return;
+  if (!isEvaOwnedBranch(readCurrentBranch()) || isReadOnlyCheckout()) return;
   const afterSha = readGitHeadSha();
   if (afterSha === "") return;
   args.beforeSha = turnStartSha;
@@ -2138,45 +2451,27 @@ function appendTurnCheckpoint(args) {
   args.afterShas = readAllRepoShas();
 }
 
-// callback-src/providers/claimedTurnLifecycle.ts
+// packages/backend/callback-src/providers/claimedTurnLifecycle.ts
 function readClaimedTurn(result) {
   const payload = unwrapConvexMutationPayload(result);
   if (!payload || typeof payload.prompt !== "string") return null;
   const lifecycle = payload.turnLifecycle;
-  if (lifecycle !== void 0 && lifecycle !== "legacy" && lifecycle !== "durable") {
-    throw new Error("Claimed turn returned an invalid lifecycle discriminator");
-  }
+  if (lifecycle !== "durable") return null;
   const attachmentUrls = Array.isArray(payload.attachmentUrls) ? payload.attachmentUrls.filter(
     (url) => typeof url === "string"
   ) : [];
   const interactionMode = "default";
   const turnLease = readTurnLeaseIdentity(result);
-  if (lifecycle === "durable" && turnLease === null) {
+  if (turnLease === null) {
     throw new Error("Durable claimed turn did not include a lease identity");
   }
-  if (lifecycle === "legacy" && turnLease !== null) {
-    throw new Error("Legacy claimed turn unexpectedly included a lease identity");
-  }
-  if (turnLease !== null) {
-    return {
-      lifecycle: "durable",
-      prompt: payload.prompt,
-      attachmentUrls,
-      interactionMode,
-      turnLease
-    };
-  }
-  return {
-    lifecycle: "legacy",
-    prompt: payload.prompt,
-    attachmentUrls,
-    interactionMode,
-    turnLease: null
-  };
+  return { prompt: payload.prompt, attachmentUrls, interactionMode, turnLease };
 }
 function startClaimedTurn(turn) {
   if (claimedTurnLifecycleStatus() === "active") {
-    throw new Error("Cannot start a claimed turn while another claim is active");
+    throw new Error(
+      "Cannot start a claimed turn while another claim is active"
+    );
   }
   beginTurnOwnership("claim", turn.turnLease);
   beginTurnCheckpoint();
@@ -2186,10 +2481,8 @@ function appendClaimedTurnCompletion(args) {
   if (ownership.status !== "owned" || ownership.owner !== "claim") {
     throw new Error("Cannot complete a claimed turn before it starts");
   }
-  if (ownership.turnLease !== null) {
-    args.turnId = ownership.turnLease.turnId;
-    args.leaseGeneration = ownership.turnLease.leaseGeneration;
-  }
+  args.turnId = ownership.turnLease.turnId;
+  args.leaseGeneration = ownership.turnLease.leaseGeneration;
 }
 function finishClaimedTurn() {
   endTurnOwnership();
@@ -2201,302 +2494,91 @@ function claimedTurnLifecycleStatus() {
 }
 function shouldParkClaimedTurn(input) {
   if (!input.hasActiveRealTurn || input.isCancellationInFlight) return true;
-  if (input.isFinalizing) return true;
   return input.claimedLeaseTurnId !== null && input.claimedLeaseTurnId !== input.currentLeaseTurnId;
 }
-
-// callback-src/runtime/daemonProcess.ts
-import { readFileSync as readFileSync2, unlinkSync, writeFileSync as writeFileSync2 } from "fs";
-var CALLBACK_FINGERPRINT_PATH = "/tmp/eva-callback-fp";
-var DAEMON_CLAIM_POLL_TIMING = {
-  idleExitMs: 45 * 60 * 1e3,
-  fencePollIntervalMs: 5e3,
-  fastPollIntervalMs: 50,
-  idlePollIntervalMs: 1e3,
-  fastPollWindowMs: 3e4
-};
-function selectClaimPollIntervalMs(params) {
-  const now = params.now ?? Date.now();
-  const recentlyActive = now - params.lastIdleActivityAtMs < DAEMON_CLAIM_POLL_TIMING.fastPollWindowMs;
-  return params.busy || recentlyActive ? DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs : DAEMON_CLAIM_POLL_TIMING.idlePollIntervalMs;
+function routeClaimedTurn(input) {
+  const shouldPark = shouldParkClaimedTurn({
+    hasActiveRealTurn: input.hasActiveRealTurn,
+    isCancellationInFlight: input.isCancellationInFlight,
+    currentLeaseTurnId: getCurrentTurnLease()?.turnId ?? null,
+    claimedLeaseTurnId: input.turn.turnLease.turnId
+  });
+  if (!shouldPark) {
+    log(
+      \`\${input.logPrefix}: claim discarded while real turn active (prompt lost; pendingTurn was already cleared)\`
+    );
+    return "discarded";
+  }
+  if (input.park()) return "parked";
+  log(\`\${input.logPrefix}: duplicate claimed turn ignored\`);
+  return "duplicate";
 }
-function sleep(ms) {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
+
+// packages/backend/callback-src/runtime/daemonProcess.ts
+import { readFileSync as readFileSync6, unlinkSync, writeFileSync as writeFileSync8 } from "fs";
+
+// packages/backend/callback-src/providers/githubToken.ts
+function tokenFromActionResponse(data) {
+  if (!isJsonObject(data)) {
+    return null;
+  }
+  const value = data.value;
+  if (!isJsonObject(value)) {
+    return null;
+  }
+  return typeof value.token === "string" ? value.token : null;
+}
+async function fetchInstallationToken(params) {
+  try {
+    const response = await fetchWithTimeout(params.convexUrl + "/api/action", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + params.convexToken
+      },
+      body: JSON.stringify({
+        path: "github:getInstallationTokenAction",
+        args: { repoId: params.repoId },
+        format: "json"
+      })
+    });
+    if (!response.ok) return { token: null };
+    const token = tokenFromActionResponse(await readResponseJson(response));
+    return token ? { token } : { token: null };
+  } catch {
+    return { token: null };
+  }
+}
+function applyGithubTokenToEnv(token) {
+  process.env.GITHUB_TOKEN = token;
+  process.env.GH_TOKEN = token;
+}
+async function ensureGithubToken(params) {
+  const convexUrl = params.convexUrl;
+  const convexToken = params.convexToken;
+  const repoId = params.repoId;
+  if (!convexUrl || !convexToken || !repoId) {
+    return { refreshed: false };
+  }
+  const result = await fetchInstallationToken({
+    convexUrl,
+    convexToken,
+    repoId
+  });
+  if (result.token === null) return { refreshed: false };
+  applyGithubTokenToEnv(result.token);
+  return { refreshed: true };
+}
+async function refreshDaemonGithubTokenFromEnv() {
+  return ensureGithubToken({
+    convexUrl: CONVEX_URL,
+    convexToken: await currentVmToken(),
+    repoId: REPO_ID
   });
 }
-function pidAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-function isCallbackRunnerPid(pid) {
-  if (!pidAlive(pid)) return false;
-  try {
-    return readFileSync2(\`/proc/\${pid}/cmdline\`, "utf8").includes(
-      "run-design.mjs"
-    );
-  } catch {
-    return true;
-  }
-}
-function writeOomScoreAdj(target2, score) {
-  if (target2 !== "self" && !target2) return;
-  const path3 = target2 === "self" ? "/proc/self/oom_score_adj" : \`/proc/\${target2}/oom_score_adj\`;
-  try {
-    writeFileSync2(path3, score);
-  } catch {
-  }
-}
-function callbackBundleWentStale(expectedFingerprint) {
-  if (!expectedFingerprint) return false;
-  try {
-    return readFileSync2(CALLBACK_FINGERPRINT_PATH, "utf8").trim() !== expectedFingerprint;
-  } catch {
-    return false;
-  }
-}
-function readPidFromFile(pidPath) {
-  try {
-    return Number(readFileSync2(pidPath, "utf8").trim());
-  } catch {
-    return Number.NaN;
-  }
-}
-function buildEntityMutationArgs(entityIdField, entityId, fields) {
-  return {
-    [entityIdField ?? "sessionId"]: entityId ?? "",
-    ...fields
-  };
-}
-function claimDaemonPidfileBoot(params) {
-  const currentPid = params.currentPid ?? process.pid;
-  const isRival = params.isRival ?? isCallbackRunnerPid;
-  const rivalPid = readPidFromFile(params.paths.pid);
-  if (!Number.isNaN(rivalPid) && rivalPid !== currentPid && isRival(rivalPid)) {
-    return { status: "rival_alive", rivalPid };
-  }
-  writeFileSync2(params.paths.pid, String(currentPid));
-  writeFileSync2(params.paths.entity, params.entityId);
-  writeFileSync2(params.paths.opts, params.optsSig);
-  return { status: "claimed" };
-}
-function cleanOwnedDaemonMarkers(params) {
-  const currentPid = params.currentPid ?? process.pid;
-  if (readPidFromFile(params.paths.pid) !== currentPid) return;
-  const legacy = params.includeLegacySessionPaths ? resolveLegacySessionDaemonPaths() : null;
-  const targets = [
-    params.paths.pid,
-    params.paths.entity,
-    params.paths.opts,
-    ...legacy ? [legacy.pid, legacy.entity, legacy.opts] : []
-  ];
-  for (const path3 of targets) {
-    try {
-      unlinkSync(path3);
-    } catch {
-    }
-  }
-}
-function startDaemonDepositionFence(params) {
-  let deposedLogged = false;
-  const timer = setInterval(() => {
-    const owner = params.readOwnerPid();
-    if (owner === process.pid) {
-      deposedLogged = false;
-      return;
-    }
-    const ownerLabel = Number.isNaN(owner) ? "none" : String(owner);
-    if (params.hasActiveWork()) {
-      if (!deposedLogged) {
-        deposedLogged = true;
-        params.log(
-          \`\${params.logPrefix}: deposed (pidfile owner=\${ownerLabel}) \\u2014 exiting after active turn\`
-        );
-      }
-      return;
-    }
-    params.log(
-      \`\${params.logPrefix}: deposed (pidfile owner=\${ownerLabel}) \\u2014 exiting\`
-    );
-    params.onDeposedIdle();
-  }, params.pollIntervalMs);
-  timer.unref?.();
-  return {
-    stop: () => {
-      clearInterval(timer);
-    }
-  };
-}
 
-// callback-src/runtime/gitExec.ts
-import { spawnSync as spawnSync3 } from "child_process";
-var GIT_STEP_TIMEOUT_MS = 2e4;
-function git(args, timeoutMs = GIT_STEP_TIMEOUT_MS) {
-  const result = spawnSync3("git", ["-C", WORK_DIR, ...args], {
-    encoding: "utf8",
-    timeout: timeoutMs,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }
-  });
-  const out = ((result.stdout || "") + (result.stderr || "")).trim();
-  return { ok: result.status === 0, out };
-}
-
-// callback-src/runtime/turnPersist.ts
-var PUSH_TIMEOUT_MS = 6e4;
-var COMMIT_ADD_ARGS = [
-  "add",
-  "-A",
-  "--",
-  ":!*.png",
-  ":!*.jpg",
-  ":!*.jpeg",
-  ":!*.gif",
-  ":!*.webp",
-  ":!*.webm",
-  ":!*.mp4",
-  ":!*.mov",
-  ":!screenshots/",
-  ":!recordings/",
-  ":!plan.md"
-];
-function localBranchRewroteOwnHistory(branch, remoteRef) {
-  const remoteTip = git(["rev-parse", "--verify", remoteRef]);
-  const reflog = git(["reflog", "show", "--format=%H", \`refs/heads/\${branch}\`]);
-  if (!remoteTip.ok || !reflog.ok || remoteTip.out.length === 0) return false;
-  return reflog.out.split("\\n").map((line) => line.trim()).includes(remoteTip.out);
-}
-function isMissingRemoteRef(message) {
-  const lower = message.toLowerCase();
-  return lower.includes("couldn't find remote ref") || lower.includes("could not find remote ref");
-}
-function isNonFastForwardPush(message) {
-  const lower = message.toLowerCase();
-  return lower.includes("non-fast-forward") || lower.includes("fetch first") || lower.includes("[rejected]") && lower.includes("failed to push");
-}
-function synchronizeForPush(branch) {
-  const remoteRef = \`refs/remotes/origin/\${branch}\`;
-  const fetch2 = git(
-    [
-      "fetch",
-      "--no-tags",
-      "origin",
-      \`+refs/heads/\${branch}:\${remoteRef}\`
-    ],
-    PUSH_TIMEOUT_MS
-  );
-  if (!fetch2.ok) {
-    if (isMissingRemoteRef(fetch2.out)) {
-      git(["update-ref", "-d", remoteRef]);
-      return { status: "ready", remoteExists: false };
-    }
-    log(\`persistTurnWork: fetch failed: \${fetch2.out.slice(0, 200)}\`);
-    return { status: "failed" };
-  }
-  const divergence = git([
-    "rev-list",
-    "--left-right",
-    "--count",
-    \`\${remoteRef}...refs/heads/\${branch}\`
-  ]);
-  if (!divergence.ok) {
-    log(
-      \`persistTurnWork: divergence check failed: \${divergence.out.slice(0, 200)}\`
-    );
-    return { status: "failed" };
-  }
-  if (/^0\\s+\\d+\$/.test(divergence.out)) {
-    return { status: "ready", remoteExists: true };
-  }
-  if (/^[1-9]\\d*\\s+0\$/.test(divergence.out)) {
-    const fastForward = git(["merge", "--ff-only", remoteRef]);
-    if (fastForward.ok) {
-      return { status: "ready", remoteExists: true };
-    }
-    log(
-      \`persistTurnWork: fast-forward failed: \${fastForward.out.slice(0, 200)}\`
-    );
-    return { status: "failed" };
-  }
-  if (/^[1-9]\\d*\\s+[1-9]\\d*\$/.test(divergence.out)) {
-    if (localBranchRewroteOwnHistory(branch, remoteRef)) {
-      log(
-        \`persistTurnWork: skipped merge \\u2014 local branch rewrote its own history vs origin/\${branch}; left to the workflow publish\`
-      );
-      return { status: "failed" };
-    }
-    const merge = git(["merge", "--no-edit", remoteRef], PUSH_TIMEOUT_MS);
-    if (merge.ok) {
-      return { status: "ready", remoteExists: true };
-    }
-    git(["merge", "--abort"]);
-    log(\`persistTurnWork: merge failed: \${merge.out.slice(0, 200)}\`);
-    return { status: "failed" };
-  }
-  log(\`persistTurnWork: unexpected divergence: \${divergence.out}\`);
-  return { status: "failed" };
-}
-function tipAlreadyPublished(exclusion) {
-  const unpushed = git(["rev-list", "--count", "HEAD", "--not", ...exclusion]);
-  return unpushed.ok && unpushed.out === "0";
-}
-function persistTurnWork() {
-  if (REQUIRE_TASK_COMMIT || RUN_ID) return;
-  const startedAt = Date.now();
-  const branch = git(["rev-parse", "--abbrev-ref", "HEAD"]);
-  if (!branch.ok || !branch.out.startsWith("eva/")) {
-    if (branch.ok && branch.out) {
-      log(\`persistTurnWork: skipped \\u2014 branch "\${branch.out}" is not eva-owned\`);
-    }
-    return;
-  }
-  const dirty = git(["status", "--porcelain"]);
-  if (dirty.ok && dirty.out.length > 0) {
-    git(COMMIT_ADD_ARGS);
-    const staged = git(["diff", "--cached", "--quiet"]);
-    if (!staged.ok) {
-      const commit = git([
-        "commit",
-        "-m",
-        "task: checkpoint uncommitted work at turn end"
-      ]);
-      log(
-        \`persistTurnWork: auto-commit \${commit.ok ? "created" : "failed: " + commit.out.slice(0, 200)}\`
-      );
-    }
-  }
-  if (tipAlreadyPublished([\`refs/remotes/origin/\${branch.out}\`])) return;
-  const refspec = \`refs/heads/\${branch.out}:refs/heads/\${branch.out}\`;
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const sync = synchronizeForPush(branch.out);
-    if (sync.status === "failed") return;
-    const exclusion = sync.remoteExists ? [\`refs/remotes/origin/\${branch.out}\`] : ["--remotes=origin"];
-    if (tipAlreadyPublished(exclusion)) return;
-    const push = git(["push", "origin", refspec], PUSH_TIMEOUT_MS);
-    if (push.ok) {
-      log(
-        \`persistTurnWork: push ok branch=\${branch.out} in \${Date.now() - startedAt}ms\`
-      );
-      return;
-    }
-    if (attempt < 2 && isNonFastForwardPush(push.out)) {
-      log(
-        \`persistTurnWork: remote moved during push; refetching branch=\${branch.out}\`
-      );
-      continue;
-    }
-    log(
-      \`persistTurnWork: push failed: \${push.out.slice(0, 200)} branch=\${branch.out} in \${Date.now() - startedAt}ms\`
-    );
-    return;
-  }
-}
-
-// callback-src/session/claudeSession.ts
-import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync3, writeFileSync as writeFileSync3 } from "fs";
+// packages/backend/callback-src/session/claudeSession.ts
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync3 } from "fs";
 function buildClaudeStartupStep() {
   if (callbackState.waitingForFirstAssistantEvent && callbackState.claudeInitAt > 0) {
     const elapsedSeconds = Math.max(
@@ -2519,19 +2601,43 @@ function buildClaudeStartupStep() {
     detail: "Launching Claude process..."
   };
 }
+var CONTEXT_LOST_NOTICE = "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Check git status and git log for the work so far, and ask the user if you need context.";
+var contextLostReason = null;
+function markClaudeContextLost(reason) {
+  contextLostReason = reason;
+  log("claude context lost: " + reason);
+}
+function withContextLossNotice(prompt) {
+  if (contextLostReason === null) return prompt;
+  pushNoticeStep("Earlier context lost", contextLostReason);
+  contextLostReason = null;
+  return CONTEXT_LOST_NOTICE + "\\n\\n" + prompt;
+}
+var deliveredSystemPrompt = SYSTEM_PROMPT;
+function takeInstructionUpdate() {
+  if (!SYSTEM_PROMPT || deliveredSystemPrompt === SYSTEM_PROMPT) return null;
+  deliveredSystemPrompt = SYSTEM_PROMPT;
+  log("claude instructions changed since this chat's last turn: sent again");
+  return \`These are the current Eva instructions for this chat. They replace the Eva instructions in the system prompt, which are out of date:
+
+\${SYSTEM_PROMPT}\`;
+}
 function readClaudeSessionState() {
-  if (!existsSync3(CLAUDE_LOCAL_STATE_FILE)) {
+  if (!existsSync4(CLAUDE_LOCAL_STATE_FILE)) {
     return null;
   }
-  const parsed = tryParseJson(readFileSync3(CLAUDE_LOCAL_STATE_FILE, "utf8"));
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
+  const parsed = tryParseJsonObject(
+    readFileSync4(CLAUDE_LOCAL_STATE_FILE, "utf8")
+  );
+  if (!parsed) return null;
   const resumeSessionId = typeof parsed.resumeSessionId === "string" ? parsed.resumeSessionId.trim() : "";
-  if (!resumeSessionId) {
+  if (!isSafeClaudeSessionId(resumeSessionId)) {
     return null;
   }
-  return { resumeSessionId };
+  return {
+    resumeSessionId,
+    deliveredSystemPrompt: typeof parsed.deliveredSystemPrompt === "string" ? parsed.deliveredSystemPrompt : null
+  };
 }
 function writeClaudeSessionState() {
   if (!process.env.CLAUDE_SESSION_ID) {
@@ -2548,6 +2654,7 @@ function writeClaudeSessionState() {
       {
         logicalSessionId: process.env.CLAUDE_SESSION_ID,
         resumeSessionId,
+        deliveredSystemPrompt,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       },
       null,
@@ -2569,7 +2676,7 @@ function collectClaudeTranscriptSessionIds() {
   if (currentSessionId) {
     sessionIds.add(currentSessionId);
   }
-  return Array.from(sessionIds);
+  return Array.from(sessionIds).filter(isSafeClaudeSessionId);
 }
 function hydratePersistedClaudeState() {
   const startedAt = Date.now();
@@ -2604,8 +2711,8 @@ function hydratePersistedClaudeState() {
 function ensureClaudeWorkspaceTrust() {
   const configPath = CLAUDE_RUNTIME_CONFIG_DIR + "/.claude.json";
   mkdirSync2(CLAUDE_RUNTIME_CONFIG_DIR, { recursive: true });
-  const parsed = existsSync3(configPath) ? tryParseJson(readFileSync3(configPath, "utf8")) : null;
-  const config = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? { ...parsed } : {};
+  const parsed = existsSync4(configPath) ? tryParseJsonObject(readFileSync4(configPath, "utf8")) : null;
+  const config = parsed ? { ...parsed } : {};
   const rawProjects = config.projects;
   const projects = rawProjects && typeof rawProjects === "object" && !Array.isArray(rawProjects) ? { ...rawProjects } : {};
   const rawProject = projects[WORK_DIR];
@@ -2622,7 +2729,7 @@ function resolveClaudeSessionMode() {
   }
   const persistedState = readClaudeSessionState();
   if (persistedState) {
-    if (existsSync3(
+    if (existsSync4(
       buildClaudeTranscriptPath(
         CLAUDE_LOCAL_PROJECT_DIR,
         persistedState.resumeSessionId
@@ -2630,12 +2737,12 @@ function resolveClaudeSessionMode() {
     )) {
       return { mode: "resume", sessionId: persistedState.resumeSessionId };
     }
-    log(
-      "resolveClaudeSessionMode: persisted state without transcript, starting fresh session"
+    markClaudeContextLost(
+      "The saved Claude transcript was missing, so a fresh session started."
     );
     return { mode: "session", sessionId: configuredSessionId };
   }
-  if (existsSync3(
+  if (existsSync4(
     buildClaudeTranscriptPath(CLAUDE_LOCAL_PROJECT_DIR, configuredSessionId)
   )) {
     return { mode: "resume", sessionId: configuredSessionId };
@@ -2682,6 +2789,7 @@ function prepareClaudeSessionState() {
   hydratePersistedClaudeState();
   ensureClaudeWorkspaceTrust();
   const sessionMode = resolveClaudeSessionMode();
+  deliveredSystemPrompt = sessionMode.mode === "resume" ? readClaudeSessionState()?.deliveredSystemPrompt ?? null : SYSTEM_PROMPT;
   callbackState.activeClaudeSessionMode = sessionMode.mode;
   updateThinkingStep(
     "Preparing Claude session...",
@@ -2700,7 +2808,7 @@ function prepareClaudeSessionState() {
   return sessionMode;
 }
 
-// callback-src/runtime/backgroundShells.ts
+// packages/backend/callback-src/runtime/backgroundShells.ts
 var PENDING_CAP = 200;
 var QUEUE_CAP = 20;
 var FLUSH_FAILURE_COOLDOWN_MS = 1e4;
@@ -2708,8 +2816,7 @@ var BG_SHELL_ID_RE = /running in (?:the )?background.*?ID:?\\s*([\\w-]+)/i;
 var pendingBashToolUses = /* @__PURE__ */ new Map();
 var pendingKillShellUses = /* @__PURE__ */ new Map();
 var eventQueue = [];
-var flushInFlight = false;
-var flushCooldownUntil = 0;
+var drain = { phase: "idle" };
 function trimMap(map, cap) {
   while (map.size > cap) {
     const first = map.keys().next();
@@ -2763,23 +2870,18 @@ function trackClaudeToolResult(toolUseId, resultText, isError) {
   });
 }
 function canFlushBackgroundShells() {
-  return PROVIDER === "claude" && ENTITY_ID_FIELD === "sessionId" && typeof ENTITY_ID === "string" && ENTITY_ID.length > 0;
+  return PROVIDER === "claude" && ENTITY_ID_FIELD === "chatId" && typeof ENTITY_ID === "string" && ENTITY_ID.length > 0;
 }
 async function flushBackgroundShellQueue() {
   if (!canFlushBackgroundShells()) return;
-  if (flushInFlight) return;
-  if (Date.now() < flushCooldownUntil) return;
-  if (eventQueue.length === 0) return;
-  flushInFlight = true;
+  if (drain.phase === "sending") return;
+  if (drain.phase === "backoff" && Date.now() < drain.until) return;
   const sessionId = ENTITY_ID;
-  if (typeof sessionId !== "string" || sessionId.length === 0) {
-    flushInFlight = false;
-    return;
-  }
-  try {
-    while (eventQueue.length > 0) {
-      const event = eventQueue[0];
-      if (!event) break;
+  if (typeof sessionId !== "string" || sessionId.length === 0) return;
+  let event = drain.phase === "backoff" ? drain.event : eventQueue.shift();
+  while (event) {
+    drain = { phase: "sending", event };
+    try {
       if (event.kind === "register") {
         const registerArgs = {
           sessionId,
@@ -2801,19 +2903,19 @@ async function flushBackgroundShellQueue() {
           { sessionId, shellId: event.shellId }
         );
       }
-      eventQueue.shift();
+    } catch (error) {
+      drain = { phase: "backoff", event, until: Date.now() + FLUSH_FAILURE_COOLDOWN_MS };
+      log(
+        "backgroundShells flush failed: " + (error instanceof Error ? error.message : String(error))
+      );
+      return;
     }
-  } catch (error) {
-    flushCooldownUntil = Date.now() + FLUSH_FAILURE_COOLDOWN_MS;
-    log(
-      "backgroundShells flush failed: " + (error instanceof Error ? error.message : String(error))
-    );
-  } finally {
-    flushInFlight = false;
+    event = eventQueue.shift();
   }
+  drain = { phase: "idle" };
 }
 
-// callback-src/runtime/usageLimits.ts
+// packages/backend/callback-src/runtime/usageLimits.ts
 var REPORT_MUTATION = "usageLimits:report";
 var NOTE_REFRESH_MUTATION = "usageLimits:noteRefreshAttempt";
 var REPORT_MAX_RETRIES = 1;
@@ -2834,14 +2936,11 @@ var CLAUDE_WINDOW_LABELS = {
 function readFiniteNumber(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : void 0;
 }
-function readNonEmptyString(value) {
-  return typeof value === "string" && value.trim() ? value.trim() : void 0;
-}
 function readStatus(value) {
   return value === "allowed" || value === "allowed_warning" || value === "rejected" ? value : void 0;
 }
 function readIsoMs(value) {
-  const text = readNonEmptyString(value);
+  const text = trimmedString(value);
   if (!text) return void 0;
   const ms = Date.parse(text);
   return Number.isFinite(ms) ? ms : void 0;
@@ -2854,13 +2953,13 @@ function buildWindow(key, label, utilization, resetsAt) {
     ...resetsAt === void 0 ? {} : { resetsAt }
   };
 }
-function mergeWindow(snapshot, window) {
+function mergeWindow(snapshot, window2) {
   const windows = snapshot.windows ?? [];
-  const index = windows.findIndex((existing) => existing.key === window.key);
+  const index = windows.findIndex((existing) => existing.key === window2.key);
   if (index >= 0) {
-    windows[index] = window;
+    windows[index] = window2;
   } else {
-    windows.push(window);
+    windows.push(window2);
   }
   snapshot.windows = windows;
 }
@@ -2884,9 +2983,9 @@ function labelForWindowKey(key) {
 }
 function mergeClaudeRateLimitEvent(event) {
   const info = event.rate_limit_info;
-  if (typeof info !== "object" || info === null || Array.isArray(info)) return;
+  if (!isJsonObject(info)) return;
   const status = readStatus(info.status);
-  const rawKey = readNonEmptyString(info.rateLimitType);
+  const rawKey = trimmedString(info.rateLimitType);
   if (!status && !rawKey) return;
   const snapshot = ensureSnapshot();
   snapshot.completeness = "partial";
@@ -2933,7 +3032,7 @@ function readClaudeUsageWindows(response) {
     limits.seven_day_overage_included
   );
   for (const entry of limits.model_scoped ?? []) {
-    const name = readNonEmptyString(entry.display_name);
+    const name = trimmedString(entry.display_name);
     if (!name) continue;
     pushUsageWindow(windows, "model_scoped:" + name, entry, \`Weekly (\${name})\`);
   }
@@ -3007,7 +3106,7 @@ async function captureClaudeUsage(readUsage, recordAttempt = false) {
       return false;
     }
     const snapshot = { completeness: "complete" };
-    const subscriptionType = readNonEmptyString(payload.subscription_type);
+    const subscriptionType = trimmedString(payload.subscription_type);
     if (subscriptionType) snapshot.subscriptionType = subscriptionType;
     snapshot.windows = readClaudeUsageWindows(payload);
     callbackState.usageLimitSnapshot = snapshot;
@@ -3028,28 +3127,22 @@ async function captureClaudeUsage(readUsage, recordAttempt = false) {
 }
 function captureClaudeUsageLimitError(error) {
   if (!error) return;
-  const message = error.toLowerCase();
-  if (!message.includes("out of extra usage") && !message.includes("rate limit") && !message.includes("usage limit") && !message.includes("session limit") && !message.includes("spend limit") && !message.includes("token limit exceeded")) {
-    return;
-  }
+  if (!isUsageLimitError(error)) return;
   const snapshot = ensureSnapshot();
   snapshot.status = "rejected";
 }
-function windowToJson(window) {
+function windowToJson(window2) {
   return {
-    key: window.key,
-    label: window.label,
-    ...window.utilization === void 0 ? {} : { utilization: window.utilization },
-    ...window.resetsAt === void 0 ? {} : { resetsAt: window.resetsAt }
+    key: window2.key,
+    label: window2.label,
+    ...window2.utilization === void 0 ? {} : { utilization: window2.utilization },
+    ...window2.resetsAt === void 0 ? {} : { resetsAt: window2.resetsAt }
   };
 }
 function buildUsageLimitReportArgs(repoId, provider, providerAccountId, snapshot) {
   return {
     repoId,
     provider,
-    // Stored on the row so the UI can say why a reading has no windows. The
-    // server also reads it for merge-vs-replace, and still accepts the older
-    // \`snapshotComplete\` boolean from callback bundles baked before this.
     completeness: snapshot.completeness,
     ...providerAccountId ? { providerAccountId } : {},
     ...snapshot.subscriptionType === void 0 ? {} : { subscriptionType: snapshot.subscriptionType },
@@ -3120,22 +3213,19 @@ async function waitForPendingClaudeUsageReport() {
   if (timer !== void 0) clearTimeout(timer);
 }
 
-// callback-src/parse/sdkTaxonomy.ts
+// packages/backend/callback-src/parse/sdkTaxonomy.ts
 var loggedUnknownKinds = /* @__PURE__ */ new Set();
 var knownBackgroundTaskIds = /* @__PURE__ */ new Set();
-function readString(value) {
-  return typeof value === "string" && value.trim() ? value.trim() : void 0;
-}
 function readStringArray(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
   for (const item of value) {
-    const s = readString(item);
+    const s = trimmedString(item);
     if (s) out.push(s);
   }
   return out;
 }
-function pushNoticeStep(label, detail) {
+function pushNoticeStep2(label, detail) {
   return [
     {
       kind: "push_step",
@@ -3195,10 +3285,10 @@ function readFileNamesFromPersisted(event) {
   if (!Array.isArray(filesField)) return "";
   const names = [];
   for (const entry of filesField) {
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+    if (!isJsonObject(entry)) {
       continue;
     }
-    const filename = readString(entry.filename);
+    const filename = trimmedString(entry.filename);
     if (filename) names.push(filename);
   }
   return names.join(", ");
@@ -3208,10 +3298,10 @@ function readBackgroundTaskIds(event) {
   if (!Array.isArray(tasksField)) return [];
   const ids = [];
   for (const task of tasksField) {
-    if (typeof task !== "object" || task === null || Array.isArray(task)) {
+    if (!isJsonObject(task)) {
       continue;
     }
-    const taskId = readString(task.task_id);
+    const taskId = trimmedString(task.task_id);
     if (taskId) ids.push(taskId);
   }
   return ids;
@@ -3221,11 +3311,11 @@ function readBackgroundTaskDescriptions(event) {
   const descriptions = /* @__PURE__ */ new Map();
   if (!Array.isArray(tasksField)) return descriptions;
   for (const task of tasksField) {
-    if (typeof task !== "object" || task === null || Array.isArray(task)) {
+    if (!isJsonObject(task)) {
       continue;
     }
-    const taskId = readString(task.task_id);
-    const description = readString(task.description);
+    const taskId = trimmedString(task.task_id);
+    const description = trimmedString(task.description);
     if (taskId && description) {
       descriptions.set(taskId, description);
     }
@@ -3250,15 +3340,24 @@ function logUnknownSdkKind(kind) {
   log("unhandled sdk kind: " + kind);
 }
 function parseModelReroute(event) {
-  const subtype = readString(event.subtype);
+  const subtype = trimmedString(event.subtype);
   if (subtype === "model_reroute" || subtype === "model_fallback") {
-    const reason = readString(event.reason) ?? readString(event.message) ?? readString(event.content);
-    return pushNoticeStep("Model rerouted", reason);
+    const reason = trimmedString(event.reason) ?? trimmedString(event.message) ?? trimmedString(event.content);
+    return pushNoticeStep2("Model rerouted", reason);
+  }
+  if (subtype === "model_refusal_fallback") {
+    return pushNoticeStep2(
+      "Request declined, model changed",
+      trimmedString(event.content)
+    );
+  }
+  if (subtype === "model_refusal_no_fallback") {
+    return pushNoticeStep2("Request declined", trimmedString(event.content));
   }
   if (subtype === "informational") {
-    const content = readString(event.content);
+    const content = trimmedString(event.content);
     if (content && (content.toLowerCase().includes("rerouted") || content.toLowerCase().includes("fallback model"))) {
-      return pushNoticeStep("Model rerouted", content);
+      return pushNoticeStep2("Model rerouted", content);
     }
   }
   return null;
@@ -3280,7 +3379,7 @@ function consumesClaudeSdkTaxonomyMessage(event) {
   return true;
 }
 function parseClaudeSdkTaxonomy(event) {
-  const messageType = readString(event.type);
+  const messageType = trimmedString(event.type);
   if (!messageType) return [];
   if (messageType !== "system" && messageType !== "tool_progress" && messageType !== "tool_use_summary" && messageType !== "auth_status" && messageType !== "rate_limit_event") {
     return [];
@@ -3294,7 +3393,7 @@ function parseClaudeSdkTaxonomy(event) {
   }
   if (messageType === "tool_progress") {
     completeActiveStatusStep();
-    const toolUseId = readString(event.tool_use_id);
+    const toolUseId = trimmedString(event.tool_use_id);
     const elapsed = event.elapsed_time_seconds;
     if (toolUseId && typeof elapsed === "number" && Number.isFinite(elapsed)) {
       const seconds = Math.max(0, Math.floor(elapsed));
@@ -3304,14 +3403,14 @@ function parseClaudeSdkTaxonomy(event) {
   }
   if (messageType === "tool_use_summary") {
     completeActiveStatusStep();
-    const summary = readString(event.summary);
+    const summary = trimmedString(event.summary);
     const ids = readStringArray(event.preceding_tool_use_ids);
     if (summary && ids.length > 0) {
       patchStepsWithSummary(ids, summary);
     }
     return [];
   }
-  const subtype = readString(event.subtype);
+  const subtype = trimmedString(event.subtype);
   if (!subtype) {
     logUnknownSdkKind(\`\${messageType}:?\`);
     return [];
@@ -3337,18 +3436,18 @@ function parseClaudeSdkTaxonomy(event) {
   }
   completeActiveStatusStep();
   if (subtype === "compact_boundary") {
-    return pushNoticeStep("Context compacted");
+    return pushNoticeStep2("Context compacted");
   }
   if (subtype === "files_persisted") {
     const names = readFileNamesFromPersisted(event);
-    return pushNoticeStep(
+    return pushNoticeStep2(
       "Files persisted",
       names.length > 0 ? names : void 0
     );
   }
   if (subtype === "hook_started") {
-    const hookId = readString(event.hook_id);
-    const hookName = readString(event.hook_name) ?? "Hook";
+    const hookId = trimmedString(event.hook_id);
+    const hookName = trimmedString(event.hook_name) ?? "Hook";
     if (!hookId) return [];
     return [
       { kind: "mark_last_complete" },
@@ -3365,15 +3464,15 @@ function parseClaudeSdkTaxonomy(event) {
     ];
   }
   if (subtype === "hook_progress") {
-    const hookId = readString(event.hook_id);
-    const output = readString(event.output) ?? readString(event.stdout) ?? readString(event.stderr);
+    const hookId = trimmedString(event.hook_id);
+    const output = trimmedString(event.output) ?? trimmedString(event.stdout) ?? trimmedString(event.stderr);
     if (hookId && output) {
       appendHookDetail(hookId, output);
     }
     return [];
   }
   if (subtype === "hook_response") {
-    const hookId = readString(event.hook_id);
+    const hookId = trimmedString(event.hook_id);
     if (!hookId) return [];
     return [{ kind: "complete_tool", trackingId: hookId }];
   }
@@ -3385,7 +3484,7 @@ function parseClaudeSdkTaxonomy(event) {
     for (const taskId of newly) {
       const description = descriptions.get(taskId);
       events.push(
-        ...pushNoticeStep("Agent moved to background", description ?? taskId)
+        ...pushNoticeStep2("Agent moved to background", description ?? taskId)
       );
     }
     return events;
@@ -3400,14 +3499,14 @@ function parseClaudeSdkTaxonomy(event) {
   return [];
 }
 function completeStatusOnNonStatusMessage(event) {
-  const messageType = readString(event.type);
+  const messageType = trimmedString(event.type);
   if (messageType === "system" && event.subtype === "status") {
     return;
   }
   completeActiveStatusStep();
 }
 
-// callback-src/providers/claude.ts
+// packages/backend/callback-src/providers/claude.ts
 function claudeToolCompleteResult(resultText, isError, toolUseId) {
   let answers;
   if (toolUseId !== void 0) {
@@ -3436,7 +3535,7 @@ function extractToolResultText(content) {
       parts.push(item);
       continue;
     }
-    if (item && typeof item === "object" && !Array.isArray(item) && item.type === "text" && typeof item.text === "string") {
+    if (isJsonObject(item) && item.type === "text" && typeof item.text === "string") {
       parts.push(item.text);
     }
   }
@@ -3450,7 +3549,7 @@ function reduceTodoState(name, input) {
     const raw = Array.isArray(input.todos) ? input.todos : [];
     callbackState.todoState.length = 0;
     for (const item of raw) {
-      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      if (!isJsonObject(item)) continue;
       const content = typeof item.content === "string" ? item.content : "";
       if (!content) continue;
       callbackState.todoState.push({ content, status: normalizeTodoStatus(item.status) });
@@ -3474,21 +3573,21 @@ function reduceTodoState(name, input) {
 }
 function parseClaudeStreamEvent(event) {
   const events = [];
-  const inner = event.event && typeof event.event === "object" && !Array.isArray(event.event) ? event.event : null;
+  const inner = isJsonObject(event.event) ? event.event : null;
   if (!inner) return events;
   if (inner.type === "message_start") {
     events.push({ kind: "mark_message_start" });
     return events;
   }
   if (inner.type === "content_block_start") {
-    const contentBlock = inner.content_block && typeof inner.content_block === "object" && !Array.isArray(inner.content_block) ? inner.content_block : null;
+    const contentBlock = isJsonObject(inner.content_block) ? inner.content_block : null;
     if (contentBlock && contentBlock.type === "text") {
       events.push({ kind: "mark_text_block_start" });
     }
     return events;
   }
   if (inner.type !== "content_block_delta") return events;
-  const delta = inner.delta && typeof inner.delta === "object" && !Array.isArray(inner.delta) ? inner.delta : null;
+  const delta = isJsonObject(inner.delta) ? inner.delta : null;
   if (!delta) return events;
   if (delta.type === "text_delta" && typeof delta.text === "string") {
     if (delta.text) {
@@ -3503,93 +3602,126 @@ function parseClaudeStreamEvent(event) {
   }
   return events;
 }
+function messageContentBlocks(event) {
+  const content = asJsonObject(event.message).content;
+  if (!Array.isArray(content)) return [];
+  return content.filter(isJsonObject);
+}
+function claudeToolResultEvent(toolUseId, content, isError) {
+  const resultText = content !== void 0 ? extractToolResultText(content) : "";
+  if (toolUseId) {
+    trackClaudeToolResult(toolUseId, resultText, isError);
+  }
+  const result = claudeToolCompleteResult(resultText, isError, toolUseId);
+  return result ? { kind: "complete_tool", trackingId: toolUseId, result } : { kind: "complete_tool", trackingId: toolUseId };
+}
+function parseClaudeUserEvent(event) {
+  const events = [];
+  for (const block of messageContentBlocks(event)) {
+    const toolUseId = trimmedString(block.tool_use_id);
+    if (block.type === "tool_result" && toolUseId) {
+      events.push(
+        claudeToolResultEvent(
+          toolUseId,
+          block.content,
+          block.is_error === true
+        )
+      );
+    }
+  }
+  return events;
+}
+var TODO_TOOL_NAMES = /* @__PURE__ */ new Set(["TodoWrite", "TaskCreate", "TaskUpdate"]);
+var SILENT_TOOL_NAMES = /* @__PURE__ */ new Set([
+  "TodoRead",
+  "TaskGet",
+  "TaskList",
+  "ExitPlanMode"
+]);
+function pushClaudeToolUseEvents(events, block, name, parentToolUseId) {
+  const input = asJsonObject(block.input);
+  if (TODO_TOOL_NAMES.has(name)) {
+    events.push({ kind: "set_todos", todos: reduceTodoState(name, input) });
+    return;
+  }
+  if (SILENT_TOOL_NAMES.has(name)) return;
+  const step = toolCallToStep(name, input);
+  const trackingId = trimmedString(block.id);
+  if (trackingId) {
+    step.toolUseId = trackingId;
+    trackClaudeToolUse(name, input, trackingId);
+  }
+  if (parentToolUseId) step.parentToolUseId = parentToolUseId;
+  events.push(
+    trackingId ? { kind: "push_step", step, trackingId } : { kind: "push_step", step }
+  );
+  if (!BLOCKING_QUESTIONS_ENABLED && name === "AskUserQuestion" && block.input) {
+    events.push({
+      kind: "set_pending_question",
+      data: JSON.stringify(block.input)
+    });
+  }
+}
+function pushClaudeSubagentTextEvent(events, block, parentToolUseId) {
+  if (block.type !== "text" || !("text" in block) || !block.text) return;
+  const output = buildStepOutput(String(block.text));
+  if (!output) return;
+  events.push({
+    kind: "push_subagent_text",
+    step: {
+      type: "response",
+      label: "Agent message",
+      status: "complete",
+      parentToolUseId,
+      output
+    }
+  });
+}
+function pushClaudeAssistantBlockEvents(events, block, parentToolUseId) {
+  if (block.type === "tool_use" && typeof block.name === "string") {
+    pushClaudeToolUseEvents(events, block, block.name, parentToolUseId);
+  } else if (parentToolUseId) {
+    pushClaudeSubagentTextEvent(events, block, parentToolUseId);
+  } else if (block.type === "thinking" && "thinking" in block && block.thinking) {
+    events.push({ kind: "update_reasoning", text: String(block.thinking) });
+  } else if (block.type === "text" && "text" in block && block.text) {
+    if (!callbackState.streamedAssistantTextThisMessage) {
+      events.push({ kind: "append_text", text: String(block.text) });
+    }
+  }
+}
+function parseClaudeAssistantEvent(event) {
+  const events = [];
+  if (callbackState.waitingForFirstAssistantEvent) {
+    events.push({ kind: "mark_first_assistant" });
+  }
+  const blocks = messageContentBlocks(event);
+  const parentToolUseId = trimmedString(event.parent_tool_use_id);
+  for (const block of blocks) {
+    pushClaudeAssistantBlockEvents(events, block, parentToolUseId);
+  }
+  return events;
+}
 function claudeParseLine(event) {
   if (consumesClaudeSdkTaxonomyMessage(event)) {
     return parseClaudeSdkTaxonomy(event);
   }
-  const events = [];
   if (event.type === "stream_event") {
+    if (trimmedString(event.parent_tool_use_id)) return [];
     return parseClaudeStreamEvent(event);
   }
   if (event.type === "tool_result") {
-    const toolUseId = typeof event.tool_use_id === "string" && event.tool_use_id.trim() ? event.tool_use_id.trim() : void 0;
-    const resultText = event.content !== void 0 ? extractToolResultText(event.content) : "";
-    const isError = event.is_error === true;
-    if (toolUseId) {
-      trackClaudeToolResult(toolUseId, resultText, isError);
-    }
-    const result = claudeToolCompleteResult(resultText, isError, toolUseId);
-    events.push(
-      result ? { kind: "complete_tool", trackingId: toolUseId, result } : { kind: "complete_tool", trackingId: toolUseId }
-    );
-    return events;
+    return [
+      claudeToolResultEvent(
+        trimmedString(event.tool_use_id),
+        event.content,
+        event.is_error === true
+      )
+    ];
   }
-  if (event.type === "user") {
-    const message2 = event.message && typeof event.message === "object" && !Array.isArray(event.message) ? event.message : null;
-    const content2 = message2 && Array.isArray(message2.content) ? message2.content : [];
-    for (const block of content2) {
-      if (!block || typeof block !== "object" || Array.isArray(block)) continue;
-      if (block.type === "tool_result" && typeof block.tool_use_id === "string" && block.tool_use_id.trim()) {
-        const toolUseId = block.tool_use_id.trim();
-        const resultText = block.content !== void 0 ? extractToolResultText(block.content) : "";
-        const isError = block.is_error === true;
-        trackClaudeToolResult(toolUseId, resultText, isError);
-        const result = claudeToolCompleteResult(resultText, isError, toolUseId);
-        events.push(
-          result ? { kind: "complete_tool", trackingId: toolUseId, result } : { kind: "complete_tool", trackingId: toolUseId }
-        );
-      }
-    }
-    if (events.length > 0) {
-      return events;
-    }
-  }
-  if (event.type !== "assistant") return events;
-  if (callbackState.waitingForFirstAssistantEvent) {
-    events.push({ kind: "mark_first_assistant" });
-  }
-  const message = event.message && typeof event.message === "object" && !Array.isArray(event.message) ? event.message : null;
-  const content = message && Array.isArray(message.content) ? message.content : [];
-  const parentToolUseId = typeof event.parent_tool_use_id === "string" && event.parent_tool_use_id.trim() ? event.parent_tool_use_id.trim() : void 0;
-  for (const block of content) {
-    if (!block || typeof block !== "object" || Array.isArray(block)) continue;
-    if (block.type === "tool_use" && typeof block.name === "string") {
-      const input = block.input && typeof block.input === "object" && !Array.isArray(block.input) ? block.input : {};
-      if (block.name === "TodoWrite" || block.name === "TaskCreate" || block.name === "TaskUpdate") {
-        events.push({
-          kind: "set_todos",
-          todos: reduceTodoState(block.name, input)
-        });
-        continue;
-      }
-      if (block.name === "TodoRead" || block.name === "TaskGet" || block.name === "TaskList" || block.name === "ExitPlanMode") {
-        continue;
-      }
-      const step = toolCallToStep(block.name, input);
-      const trackingId = typeof block.id === "string" && block.id.trim() ? block.id.trim() : void 0;
-      if (trackingId) {
-        step.toolUseId = trackingId;
-        trackClaudeToolUse(block.name, input, trackingId);
-      }
-      if (parentToolUseId) step.parentToolUseId = parentToolUseId;
-      events.push(
-        trackingId ? { kind: "push_step", step, trackingId } : { kind: "push_step", step }
-      );
-      if (!BLOCKING_QUESTIONS_ENABLED && block.name === "AskUserQuestion" && block.input) {
-        events.push({
-          kind: "set_pending_question",
-          data: JSON.stringify(block.input)
-        });
-      }
-    } else if (block.type === "thinking" && "thinking" in block && block.thinking) {
-      events.push({ kind: "update_reasoning", text: String(block.thinking) });
-    } else if (block.type === "text" && "text" in block && block.text) {
-      if (!callbackState.streamedAssistantTextThisMessage) {
-        events.push({ kind: "append_text", text: String(block.text) });
-      }
-    }
-  }
-  return events;
+  if (event.type === "user") return parseClaudeUserEvent(event);
+  if (event.type !== "assistant") return [];
+  return parseClaudeAssistantEvent(event);
 }
 function onStreamLine(parsed) {
   if (parsed.type === "system" && parsed.subtype === "init" && typeof parsed.session_id === "string" && parsed.session_id.trim()) {
@@ -3611,10 +3743,10 @@ function onStreamLine(parsed) {
         "first assistant event after " + String(callbackState.firstAssistantEventAt - callbackState.activeAttemptStartedAt) + "ms"
       );
     }
-    const message = parsed.message && typeof parsed.message === "object" && !Array.isArray(parsed.message) ? parsed.message : null;
+    const message = isJsonObject(parsed.message) ? parsed.message : null;
     const contentBlocks = message && Array.isArray(message.content) ? message.content : [];
     for (const block of contentBlocks) {
-      if (block && typeof block === "object" && !Array.isArray(block) && block.type === "text" && typeof block.text === "string") {
+      if (isJsonObject(block) && block.type === "text" && typeof block.text === "string") {
         if (callbackState.firstTextBlockAt === 0) {
           callbackState.firstTextBlockAt = Date.now();
           log(
@@ -3639,20 +3771,20 @@ var claudeAdapter = {
   }
 };
 
-// callback-src/session/codexSession.ts
+// packages/backend/callback-src/session/codexSession.ts
 import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync5 } from "fs";
 
-// callback-src/session/createSessionStore.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync4, writeFileSync as writeFileSync4 } from "fs";
+// packages/backend/callback-src/session/createSessionStore.ts
+import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync4 } from "fs";
 function createSessionStore(config) {
   const readSessionState = () => {
-    const statePath = existsSync4(config.localStateFile) ? config.localStateFile : existsSync4(config.persistStateFile) ? config.persistStateFile : "";
+    const statePath = existsSync5(config.localStateFile) ? config.localStateFile : existsSync5(config.persistStateFile) ? config.persistStateFile : "";
     if (!statePath) {
       return null;
     }
     try {
-      const parsed = JSON.parse(readFileSync4(statePath, "utf8"));
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      const parsed = JSON.parse(readFileSync5(statePath, "utf8"));
+      if (!isJsonObject(parsed)) {
         return null;
       }
       const value = parsed[config.resumeField];
@@ -3699,34 +3831,22 @@ function createSessionStore(config) {
       label + "(state)"
     );
   };
-  const resolveResumeId = () => {
-    const persisted = readSessionState();
-    if (!persisted) return null;
-    if (config.resumeField === "resumeThreadId") {
-      return persisted.resumeThreadId ?? null;
-    }
-    return persisted.resumeSessionId ?? null;
-  };
   return {
     readSessionState,
     writeSessionState,
     hydratePersistedState,
-    syncStateToPersist,
-    resolveResumeId
+    syncStateToPersist
   };
 }
 
-// callback-src/session/codexSession.ts
+// packages/backend/callback-src/session/codexSession.ts
 var store = createSessionStore({
   runtimeHomeDir: CODEX_RUNTIME_HOME_DIR,
   persistDir: CODEX_PERSIST_DIR,
   localStateFile: CODEX_LOCAL_STATE_FILE,
   persistStateFile: CODEX_PERSIST_STATE_FILE,
   resumeField: "resumeThreadId",
-  getActiveId: () => callbackState.activeCodexThreadId,
-  setActiveId: (id) => {
-    callbackState.activeCodexThreadId = id;
-  }
+  getActiveId: () => callbackState.activeCodexThreadId
 });
 var readCodexSessionState = store.readSessionState;
 var writeCodexSessionState = store.writeSessionState;
@@ -3746,16 +3866,25 @@ function writeCodexFileIfConfigured(fileName, rawValue, encodedValue) {
   mkdirSync4(CODEX_RUNTIME_HOME_DIR, { recursive: true });
   writeFileSync5(CODEX_RUNTIME_HOME_DIR + "/" + fileName, value);
 }
+function tomlInlineTable(record) {
+  const entries = Object.entries(record).map(([key, value]) => \`\${JSON.stringify(key)} = \${JSON.stringify(value)}\`).join(", ");
+  return \`{ \${entries} }\`;
+}
 function codexMcpServerSections(servers) {
   return Object.entries(servers).flatMap(([name, server]) => {
-    const headers = Object.entries(server.headers).map(
-      ([header, value]) => \`\${JSON.stringify(header)} = \${JSON.stringify(value)}\`
-    ).join(", ");
+    const header = ["", \`[mcp_servers.\${JSON.stringify(name)}]\`];
+    if (server.type === "stdio") {
+      return [
+        ...header,
+        \`command = \${JSON.stringify(server.command)}\`,
+        \`args = [\${server.args.map((arg) => JSON.stringify(arg)).join(", ")}]\`,
+        \`env = \${tomlInlineTable(server.env)}\`
+      ];
+    }
     return [
-      "",
-      \`[mcp_servers.\${JSON.stringify(name)}]\`,
+      ...header,
       \`url = \${JSON.stringify(server.url)}\`,
-      \`http_headers = { \${headers} }\`
+      \`http_headers = \${tomlInlineTable(server.headers)}\`
     ];
   });
 }
@@ -3763,9 +3892,7 @@ function buildCodexRuntimeConfig(rawValue, encodedValue, fastMode = codexFastMod
   const configuredValue = rawValue || (encodedValue ? decodeBase64(encodedValue) : "");
   const preservedLines = configuredValue ? configuredValue.split(/\\r?\\n/).filter((line) => {
     const trimmed = line.trim().toLowerCase();
-    return !trimmed.startsWith("sandbox_mode") && !trimmed.startsWith("approval_policy") && // Eva owns the Fast toggle; account config must not silently opt in.
-    !trimmed.startsWith("service_tier") && // Drop any configured reasoning effort; the session lever wins when set.
-    !(codexReasoningEffort && trimmed.startsWith("model_reasoning_effort"));
+    return !trimmed.startsWith("sandbox_mode") && !trimmed.startsWith("approval_policy") && !trimmed.startsWith("service_tier") && !(codexReasoningEffort && trimmed.startsWith("model_reasoning_effort"));
   }) : [];
   const normalizedPreservedLines = preservedLines.filter((line) => line.trim());
   const runtimeLines = [
@@ -3818,85 +3945,87 @@ function prepareCodexSessionState() {
   return persistedState && persistedState.resumeThreadId ? { mode: "resume", sessionId: persistedState.resumeThreadId } : { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/codex.ts
+// packages/backend/callback-src/providers/codex.ts
+var isCodexAgentMessageType = (type) => type === "agent_message" || type === "agentMessage";
+function nonEmptyDelta(event) {
+  return typeof event.delta === "string" && event.delta ? event.delta : void 0;
+}
+function codexStepEvent(item) {
+  const step = codexItemToStep(item);
+  const trackingId = step.type !== "thinking" && typeof item.id === "string" ? item.id : void 0;
+  return trackingId ? { kind: "push_step", step, trackingId } : { kind: "push_step", step };
+}
+function codexToolCompleteEvent(item, failed) {
+  const result = probeCodexItemResult(item, failed);
+  if (typeof item.id === "string") {
+    return result ? { kind: "complete_tool", trackingId: item.id, result } : { kind: "complete_tool", trackingId: item.id };
+  }
+  if (result) return { kind: "complete_tool", result };
+  return { kind: "mark_last_complete" };
+}
+function codexItemEvents(type, item) {
+  const isAgentMessage = isCodexAgentMessageType(item.type);
+  if (type === "item.started" && isAgentMessage) {
+    return [{ kind: "mark_message_start" }];
+  }
+  if (item.type === "reasoning" && type !== "item.failed") {
+    return typeof item.text === "string" && item.text.trim() ? [{ kind: "update_reasoning", text: item.text }] : [];
+  }
+  const isToolItem = typeof item.type === "string" && !isAgentMessage;
+  if (type === "item.started" && isToolItem) {
+    return [codexStepEvent(item)];
+  }
+  if (type === "item.completed" && isAgentMessage) {
+    const messageText = getCodexAgentMessageText(item);
+    return messageText && !callbackState.streamedAssistantTextThisMessage ? [{ kind: "append_text", text: messageText }] : [];
+  }
+  if (type !== "item.updated" && isToolItem) {
+    return [codexToolCompleteEvent(item, type === "item.failed")];
+  }
+  return [];
+}
+var CODEX_ITEM_EVENT_TYPES = /* @__PURE__ */ new Set([
+  "item.started",
+  "item.updated",
+  "item.completed",
+  "item.failed"
+]);
 function codexParseLine(event) {
-  const events = [];
   const threadId = getCodexThreadId(event);
   if (event.type === "thread.started" && threadId) {
-    events.push({ kind: "set_codex_thread", threadId });
-    events.push({
-      kind: "update_thinking",
-      label: "Starting Codex SDK...",
-      detail: "Restoring saved context..."
-    });
-    return events;
+    return [
+      { kind: "set_codex_thread", threadId },
+      {
+        kind: "update_thinking",
+        label: "Starting Codex SDK...",
+        detail: "Restoring saved context..."
+      }
+    ];
   }
   if (event.type === "turn.started") {
-    events.push({
-      kind: "update_thinking",
-      label: "Starting Codex SDK...",
-      detail: "Codex is reasoning..."
-    });
-    return events;
+    return [
+      {
+        kind: "update_thinking",
+        label: "Starting Codex SDK...",
+        detail: "Codex is reasoning..."
+      }
+    ];
   }
-  if (event.type === "item.agent_message.delta" && typeof event.delta === "string" && event.delta) {
-    events.push({ kind: "stream_text_delta", text: event.delta });
-    return events;
+  const delta = nonEmptyDelta(event);
+  if (event.type === "item.agent_message.delta" && delta) {
+    return [{ kind: "stream_text_delta", text: delta }];
   }
-  if (event.type === "item.reasoning.delta" && typeof event.delta === "string" && event.delta) {
-    events.push({ kind: "update_reasoning", text: event.delta });
-    return events;
+  if (event.type === "item.reasoning.delta" && delta) {
+    return [{ kind: "update_reasoning", text: delta }];
   }
-  if (event.type === "item.started" && event.item && typeof event.item === "object" && !Array.isArray(event.item) && (event.item.type === "agent_message" || event.item.type === "agentMessage")) {
-    events.push({ kind: "mark_message_start" });
-    return events;
-  }
-  if ((event.type === "item.started" || event.type === "item.updated" || event.type === "item.completed") && event.item && typeof event.item === "object" && !Array.isArray(event.item) && event.item.type === "reasoning") {
-    if (typeof event.item.text === "string" && event.item.text.trim()) {
-      events.push({ kind: "update_reasoning", text: event.item.text });
-    }
-    return events;
-  }
-  if (event.type === "item.started" && event.item && typeof event.item === "object" && !Array.isArray(event.item) && typeof event.item.type === "string" && event.item.type !== "agent_message" && event.item.type !== "agentMessage") {
-    const step = codexItemToStep(event.item);
-    const trackingId = step.type !== "thinking" && typeof event.item.id === "string" ? event.item.id : void 0;
-    events.push(
-      trackingId ? { kind: "push_step", step, trackingId } : { kind: "push_step", step }
-    );
-    return events;
-  }
-  if (event.type === "item.completed" && event.item && typeof event.item === "object" && !Array.isArray(event.item) && (event.item.type === "agent_message" || event.item.type === "agentMessage")) {
-    const messageText = getCodexAgentMessageText(event.item);
-    if (messageText && !callbackState.streamedAssistantTextThisMessage) {
-      events.push({ kind: "append_text", text: messageText });
-    }
-    return events;
-  }
-  if ((event.type === "item.completed" || event.type === "item.failed") && event.item && typeof event.item === "object" && !Array.isArray(event.item) && typeof event.item.type === "string" && event.item.type !== "agent_message" && event.item.type !== "agentMessage") {
-    const result = probeCodexItemResult(
-      event.item,
-      event.type === "item.failed"
-    );
-    if (typeof event.item.id === "string") {
-      events.push(
-        result ? {
-          kind: "complete_tool",
-          trackingId: event.item.id,
-          result
-        } : { kind: "complete_tool", trackingId: event.item.id }
-      );
-    } else if (result) {
-      events.push({ kind: "complete_tool", result });
-    } else {
-      events.push({ kind: "mark_last_complete" });
-    }
-    return events;
+  const item = event.item;
+  if (typeof event.type === "string" && CODEX_ITEM_EVENT_TYPES.has(event.type) && isJsonObject(item)) {
+    return codexItemEvents(event.type, item);
   }
   if (event.type === "turn.completed") {
-    events.push({ kind: "mark_last_complete" });
-    return events;
+    return [{ kind: "mark_last_complete" }];
   }
-  return events;
+  return [];
 }
 function onStreamLine2(parsed) {
   const threadId = getCodexThreadId(parsed);
@@ -3918,17 +4047,14 @@ var codexAdapter = {
   }
 };
 
-// callback-src/session/cursorSession.ts
+// packages/backend/callback-src/session/cursorSession.ts
 var store2 = createSessionStore({
   runtimeHomeDir: CURSOR_RUNTIME_HOME_DIR,
   persistDir: CURSOR_PERSIST_DIR,
   localStateFile: CURSOR_LOCAL_STATE_FILE,
   persistStateFile: CURSOR_PERSIST_STATE_FILE,
   resumeField: "resumeSessionId",
-  getActiveId: () => callbackState.activeCursorSessionId,
-  setActiveId: (id) => {
-    callbackState.activeCursorSessionId = id;
-  }
+  getActiveId: () => callbackState.activeCursorSessionId
 });
 var readCursorSessionState = store2.readSessionState;
 var writeCursorSessionState = store2.writeSessionState;
@@ -3956,7 +4082,7 @@ function prepareCursorSessionState() {
   return { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/cursor.ts
+// packages/backend/callback-src/providers/cursor.ts
 function probeCursorSdkToolResult(status, result) {
   const eventIsError = status === "error";
   if (result === void 0 || result === null) {
@@ -4158,7 +4284,7 @@ var cursorAdapter = {
   }
 };
 
-// callback-src/session/opencodeSession.ts
+// packages/backend/callback-src/session/opencodeSession.ts
 import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync6 } from "fs";
 var store3 = createSessionStore({
   runtimeHomeDir: OPENCODE_RUNTIME_HOME_DIR,
@@ -4166,10 +4292,7 @@ var store3 = createSessionStore({
   localStateFile: OPENCODE_LOCAL_STATE_FILE,
   persistStateFile: OPENCODE_PERSIST_STATE_FILE,
   resumeField: "resumeSessionId",
-  getActiveId: () => callbackState.activeOpencodeSessionId,
-  setActiveId: (id) => {
-    callbackState.activeOpencodeSessionId = id;
-  }
+  getActiveId: () => callbackState.activeOpencodeSessionId
 });
 var readOpencodeSessionState = store3.readSessionState;
 var writeOpencodeSessionState = store3.writeSessionState;
@@ -4181,6 +4304,7 @@ function syncOpencodeStateToPersist() {
     "syncOpencodeStateToPersist(auth)"
   );
 }
+var OPENCODE_PERMISSION_ALLOW_ALL = '{"*":"allow"}';
 function hydratePersistedOpencodeState() {
   store3.hydratePersistedState("hydratePersistedOpencodeState");
   const configJson = OPENCODE_CONFIG_JSON || (OPENCODE_CONFIG_JSON_BASE64 ? decodeBase64(OPENCODE_CONFIG_JSON_BASE64) : "");
@@ -4198,7 +4322,7 @@ function hydratePersistedOpencodeState() {
       "hydratePersistedOpencodeState(auth)"
     );
   }
-  process.env.OPENCODE_PERMISSION = '"allow"';
+  process.env.OPENCODE_PERMISSION = OPENCODE_PERMISSION_ALLOW_ALL;
   process.env.OPENCODE_DISABLE_AUTOUPDATE = "1";
 }
 function prepareOpencodeSessionState() {
@@ -4219,7 +4343,7 @@ function prepareOpencodeSessionState() {
   return { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/opencode.ts
+// packages/backend/callback-src/providers/opencode.ts
 function opencodeParseLine(event) {
   const events = [];
   if (event.type === "reasoning" && event.part && typeof event.part === "object" && !Array.isArray(event.part) && typeof event.part.text === "string" && event.part.text) {
@@ -4298,7 +4422,7 @@ var opencodeAdapter = {
   }
 };
 
-// callback-src/parse/canonical.ts
+// packages/backend/callback-src/parse/canonical.ts
 var stepStartedAt = /* @__PURE__ */ new WeakMap();
 function mergeToolResult(step, result) {
   if (result.output) {
@@ -4318,6 +4442,13 @@ function mergeToolResult(step, result) {
   }
 }
 function markStepComplete(step) {
+  if (!callbackState.sentToolDuration && shouldRecordProgressStep(step)) {
+    const started2 = stepStartedAt.get(step);
+    if (started2 !== void 0) {
+      callbackState.sentToolDuration = true;
+      if (Math.random() < 0.1) callbackState.pendingTiming ??= { name: "toolDuration", value: Date.now() - started2 };
+    }
+  }
   step.status = "complete";
   if (completedLabels[step.label]) {
     step.label = completedLabels[step.label];
@@ -4346,10 +4477,11 @@ function completeToolStep(trackingId, result) {
       }
     }
   }
-  if (callbackState.accumulatedSteps.length > 0) {
-    const last = callbackState.accumulatedSteps[callbackState.accumulatedSteps.length - 1];
-    if (result) mergeToolResult(last, result);
-    markStepComplete(last);
+  for (let i = callbackState.accumulatedSteps.length - 1; i >= 0; i--) {
+    const step = callbackState.accumulatedSteps[i];
+    if (step.type === "response") continue;
+    if (result) mergeToolResult(step, result);
+    markStepComplete(step);
     return;
   }
 }
@@ -4399,8 +4531,38 @@ function applyReasoningSnapshot(text) {
   stepStartedAt.set(step, Date.now());
   callbackState.lastStepType = "thinking";
 }
-function pushNoticeStep2(label, detail) {
+function appendResponseText(added) {
+  if (!added) return;
+  const last = callbackState.accumulatedSteps[callbackState.accumulatedSteps.length - 1];
+  if (last && last.type === "response" && last.status === "active") {
+    last.detail = headCap(
+      (last.detail ?? "") + added,
+      STEP_FIELD_CAPS.response
+    ).text;
+    return;
+  }
+  const text = added.trimStart();
+  if (!text) return;
+  markLastComplete();
+  const step = {
+    type: "response",
+    label: "Response",
+    status: "active",
+    detail: headCap(text, STEP_FIELD_CAPS.response).text
+  };
+  callbackState.accumulatedSteps.push(step);
+  stepStartedAt.set(step, Date.now());
+}
+function pushNoticeStep(label, detail) {
   pushProgressStep({ type: "notice", label, detail, status: "complete" });
+}
+function pushSteerStep(text) {
+  pushProgressStep({
+    type: "steer",
+    label: "Steered",
+    detail: text,
+    status: "complete"
+  });
 }
 function updateThinkingStep(label, detail) {
   callbackState.transientThinkingStep = {
@@ -4440,6 +4602,21 @@ function parseToCanonical(event, provider = PROVIDER) {
 function applyCanonicalEvents(events) {
   if (events.length === 0) return false;
   for (const ev of events) {
+    if (!callbackState.firstRuntimeText && (ev.kind === "stream_text_delta" || ev.kind === "append_text") && ev.text && callbackState.activeAttemptStartedAt > 0) {
+      const name = ev.kind === "stream_text_delta" ? "agentFirstDelta" : "agentFirstBlock";
+      const value = Date.now() - callbackState.activeAttemptStartedAt;
+      callbackState.firstRuntimeText = { name, value };
+      if (Math.random() < 0.1) void reportFirstText(name, value).catch(() => {
+      });
+    }
+    if (ev.kind === "stream_text_delta" && ev.text && callbackState.deltaAt >= 0) {
+      if (callbackState.deltaAt === 0) callbackState.deltaAt = Date.now();
+      else {
+        const gap = Date.now() - callbackState.deltaAt;
+        callbackState.deltaAt = -1;
+        if (Math.random() < 0.1) callbackState.pendingTiming ??= { name: "agentDeltaGap", value: gap };
+      }
+    }
     switch (ev.kind) {
       case "update_thinking":
         updateThinkingStep(ev.label, ev.detail);
@@ -4469,6 +4646,10 @@ function applyCanonicalEvents(events) {
       case "append_text":
         clearThinkingStep();
         appendStreamedContent(ev.text, true);
+        break;
+      case "push_subagent_text":
+        clearThinkingStep();
+        callbackState.accumulatedSteps.push(ev.step);
         break;
       case "stream_text_delta":
         clearThinkingStep();
@@ -4507,10 +4688,8 @@ function applyCanonicalEvents(events) {
   return true;
 }
 function parseStreamEvent(line) {
-  const event = tryParseJson(line);
-  if (!event || typeof event !== "object" || Array.isArray(event)) {
-    return false;
-  }
+  const event = tryParseJsonObject(line);
+  if (!event) return false;
   try {
     completeStatusOnNonStatusMessage(event);
     if (consumesClaudeSdkTaxonomyMessage(event)) {
@@ -4523,6 +4702,11 @@ function parseStreamEvent(line) {
   }
 }
 function appendStreamedContent(text, isBlockBoundary = false) {
+  const before = callbackState.currentStreamedContent;
+  writeStreamedContent(text, isBlockBoundary);
+  appendResponseText(callbackState.currentStreamedContent.slice(before.length));
+}
+function writeStreamedContent(text, isBlockBoundary) {
   const nextText = String(text);
   if (!nextText) {
     return;
@@ -4537,27 +4721,410 @@ function appendStreamedContent(text, isBlockBoundary = false) {
   callbackState.currentStreamedContent += nextText;
 }
 
-// callback-src/runtime/heartbeats.ts
+// packages/backend/callback-src/runtime/heartbeats.ts
 import { writeFileSync as writeFileSync7 } from "fs";
 import { freemem, loadavg } from "os";
 
-// callback-src/runtime/eventLoopStall.ts
+// packages/backend/callback-src/runtime/eventLoopStall.ts
 var EVENT_LOOP_STALL_LOG_MS = 3e4;
 function measureTickStallMs(input) {
   const lateBy = input.now - input.previousTickAt - input.intervalMs;
   return lateBy > input.toleranceMs ? lateBy : 0;
 }
 
-// callback-src/runtime/heartbeats.ts
+// packages/backend/callback-src/runtime/branchWatcher.ts
+import { statSync as statSync3, watch } from "fs";
+var GIT_TIMEOUT_MS = 5e3;
+var POLL_INTERVAL_MS = 15e3;
+var DEBOUNCE_MS = 300;
+function resolveBranchTarget(field, id) {
+  if (typeof id !== "string" || id.length === 0) return null;
+  if (field === "chatId") return { kind: "sessionChat", chatId: id };
+  return null;
+}
+function formatBranch(abbrevRef, shortSha) {
+  const ref = abbrevRef.trim();
+  if (ref.length === 0) return null;
+  if (ref !== "HEAD") return ref;
+  const sha = shortSha.trim();
+  return sha.length > 0 ? sha : null;
+}
+function sameState(a, b) {
+  return a.branch === b.branch && a.sync?.uncommittedFiles === b.sync?.uncommittedFiles && a.sync?.unpushedCommits === b.sync?.unpushedCommits;
+}
+function decideGitStateReport(input) {
+  if (input.current === null) return null;
+  if (input.lastReported !== null && sameState(input.current, input.lastReported)) {
+    return null;
+  }
+  return input.current;
+}
+function readWatchedBranch() {
+  const abbrev = readCurrentBranch({ timeoutMs: GIT_TIMEOUT_MS });
+  if (abbrev !== "HEAD") return formatBranch(abbrev, "");
+  const short = git(["rev-parse", "--short", "HEAD"], {
+    timeoutMs: GIT_TIMEOUT_MS
+  });
+  return formatBranch(abbrev, short.ok ? short.stdout : "");
+}
+function readGitSync() {
+  const status = git(
+    ["status", "--porcelain", "--", ".", ...COMMIT_EXCLUDE_PATHSPECS],
+    { timeoutMs: GIT_TIMEOUT_MS }
+  );
+  const ahead = git(
+    ["rev-list", "--count", "HEAD", "--not", "--remotes=origin"],
+    { timeoutMs: GIT_TIMEOUT_MS }
+  );
+  const unpushedCommits = Number(ahead.stdout);
+  if (!status.ok || !ahead.ok || !Number.isSafeInteger(unpushedCommits)) {
+    return null;
+  }
+  const uncommittedFiles = status.stdout.length === 0 ? 0 : status.stdout.split("\\n").length;
+  return { uncommittedFiles, unpushedCommits };
+}
+function readGitState() {
+  const branch = readWatchedBranch();
+  if (branch === null) return null;
+  return { branch, sync: readGitSync() };
+}
+var target = null;
+var lastReported = null;
+var debounceTimer = null;
+var checkInFlight = false;
+var recheckQueued = false;
+var started = false;
+async function runCheckLoop() {
+  const activeTarget = target;
+  if (activeTarget === null) return;
+  if (checkInFlight) {
+    recheckQueued = true;
+    return;
+  }
+  checkInFlight = true;
+  recheckQueued = false;
+  try {
+    let again = true;
+    while (again) {
+      again = false;
+      const state = decideGitStateReport({
+        current: readGitState(),
+        lastReported
+      });
+      if (state !== null) {
+        try {
+          await callConvexWithRetry("mutation", "sandboxGit:reportBranch", {
+            target: activeTarget,
+            branch: state.branch,
+            ...state.sync ? { sync: state.sync } : {}
+          });
+          lastReported = state;
+        } catch (error) {
+          log(
+            "branchWatcher: report failed: " + (error instanceof Error ? error.message : String(error))
+          );
+        }
+      }
+      if (recheckQueued) {
+        recheckQueued = false;
+        again = true;
+      }
+    }
+  } finally {
+    checkInFlight = false;
+  }
+}
+function scheduleCheck() {
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    void runCheckLoop();
+  }, DEBOUNCE_MS);
+  debounceTimer.unref();
+}
+function watchHeadIn(gitDir) {
+  try {
+    const headWatcher = watch(gitDir, (_event, filename) => {
+      if (filename !== "HEAD") return;
+      scheduleCheck();
+    });
+    headWatcher.unref();
+  } catch (error) {
+    log(
+      "branchWatcher: fs.watch unavailable, polling only: " + (error instanceof Error ? error.message : String(error))
+    );
+  }
+}
+function requestGitStateCheck() {
+  if (!started) return;
+  scheduleCheck();
+}
+function startBranchWatcher() {
+  if (started) return;
+  started = true;
+  target = resolveBranchTarget(ENTITY_ID_FIELD, ENTITY_ID);
+  if (target === null) {
+    log(
+      "branchWatcher: disabled \\u2014 no reportable entity (field=" + (ENTITY_ID_FIELD ?? "none") + ")"
+    );
+    return;
+  }
+  const gitDir = WORK_DIR + "/.git";
+  let gitDirIsDirectory = false;
+  try {
+    gitDirIsDirectory = statSync3(gitDir).isDirectory();
+  } catch {
+    gitDirIsDirectory = false;
+  }
+  if (gitDirIsDirectory) {
+    watchHeadIn(gitDir);
+  } else {
+    log("branchWatcher: " + gitDir + " is not a directory; polling only");
+  }
+  const pollInterval = setInterval(() => {
+    void runCheckLoop();
+  }, POLL_INTERVAL_MS);
+  pollInterval.unref();
+  void runCheckLoop();
+}
+
+// packages/backend/callback-src/runtime/turnPersist.ts
+var PUSH_TIMEOUT_MS = 6e4;
+var COMMIT_ADD_ARGS = ["add", "-A", "--", ...COMMIT_EXCLUDE_PATHSPECS];
+function localBranchRewroteOwnHistory(branch, remoteRef) {
+  const remoteTip = git(["rev-parse", "--verify", remoteRef]);
+  const reflog = git(["reflog", "show", "--format=%H", \`refs/heads/\${branch}\`]);
+  if (!remoteTip.ok || !reflog.ok || remoteTip.stdout.length === 0) {
+    return false;
+  }
+  return reflog.stdout.split("\\n").map((line) => line.trim()).includes(remoteTip.stdout);
+}
+function isMissingRemoteRef(message) {
+  const lower = message.toLowerCase();
+  return lower.includes("couldn't find remote ref") || lower.includes("could not find remote ref");
+}
+function isNonFastForwardPush(message) {
+  const lower = message.toLowerCase();
+  return lower.includes("non-fast-forward") || lower.includes("fetch first") || lower.includes("[rejected]") && lower.includes("failed to push");
+}
+function synchronizeForPush(branch) {
+  const remoteRef = \`refs/remotes/origin/\${branch}\`;
+  const fetch2 = git(
+    [
+      "fetch",
+      "--no-tags",
+      "origin",
+      \`+refs/heads/\${branch}:\${remoteRef}\`
+    ],
+    { timeoutMs: PUSH_TIMEOUT_MS }
+  );
+  if (!fetch2.ok) {
+    if (isMissingRemoteRef(fetch2.out)) {
+      git(["update-ref", "-d", remoteRef]);
+      return { status: "ready", remoteExists: false };
+    }
+    log(\`persistTurnWork: fetch failed: \${fetch2.out.slice(0, 200)}\`);
+    return { status: "failed" };
+  }
+  const divergence = git([
+    "rev-list",
+    "--left-right",
+    "--count",
+    \`\${remoteRef}...refs/heads/\${branch}\`
+  ]);
+  if (!divergence.ok) {
+    log(
+      \`persistTurnWork: divergence check failed: \${divergence.out.slice(0, 200)}\`
+    );
+    return { status: "failed" };
+  }
+  if (/^0\\s+\\d+\$/.test(divergence.stdout)) {
+    return { status: "ready", remoteExists: true };
+  }
+  if (/^[1-9]\\d*\\s+0\$/.test(divergence.stdout)) {
+    const fastForward = git(["merge", "--ff-only", remoteRef]);
+    if (fastForward.ok) {
+      return { status: "ready", remoteExists: true };
+    }
+    log(
+      \`persistTurnWork: fast-forward failed: \${fastForward.out.slice(0, 200)}\`
+    );
+    return { status: "failed" };
+  }
+  if (/^[1-9]\\d*\\s+[1-9]\\d*\$/.test(divergence.stdout)) {
+    if (localBranchRewroteOwnHistory(branch, remoteRef)) {
+      log(
+        \`persistTurnWork: skipped merge \\u2014 local branch rewrote its own history vs origin/\${branch}; left to the workflow publish\`
+      );
+      return { status: "failed" };
+    }
+    const merge = git(["merge", "--no-edit", remoteRef], {
+      timeoutMs: PUSH_TIMEOUT_MS
+    });
+    if (merge.ok) {
+      return { status: "ready", remoteExists: true };
+    }
+    git(["merge", "--abort"]);
+    log(\`persistTurnWork: merge failed: \${merge.out.slice(0, 200)}\`);
+    return { status: "failed" };
+  }
+  log(\`persistTurnWork: unexpected divergence: \${divergence.out}\`);
+  return { status: "failed" };
+}
+function tipAlreadyPublished(exclusion) {
+  const unpushed = git(["rev-list", "--count", "HEAD", "--not", ...exclusion]);
+  return unpushed.ok && unpushed.stdout === "0";
+}
+function persistTurnWork() {
+  if (REQUIRE_TASK_COMMIT || RUN_ID) return;
+  try {
+    if (isReadOnlyCheckout()) {
+      restoreReadOnlyCheckout();
+    } else {
+      commitAndPushTurnWork();
+    }
+  } finally {
+    requestGitStateCheck();
+  }
+}
+function restoreReadOnlyCheckout() {
+  const branch = readGitConfig(CHAT_BRANCH_GIT_CONFIG);
+  if (!isEvaOwnedBranch(branch)) return;
+  const remoteRef = \`refs/remotes/origin/\${branch}\`;
+  const fetch2 = git(
+    ["fetch", "--no-tags", "origin", \`+refs/heads/\${branch}:\${remoteRef}\`],
+    { timeoutMs: PUSH_TIMEOUT_MS }
+  );
+  if (!fetch2.ok) {
+    log(\`persistTurnWork: read-only fetch failed: \${fetch2.out.slice(0, 200)}\`);
+  }
+  const from = readCurrentBranch();
+  const reset = git(["switch", "--discard-changes", "-C", branch, remoteRef]);
+  log(
+    \`persistTurnWork: read-only checkout \${from} -> origin/\${branch} \${reset.ok ? "ok" : "failed: " + reset.out.slice(0, 200)}\`
+  );
+}
+function settleTurnCheckout() {
+  const pinnedBranch = readGitConfig(AUTO_PUBLISH_BRANCH_GIT_CONFIG);
+  const currentAtStart = readCurrentBranch();
+  const chatBranch = readGitConfig(CHAT_BRANCH_GIT_CONFIG) || pinnedBranch || (isEvaOwnedBranch(currentAtStart) ? currentAtStart : "");
+  if (!isEvaOwnedBranch(chatBranch)) return null;
+  for (let step = 0; step < 2; step += 1) {
+    const currentBranch = step === 0 ? currentAtStart : readCurrentBranch();
+    const plan = planBranchPublish({
+      currentBranch,
+      chatBranch,
+      chatBranchExists: git([
+        "show-ref",
+        "--verify",
+        "--quiet",
+        \`refs/heads/\${chatBranch}\`
+      ]).ok,
+      pinned: pinnedBranch === chatBranch,
+      strayCommits: isDetachedHead(currentBranch) ? Number(
+        git(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"]).stdout
+      ) || 0 : 0
+    });
+    switch (plan.action) {
+      case "publish":
+        return plan.branch;
+      case "switch-to-chat": {
+        const sw = git(["switch", chatBranch]);
+        log(
+          \`persistTurnWork: detached HEAD; switch to \${chatBranch} \${sw.ok ? "ok" : "failed: " + sw.out.slice(0, 200)}\`
+        );
+        if (!sw.ok) return null;
+        break;
+      }
+      case "create-chat":
+        log(\`persistTurnWork: skipped \\u2014 no local \${chatBranch}; left to the workflow publish\`);
+        return null;
+      case "skip":
+      case "refuse":
+        log(\`persistTurnWork: skipped \\u2014 \${plan.reason}\`);
+        return null;
+    }
+  }
+  return null;
+}
+function commitAndPushTurnWork() {
+  const startedAt = Date.now();
+  const branch = settleTurnCheckout();
+  if (branch === null) return;
+  const dirty = git(["status", "--porcelain"]);
+  if (dirty.ok && dirty.out.length > 0) {
+    git(COMMIT_ADD_ARGS);
+    const staged = git(["diff", "--cached", "--quiet"]);
+    if (!staged.ok) {
+      const commit = git([
+        "commit",
+        "-m",
+        "task: checkpoint uncommitted work at turn end"
+      ]);
+      log(
+        \`persistTurnWork: auto-commit \${commit.ok ? "created" : "failed: " + commit.out.slice(0, 200)}\`
+      );
+    }
+  }
+  if (tipAlreadyPublished([\`refs/remotes/origin/\${branch}\`])) return;
+  const refspec = \`refs/heads/\${branch}:refs/heads/\${branch}\`;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const sync = synchronizeForPush(branch);
+    if (sync.status === "failed") return;
+    const exclusion = sync.remoteExists ? [\`refs/remotes/origin/\${branch}\`] : ["--remotes=origin"];
+    if (tipAlreadyPublished(exclusion)) return;
+    const push = git(["push", "origin", refspec], {
+      timeoutMs: PUSH_TIMEOUT_MS
+    });
+    if (push.ok) {
+      log(
+        \`persistTurnWork: push ok branch=\${branch} in \${Date.now() - startedAt}ms\`
+      );
+      return;
+    }
+    if (attempt < 2 && isNonFastForwardPush(push.out)) {
+      log(
+        \`persistTurnWork: remote moved during push; refetching branch=\${branch}\`
+      );
+      continue;
+    }
+    log(
+      \`persistTurnWork: push failed: \${push.out.slice(0, 200)} branch=\${branch} in \${Date.now() - startedAt}ms\`
+    );
+    return;
+  }
+}
+
+// packages/backend/callback-src/runtime/heartbeats.ts
 var flushInterval = null;
 var heartbeatInterval = null;
 var activeFlush = null;
 var flushRequested = false;
+var forceRequested = false;
+var lastSentShape = "";
+var TEXT_ONLY_SEND_INTERVAL_MS = 1e3;
+var heartbeatChain = Promise.resolve();
+function oneAtATime(send) {
+  const next = heartbeatChain.then(send, send);
+  heartbeatChain = next.then(
+    () => void 0,
+    () => void 0
+  );
+  return next;
+}
+function streamingShape() {
+  const complete = callbackState.accumulatedSteps.filter(
+    (step) => step.status === "complete"
+  ).length;
+  return [
+    callbackState.accumulatedSteps.length,
+    complete,
+    callbackState.transientThinkingStep?.label ?? "",
+    callbackState.pendingQuestionData
+  ].join("|");
+}
 function ownsHeartbeatLease() {
-  return canSendTurnHeartbeat({
-    claimMutation: CLAIM_MUTATION,
-    ownership: getTurnOwnership()
-  });
+  return canSendTurnHeartbeat(getTurnOwnership());
 }
 function buildStreamingPayload() {
   return serializeSteps(
@@ -4566,6 +5133,7 @@ function buildStreamingPayload() {
 }
 function markHeartbeatSuccess(payload) {
   callbackState.lastSentPayload = payload;
+  lastSentShape = streamingShape();
   callbackState.lastSentContent = callbackState.currentStreamedContent;
   callbackState.lastStreamingSentAt = Date.now();
   if (callbackState.consecutiveHeartbeatFailures > 0) {
@@ -4605,11 +5173,13 @@ function noteHeartbeatFailure(error) {
 async function sendStreamingHeartbeatUpdate(payload) {
   if (!ownsHeartbeatLease()) return true;
   try {
-    await callStreamingHeartbeat(
-      STREAMING_ENTITY_ID ?? "",
-      payload,
-      callbackState.currentStreamedContent,
-      callbackState.pendingQuestionData || void 0
+    await oneAtATime(
+      () => callStreamingHeartbeat(
+        STREAMING_ENTITY_ID ?? "",
+        payload,
+        callbackState.currentStreamedContent,
+        callbackState.pendingQuestionData || void 0
+      )
     );
     markHeartbeatSuccess(payload);
     return true;
@@ -4618,7 +5188,7 @@ async function sendStreamingHeartbeatUpdate(payload) {
     return false;
   }
 }
-async function flushStreamingPass() {
+async function flushStreamingPass(force) {
   if (!ownsHeartbeatLease()) {
     void flushBackgroundShellQueue();
     return;
@@ -4643,11 +5213,13 @@ async function flushStreamingPass() {
   const contentChanged = callbackState.currentStreamedContent !== callbackState.lastSentContent;
   const activityChanged = payload !== callbackState.lastSentPayload;
   if (hasNew || contentChanged || activityChanged) {
-    await sendStreamingHeartbeatUpdate(payload);
+    if (force || streamingShape() !== lastSentShape || Date.now() - callbackState.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS) {
+      await sendStreamingHeartbeatUpdate(payload);
+    }
   } else if (callbackState.inFlightToolUses > 0 && Date.now() - callbackState.lastStreamingSentAt > 15e3) {
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (entityId) {
-      await callStreamingHeartbeatTouch(entityId);
+      await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
       callbackState.lastStreamingSentAt = Date.now();
     }
   }
@@ -4657,15 +5229,18 @@ async function drainRequestedFlushes() {
   callbackState.flushInProgress = true;
   try {
     do {
+      const force = forceRequested;
       flushRequested = false;
-      await flushStreamingPass();
+      forceRequested = false;
+      await flushStreamingPass(force);
     } while (flushRequested);
   } finally {
     callbackState.flushInProgress = false;
   }
 }
-function flushStreaming() {
+function flushStreaming(options = {}) {
   flushRequested = true;
+  if (options.force) forceRequested = true;
   if (activeFlush) return activeFlush;
   const flush = drainRequestedFlushes();
   activeFlush = flush;
@@ -4703,7 +5278,7 @@ async function heartbeatPing() {
     }
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (!entityId) return;
-    await callStreamingHeartbeatTouch(entityId);
+    await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
     callbackState.lastStreamingSentAt = Date.now();
     callbackState.consecutiveHeartbeatFailures = 0;
     callbackState.heartbeatFailureStreakStartedAt = 0;
@@ -4774,7 +5349,7 @@ async function stopStreamingLoops() {
   callbackState.streamingLoopsStopped = true;
   if (flushInterval) clearInterval(flushInterval);
   if (heartbeatInterval) clearInterval(heartbeatInterval);
-  await flushStreaming();
+  await flushStreaming({ force: true });
 }
 var LEASE_EXIT_GRACE_MS = 500;
 var leaseExitScheduled = false;
@@ -4825,23 +5400,179 @@ async function runPreflightHeartbeat() {
   }
 }
 
-// callback-src/runtime/completion.ts
+// packages/backend/callback-src/runtime/daemonProcess.ts
+var CALLBACK_FINGERPRINT_PATH = "/tmp/eva-callback-fp";
+var DAEMON_CLAIM_POLL_TIMING = {
+  idleExitMs: 45 * 60 * 1e3,
+  fencePollIntervalMs: 5e3,
+  fastPollIntervalMs: 50,
+  busyPollIntervalMs: 250,
+  idlePollIntervalMs: 1e3,
+  fastPollWindowMs: 3e4,
+  quietBusyClaimMs: 5e3,
+  quietIdleClaimMs: 15e3
+};
+function selectClaimPollIntervalMs(params) {
+  if (params.busy) return DAEMON_CLAIM_POLL_TIMING.busyPollIntervalMs;
+  const now = params.now ?? Date.now();
+  const recentlyActive = now - params.lastIdleActivityAtMs < DAEMON_CLAIM_POLL_TIMING.fastPollWindowMs;
+  return recentlyActive ? DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs : DAEMON_CLAIM_POLL_TIMING.idlePollIntervalMs;
+}
+function sleep(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+function pidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function isCallbackRunnerPid(pid) {
+  if (!pidAlive(pid)) return false;
+  try {
+    return readFileSync6(\`/proc/\${pid}/cmdline\`, "utf8").includes(
+      "run-design.mjs"
+    );
+  } catch {
+    return true;
+  }
+}
+function writeOomScoreAdj(target2, score) {
+  if (target2 !== "self" && !target2) return;
+  const path3 = target2 === "self" ? "/proc/self/oom_score_adj" : \`/proc/\${target2}/oom_score_adj\`;
+  try {
+    writeFileSync8(path3, score);
+  } catch {
+  }
+}
+function callbackBundleWentStale(expectedFingerprint) {
+  if (!expectedFingerprint) return false;
+  try {
+    return readFileSync6(CALLBACK_FINGERPRINT_PATH, "utf8").trim() !== expectedFingerprint;
+  } catch {
+    return false;
+  }
+}
+function callbackScriptWentStale() {
+  return callbackBundleWentStale(CALLBACK_SCRIPT_FP);
+}
+function readPidFromFile(pidPath) {
+  try {
+    return Number(readFileSync6(pidPath, "utf8").trim());
+  } catch {
+    return Number.NaN;
+  }
+}
+function buildEntityMutationArgs(entityIdField, entityId, fields) {
+  return {
+    [entityIdField ?? "sessionId"]: entityId ?? "",
+    ...fields
+  };
+}
+function entityMutationArgs(fields) {
+  return buildEntityMutationArgs(ENTITY_ID_FIELD, ENTITY_ID, fields);
+}
+function claimDaemonPidfileBoot(params) {
+  const currentPid = params.currentPid ?? process.pid;
+  const rivalPid = readPidFromFile(params.paths.pid);
+  if (!Number.isNaN(rivalPid) && rivalPid !== currentPid && isCallbackRunnerPid(rivalPid)) {
+    return { status: "rival_alive", rivalPid };
+  }
+  writeFileSync8(params.paths.pid, String(currentPid));
+  writeFileSync8(params.paths.entity, params.entityId);
+  writeFileSync8(params.paths.opts, params.optsSig);
+  return { status: "claimed" };
+}
+function cleanOwnedDaemonMarkers(params) {
+  const currentPid = params.currentPid ?? process.pid;
+  if (readPidFromFile(params.paths.pid) !== currentPid) return;
+  const targets = [params.paths.pid, params.paths.entity, params.paths.opts];
+  for (const path3 of targets) {
+    try {
+      unlinkSync(path3);
+    } catch {
+    }
+  }
+}
+function cleanOwnedMarkers(paths2) {
+  cleanOwnedDaemonMarkers({ paths: paths2 });
+}
+function startDaemonDepositionFence(params) {
+  let deposedLogged = false;
+  const timer = setInterval(() => {
+    const owner = params.readOwnerPid();
+    if (owner === process.pid) {
+      deposedLogged = false;
+      return;
+    }
+    const ownerLabel = Number.isNaN(owner) ? "none" : String(owner);
+    if (params.hasActiveWork()) {
+      if (!deposedLogged) {
+        deposedLogged = true;
+        params.log(
+          \`\${params.logPrefix}: deposed (pidfile owner=\${ownerLabel}) \\u2014 exiting after active turn\`
+        );
+      }
+      return;
+    }
+    params.log(
+      \`\${params.logPrefix}: deposed (pidfile owner=\${ownerLabel}) \\u2014 exiting\`
+    );
+    params.onDeposedIdle();
+  }, params.pollIntervalMs);
+  timer.unref?.();
+  return {
+    stop: () => {
+      clearInterval(timer);
+    }
+  };
+}
+async function bootWarmDaemon(params) {
+  const { paths: paths2, logPrefix } = params;
+  const bootClaim = claimDaemonPidfileBoot({
+    paths: paths2,
+    entityId: ENTITY_ID ?? "",
+    optsSig: DAEMON_OPTS_SIG
+  });
+  if (bootClaim.status === "rival_alive") {
+    log(
+      \`\${logPrefix}: rival daemon pid=\${bootClaim.rivalPid} already owns \${paths2.pid} \\u2014 exiting\`
+    );
+    process.exit(0);
+  }
+  startDaemonDepositionFence({
+    readOwnerPid: () => readPidFromFile(paths2.pid),
+    hasActiveWork: params.hasActiveWork,
+    pollIntervalMs: DAEMON_CLAIM_POLL_TIMING.fencePollIntervalMs,
+    log,
+    logPrefix,
+    onDeposedIdle: params.onDeposedIdle
+  });
+  const [preflightOk2] = await Promise.all([
+    runPreflightHeartbeat(),
+    refreshDaemonGithubTokenFromEnv()
+  ]);
+  if (!preflightOk2) {
+    log(\`\${logPrefix}: preflight failed\`);
+    process.exit(1);
+  }
+}
+
+// packages/backend/callback-src/runtime/completion.ts
 import {
-  existsSync as existsSync5,
+  existsSync as existsSync6,
+  lstatSync,
   mkdirSync as mkdirSync6,
-  readFileSync as readFileSync5,
-  readdirSync as readdirSync2,
+  readFileSync as readFileSync7,
+  readdirSync as readdirSync3,
   renameSync,
-  writeFileSync as writeFileSync8
+  writeFileSync as writeFileSync9
 } from "fs";
 import { createHash } from "crypto";
-function parseJsonObject(line) {
-  const parsed = tryParseJson(line);
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
-  return parsed;
-}
 function writeDoneFile(status, extras) {
   if (callbackState.doneFileWritten) return;
   callbackState.doneFileWritten = true;
@@ -4860,7 +5591,7 @@ function writeDoneFile(status, extras) {
       rawLogBytesWritten: callbackState.rawLogBytesWritten,
       ...extras
     };
-    writeFileSync8(DONE_FILE, JSON.stringify(payload));
+    writeFileSync9(DONE_FILE, JSON.stringify(payload));
   } catch (err) {
     console.error(
       "Failed to write done file: " + String(err instanceof Error ? err.message : err)
@@ -4888,6 +5619,23 @@ function buildClaudeShapedResult(args) {
     modelUsage: args.model ? { [args.model]: {} } : {}
   });
 }
+function buildCodexResultEvent(usage) {
+  return buildClaudeShapedResult({
+    provider: "codex",
+    totalCostUsd: computeCodexCostUsd(
+      normalizedCodexModel,
+      usage.inputTokens,
+      usage.cachedInputTokens,
+      usage.outputTokens
+    ),
+    durationMs: attemptElapsedMs(),
+    inputTokens: Math.max(0, usage.inputTokens - usage.cachedInputTokens),
+    outputTokens: usage.outputTokens,
+    cacheReadInputTokens: usage.cachedInputTokens,
+    cacheCreationInputTokens: usage.cacheWriteInputTokens,
+    model: normalizedCodexModel
+  });
+}
 function readSyntheticResult(output) {
   const found = {
     sawResult: false,
@@ -4911,7 +5659,7 @@ function readSyntheticResult(output) {
     const clean = line.trim();
     if (!clean) continue;
     try {
-      const parsed = parseJsonObject(clean);
+      const parsed = tryParseJsonObject(clean);
       if (!parsed) continue;
       if (parsed.type === "result") {
         found.sawResult = true;
@@ -4919,11 +5667,8 @@ function readSyntheticResult(output) {
         found.durationMs = readNumberField2(parsed, "duration_ms");
         found.totalCostUsd = readNumberField2(parsed, "total_cost_usd");
         found.model = typeof parsed.model === "string" ? parsed.model : "";
-        if (typeof parsed.result === "string") {
-          found.resultText = parsed.result;
-        } else if (parsed.result !== void 0) {
-          found.resultText = JSON.stringify(parsed.result);
-        }
+        const resultText = resultEventText(parsed);
+        if (resultText !== null) found.resultText = resultText;
         if (parsed.usage && typeof parsed.usage === "object" && !Array.isArray(parsed.usage)) {
           found.inputTokens = readNumberField2(parsed.usage, "input_tokens");
           found.outputTokens = readNumberField2(parsed.usage, "output_tokens");
@@ -4966,8 +5711,6 @@ function extractResultEvent(output) {
           outputTokens: found.outputTokens,
           cacheReadInputTokens: found.cacheReadTokens,
           cacheCreationInputTokens: found.cacheWriteTokens,
-          // OpenCode reports the model the server actually served the turn
-          // with; Cursor's runner does not, so fall back to the configured id.
           model: found.model || (PROVIDER === "opencode" ? normalizedOpencodeModel : normalizedCursorModel)
         })
       };
@@ -4991,7 +5734,7 @@ function extractResultEvent(output) {
       const clean = line.trim();
       if (!clean) continue;
       try {
-        const parsed = parseJsonObject(clean);
+        const parsed = tryParseJsonObject(clean);
         if (!parsed) continue;
         if (parsed.type === "item.completed" && parsed.item && typeof parsed.item === "object" && !Array.isArray(parsed.item) && parsed.item.type === "agent_message") {
           const messageText = getCodexAgentMessageText(parsed.item);
@@ -5017,24 +5760,14 @@ function extractResultEvent(output) {
       }
     }
     if (!finalText2) return null;
-    const nonCachedInput = Math.max(0, lastInputTokens - lastCachedInputTokens);
     return {
       result: finalText2,
       isError: false,
-      rawResultEvent: buildClaudeShapedResult({
-        provider: "codex",
-        totalCostUsd: computeCodexCostUsd(
-          normalizedCodexModel,
-          lastInputTokens,
-          lastCachedInputTokens,
-          lastOutputTokens
-        ),
-        durationMs: attemptElapsedMs(),
-        inputTokens: nonCachedInput,
-        outputTokens: lastOutputTokens,
-        cacheReadInputTokens: lastCachedInputTokens,
-        cacheCreationInputTokens: lastCacheWriteInputTokens,
-        model: normalizedCodexModel
+      rawResultEvent: buildCodexResultEvent({
+        inputTokens: lastInputTokens,
+        cachedInputTokens: lastCachedInputTokens,
+        cacheWriteInputTokens: lastCacheWriteInputTokens,
+        outputTokens: lastOutputTokens
       })
     };
   }
@@ -5043,13 +5776,12 @@ function extractResultEvent(output) {
     const clean = line.trim();
     if (!clean) continue;
     try {
-      const parsed = parseJsonObject(clean);
+      const parsed = tryParseJsonObject(clean);
       if (!parsed) continue;
       if (parsed.type === "result") {
-        const r = parsed.result ?? "";
         const withProvider = JSON.stringify({ ...parsed, provider: "claude" });
         resultEvent = {
-          result: typeof r === "string" ? r : JSON.stringify(r),
+          result: resultEventText(parsed) ?? "",
           isError: Boolean(parsed.is_error),
           rawResultEvent: withProvider
         };
@@ -5059,7 +5791,7 @@ function extractResultEvent(output) {
   }
   return resultEvent;
 }
-function buildErrorMessage(code, fatalHeartbeatError, toolStallError, timedOutForMaxRuntime, timedOutForNoOutput, timedOutForFirstEvent, timedOutForFirstAssistant, timedOutAfterFirstText, timedOutForZombie) {
+function buildErrorMessage(code2, fatalHeartbeatError, toolStallError, timedOutForMaxRuntime, timedOutForNoOutput, timedOutForFirstEvent, timedOutForFirstAssistant, timedOutAfterFirstText, timedOutForZombie) {
   const agentName = PROVIDER === "codex" ? "Codex SDK" : PROVIDER === "opencode" ? "Opencode SDK" : PROVIDER === "cursor" ? "Cursor SDK" : "Claude CLI";
   if (fatalHeartbeatError) return fatalHeartbeatError;
   if (toolStallError) return toolStallError;
@@ -5067,7 +5799,7 @@ function buildErrorMessage(code, fatalHeartbeatError, toolStallError, timedOutFo
     return agentName + " terminated because the agent process entered zombie state (likely a grandchild held stdio open after the agent exited)";
   }
   if (timedOutForMaxRuntime) {
-    return agentName + " terminated after max runtime of " + MAX_TOTAL_RUNTIME_MS + "ms";
+    return agentName + " " + ATTEMPT_MAX_RUNTIME_ERROR_FRAGMENT + " " + MAX_TOTAL_RUNTIME_MS + "ms";
   }
   if (timedOutForFirstEvent) {
     return agentName + " produced no parseable stream-json events within " + FIRST_EVENT_TIMEOUT_MS + "ms";
@@ -5081,10 +5813,10 @@ function buildErrorMessage(code, fatalHeartbeatError, toolStallError, timedOutFo
   if (timedOutForNoOutput) {
     return agentName + " terminated after no stdout for " + NO_OUTPUT_TIMEOUT_MS + "ms";
   }
-  if (code === 137 || code === 143) {
-    return agentName + (code === 137 ? " was killed before it finished \\u2014 the sandbox ran out of memory." : " was stopped before it finished \\u2014 the run was interrupted.") + " This usually means the sandbox was stopped or a new message cancelled the run, so nothing was completed. Send the request again on a running sandbox.";
+  if (code2 === 137 || code2 === 143) {
+    return agentName + (code2 === 137 ? " was killed before it finished \\u2014 the sandbox ran out of memory." : " was stopped before it finished \\u2014 the run was interrupted.") + " This usually means the sandbox was stopped or a new message cancelled the run, so nothing was completed. Send the request again on a running sandbox.";
   }
-  return agentName + " exited with code " + code;
+  return agentName + " exited with code " + code2;
 }
 function providerAttemptWasInterrupted(attempt) {
   return attempt.terminatedBySignal || attempt.code === 137 || attempt.code === 143;
@@ -5120,7 +5852,7 @@ function resolveProviderAttemptOutcome(attempt, resultEvent) {
   return { success: runSucceededWithResult, error: null };
 }
 async function drainStreamingAndCompleteSteps() {
-  await flushStreaming();
+  await flushStreaming({ force: true });
   for (const step of callbackState.accumulatedSteps) step.status = "complete";
 }
 async function reconcileStreamingAndPersist() {
@@ -5129,6 +5861,7 @@ async function reconcileStreamingAndPersist() {
   return false;
 }
 function buildTurnCompletionPayload(params) {
+  const rawResultEvent = params.resultEvent?.rawResultEvent ?? params.rawResultEvent;
   return buildEntityMutationArgs(
     ENTITY_ID_FIELD ?? params.entityFieldFallback,
     ENTITY_ID,
@@ -5138,7 +5871,7 @@ function buildTurnCompletionPayload(params) {
       error: params.error,
       activityLog: params.activityLog,
       ...RUN_ID ? { runId: RUN_ID } : {},
-      ...params.resultEvent?.rawResultEvent ? { rawResultEvent: params.resultEvent.rawResultEvent } : {},
+      ...rawResultEvent ? { rawResultEvent } : {},
       ...callbackState.pendingQuestionData ? { pendingQuestion: callbackState.pendingQuestionData } : {}
     }
   );
@@ -5152,13 +5885,7 @@ async function postClaimedTurnFailureCompletion(params) {
     ...RUN_ID ? { runId: RUN_ID } : {}
   });
   appendClaimedTurnCompletion(completionArgs);
-  appendTurnCheckpoint(completionArgs);
-  releaseTurnLeaseForCompletion();
-  await callConvexWithRetry(
-    "mutation",
-    COMPLETION_MUTATION ?? "",
-    completionArgs
-  );
+  await sendTurnCompletion(COMPLETION_MUTATION ?? "", completionArgs);
 }
 function appendDiagnosticTail(message) {
   const details = [];
@@ -5182,7 +5909,7 @@ async function uploadMediaFile(filePath, mimeType) {
   );
   const urlValue = urlRes && typeof urlRes === "object" && !Array.isArray(urlRes) && urlRes.value && typeof urlRes.value === "string" ? urlRes.value : "";
   if (!urlValue) throw new Error("Missing upload URL");
-  const fileData = readFileSync5(filePath);
+  const fileData = readFileSync7(filePath);
   const uploadRes = await fetchWithTimeout(
     urlValue,
     {
@@ -5201,37 +5928,52 @@ async function uploadMediaFile(filePath, mimeType) {
   }
   throw new Error("Missing storageId in upload response");
 }
-async function attachChatMediaIfAny(uploaded, target2) {
-  if (uploaded.length === 0) return;
+async function reportChatMedia(uploaded, target2) {
+  if (uploaded.length === 0 && !target2.messageId && !target2.turnId) return;
   const mediaArgs = {
     parentId: ENTITY_ID ?? "",
-    mediaStorageIds: uploaded.map((item) => item.storageId)
+    mediaStorageIds: uploaded.map((item) => item.storageId),
+    mediaNames: Object.fromEntries(
+      uploaded.map((item) => [item.storageId, item.fileName])
+    )
   };
   if (target2.messageId) mediaArgs.messageId = target2.messageId;
+  if (target2.turnId) mediaArgs.turnId = target2.turnId;
   await callConvexWithRetry("action", "screenshots:attachMedia", mediaArgs, 3);
 }
-async function attachRunMediaIfAny(uploaded) {
-  if (uploaded.length === 0) return;
-  await callConvexWithRetry(
-    "mutation",
-    "agentRuns:attachMedia",
-    {
-      id: RUN_ID ?? "",
-      mediaStorageIds: uploaded.map((item) => item.storageId)
-    },
-    3
-  );
+var REDACTED_COMPLETION_FIELDS = [
+  "result",
+  "error",
+  "rawResultEvent"
+];
+async function sendTurnCompletion(mutation, args) {
+  for (const field of REDACTED_COMPLETION_FIELDS) {
+    const value = args[field];
+    if (typeof value === "string") args[field] = redactSecrets(value);
+  }
+  appendTurnCheckpoint(args);
+  releaseTurnLeaseForCompletion();
+  await callConvexWithRetry("mutation", mutation, args);
 }
 async function deliverCompletionWithMedia(completionArgs) {
-  appendTurnCheckpoint(completionArgs);
-  releaseTurnLeaseForCompletion();
-  if (RUN_ID) await uploadAndAttachSandboxMedia({});
-  await callConvexWithRetry(
-    "mutation",
-    COMPLETION_MUTATION ?? "",
-    completionArgs
-  );
-  if (!RUN_ID) await uploadAndAttachSandboxMedia({});
+  const { turnId } = completionArgs;
+  await sendTurnCompletion(COMPLETION_MUTATION ?? "", completionArgs);
+  if (!RUN_ID) {
+    await uploadAndAttachSandboxMedia(
+      typeof turnId === "string" ? { turnId } : {}
+    );
+  }
+}
+function harvestableFile(dir, file) {
+  if (file === "." || file === ".." || file.includes("/")) return null;
+  try {
+    if (!lstatSync(dir).isDirectory()) return null;
+    const fp = dir + "/" + file;
+    const st = lstatSync(fp);
+    return st.isFile() && st.nlink === 1 ? fp : null;
+  } catch {
+    return null;
+  }
 }
 function archivePostedFile(dir, file) {
   const postedDir = dir + "/.posted";
@@ -5242,17 +5984,18 @@ async function uploadAndAttachSandboxMedia(target2) {
   const uploaded = [];
   const seenDigests = /* @__PURE__ */ new Set();
   const isDuplicate = (filePath) => {
-    const digest = createHash("sha256").update(readFileSync5(filePath)).digest("hex");
+    const digest = createHash("sha256").update(readFileSync7(filePath)).digest("hex");
     if (seenDigests.has(digest)) return true;
     seenDigests.add(digest);
     return false;
   };
   const { recordings, screenshots } = mediaSearchDirs(WORK_DIR, ROOT_DIRECTORY);
   for (const recDir of recordings) {
-    if (!existsSync5(recDir)) continue;
-    for (const file of readdirSync2(recDir)) {
+    if (!existsSync6(recDir)) continue;
+    for (const file of readdirSync3(recDir)) {
       if (!/\\.(webm|mp4|mov|avi)\$/i.test(file)) continue;
-      const fp = recDir + "/" + file;
+      const fp = harvestableFile(recDir, file);
+      if (!fp) continue;
       const mimeType = file.endsWith(".mp4") ? "video/mp4" : "video/webm";
       try {
         if (!isDuplicate(fp)) {
@@ -5272,10 +6015,11 @@ async function uploadAndAttachSandboxMedia(target2) {
     webp: "image/webp"
   };
   for (const ssDir of screenshots) {
-    if (!existsSync5(ssDir)) continue;
-    for (const file of readdirSync2(ssDir)) {
+    if (!existsSync6(ssDir)) continue;
+    for (const file of readdirSync3(ssDir)) {
       if (!/\\.(png|jpg|jpeg|gif|webp)\$/i.test(file)) continue;
-      const fp = ssDir + "/" + file;
+      const fp = harvestableFile(ssDir, file);
+      if (!fp) continue;
       const ext = file.split(".").pop()?.toLowerCase() ?? "png";
       const mimeType = mimeMap[ext] || "image/png";
       try {
@@ -5289,11 +6033,7 @@ async function uploadAndAttachSandboxMedia(target2) {
     }
   }
   try {
-    if (RUN_ID) {
-      await attachRunMediaIfAny(uploaded);
-    } else {
-      await attachChatMediaIfAny(uploaded, target2);
-    }
+    await reportChatMedia(uploaded, target2);
   } catch (e) {
     console.error("Failed to attach sandbox media:", e);
   }
@@ -5301,8 +6041,13 @@ async function uploadAndAttachSandboxMedia(target2) {
 function hasToolActivity() {
   return callbackState.accumulatedSteps.some((step) => TOOL_STEP_TYPES.has(step.type));
 }
+function resultEventText(parsed) {
+  const answer = parsed.structured_output ?? parsed.result;
+  if (answer === void 0) return null;
+  return typeof answer === "string" ? answer : JSON.stringify(answer);
+}
 
-// callback-src/providers/index.ts
+// packages/backend/callback-src/providers/index.ts
 function getProviderAdapter(provider = PROVIDER) {
   if (provider === "codex") return codexAdapter;
   if (provider === "opencode") return opencodeAdapter;
@@ -5310,7 +6055,7 @@ function getProviderAdapter(provider = PROVIDER) {
   return claudeAdapter;
 }
 
-// callback-src/runtime/buffers.ts
+// packages/backend/callback-src/runtime/buffers.ts
 import { createWriteStream } from "fs";
 function trimBufferHead(buf) {
   if (buf.length <= OUTPUT_BUFFER_MAX_BYTES) return buf;
@@ -5356,7 +6101,7 @@ function appendToRawLogFile(text) {
   }
 }
 
-// callback-src/parse/streamRouter.ts
+// packages/backend/callback-src/parse/streamRouter.ts
 function emitParsedStreamLine(line) {
   appendToRawLogFile(line);
   appendToRawOutput(line);
@@ -5379,45 +6124,51 @@ function processRealtimeStdoutChunk(text) {
   }
 }
 function handleRealtimeStreamLine(line) {
-  const parsed = tryParseJson(line);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return;
-  }
+  const parsed = tryParseJsonObject(line);
+  if (!parsed) return;
   getProviderAdapter(PROVIDER).onStreamLine(line, parsed);
 }
 
-// callback-src/providers/claudeSdk.ts
+// packages/backend/callback-src/providers/claudeSdk.ts
 import { execSync } from "child_process";
-import { existsSync as existsSync6, readFileSync as readFileSync6 } from "fs";
+import { existsSync as existsSync7, readFileSync as readFileSync8 } from "fs";
 import { dirname } from "path";
 
-// callback-src/runtime/pendingQuestion.ts
-var POLL_INTERVAL_MS = 300;
+// packages/backend/callback-src/runtime/pendingQuestion.ts
+var POLL_INTERVAL_MS2 = 300;
+var QUESTION_WAIT_MS = 10 * 60 * 1e3;
+var QUESTION_RELEASED_MESSAGE = "The user has not answered yet. Eva keeps this question on screen after your turn and sends their answer as their next message. End your turn now with one short line: do not ask again and do no further work.";
 function readClaimedAnswer(result) {
   const payload = unwrapConvexMutationPayload(result);
   if (!payload) return null;
   const answer = payload.answer;
   return typeof answer === "string" ? answer : null;
 }
-async function postQuestion(toolUseId, payload) {
-  await callConvexWithRetry("mutation", "pendingQuestions:post", {
+var QUESTION_PINNED_MESSAGE = "Eva pinned this question in the chat. The person's answer arrives later as a new user message. End your turn now with one short line, and keep other work moving: do not ask again and do not wait.";
+async function postQuestionBlocks(toolUseId, payload) {
+  const result = await callConvexWithRetry("mutation", "pendingQuestions:post", {
     entityId: ENTITY_ID ?? "",
     toolUseId,
     payload
   });
+  return unwrapConvexMutationPayload(result)?.blocks !== false;
 }
 async function pollForAnswer(toolUseId, signal) {
+  const args = { entityId: ENTITY_ID ?? "", toolUseId };
+  const deadline = Date.now() + QUESTION_WAIT_MS;
   while (!signal.aborted) {
+    const timedOut = Date.now() >= deadline;
     const result = await callConvexWithRetry(
       "mutation",
-      "pendingQuestions:claimAnswer",
-      { entityId: ENTITY_ID ?? "", toolUseId }
+      timedOut ? "pendingQuestions:release" : "pendingQuestions:claimAnswer",
+      args
     );
     const answer = readClaimedAnswer(result);
-    if (answer !== null) return answer;
-    await sleep(POLL_INTERVAL_MS);
+    if (answer !== null) return { kind: "answered", answer };
+    if (timedOut) return { kind: "released" };
+    await sleep(POLL_INTERVAL_MS2);
   }
-  return null;
+  return { kind: "cancelled" };
 }
 function parseAnswers(answerJson) {
   try {
@@ -5444,12 +6195,19 @@ function buildCanUseTool() {
     callbackState.awaitingQuestionAnswer = true;
     log("canUseTool: AskUserQuestion \\u2014 posting question, awaiting user answer");
     try {
-      await postQuestion(toolUseId, JSON.stringify(input));
-      const answerJson = await pollForAnswer(toolUseId, options.signal);
-      if (answerJson === null) {
+      const payload = JSON.stringify(input);
+      if (!await postQuestionBlocks(toolUseId, payload)) {
+        return { behavior: "deny", message: QUESTION_PINNED_MESSAGE };
+      }
+      const outcome = await pollForAnswer(toolUseId, options.signal);
+      if (outcome.kind === "cancelled") {
         return { behavior: "deny", message: "The question was cancelled." };
       }
-      const answers = parseAnswers(answerJson);
+      if (outcome.kind === "released") {
+        callbackState.pendingQuestionData = payload;
+        return { behavior: "deny", message: QUESTION_RELEASED_MESSAGE };
+      }
+      const answers = parseAnswers(outcome.answer);
       if (toolUseId) {
         const stringAnswers = {};
         for (const [question, answer] of Object.entries(answers)) {
@@ -5466,7 +6224,28 @@ function buildCanUseTool() {
   };
 }
 
-// callback-src/providers/attemptResult.ts
+// packages/backend/callback-src/providers/attemptResult.ts
+function beginSdkAttempt(name, sessionMode, startupStep) {
+  resetAttemptState();
+  callbackState.activeAttemptStartedAt = Date.now();
+  const step = startupStep();
+  updateThinkingStep(step.label, step.detail);
+  log(
+    name + " started (mode=" + sessionMode.mode + ", sessionId=" + (sessionMode.sessionId || "none") + ")"
+  );
+}
+function finishSdkAttempt(p) {
+  const code2 = p.sawResult && !p.resultIsError && !p.timedOutForMaxRuntime && !p.timedOutForNoOutput ? 0 : 1;
+  log(
+    p.name + " finished in " + String(Date.now() - callbackState.activeAttemptStartedAt) + "ms (code=" + code2 + ", sawResult=" + p.sawResult + ", resultIsError=" + p.resultIsError + ", timedOutForNoOutput=" + p.timedOutForNoOutput + ", timedOutForMaxRuntime=" + p.timedOutForMaxRuntime + ", outputBytes=" + p.output.length + (p.errorMessage ? ", " + p.errorLabel + "=" + p.errorMessage : "") + ")"
+  );
+  return buildStandardSdkAttemptResult({
+    code: code2,
+    output: p.output,
+    timedOutForNoOutput: p.timedOutForNoOutput,
+    timedOutForMaxRuntime: p.timedOutForMaxRuntime
+  });
+}
 function buildStandardSdkAttemptResult(params) {
   return {
     code: params.code,
@@ -5482,13 +6261,13 @@ function buildStandardSdkAttemptResult(params) {
   };
 }
 
-// callback-src/providers/claudeResult.ts
+// packages/backend/callback-src/providers/claudeResult.ts
 function isZeroWorkTaskNotificationResult(message) {
   const origin = message.origin;
   return message.type === "result" && message.subtype === "success" && message.is_error !== true && message.num_turns === 0 && typeof message.result === "string" && message.result.trim() === "" && typeof origin === "object" && origin !== null && !Array.isArray(origin) && origin.kind === "task-notification";
 }
 
-// callback-src/providers/claudeSdk.ts
+// packages/backend/callback-src/providers/claudeSdk.ts
 var SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
 var SDK_VERSION = "0.3.282";
 async function readSdkPlanUsage(handle) {
@@ -5506,12 +6285,11 @@ async function readSdkPlanUsage(handle) {
   }
   return await handle.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET();
 }
+var NODE_GLOBAL_ROOT = dirname(dirname(process.execPath)) + "/lib/node_modules";
 var cachedGlobalNpmRoots = null;
 function globalNpmRoots() {
   if (cachedGlobalNpmRoots !== null) return cachedGlobalNpmRoots;
-  const roots = [
-    dirname(dirname(process.execPath)) + "/lib/node_modules"
-  ];
+  const roots = [NODE_GLOBAL_ROOT];
   try {
     const npmRoot = execSync("npm root -g", { encoding: "utf8" }).trim();
     if (npmRoot) roots.push(npmRoot);
@@ -5526,13 +6304,13 @@ var SDK_LOCAL_PREFIX = "/home/eva/.eva-agent-sdk";
 function installedPackageVersion(packageRoot) {
   try {
     const manifest = JSON.parse(
-      readFileSync6(packageRoot + "/package.json", "utf8")
+      readFileSync8(packageRoot + "/package.json", "utf8")
     );
     if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
       return null;
     }
-    const version = manifest.version;
-    return typeof version === "string" ? version : null;
+    const version2 = manifest.version;
+    return typeof version2 === "string" ? version2 : null;
   } catch {
     return null;
   }
@@ -5540,6 +6318,10 @@ function installedPackageVersion(packageRoot) {
 function resolvePinnedSdkEntry(pin) {
   const localRoot = SDK_LOCAL_PREFIX + "/node_modules/" + pin.packageName;
   let driftedVersion = null;
+  const nodeRoot = NODE_GLOBAL_ROOT + "/" + pin.packageName;
+  if (installedPackageVersion(nodeRoot) === pin.version) {
+    return nodeRoot + pin.entryRelPath;
+  }
   for (const root of globalNpmRoots()) {
     const globalRoot = root + "/" + pin.packageName;
     const globalVersion = installedPackageVersion(globalRoot);
@@ -5565,11 +6347,7 @@ function resolvePinnedSdkEntry(pin) {
   return localRoot + pin.entryRelPath;
 }
 function sdkMessageJson(serialized) {
-  const parsed = tryParseJson(serialized);
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
-  return parsed;
+  return tryParseJsonObject(serialized);
 }
 async function loadSdk() {
   const mod = await import(resolvePinnedSdkEntry({
@@ -5580,12 +6358,10 @@ async function loadSdk() {
   return mod;
 }
 var CLAUDE_CODE_PACKAGE = "@anthropic-ai/claude-code";
-function globalCliVersion(packageName) {
-  for (const root of globalNpmRoots()) {
-    const version = installedPackageVersion(root + "/" + packageName);
-    if (version !== null) return version;
-  }
-  return null;
+function binPackageVersion(binPath, packageName) {
+  return installedPackageVersion(
+    dirname(dirname(binPath)) + "/lib/node_modules/" + packageName
+  );
 }
 function resolvePinnedCliBinary(cli) {
   const pinned = cli.pinnedVersion;
@@ -5598,15 +6374,17 @@ function resolvePinnedCliBinary(cli) {
     globalBin = "";
   }
   if (globalBin) {
-    const globalVersion = globalCliVersion(cli.packageName);
+    const globalVersion = binPackageVersion(globalBin, cli.packageName);
     if (pinned === null || globalVersion === pinned) return globalBin;
     log(
       "cli version drift: global " + cli.binName + " is " + (globalVersion ?? "unknown") + ", need " + pinned + "; preferring the pinned fallback install"
     );
   }
-  if (cli.fallbackBinPath && existsSync6(cli.fallbackBinPath)) {
-    const fallbackRoot = dirname(dirname(cli.fallbackBinPath)) + "/lib/node_modules/" + cli.packageName;
-    const fallbackVersion = installedPackageVersion(fallbackRoot);
+  if (cli.fallbackBinPath && existsSync7(cli.fallbackBinPath)) {
+    const fallbackVersion = binPackageVersion(
+      cli.fallbackBinPath,
+      cli.packageName
+    );
     if (pinned === null || fallbackVersion === pinned) {
       return cli.fallbackBinPath;
     }
@@ -5625,14 +6403,26 @@ function claudeExecutablePath() {
     fallbackBinPath: process.env.CLAUDE_BIN_PATH || ""
   });
 }
-function readPromptText() {
-  return readFileSync6("/tmp/design-prompt.txt", "utf8");
-}
 function buildSdkOptions(sessionMode) {
   const extraArgs = { settings: settingsJson };
   return buildSdkOptionsFromParts(sessionMode, extraArgs);
 }
 var EVA_SDK_SYSTEM_APPEND = "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
+var UNSUPPORTED_TOOLS = [
+  "EnterPlanMode",
+  "ExitPlanMode",
+  "Workflow",
+  "ScheduleWakeup",
+  "ListAgents"
+];
+function deniedTools() {
+  const allowed = new Set(ALLOWED_TOOLS.split(","));
+  return [
+    ...UNSUPPORTED_TOOLS,
+    ...["Bash", "Write", "Edit"].filter((tool) => !allowed.has(tool)),
+    ...allowed.has("Edit") ? [] : ["NotebookEdit"]
+  ];
+}
 function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
   const allowedToolsOption = tools === "agent" && ALLOWED_TOOLS ? { allowedTools: ALLOWED_TOOLS.split(",") } : { allowedTools: [] };
   const permissionOption = tools === "agent" ? {
@@ -5651,54 +6441,71 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     DISABLE_TELEMETRY: "1",
     DISABLE_AUTOUPDATER: "1",
     DISABLE_ERROR_REPORTING: "1",
-    // Defer MCP/tool schemas when they exceed ~10% of context (agent turns only).
-    ENABLE_TOOL_SEARCH: "auto"
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+    ENABLE_TOOL_SEARCH: "true",
+    CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0",
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW: CLAUDE_AUTO_COMPACT_WINDOW_TOKENS
   };
-  if (CLAIM_MUTATION || ENTITY_ID_FIELD === "sessionId") {
+  if (CLAIM_MUTATION || ENTITY_ID_FIELD === "chatId") {
     delete env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS;
   }
   const effortOption = claudeEffort === "low" || claudeEffort === "medium" || claudeEffort === "high" || claudeEffort === "xhigh" || claudeEffort === "max" ? { effort: claudeEffort } : {};
-  const thinkingOption = claudeThinkingDisabled ? {} : { thinking: { type: "adaptive", display: "summarized" } };
+  const thinkingOption = claudeThinkingDisabled ? { thinking: { type: "disabled" } } : { thinking: { type: "adaptive", display: "summarized" } };
+  const outputSchema = OUTPUT_SCHEMA_JSON ? tryParseJsonObject(OUTPUT_SCHEMA_JSON) : null;
+  const outputFormatOption = outputSchema ? { outputFormat: { type: "json_schema", schema: outputSchema } } : {};
   return {
     cwd: WORK_DIR,
-    // Multi-repo sessions only: lets Claude read/edit linked repo clones
-    // under the workspace root without moving cwd off the primary repo.
     ...WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {},
     model: normalizedClaudeModel,
     pathToClaudeCodeExecutable: claudeExecutablePath(),
-    systemPrompt: SYSTEM_PROMPT ? {
+    systemPrompt: {
       type: "preset",
       preset: "claude_code",
-      append: \`\${EVA_SDK_SYSTEM_APPEND}
+      append: SYSTEM_PROMPT ? \`\${EVA_SDK_SYSTEM_APPEND}
 
-\${SYSTEM_PROMPT}\`
-    } : {
-      type: "preset",
-      preset: "claude_code",
-      append: EVA_SDK_SYSTEM_APPEND
+\${SYSTEM_PROMPT}\` : EVA_SDK_SYSTEM_APPEND,
+      snapshot: true
     },
     ...permissionOption,
-    // Emit token-level partial (\`stream_event\`) messages so claudeParseLine can
-    // stream text deltas into the reply live (dedup guards the final message).
     includePartialMessages: true,
+    forwardSubagentText: true,
     ...allowedToolsOption,
+    disallowedTools: deniedTools(),
     env,
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
     extraArgs,
+    ...hasRepoMcpFile ? { strictMcpConfig: true } : {},
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {},
     ...effortOption,
-    ...thinkingOption
+    ...thinkingOption,
+    ...outputFormatOption,
+    hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [warnOnMemoryPressure] }],
+      UserPromptSubmit: [{ hooks: [sendInstructionUpdate] }]
+    }
   };
 }
+var sendInstructionUpdate = async () => {
+  const update = takeInstructionUpdate();
+  return update === null ? {} : {
+    hookSpecificOutput: {
+      hookEventName: "UserPromptSubmit",
+      additionalContext: update
+    }
+  };
+};
+var warnOnMemoryPressure = async () => {
+  const notice = [memoryKillNotice(), lowMemoryNotice()].filter((text) => text !== null).join(" ");
+  return notice === "" ? {} : {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      additionalContext: notice
+    }
+  };
+};
 async function runClaudeSdkAttempt(sessionMode) {
-  resetAttemptState();
-  callbackState.activeAttemptStartedAt = Date.now();
-  const startupStep = buildClaudeStartupStep();
-  updateThinkingStep(startupStep.label, startupStep.detail);
-  log(
-    "runClaudeSdkAttempt started (mode=" + sessionMode.mode + ", sessionId=" + (sessionMode.sessionId || "none") + ")"
-  );
+  beginSdkAttempt("runClaudeSdkAttempt", sessionMode, buildClaudeStartupStep);
   let attemptOutput = "";
   let lastMessageAt = Date.now();
   let timedOutForNoOutput = false;
@@ -5710,8 +6517,9 @@ async function runClaudeSdkAttempt(sessionMode) {
   let sawZeroWorkTaskNotification = false;
   const sdk = await loadSdk();
   let effectiveMode = sessionMode;
+  const turnPrompt = withContextLossNotice(readTurnPrompt());
   let q = sdk.query({
-    prompt: readPromptText(),
+    prompt: turnPrompt,
     options: buildSdkOptions(effectiveMode)
   });
   const interrupt = async () => {
@@ -5773,7 +6581,7 @@ async function runClaudeSdkAttempt(sessionMode) {
         );
         sawZeroWorkTaskNotification = false;
         q = sdk.query({
-          prompt: readPromptText(),
+          prompt: turnPrompt,
           options: buildSdkOptions(effectiveMode)
         });
         await consumeQuery();
@@ -5781,15 +6589,15 @@ async function runClaudeSdkAttempt(sessionMode) {
     } catch (error) {
       const messageText = error instanceof Error ? error.message : String(error);
       if (effectiveMode.mode === "resume" && effectiveMode.sessionId && messageText.includes("No conversation found with session ID")) {
-        log(
-          "runClaudeSdkAttempt: resume target missing \\u2014 retrying as a new session with the same id"
-        );
         recordSdkRetry(messageText);
+        markClaudeContextLost(
+          "Claude could not find the saved conversation, so a fresh session started."
+        );
         sawResult = false;
         resultIsError = false;
         effectiveMode = { mode: "session", sessionId: effectiveMode.sessionId };
         q = sdk.query({
-          prompt: readPromptText(),
+          prompt: withContextLossNotice(turnPrompt),
           options: buildSdkOptions(effectiveMode)
         });
         await consumeQuery();
@@ -5809,43 +6617,70 @@ async function runClaudeSdkAttempt(sessionMode) {
     readUsage: () => readSdkPlanUsage(q),
     error: resultErrorMessage || queryErrorMessage || void 0
   });
-  const code = sawResult && !resultIsError && !timedOutForMaxRuntime && !timedOutForNoOutput ? 0 : 1;
-  log(
-    "runClaudeSdkAttempt finished in " + String(Date.now() - callbackState.activeAttemptStartedAt) + "ms (code=" + code + ", sawResult=" + sawResult + ", resultIsError=" + resultIsError + ", timedOutForNoOutput=" + timedOutForNoOutput + ", timedOutForMaxRuntime=" + timedOutForMaxRuntime + ", outputBytes=" + attemptOutput.length + (queryErrorMessage ? ", queryError=" + queryErrorMessage : "") + ")"
-  );
-  return buildStandardSdkAttemptResult({
-    code,
-    output: attemptOutput,
+  return finishSdkAttempt({
+    name: "runClaudeSdkAttempt",
+    sawResult,
+    resultIsError,
     timedOutForNoOutput,
-    timedOutForMaxRuntime
+    timedOutForMaxRuntime,
+    output: attemptOutput,
+    errorLabel: "queryError",
+    errorMessage: queryErrorMessage
   });
 }
 
-// callback-src/runtime/turnAttachments.ts
-import { writeFileSync as writeFileSync9 } from "fs";
-function attachmentExtensionForMimeType(mimeType) {
-  const type = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-  switch (type) {
-    case "image/jpeg":
-      return ".jpg";
-    case "image/gif":
-      return ".gif";
-    case "image/webp":
-      return ".webp";
-    case "image/svg+xml":
-      return ".svg";
-    case "image/png":
-      return ".png";
-    case "text/html":
-      return ".html";
-    case "text/markdown":
-      return ".md";
-    case "text/plain":
-      return ".txt";
-    default:
-      return type.startsWith("image/") ? ".png" : ".bin";
-  }
+// packages/backend/callback-src/runtime/turnAttachments.ts
+import { writeFileSync as writeFileSync10 } from "fs";
+
+// packages/shared/src/attachmentLabels.ts
+function normalizeContentType(contentType) {
+  return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
+var MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+var SANDBOX_EXTENSIONS = {
+  "image/jpeg": ".jpg",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/svg+xml": ".svg",
+  "image/png": ".png",
+  "text/html": ".html",
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "application/json": ".json",
+  "application/pdf": ".pdf",
+  "application/zip": ".zip",
+  "application/x-zip-compressed": ".zip",
+  "application/gzip": ".gz",
+  "application/x-tar": ".tar",
+  "application/msword": ".doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.ms-excel": ".xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.ms-powerpoint": ".ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+  "application/rtf": ".rtf"
+};
+function attachmentExtensionForMimeType(mimeType) {
+  const type = normalizeContentType(mimeType);
+  const known = SANDBOX_EXTENSIONS[type];
+  if (known) return known;
+  return type.startsWith("image/") ? ".png" : ".bin";
+}
+function attachmentSandboxPath(index, extension) {
+  return \`/tmp/eva-attachment-\${index}\${extension}\`;
+}
+function buildAttachmentPromptNote(paths2) {
+  if (paths2.length === 0) return "";
+  const list = paths2.map((p) => \`- \${p}\`).join("\\n");
+  return \`
+
+---
+The user attached the following file(s). Read them before responding; convert documents such as .docx or .pdf with a shell tool if your file-reading tool cannot open them:
+\${list}\`;
+}
+
+// packages/backend/callback-src/runtime/turnAttachments.ts
 async function materializeTurnAttachments(turn) {
   if (turn.attachmentUrls.length === 0) return;
   const paths2 = [];
@@ -5858,10 +6693,13 @@ async function materializeTurnAttachments(turn) {
         log(\`daemon: attachment download failed status=\${response.status}\`);
         continue;
       }
-      const path3 = \`/tmp/eva-attachment-\${index}\${attachmentExtensionForMimeType(
-        response.headers.get("content-type") ?? ""
-      )}\`;
-      writeFileSync9(path3, new Uint8Array(await response.arrayBuffer()));
+      const path3 = attachmentSandboxPath(
+        index,
+        attachmentExtensionForMimeType(
+          response.headers.get("content-type") ?? ""
+        )
+      );
+      writeFileSync10(path3, new Uint8Array(await response.arrayBuffer()));
       paths2.push(path3);
     } catch (error) {
       log(
@@ -5870,72 +6708,3487 @@ async function materializeTurnAttachments(turn) {
     }
   }
   if (paths2.length === 0) return;
-  turn.prompt += "\\n\\n---\\nThe user attached the following file(s). Read them with your file-reading tool before responding:\\n" + paths2.map((path3) => \`- \${path3}\`).join("\\n");
+  turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
-// callback-src/providers/githubToken.ts
-function tokenFromActionResponse(data) {
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    return null;
+// packages/backend/callback-src/runtime/steering.ts
+var pendingAcks = [];
+function readSteers(result) {
+  const payload = unwrapConvexMutationPayload(result);
+  const field = payload?.steers;
+  if (!Array.isArray(field)) return [];
+  const steers = [];
+  for (const item of field) {
+    if (!isJsonObject(item)) {
+      continue;
+    }
+    const { id, text, prompt } = item;
+    if (typeof id === "string" && typeof text === "string") {
+      steers.push({ id, text, prompt: typeof prompt === "string" ? prompt : text });
+    }
   }
-  const value = data.value;
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return null;
-  }
-  return typeof value.token === "string" ? value.token : null;
+  return steers;
 }
-async function fetchInstallationToken(params) {
+function steerClaimArgs(acceptSteer) {
+  return pendingAcks.length > 0 ? { acceptSteer, steerAcks: [...pendingAcks] } : { acceptSteer };
+}
+function confirmSteerAcks(sent) {
+  pendingAcks.splice(0, sent.steerAcks?.length ?? 0);
+}
+async function deliverSteers(steers, inject) {
+  for (const steer of steers) {
+    const delivered = await inject(steer.prompt).catch(() => false);
+    if (delivered) pushSteerStep(steer.text);
+    pendingAcks.push({ id: steer.id, delivered });
+  }
+}
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/index.js
+var version = "1.40.0";
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/base64.js
+var base64_exports = {};
+__export(base64_exports, {
+  byteLength: () => byteLength,
+  fromByteArray: () => fromByteArray,
+  fromByteArrayUrlSafeNoPadding: () => fromByteArrayUrlSafeNoPadding,
+  toByteArray: () => toByteArray
+});
+var lookup = [];
+var revLookup = [];
+var Arr = Uint8Array;
+var code = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+for (i = 0, len = code.length; i < len; ++i) {
+  lookup[i] = code[i];
+  revLookup[code.charCodeAt(i)] = i;
+}
+var i;
+var len;
+revLookup["-".charCodeAt(0)] = 62;
+revLookup["_".charCodeAt(0)] = 63;
+function getLens(b64) {
+  var len = b64.length;
+  if (len % 4 > 0) {
+    throw new Error("Invalid string. Length must be a multiple of 4");
+  }
+  var validLen = b64.indexOf("=");
+  if (validLen === -1) validLen = len;
+  var placeHoldersLen = validLen === len ? 0 : 4 - validLen % 4;
+  return [validLen, placeHoldersLen];
+}
+function byteLength(b64) {
+  var lens = getLens(b64);
+  var validLen = lens[0];
+  var placeHoldersLen = lens[1];
+  return (validLen + placeHoldersLen) * 3 / 4 - placeHoldersLen;
+}
+function _byteLength(_b64, validLen, placeHoldersLen) {
+  return (validLen + placeHoldersLen) * 3 / 4 - placeHoldersLen;
+}
+function toByteArray(b64) {
+  var tmp;
+  var lens = getLens(b64);
+  var validLen = lens[0];
+  var placeHoldersLen = lens[1];
+  var arr2 = new Arr(_byteLength(b64, validLen, placeHoldersLen));
+  var curByte = 0;
+  var len = placeHoldersLen > 0 ? validLen - 4 : validLen;
+  var i;
+  for (i = 0; i < len; i += 4) {
+    tmp = revLookup[b64.charCodeAt(i)] << 18 | revLookup[b64.charCodeAt(i + 1)] << 12 | revLookup[b64.charCodeAt(i + 2)] << 6 | revLookup[b64.charCodeAt(i + 3)];
+    arr2[curByte++] = tmp >> 16 & 255;
+    arr2[curByte++] = tmp >> 8 & 255;
+    arr2[curByte++] = tmp & 255;
+  }
+  if (placeHoldersLen === 2) {
+    tmp = revLookup[b64.charCodeAt(i)] << 2 | revLookup[b64.charCodeAt(i + 1)] >> 4;
+    arr2[curByte++] = tmp & 255;
+  }
+  if (placeHoldersLen === 1) {
+    tmp = revLookup[b64.charCodeAt(i)] << 10 | revLookup[b64.charCodeAt(i + 1)] << 4 | revLookup[b64.charCodeAt(i + 2)] >> 2;
+    arr2[curByte++] = tmp >> 8 & 255;
+    arr2[curByte++] = tmp & 255;
+  }
+  return arr2;
+}
+function tripletToBase64(num) {
+  return lookup[num >> 18 & 63] + lookup[num >> 12 & 63] + lookup[num >> 6 & 63] + lookup[num & 63];
+}
+function encodeChunk(uint8, start, end) {
+  var tmp;
+  var output = [];
+  for (var i = start; i < end; i += 3) {
+    tmp = (uint8[i] << 16 & 16711680) + (uint8[i + 1] << 8 & 65280) + (uint8[i + 2] & 255);
+    output.push(tripletToBase64(tmp));
+  }
+  return output.join("");
+}
+function fromByteArray(uint8) {
+  var tmp;
+  var len = uint8.length;
+  var extraBytes = len % 3;
+  var parts = [];
+  var maxChunkLength = 16383;
+  for (var i = 0, len2 = len - extraBytes; i < len2; i += maxChunkLength) {
+    parts.push(
+      encodeChunk(
+        uint8,
+        i,
+        i + maxChunkLength > len2 ? len2 : i + maxChunkLength
+      )
+    );
+  }
+  if (extraBytes === 1) {
+    tmp = uint8[len - 1];
+    parts.push(lookup[tmp >> 2] + lookup[tmp << 4 & 63] + "==");
+  } else if (extraBytes === 2) {
+    tmp = (uint8[len - 2] << 8) + uint8[len - 1];
+    parts.push(
+      lookup[tmp >> 10] + lookup[tmp >> 4 & 63] + lookup[tmp << 2 & 63] + "="
+    );
+  }
+  return parts.join("");
+}
+function fromByteArrayUrlSafeNoPadding(uint8) {
+  return fromByteArray(uint8).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=/g, "");
+}
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/common/index.js
+function parseArgs(args) {
+  if (args === void 0) {
+    return {};
+  }
+  if (!isSimpleObject(args)) {
+    throw new Error(
+      \`The arguments to a Convex function must be an object. Received: \${args}\`
+    );
+  }
+  return args;
+}
+function validateDeploymentUrl(deploymentUrl) {
+  if (typeof deploymentUrl === "undefined") {
+    throw new Error(
+      \`Client created with undefined deployment address. If you used an environment variable, check that it's set.\`
+    );
+  }
+  if (typeof deploymentUrl !== "string") {
+    throw new Error(
+      \`Invalid deployment address: found \${deploymentUrl}".\`
+    );
+  }
+  if (!(deploymentUrl.startsWith("http:") || deploymentUrl.startsWith("https:"))) {
+    throw new Error(
+      \`Invalid deployment address: Must start with "https://" or "http://". Found "\${deploymentUrl}".\`
+    );
+  }
   try {
-    const fetchFn = params.fetchFn ?? fetchWithTimeout;
-    const response = await fetchFn(params.convexUrl + "/api/action", {
+    new URL(deploymentUrl);
+  } catch {
+    throw new Error(
+      \`Invalid deployment address: "\${deploymentUrl}" is not a valid URL. If you believe this URL is correct, use the \\\`skipConvexDeploymentUrlCheck\\\` option to bypass this.\`
+    );
+  }
+  if (deploymentUrl.endsWith(".convex.site")) {
+    throw new Error(
+      \`Invalid deployment address: "\${deploymentUrl}" ends with .convex.site, which is used for HTTP Actions. Convex deployment URLs typically end with .convex.cloud? If you believe this URL is correct, use the \\\`skipConvexDeploymentUrlCheck\\\` option to bypass this.\`
+    );
+  }
+}
+function isSimpleObject(value) {
+  const isObject = typeof value === "object";
+  const prototype = Object.getPrototypeOf(value);
+  const isSimple = prototype === null || prototype === Object.prototype || // Objects generated from other contexts (e.g. across Node.js \`vm\` modules) will not satisfy the previous
+  // conditions but are still simple objects.
+  prototype?.constructor?.name === "Object";
+  return isObject && isSimple;
+}
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/value.js
+var LITTLE_ENDIAN = true;
+var MIN_INT64 = BigInt("-9223372036854775808");
+var MAX_INT64 = BigInt("9223372036854775807");
+var ZERO = BigInt("0");
+var EIGHT = BigInt("8");
+var TWOFIFTYSIX = BigInt("256");
+function isSpecial(n) {
+  return Number.isNaN(n) || !Number.isFinite(n) || Object.is(n, -0);
+}
+function slowBigIntToBase64(value) {
+  if (value < ZERO) {
+    value -= MIN_INT64 + MIN_INT64;
+  }
+  let hex = value.toString(16);
+  if (hex.length % 2 === 1) hex = "0" + hex;
+  const bytes = new Uint8Array(new ArrayBuffer(8));
+  let i = 0;
+  for (const hexByte of hex.match(/.{2}/g).reverse()) {
+    bytes.set([parseInt(hexByte, 16)], i++);
+    value >>= EIGHT;
+  }
+  return fromByteArray(bytes);
+}
+function slowBase64ToBigInt(encoded) {
+  const integerBytes = toByteArray(encoded);
+  if (integerBytes.byteLength !== 8) {
+    throw new Error(
+      \`Received \${integerBytes.byteLength} bytes, expected 8 for \$integer\`
+    );
+  }
+  let value = ZERO;
+  let power = ZERO;
+  for (const byte of integerBytes) {
+    value += BigInt(byte) * TWOFIFTYSIX ** power;
+    power++;
+  }
+  if (value > MAX_INT64) {
+    value += MIN_INT64 + MIN_INT64;
+  }
+  return value;
+}
+function modernBigIntToBase64(value) {
+  if (value < MIN_INT64 || MAX_INT64 < value) {
+    throw new Error(
+      \`BigInt \${value} does not fit into a 64-bit signed integer.\`
+    );
+  }
+  const buffer = new ArrayBuffer(8);
+  new DataView(buffer).setBigInt64(0, value, true);
+  return fromByteArray(new Uint8Array(buffer));
+}
+function modernBase64ToBigInt(encoded) {
+  const integerBytes = toByteArray(encoded);
+  if (integerBytes.byteLength !== 8) {
+    throw new Error(
+      \`Received \${integerBytes.byteLength} bytes, expected 8 for \$integer\`
+    );
+  }
+  const intBytesView = new DataView(integerBytes.buffer);
+  return intBytesView.getBigInt64(0, true);
+}
+var bigIntToBase64 = DataView.prototype.setBigInt64 ? modernBigIntToBase64 : slowBigIntToBase64;
+var base64ToBigInt = DataView.prototype.getBigInt64 ? modernBase64ToBigInt : slowBase64ToBigInt;
+var MAX_IDENTIFIER_LEN = 1024;
+function validateObjectField(k) {
+  if (k.length > MAX_IDENTIFIER_LEN) {
+    throw new Error(
+      \`Field name \${k} exceeds maximum field name length \${MAX_IDENTIFIER_LEN}.\`
+    );
+  }
+  if (k.startsWith("\$")) {
+    throw new Error(\`Field name \${k} starts with a '\$', which is reserved.\`);
+  }
+  for (let i = 0; i < k.length; i += 1) {
+    const charCode = k.charCodeAt(i);
+    if (charCode < 32 || charCode >= 127) {
+      throw new Error(
+        \`Field name \${k} has invalid character '\${k[i]}': Field names can only contain non-control ASCII characters\`
+      );
+    }
+  }
+}
+function jsonToConvex(value) {
+  if (value === null) {
+    return value;
+  }
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "number") {
+    return value;
+  }
+  if (typeof value === "string") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((value2) => jsonToConvex(value2));
+  }
+  if (typeof value !== "object") {
+    throw new Error(\`Unexpected type of \${value}\`);
+  }
+  const entries = Object.entries(value);
+  if (entries.length === 1) {
+    const key = entries[0][0];
+    if (key === "\$bytes") {
+      if (typeof value.\$bytes !== "string") {
+        throw new Error(\`Malformed \$bytes field on \${value}\`);
+      }
+      return toByteArray(value.\$bytes).buffer;
+    }
+    if (key === "\$integer") {
+      if (typeof value.\$integer !== "string") {
+        throw new Error(\`Malformed \$integer field on \${value}\`);
+      }
+      return base64ToBigInt(value.\$integer);
+    }
+    if (key === "\$float") {
+      if (typeof value.\$float !== "string") {
+        throw new Error(\`Malformed \$float field on \${value}\`);
+      }
+      const floatBytes = toByteArray(value.\$float);
+      if (floatBytes.byteLength !== 8) {
+        throw new Error(
+          \`Received \${floatBytes.byteLength} bytes, expected 8 for \$float\`
+        );
+      }
+      const floatBytesView = new DataView(floatBytes.buffer);
+      const float = floatBytesView.getFloat64(0, LITTLE_ENDIAN);
+      if (!isSpecial(float)) {
+        throw new Error(\`Float \${float} should be encoded as a number\`);
+      }
+      return float;
+    }
+    if (key === "\$set") {
+      throw new Error(
+        \`Received a Set which is no longer supported as a Convex type.\`
+      );
+    }
+    if (key === "\$map") {
+      throw new Error(
+        \`Received a Map which is no longer supported as a Convex type.\`
+      );
+    }
+  }
+  const out = {};
+  for (const [k, v2] of Object.entries(value)) {
+    validateObjectField(k);
+    out[k] = jsonToConvex(v2);
+  }
+  return out;
+}
+var MAX_VALUE_FOR_ERROR_LEN = 16384;
+function stringifyValueForError(value) {
+  const str = JSON.stringify(value, (_key, value2) => {
+    if (value2 === void 0) {
+      return "undefined";
+    }
+    if (typeof value2 === "bigint") {
+      return \`\${value2.toString()}n\`;
+    }
+    return value2;
+  });
+  if (str.length > MAX_VALUE_FOR_ERROR_LEN) {
+    const rest = "[...truncated]";
+    let truncateAt = MAX_VALUE_FOR_ERROR_LEN - rest.length;
+    const codePoint = str.codePointAt(truncateAt - 1);
+    if (codePoint !== void 0 && codePoint > 65535) {
+      truncateAt -= 1;
+    }
+    return str.substring(0, truncateAt) + rest;
+  }
+  return str;
+}
+function convexToJsonInternal(value, originalValue, context, includeTopLevelUndefined) {
+  if (value === void 0) {
+    const contextText = context && \` (present at path \${context} in original object \${stringifyValueForError(
+      originalValue
+    )})\`;
+    throw new Error(
+      \`undefined is not a valid Convex value\${contextText}. To learn about Convex's supported types, see https://docs.convex.dev/using/types.\`
+    );
+  }
+  if (value === null) {
+    return value;
+  }
+  if (typeof value === "bigint") {
+    if (value < MIN_INT64 || MAX_INT64 < value) {
+      throw new Error(
+        \`BigInt \${value} does not fit into a 64-bit signed integer.\`
+      );
+    }
+    return { \$integer: bigIntToBase64(value) };
+  }
+  if (typeof value === "number") {
+    if (isSpecial(value)) {
+      const buffer = new ArrayBuffer(8);
+      new DataView(buffer).setFloat64(0, value, LITTLE_ENDIAN);
+      return { \$float: fromByteArray(new Uint8Array(buffer)) };
+    } else {
+      return value;
+    }
+  }
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "string") {
+    return value;
+  }
+  if (value instanceof ArrayBuffer) {
+    return { \$bytes: fromByteArray(new Uint8Array(value)) };
+  }
+  if (Array.isArray(value)) {
+    return value.map(
+      (value2, i) => convexToJsonInternal(value2, originalValue, context + \`[\${i}]\`, false)
+    );
+  }
+  if (value instanceof Set) {
+    throw new Error(
+      errorMessageForUnsupportedType(context, "Set", [...value], originalValue)
+    );
+  }
+  if (value instanceof Map) {
+    throw new Error(
+      errorMessageForUnsupportedType(context, "Map", [...value], originalValue)
+    );
+  }
+  if (!isSimpleObject(value)) {
+    const theType = value?.constructor?.name;
+    const typeName = theType ? \`\${theType} \` : "";
+    throw new Error(
+      errorMessageForUnsupportedType(context, typeName, value, originalValue)
+    );
+  }
+  const out = {};
+  const entries = Object.entries(value);
+  entries.sort(([k1, _v1], [k2, _v2]) => k1 === k2 ? 0 : k1 < k2 ? -1 : 1);
+  for (const [k, v2] of entries) {
+    if (v2 !== void 0) {
+      validateObjectField(k);
+      out[k] = convexToJsonInternal(v2, originalValue, context + \`.\${k}\`, false);
+    } else if (includeTopLevelUndefined) {
+      validateObjectField(k);
+      out[k] = convexOrUndefinedToJsonInternal(
+        v2,
+        originalValue,
+        context + \`.\${k}\`
+      );
+    }
+  }
+  return out;
+}
+function errorMessageForUnsupportedType(context, typeName, value, originalValue) {
+  if (context) {
+    return \`\${typeName}\${stringifyValueForError(
+      value
+    )} is not a supported Convex type (present at path \${context} in original object \${stringifyValueForError(
+      originalValue
+    )}). To learn about Convex's supported types, see https://docs.convex.dev/using/types.\`;
+  } else {
+    return \`\${typeName}\${stringifyValueForError(
+      value
+    )} is not a supported Convex type.\`;
+  }
+}
+function convexOrUndefinedToJsonInternal(value, originalValue, context) {
+  if (value === void 0) {
+    return { \$undefined: null };
+  } else {
+    if (originalValue === void 0) {
+      throw new Error(
+        \`Programming error. Current value is \${stringifyValueForError(
+          value
+        )} but original value is undefined\`
+      );
+    }
+    return convexToJsonInternal(value, originalValue, context, false);
+  }
+}
+function convexToJson(value) {
+  return convexToJsonInternal(value, value, "", false);
+}
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/errors.js
+var __defProp2 = Object.defineProperty;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp2(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+var _a;
+var _b;
+var IDENTIFYING_FIELD = Symbol.for("ConvexError");
+var ConvexError = class extends (_b = Error, _a = IDENTIFYING_FIELD, _b) {
+  constructor(data) {
+    super(typeof data === "string" ? data : stringifyValueForError(data));
+    __publicField(this, "name", "ConvexError");
+    __publicField(this, "data");
+    __publicField(this, _a, true);
+    this.data = data;
+  }
+};
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/compare_utf8.js
+var arr = () => Array.from({ length: 4 }, () => 0);
+var aBytes = arr();
+var bBytes = arr();
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/logging.js
+var __defProp3 = Object.defineProperty;
+var __defNormalProp2 = (obj, key, value) => key in obj ? __defProp3(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField2 = (obj, key, value) => __defNormalProp2(obj, typeof key !== "symbol" ? key + "" : key, value);
+var INFO_COLOR = "color:rgb(0, 145, 255)";
+function prefix_for_source(source) {
+  switch (source) {
+    case "query":
+      return "Q";
+    case "mutation":
+      return "M";
+    case "action":
+      return "A";
+    case "any":
+      return "?";
+  }
+}
+var DefaultLogger = class {
+  constructor(options) {
+    __publicField2(this, "_onLogLineFuncs");
+    __publicField2(this, "_verbose");
+    this._onLogLineFuncs = {};
+    this._verbose = options.verbose;
+  }
+  addLogLineListener(func) {
+    let id = Math.random().toString(36).substring(2, 15);
+    for (let i = 0; i < 10; i++) {
+      if (this._onLogLineFuncs[id] === void 0) {
+        break;
+      }
+      id = Math.random().toString(36).substring(2, 15);
+    }
+    this._onLogLineFuncs[id] = func;
+    return () => {
+      delete this._onLogLineFuncs[id];
+    };
+  }
+  logVerbose(...args) {
+    if (this._verbose) {
+      for (const func of Object.values(this._onLogLineFuncs)) {
+        func("debug", \`\${(/* @__PURE__ */ new Date()).toISOString()}\`, ...args);
+      }
+    }
+  }
+  log(...args) {
+    for (const func of Object.values(this._onLogLineFuncs)) {
+      func("info", ...args);
+    }
+  }
+  warn(...args) {
+    for (const func of Object.values(this._onLogLineFuncs)) {
+      func("warn", ...args);
+    }
+  }
+  error(...args) {
+    for (const func of Object.values(this._onLogLineFuncs)) {
+      func("error", ...args);
+    }
+  }
+};
+function instantiateDefaultLogger(options) {
+  const logger = new DefaultLogger(options);
+  logger.addLogLineListener((level, ...args) => {
+    switch (level) {
+      case "debug":
+        console.debug(...args);
+        break;
+      case "info":
+        console.log(...args);
+        break;
+      case "warn":
+        console.warn(...args);
+        break;
+      case "error":
+        console.error(...args);
+        break;
+      default: {
+        level;
+        console.log(...args);
+      }
+    }
+  });
+  return logger;
+}
+function instantiateNoopLogger(options) {
+  return new DefaultLogger(options);
+}
+function logForFunction(logger, type, source, udfPath, message) {
+  const prefix = prefix_for_source(source);
+  if (typeof message === "object") {
+    message = \`ConvexError \${JSON.stringify(message.errorData, null, 2)}\`;
+  }
+  if (type === "info") {
+    const match = message.match(/^\\[.*?\\] /);
+    if (match === null) {
+      logger.error(
+        \`[CONVEX \${prefix}(\${udfPath})] Could not parse console.log\`
+      );
+      return;
+    }
+    const level = message.slice(1, match[0].length - 2);
+    const args = message.slice(match[0].length);
+    logger.log(\`%c[CONVEX \${prefix}(\${udfPath})] [\${level}]\`, INFO_COLOR, args);
+  } else {
+    logger.error(\`[CONVEX \${prefix}(\${udfPath})] \${message}\`);
+  }
+}
+function logFatalError(logger, message) {
+  const errorMessage = \`[CONVEX FATAL ERROR] \${message}\`;
+  logger.error(errorMessage);
+  return new Error(errorMessage);
+}
+function createHybridErrorStacktrace(source, udfPath, result) {
+  const prefix = prefix_for_source(source);
+  return \`[CONVEX \${prefix}(\${udfPath})] \${result.errorMessage}
+  Called by client\`;
+}
+function forwardData(result, error) {
+  error.data = result.errorData;
+  return error;
+}
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/udf_path_utils.js
+function canonicalizeUdfPath(udfPath) {
+  const pieces = udfPath.split(":");
+  let moduleName;
+  let functionName2;
+  if (pieces.length === 1) {
+    moduleName = pieces[0];
+    functionName2 = "default";
+  } else {
+    moduleName = pieces.slice(0, pieces.length - 1).join(":");
+    functionName2 = pieces[pieces.length - 1];
+  }
+  if (moduleName.endsWith(".js")) {
+    moduleName = moduleName.slice(0, -3);
+  }
+  return \`\${moduleName}:\${functionName2}\`;
+}
+function serializePathAndArgs(udfPath, args) {
+  return JSON.stringify({
+    udfPath: canonicalizeUdfPath(udfPath),
+    args: convexToJson(args)
+  });
+}
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/local_state.js
+var __defProp4 = Object.defineProperty;
+var __defNormalProp3 = (obj, key, value) => key in obj ? __defProp4(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField3 = (obj, key, value) => __defNormalProp3(obj, typeof key !== "symbol" ? key + "" : key, value);
+var LocalSyncState = class {
+  constructor() {
+    __publicField3(this, "nextQueryId");
+    __publicField3(this, "querySetVersion");
+    __publicField3(this, "querySet");
+    __publicField3(this, "queryIdToToken");
+    __publicField3(this, "identityVersion");
+    __publicField3(this, "auth");
+    __publicField3(this, "outstandingQueriesOlderThanRestart");
+    __publicField3(this, "outstandingAuthOlderThanRestart");
+    __publicField3(this, "paused");
+    __publicField3(this, "pendingQuerySetModifications");
+    this.nextQueryId = 0;
+    this.querySetVersion = 0;
+    this.identityVersion = 0;
+    this.querySet = /* @__PURE__ */ new Map();
+    this.queryIdToToken = /* @__PURE__ */ new Map();
+    this.outstandingQueriesOlderThanRestart = /* @__PURE__ */ new Set();
+    this.outstandingAuthOlderThanRestart = false;
+    this.paused = false;
+    this.pendingQuerySetModifications = /* @__PURE__ */ new Map();
+  }
+  hasSyncedPastLastReconnect() {
+    return this.outstandingQueriesOlderThanRestart.size === 0 && !this.outstandingAuthOlderThanRestart;
+  }
+  markAuthCompletion() {
+    this.outstandingAuthOlderThanRestart = false;
+  }
+  subscribe(udfPath, args, journal, componentPath) {
+    const canonicalizedUdfPath = canonicalizeUdfPath(udfPath);
+    const queryToken = serializePathAndArgs(canonicalizedUdfPath, args);
+    const existingEntry = this.querySet.get(queryToken);
+    if (existingEntry !== void 0) {
+      existingEntry.numSubscribers += 1;
+      return {
+        queryToken,
+        modification: null,
+        unsubscribe: () => this.removeSubscriber(queryToken)
+      };
+    } else {
+      const queryId = this.nextQueryId++;
+      const query = {
+        id: queryId,
+        canonicalizedUdfPath,
+        args,
+        numSubscribers: 1,
+        journal,
+        componentPath
+      };
+      this.querySet.set(queryToken, query);
+      this.queryIdToToken.set(queryId, queryToken);
+      const baseVersion = this.querySetVersion;
+      const newVersion = this.querySetVersion + 1;
+      const add = {
+        type: "Add",
+        queryId,
+        udfPath: canonicalizedUdfPath,
+        args: [convexToJson(args)],
+        journal,
+        componentPath
+      };
+      if (this.paused) {
+        this.pendingQuerySetModifications.set(queryId, add);
+      } else {
+        this.querySetVersion = newVersion;
+      }
+      const modification = {
+        type: "ModifyQuerySet",
+        baseVersion,
+        newVersion,
+        modifications: [add]
+      };
+      return {
+        queryToken,
+        modification,
+        unsubscribe: () => this.removeSubscriber(queryToken)
+      };
+    }
+  }
+  transition(transition) {
+    for (const modification of transition.modifications) {
+      switch (modification.type) {
+        case "QueryUpdated":
+        case "QueryFailed": {
+          this.outstandingQueriesOlderThanRestart.delete(modification.queryId);
+          const journal = modification.journal;
+          if (journal !== void 0) {
+            const queryToken = this.queryIdToToken.get(modification.queryId);
+            if (queryToken !== void 0) {
+              this.querySet.get(queryToken).journal = journal;
+            }
+          }
+          break;
+        }
+        case "QueryRemoved": {
+          this.outstandingQueriesOlderThanRestart.delete(modification.queryId);
+          break;
+        }
+        default: {
+          modification;
+          throw new Error(\`Invalid modification \${modification.type}\`);
+        }
+      }
+    }
+  }
+  queryId(udfPath, args) {
+    const canonicalizedUdfPath = canonicalizeUdfPath(udfPath);
+    const queryToken = serializePathAndArgs(canonicalizedUdfPath, args);
+    const existingEntry = this.querySet.get(queryToken);
+    if (existingEntry !== void 0) {
+      return existingEntry.id;
+    }
+    return null;
+  }
+  isCurrentOrNewerAuthVersion(version2) {
+    return version2 >= this.identityVersion;
+  }
+  getAuth() {
+    return this.auth;
+  }
+  setAuth(value) {
+    this.auth = {
+      tokenType: "User",
+      value
+    };
+    const baseVersion = this.identityVersion;
+    if (!this.paused) {
+      this.identityVersion = baseVersion + 1;
+    }
+    return {
+      type: "Authenticate",
+      baseVersion,
+      ...this.auth
+    };
+  }
+  setAdminAuth(value, actingAs) {
+    const auth = {
+      tokenType: "Admin",
+      value,
+      impersonating: actingAs
+    };
+    this.auth = auth;
+    const baseVersion = this.identityVersion;
+    if (!this.paused) {
+      this.identityVersion = baseVersion + 1;
+    }
+    return {
+      type: "Authenticate",
+      baseVersion,
+      ...auth
+    };
+  }
+  clearAuth() {
+    this.auth = void 0;
+    this.markAuthCompletion();
+    const baseVersion = this.identityVersion;
+    if (!this.paused) {
+      this.identityVersion = baseVersion + 1;
+    }
+    return {
+      type: "Authenticate",
+      tokenType: "None",
+      baseVersion
+    };
+  }
+  hasAuth() {
+    return !!this.auth;
+  }
+  isNewAuth(value) {
+    return this.auth?.value !== value;
+  }
+  queryPath(queryId) {
+    const pathAndArgs = this.queryIdToToken.get(queryId);
+    if (pathAndArgs) {
+      return this.querySet.get(pathAndArgs).canonicalizedUdfPath;
+    }
+    return null;
+  }
+  queryArgs(queryId) {
+    const pathAndArgs = this.queryIdToToken.get(queryId);
+    if (pathAndArgs) {
+      return this.querySet.get(pathAndArgs).args;
+    }
+    return null;
+  }
+  queryToken(queryId) {
+    return this.queryIdToToken.get(queryId) ?? null;
+  }
+  queryJournal(queryToken) {
+    return this.querySet.get(queryToken)?.journal;
+  }
+  restart() {
+    this.unpause();
+    this.outstandingQueriesOlderThanRestart.clear();
+    const modifications = [];
+    for (const localQuery of this.querySet.values()) {
+      const add = {
+        type: "Add",
+        queryId: localQuery.id,
+        udfPath: localQuery.canonicalizedUdfPath,
+        args: [convexToJson(localQuery.args)],
+        journal: localQuery.journal,
+        componentPath: localQuery.componentPath
+      };
+      modifications.push(add);
+      this.outstandingQueriesOlderThanRestart.add(localQuery.id);
+    }
+    this.querySetVersion = 1;
+    const querySet = {
+      type: "ModifyQuerySet",
+      baseVersion: 0,
+      newVersion: 1,
+      modifications
+    };
+    if (!this.auth) {
+      this.identityVersion = 0;
+      return [querySet, void 0];
+    }
+    this.outstandingAuthOlderThanRestart = true;
+    const authenticate = {
+      type: "Authenticate",
+      baseVersion: 0,
+      ...this.auth
+    };
+    this.identityVersion = 1;
+    return [querySet, authenticate];
+  }
+  pause() {
+    this.paused = true;
+  }
+  resume() {
+    const querySet = this.pendingQuerySetModifications.size > 0 ? {
+      type: "ModifyQuerySet",
+      baseVersion: this.querySetVersion,
+      newVersion: ++this.querySetVersion,
+      modifications: Array.from(
+        this.pendingQuerySetModifications.values()
+      )
+    } : void 0;
+    const authenticate = this.auth !== void 0 ? {
+      type: "Authenticate",
+      baseVersion: this.identityVersion++,
+      ...this.auth
+    } : void 0;
+    this.unpause();
+    return [querySet, authenticate];
+  }
+  unpause() {
+    this.paused = false;
+    this.pendingQuerySetModifications.clear();
+  }
+  removeSubscriber(queryToken) {
+    const localQuery = this.querySet.get(queryToken);
+    if (localQuery.numSubscribers > 1) {
+      localQuery.numSubscribers -= 1;
+      return null;
+    } else {
+      this.querySet.delete(queryToken);
+      this.queryIdToToken.delete(localQuery.id);
+      this.outstandingQueriesOlderThanRestart.delete(localQuery.id);
+      const baseVersion = this.querySetVersion;
+      const newVersion = this.querySetVersion + 1;
+      const remove = {
+        type: "Remove",
+        queryId: localQuery.id
+      };
+      if (this.paused) {
+        if (this.pendingQuerySetModifications.has(localQuery.id)) {
+          this.pendingQuerySetModifications.delete(localQuery.id);
+        } else {
+          this.pendingQuerySetModifications.set(localQuery.id, remove);
+        }
+      } else {
+        this.querySetVersion = newVersion;
+      }
+      return {
+        type: "ModifyQuerySet",
+        baseVersion,
+        newVersion,
+        modifications: [remove]
+      };
+    }
+  }
+};
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/request_manager.js
+var __defProp5 = Object.defineProperty;
+var __defNormalProp4 = (obj, key, value) => key in obj ? __defProp5(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField4 = (obj, key, value) => __defNormalProp4(obj, typeof key !== "symbol" ? key + "" : key, value);
+var RequestManager = class {
+  constructor(logger, markConnectionStateDirty) {
+    this.logger = logger;
+    this.markConnectionStateDirty = markConnectionStateDirty;
+    __publicField4(this, "inflightRequests");
+    __publicField4(this, "requestsOlderThanRestart");
+    __publicField4(this, "inflightMutationsCount", 0);
+    __publicField4(this, "inflightActionsCount", 0);
+    this.inflightRequests = /* @__PURE__ */ new Map();
+    this.requestsOlderThanRestart = /* @__PURE__ */ new Set();
+  }
+  request(message, sent) {
+    const result = new Promise((resolve) => {
+      const status = sent ? "Requested" : "NotSent";
+      this.inflightRequests.set(message.requestId, {
+        message,
+        status: { status, requestedAt: /* @__PURE__ */ new Date(), onResult: resolve }
+      });
+      if (message.type === "Mutation") {
+        this.inflightMutationsCount++;
+      } else if (message.type === "Action") {
+        this.inflightActionsCount++;
+      }
+    });
+    this.markConnectionStateDirty();
+    return result;
+  }
+  /**
+   * Update the state after receiving a response.
+   *
+   * @returns A RequestId if the request is complete and its optimistic update
+   * can be dropped, null otherwise.
+   */
+  onResponse(response) {
+    const requestInfo = this.inflightRequests.get(response.requestId);
+    if (requestInfo === void 0) {
+      return null;
+    }
+    if (requestInfo.status.status === "Completed") {
+      return null;
+    }
+    const udfType = requestInfo.message.type === "Mutation" ? "mutation" : "action";
+    const udfPath = requestInfo.message.udfPath;
+    for (const line of response.logLines) {
+      logForFunction(this.logger, "info", udfType, udfPath, line);
+    }
+    const status = requestInfo.status;
+    let result;
+    let onResolve;
+    if (response.success) {
+      result = {
+        success: true,
+        logLines: response.logLines,
+        value: jsonToConvex(response.result)
+      };
+      onResolve = () => status.onResult(result);
+    } else {
+      const errorMessage = response.result;
+      const { errorData } = response;
+      logForFunction(this.logger, "error", udfType, udfPath, errorMessage);
+      result = {
+        success: false,
+        errorMessage,
+        errorData: errorData !== void 0 ? jsonToConvex(errorData) : void 0,
+        logLines: response.logLines
+      };
+      onResolve = () => status.onResult(result);
+    }
+    if (response.type === "ActionResponse" || !response.success) {
+      onResolve();
+      this.inflightRequests.delete(response.requestId);
+      this.requestsOlderThanRestart.delete(response.requestId);
+      if (requestInfo.message.type === "Action") {
+        this.inflightActionsCount--;
+      } else if (requestInfo.message.type === "Mutation") {
+        this.inflightMutationsCount--;
+      }
+      this.markConnectionStateDirty();
+      return { requestId: response.requestId, result };
+    }
+    requestInfo.status = {
+      status: "Completed",
+      result,
+      ts: response.ts,
+      onResolve
+    };
+    return null;
+  }
+  // Remove and returns completed requests.
+  removeCompleted(ts) {
+    const completeRequests = /* @__PURE__ */ new Map();
+    for (const [requestId, requestInfo] of this.inflightRequests.entries()) {
+      const status = requestInfo.status;
+      if (status.status === "Completed" && status.ts.lessThanOrEqual(ts)) {
+        status.onResolve();
+        completeRequests.set(requestId, status.result);
+        if (requestInfo.message.type === "Mutation") {
+          this.inflightMutationsCount--;
+        } else if (requestInfo.message.type === "Action") {
+          this.inflightActionsCount--;
+        }
+        this.inflightRequests.delete(requestId);
+        this.requestsOlderThanRestart.delete(requestId);
+      }
+    }
+    if (completeRequests.size > 0) {
+      this.markConnectionStateDirty();
+    }
+    return completeRequests;
+  }
+  restart() {
+    this.requestsOlderThanRestart = new Set(this.inflightRequests.keys());
+    const allMessages = [];
+    for (const [requestId, value] of this.inflightRequests) {
+      if (value.status.status === "NotSent") {
+        value.status.status = "Requested";
+        allMessages.push(value.message);
+        continue;
+      }
+      if (value.message.type === "Mutation") {
+        allMessages.push(value.message);
+      } else if (value.message.type === "Action") {
+        this.inflightRequests.delete(requestId);
+        this.requestsOlderThanRestart.delete(requestId);
+        this.inflightActionsCount--;
+        if (value.status.status === "Completed") {
+          throw new Error("Action should never be in 'Completed' state");
+        }
+        value.status.onResult({
+          success: false,
+          errorMessage: "Connection lost while action was in flight",
+          logLines: []
+        });
+      }
+    }
+    this.markConnectionStateDirty();
+    return allMessages;
+  }
+  resume() {
+    const allMessages = [];
+    for (const [, value] of this.inflightRequests) {
+      if (value.status.status === "NotSent") {
+        value.status.status = "Requested";
+        allMessages.push(value.message);
+        continue;
+      }
+    }
+    return allMessages;
+  }
+  /**
+   * @returns true if there are any requests that have been requested but have
+   * not be completed yet.
+   */
+  hasIncompleteRequests() {
+    for (const requestInfo of this.inflightRequests.values()) {
+      if (requestInfo.status.status === "Requested") {
+        return true;
+      }
+    }
+    return false;
+  }
+  /**
+   * @returns true if there are any inflight requests, including ones that have
+   * completed on the server, but have not been applied.
+   */
+  hasInflightRequests() {
+    return this.inflightRequests.size > 0;
+  }
+  /**
+   * @returns true if there are any inflight requests, that have been hanging around
+   * since prior to the most recent restart.
+   */
+  hasSyncedPastLastReconnect() {
+    return this.requestsOlderThanRestart.size === 0;
+  }
+  timeOfOldestInflightRequest() {
+    if (this.inflightRequests.size === 0) {
+      return null;
+    }
+    let oldestInflightRequest = Date.now();
+    for (const request of this.inflightRequests.values()) {
+      if (request.status.status !== "Completed") {
+        if (request.status.requestedAt.getTime() < oldestInflightRequest) {
+          oldestInflightRequest = request.status.requestedAt.getTime();
+        }
+      }
+    }
+    return new Date(oldestInflightRequest);
+  }
+  /**
+   * @returns The number of mutations currently in flight.
+   */
+  inflightMutations() {
+    return this.inflightMutationsCount;
+  }
+  /**
+   * @returns The number of actions currently in flight.
+   */
+  inflightActions() {
+    return this.inflightActionsCount;
+  }
+};
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/functionName.js
+var functionName = Symbol.for("functionName");
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/components/paths.js
+var toReferencePath = Symbol.for("toReferencePath");
+function extractReferencePath(reference) {
+  return reference[toReferencePath] ?? null;
+}
+function isFunctionHandle(s) {
+  return s.startsWith("function://");
+}
+function getFunctionAddress(functionReference) {
+  let functionAddress;
+  if (typeof functionReference === "string") {
+    if (isFunctionHandle(functionReference)) {
+      functionAddress = { functionHandle: functionReference };
+    } else {
+      functionAddress = { name: functionReference };
+    }
+  } else if (functionReference[functionName]) {
+    functionAddress = { name: functionReference[functionName] };
+  } else {
+    const referencePath = extractReferencePath(functionReference);
+    if (!referencePath) {
+      throw new Error(\`\${functionReference} is not a functionReference\`);
+    }
+    functionAddress = { reference: referencePath };
+  }
+  return functionAddress;
+}
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/api.js
+function getFunctionName(functionReference) {
+  const address = getFunctionAddress(functionReference);
+  if (address.name === void 0) {
+    if (address.functionHandle !== void 0) {
+      throw new Error(
+        \`Expected function reference like "api.file.func" or "internal.file.func", but received function handle \${address.functionHandle}\`
+      );
+    } else if (address.reference !== void 0) {
+      throw new Error(
+        \`Expected function reference in the current component like "api.file.func" or "internal.file.func", but received reference \${address.reference}\`
+      );
+    }
+    throw new Error(
+      \`Expected function reference like "api.file.func" or "internal.file.func", but received \${JSON.stringify(address)}\`
+    );
+  }
+  if (typeof functionReference === "string") return functionReference;
+  const name = functionReference[functionName];
+  if (!name) {
+    throw new Error(\`\${functionReference} is not a functionReference\`);
+  }
+  return name;
+}
+function createApi(pathParts = []) {
+  const handler = {
+    get(_, prop) {
+      if (typeof prop === "string") {
+        const newParts = [...pathParts, prop];
+        return createApi(newParts);
+      } else if (prop === functionName) {
+        if (pathParts.length < 2) {
+          const found = ["api", ...pathParts].join(".");
+          throw new Error(
+            \`API path is expected to be of the form \\\`api.moduleName.functionName\\\`. Found: \\\`\${found}\\\`\`
+          );
+        }
+        const path3 = pathParts.slice(0, -1).join("/");
+        const exportName = pathParts[pathParts.length - 1];
+        if (exportName === "default") {
+          return path3;
+        } else {
+          return path3 + ":" + exportName;
+        }
+      } else if (prop === Symbol.toStringTag) {
+        return "FunctionReference";
+      } else {
+        return void 0;
+      }
+    }
+  };
+  return new Proxy({}, handler);
+}
+var anyApi = createApi();
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/optimistic_updates_impl.js
+var __defProp6 = Object.defineProperty;
+var __defNormalProp5 = (obj, key, value) => key in obj ? __defProp6(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField5 = (obj, key, value) => __defNormalProp5(obj, typeof key !== "symbol" ? key + "" : key, value);
+var OptimisticLocalStoreImpl = class _OptimisticLocalStoreImpl {
+  constructor(queryResults) {
+    __publicField5(this, "queryResults");
+    __publicField5(this, "modifiedQueries");
+    this.queryResults = queryResults;
+    this.modifiedQueries = [];
+  }
+  getQuery(query, ...args) {
+    const queryArgs = parseArgs(args[0]);
+    const name = getFunctionName(query);
+    const queryResult = this.queryResults.get(
+      serializePathAndArgs(name, queryArgs)
+    );
+    if (queryResult === void 0) {
+      return void 0;
+    }
+    return _OptimisticLocalStoreImpl.queryValue(queryResult.result);
+  }
+  getAllQueries(query) {
+    const queriesWithName = [];
+    const name = getFunctionName(query);
+    for (const queryResult of this.queryResults.values()) {
+      if (queryResult.udfPath === canonicalizeUdfPath(name)) {
+        queriesWithName.push({
+          args: queryResult.args,
+          value: _OptimisticLocalStoreImpl.queryValue(queryResult.result)
+        });
+      }
+    }
+    return queriesWithName;
+  }
+  setQuery(queryReference, args, value) {
+    const queryArgs = parseArgs(args);
+    const name = getFunctionName(queryReference);
+    const queryToken = serializePathAndArgs(name, queryArgs);
+    let result;
+    if (value === void 0) {
+      result = void 0;
+    } else {
+      result = {
+        success: true,
+        value,
+        // It's an optimistic update, so there are no function logs to show.
+        logLines: []
+      };
+    }
+    const query = {
+      udfPath: name,
+      args: queryArgs,
+      result
+    };
+    this.queryResults.set(queryToken, query);
+    this.modifiedQueries.push(queryToken);
+  }
+  static queryValue(result) {
+    if (result === void 0) {
+      return void 0;
+    } else if (result.success) {
+      return result.value;
+    } else {
+      return void 0;
+    }
+  }
+};
+var OptimisticQueryResults = class {
+  constructor() {
+    __publicField5(this, "queryResults");
+    __publicField5(this, "optimisticUpdates");
+    this.queryResults = /* @__PURE__ */ new Map();
+    this.optimisticUpdates = [];
+  }
+  /**
+   * Apply all optimistic updates on top of server query results
+   */
+  ingestQueryResultsFromServer(serverQueryResults, optimisticUpdatesToDrop) {
+    this.optimisticUpdates = this.optimisticUpdates.filter((updateAndId) => {
+      return !optimisticUpdatesToDrop.has(updateAndId.mutationId);
+    });
+    const oldQueryResults = this.queryResults;
+    this.queryResults = new Map(serverQueryResults);
+    const localStore = new OptimisticLocalStoreImpl(this.queryResults);
+    for (const updateAndId of this.optimisticUpdates) {
+      updateAndId.update(localStore);
+    }
+    const changedQueries = [];
+    for (const [queryToken, query] of this.queryResults) {
+      const oldQuery = oldQueryResults.get(queryToken);
+      if (oldQuery === void 0 || oldQuery.result !== query.result) {
+        changedQueries.push(queryToken);
+      }
+    }
+    return changedQueries;
+  }
+  applyOptimisticUpdate(update, mutationId) {
+    this.optimisticUpdates.push({
+      update,
+      mutationId
+    });
+    const localStore = new OptimisticLocalStoreImpl(this.queryResults);
+    update(localStore);
+    return localStore.modifiedQueries;
+  }
+  /**
+   * "Raw" with respect to errors vs values, but query results still have
+   * optimistic updates applied.
+   *
+   * @internal
+   */
+  rawQueryResult(queryToken) {
+    const query = this.queryResults.get(queryToken);
+    if (query === void 0) {
+      return void 0;
+    }
+    return query.result;
+  }
+  queryResult(queryToken) {
+    const query = this.queryResults.get(queryToken);
+    if (query === void 0) {
+      return void 0;
+    }
+    const result = query.result;
+    if (result === void 0) {
+      return void 0;
+    } else if (result.success) {
+      return result.value;
+    } else {
+      if (result.errorData !== void 0) {
+        throw forwardData(
+          result,
+          new ConvexError(
+            createHybridErrorStacktrace("query", query.udfPath, result)
+          )
+        );
+      }
+      throw new Error(
+        createHybridErrorStacktrace("query", query.udfPath, result)
+      );
+    }
+  }
+  hasQueryResult(queryToken) {
+    return this.queryResults.get(queryToken) !== void 0;
+  }
+  /**
+   * @internal
+   */
+  queryLogs(queryToken) {
+    const query = this.queryResults.get(queryToken);
+    return query?.result?.logLines;
+  }
+};
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/vendor/long.js
+var __defProp7 = Object.defineProperty;
+var __defNormalProp6 = (obj, key, value) => key in obj ? __defProp7(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField6 = (obj, key, value) => __defNormalProp6(obj, typeof key !== "symbol" ? key + "" : key, value);
+var Long = class _Long {
+  constructor(low, high) {
+    __publicField6(this, "low");
+    __publicField6(this, "high");
+    __publicField6(this, "__isUnsignedLong__");
+    this.low = low | 0;
+    this.high = high | 0;
+    this.__isUnsignedLong__ = true;
+  }
+  static isLong(obj) {
+    return (obj && obj.__isUnsignedLong__) === true;
+  }
+  // prettier-ignore
+  static fromBytesLE(bytes) {
+    return new _Long(
+      bytes[0] | bytes[1] << 8 | bytes[2] << 16 | bytes[3] << 24,
+      bytes[4] | bytes[5] << 8 | bytes[6] << 16 | bytes[7] << 24
+    );
+  }
+  // prettier-ignore
+  toBytesLE() {
+    const hi = this.high;
+    const lo = this.low;
+    return [
+      lo & 255,
+      lo >>> 8 & 255,
+      lo >>> 16 & 255,
+      lo >>> 24,
+      hi & 255,
+      hi >>> 8 & 255,
+      hi >>> 16 & 255,
+      hi >>> 24
+    ];
+  }
+  static fromNumber(value) {
+    if (isNaN(value)) return UZERO;
+    if (value < 0) return UZERO;
+    if (value >= TWO_PWR_64_DBL) return MAX_UNSIGNED_VALUE;
+    return new _Long(value % TWO_PWR_32_DBL | 0, value / TWO_PWR_32_DBL | 0);
+  }
+  toString() {
+    return (BigInt(this.high) * BigInt(TWO_PWR_32_DBL) + BigInt(this.low)).toString();
+  }
+  equals(other) {
+    if (!_Long.isLong(other)) other = _Long.fromValue(other);
+    if (this.high >>> 31 === 1 && other.high >>> 31 === 1) return false;
+    return this.high === other.high && this.low === other.low;
+  }
+  notEquals(other) {
+    return !this.equals(other);
+  }
+  comp(other) {
+    if (!_Long.isLong(other)) other = _Long.fromValue(other);
+    if (this.equals(other)) return 0;
+    return other.high >>> 0 > this.high >>> 0 || other.high === this.high && other.low >>> 0 > this.low >>> 0 ? -1 : 1;
+  }
+  lessThanOrEqual(other) {
+    return this.comp(
+      /* validates */
+      other
+    ) <= 0;
+  }
+  static fromValue(val) {
+    if (typeof val === "number") return _Long.fromNumber(val);
+    return new _Long(val.low, val.high);
+  }
+};
+var UZERO = new Long(0, 0);
+var TWO_PWR_16_DBL = 1 << 16;
+var TWO_PWR_32_DBL = TWO_PWR_16_DBL * TWO_PWR_16_DBL;
+var TWO_PWR_64_DBL = TWO_PWR_32_DBL * TWO_PWR_32_DBL;
+var MAX_UNSIGNED_VALUE = new Long(4294967295 | 0, 4294967295 | 0);
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/remote_query_set.js
+var __defProp8 = Object.defineProperty;
+var __defNormalProp7 = (obj, key, value) => key in obj ? __defProp8(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField7 = (obj, key, value) => __defNormalProp7(obj, typeof key !== "symbol" ? key + "" : key, value);
+var RemoteQuerySet = class {
+  constructor(queryPath, logger) {
+    __publicField7(this, "version");
+    __publicField7(this, "remoteQuerySet");
+    __publicField7(this, "queryPath");
+    __publicField7(this, "logger");
+    this.version = { querySet: 0, ts: Long.fromNumber(0), identity: 0 };
+    this.remoteQuerySet = /* @__PURE__ */ new Map();
+    this.queryPath = queryPath;
+    this.logger = logger;
+  }
+  transition(transition) {
+    const start = transition.startVersion;
+    if (this.version.querySet !== start.querySet || this.version.ts.notEquals(start.ts) || this.version.identity !== start.identity) {
+      throw new Error(
+        \`Invalid start version: \${start.ts.toString()}:\${start.querySet}:\${start.identity}, transitioning from \${this.version.ts.toString()}:\${this.version.querySet}:\${this.version.identity}\`
+      );
+    }
+    for (const modification of transition.modifications) {
+      switch (modification.type) {
+        case "QueryUpdated": {
+          const queryPath = this.queryPath(modification.queryId);
+          if (queryPath) {
+            for (const line of modification.logLines) {
+              logForFunction(this.logger, "info", "query", queryPath, line);
+            }
+          }
+          const value = jsonToConvex(modification.value ?? null);
+          this.remoteQuerySet.set(modification.queryId, {
+            success: true,
+            value,
+            logLines: modification.logLines
+          });
+          break;
+        }
+        case "QueryFailed": {
+          const queryPath = this.queryPath(modification.queryId);
+          if (queryPath) {
+            for (const line of modification.logLines) {
+              logForFunction(this.logger, "info", "query", queryPath, line);
+            }
+          }
+          const { errorData } = modification;
+          this.remoteQuerySet.set(modification.queryId, {
+            success: false,
+            errorMessage: modification.errorMessage,
+            errorData: errorData !== void 0 ? jsonToConvex(errorData) : void 0,
+            logLines: modification.logLines
+          });
+          break;
+        }
+        case "QueryRemoved": {
+          this.remoteQuerySet.delete(modification.queryId);
+          break;
+        }
+        default: {
+          modification;
+          throw new Error(\`Invalid modification \${modification.type}\`);
+        }
+      }
+    }
+    this.version = transition.endVersion;
+  }
+  remoteQueryResults() {
+    return this.remoteQuerySet;
+  }
+  timestamp() {
+    return this.version.ts;
+  }
+};
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/protocol.js
+function u64ToLong(encoded) {
+  const integerBytes = base64_exports.toByteArray(encoded);
+  return Long.fromBytesLE(Array.from(integerBytes));
+}
+function longToU64(raw) {
+  const integerBytes = new Uint8Array(raw.toBytesLE());
+  return base64_exports.fromByteArray(integerBytes);
+}
+function parseServerMessage(encoded) {
+  switch (encoded.type) {
+    case "FatalError":
+    case "AuthError":
+    case "ActionResponse":
+    case "TransitionChunk":
+    case "Ping": {
+      return { ...encoded };
+    }
+    case "MutationResponse": {
+      if (encoded.success) {
+        return { ...encoded, ts: u64ToLong(encoded.ts) };
+      } else {
+        return { ...encoded };
+      }
+    }
+    case "Transition": {
+      return {
+        ...encoded,
+        startVersion: {
+          ...encoded.startVersion,
+          ts: u64ToLong(encoded.startVersion.ts)
+        },
+        endVersion: {
+          ...encoded.endVersion,
+          ts: u64ToLong(encoded.endVersion.ts)
+        }
+      };
+    }
+    default: {
+      encoded;
+    }
+  }
+  return void 0;
+}
+function encodeClientMessage(message) {
+  switch (message.type) {
+    case "Authenticate":
+    case "ModifyQuerySet":
+    case "Mutation":
+    case "Action":
+    case "Event": {
+      return { ...message };
+    }
+    case "Connect": {
+      if (message.maxObservedTimestamp !== void 0) {
+        return {
+          ...message,
+          maxObservedTimestamp: longToU64(message.maxObservedTimestamp)
+        };
+      } else {
+        return { ...message, maxObservedTimestamp: void 0 };
+      }
+    }
+    default: {
+      message;
+    }
+  }
+  return void 0;
+}
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/web_socket_manager.js
+var __defProp9 = Object.defineProperty;
+var __defNormalProp8 = (obj, key, value) => key in obj ? __defProp9(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField8 = (obj, key, value) => __defNormalProp8(obj, typeof key !== "symbol" ? key + "" : key, value);
+var CLOSE_NORMAL = 1e3;
+var CLOSE_GOING_AWAY = 1001;
+var CLOSE_NO_STATUS = 1005;
+var CLOSE_NOT_FOUND = 4040;
+var firstTime;
+function monotonicMillis() {
+  if (firstTime === void 0) {
+    firstTime = Date.now();
+  }
+  if (typeof performance === "undefined" || !performance.now) {
+    return Date.now();
+  }
+  return Math.round(firstTime + performance.now());
+}
+function prettyNow() {
+  return \`t=\${Math.round((monotonicMillis() - firstTime) / 100) / 10}s\`;
+}
+var serverDisconnectErrors = {
+  // A known error, e.g. during a restart or push
+  InternalServerError: { timeout: 1e3 },
+  // ErrorMetadata::overloaded() messages that we realy should back off
+  SubscriptionsWorkerFullError: { timeout: 3e3 },
+  TooManyConcurrentRequests: { timeout: 3e3 },
+  CommitterFullError: { timeout: 3e3 },
+  AwsTooManyRequestsException: { timeout: 3e3 },
+  ExecuteFullError: { timeout: 3e3 },
+  SystemTimeoutError: { timeout: 3e3 },
+  ExpiredInQueue: { timeout: 3e3 },
+  // ErrorMetadata::feature_temporarily_unavailable() that typically indicate a deploy just happened
+  VectorIndexesUnavailable: { timeout: 1e3 },
+  SearchIndexesUnavailable: { timeout: 1e3 },
+  TableSummariesUnavailable: { timeout: 1e3 },
+  // More ErrorMetadata::overloaded()
+  VectorIndexTooLarge: { timeout: 3e3 },
+  SearchIndexTooLarge: { timeout: 3e3 },
+  TooManyWritesInTimePeriod: { timeout: 3e3 }
+};
+function classifyDisconnectError(s) {
+  if (s === void 0) return "Unknown";
+  for (const prefix of Object.keys(
+    serverDisconnectErrors
+  )) {
+    if (s.startsWith(prefix)) {
+      return prefix;
+    }
+  }
+  return "Unknown";
+}
+var WebSocketManager = class {
+  constructor(uri, callbacks, webSocketConstructor, logger, markConnectionStateDirty, debug) {
+    this.markConnectionStateDirty = markConnectionStateDirty;
+    this.debug = debug;
+    __publicField8(this, "socket");
+    __publicField8(this, "connectionCount");
+    __publicField8(this, "_hasEverConnected", false);
+    __publicField8(this, "lastCloseReason");
+    __publicField8(this, "transitionChunkBuffer", null);
+    __publicField8(this, "defaultInitialBackoff");
+    __publicField8(this, "maxBackoff");
+    __publicField8(this, "retries");
+    __publicField8(this, "serverInactivityThreshold");
+    __publicField8(this, "reconnectDueToServerInactivityTimeout");
+    __publicField8(this, "scheduledReconnect", null);
+    __publicField8(this, "networkOnlineHandler", null);
+    __publicField8(this, "pendingNetworkRecoveryInfo", null);
+    __publicField8(this, "uri");
+    __publicField8(this, "onOpen");
+    __publicField8(this, "onResume");
+    __publicField8(this, "onMessage");
+    __publicField8(this, "webSocketConstructor");
+    __publicField8(this, "logger");
+    __publicField8(this, "onServerDisconnectError");
+    this.webSocketConstructor = webSocketConstructor;
+    this.socket = { state: "disconnected" };
+    this.connectionCount = 0;
+    this.lastCloseReason = "InitialConnect";
+    this.defaultInitialBackoff = 1e3;
+    this.maxBackoff = 16e3;
+    this.retries = 0;
+    this.serverInactivityThreshold = 6e4;
+    this.reconnectDueToServerInactivityTimeout = null;
+    this.uri = uri;
+    this.onOpen = callbacks.onOpen;
+    this.onResume = callbacks.onResume;
+    this.onMessage = callbacks.onMessage;
+    this.onServerDisconnectError = callbacks.onServerDisconnectError;
+    this.logger = logger;
+    this.setupNetworkListener();
+    this.connect();
+  }
+  setSocketState(state) {
+    this.socket = state;
+    this._logVerbose(
+      \`socket state changed: \${this.socket.state}, paused: \${"paused" in this.socket ? this.socket.paused : void 0}\`
+    );
+    this.markConnectionStateDirty();
+  }
+  setupNetworkListener() {
+    if (typeof window === "undefined" || typeof window.addEventListener !== "function") {
+      return;
+    }
+    if (this.networkOnlineHandler !== null) {
+      return;
+    }
+    this.networkOnlineHandler = () => {
+      this._logVerbose("network online event detected");
+      this.tryReconnectImmediately();
+    };
+    window.addEventListener("online", this.networkOnlineHandler);
+    this._logVerbose("network online event listener registered");
+  }
+  cleanupNetworkListener() {
+    if (this.networkOnlineHandler && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+      window.removeEventListener("online", this.networkOnlineHandler);
+      this.networkOnlineHandler = null;
+      this._logVerbose("network online event listener removed");
+    }
+  }
+  assembleTransition(chunk) {
+    if (chunk.partNumber < 0 || chunk.partNumber >= chunk.totalParts || chunk.totalParts === 0 || this.transitionChunkBuffer && (this.transitionChunkBuffer.totalParts !== chunk.totalParts || this.transitionChunkBuffer.transitionId !== chunk.transitionId)) {
+      this.transitionChunkBuffer = null;
+      throw new Error("Invalid TransitionChunk");
+    }
+    if (this.transitionChunkBuffer === null) {
+      this.transitionChunkBuffer = {
+        chunks: [],
+        totalParts: chunk.totalParts,
+        transitionId: chunk.transitionId
+      };
+    }
+    if (chunk.partNumber !== this.transitionChunkBuffer.chunks.length) {
+      const expectedLength = this.transitionChunkBuffer.chunks.length;
+      this.transitionChunkBuffer = null;
+      throw new Error(
+        \`TransitionChunk received out of order: expected part \${expectedLength}, got \${chunk.partNumber}\`
+      );
+    }
+    this.transitionChunkBuffer.chunks.push(chunk.chunk);
+    if (this.transitionChunkBuffer.chunks.length === chunk.totalParts) {
+      const fullJson = this.transitionChunkBuffer.chunks.join("");
+      this.transitionChunkBuffer = null;
+      const transition = parseServerMessage(JSON.parse(fullJson));
+      if (transition.type !== "Transition") {
+        throw new Error(
+          \`Expected Transition, got \${transition.type} after assembling chunks\`
+        );
+      }
+      return transition;
+    }
+    return null;
+  }
+  connect() {
+    if (this.socket.state === "terminated") {
+      return;
+    }
+    if (this.socket.state !== "disconnected" && this.socket.state !== "stopped") {
+      throw new Error(
+        "Didn't start connection from disconnected state: " + this.socket.state
+      );
+    }
+    const ws = new this.webSocketConstructor(this.uri);
+    this._logVerbose("constructed WebSocket");
+    this.setSocketState({
+      state: "connecting",
+      ws,
+      paused: "no"
+    });
+    this.resetServerInactivityTimeout();
+    ws.onopen = () => {
+      this.logger.logVerbose("begin ws.onopen");
+      if (this.socket.state !== "connecting") {
+        throw new Error("onopen called with socket not in connecting state");
+      }
+      this.setSocketState({
+        state: "ready",
+        ws,
+        paused: this.socket.paused === "yes" ? "uninitialized" : "no"
+      });
+      this.resetServerInactivityTimeout();
+      if (this.socket.paused === "no") {
+        this._hasEverConnected = true;
+        this.onOpen({
+          connectionCount: this.connectionCount,
+          lastCloseReason: this.lastCloseReason,
+          clientTs: monotonicMillis()
+        });
+      }
+      if (this.lastCloseReason !== "InitialConnect") {
+        if (this.lastCloseReason) {
+          this.logger.log(
+            "WebSocket reconnected at",
+            prettyNow(),
+            "after disconnect due to",
+            this.lastCloseReason
+          );
+        } else {
+          this.logger.log("WebSocket reconnected at", prettyNow());
+        }
+      }
+      this.connectionCount += 1;
+      this.lastCloseReason = null;
+      if (this.pendingNetworkRecoveryInfo !== null) {
+        const { timeSavedMs } = this.pendingNetworkRecoveryInfo;
+        this.pendingNetworkRecoveryInfo = null;
+        this.sendMessage({
+          type: "Event",
+          eventType: "NetworkRecoveryReconnect",
+          event: { timeSavedMs }
+        });
+        this.logger.log(
+          \`Network recovery reconnect saved ~\${Math.round(timeSavedMs / 1e3)}s of waiting\`
+        );
+      }
+    };
+    ws.onerror = (error) => {
+      this.transitionChunkBuffer = null;
+      const message = error.message;
+      if (message) {
+        this.logger.log(\`WebSocket error message: \${message}\`);
+      }
+    };
+    ws.onmessage = (message) => {
+      this.resetServerInactivityTimeout();
+      const messageLength = message.data.length;
+      let serverMessage = parseServerMessage(JSON.parse(message.data));
+      this._logVerbose(\`received ws message with type \${serverMessage.type}\`);
+      if (serverMessage.type === "Ping") {
+        return;
+      }
+      if (serverMessage.type === "TransitionChunk") {
+        const transition = this.assembleTransition(serverMessage);
+        if (!transition) {
+          return;
+        }
+        serverMessage = transition;
+        this._logVerbose(
+          \`assembled full ws message of type \${serverMessage.type}\`
+        );
+      }
+      if (this.transitionChunkBuffer !== null) {
+        this.transitionChunkBuffer = null;
+        this.logger.log(
+          \`Received unexpected \${serverMessage.type} while buffering TransitionChunks\`
+        );
+      }
+      if (serverMessage.type === "Transition") {
+        this.reportLargeTransition({
+          messageLength,
+          transition: serverMessage
+        });
+      }
+      const response = this.onMessage(serverMessage);
+      if (response.hasSyncedPastLastReconnect) {
+        this.retries = 0;
+        this.markConnectionStateDirty();
+      }
+    };
+    ws.onclose = (event) => {
+      this._logVerbose("begin ws.onclose");
+      this.transitionChunkBuffer = null;
+      if (this.lastCloseReason === null) {
+        this.lastCloseReason = event.reason || \`closed with code \${event.code}\`;
+      }
+      if (event.code !== CLOSE_NORMAL && event.code !== CLOSE_GOING_AWAY && // This commonly gets fired on mobile apps when the app is backgrounded
+      event.code !== CLOSE_NO_STATUS && event.code !== CLOSE_NOT_FOUND) {
+        let msg = \`WebSocket closed with code \${event.code}\`;
+        if (event.reason) {
+          msg += \`: \${event.reason}\`;
+        }
+        this.logger.log(msg);
+        if (this.onServerDisconnectError && event.reason) {
+          this.onServerDisconnectError(msg);
+        }
+      }
+      const reason = classifyDisconnectError(event.reason);
+      this.scheduleReconnect(reason);
+      return;
+    };
+  }
+  /**
+   * @returns The state of the {@link Socket}.
+   */
+  socketState() {
+    return this.socket.state;
+  }
+  /**
+   * @param message - A ClientMessage to send.
+   * @returns Whether the message (might have been) sent.
+   */
+  sendMessage(message) {
+    const messageForLog = {
+      type: message.type,
+      ...message.type === "Authenticate" && message.tokenType === "User" ? {
+        value: \`...\${message.value.slice(-7)}\`
+      } : {}
+    };
+    if (this.socket.state === "ready" && this.socket.paused === "no") {
+      const encodedMessage = encodeClientMessage(message);
+      const request = JSON.stringify(encodedMessage);
+      let sent = false;
+      try {
+        this.socket.ws.send(request);
+        sent = true;
+      } catch (error) {
+        this.logger.log(
+          \`Failed to send message on WebSocket, reconnecting: \${error}\`
+        );
+        this.closeAndReconnect("FailedToSendMessage");
+      }
+      this._logVerbose(
+        \`\${sent ? "sent" : "failed to send"} message with type \${message.type}: \${JSON.stringify(
+          messageForLog
+        )}\`
+      );
+      return true;
+    }
+    this._logVerbose(
+      \`message not sent (socket state: \${this.socket.state}, paused: \${"paused" in this.socket ? this.socket.paused : void 0}): \${JSON.stringify(
+        messageForLog
+      )}\`
+    );
+    return false;
+  }
+  resetServerInactivityTimeout() {
+    if (this.socket.state === "terminated") {
+      return;
+    }
+    if (this.reconnectDueToServerInactivityTimeout !== null) {
+      clearTimeout(this.reconnectDueToServerInactivityTimeout);
+      this.reconnectDueToServerInactivityTimeout = null;
+    }
+    this.reconnectDueToServerInactivityTimeout = setTimeout(() => {
+      this.closeAndReconnect("InactiveServer");
+    }, this.serverInactivityThreshold);
+  }
+  scheduleReconnect(reason) {
+    if (this.scheduledReconnect) {
+      clearTimeout(this.scheduledReconnect.timeout);
+      this.scheduledReconnect = null;
+    }
+    this.socket = { state: "disconnected" };
+    const backoff = this.nextBackoff(reason);
+    this.markConnectionStateDirty();
+    this.logger.log(\`Attempting reconnect in \${Math.round(backoff)}ms\`);
+    const scheduledAt = monotonicMillis();
+    const timeoutId = setTimeout(() => {
+      if (this.scheduledReconnect?.timeout === timeoutId) {
+        this.scheduledReconnect = null;
+        this.connect();
+      }
+    }, backoff);
+    this.scheduledReconnect = {
+      timeout: timeoutId,
+      scheduledAt,
+      backoffMs: backoff
+    };
+  }
+  /**
+   * Close the WebSocket and schedule a reconnect.
+   *
+   * This should be used when we hit an error and would like to restart the session.
+   */
+  closeAndReconnect(closeReason) {
+    this._logVerbose(\`begin closeAndReconnect with reason \${closeReason}\`);
+    switch (this.socket.state) {
+      case "disconnected":
+      case "terminated":
+      case "stopped":
+        return;
+      case "connecting":
+      case "ready": {
+        this.lastCloseReason = closeReason;
+        void this.close();
+        this.scheduleReconnect("client");
+        return;
+      }
+      default: {
+        this.socket;
+      }
+    }
+  }
+  /**
+   * Close the WebSocket, being careful to clear the onclose handler to avoid re-entrant
+   * calls. Use this instead of directly calling \`ws.close()\`
+   *
+   * It is the callers responsibility to update the state after this method is called so that the
+   * closed socket is not accessible or used again after this method is called
+   */
+  close() {
+    this.transitionChunkBuffer = null;
+    switch (this.socket.state) {
+      case "disconnected":
+      case "terminated":
+      case "stopped":
+        return Promise.resolve();
+      case "connecting": {
+        const ws = this.socket.ws;
+        ws.onmessage = (_message) => {
+          this._logVerbose("Ignoring message received after close");
+        };
+        return new Promise((r) => {
+          ws.onclose = () => {
+            this._logVerbose("Closed after connecting");
+            r();
+          };
+          ws.onopen = () => {
+            this._logVerbose("Opened after connecting");
+            ws.close();
+          };
+        });
+      }
+      case "ready": {
+        this._logVerbose("ws.close called");
+        const ws = this.socket.ws;
+        ws.onmessage = (_message) => {
+          this._logVerbose("Ignoring message received after close");
+        };
+        const result = new Promise((r) => {
+          ws.onclose = () => {
+            r();
+          };
+        });
+        ws.close();
+        return result;
+      }
+      default: {
+        this.socket;
+        return Promise.resolve();
+      }
+    }
+  }
+  /**
+   * Close the WebSocket and do not reconnect.
+   * @returns A Promise that resolves when the WebSocket \`onClose\` callback is called.
+   */
+  terminate() {
+    if (this.reconnectDueToServerInactivityTimeout) {
+      clearTimeout(this.reconnectDueToServerInactivityTimeout);
+    }
+    if (this.scheduledReconnect) {
+      clearTimeout(this.scheduledReconnect.timeout);
+      this.scheduledReconnect = null;
+    }
+    this.cleanupNetworkListener();
+    switch (this.socket.state) {
+      case "terminated":
+      case "stopped":
+      case "disconnected":
+      case "connecting":
+      case "ready": {
+        const result = this.close();
+        this.setSocketState({ state: "terminated" });
+        return result;
+      }
+      default: {
+        this.socket;
+        throw new Error(
+          \`Invalid websocket state: \${this.socket.state}\`
+        );
+      }
+    }
+  }
+  stop() {
+    switch (this.socket.state) {
+      case "terminated":
+        return Promise.resolve();
+      case "connecting":
+      case "stopped":
+      case "disconnected":
+      case "ready": {
+        this.cleanupNetworkListener();
+        const result = this.close();
+        this.socket = { state: "stopped" };
+        return result;
+      }
+      default: {
+        this.socket;
+        return Promise.resolve();
+      }
+    }
+  }
+  /**
+   * Create a new WebSocket after a previous \`stop()\`, unless \`terminate()\` was
+   * called before.
+   */
+  tryRestart() {
+    switch (this.socket.state) {
+      case "stopped":
+        break;
+      case "terminated":
+      case "connecting":
+      case "ready":
+      case "disconnected":
+        this.logger.logVerbose("Restart called without stopping first");
+        return;
+      default: {
+        this.socket;
+      }
+    }
+    this.setupNetworkListener();
+    this.connect();
+  }
+  pause() {
+    switch (this.socket.state) {
+      case "disconnected":
+      case "stopped":
+      case "terminated":
+        return;
+      case "connecting":
+      case "ready": {
+        this.socket = { ...this.socket, paused: "yes" };
+        return;
+      }
+      default: {
+        this.socket;
+        return;
+      }
+    }
+  }
+  /**
+   * Try to reconnect immediately, canceling any scheduled reconnect.
+   * This is useful when detecting network recovery.
+   * Only takes action if we're in disconnected state (waiting to reconnect).
+   */
+  tryReconnectImmediately() {
+    this._logVerbose("tryReconnectImmediately called");
+    if (this.socket.state !== "disconnected") {
+      this._logVerbose(
+        \`tryReconnectImmediately called but socket state is \${this.socket.state}, no action taken\`
+      );
+      return;
+    }
+    let timeSavedMs = null;
+    if (this.scheduledReconnect) {
+      const elapsed = monotonicMillis() - this.scheduledReconnect.scheduledAt;
+      timeSavedMs = Math.max(0, this.scheduledReconnect.backoffMs - elapsed);
+      this._logVerbose(
+        \`would have waited \${Math.round(timeSavedMs)}ms more (backoff was \${Math.round(this.scheduledReconnect.backoffMs)}ms, elapsed \${Math.round(elapsed)}ms)\`
+      );
+      clearTimeout(this.scheduledReconnect.timeout);
+      this.scheduledReconnect = null;
+      this._logVerbose("canceled scheduled reconnect");
+    }
+    this.logger.log("Network recovery detected, reconnecting immediately");
+    this.pendingNetworkRecoveryInfo = timeSavedMs !== null ? { timeSavedMs } : null;
+    this.connect();
+  }
+  /**
+   * Resume the state machine if previously paused.
+   */
+  resume() {
+    switch (this.socket.state) {
+      case "connecting":
+        this.socket = { ...this.socket, paused: "no" };
+        return;
+      case "ready":
+        if (this.socket.paused === "uninitialized") {
+          this.socket = { ...this.socket, paused: "no" };
+          this._hasEverConnected = true;
+          this.onOpen({
+            connectionCount: this.connectionCount,
+            lastCloseReason: this.lastCloseReason,
+            clientTs: monotonicMillis()
+          });
+        } else if (this.socket.paused === "yes") {
+          this.socket = { ...this.socket, paused: "no" };
+          this.onResume();
+        }
+        return;
+      case "terminated":
+      case "stopped":
+      case "disconnected":
+        return;
+      default: {
+        this.socket;
+      }
+    }
+    this.connect();
+  }
+  connectionState() {
+    return {
+      isConnected: this.socket.state === "ready",
+      hasEverConnected: this._hasEverConnected,
+      connectionCount: this.connectionCount,
+      connectionRetries: this.retries
+    };
+  }
+  _logVerbose(message) {
+    this.logger.logVerbose(message);
+  }
+  nextBackoff(reason) {
+    const initialBackoff = reason === "client" ? 100 : reason === "Unknown" ? this.defaultInitialBackoff : serverDisconnectErrors[reason].timeout;
+    const baseBackoff = initialBackoff * Math.pow(2, this.retries);
+    this.retries += 1;
+    const actualBackoff = Math.min(baseBackoff, this.maxBackoff);
+    const jitter = actualBackoff * (Math.random() - 0.5);
+    return actualBackoff + jitter;
+  }
+  reportLargeTransition({
+    transition,
+    messageLength
+  }) {
+    if (transition.clientClockSkew === void 0 || transition.serverTs === void 0) {
+      return;
+    }
+    const transitionTransitTime = monotonicMillis() - // client time now
+    // clientClockSkew = (server time + upstream latency) - client time
+    // clientClockSkew is "how many milliseconds behind (slow) is the client clock"
+    // but the latency of the Connect message inflates this, making it appear further behind
+    transition.clientClockSkew - transition.serverTs / 1e6;
+    const prettyTransitionTime = \`\${Math.round(transitionTransitTime)}ms\`;
+    const prettyMessageMB = \`\${Math.round(messageLength / 1e4) / 100}MB\`;
+    const bytesPerSecond = messageLength / (transitionTransitTime / 1e3);
+    const prettyBytesPerSecond = \`\${Math.round(bytesPerSecond / 1e4) / 100}MB per second\`;
+    this._logVerbose(
+      \`received \${prettyMessageMB} transition in \${prettyTransitionTime} at \${prettyBytesPerSecond}\`
+    );
+    if (messageLength > 2e7) {
+      this.logger.log(
+        \`received query results totaling more that 20MB (\${prettyMessageMB}) which will take a long time to download on slower connections\`
+      );
+    } else if (transitionTransitTime > 2e4) {
+      this.logger.log(
+        \`received query results totaling \${prettyMessageMB} which took more than 20s to arrive (\${prettyTransitionTime})\`
+      );
+    }
+    if (this.debug) {
+      this.sendMessage({
+        type: "Event",
+        eventType: "ClientReceivedTransition",
+        event: { transitionTransitTime, messageLength }
+      });
+    }
+  }
+};
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/session.js
+function newSessionId() {
+  return uuidv4();
+}
+function uuidv4() {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = Math.random() * 16 | 0, v2 = c === "x" ? r : r & 3 | 8;
+    return v2.toString(16);
+  });
+}
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/vendor/jwt-decode/index.js
+var InvalidTokenError = class extends Error {
+};
+InvalidTokenError.prototype.name = "InvalidTokenError";
+function b64DecodeUnicode(str) {
+  return decodeURIComponent(
+    atob(str).replace(/(.)/g, (_m, p) => {
+      let code2 = p.charCodeAt(0).toString(16).toUpperCase();
+      if (code2.length < 2) {
+        code2 = "0" + code2;
+      }
+      return "%" + code2;
+    })
+  );
+}
+function base64UrlDecode(str) {
+  let output = str.replace(/-/g, "+").replace(/_/g, "/");
+  switch (output.length % 4) {
+    case 0:
+      break;
+    case 2:
+      output += "==";
+      break;
+    case 3:
+      output += "=";
+      break;
+    default:
+      throw new Error("base64 string is not of the correct length");
+  }
+  try {
+    return b64DecodeUnicode(output);
+  } catch {
+    return atob(output);
+  }
+}
+function jwtDecode(token, options) {
+  if (typeof token !== "string") {
+    throw new InvalidTokenError("Invalid token specified: must be a string");
+  }
+  options || (options = {});
+  const pos = options.header === true ? 0 : 1;
+  const part = token.split(".")[pos];
+  if (typeof part !== "string") {
+    throw new InvalidTokenError(
+      \`Invalid token specified: missing part #\${pos + 1}\`
+    );
+  }
+  let decoded;
+  try {
+    decoded = base64UrlDecode(part);
+  } catch (e) {
+    throw new InvalidTokenError(
+      \`Invalid token specified: invalid base64 for part #\${pos + 1} (\${e.message})\`
+    );
+  }
+  try {
+    return JSON.parse(decoded);
+  } catch (e) {
+    throw new InvalidTokenError(
+      \`Invalid token specified: invalid json for part #\${pos + 1} (\${e.message})\`
+    );
+  }
+}
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/authentication_manager.js
+var __defProp10 = Object.defineProperty;
+var __defNormalProp9 = (obj, key, value) => key in obj ? __defProp10(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField9 = (obj, key, value) => __defNormalProp9(obj, typeof key !== "symbol" ? key + "" : key, value);
+var MAXIMUM_REFRESH_DELAY = 20 * 24 * 60 * 60 * 1e3;
+var MAX_TOKEN_CONFIRMATION_ATTEMPTS = 2;
+var AuthenticationManager = class {
+  constructor(syncState, callbacks, config) {
+    __publicField9(this, "authState", { state: "noAuth" });
+    __publicField9(this, "configVersion", 0);
+    __publicField9(this, "syncState");
+    __publicField9(this, "authenticate");
+    __publicField9(this, "stopSocket");
+    __publicField9(this, "tryRestartSocket");
+    __publicField9(this, "pauseSocket");
+    __publicField9(this, "resumeSocket");
+    __publicField9(this, "clearAuth");
+    __publicField9(this, "logger");
+    __publicField9(this, "refreshTokenLeewaySeconds");
+    __publicField9(this, "lastRefreshChange");
+    __publicField9(this, "tokenConfirmationAttempts", 0);
+    this.syncState = syncState;
+    this.authenticate = callbacks.authenticate;
+    this.stopSocket = callbacks.stopSocket;
+    this.tryRestartSocket = callbacks.tryRestartSocket;
+    this.pauseSocket = callbacks.pauseSocket;
+    this.resumeSocket = callbacks.resumeSocket;
+    this.clearAuth = callbacks.clearAuth;
+    this.logger = config.logger;
+    this.refreshTokenLeewaySeconds = config.refreshTokenLeewaySeconds;
+    this.lastRefreshChange = false;
+  }
+  notifyRefreshChange(isRefreshing) {
+    if (this.authState.state !== "noAuth" && this.authState.state !== "initialRefetch" && this.authState.config.onRefreshChange && this.lastRefreshChange !== isRefreshing) {
+      this.lastRefreshChange = isRefreshing;
+      this.authState.config.onRefreshChange(isRefreshing);
+    }
+  }
+  async setConfig(fetchToken, onChange, onRefreshChange) {
+    this.resetAuthState();
+    this._logVerbose("pausing WS for auth token fetch");
+    this.pauseSocket();
+    const token = await this.fetchTokenAndGuardAgainstRace(fetchToken, {
+      forceRefreshToken: false
+    });
+    if (token.isFromOutdatedConfig) {
+      return;
+    }
+    const config = {
+      fetchToken,
+      onAuthChange: onChange,
+      onRefreshChange
+    };
+    if (token.value) {
+      this.setAuthState({
+        state: "waitingForServerConfirmationOfCachedToken",
+        config,
+        hasRetried: false
+      });
+      this.authenticate(token.value);
+    } else {
+      this.setAuthState({
+        state: "initialRefetch",
+        config
+      });
+      await this.refetchToken();
+    }
+    this._logVerbose("resuming WS after auth token fetch");
+    this.resumeSocket();
+  }
+  onTransition(serverMessage) {
+    if (!this.syncState.isCurrentOrNewerAuthVersion(
+      serverMessage.endVersion.identity
+    )) {
+      return;
+    }
+    if (serverMessage.endVersion.identity <= serverMessage.startVersion.identity) {
+      return;
+    }
+    this._logVerbose(
+      \`auth state is \${this.authState.state} when handling transition\`
+    );
+    this.syncState.markAuthCompletion();
+    if (this.authState.state === "waitingForServerConfirmationOfCachedToken") {
+      this._logVerbose("server confirmed auth token is valid");
+      void this.refetchToken();
+      this.authState.config.onAuthChange(true);
+      return;
+    }
+    if (this.authState.state === "waitingForServerConfirmationOfFreshToken") {
+      this._logVerbose("server confirmed new auth token is valid");
+      this.notifyRefreshChange(false);
+      this.scheduleTokenRefetch(this.authState.token);
+      this.tokenConfirmationAttempts = 0;
+      if (!this.authState.hadAuth) {
+        this.authState.config.onAuthChange(true);
+      }
+    }
+  }
+  onAuthError(serverMessage) {
+    if (serverMessage.authUpdateAttempted === false && (this.authState.state === "waitingForServerConfirmationOfFreshToken" || this.authState.state === "waitingForServerConfirmationOfCachedToken")) {
+      this._logVerbose("ignoring non-auth token expired error");
+      return;
+    }
+    const { baseVersion } = serverMessage;
+    if (!this.syncState.isCurrentOrNewerAuthVersion(baseVersion + 1)) {
+      this._logVerbose("ignoring auth error for previous auth attempt");
+      return;
+    }
+    void this.tryToReauthenticate(serverMessage);
+    return;
+  }
+  // This is similar to \`refetchToken\` defined below, in fact we
+  // don't represent them as different states, but it is different
+  // in that we pause the WebSocket so that mutations
+  // don't retry with bad auth.
+  async tryToReauthenticate(serverMessage) {
+    this._logVerbose(\`attempting to reauthenticate: \${serverMessage.error}\`);
+    if (
+      // No way to fetch another token, kaboom
+      this.authState.state === "noAuth" || // We failed on a fresh token. After a small number of retries, we give up
+      // and clear the auth state to avoid infinite retries.
+      this.authState.state === "waitingForServerConfirmationOfFreshToken" && this.tokenConfirmationAttempts >= MAX_TOKEN_CONFIRMATION_ATTEMPTS
+    ) {
+      this.logger.error(
+        \`Failed to authenticate: "\${serverMessage.error}", check your server auth config\`
+      );
+      if (this.syncState.hasAuth()) {
+        this.syncState.clearAuth();
+      }
+      if (this.authState.state !== "noAuth") {
+        this.setAndReportAuthFailed(this.authState.config.onAuthChange);
+      }
+      return;
+    }
+    if (this.authState.state === "waitingForServerConfirmationOfFreshToken") {
+      this.tokenConfirmationAttempts++;
+      this._logVerbose(
+        \`retrying reauthentication, \${MAX_TOKEN_CONFIRMATION_ATTEMPTS - this.tokenConfirmationAttempts} attempts remaining\`
+      );
+    }
+    this.notifyRefreshChange(true);
+    await this.stopSocket();
+    if (this.authState.state === "noAuth") {
+      return;
+    }
+    const token = await this.fetchTokenAndGuardAgainstRace(
+      this.authState.config.fetchToken,
+      {
+        forceRefreshToken: true
+      }
+    );
+    if (token.isFromOutdatedConfig) {
+      return;
+    }
+    if (token.value && this.syncState.isNewAuth(token.value)) {
+      this.authenticate(token.value);
+      this.setAuthState({
+        state: "waitingForServerConfirmationOfFreshToken",
+        config: this.authState.config,
+        token: token.value,
+        hadAuth: this.authState.state === "notRefetching" || this.authState.state === "waitingForScheduledRefetch"
+      });
+    } else {
+      this._logVerbose("reauthentication failed, could not fetch a new token");
+      if (this.syncState.hasAuth()) {
+        this.syncState.clearAuth();
+      }
+      this.setAndReportAuthFailed(this.authState.config.onAuthChange);
+    }
+    this.tryRestartSocket();
+  }
+  // Force refetch the token and schedule another refetch
+  // before the token expires - an active client should never
+  // need to reauthenticate.
+  async refetchToken() {
+    if (this.authState.state === "noAuth") {
+      return;
+    }
+    this._logVerbose("refetching auth token");
+    const token = await this.fetchTokenAndGuardAgainstRace(
+      this.authState.config.fetchToken,
+      {
+        forceRefreshToken: true
+      }
+    );
+    if (token.isFromOutdatedConfig) {
+      return;
+    }
+    if (token.value) {
+      if (this.syncState.isNewAuth(token.value)) {
+        this.setAuthState({
+          state: "waitingForServerConfirmationOfFreshToken",
+          hadAuth: this.syncState.hasAuth(),
+          token: token.value,
+          config: this.authState.config
+        });
+        this.authenticate(token.value);
+      } else {
+        this.setAuthState({
+          state: "notRefetching",
+          config: this.authState.config
+        });
+      }
+    } else {
+      this._logVerbose("refetching token failed");
+      if (this.syncState.hasAuth()) {
+        this.clearAuth();
+      }
+      this.setAndReportAuthFailed(this.authState.config.onAuthChange);
+    }
+    this._logVerbose(
+      "restarting WS after auth token fetch (if currently stopped)"
+    );
+    this.tryRestartSocket();
+  }
+  scheduleTokenRefetch(token) {
+    if (this.authState.state === "noAuth") {
+      return;
+    }
+    const decodedToken = this.decodeToken(token);
+    if (!decodedToken) {
+      this.logger.error(
+        "Auth token is not a valid JWT, cannot refetch the token"
+      );
+      return;
+    }
+    const { iat, exp } = decodedToken;
+    if (!iat || !exp) {
+      this.logger.error(
+        "Auth token does not have required fields, cannot refetch the token"
+      );
+      return;
+    }
+    const tokenValiditySeconds = exp - iat;
+    if (tokenValiditySeconds <= 2) {
+      this.logger.error(
+        "Auth token does not live long enough, cannot refetch the token"
+      );
+      return;
+    }
+    let delay = Math.min(
+      MAXIMUM_REFRESH_DELAY,
+      (tokenValiditySeconds - this.refreshTokenLeewaySeconds) * 1e3
+    );
+    if (delay <= 0) {
+      this.logger.warn(
+        \`Refetching auth token immediately, configured leeway \${this.refreshTokenLeewaySeconds}s is larger than the token's lifetime \${tokenValiditySeconds}s\`
+      );
+      delay = 0;
+    }
+    const refetchTokenTimeoutId = setTimeout(() => {
+      this._logVerbose("running scheduled token refetch");
+      void this.refetchToken();
+    }, delay);
+    this.setAuthState({
+      state: "waitingForScheduledRefetch",
+      refetchTokenTimeoutId,
+      config: this.authState.config
+    });
+    this._logVerbose(
+      \`scheduled preemptive auth token refetching in \${delay}ms\`
+    );
+  }
+  // Protects against simultaneous calls to \`setConfig\`
+  // while we're fetching a token
+  async fetchTokenAndGuardAgainstRace(fetchToken, fetchArgs) {
+    const originalConfigVersion = ++this.configVersion;
+    this._logVerbose(
+      \`fetching token with config version \${originalConfigVersion}\`
+    );
+    const token = await fetchToken(fetchArgs);
+    if (this.configVersion !== originalConfigVersion) {
+      this._logVerbose(
+        \`stale config version, expected \${originalConfigVersion}, got \${this.configVersion}\`
+      );
+      return { isFromOutdatedConfig: true };
+    }
+    return { isFromOutdatedConfig: false, value: token };
+  }
+  stop() {
+    this.resetAuthState();
+    this.configVersion++;
+    this._logVerbose(\`config version bumped to \${this.configVersion}\`);
+  }
+  setAndReportAuthFailed(onAuthChange) {
+    onAuthChange(false);
+    this.resetAuthState();
+  }
+  // The sole path to \`state === "noAuth"\`; consumers rely on this firing
+  // \`notifyRefreshChange(false)\` to pair any in-flight \`(true)\`. May run
+  // when refresh state is already false.
+  resetAuthState() {
+    this.notifyRefreshChange(false);
+    this.setAuthState({ state: "noAuth" });
+  }
+  setAuthState(newAuth) {
+    const authStateForLog = newAuth.state === "waitingForServerConfirmationOfFreshToken" ? {
+      hadAuth: newAuth.hadAuth,
+      state: newAuth.state,
+      token: \`...\${newAuth.token.slice(-7)}\`
+    } : { state: newAuth.state };
+    this._logVerbose(
+      \`setting auth state to \${JSON.stringify(authStateForLog)}\`
+    );
+    switch (newAuth.state) {
+      case "waitingForScheduledRefetch":
+      case "notRefetching":
+      case "noAuth":
+        this.tokenConfirmationAttempts = 0;
+        break;
+      case "waitingForServerConfirmationOfFreshToken":
+      case "waitingForServerConfirmationOfCachedToken":
+      case "initialRefetch":
+        break;
+      default: {
+        newAuth;
+      }
+    }
+    if (this.authState.state === "waitingForScheduledRefetch") {
+      clearTimeout(this.authState.refetchTokenTimeoutId);
+    }
+    this.authState = newAuth;
+  }
+  decodeToken(token) {
+    try {
+      return jwtDecode(token);
+    } catch (e) {
+      this._logVerbose(
+        \`Error decoding token: \${e instanceof Error ? e.message : "Unknown error"}\`
+      );
+      return null;
+    }
+  }
+  _logVerbose(message) {
+    this.logger.logVerbose(\`\${message} [v\${this.configVersion}]\`);
+  }
+};
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/metrics.js
+var markNames = [
+  "convexClientConstructed",
+  "convexWebSocketOpen",
+  "convexFirstMessageReceived"
+];
+function mark(name, sessionId) {
+  const detail = { sessionId };
+  if (typeof performance === "undefined" || !performance.mark) return;
+  performance.mark(name, { detail });
+}
+function performanceMarkToJson(mark2) {
+  let name = mark2.name.slice("convex".length);
+  name = name.charAt(0).toLowerCase() + name.slice(1);
+  return {
+    name,
+    startTime: mark2.startTime
+  };
+}
+function getMarksReport(sessionId) {
+  if (typeof performance === "undefined" || !performance.getEntriesByName) {
+    return [];
+  }
+  const allMarks = [];
+  for (const name of markNames) {
+    const marks = performance.getEntriesByName(name).filter((entry) => entry.entryType === "mark").filter((mark2) => mark2.detail.sessionId === sessionId);
+    allMarks.push(...marks);
+  }
+  return allMarks.map(performanceMarkToJson);
+}
+
+// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/client.js
+var __defProp11 = Object.defineProperty;
+var __defNormalProp10 = (obj, key, value) => key in obj ? __defProp11(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField10 = (obj, key, value) => __defNormalProp10(obj, typeof key !== "symbol" ? key + "" : key, value);
+var BaseConvexClient = class {
+  /**
+   * @param address - The url of your Convex deployment, often provided
+   * by an environment variable. E.g. \`https://small-mouse-123.convex.cloud\`.
+   * @param onTransition - A callback receiving an array of query tokens
+   * corresponding to query results that have changed -- additional handlers
+   * can be added via \`addOnTransitionHandler\`.
+   * @param options - See {@link BaseConvexClientOptions} for a full description.
+   */
+  constructor(address, onTransition, options) {
+    __publicField10(this, "address");
+    __publicField10(this, "state");
+    __publicField10(this, "requestManager");
+    __publicField10(this, "webSocketManager");
+    __publicField10(this, "authenticationManager");
+    __publicField10(this, "remoteQuerySet");
+    __publicField10(this, "optimisticQueryResults");
+    __publicField10(this, "_transitionHandlerCounter", 0);
+    __publicField10(this, "_nextRequestId");
+    __publicField10(this, "_onTransitionFns", /* @__PURE__ */ new Map());
+    __publicField10(this, "_sessionId");
+    __publicField10(this, "firstMessageReceived", false);
+    __publicField10(this, "debug");
+    __publicField10(this, "logger");
+    __publicField10(this, "maxObservedTimestamp");
+    __publicField10(this, "connectionStateSubscribers", /* @__PURE__ */ new Map());
+    __publicField10(this, "nextConnectionStateSubscriberId", 0);
+    __publicField10(this, "_lastPublishedConnectionState");
+    __publicField10(this, "markConnectionStateDirty", () => {
+      void Promise.resolve().then(() => {
+        const curConnectionState = this.connectionState();
+        if (JSON.stringify(curConnectionState) !== JSON.stringify(this._lastPublishedConnectionState)) {
+          this._lastPublishedConnectionState = curConnectionState;
+          for (const cb of this.connectionStateSubscribers.values()) {
+            cb(curConnectionState);
+          }
+        }
+      });
+    });
+    __publicField10(this, "mark", (name) => {
+      if (this.debug) {
+        mark(name, this.sessionId);
+      }
+    });
+    if (typeof address === "object") {
+      throw new Error(
+        "Passing a ClientConfig object is no longer supported. Pass the URL of the Convex deployment as a string directly."
+      );
+    }
+    if (options?.skipConvexDeploymentUrlCheck !== true) {
+      validateDeploymentUrl(address);
+    }
+    options = { ...options };
+    const authRefreshTokenLeewaySeconds = options.authRefreshTokenLeewaySeconds ?? 10;
+    let webSocketConstructor = options.webSocketConstructor;
+    if (!webSocketConstructor && typeof WebSocket === "undefined") {
+      throw new Error(
+        "No WebSocket global variable defined! To use Convex in an environment without WebSocket try the HTTP client: https://docs.convex.dev/api/classes/browser.ConvexHttpClient"
+      );
+    }
+    webSocketConstructor = webSocketConstructor || WebSocket;
+    this.debug = options.reportDebugInfoToConvex ?? false;
+    this.address = address;
+    this.logger = options.logger === false ? instantiateNoopLogger({ verbose: options.verbose ?? false }) : options.logger !== true && options.logger ? options.logger : instantiateDefaultLogger({ verbose: options.verbose ?? false });
+    const i = address.search("://");
+    if (i === -1) {
+      throw new Error("Provided address was not an absolute URL.");
+    }
+    const origin = address.substring(i + 3);
+    const protocol = address.substring(0, i);
+    let wsProtocol;
+    if (protocol === "http") {
+      wsProtocol = "ws";
+    } else if (protocol === "https") {
+      wsProtocol = "wss";
+    } else {
+      throw new Error(\`Unknown parent protocol \${protocol}\`);
+    }
+    const wsUri = \`\${wsProtocol}://\${origin}/api/\${version}/sync\`;
+    this.state = new LocalSyncState();
+    this.remoteQuerySet = new RemoteQuerySet(
+      (queryId) => this.state.queryPath(queryId),
+      this.logger
+    );
+    this.requestManager = new RequestManager(
+      this.logger,
+      this.markConnectionStateDirty
+    );
+    const pauseSocket = () => {
+      this.webSocketManager.pause();
+      this.state.pause();
+    };
+    this.authenticationManager = new AuthenticationManager(
+      this.state,
+      {
+        authenticate: (token) => {
+          const message = this.state.setAuth(token);
+          this.webSocketManager.sendMessage(message);
+          return message.baseVersion;
+        },
+        stopSocket: () => this.webSocketManager.stop(),
+        tryRestartSocket: () => this.webSocketManager.tryRestart(),
+        pauseSocket,
+        resumeSocket: () => this.webSocketManager.resume(),
+        clearAuth: () => {
+          this.clearAuth();
+        }
+      },
+      {
+        logger: this.logger,
+        refreshTokenLeewaySeconds: authRefreshTokenLeewaySeconds
+      }
+    );
+    this.optimisticQueryResults = new OptimisticQueryResults();
+    this.addOnTransitionHandler((transition) => {
+      onTransition(transition.queries.map((q) => q.token));
+    });
+    this._nextRequestId = 0;
+    this._sessionId = newSessionId();
+    const { unsavedChangesWarning } = options;
+    if (typeof window === "undefined" || typeof window.addEventListener === "undefined") {
+      if (unsavedChangesWarning === true) {
+        throw new Error(
+          "unsavedChangesWarning requested, but window.addEventListener not found! Remove {unsavedChangesWarning: true} from Convex client options."
+        );
+      }
+    } else if (unsavedChangesWarning !== false) {
+      window.addEventListener("beforeunload", (e) => {
+        if (this.requestManager.hasIncompleteRequests()) {
+          e.preventDefault();
+          const confirmationMessage = "Are you sure you want to leave? Your changes may not be saved.";
+          (e || window.event).returnValue = confirmationMessage;
+          return confirmationMessage;
+        }
+      });
+    }
+    this.webSocketManager = new WebSocketManager(
+      wsUri,
+      {
+        onOpen: (reconnectMetadata) => {
+          this.mark("convexWebSocketOpen");
+          this.webSocketManager.sendMessage({
+            ...reconnectMetadata,
+            type: "Connect",
+            sessionId: this._sessionId,
+            maxObservedTimestamp: this.maxObservedTimestamp
+          });
+          this.remoteQuerySet = new RemoteQuerySet(
+            (queryId) => this.state.queryPath(queryId),
+            this.logger
+          );
+          const [querySetModification, authModification] = this.state.restart();
+          if (authModification) {
+            this.webSocketManager.sendMessage(authModification);
+          }
+          this.webSocketManager.sendMessage(querySetModification);
+          for (const message of this.requestManager.restart()) {
+            this.webSocketManager.sendMessage(message);
+          }
+        },
+        onResume: () => {
+          const [querySetModification, authModification] = this.state.resume();
+          if (authModification) {
+            this.webSocketManager.sendMessage(authModification);
+          }
+          if (querySetModification) {
+            this.webSocketManager.sendMessage(querySetModification);
+          }
+          for (const message of this.requestManager.resume()) {
+            this.webSocketManager.sendMessage(message);
+          }
+        },
+        onMessage: (serverMessage) => {
+          if (!this.firstMessageReceived) {
+            this.firstMessageReceived = true;
+            this.mark("convexFirstMessageReceived");
+            this.reportMarks();
+          }
+          switch (serverMessage.type) {
+            case "Transition": {
+              this.observedTimestamp(serverMessage.endVersion.ts);
+              this.authenticationManager.onTransition(serverMessage);
+              this.remoteQuerySet.transition(serverMessage);
+              this.state.transition(serverMessage);
+              const completedRequests = this.requestManager.removeCompleted(
+                this.remoteQuerySet.timestamp()
+              );
+              this.notifyOnQueryResultChanges(completedRequests);
+              break;
+            }
+            case "MutationResponse": {
+              if (serverMessage.success) {
+                this.observedTimestamp(serverMessage.ts);
+              }
+              const completedMutationInfo = this.requestManager.onResponse(serverMessage);
+              if (completedMutationInfo !== null) {
+                this.notifyOnQueryResultChanges(
+                  /* @__PURE__ */ new Map([
+                    [
+                      completedMutationInfo.requestId,
+                      completedMutationInfo.result
+                    ]
+                  ])
+                );
+              }
+              break;
+            }
+            case "ActionResponse": {
+              this.requestManager.onResponse(serverMessage);
+              break;
+            }
+            case "AuthError": {
+              this.authenticationManager.onAuthError(serverMessage);
+              break;
+            }
+            case "FatalError": {
+              const error = logFatalError(this.logger, serverMessage.error);
+              void this.webSocketManager.terminate();
+              throw error;
+            }
+            default: {
+              serverMessage;
+            }
+          }
+          return {
+            hasSyncedPastLastReconnect: this.hasSyncedPastLastReconnect()
+          };
+        },
+        onServerDisconnectError: options.onServerDisconnectError
+      },
+      webSocketConstructor,
+      this.logger,
+      this.markConnectionStateDirty,
+      this.debug
+    );
+    this.mark("convexClientConstructed");
+    if (options.expectAuth) {
+      pauseSocket();
+    }
+  }
+  /**
+   * Return true if there is outstanding work from prior to the time of the most recent restart.
+   * This indicates that the client has not proven itself to have gotten past the issue that
+   * potentially led to the restart. Use this to influence when to reset backoff after a failure.
+   */
+  hasSyncedPastLastReconnect() {
+    const hasSyncedPastLastReconnect = this.requestManager.hasSyncedPastLastReconnect() && this.state.hasSyncedPastLastReconnect();
+    return hasSyncedPastLastReconnect;
+  }
+  observedTimestamp(observedTs) {
+    if (this.maxObservedTimestamp === void 0 || this.maxObservedTimestamp.lessThanOrEqual(observedTs)) {
+      this.maxObservedTimestamp = observedTs;
+    }
+  }
+  getMaxObservedTimestamp() {
+    return this.maxObservedTimestamp;
+  }
+  /**
+   * Compute the current query results based on the remoteQuerySet and the
+   * current optimistic updates and call \`onTransition\` for all the changed
+   * queries.
+   *
+   * @param completedMutations - A set of mutation IDs whose optimistic updates
+   * are no longer needed.
+   */
+  notifyOnQueryResultChanges(completedRequests) {
+    const remoteQueryResults = this.remoteQuerySet.remoteQueryResults();
+    const queryTokenToValue = /* @__PURE__ */ new Map();
+    for (const [queryId, result] of remoteQueryResults) {
+      const queryToken = this.state.queryToken(queryId);
+      if (queryToken !== null) {
+        const query = {
+          result,
+          udfPath: this.state.queryPath(queryId),
+          args: this.state.queryArgs(queryId)
+        };
+        queryTokenToValue.set(queryToken, query);
+      }
+    }
+    const changedQueryTokens = this.optimisticQueryResults.ingestQueryResultsFromServer(
+      queryTokenToValue,
+      new Set(completedRequests.keys())
+    );
+    this.handleTransition({
+      queries: changedQueryTokens.map((token) => {
+        const optimisticResult = this.optimisticQueryResults.rawQueryResult(token);
+        return {
+          token,
+          modification: {
+            kind: "Updated",
+            result: optimisticResult
+          }
+        };
+      }),
+      reflectedMutations: Array.from(completedRequests).map(
+        ([requestId, result]) => ({
+          requestId,
+          result
+        })
+      ),
+      timestamp: this.remoteQuerySet.timestamp()
+    });
+  }
+  handleTransition(transition) {
+    for (const fn of this._onTransitionFns.values()) {
+      fn(transition);
+    }
+  }
+  /**
+   * Add a handler that will be called on a transition.
+   *
+   * Any external side effects (e.g. setting React state) should be handled here.
+   *
+   * @param fn
+   *
+   * @returns
+   */
+  addOnTransitionHandler(fn) {
+    const id = this._transitionHandlerCounter++;
+    this._onTransitionFns.set(id, fn);
+    return () => this._onTransitionFns.delete(id);
+  }
+  /**
+   * Get the current JWT auth token and decoded claims.
+   */
+  getCurrentAuthClaims() {
+    const authToken = this.state.getAuth();
+    let decoded = {};
+    if (authToken && authToken.tokenType === "User") {
+      try {
+        decoded = authToken ? jwtDecode(authToken.value) : {};
+      } catch {
+        decoded = {};
+      }
+    } else {
+      return void 0;
+    }
+    return { token: authToken.value, decoded };
+  }
+  /**
+   * Set the authentication token to be used for subsequent queries and mutations.
+   * \`fetchToken\` will be called automatically again if a token expires.
+   * \`fetchToken\` should return \`null\` if the token cannot be retrieved, for example
+   * when the user's rights were permanently revoked.
+   * @param fetchToken - an async function returning the JWT-encoded OpenID Connect Identity Token
+   * @param onChange - a callback that will be called when the authentication status changes
+   * @param onRefreshChange - a callback called with \`true\` when the socket is paused to fetch a replacement token after a server rejection, and \`false\` when refresh completes
+   */
+  setAuth(fetchToken, onChange, onRefreshChange) {
+    void this.authenticationManager.setConfig(
+      fetchToken,
+      onChange,
+      onRefreshChange
+    );
+  }
+  hasAuth() {
+    return this.state.hasAuth();
+  }
+  /** @internal */
+  setAdminAuth(value, fakeUserIdentity) {
+    const message = this.state.setAdminAuth(value, fakeUserIdentity);
+    this.webSocketManager.sendMessage(message);
+  }
+  clearAuth() {
+    const message = this.state.clearAuth();
+    this.webSocketManager.sendMessage(message);
+  }
+  /**
+     * Subscribe to a query function.
+     *
+     * Whenever this query's result changes, the \`onTransition\` callback
+     * passed into the constructor will be called.
+     *
+     * @param name - The name of the query.
+     * @param args - An arguments object for the query. If this is omitted, the
+     * arguments will be \`{}\`.
+     * @param options - A {@link SubscribeOptions} options object for this query.
+  
+     * @returns An object containing a {@link QueryToken} corresponding to this
+     * query and an \`unsubscribe\` callback.
+     */
+  subscribe(name, args, options) {
+    const argsObject = parseArgs(args);
+    const { modification, queryToken, unsubscribe } = this.state.subscribe(
+      name,
+      argsObject,
+      options?.journal,
+      options?.componentPath
+    );
+    if (modification !== null) {
+      this.webSocketManager.sendMessage(modification);
+    }
+    return {
+      queryToken,
+      unsubscribe: () => {
+        const modification2 = unsubscribe();
+        if (modification2) {
+          this.webSocketManager.sendMessage(modification2);
+        }
+      }
+    };
+  }
+  /**
+   * A query result based only on the current, local state.
+   *
+   * The only way this will return a value is if we're already subscribed to the
+   * query or its value has been set optimistically.
+   */
+  localQueryResult(udfPath, args) {
+    const argsObject = parseArgs(args);
+    const queryToken = serializePathAndArgs(udfPath, argsObject);
+    return this.optimisticQueryResults.queryResult(queryToken);
+  }
+  /**
+   * Get query result by query token based on current, local state
+   *
+   * The only way this will return a value is if we're already subscribed to the
+   * query or its value has been set optimistically.
+   *
+   * @internal
+   */
+  localQueryResultByToken(queryToken) {
+    return this.optimisticQueryResults.queryResult(queryToken);
+  }
+  /**
+   * Whether local query result is available for a token.
+   *
+   * This method does not throw if the result is an error.
+   *
+   * @internal
+   */
+  hasLocalQueryResultByToken(queryToken) {
+    return this.optimisticQueryResults.hasQueryResult(queryToken);
+  }
+  /**
+   * @internal
+   */
+  localQueryLogs(udfPath, args) {
+    const argsObject = parseArgs(args);
+    const queryToken = serializePathAndArgs(udfPath, argsObject);
+    return this.optimisticQueryResults.queryLogs(queryToken);
+  }
+  /**
+   * Retrieve the current {@link QueryJournal} for this query function.
+   *
+   * If we have not yet received a result for this query, this will be \`undefined\`.
+   *
+   * @param name - The name of the query.
+   * @param args - The arguments object for this query.
+   * @returns The query's {@link QueryJournal} or \`undefined\`.
+   */
+  queryJournal(name, args) {
+    const argsObject = parseArgs(args);
+    const queryToken = serializePathAndArgs(name, argsObject);
+    return this.state.queryJournal(queryToken);
+  }
+  /**
+   * Get the current {@link ConnectionState} between the client and the Convex
+   * backend.
+   *
+   * @returns The {@link ConnectionState} with the Convex backend.
+   */
+  connectionState() {
+    const wsConnectionState = this.webSocketManager.connectionState();
+    return {
+      hasInflightRequests: this.requestManager.hasInflightRequests(),
+      isWebSocketConnected: wsConnectionState.isConnected,
+      hasEverConnected: wsConnectionState.hasEverConnected,
+      connectionCount: wsConnectionState.connectionCount,
+      connectionRetries: wsConnectionState.connectionRetries,
+      timeOfOldestInflightRequest: this.requestManager.timeOfOldestInflightRequest(),
+      inflightMutations: this.requestManager.inflightMutations(),
+      inflightActions: this.requestManager.inflightActions()
+    };
+  }
+  /**
+   * Subscribe to the {@link ConnectionState} between the client and the Convex
+   * backend, calling a callback each time it changes.
+   *
+   * Subscribed callbacks will be called when any part of ConnectionState changes.
+   * ConnectionState may grow in future versions (e.g. to provide a array of
+   * inflight requests) in which case callbacks would be called more frequently.
+   *
+   * @returns An unsubscribe function to stop listening.
+   */
+  subscribeToConnectionState(cb) {
+    const id = this.nextConnectionStateSubscriberId++;
+    this.connectionStateSubscribers.set(id, cb);
+    return () => {
+      this.connectionStateSubscribers.delete(id);
+    };
+  }
+  /**
+     * Execute a mutation function.
+     *
+     * @param name - The name of the mutation.
+     * @param args - An arguments object for the mutation. If this is omitted,
+     * the arguments will be \`{}\`.
+     * @param options - A {@link MutationOptions} options object for this mutation.
+  
+     * @returns - A promise of the mutation's result.
+     */
+  async mutation(name, args, options) {
+    const result = await this.mutationInternal(name, args, options);
+    if (!result.success) {
+      if (result.errorData !== void 0) {
+        throw forwardData(
+          result,
+          new ConvexError(
+            createHybridErrorStacktrace("mutation", name, result)
+          )
+        );
+      }
+      throw new Error(createHybridErrorStacktrace("mutation", name, result));
+    }
+    return result.value;
+  }
+  /**
+   * @internal
+   */
+  async mutationInternal(udfPath, args, options, componentPath) {
+    const { mutationPromise } = this.enqueueMutation(
+      udfPath,
+      args,
+      options,
+      componentPath
+    );
+    return mutationPromise;
+  }
+  /**
+   * @internal
+   */
+  enqueueMutation(udfPath, args, options, componentPath) {
+    const mutationArgs = parseArgs(args);
+    this.tryReportLongDisconnect();
+    const requestId = this.nextRequestId;
+    this._nextRequestId++;
+    if (options !== void 0) {
+      const optimisticUpdate = options.optimisticUpdate;
+      if (optimisticUpdate !== void 0) {
+        const wrappedUpdate = (localQueryStore) => {
+          const result = optimisticUpdate(
+            localQueryStore,
+            mutationArgs
+          );
+          if (result instanceof Promise) {
+            this.logger.warn(
+              "Optimistic update handler returned a Promise. Optimistic updates should be synchronous."
+            );
+          }
+        };
+        const changedQueryTokens = this.optimisticQueryResults.applyOptimisticUpdate(
+          wrappedUpdate,
+          requestId
+        );
+        const changedQueries = changedQueryTokens.map((token) => {
+          const localResult = this.localQueryResultByToken(token);
+          return {
+            token,
+            modification: {
+              kind: "Updated",
+              result: localResult === void 0 ? void 0 : {
+                success: true,
+                value: localResult,
+                logLines: []
+              }
+            }
+          };
+        });
+        this.handleTransition({
+          queries: changedQueries,
+          reflectedMutations: [],
+          timestamp: this.remoteQuerySet.timestamp()
+        });
+      }
+    }
+    const message = {
+      type: "Mutation",
+      requestId,
+      udfPath,
+      componentPath,
+      args: [convexToJson(mutationArgs)]
+    };
+    const mightBeSent = this.webSocketManager.sendMessage(message);
+    const mutationPromise = this.requestManager.request(message, mightBeSent);
+    return {
+      requestId,
+      mutationPromise
+    };
+  }
+  /**
+   * Execute an action function.
+   *
+   * @param name - The name of the action.
+   * @param args - An arguments object for the action. If this is omitted,
+   * the arguments will be \`{}\`.
+   * @returns A promise of the action's result.
+   */
+  async action(name, args) {
+    const result = await this.actionInternal(name, args);
+    if (!result.success) {
+      if (result.errorData !== void 0) {
+        throw forwardData(
+          result,
+          new ConvexError(createHybridErrorStacktrace("action", name, result))
+        );
+      }
+      throw new Error(createHybridErrorStacktrace("action", name, result));
+    }
+    return result.value;
+  }
+  /**
+   * @internal
+   */
+  async actionInternal(udfPath, args, componentPath) {
+    const actionArgs = parseArgs(args);
+    const requestId = this.nextRequestId;
+    this._nextRequestId++;
+    this.tryReportLongDisconnect();
+    const message = {
+      type: "Action",
+      requestId,
+      udfPath,
+      componentPath,
+      args: [convexToJson(actionArgs)]
+    };
+    const mightBeSent = this.webSocketManager.sendMessage(message);
+    return this.requestManager.request(message, mightBeSent);
+  }
+  /**
+   * Close any network handles associated with this client and stop all subscriptions.
+   *
+   * Call this method when you're done with an {@link BaseConvexClient} to
+   * dispose of its sockets and resources.
+   *
+   * @returns A \`Promise\` fulfilled when the connection has been completely closed.
+   */
+  async close() {
+    this.authenticationManager.stop();
+    return this.webSocketManager.terminate();
+  }
+  /**
+   * Return the address for this client, useful for creating a new client.
+   *
+   * Not guaranteed to match the address with which this client was constructed:
+   * it may be canonicalized.
+   */
+  get url() {
+    return this.address;
+  }
+  /**
+   * @internal
+   */
+  get nextRequestId() {
+    return this._nextRequestId;
+  }
+  /**
+   * @internal
+   */
+  get sessionId() {
+    return this._sessionId;
+  }
+  /**
+   * Reports performance marks to the server. This should only be called when
+   * we have a functional websocket.
+   */
+  reportMarks() {
+    if (this.debug) {
+      const report = getMarksReport(this.sessionId);
+      this.webSocketManager.sendMessage({
+        type: "Event",
+        eventType: "ClientConnect",
+        event: report
+      });
+    }
+  }
+  tryReportLongDisconnect() {
+    if (!this.debug) {
+      return;
+    }
+    const timeOfOldestRequest = this.connectionState().timeOfOldestInflightRequest;
+    if (timeOfOldestRequest === null || Date.now() - timeOfOldestRequest.getTime() <= 60 * 1e3) {
+      return;
+    }
+    const endpoint = \`\${this.address}/api/debug_event\`;
+    fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: "Bearer " + params.convexToken
+        "Convex-Client": \`npm-\${version}\`
       },
-      body: JSON.stringify({
-        path: "github:getInstallationTokenAction",
-        args: { repoId: params.repoId },
-        format: "json"
-      })
+      body: JSON.stringify({ event: "LongWebsocketDisconnect" })
+    }).then((response) => {
+      if (!response.ok) {
+        this.logger.warn(
+          "Analytics request failed with response:",
+          response.body
+        );
+      }
+    }).catch((error) => {
+      this.logger.warn("Analytics response failed with error:", error);
     });
-    if (!response.ok) return { token: null };
-    const token = tokenFromActionResponse(await readResponseJson(response));
-    return token ? { token } : { token: null };
-  } catch {
-    return { token: null };
   }
-}
-function applyGithubTokenToEnv(env, token) {
-  env.GITHUB_TOKEN = token;
-  env.GH_TOKEN = token;
-}
-async function ensureGithubToken(params) {
-  const convexUrl = params.convexUrl;
-  const convexToken = params.convexToken;
-  const repoId = params.repoId;
-  if (!convexUrl || !convexToken || !repoId) {
-    return { refreshed: false };
+};
+
+// packages/backend/callback-src/runtime/claimGate.ts
+var HAS_PENDING_CLAIM = "sessionWorkflow:hasPendingClaim";
+var REAUTHENTICATE_AFTER_MS = 3e4;
+var ClaimGate = class {
+  constructor(isConnected) {
+    this.isConnected = isConnected;
   }
-  const result = await fetchInstallationToken({
-    convexUrl,
-    convexToken,
-    repoId,
-    fetchFn: params.fetchFn
-  });
-  if (result.token === null) return { refreshed: false };
-  applyGithubTokenToEnv(params.env ?? process.env, result.token);
-  return { refreshed: true };
+  signal = "unknown";
+  lastClaimAtMs = 0;
+  wakePending = false;
+  wakeSleeper = null;
+  receive(signal) {
+    this.signal = signal;
+    if (signal !== "pending") return;
+    if (this.wakeSleeper) this.wakeSleeper();
+    else this.wakePending = true;
+  }
+  takeClaimSlot(params) {
+    const now = params.now ?? Date.now();
+    const safetyMs = params.busy ? DAEMON_CLAIM_POLL_TIMING.quietBusyClaimMs : DAEMON_CLAIM_POLL_TIMING.quietIdleClaimMs;
+    const skip = this.signal === "quiet" && !params.hasSteerAcks && now - this.lastClaimAtMs < safetyMs && this.isConnected();
+    if (skip) return false;
+    this.lastClaimAtMs = now;
+    return true;
+  }
+  sleep(ms) {
+    if (this.wakePending) {
+      this.wakePending = false;
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      const wake = () => {
+        clearTimeout(timer);
+        this.wakeSleeper = null;
+        resolve();
+      };
+      const timer = setTimeout(wake, ms);
+      this.wakeSleeper = wake;
+    });
+  }
+};
+function openClaimGate() {
+  if (!CONVEX_URL || typeof WebSocket === "undefined") {
+    return new ClaimGate(() => false);
+  }
+  const target2 = entityMutationArgs({});
+  const client = new BaseConvexClient(
+    CONVEX_URL,
+    () => gate.receive(readClaimSignal(client, target2)),
+    {
+      skipConvexDeploymentUrlCheck: true,
+      unsavedChangesWarning: false,
+      logger: false
+    }
+  );
+  const gate = new ClaimGate(
+    () => client.connectionState().isWebSocketConnected
+  );
+  const authenticate = () => {
+    client.setAuth(
+      () => currentVmToken().catch(() => null),
+      (authenticated) => {
+        if (!authenticated) setTimeout(authenticate, REAUTHENTICATE_AFTER_MS);
+      }
+    );
+  };
+  authenticate();
+  client.subscribe(HAS_PENDING_CLAIM, target2);
+  return gate;
 }
-async function refreshDaemonGithubTokenFromEnv() {
-  return ensureGithubToken({
-    convexUrl: CONVEX_URL,
-    convexToken: CONVEX_TOKEN,
-    repoId: REPO_ID
-  });
+function readClaimSignal(client, target2) {
+  try {
+    const pending = client.localQueryResult(HAS_PENDING_CLAIM, target2);
+    if (pending === void 0) return "unknown";
+    return pending === false ? "quiet" : "pending";
+  } catch (error) {
+    log("claim signal failed, polling instead: " + String(error));
+    return "unknown";
+  }
 }
 
-// callback-src/runtime/daemonSupervisor.ts
+// packages/backend/callback-src/runtime/daemonSupervisor.ts
 var DaemonSupervisor = class {
   active = { phase: "idle" };
   pendingClaimValue = null;
@@ -6050,18 +10303,207 @@ var DaemonSupervisor = class {
   }
 };
 
-// callback-src/providers/claudeSdkDaemon.ts
-function readDaemonPidFile() {
-  return readPidFromFile(DAEMON_PID_FILE);
+// packages/backend/callback-src/parse/claudeGoal.ts
+var GOAL_SET_PREFIX = "Goal set: ";
+var GOAL_CLEARED_PREFIX = "Goal cleared: ";
+var NO_GOAL_SET = "No goal set";
+var GOAL_ACTIVE = /^Goal active: ([\\s\\S]+?) \\((?:not yet evaluated|(\\d+) turns?)\\)/;
+var STOP_HOOK_FEEDBACK_PREFIX = "Stop hook feedback:\\n[";
+var UNRECOVERABLE_CLEAR_PREFIX = "Goal cleared after an unrecoverable error";
+var FEEDBACK_CONDITION_LIMIT = 500;
+var LAST_CHECK_LIMIT = 500;
+function textOf(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  let text = "";
+  for (const part of content) {
+    if (typeof part === "object" && part !== null && !Array.isArray(part) && part.type === "text" && typeof part.text === "string") {
+      text += part.text;
+    }
+  }
+  return text;
 }
+function isRootFrame(message) {
+  const parent = message.parent_tool_use_id;
+  return parent === void 0 || parent === null;
+}
+function assistantModel(message) {
+  const inner = message.message;
+  if (!isJsonObject(inner)) {
+    return void 0;
+  }
+  return typeof inner.model === "string" ? inner.model : void 0;
+}
+function messageContent(message) {
+  const inner = message.message;
+  if (!isJsonObject(inner)) {
+    return void 0;
+  }
+  return inner.content;
+}
+function isGoalWorkFrame(message) {
+  if (message.type !== "assistant" || !isRootFrame(message)) return false;
+  const model = assistantModel(message);
+  return model !== void 0 && model !== "<synthetic>";
+}
+function stopHookReason(text, objective) {
+  if (!text.startsWith(STOP_HOOK_FEEDBACK_PREFIX)) return void 0;
+  const rest = text.slice(STOP_HOOK_FEEDBACK_PREFIX.length);
+  const full = objective + "]: ";
+  if (rest.startsWith(full)) return rest.slice(full.length).trim();
+  if (objective.length <= FEEDBACK_CONDITION_LIMIT) return void 0;
+  const head = objective.slice(0, FEEDBACK_CONDITION_LIMIT - 100);
+  if (!rest.startsWith(head)) return void 0;
+  const end = rest.indexOf("]: ", head.length);
+  return end === -1 ? void 0 : rest.slice(end + 3).trim();
+}
+function nextClaudeGoal(current, message) {
+  if (!isRootFrame(message)) return void 0;
+  if (message.type === "assistant") {
+    if (assistantModel(message) !== "<synthetic>") return void 0;
+    const text = textOf(messageContent(message)).trim();
+    if (text.startsWith(GOAL_SET_PREFIX)) {
+      const objective2 = text.slice(GOAL_SET_PREFIX.length).trim();
+      return objective2 ? { objective: objective2, status: "active", checks: 0 } : void 0;
+    }
+    if (text.startsWith(GOAL_CLEARED_PREFIX)) return null;
+    if (text === NO_GOAL_SET || text.startsWith(NO_GOAL_SET + ". ")) {
+      return null;
+    }
+    const active = GOAL_ACTIVE.exec(text);
+    const objective = active?.[1];
+    if (objective === void 0) return void 0;
+    const sameGoal2 = current?.objective === objective;
+    return {
+      objective,
+      status: "active",
+      checks: Number(active?.[2] ?? 0),
+      ...sameGoal2 && current?.lastCheck !== void 0 ? { lastCheck: current.lastCheck } : {}
+    };
+  }
+  if (message.type === "system" && message.subtype === "informational") {
+    const content = message.content;
+    return typeof content === "string" && content.startsWith(UNRECOVERABLE_CLEAR_PREFIX) ? null : void 0;
+  }
+  if (message.type === "user" && message.isSynthetic === true && current?.status === "active") {
+    const reason = stopHookReason(
+      textOf(messageContent(message)),
+      current.objective
+    );
+    if (reason === void 0) return void 0;
+    return {
+      ...current,
+      checks: current.checks + 1,
+      ...reason ? { lastCheck: reason.slice(0, LAST_CHECK_LIMIT) } : {}
+    };
+  }
+  return void 0;
+}
+function goalAfterTurn(current, turn) {
+  if (current?.status !== "active" || !turn.modelWorked || !turn.endedCleanly || turn.backgroundWorkRunning) {
+    return current;
+  }
+  return {
+    objective: current.objective,
+    status: "complete",
+    checks: current.checks
+  };
+}
+function isCleanTurnEnd(result) {
+  if (result.type !== "result") return false;
+  if (result.subtype !== "success" || result.is_error === true) return false;
+  const reason = result.terminal_reason;
+  return reason === void 0 || reason === null || reason === "completed";
+}
+function sameGoal(a, b) {
+  if (a === null || b === null) return a === b;
+  return a.objective === b.objective && a.status === b.status && a.checks === b.checks && a.lastCheck === b.lastCheck;
+}
+
+// packages/backend/callback-src/providers/claudeGoalSync.ts
+var goal;
+var modelWorkedThisTurn = false;
+var backgroundTaskCount = 0;
+function createGoalWriter(persist, retry) {
+  let state = { phase: "idle" };
+  async function write(value) {
+    state = { phase: "writing", desired: value };
+    try {
+      await persist(value);
+    } catch {
+      state = { phase: "retry", desired: state.desired };
+      retry(() => {
+        if (state.phase === "retry") void write(state.desired);
+      });
+      return;
+    }
+    if (!sameGoal(value, state.desired)) {
+      void write(state.desired);
+    } else {
+      state = { phase: "idle", acknowledged: value };
+    }
+  }
+  return (desired) => {
+    if (state.phase !== "idle") {
+      state.desired = desired;
+    } else if (state.acknowledged === void 0 || !sameGoal(state.acknowledged, desired)) {
+      void write(desired);
+    }
+  };
+}
+function goalJson(value) {
+  if (value === null) return null;
+  return {
+    objective: value.objective,
+    status: value.status,
+    checks: value.checks,
+    ...value.lastCheck === void 0 ? {} : { lastCheck: value.lastCheck }
+  };
+}
+var persistGoal = createGoalWriter(
+  async (value) => {
+    if (!UPDATE_GOAL_MUTATION) return;
+    const args = buildEntityMutationArgs(ENTITY_ID_FIELD, ENTITY_ID, {
+      goal: goalJson(value)
+    });
+    await callConvexWithRetry("mutation", UPDATE_GOAL_MUTATION, args);
+  },
+  (resume) => {
+    log("daemon: retrying latest goal after sync failure");
+    setTimeout(resume, 1e4).unref();
+  }
+);
+function setGoal(next) {
+  if (goal !== void 0 && sameGoal(goal, next)) return;
+  goal = next;
+  if (!UPDATE_GOAL_MUTATION) return;
+  log("daemon: goal " + (next === null ? "cleared" : next.status));
+  persistGoal(next);
+}
+function trackClaudeGoalFrame(message) {
+  if (message.type === "system" && message.subtype === "background_tasks_changed" && Array.isArray(message.tasks)) {
+    backgroundTaskCount = message.tasks.length;
+  }
+  if (isGoalWorkFrame(message)) modelWorkedThisTurn = true;
+  const next = nextClaudeGoal(goal ?? null, message);
+  if (next !== void 0) setGoal(next);
+  if (message.type !== "result" || isZeroWorkTaskNotificationResult(message)) {
+    return;
+  }
+  const current = goal ?? null;
+  const after = goalAfterTurn(current, {
+    modelWorked: modelWorkedThisTurn,
+    endedCleanly: isCleanTurnEnd(message),
+    backgroundWorkRunning: backgroundTaskCount > 0
+  });
+  if (after !== current) setGoal(after);
+  modelWorkedThisTurn = false;
+}
+
+// packages/backend/callback-src/providers/claudeSdkDaemon.ts
 var daemonPaths = resolveDaemonPaths();
-var DAEMON_PID_FILE = daemonPaths.pid;
 var IDLE_EXIT_MS = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
-var FENCE_POLL_INTERVAL_MS = DAEMON_CLAIM_POLL_TIMING.fencePollIntervalMs;
 var PROMPT_POLL_INTERVAL_MS = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
-var PROMPT_POLL_IDLE_INTERVAL_MS = DAEMON_CLAIM_POLL_TIMING.idlePollIntervalMs;
-var PROMPT_POLL_FAST_WINDOW_MS = DAEMON_CLAIM_POLL_TIMING.fastPollWindowMs;
-var NO_MESSAGE_TIMEOUT_MS = NO_OUTPUT_TIMEOUT_MS * 5;
 var WATCHDOG_TICK_MS = 5e3;
 var CANCEL_SETTLE_TIMEOUT_MS = 3e4;
 var turnActive = false;
@@ -6081,15 +10523,7 @@ var unsettledBackgroundAgents = /* @__PURE__ */ new Map();
 var pendingAgentStops = /* @__PURE__ */ new Set();
 var currentAgentRunner = null;
 var usageRefreshInFlight = false;
-function entityMutationArgs(fields) {
-  return buildEntityMutationArgs(ENTITY_ID_FIELD, ENTITY_ID, fields);
-}
-function cleanOwnedMarkers() {
-  cleanOwnedDaemonMarkers({
-    paths: daemonPaths,
-    includeLegacySessionPaths: ENTITY_ID_FIELD === "sessionId"
-  });
-}
+var wakeIdlePump = null;
 function beginWatchedTurn() {
   turnActive = true;
   turnStartedAtMs = Date.now();
@@ -6111,14 +10545,14 @@ async function failTurnAndExit(error) {
     });
   } catch {
   }
-  cleanOwnedMarkers();
+  cleanOwnedMarkers(daemonPaths);
   await stopStreamingLoops();
   process.exit(1);
 }
 async function exitWithoutCompletion(reason) {
   log("daemon: exiting without completion \\u2014 " + reason);
   persistTurnWork();
-  cleanOwnedMarkers();
+  cleanOwnedMarkers(daemonPaths);
   await stopStreamingLoops();
 }
 function startTurnWatchdog() {
@@ -6145,11 +10579,11 @@ function startTurnWatchdog() {
       turnActive = false;
       if (supervisor.currentTurn?.kind === "synthetic") {
         void failSyntheticTurn(
-          "The assistant exceeded the maximum turn runtime."
+          TURN_MAX_RUNTIME_ERROR
         );
       } else {
         void failTurnAndExit(
-          "The assistant exceeded the maximum turn runtime."
+          TURN_MAX_RUNTIME_ERROR
         );
       }
     } else if (now - lastMessageAtMs > NO_MESSAGE_TIMEOUT_MS) {
@@ -6170,12 +10604,13 @@ function startTurnWatchdog() {
 function createPromptStream() {
   const queue = [];
   let notify = null;
-  const push = (text) => {
+  const push = (text, priority) => {
     queue.push({
       type: "user",
       message: { role: "user", content: text },
       parent_tool_use_id: null,
-      session_id: callbackState.activeClaudeSessionId || ""
+      session_id: callbackState.activeClaudeSessionId || "",
+      ...priority ? { priority } : {}
     });
     const resume = notify;
     notify = null;
@@ -6201,9 +10636,6 @@ function createPromptStream() {
   };
   return { push, iterable };
 }
-async function refreshGithubToken() {
-  await refreshDaemonGithubTokenFromEnv();
-}
 function resetTurnState() {
   resetDaemonTurnStreamingState();
   callbackState.awaitingQuestionAnswer = false;
@@ -6211,7 +10643,10 @@ function resetTurnState() {
 async function finalizeTurn(output, readUsage) {
   await drainStreamingAndCompleteSteps();
   const resultEvent = extractResultEvent(output);
-  const activityLog = serializeSteps(callbackState.accumulatedSteps);
+  const activityLog = serializeFinalSteps(
+    callbackState.accumulatedSteps,
+    resultEvent?.result ?? ""
+  );
   const success = resultEvent ? !resultEvent.isError : false;
   const completionArgs = buildTurnCompletionPayload({
     success,
@@ -6244,23 +10679,12 @@ function readSyntheticTurnMessageId(result) {
   const messageId = payload.messageId;
   return typeof messageId === "string" ? messageId : null;
 }
-function readParentToolUseId(message) {
-  const parentField = message.parent_tool_use_id;
-  if (typeof parentField === "string" && parentField.trim()) {
-    return parentField.trim();
-  }
-  return null;
-}
-function readStringField2(message, field) {
-  const value = message[field];
-  return typeof value === "string" && value.trim() ? value.trim() : void 0;
-}
 function recogniseSubagentToolUses(message) {
   if (message.type !== "assistant") {
     return;
   }
   const nested = message.message;
-  if (typeof nested !== "object" || nested === null || Array.isArray(nested)) {
+  if (!isJsonObject(nested)) {
     return;
   }
   const content = nested.content;
@@ -6268,7 +10692,7 @@ function recogniseSubagentToolUses(message) {
     return;
   }
   for (const block of content) {
-    if (typeof block !== "object" || block === null || Array.isArray(block)) {
+    if (!isJsonObject(block)) {
       continue;
     }
     if (block.type !== "tool_use") {
@@ -6285,7 +10709,7 @@ function recogniseSubagentToolUses(message) {
   }
 }
 function shouldDropSubagentMessage(message) {
-  const parentId = readParentToolUseId(message);
+  const parentId = trimmedString(message.parent_tool_use_id) ?? null;
   if (parentId === null) {
     return false;
   }
@@ -6295,7 +10719,7 @@ function shouldMintSyntheticTurn(message) {
   if (message.type === "assistant" || message.type === "stream_event") {
     return true;
   }
-  const parentId = readParentToolUseId(message);
+  const parentId = trimmedString(message.parent_tool_use_id) ?? null;
   if (parentId === null) {
     return false;
   }
@@ -6367,7 +10791,7 @@ function collectLocalCommandNames() {
   const names = /* @__PURE__ */ new Set();
   for (const root of [WORK_DIR, homedir()]) {
     try {
-      for (const entry of readdirSync3(root + "/.claude/skills", {
+      for (const entry of readdirSync4(root + "/.claude/skills", {
         withFileTypes: true
       })) {
         if (entry.isDirectory()) names.add(entry.name);
@@ -6375,7 +10799,7 @@ function collectLocalCommandNames() {
     } catch {
     }
     try {
-      for (const entry of readdirSync3(root + "/.claude/commands", {
+      for (const entry of readdirSync4(root + "/.claude/commands", {
         withFileTypes: true
       })) {
         if (entry.isFile() && entry.name.endsWith(".md")) {
@@ -6434,7 +10858,7 @@ async function reportHarnessSkillCatalog(cliVersion, query) {
 function noteHarnessInitMessage(message, query) {
   if (harnessCatalogReportStarted) return;
   if (message.type !== "system" || message.subtype !== "init") return;
-  const cliVersion = readStringField2(message, "claude_code_version");
+  const cliVersion = trimmedString(message.claude_code_version);
   if (!cliVersion) return;
   harnessCatalogReportStarted = true;
   void reportHarnessSkillCatalog(cliVersion, query);
@@ -6492,7 +10916,7 @@ function handleBackgroundTasksChanged(message) {
   }
   const taskIds = [];
   for (const task of tasksField) {
-    if (typeof task !== "object" || task === null || Array.isArray(task)) {
+    if (!isJsonObject(task)) {
       continue;
     }
     const taskIdField = task.task_id;
@@ -6511,12 +10935,15 @@ function handleSystemTaskMessage(message) {
   if (typeof subtype !== "string") {
     return;
   }
-  const toolUseId = readStringField2(message, "tool_use_id");
+  const toolUseId = trimmedString(message.tool_use_id);
   if (subtype === "task_started" && toolUseId) {
+    if (trimmedString(message.task_type) === "local_bash") {
+      return;
+    }
     const entry = {
       toolUseId,
-      taskId: readStringField2(message, "task_id"),
-      description: readStringField2(message, "description"),
+      taskId: trimmedString(message.task_id),
+      description: trimmedString(message.description),
       status: "running",
       startedAt: Date.now()
     };
@@ -6528,7 +10955,7 @@ function handleSystemTaskMessage(message) {
     return;
   }
   if ((subtype === "task_updated" || subtype === "task_notification") && toolUseId) {
-    const status = readStringField2(message, "status");
+    const status = trimmedString(message.status);
     const terminal = status === "completed" || status === "failed" || status === "killed" || status === "stopped" || subtype === "task_notification";
     if (terminal) {
       settleSubagent(toolUseId, status ?? "completed");
@@ -6545,19 +10972,15 @@ async function failSyntheticTurn(error) {
   persistTurnWork();
   try {
     await drainStreamingAndCompleteSteps();
-    const turnLease = getCurrentTurnLease();
     const completionArgs = entityMutationArgs({
       messageId,
       success: false,
       result: null,
       error,
-      activityLog: serializeSteps(callbackState.accumulatedSteps),
-      ...turnLease
+      activityLog: serializeSteps(callbackState.accumulatedSteps)
     });
-    appendTurnCheckpoint(completionArgs);
-    releaseTurnLeaseForCompletion();
-    await callConvexWithRetry(
-      "mutation",
+    appendCurrentTurnLease(completionArgs);
+    await sendTurnCompletion(
       COMPLETE_SYNTHETIC_TURN_MUTATION ?? "",
       completionArgs
     );
@@ -6575,18 +10998,16 @@ async function ensureSyntheticTurn() {
     const result = await callConvexWithRetry(
       "mutation",
       OPEN_SYNTHETIC_TURN_MUTATION ?? "",
-      // This daemon's own model, so the server stamps the synthetic reply's
-      // provider checkpoint from what actually ran the turn — the sticky
-      // composer pick can move to another provider while this turn is open.
       entityMutationArgs({ model: MODEL })
     );
     const messageId = readSyntheticTurnMessageId(result);
-    if (messageId === null) {
-      log("daemon: openSyntheticTurn returned no messageId");
+    const syntheticLease = readTurnLeaseIdentity(result);
+    if (messageId === null || syntheticLease === null) {
+      log("daemon: openSyntheticTurn returned no messageId or lease");
       return;
     }
     resetTurnState();
-    beginTurnOwnership("provider", readTurnLeaseIdentity(result));
+    beginTurnOwnership("provider", syntheticLease);
     beginTurnCheckpoint();
     if (!supervisor.startTurn({ kind: "synthetic", messageId })) {
       log("daemon: synthetic turn opened after lifecycle moved; ignoring");
@@ -6612,7 +11033,10 @@ async function finalizeSyntheticTurn(output) {
   const messageId = turn.messageId;
   await drainStreamingAndCompleteSteps();
   const resultEvent = extractResultEvent(output);
-  const activityLog = serializeSteps(callbackState.accumulatedSteps);
+  const activityLog = serializeFinalSteps(
+    callbackState.accumulatedSteps,
+    resultEvent?.result ?? ""
+  );
   const success = resultEvent ? !resultEvent.isError : false;
   const completionArgs = entityMutationArgs({
     messageId,
@@ -6624,16 +11048,9 @@ async function finalizeSyntheticTurn(output) {
   if (callbackState.pendingQuestionData) {
     completionArgs.pendingQuestion = callbackState.pendingQuestionData;
   }
-  const turnLease = getCurrentTurnLease();
-  if (turnLease) {
-    completionArgs.turnId = turnLease.turnId;
-    completionArgs.leaseGeneration = turnLease.leaseGeneration;
-  }
+  appendCurrentTurnLease(completionArgs);
   persistTurnWork();
-  appendTurnCheckpoint(completionArgs);
-  releaseTurnLeaseForCompletion();
-  await callConvexWithRetry(
-    "mutation",
+  await sendTurnCompletion(
     COMPLETE_SYNTHETIC_TURN_MUTATION ?? "",
     completionArgs
   );
@@ -6658,7 +11075,7 @@ async function startRealAgentTurn(turn, agentRunner) {
   sawAssistantThisTurn = { value: false };
   beginWatchedTurn();
   await agentRunner.setPermissionMode("default");
-  agentRunner.push(turn.prompt);
+  agentRunner.push(withContextLossNotice(turn.prompt));
   callbackState.activeAttemptStartedAt = agentTurnStartedAt;
   agentTurnOutput = "";
   log("daemon: real turn started");
@@ -6677,10 +11094,59 @@ function handleCancelRequested(agentRunner) {
     log("daemon: interrupt failed \\u2014 " + messageText);
   });
 }
+function canTakeSteer() {
+  return supervisor.phase === "running" && supervisor.currentTurn?.kind === "real" && !callbackState.awaitingQuestionAnswer;
+}
+async function claimAndRoute(agentRunner, steerArgs) {
+  const acceptTurn = supervisor.phase === "idle" && supervisor.pendingClaim === null;
+  const claimed = await callConvexWithRetry(
+    "mutation",
+    CLAIM_MUTATION ?? "",
+    entityMutationArgs({ model: MODEL, acceptTurn, ...steerArgs })
+  );
+  confirmSteerAcks(steerArgs);
+  const stopIds = readStopTaskToolUseIds(claimed);
+  for (const toolUseId of stopIds) {
+    pendingAgentStops.add(toolUseId);
+  }
+  if (readCancelRequested(claimed)) {
+    handleCancelRequested(agentRunner);
+  }
+  await deliverSteers(readSteers(claimed), async (text) => {
+    if (!canTakeSteer()) return false;
+    agentRunner.push(text, "next");
+    return true;
+  });
+  if (readUsageRefreshRequested(claimed) && !usageRefreshInFlight) {
+    usageRefreshInFlight = true;
+    log("daemon: usage refresh requested \\u2014 reading SDK plan usage");
+    const report = captureAndReportClaudeUsage({
+      readUsage: agentRunner.readUsage,
+      force: true
+    });
+    void report.finally(() => {
+      usageRefreshInFlight = false;
+    });
+  }
+  const turn = readClaimedTurn(claimed);
+  if (turn !== null) {
+    await materializeTurnAttachments(turn);
+    lastIdleActivityAtMs = Date.now();
+    const routed = routeClaimedTurn({
+      turn,
+      hasActiveRealTurn: supervisor.currentTurn?.kind === "real",
+      isCancellationInFlight: supervisor.isCancellationInFlight,
+      park: () => supervisor.parkClaim(turn),
+      logPrefix: "daemon"
+    });
+    if (routed === "parked") wakeIdlePump?.();
+  }
+}
 function startClaimWatcher(agentRunner) {
+  const claimGate = openClaimGate();
   void (async () => {
     while (!supervisor.isStopping) {
-      if (callbackScriptWentStaleOnDisk()) {
+      if (callbackScriptWentStale()) {
         supervisor.noticeRefresh();
       }
       const refreshDecision = supervisor.decideRefresh({
@@ -6703,60 +11169,19 @@ function startClaimWatcher(agentRunner) {
         supervisor.stop();
         process.exit(0);
       }
-      const acceptTurn = supervisor.phase === "idle" && supervisor.pendingClaim === null;
+      const steerArgs = steerClaimArgs(canTakeSteer());
+      const claimIsDue = claimGate.takeClaimSlot({
+        busy: supervisor.hasWork,
+        hasSteerAcks: steerArgs.steerAcks !== void 0
+      });
       try {
-        const claimed = await callConvexWithRetry(
-          "mutation",
-          CLAIM_MUTATION ?? "",
-          entityMutationArgs({ model: MODEL, acceptTurn })
-        );
-        const stopIds = readStopTaskToolUseIds(claimed);
-        for (const toolUseId of stopIds) {
-          pendingAgentStops.add(toolUseId);
-        }
+        if (claimIsDue) await claimAndRoute(agentRunner, steerArgs);
         await dispatchPendingAgentStops(agentRunner);
-        if (readCancelRequested(claimed)) {
-          handleCancelRequested(agentRunner);
-        }
-        if (readUsageRefreshRequested(claimed) && !usageRefreshInFlight) {
-          usageRefreshInFlight = true;
-          log("daemon: usage refresh requested \\u2014 reading SDK plan usage");
-          const report = captureAndReportClaudeUsage({
-            readUsage: agentRunner.readUsage,
-            force: true
-          });
-          void report.finally(() => {
-            usageRefreshInFlight = false;
-          });
-        }
-        const turn = readClaimedTurn(claimed);
-        if (turn !== null) {
-          await materializeTurnAttachments(turn);
-          lastIdleActivityAtMs = Date.now();
-          const currentTurn = supervisor.currentTurn;
-          const currentLease = getCurrentTurnLease();
-          if (shouldParkClaimedTurn({
-            hasActiveRealTurn: currentTurn?.kind === "real",
-            isCancellationInFlight: supervisor.isCancellationInFlight,
-            isFinalizing: false,
-            currentLeaseTurnId: currentLease?.turnId ?? null,
-            claimedLeaseTurnId: turn.turnLease?.turnId ?? null
-          })) {
-            if (!supervisor.parkClaim(turn)) {
-              log("daemon: duplicate claimed turn ignored");
-            }
-          } else {
-            log(
-              "daemon: claim discarded while real turn active (prompt lost; pendingTurn was already cleared)"
-            );
-          }
-        }
       } catch {
       }
-      const turnInFlight = supervisor.hasWork;
-      await sleep(
+      await claimGate.sleep(
         selectClaimPollIntervalMs({
-          busy: turnInFlight,
+          busy: supervisor.hasWork,
           lastIdleActivityAtMs
         })
       );
@@ -6776,7 +11201,11 @@ async function runDaemonMessagePump(agentRunner) {
       return;
     }
     if (supervisor.currentTurn === null && !agentRunner.hasPending()) {
-      await sleep(PROMPT_POLL_INTERVAL_MS);
+      await new Promise((resolve) => {
+        wakeIdlePump = resolve;
+        setTimeout(resolve, PROMPT_POLL_INTERVAL_MS);
+      });
+      wakeIdlePump = null;
       continue;
     }
     const message = await agentRunner.waitMessage();
@@ -6807,6 +11236,7 @@ async function runDaemonMessagePump(agentRunner) {
     recogniseSubagentToolUses(message);
     handleSystemTaskMessage(message);
     handleBackgroundTasksChanged(message);
+    trackClaudeGoalFrame(message);
     if (supervisor.isCancellationInFlight) {
       if (message.type !== "result") {
         continue;
@@ -6980,9 +11410,6 @@ function createWarmAgentRunner(sdk, options) {
     setPermissionMode
   };
 }
-function callbackScriptWentStaleOnDisk() {
-  return callbackBundleWentStale(CALLBACK_SCRIPT_FP);
-}
 async function runSdkDaemon() {
   if (!CLAIM_MUTATION) {
     log("daemon: CLAIM_MUTATION env is required in sdk-daemon mode");
@@ -6994,37 +11421,18 @@ async function runSdkDaemon() {
     );
     process.exit(1);
   }
-  const bootClaim = claimDaemonPidfileBoot({
+  await bootWarmDaemon({
     paths: daemonPaths,
-    entityId: ENTITY_ID ?? "",
-    optsSig: DAEMON_OPTS_SIG
-  });
-  if (bootClaim.status === "rival_alive") {
-    log(
-      \`daemon: rival daemon pid=\${bootClaim.rivalPid} already owns \${DAEMON_PID_FILE} \\u2014 exiting\`
-    );
-    process.exit(0);
-  }
-  startDaemonDepositionFence({
-    readOwnerPid: readDaemonPidFile,
-    hasActiveWork: () => supervisor.hasWork,
-    pollIntervalMs: FENCE_POLL_INTERVAL_MS,
-    log,
     logPrefix: "daemon",
+    hasActiveWork: () => supervisor.hasWork,
     onDeposedIdle: () => {
       process.exit(0);
     }
   });
-  const preflightOk2 = await runPreflightHeartbeat();
-  if (!preflightOk2) {
-    log("daemon: preflight failed");
-    process.exit(1);
-  }
   startStreamingLoops();
-  await refreshGithubToken();
   const sessionMode = prepareClaudeSessionState();
-  const options = buildSdkOptions(sessionMode);
   const sdk = await loadSdk();
+  const options = buildSdkOptions(sessionMode);
   const agentRunner = createWarmAgentRunner(sdk, options);
   currentAgentRunner = agentRunner;
   log(
@@ -7040,40 +11448,33 @@ async function runSdkDaemon() {
     log("daemon: query failed \\u2014 " + messageText);
     persistTurnWork();
     try {
-      const completionArgs = {
-        [ENTITY_ID_FIELD ?? "sessionId"]: ENTITY_ID ?? "",
+      const completionArgs = entityMutationArgs({
         success: false,
         result: null,
         error: "Agent SDK daemon failed: " + messageText,
-        activityLog: serializeSteps(callbackState.accumulatedSteps),
-        ...getCurrentTurnLease()
-      };
-      appendTurnCheckpoint(completionArgs);
-      releaseTurnLeaseForCompletion();
-      await callConvexWithRetry(
-        "mutation",
-        COMPLETION_MUTATION ?? "",
-        completionArgs
-      );
+        activityLog: serializeSteps(callbackState.accumulatedSteps)
+      });
+      appendCurrentTurnLease(completionArgs);
+      await sendTurnCompletion(COMPLETION_MUTATION ?? "", completionArgs);
     } catch {
     }
   } finally {
-    cleanOwnedMarkers();
+    cleanOwnedMarkers(daemonPaths);
     await stopStreamingLoops();
   }
   process.exit(0);
 }
 
-// callback-src/providers/codexAppServerClient.ts
+// packages/backend/callback-src/providers/codexAppServerClient.ts
 import { spawn as spawn2 } from "child_process";
 import { createInterface } from "readline";
 
-// ../../node_modules/.pnpm/@openai+codex-sdk@0.146.0/node_modules/@openai/codex-sdk/dist/index.js
+// node_modules/.pnpm/@openai+codex-sdk@0.146.0/node_modules/@openai/codex-sdk/dist/index.js
 import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
 import { spawn } from "child_process";
-import { statSync as statSync2 } from "fs";
+import { statSync as statSync4 } from "fs";
 import path2 from "path";
 import readline from "readline";
 import { createRequire } from "module";
@@ -7082,7 +11483,7 @@ async function createOutputSchemaFile(schema) {
     return { cleanup: async () => {
     } };
   }
-  if (!isJsonObject(schema)) {
+  if (!isJsonObject3(schema)) {
     throw new Error("outputSchema must be a plain JSON object");
   }
   const schemaDir = await fs.mkdtemp(path.join(os.tmpdir(), "codex-output-schema-"));
@@ -7101,7 +11502,7 @@ async function createOutputSchemaFile(schema) {
     throw error;
   }
 }
-function isJsonObject(value) {
+function isJsonObject3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 var Thread = class {
@@ -7339,8 +11740,8 @@ var CodexExec = class {
     }
     const exitPromise = new Promise(
       (resolve) => {
-        child.once("exit", (code, signal) => {
-          resolve({ code, signal });
+        child.once("exit", (code2, signal) => {
+          resolve({ code: code2, signal });
         });
       }
     );
@@ -7353,10 +11754,10 @@ var CodexExec = class {
         yield line;
       }
       if (spawnError) throw spawnError;
-      const { code, signal } = await exitPromise;
-      if (code !== 0 || signal) {
+      const { code: code2, signal } = await exitPromise;
+      if (code2 !== 0 || signal) {
         const stderrBuffer = Buffer.concat(stderrChunks);
-        const detail = signal ? \`signal \${signal}\` : \`code \${code ?? 1}\`;
+        const detail = signal ? \`signal \${signal}\` : \`code \${code2 ?? 1}\`;
         throw new Error(\`Codex Exec exited with \${detail}: \${stderrBuffer.toString("utf8")}\`);
       }
     } finally {
@@ -7558,14 +11959,14 @@ function pathEnvKey(env, platform) {
 }
 function isFile(filePath) {
   try {
-    return statSync2(filePath).isFile();
+    return statSync4(filePath).isFile();
   } catch {
     return false;
   }
 }
 function isDirectory(filePath) {
   try {
-    return statSync2(filePath).isDirectory();
+    return statSync4(filePath).isDirectory();
   } catch {
     return false;
   }
@@ -7597,8 +11998,7 @@ var Codex = class {
   }
 };
 
-// callback-src/providers/codexSdk.ts
-import { readFileSync as readFileSync7 } from "fs";
+// packages/backend/callback-src/providers/codexSdk.ts
 var CODEX_CLI_PACKAGE = "@openai/codex";
 function codexExecutablePath() {
   return resolvePinnedCliBinary({
@@ -7607,10 +12007,6 @@ function codexExecutablePath() {
     pinnedVersion: process.env.CODEX_CLI_PINNED_VERSION || null,
     fallbackBinPath: CODEX_BIN_PATH
   });
-}
-function readPromptText2() {
-  const prompt = readFileSync7("/tmp/design-prompt.txt", "utf8");
-  return SYSTEM_PROMPT ? SYSTEM_PROMPT + "\\n\\n" + prompt : prompt;
 }
 function codexEnvironment() {
   const env = {};
@@ -7623,7 +12019,7 @@ function codexEnvironment() {
 function buildCodexSdkThreadOptions() {
   return {
     model: normalizedCodexModel,
-    sandboxMode: NO_WRITES ? "read-only" : "danger-full-access",
+    sandboxMode: "danger-full-access",
     workingDirectory: WORK_DIR,
     skipGitRepoCheck: true,
     approvalPolicy: "never"
@@ -7640,15 +12036,10 @@ function agentMessageDelta(event, priorTextByItem) {
   return current.startsWith(previous) ? current.slice(previous.length) : current;
 }
 async function runCodexSdkAttempt(sessionMode) {
-  resetAttemptState();
-  callbackState.activeAttemptStartedAt = Date.now();
-  updateThinkingStep(
-    "Starting Codex SDK...",
-    sessionMode.mode === "resume" ? "Restoring saved context..." : "Creating Codex thread..."
-  );
-  log(
-    "runCodexSdkAttempt started (mode=" + sessionMode.mode + ", sessionId=" + (sessionMode.sessionId || "none") + ")"
-  );
+  beginSdkAttempt("runCodexSdkAttempt", sessionMode, () => ({
+    label: "Starting Codex SDK...",
+    detail: sessionMode.mode === "resume" ? "Restoring saved context..." : "Creating Codex thread..."
+  }));
   let attemptOutput = "";
   let lastEventAt2 = Date.now();
   let timedOutForNoOutput = false;
@@ -7691,7 +12082,7 @@ async function runCodexSdkAttempt(sessionMode) {
     attemptOutput = trimBufferHead(attemptOutput + line);
   };
   try {
-    const streamed = await thread.runStreamed(readPromptText2(), {
+    const streamed = await thread.runStreamed(withSystemPrompt(readTurnPrompt()), {
       signal: abortController.signal
     });
     for await (const event of streamed.events) {
@@ -7727,19 +12118,19 @@ async function runCodexSdkAttempt(sessionMode) {
   if (attemptErrorMessage) {
     recordSdkAttemptFailure(attemptErrorMessage);
   }
-  const code = sawCompletedTurn && !turnFailed && !attemptErrorMessage && !timedOutForMaxRuntime && !timedOutForNoOutput ? 0 : 1;
-  log(
-    "runCodexSdkAttempt finished in " + String(Date.now() - callbackState.activeAttemptStartedAt) + "ms (code=" + code + ", sawCompletedTurn=" + sawCompletedTurn + ", turnFailed=" + turnFailed + ", timedOutForNoOutput=" + timedOutForNoOutput + ", timedOutForMaxRuntime=" + timedOutForMaxRuntime + ", outputBytes=" + attemptOutput.length + (attemptErrorMessage ? ", error=" + attemptErrorMessage : "") + ")"
-  );
-  return buildStandardSdkAttemptResult({
-    code,
-    output: attemptOutput,
+  return finishSdkAttempt({
+    name: "runCodexSdkAttempt",
+    sawResult: sawCompletedTurn,
+    resultIsError: turnFailed || Boolean(attemptErrorMessage),
     timedOutForNoOutput,
-    timedOutForMaxRuntime
+    timedOutForMaxRuntime,
+    output: attemptOutput,
+    errorLabel: "error",
+    errorMessage: attemptErrorMessage
   });
 }
 
-// callback-src/providers/codexAppServerClient.ts
+// packages/backend/callback-src/providers/codexAppServerClient.ts
 function responseErrorMessage(message) {
   const error = asJsonObject(message.error);
   return typeof error.message === "string" ? error.message : "Codex App Server request failed";
@@ -7764,10 +12155,10 @@ var CodexAppServerClient = class {
       if (text) log("codex app-server stderr: " + text);
     });
     this.child.on("error", (error) => this.fail(error));
-    this.child.on("exit", (code, signal) => {
+    this.child.on("exit", (code2, signal) => {
       this.fail(
         new Error(
-          "Codex App Server exited (code=" + String(code) + ", signal=" + String(signal ?? "none") + ")"
+          "Codex App Server exited (code=" + String(code2) + ", signal=" + String(signal ?? "none") + ")"
         )
       );
     });
@@ -7814,9 +12205,8 @@ var CodexAppServerClient = class {
     this.child.stdin.write(JSON.stringify(message) + "\\n");
   }
   handleLine(line) {
-    const parsed = tryParseJson(line);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
-    const message = parsed;
+    const message = tryParseJsonObject(line);
+    if (!message) return;
     if (typeof message.id === "number" && typeof message.method !== "string") {
       const pending = this.pending.get(message.id);
       if (!pending) return;
@@ -7856,35 +12246,25 @@ var CodexAppServerClient = class {
   }
 };
 
-// callback-src/providers/codexAppServerDaemon.ts
+// packages/backend/callback-src/providers/codexAppServerDaemon.ts
 var IDLE_EXIT_MS2 = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
-var POLL_INTERVAL_MS2 = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
-var FENCE_POLL_INTERVAL_MS2 = DAEMON_CLAIM_POLL_TIMING.fencePollIntervalMs;
-var NO_EVENT_TIMEOUT_MS = 5 * 60 * 1e3;
+var POLL_INTERVAL_MS3 = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
 var paths = resolveDaemonPaths();
 var supervisor2 = new DaemonSupervisor();
 var activeTurnStartedAt = 0;
 var lastEventAt = 0;
 var lastIdleActivityAt = Date.now();
+var lastClaimAt = 0;
 var finalText = "";
 var exitWithError = false;
 var threadTotalUsage = null;
 var turnStartUsage = null;
-function stringField(value, field) {
+function stringField2(value, field) {
   const object = asJsonObject(value);
   return typeof object[field] === "string" ? object[field] : "";
 }
 function nestedId(value, field) {
-  return stringField(asJsonObject(value)[field], "id");
-}
-function entityArgs(fields) {
-  return buildEntityMutationArgs(ENTITY_ID_FIELD, ENTITY_ID, fields);
-}
-function readOwnerPid() {
-  return readPidFromFile(paths.pid);
-}
-function callbackWentStale() {
-  return callbackBundleWentStale(CALLBACK_SCRIPT_FP);
+  return stringField2(asJsonObject(value)[field], "id");
 }
 function resetTurnState2() {
   resetDaemonTurnStreamingState();
@@ -7940,34 +12320,13 @@ async function finalizeTurn2(success, error) {
   const result = finalText || callbackState.currentStreamedContent || callbackState.rawOutput;
   if (await reconcileStreamingAndPersist()) return;
   const usage = computeTurnUsageDelta(turnStartUsage, threadTotalUsage);
-  const completionArgs = {
-    [ENTITY_ID_FIELD ?? "sessionId"]: ENTITY_ID ?? "",
+  const completionArgs = buildTurnCompletionPayload({
     success,
     result,
     error,
-    activityLog: serializeSteps(callbackState.accumulatedSteps),
-    ...RUN_ID ? { runId: RUN_ID } : {},
-    ...usage ? {
-      rawResultEvent: buildClaudeShapedResult({
-        provider: "codex",
-        totalCostUsd: computeCodexCostUsd(
-          normalizedCodexModel,
-          usage.inputTokens,
-          usage.cachedInputTokens,
-          usage.outputTokens
-        ),
-        durationMs: attemptElapsedMs(),
-        inputTokens: Math.max(
-          0,
-          usage.inputTokens - usage.cachedInputTokens
-        ),
-        outputTokens: usage.outputTokens,
-        cacheReadInputTokens: usage.cachedInputTokens,
-        cacheCreationInputTokens: usage.cacheWriteInputTokens,
-        model: normalizedCodexModel
-      })
-    } : {}
-  };
+    activityLog: serializeFinalSteps(callbackState.accumulatedSteps, result),
+    rawResultEvent: usage ? buildCodexResultEvent(usage) : void 0
+  });
   appendClaimedTurnCompletion(completionArgs);
   await deliverCompletionWithMedia(completionArgs);
   finishClaimedTurn();
@@ -8018,9 +12377,6 @@ function processNotification(notification) {
     supervisor2.settleTurn();
   });
 }
-async function refreshGithubToken2() {
-  await refreshDaemonGithubTokenFromEnv();
-}
 async function establishThread(client, sessionMode) {
   if (sessionMode.sessionId) {
     try {
@@ -8053,7 +12409,7 @@ async function startTurn(client, turn) {
   }
   startClaimedTurn(turn);
   await materializeTurnAttachments(turn);
-  const text = SYSTEM_PROMPT ? SYSTEM_PROMPT + "\\n\\n" + turn.prompt : turn.prompt;
+  const text = withSystemPrompt(turn.prompt);
   activeTurnStartedAt = Date.now();
   lastEventAt = activeTurnStartedAt;
   turnStartUsage = threadTotalUsage;
@@ -8076,36 +12432,25 @@ async function startTurn(client, turn) {
   callbackState.activeAttemptStartedAt = activeTurnStartedAt;
   log("codex daemon: turn started " + providerTurnId);
 }
-function cleanMarkers() {
-  cleanOwnedDaemonMarkers({
-    paths,
-    includeLegacySessionPaths: ENTITY_ID_FIELD === "sessionId"
-  });
+function liveProviderTurnId() {
+  if (supervisor2.phase !== "running") return "";
+  return supervisor2.currentTurn?.providerTurnId ?? "";
 }
 async function runCodexAppServerDaemon() {
   if (!CLAIM_MUTATION)
     throw new Error("CLAIM_MUTATION is required for Codex App Server mode");
-  const bootClaim = claimDaemonPidfileBoot({
+  await bootWarmDaemon({
     paths,
-    entityId: ENTITY_ID ?? "",
-    optsSig: DAEMON_OPTS_SIG
-  });
-  if (bootClaim.status === "rival_alive") {
-    log("codex daemon: live rival already owns entity; exiting");
-    process.exit(0);
-  }
-  const fence = setInterval(() => {
-    if (readOwnerPid() !== process.pid && !supervisor2.hasWork) {
+    logPrefix: "codex daemon",
+    hasActiveWork: () => supervisor2.hasWork,
+    onDeposedIdle: () => {
       exitWithError = true;
       supervisor2.stop();
     }
-  }, FENCE_POLL_INTERVAL_MS2);
-  fence.unref?.();
-  const preflightOk2 = await runPreflightHeartbeat();
-  if (!preflightOk2) process.exit(1);
+  });
   startStreamingLoops();
-  await refreshGithubToken2();
   const client = new CodexAppServerClient();
+  const claimGate = openClaimGate();
   try {
     const sessionMode = prepareCodexSessionState();
     client.start();
@@ -8116,7 +12461,7 @@ async function runCodexAppServerDaemon() {
     emitEvent({ type: "thread.started", thread_id: callbackState.activeCodexThreadId });
     log("codex daemon: app-server ready thread=" + callbackState.activeCodexThreadId);
     while (!supervisor2.isStopping) {
-      if (callbackWentStale()) supervisor2.noticeRefresh();
+      if (callbackScriptWentStale()) supervisor2.noticeRefresh();
       const refreshDecision = supervisor2.decideRefresh({
         watchedTurnActive: supervisor2.currentTurn !== null,
         backgroundAgentCount: 0,
@@ -8129,39 +12474,55 @@ async function runCodexAppServerDaemon() {
         const completion = processNotification(notification);
         if (completion) await completion;
       }
-      const acceptTurn = supervisor2.phase === "idle" && supervisor2.pendingClaim === null;
-      const claimed = await callConvexWithRetry(
-        "mutation",
-        CLAIM_MUTATION,
-        entityArgs({ model: MODEL, acceptTurn })
-      );
-      const providerTurnId = supervisor2.currentTurn?.providerTurnId ?? "";
-      if (readCancelRequested(claimed) && providerTurnId && supervisor2.beginCancellation()) {
-        void client.request("turn/interrupt", {
-          threadId: callbackState.activeCodexThreadId,
-          turnId: providerTurnId
-        }).catch((error) => {
-          const message = error instanceof Error ? error.message : String(error);
-          log("codex daemon: interrupt failed \\u2014 " + message);
+      const claimNow = Date.now();
+      const steerArgs = steerClaimArgs(liveProviderTurnId() !== "");
+      if (claimNow - lastClaimAt >= selectClaimPollIntervalMs({
+        busy: supervisor2.hasWork,
+        lastIdleActivityAtMs: lastIdleActivityAt,
+        now: claimNow
+      }) && claimGate.takeClaimSlot({
+        busy: supervisor2.hasWork,
+        hasSteerAcks: steerArgs.steerAcks !== void 0,
+        now: claimNow
+      })) {
+        lastClaimAt = claimNow;
+        const acceptTurn = supervisor2.phase === "idle" && supervisor2.pendingClaim === null;
+        const claimed = await callConvexWithRetry(
+          "mutation",
+          CLAIM_MUTATION,
+          entityMutationArgs({ model: MODEL, acceptTurn, ...steerArgs })
+        );
+        confirmSteerAcks(steerArgs);
+        const providerTurnId = supervisor2.currentTurn?.providerTurnId ?? "";
+        if (readCancelRequested(claimed) && providerTurnId && supervisor2.beginCancellation()) {
+          void client.request("turn/interrupt", {
+            threadId: callbackState.activeCodexThreadId,
+            turnId: providerTurnId
+          }).catch((error) => {
+            const message = error instanceof Error ? error.message : String(error);
+            log("codex daemon: interrupt failed \\u2014 " + message);
+          });
+        }
+        await deliverSteers(readSteers(claimed), async (text) => {
+          const turnId = liveProviderTurnId();
+          if (!turnId) return false;
+          await client.request("turn/steer", {
+            threadId: callbackState.activeCodexThreadId,
+            expectedTurnId: turnId,
+            input: [{ type: "text", text }]
+          });
+          lastEventAt = Date.now();
+          return true;
         });
-      }
-      const claimedTurn = readClaimedTurn(claimed);
-      if (claimedTurn) {
-        const currentLease = getCurrentTurnLease();
-        if (shouldParkClaimedTurn({
-          hasActiveRealTurn: supervisor2.currentTurn !== null,
-          isCancellationInFlight: supervisor2.isCancellationInFlight,
-          isFinalizing: false,
-          currentLeaseTurnId: currentLease?.turnId ?? null,
-          claimedLeaseTurnId: claimedTurn.turnLease?.turnId ?? null
-        })) {
-          if (!supervisor2.parkClaim(claimedTurn)) {
-            log("codex daemon: duplicate claimed turn ignored");
-          }
-        } else {
-          log(
-            "codex daemon: claim discarded while real turn active (prompt lost; pendingTurn was already cleared)"
-          );
+        const claimedTurn = readClaimedTurn(claimed);
+        if (claimedTurn) {
+          routeClaimedTurn({
+            turn: claimedTurn,
+            hasActiveRealTurn: supervisor2.currentTurn !== null,
+            isCancellationInFlight: supervisor2.isCancellationInFlight,
+            park: () => supervisor2.parkClaim(claimedTurn),
+            logPrefix: "codex daemon"
+          });
         }
       }
       if (supervisor2.currentTurn === null && supervisor2.pendingClaim !== null) {
@@ -8170,18 +12531,21 @@ async function runCodexAppServerDaemon() {
         await startTurn(client, next);
       }
       const now = Date.now();
+      if (callbackState.inFlightToolUses > 0) {
+        lastEventAt = now;
+      }
       if (supervisor2.currentTurn !== null && now - activeTurnStartedAt > MAX_TOTAL_RUNTIME_MS) {
         await failActiveTurn(
-          "The assistant exceeded the maximum turn runtime."
+          TURN_MAX_RUNTIME_ERROR
         );
-      } else if (supervisor2.currentTurn !== null && now - lastEventAt > NO_EVENT_TIMEOUT_MS) {
+      } else if (supervisor2.currentTurn !== null && now - lastEventAt > NO_MESSAGE_TIMEOUT_MS) {
         await failActiveTurn(
           "The assistant stopped responding. Please try again."
         );
       } else if (!supervisor2.hasWork && now - lastIdleActivityAt > IDLE_EXIT_MS2) {
         break;
       }
-      await sleep(POLL_INTERVAL_MS2);
+      await claimGate.sleep(POLL_INTERVAL_MS3);
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -8189,45 +12553,25 @@ async function runCodexAppServerDaemon() {
     await failActiveTurn("Codex App Server failed: " + message);
   } finally {
     client.stop();
-    cleanMarkers();
+    cleanOwnedMarkers(paths);
     await stopStreamingLoops();
   }
   process.exit(exitWithError ? 1 : 0);
 }
 
-// callback-src/providers/cursorSdkDaemon.ts
+// packages/backend/callback-src/providers/cursorSdkDaemon.ts
 import { spawn as spawn3 } from "child_process";
-import { readFileSync as readFileSync9, unlinkSync as unlinkSync2, writeFileSync as writeFileSync10 } from "fs";
+import { readFileSync as readFileSync10, unlinkSync as unlinkSync2, writeFileSync as writeFileSync12 } from "fs";
 
-// callback-src/providers/callbackRefresh.ts
-function decideCallbackRefresh(state) {
-  if (!state.refreshPending) return { action: "poll" };
-  if (state.watchedTurnActive) {
-    return { action: "defer", blocker: "watched-turn" };
-  }
-  if (state.daemonTurnActive) {
-    return { action: "defer", blocker: "daemon-turn" };
-  }
-  if (state.claimedTurnPending) {
-    return { action: "defer", blocker: "claimed-turn" };
-  }
-  if (state.cancellationInFlight) {
-    return { action: "defer", blocker: "cancellation" };
-  }
-  if (state.backgroundAgentCount > 0) {
-    return { action: "defer", blocker: "background-agent" };
-  }
-  if (state.sdkMessagePending) {
-    return { action: "defer", blocker: "sdk-message" };
-  }
-  if (state.syntheticTurnOpening) {
-    return { action: "defer", blocker: "synthetic-turn-opening" };
-  }
-  return { action: "exit" };
-}
-
-// callback-src/providers/cursorSdk.ts
-import { mkdirSync as mkdirSync7, readFileSync as readFileSync8 } from "fs";
+// packages/backend/callback-src/providers/cursorSdk.ts
+import {
+  mkdirSync as mkdirSync7,
+  readFileSync as readFileSync9,
+  renameSync as renameSync2,
+  statSync as statSync5,
+  writeFileSync as writeFileSync11
+} from "fs";
+import * as nodeModule from "node:module";
 var SDK_PACKAGE2 = "@cursor/sdk";
 var SDK_VERSION2 = "1.0.28";
 var SDK_ENTRY_RELPATH = "/dist/esm/index.js";
@@ -8310,35 +12654,62 @@ function filterModeParamsByModel(candidates, model, opted) {
     })
   );
 }
-var CURSOR_WRITE_TOOLS = [
-  "edit",
-  "delete",
-  "applyAgentDiff"
-];
+function enableSdkCompileCache() {
+  try {
+    nodeModule.enableCompileCache?.();
+  } catch {
+  }
+}
+function flushSdkCompileCache() {
+  try {
+    nodeModule.flushCompileCache?.();
+  } catch {
+  }
+}
 var loadedSdk = null;
 var loadedSdkSqlite = null;
-async function loadCursorSdk() {
-  if (loadedSdk) return loadedSdk;
-  const mod = await import(resolvePinnedSdkEntry({
+function loadCursorSdk() {
+  enableSdkCompileCache();
+  loadedSdk ??= import(resolvePinnedSdkEntry({
     packageName: SDK_PACKAGE2,
     version: SDK_VERSION2,
     entryRelPath: SDK_ENTRY_RELPATH
-  }));
-  loadedSdk = mod;
-  return mod;
+  })).then(
+    (mod) => {
+      flushSdkCompileCache();
+      return mod;
+    },
+    (error) => {
+      loadedSdk = null;
+      throw error;
+    }
+  );
+  return loadedSdk;
 }
-async function loadCursorSdkSqlite() {
-  if (loadedSdkSqlite) return loadedSdkSqlite;
-  const mod = await import(resolvePinnedSdkEntry({
+function loadCursorSdkSqlite() {
+  enableSdkCompileCache();
+  loadedSdkSqlite ??= import(resolvePinnedSdkEntry({
     packageName: SDK_PACKAGE2,
     version: SDK_VERSION2,
     entryRelPath: SDK_SQLITE_ENTRY_RELPATH
-  }));
-  loadedSdkSqlite = mod;
-  return mod;
+  })).then(
+    (mod) => {
+      flushSdkCompileCache();
+      return mod;
+    },
+    (error) => {
+      loadedSdkSqlite = null;
+      throw error;
+    }
+  );
+  return loadedSdkSqlite;
 }
-function readPromptText3() {
-  return readFileSync8("/tmp/design-prompt.txt", "utf8");
+function preloadCursorSdk() {
+  try {
+    loadCursorSdk().catch(() => void 0);
+    loadCursorSdkSqlite().catch(() => void 0);
+  } catch {
+  }
 }
 function cursorModelCatalogJson(models) {
   if (models.length === 0) return null;
@@ -8352,53 +12723,118 @@ function cursorModelCatalogJson(models) {
     )
   );
 }
-async function resolveCursorModelSelection(sdk) {
-  const base = normalizedCursorModel;
-  const level = cursorReasoningLevel;
-  const candidates = cursorModeParams(base, cursorFastMode, cursorUse1mContext);
-  const opted = { fastMode: cursorFastMode, use1mContext: cursorUse1mContext };
-  if (candidates.length === 0 && !level) {
-    return { id: base };
+var CURSOR_MODEL_RESOLUTION_CACHE_FILE = CURSOR_RUNTIME_HOME_DIR + "/model-resolution.json";
+var CURSOR_MODEL_RESOLUTION_MAX_AGE_MS = 60 * 60 * 1e3;
+function cursorModelResolutionKey() {
+  return [
+    normalizedCursorModel,
+    cursorReasoningLevel,
+    String(cursorFastMode),
+    String(cursorUse1mContext)
+  ].join("|");
+}
+function readCachedCursorModelResolution() {
+  try {
+    const ageMs = Date.now() - statSync5(CURSOR_MODEL_RESOLUTION_CACHE_FILE).mtimeMs;
+    if (ageMs > CURSOR_MODEL_RESOLUTION_MAX_AGE_MS) return null;
+    const cached = JSON.parse(
+      readFileSync9(CURSOR_MODEL_RESOLUTION_CACHE_FILE, "utf8")
+    );
+    if (!isJsonObject(cached)) {
+      return null;
+    }
+    const selection = cached.selection;
+    if (cached.key !== cursorModelResolutionKey() || typeof cached.catalog !== "string" || !selection || typeof selection !== "object" || Array.isArray(selection) || typeof selection.id !== "string") {
+      return null;
+    }
+    const params = [];
+    for (const param of Array.isArray(selection.params) ? selection.params : []) {
+      if (!isJsonObject(param)) continue;
+      if (typeof param.id !== "string" || typeof param.value !== "string") {
+        continue;
+      }
+      params.push({ id: param.id, value: param.value });
+    }
+    return {
+      selection: params.length > 0 ? { id: selection.id, params } : { id: selection.id },
+      catalog: cached.catalog
+    };
+  } catch {
+    return null;
   }
-  let model;
-  let listUnavailable = false;
+}
+function writeCachedCursorModelResolution(resolution) {
+  try {
+    mkdirSync7(CURSOR_RUNTIME_HOME_DIR, { recursive: true });
+    const tmpFile = CURSOR_MODEL_RESOLUTION_CACHE_FILE + "." + String(process.pid);
+    writeFileSync11(
+      tmpFile,
+      JSON.stringify({ key: cursorModelResolutionKey(), ...resolution })
+    );
+    renameSync2(tmpFile, CURSOR_MODEL_RESOLUTION_CACHE_FILE);
+  } catch (error) {
+    log(
+      "resolveCursorModelSelection: cache write failed (" + (error instanceof Error ? error.message : String(error)) + ")"
+    );
+  }
+}
+async function resolveCursorModelSelection(sdk) {
+  const cached = readCachedCursorModelResolution();
+  const resolution = cached ?? await fetchCursorModelSelection(sdk);
+  if (cached) {
+    void fetchCursorModelSelection(sdk).catch(() => void 0);
+  }
+  if (resolution.catalog) {
+    process.env[CURSOR_SDK_LOCAL_MODEL_CATALOG_ENV] = resolution.catalog;
+  }
+  return resolution.selection;
+}
+async function fetchCursorModelSelection(sdk) {
+  const base = normalizedCursorModel;
+  let models = null;
   try {
     const list = sdk.Cursor?.models?.list;
     if (list) {
-      const models = await waitForCursorPhase({
+      const listed = await waitForCursorPhase({
         task: list(),
         phase: "fetching the model list",
         timeoutMs: CURSOR_AGENT_SETUP_TIMEOUT_MS
       });
-      if (Array.isArray(models)) {
-        const catalog = cursorModelCatalogJson(models);
-        if (catalog) process.env[CURSOR_SDK_LOCAL_MODEL_CATALOG_ENV] = catalog;
-      }
-      model = Array.isArray(models) ? models.find(
-        (entry) => entry && typeof entry === "object" && entry.id === base
-      ) : void 0;
-      if (!model) {
-        log(
-          "resolveCursorModelSelection: model " + base + " not in Cursor.models.list \\u2014 keeping opted-in params only"
-        );
-      }
-    } else {
-      listUnavailable = true;
+      if (Array.isArray(listed)) models = listed;
     }
   } catch (error) {
     const messageText = error instanceof Error ? error.message : String(error);
-    listUnavailable = true;
     log(
       "resolveCursorModelSelection: model list failed \\u2014 keeping opted-in params only (" + messageText + ")"
     );
   }
+  const model = models?.find(
+    (entry) => entry && typeof entry === "object" && entry.id === base
+  );
+  if (models && !model) {
+    log(
+      "resolveCursorModelSelection: model " + base + " not in Cursor.models.list \\u2014 keeping opted-in params only"
+    );
+  }
+  const catalog = models ? cursorModelCatalogJson(models) : null;
+  const selection = selectCursorModel(model);
+  if (catalog && model) {
+    writeCachedCursorModelResolution({ selection, catalog });
+  }
+  return { selection, catalog };
+}
+function selectCursorModel(model) {
+  const base = normalizedCursorModel;
+  const level = cursorReasoningLevel;
+  const candidates = cursorModeParams(base, cursorFastMode, cursorUse1mContext);
+  const opted = { fastMode: cursorFastMode, use1mContext: cursorUse1mContext };
   const params = filterModeParamsByModel(candidates, model, opted);
   if (params.length < candidates.length && model) {
     log(
       "resolveCursorModelSelection: " + base + " does not declare " + candidates.filter((candidate) => !params.some((p) => p.id === candidate.id)).map((candidate) => candidate.id).join(", ") + " \\u2014 dropped"
     );
   }
-  if (!level || listUnavailable || !model) {
+  if (!level || !model) {
     return params.length > 0 ? { id: base, params } : { id: base };
   }
   for (const definition of model.parameters ?? []) {
@@ -8488,14 +12924,13 @@ function attributeCursorTurnRawCents(before, after) {
 var COST_LOOKUP_RETRY_DELAYS_MS = [2e3, 2e3];
 async function resolveCursorTurnCostUsd(deps) {
   if (!deps.before) return void 0;
-  const delays = deps.retryDelaysMs ?? COST_LOOKUP_RETRY_DELAYS_MS;
   for (let attempt = 0; ; attempt++) {
     const after = await deps.fetchAfter();
     const rawCents = after ? attributeCursorTurnRawCents(deps.before, after) : null;
     if (rawCents !== null) {
       return Math.round(rawCents / 100 * 1e6) / 1e6;
     }
-    const delayMs = delays[attempt];
+    const delayMs = COST_LOOKUP_RETRY_DELAYS_MS[attempt];
     if (delayMs === void 0) return void 0;
     await deps.sleep(delayMs);
   }
@@ -8547,12 +12982,10 @@ function readUsageTokens(value) {
   };
 }
 async function runCursorSdkAttempt(sessionMode, overrides = {}) {
-  resetAttemptState();
-  callbackState.activeAttemptStartedAt = Date.now();
-  const startupActivity = cursorAgentStartupActivity(sessionMode);
-  updateThinkingStep(startupActivity.label, startupActivity.detail);
-  log(
-    "runCursorSdkAttempt started (mode=" + sessionMode.mode + ", sessionId=" + (sessionMode.sessionId || "none") + ")"
+  beginSdkAttempt(
+    "runCursorSdkAttempt",
+    sessionMode,
+    () => cursorAgentStartupActivity(sessionMode)
   );
   let attemptOutput = "";
   let lastMessageAt = Date.now();
@@ -8564,36 +12997,23 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
   let attemptErrorMessage = "";
   let lastStreamUsage = null;
   let activeRun = null;
-  let abortedByCaller = false;
   const cancelRun = () => {
     if (!activeRun) return;
     activeRun.cancel().catch(() => {
     });
   };
-  overrides.onAbortHandle?.(() => {
-    abortedByCaller = true;
-    cancelRun();
-  });
   const sdk = await loadCursorSdk();
   const sqlite = await loadCursorSdkSqlite();
   mkdirSync7(CURSOR_SDK_STORE_DIR, { recursive: true });
   const store4 = await sqlite.SqliteLocalAgentStore.open({
-    // Same directory the agent runs in, so stored agents stay keyed to the
-    // workspace they were created against (AGENT_CWD is WORK_DIR unless a
-    // multi-repo session roots the harness at the workspace instead).
     workspaceRef: AGENT_CWD,
     stateRoot: CURSOR_SDK_STORE_DIR
   });
   const options = {
     apiKey: (process.env.CURSOR_API_KEY || "").trim(),
     model: await resolveCursorModelSelection(sdk),
-    // Manual smoke test (tests/linkedReposHarness.manual.md) decides whether
-    // Cursor can edit outside cwd in a multi-repo session; if not, set
-    // EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace instead — no
-    // rebuild needed.
     local: { cwd: AGENT_CWD, store: store4 },
-    ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {},
-    ...NO_WRITES ? { disallowedTools: [...CURSOR_WRITE_TOOLS] } : {}
+    ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {}
   };
   const persistAgentId = (agentId) => {
     callbackState.activeCursorSessionId = agentId;
@@ -8678,8 +13098,9 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
   } else {
     agent = await createFreshAgent();
   }
-  const promptText = overrides.promptText ?? readPromptText3();
-  const combinedPrompt = SYSTEM_PROMPT ? SYSTEM_PROMPT + "\\n\\n" + promptText : promptText;
+  const combinedPrompt = withSystemPrompt(
+    overrides.promptText ?? readTurnPrompt()
+  );
   const healthTimer = setInterval(() => {
     const now = Date.now();
     if (now - callbackState.activeAttemptStartedAt > MAX_TOTAL_RUNTIME_MS) {
@@ -8727,7 +13148,6 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
       onTimeout: () => activeAgent.close()
     });
     activeRun = run;
-    if (abortedByCaller) cancelRun();
     updateThinkingStep("Waiting for Grok...", "The model is thinking...");
     const messages = run.stream()[Symbol.asyncIterator]();
     let sawVisibleActivity = false;
@@ -8764,8 +13184,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
       if (message.type === "usage") {
         lastStreamUsage = readUsageTokens(message.usage) ?? lastStreamUsage;
       }
-      if (timedOutForMaxRuntime || timedOutForNoOutput || abortedByCaller)
-        break;
+      if (timedOutForMaxRuntime || timedOutForNoOutput) break;
     }
     const result = await waitForCursorPhase({
       task: run.wait(),
@@ -8792,7 +13211,6 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
       is_error: outcome.isError,
       result: outcome.resultText,
       duration_ms: outcome.durationMs,
-      // Omitted when Cursor reported no cost; the parser then defaults to 0.
       ...outcome.costUsd === void 0 ? {} : { total_cost_usd: outcome.costUsd },
       usage: {
         input_tokens: outcome.usage.inputTokens,
@@ -8809,7 +13227,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
     emitTurnResult(
       await runTurnWithResourceExhaustedRetries({
         runTurn: () => runTurn(activeAgent, agentIsFresh),
-        aborted: () => timedOutForMaxRuntime || timedOutForNoOutput || abortedByCaller,
+        aborted: () => timedOutForMaxRuntime || timedOutForNoOutput,
         onRetry: (retryDelayMs, attempt) => {
           log(
             "runCursorSdkAttempt: resource_exhausted \\u2014 retrying in " + retryDelayMs + "ms (attempt " + (attempt + 1) + " of " + (RESOURCE_EXHAUSTED_RETRY_DELAYS_MS.length + 1) + ")"
@@ -8850,7 +13268,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
         );
         recordSdkRetry(error.message);
         resetForRecovery(agent);
-        pushNoticeStep2(
+        pushNoticeStep(
           "Started a fresh Cursor agent",
           "The saved agent could not be restored, so Eva recovered with a clean context."
         );
@@ -8862,7 +13280,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
         );
         recordSdkRetry(error.message);
         resetForRecovery(agent);
-        pushNoticeStep2(
+        pushNoticeStep(
           "Retrying the saved Cursor agent",
           "The run stalled before any output, so Eva reopened the same agent to keep its context."
         );
@@ -8876,7 +13294,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
             );
             recordSdkRetry(retryError.message);
             resetForRecovery(agent);
-            pushNoticeStep2(
+            pushNoticeStep(
               "Started a fresh Cursor agent",
               "The saved agent could not be restored, so Eva recovered with a clean context."
             );
@@ -8907,15 +13325,15 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
     } catch {
     }
   }
-  const code = sawResult && !resultIsError && !timedOutForMaxRuntime && !timedOutForNoOutput ? 0 : 1;
-  log(
-    "runCursorSdkAttempt finished in " + String(Date.now() - callbackState.activeAttemptStartedAt) + "ms (code=" + code + ", sawResult=" + sawResult + ", resultIsError=" + resultIsError + ", timedOutForNoOutput=" + timedOutForNoOutput + ", timedOutForMaxRuntime=" + timedOutForMaxRuntime + ", outputBytes=" + attemptOutput.length + (attemptErrorMessage ? ", runError=" + attemptErrorMessage : "") + ")"
-  );
-  return buildStandardSdkAttemptResult({
-    code,
-    output: attemptOutput,
+  return finishSdkAttempt({
+    name: "runCursorSdkAttempt",
+    sawResult,
+    resultIsError,
     timedOutForNoOutput,
-    timedOutForMaxRuntime
+    timedOutForMaxRuntime,
+    output: attemptOutput,
+    errorLabel: "runError",
+    errorMessage: attemptErrorMessage
   });
 }
 function cursorAgentStartupActivity(sessionMode) {
@@ -8928,12 +13346,9 @@ function cursorAgentStartupActivity(sessionMode) {
   };
 }
 
-// callback-src/providers/cursorSdkDaemon.ts
+// packages/backend/callback-src/providers/cursorSdkDaemon.ts
 var IDLE_EXIT_MS3 = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
-var FENCE_POLL_INTERVAL_MS3 = DAEMON_CLAIM_POLL_TIMING.fencePollIntervalMs;
 var PROMPT_POLL_INTERVAL_MS2 = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
-var PROMPT_POLL_IDLE_INTERVAL_MS2 = DAEMON_CLAIM_POLL_TIMING.idlePollIntervalMs;
-var PROMPT_POLL_FAST_WINDOW_MS2 = DAEMON_CLAIM_POLL_TIMING.fastPollWindowMs;
 var WATCHDOG_TICK_MS2 = 5e3;
 var TURN_HARD_TIMEOUT_MS = MAX_TOTAL_RUNTIME_MS + 5 * 60 * 1e3;
 var CANCEL_SETTLE_TIMEOUT_MS2 = 3e4;
@@ -8941,14 +13356,10 @@ var CURSOR_TURN_WORKER_FILE_PREFIX = "/tmp/eva-cursor-turn-";
 var CURSOR_TURN_WORKER_HEAP_MB = 8192;
 var CURSOR_TURN_WORKER_OOM_SCORE = "300";
 var daemonPaths2 = resolveDaemonPaths();
-var daemonExiting = false;
-var callbackRefreshPending = false;
+var supervisor3 = new DaemonSupervisor();
 var callbackRefreshDeferralLogged2 = false;
-var pendingClaimedTurn = null;
-var turnActive2 = false;
 var turnStartedAtMs2 = 0;
 var lastIdleActivityAtMs2 = Date.now();
-var cancelInFlight = false;
 var cancelRequestedAtMs = 0;
 var abortActiveTurn = null;
 function cursorTurnWorkerEntryPath() {
@@ -8964,21 +13375,11 @@ function readCursorTurnWorkerClaim() {
   if (!CURSOR_TURN_WORKER_PROMPT_FILE) {
     throw new Error("Cursor turn worker prompt file is missing");
   }
-  const prompt = readFileSync9(CURSOR_TURN_WORKER_PROMPT_FILE, "utf8");
-  if (CURSOR_TURN_WORKER_LIFECYCLE === "legacy") {
-    return {
-      lifecycle: "legacy",
-      prompt,
-      attachmentUrls: [],
-      interactionMode: "default",
-      turnLease: null
-    };
-  }
-  if (CURSOR_TURN_WORKER_LIFECYCLE !== "durable" || !CURSOR_TURN_WORKER_TURN_ID || CURSOR_TURN_WORKER_LEASE_GENERATION <= 0) {
+  const prompt = readFileSync10(CURSOR_TURN_WORKER_PROMPT_FILE, "utf8");
+  if (!CURSOR_TURN_WORKER_TURN_ID || CURSOR_TURN_WORKER_LEASE_GENERATION <= 0) {
     throw new Error("Cursor turn worker received an invalid durable lease");
   }
   return {
-    lifecycle: "durable",
     prompt,
     attachmentUrls: [],
     interactionMode: "default",
@@ -9001,8 +13402,8 @@ function waitForCursorTurnWorker(child) {
     child.once("error", (error) => {
       resolve({ status: "spawn_error", message: error.message });
     });
-    child.once("exit", (code, signal) => {
-      resolve({ status: "exited", code, signal });
+    child.once("exit", (code2, signal) => {
+      resolve({ status: "exited", code: code2, signal });
     });
   });
 }
@@ -9011,17 +13412,11 @@ function buildCursorTurnWorkerEnv(baseEnv, mcpHandoffEnv, turn, promptFile) {
     ...baseEnv,
     ...mcpHandoffEnv,
     EVA_CURSOR_TURN_WORKER_PROMPT_FILE: promptFile,
-    EVA_CURSOR_TURN_WORKER_LIFECYCLE: turn.lifecycle
-  };
-  if (turn.lifecycle === "durable") {
-    workerEnv.EVA_CURSOR_TURN_WORKER_TURN_ID = turn.turnLease.turnId;
-    workerEnv.EVA_CURSOR_TURN_WORKER_LEASE_GENERATION = String(
+    EVA_CURSOR_TURN_WORKER_TURN_ID: turn.turnLease.turnId,
+    EVA_CURSOR_TURN_WORKER_LEASE_GENERATION: String(
       turn.turnLease.leaseGeneration
-    );
-  } else {
-    delete workerEnv.EVA_CURSOR_TURN_WORKER_TURN_ID;
-    delete workerEnv.EVA_CURSOR_TURN_WORKER_LEASE_GENERATION;
-  }
+    )
+  };
   return workerEnv;
 }
 function spawnCursorTurnWorker(turn, promptFile) {
@@ -9048,36 +13443,24 @@ function spawnCursorTurnWorker(turn, promptFile) {
   }
   return child;
 }
-function readDaemonPidFile2() {
-  return readPidFromFile(daemonPaths2.pid);
-}
-function entityMutationArgs2(fields) {
-  return buildEntityMutationArgs(ENTITY_ID_FIELD, ENTITY_ID, fields);
-}
-function callbackScriptWentStaleOnDisk2() {
-  return callbackBundleWentStale(CALLBACK_SCRIPT_FP);
-}
 function resetTurnState3() {
   resetDaemonTurnStreamingState();
-}
-async function refreshGithubToken3() {
-  await refreshDaemonGithubTokenFromEnv();
-}
-function buildTurnCompletion(attempt) {
-  return resolveProviderAttemptOutcome(
-    attempt,
-    extractResultEvent(attempt.output)
-  );
 }
 async function finalizeTurn3(attempt) {
   await drainStreamingAndCompleteSteps();
   const resultEvent = extractResultEvent(attempt.output);
-  const { success, error } = buildTurnCompletion(attempt);
+  const { success, error } = resolveProviderAttemptOutcome(
+    attempt,
+    resultEvent
+  );
   const completionArgs = buildTurnCompletionPayload({
     success,
     result: resultEvent?.result ?? callbackState.rawOutput,
     error,
-    activityLog: serializeSteps(callbackState.accumulatedSteps),
+    activityLog: serializeFinalSteps(
+      callbackState.accumulatedSteps,
+      resultEvent?.result ?? ""
+    ),
     resultEvent
   });
   appendClaimedTurnCompletion(completionArgs);
@@ -9093,49 +13476,62 @@ async function failTurnAndExit2(error) {
     await postClaimedTurnFailureCompletion({ error, activityLog: null });
   } catch {
   }
-  cleanOwnedMarkers2();
+  cleanOwnedMarkers(daemonPaths2);
   await stopStreamingLoops();
   process.exit(1);
-}
-function cleanOwnedMarkers2() {
-  cleanOwnedDaemonMarkers({
-    paths: daemonPaths2,
-    includeLegacySessionPaths: ENTITY_ID_FIELD === "sessionId"
-  });
 }
 function startTurnWatchdog2() {
   const timer = setInterval(() => {
     const now = Date.now();
-    if (cancelInFlight) {
+    if (supervisor3.isCancellationInFlight) {
       if (now - cancelRequestedAtMs > CANCEL_SETTLE_TIMEOUT_MS2) {
         log("cursor daemon: cancelled turn did not settle in time \\u2014 exiting");
-        cleanOwnedMarkers2();
+        cleanOwnedMarkers(daemonPaths2);
         process.exit(1);
       }
       return;
     }
-    if (!turnActive2) return;
+    if (supervisor3.phase !== "running") return;
     if (now - turnStartedAtMs2 > TURN_HARD_TIMEOUT_MS) {
-      turnActive2 = false;
+      supervisor3.beginFinalizing();
       abortActiveTurn?.();
-      void failTurnAndExit2("The assistant exceeded the maximum turn runtime.");
+      void failTurnAndExit2(TURN_MAX_RUNTIME_ERROR);
     }
   }, WATCHDOG_TICK_MS2);
   timer.unref?.();
 }
+async function claimAndRoute2() {
+  const claimed = await callConvexWithRetry(
+    "mutation",
+    CLAIM_MUTATION ?? "",
+    entityMutationArgs({
+      model: MODEL,
+      acceptTurn: supervisor3.phase === "idle" && supervisor3.pendingClaim === null
+    })
+  );
+  if (readCancelRequested(claimed)) handleCancelRequested2();
+  const turn = readClaimedTurn(claimed);
+  if (turn !== null) {
+    await materializeTurnAttachments(turn);
+    lastIdleActivityAtMs2 = Date.now();
+    routeClaimedTurn({
+      turn,
+      hasActiveRealTurn: supervisor3.currentTurn !== null,
+      isCancellationInFlight: supervisor3.isCancellationInFlight,
+      park: () => supervisor3.parkClaim(turn),
+      logPrefix: "cursor daemon"
+    });
+  }
+}
 function startClaimWatcher2() {
+  const claimGate = openClaimGate();
   void (async () => {
-    while (!daemonExiting) {
-      if (callbackScriptWentStaleOnDisk2()) callbackRefreshPending = true;
-      const refreshDecision = decideCallbackRefresh({
-        refreshPending: callbackRefreshPending,
-        watchedTurnActive: turnActive2,
-        daemonTurnActive: false,
-        claimedTurnPending: pendingClaimedTurn !== null,
-        cancellationInFlight: cancelInFlight,
+    while (!supervisor3.isStopping) {
+      if (callbackScriptWentStale()) supervisor3.noticeRefresh();
+      const refreshDecision = supervisor3.decideRefresh({
+        watchedTurnActive: supervisor3.currentTurn !== null,
         backgroundAgentCount: 0,
-        sdkMessagePending: false,
-        syntheticTurnOpening: false
+        sdkMessagePending: false
       });
       if (refreshDecision.action === "defer") {
         if (!callbackRefreshDeferralLogged2) {
@@ -9151,48 +13547,20 @@ function startClaimWatcher2() {
         log(
           "cursor daemon: callback script updated on disk \\u2014 exiting for respawn"
         );
-        daemonExiting = true;
+        supervisor3.stop();
         return;
       }
+      const claimIsDue = claimGate.takeClaimSlot({
+        busy: supervisor3.hasWork,
+        hasSteerAcks: false
+      });
       try {
-        const claimed = await callConvexWithRetry(
-          "mutation",
-          CLAIM_MUTATION ?? "",
-          entityMutationArgs2({
-            model: MODEL,
-            acceptTurn: !turnActive2 && pendingClaimedTurn === null && !cancelInFlight
-          })
-        );
-        if (readCancelRequested(claimed)) handleCancelRequested2();
-        const turn = readClaimedTurn(claimed);
-        if (turn !== null) {
-          await materializeTurnAttachments(turn);
-          lastIdleActivityAtMs2 = Date.now();
-          const currentLease = getCurrentTurnLease();
-          if (shouldParkClaimedTurn({
-            hasActiveRealTurn: turnActive2,
-            isCancellationInFlight: cancelInFlight,
-            isFinalizing: false,
-            currentLeaseTurnId: currentLease?.turnId ?? null,
-            claimedLeaseTurnId: turn.turnLease?.turnId ?? null
-          })) {
-            if (pendingClaimedTurn === null) {
-              pendingClaimedTurn = turn;
-            } else {
-              log("cursor daemon: duplicate claimed turn ignored");
-            }
-          } else {
-            log(
-              "cursor daemon: claim discarded while real turn active (prompt lost; pendingTurn was already cleared)"
-            );
-          }
-        }
+        if (claimIsDue) await claimAndRoute2();
       } catch {
       }
-      const busy = turnActive2 || pendingClaimedTurn !== null || cancelInFlight;
-      await sleep(
+      await claimGate.sleep(
         selectClaimPollIntervalMs({
-          busy,
+          busy: supervisor3.hasWork,
           lastIdleActivityAtMs: lastIdleActivityAtMs2
         })
       );
@@ -9200,20 +13568,16 @@ function startClaimWatcher2() {
   })();
 }
 function handleCancelRequested2() {
-  if (!turnActive2) {
+  if (supervisor3.currentTurn === null) {
     log("cursor daemon: cancelRequested with no active turn \\u2014 ignored");
     return;
   }
-  if (cancelInFlight) return;
-  cancelInFlight = true;
+  if (!supervisor3.beginCancellation()) return;
   cancelRequestedAtMs = Date.now();
   log("cursor daemon: cancel requested \\u2014 cancelling the in-flight run");
   abortActiveTurn?.();
 }
 async function executeClaimedTurn(turn) {
-  turnActive2 = true;
-  turnStartedAtMs2 = Date.now();
-  abortActiveTurn = null;
   log("cursor turn worker: turn started");
   try {
     if (!process.env.CURSOR_API_KEY?.trim()) {
@@ -9223,23 +13587,12 @@ async function executeClaimedTurn(turn) {
     }
     const sessionMode = prepareCursorSessionState();
     const attempt = await runCursorSdkAttempt(sessionMode, {
-      promptText: turn.prompt,
-      onAbortHandle: (abort) => {
-        abortActiveTurn = abort;
-        if (cancelInFlight) abort();
-      }
+      promptText: turn.prompt
     });
-    turnActive2 = false;
-    if (cancelInFlight) {
-      log("cursor daemon: cancelled turn settled \\u2014 no completion posted");
-      return;
-    }
     await finalizeTurn3(attempt);
   } catch (error) {
-    turnActive2 = false;
     const message = error instanceof Error ? error.message : String(error);
     log("cursor daemon: turn failed \\u2014 " + message);
-    if (cancelInFlight) return;
     try {
       await drainStreamingAndCompleteSteps();
       if (await reconcileStreamingAndPersist()) return;
@@ -9253,11 +13606,6 @@ async function executeClaimedTurn(turn) {
       await deliverCompletionWithMedia(completionArgs);
     } catch {
     }
-  } finally {
-    turnActive2 = false;
-    abortActiveTurn = null;
-    cancelInFlight = false;
-    lastIdleActivityAtMs2 = Date.now();
   }
 }
 async function runCursorTurnWorker() {
@@ -9265,12 +13613,15 @@ async function runCursorTurnWorker() {
   resetTurnState3();
   startClaimedTurn(turn);
   try {
-    const preflightOk2 = await runPreflightHeartbeat();
+    preloadCursorSdk();
+    const [preflightOk2] = await Promise.all([
+      runPreflightHeartbeat(),
+      refreshDaemonGithubTokenFromEnv()
+    ]);
     if (!preflightOk2) {
       throw new Error("Cursor turn worker preflight failed");
     }
     startStreamingLoops();
-    await refreshGithubToken3();
     await executeClaimedTurn(turn);
   } finally {
     await stopStreamingLoops();
@@ -9285,12 +13636,15 @@ async function reportCursorTurnWorkerFailure(outcome) {
 }
 async function runClaimedTurn(turn) {
   const promptFile = CURSOR_TURN_WORKER_FILE_PREFIX + String(process.pid) + "-" + String(Date.now()) + ".txt";
-  writeFileSync10(promptFile, turn.prompt);
-  startClaimedTurn(turn);
-  turnActive2 = true;
+  if (!supervisor3.startTurn({ kind: "worker" })) {
+    throw new Error("cursor daemon: could not enter running state");
+  }
   turnStartedAtMs2 = Date.now();
+  callbackState.activeAttemptStartedAt = turnStartedAtMs2;
   log("cursor daemon: starting isolated turn worker");
   try {
+    writeFileSync12(promptFile, turn.prompt);
+    startClaimedTurn(turn);
     const child = spawnCursorTurnWorker(turn, promptFile);
     abortActiveTurn = () => {
       if (child.exitCode === null && child.signalCode === null) {
@@ -9298,11 +13652,11 @@ async function runClaimedTurn(turn) {
       }
     };
     const outcome = await waitForCursorTurnWorker(child);
-    turnActive2 = false;
-    if (cancelInFlight) {
+    if (supervisor3.isCancellationInFlight) {
       log("cursor daemon: cancelled worker settled \\u2014 no completion posted");
       return;
     }
+    supervisor3.beginFinalizing();
     if (outcome.status === "exited" && outcome.code === 0 && outcome.signal === null) {
       log("cursor daemon: isolated turn worker finished");
       return;
@@ -9315,10 +13669,9 @@ async function runClaimedTurn(turn) {
       );
     }
   } finally {
-    turnActive2 = false;
     abortActiveTurn = null;
-    cancelInFlight = false;
     finishClaimedTurn();
+    supervisor3.settleTurn();
     lastIdleActivityAtMs2 = Date.now();
     try {
       unlinkSync2(promptFile);
@@ -9331,43 +13684,23 @@ async function runCursorDaemon() {
     log("cursor daemon: CLAIM_MUTATION env is required in daemon mode");
     process.exit(1);
   }
-  const bootClaim = claimDaemonPidfileBoot({
+  await bootWarmDaemon({
     paths: daemonPaths2,
-    entityId: ENTITY_ID ?? "",
-    optsSig: DAEMON_OPTS_SIG
-  });
-  if (bootClaim.status === "rival_alive") {
-    log(
-      \`cursor daemon: rival daemon pid=\${bootClaim.rivalPid} already owns \${daemonPaths2.pid} \\u2014 exiting\`
-    );
-    process.exit(0);
-  }
-  startDaemonDepositionFence({
-    readOwnerPid: readDaemonPidFile2,
-    hasActiveWork: () => turnActive2,
-    pollIntervalMs: FENCE_POLL_INTERVAL_MS3,
-    log,
     logPrefix: "cursor daemon",
+    hasActiveWork: () => supervisor3.hasWork,
     onDeposedIdle: () => {
       process.exit(0);
     }
   });
-  const preflightOk2 = await runPreflightHeartbeat();
-  if (!preflightOk2) {
-    log("cursor daemon: preflight failed");
-    process.exit(1);
-  }
-  await refreshGithubToken3();
   log(
     "runCursorDaemon started (entityId=" + (ENTITY_ID ?? "none") + ", model=" + MODEL + ")"
   );
   startTurnWatchdog2();
   startClaimWatcher2();
   try {
-    while (!daemonExiting) {
-      if (pendingClaimedTurn !== null) {
-        const turn = pendingClaimedTurn;
-        pendingClaimedTurn = null;
+    while (!supervisor3.isStopping) {
+      const turn = supervisor3.takeClaim();
+      if (turn !== null) {
         await runClaimedTurn(turn);
         continue;
       }
@@ -9378,36 +13711,35 @@ async function runCursorDaemon() {
       await sleep(PROMPT_POLL_INTERVAL_MS2);
     }
   } finally {
-    daemonExiting = true;
-    cleanOwnedMarkers2();
+    supervisor3.stop();
+    cleanOwnedMarkers(daemonPaths2);
   }
   process.exit(0);
 }
 
-// callback-src/runtime/systemSkills.ts
+// packages/backend/callback-src/runtime/systemSkills.ts
 import {
-  existsSync as existsSync7,
+  existsSync as existsSync8,
   mkdirSync as mkdirSync8,
-  readdirSync as readdirSync4,
-  readFileSync as readFileSync10,
+  readdirSync as readdirSync5,
+  readFileSync as readFileSync11,
   rmSync,
-  writeFileSync as writeFileSync11
+  writeFileSync as writeFileSync13
 } from "fs";
 var SYSTEM_SKILLS_STATE_FILE = "/tmp/eva-system-skills.json";
 var SYSTEM_SKILL_MARKER = "<!-- eva:system-skill -->";
 var EXCLUDE_BEGIN = "# >>> eva-system-skills >>>";
 var EXCLUDE_END = "# <<< eva-system-skills <<<";
 var SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}\$/;
+var SKILL_ROOTS = [".agents/skills", ".claude/skills"];
 function parseSystemSkillsFile(raw) {
-  const parsed = tryParseJson(raw);
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return null;
-  }
+  const parsed = tryParseJsonObject(raw);
+  if (!parsed) return null;
   const skills = parsed.skills;
   if (!Array.isArray(skills)) return null;
   const result = [];
   for (const entry of skills) {
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+    if (!isJsonObject(entry)) {
       continue;
     }
     const name = entry.name;
@@ -9439,256 +13771,136 @@ function renderExcludeContent(existing, names) {
   if (names.length === 0) return preserved;
   const block = [
     EXCLUDE_BEGIN,
-    ...names.map((name) => \`/.agents/skills/\${name}/\`),
+    ...names.flatMap((name) => SKILL_ROOTS.map((root) => \`/\${root}/\${name}/\`)),
     EXCLUDE_END,
     ""
   ].join("\\n");
   return \`\${preserved}\${block}\`;
 }
-function skillsRoot() {
-  return \`\${WORK_DIR}/.agents/skills\`;
+function skillsRoots() {
+  return SKILL_ROOTS.map((root) => \`\${WORK_DIR}/\${root}\`);
 }
-function isEvaStub(directoryName) {
-  const skillFile = \`\${skillsRoot()}/\${directoryName}/SKILL.md\`;
-  if (!existsSync7(skillFile)) return false;
+function isEvaStub(directory) {
+  const skillFile = \`\${directory}/SKILL.md\`;
+  if (!existsSync8(skillFile)) return false;
   try {
-    return readFileSync10(skillFile, "utf8").includes(SYSTEM_SKILL_MARKER);
+    return readFileSync11(skillFile, "utf8").includes(SYSTEM_SKILL_MARKER);
   } catch {
     return false;
   }
 }
 function writeStub(skill) {
-  const directory = \`\${skillsRoot()}/\${skill.name}\`;
-  if (existsSync7(\`\${directory}/SKILL.md\`) && !isEvaStub(skill.name)) {
+  const directories = skillsRoots().map((root) => \`\${root}/\${skill.name}\`);
+  const userOwned = directories.some(
+    (directory) => existsSync8(\`\${directory}/SKILL.md\`) && !isEvaStub(directory)
+  );
+  if (userOwned) {
     log(\`[system-skills] \${skill.name} exists in the repo \\u2014 leaving it alone\`);
     return false;
   }
-  mkdirSync8(directory, { recursive: true });
-  writeFileSync11(\`\${directory}/SKILL.md\`, skill.stub);
+  for (const directory of directories) {
+    mkdirSync8(directory, { recursive: true });
+    writeFileSync13(\`\${directory}/SKILL.md\`, skill.stub);
+  }
   return true;
 }
 function pruneStaleStubs(keep) {
-  const root = skillsRoot();
-  if (!existsSync7(root)) return;
-  for (const entry of readdirSync4(root, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    if (keep.has(entry.name)) continue;
-    if (!isEvaStub(entry.name)) continue;
-    try {
-      rmSync(\`\${root}/\${entry.name}\`, { recursive: true, force: true });
-      log(\`[system-skills] pruned \${entry.name}\`);
-    } catch (err) {
-      log(\`[system-skills] prune failed for \${entry.name}: \${String(err)}\`);
+  for (const root of skillsRoots()) {
+    if (!existsSync8(root)) continue;
+    for (const entry of readdirSync5(root, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (keep.has(entry.name)) continue;
+      const directory = \`\${root}/\${entry.name}\`;
+      if (!isEvaStub(directory)) continue;
+      try {
+        rmSync(directory, { recursive: true, force: true });
+        log(\`[system-skills] pruned \${directory}\`);
+      } catch (err) {
+        log(\`[system-skills] prune failed for \${directory}: \${String(err)}\`);
+      }
     }
   }
 }
 function updateGitExclude(names) {
   const gitDir = \`\${WORK_DIR}/.git\`;
-  if (!existsSync7(gitDir)) return;
+  if (!existsSync8(gitDir)) return;
   const infoDir = \`\${gitDir}/info\`;
   const excludeFile = \`\${infoDir}/exclude\`;
-  const existing = existsSync7(excludeFile) ? readFileSync10(excludeFile, "utf8") : "";
+  const existing = existsSync8(excludeFile) ? readFileSync11(excludeFile, "utf8") : "";
   const next = renderExcludeContent(existing, names);
   if (next === existing) return;
   mkdirSync8(infoDir, { recursive: true });
-  writeFileSync11(excludeFile, next);
+  writeFileSync13(excludeFile, next);
+}
+function reconcileSystemSkills(skills) {
+  const written = [];
+  for (const skill of skills) {
+    try {
+      if (writeStub(skill)) written.push(skill.name);
+    } catch (err) {
+      log(\`[system-skills] write failed for \${skill.name}: \${String(err)}\`);
+    }
+  }
+  pruneStaleStubs(new Set(written));
+  updateGitExclude(written);
+  log(
+    \`[system-skills] materialized \${written.length}/\${skills.length}\` + (written.length > 0 ? \` (\${written.join(", ")})\` : "")
+  );
 }
 function materializeSystemSkills() {
   try {
-    if (!existsSync7(SYSTEM_SKILLS_STATE_FILE)) return;
-    if (!existsSync7(WORK_DIR)) {
+    if (!existsSync8(SYSTEM_SKILLS_STATE_FILE)) return;
+    if (!existsSync8(WORK_DIR)) {
       log("[system-skills] no checkout yet \\u2014 skipping");
       return;
     }
     const skills = parseSystemSkillsFile(
-      readFileSync10(SYSTEM_SKILLS_STATE_FILE, "utf8")
+      readFileSync11(SYSTEM_SKILLS_STATE_FILE, "utf8")
     );
     if (skills === null) {
       log("[system-skills] state file unreadable \\u2014 skipping");
       return;
     }
-    const written = [];
-    for (const skill of skills) {
-      try {
-        if (writeStub(skill)) written.push(skill.name);
-      } catch (err) {
-        log(\`[system-skills] write failed for \${skill.name}: \${String(err)}\`);
-      }
-    }
-    pruneStaleStubs(new Set(written));
-    updateGitExclude(written);
-    log(
-      \`[system-skills] materialized \${written.length}/\${skills.length}\` + (written.length > 0 ? \` (\${written.join(", ")})\` : "")
-    );
+    reconcileSystemSkills(skills);
   } catch (err) {
     log(\`[system-skills] materialize failed: \${String(err)}\`);
   }
 }
 
-// callback-src/runtime/branchWatcher.ts
-import { statSync as statSync3, watch } from "fs";
-var GIT_TIMEOUT_MS = 5e3;
-var POLL_INTERVAL_MS3 = 15e3;
-var DEBOUNCE_MS = 300;
-function resolveBranchTarget(field, id) {
-  if (typeof id !== "string" || id.length === 0) return null;
-  if (field === "sessionId") return { kind: "session", sessionId: id };
-  if (field === "taskId") return { kind: "task", taskId: id };
-  if (field === "projectId") return { kind: "project", projectId: id };
-  return null;
-}
-function formatBranch(abbrevRef, shortSha) {
-  const ref = abbrevRef.trim();
-  if (ref.length === 0) return null;
-  if (ref !== "HEAD") return ref;
-  const sha = shortSha.trim();
-  return sha.length > 0 ? sha : null;
-}
-function decideBranchReport(input) {
-  if (input.current === null) return null;
-  if (input.current === input.lastReported) return null;
-  return input.current;
-}
-function readCurrentBranch() {
-  const abbrev = git(["rev-parse", "--abbrev-ref", "HEAD"], GIT_TIMEOUT_MS);
-  if (!abbrev.ok) return null;
-  if (abbrev.out.trim() !== "HEAD") return formatBranch(abbrev.out, "");
-  const short = git(["rev-parse", "--short", "HEAD"], GIT_TIMEOUT_MS);
-  return formatBranch(abbrev.out, short.ok ? short.out : "");
-}
-var target = null;
-var lastReported = null;
-var pollInterval = null;
-var debounceTimer = null;
-var headWatcher = null;
-var checkInFlight = false;
-var recheckQueued = false;
-var started = false;
-async function runCheckLoop() {
-  const activeTarget = target;
-  if (activeTarget === null) return;
-  if (checkInFlight) {
-    recheckQueued = true;
-    return;
-  }
-  checkInFlight = true;
-  recheckQueued = false;
-  try {
-    let again = true;
-    while (again) {
-      again = false;
-      const branch = decideBranchReport({
-        current: readCurrentBranch(),
-        lastReported
-      });
-      if (branch !== null) {
-        try {
-          await callConvexWithRetry("mutation", "sandboxGit:reportBranch", {
-            target: activeTarget,
-            branch
-          });
-          lastReported = branch;
-        } catch (error) {
-          log(
-            "branchWatcher: report failed: " + (error instanceof Error ? error.message : String(error))
-          );
-        }
-      }
-      if (recheckQueued) {
-        recheckQueued = false;
-        again = true;
-      }
-    }
-  } finally {
-    checkInFlight = false;
-  }
-}
-function scheduleCheck() {
-  if (debounceTimer) clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(() => {
-    debounceTimer = null;
-    void runCheckLoop();
-  }, DEBOUNCE_MS);
-  debounceTimer.unref();
-}
-function watchHeadIn(gitDir) {
-  try {
-    headWatcher = watch(gitDir, (_event, filename) => {
-      if (filename !== "HEAD") return;
-      scheduleCheck();
-    });
-    headWatcher.unref();
-  } catch (error) {
-    log(
-      "branchWatcher: fs.watch unavailable, polling only: " + (error instanceof Error ? error.message : String(error))
-    );
-  }
-}
-function startBranchWatcher() {
-  if (started) return;
-  started = true;
-  target = resolveBranchTarget(ENTITY_ID_FIELD, ENTITY_ID);
-  if (target === null) {
-    log(
-      "branchWatcher: disabled \\u2014 no reportable entity (field=" + (ENTITY_ID_FIELD ?? "none") + ")"
-    );
-    return;
-  }
-  const gitDir = WORK_DIR + "/.git";
-  let gitDirIsDirectory = false;
-  try {
-    gitDirIsDirectory = statSync3(gitDir).isDirectory();
-  } catch {
-    gitDirIsDirectory = false;
-  }
-  if (gitDirIsDirectory) {
-    watchHeadIn(gitDir);
-  } else {
-    log("branchWatcher: " + gitDir + " is not a directory; polling only");
-  }
-  pollInterval = setInterval(() => {
-    void runCheckLoop();
-  }, POLL_INTERVAL_MS3);
-  pollInterval.unref();
-  void runCheckLoop();
-}
-
-// callback-src/providers/opencodeSdk.ts
-import { readFileSync as readFileSync12 } from "fs";
-
-// callback-src/providers/opencodeServer.ts
+// packages/backend/callback-src/providers/opencodeServer.ts
 import { spawn as spawn4 } from "child_process";
 import {
   closeSync,
-  existsSync as existsSync8,
+  existsSync as existsSync9,
   mkdirSync as mkdirSync9,
   openSync,
-  readFileSync as readFileSync11,
+  readFileSync as readFileSync12,
   rmSync as rmSync2,
-  statSync as statSync4,
-  writeFileSync as writeFileSync12
+  statSync as statSync6,
+  writeFileSync as writeFileSync14
 } from "fs";
 var SERVER_STATE_FILE = OPENCODE_RUNTIME_HOME_DIR + "/server.json";
 var SERVER_LOCK_DIR = OPENCODE_RUNTIME_HOME_DIR + "/server.lock";
 var SERVER_LOG_FILE = OPENCODE_RUNTIME_HOME_DIR + "/server.log";
 var HEALTH_PROBE_TIMEOUT_MS = 3e3;
+var STARTUP_PROBE_TIMEOUT_MS = 250;
 var STARTUP_TIMEOUT_MS = 6e4;
-var HEALTH_POLL_INTERVAL_MS = 250;
+var HEALTH_POLL_INTERVAL_MS = 50;
 var LOCK_STALE_MS = 9e4;
 var LOG_TAIL_BYTES = 4e3;
 var opencodeServerBaseUrl = "http://127.0.0.1:" + String(OPENCODE_SERVER_PORT);
 function readOpencodeServerLogTail(maxBytes = LOG_TAIL_BYTES) {
   try {
-    const contents = readFileSync11(SERVER_LOG_FILE, "utf8");
+    const contents = readFileSync12(SERVER_LOG_FILE, "utf8");
     return contents.length > maxBytes ? contents.slice(-maxBytes) : contents;
   } catch {
     return "";
   }
 }
-async function probeHealth() {
+async function probeHealth(timeoutMs = HEALTH_PROBE_TIMEOUT_MS) {
   try {
     const response = await fetch(opencodeServerBaseUrl + "/config", {
-      signal: AbortSignal.timeout(HEALTH_PROBE_TIMEOUT_MS)
+      signal: AbortSignal.timeout(timeoutMs)
     });
     return response.ok;
   } catch {
@@ -9697,10 +13909,8 @@ async function probeHealth() {
 }
 function readRecordedPid() {
   try {
-    const parsed = tryParseJson(readFileSync11(SERVER_STATE_FILE, "utf8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return 0;
-    }
+    const parsed = tryParseJsonObject(readFileSync12(SERVER_STATE_FILE, "utf8"));
+    if (!parsed) return 0;
     return typeof parsed.pid === "number" && parsed.pid > 0 ? parsed.pid : 0;
   } catch {
     return 0;
@@ -9711,7 +13921,7 @@ function killRecordedServer() {
   if (!pid) return;
   let cmdline = "";
   try {
-    cmdline = readFileSync11("/proc/" + String(pid) + "/cmdline", "utf8");
+    cmdline = readFileSync12("/proc/" + String(pid) + "/cmdline", "utf8");
   } catch {
     return;
   }
@@ -9733,14 +13943,8 @@ function spawnServer() {
         "--port=" + String(OPENCODE_SERVER_PORT)
       ],
       {
-        // Manual smoke test (tests/linkedReposHarness.manual.md) decides
-        // whether Opencode can edit outside cwd in a multi-repo session; if
-        // not, set EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace
-        // instead — no rebuild needed.
         cwd: AGENT_CWD,
         env: { ...process.env },
-        // Detached: the server must outlive this turn's callback process so the
-        // next turn reuses it instead of paying a cold start.
         detached: true,
         stdio: ["ignore", logFd, logFd]
       }
@@ -9748,7 +13952,7 @@ function spawnServer() {
     child.unref();
     const pid = child.pid ?? 0;
     writeOomScoreAdj(pid, "300");
-    writeFileSync12(
+    writeFileSync14(
       SERVER_STATE_FILE,
       JSON.stringify({ pid, port: OPENCODE_SERVER_PORT })
     );
@@ -9760,7 +13964,7 @@ function spawnServer() {
 async function waitForHealth(pid) {
   const deadline = Date.now() + STARTUP_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    if (await probeHealth()) return;
+    if (await probeHealth(STARTUP_PROBE_TIMEOUT_MS)) return;
     if (pid && !pidAlive(pid)) {
       throw new Error(
         "opencode serve exited during startup. Server log tail:\\n" + readOpencodeServerLogTail()
@@ -9778,7 +13982,7 @@ function acquireStartupLock() {
     return true;
   } catch {
     try {
-      const ageMs = Date.now() - statSync4(SERVER_LOCK_DIR).mtimeMs;
+      const ageMs = Date.now() - statSync6(SERVER_LOCK_DIR).mtimeMs;
       if (ageMs > LOCK_STALE_MS) {
         rmSync2(SERVER_LOCK_DIR, { recursive: true, force: true });
         mkdirSync9(SERVER_LOCK_DIR);
@@ -9803,8 +14007,10 @@ async function ensureOpencodeServer() {
     const deadline = Date.now() + STARTUP_TIMEOUT_MS;
     while (Date.now() < deadline) {
       await sleep(HEALTH_POLL_INTERVAL_MS);
-      if (await probeHealth()) return opencodeServerBaseUrl;
-      if (!existsSync8(SERVER_LOCK_DIR)) break;
+      if (await probeHealth(STARTUP_PROBE_TIMEOUT_MS)) {
+        return opencodeServerBaseUrl;
+      }
+      if (!existsSync9(SERVER_LOCK_DIR)) break;
     }
     if (await probeHealth()) return opencodeServerBaseUrl;
     releaseStartupLock();
@@ -9829,7 +14035,7 @@ async function ensureOpencodeServer() {
   }
 }
 
-// callback-src/providers/opencodeSdk.ts
+// packages/backend/callback-src/providers/opencodeSdk.ts
 var SDK_PACKAGE3 = "@opencode-ai/sdk";
 var SDK_VERSION3 = "1.18.16";
 var SDK_ENTRY_RELPATH2 = "/dist/client.js";
@@ -9843,9 +14049,6 @@ async function loadOpencodeSdk() {
     entryRelPath: SDK_ENTRY_RELPATH2
   }));
   return mod;
-}
-function readPromptText4() {
-  return readFileSync12("/tmp/design-prompt.txt", "utf8");
 }
 function splitOpencodeModel(raw) {
   const separator = raw.indexOf("/");
@@ -9936,23 +14139,30 @@ async function ensureEvaMcpServers(client, servers = evaMcpServers) {
       log("opencode mcp.status failed: " + resultFailure(status));
       return;
     }
-    for (const [name, server] of configured) {
-      if (status.data[name]) continue;
-      const added = await client.mcp.add({
-        body: {
-          name,
-          config: {
-            type: "remote",
-            url: server.url,
-            headers: server.headers,
-            enabled: true
+    const known = status.data;
+    await Promise.all(
+      configured.filter(([name]) => !known[name]).map(async ([name, server]) => {
+        const added = await client.mcp.add({
+          body: {
+            name,
+            config: server.type === "stdio" ? {
+              type: "local",
+              command: [server.command, ...server.args],
+              environment: server.env,
+              enabled: true
+            } : {
+              type: "remote",
+              url: server.url,
+              headers: server.headers,
+              enabled: true
+            }
           }
-        }
-      });
-      log(
-        added.data ? "opencode mcp server " + name + " registered (" + (added.data[name]?.status ?? "unknown") + ")" : "opencode mcp.add " + name + " failed: " + resultFailure(added)
-      );
-    }
+        });
+        log(
+          added.data ? "opencode mcp server " + name + " registered (" + (added.data[name]?.status ?? "unknown") + ")" : "opencode mcp.add " + name + " failed: " + resultFailure(added)
+        );
+      })
+    );
   } catch (error) {
     log(
       "opencode mcp registration failed: " + (error instanceof Error ? error.message : String(error))
@@ -9966,15 +14176,10 @@ function requireData(result, what) {
   return result.data;
 }
 async function runOpencodeSdkAttempt(sessionMode) {
-  resetAttemptState();
-  callbackState.activeAttemptStartedAt = Date.now();
-  updateThinkingStep(
-    "Starting Opencode agent...",
-    sessionMode.mode === "resume" ? "Restoring saved context..." : "Creating Opencode session..."
-  );
-  log(
-    "runOpencodeSdkAttempt started (mode=" + sessionMode.mode + ", sessionId=" + (sessionMode.sessionId || "none") + ")"
-  );
+  beginSdkAttempt("runOpencodeSdkAttempt", sessionMode, () => ({
+    label: "Starting Opencode agent...",
+    detail: sessionMode.mode === "resume" ? "Restoring saved context..." : "Creating Opencode session..."
+  }));
   let attemptOutput = "";
   let lastEventAt2 = Date.now();
   let watchdogClock = Date.now();
@@ -9983,17 +14188,15 @@ async function runOpencodeSdkAttempt(sessionMode) {
   let sawResult = false;
   let resultIsError = false;
   let attemptErrorMessage = "";
-  const sdk = await loadOpencodeSdk();
-  const baseUrl = await ensureOpencodeServer();
+  const [sdk, baseUrl] = await Promise.all([
+    loadOpencodeSdk(),
+    ensureOpencodeServer()
+  ]);
   const client = sdk.createOpencodeClient({
     baseUrl,
-    // Manual smoke test (tests/linkedReposHarness.manual.md) decides whether
-    // Opencode can edit outside cwd in a multi-repo session; if not, set
-    // EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace instead — no
-    // rebuild needed.
     directory: AGENT_CWD
   });
-  await ensureEvaMcpServers(client);
+  const mcpRegistered = ensureEvaMcpServers(client);
   const persistSessionId = (sessionId2) => {
     callbackState.activeOpencodeSessionId = sessionId2;
     writeOpencodeSessionState();
@@ -10030,8 +14233,7 @@ async function runOpencodeSdkAttempt(sessionMode) {
   } else {
     sessionId = await createFreshSession();
   }
-  const promptText = readPromptText4();
-  const combinedPrompt = SYSTEM_PROMPT ? SYSTEM_PROMPT + "\\n\\n" + promptText : promptText;
+  const combinedPrompt = withSystemPrompt(readTurnPrompt());
   const model = splitOpencodeModel(normalizedOpencodeModel);
   const emitState = createPartEmitState();
   const streamAbort = new AbortController();
@@ -10151,6 +14353,7 @@ async function runOpencodeSdkAttempt(sessionMode) {
     const consumed2 = consumeEvents(events.stream);
     consumed2.catch(() => {
     });
+    await mcpRegistered;
     const accepted = await client.session.promptAsync({
       path: { id: sessionId },
       body: {
@@ -10210,19 +14413,19 @@ async function runOpencodeSdkAttempt(sessionMode) {
     markTerminal();
     streamAbort.abort();
   }
-  const code = sawResult && !resultIsError && !timedOutForMaxRuntime && !timedOutForNoOutput ? 0 : 1;
-  log(
-    "runOpencodeSdkAttempt finished in " + String(Date.now() - callbackState.activeAttemptStartedAt) + "ms (code=" + code + ", sawResult=" + sawResult + ", resultIsError=" + resultIsError + ", timedOutForNoOutput=" + timedOutForNoOutput + ", timedOutForMaxRuntime=" + timedOutForMaxRuntime + ", outputBytes=" + attemptOutput.length + (attemptErrorMessage ? ", turnError=" + attemptErrorMessage : "") + ")"
-  );
-  return buildStandardSdkAttemptResult({
-    code,
-    output: attemptOutput,
+  return finishSdkAttempt({
+    name: "runOpencodeSdkAttempt",
+    sawResult,
+    resultIsError,
     timedOutForNoOutput,
-    timedOutForMaxRuntime
+    timedOutForMaxRuntime,
+    output: attemptOutput,
+    errorLabel: "turnError",
+    errorMessage: attemptErrorMessage
   });
 }
 
-// callback-src/providers/attempts.ts
+// packages/backend/callback-src/providers/attempts.ts
 function prepareProviderSessionState() {
   if (PROVIDER === "codex") return prepareCodexSessionState();
   if (PROVIDER === "opencode") return prepareOpencodeSessionState();
@@ -10268,7 +14471,7 @@ async function runProviderAttempt(sessionMode) {
   return await runClaudeAttempt(sessionMode);
 }
 
-// callback-src/index.ts
+// packages/backend/callback-src/index.ts
 if (IS_CURSOR_TURN_WORKER) {
   try {
     await runCursorTurnWorker();
@@ -10280,9 +14483,9 @@ if (IS_CURSOR_TURN_WORKER) {
     process.exit(1);
   }
 }
-process.on("exit", (code) => {
+process.on("exit", (code2) => {
   writeDoneFile("unexpected-exit", {
-    exitCode: typeof code === "number" ? code : null
+    exitCode: typeof code2 === "number" ? code2 : null
   });
   try {
     if (callbackState.rawLogStream) callbackState.rawLogStream.end();
@@ -10294,6 +14497,7 @@ try {
 } catch {
 }
 writeOomScoreAdj("self", "-600");
+startMemoryGuard();
 callbackState.lastStepType = "thinking";
 materializeSystemSkills();
 startBranchWatcher();
@@ -10326,7 +14530,7 @@ await ensureGithubToken({
   repoId: REPO_ID
 });
 log(
-  "entityId=" + ENTITY_ID + " provider=" + PROVIDER + " model=" + MODEL + " tools=" + ALLOWED_TOOLS + " sessionId=" + (process.env.CLAUDE_SESSION_ID || "none") + " mcp=" + (hasMcpConfig ? "yes" : "no")
+  "entityId=" + ENTITY_ID + " provider=" + PROVIDER + " model=" + MODEL + " tools=" + ALLOWED_TOOLS + " sessionId=" + (process.env.CLAUDE_SESSION_ID || "none") + " mcp=" + (hasEvaMcpConfig ? "yes" : "no")
 );
 try {
   beginTurnCheckpoint();
@@ -10338,7 +14542,7 @@ try {
   }
   const initialSessionMode = prepareProviderSessionState();
   const firstAttempt = await runProviderAttempt(initialSessionMode);
-  await flushStreaming();
+  await flushStreaming({ force: true });
   let finalCode = firstAttempt.code;
   let finalTimedOutForNoOutput = Boolean(firstAttempt.timedOutForNoOutput);
   let finalTimedOutForMaxRuntime = Boolean(firstAttempt.timedOutForMaxRuntime);
@@ -10378,22 +14582,11 @@ try {
   const attemptEndedDueToTimeout = providerAttemptTimedOut(finalAttempt);
   const { success: runSucceededWithResult, error: resolvedError } = resolveProviderAttemptOutcome(finalAttempt, finalResultEvent);
   let errorValue = resolvedError;
-  const finalResultText = (finalResultEvent?.result ?? "").trim();
-  if (finalResultText) {
-    let lastIdx = callbackState.accumulatedSteps.length - 1;
-    while (lastIdx >= 0 && callbackState.accumulatedSteps[lastIdx].type === "thinking") {
-      lastIdx--;
-    }
-    const candidate = lastIdx >= 0 ? callbackState.accumulatedSteps[lastIdx] : void 0;
-    if (candidate && candidate.type === "response") {
-      const detail = (candidate.detail ?? "").trim();
-      if (detail && (finalResultText === detail || finalResultText.startsWith(detail) || detail.startsWith(finalResultText))) {
-        callbackState.accumulatedSteps.splice(lastIdx, 1);
-      }
-    }
-  }
   for (const step of callbackState.accumulatedSteps) step.status = "complete";
-  const activityLog = serializeSteps(callbackState.accumulatedSteps);
+  const activityLog = serializeFinalSteps(
+    callbackState.accumulatedSteps,
+    finalResultEvent?.result ?? ""
+  );
   let completionSuccess = agentWasInterrupted ? false : finalResultEvent ? !finalResultEvent.isError : finalCode === 0;
   if (attemptEndedDueToTimeout && !runSucceededWithResult) {
     completionSuccess = false;
@@ -10460,9 +14653,8 @@ try {
   };
   if (RUN_ID) errorArgs.runId = RUN_ID;
   appendCurrentTurnLease(errorArgs);
-  appendTurnCheckpoint(errorArgs);
   try {
-    await callConvexWithRetry("mutation", COMPLETION_MUTATION ?? "", errorArgs);
+    await sendTurnCompletion(COMPLETION_MUTATION ?? "", errorArgs);
   } catch {
   }
   process.exit(1);

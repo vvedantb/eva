@@ -1,9 +1,9 @@
-"use client";
-
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@eva/backend";
+import { WELCOME_STEPS } from "@eva/shared/welcomeSetup";
+import { patchLoadedQuery } from "@vvedantb/server";
 import {
   Dialog,
   DialogContent,
@@ -16,7 +16,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { LogoMark } from "@/lib/components/LogoMark";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
 import { resolveCustomTheme } from "@/lib/contexts/themeTokens";
@@ -40,14 +40,10 @@ import {
 } from "@/lib/dev/preview";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
-const TOTAL_STEPS = 5;
+const TOTAL_STEPS = WELCOME_STEPS.length;
 
 function stepDescription(step: number): string {
-  if (step === 1) return "Here’s how the platform works.";
-  if (step === 2) return "Tell us how you’d like Eva to communicate.";
-  if (step === 3) return "Choose light or dark mode and an accent color.";
-  if (step === 4) return "Fine-tune fonts, spacing, and corner radius.";
-  return "Optional emails to stay up to date.";
+  return WELCOME_STEPS[step - 1]?.description ?? "";
 }
 
 export function WelcomeSetupDialog() {
@@ -65,14 +61,10 @@ export function WelcomeSetupDialog() {
   });
   const setRole = useMutation(api.auth.setRole).withOptimisticUpdate(
     (localStore, args) => {
-      const current = localStore.getQuery(api.auth.getPersonalisation, {});
-      if (current) {
-        localStore.setQuery(
-          api.auth.getPersonalisation,
-          {},
-          { ...current, role: args.role },
-        );
-      }
+      patchLoadedQuery(localStore, api.auth.getPersonalisation, {}, (current) => ({
+        ...current,
+        role: args.role,
+      }));
     },
   );
 
@@ -82,7 +74,6 @@ export function WelcomeSetupDialog() {
   const previewSearchKey = useDevPreviewSearchKey();
   const isPreview = useDevWelcomeSetupPreview();
   const [stepResetKey, setStepResetKey] = useState(previewSearchKey);
-  // Reset wizard when preview search key changes (no setState-in-effect).
   if (isPreview && previewSearchKey !== stepResetKey) {
     setStepResetKey(previewSearchKey);
     setStep(1);
@@ -161,13 +152,11 @@ export function WelcomeSetupDialog() {
         hideCloseButton
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => event.preventDefault()}
-        // `dvh`, not `vh`: mobile browser chrome makes `100vh` taller than the
-        // visible area, which would push the footer buttons off screen.
         className="flex h-[min(90dvh,42rem)] max-w-[calc(100vw-2rem)] flex-col sm:max-w-3xl"
       >
         <DialogHeader className="shrink-0">
           <div className="flex items-center gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/50">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-secondary/50">
               <LogoMark size={22} />
             </div>
             <div>

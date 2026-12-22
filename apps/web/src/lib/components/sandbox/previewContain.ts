@@ -1,13 +1,3 @@
-/**
- * Letterbox a guest CSS viewport into a smaller painted box — the same
- * contain-and-center math t3code uses for the in-chat mini-player
- * (`resolveBrowserViewportLayout` + `fitSourceContent`).
- *
- * The hosted iframe overlay is the full mini-player body (so drag/resize
- * offsets stay a 1:1 map onto that box). Containment is a transform on the
- * iframe, not a second layout tree.
- */
-
 export const DEFAULT_MINI_PLAYER_LOGICAL_SIZE = {
   width: 1280,
   height: 800,
@@ -36,7 +26,6 @@ export function previewIframeScale(
   return Number.isFinite(scale) && scale > 0 ? scale : 1;
 }
 
-/** Uniform scale + letterbox offsets so `logical` fits inside `visual`. */
 export function previewContainedLayout(
   visual: PreviewBox,
   logical: PreviewBox,
@@ -49,11 +38,6 @@ export function previewContainedLayout(
   };
 }
 
-/**
- * Mini-player always has a concrete guest viewport so the page is contained
- * instead of reflowing into the chrome. Prefer the pane's device size; fall
- * back to the live fill box; last resort is a 1280×800 desktop frame.
- */
 export function resolveMiniPlayerLogicalSize(
   logical: PreviewBox | null,
   fallback: PreviewBox | null,

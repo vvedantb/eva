@@ -1,0 +1,77 @@
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { api } from "@eva/backend";
+import { useQueryState } from "nuqs";
+import { CenteredSpinner } from "@vvedantb/ui";
+import { DocsSidebarList } from "@/lib/components/sidebar/DocsSidebarList";
+import { ReviewsSidebarList } from "@/lib/components/sidebar/ReviewsSidebarList";
+import { ReviewsListStateTabs } from "@/lib/components/sidebar/_components/ReviewsListStateTabs";
+import { railSectionLabel } from "@/lib/components/sidebar/railSections";
+import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
+import { pullRequestListStateParser } from "@/lib/search-params";
+
+interface RailSectionSidebarProps {
+  section: RailSection;
+  pathname: string;
+  onNavigate?: () => void;
+}
+
+export function RailSectionSidebar({
+  section,
+  pathname,
+  onNavigate,
+}: RailSectionSidebarProps) {
+  const repos = useQuery(api.githubRepos.list, {});
+  const [listState, setListState] = useQueryState(
+    "prState",
+    pullRequestListStateParser,
+  );
+
+  if (repos === undefined) {
+    return (
+      <CenteredSpinner
+        label={`Loading ${railSectionLabel(section).toLowerCase()}`}
+        className="min-h-48"
+      />
+    );
+  }
+  if (repos.length === 0) {
+    return (
+      <div className="px-3 py-8 text-center">
+        <p className="text-sm font-medium text-foreground">No apps yet</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Connect a codebase from Home.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex-1">
+      {section === "reviews" ? (
+        <>
+          <div className="pb-2 pt-1">
+            <ReviewsListStateTabs
+              state={listState}
+              onChange={(next) => {
+                void setListState(next);
+              }}
+            />
+          </div>
+          <ReviewsSidebarList
+            repos={repos}
+            pathname={pathname}
+            listState={listState}
+            onNavigate={onNavigate}
+          />
+        </>
+      ) : (
+        <DocsSidebarList
+          section={section}
+          repos={repos}
+          pathname={pathname}
+          onNavigate={onNavigate}
+        />
+      )}
+    </div>
+  );
+}

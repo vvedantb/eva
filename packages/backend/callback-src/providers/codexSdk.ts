@@ -1,41 +1,23 @@
 import { Codex, type ThreadEvent, type ThreadOptions } from "@openai/codex-sdk";
-import { readFileSync } from "fs";
 import {
   CODEX_BIN_PATH,
   CODEX_RUNTIME_HOME_DIR,
   MAX_TOTAL_RUNTIME_MS,
   NO_OUTPUT_CHECK_INTERVAL_MS,
   NO_OUTPUT_TIMEOUT_MS,
-  NO_WRITES,
-  SYSTEM_PROMPT,
   WORK_DIR,
   normalizedCodexModel,
 } from "../config.js";
 import { emitParsedStreamLine } from "../parse/streamRouter.js";
-import { updateThinkingStep } from "../parse/canonical.js";
-import {
-  appendToRawLogFile,
-  recordSdkAttemptFailure,
-  trimBufferHead,
-} from "../runtime/buffers.js";
-import { callbackState as S, resetAttemptState } from "../runtime/state.js";
+import { recordSdkAttemptFailure, trimBufferHead } from "../runtime/buffers.js";
+import { callbackState as S } from "../runtime/state.js";
 import type { ProviderAttemptResult, SessionMode } from "../types.js";
-import { log } from "../utils.js";
-import { buildStandardSdkAttemptResult } from "./attemptResult.js";
+import { log, readTurnPrompt, withSystemPrompt } from "../utils.js";
+import { beginSdkAttempt, finishSdkAttempt } from "./attemptResult.js";
 import { resolvePinnedCliBinary } from "./claudeSdk.js";
 
 const CODEX_CLI_PACKAGE = "@openai/codex";
 
-/**
- * Locates the codex binary the SDK (and the App Server client) should drive.
- *
- * Same shape as `claudeExecutablePath`: launch.ts floats the CLI to the
- * registry's latest and reports what it installed in CODEX_CLI_PINNED_VERSION,
- * so a sandbox whose global `codex` predates that launch must lose to the
- * fallback prefix. This used to test only whether the fallback path existed,
- * which is the same existence-only check that left Claude snapshots driving
- * CLI 2.1.246 against a model it could not run.
- */
 export function codexExecutablePath(): string {
   return resolvePinnedCliBinary({
     packageName: CODEX_CLI_PACKAGE,
@@ -43,11 +25,6 @@ export function codexExecutablePath(): string {
     pinnedVersion: process.env.CODEX_CLI_PINNED_VERSION || null,
     fallbackBinPath: CODEX_BIN_PATH,
   });
-}
-
-function readPromptText(): string {
-  const prompt = readFileSync("/tmp/design-prompt.txt", "utf8");
-  return SYSTEM_PROMPT ? SYSTEM_PROMPT + "\n\n" + prompt : prompt;
 }
 
 function codexEnvironment(): Record<string, string> {
@@ -59,29 +36,10 @@ function codexEnvironment(): Record<string, string> {
   return env;
 }
 
-/**
- * Codex's equivalent of Cursor's `disallowedTools` is its sandbox mode, which
- * gates writes at the filesystem rather than by tool name: `--sandbox read-only`
- * lets the agent run commands but refuses to modify the workspace. Paired with
- * the existing `approvalPolicy: "never"` a blocked write simply fails, rather
- * than stalling the turn on an approval nobody can answer.
- *
- * Deliberately NOT passing `networkAccessEnabled`. It looks like the way to keep
- * the master's log-reading shell working, but the SDK compiles it to
- * `--config sandbox_workspace_write.network_access=…`, which only configures the
- * *workspace-write* sandbox and is a no-op under `read-only`. Setting it would
- * read as a guarantee the flag does not provide.
- *
- * Known caveat: whether a read-only Codex sandbox permits outbound network from
- * shell commands is unverified, so `npx convex logs` may not work on this
- * provider even though it does on Cursor. Blocking writes is the requirement
- * here; if Codex ever becomes a real master provider, that needs testing on a
- * live sandbox. Writing sessions are untouched.
- */
-export function buildCodexSdkThreadOptions(): ThreadOptions {
+function buildCodexSdkThreadOptions(): ThreadOptions {
   return {
     model: normalizedCodexModel,
-    sandboxMode: NO_WRITES ? "read-only" : "danger-full-access",
+    sandboxMode: "danger-full-access",
     workingDirectory: WORK_DIR,
     skipGitRepoCheck: true,
     approvalPolicy: "never",
@@ -107,25 +65,16 @@ function agentMessageDelta(
     : current;
 }
 
-/** Runs one non-interactive Codex turn through the official TypeScript SDK. */
 export async function runCodexSdkAttempt(
   sessionMode: SessionMode,
 ): Promise<ProviderAttemptResult> {
-  resetAttemptState();
-  S.activeAttemptStartedAt = Date.now();
-  updateThinkingStep(
-    "Starting Codex SDK...",
-    sessionMode.mode === "resume"
-      ? "Restoring saved context..."
-      : "Creating Codex thread...",
-  );
-  log(
-    "runCodexSdkAttempt started (mode=" +
-      sessionMode.mode +
-      ", sessionId=" +
-      (sessionMode.sessionId || "none") +
-      ")",
-  );
+  beginSdkAttempt("runCodexSdkAttempt", sessionMode, () => ({
+    label: "Starting Codex SDK...",
+    detail:
+      sessionMode.mode === "resume"
+        ? "Restoring saved context..."
+        : "Creating Codex thread...",
+  }));
 
   let attemptOutput = "";
   let lastEventAt = Date.now();
@@ -160,10 +109,6 @@ export async function runCodexSdkAttempt(
       abortController.abort();
       return;
     }
-    // The SDK emits nothing between a tool call and its result, so a long
-    // silent tool is indistinguishable from a hang by event silence alone:
-    // while a tool is in flight only the hard runtime cap applies, and the
-    // silence clock restarts once the tool result lands.
     if (S.inFlightToolUses > 0) {
       lastEventAt = now;
     }
@@ -180,7 +125,7 @@ export async function runCodexSdkAttempt(
   };
 
   try {
-    const streamed = await thread.runStreamed(readPromptText(), {
+    const streamed = await thread.runStreamed(withSystemPrompt(readTurnPrompt()), {
       signal: abortController.signal,
     });
     for await (const event of streamed.events) {
@@ -218,37 +163,14 @@ export async function runCodexSdkAttempt(
     recordSdkAttemptFailure(attemptErrorMessage);
   }
 
-  const code =
-    sawCompletedTurn &&
-    !turnFailed &&
-    !attemptErrorMessage &&
-    !timedOutForMaxRuntime &&
-    !timedOutForNoOutput
-      ? 0
-      : 1;
-  log(
-    "runCodexSdkAttempt finished in " +
-      String(Date.now() - S.activeAttemptStartedAt) +
-      "ms (code=" +
-      code +
-      ", sawCompletedTurn=" +
-      sawCompletedTurn +
-      ", turnFailed=" +
-      turnFailed +
-      ", timedOutForNoOutput=" +
-      timedOutForNoOutput +
-      ", timedOutForMaxRuntime=" +
-      timedOutForMaxRuntime +
-      ", outputBytes=" +
-      attemptOutput.length +
-      (attemptErrorMessage ? ", error=" + attemptErrorMessage : "") +
-      ")",
-  );
-
-  return buildStandardSdkAttemptResult({
-    code,
-    output: attemptOutput,
+  return finishSdkAttempt({
+    name: "runCodexSdkAttempt",
+    sawResult: sawCompletedTurn,
+    resultIsError: turnFailed || Boolean(attemptErrorMessage),
     timedOutForNoOutput,
     timedOutForMaxRuntime,
+    output: attemptOutput,
+    errorLabel: "error",
+    errorMessage: attemptErrorMessage,
   });
 }

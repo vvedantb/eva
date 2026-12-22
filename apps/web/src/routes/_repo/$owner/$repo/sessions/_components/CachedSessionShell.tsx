@@ -1,46 +1,41 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { useDeferredValue, useEffect, useState } from "react";
+import { Navigate, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { api, type Id } from "@eva/backend";
+import { Spinner } from "@vvedantb/ui";
+import { isInternalAppHref } from "@eva/shared/safeUrl";
+import { EntityNotFound } from "@/lib/components/EntityNotFound";
+import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 import { RepoProvider, RepoGate, useRepo } from "@/lib/contexts/RepoContext";
 import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
 import { useSessionByNumId } from "@/lib/useResolveByNumId";
 import { SessionDetailClient } from "../SessionDetailClient";
 import { useSessionRouteSandboxTab } from "../_utils/useSessionRouteSandboxTab";
-import { workspaceRootPath } from "@/lib/components/chat/ChangedFilesCard";
-import { SimpleViewSandboxRedirect } from "@/lib/components/sandbox/SimpleViewSandboxRedirect";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
+import { SessionTaskPage } from "./SessionTaskPage";
+import { workspaceRootPath } from "@eva/shared";
+import {
+  SESSION_TASK_SEGMENT,
+  isStandaloneWorkSession,
+} from "@eva/shared/quickTaskSessionPage";
+import type { SandboxSurface } from "@/lib/components/sandbox/SandboxSurfaceTabs";
+import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
+import {
+  useIsHiddenSandboxTab,
+} from "@/lib/hooks/simpleViewHidden";
 
 interface CachedSessionShellProps {
   numId: string;
-  /**
-   * Repo identity captured when the shell was cached — NOT the live URL.
-   * The sessions layout survives `$owner/$repo` changes, so a hidden shell
-   * must keep resolving against its own repo, not the one now in the URL.
-   */
   owner: string;
   repoParam: string;
-  /** True when this shell matches the URL `$numId` (visible). */
   isActiveRoute: boolean;
-  /**
-   * Mounted inside Manager Ave's popover, which already titles the surface.
-   * Hides the session-chat title so "Manager Ave" is not painted twice.
-   */
-  embedded?: boolean;
 }
 
-/**
- * One kept-alive session detail tree. While `isActiveRoute` is false the shell
- * stays mounted (parent uses `hidden`) and freezes its sandbox tab so the
- * active session's URL does not rewrite sibling caches. Each shell carries its
- * own passive RepoProvider so shells from other apps stay resolvable.
- */
 export function CachedSessionShell({
   numId,
   owner,
   repoParam,
   isActiveRoute,
-  embedded = false,
 }: CachedSessionShellProps) {
   return (
     <RepoProvider owner={owner} repoParam={repoParam} passive>
@@ -50,7 +45,6 @@ export function CachedSessionShell({
           owner={owner}
           repoParam={repoParam}
           isActiveRoute={isActiveRoute}
-          embedded={embedded}
         />
       </RepoGate>
     </RepoProvider>
@@ -62,35 +56,28 @@ function CachedSessionShellInner({
   owner,
   repoParam,
   isActiveRoute,
-  embedded = false,
 }: CachedSessionShellProps) {
   const navigate = useNavigate();
   const { basePath, repoId } = useRepo();
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
+  const isHiddenTab = useIsHiddenSandboxTab();
   const session = useSessionByNumId(numId, repoId);
   const urlSandboxTab = useSessionRouteSandboxTab();
+  const deferredActive = useDeferredValue(isActiveRoute);
+  const isTreeActive = isActiveRoute || deferredActive;
   const [sandboxTab, setSandboxTab] = useState(urlSandboxTab);
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change --
-     Cached shells stay mounted while hidden: only the one on the live route may
-     follow the URL, so this cannot just mirror the prop during render. */
+  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     if (!isActiveRoute) return;
     setSandboxTab(urlSandboxTab);
   }, [isActiveRoute, urlSandboxTab]);
   /* eslint-enable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
 
-  // Typed routes + the cached `repoParam` (`repo--app`), not slash-form
-  // `basePath`. `navigate({ to })` matches the route tree before the
-  // history rewrite, so `/owner/repo/app/sessions/…` is a miss on
-  // monorepo apps and the Review tab never opens.
   const sessionParams = { owner, repo: repoParam, numId };
 
   const openFile = (path: string) => {
-    if (simpleView) return;
-    // A file the agent touched in a linked checkout has to select that repo's
-    // root, or the Files tree would list the primary beside another repo's
-    // file. `undefined` drops a stale root when a primary file is opened.
+    if (isHiddenTab("files")) return;
     const filesRoot = workspaceRootPath(path) ?? undefined;
     void navigate({
       to: "/$owner/$repo/sessions/$numId/$sandboxTab",
@@ -100,7 +87,7 @@ function CachedSessionShellInner({
   };
 
   const openDiffs = (repoRelativePath?: string) => {
-    if (simpleView) return;
+    if (simpleSandboxTabs) return;
     void navigate({
       to: "/$owner/$repo/sessions/$numId/review/diffs/$diffView",
       params: { ...sessionParams, diffView: "unified" },
@@ -108,6 +95,33 @@ function CachedSessionShellInner({
         ...prev,
         ...(repoRelativePath ? { diffFile: repoRelativePath } : {}),
       }),
+    });
+  };
+
+  const openDocument = (docId: string) => {
+    void navigate({
+      to: "/$owner/$repo/sessions/$numId/$sandboxTab",
+      params: { ...sessionParams, sandboxTab: "documents" },
+      search: (prev) => ({ ...prev, panelItem: docId }),
+    });
+  };
+
+  const openThread = (rootId: string) => {
+    void navigate({
+      to: "/$owner/$repo/sessions/$numId/$sandboxTab",
+      params: { ...sessionParams, sandboxTab: "replies" },
+      search: (prev) => ({ ...prev, thread: rootId }),
+    });
+  };
+
+  const onSurfaceChange = (surface: SandboxSurface) => {
+    void navigate({
+      to: "/$owner/$repo/sessions/$numId/$sandboxTab",
+      params: {
+        ...sessionParams,
+        sandboxTab: surface === "main" ? SESSION_TASK_SEGMENT : "preview",
+      },
+      search: true,
     });
   };
 
@@ -129,34 +143,74 @@ function CachedSessionShellInner({
 
   return (
     <>
-      {/* Only the visible shell may redirect — a hidden shell firing Navigate
-          would hijack the active session's URL. */}
-      {isActiveRoute ? (
-        <SimpleViewSandboxRedirect
+      {isActiveRoute &&
+      sandboxTab !== undefined &&
+      sandboxTab !== SESSION_TASK_SEGMENT ? (
+        <HiddenSandboxTabRedirect
           activeTab={sandboxTab}
           to="/$owner/$repo/sessions/$numId/$sandboxTab"
           params={{ owner, repo: repoParam, numId }}
         />
       ) : null}
       <EntityNumIdGate
-        // Same rule as the redirect above: only the visible shell may navigate,
-        // so a hidden shell holding a legacy Convex id just keeps its spinner.
         resolve={isActiveRoute ? session : { ...session, redirectTo: null }}
         entityLabel="session"
         backTo={`${basePath}/sessions`}
       >
-        {(sessionDoc) => (
-          <SessionDetailClient
-            sessionId={sessionDoc._id}
-            activeSandboxTab={sandboxTab}
-            onSandboxTabChange={onSandboxTabChange}
-            onOpenFile={openFile}
-            onViewDiff={simpleView ? undefined : openDiffs}
-            isRouteActive={isActiveRoute}
-            hideTitle={embedded}
-          />
-        )}
+        {(sessionDoc) => {
+          const redirect = (
+            <OwnedSessionRedirect
+              sessionId={sessionDoc._id}
+              active={isActiveRoute}
+            />
+          );
+          if (!isStandaloneWorkSession(sessionDoc)) return redirect;
+          return (
+            <SessionTaskPage
+              session={sessionDoc}
+              params={sessionParams}
+              routeTab={sandboxTab}
+              isActiveRoute={isActiveRoute}
+              onSurfaceChange={onSurfaceChange}
+              sandbox={(header) => (
+                <SessionDetailClient
+                  header={header}
+                  sessionId={sessionDoc._id}
+                  activeSandboxTab={sandboxTab ?? "preview"}
+                  onSandboxTabChange={onSandboxTabChange}
+                  onOpenFile={openFile}
+                  onOpenDocument={openDocument}
+                  onOpenThread={openThread}
+                  onViewDiff={simpleSandboxTabs ? undefined : openDiffs}
+                  isRouteActive={isTreeActive}
+                />
+              )}
+            />
+          );
+        }}
       </EntityNumIdGate>
     </>
   );
+}
+
+function OwnedSessionRedirect({
+  sessionId,
+  active,
+}: {
+  sessionId: Id<"sessions">;
+  active: boolean;
+}) {
+  const href = useQuery(api.sessions.ownerPageHref, { sessionId });
+  if (!active) return null;
+  if (href === undefined) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
+  if (href === null || !isInternalAppHref(href)) {
+    return <EntityNotFound entityLabel="session" />;
+  }
+  return <Navigate {...hrefToNavigateOptions(href)} replace />;
 }

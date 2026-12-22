@@ -1,22 +1,28 @@
+import { internal } from "../_generated/api";
+import { advanceDeploymentPoll, deploymentAttempt, pollObservation, POLL_INTERVAL_MS } from "../_deployment/poll";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { asWorkSession } from "./record";
 import { v, type Infer } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { DEFAULT_SESSION_TITLE, sessionValidator } from "./helpers";
-import { deploymentStatusValidator, repoShaValidator } from "../validators";
 import {
-  cancelSessionSandboxGraceDelete,
-  scheduleSessionSandboxGraceDelete,
-} from "../sandboxCleanup";
+  prStateValidator,
+  repoShaValidator,
+} from "../validators";
+import {
+  detachPullRequest,
+  findPrimaryPullRequest,
+  findPullRequestByUrl,
+  recordPullRequest,
+  setPullRequestState,
+} from "../_pullRequests/store";
+import { notifyIfSessionPrsSettled } from "./prSettled";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
-import { findOpenSessionTurn } from "../_chat/turnStore";
+import { hasOpenChatTurn } from "../_chat/turnProjection";
+import { findMainChat } from "../_sessionChats/helpers";
+import { findEntitySession, isStandaloneSession } from "./owner";
+import { newestChatRows } from "../_messages/taskEvents";
 
-const prStateValidator = v.union(
-  v.literal("draft"),
-  v.literal("open"),
-  v.literal("merged"),
-  v.literal("closed"),
-);
-
-/** Retrieves a session by ID for internal use (no auth check). */
 export const getInternal = internalQuery({
   args: { id: v.string() },
   returns: v.union(sessionValidator, v.null()),
@@ -27,7 +33,26 @@ export const getInternal = internalQuery({
   },
 });
 
-/** Session owning a sandbox — preview recovery relaunches services through it. */
+/** A work session with its record (`asWorkSession`), or null. */
+export const getWorkInternal = internalQuery({
+  args: { id: v.id("sessions") },
+  returns: v.union(sessionValidator, v.null()),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.id);
+    return session ? asWorkSession(session) : null;
+  },
+});
+
+export const getForEntityInternal = internalQuery({
+  args: {
+    entityKind: v.union(v.literal("session"), v.literal("project")),
+    entityId: v.string(),
+  },
+  returns: v.union(sessionValidator, v.null()),
+  handler: async (ctx, args) =>
+    await findEntitySession(ctx.db, args.entityKind, args.entityId),
+});
+
 export const getBySandboxInternal = internalQuery({
   args: { sandboxId: v.string() },
   returns: v.union(sessionValidator, v.null()),
@@ -39,103 +64,92 @@ export const getBySandboxInternal = internalQuery({
   },
 });
 
-/** Updates the deployment status and optional URL for a session (internal use). */
 export const updateDeploymentStatus = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    deploymentStatus: deploymentStatusValidator,
-    deploymentUrl: v.optional(v.string()),
-  },
+  args: { ...deploymentAttempt, observation: pollObservation },
   returns: v.null(),
-  handler: async (ctx, args) => {
+  handler: async (ctx, { observation, ...args }) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    await ctx.db.patch(args.sessionId, {
-      deploymentStatus: args.deploymentStatus,
-      ...(args.deploymentUrl !== undefined && {
-        deploymentUrl: args.deploymentUrl,
-      }),
-    });
-    return null;
-  },
-});
-
-/** Sets the pull request URL on a session (internal use). */
-export const setPrUrl = internalMutation({
-  args: {
-    id: v.id("sessions"),
-    prUrl: v.string(),
-    prState: v.optional(prStateValidator),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.id, {
-      prUrl: args.prUrl,
-      ...(args.prState !== undefined && { prState: args.prState }),
-      updatedAt: Date.now(),
-    });
-    return null;
-  },
-});
-
-/** Sets only the PR state on a session (internal use). */
-export const setPrState = internalMutation({
-  args: {
-    id: v.id("sessions"),
-    prState: prStateValidator,
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.id);
-    if (!session) return null;
-    const isTerminal = args.prState === "merged" || args.prState === "closed";
-    await ctx.db.patch(args.id, {
-      prState: args.prState,
-      ...(isTerminal
-        ? { archived: true }
-        : { archived: false, prStateOnArchive: undefined }),
-      updatedAt: Date.now(),
-    });
-    if (isTerminal) {
-      await scheduleSessionSandboxGraceDelete(ctx, {
-        ...session,
-        archived: true,
-        prState: args.prState,
-      });
-    } else {
-      await cancelSessionSandboxGraceDelete(ctx, args.id);
+    const next = advanceDeploymentPoll(session, args, observation);
+    if (!next) return null;
+    await ctx.db.patch(args.sessionId, next);
+    if (next.deploymentPoll.phase === "polling") {
+      await ctx.scheduler.runAfter(
+        POLL_INTERVAL_MS,
+        internal.taskWorkflowActions.pollSessionDeploymentStatus,
+        { ...args, generation: next.deploymentPoll.generation, attempt: next.deploymentPoll.attempt },
+      );
     }
     return null;
   },
 });
 
-/** Detaches a foreign-auto-merged PR from its session so the session stays writable. No-op if the session's PR has since changed. */
-export const clearPrUrlIfMatches = internalMutation({
-  args: { id: v.id("sessions"), expectedPrUrl: v.string() },
+export const recordSessionPr = internalMutation({
+  args: {
+    sessionId: v.id("sessions"),
+    sessionRepoId: v.optional(v.id("sessionRepos")),
+    repoId: v.id("githubRepos"),
+    prUrl: v.string(),
+    prState: prStateValidator,
+    headBranch: v.string(),
+    baseBranch: v.string(),
+    title: v.string(),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.id);
-    if (!session || session.prUrl !== args.expectedPrUrl) return null;
-    await ctx.db.patch(args.id, {
-      prUrl: undefined,
-      prState: undefined,
-      prStateOnArchive: undefined,
-      archived: false,
-      updatedAt: Date.now(),
+    await recordPullRequest(ctx, {
+      owner: {
+        kind: "session",
+        sessionId: args.sessionId,
+        ...(args.sessionRepoId !== undefined
+          ? { sessionRepoId: args.sessionRepoId }
+          : {}),
+      },
+      repoId: args.repoId,
+      prUrl: args.prUrl,
+      state: args.prState,
+      primary: args.sessionRepoId === undefined,
+      origin: "eva",
+      headBranch: args.headBranch,
+      baseBranch: args.baseBranch,
+      title: args.title,
     });
-    await cancelSessionSandboxGraceDelete(ctx, args.id);
+    await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
     return null;
   },
 });
 
-// Soft UX lock for agent-driven browsing moved to
-// `internal.mcp.browserLock.setAgentBrowsingAt` (generalized to
-// sessions/tasks/projects); MCP browser_lock / browser_unlock call that now.
+export const setSessionPrState = internalMutation({
+  args: {
+    sessionId: v.id("sessions"),
+    prUrl: v.string(),
+    prState: prStateValidator,
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const row = await findPullRequestByUrl(ctx.db, args.prUrl);
+    if (!row) return null;
+    await setPullRequestState(ctx, row, { state: args.prState });
+    await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
+    await notifyIfSessionPrsSettled(ctx, args.sessionId, row.state);
+    return null;
+  },
+});
 
-/**
- * Applies an LLM-generated session title only while the placeholder remains.
- * Manual renames (anything other than DEFAULT_SESSION_TITLE) are never overwritten.
- */
+export const detachForeignMergedPr = internalMutation({
+  args: { pullRequestId: v.id("pullRequests") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.pullRequestId);
+    if (!row || row.state !== "merged" || row.owner.kind !== "session") {
+      return null;
+    }
+    await detachPullRequest(ctx, row);
+    await ctx.db.patch(row.owner.sessionId, { updatedAt: Date.now() });
+    return null;
+  },
+});
+
 export const applyGeneratedTitle = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -144,7 +158,7 @@ export const applyGeneratedTitle = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
+    if (!session || !isStandaloneSession(session)) return null;
     if (session.title !== DEFAULT_SESSION_TITLE) return null;
     await ctx.db.patch(args.sessionId, {
       title: args.title,
@@ -154,14 +168,8 @@ export const applyGeneratedTitle = internalMutation({
   },
 });
 
-/** Newest messages considered when re-titling; the digest trims further by characters. */
 const TITLE_CONTEXT_MESSAGE_LIMIT = 200;
 
-/**
- * Everything `textGen.regenerateSessionTitle` needs to re-title a session:
- * the current title, PR link (for title sync) and the recent conversation in
- * chronological order. Role/content only — the digest does the trimming.
- */
 export const getTitleContext = internalQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.union(
@@ -182,12 +190,11 @@ export const getTitleContext = internalQuery({
   ),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
-    const newestFirst = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.sessionId))
-      .order("desc")
-      .take(TITLE_CONTEXT_MESSAGE_LIMIT);
+    if (!session || !isStandaloneSession(session)) return null;
+    const mainChat = await findMainChat(ctx.db, args.sessionId);
+    const newestFirst = mainChat
+      ? await newestChatRows(ctx.db, mainChat._id, TITLE_CONTEXT_MESSAGE_LIMIT)
+      : [];
     return {
       title: session.title,
       prUrl: session.prUrl,
@@ -202,7 +209,6 @@ export const getTitleContext = internalQuery({
   },
 });
 
-/** Flags a session as mid-regeneration so the UI can disable the action and show a hint. */
 export const markTitleRegenerating = internalMutation({
   args: { sessionId: v.id("sessions"), startedAt: v.number() },
   returns: v.null(),
@@ -214,11 +220,6 @@ export const markTitleRegenerating = internalMutation({
   },
 });
 
-/**
- * Finishes a title regeneration. Always clears the in-progress flag; applies
- * the new title only when the model produced something usable that differs
- * from the current one, and mirrors `sessions.update` by syncing a linked PR.
- */
 export const applyRegeneratedTitle = internalMutation({
   args: { sessionId: v.id("sessions"), title: v.optional(v.string()) },
   returns: v.null(),
@@ -235,10 +236,16 @@ export const applyRegeneratedTitle = internalMutation({
       titleRegeneration: undefined,
       ...(shouldApply ? { title, updatedAt: Date.now() } : {}),
     });
-    if (shouldApply && session.prUrl) {
+    const primaryPr = shouldApply
+      ? await findPrimaryPullRequest(ctx.db, {
+          kind: "session",
+          sessionId: session._id,
+        })
+      : null;
+    if (primaryPr && title !== undefined) {
       await schedulePrTitleSync(ctx, {
-        repoId: session.repoId,
-        prUrl: session.prUrl,
+        repoId: primaryPr.repoId,
+        prUrl: primaryPr.prUrl,
         title,
       });
     }
@@ -246,12 +253,6 @@ export const applyRegeneratedTitle = internalMutation({
   },
 });
 
-/**
- * Everything `sandbox.revertSessionToTurn` needs before it touches the VM.
- * Refuses up front when the session has no running sandbox, a turn is still
- * open (the daemon owns the worktree until it finishes), or the message never
- * recorded a checkpoint. Auth happens in the action, against `repoId`.
- */
 const revertContextValidator = v.union(
   v.object({
     status: v.literal("ok"),
@@ -259,10 +260,9 @@ const revertContextValidator = v.union(
     sandboxId: v.string(),
     branchName: v.string(),
     beforeSha: v.string(),
-    /** Multi-repo checkpoint, when the turn recorded one (see messageFields.beforeShas). */
     beforeShas: v.optional(v.array(repoShaValidator)),
-    /** 1-based position of this reply among the session's real assistant turns. */
     turnNumber: v.number(),
+    chatId: v.id("sessionChats"),
   }),
   v.object({ status: v.literal("not_running"), repoId: v.id("githubRepos") }),
   v.object({ status: v.literal("turn_open"), repoId: v.id("githubRepos") }),
@@ -272,8 +272,6 @@ const revertContextValidator = v.union(
 type RevertContext = Infer<typeof revertContextValidator>;
 
 export const getRevertContext = internalQuery({
-  // `messageId` is a plain string: the chat tree widens message ids so it can
-  // hold client-built synthetic turns, which never carry checkpoints anyway.
   args: { sessionId: v.id("sessions"), messageId: v.string() },
   returns: revertContextValidator,
   handler: async (ctx, args): Promise<RevertContext> => {
@@ -281,7 +279,10 @@ export const getRevertContext = internalQuery({
     if (!session) throw new Error("Session not found");
     const messageId = ctx.db.normalizeId("messages", args.messageId);
     const message = messageId === null ? null : await ctx.db.get(messageId);
-    if (!message || message.parentId !== args.sessionId) {
+    const chatId =
+      message === null ? null : ctx.db.normalizeId("sessionChats", message.parentId);
+    const chat = chatId === null ? null : await ctx.db.get(chatId);
+    if (!message || !chat || chat.sessionId !== args.sessionId) {
       throw new Error("Message not found");
     }
     const repoId = session.repoId;
@@ -295,13 +296,17 @@ export const getRevertContext = internalQuery({
     ) {
       return { status: "not_running", repoId };
     }
-    if ((await findOpenSessionTurn(ctx, args.sessionId)) !== null) {
+    if (await hasOpenChatTurn(ctx.db, args.sessionId)) {
       return { status: "turn_open", repoId };
     }
-    const messages = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.sessionId))
-      .collect();
+    const messages = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("messages")
+        .withIndex("by_parent_and_role", (q) =>
+          q.eq("parentId", chat._id).eq("role", "assistant"),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const turnNumber = messages.filter(
       (row) =>
         row.role === "assistant" &&
@@ -316,6 +321,7 @@ export const getRevertContext = internalQuery({
       beforeSha: message.beforeSha,
       beforeShas: message.beforeShas,
       turnNumber,
+      chatId: chat._id,
     };
   },
 });

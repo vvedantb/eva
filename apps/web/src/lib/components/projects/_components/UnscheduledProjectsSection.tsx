@@ -1,11 +1,9 @@
-"use client";
-
 import type { FunctionReturnType } from "convex/server";
 import type { api, Id } from "@eva/backend";
-import { entityPathSegment } from "@/lib/numId";
 import { useNavigate } from "@tanstack/react-router";
 import { IconChevronRight } from "@tabler/icons-react";
-import { phaseConfig } from "@/lib/components/projects/ProjectPhaseBadge";
+import type { ProjectStage } from "@eva/shared/projectStatus";
+import { projectStageConfig } from "@/lib/components/projects/ProjectPhaseBadge";
 import { ScheduleDatesPopover } from "./ScheduleDatesPopover";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 
@@ -13,16 +11,15 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 interface UnscheduledProjectsSectionProps {
   projects: Project[];
-  basePath: string;
+  stageOf: (projectId: string) => ProjectStage;
+  hrefFor: (project: Project) => string;
   onSchedule: (id: Id<"projects">, start: number, end: number) => void;
 }
 
-/** Collapsible "No target date" group for projects missing start/end dates.
- *  Each row links to the project and offers a range picker to schedule it onto
- *  the timeline. Uses native <details> so it needs no open/close state. */
 export function UnscheduledProjectsSection({
   projects,
-  basePath,
+  stageOf,
+  hrefFor,
   onSchedule,
 }: UnscheduledProjectsSectionProps) {
   const navigate = useNavigate();
@@ -41,12 +38,12 @@ export function UnscheduledProjectsSection({
       </summary>
       <div className="border-t border-border">
         {projects.map((project) => {
-          const config = phaseConfig[project.phase];
+          const config = projectStageConfig[stageOf(project._id)];
           const Icon = config.icon;
           return (
             <div
               key={project._id}
-              className="flex items-center gap-2.5 border-b border-border/60 px-3 py-2 last:border-b-0 hover:bg-muted/40 max-sm:py-3"
+              className="flex items-center gap-2.5 border-b border-border/60 px-3 py-2 last:border-b-0 hover:bg-surface-secondary/40 max-sm:py-3"
             >
               <Icon size={14} className={`shrink-0 ${config.text}`} />
               <button
@@ -54,7 +51,7 @@ export function UnscheduledProjectsSection({
                 onClick={() =>
                   navigate({
                     to: toInternalRepoHref(
-                      `${basePath}/projects/${entityPathSegment(project) ?? ""}`,
+                      hrefFor(project),
                     ),
                   })
                 }

@@ -1,30 +1,31 @@
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
-import type { Id } from "@eva/backend";
+import type { DesktopStreamer, Id } from "@eva/backend";
 import { IconDeviceDesktop } from "@tabler/icons-react";
-import { BorderBeam, Button, cn, motionFast } from "@eva/ui";
+import {
+  cn,
+  BorderBeam,
+  Button,
+  tokenTransition,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
+import { DESKTOP_PORT, isAgentBrowsingActive } from "@eva/shared";
 import {
   SandboxIframeService,
   type StartResult,
 } from "@/lib/components/sandbox/SandboxIframeService";
-
-const AGENT_BROWSING_LOCK_TTL_MS = 30 * 60 * 1000;
+import type { SandboxWake } from "@/lib/components/sandbox/SandboxAsleepState";
 
 interface DesktopPanelProps {
   cacheKey: string;
   sandboxId: string | undefined;
   isActive: boolean;
   repoId: Id<"githubRepos">;
-  /** Browser tab vs Computer tab — same surface, different idle copy. */
   surface?: "browser" | "desktop";
-  /** When fresh, shows the takeover overlay (session/task/project sandboxes). */
   agentBrowsingAt?: number;
-  /**
-   * Clears the agent-browsing soft lock (session/task/project-specific
-   * mutation, provided by the caller). Takeover overlay only renders when set.
-   */
   onReleaseLock?: () => void;
+  externalHref?: string;
+  wake?: SandboxWake;
 }
 
 const SURFACE_COPY = {
@@ -48,39 +49,28 @@ const SURFACE_COPY = {
   },
 } as const;
 
-/**
- * NoVNC remote-desktop panel. Thin wrapper around `SandboxIframeService` —
- * port 6080, transforms the preview URL into a vnc_lite.html viewer URL, and
- * fires `launchChromeInDesktop` once the viewer is ready.
- *
- * Forwards `__eva_grant` onto noVNC's websockify `path` so the auth proxy can
- * authorize the WebSocket upgrade even when the Partitioned session cookie is
- * missing in a cross-site iframe (Eva app → *.vercel.run).
- *
- * Shared by Browser (first-class) and Computer (`+` menu) tabs — same Chrome.
- */
 function appendNoVncParams(baseUrl: string): string {
   const url = new URL(baseUrl);
   url.pathname = url.pathname.replace(/\/?$/, "/vnc_lite.html");
   url.searchParams.set("autoconnect", "true");
-  // vnc_lite.html reads `scale` (→ rfb.scaleViewport), not the full client's
-  // `resize=scale`. Without this the 1920×1080 desktop renders 1:1 and looks
-  // zoomed/cropped inside the panel; with it, aspect ratio is preserved.
   url.searchParams.set("scale", "true");
   url.searchParams.set("quality", "6");
   url.searchParams.set("compression", "2");
   const grant = url.searchParams.get("__eva_grant");
   if (grant) {
-    // searchParams.set encodes once; do not pre-encode the grant.
     url.searchParams.set("path", "websockify?__eva_grant=" + grant);
   }
   return url.toString();
 }
 
-function isAgentBrowsingActive(agentBrowsingAt: number | undefined): boolean {
-  if (agentBrowsingAt === undefined) return false;
-  return Date.now() - agentBrowsingAt < AGENT_BROWSING_LOCK_TTL_MS;
+function voxlViewerUrl(baseUrl: string): string {
+  return baseUrl;
 }
+
+const VIEWER_URL: Record<DesktopStreamer, (url: string) => string> = {
+  novnc: appendNoVncParams,
+  voxl: voxlViewerUrl,
+};
 
 export function DesktopPanel({
   cacheKey,
@@ -90,6 +80,8 @@ export function DesktopPanel({
   surface = "desktop",
   agentBrowsingAt,
   onReleaseLock,
+  externalHref,
+  wake,
 }: DesktopPanelProps) {
   const copy = SURFACE_COPY[surface];
   const toggleDesktopServer = useAction(api.sandbox.toggleDesktopServer);
@@ -97,8 +89,15 @@ export function DesktopPanel({
 
   const startAction = async (): Promise<StartResult> => {
     if (!sandboxId) return { success: false, message: "No sandbox" };
-    await toggleDesktopServer({ sandboxId, repoId, action: "start" });
-    return { success: true };
+    const streamer = await toggleDesktopServer({
+      sandboxId,
+      repoId,
+      action: "start",
+    });
+    if (streamer === null) {
+      return { success: false, message: copy.startFailedError };
+    }
+    return { success: true, transformUrl: VIEWER_URL[streamer] };
   };
 
   const stopAction = async () => {
@@ -113,9 +112,6 @@ export function DesktopPanel({
 
   const isAgentBrowsing = isAgentBrowsingActive(agentBrowsingAt);
 
-  // The agent only takes the browsing lock after `browser_start`, so Chrome is
-  // already up — auto-start (start + readiness poll) instead of asking the user
-  // to press Start for something they can see is running.
   const autoStartKey = isAgentBrowsing ? agentBrowsingAt : undefined;
 
   const showLockOverlay = onReleaseLock !== undefined && isAgentBrowsing;
@@ -133,10 +129,9 @@ export function DesktopPanel({
         sandboxId={sandboxId}
         isActive={isActive}
         repoId={repoId}
-        port={6080}
+        port={DESKTOP_PORT}
         startAction={startAction}
         stopAction={stopAction}
-        transformUrl={appendNoVncParams}
         onReady={handleReady}
         ensureStartedBeforeReady
         maxAttempts={40}
@@ -150,22 +145,11 @@ export function DesktopPanel({
         loadFailedError={copy.loadFailedError}
         iframeAllow="clipboard-read; clipboard-write"
         autoStartKey={autoStartKey}
+        externalHref={externalHref}
+        wake={wake}
       />
       {showLockOverlay ? (
         <>
-          {/* Browser pane: the colorful composer beam replaces the inset
-              ring. Computer keeps FollowOverlay's static ring — same Chrome,
-              different tab. Overlay so the iframe stays visible through the
-              masked hole; the click layer still swallows taps. */}
-          {beamPane ? (
-            <BorderBeam
-              active
-              colorVariant="colorful"
-              className="beam-inset pointer-events-none absolute inset-0 z-10"
-            >
-              {null}
-            </BorderBeam>
-          ) : null}
           <div
             className={cn(
               "absolute inset-0 z-10 cursor-not-allowed",
@@ -181,19 +165,24 @@ export function DesktopPanel({
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
           >
-            <div className="flex items-center gap-2 rounded-full bg-primary py-1.5 pr-1.5 pl-4 text-sm font-medium text-primary-foreground smooth-shadow-lg">
-              <span>Agent is browsing</span>
-              <Button
-                size="xs"
-                variant="secondary"
-                className="rounded-full"
-                onClick={handleTakeControl}
-              >
-                Take control
-              </Button>
-            </div>
+            <BorderBeam
+              active={beamPane}
+              colorVariant="colorful"
+              className="rounded-full"
+            >
+              <div className="relative flex items-center gap-2 rounded-full bg-primary py-1.5 pr-1.5 pl-4 text-sm font-medium text-primary-foreground smooth-shadow-lg">
+                <span>Agent is browsing</span>
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  onClick={handleTakeControl}
+                >
+                  Take control
+                </Button>
+              </div>
+            </BorderBeam>
           </m.div>
         ) : null}
       </AnimatePresence>

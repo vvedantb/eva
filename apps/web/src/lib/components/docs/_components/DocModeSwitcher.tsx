@@ -1,16 +1,14 @@
-"use client";
-
 import { useQueryState } from "nuqs";
 import { docModeParser, type DocMode } from "@/lib/search-params";
 import {
+  cn,
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
   Button,
   CrossfadeIconSlot,
-  cn,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { IconPencil, IconMessageDots, IconEye } from "@tabler/icons-react";
 
 const MODE_CONFIG: Record<DocMode, { label: string; icon: typeof IconPencil }> =
@@ -65,7 +63,7 @@ export function DocModeSwitcher() {
             <DropdownMenuItem
               key={docMode}
               onClick={() => setMode(docMode)}
-              className={docMode === mode ? "bg-accent" : undefined}
+              className={docMode === mode ? "bg-accent-soft" : undefined}
             >
               <ModeIcon size={16} />
               {config.label}

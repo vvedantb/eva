@@ -1,12 +1,10 @@
-"use client";
-
 import { useRef, useEffect } from "react";
 import type { MutableRefObject } from "react";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
+import { patchLoadedQuery } from "@vvedantb/server";
 import { useNavigate } from "@tanstack/react-router";
 import {
   GanttProvider,
@@ -18,17 +16,12 @@ import {
   GanttFeatureItem,
   GanttToday,
   useGanttContext,
-  type GanttFeature,
-  type GanttStatus,
-  type Range,
-} from "@eva/ui";
-import {
-  phaseConfig,
-  type ProjectPhase,
-} from "@/lib/components/projects/ProjectPhaseBadge";
-import { useRepo } from "@/lib/contexts/RepoContext";
-import { entityPathSegment } from "@/lib/numId";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
+  ListEnter,
+} from "@vvedantb/ui";
+import type { GanttFeature, GanttStatus, GanttRange } from "@vvedantb/ui";
+import type { ProjectStage } from "@eva/shared/projectStatus";
+import type { ProjectListStatus } from "@eva/shared/projectView";
+import { projectStageConfig } from "@/lib/components/projects/ProjectPhaseBadge";
 import { TimelineBar } from "./_components/TimelineBar";
 import { TimelineSidebarMeta } from "./_components/TimelineSidebarMeta";
 import { TimelineToolbar } from "./_components/TimelineToolbar";
@@ -40,57 +33,23 @@ import {
 } from "@/lib/utils/mutationToast";
 
 type Project = FunctionReturnType<typeof api.projects.list>[number];
-type ProjectProgress = FunctionReturnType<
-  typeof api.projects.listTaskProgress
->[number];
 
 interface ProjectsTimelineProps {
   projects: Project[];
-  basePath: string;
-  range: Range;
+  stageOf: (projectId: string) => ProjectStage;
+  statuses: ReadonlyMap<string, ProjectListStatus>;
+  hrefFor: (project: Project) => string;
+  range: GanttRange;
   zoom: number;
-  onRangeChange: (range: Range) => void;
+  onRangeChange: (range: GanttRange) => void;
   onZoomChange: (zoom: number) => void;
 }
 
-// status.color is only used by the sidebar dot fallback (we supply a phase icon
-// instead), but GanttFeature requires it, so map phases to their bar colour.
-const phaseStatusMap: Record<ProjectPhase, GanttStatus> = {
-  draft: {
-    id: "draft",
-    name: "Draft",
-    color: "rgb(var(--muted-foreground) / 0.5)",
-  },
-  finalized: { id: "finalized", name: "Finalized", color: "rgb(59 130 246)" },
-  in_progress: {
-    id: "in_progress",
-    name: "In Progress",
-    color: "rgb(var(--status-progress-bar))",
-  },
-  business_review: {
-    id: "business_review",
-    name: "Business Review",
-    color: "rgb(var(--status-business-review-bar))",
-  },
-  code_review: {
-    id: "code_review",
-    name: "Code Review",
-    color: "rgb(var(--status-code-review-bar))",
-  },
-  completed: {
-    id: "completed",
-    name: "Merged",
-    color: "rgb(var(--status-done-bar))",
-  },
-  cancelled: {
-    id: "cancelled",
-    name: "Cancelled",
-    color: "rgb(var(--status-cancelled-bar))",
-  },
-};
+function stageStatus(stage: ProjectStage): GanttStatus {
+  const { label, barColor } = projectStageConfig[stage];
+  return { id: stage, name: label, color: barColor };
+}
 
-/** Lives inside GanttProvider so it can read scrollToToday from context and
- *  hand it to the toolbar, which renders outside the provider. */
 function GanttTodayBridge({
   targetRef,
 }: {
@@ -108,35 +67,30 @@ function GanttTodayBridge({
 
 export function ProjectsTimeline({
   projects,
-  basePath,
+  stageOf,
+  statuses,
+  hrefFor,
   range,
   zoom,
   onRangeChange,
   onZoomChange,
 }: ProjectsTimelineProps) {
   const navigate = useNavigate();
-  const { repo } = useRepo();
-  const progressList = useQuery(api.projects.listTaskProgress, {
-    repoId: repo._id,
-  });
   const updateProject = useMutation(api.projects.update).withOptimisticUpdate(
     (localStore, args) => {
-      const currentList = localStore.getQuery(api.projects.list, {
-        repoId: repo._id,
-      });
-      if (currentList !== undefined) {
-        const {
-          id: _id,
-          priority,
-          projectLead,
-          codeReviewer,
-          model,
-          providerAccountId,
-          ...safeFields
-        } = args;
-        localStore.setQuery(
-          api.projects.list,
-          { repoId: repo._id },
+      const {
+        id: _id,
+        priority,
+        projectLead,
+        ...safeFields
+      } = args;
+      const repoId = projects.find((p) => p._id === args.id)?.repoId;
+      if (repoId === undefined) return;
+      patchLoadedQuery(
+        localStore,
+        api.projects.list,
+        { repoId },
+        (currentList) =>
           currentList.map((p) =>
             p._id === args.id
               ? {
@@ -148,25 +102,12 @@ export function ProjectsTimeline({
                   ...(projectLead !== undefined
                     ? { projectLead: projectLead ?? undefined }
                     : {}),
-                  ...(codeReviewer !== undefined
-                    ? { codeReviewer: codeReviewer ?? undefined }
-                    : {}),
-                  ...(model !== undefined ? { model: model ?? undefined } : {}),
-                  ...(providerAccountId !== undefined
-                    ? { providerAccountId: providerAccountId ?? undefined }
-                    : {}),
                 }
               : p,
           ),
-        );
-      }
+      );
     },
   );
-
-  const progressMap = new Map<string, ProjectProgress>();
-  for (const entry of progressList ?? []) {
-    progressMap.set(entry.projectId, entry);
-  }
 
   const scheduled: GanttFeature[] = [];
   const scheduledProjectMap = new Map<string, Project>();
@@ -180,7 +121,7 @@ export function ProjectsTimeline({
         name: project.title,
         startAt: new Date(project.projectStartDate),
         endAt: new Date(project.projectEndDate),
-        status: phaseStatusMap[project.phase],
+        status: stageStatus(stageOf(project._id)),
       });
     } else {
       unscheduled.push(project);
@@ -193,9 +134,8 @@ export function ProjectsTimeline({
 
   const handleSelectItem = (id: string) => {
     const project = scheduledProjectMap.get(id);
-    const segment = project ? entityPathSegment(project) : null;
-    if (!segment) return;
-    navigate({ to: toInternalRepoHref(`${basePath}/projects/${segment}`) });
+    if (!project) return;
+    navigate({ to: toInternalRepoHref(hrefFor(project)) });
   };
 
   const handleMove = (id: string, startAt: Date, endAt: Date | null) => {
@@ -245,26 +185,25 @@ export function ProjectsTimeline({
           <GanttSidebar headerTitle="Projects" headerMeta="Progress">
             {features.map((feature, index) => {
               const project = scheduledProjectMap.get(feature.id);
-              const phase = project?.phase ?? "draft";
-              const config = phaseConfig[phase];
+              const config = projectStageConfig[stageOf(feature.id)];
               const Icon = config.icon;
               return (
                 <ListEnter key={feature.id} index={index}>
-                <GanttSidebarItem
-                  feature={feature}
-                  onSelectItem={handleSelectItem}
-                  icon={<Icon size={14} className={config.text} />}
-                  meta={
-                    project ? (
-                      <TimelineSidebarMeta
-                        progress={progressMap.get(feature.id)}
-                        lead={project.projectLead}
-                        members={project.members}
-                        fallbackUserId={project.userId}
-                      />
-                    ) : undefined
-                  }
-                />
+                  <GanttSidebarItem
+                    feature={feature}
+                    onSelectItem={handleSelectItem}
+                    icon={<Icon size={14} className={config.text} />}
+                    meta={
+                      project ? (
+                        <TimelineSidebarMeta
+                          counts={statuses.get(feature.id)?.counts}
+                          lead={project.projectLead}
+                          members={project.members}
+                          fallbackUserId={project.userId}
+                        />
+                      ) : undefined
+                    }
+                  />
                 </ListEnter>
               );
             })}
@@ -273,8 +212,6 @@ export function ProjectsTimeline({
             <GanttHeader />
             <GanttFeatureList>
               {features.map((feature, index) => {
-                const phase =
-                  scheduledProjectMap.get(feature.id)?.phase ?? "draft";
                 return (
                   <ListEnter
                     key={feature.id}
@@ -289,8 +226,8 @@ export function ProjectsTimeline({
                     >
                       <TimelineBar
                         name={feature.name}
-                        phase={phase}
-                        progress={progressMap.get(feature.id)}
+                        stage={stageOf(feature.id)}
+                        counts={statuses.get(feature.id)?.counts}
                       />
                     </GanttFeatureItem>
                   </ListEnter>
@@ -309,7 +246,8 @@ export function ProjectsTimeline({
 
       <UnscheduledProjectsSection
         projects={unscheduled}
-        basePath={basePath}
+        stageOf={stageOf}
+        hrefFor={hrefFor}
         onSchedule={handleSchedule}
       />
     </div>

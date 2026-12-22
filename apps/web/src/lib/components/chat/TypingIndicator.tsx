@@ -1,45 +1,28 @@
-"use client";
-
 import type { ReactNode } from "react";
-import { cn, motionFast } from "@eva/ui";
+import { UserAvatar, cn, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
-import type { TypingUser } from "@/lib/hooks/useTypingPresence";
+import {
+  BOT_TYPER_ID,
+  typingBubbleAvatars,
+  typingLabelParts,
+  type TypingUser,
+} from "@eva/shared/typingPresence";
+import { CHAT_AVATAR_SIZE } from "@eva/shared/chatAvatar";
+import { IconEva } from "@vvedantb/ui/brand";
 
 function typingLabel(users: TypingUser[]): ReactNode {
-  const names = users.map((user) => user.firstName);
-  // Defaults guard against an empty array for the type checker; in practice the
-  // indicator is only rendered with at least one user.
-  const [first = "Someone", second = "Someone"] = names;
-  if (names.length === 1)
-    return (
-      <>
-        <span data-pii>{first}</span> is typing
-      </>
-    );
-  if (names.length === 2)
-    return (
-      <>
-        <span data-pii>{first}</span> and <span data-pii>{second}</span> are
-        typing
-      </>
-    );
-  return (
-    <>
-      <span data-pii>{first}</span> and {names.length - 1} others are typing
-    </>
+  return typingLabelParts(users).map((part) =>
+    "name" in part ? (
+      <span key={`name:${part.name}`} data-pii>
+        {part.name}
+      </span>
+    ) : (
+      <span key={`text:${part.text}`}>{part.text}</span>
+    ),
   );
 }
 
-function TypingAvatar({ firstName }: { firstName: string }) {
-  return (
-    <span className="flex size-5 items-center justify-center rounded-full border-2 border-background bg-primary text-[9px] font-medium text-primary-foreground">
-      {firstName.charAt(0).toUpperCase()}
-    </span>
-  );
-}
-
-function TypingDots() {
+export function TypingDots() {
   return (
     <span className="inline-flex items-center gap-0.5" aria-hidden>
       {[0, 1, 2].map((i) => (
@@ -53,52 +36,106 @@ function TypingDots() {
   );
 }
 
-/**
- * Shows which teammates are typing in the current conversation: a stack of
- * initial avatars, a name label, and an animated dot pulse. Renders nothing
- * when nobody is typing, so a parent can position it absolutely (e.g.
- * `bottom-full`) without reserving layout space.
- *
- * Avatars are initial circles (matching DocPresenceFacepile) rather than the
- * richer facehash avatar: presence returns a plain string userId that cannot
- * be typed as Id<"users">, and the broadcast firstName is enough here.
- */
-export function TypingIndicator({
-  users,
+/** Eva's three-dot bubble in a preview comment thread or card; screen readers hear `label`. */
+export function WorkingBubble({
+  label,
   className,
 }: {
-  users: TypingUser[];
+  label: string;
   className?: string;
 }) {
   return (
+    <span
+      role="status"
+      className={cn(
+        "flex w-fit items-center gap-1 rounded-full bg-surface-secondary px-3 py-2.5",
+        className,
+      )}
+    >
+      <span className="sr-only">{label}</span>
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          aria-hidden
+          className="size-1.5 animate-pulse rounded-full bg-muted-foreground motion-reduce:animate-none"
+          style={{ animationDelay: `${i * 200}ms` }}
+        />
+      ))}
+    </span>
+  );
+}
+
+const TYPING_AVATAR_STYLE = { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE };
+
+function TypingBubbleAvatar({ typer }: { typer: TypingUser }) {
+  return typer.userId === BOT_TYPER_ID ? (
+    <span
+      title={typer.firstName}
+      style={TYPING_AVATAR_STYLE}
+      className="flex items-center justify-center rounded-full bg-surface-secondary ring-2 ring-background"
+    >
+      <IconEva title="Eva" size={Math.round(CHAT_AVATAR_SIZE * 0.6)} />
+    </span>
+  ) : (
+    <span title={typer.firstName} className="flex">
+      <UserAvatar
+        user={{ firstName: typer.firstName, accentColor: typer.accentColor }}
+        size={CHAT_AVATAR_SIZE}
+        className="outline-2 outline-background"
+      />
+    </span>
+  );
+}
+
+export function TypingBubble({
+  typers,
+  className,
+}: {
+  typers: TypingUser[];
+  className?: string;
+}) {
+  const { shown, more } = typingBubbleAvatars(typers);
+  return (
     <AnimatePresence>
-      {users.length === 0 ? null : (
+      {typers.length === 0 ? null : (
         <m.div
           key="typing"
-          aria-live="polite"
-          className={cn(
-            "pointer-events-none flex items-center gap-2 text-xs text-muted-foreground",
-            className,
-          )}
+          role="status"
+          className={cn("flex items-end gap-2", className)}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}
-          transition={motionFast}
+          transition={tokenTransition.fast}
         >
-          <span className="flex -space-x-1.5">
-            {users.slice(0, 3).map((user, index) => (
-              <ListEnter
-                key={user.userId}
-                index={index}
-                fast
-                className="inline-flex"
-              >
-                <TypingAvatar firstName={user.firstName} />
-              </ListEnter>
-            ))}
+          <span className="sr-only">{typingLabel(typers)}</span>
+          {shown.length > 0 ? (
+            <span aria-hidden className="flex -space-x-2 pb-1">
+              {shown.map((typer) => (
+                <TypingBubbleAvatar key={typer.userId} typer={typer} />
+              ))}
+              {more > 0 ? (
+                <span
+                  style={TYPING_AVATAR_STYLE}
+                  className="flex items-center justify-center rounded-full bg-surface-secondary ring-2 ring-background text-[9px] font-medium text-muted-foreground tabular-nums"
+                >
+                  +{more}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
+          <span aria-hidden className="relative mb-2 ml-2">
+            <span className="flex items-center gap-1 rounded-full bg-surface-secondary px-3.5 py-3">
+              {[0, 1, 2].map((i) => (
+                <span
+                  key={i}
+                  className="size-2 animate-pulse rounded-full bg-muted-foreground"
+                  style={{ animationDelay: `${i * 200}ms` }}
+                />
+              ))}
+            </span>
+            <span className="absolute -bottom-1 -left-1 size-3 rounded-full bg-surface-secondary" />
+            <span className="absolute -bottom-2.5 -left-2.5 size-1.5 rounded-full bg-surface-secondary" />
           </span>
-          <span className="truncate">{typingLabel(users)}</span>
-          <TypingDots />
         </m.div>
       )}
     </AnimatePresence>

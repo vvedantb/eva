@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
@@ -18,10 +16,13 @@ import {
   Textarea,
   getSpeechRecognition,
   useSpeechRecognition,
-  motionFast,
-} from "@eva/ui";
+  tokenTransition,
+  ConfirmSkipHint,
+  skipConfirmTitle,
+  useRequestConfirm,
+  ListEnter,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import {
   IconTrash,
   IconMicrophone,
@@ -31,58 +32,20 @@ import {
 import { MultipleChoiceQuestion } from "@/lib/components/plan/MultipleChoiceQuestion";
 import { ChatMessage } from "@/lib/components/plan/ChatMessage";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
-import { withMutationToast } from "@/lib/utils/mutationToast";
 import {
-  ConfirmSkipHint,
-  requestConfirm,
-  skipConfirmTitle,
-  useAltHeld,
-} from "@/lib/confirm";
+  currentDocInterviewQuestion,
+  docInterviewAnswers,
+  parseDocInterviewReply,
+} from "@eva/shared/docAuthoring";
+import {
+  catchMutationError,
+  mutationError,
+  withMutationToast,
+} from "@/lib/utils/mutationToast";
 
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
 
-interface AnswerRecord {
-  question: string;
-  answer: string;
-}
-
-interface OptionItem {
-  label: string;
-  description: string;
-}
-
-interface ParsedQuestion {
-  question: string;
-  options: OptionItem[];
-}
-
-const isValidOption = (o: unknown): o is OptionItem =>
-  typeof o === "object" &&
-  o !== null &&
-  "label" in o &&
-  typeof o.label === "string" &&
-  "description" in o &&
-  typeof o.description === "string";
-
-const isParsedQuestion = (v: unknown): v is ParsedQuestion =>
-  typeof v === "object" &&
-  v !== null &&
-  "question" in v &&
-  typeof v.question === "string" &&
-  "options" in v &&
-  Array.isArray(v.options) &&
-  v.options.every(isValidOption);
-
-// Isolates the try/catch so callers can branch on the result with ordinary
-// conditionals. React Compiler bails on a whole file when a conditional or
-// logical expression sits inside a try/catch, so the parse lives here alone.
-function parseJsonOrNull(content: string) {
-  try {
-    return JSON.parse(content);
-  } catch {
-    return null;
-  }
-}
+type AnswerRecord = { question: string; answer: string };
 
 interface DocInterviewDialogProps {
   doc: Doc;
@@ -106,58 +69,48 @@ export function DocInterviewDialog({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const altHeld = useAltHeld();
+  const { request: requestConfirm } = useRequestConfirm();
   const [dictation, setDictation] = useState("");
   const hasTriggeredRef = useRef(false);
+  const generateRequestedForRef = useRef<number | null>(null);
   const hasSpeech = !!getSpeechRecognition();
   const { isListening, toggle: toggleSpeech } =
     useSpeechRecognition(setDictation);
 
-  const streaming = useQuery(
-    api.streaming.get,
-    open && !readOnly ? { entityId: doc._id } : "skip",
+  const streaming = useStreamingActivity(
+    open && !readOnly ? doc._id : undefined,
   );
 
   const messages = doc.interviewHistory ?? [];
 
-  const answers: AnswerRecord[] = [];
-  for (let i = 0; i < messages.length - 1; i++) {
-    const msg = messages[i];
-    const nextMsg = messages[i + 1];
-    if (msg.role === "assistant" && nextMsg?.role === "user") {
-      try {
-        const parsed = JSON.parse(msg.content);
-        if (parsed.question) {
-          answers.push({ question: parsed.question, answer: nextMsg.content });
-        }
-      } catch {
-        continue;
-      }
-    }
-  }
+  const answers: AnswerRecord[] = docInterviewAnswers(messages);
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change --
-     `messages` is a Convex live query: the interview workflow appending a row
-     on the server is what closes the dialog or chains generation, and no local
-     handler sees it. */
+  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     const lastMessage = messages[messages.length - 1];
     if (lastMessage?.role === "assistant" && lastMessage.content) {
       setIsLoading(false);
-      // Parsed via the helper rather than an inline try/catch: React Compiler
-      // bails on the whole file when a logical expression sits inside one.
-      const parsed = parseJsonOrNull(lastMessage.content);
-      if (parsed !== null) {
-        if (parsed.description && parsed.requirements) {
-          onOpenChange(false);
-        } else if (parsed.ready === true) {
-          setIsLoading(true);
+      const reply = parseDocInterviewReply(lastMessage.content);
+      if (reply.kind === "generated") {
+        onOpenChange(false);
+      } else if (
+        reply.kind === "ready" &&
+        generateRequestedForRef.current !== messages.length
+      ) {
+        generateRequestedForRef.current = messages.length;
+        setIsLoading(true);
+        void catchMutationError(
           startDocGenerate({
             docId: doc._id,
             docTitle: doc.title,
             previousAnswers: answers,
-          });
-        }
+          }),
+          "Couldn't generate the document",
+          "doc-interview-generate",
+        ).catch(() => {
+          generateRequestedForRef.current = null;
+          setIsLoading(false);
+        });
       }
     }
   }, [messages, onOpenChange, answers, doc._id, doc.title, startDocGenerate]);
@@ -169,45 +122,45 @@ export function DocInterviewDialog({
 
   const askQuestion = async (currentAnswers: AnswerRecord[]) => {
     setIsLoading(true);
-    await startDocInterview({
-      docId: doc._id,
-      docTitle: doc.title,
-      previousAnswers: currentAnswers,
-    });
+    await catchMutationError(
+      startDocInterview({
+        docId: doc._id,
+        docTitle: doc.title,
+        previousAnswers: currentAnswers,
+      }),
+      "Couldn't ask the next question",
+      "doc-interview-ask",
+    ).catch(() => setIsLoading(false));
   };
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-derived-state --
-     The dialog can be opened from several call sites (and from a route), so the
-     "ask the first question" kick-off belongs to the open transition, not to any
-     one trigger's click handler. */
+  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
-    if (!open || readOnly || hasTriggeredRef.current) return;
+    if (!open) {
+      hasTriggeredRef.current = false;
+      return;
+    }
+    if (readOnly || hasTriggeredRef.current) return;
     if (messages.length === 0) {
       hasTriggeredRef.current = true;
       askQuestion([]);
     }
   }, [open]);
-  /* eslint-enable no-effect/no-event-handler, no-effect/no-derived-state */
+  /* eslint-enable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
 
   const handleAnswer = async (answer: string) => {
-    const lastAssistantMsg = [...messages]
-      .reverse()
-      .find((m) => m.role === "assistant");
-    let currentQuestion = "";
-    if (lastAssistantMsg) {
-      try {
-        const parsed: unknown = JSON.parse(lastAssistantMsg.content);
-        if (isParsedQuestion(parsed)) currentQuestion = parsed.question;
-      } catch {
-        // ignore
-      }
-    }
+    const currentQuestion =
+      currentDocInterviewQuestion(messages)?.question ?? "";
 
     setDictation("");
     if (isListening) toggleSpeech("");
     const updatedAnswers = [...answers, { question: currentQuestion, answer }];
-    await addMessage({ id: doc._id, role: "user", content: answer });
-    askQuestion(updatedAnswers);
+    try {
+      await addMessage({ id: doc._id, role: "user", content: answer });
+    } catch {
+      mutationError("Couldn't send your answer", "doc-interview-answer");
+      return;
+    }
+    await askQuestion(updatedAnswers);
   };
 
   const handleDictationSubmit = () => {
@@ -226,20 +179,8 @@ export function DocInterviewDialog({
     setConfirmClear(false);
   };
 
-  const currentQuestion: ParsedQuestion | null = (() => {
-    if (isLoading || readOnly) return null;
-    const lastAssistantMsg = [...messages]
-      .reverse()
-      .find((m) => m.role === "assistant");
-    if (!lastAssistantMsg) return null;
-    try {
-      const parsed: unknown = JSON.parse(lastAssistantMsg.content);
-      if (isParsedQuestion(parsed)) return parsed;
-    } catch {
-      return null;
-    }
-    return null;
-  })();
+  const currentQuestion =
+    isLoading || readOnly ? null : currentDocInterviewQuestion(messages);
 
   const waitingForResponse =
     messages.length > 0 && messages[messages.length - 1]?.role === "user";
@@ -277,38 +218,34 @@ export function DocInterviewDialog({
                     />
                   );
                 } else {
-                  const parsed = parseJsonOrNull(message.content);
-                  if (parsed !== null && parsed.question) {
+                  const reply = parseDocInterviewReply(message.content);
+                  if (reply.kind === "question") {
                     body = (
                       <ChatMessage
                         role="assistant"
-                        content={parsed.question}
+                        content={reply.question.question}
                         logs={message.activityLog}
                       />
                     );
-                  } else if (
-                    parsed !== null &&
-                    parsed.description &&
-                    parsed.requirements
-                  ) {
+                  } else if (reply.kind === "generated") {
                     body = (
                       <ChatMessage
                         role="assistant"
                         content="Generated description, requirements, and user flows."
                       />
                     );
-                  } else if (parsed !== null && parsed.error) {
+                  } else if (reply.kind === "error") {
                     body = (
                       <ChatMessage
                         role="assistant"
-                        content="Something went wrong. Please try again."
+                        content="Something went wrong."
                       />
                     );
                   } else {
                     body = (
                       <ChatMessage
                         role="assistant"
-                        content={message.content}
+                        content={reply.kind === "text" ? reply.text : message.content}
                         logs={message.activityLog}
                       />
                     );
@@ -342,7 +279,7 @@ export function DocInterviewDialog({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    transition={motionFast}
+                    transition={tokenTransition.fast}
                   >
                     <MultipleChoiceQuestion
                       question={currentQuestion.question}
@@ -419,7 +356,7 @@ export function DocInterviewDialog({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    transition={motionFast}
+                    transition={tokenTransition.fast}
                   >
                     <Spinner size="sm" />
                     <span className="text-sm text-muted-foreground">
@@ -438,7 +375,6 @@ export function DocInterviewDialog({
                   title={skipConfirmTitle("Clear")}
                   onClick={(event) =>
                     requestConfirm(
-                      altHeld,
                       () => setConfirmClear(true),
                       () => {
                         void handleClear();

@@ -1,18 +1,24 @@
+import { TURN_BACKSTOP_ERROR, TURN_BACKSTOP_MS } from "@eva/shared/agentTurnLimits";
 import { convexTest } from "convex-test";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import {
   acquireTurnLease,
   graceExpiredTurnLease,
-  openSessionTurn,
+  openSessionChatTurn,
+  openTurn,
   renewTurnLease,
 } from "../convex/_chat/turnStore";
+import {
+  sessionChatAdapter,
+  turnAdapterForEntity,
+} from "../convex/_chat/surfaceAdapters";
+import { loadSessionChat } from "../convex/_sessionChats/helpers";
+import { finalizeStaleChatTurn } from "../convex/_chat/stallWatchdog";
 import { shouldWriteTurnLeaseRenewal } from "../convex/_chat/turnLease";
 import { STALL_ALERT_TEXT } from "../convex/_chat/stallRetry";
-import { RUN_TIMEOUT_MS } from "../convex/_taskWorkflow/staleness";
-import { isLegacySessionExecuting } from "../convex/_chat/turnProjection";
-import { rollbackQueuedSessionStart } from "../convex/_queues/helpers";
+import { rollbackQueuedChatStart } from "../convex/_queues/helpers";
 import {
   appendCurrentTurnLease,
   beginTurnOwnership,
@@ -21,8 +27,9 @@ import {
   noteHeartbeatResponse,
 } from "../callback-src/runtime/turnLease";
 import type { JsonObject } from "../callback-src/types";
+import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
-const modules = import.meta.glob("../convex/**/*.ts");
 
 async function createSessionFixture() {
   const t = convexTest(schema, modules);
@@ -33,76 +40,46 @@ async function createSessionFixture() {
       name: "turn-lifecycle-test",
       installationId: 1,
     });
-    const sessionId = await ctx.db.insert("sessions", {
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Lifecycle test",
       status: "active",
     });
+    const chatId = await ctx.db.insert("sessionChats", {
+      sessionId,
+      repoId,
+      userId,
+    });
     const placeholderMessageId = await ctx.db.insert("messages", {
-      parentId: sessionId,
+      parentId: chatId,
       role: "assistant",
       content: "",
       timestamp: Date.now(),
     });
-    const turnId = await openSessionTurn(ctx, {
+    const turnId = await openSessionChatTurn(ctx, {
+      chatId,
       sessionId,
-      streamingEntityId: String(sessionId),
+      streamingEntityId: String(chatId),
       placeholderMessageId,
       prompt: "hi",
       model: "claude:sonnet",
       repoId,
     });
-    return { sessionId, placeholderMessageId, turnId };
+    return { sessionId, chatId, placeholderMessageId, turnId };
   });
   return { t, ...ids };
 }
 
 describe("turn lifecycle integration", () => {
-  test("opening the first durable Turn permanently marks the session cutover", async () => {
-    const { t, sessionId } = await createSessionFixture();
-    const session = await t.run(async (ctx) => await ctx.db.get(sessionId));
-    expect(session?.turnLifecycleVersion).toBe(2);
-  });
-
-  test("an unfenced legacy heartbeat cannot overwrite a durable Turn", async () => {
-    const { t, sessionId } = await createSessionFixture();
-    await t.run(async (ctx) => {
-      await ctx.db.insert("streamingActivity", {
-        entityId: String(sessionId),
-        currentActivity: "old activity",
-        currentContent: "old content",
-        lastUpdatedAt: 1,
-      });
-    });
-
-    const accepted = await t.mutation(internal.turns.legacyHeartbeat, {
-      entityId: String(sessionId),
-      touchOnly: false,
-      currentActivity: "stale activity",
-      currentContent: "stale content",
-    });
-
-    expect(accepted).toBe(false);
-    const streaming = await t.run(async (ctx) =>
-      await ctx.db
-        .query("streamingActivity")
-        .withIndex("by_entity", (q) => q.eq("entityId", String(sessionId)))
-        .unique(),
-    );
-    expect(streaming?.currentActivity).toBe("old activity");
-    expect(streaming?.currentContent).toBe("old content");
-    expect(streaming?.lastUpdatedAt).toBe(1);
-  });
-
   test("queued workflow start rollback closes its Turn and removes its placeholder", async () => {
-    const { t, sessionId, placeholderMessageId, turnId } =
+    const { t, chatId, placeholderMessageId, turnId } =
       await createSessionFixture();
 
     await t.run(
       async (ctx) =>
-        await rollbackQueuedSessionStart(ctx, {
-          sessionId,
+        await rollbackQueuedChatStart(ctx, {
+          entityId: chatId,
           turnId,
           placeholderMessageId,
         }),
@@ -138,7 +115,6 @@ describe("turn lifecycle integration", () => {
     expect(await claim()).toBe(1);
     expect(await renew(1)).toMatchObject({ status: "renewed" });
 
-    // A respawned daemon reclaims the same open turn.
     expect(await claim()).toBe(2);
 
     expect(await renew(1)).toEqual({
@@ -247,8 +223,6 @@ describe("turn lifecycle integration", () => {
 
     const stamped = await t.run(async (ctx) => await ctx.db.get(turnId));
     expect(stamped?.silentSince).toBeGreaterThan(0);
-    // A full lease was just written by the grace, so the renewal throttle
-    // would normally skip the write — the silent marker must override it.
     expect(stamped?.leaseExpiresAt).toBeGreaterThan(Date.now() + 60_000);
 
     const renewed = await t.run(async (ctx) => {
@@ -272,8 +246,6 @@ describe("turn lifecycle integration", () => {
       });
     });
 
-    // finalizeExpired schedules the one-shot stall retry; drain it inside the
-    // test so it never fires against a later test's database.
     vi.useFakeTimers();
     try {
       await t.mutation(internal.turns.finalizeExpired, {
@@ -294,18 +266,12 @@ describe("turn lifecycle integration", () => {
     expect(rows.placeholder?.content).toContain("Turn stalled");
   });
 
-  /**
-   * Grace is the only path that extends a lease without the daemon asking, so
-   * it is also the only one that could keep a wedged turn open forever. The
-   * 2-hour backstop must win even while the probe still reports the process
-   * alive.
-   */
-  test("grace closes a turn that passed the absolute 2-hour limit", async () => {
+  test("grace closes a turn that passed the absolute backstop limit", async () => {
     const { t, turnId } = await createSessionFixture();
     await t.run(async (ctx) => {
       await ctx.db.patch(turnId, {
         state: "running",
-        turnStartedAt: Date.now() - RUN_TIMEOUT_MS - 1,
+        turnStartedAt: Date.now() - TURN_BACKSTOP_MS - 1,
         leaseExpiresAt: Date.now() - 1,
       });
       const turn = await ctx.db.get(turnId);
@@ -316,16 +282,10 @@ describe("turn lifecycle integration", () => {
     const turn = await t.run(async (ctx) => await ctx.db.get(turnId));
     expect(turn?.open).toBe(false);
     expect(turn?.state).toBe("error");
-    expect(turn?.error).toContain("2-hour limit");
-    // No silent marker on a closed turn: nothing is waiting for it any more.
+    expect(turn?.error).toBe(TURN_BACKSTOP_ERROR);
     expect(turn?.silentSince).toBeUndefined();
   });
 
-  /**
-   * The reconciler reads expired turns in a batch and mutates them one at a
-   * time; a daemon that renews in between must not be marked silent, or its
-   * next stall would start the 10-minute clock from a lie.
-   */
   test("graceExpired leaves a turn whose lease was renewed in the meantime", async () => {
     const { t, turnId } = await createSessionFixture();
     const before = await t.run(async (ctx) => {
@@ -344,11 +304,6 @@ describe("turn lifecycle integration", () => {
     expect(after?.open).toBe(true);
   });
 
-  /**
-   * `finalizeExpired` took a `sandboxStopped` boolean before the grace work
-   * split it into three causes. The user-visible alert is what tells a stopped
-   * VM apart from a dead agent process, so pin the mapping in both directions.
-   */
   test.each([
     {
       cause: "sandbox_stopped" as const,
@@ -384,38 +339,208 @@ describe("turn lifecycle integration", () => {
     expect(rows.placeholder?.content).toBe(scenario.expected);
   });
 
-  test("a streaming touch within 2s does not rewrite lastUpdatedAt", async () => {
-    const { t, sessionId } = await createSessionFixture();
-    const entityId = String(sessionId);
-    const stamped = await t.run(async (ctx) => {
-      const lastUpdatedAt = Date.now();
-      await ctx.db.insert("streamingActivity", {
+  test("a still-alive beat renews the lease and leaves the live output alone", async () => {
+    const { t, chatId, turnId } = await createSessionFixture();
+    const entityId = String(chatId);
+    const lease = await t.run(async (ctx) => {
+      const turn = await ctx.db.get(turnId);
+      if (!turn) throw new Error("missing turn");
+      const identity = await acquireTurnLease(ctx, turn, "running");
+      if (!identity) throw new Error("missing lease");
+      await ctx.db.patch(turnId, { leaseExpiresAt: Date.now() + 1 });
+      return identity;
+    });
+    const beat = (fields: { touchOnly: boolean; currentActivity?: string }) =>
+      t.mutation(internal.turns.heartbeat, {
+        turnId,
+        leaseGeneration: lease.leaseGeneration,
         entityId,
-        currentActivity: "[]",
-        currentContent: "",
-        lastUpdatedAt,
+        ...fields,
       });
-      return lastUpdatedAt;
+    const read = () =>
+      t.run(async (ctx) => ({
+        turn: await ctx.db.get(turnId),
+        live: await ctx.db.query("streamingActivity").collect(),
+      }));
+
+    await beat({ touchOnly: false, currentActivity: '[{"type":"tool"}]' });
+    const { live } = await read();
+    await t.run((ctx) =>
+      ctx.db.patch(turnId, { leaseExpiresAt: Date.now() + 1 }),
+    );
+    expect(await beat({ touchOnly: true })).toMatchObject({
+      status: "renewed",
     });
 
-    await t.mutation(internal.streaming.internalTouch, { entityId });
+    const after = await read();
+    expect(after.live).toEqual(live);
+    expect(after.turn?.leaseExpiresAt).toBeGreaterThan(Date.now() + 1_000);
+  });
 
-    const after = await t.run(
-      async (ctx) =>
-        await ctx.db
-          .query("streamingActivity")
-          .withIndex("by_entity", (q) => q.eq("entityId", entityId))
-          .unique(),
+  test("a background turn is ended only after its lease runs out", async () => {
+    const { t, chatId, turnId, placeholderMessageId } =
+      await createSessionFixture();
+    const steps = Array.from({ length: 20 }, (_, n) => ({ type: "tool", n }));
+    await t.run((ctx) =>
+      ctx.db.patch(chatId, { syntheticTurnMessageId: placeholderMessageId }),
     );
-    expect(after?.lastUpdatedAt).toBe(stamped);
+    await t.mutation(internal.streaming.internalSet, {
+      entityId: String(chatId),
+      currentActivity: JSON.stringify(steps),
+      currentContent: "Half an answer",
+    });
+    const check = async (leaseExpiresAt: number) => {
+      await t.run((ctx) => ctx.db.patch(turnId, { leaseExpiresAt }));
+      await t.mutation(internal.sessionWorkflow.handleStaleSyntheticTurn, {
+        chatId,
+        messageId: placeholderMessageId,
+      });
+      return await t.run((ctx) => ctx.db.get(placeholderMessageId));
+    };
+
+    expect((await check(Date.now() + 60_000))?.finishedAt).toBeUndefined();
+
+    const ended = await check(Date.now() - 1);
+    expect(ended?.finishedAt).toBeDefined();
+    expect(ended?.content).toBe("Half an answer");
+    expect(JSON.parse(ended?.activityLog ?? "")).toEqual(steps);
   });
 });
 
-/**
- * Heartbeats used to patch `leaseExpiresAt` on every 150ms flush, which was an
- * OCC storm against the overlapping heartbeat (fix c708f9ddd). A renewal now
- * writes only when the phase moved or the lease is more than half gone.
- */
+describe("a stale session chat turn torn down by the backstop", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function tearDown(
+    f: Awaited<ReturnType<typeof createSessionFixture>>,
+    alertText: string,
+  ) {
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(f.turnId, { workflowId: "chat-workflow" });
+      const context = await loadSessionChat(ctx.db, f.chatId);
+      if (!context) throw new Error("missing chat");
+      await finalizeStaleChatTurn(
+        ctx,
+        sessionChatAdapter,
+        f.chatId,
+        context,
+        "chat-workflow",
+        { text: alertText },
+        { sandboxStopped: true },
+      );
+    });
+  }
+
+  test("closes the turn it tears down", async () => {
+    const f = await createSessionFixture();
+    await tearDown(f, STALL_ALERT_TEXT);
+    const turn = await f.t.run(async (ctx) => await ctx.db.get(f.turnId));
+    expect(turn?.open).toBe(false);
+    expect(turn?.state).toBe("error");
+    expect(turn?.error).toBe(STALL_ALERT_TEXT);
+  });
+
+  test("keeps an open question and posts no alert", async () => {
+    const f = await createSessionFixture();
+    const payload = JSON.stringify({ questions: [{ question: "Which?" }] });
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(f.placeholderMessageId, { content: "Which one?" });
+      await ctx.db.insert("pendingQuestions", {
+        entityId: String(f.chatId),
+        toolUseId: "toolu_q",
+        payload,
+        createdAt: Date.now(),
+      });
+    });
+    await tearDown(f, "Execution timed out.");
+    const rows = await f.t.run(async (ctx) => ({
+      messages: await ctx.db
+        .query("messages")
+        .withIndex("by_parent", (q) => q.eq("parentId", f.chatId))
+        .collect(),
+      questions: await ctx.db.query("pendingQuestions").collect(),
+    }));
+    expect(rows.questions).toHaveLength(0);
+    expect(rows.messages.some((m) => m.isSystemAlert === true)).toBe(false);
+    expect(rows.messages.at(-1)?.pendingQuestion).toBe(payload);
+  });
+
+  test("without a question still posts its alert", async () => {
+    const f = await createSessionFixture();
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(f.placeholderMessageId, { content: "Working on it" });
+    });
+    await tearDown(f, "Execution timed out.");
+    const messages = await f.t.run(async (ctx) =>
+      ctx.db
+        .query("messages")
+        .withIndex("by_parent", (q) => q.eq("parentId", f.chatId))
+        .collect(),
+    );
+    const last = messages.at(-1);
+    expect(last?.isSystemAlert).toBe(true);
+    expect(last?.content).toBe("Execution timed out.");
+  });
+
+  test("the adapter is picked from the entity id's table", async () => {
+    const f = await createSessionFixture();
+    const kinds = await f.t.run(async (ctx) => {
+      const session = await ctx.db.get(f.sessionId);
+      if (!session) throw new Error("missing session");
+      const now = Date.now();
+      const projectId = await ctx.db.insert("projects", {
+        repoId: session.repoId,
+        userId: session.userId,
+        title: "Pick",
+        rawInput: "pick",
+        updatedAt: now,
+      });
+      const visit = {
+        chat: (adapter: { kind: string }) => adapter.kind,
+        agent: (owner: { kind: string }) => owner.kind,
+      };
+      return [f.chatId, projectId, "not-an-id"].map((entityId) =>
+        turnAdapterForEntity(ctx.db, { entityId }, visit),
+      );
+    });
+    expect(kinds).toEqual(["sessionChat", null, null]);
+  });
+});
+
+describe("expired turns with no owning surface", () => {
+  test("a turn keyed by a session id is closed", async () => {
+    vi.useFakeTimers();
+    try {
+      const { t, sessionId } = await createSessionFixture();
+      const turnId = await t.run(async (ctx) => {
+        const session = await ctx.db.get(sessionId);
+        if (!session) throw new Error("fixture: session missing");
+        const id = await openTurn(ctx, {
+          entityId: sessionId,
+          streamingEntityId: String(sessionId),
+          model: "claude:sonnet",
+          repoId: session.repoId,
+        });
+        await ctx.db.patch(id, { leaseExpiresAt: Date.now() - 1 });
+        return id;
+      });
+      await t.mutation(internal.turns.finalizeExpired, {
+        turnId,
+        cause: "process_dead",
+      });
+      const turn = await t.run(async (ctx) => ctx.db.get(turnId));
+      expect(turn?.open).toBe(false);
+      expect(turn?.state).toBe("error");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("turn lease renewal writes", () => {
   const now = 1_000_000;
   const durationMs = 120_000;
@@ -482,23 +607,6 @@ describe("turn lease renewal writes", () => {
 });
 
 describe("turn lifecycle rollout", () => {
-  test("legacy execution fields are consulted only before the durable cutover", () => {
-    expect(
-      isLegacySessionExecuting({
-        activeWorkflowId: "legacy-workflow",
-        syntheticTurnMessageId: undefined,
-        turnLifecycleVersion: undefined,
-      }),
-    ).toBe(true);
-    expect(
-      isLegacySessionExecuting({
-        activeWorkflowId: "stale-workflow",
-        syntheticTurnMessageId: undefined,
-        turnLifecycleVersion: 2,
-      }),
-    ).toBe(false);
-  });
-
   test("the shared completion helper carries the current lease into fatal payloads", () => {
     beginTurnOwnership("claim", { turnId: "turn-1", leaseGeneration: 7 });
     const args: JsonObject = { success: false };

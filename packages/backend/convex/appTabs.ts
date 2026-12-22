@@ -1,8 +1,9 @@
 import { v } from "convex/values";
 import { authQuery, authMutation, hasRepoAccess } from "./functions";
 import { appTabFields } from "./validators";
-import { RESERVED_APP_TAB_SLUGS, slugifyAppTabName } from "./appTabSlug";
+import { RESERVED_APP_TAB_SLUGS, slugifyAppTabName } from "@eva/shared/appTabSlug";
 import type { Doc, Id } from "./_generated/dataModel";
+import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 const appTabValidator = v.object({
   _id: v.id("appTabs"),
@@ -19,15 +20,11 @@ export const list = authQuery({
     const tabs = await ctx.db
       .query("appTabs")
       .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     return tabs.sort((a, b) => a.order - b.order);
   },
 });
 
-/**
- * Validates a display name for a custom tab. Rejects empty / reserved /
- * duplicate slugs within the app (case-insensitive via the slug).
- */
 function assertUniqueAppTabSlug(
   name: string,
   existing: ReadonlyArray<Doc<"appTabs">>,
@@ -67,7 +64,7 @@ export const create = authMutation({
     const existing = await ctx.db
       .query("appTabs")
       .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     assertUniqueAppTabSlug(args.name, existing);
     const order =
       existing.reduce((max, tab) => Math.max(max, tab.order), -1) + 1;
@@ -82,7 +79,6 @@ export const create = authMutation({
   },
 });
 
-/** Updates a custom tab's name, icon, and port. */
 export const update = authMutation({
   args: {
     id: v.id("appTabs"),
@@ -99,7 +95,7 @@ export const update = authMutation({
     const existing = await ctx.db
       .query("appTabs")
       .withIndex("by_repo", (q) => q.eq("repoId", tab.repoId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     assertUniqueAppTabSlug(args.name, existing, args.id);
     await ctx.db.patch(args.id, {
       name: args.name.trim(),
@@ -110,7 +106,6 @@ export const update = authMutation({
   },
 });
 
-/** Toggles whether a custom tab is shown in sessions. */
 export const toggleEnabled = authMutation({
   args: { id: v.id("appTabs"), enabled: v.boolean() },
   returns: v.null(),
@@ -124,7 +119,6 @@ export const toggleEnabled = authMutation({
   },
 });
 
-/** Deletes a custom tab. */
 export const remove = authMutation({
   args: { id: v.id("appTabs") },
   returns: v.null(),

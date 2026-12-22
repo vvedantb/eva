@@ -18,13 +18,7 @@ import type {
 import { log } from "../utils.js";
 import type { ProviderAdapter } from "./types.js";
 
-/**
- * Unwraps a Cursor SDK tool result. Results arrive enveloped as
- * `{status:"success", value} | {status:"error", error}` (e.g. shell value
- * `{exitCode, stdout, stderr, executionTime}`, edit value `{diffString}`);
- * plain payloads fall through to the shared multi-key probe.
- */
-export function probeCursorSdkToolResult(
+function probeCursorSdkToolResult(
   status: string,
   result: JsonValue | undefined,
 ): ToolCompleteResult | undefined {
@@ -46,7 +40,6 @@ export function probeCursorSdkToolResult(
   }
   const isError = eventIsError || envelopeIsError;
 
-  // Error payloads can be a bare message string or `{message}`.
   if (typeof payload === "string") {
     const output = buildStepOutput(payload);
     if (!output && !isError) return undefined;
@@ -99,12 +92,6 @@ export function probeCursorSdkToolResult(
   return probed;
 }
 
-/**
- * Maps a Cursor SDK `tool_call` event (status "running" | "completed" |
- * "error", stable `call_id`) to push/complete canonical events. Duplicate
- * transitions are dropped via the per-attempt id sets; a terminal event whose
- * `running` was never seen pushes then completes so no tool goes missing.
- */
 function cursorToolCallEvents(event: JsonObject): CanonicalEvent[] {
   const callId =
     typeof event.call_id === "string" && event.call_id.trim()
@@ -157,11 +144,6 @@ function cursorToolCallEvents(event: JsonObject): CanonicalEvent[] {
   return [];
 }
 
-/**
- * Classifies the SDK's in-place compaction lifecycle events. The runner treats
- * an open compaction as liveness (a compacting agent must never be timed out
- * and replaced), and the parser surfaces it in the activity feed.
- */
 export function cursorCompactionEventPhase(
   type: string,
 ): "started" | "completed" | null {
@@ -174,10 +156,6 @@ export function cursorCompactionEventPhase(
   return null;
 }
 
-/**
- * Stream event types that legitimately carry nothing the activity feed wants.
- * Producing no canonical events for these is expected, not a parser gap.
- */
 const SILENT_EVENT_TYPES = new Set([
   "user",
   "status",
@@ -186,19 +164,8 @@ const SILENT_EVENT_TYPES = new Set([
   "usage",
 ]);
 
-/** Event types already reported: one log line each, not one per stream event. */
 const reportedSilentTypes = new Set<string>();
 
-/**
- * Parses one Cursor SDK stream event (serialized by runCursorSdkAttempt) into
- * canonical events. The final `result` line is synthesized by the runner from
- * run.wait().
- *
- * An event that yields nothing is reported once per type. The two failure modes
- * that matter are invisible otherwise: a turn whose whole stream is dropped
- * still returns a correct answer via run.wait(), so an SDK whose message shapes
- * have drifted from this parser reads as a silent hang rather than a bug.
- */
 export function cursorParseLine(event: JsonObject): CanonicalEvent[] {
   const events = cursorEventToCanonical(event);
   if (events.length === 0) {
@@ -243,12 +210,8 @@ function cursorEventToCanonical(event: JsonObject): CanonicalEvent[] {
         typeof block.text === "string" &&
         block.text
       ) {
-        // The Cursor SDK emits one assistant event per text delta. Treating
-        // each event as a complete block inserts a Markdown paragraph between
-        // token fragments in the shared canonical assembler.
         events.push({ kind: "stream_text_delta", text: block.text });
       }
-      // tool_use blocks are ignored — tool lifecycle comes from tool_call events.
     }
     return events;
   }
@@ -290,8 +253,6 @@ function cursorEventToCanonical(event: JsonObject): CanonicalEvent[] {
 }
 
 function onStreamLine(parsed: JsonObject): StreamLineResult {
-  // Belt-and-braces session capture — the runner persists agent.agentId right
-  // after create/resume; this keeps the id fresh if the SDK ever rotates it.
   if (
     parsed.type === "system" &&
     typeof parsed.agent_id === "string" &&

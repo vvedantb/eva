@@ -6,8 +6,8 @@ import { internal } from "./_generated/api";
 import { encryptValue } from "./encryption";
 import { decryptStoredEntry } from "./_envVars/encryptedEntries";
 import { assertActionTeamAccess } from "./functions";
+import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
 
-/** Decrypts and reveals the plaintext value of a specific team env var. */
 export const revealValue = action({
   args: {
     teamId: v.id("teams"),
@@ -15,10 +15,7 @@ export const revealValue = action({
   },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) {
-      throw new Error("Not authenticated");
-    }
+    await rejectSandboxCaller(ctx);
     await assertActionTeamAccess(ctx, args.teamId);
     const vars: Array<{ key: string; value: string }> = await ctx.runQuery(
       internal.teamEnvVars.getAllInternal,
@@ -28,20 +25,17 @@ export const revealValue = action({
   },
 });
 
-/** Encrypts and upserts a team env var value. */
 export const upsertVar = action({
   args: {
     teamId: v.id("teams"),
     key: v.string(),
     value: v.string(),
     sandboxExclude: v.optional(v.boolean()),
+    seedOnly: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) {
-      throw new Error("Not authenticated");
-    }
+    await rejectSandboxCaller(ctx);
     await assertActionTeamAccess(ctx, args.teamId);
     const stored = encryptValue(args.value);
     await ctx.runMutation(internal.teamEnvVars.upsertVarInternal, {
@@ -49,6 +43,7 @@ export const upsertVar = action({
       key: args.key,
       value: stored,
       sandboxExclude: args.sandboxExclude,
+      seedOnly: args.seedOnly,
     });
     return null;
   },

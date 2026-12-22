@@ -1,6 +1,10 @@
-"use client";
-
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { AnimatePresence, m } from "motion/react";
@@ -8,41 +12,20 @@ import {
   Command,
   CommandEmpty,
   CommandList,
-  motionFast,
-  motionSpring,
+  tokenTransition,
+  springTransition,
   Popover,
   PopoverAnchor,
   PopoverContent,
   usePromptInputController,
-} from "@eva/ui";
+  ListEnter,
+} from "@vvedantb/ui";
 import { IconBookmark, IconChevronDown } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
 import type { MentionTextareaHandle } from "@/lib/components/chat/MentionTextarea";
 import { ComposerStashItem } from "@/lib/components/chat/_components/ComposerStashItem";
 import { useComposerStash } from "@/lib/components/chat/_components/useComposerStash";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 
-/**
- * Prompt-stash drawer plus the dock the tasks/queued panels sit in. The
- * trigger lives in the muted under-card bar (left of the model picker, after
- * any leading control) so it sits with the other composer utilities instead
- * of as a shoulder tab on the input card. The drawer still opens flush above
- * the card by anchoring a popover to the input chrome this component wraps.
- *
- * The hotkey registration stays enabled whenever a composer is mounted and the
- * focus gate lives inside the callback: `enabled: false` makes the hotkey
- * manager skip preventDefault entirely, so gating via `enabled` let ⌘S fall
- * through to the browser's save-file dialog. Browser save is never useful
- * inside the app; acting on the stash still requires this composer to own
- * focus (or its drawer to be open), so multiple mounted composers don't all
- * stash at once.
- *
- * The composer's send-disabled state deliberately does NOT gate it. A draft
- * written while Eva sleeps is exactly the one worth stashing, the stash is
- * repo-scoped Convex state with no sandbox involvement, and the trigger and
- * drawer stay clickable then — so gating the hotkey only made ⌘S a dead key
- * on the surface that needs it most.
- */
 export function ComposerStash({
   repoId,
   mentionRef,
@@ -52,15 +35,8 @@ export function ComposerStash({
 }: {
   repoId: Id<"githubRepos">;
   mentionRef: RefObject<MentionTextareaHandle | null>;
-  /** Panels stacked flush above the input (tasks, queued messages). */
   panels: ReactNode;
-  /**
-   * Muted under-card bar. Receives the stash trigger (or null when empty) so
-   * the caller can place it after `underCardLeading` and before the model
-   * picker.
-   */
   bar: (stashButton: ReactNode) => ReactNode;
-  /** The composer input chrome the drawer anchors to. */
   children: ReactNode;
 }) {
   const { textInput, attachments } = usePromptInputController();
@@ -79,8 +55,6 @@ export function ComposerStash({
     "stashDraft",
     (event) => {
       event.preventDefault();
-      // The drawer is portaled, so while open the active element sits outside
-      // `rootRef` — hence the `open` short-circuit.
       if (!open && !rootRef.current?.contains(document.activeElement)) return;
 
       const isEmpty =
@@ -108,7 +82,7 @@ export function ComposerStash({
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}
-          transition={motionFast}
+          transition={tokenTransition.fast}
         >
           <button
             ref={tabRef}
@@ -116,18 +90,17 @@ export function ComposerStash({
             aria-expanded={open}
             aria-label={`Prompt stash, ${entries.length} saved`}
             title="Prompt stash"
-            className="motion-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-transparent px-2 text-xs font-normal text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.98]"
-            // Keep composer focus when toggling from the input.
+            className="motion-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-transparent px-2 text-xs font-normal text-muted-foreground hover:bg-surface-secondary hover:text-foreground active:scale-[0.98]"
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => setOpen((prev) => !prev)}
           >
             <IconBookmark aria-hidden className="size-3.5" />
-            <span>Stash</span>
+            <span className="max-sm:hidden">Stash</span>
             <m.span
               key={pulseKey}
               initial={{ opacity: 0, y: 2 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={motionSpring}
+              transition={springTransition}
               className="font-medium tabular-nums"
             >
               {entries.length}
@@ -139,15 +112,11 @@ export function ComposerStash({
 
   return (
     <Popover open={open} onOpenChange={setOpen} modal={false}>
-      <div ref={rootRef} className="flex flex-col">
-        {/* Dock: tasks/queued panels flush on the input card's top edge. The
-            dock owns the inset, so the panels inside it are full width. */}
-        <div className="mx-auto w-[calc(100%-1.5rem)]">{panels}</div>
+      <ComposerDock ref={rootRef} panels={panels} bar={bar(stashButton)}>
         <PopoverAnchor asChild>
           <div>{children}</div>
         </PopoverAnchor>
-        {bar(stashButton)}
-      </div>
+      </ComposerDock>
       <PopoverContent
         side="top"
         align="center"
@@ -162,8 +131,6 @@ export function ComposerStash({
         }}
         onEscapeKeyDown={() => mentionRef.current?.focus()}
         onInteractOutside={(event) => {
-          // The tab toggles; letting dismiss also fire re-opens it on the same
-          // click.
           if (
             event.target instanceof Node &&
             tabRef.current?.contains(event.target)
@@ -220,5 +187,25 @@ export function ComposerStash({
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+export function ComposerDock({
+  ref,
+  panels,
+  bar,
+  children,
+}: {
+  ref?: Ref<HTMLDivElement>;
+  panels: ReactNode;
+  bar: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div ref={ref} className="flex flex-col">
+      <div className="mx-auto w-[calc(100%-1.5rem)]">{panels}</div>
+      {children}
+      {bar}
+    </div>
   );
 }

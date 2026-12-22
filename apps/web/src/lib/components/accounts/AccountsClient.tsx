@@ -1,13 +1,8 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
-import { api, type Id } from "@eva/backend";
+import { api, PROVIDER_LABELS, type Id } from "@eva/backend";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
-import { SettingsSection } from "@/lib/components/settings/SettingsSection";
-import { SettingsEmptyState } from "@/lib/components/settings/SettingsEmptyState";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import {
   Button,
   Dialog,
@@ -20,32 +15,23 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@eva/ui";
+  skipConfirmTitle,
+  useRequestConfirm,
+  SettingsSection,
+  SettingsEmptyState,
+  ListEnter,
+} from "@vvedantb/ui";
 import { IconKey, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { relativeTime } from "@/lib/components/artifacts/_format";
-import { PROVIDER_LABELS } from "./_credentialSpec";
+import { credentialCountLabel } from "@eva/shared/providerCredentials";
 import { AddAccountDialog, type EditingAccount } from "./AddAccountDialog";
 import {
   catchMutationError,
   withMutationToast,
 } from "@/lib/utils/mutationToast";
-import {
-  requestConfirm,
-  skipConfirmTitle,
-  useAltHeld,
-} from "@/lib/confirm";
 
-/** Ties every sharing switch to the one visible explanation under the list. */
 const SHARING_HELP_ID = "account-sharing-help";
 
-/**
- * Per-user "bring your own account" management. A user adds their own coding
- * agent logins (Claude Code OAuth token, Cursor API key, Codex/opencode auth);
- * when selected in a session or task's model picker, that account's credentials
- * are injected at sandbox launch instead of the shared team credential, so the
- * usage bills to the user. Values are encrypted at rest and only revealed on
- * demand.
- */
 export function AccountsClient() {
   const accounts = useQuery(api.userProviderAccounts.list, {});
   const remove = useMutation(api.userProviderAccounts.remove);
@@ -56,7 +42,7 @@ export function AccountsClient() {
   const [deleteId, setDeleteId] = useState<Id<"userProviderAccounts"> | null>(
     null,
   );
-  const altHeld = useAltHeld();
+  const { request: requestConfirm } = useRequestConfirm();
 
   const deleteAccount = (accountId: Id<"userProviderAccounts">) => {
     void withMutationToast(
@@ -86,14 +72,12 @@ export function AccountsClient() {
     <SettingsPage title="Accounts">
       <SettingsSection
         title="Your accounts"
-        description="Your credentials are used before team credentials when you pick a model."
         action={
           <Button size="sm" onClick={openCreate}>
             <IconPlus size={16} className="mr-1.5" />
             Add account
           </Button>
         }
-        // The list and its empty state manage their own padding.
         bodyVariant="list"
       >
         {accounts === undefined ? (
@@ -104,7 +88,6 @@ export function AccountsClient() {
           <SettingsEmptyState
             icon={IconKey}
             title="No accounts yet"
-            description="Add one to run agents on your own credentials instead of the team's."
           />
         ) : (
           <div className="divide-y divide-border/50">
@@ -112,36 +95,26 @@ export function AccountsClient() {
               <ListEnter
                 key={account._id}
                 index={index}
-                className="flex max-sm:flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40"
+                className="flex max-sm:flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-secondary/40"
               >
-                {/* `basis-full` below `sm`: the share toggle plus two icon
-                    buttons take the whole width of a phone, so the account
-                    details own the first line and the controls the second. */}
                 <div className="min-w-0 flex-1 basis-full sm:basis-auto">
                   <p className="truncate text-sm font-medium">
                     {account.label}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {PROVIDER_LABELS[account.provider]} ·{" "}
-                    {account.credentials.length} credential
-                    {account.credentials.length !== 1 ? "s" : ""}
+                    {credentialCountLabel(account.credentials.length)}
                   </p>
-                  {/* A standing share is only safe if its owner can see it
-                      being spent on, so surface who ran on it last. */}
                   {account.lastUsedAt !== undefined && (
                     <p className="truncate text-xs text-muted-foreground">
                       Last used{" "}
                       {account.lastUsedByName
                         ? `by ${account.lastUsedByName} `
                         : ""}
-                      {/* Stamped by the server, so a few seconds of clock skew
-                          would otherwise read as "in a few seconds". */}
                       {relativeTime(Math.min(account.lastUsedAt, Date.now()))}
                     </p>
                   )}
                 </div>
-                {/* Not a <label>: it would re-dispatch the click to the switch
-                    and toggle it twice. */}
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   Share with team
                   <Switch
@@ -178,7 +151,6 @@ export function AccountsClient() {
                       variant="ghost"
                       onClick={(event) =>
                         requestConfirm(
-                          altHeld,
                           () => setDeleteId(account._id),
                           () => deleteAccount(account._id),
                           event,
@@ -194,9 +166,6 @@ export function AccountsClient() {
                 </Tooltip>
               </ListEnter>
             ))}
-            {/* The explanation of the switch, said once and visibly — it was a
-                14-word `title`, which a touch user never sees at all. Each
-                switch points at it with `aria-describedby`. */}
             <p
               id={SHARING_HELP_ID}
               className="px-4 py-3 text-xs text-muted-foreground"

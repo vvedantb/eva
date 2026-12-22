@@ -2,7 +2,8 @@
 
 import type { Octokit } from "octokit";
 import { v } from "convex/values";
-import { action, internalAction, type ActionCtx } from "../_generated/server";
+import { internalAction, type ActionCtx } from "../_generated/server";
+import { authAction } from "../functions";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { getInstallationOctokit } from "../githubAuth";
@@ -151,7 +152,6 @@ async function fetchSkill(
   }
 }
 
-/** Shared GitHub scan + apply for manual, cron, and webhook skill sync. */
 async function syncSkillsForTarget(
   ctx: ActionCtx,
   target: SyncTarget,
@@ -226,34 +226,21 @@ const syncOutcomeValidator = v.object({
   warnings: v.array(v.string()),
 });
 
-/** Manual Settings → Sync from GitHub (authenticated). */
-export const syncFromGithub = action({
+export const syncFromGithub = authAction({
   args: { repoId: v.id("githubRepos") },
   returns: syncOutcomeValidator,
   handler: async (ctx, args): Promise<SyncOutcome> => {
-    const userId: Id<"users"> | null = await ctx.runQuery(
-      internal.auth.getUserIdFromIdentity,
-      {},
-    );
-    if (!userId) {
-      throw new Error("Not authenticated");
-    }
-
     const target: SyncTarget = await ctx.runQuery(
       internal.repoSkills.getSyncTarget,
       {
         repoId: args.repoId,
-        userId,
+        userId: ctx.userId,
       },
     );
     return await syncSkillsForTarget(ctx, target);
   },
 });
 
-/**
- * System sync for one repo (cron / webhook). Uses the installation token —
- * no end-user auth required.
- */
 export const syncRepoInternal = internalAction({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(syncOutcomeValidator, v.null()),
@@ -269,10 +256,6 @@ export const syncRepoInternal = internalAction({
   },
 });
 
-/**
- * Schedules a staggered per-repo skill sync for every connected canonical
- * codebase. Invoked by the periodic cron in `crons.ts`.
- */
 export const syncAllRepos = internalAction({
   args: {},
   returns: v.object({ scheduled: v.number() }),
@@ -281,13 +264,17 @@ export const syncAllRepos = internalAction({
       internal.repoSkills.listCanonicalReposForSkillSync,
       {},
     );
-    // Stagger to stay under GitHub secondary rate limits across many installs.
     for (let i = 0; i < repoIds.length; i++) {
       const repoId = repoIds[i];
       if (repoId === undefined) continue;
       await ctx.scheduler.runAfter(
         i * 2000,
         internal._repoSkills.sync.syncRepoInternal,
+        { repoId },
+      );
+      await ctx.scheduler.runAfter(
+        i * 2000 + 1000,
+        internal._evaConfig.sync.syncEvaConfig,
         { repoId },
       );
     }

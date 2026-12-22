@@ -50,14 +50,12 @@ export function useSessionPlanDocument(sessionId: Id<"sessions">) {
         "session-plan-doc",
       );
       const doc = await convex.query(api.docs.get, { id: docId });
-      // Nested ifs: React Compiler bails on a ternary inside try, and an early
-      // return would skip the setIsSavingDoc(false) below.
       if (doc) {
         const segment = entityPathSegment(doc);
         if (segment) {
           await navigate({
             to: toInternalRepoHref(
-              `${basePath}/docs/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
+              `${basePath}/documents/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
             ),
           });
         }

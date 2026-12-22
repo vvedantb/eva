@@ -1,0 +1,287 @@
+import { useState } from "react";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useMutation } from "convex/react";
+import { api } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
+import {
+  cn,
+  CenteredSpinner,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  RelativeDateTime,
+  useMediaQuery,
+} from "@vvedantb/ui";
+import {
+  IconArrowUp,
+  IconArrowUpRight,
+  IconCheck,
+  IconChevronLeft,
+  IconChevronRight,
+  IconInfoCircle,
+} from "@tabler/icons-react";
+import { participantNames, sourceLabel } from "@/lib/components/routed/status";
+import {
+  catchMutationError,
+  withMutationToast,
+} from "@/lib/utils/mutationToast";
+
+type RoutedThread = FunctionReturnType<
+  typeof api.routedThreads.listWaitingForMe
+>[number];
+
+export type RoutedQuestionDockSize = "popover" | "page";
+
+const BODY_MAX_HEIGHT: Record<RoutedQuestionDockSize, string> = {
+  popover: "max-h-[min(30dvh,15rem)]",
+  page: "max-h-[min(50dvh,32rem)]",
+};
+
+const PAGER_BUTTON_CLASS =
+  "flex size-6 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+
+export function RoutedQuestionDock({
+  size = "popover",
+}: {
+  size?: RoutedQuestionDockSize;
+}) {
+  const threads = useQuery(api.routedThreads.listWaitingForMe, {});
+  if (!threads || threads.length === 0) return null;
+  return <QuestionPager threads={threads} size={size} />;
+}
+
+function QuestionPager({
+  threads,
+  size,
+}: {
+  threads: RoutedThread[];
+  size: RoutedQuestionDockSize;
+}) {
+  const [currentId, setCurrentId] = useState<string>(threads[0]._id);
+  const [lastIndex, setLastIndex] = useState(0);
+  const foundIndex = threads.findIndex((thread) => thread._id === currentId);
+  const index =
+    foundIndex >= 0 ? foundIndex : Math.min(lastIndex, threads.length - 1);
+  if (index !== lastIndex) setLastIndex(index);
+  const thread = threads[index];
+
+  const go = (next: number) => setCurrentId(threads[next]._id);
+
+  return (
+    <div className="mb-2 rounded-surface border border-border bg-card p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-xs text-muted-foreground">
+          Question for you · {sourceLabel(thread)}
+          {thread.sourceTitle ? ` · ${thread.sourceTitle}` : ""}
+        </p>
+        {threads.length > 1 ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <span className="mr-1 text-xs tabular-nums text-muted-foreground">
+              {index + 1} of {threads.length}
+            </span>
+            <button
+              type="button"
+              aria-label="Previous question"
+              disabled={index === 0}
+              onClick={() => go(index - 1)}
+              className={PAGER_BUTTON_CLASS}
+            >
+              <IconChevronLeft size={14} />
+            </button>
+            <button
+              type="button"
+              aria-label="Next question"
+              disabled={index === threads.length - 1}
+              onClick={() => go(index + 1)}
+              className={PAGER_BUTTON_CLASS}
+            >
+              <IconChevronRight size={14} />
+            </button>
+          </div>
+        ) : null}
+      </div>
+      <QuestionCard key={thread._id} thread={thread} size={size} />
+    </div>
+  );
+}
+
+function TeammateChips({
+  teammates,
+}: {
+  teammates: readonly { userId: string; name: string; needsReply: boolean }[];
+}) {
+  const replied = teammates.filter((person) => !person.needsReply);
+  const pending = teammates.filter((person) => person.needsReply);
+  if (teammates.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {replied.length > 0 ? (
+        <span className="inline-flex items-center gap-1 rounded-full bg-surface-secondary px-2 py-0.5 text-2xs text-success">
+          <IconCheck size={12} />
+          {participantNames(replied)} replied
+        </span>
+      ) : null}
+      {pending.length > 0 ? (
+        <span className="rounded-full bg-surface-secondary px-2 py-0.5 text-2xs text-muted-foreground">
+          {replied.length > 0 ? "Waiting on" : "Also asked"}{" "}
+          {participantNames(pending)}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function QuestionCard({
+  thread,
+  size,
+}: {
+  thread: RoutedThread;
+  size: RoutedQuestionDockSize;
+}) {
+  const messages = useQuery(api.routedThreads.listMessages, {
+    threadId: thread._id,
+  });
+  const me = useQuery(api.auth.me);
+  const reply = useMutation(api.routedThreads.reply);
+  const resolve = useMutation(api.routedThreads.resolve);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const isCoarsePointer = useMediaQuery("(pointer: coarse)");
+
+  const teammates =
+    me === undefined
+      ? []
+      : thread.participants.filter((participant) => participant.userId !== me);
+  const briefing = messages?.find((message) => message.authorKind === "eva");
+  const replies = messages?.filter((message) => message !== briefing) ?? [];
+
+  const handleSend = async () => {
+    const body = draft.trim();
+    if (!body || sending) return;
+    setSending(true);
+    try {
+      await withMutationToast(
+        reply({ threadId: thread._id, body }),
+        "Reply sent",
+        "Couldn't send reply",
+        "routed-reply",
+      );
+      setDraft("");
+    } catch {
+    }
+    setSending(false);
+  };
+
+  const canSend = !sending && draft.trim().length > 0;
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div
+        className={cn(
+          "flex flex-col gap-2.5 overflow-y-auto scrollbar",
+          BODY_MAX_HEIGHT[size],
+        )}
+      >
+        <h3 className="text-[15px] font-medium leading-snug text-pretty">
+          {thread.title}
+        </h3>
+        {briefing?.context ? (
+          <Collapsible>
+            <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+              <IconInfoCircle size={13} />
+              Why Eva is asking
+              <IconChevronRight
+                size={12}
+                className="transition-transform group-data-[state=open]:rotate-90"
+              />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-surface-secondary px-2.5 py-2 text-xs leading-relaxed text-muted-foreground">
+                {briefing.context}
+              </p>
+            </CollapsibleContent>
+          </Collapsible>
+        ) : null}
+        <TeammateChips teammates={teammates} />
+        {messages === undefined ? (
+          <CenteredSpinner label="Loading question" />
+        ) : (
+          replies.map((message) => (
+            <div key={message._id} className="border-l-2 border-border pl-2.5">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-xs font-medium">
+                  {message.authorKind === "eva"
+                    ? "Eva"
+                    : (message.authorName ?? "Teammate")}
+                </span>
+                <RelativeDateTime
+                  at={message.createdAt}
+                  className="text-2xs text-muted-foreground"
+                />
+              </div>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                {message.body}
+              </p>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="flex items-end gap-2 rounded-3xl border border-border bg-background py-1.5 pl-3.5 pr-1.5 focus-within:ring-2 focus-within:ring-ring/30">
+        <textarea
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          rows={1}
+          aria-label="Your answer"
+          placeholder="Your answer…"
+          className="max-h-32 min-h-7 flex-1 resize-none bg-transparent py-1 text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground"
+          onKeyDown={(event) => {
+            if (
+              !isCoarsePointer &&
+              event.key === "Enter" &&
+              !event.shiftKey &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              void handleSend();
+            }
+          }}
+        />
+        <button
+          type="button"
+          aria-label="Send answer"
+          disabled={!canSend}
+          onClick={() => void handleSend()}
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity disabled:opacity-40"
+        >
+          <IconArrowUp size={16} />
+        </button>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 px-1">
+        <button
+          type="button"
+          onClick={() =>
+            void catchMutationError(
+              resolve({ threadId: thread._id }),
+              "Couldn't resolve",
+              "routed-resolve",
+            )
+          }
+          className="text-xs text-muted-foreground hover:text-foreground"
+        >
+          Resolve without answering
+        </button>
+        {thread.sourceHref ? (
+          <a
+            href={thread.sourceHref}
+            className="inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground"
+          >
+            Open {sourceLabel(thread)}
+            <IconArrowUpRight size={12} />
+          </a>
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -1,8 +1,10 @@
 "use node";
 
 import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import { evaluateDecision } from "../_jev/client";
+import { loadImages } from "../_jev/images";
 import type { EvaluateOutcome } from "../_jev/schema";
 
 const probabilities = v.optional(v.record(v.string(), v.number()));
@@ -15,17 +17,14 @@ const answerValidator = v.union(
 
 const tokenCount = v.union(v.number(), v.null());
 
-/**
- * Asks TypeSafe Jev (via Vercel AI Gateway) the caller's typed questions about
- * one piece of state. The MCP `evaluate` tool is the only caller; it has
- * already parsed the input, but `evaluateDecision` re-parses so a direct
- * action call is held to the same caps. Errors come back as data, matching
- * `runPostgresQuery`.
- */
 export const runEvaluate = internalAction({
   args: {
     state: v.any(),
     questions: v.any(),
+    images: v.optional(
+      v.array(v.object({ name: v.string(), storageId: v.string() })),
+    ),
+    longContext: v.optional(v.boolean()),
   },
   returns: v.union(
     v.object({
@@ -51,6 +50,24 @@ export const runEvaluate = internalAction({
       retryable: v.boolean(),
     }),
   ),
-  handler: async (_ctx, args): Promise<EvaluateOutcome> =>
-    evaluateDecision(args, { tag: "eva-mcp-evaluate" }),
+  handler: async (ctx, args): Promise<EvaluateOutcome> => {
+    const refs = args.images ?? [];
+    if (refs.length === 0) {
+      return evaluateDecision(args, { tag: "eva-mcp-evaluate" });
+    }
+    const resolved = await ctx.runQuery(internal.mcp.media.resolveImageRefs, {
+      refs,
+    });
+    const { images, skipped } = await loadImages(ctx.storage, resolved.found);
+    const unusable = [...resolved.missing, ...skipped];
+    if (unusable.length > 0) {
+      return {
+        ok: false,
+        errorCode: "invalid_request",
+        error: `images not usable: ${unusable.join(", ")}. Each needs a storageId from upload_media pointing at a PNG or JPEG under 16 MiB.`,
+        retryable: false,
+      };
+    }
+    return evaluateDecision(args, { tag: "eva-mcp-evaluate", images });
+  },
 });

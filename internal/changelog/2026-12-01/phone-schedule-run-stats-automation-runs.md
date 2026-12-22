@@ -1,0 +1,6 @@
+# Phone: bulk Schedule Run, Stats, and automation runs' next time, email and live activity
+
+- Quick tasks bulk bar gains "Schedule Run" (the web's More action): the phone `ScheduleSheet` titled "Schedule N tasks", then each task is scheduled, or its run moved, with the web's partial-failure message. The loop and copy are `@eva/shared/scheduleTasks`; the web `ScheduleTasksModal` uses them too.
+- Stats is a 4th Projects-tab section: its own All apps / app filter, 7d / 30d / 90d / All (30d first), the KPIs with their change against the window before, Estimated Hours Saved, Session to PR and Top contributors. The time windows, trend and session PR rate moved to `@eva/shared/statsRange` (the web re-exports them). The web charts are not drawn on the phone.
+- An automation's cron field shows "next at …" under its reading and the web's "Cron format reference". `nextCronDate` and the guide live in `@eva/shared/cronSchedule` (cron-parser, already locked for the web, is now a shared peer and a phone dependency).
+- An automation run shows its live activity while it runs (`automation-run-<id>` stream), and its email: a draft with Preview / Edit, Discard and "Send to N recipients", or one line once sent or discarded.

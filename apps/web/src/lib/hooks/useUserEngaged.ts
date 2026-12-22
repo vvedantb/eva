@@ -1,0 +1,80 @@
+import { useSyncExternalStore } from "react";
+import {
+  SANDBOX_ENGAGED_WINDOW_MS,
+  SANDBOX_ENGAGEMENT_INPUT_EVENTS,
+  isSandboxUserEngaged,
+} from "@eva/shared";
+
+const INPUT_THROTTLE_MS = 1_000;
+
+const listeners = new Set<() => void>();
+let lastInputAt = 0;
+let engaged = false;
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+
+function recompute(): void {
+  const next = isSandboxUserEngaged({
+    visible: document.visibilityState === "visible",
+    lastInputAt,
+    now: Date.now(),
+  });
+  if (next === engaged) return;
+  engaged = next;
+  for (const listener of listeners) listener();
+}
+
+function noteInput(): void {
+  const now = Date.now();
+  if (engaged && now - lastInputAt < INPUT_THROTTLE_MS) return;
+  lastInputAt = now;
+  clearTimeout(expiryTimer);
+  expiryTimer = setTimeout(recompute, SANDBOX_ENGAGED_WINDOW_MS);
+  recompute();
+}
+
+function onVisibilityChange(): void {
+  if (document.visibilityState === "visible") noteInput();
+  else recompute();
+}
+
+function onWindowBlur(): void {
+  setTimeout(() => {
+    if (document.activeElement instanceof HTMLIFrameElement) noteInput();
+  }, 0);
+}
+
+function start(): void {
+  for (const type of SANDBOX_ENGAGEMENT_INPUT_EVENTS) {
+    window.addEventListener(type, noteInput, { capture: true, passive: true });
+  }
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("blur", onWindowBlur);
+  noteInput();
+}
+
+function stop(): void {
+  for (const type of SANDBOX_ENGAGEMENT_INPUT_EVENTS) {
+    window.removeEventListener(type, noteInput, { capture: true });
+  }
+  document.removeEventListener("visibilitychange", onVisibilityChange);
+  window.removeEventListener("blur", onWindowBlur);
+  clearTimeout(expiryTimer);
+  engaged = false;
+}
+
+function subscribe(onStoreChange: () => void): () => void {
+  listeners.add(onStoreChange);
+  if (listeners.size === 1) start();
+  return () => {
+    listeners.delete(onStoreChange);
+    if (listeners.size === 0) stop();
+  };
+}
+
+export function useUserEngaged(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => engaged,
+    () => true,
+  );
+}

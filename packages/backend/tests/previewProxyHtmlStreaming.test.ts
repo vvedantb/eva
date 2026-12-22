@@ -1,25 +1,14 @@
+import type { installPreviewHooks } from "../preview-annotation-src/early";
+import { createHash } from "node:crypto";
+import { promisify } from "node:util";
+import { brotliCompress, gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
+import { PREVIEW_ANNOTATION_BOOTSTRAP, PREVIEW_ANNOTATION_SCRIPT } from "../convex/_sandbox_runtime/previewAnnotationScript.generated";
 import { EventEmitter } from "node:events";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import {
   extractFunctionSource,
   previewProxySource,
 } from "./_helpers/previewProxySource";
-
-/**
- * The preview proxy used to buffer every HTML byte so it could inject the
- * nav-sync script anywhere in the document. That made TTFB equal to total
- * render time behind the proxy: a Next.js page whose static shell flushes in
- * ~0.5s showed nothing for 10-16s (fix 6f1629e5). Dev-server HTML now buffers
- * only to `</head>`, injects there, and pipes every later byte through as it
- * arrives — while desktop (noVNC) and editor (code-server) HTML keeps
- * whole-document buffering because those rewrites target the end of `<body>`.
- *
- * This runs the real shipped `handleUpstream` against a fake streaming
- * upstream. `buildInjectionTag` is stubbed (it interpolates the generated
- * script) and the noVNC CDN constant is a placeholder; everything else —
- * chunk accumulation, the split point, the byte passthrough, the fallback and
- * the header rewrite — is the code that ships.
- */
 
 const INJECTION_TAG = "<script data-eva-preview-nav-sync>NAV</script>";
 
@@ -30,13 +19,13 @@ interface FakeClientRes {
   write: ChunkSink;
   end: (chunk?: Buffer | string) => void;
   once: (event: string, listener: () => void) => void;
-  /** Every write/end payload, in order. */
   writes: Buffer[];
-  /** Payload count at the moment `end` was called. */
   writesBeforeEnd: number;
   headers: Record<string, unknown>;
   status: number;
   ended: boolean;
+  flushed: boolean;
+  flushHeaders: () => void;
   drain: () => void;
 }
 
@@ -58,19 +47,32 @@ const handleUpstreamFactory = new Function(
   "VERCEL_HOST_SUFFIX",
   "STATIC_ASSET_RE",
   "isLoopbackRequest",
+  "ACTIVITY_ENABLED",
   "route",
   "clientReq",
   "clientRes",
   [
-    // Stubbed: the real tag embeds the generated nav-sync + annotation scripts.
-    "function buildInjectionTag() { return INJECTION_TAG; }",
+    "const AUTH_PORT = targetPort;",
+    "const requestStart = 0, upstreamStart = 1;",
+    'const annotationUrl = "/__eva_preview_proxy/annotations.js?v=test";',
+    "const injectionTag = INJECTION_TAG;",
+    "const viteHints = new Map();",
+    extractFunctionSource("function rememberViteRuntime("),
+    extractFunctionSource("function compressPreviewAsset("),
+    extractFunctionSource("function cachePreviewAsset("),
     'const NOVNC_CDN_RFB = "https://cdn.example.test/rfb.js";',
+    'const ACTIVITY_SCRIPT_TAG = "<script data-eva-preview-activity>PING</script>";',
+    extractFunctionSource("function isDocumentRequest(req) {"),
+    extractFunctionSource("function insertBeforeHeadOrBodyClose(html, tag) {"),
+    extractFunctionSource("function injectVisibilityPing(html) {"),
     extractFunctionSource("function stripModuleCrossorigin(html) {"),
     extractFunctionSource("function rewriteNovncModuleImports(html) {"),
     extractFunctionSource("function injectHtml(html) {"),
     extractFunctionSource("function prefixTabPath(value, tabPrefix) {"),
     extractFunctionSource("function rewriteTabHtml(html, tabPrefix) {"),
-    extractFunctionSource("function rewriteHtml(html, injects, tabPrefix) {"),
+    extractFunctionSource(
+      "function rewriteHtml(html, injects, tabPrefix, pings) {",
+    ),
     extractFunctionSource("function rewriteLocationHeader(value, route) {"),
     extractFunctionSource("function rewriteSetCookie(value) {"),
     extractFunctionSource("function responseHeaders("),
@@ -81,12 +83,20 @@ const handleUpstreamFactory = new Function(
 
 interface HarnessOptions {
   bufferWholeHtml?: boolean;
-  /** `false` makes every clientRes.write report backpressure. */
+  pingPages?: boolean;
+  requestHeaders?: Record<string, string>;
   acceptWrites?: boolean;
+  injectionTag?: string;
 }
 
 function createHarness(options: HarnessOptions = {}) {
-  const { bufferWholeHtml = false, acceptWrites = true } = options;
+  const {
+    bufferWholeHtml = false,
+    acceptWrites = true,
+    pingPages = false,
+    requestHeaders = {},
+    injectionTag = INJECTION_TAG,
+  } = options;
 
   const drainListeners: Array<() => void> = [];
   const clientRes: FakeClientRes = {
@@ -95,6 +105,10 @@ function createHarness(options: HarnessOptions = {}) {
     headers: {},
     status: 0,
     ended: false,
+    flushed: false,
+    flushHeaders() {
+      clientRes.flushed = true;
+    },
     writeHead(status, headers) {
       clientRes.status = status;
       clientRes.headers = headers;
@@ -117,15 +131,16 @@ function createHarness(options: HarnessOptions = {}) {
   };
 
   const handleUpstream: HandleUpstream = handleUpstreamFactory(
-    /^\/(?:__tab\/|__convex|__agentation|__eva_preview_proxy)/,
+    /^\/(?:__tab\/|__convex|__eva_preview_proxy)/,
     bufferWholeHtml,
-    INJECTION_TAG,
+    injectionTag,
     3000,
     ".vercel.run",
     /^$/,
     () => false,
+    pingPages,
     { port: 3000, path: "/", injects: true, tabPrefix: null },
-    { headers: {} },
+    { headers: requestHeaders },
     clientRes,
   );
 
@@ -155,7 +170,6 @@ function createHarness(options: HarnessOptions = {}) {
   return { clientRes, handleUpstream, upstream };
 }
 
-/** Concatenated bytes the client received, as text. */
 function received(clientRes: FakeClientRes): string {
   return Buffer.concat(clientRes.writes).toString("utf8");
 }
@@ -166,10 +180,9 @@ describe("dev-server HTML streams through the preview proxy", () => {
     const res = upstream();
     handleUpstream(res);
 
+    expect(clientRes.flushed).toBe(true);
     res.emit("data", Buffer.from("<html><head><title>a</title></head><body>"));
 
-    // The regression: nothing was flushed until upstream ended, so TTFB was
-    // the full render time.
     expect(clientRes.writes.length).toBeGreaterThan(0);
     expect(clientRes.ended).toBe(false);
     expect(received(clientRes)).toContain(INJECTION_TAG);
@@ -221,7 +234,6 @@ describe("dev-server HTML streams through the preview proxy", () => {
     res.emit("data", tail.subarray(splitAt));
     res.emit("end");
 
-    // Decoding each chunk separately would replace the halved emoji with U+FFFD.
     expect(received(clientRes)).toBe(
       `<html><head>${INJECTION_TAG}</head>${tail.toString("utf8")}`,
     );
@@ -252,7 +264,6 @@ describe("dev-server HTML streams through the preview proxy", () => {
     res.emit("data", Buffer.from("<html><head></head>"));
     res.emit("data", Buffer.from("<body>a</body>"));
 
-    // Without backpressure the proxy would buffer an unbounded response.
     expect(res.paused).toBeGreaterThan(0);
     expect(res.resumed).toBe(0);
     clientRes.drain();
@@ -292,11 +303,6 @@ describe("dev-server HTML streams through the preview proxy", () => {
   });
 });
 
-/**
- * noVNC's vnc_lite.html imports RFB at the END of `<body>`, so the desktop and
- * editor proxies must still see the whole document before rewriting it.
- * Streaming those would break the module rewrites with no error.
- */
 describe("desktop and editor HTML keeps whole-document buffering", () => {
   test("nothing is flushed until upstream ends", () => {
     const { clientRes, handleUpstream, upstream } = createHarness({
@@ -318,7 +324,6 @@ describe("desktop and editor HTML keeps whole-document buffering", () => {
   });
 
   test("the desktop and editor ports are the ones that buffer", () => {
-    // Behaviour above is driven by BUFFER_WHOLE_HTML; pin what sets it.
     const definition = previewProxySource.slice(
       previewProxySource.indexOf("const BUFFER_WHOLE_HTML"),
       previewProxySource.indexOf(
@@ -329,4 +334,307 @@ describe("desktop and editor HTML keeps whole-document buffering", () => {
     expect(definition).toContain("VERCEL_DESKTOP_INTERNAL_PORT");
     expect(definition).toContain("VERCEL_EDITOR_INTERNAL_PORT");
   });
+});
+
+describe("on-screen ping injection", () => {
+  const PING_TAG = "<script data-eva-preview-activity>PING</script>";
+
+  test("a document load gets the ping once, next to the nav-sync script", () => {
+    const { clientRes, handleUpstream, upstream } = createHarness({
+      pingPages: true,
+      requestHeaders: { "sec-fetch-dest": "iframe" },
+    });
+    const res = upstream();
+    handleUpstream(res);
+    res.emit("data", Buffer.from("<html><head></head><body>x</body></html>"));
+    res.emit("end");
+
+    expect(received(clientRes)).toBe(
+      `<html><head>${INJECTION_TAG}${PING_TAG}</head><body>x</body></html>`,
+    );
+  });
+
+  test("an HTML fragment the app fetches itself is left alone", () => {
+    const { clientRes, handleUpstream, upstream } = createHarness({
+      pingPages: true,
+      requestHeaders: { "sec-fetch-dest": "empty" },
+    });
+    const res = upstream();
+    handleUpstream(res);
+    res.emit("data", Buffer.from("<html><head></head><body>x</body></html>"));
+    res.emit("end");
+
+    expect(received(clientRes)).not.toContain(PING_TAG);
+  });
+
+  test("desktop and editor proxies inject it too (whole-document rewrite)", () => {
+    const { clientRes, handleUpstream, upstream } = createHarness({
+      bufferWholeHtml: true,
+      pingPages: true,
+      requestHeaders: { "sec-fetch-dest": "iframe" },
+    });
+    const res = upstream();
+    handleUpstream(res);
+    res.emit("data", Buffer.from("<html><head></head><body>x</body></html>"));
+    res.emit("end");
+
+    expect(received(clientRes)).toContain(`${PING_TAG}</head>`);
+  });
+
+  test("a proxy without activity reporting never injects it", () => {
+    const { clientRes, handleUpstream, upstream } = createHarness({
+      requestHeaders: { "sec-fetch-dest": "document" },
+    });
+    const res = upstream();
+    handleUpstream(res);
+    res.emit("data", Buffer.from("<html><head></head><body>x</body></html>"));
+    res.emit("end");
+
+    expect(received(clientRes)).not.toContain(PING_TAG);
+  });
+
+  test("a '$&' in the nav-sync script stays literal and the ping lands after it", () => {
+    const navTag =
+      '<script data-eva-preview-nav-sync>x.replace(/a/g, "\\\\$&");</script>';
+    const { clientRes, handleUpstream, upstream } = createHarness({
+      pingPages: true,
+      requestHeaders: { "sec-fetch-dest": "iframe" },
+      injectionTag: navTag,
+    });
+    const res = upstream();
+    handleUpstream(res);
+    res.emit("data", Buffer.from("<html><head></head><body>x</body></html>"));
+    res.emit("end");
+
+    expect(received(clientRes)).toBe(
+      `<html><head>${navTag}${PING_TAG}</head><body>x</body></html>`,
+    );
+  });
+});
+
+test("startup hooks run before the annotation module resolves", async () => {
+  const run = new Function(
+    "window", "document", "navigator", "console", "load",
+    PREVIEW_ANNOTATION_BOOTSTRAP.replace("import(", "load("),
+  );
+  const frame = {
+    __evaPreviewParentOrigin: "https://eva.example",
+    location: { origin: "https://preview.example" },
+    fetch: async () => ({ status: 404 }),
+  };
+  const log = { log() {}, info() {}, error() {}, warn(..._args: string[]) {} };
+  let started = false;
+  const loaded = new Promise<void>((resolve, reject) => {
+    run(frame, {}, {}, log, async () => ({
+      evaPreviewAnnotationScript(hooks: ReturnType<typeof installPreviewHooks>) {
+        started = true;
+        try {
+          expect(hooks.parentOrigin).toBe("https://eva.example");
+          expect(hooks.CONSOLE_RING[0]?.text).toBe("startup");
+          resolve();
+        } catch (error) {
+          reject(error);
+        }
+      },
+    }));
+  });
+  expect(started).toBe(false);
+  expect(frame.__evaPreviewParentOrigin).toBeUndefined();
+  log.warn("startup");
+  await loaded;
+});
+
+test("only immutable Vite runtime modules from the latest generation get hints", () => {
+  const hints = new Map<string, number>();
+  const remember = new Function(
+    "viteHints", "path", "policy",
+    extractFunctionSource("function rememberViteRuntime(") +
+      'rememberViteRuntime({method:"GET",headers:{"sec-fetch-dest":"script"}},' +
+      '{statusCode:200,headers:{"content-type":"text/javascript","cache-control":policy}},path);',
+  );
+  const deps = "/node_modules/.vite/deps/";
+  const runtime = deps + "react.js?v=12345678";
+  remember(hints, runtime, "private, immutable");
+  remember(hints, deps + "other.js?v=12345678", "public, immutable");
+  expect(hints.size).toBe(0);
+  remember(hints, runtime, "public, immutable");
+  expect(hints.has(runtime)).toBe(true);
+  const next = deps + "react-dom_client.js?v=abcdef12";
+  remember(hints, next, "public, immutable");
+  expect([...hints.keys()]).toEqual([next]);
+});
+
+test("annotation preload preserves upstream links", () => {
+  const { clientRes, handleUpstream, upstream } = createHarness();
+  const appLink = "</app.js>; rel=modulepreload";
+  handleUpstream(upstream({ "content-type": "text/html", link: appLink, "server-timing": "render;dur=5" }));
+  expect(clientRes.headers["server-timing"]).toContain("render;dur=5, eva-proxy;dur=1.00, eva-upstream;dur=");
+  expect(clientRes.headers.link).toEqual([
+    appLink,
+    "</__eva_preview_proxy/annotations.js?v=test>; rel=modulepreload; fetchpriority=low",
+  ]);
+});
+
+test("asset compression negotiation leaves document rewriting intact", () => {
+  const headers = new Function(
+    "dest",
+    extractFunctionSource("function requestHeaders(") +
+      'return requestHeaders({"sec-fetch-dest": dest, "accept-encoding": "br, gzip"}, 3000);',
+  );
+  expect(headers("script")["accept-encoding"]).toBe("br, gzip");
+  expect(headers("iframe")["accept-encoding"]).toBe("identity");
+  expect(headers("document")["accept-encoding"]).toBe("identity");
+});
+
+test("annotations are privately cacheable with gzip and identity variants", () => {
+  const serve = new Function(
+    "ANNOTATION_SCRIPT",
+    "gzipSync",
+    "encoding",
+    "brotliCompressSync",
+    "constants",
+    "const HTML2CANVAS_SCRIPT = null; const COMMENTS_UI_SCRIPT = null; const scriptVariants = new Map();" +
+      extractFunctionSource("function servePreviewScript(") +
+      `let headers, body;
+       servePreviewScript({ headers: { "accept-encoding": encoding } }, {
+         writeHead(status, values) { headers = values; },
+         end(value) { body = value; },
+       }, ANNOTATION_SCRIPT);
+       return { headers, body };`,
+  );
+  const br = serve(PREVIEW_ANNOTATION_SCRIPT, gzipSync, "br, gzip", brotliCompressSync, constants);
+  expect(br.headers["content-encoding"]).toBe("br");
+  expect(brotliDecompressSync(br.body).toString()).toBe(PREVIEW_ANNOTATION_SCRIPT);
+  const compressed = serve(PREVIEW_ANNOTATION_SCRIPT, gzipSync, "gzip");
+  expect(compressed.headers["cache-control"]).toContain("private");
+  expect(compressed.headers.vary).toBe("Accept-Encoding");
+  expect(compressed.headers["content-encoding"]).toBe("gzip");
+  expect(gunzipSync(compressed.body).toString()).toBe(
+    PREVIEW_ANNOTATION_SCRIPT,
+  );
+  const plain = serve(PREVIEW_ANNOTATION_SCRIPT, gzipSync, "gzip;q=0");
+  expect(plain.headers["content-encoding"]).toBeUndefined();
+  expect(plain.body).toBe(PREVIEW_ANNOTATION_SCRIPT);
+});
+
+test("a fragmented head is rewritten once even with byte-sized chunks", () => {
+  const { clientRes, handleUpstream, upstream } = createHarness();
+  const res = upstream();
+  handleUpstream(res);
+  const start = "<html><head><title>caf\u00e9</title>";
+  for (const byte of Buffer.from(start + "</head>"))
+    res.emit("data", Buffer.from([byte]));
+  expect(received(clientRes)).toBe(start + INJECTION_TAG + "</head>");
+  res.emit("end");
+});
+
+test("only versioned public build assets get a private immutable cache fallback", () => {
+  const apply = new Function(
+    "req",
+    "upstream",
+    "headers",
+    "path",
+    extractFunctionSource("function cachePreviewAsset(") +
+      "return cachePreviewAsset(req, upstream, headers, path);",
+  );
+  const policy = (path: string, extras: Record<string, string> = {}) => {
+    const headers: Record<string, string> = {
+      "content-type": "text/javascript",
+      ...extras,
+    };
+    apply(
+      { method: "GET", headers: { "sec-fetch-dest": "script" } },
+      { statusCode: 200, headers },
+      headers,
+      path,
+    );
+    return headers["cache-control"];
+  };
+  const asset = "/assets/main-123456abcdef.js";
+  expect(policy(asset)).toContain("immutable");
+  expect(policy("/node_modules/.vite/deps/react.js?v=1234abcd")).toContain(
+    "private",
+  );
+  expect(policy("/src/index.ts?t=1000")).toBeUndefined();
+  expect(policy("/src/app.js", { etag: "v1" })).toBe("private, no-cache");
+  expect(policy(asset, { "cache-control": "no-store" })).toBe("no-store");
+  expect(policy(asset, { "set-cookie": "session=x" })).toBeUndefined();
+  expect(policy(asset, { "content-type": "text/html" })).toBeUndefined();
+});
+
+test("compress only large unencoded JS and CSS with the best accepted encoding", () => {
+  const compress = new Function(
+    "req",
+    "res",
+    "headers",
+    extractFunctionSource("function compressPreviewAsset(") +
+      "return compressPreviewAsset(req, res, headers);",
+  );
+  const apply = (extra: Record<string, string> = {}, encoding = "br, gzip") => {
+    const headers: Record<string, string> = {
+      "content-type": "text/javascript; charset=utf-8",
+      "content-length": "8000",
+      etag: '"original"',
+      ...extra,
+    };
+    const enabled = compress(
+      {
+        method: "GET",
+        headers: { "accept-encoding": encoding, "sec-fetch-dest": "script" },
+      },
+      { statusCode: 200, headers },
+      headers,
+    );
+    return { enabled, headers };
+  };
+  const { enabled, headers } = apply();
+  expect(enabled).toBe(true);
+  expect(headers["content-length"]).toBeUndefined();
+  expect(headers.etag).toBe('W/"original"');
+  expect(headers["content-encoding"]).toBe("br");
+  expect(apply({}, "br;q=0, gzip").headers["content-encoding"]).toBe("gzip");
+  expect(apply({}, "gzip;q=0.9, br;q=0.2").headers["content-encoding"]).toBe("gzip");
+  expect(apply({}, "br;q=0, gzip;q=0").enabled).toBe(false);
+  expect(apply({ "set-cookie": "user=1" }).enabled).toBe(false);
+  expect(apply({ "cache-control": "no-store" }).enabled).toBe(false);
+  expect(headers.vary).toBe("Accept-Encoding");
+  expect(apply({ "content-type": "text/css" }).enabled).toBe(true);
+  expect(apply({ "content-encoding": "br" }).enabled).toBe(false);
+  expect(apply({ "cache-control": "no-transform" }).enabled).toBe(false);
+  expect(apply({ "content-length": "256" }).enabled).toBe(false);
+  expect(apply({}, "gzip;q=0").enabled).toBe(false);
+  expect(apply({ "content-type": "text/html" }).enabled).toBe(false);
+});
+
+test("Brotli reuses simultaneous and repeated assets, but sees same-length edits", async () => {
+  let encodes = 0;
+  const send = new Function(
+    "crypto", "constants", "promisify", "brotliCompress", "appCookies",
+    extractFunctionSource("function createAssetSender(") + "return createAssetSender();",
+  )(
+    { createHash }, constants, promisify,
+    (...args: Parameters<typeof brotliCompress>) => {
+      encodes++;
+      return brotliCompress(...args);
+    },
+    () => "",
+  );
+  async function request(text: string) {
+    const data = Buffer.from(text.repeat(8192));
+    const upstream = {
+      headers: { "content-length": String(data.length) },
+      async *[Symbol.asyncIterator]() { yield data; },
+    };
+    let body = Buffer.alloc(0);
+    await send({ headers: {} }, upstream, {
+      end(chunk: Buffer) { body = Buffer.from(chunk); },
+      destroy(error: Error) { throw error; },
+    }, "br");
+    expect(brotliDecompressSync(body).equals(data)).toBe(true);
+  }
+  await Promise.all([request("a"), request("a")]);
+  await request("a");
+  expect(encodes).toBe(1);
+  await request("b");
+  expect(encodes).toBe(2);
 });

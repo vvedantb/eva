@@ -1,29 +1,48 @@
 "use node";
 
+import { requiredEnv } from "@vvedantb/server";
+import { getEvaBaseUrl } from "./_env/webAppUrl";
 import { v } from "convex/values";
-import { marked } from "marked";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { sendEmail } from "./email";
-import { buildAutomationEmailHtml } from "./emailTemplates";
+import { renderAutomationEmail } from "./_automations/email";
+import {
+  changelogVoteHmacMessage,
+  type ChangelogFeedback,
+} from "./_changelog/entry";
+import { hmacSha256Hex } from "./_shared/hmac";
 
-/** Reads a required environment variable, throwing a clear error when it is missing. */
-function getEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    throw new Error(`${name} is not set in the Convex environment`);
-  }
-  return value;
+async function changelogFeedbackUrlBuilder(
+  runId: string,
+  userId: string,
+): Promise<(feedback: ChangelogFeedback) => string> {
+  const sig = await hmacSha256Hex(
+    requiredEnv("ENCRYPTION_KEY"),
+    changelogVoteHmacMessage(runId, userId),
+  );
+  const base = `${requiredEnv("CONVEX_SITE_URL")}/api/changelog/vote`;
+  return (feedback) => {
+    const params = new URLSearchParams({ run: runId, user: userId, sig });
+    params.set("vote", feedback.vote);
+    if ("itemIndex" in feedback) params.set("item", String(feedback.itemIndex));
+    return `${base}?${params}`;
+  };
 }
 
 /**
- * Emails an automation's latest successful run summary to every user with email
- * notifications enabled. Scheduled by updateRunStatus when a run succeeds and
- * the automation has sendEmail enabled, so it sends exactly once per successful
- * run. A failed send is logged and skipped so it does not abort the batch.
+ * Delivers a run's `sending` email to its recipients (`getRunForEmail`) and
+ * records the outcome. Scheduled once per attempt, by the mutation that marks
+ * the email sending (auto-send, a reviewed draft or a resend). A failed send is logged and skipped
+ * so it does not abort the batch.
  */
 export const sendAutomationEmail = internalAction({
-  args: { runId: v.id("automationRuns") },
+  args: {
+    runId: v.id("automationRuns"),
+    attempt: v.number(),
+    reachedSomeone: v.boolean(),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const run = await ctx.runQuery(internal.automations.getRunForEmail, {
@@ -31,41 +50,48 @@ export const sendAutomationEmail = internalAction({
     });
     if (!run) return null;
 
-    const appUrl = getEnv("WEB_APP_URL");
-    const contentHtml = await marked.parse(run.content);
-    const recipients = await ctx.runQuery(
-      internal.users.listEmailRecipients,
-      {},
-    );
-
-    let sent = 0;
+    const { recipients } = run;
+    const undeliveredUserIds: Id<"users">[] = [];
     const failures: string[] = [];
     for (const recipient of recipients) {
-      const html = buildAutomationEmailHtml({
-        recipientName: recipient.name,
-        appUrl,
-        contentHtml,
-        publishedAt: run.publishedAt,
-        heading: run.automationTitle,
-      });
       try {
-        await sendEmail({
-          to: recipient.email,
-          subject: `${run.automationTitle} #${run.runNumber}`,
-          html,
+        const html = renderAutomationEmail({
+          automationTitle: run.automationTitle,
+          body: run.body,
+          publishedAt: run.publishedAt,
+          appUrl: getEvaBaseUrl(),
+          recipientName: recipient.name,
+          feedbackUrl: await changelogFeedbackUrlBuilder(
+            args.runId,
+            recipient.userId,
+          ),
         });
-        sent += 1;
+        await sendEmail({ to: recipient.email, subject: run.subject, html });
       } catch (error) {
+        undeliveredUserIds.push(recipient.userId);
         failures.push(`${recipient.email}: ${String(error)}`);
       }
     }
 
     console.log(
-      `Automation email (${run.automationTitle}): ${sent} sent, ${failures.length} failed of ${recipients.length} recipients.`,
+      `Automation email (${run.automationTitle}): ${recipients.length - failures.length} sent, ${failures.length} failed of ${recipients.length} recipients.`,
     );
     if (failures.length > 0) {
       console.error(`Automation email failures:\n${failures.join("\n")}`);
     }
+    const reachedNobody =
+      !args.reachedSomeone && undeliveredUserIds.length === recipients.length;
+    await ctx.runMutation(internal.automations.finishRunEmail, {
+      runId: args.runId,
+      attempt: args.attempt,
+      outcome:
+        failures.length === 0
+          ? { status: "sent" }
+          : {
+              status: reachedNobody ? "failed" : "sent",
+              undeliveredUserIds,
+            },
+    });
     return null;
   },
 });

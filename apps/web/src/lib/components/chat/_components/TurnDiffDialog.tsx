@@ -1,5 +1,4 @@
-"use client";
-
+import { TURN_DIFF_TITLE, turnDiffRange } from "@eva/shared/turnCheckpoint";
 import { useQuery } from "@tanstack/react-query";
 import { useAction } from "convex/react";
 import { api, type Id } from "@eva/backend";
@@ -10,15 +9,10 @@ import {
   DialogHeader,
   DialogTitle,
   Spinner,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { DiffEntriesDialogBody } from "@/lib/components/reviews/_components/DiffEntriesDialogBody";
 import { compareDiffQuery, prErrorMessage } from "@/lib/prReviewQueries";
 
-/**
- * "Diff this turn": everything the agent committed between the checkpoints on
- * one assistant message. Controlled, so the message row can open it from both
- * the hover actions and the context menu.
- */
 export function TurnDiffDialog({
   open,
   onOpenChange,
@@ -36,12 +30,11 @@ export function TurnDiffDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-5xl">
         <DialogHeader className="pr-8">
-          <DialogTitle className="text-base">Changes in this turn</DialogTitle>
+          <DialogTitle className="text-base">{TURN_DIFF_TITLE}</DialogTitle>
           <DialogDescription className="font-mono text-xs">
-            {beforeSha.slice(0, 7)}...{afterSha.slice(0, 7)}
+            {turnDiffRange({ beforeSha, afterSha })}
           </DialogDescription>
         </DialogHeader>
-        {/* Mounted only while open, so an unopened row never fetches. */}
         {open ? (
           <TurnDiffBody
             repoId={repoId}

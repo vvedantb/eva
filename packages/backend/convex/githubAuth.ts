@@ -3,7 +3,9 @@
 import { Octokit } from "octokit";
 import { createAppAuth } from "@octokit/auth-app";
 import { v } from "convex/values";
-import { internalAction } from "./_generated/server";
+import { internalAction, type ActionCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   ensurePkcs8PrivateKey,
   normalizePemKey,
@@ -11,7 +13,6 @@ import {
 
 export { normalizePemKey } from "./githubPrivateKeyFormat";
 
-/** Builds an authenticated GitHub clone URL using an access token. */
 export function buildGitHubRepoUrl(
   owner: string,
   repo: string,
@@ -20,14 +21,12 @@ export function buildGitHubRepoUrl(
   return `https://x-access-token:${token}@github.com/${owner}/${repo}.git`;
 }
 
-/** Builds a base64-encoded authorization header for git HTTP operations. */
 export function buildGitHubExtraHeader(token: string): string {
   return `AUTHORIZATION: basic ${Buffer.from(
     `x-access-token:${token}`,
   ).toString("base64")}`;
 }
 
-/** Reads GitHub App credentials from environment variables. */
 export function getGitHubCredentials() {
   const appId = process.env.GITHUB_APP_ID;
   const rawKey = process.env.GITHUB_PRIVATE_KEY;
@@ -44,44 +43,38 @@ export function getGitHubCredentials() {
   };
 }
 
-/** Generates a short-lived access token for a GitHub App installation. */
+let sharedAppAuth: ReturnType<typeof createAppAuth> | null = null;
+
+function appAuth(): ReturnType<typeof createAppAuth> {
+  sharedAppAuth ??= createAppAuth(getGitHubCredentials());
+  return sharedAppAuth;
+}
+
+/** Short-lived access token for a GitHub App installation (cached per process). */
 export async function getInstallationToken(
   installationId: number,
 ): Promise<string> {
-  const creds = getGitHubCredentials();
-  const auth = createAppAuth(creds);
-  const installationAuth = await auth({
+  const installationAuth = await appAuth()({
     type: "installation",
     installationId,
   });
   return installationAuth.token;
 }
 
-/**
- * Read-only token for exactly one repository in an installation (contents +
- * metadata read). Used when a sandbox asks for credentials for a repository
- * other than its own, so the token cannot write and cannot reach the rest of
- * the installation. Scopes by repository id when known; GitHub also accepts the
- * repository name for installations whose id we never recorded.
- */
-export async function getReadOnlyRepoInstallationToken(
+function siblingRepoInstallationAuth(
   installationId: number,
   repo: { githubId: number | undefined; name: string },
-): Promise<string> {
-  const creds = getGitHubCredentials();
-  const auth = createAppAuth(creds);
-  const installationAuth = await auth({
+) {
+  return appAuth()({
     type: "installation",
     installationId,
-    permissions: { contents: "read", metadata: "read" },
+    permissions: { contents: "write", metadata: "read" },
     ...(repo.githubId !== undefined
       ? { repositoryIds: [repo.githubId] }
       : { repositoryNames: [repo.name] }),
   });
-  return installationAuth.token;
 }
 
-/** Creates an Octokit client authenticated as a specific GitHub App installation. */
 export async function getInstallationOctokit(
   installationId: number,
 ): Promise<Octokit> {
@@ -89,7 +82,22 @@ export async function getInstallationOctokit(
   return new Octokit({ auth: token });
 }
 
-/** Creates an Octokit client authenticated as the GitHub App itself (not an installation). */
+/**
+ * Loads a repo without an access check and builds an installation Octokit for
+ * it. Internal fetchers only; public actions check access first.
+ */
+export async function getRepoOctokit(
+  ctx: Pick<ActionCtx, "runQuery">,
+  repoId: Id<"githubRepos">,
+): Promise<{ repo: Doc<"githubRepos">; octokit: Octokit }> {
+  const repo = await ctx.runQuery(internal.githubRepos.getInternal, {
+    id: repoId,
+  });
+  if (!repo) throw new Error("Repo not found");
+  const octokit = await getInstallationOctokit(repo.installationId);
+  return { repo, octokit };
+}
+
 export function getAppOctokit(): Octokit {
   const creds = getGitHubCredentials();
   return new Octokit({
@@ -98,27 +106,98 @@ export function getAppOctokit(): Octokit {
   });
 }
 
-/** Internal action wrapper so HTTP actions can mint an installation token via ctx.runAction. */
+const sandboxGitCredentialValidator = v.object({
+  token: v.string(),
+  expiresAt: v.number(),
+});
+
+export function toSandboxGitCredential(auth: { token: string; expiresAt: string }) {
+  return {
+    token: auth.token,
+    expiresAt: Math.floor(Date.parse(auth.expiresAt) / 1000),
+  };
+}
+
 export const mintInstallationToken = internalAction({
-  args: { installationId: v.number() },
-  returns: v.string(),
+  args: { installationId: v.number(), name: v.string() },
+  returns: sandboxGitCredentialValidator,
   handler: async (_ctx, args) => {
-    return await getInstallationToken(args.installationId);
+    return await mintSandboxGitToken(args.installationId, { kind: "write", repo: { name: args.name } });
   },
 });
 
-/** Internal action wrapper for the single-repository read-only token. */
+/**
+ * What a sandbox may do with GitHub. Every sandbox pushes its own work
+ * (`write`: a repository-scoped token), except a project coordinator's
+ * (plan decision 6): it only reads one repository (`read`: contents and
+ * metadata read, scoped to that repository), and GitHub refuses its push.
+ * Who gets `read` is decided by `isReadOnlySandboxOwner` (`_sessions/owner.ts`).
+ */
+export type SandboxGitAccess =
+  | { kind: "write"; repo?: { githubId?: number; name: string } }
+  | { kind: "read"; repo: { githubId?: number; name: string } }
+  | { kind: "none" };
+
+type RepoGitAccess = Exclude<SandboxGitAccess, { kind: "none" }>;
+
+export const SANDBOX_GIT_WRITE: SandboxGitAccess = { kind: "write" };
+
+/**
+ * The one minting rule for a GitHub token a sandbox holds: the env token
+ * written at create (`createSandbox`), the clone token, the runner's refresh
+ * (`github:getInstallationTokenAction`) and the credential helper's answer
+ * for a coordinator (`/api/git-credentials`).
+ */
+export async function mintSandboxGitToken(
+  installationId: number,
+  access: RepoGitAccess,
+): Promise<{ token: string; expiresAt: number }> {
+  const { repo } = access;
+  if (!repo) throw new Error("Sandbox Git credentials require a repository");
+  return toSandboxGitCredential(
+    await appAuth()({
+      type: "installation",
+      installationId,
+      ...(access.kind === "read" ? { permissions: { contents: "read", metadata: "read" } as const } : {}),
+      ...(repo.githubId !== undefined
+        ? { repositoryIds: [repo.githubId] }
+        : { repositoryNames: [repo.name] }),
+    }),
+  );
+}
+
+/**
+ * A read-only token for one repository: what a project coordinator's
+ * credential helper gets (`mintSandboxGitToken` with `read`).
+ */
 export const mintReadOnlyRepoToken = internalAction({
   args: {
     installationId: v.number(),
     githubId: v.optional(v.number()),
     name: v.string(),
   },
-  returns: v.string(),
+  returns: sandboxGitCredentialValidator,
   handler: async (_ctx, args) => {
-    return await getReadOnlyRepoInstallationToken(args.installationId, {
-      githubId: args.githubId,
-      name: args.name,
+    return await mintSandboxGitToken(args.installationId, {
+      kind: "read",
+      repo: { githubId: args.githubId, name: args.name },
     });
+  },
+});
+
+export const mintSiblingRepoToken = internalAction({
+  args: {
+    installationId: v.number(),
+    githubId: v.optional(v.number()),
+    name: v.string(),
+  },
+  returns: sandboxGitCredentialValidator,
+  handler: async (_ctx, args) => {
+    return toSandboxGitCredential(
+      await siblingRepoInstallationAuth(args.installationId, {
+        githubId: args.githubId,
+        name: args.name,
+      }),
+    );
   },
 });

@@ -1,0 +1,88 @@
+import { v, type Infer } from "convex/values";
+import { z } from "zod";
+
+export const recapWalkthroughStepValidator = v.object({
+  title: v.string(),
+  summary: v.string(),
+  files: v.array(v.string()),
+  lookClosely: v.optional(v.string()),
+});
+
+export type RecapWalkthroughStep = Infer<typeof recapWalkthroughStepValidator>;
+
+export const OTHER_CHANGES_STEP_TITLE = "Other changes";
+
+export const ALL_CHANGES_STEP_TITLE = "All changes";
+
+export function fallbackRecapWalkthrough(
+  changedFiles: readonly string[],
+): RecapWalkthroughStep[] {
+  return [
+    {
+      title: ALL_CHANGES_STEP_TITLE,
+      summary:
+        "The guided walkthrough could not be built for this run. These are all the changed files. Regenerate to try again.",
+      files: [...changedFiles],
+    },
+  ];
+}
+
+const agentStepSchema = z.object({
+  title: z.string().trim().min(1),
+  summary: z.string().trim().min(1),
+  files: z.array(z.string()).default([]),
+  lookClosely: z.string().trim().min(1).optional(),
+});
+
+const agentWalkthroughSchema = z
+  .string()
+  .transform((text, ctx) => {
+    try {
+      return JSON.parse(stripJsonFence(text));
+    } catch {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Not JSON" });
+      return z.NEVER;
+    }
+  })
+  .pipe(z.object({ steps: z.array(agentStepSchema).min(1) }));
+
+export function parseRecapWalkthrough(
+  raw: string,
+  changedFiles: readonly string[],
+): RecapWalkthroughStep[] | null {
+  const parsed = agentWalkthroughSchema.safeParse(raw);
+  if (!parsed.success) return null;
+
+  const changed = new Set(changedFiles);
+  const covered = new Set<string>();
+  const steps: RecapWalkthroughStep[] = parsed.data.steps.map((step) => {
+    const files = step.files.filter((path) => {
+      if (!changed.has(path) || covered.has(path)) return false;
+      covered.add(path);
+      return true;
+    });
+    return {
+      title: step.title,
+      summary: step.summary,
+      files,
+      ...(step.lookClosely !== undefined
+        ? { lookClosely: step.lookClosely }
+        : {}),
+    };
+  });
+
+  const uncovered = changedFiles.filter((path) => !covered.has(path));
+  if (uncovered.length > 0) {
+    steps.push({
+      title: OTHER_CHANGES_STEP_TITLE,
+      summary: "The walkthrough did not cover these files.",
+      files: uncovered,
+    });
+  }
+  return steps;
+}
+
+function stripJsonFence(value: string): string {
+  const fenced = value.trim().match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/);
+  return fenced ? fenced[1].trim() : value.trim();
+}

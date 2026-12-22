@@ -1,31 +1,14 @@
-"use client";
-
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { useMutation } from "convex/react";
 import { useState } from "react";
-import { toast } from "@eva/ui";
-import { useRepo } from "@/lib/contexts/RepoContext";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { toast, ConfirmDialog } from "@vvedantb/ui";
+import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
-/** Moves a quick task to another app. Shared by the confirm dialog and Alt-click bypass. */
 export function useMoveAgentTask() {
-  const { repoId } = useRepo();
-  return useMutation(api.agentTasks.update).withOptimisticUpdate(
+  return useMutation(api.sessions.updateWork).withOptimisticUpdate(
     (localStore, args) => {
-      // Moving to a different repo — remove from the current repo's list
-      if (args.repoId) {
-        const current = localStore.getQuery(api.agentTasks.getAllTasks, {
-          repoId,
-        });
-        if (current !== undefined) {
-          localStore.setQuery(
-            api.agentTasks.getAllTasks,
-            { repoId },
-            current.filter((task) => task._id !== args.id),
-          );
-        }
-      }
+      if (args.repoId) patchQuickTask(localStore, args.id, "remove");
     },
   );
 }
@@ -34,7 +17,8 @@ interface MoveTaskDialogProps {
   targetId: Id<"githubRepos"> | null;
   targetAppName: string;
   onClose: () => void;
-  taskId: Id<"agentTasks">;
+  onDone?: () => void;
+  taskId: Id<"sessions">;
   taskTitle: string;
 }
 
@@ -42,6 +26,7 @@ export function MoveTaskDialog({
   targetId,
   targetAppName,
   onClose,
+  onDone,
   taskId,
   taskTitle,
 }: MoveTaskDialogProps) {
@@ -54,15 +39,17 @@ export function MoveTaskDialog({
     try {
       await updateTask({ id: taskId, repoId: targetId });
       onClose();
+      if (onDone) onDone();
     } catch (err) {
       console.error("Failed to move task:", err);
-      toast.error("Could not move the task. Try again.");
+      toast.error("Could not move the task.");
     }
     setIsMoving(false);
   };
 
   return (
     <ConfirmDialog
+      size="md"
       open={targetId !== null}
       onOpenChange={(v) => {
         if (!v) onClose();
@@ -73,10 +60,14 @@ export function MoveTaskDialog({
           Move <strong>{taskTitle}</strong> to <strong>{targetAppName}</strong>?
         </>
       }
-      detail="The task will appear in the other app's quick tasks."
+      body={
+        <p className="text-sm text-muted-foreground">
+          The task will appear in the other app's quick tasks.
+        </p>
+      }
       confirmLabel="Move"
       onConfirm={handleMove}
-      isLoading={isMoving}
+      pending={isMoving}
     />
   );
 }

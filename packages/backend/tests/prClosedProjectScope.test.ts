@@ -1,36 +1,17 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
+import { isSessionArchived } from "../convex/_sessions/archive";
+import { modules } from "./_helpers/convexModules";
+import { insertProjectSession } from "./_helpers/sessions";
 
-/**
- * Reported bug: closing a project's pull request wiped the project (fix
- * 51cdced9). One PR covers every task in a project, so `handlePrClosed` used
- * to walk `by_project` and force each task to done/cancelled — a single
- * "Close pull request" click on GitHub cancelled work that was still in
- * progress, and fanned a notification out per task. A close can be undone on
- * GitHub; the task statuses it overwrote cannot, so the blast radius is now
- * the project phase alone.
- *
- * Behavioural rather than source-level: the property that broke is what the
- * webhook leaves behind in the database, and the source-level rules that used
- * to guard this path silently went stale when the handler was restructured.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
-
-/** Loading the whole convex module graph costs seconds on a cold worker. */
 const TIMEOUT_MS = 30_000;
 
 const PROJECT_PR = "https://github.com/vvedantb/eva/pull/900";
 const QUICK_TASK_PR = "https://github.com/vvedantb/eva/pull/901";
 
-/**
- * A project of three tasks at three different points in its lifecycle, plus an
- * unrelated quick task. Ada subscribes to two of the project's tasks (so a
- * per-task fan-out would reach her twice), Bo to one, and Cy unsubscribed.
- */
 async function fixture() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
@@ -48,26 +29,35 @@ async function fixture() {
       userId: ada,
       title: "Billing rewrite",
       rawInput: "rewrite billing",
-      phase: "code_review",
       numId: 7,
       branchVersion: 2,
       branchName: "eva/project-billing-v2",
       prUrl: PROJECT_PR,
     });
 
+    const otherProjectId = await ctx.db.insert("projects", {
+      repoId,
+      userId: ada,
+      title: "Invoices",
+      rawInput: "invoices",
+      numId: 8,
+    });
+
     const now = Date.now();
     const task = (
       title: string,
-      status: "todo" | "in_progress" | "done",
+      workStatus: "todo" | "in_progress" | "done",
       numId: number,
-      project: Id<"projects"> | undefined,
+      project: Id<"projects">,
     ) =>
-      ctx.db.insert("agentTasks", {
+      insertProjectSession(ctx.db, {
         title,
-        status,
+        workStatus,
         numId,
         repoId,
+        userId: ada,
         projectId: project,
+        status: "closed",
         createdAt: now,
         updatedAt: now,
         createdBy: ada,
@@ -76,11 +66,11 @@ async function fixture() {
     const shipped = await task("Shipped", "done", 1, projectId);
     const building = await task("Building", "in_progress", 2, projectId);
     const queued = await task("Queued", "todo", 3, projectId);
-    const quick = await task("Standalone", "in_progress", 4, undefined);
+    const quick = await task("Standalone", "in_progress", 4, otherProjectId);
 
-    const subscribe = (taskId: Id<"agentTasks">, userId: Id<"users">) =>
+    const subscribe = (sessionId: Id<"sessions">, userId: Id<"users">) =>
       ctx.db.insert("taskSubscribers", {
-        taskId,
+        sessionId,
         userId,
         subscribed: true,
         createdAt: now,
@@ -90,7 +80,7 @@ async function fixture() {
     await subscribe(building, ada);
     await subscribe(queued, bo);
     await ctx.db.insert("taskSubscribers", {
-      taskId: queued, // muted this project, so nothing should reach Cy
+      sessionId: queued,
       userId: cy,
       subscribed: false,
       createdAt: now,
@@ -98,16 +88,30 @@ async function fixture() {
     });
     await subscribe(quick, ada);
 
-    const run = (taskId: Id<"agentTasks">, prUrl: string) =>
-      ctx.db.insert("agentRuns", {
-        taskId,
-        status: "success" as const,
-        logs: [],
-        prUrl,
-      });
-    // The project's PR was opened by the task that ran first, not by all three.
-    await run(shipped, PROJECT_PR);
-    await run(quick, QUICK_TASK_PR);
+    await ctx.db.insert("pullRequests", {
+      repoId,
+      prUrl: PROJECT_PR,
+      prNumber: 900,
+      headBranch: "eva/project-billing-v2",
+      state: "open",
+      primary: true,
+      origin: "eva",
+      owner: { kind: "project", projectId },
+      createdAt: now,
+      updatedAt: now,
+    });
+    await ctx.db.insert("pullRequests", {
+      repoId,
+      prUrl: QUICK_TASK_PR,
+      prNumber: 901,
+      headBranch: `eva/session-${quick}`,
+      state: "open",
+      primary: true,
+      origin: "eva",
+      owner: { kind: "session", sessionId: quick },
+      createdAt: now,
+      updatedAt: now,
+    });
 
     return { ada, bo, cy, repoId, projectId, shipped, building, queued, quick };
   });
@@ -116,13 +120,13 @@ async function fixture() {
 
 function statuses(
   t: ReturnType<typeof convexTest>,
-  taskIds: Id<"agentTasks">[],
+  sessionIds: Id<"sessions">[],
 ) {
   return t.run(async (ctx) =>
     Promise.all(
-      taskIds.map(async (taskId) => {
-        const task = await ctx.db.get(taskId);
-        return task?.status;
+      sessionIds.map(async (sessionId) => {
+        const session = await ctx.db.get(sessionId);
+        return session?.workStatus;
       }),
     ),
   );
@@ -140,108 +144,37 @@ function notificationsFor(
   );
 }
 
-describe("a project pull request closing without merge", () => {
-  test(
-    "moves the project to cancelled and leaves every task alone",
-    async () => {
-      const { t, ids } = await fixture();
-      await t.mutation(internal.githubWebhook.handlePrClosed, {
-        prUrl: PROJECT_PR,
-        merged: false,
-      });
+describe("a project's own (legacy) pull request ending", () => {
+  for (const merged of [false, true]) {
+    test(
+      `${merged ? "merging" : "closing"} leaves the project, its tasks and their subscribers alone`,
+      async () => {
+        const { t, ids } = await fixture();
+        await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
+          prUrl: PROJECT_PR,
+          action: "closed",
+          merged,
+        });
 
-      expect(
-        await statuses(t, [ids.shipped, ids.building, ids.queued]),
-        "a project PR is not a verdict on what each task did",
-      ).toEqual(["done", "in_progress", "todo"]);
-      const project = await t.run((ctx) => ctx.db.get(ids.projectId));
-      expect(project?.phase).toBe("cancelled");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "notifies each subscriber once about the project, not once per task",
-    async () => {
-      const { t, ids } = await fixture();
-      await t.mutation(internal.githubWebhook.handlePrClosed, {
-        prUrl: PROJECT_PR,
-        merged: false,
-      });
-
-      // Ada subscribes to two of the three tasks; the old per-task loop sent
-      // her one notification for each.
-      const ada = await notificationsFor(t, ids.ada);
-      expect(ada).toHaveLength(1);
-      expect(ada[0].title).toContain('project "Billing rewrite"');
-      // No taskId is set, so the click-through lands on the project rather
-      // than whichever task happened to open the PR.
-      expect(ada[0].href).toBe("/vvedantb/eva/projects/7");
-
-      expect(await notificationsFor(t, ids.bo)).toHaveLength(1);
-      expect(
-        await notificationsFor(t, ids.cy),
-        "an unsubscribed member stays unsubscribed",
-      ).toHaveLength(0);
-    },
-    TIMEOUT_MS,
-  );
+        expect(
+          await statuses(t, [ids.shipped, ids.building, ids.queued]),
+          "a project PR is not a verdict on what each task did",
+        ).toEqual(["done", "in_progress", "todo"]);
+        expect(await notificationsFor(t, ids.ada)).toHaveLength(0);
+      },
+      TIMEOUT_MS,
+    );
+  }
 });
 
-describe("a project pull request merging", () => {
+describe("another project's session's pull request", () => {
   test(
-    "completes the project and still leaves task statuses untouched",
+    "moves the session to done on merge without touching this project's sessions",
     async () => {
       const { t, ids } = await fixture();
-      await t.mutation(internal.githubWebhook.handlePrClosed, {
-        prUrl: PROJECT_PR,
-        merged: true,
-      });
-
-      expect(
-        await statuses(t, [ids.shipped, ids.building, ids.queued]),
-      ).toEqual(["done", "in_progress", "todo"]);
-      const project = await t.run((ctx) => ctx.db.get(ids.projectId));
-      expect(project?.phase).toBe("completed");
-      // The merged branch is spent: the next build needs a fresh one, and the
-      // old PR must not be reused as this project's live PR.
-      expect(project?.branchVersion).toBe(3);
-      expect(project?.prUrl).toBeUndefined();
-      expect(project?.branchName).not.toBe("eva/project-billing-v2");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "records the merge on the timeline of the task that opened the PR",
-    async () => {
-      const { t, ids } = await fixture();
-      await t.mutation(internal.githubWebhook.handlePrClosed, {
-        prUrl: PROJECT_PR,
-        merged: true,
-      });
-
-      const activity = await t.run((ctx) =>
-        ctx.db.query("taskActivity").collect(),
-      );
-      expect(activity.map((entry) => entry.taskId)).toEqual([ids.shipped]);
-      expect(activity[0].newValue).toBe("merged");
-    },
-    TIMEOUT_MS,
-  );
-});
-
-/**
- * The quick-task half of the same handler, which does still follow the PR: one
- * task, one PR, and no sibling tasks to damage.
- */
-describe("a quick task's pull request", () => {
-  test(
-    "moves the task to done on merge without touching the project's tasks",
-    async () => {
-      const { t, ids } = await fixture();
-      await t.mutation(internal.githubWebhook.handlePrClosed, {
+      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
         prUrl: QUICK_TASK_PR,
+        action: "closed",
         merged: true,
       });
 
@@ -257,61 +190,83 @@ describe("a quick task's pull request", () => {
   );
 
   test(
-    "moves the task to cancelled when the PR is closed unmerged",
+    "retires the session, so its preview stops being startable",
     async () => {
       const { t, ids } = await fixture();
-      await t.mutation(internal.githubWebhook.handlePrClosed, {
+      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
         prUrl: QUICK_TASK_PR,
-        merged: false,
-      });
-
-      expect(await statuses(t, [ids.quick])).toEqual(["cancelled"]);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "closes a preview sandbox the task never started",
-    async () => {
-      const { t, ids } = await fixture();
-      await t.run((ctx) =>
-        ctx.db.patch(ids.quick, { reviewTaskSandboxStatus: "active" }),
-      );
-
-      await t.mutation(internal.githubWebhook.handlePrClosed, {
-        prUrl: QUICK_TASK_PR,
+        action: "closed",
         merged: true,
       });
 
-      // A merged PR makes the task read-only, so its preview must not stay
-      // startable. (The stop of a *live* VM schedules provider teardown, so
-      // that half is asserted at source level in taskPrLifecycleContract.)
-      const task = await t.run((ctx) => ctx.db.get(ids.quick));
-      expect(task?.reviewTaskSandboxStatus).toBe("closed");
+      const session = await t.run((ctx) => ctx.db.get(ids.quick));
+      expect(session && isSessionArchived(session)).toBe(true);
     },
     TIMEOUT_MS,
   );
 
   test(
-    "skips a task that already reached a terminal status",
+    "skips a session that already reached a terminal status",
     async () => {
       const { t, ids } = await fixture();
-      await t.run((ctx) => ctx.db.patch(ids.quick, { status: "done" }));
+      await t.run((ctx) => ctx.db.patch(ids.quick, { workStatus: "done" }));
 
-      await t.mutation(internal.githubWebhook.handlePrClosed, {
+      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
         prUrl: QUICK_TASK_PR,
+        action: "closed",
         merged: false,
       });
 
       expect(
         await statuses(t, [ids.quick]),
-        "a closed PR must not undo a task that is already done",
+        "a closed PR must not undo a session that is already done",
       ).toEqual(["done"]);
       expect(await notificationsFor(t, ids.ada)).toHaveLength(0);
       const events = await t.run((ctx) =>
         ctx.db.query("githubWebhookEvents").collect(),
       );
       expect(events.map((event) => event.status)).toEqual(["skipped"]);
+      expect(events.map((event) => event.sessionId)).toEqual([ids.quick]);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("a project session holding two pull requests", () => {
+  const SECOND_PR = "https://github.com/vvedantb/eva/pull/902";
+
+  test(
+    "stays put until its last PR lands, then follows the merge",
+    async () => {
+      const { t, ids } = await fixture();
+      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
+        prUrl: SECOND_PR,
+        action: "opened",
+        headBranch: `eva/session-${ids.quick}-split`,
+        repoOwner: "vvedantb",
+        repoName: "eva",
+        headInSameRepo: true,
+      });
+
+      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
+        prUrl: QUICK_TASK_PR,
+        action: "closed",
+        merged: false,
+      });
+      expect(
+        await statuses(t, [ids.quick]),
+        "the second PR is still open",
+      ).toEqual(["in_progress"]);
+
+      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
+        prUrl: SECOND_PR,
+        action: "closed",
+        merged: true,
+      });
+      expect(await statuses(t, [ids.quick])).toEqual(["done"]);
+      const session = await t.run((ctx) => ctx.db.get(ids.quick));
+      expect(session?.prCount).toBe(2);
+      expect(session?.prUrl).toBe(QUICK_TASK_PR);
     },
     TIMEOUT_MS,
   );

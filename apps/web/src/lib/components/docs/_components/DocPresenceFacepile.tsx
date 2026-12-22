@@ -1,10 +1,9 @@
-"use client";
-
 import usePresence from "@convex-dev/presence/react";
 import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { Id } from "@eva/backend";
-import { cn, motionFast } from "@eva/ui";
+import type { UserInitialsFields } from "@eva/shared";
+import { UserAvatar, UserAvatarOverflow, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 
 export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
@@ -14,6 +13,8 @@ export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
     `doc:${docId}`,
     currentUserId ?? "",
   );
+
+  const users = useQuery(api.users.listAll);
 
   if (!currentUserId) return null;
 
@@ -31,15 +32,21 @@ export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
             initial={{ opacity: 0, scale: 0.85 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.85 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
           >
             {others.slice(0, 5).map((p) => (
-              <UserAvatar key={p.userId} name={p.name} />
+              <PresentUser
+                key={p.userId}
+                name={p.name}
+                user={users?.find((user) => user._id === p.userId)}
+              />
             ))}
             {others.length > 5 && (
-              <span className="ml-1.5 text-xs text-muted-foreground">
-                +{others.length - 5}
-              </span>
+              <UserAvatarOverflow
+                count={others.length - 5}
+                size={28}
+                className="border-2 border-background"
+              />
             )}
           </m.div>
         )}
@@ -48,18 +55,20 @@ export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
   );
 }
 
-function UserAvatar({ name }: { name?: string }) {
-  const displayName = name ?? "User";
-  const initial = displayName.charAt(0).toUpperCase();
-
+function PresentUser({
+  name,
+  user,
+}: {
+  name?: string;
+  user: UserInitialsFields | undefined;
+}) {
   return (
-    <div
-      title={displayName}
-      className={cn(
-        "flex size-6 items-center justify-center rounded-full border-2 border-background bg-primary text-[10px] font-medium text-primary-foreground",
-      )}
-    >
-      {initial}
-    </div>
+    <span title={name ?? "User"} className="flex">
+      <UserAvatar
+        user={user ?? (name ? { fullName: name } : undefined)}
+        size={28}
+        className="border-2 border-background"
+      />
+    </span>
   );
 }

@@ -1,5 +1,11 @@
 import { IconLetterCase, IconPlus, IconTerminal2 } from "@tabler/icons-react";
-import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@eva/ui";
+import {
+  cn,
+  ButtonTrack,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@vvedantb/ui";
 import type { TerminalPanelApi } from "@/lib/components/sandbox/SandboxWorkspace";
 
 const SANDBOX_RAIL_ICON_BUTTON_CLASS =
@@ -12,33 +18,32 @@ export function SandboxTabBarTools({
   showLabels,
   onToggleLabels,
 }: {
-  onNewPreview: () => void;
+  onNewPreview?: () => void;
   newPreviewDisabled: boolean;
   terminalPanel: TerminalPanelApi;
-  /** Desktop rail: tab labels under the icons. */
   showLabels: boolean;
   onToggleLabels: () => void;
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-1 md:mt-auto md:flex-col">
-      {/* Editor and Computer are first-class tabs on the rail, so `+` is now a
-          direct New Preview action rather than a one-item menu. */}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label="New preview"
-            className={SANDBOX_RAIL_ICON_BUTTON_CLASS}
-            onClick={onNewPreview}
-            disabled={newPreviewDisabled}
-          >
-            <IconPlus className="size-4" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="left" className="text-xs">
-          New preview
-        </TooltipContent>
-      </Tooltip>
+    <ButtonTrack direction="column" className="md:mt-auto">
+      {onNewPreview ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label="New preview"
+              className={SANDBOX_RAIL_ICON_BUTTON_CLASS}
+              onClick={onNewPreview}
+              disabled={newPreviewDisabled}
+            >
+              <IconPlus className="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="left" className="text-xs">
+            New preview
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       <Tooltip>
         <TooltipTrigger asChild>
           <button
@@ -55,7 +60,6 @@ export function SandboxTabBarTools({
           Toggle terminal panel
         </TooltipContent>
       </Tooltip>
-      {/* Desktop only: the phone strip already spells its tabs out. */}
       <Tooltip>
         <TooltipTrigger asChild>
           <button
@@ -72,6 +76,6 @@ export function SandboxTabBarTools({
           {showLabels ? "Hide labels" : "Show labels"}
         </TooltipContent>
       </Tooltip>
-    </div>
+    </ButtonTrack>
   );
 }

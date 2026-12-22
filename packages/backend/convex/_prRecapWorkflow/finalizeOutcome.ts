@@ -1,9 +1,15 @@
 import type { WorkflowCtx } from "@convex-dev/workflow";
 import type { Id } from "../_generated/dataModel";
+import type { Infer } from "convex/values";
+import type {
+  aiModelValidator,
+  ReasoningLevel,
+} from "../_validators/aiModels";
 import { internal } from "../_generated/api";
+import type { RecapWalkthroughStep } from "./walkthrough";
 
 export type PrRecapOutcome =
-  | { kind: "ready"; content: string; html: string }
+  | { kind: "ready"; content: string; walkthrough: RecapWalkthroughStep[] }
   | { kind: "error"; message: string }
   | { kind: "skipped"; message: string };
 
@@ -18,10 +24,14 @@ type FinalizePrRecapOutcomeParams = {
   prUrl: string;
   prTitle: string;
   headSha: string;
+  model: Infer<typeof aiModelValidator>;
+  reasoningLevel?: ReasoningLevel;
+  thinkingEnabled?: boolean;
+  use1mContext?: boolean;
+  fastMode?: boolean;
   outcome: PrRecapOutcome;
 };
 
-/** Persists recap doc state and upserts the sticky GitHub PR comment for a terminal outcome. */
 export async function finalizePrRecapOutcome(
   step: WorkflowCtx,
   params: FinalizePrRecapOutcomeParams,
@@ -34,7 +44,14 @@ export async function finalizePrRecapOutcome(
       title: `PR #${params.prNumber} — ${params.prTitle}`,
       headSha: params.headSha,
       content: params.outcome.content,
-      html: params.outcome.html,
+      recapWalkthrough: params.outcome.walkthrough,
+      run: {
+        model: params.model,
+        reasoningLevel: params.reasoningLevel,
+        thinkingEnabled: params.thinkingEnabled,
+        use1mContext: params.use1mContext,
+        fastMode: params.fastMode,
+      },
       prRecapStatus: "ready",
       clearActiveWorkflowId: true,
     });

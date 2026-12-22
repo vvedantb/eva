@@ -1,28 +1,19 @@
 "use node";
 
+import { measureServer } from "../_measure";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import { resolveSandboxContext } from "./helpers";
-import { launchDevServerInBackground, startSessionServices } from "./devServer";
+import { launchDevServerInBackground } from "./devServer";
+import { startServicesWithRestoreAlert } from "./sessions";
 
-function devOverrides(repo: {
-  devPort?: number;
-  devCommand?: string;
-}): { devPort?: number; devCommand?: string } | undefined {
-  if (repo.devPort === undefined && repo.devCommand === undefined) {
-    return undefined;
-  }
-  return { devPort: repo.devPort, devCommand: repo.devCommand };
-}
-
-/**
- * Re-runs the app dev server inside an active task sandbox using the repo's
- * App settings (dev command / port overrides, else package.json detection).
- */
-export const runDevServerInTaskSandbox = internalAction({
+export const runDevServerInSandbox = internalAction({
   args: {
-    taskId: v.id("agentTasks"),
+    owner: v.object({
+      kind: v.literal("session"),
+      sessionId: v.id("sessions"),
+    }),
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
   },
@@ -39,20 +30,24 @@ export const runDevServerInTaskSandbox = internalAction({
     const { client } = await resolveSandboxContext(ctx, args.repoId);
     const handle = await client.get(args.sandboxId);
 
-    const { port: devPort, devCommand } = await startSessionServices(
+    const { owner } = args;
+    const { port: devPort, devCommand } = await startServicesWithRestoreAlert(
+      ctx,
+      owner.sessionId,
       handle,
       rootDir,
-      devOverrides(repo),
+      repo,
     );
 
+    const started = Date.now();
     await launchDevServerInBackground(handle, devCommand, devPort);
+    await measureServer(ctx, "devLaunch", started);
 
-    await ctx.runMutation(internal._agentTasks.sandbox.patchTaskDevServer, {
-      taskId: args.taskId,
+    await ctx.runMutation(internal.sessions.patchSessionDevServer, {
+      sessionId: owner.sessionId,
       devPort,
       devCommand,
     });
-
     return null;
   },
 });

@@ -7,10 +7,12 @@ import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { sendEmail } from "../email";
 import { buildAgentEmailHtml } from "../emailTemplates";
+import { tryGetEvaBaseUrl } from "../_env/webAppUrl";
 import {
   sendEmailInputShape,
   type SendEmailOutcome,
 } from "../_mcp/sendEmailTool";
+import { errorMessage } from "@vvedantb/server";
 
 const sendEmailInput = z.object(sendEmailInputShape);
 
@@ -20,13 +22,6 @@ function describeIssues(error: z.ZodError): string {
     .join("; ");
 }
 
-/**
- * Sends one email to the calling MCP user. The recipient comes from the user
- * id on the token, never from the arguments, so an agent cannot mail anyone
- * else. The tool layer has already parsed the input; this re-parses so a direct
- * action call is held to the same caps. Errors come back as data, like
- * `runEvaluate`.
- */
 export const runSendEmail = internalAction({
   args: { userId: v.string(), subject: v.string(), body: v.string() },
   returns: v.union(
@@ -63,7 +58,7 @@ export const runSendEmail = internalAction({
       };
     }
 
-    const appUrl = process.env.WEB_APP_URL;
+    const appUrl = tryGetEvaBaseUrl();
     if (!appUrl) {
       return {
         ok: false,
@@ -82,12 +77,9 @@ export const runSendEmail = internalAction({
 
     try {
       await sendEmail({ to: recipient.email, subject, html });
-      // Outside production sendEmail redirects to the test inbox; `to` is still
-      // the user's own address, which is what the agent asked for.
       return { ok: true, to: recipient.email };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      // Never log the body — it is the user's content.
+      const message = errorMessage(error);
       console.error("[mcp.sendEmail]", message);
       return { ok: false, errorCode: "provider_error", error: message };
     }

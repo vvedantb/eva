@@ -1,7 +1,5 @@
-﻿"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { DynamicLink } from "@/lib/components/DynamicLink";
-import { RelativeDateTime } from "@/lib/components/RelativeDateTime";
 import type { Id } from "@eva/backend";
 import {
   cn,
@@ -9,97 +7,81 @@ import {
   HoverCardContent,
   HoverCardTrigger,
   LoadingState,
-} from "@eva/ui";
-import { IconGitPullRequest, IconSparkles } from "@tabler/icons-react";
+  UnreadDot,
+} from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
+import {
+  IconGitFork,
+  IconGitPullRequest,
+  IconPencil,
+} from "@tabler/icons-react";
+import { prStateLabel, type PrState } from "@eva/shared";
+import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import {
   SANDBOX_STATUS_STYLES,
   sandboxDisplayStatus,
+  showsSandboxStatusDot,
   type SandboxStatus,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
 import {
   SessionFolderAuthor,
   SessionHoverCardBody,
 } from "@/lib/components/sidebar/SidebarListHoverCard";
-import { MarqueeOnHover } from "@/lib/components/ui/MarqueeOnHover";
+import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import type { RepoPathParts } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
+import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import { AppLogo } from "@/lib/components/AppLogo";
+import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
+import {
+  SESSIONS_LEADING_SLOT,
+  SESSIONS_ROW_X,
+  SESSIONS_TEXT_INDENT,
+} from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 
-/** Identity of a session's actual primary repo, for a row linked in from it. */
-export type SessionLinkedFrom = RepoPathParts;
-
-function prStateLabel(
-  state: "draft" | "open" | "merged" | "closed" | undefined,
-): string {
-  switch (state) {
-    case "open":
-      return "Open";
-    case "merged":
-      return "Merged";
-    case "closed":
-      return "Closed";
-    case "draft":
-      return "Draft";
-    default:
-      return "PR";
-  }
-}
-
-function prStateIconColor(
-  state: "draft" | "open" | "merged" | "closed" | undefined,
-): string {
-  switch (state) {
-    case "open":
-      return "text-success";
-    case "merged":
-      return "text-status-code-review";
-    case "closed":
-      return "text-destructive";
-    case "draft":
-    default:
-      return "text-muted-foreground";
-  }
-}
+type SessionLinkedFrom = RepoPathParts;
 
 interface SidebarSessionItemProps {
   href: string;
   title: string;
-  /** "Regenerate title" is running — a muted hint sits beside the title. */
   isRegeneratingTitle?: boolean;
   sessionId: Id<"sessions">;
   userId: Id<"users">;
   createdAt: number;
   updatedAt?: number;
   status: SandboxStatus;
-  /** Reason the last wake attempt failed — turns the dot red on a closed row. */
   sandboxError?: string;
-  /** When true, Drive grid replaces the sandbox status dot (agent turn in flight). */
   isExecuting?: boolean;
-  /** The user's persistent orchestrator session — marked instead of dotted. */
-  isOrchestrator?: boolean;
+  isAwaitingAnswer?: boolean;
+  hasUnread?: boolean;
+  hasDraft?: boolean;
   isSelected: boolean;
   onNavigate?: () => void;
   prUrl?: string;
-  prState?: "draft" | "open" | "merged" | "closed";
-  /** Branch chosen at session creation, shown in the hover card. */
+  prState?: PrState;
   baseBranch?: string;
-  /** Multi-repo session: how many repos are cloned alongside the primary. */
   linkedRepoCount?: number;
-  /**
-   * Set when this row is shown here only because the session links this repo
-   * in — its actual primary repo (and href) is `linkedFrom`, not the repo
-   * whose sidebar this row lives in.
-   */
   linkedFrom?: SessionLinkedFrom;
+  forkedFromSessionId?: Id<"sessions">;
+  app?: RepoWithLogo;
 }
 
-/** Multi-repo session: `+N` badge for how many repos clone alongside it. */
+function ForkedGlyph({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <IconGitFork
+      size={12}
+      className="shrink-0 text-muted-foreground"
+      title="Forked session"
+    />
+  );
+}
+
 function LinkedRepoCountBadge({ count }: { count?: number }) {
   if (!count) return null;
   return (
     <span
-      className="shrink-0 rounded-full bg-sidebar-accent px-1.5 py-px text-[10px] font-medium tabular-nums text-muted-foreground"
+      className="shrink-0 rounded-full bg-sidebar-accent px-1.5 py-px text-3xs font-medium tabular-nums text-muted-foreground"
       title={`${count} linked ${count === 1 ? "repository" : "repositories"}`}
     >
       +{count}
@@ -107,11 +89,10 @@ function LinkedRepoCountBadge({ count }: { count?: number }) {
   );
 }
 
-/** Muted hint on a row linked in from another repo's session. */
 function LinkedFromHint({ linkedFrom }: { linkedFrom?: SessionLinkedFrom }) {
   if (!linkedFrom) return null;
   return (
-    <span className="shrink-0 truncate text-[10px] text-muted-foreground/70">
+    <span className="shrink-0 truncate text-3xs text-muted-foreground/70">
       via {repoDisplayLabel(linkedFrom)}
     </span>
   );
@@ -122,60 +103,51 @@ function SessionPrIcon({
   prState,
 }: {
   prUrl?: string;
-  prState?: "draft" | "open" | "merged" | "closed";
+  prState?: PrState;
 }) {
-  const simpleView = useSimpleView();
-  if (simpleView || !prUrl) return null;
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  if (hideGitDetails || !prUrl) return null;
   return (
     <IconGitPullRequest
       size={12}
-      className={cn("shrink-0", prStateIconColor(prState))}
+      className={cn("shrink-0", prStateIconClass(prState))}
       title={`PR: ${prStateLabel(prState)}`}
     />
   );
 }
 
-/**
- * Leading mark: Drive pixel grid while the assistant turn is in flight
- * (replaces sandbox status â€” awaiting a reply already implies sandbox active).
- * Otherwise the sandbox status color dot.
- */
-function SessionStatusLeading({
+export function SessionStatusLeading({
   label,
   dotClassName,
   isExecuting,
-  isOrchestrator,
+  isAwaitingAnswer,
 }: {
   label: string;
   dotClassName: string;
   isExecuting: boolean;
-  isOrchestrator: boolean;
+  isAwaitingAnswer: boolean;
 }) {
+  if (isAwaitingAnswer) {
+    return (
+      <span className={SESSIONS_LEADING_SLOT} title="Waiting for your answer">
+        <AwaitingAnswerMark />
+      </span>
+    );
+  }
   if (isExecuting) {
     return (
-      <span className="flex shrink-0 items-center" title="Working">
+      <span className={SESSIONS_LEADING_SLOT} title="Working">
         <LoadingState label="Working" variant="Drive" size="sm" iconOnly />
       </span>
     );
   }
-  // Manager Ave is one persistent session per user rather than a piece of
-  // work, so it is marked instead of dotted: its sandbox status is not what the
-  // reader needs to tell it apart from the sessions around it.
-  if (isOrchestrator) {
-    return (
-      <span className="flex shrink-0 items-center" title="Manager Ave">
-        <IconSparkles size={12} className="shrink-0 text-sidebar-primary" />
-      </span>
-    );
-  }
   return (
-    <span className="flex shrink-0 items-center" title={label}>
+    <span className={SESSIONS_LEADING_SLOT} title={label}>
       <span className={cn("size-2 shrink-0 rounded-full", dotClassName)} />
     </span>
   );
 }
 
-/** Muted "Regenerating…" beside the title while a new one is being written. */
 export function TitleRegeneratingHint({
   show,
   className,
@@ -185,9 +157,7 @@ export function TitleRegeneratingHint({
 }) {
   if (!show) return null;
   return (
-    <span
-      className={cn("shrink-0 text-[11px] text-muted-foreground", className)}
-    >
+    <span className={cn("shrink-0 text-2xs text-muted-foreground", className)}>
       Regenerating…
     </span>
   );
@@ -204,7 +174,9 @@ export function SidebarSessionItem({
   status,
   sandboxError,
   isExecuting = false,
-  isOrchestrator = false,
+  isAwaitingAnswer = false,
+  hasUnread = false,
+  hasDraft = false,
   isSelected,
   onNavigate,
   prUrl,
@@ -212,12 +184,15 @@ export function SidebarSessionItem({
   baseBranch,
   linkedRepoCount,
   linkedFrom,
+  forkedFromSessionId,
+  app,
 }: SidebarSessionItemProps) {
+  const isFork = forkedFromSessionId !== undefined;
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const { settings } = useSessionsSidebarSettings();
   const isFolder = settings.layout === "folder";
   const displayStatus = sandboxDisplayStatus({ status, sandboxError });
   const statusStyle = SANDBOX_STATUS_STYLES[displayStatus];
-  // The row has no room for the reason, so the hover title carries it.
   const statusLabel =
     displayStatus === "error" && sandboxError
       ? `${statusStyle.label} — ${sandboxError}`
@@ -231,30 +206,62 @@ export function SidebarSessionItem({
       : "text-sidebar-foreground/80 hover:text-sidebar-foreground",
   );
 
-  const statusLeading = (
+  const showLeading =
+    app !== undefined ||
+    isAwaitingAnswer ||
+    isExecuting ||
+    showsSandboxStatusDot(displayStatus, simpleSandboxControls);
+  const showUnread = hasUnread && !isExecuting;
+  const trailingMark =
+    hasDraft && !showUnread ? (
+      <IconPencil
+        size={12}
+        className="shrink-0 text-muted-foreground"
+        title="Unsent message"
+        aria-label="Unsent message"
+      />
+    ) : (
+      <UnreadDot show={showUnread} />
+    );
+  const statusLeading =
+    app !== undefined && !isAwaitingAnswer && !isExecuting ? (
+      <span className={SESSIONS_LEADING_SLOT} title={repoDisplayLabel(app)}>
+        <AppLogo repo={app} size={14} />
+      </span>
+    ) : showLeading ? (
     <SessionStatusLeading
       label={statusLabel}
       dotClassName={statusStyle.dot}
       isExecuting={isExecuting}
-      isOrchestrator={isOrchestrator}
+      isAwaitingAnswer={isAwaitingAnswer}
     />
-  );
+  ) : null;
 
   const link = (
     <DynamicLink
       to={href}
       onClick={onNavigate}
-      className="block rounded-menu-item px-4 py-1.5 text-[13px] leading-[18px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring/40"
+      className={cn(
+        "block rounded-menu-item py-1.5 text-2sm leading-[18px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring/40",
+        SESSIONS_ROW_X,
+      )}
     >
       {isFolder ? (
-        <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1">
           <div className="flex min-w-0 items-center gap-2">
             {statusLeading}
             <MarqueeOnHover className={titleClass}>{title}</MarqueeOnHover>
             <TitleRegeneratingHint show={isRegeneratingTitle} />
+            <ForkedGlyph show={isFork} />
             <LinkedRepoCountBadge count={linkedRepoCount} />
+            {trailingMark}
           </div>
-          <div className="flex min-w-0 items-center gap-2 pl-4 opacity-60">
+          <div
+            className={cn(
+              "flex min-w-0 items-center gap-2 opacity-60",
+              showLeading && SESSIONS_TEXT_INDENT,
+            )}
+          >
             <div className="min-w-0 flex-1">
               {linkedFrom ? (
                 <LinkedFromHint linkedFrom={linkedFrom} />
@@ -264,10 +271,7 @@ export function SidebarSessionItem({
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <SessionPrIcon prUrl={prUrl} prState={prState} />
-              <RelativeDateTime
-                at={activityAt}
-                className="shrink-0 text-[11px] text-muted-foreground"
-              />
+              <SidebarRowTime at={activityAt} />
             </div>
           </div>
         </div>
@@ -276,13 +280,11 @@ export function SidebarSessionItem({
           {statusLeading}
           <MarqueeOnHover className={titleClass}>{title}</MarqueeOnHover>
           <TitleRegeneratingHint show={isRegeneratingTitle} />
+          <ForkedGlyph show={isFork} />
           <LinkedRepoCountBadge count={linkedRepoCount} />
           <LinkedFromHint linkedFrom={linkedFrom} />
           <SessionPrIcon prUrl={prUrl} prState={prState} />
-          <RelativeDateTime
-            at={activityAt}
-            className="shrink-0 text-[11px] text-muted-foreground"
-          />
+          {trailingMark}
         </div>
       )}
     </DynamicLink>
@@ -303,6 +305,7 @@ export function SidebarSessionItem({
           title={title}
           sessionId={sessionId}
           createdAt={createdAt}
+          updatedAt={updatedAt}
           userId={userId}
           baseBranch={baseBranch}
         />

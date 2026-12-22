@@ -1,59 +1,65 @@
-import type { QueryCtx } from "../_generated/server";
+import type { DatabaseReader, DatabaseWriter } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import { pagedReader, readAllPages, READ_PAGE_SIZE } from "../_shared/readLimits";
+import { sessionProjectRef } from "../_sessions/record";
 
-/** Log entity types whose entityId is an agentTasks document id. */
-const TASK_SCOPED_ENTITY_TYPES = new Set([
+const PROJECT_TAGGED_ENTITY_TYPES = new Set([
   "quickTask",
   "task-chat",
+  "session",
 ]);
 
-type LogRow = Pick<Doc<"logs">, "entityType" | "entityId" | "projectId">;
-
-/** Returns the linked agentTasks id for an untagged, task-scoped log row, else undefined. */
-function taskIdForLog(
-  ctx: QueryCtx,
-  entry: LogRow,
-): Id<"agentTasks"> | undefined {
-  if (entry.projectId !== undefined) return undefined;
-  if (!TASK_SCOPED_ENTITY_TYPES.has(entry.entityType)) return undefined;
-  return ctx.db.normalizeId("agentTasks", entry.entityId) ?? undefined;
+/** The project a run belongs to: a legacy project run's own project, or the project of the session whose chat ran. */
+export async function projectIdForLog(
+  db: DatabaseReader,
+  entry: Pick<Doc<"logs">, "entityType" | "entityId">,
+): Promise<Id<"projects"> | undefined> {
+  if (entry.entityType === "project") {
+    return db.normalizeId("projects", entry.entityId) ?? undefined;
+  }
+  if (entry.entityType !== "session") return undefined;
+  const chatId = db.normalizeId("sessionChats", entry.entityId);
+  const chat = chatId ? await db.get(chatId) : null;
+  const session = chat ? await db.get(chat.sessionId) : null;
+  return session ? (sessionProjectRef(session) ?? session.previewOf) : undefined;
 }
 
-/** Loads projectId from the linked agent task when a log row was written before
- *  project tagging existed (or before the task was assigned to a project). */
-export async function buildTaskProjectIdLookup(
-  ctx: QueryCtx,
-  entries: LogRow[],
-): Promise<Map<string, Id<"projects">>> {
-  const taskIds = new Set<Id<"agentTasks">>();
-
-  for (const entry of entries) {
-    const taskId = taskIdForLog(ctx, entry);
-    if (taskId) taskIds.add(taskId);
+async function retagEntityLogs(
+  db: DatabaseWriter,
+  repoId: Id<"githubRepos">,
+  entityId: string,
+  projectId: Id<"projects"> | undefined,
+): Promise<void> {
+  const logs = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("logs")
+      .withIndex("by_repo_and_entity", (q) =>
+        q.eq("repoId", repoId).eq("entityId", entityId),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  for (const entry of logs) {
+    if (!PROJECT_TAGGED_ENTITY_TYPES.has(entry.entityType)) continue;
+    if (entry.projectId !== projectId) await db.patch(entry._id, { projectId });
   }
-
-  const projectByTaskId = new Map<string, Id<"projects">>();
-  for (const taskId of taskIds) {
-    const task = await ctx.db.get(taskId);
-    if (task?.projectId !== undefined) {
-      projectByTaskId.set(String(taskId), task.projectId);
-    }
-  }
-
-  return projectByTaskId;
 }
 
-export function resolveLogProjectId(
-  ctx: QueryCtx,
-  entry: LogRow,
-  projectByTaskId: Map<string, Id<"projects">>,
-): Id<"projects"> | undefined {
-  if (entry.projectId !== undefined) {
-    return entry.projectId;
-  }
-  const taskId = taskIdForLog(ctx, entry);
-  if (!taskId) {
-    return undefined;
-  }
-  return projectByTaskId.get(String(taskId));
+/** Re-tags a work session's runs, its chats' included, after it joins or leaves a project, so the Stats Runs tab pages them under the right group. */
+export async function retagTaskLogs(
+  db: DatabaseWriter,
+  session: Pick<Doc<"sessions">, "_id" | "repoId">,
+  projectId: Id<"projects"> | undefined,
+): Promise<void> {
+  const { repoId } = session;
+  const chats = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessionChats")
+      .withIndex("by_session", (q) => q.eq("sessionId", session._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  await Promise.all(
+    [String(session._id), ...chats.map((chat) => String(chat._id))].map(
+      (entityId) => retagEntityLogs(db, repoId, entityId, projectId),
+    ),
+  );
 }

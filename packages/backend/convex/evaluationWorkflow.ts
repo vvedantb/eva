@@ -1,40 +1,19 @@
 import { v } from "convex/values";
 import { z } from "zod";
 import { internalMutation, internalQuery } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { defineEvent } from "@convex-dev/workflow";
 import { workflow } from "./workflowManager";
+import { EVA_BRANCH_PREFIX } from "@eva/shared/branchPublish";
 import { authMutation, hasRepoAccess } from "./functions";
-import { turnCheckpointArgs, workflowCompleteValidator } from "./validators";
-import { trackEvaluationWorkflow } from "./workflowWatchdog";
-import {
-  clearStreamingActivity,
-  llmJson,
-  recordCompletionLog,
-  sendCompletionEvent,
-} from "./_taskWorkflow/helpers";
+import { llmJson } from "./_shared/llmJson";
 import { buildPrBody } from "./prBody";
-import { prepareSandboxSteps } from "./_sandbox_runtime/prepareSandboxSteps";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { buildRootDirectoryInstruction } from "./prompts";
-
-const evalCompleteEvent = defineEvent({
-  name: "evalComplete",
-  validator: workflowCompleteValidator,
-});
-
-const fixCompleteEvent = defineEvent({
-  name: "fixComplete",
-  validator: v.object({
-    success: v.boolean(),
-    result: v.union(v.string(), v.null()),
-    error: v.union(v.string(), v.null()),
-    activityLog: v.union(v.string(), v.null()),
-  }),
-});
-
-// --- Workflow definition ---
+import { buildReadOnlyRootDirectoryInstruction } from "./prompts";
+import { scheduleArenaCheckCompletion } from "./_arena/browserRun";
+import { buildOutputSchema } from "./_agentJobs/outputSchema";
+import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
+import { startAgentJob } from "./_agentJobs/slot";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
 /** Runs an evaluation: analyzes the codebase against the document and saves a severity-ranked issue list. Fixing issues is opt-in via startFix. */
 export const evaluationWorkflow = workflow.define({
@@ -46,76 +25,45 @@ export const evaluationWorkflow = workflow.define({
     branchName: v.optional(v.string()),
   },
   handler: async (step, args): Promise<void> => {
-    // Both live outside the try so the finally can tear the sandbox down even
-    // when prepare throws part-way through.
-    let sandboxId: string | undefined;
-    let sandboxRepoId: Id<"githubRepos"> | undefined;
-    try {
-      await step.runMutation(internal.evaluationWorkflow.setRunning, {
-        reportId: args.reportId,
-      });
+    await step.runMutation(internal.evaluationWorkflow.setRunning, {
+      reportId: args.reportId,
+    });
+    const docData = await step.runQuery(
+      internal.evaluationWorkflow.getDocData,
+      { docId: args.docId },
+    );
 
-      const docData = await step.runQuery(
-        internal.evaluationWorkflow.getDocData,
-        { docId: args.docId },
-      );
-      sandboxRepoId = docData.repoId;
-
-      const streamingEntityId = String(args.reportId);
-
-      ({ sandboxId } = await prepareSandboxSteps(step, {
-        installationId: args.installationId,
-        repoOwner: docData.repoOwner,
-        repoName: docData.repoName,
-        ephemeral: true,
-        repoId: docData.repoId,
-        streamingEntityId,
-        baseBranch: args.branchName,
-      }));
-
-      await step.runAction(internal.sandbox.launchOnExistingSandbox, {
-        sandboxId,
-        entityId: String(args.reportId),
-        prompt: docData.prompt,
-        userId: args.userId,
-        completionMutation: "evaluationWorkflow:handleCompletion",
-        entityIdField: "reportId",
+    await runOneShotAgent(step, {
+      ownerId: args.reportId,
+      userId: args.userId,
+      installationId: args.installationId,
+      repo: {
+        id: docData.repoId,
+        owner: docData.repoOwner,
+        name: docData.repoName,
+      },
+      sandbox: { kind: "ephemeral", baseBranch: args.branchName },
+      agent: {
         model: "sonnet",
         allowedTools: "Read,Glob,Grep",
-        repoId: docData.repoId,
-      });
-
-      const result = await step.awaitEvent(evalCompleteEvent);
-
-      await step.runMutation(internal.evaluationWorkflow.saveResult, {
-        reportId: args.reportId,
-        success: result.success,
-        result: result.result,
-        error: result.error,
-      });
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Evaluation workflow failed";
-      await step.runMutation(internal.evaluationWorkflow.saveWorkflowFailure, {
-        reportId: args.reportId,
-        error: errorMessage,
-      });
-      throw error;
-    } finally {
-      // The sandbox is ephemeral: nothing references it once the report is
-      // saved, so it has to be deleted here or it idles until the provider
-      // reaps it. Best-effort — a failed delete must not fail the workflow.
-      if (sandboxId && sandboxRepoId) {
-        try {
-          await step.runAction(internal.sandbox.deleteSandbox, {
-            sandboxId,
-            repoId: sandboxRepoId,
-          });
-        } catch (cleanupError) {
-          console.error("Failed to cleanup evaluation sandbox:", cleanupError);
-        }
-      }
-    }
+        outputSchema: EVALUATION_OUTPUT_SCHEMA,
+      },
+      prompt: docData.prompt,
+      onResult: async (result) => {
+        await step.runMutation(internal.evaluationWorkflow.saveResult, {
+          reportId: args.reportId,
+          success: result.success,
+          result: result.result,
+          error: result.error,
+        });
+      },
+      onError: async (error) => {
+        await step.runMutation(
+          internal.evaluationWorkflow.saveWorkflowFailure,
+          { reportId: args.reportId, error },
+        );
+      },
+    });
   },
 });
 
@@ -135,49 +83,46 @@ export const fixWorkflow = workflow.define({
     fixBranchName: v.string(),
   },
   handler: async (step, args): Promise<void> => {
-    // Both live outside the try so the finally can tear the sandbox down even
-    // when prepare throws part-way through.
-    let fixSandboxId: string | undefined;
-    let sandboxRepoId: Id<"githubRepos"> | undefined;
-    try {
-      const fixData = await step.runQuery(
-        internal.evaluationWorkflow.getFixData,
-        { reportId: args.reportId, docId: args.docId },
-      );
-      sandboxRepoId = fixData.repoId;
+    const fixData = await step.runQuery(
+      internal.evaluationWorkflow.getFixData,
+      { reportId: args.reportId, docId: args.docId },
+    );
+    const baseBranch = args.baseBranch ?? FALLBACK_GIT_BASE_BRANCH;
+    const saveFixError = async (error: string) => {
+      await step.runMutation(internal.evaluationWorkflow.saveFixError, {
+        reportId: args.reportId,
+        error,
+      });
+    };
 
-      const baseBranch = args.baseBranch ?? FALLBACK_GIT_BASE_BRANCH;
-
-      ({ sandboxId: fixSandboxId } = await prepareSandboxSteps(step, {
-        installationId: args.installationId,
-        repoOwner: fixData.repoOwner,
-        repoName: fixData.repoName,
-        ephemeral: true,
-        repoId: fixData.repoId,
-        streamingEntityId: String(args.reportId),
+    await runOneShotAgent(step, {
+      ownerId: args.reportId,
+      userId: args.userId,
+      installationId: args.installationId,
+      repo: {
+        id: fixData.repoId,
+        owner: fixData.repoOwner,
+        name: fixData.repoName,
+      },
+      sandbox: {
+        kind: "ephemeral",
         baseBranch,
         branchName: args.fixBranchName,
-      }));
-
-      await step.runAction(internal.sandbox.launchOnExistingSandbox, {
-        sandboxId: fixSandboxId,
-        entityId: String(args.reportId),
-        prompt: fixData.prompt,
-        userId: args.userId,
-        completionMutation: "evaluationWorkflow:handleFixCompletion",
-        entityIdField: "reportId",
+      },
+      agent: {
         model: "sonnet",
         allowedTools: "Read,Write,Edit,Bash,Glob,Grep",
-        repoId: fixData.repoId,
-      });
-
-      const fixResult = await step.awaitEvent(fixCompleteEvent);
-
-      if (fixResult.success) {
+      },
+      prompt: fixData.prompt,
+      onResult: async (result, sandboxId) => {
+        if (!result.success) {
+          await saveFixError(result.error ?? "Fix workflow failed");
+          return;
+        }
         const pushResult = await step.runAction(
           internal.sandbox.pushSandboxBranch,
           {
-            sandboxId: fixSandboxId,
+            sandboxId,
             installationId: args.installationId,
             repoOwner: fixData.repoOwner,
             repoName: fixData.repoName,
@@ -185,17 +130,12 @@ export const fixWorkflow = workflow.define({
             branchName: args.fixBranchName,
           },
         );
-
-        // No commits pushed → the fix agent changed nothing; a PR attempt
-        // would only 404 against a branch origin never received.
         if (!pushResult.pushed) {
-          await step.runMutation(internal.evaluationWorkflow.saveFixError, {
-            reportId: args.reportId,
-            error: "Fix agent completed without committing any code changes",
-          });
+          await saveFixError(
+            "Fix agent completed without committing any code changes",
+          );
           return;
         }
-
         const prUrl = await step.runAction(
           internal.taskWorkflowActions.createPullRequest,
           {
@@ -214,46 +154,16 @@ export const fixWorkflow = workflow.define({
             labels: ["eva", "eval-fix"],
           },
         );
-
         await step.runMutation(internal.evaluationWorkflow.saveFixResult, {
           reportId: args.reportId,
           prUrl,
         });
-      } else {
-        await step.runMutation(internal.evaluationWorkflow.saveFixError, {
-          reportId: args.reportId,
-          error: fixResult.error ?? "Fix workflow failed",
-        });
-      }
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Fix workflow failed";
-      await step.runMutation(internal.evaluationWorkflow.saveWorkflowFailure, {
-        reportId: args.reportId,
-        error: errorMessage,
-      });
-      throw error;
-    } finally {
-      // The sandbox is ephemeral: the branch is already pushed by this point, so
-      // nothing references the VM. Delete it or it idles until the provider
-      // reaps it. Best-effort — a failed delete must not fail the workflow.
-      if (fixSandboxId && sandboxRepoId) {
-        try {
-          await step.runAction(internal.sandbox.deleteSandbox, {
-            sandboxId: fixSandboxId,
-            repoId: sandboxRepoId,
-          });
-        } catch (cleanupError) {
-          console.error("Failed to cleanup eval-fix sandbox:", cleanupError);
-        }
-      }
-    }
+      },
+      onError: saveFixError,
+    });
   },
 });
 
-// --- Supporting internal functions ---
-
-/** Sets the evaluation report status to running. */
 export const setRunning = internalMutation({
   args: { reportId: v.id("evaluationReports") },
   returns: v.null(),
@@ -266,7 +176,6 @@ export const setRunning = internalMutation({
   },
 });
 
-/** Fetches document and repo data and builds the evaluation prompt with requirements. */
 export const getDocData = internalQuery({
   args: { docId: v.id("docs") },
   returns: v.object({
@@ -282,13 +191,10 @@ export const getDocData = internalQuery({
     const repo = await ctx.db.get(doc.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const rootDirInstruction = buildRootDirectoryInstruction(
+    const rootDirInstruction = buildReadOnlyRootDirectoryInstruction(
       repo.rootDirectory ?? "",
     );
 
-    // The document itself is the specification. The agent explores the codebase
-    // and reports whatever issues it finds, ranked by severity — no fixed
-    // checklist, so the result set may differ between runs.
     const prompt = `You are a QA engineer reviewing whether a codebase satisfies a specification document.
 
 ## Specification: ${doc.title}
@@ -298,17 +204,14 @@ ${doc.content}
 Use the specification above as the source of truth. Search the codebase (routes, components, API handlers, schemas, business logic) for anything that is missing, incomplete, broken, or contradicts the specification.
 
 ## Phase 2: Report issues
-Output ONLY valid JSON listing the issues you found, ranked most severe first:
-{"issues": [{"title": "...", "description": "...", "severity": "critical", "filePaths": ["..."], "suggestedFix": "..."}], "summary": "..."}
+List the issues you found, ranked most severe first.
 
 Rules:
 - Report only real gaps between the spec and the code; if the code fully satisfies the spec, return an empty "issues" array.
 - "severity" must be one of: "critical", "high", "medium", "low".
 - "title": short label for the issue. "description": plain-language explanation of the gap.
 - "filePaths" and "suggestedFix" are optional but helpful when known.
-- "summary": one-sentence overview of the codebase's state against the spec.
-
-No markdown, no explanation, no text outside the JSON.${rootDirInstruction}`;
+- "summary": one-sentence overview of the codebase's state against the spec.${rootDirInstruction}`;
 
     return {
       repoOwner: repo.owner,
@@ -319,40 +222,21 @@ No markdown, no explanation, no text outside the JSON.${rootDirInstruction}`;
   },
 });
 
-/**
- * Schema for the LLM evaluation JSON. Per-field `.catch()` defaults fold
- * validation and fallback values into a single parse: a malformed issue collapses
- * to a default entry, an unknown severity becomes "medium", a missing/non-array
- * `issues` becomes an empty list, and a non-string summary becomes a default.
- */
-const evalJsonSchema = z
-  .object({
-    issues: z
-      .array(
-        z
-          .object({
-            title: z.string().catch("Untitled issue"),
-            description: z.string().catch(""),
-            severity: z
-              .enum(["critical", "high", "medium", "low"])
-              .catch("medium"),
-            filePaths: z.array(z.string()).optional().catch(undefined),
-            suggestedFix: z.string().optional().catch(undefined),
-          })
-          .catch({
-            title: "Untitled issue",
-            description: "",
-            severity: "medium",
-            filePaths: undefined,
-            suggestedFix: undefined,
-          }),
-      )
-      .catch([]),
-    summary: z.string().catch("Evaluation completed"),
-  })
-  .catch({ issues: [], summary: "Evaluation completed" });
+const evaluationResultSchema = z.object({
+  issues: z.array(
+    z.object({
+      title: z.string(),
+      description: z.string(),
+      severity: z.enum(["critical", "high", "medium", "low"]),
+      filePaths: z.array(z.string()).optional(),
+      suggestedFix: z.string().optional(),
+    }),
+  ),
+  summary: z.string(),
+});
 
-/** Saves evaluation results, parsing the LLM JSON into a severity-ranked issue list. */
+const EVALUATION_OUTPUT_SCHEMA = buildOutputSchema(evaluationResultSchema);
+
 export const saveResult = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),
@@ -362,17 +246,14 @@ export const saveResult = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await clearStreamingActivity(ctx, String(args.reportId));
-
     const report = await ctx.db.get(args.reportId);
     if (!report) return null;
 
     if (args.success && args.result) {
       const { json } = llmJson.extract(args.result);
-      if (json.length > 0) {
-        const parsed = evalJsonSchema.parse(json[0]);
-
-        const issues = parsed.issues.map((issue, i) => ({
+      const reply = evaluationResultSchema.safeParse(json[0]);
+      if (reply.success) {
+        const issues = reply.data.issues.map((issue, i) => ({
           id: `issue-${i}`,
           title: issue.title,
           description: issue.description,
@@ -384,7 +265,7 @@ export const saveResult = internalMutation({
         await ctx.db.patch(args.reportId, {
           status: "completed",
           issues,
-          summary: parsed.summary,
+          summary: reply.data.summary,
           activeWorkflowId: undefined,
           updatedAt: Date.now(),
         });
@@ -402,7 +283,6 @@ export const saveResult = internalMutation({
   },
 });
 
-/** Records a workflow-level failure, handling both eval and fix phase errors. */
 export const saveWorkflowFailure = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),
@@ -410,8 +290,6 @@ export const saveWorkflowFailure = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await clearStreamingActivity(ctx, String(args.reportId));
-
     const report = await ctx.db.get(args.reportId);
     if (!report) return null;
     if (report.status === "completed") {
@@ -434,48 +312,11 @@ export const saveWorkflowFailure = internalMutation({
       activeWorkflowId: undefined,
       updatedAt: Date.now(),
     });
+    await scheduleArenaCheckCompletion(ctx, report);
     return null;
   },
 });
 
-/**
- * Called by the sandbox via Convex HTTP API (authenticated with Clerk JWT).
- */
-export const handleCompletion = authMutation({
-  args: {
-    reportId: v.id("evaluationReports"),
-    success: v.boolean(),
-    result: v.union(v.string(), v.null()),
-    error: v.union(v.string(), v.null()),
-    activityLog: v.union(v.string(), v.null()),
-    rawResultEvent: v.optional(v.string()),
-    ...turnCheckpointArgs,
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const report = await ctx.db.get(args.reportId);
-    if (!report || !report.activeWorkflowId) return null;
-
-    await sendCompletionEvent(ctx, evalCompleteEvent, report.activeWorkflowId, {
-      success: args.success,
-      result: args.result,
-      error: args.error,
-      activityLog: args.activityLog,
-    });
-
-    await recordCompletionLog(ctx, {
-      entityType: "evaluation",
-      entityId: String(args.reportId),
-      entityTitle: "Evaluation Report",
-      repoId: report.repoId,
-      rawResultEvent: args.rawResultEvent,
-    });
-
-    return null;
-  },
-});
-
-/** Fetches failed evaluation results and builds the fix prompt and PR description. */
 export const getFixData = internalQuery({
   args: { reportId: v.id("evaluationReports"), docId: v.id("docs") },
   returns: v.object({
@@ -496,7 +337,7 @@ export const getFixData = internalQuery({
     const repo = await ctx.db.get(doc.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const rootDirInstruction = buildRootDirectoryInstruction(
+    const rootDirInstruction = buildReadOnlyRootDirectoryInstruction(
       repo.rootDirectory ?? "",
     );
 
@@ -543,7 +384,6 @@ ${issues.map((issue) => `- [${issue.severity}] ${issue.title}: ${issue.descripti
   },
 });
 
-/** Saves the fix result with the PR URL and marks fix as completed. */
 export const saveFixResult = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),
@@ -551,8 +391,6 @@ export const saveFixResult = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await clearStreamingActivity(ctx, String(args.reportId));
-
     await ctx.db.patch(args.reportId, {
       fixStatus: "fix_completed",
       prUrl: args.prUrl ?? undefined,
@@ -563,7 +401,6 @@ export const saveFixResult = internalMutation({
   },
 });
 
-/** Marks the fix phase as errored and clears the active workflow. */
 export const saveFixError = internalMutation({
   args: {
     reportId: v.id("evaluationReports"),
@@ -571,8 +408,6 @@ export const saveFixError = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await clearStreamingActivity(ctx, String(args.reportId));
-
     await ctx.db.patch(args.reportId, {
       fixStatus: "fix_error",
       activeWorkflowId: undefined,
@@ -582,40 +417,6 @@ export const saveFixError = internalMutation({
   },
 });
 
-/** Receives sandbox fix completion callback and forwards the event to the active workflow. */
-export const handleFixCompletion = authMutation({
-  args: {
-    reportId: v.id("evaluationReports"),
-    success: v.boolean(),
-    result: v.union(v.string(), v.null()),
-    error: v.union(v.string(), v.null()),
-    activityLog: v.union(v.string(), v.null()),
-    rawResultEvent: v.optional(v.string()),
-    ...turnCheckpointArgs,
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const report = await ctx.db.get(args.reportId);
-    if (!report || !report.activeWorkflowId) return null;
-
-    await sendCompletionEvent(ctx, fixCompleteEvent, report.activeWorkflowId, {
-      success: args.success,
-      result: args.result,
-      error: args.error,
-      activityLog: args.activityLog,
-    });
-
-    await recordCompletionLog(ctx, {
-      entityType: "evaluation",
-      entityId: String(args.reportId),
-      entityTitle: "Evaluation Fix",
-      repoId: report.repoId,
-      rawResultEvent: args.rawResultEvent,
-    });
-
-    return null;
-  },
-});
 
 /**
  * Public mutation to start an evaluation workflow from the frontend. Idempotent
@@ -644,12 +445,16 @@ export const startEvaluation = authMutation({
     const repo = await ctx.db.get(args.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const existing = await ctx.db
-      .query("evaluationReports")
-      .withIndex("by_doc", (q) => q.eq("docId", args.docId))
-      .collect();
+    const existing = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("evaluationReports")
+        .withIndex("by_doc", (q) => q.eq("docId", args.docId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const active = existing.find(
-      (r) => r.status === "pending" || r.status === "running",
+      (r) =>
+        (r.kind ?? "code") === "code" &&
+        (r.status === "pending" || r.status === "running"),
     );
     if (active) return active._id;
 
@@ -657,6 +462,7 @@ export const startEvaluation = authMutation({
     const reportId = await ctx.db.insert("evaluationReports", {
       repoId: args.repoId,
       docId: args.docId,
+      kind: "code",
       status: "pending",
       issues: [],
       branchName: args.branchName,
@@ -664,19 +470,15 @@ export const startEvaluation = authMutation({
       updatedAt: now,
     });
 
-    const workflowId = await workflow.start(
-      ctx,
-      internal.evaluationWorkflow.evaluationWorkflow,
-      {
+    await startAgentJob(ctx, reportId, () =>
+      workflow.start(ctx, internal.evaluationWorkflow.evaluationWorkflow, {
         reportId,
         docId: args.docId,
         userId: ctx.userId,
         installationId: repo.installationId,
         branchName: args.branchName,
-      },
+      }),
     );
-
-    await trackEvaluationWorkflow(ctx, reportId, workflowId);
 
     return reportId;
   },
@@ -710,9 +512,7 @@ export const startFix = authMutation({
     const repo = await ctx.db.get(report.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    // Retries need a unique branch — the previous push is not forced, so reusing
-    // the name would fail if the prior attempt already pushed.
-    const base = `eva/eval-fix-${String(args.reportId).slice(-8)}`;
+    const base = `${EVA_BRANCH_PREFIX}eval-fix-${String(args.reportId).slice(-8)}`;
     const fixBranchName = report.fixBranchName
       ? `${base}-r${Date.now().toString(36)}`
       : base;
@@ -723,20 +523,16 @@ export const startFix = authMutation({
       updatedAt: Date.now(),
     });
 
-    const workflowId = await workflow.start(
-      ctx,
-      internal.evaluationWorkflow.fixWorkflow,
-      {
+    await startAgentJob(ctx, args.reportId, () =>
+      workflow.start(ctx, internal.evaluationWorkflow.fixWorkflow, {
         reportId: args.reportId,
         docId: report.docId,
         userId: ctx.userId,
         installationId: repo.installationId,
         baseBranch: report.branchName,
         fixBranchName,
-      },
+      }),
     );
-
-    await trackEvaluationWorkflow(ctx, args.reportId, workflowId);
 
     return null;
   },

@@ -3,10 +3,33 @@
 import type { GenericActionCtx } from "convex/server";
 import { quote } from "shell-quote";
 import { formatDurationMsShort } from "@eva/shared/duration";
-import { getInstallationToken } from "../githubAuth";
+import { redactSecrets } from "@eva/shared/redactSecrets";
+import {
+  AUTO_PUBLISH_BRANCH_GIT_CONFIG,
+  CHAT_BRANCH_GIT_CONFIG,
+  COMMIT_EXCLUDE_PATHSPECS,
+  READ_ONLY_CHECKOUT_GIT_CONFIG,
+} from "@eva/shared/gitDefaults";
+import {
+  isEvaOwnedBranch,
+  planBranchPublish,
+  type CheckoutFacts,
+  type PublishPlan,
+} from "@eva/shared/branchPublish";
+import {
+  mintSandboxGitToken,
+  SANDBOX_GIT_WRITE,
+  type SandboxGitAccess,
+} from "../githubAuth";
+import type { DataModel, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import type { DataModel } from "../_generated/dataModel";
-import type { SandboxClient, SandboxHandle } from "../_sandbox/provider";
+import { aveSandboxEnv } from "../_ave/sandboxEnv";
+import { resolveSandboxCredentials } from "../envVarResolver";
+import type {
+  SandboxClient,
+  SandboxHandle,
+  SandboxMount,
+} from "../_sandbox/provider";
 import {
   execHandle,
   LEGACY_WORKSPACE_DIR,
@@ -16,7 +39,6 @@ import {
   RESUME_READY_TIMEOUT_SECONDS,
   bootstrapVercelDocker,
   ensureSandboxRunning,
-  sleep,
   withTimeout,
   workspaceDirShell,
 } from "./helpers";
@@ -26,17 +48,35 @@ import {
 } from "./devServer";
 import { isSandboxGoneError } from "./sandboxErrors";
 import { writeSandboxFile } from "./sandboxFiles";
-import { ensureGitCredentialHelper } from "./gitCredentials";
+import {
+  deleteSandboxAndCredentials,
+  ensureGitCredentialHelper,
+  prepareRuntimeDirectory,
+} from "./gitCredentials";
 import { isMissingRemoteRefFetchFailure } from "../_git/remoteRef";
 import { gitRemoteAuthPrefix } from "./gitRemoteCommand";
 import {
-  isEvaOwnedBranch,
   parseGitNameOnlyList,
   rewrittenBranchIsOwnHistory,
   rewrittenBranchPublishError,
 } from "./divergedPublish";
 import { ensureSwapFile } from "./swap";
-import { COREPACK_SANDBOX_ENV } from "../_sandbox/vercelEnvFile";
+import { PACKAGE_HELPER_SCRIPT, pkgInstall } from "./packageManager";
+import {
+  AGENT_CLI_PATH_LINE,
+  RUNTIME_ENV,
+  RUNTIME_ENV_LOADER,
+  COREPACK_SANDBOX_ENV,
+} from "../_sandbox/vercelEnvFile";
+import {
+  DRIVE_CACHE_ENV,
+  DRIVE_CACHE_READER,
+  DRIVE_CACHE_WRITER,
+  DRIVE_MOUNT_PATH,
+  driveCacheName,
+  driveCacheSetupScript,
+  type DriveCacheRole,
+} from "../_sandbox/driveCache";
 import {
   EVA_ENV_FILE,
   ensureEvaEnvInteractiveHookScript,
@@ -44,6 +84,9 @@ import {
   VERCEL_DEFAULT_EXPOSED_PORTS,
 } from "../_sandbox/vercelProvider";
 import { buildSandboxLabels } from "../_sandbox/tags";
+import type { SessionSandboxProfile } from "../_sessions/owner";
+import { errorMessage } from "@vvedantb/server";
+import { sleep } from "../_shared/async";
 
 type ActionCtx = GenericActionCtx<DataModel>;
 
@@ -62,7 +105,6 @@ export type RepoSyncStrategy =
 
 const SESSION_LIFECYCLE: SandboxLifecycle = {
   autoStopInterval: 24 * 60,
-  // Auto-archive after 1 day; no auto-delete.
   autoArchiveInterval: 1 * 24 * 60,
 };
 
@@ -78,12 +120,10 @@ const PNPM_INSTALL_TIMEOUT_SECONDS = 900;
 const YARN_INSTALL_TIMEOUT_SECONDS = 900;
 const NPM_INSTALL_TIMEOUT_SECONDS = 900;
 
-/** Logs a git-related message with a consistent prefix. */
 function logGit(message: string): void {
   console.log(`[sandbox][git] ${message}`);
 }
 
-/** Checks if an error message indicates a sandbox execution timeout. */
 function isSandboxExecTimeout(message: string): boolean {
   const lower = message.toLowerCase();
   return (
@@ -92,7 +132,6 @@ function isSandboxExecTimeout(message: string): boolean {
   );
 }
 
-/** Kills stale git processes and removes lock files after a timeout. */
 async function cleanupTimedOutGitState(sandbox: SandboxHandle): Promise<void> {
   logGit(
     "cleanupTimedOutGitState: killing stale git processes and removing lock files",
@@ -108,38 +147,40 @@ async function cleanupTimedOutGitState(sandbox: SandboxHandle): Promise<void> {
     logGit("cleanupTimedOutGitState: cleanup completed");
   } catch (error) {
     logGit(
-      `cleanupTimedOutGitState: cleanup failed (best-effort): ${error instanceof Error ? error.message : String(error)}`,
+      `cleanupTimedOutGitState: cleanup failed (best-effort): ${errorMessage(error)}`,
     );
   }
 }
 
-/** Strips GitHub tokens from command strings for safe logging.
- * Matches all GitHub token prefixes (ghs_, ghp_, gho_, ghu_) regardless of URL escaping.
- */
-function sanitizeCommand(command: string): string {
-  return command.replace(/gh[spou]_[A-Za-z0-9_]+/g, "***");
+const SANDBOX_GIT_LOCK_PATH = "/tmp/eva-git.lock";
+
+function withSandboxGitLock(command: string, timeoutSeconds: number): string {
+  return `flock -w ${Math.max(1, timeoutSeconds - 1)} ${SANDBOX_GIT_LOCK_PATH} bash -c ${quote([command])}`;
 }
 
-/** Executes a git command, cleaning up lock files on timeout errors. */
 async function execGitCommand(
   sandbox: SandboxHandle,
   command: string,
   timeoutSeconds: number,
 ): Promise<string> {
-  const sanitized = sanitizeCommand(command);
+  const sanitized = redactSecrets(command);
   const startedAt = Date.now();
   logGit(`exec [timeout=${timeoutSeconds}s]: ${sanitized}`);
   try {
-    const result = await execHandle(sandbox, command, timeoutSeconds);
+    const result = await execHandle(
+      sandbox,
+      withSandboxGitLock(command, timeoutSeconds),
+      timeoutSeconds,
+    );
     logGit(
       `exec completed in ${formatDurationMsShort(Date.now() - startedAt)}: ${sanitized}`,
     );
     return result;
   } catch (error) {
     const elapsed = Date.now() - startedAt;
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     logGit(
-      `exec failed after ${formatDurationMsShort(elapsed)} [timeout=${timeoutSeconds}s]: ${sanitized} — ${message}`,
+      `exec failed after ${formatDurationMsShort(elapsed)} [timeout=${timeoutSeconds}s]: ${sanitized} — ${redactSecrets(message)}`,
     );
     if (isSandboxExecTimeout(message)) {
       await cleanupTimedOutGitState(sandbox);
@@ -150,7 +191,6 @@ async function execGitCommand(
 
 const SDK_TIMEOUT_BUFFER_MS = 15_000;
 
-/** Wraps a sandbox git call with timeout, logging, and stale-process cleanup. */
 async function execSdkGitOperation<T>(
   sandbox: SandboxHandle,
   label: string,
@@ -171,7 +211,7 @@ async function execSdkGitOperation<T>(
     return result;
   } catch (error) {
     const elapsed = Date.now() - startedAt;
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     logGit(
       `sdk failed after ${formatDurationMsShort(elapsed)} [timeout=${timeoutSeconds}s]: ${label} — ${message}`,
     );
@@ -182,7 +222,6 @@ async function execSdkGitOperation<T>(
   }
 }
 
-/** Wraps a git operation with timing logs and error reporting. */
 export async function runLoggedGitStep<T>(
   label: string,
   details: string,
@@ -198,13 +237,12 @@ export async function runLoggedGitStep<T>(
     return result;
   } catch (error) {
     logGit(
-      `${label} failed after ${formatDurationMsShort(Date.now() - startedAt)}${details ? ` (${details})` : ""}: ${error instanceof Error ? error.message : String(error)}`,
+      `${label} failed after ${formatDurationMsShort(Date.now() - startedAt)}${details ? ` (${details})` : ""}: ${errorMessage(error)}`,
     );
     throw error;
   }
 }
 
-/** Deduplicates and trims branch names, removing empty entries. */
 function normalizeBranchNames(branchNames: string[]): string[] {
   const normalized: string[] = [];
   for (const branchName of branchNames) {
@@ -217,22 +255,17 @@ function normalizeBranchNames(branchNames: string[]): string[] {
   return normalized;
 }
 
-/** Git refuses whitespace in ref names; anything else is unsafe to inject. */
 function isSafeBranchName(branchName: string): boolean {
   return /^[^\s\\:?*[~^]+$/.test(branchName) && !branchName.includes("..");
 }
 
-function isRetryableGitNetworkError(message: string): boolean {
+export function isTransientTransportError(message: string): boolean {
   const lower = message.toLowerCase();
   return (
     isSandboxExecTimeout(message) ||
     lower.includes("status code 502") ||
     lower.includes("status code 503") ||
     lower.includes("status code 504") ||
-    lower.includes("status code 401") ||
-    lower.includes("http 401") ||
-    lower.includes("authentication failed") ||
-    lower.includes("could not read username") ||
     lower.includes("fetch failed") ||
     lower.includes("econnreset") ||
     lower.includes("econnrefused") ||
@@ -248,10 +281,26 @@ function isRetryableGitNetworkError(message: string): boolean {
   );
 }
 
-/**
- * A concurrent writer moved the same branch after our last fetch. "stale info"
- * is the `--force-with-lease` variant: the leased sha is no longer the tip.
- */
+export function isRetryableGitNetworkError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    isTransientTransportError(message) ||
+    lower.includes("internal server error") ||
+    lower.includes("status code 500") ||
+    lower.includes("status code 401") ||
+    lower.includes("http 401") ||
+    lower.includes("authentication failed") ||
+    lower.includes("could not read username")
+  );
+}
+
+export function isRetryableSessionStepError(message: string): boolean {
+  return (
+    isTransientTransportError(message) ||
+    message.toLowerCase().includes("network")
+  );
+}
+
 function isNonFastForwardPushError(message: string): boolean {
   const lower = message.toLowerCase();
   return (
@@ -262,12 +311,19 @@ function isNonFastForwardPushError(message: string): boolean {
   );
 }
 
-/** Retries transient git network operations with short backoff. */
-async function retryGitNetworkOperation<T>(
+export async function retryGitNetworkOperation<T>(
   label: string,
   details: string,
   fn: () => Promise<T>,
-  maxAttempts = 3,
+  {
+    maxAttempts = 3,
+    delayStepMs = 1000,
+    isRetryable = isRetryableGitNetworkError,
+  }: {
+    maxAttempts?: number;
+    delayStepMs?: number;
+    isRetryable?: (message: string) => boolean;
+  } = {},
 ): Promise<T> {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
@@ -279,19 +335,16 @@ async function retryGitNetworkOperation<T>(
       }
       return result;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const shouldRetry =
-        attempt < maxAttempts && isRetryableGitNetworkError(message);
+      const message = errorMessage(error);
+      const shouldRetry = attempt < maxAttempts && isRetryable(message);
       if (!shouldRetry) {
         throw error;
       }
-      const delayMs = 1000 * attempt;
+      const delayMs = delayStepMs * attempt;
       logGit(
         `${label} retrying in ${delayMs}ms after attempt ${attempt}/${maxAttempts}${details ? ` (${details})` : ""}: ${message}`,
       );
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, delayMs);
-      });
+      await sleep(delayMs);
     }
   }
   throw new Error(
@@ -299,56 +352,96 @@ async function retryGitNetworkOperation<T>(
   );
 }
 
-/** Creates a new sandbox with GitHub auth and git configuration. */
-export async function createSandbox(
+export async function installRuntimeEnv(
+  sandbox: SandboxHandle,
+  installationId: number,
+  env: Record<string, string>,
+) {
+  await prepareRuntimeDirectory(sandbox);
+  const shellEnv = { ...env };
+  delete shellEnv.CODEX_AUTH_JSON;
+  delete shellEnv.CODEX_AUTH_JSON_BASE64;
+  await writeSandboxFile(sandbox, RUNTIME_ENV, renderEvaEnvFile(shellEnv));
+  await writeSandboxFile(
+    sandbox,
+    EVA_ENV_FILE,
+    renderEvaEnvFile({
+      VNC_RESOLUTION: "1920x1080",
+      ...COREPACK_SANDBOX_ENV,
+      ...DRIVE_CACHE_ENV,
+      INSTALLATION_ID: String(installationId),
+    }) + RUNTIME_ENV_LOADER + AGENT_CLI_PATH_LINE,
+  );
+}
+
+async function sandboxHoldsRepo(
+  ctx: ActionCtx,
+  sandboxId: string,
+): Promise<boolean> {
+  return !(await ctx.runQuery(internal._ave.session.isAveSandbox, { sandboxId }));
+}
+
+export async function restoreRuntimeCredentials(
+  ctx: ActionCtx,
+  sandbox: SandboxHandle,
+  repoId: Id<"githubRepos">,
+) {
+  const [repo, { sandboxEnvVars }, holdsRepo] = await Promise.all([
+    ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
+    resolveSandboxCredentials(ctx, repoId),
+    sandboxHoldsRepo(ctx, sandbox.id),
+  ]);
+  if (!repo) throw new Error("Missing sandbox repository");
+  if (!holdsRepo) {
+    await installRuntimeEnv(
+      sandbox,
+      repo.installationId,
+      aveSandboxEnv(sandboxEnvVars),
+    );
+    return;
+  }
+  await installRuntimeEnv(sandbox, repo.installationId, {
+    ...sandboxEnvVars,
+    REPO_ID: repoId,
+  });
+  await ensureGitCredentialHelper(ctx, sandbox, repo.installationId, repo);
+}
+
+async function createSandbox(
   client: SandboxClient,
+  gitAccess: SandboxGitAccess,
   installationId: number,
   sandboxEnvVars: Record<string, string>,
   lifecycle: SandboxLifecycle,
   snapshotName?: string,
   readyTimeoutSeconds?: number,
-  // Fired as soon as Sandbox.create returns — before jq/git/docker setup.
-  // Those post-create steps absorb Vercel's first-command boot penalty
-  // (seconds–tens of seconds); session UI should not wait on them.
   onSandboxAcquired?: (sandbox: SandboxHandle) => Promise<void>,
-  // Boot from a Vercel Container Registry image instead of the legacy runtime.
-  // Only read when there is no snapshot — a restore carries its own image.
-  image?: string,
-  /**
-   * Manager Ave never runs repo services, so installing and polling dockerd
-   * on the Ubuntu universal image is pure wait (dnf is missing, then 90s+60s
-   * of `docker info` loops). Skip it.
-   */
-  skipDocker = false,
+  forkFrom?: string,
+  driveCacheRole: DriveCacheRole = DRIVE_CACHE_READER,
+  profile?: SessionSandboxProfile,
 ): Promise<SandboxHandle> {
+  const repoId = sandboxEnvVars.REPO_ID;
+  const driveMountMode: SandboxMount["mode"] =
+    driveCacheRole === DRIVE_CACHE_WRITER ? "read-write" : "snapshot";
   const details = [
     `installation=${installationId}`,
+    forkFrom ? `forkFrom=${forkFrom}` : "forkFrom=none",
     snapshotName ? `snapshot=${snapshotName}` : "snapshot=none",
-    image ? `image=${image}` : "image=none",
     lifecycle.ephemeral ? "ephemeral=true" : "ephemeral=false",
+    `driveCache=${repoId ? driveCacheRole : "none"}`,
   ].join(", ");
   return await runLoggedGitStep("createSandbox", details, async () => {
     const timeoutSeconds =
       readyTimeoutSeconds ??
-      (snapshotName
+      (snapshotName || forkFrom
         ? SNAPSHOT_SANDBOX_READY_TIMEOUT_SECONDS
         : DEFAULT_SANDBOX_READY_TIMEOUT_SECONDS);
 
-    // Create does not need the GitHub token at API time (env is a
-    // post-create file write). Overlap token fetch with Sandbox.create, then
-    // write the env file AFTER onSandboxAcquired so the UI goes active before
-    // the first-command boot penalty.
-    const tokenPromise = getInstallationToken(installationId);
-
     const sandbox = await client.create({
       snapshot: snapshotName,
-      image,
-      ports: [...VERCEL_DEFAULT_EXPOSED_PORTS],
+      ...(forkFrom ? { forkFrom } : {}),
+      ports: [...(profile?.ports ?? VERCEL_DEFAULT_EXPOSED_PORTS)],
       envVars: {
-        // VNC_RESOLUTION is read by the snapshot's ComputerUse plugin at startup
-        // (Xvfb + x11vnc). Setting it here makes the desktop start at 1920x1080
-        // natively — overriding the snapshot Dockerfile's 1280x720 default — so
-        // we don't have to rely on a post-start xrandr resize.
         VNC_RESOLUTION: "1920x1080",
         ...sandboxEnvVars,
       },
@@ -357,9 +450,6 @@ export async function createSandbox(
         autoArchiveMinutes: lifecycle.autoArchiveInterval,
         autoDeleteMinutes: lifecycle.autoDeleteInterval,
         ephemeral: lifecycle.ephemeral,
-        // Stamp Eva tags when ENVIRONMENT is set (Vercel dashboard/CLI filter).
-        // Max 5 on Vercel — buildSandboxLabels caps + merges caller overrides.
-        // Without ENVIRONMENT, labels pass through unchanged (seed-prep only).
         labels: buildSandboxLabels({
           ephemeral: lifecycle.ephemeral,
           labels: lifecycle.labels,
@@ -367,46 +457,35 @@ export async function createSandbox(
         }),
       },
       readyTimeoutSeconds: timeoutSeconds,
+      ...(profile?.vcpus !== undefined ? { vcpus: profile.vcpus } : {}),
+      mounts: repoId
+        ? [
+            {
+              path: DRIVE_MOUNT_PATH,
+              volumeName: driveCacheName(repoId),
+              mode: driveMountMode,
+            },
+          ]
+        : undefined,
     });
     logGit(
       `createSandbox: created id=${sandbox.id}, cpu=${sandbox.cpu}, memory=${sandbox.memory}, disk=${sandbox.disk}`,
     );
-    // Outer callers only see the returned handle. If post-create setup throws
-    // before return, their `sandbox` var stays unset and they cannot delete —
-    // so orphans must be cleaned up here.
     try {
+      const env =
+        gitAccess.kind === "none"
+          ? sandboxEnvVars
+          : {
+              ...sandboxEnvVars,
+              GITHUB_TOKEN: (await mintSandboxGitToken(installationId, gitAccess))
+                .token,
+            };
+      await runLoggedGitStep("createSandbox.writeEvaEnv", sandbox.id, () =>
+        installRuntimeEnv(sandbox, installationId, env),
+      );
       if (onSandboxAcquired) {
         await onSandboxAcquired(sandbox);
       }
-      const token = await tokenPromise;
-      await runLoggedGitStep("createSandbox.writeEvaEnv", sandbox.id, () =>
-        writeSandboxFile(
-          sandbox,
-          EVA_ENV_FILE,
-          renderEvaEnvFile({
-            VNC_RESOLUTION: "1920x1080",
-            ...COREPACK_SANDBOX_ENV,
-            ...sandboxEnvVars,
-            GITHUB_TOKEN: token,
-            INSTALLATION_ID: String(installationId),
-          }),
-        ),
-      );
-      // Belt-and-suspenders for login shells; tmux Console already sources
-      // eva-env. Never fail create over this hook.
-      try {
-        await runLoggedGitStep(
-          "createSandbox.ensureEvaEnvInteractiveHook",
-          sandbox.id,
-          () =>
-            execHandle(sandbox, ensureEvaEnvInteractiveHookScript(), 30, "/"),
-        );
-      } catch (hookError) {
-        console.warn(
-          `[sandbox][git] createSandbox.ensureEvaEnvInteractiveHook failed on ${sandbox.id} (continuing): ${hookError instanceof Error ? hookError.message : String(hookError)}`,
-        );
-      }
-
       const appSlug = process.env.GITHUB_APP_SLUG;
       const botUserId = process.env.GITHUB_BOT_USER_ID;
       if (!appSlug || !botUserId) {
@@ -414,76 +493,54 @@ export async function createSandbox(
           "GITHUB_APP_SLUG and GITHUB_BOT_USER_ID must be set in Convex env",
         );
       }
-      // Fresh Vercel node24 sandboxes ship without `jq`, which the git credential
-      // helper (git-credential-eva) shells out to on every authenticated
-      // fetch/push. Without it, syncRepo/fetchBaseBranch fail with exit 128
-      // ("jq: command not found") before the seed toolchain stage ever runs.
-      // Timed individually (vs. one blanket log) so slow session creates can be
-      // attributed to a specific step from Convex logs alone.
-      await runLoggedGitStep("createSandbox.ensureJq", sandbox.id, () =>
-        execHandle(
-          sandbox,
-          "command -v jq >/dev/null 2>&1 || sudo dnf install -y jq >/dev/null 2>&1 || true",
-          120,
+      await Promise.all([
+        runLoggedGitStep("createSandbox.driveCache", sandbox.id, () =>
+          execHandle(sandbox, driveCacheSetupScript(), 60, "/"),
         ),
-      );
-      await runLoggedGitStep(
-        "createSandbox.gitConfig",
-        sandbox.id,
-        async () => {
-          await execHandle(
-            sandbox,
-            `git config --global user.name "${appSlug}[bot]" && git config --global user.email "${botUserId}+${appSlug}[bot]@users.noreply.github.com"`,
-            10,
-          );
-          // Snapshot-restored /tmp/repo is owned by vercel-sandbox; session git
-          // commands run as a different uid and hit "dubious ownership" without this.
-          await execHandle(
-            sandbox,
-            "git config --global --add safe.directory '*'",
-            10,
-          );
-          // Agents (esp. Cursor ship skills) often run `git pull` without
-          // --rebase/--no-rebase; modern git fatals on divergent branches unless
-          // a default is set. Rebase keeps session history linear when they do.
-          await execHandle(sandbox, "git config --global pull.rebase true", 10);
-        },
-      );
-
-      // Every sandbox eva creates — session, quick task, project chat or seed
-      // prep — starts here, and the memory-hungry stages that follow (snapshot
-      // dependency install, `next build`, the first Convex backend open) all run
-      // before any resume path could provision swap. ensureSandboxRunning covers
-      // later boots; this covers the first one.
-      await runLoggedGitStep("createSandbox.ensureSwap", sandbox.id, () =>
-        ensureSwapFile(sandbox),
-      );
-
-      // Start Docker daemon if available (for Docker-in-Docker / Supabase local
-      // dev). Idempotent — also re-invoked from ensureSandboxRunning on resume
-      // since dockerd doesn't survive auto-stop. Already fast-paths on an
-      // already-running daemon (`docker info` check first); the timing
-      // wrapper just makes that fast path visible in logs instead of assumed.
-      // Orchestrator: no containers, and the universal image has no docker
-      // binary — the bootstrap would sit in a 90s poll then another 60s.
-      if (!skipDocker) {
-        await runLoggedGitStep(
-          "createSandbox.bootstrapDocker",
+        runLoggedGitStep("createSandbox.ensureSwap", sandbox.id, () =>
+          ensureSwapFile(sandbox),
+        ),
+        runLoggedGitStep(
+          "createSandbox.ensureEvaEnvInteractiveHook",
           sandbox.id,
-          () => bootstrapVercelDocker(sandbox),
-        );
-      }
+          () =>
+            execHandle(sandbox, ensureEvaEnvInteractiveHookScript(), 30, "/"),
+        ).catch((hookError) => {
+          console.warn(
+            `[sandbox][git] createSandbox.ensureEvaEnvInteractiveHook failed on ${sandbox.id} (continuing): ${errorMessage(hookError)}`,
+          );
+        }),
+        runLoggedGitStep("createSandbox.ensureJq", sandbox.id, () =>
+          execHandle(
+            sandbox,
+            `${PACKAGE_HELPER_SCRIPT}\ncommand -v jq >/dev/null 2>&1 || ${pkgInstall("jq")} || true`,
+            120,
+          ),
+        ),
+        runLoggedGitStep("createSandbox.gitConfig", sandbox.id, () =>
+          execHandle(
+            sandbox,
+            [
+              `git config --global user.name "${appSlug}[bot]"`,
+              `git config --global user.email "${botUserId}+${appSlug}[bot]@users.noreply.github.com"`,
+              "git config --global --add safe.directory '*'",
+              "git config --global pull.rebase true",
+            ].join(" && "),
+            10,
+          ),
+        ),
+      ]);
 
       return sandbox;
     } catch (error) {
       console.warn(
-        `[sandbox][git] createSandbox: post-create setup failed for ${sandbox.id}; deleting orphan: ${error instanceof Error ? error.message : String(error)}`,
+        `[sandbox][git] createSandbox: post-create setup failed for ${sandbox.id}; deleting orphan: ${errorMessage(error)}`,
       );
       try {
         await sandbox.delete();
       } catch (deleteError) {
         console.warn(
-          `[sandbox][git] createSandbox: orphan delete failed for ${sandbox.id}: ${deleteError instanceof Error ? deleteError.message : String(deleteError)}`,
+          `[sandbox][git] createSandbox: orphan delete failed for ${sandbox.id}: ${errorMessage(deleteError)}`,
         );
       }
       throw error;
@@ -491,27 +548,14 @@ export async function createSandbox(
   });
 }
 
-/** Returns the bare HTTPS remote URL for a GitHub repo (no embedded token). */
 function bareGitHubRepoUrl(owner: string, name: string): string {
   return `https://github.com/${owner}/${name}.git`;
 }
 
 export type FetchOriginResult = {
-  /** False when a specific ref was requested and is gone on the remote. */
   fetched: boolean;
 };
 
-/**
- * Fetches refs from the GitHub remote origin, optionally pruning stale refs.
- * Always fetches full history (no --depth) — shallow clones cause issues with rebasing, blame, and merges.
- *
- * Auth comes from the eva git credential helper installed at sandbox
- * bootstrap; the remote URL no longer carries a token.
- *
- * A missing specific ref (git exit 128 "couldn't find remote ref") is a
- * handled outcome — deleted automation branches, never-pushed task branches —
- * not a thrown command failure.
- */
 export async function fetchOrigin(
   sandbox: SandboxHandle,
   owner: string,
@@ -542,7 +586,7 @@ export async function fetchOrigin(
             opts?.timeoutSeconds ?? 240,
           );
         },
-        opts?.retryAttempts,
+        { maxAttempts: opts?.retryAttempts },
       );
       return { fetched: true };
     } catch (error) {
@@ -557,13 +601,6 @@ export async function fetchOrigin(
   });
 }
 
-/**
- * Fetches specific branch refs from origin, falling back to individual fetches on missing refs.
- * Always fetches full history (no --depth) — shallow clones cause issues with rebasing, blame, and merges.
- *
- * Auth comes from the eva git credential helper installed at sandbox
- * bootstrap; the remote URL no longer carries a token.
- */
 export async function fetchBranchRefs(
   sandbox: SandboxHandle,
   owner: string,
@@ -573,7 +610,6 @@ export async function fetchBranchRefs(
     prune?: boolean;
     timeoutSeconds?: number;
     retryAttempts?: number;
-    /** Absolute clone path to fetch into. Defaults to the primary `/tmp/repo`. */
     workspaceDir?: string;
   },
 ): Promise<string[]> {
@@ -609,6 +645,12 @@ export async function fetchBranchRefs(
           }
           const fetchedBranches: string[] = [];
           for (const [index, refspec] of refspecs.entries()) {
+            if (
+              index === refspecs.length - 1 &&
+              fetchedBranches.length === index
+            ) {
+              break;
+            }
             try {
               await execGitCommand(
                 sandbox,
@@ -628,12 +670,11 @@ export async function fetchBranchRefs(
           return fetchedBranches;
         }
       },
-      opts?.retryAttempts,
+      { maxAttempts: opts?.retryAttempts },
     );
   });
 }
 
-/** Syncs the sandbox repo with the remote using the given strategy. */
 export async function syncRepo(
   sandbox: SandboxHandle,
   owner: string,
@@ -662,7 +703,6 @@ export async function syncRepo(
   });
 }
 
-/** Checks whether the remote tracking ref origin/<branch> exists (SDK branches() only lists local). */
 async function remoteTrackingBranchExists(
   sandbox: SandboxHandle,
   branch: string,
@@ -678,7 +718,6 @@ async function remoteTrackingBranchExists(
   return result === "yes";
 }
 
-/** Resolves the best available base ref: prefers origin/<base>, falls back to local, then HEAD. */
 export async function resolveBaseTarget(
   sandbox: SandboxHandle,
   baseBranch: string,
@@ -686,7 +725,6 @@ export async function resolveBaseTarget(
   if (await remoteTrackingBranchExists(sandbox, baseBranch)) {
     return { ref: `origin/${baseBranch}`, source: "remote" };
   }
-  // Check local branches via SDK
   const branchList = await execSdkGitOperation(
     sandbox,
     `branches`,
@@ -699,7 +737,6 @@ export async function resolveBaseTarget(
   return { ref: "HEAD", source: "head" };
 }
 
-/** Resolves the best local starting ref for a working branch. */
 async function resolveBranchStartTarget(
   sandbox: SandboxHandle,
   branchName: string,
@@ -708,7 +745,6 @@ async function resolveBranchStartTarget(
   ref: string;
   source: "localBranch" | "remoteBranch" | "base";
 }> {
-  // Check local branches via SDK
   const branchList = await execSdkGitOperation(
     sandbox,
     `branches`,
@@ -725,20 +761,6 @@ async function resolveBranchStartTarget(
   return { ref, source: "base" };
 }
 
-/**
- * Pins the working branch's upstream to `origin/<branchName>`.
- *
- * `git checkout -B <branch> origin/<base>` tracks the START POINT, so the branch
- * was left tracking `origin/<base>` — a bare `git push` then either fataled
- * (push.default=simple, names differ) or, with push.default=upstream, aimed
- * straight at the base branch, and `git pull` silently rebased onto it.
- *
- * Written as config rather than `git branch --set-upstream-to`, which needs the
- * remote-tracking ref to exist — the remote branch is deliberately not created
- * until there is a commit to publish (see `pushBranchToOrigin`).
- *
- * Best-effort: never fails branch setup.
- */
 async function pinBranchUpstream(
   sandbox: SandboxHandle,
   branchName: string,
@@ -748,22 +770,20 @@ async function pinBranchUpstream(
   try {
     await execGitCommand(
       sandbox,
-      `cd ${workspaceDir} && git config ${quote([`branch.${branchName}.remote`])} origin && git config ${quote([`branch.${branchName}.merge`])} ${quote([`refs/heads/${branchName}`])}`,
+      `cd ${workspaceDir} && ${pinBranchUpstreamShell(branchName)}`,
       15,
     );
   } catch (error) {
     logGit(
-      `pinBranchUpstream: failed for ${branchName} (continuing): ${error instanceof Error ? error.message : String(error)}`,
+      `pinBranchUpstream: failed for ${branchName} (continuing): ${errorMessage(error)}`,
     );
   }
 }
 
-/**
- * Matches git's unresolved-index refusals: "<path>: needs merge", "error: you
- * need to resolve your current index first", "you have unmerged files", and
- * "MERGE_HEAD exists". Kept narrow on purpose — anything else (auth, network,
- * missing refs) must keep failing loudly, not be reset away.
- */
+function pinBranchUpstreamShell(branchName: string): string {
+  return `git config ${quote([`branch.${branchName}.remote`])} origin && git config ${quote([`branch.${branchName}.merge`])} ${quote([`refs/heads/${branchName}`])}`;
+}
+
 export function isUnresolvedGitIndexError(message: string): boolean {
   const lower = message.toLowerCase();
   return (
@@ -775,15 +795,6 @@ export function isUnresolvedGitIndexError(message: string): boolean {
   );
 }
 
-/**
- * Aborts a merge/rebase/cherry-pick/revert left in progress on a reused
- * sandbox, then clears any unmerged entries still in the index. An agent run
- * that dies mid-merge leaves the VM in this state, and every later checkout
- * refuses with "needs merge; you need to resolve your current index first" —
- * so session reuse could never start again on that box. Aborting restores the
- * pre-operation HEAD: committed work survives; only the unfinished conflicted
- * attempt is discarded.
- */
 export async function recoverUnresolvedGitIndex(
   sandbox: SandboxHandle,
 ): Promise<void> {
@@ -797,8 +808,6 @@ export async function recoverUnresolvedGitIndex(
         `if [ -d .git/rebase-merge ] || [ -d .git/rebase-apply ]; then echo "aborting in-progress rebase"; git rebase --abort || true; fi`,
         `if [ -f .git/CHERRY_PICK_HEAD ]; then echo "aborting in-progress cherry-pick"; git cherry-pick --abort || true; fi`,
         `if [ -f .git/REVERT_HEAD ]; then echo "aborting in-progress revert"; git revert --abort || true; fi`,
-        // Unmerged entries can outlive the operation marker (or the abort);
-        // reset them so checkout can run again.
         `if [ -n "$(git ls-files --unmerged)" ]; then echo "resetting unmerged index entries"; git reset --merge || git reset --hard HEAD; fi`,
       ].join(" && "),
       60,
@@ -806,7 +815,44 @@ export async function recoverUnresolvedGitIndex(
   );
 }
 
-/** Checks out a session branch, creating it from a remote or base ref if needed. */
+export async function getUserCheckedOutBranch(
+  sandbox: SandboxHandle,
+  branchName: string,
+): Promise<string | null> {
+  const workspaceDir = workspaceDirShell();
+  const quotedLocalHeadRef = quote([`refs/heads/${branchName}`]);
+  const [currentBranch = "", localBranchState = ""] = (
+    await execGitCommand(
+      sandbox,
+      `cd ${workspaceDir} && echo "$(git branch --show-current)|$( (git show-ref --verify --quiet ${quotedLocalHeadRef} && echo exists) || echo missing)"`,
+      10,
+    )
+  )
+    .trim()
+    .split("|");
+  if (
+    currentBranch === "" ||
+    currentBranch === branchName ||
+    localBranchState !== "exists"
+  ) {
+    return null;
+  }
+  return currentBranch;
+}
+
+export async function hasLocalBranch(
+  sandbox: SandboxHandle,
+  branchName: string,
+): Promise<boolean> {
+  const quotedRef = quote([`refs/heads/${branchName}`]);
+  const out = await execGitCommand(
+    sandbox,
+    `cd ${workspaceDirShell()} && ( (git show-ref --verify --quiet ${quotedRef} && echo exists) || echo missing )`,
+    10,
+  );
+  return out.trim() === "exists";
+}
+
 export async function checkoutSessionBranch(
   sandbox: SandboxHandle,
   branchName: string,
@@ -814,64 +860,31 @@ export async function checkoutSessionBranch(
 ): Promise<void> {
   const details = `branch=${branchName}, base=${baseBranch}`;
   await runLoggedGitStep("checkoutSessionBranch", details, async () => {
-    // Check if branch already exists locally via SDK
-    const branchList = await execSdkGitOperation(
-      sandbox,
-      `branches`,
-      () => sandbox.git.branches(WORKSPACE_DIR),
-      10,
-    );
-    if (branchList.branches.includes(branchName)) {
-      // Branch exists locally — check if we're already on it
-      const workspaceDir = workspaceDirShell();
-      const currentBranch = (
-        await execGitCommand(
-          sandbox,
-          `cd ${workspaceDir} && git branch --show-current`,
-          5,
-        )
-      ).trim();
-      if (currentBranch !== branchName) {
-        // Checkout using git command (more reliable than SDK for existing branches)
-        const quotedBranch = quote([branchName]);
-        await execGitCommand(
-          sandbox,
-          `cd ${workspaceDir} && git checkout ${quotedBranch}`,
-          20,
-        );
-      } else {
-        logGit(
-          `checkoutSessionBranch: already on ${branchName}, skipping checkout`,
-        );
-      }
-      // Also self-heals branches created before the upstream pin existed.
-      await pinBranchUpstream(sandbox, branchName);
-      return;
-    }
-    // Branch doesn't exist locally — create from remote tracking or base ref.
-    // `--no-track` on the base fallback: tracking the START POINT is what left
-    // the branch pointing at origin/<base>; pinBranchUpstream then pins the
-    // upstream to origin/<branchName> on both arms.
-    // `-f` on both arms: this path only runs on a fresh sandbox with no user
-    // work, but the dev server can re-dirty generated files between
-    // normalizeSnapshotWorktree and here (e.g. routeTree.gen.ts), and when the
-    // start point moves those files a plain checkout aborts — leaving the
-    // sandbox stuck on the base branch and publish refusing at session end.
-    const { ref: baseTarget } = await resolveBaseTarget(sandbox, baseBranch);
     const quotedBranch = quote([branchName]);
     const quotedRemoteBranch = quote([`origin/${branchName}`]);
-    const quotedBase = quote([baseTarget]);
-    const workspaceDir = workspaceDirShell();
+    const quotedBase = quote([baseBranch]);
+    const pinUpstream = isSafeBranchName(branchName)
+      ? `{ ${pinBranchUpstreamShell(branchName)}; } || echo "pinBranchUpstream failed (continuing)" >&2`
+      : "true";
     await execGitCommand(
       sandbox,
-      `cd ${workspaceDir} && (git checkout -f -b ${quotedBranch} ${quotedRemoteBranch} || git checkout -f --no-track -b ${quotedBranch} ${quotedBase})`,
+      [
+        `cd ${workspaceDirShell()} || exit 1`,
+        `if git show-ref --verify --quiet refs/heads/${quotedBranch}; then`,
+        `  if [ "$(git branch --show-current)" != ${quotedBranch} ]; then git checkout ${quotedBranch} || exit 1; fi`,
+        "else",
+        `  if git rev-parse --verify --quiet refs/remotes/origin/${quotedBase} >/dev/null 2>&1; then start=${quote([`origin/${baseBranch}`])}`,
+        `  elif git show-ref --verify --quiet refs/heads/${quotedBase}; then start=${quotedBase}`,
+        "  else start=HEAD; fi",
+        `  git checkout -f -b ${quotedBranch} ${quotedRemoteBranch} || git checkout -f --no-track -b ${quotedBranch} "$start" || exit 1`,
+        "fi",
+        pinUpstream,
+      ].join("\n"),
       30,
     );
-    await pinBranchUpstream(sandbox, branchName);
   });
 }
 
-/** Checks out a base branch, preferring remote refs but falling back to local snapshot refs. */
 export async function checkoutFetchedBaseBranch(
   sandbox: SandboxHandle,
   baseBranch: string,
@@ -896,8 +909,6 @@ export async function checkoutFetchedBaseBranch(
       return;
     }
     if (source === "local") {
-      // SDK checkoutBranch — simple checkout, no startpoint needed.
-      // Uses WORKSPACE_DIR directly (SDK needs a real path, not a shell expression).
       await execSdkGitOperation(
         sandbox,
         `checkoutBranch ${baseBranch}`,
@@ -914,14 +925,6 @@ export async function checkoutFetchedBaseBranch(
   });
 }
 
-/**
- * Resets tracked files from a snapshot worktree.
- *
- * Seeded runtime snapshots carry /tmp/.startup-commands-done and may also carry
- * untracked local-service state used to restore stopped databases. In that case
- * preserve untracked files; deleting them makes the sandbox skip seeding while
- * starting from an empty DB.
- */
 export async function normalizeSnapshotWorktree(
   sandbox: SandboxHandle,
 ): Promise<void> {
@@ -939,54 +942,30 @@ export async function normalizeSnapshotWorktree(
   );
 }
 
-/** Copies baked sandbox config files into the codebase root after git cleanup. */
-export async function copySandboxConfigFilesToWorkspace(
-  sandbox: SandboxHandle,
-  options?: { force?: boolean },
-): Promise<void> {
-  const workspaceDir = workspaceDirShell();
-  const markerGuard =
-    options?.force === true
-      ? ""
-      : 'if [ -f /tmp/.startup-commands-done ]; then echo "startup commands already ran; skipping sandbox-config copy"; exit 0; fi; ';
-  await runLoggedGitStep(
-    "copySandboxConfigFilesToWorkspace",
-    WORKSPACE_DIR,
-    async () => {
-      await execGitCommand(
-        sandbox,
-        `${markerGuard}if [ -d /home/eva/sandbox-config ] && find /home/eva/sandbox-config -mindepth 1 -maxdepth 1 | read first; then cp -a /home/eva/sandbox-config/. ${workspaceDir}/; fi`,
-        30,
-      );
-    },
-  );
+export function dependencyInstallCommand(pm: string, dir: string): string {
+  if (pm === "pnpm") {
+    return `npm install -g pnpm && cd ${dir} && pnpm install --config.confirm-modules-purge=false`;
+  }
+  if (pm === "yarn") {
+    return `npm install -g yarn && cd ${dir} && yarn install`;
+  }
+  return `cd ${dir} && npm install`;
 }
 
-/** Installs project dependencies using the detected package manager. */
 export async function installDependencies(
   sandbox: SandboxHandle,
   pm: string,
   dir: string = WORKSPACE_DIR,
 ): Promise<void> {
-  if (pm === "pnpm") {
-    await execHandle(
-      sandbox,
-      `npm install -g pnpm && cd ${dir} && pnpm install`,
-      PNPM_INSTALL_TIMEOUT_SECONDS,
-    );
-  } else if (pm === "yarn") {
-    // Bare node24 has no yarn shim — mirror the pnpm branch's global install.
-    await execHandle(
-      sandbox,
-      `npm install -g yarn && cd ${dir} && yarn install`,
-      YARN_INSTALL_TIMEOUT_SECONDS,
-    );
-  } else {
-    await execHandle(sandbox, `cd ${dir} && npm install`, NPM_INSTALL_TIMEOUT_SECONDS);
-  }
+  const timeoutSeconds =
+    pm === "pnpm"
+      ? PNPM_INSTALL_TIMEOUT_SECONDS
+      : pm === "yarn"
+        ? YARN_INSTALL_TIMEOUT_SECONDS
+        : NPM_INSTALL_TIMEOUT_SECONDS;
+  await execHandle(sandbox, dependencyInstallCommand(pm, dir), timeoutSeconds);
 }
 
-/** Best-effort pip for `dir`'s requirements.txt / pyproject.toml (never throws). */
 export async function installPythonDependencies(
   sandbox: SandboxHandle,
   dir: string = WORKSPACE_DIR,
@@ -1003,15 +982,9 @@ export async function installPythonDependencies(
 }
 
 /**
- * Clones a GitHub repo into `destDir` with retry on transient network errors.
- * SDK clone doesn't clean the target dir, so this pre-cleans it first.
- *
- * Extracted from `cloneAndSetupRepo` so a linked repo's clone (into
- * `/tmp/workspace/<name>`, not `WORKSPACE_DIR`) shares the same retry loop
- * instead of copying it — see `linkedRepos.ts`'s `prepareLinkedRepo`. Does
- * NOT install the git credential helper; callers that need it (both current
- * ones do) install it themselves before or after, per their own ordering
- * needs.
+ * Clones into `destDir`, replacing what is there. A symlinked destination is
+ * emptied, not removed: on Boat the workspace links into the snapshot-captured
+ * home dir, and a plain directory would drop the repo from every resume.
  */
 export async function cloneRepoInto(
   sandbox: SandboxHandle,
@@ -1020,15 +993,15 @@ export async function cloneRepoInto(
   name: string,
   destDir: string,
   onProgress?: (label: string) => Promise<void>,
+  gitAccess: SandboxGitAccess = SANDBOX_GIT_WRITE,
 ): Promise<void> {
   if (onProgress) await onProgress("Cloning repository...");
-  const githubToken = await getInstallationToken(installationId);
+  const { token: githubToken } = await mintSandboxGitToken(
+    installationId,
+    gitAccess.kind === "read" ? gitAccess : { kind: "write", repo: { name } },
+  );
   const repoUrl = `https://github.com/${owner}/${name}.git`;
 
-  // Empty a symlinked destination instead of removing it: on Boat the
-  // workspace is a link into the snapshot-captured home dir (see
-  // BOOTSTRAP_SCRIPT in _sandbox/boatProvider.ts), and replacing it with a
-  // plain directory would drop the repo from every resume and fork.
   const dest = quote([destDir]);
   await execHandle(
     sandbox,
@@ -1036,50 +1009,36 @@ export async function cloneRepoInto(
     30,
   );
 
-  const maxCloneAttempts = 3;
-  for (let attempt = 1; attempt <= maxCloneAttempts; attempt += 1) {
-    try {
-      await execSdkGitOperation(
+  await retryGitNetworkOperation(
+    "cloneRepoInto",
+    `${owner}/${name}`,
+    () =>
+      execSdkGitOperation(
         sandbox,
         `clone ${owner}/${name}`,
         () =>
           sandbox.git.clone(repoUrl, destDir, "x-access-token", githubToken),
         REPO_CLONE_TIMEOUT_SECONDS,
-      );
-      if (attempt > 1) {
-        logGit(
-          `cloneRepoInto: clone recovered on attempt ${attempt}/${maxCloneAttempts} for ${owner}/${name}`,
-        );
-      }
-      return;
-    } catch (error) {
-      if (!(error instanceof Error)) {
-        throw error;
-      }
-      const shouldRetry =
-        attempt < maxCloneAttempts &&
-        isRetryableGitNetworkError(error.message);
-      if (!shouldRetry) {
-        throw error;
-      }
-      const delayMs = attempt * 2000;
-      logGit(
-        `cloneRepoInto: clone retrying in ${delayMs}ms after attempt ${attempt}/${maxCloneAttempts} for ${owner}/${name}: ${error.message}`,
-      );
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, delayMs);
-      });
-    }
-  }
+      ),
+    { delayStepMs: 2000 },
+  );
 }
 
-/**
- * Clones a GitHub repo into the sandbox and optionally installs dependencies.
- *
- * The eva git credential helper is installed before the clone so the SDK
- * call can use a bare HTTPS URL — no token in the URL, no token in process
- * args.
- */
+async function initEmptyWorkspace(sandbox: SandboxHandle): Promise<void> {
+  const dir = quote([WORKSPACE_DIR]);
+  await execHandle(
+    sandbox,
+    [
+      `rm -rf ${quote([LEGACY_WORKSPACE_DIR])} ${dir}`,
+      `mkdir -p ${dir}`,
+      `cd ${dir}`,
+      "git init -q",
+      'git -c user.name=Eva -c user.email=eva@localhost commit -q --allow-empty -m "Empty workspace"',
+    ].join(" && "),
+    30,
+  );
+}
+
 export async function cloneAndSetupRepo(
   ctx: ActionCtx,
   sandbox: SandboxHandle,
@@ -1088,10 +1047,10 @@ export async function cloneAndSetupRepo(
   name: string,
   shouldInstallDeps: boolean,
   onProgress?: (label: string) => Promise<void>,
+  gitAccess: SandboxGitAccess = SANDBOX_GIT_WRITE,
 ): Promise<void> {
   const details = `${owner}/${name}, installDeps=${shouldInstallDeps}`;
   await runLoggedGitStep("cloneAndSetupRepo", details, async () => {
-    // Legacy pre-migration workspace path; only the primary repo ever used it.
     await execHandle(sandbox, `rm -rf ${quote([LEGACY_WORKSPACE_DIR])}`, 30);
     await cloneRepoInto(
       sandbox,
@@ -1100,12 +1059,9 @@ export async function cloneAndSetupRepo(
       name,
       WORKSPACE_DIR,
       onProgress,
+      gitAccess,
     );
 
-    // Install the credential helper after the clone so subsequent fetches /
-    // pushes (here and from inside the sandbox) auth without URL tokens. The
-    // initial SDK clone still uses an explicit token because the helper
-    // can't be wired up before the .git directory exists.
     await ensureGitCredentialHelper(ctx, sandbox, installationId, {
       owner,
       name,
@@ -1124,7 +1080,6 @@ export async function cloneAndSetupRepo(
   });
 }
 
-/** Sets up a working branch from the best available local ref with no pre-merge git choreography. */
 export async function setupBranch(
   sandbox: SandboxHandle,
   branchName: string,
@@ -1143,8 +1098,6 @@ export async function setupBranch(
     const quotedBranch = quote([branchName]);
     const quotedStartTarget = quote([startTarget]);
     const workspaceDir = workspaceDirShell();
-    // `--no-track`: `-B <branch> origin/<base>` would track the start point,
-    // leaving the working branch pointing at the base branch.
     await execGitCommand(
       sandbox,
       `cd ${workspaceDir} && git checkout --no-track -B ${quotedBranch} ${quotedStartTarget}`,
@@ -1156,18 +1109,9 @@ export async function setupBranch(
 
 type BranchPublishSync = {
   remoteExists: boolean;
-  /**
-   * Set when the local branch rewrote history that origin still holds and the
-   * remote tip is provably the sandbox's own old tip. The push must then be
-   * leased on exactly this sha so anything that lands in between aborts it.
-   */
   replaceRemoteTip?: string;
 };
 
-/**
- * Every commit the local branch has ever pointed at in this sandbox. Empty when
- * the branch has no reflog, which makes the caller merge rather than force.
- */
 async function localBranchReflogShas(
   sandbox: SandboxHandle,
   branchName: string,
@@ -1185,48 +1129,92 @@ async function localBranchReflogShas(
     );
   } catch (error) {
     logGit(
-      `localBranchReflogShas: no reflog for ${branchName}: ${error instanceof Error ? error.message : String(error)}`,
+      `localBranchReflogShas: no reflog for ${branchName}: ${errorMessage(error)}`,
     );
     return [];
   }
 }
 
-/**
- * Refreshes the exact remote branch and makes the checked-out local branch a
- * safe fast-forward of it before publication.
- *
- * Local-only commits are never reset away. When both sides moved, Git merges
- * the fetched remote tip into the local branch; a conflict is aborted so the
- * preserved sandbox remains in its original recoverable state.
- *
- * Merge, not rebase: a turn that merges the base branch in (`git merge
- * origin/staging`) makes every base commit since the fork local-only, and a
- * rebase replays all of them onto the remote tip. Project 3 of
- * evalucom/carepulse-ts (19 Aug 2026) hit exactly that — 302 replayed commits,
- * conflicting on the base branch's own Mantine 9.3 bump — so a clean sandbox
- * merge could never publish, and every retry failed identically. A merge
- * conflicts only where the two tips genuinely touch the same lines.
- *
- * Skip that merge when the local branch rewrote its own history (task 231,
- * 25 Aug 2026): rebasing onto main left one local file against 1,272
- * remote-only staging commits, and merging the old tip back in conflicted
- * inside publish while the sandbox stayed clean. A rewrite is recognised by
- * the local branch's reflog holding the remote tip — the sandbox once had
- * every remote commit and moved off them on purpose — and an eva/ branch is
- * then published as a push leased on that exact tip.
- *
- * A remote tip the reflog never held was pushed by someone else, however many
- * files it touched, and is merged in like any concurrent work. Quick task 220
- * (evalucom/carepulse-ts, 2–3 Sep 2026) is why the file counts are not
- * consulted: GitHub had gained 118 commits on the PR branch, the sandbox one,
- * and a "many remote-only files" classifier refused twice what a merge fixed.
- */
+async function readCheckoutFacts(
+  sandbox: SandboxHandle,
+  chatBranch: string,
+  workspaceDir: string,
+): Promise<CheckoutFacts> {
+  const localRef = quote([`refs/heads/${chatBranch}`]);
+  const pinKey = quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
+  const [currentBranch = "", exists = "", pinned = "", stray = ""] = (
+    await execGitCommand(
+      sandbox,
+      `cd ${workspaceDir} && b="$(git branch --show-current)" && echo "$b|$(git show-ref --verify --quiet ${localRef} && echo 1 || echo 0)|$(git config --get ${pinKey} || true)|$(if [ -z "$b" ]; then git rev-list --count HEAD --not --branches --remotes; else echo 0; fi)"`,
+      15,
+    )
+  )
+    .trim()
+    .split("|");
+  return {
+    currentBranch,
+    chatBranch,
+    chatBranchExists: exists === "1",
+    pinned: pinned === chatBranch,
+    strayCommits: Number(stray) || 0,
+  };
+}
+
+async function settleCheckoutForPublish(
+  sandbox: SandboxHandle,
+  chatBranch: string,
+  workspaceDir: string,
+): Promise<Extract<PublishPlan, { action: "publish" | "skip" }>> {
+  for (let step = 0; step < 2; step += 1) {
+    const plan = planBranchPublish(
+      await readCheckoutFacts(sandbox, chatBranch, workspaceDir),
+    );
+    switch (plan.action) {
+      case "publish":
+      case "skip":
+        return plan;
+      case "refuse":
+        throw new Error(`Refusing to publish ${chatBranch}: ${plan.reason}`);
+      case "switch-to-chat":
+        logGit(
+          `settleCheckoutForPublish: sandbox on a detached HEAD; switching back to ${chatBranch}`,
+        );
+        try {
+          await execGitCommand(
+            sandbox,
+            `cd ${workspaceDir} && git switch ${quote([chatBranch])}`,
+            15,
+          );
+        } catch (error) {
+          throw new Error(
+            `Refusing to publish ${chatBranch}: sandbox is on a detached HEAD and \`git switch ${chatBranch}\` failed, likely because uncommitted changes conflict with it: ${errorMessage(error)}`,
+            { cause: error },
+          );
+        }
+        break;
+      case "create-chat":
+        logGit(
+          `settleCheckoutForPublish: sandbox stranded with no local ${chatBranch}; creating it at HEAD`,
+        );
+        await execGitCommand(
+          sandbox,
+          `cd ${workspaceDir} && git switch -c ${quote([chatBranch])}`,
+          15,
+        );
+        await pinBranchUpstream(sandbox, chatBranch);
+        break;
+    }
+  }
+  throw new Error(
+    `Refusing to publish ${chatBranch}: the checkout did not settle on a branch`,
+  );
+}
+
 async function synchronizeBranchForPublish(
   sandbox: SandboxHandle,
   owner: string,
   name: string,
   branchName: string,
-  /** Absolute clone path to synchronize. Defaults to the primary `/tmp/repo`. */
   workspaceDirOverride?: string,
 ): Promise<BranchPublishSync> {
   if (!isSafeBranchName(branchName)) {
@@ -1234,44 +1222,6 @@ async function synchronizeBranchForPublish(
   }
 
   const workspaceDir = workspaceDirOverride ?? workspaceDirShell();
-  const currentBranch = (
-    await execGitCommand(
-      sandbox,
-      `cd ${workspaceDir} && git branch --show-current`,
-      10,
-    )
-  ).trim();
-  if (currentBranch !== branchName) {
-    // Self-heal the startup-checkout-failure shape (prod sessions eva/65 and
-    // eva/66): checkoutSessionBranch failed, the run did its work on the base
-    // branch, and refusing here strands that work in the sandbox. When the
-    // session branch does not exist locally, every local commit is the
-    // session's, so creating the branch at HEAD (touches no files) publishes
-    // the work instead. An existing local session branch means HEAD and the
-    // branch have diverged in an unknown way — keep refusing.
-    const quotedLocalHeadRef = quote([`refs/heads/${branchName}`]);
-    const localBranchState = (
-      await execGitCommand(
-        sandbox,
-        `cd ${workspaceDir} && ((git show-ref --verify --quiet ${quotedLocalHeadRef} && echo exists) || echo missing)`,
-        10,
-      )
-    ).trim();
-    if (currentBranch === "" || localBranchState !== "missing") {
-      throw new Error(
-        `Refusing to publish ${branchName}: sandbox is on ${currentBranch || "detached HEAD"}`,
-      );
-    }
-    logGit(
-      `synchronizeBranchForPublish: sandbox stranded on ${currentBranch} with no local ${branchName}; creating it at HEAD`,
-    );
-    await execGitCommand(
-      sandbox,
-      `cd ${workspaceDir} && git switch -c ${quote([branchName])}`,
-      15,
-    );
-    await pinBranchUpstream(sandbox, branchName);
-  }
 
   const fetched = await fetchBranchRefs(sandbox, owner, name, [branchName], {
     prune: false,
@@ -1283,9 +1233,6 @@ async function synchronizeBranchForPublish(
   const quotedRemoteRef = quote([remoteRefName]);
   const quotedLocalRef = quote([`refs/heads/${branchName}`]);
   if (!fetched.includes(branchName)) {
-    // An exact fetch that reports the branch missing is authoritative. Remove
-    // a snapshot's stale tracking ref so the empty-turn gate cannot mistake a
-    // deleted remote branch for a published one.
     await execGitCommand(
       sandbox,
       `cd ${workspaceDir} && git update-ref -d ${quotedRemoteRef}`,
@@ -1313,7 +1260,6 @@ async function synchronizeBranchForPublish(
     return { remoteExists: true };
   }
   if (/^[1-9]\d*\s+[1-9]\d*$/.test(divergence)) {
-    // "<remote-only> <local-only>" commit counts, for the log and the error.
     const [remoteOnlyCommits, localOnlyCommits] = divergence.split(/\s+/);
     const remoteTip = (
       await execGitCommand(
@@ -1347,7 +1293,7 @@ async function synchronizeBranchForPublish(
       );
     } catch (error) {
       logGit(
-        `synchronizeBranchForPublish: merge origin/${branchName} failed: ${error instanceof Error ? error.message : String(error)}`,
+        `synchronizeBranchForPublish: merge origin/${branchName} failed: ${errorMessage(error)}`,
       );
       try {
         await execGitCommand(
@@ -1357,7 +1303,7 @@ async function synchronizeBranchForPublish(
         );
       } catch (abortError) {
         logGit(
-          `synchronizeBranchForPublish: merge --abort failed: ${abortError instanceof Error ? abortError.message : String(abortError)}`,
+          `synchronizeBranchForPublish: merge --abort failed: ${errorMessage(abortError)}`,
         );
       }
       throw new Error(
@@ -1371,12 +1317,6 @@ async function synchronizeBranchForPublish(
   );
 }
 
-/**
- * Pushes the current branch to origin with retry logic.
- *
- * Auth comes from the eva git credential helper installed at sandbox
- * bootstrap; the remote URL no longer carries a token.
- */
 export async function pushBranchToOrigin(
   sandbox: SandboxHandle,
   owner: string,
@@ -1385,111 +1325,206 @@ export async function pushBranchToOrigin(
   opts?: {
     timeoutSeconds?: number;
     retryAttempts?: number;
-    /** Absolute clone path to push from. Defaults to the primary `/tmp/repo`. */
     workspaceDir?: string;
   },
 ): Promise<{ pushed: boolean; published: boolean }> {
   const details = `${owner}/${name}, branch=${branchName}`;
   return await runLoggedGitStep("pushBranchToOrigin", details, async () => {
     const workspaceDir = opts?.workspaceDir ?? workspaceDirShell();
-    // Fully-qualified refspec, both sides. A bare branch name, `HEAD` or `@{u}`
-    // can each resolve somewhere else (stale upstream, detached HEAD, a tag of
-    // the same name); `refs/heads/x:refs/heads/x` names the exact ref to update.
-    const quotedRefspec = quote([
-      `refs/heads/${branchName}:refs/heads/${branchName}`,
-    ]);
-    const repoUrl = bareGitHubRepoUrl(owner, name);
-    const maxAttempts = opts?.retryAttempts ?? 2;
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      const { remoteExists, replaceRemoteTip } =
-        await synchronizeBranchForPublish(
-          sandbox,
-          owner,
-          name,
-          branchName,
-          workspaceDir,
-        );
-      // Never a bare --force: the lease names the exact remote sha the sync
-      // just verified as the sandbox's own old tip, so a commit that lands in
-      // between is rejected ("stale info") and the retry re-syncs against it.
-      const lease =
-        replaceRemoteTip === undefined
-          ? ""
-          : `--force-with-lease=${quote([`refs/heads/${branchName}:${replaceRemoteTip}`])} `;
-
-      // A chat/Q&A turn has nothing to publish. Once the remote session branch
-      // exists, compare to that exact ref; otherwise compare to all fetched
-      // refs so the first chat turn does not create an empty branch. Fail open
-      // if the count itself fails: durability remains the critical path.
-      let unpushedCount: string | undefined;
-      try {
-        const exclusion = remoteExists
-          ? quote([`refs/remotes/origin/${branchName}`])
-          : "--remotes=origin";
-        unpushedCount = (
-          await execGitCommand(
-            sandbox,
-            `cd ${workspaceDir} && git rev-list --count HEAD --not ${exclusion}`,
-            15,
-          )
-        ).trim();
-      } catch (error) {
-        logGit(
-          `pushBranchToOrigin: ahead-of-remote gate failed, pushing anyway (${details}): ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
-      if (unpushedCount === "0") {
-        logGit(
-          `pushBranchToOrigin: skipped — HEAD has no commits origin lacks (${details})`,
-        );
-        return { pushed: false, published: remoteExists };
-      }
-
-      try {
-        await execGitCommand(
-          sandbox,
-          `${gitRemoteAuthPrefix(workspaceDir, repoUrl)} git push ${lease}-u origin ${quotedRefspec}`,
-          opts?.timeoutSeconds ?? 60,
-        );
-        return { pushed: true, published: true };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        const shouldRetry =
-          attempt < maxAttempts &&
-          (isRetryableGitNetworkError(message) ||
-            isNonFastForwardPushError(message));
-        if (!shouldRetry) {
-          throw error;
-        }
-        const delayMs = 1000 * attempt;
-        logGit(
-          `pushBranchToOrigin: remote moved or push was transient; refetching in ${delayMs}ms after attempt ${attempt}/${maxAttempts} (${details}): ${message}`,
-        );
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, delayMs);
-        });
-      }
+    const plan = await settleCheckoutForPublish(
+      sandbox,
+      branchName,
+      workspaceDir,
+    );
+    if (plan.action === "skip") {
+      logGit(`pushBranchToOrigin: ${plan.reason} (${details})`);
+      return { pushed: false, published: false };
     }
-    throw new Error(`pushBranchToOrigin exhausted retries (${details})`);
+    if (plan.branch !== branchName) {
+      logGit(
+        `pushBranchToOrigin: sandbox is on side branch ${plan.branch}; publishing it instead (${details})`,
+      );
+    }
+    const result = await publishCheckedOutBranch(
+      sandbox,
+      owner,
+      name,
+      plan.branch,
+      { ...opts, workspaceDir },
+    );
+    return plan.branch === branchName
+      ? result
+      : { pushed: false, published: false };
   });
 }
 
-/**
- * Replaces origin/<branch> with the sandbox's local branch — the user-confirmed
- * recovery after synchronizeBranchForPublish refuses a rewritten local branch.
- *
- * `--force-with-lease` is pinned to the remote-tracking ref refreshed by the
- * fetch below, so a push that landed between fetch and push aborts instead of
- * being silently discarded. When the fetch reports the remote branch deleted,
- * a plain push recreates it and no lease is needed.
- */
+export type BranchPublishPolicy =
+  | { mode: "publish"; chatBranch: string; pinned: boolean }
+  | { mode: "readOnly"; chatBranch: string };
+
+export async function writeBranchPublishPolicy(
+  sandbox: SandboxHandle,
+  policy: BranchPublishPolicy,
+): Promise<void> {
+  const branch = quote([policy.chatBranch]);
+  const pinKey = quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
+  const readOnlyKey = quote([READ_ONLY_CHECKOUT_GIT_CONFIG]);
+  const unset = (key: string) => `(git config --unset ${key} || true)`;
+  const modeKeys =
+    policy.mode === "readOnly"
+      ? `git config ${readOnlyKey} true && ${unset(pinKey)}`
+      : `${unset(readOnlyKey)} && ${policy.pinned ? `git config ${pinKey} ${branch}` : unset(pinKey)}`;
+  await execGitCommand(
+    sandbox,
+    `cd ${workspaceDirShell()} && git config ${quote([CHAT_BRANCH_GIT_CONFIG])} ${branch} && ${modeKeys}`,
+    10,
+  );
+}
+
+export async function commitWorkingTree(
+  sandbox: SandboxHandle,
+  workspaceDir: string,
+  message: string,
+): Promise<void> {
+  const pathspecs = quote(["--", ".", ...COMMIT_EXCLUDE_PATHSPECS]);
+  await execGitCommand(
+    sandbox,
+    `cd ${workspaceDir} && git add -A ${pathspecs} && (git diff --cached --quiet || git commit -q -m ${quote([message])})`,
+    30,
+  );
+}
+
+export async function commitAndPushCheckedOutBranch(
+  sandbox: SandboxHandle,
+  owner: string,
+  name: string,
+): Promise<{
+  branch: string;
+  sync: { uncommittedFiles: number; unpushedCommits: number };
+}> {
+  const workspaceDir = workspaceDirShell();
+  const branch = (
+    await execGitCommand(sandbox, `cd ${workspaceDir} && git branch --show-current`, 10)
+  ).trim();
+  if (!isEvaOwnedBranch(branch)) {
+    throw new Error(
+      branch === ""
+        ? "The sandbox is on a detached HEAD. Check out a branch first."
+        : `Eva only pushes eva/ branches. The sandbox is on ${branch}.`,
+    );
+  }
+  await commitWorkingTree(sandbox, workspaceDir, "task: commit work from the sandbox");
+  await pushBranchToOrigin(sandbox, owner, name, branch, {
+    timeoutSeconds: 90,
+    retryAttempts: 3,
+  });
+  const pathspecs = quote(["--", ".", ...COMMIT_EXCLUDE_PATHSPECS]);
+  const [uncommitted = "", unpushed = ""] = (
+    await execGitCommand(
+      sandbox,
+      `cd ${workspaceDir} && echo "$(git status --porcelain ${pathspecs} | wc -l)|$(git rev-list --count HEAD --not --remotes=origin)"`,
+      15,
+    )
+  )
+    .trim()
+    .split("|");
+  return {
+    branch,
+    sync: {
+      uncommittedFiles: Number(uncommitted) || 0,
+      unpushedCommits: Number(unpushed) || 0,
+    },
+  };
+}
+
+async function publishCheckedOutBranch(
+  sandbox: SandboxHandle,
+  owner: string,
+  name: string,
+  branchName: string,
+  opts: {
+    timeoutSeconds?: number;
+    retryAttempts?: number;
+    workspaceDir: string;
+  },
+): Promise<{ pushed: boolean; published: boolean }> {
+  const details = `${owner}/${name}, branch=${branchName}`;
+  const workspaceDir = opts.workspaceDir;
+  const quotedRefspec = quote([
+    `refs/heads/${branchName}:refs/heads/${branchName}`,
+  ]);
+  const repoUrl = bareGitHubRepoUrl(owner, name);
+  const maxAttempts = opts.retryAttempts ?? 2;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const { remoteExists, replaceRemoteTip } =
+      await synchronizeBranchForPublish(
+        sandbox,
+        owner,
+        name,
+        branchName,
+        workspaceDir,
+      );
+    const lease =
+      replaceRemoteTip === undefined
+        ? ""
+        : `--force-with-lease=${quote([`refs/heads/${branchName}:${replaceRemoteTip}`])} `;
+
+    let unpushedCount: string | undefined;
+    try {
+      const exclusion = remoteExists
+        ? quote([`refs/remotes/origin/${branchName}`])
+        : "--remotes=origin";
+      unpushedCount = (
+        await execGitCommand(
+          sandbox,
+          `cd ${workspaceDir} && git rev-list --count HEAD --not ${exclusion}`,
+          15,
+        )
+      ).trim();
+    } catch (error) {
+      logGit(
+        `pushBranchToOrigin: ahead-of-remote gate failed, pushing anyway (${details}): ${errorMessage(error)}`,
+      );
+    }
+    if (unpushedCount === "0") {
+      logGit(
+        `pushBranchToOrigin: skipped — HEAD has no commits origin lacks (${details})`,
+      );
+      return { pushed: false, published: remoteExists };
+    }
+
+    try {
+      await execGitCommand(
+        sandbox,
+        `${gitRemoteAuthPrefix(workspaceDir, repoUrl)} git push ${lease}-u origin ${quotedRefspec}`,
+        opts.timeoutSeconds ?? 60,
+      );
+      return { pushed: true, published: true };
+    } catch (error) {
+      const message = errorMessage(error);
+      const shouldRetry =
+        attempt < maxAttempts &&
+        (isRetryableGitNetworkError(message) ||
+          isNonFastForwardPushError(message));
+      if (!shouldRetry) {
+        throw error;
+      }
+      const delayMs = 1000 * attempt;
+      logGit(
+        `pushBranchToOrigin: remote moved or push was transient; refetching in ${delayMs}ms after attempt ${attempt}/${maxAttempts} (${details}): ${message}`,
+      );
+      await sleep(delayMs);
+    }
+  }
+  throw new Error(`pushBranchToOrigin exhausted retries (${details})`);
+}
+
 export async function forcePushBranchToOrigin(
   sandbox: SandboxHandle,
   owner: string,
   name: string,
   branchName: string,
   opts?: {
-    /** Absolute clone path to push from. Defaults to the primary `/tmp/repo`. */
     workspaceDir?: string;
   },
 ): Promise<void> {
@@ -1533,26 +1568,8 @@ export async function forcePushBranchToOrigin(
   });
 }
 
-/**
- * True when a create failed because the requested snapshot itself is unusable,
- * so the caller can retry without it (bare sandbox + fresh clone).
- *
- * Two shapes, because repos configured before the Vercel migration may still
- * carry a Daytona-era snapshot name (e.g. `seeded-<repoId>`) that Vercel has
- * never heard of:
- *
- * - Daytona-era state errors ("Snapshot X is error"), still matched so legacy
- *   messages surfacing from stored data keep working.
- * - Vercel not-found. `VercelSandboxClient.create` wraps failures as
- *   `vercel create failed (snapshot=<name>, ...): <API body>`, so we require
- *   that prefix with a real snapshot name before treating a 404 as a snapshot
- *   problem. Without that scoping, an unrelated not-found (a missing repo, say)
- *   would be silently downgraded to "clone instead" and hide the real fault.
- */
 function isSnapshotUnusableError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
-  if (/Snapshot\s+\S+\s+is\s+(error|build_failed)/i.test(msg)) return true;
-
+  const msg = errorMessage(err);
   const requestedASnapshot =
     msg.includes("vercel create failed (snapshot=") &&
     !msg.includes("vercel create failed (snapshot=none");
@@ -1568,7 +1585,12 @@ function isSnapshotUnusableError(err: unknown): boolean {
   );
 }
 
-/** Creates a sandbox and prepares the repo by cloning or syncing from a snapshot. */
+type PreparedSandbox = {
+  sandbox: SandboxHandle;
+  usedSnapshot: boolean;
+  dockerReady: Promise<boolean>;
+};
+
 export async function createSandboxAndPrepareRepo(
   ctx: ActionCtx,
   client: SandboxClient,
@@ -1581,26 +1603,19 @@ export async function createSandboxAndPrepareRepo(
   onSandboxAcquired?: (sandbox: SandboxHandle) => Promise<void>,
   onProgress?: (label: string) => Promise<void>,
   syncStrategy: RepoSyncStrategy = { mode: "all" },
-  // Override the SDK create-ready wait. Large seeded snapshots (~10GB) take
-  // well over the 30s default to start, so callers that boot from them (seeded
-  // snapshot builds) pass a longer value to avoid spurious create timeouts +
-  // the orphaned sandboxes they leave server-side.
   readyTimeoutSeconds?: number,
-  // When true, skip `pnpm/yarn install` during a fresh clone. Used by
-  // createSeedPrepSandbox: the launchSeedRun buildCommands run pnpm install
-  // inside the detached seed script, so installing here wastes 10–15 minutes
-  // and reliably trips Convex's 600s per-action ceiling on providers (Vercel)
-  // that don't have it pre-baked into their base snapshot.
   skipInstallDeps = false,
-  // VCR image to boot from when there is no snapshot (orchestrator sessions use
-  // the Vercel-managed universal image). Threaded straight to createSandbox.
-  image?: string,
-  // Orchestrator: skip dockerd. See createSandbox.skipDocker.
-  skipDocker = false,
-): Promise<{ sandbox: SandboxHandle; usedSnapshot: boolean }> {
+  forkFrom?: string,
+  driveCacheRole: DriveCacheRole = DRIVE_CACHE_READER,
+  deferDocker = false,
+  profile?: SessionSandboxProfile,
+  gitAccess: SandboxGitAccess = SANDBOX_GIT_WRITE,
+): Promise<PreparedSandbox> {
   let sandbox: SandboxHandle | undefined;
   try {
-    const details = `${owner}/${name}, snapshot=${snapshotName ?? "none"}, image=${image ?? "none"}, syncStrategy=${syncStrategy.mode}`;
+    const scopedAccess: SandboxGitAccess =
+      gitAccess.kind === "write" ? { kind: "write", repo: { name } } : gitAccess;
+    const details = `${owner}/${name}, forkFrom=${forkFrom ?? "none"}, snapshot=${snapshotName ?? "none"}, syncStrategy=${syncStrategy.mode}`;
     return await runLoggedGitStep(
       "createSandboxAndPrepareRepo",
       details,
@@ -1610,59 +1625,66 @@ export async function createSandboxAndPrepareRepo(
         try {
           sandbox = await createSandbox(
             client,
+            scopedAccess,
             installationId,
             sandboxEnvVars,
             lifecycle,
             effectiveSnapshot,
             readyTimeoutSeconds,
             onSandboxAcquired,
-            image,
-            skipDocker,
+            forkFrom,
+            driveCacheRole,
+            profile,
           );
         } catch (err) {
-          if (effectiveSnapshot && isSnapshotUnusableError(err)) {
+          if (!forkFrom && effectiveSnapshot && isSnapshotUnusableError(err)) {
             logGit(
-              `createSandboxAndPrepareRepo: snapshot ${effectiveSnapshot} is in error state — falling back to default snapshot + git clone (${err instanceof Error ? err.message : String(err)})`,
+              `createSandboxAndPrepareRepo: snapshot ${effectiveSnapshot} is in error state — falling back to default snapshot + git clone (${errorMessage(err)})`,
             );
             if (onProgress)
               await onProgress("Snapshot unavailable — cloning instead...");
             effectiveSnapshot = undefined;
             sandbox = await createSandbox(
               client,
+              scopedAccess,
               installationId,
               sandboxEnvVars,
               lifecycle,
               undefined,
               readyTimeoutSeconds,
               onSandboxAcquired,
-              image,
-              skipDocker,
+              undefined,
+              driveCacheRole,
+              profile,
             );
           } else {
             throw err;
           }
         }
-        if (effectiveSnapshot) {
-          // Deliberately no `installDependencies`/pnpm install on this path:
-          // a seeded/base snapshot already carries node_modules from the seed
-          // build (launchSeedRun's buildCommands), and normalizeSnapshotWorktree
-          // preserves untracked files (skips `git clean -fd`) whenever the
-          // seed marker is present, so node_modules survives the reset below.
-          // Re-installing here would cost minutes on every session create.
-          await normalizeSnapshotWorktree(sandbox);
-          // The snapshot was baked with a stale token in its git config /
-          // remotes. Install the credential helper before any git network op
-          // so syncRepo (and later in-sandbox `git pull`) authenticate cleanly.
-          await ensureGitCredentialHelper(ctx, sandbox, installationId, {
-            owner,
-            name,
-          });
+        const createdSandbox = sandbox;
+        const dockerReady = runLoggedGitStep(
+          "createSandbox.bootstrapDocker",
+          createdSandbox.id,
+          () => bootstrapVercelDocker(createdSandbox),
+        );
+        if (!deferDocker) await dockerReady;
+        if (gitAccess.kind === "none") {
+          await initEmptyWorkspace(sandbox);
+          return { sandbox, usedSnapshot: false, dockerReady };
+        }
+        if (effectiveSnapshot || forkFrom) {
+          await Promise.all([
+            normalizeSnapshotWorktree(sandbox),
+            ensureGitCredentialHelper(ctx, sandbox, installationId, {
+              owner,
+              name,
+            }),
+          ]);
           if (syncStrategy.mode !== "none") {
             if (onProgress) await onProgress("Syncing repository...");
             await syncRepo(sandbox, owner, name, syncStrategy);
           }
-          await copySandboxConfigFilesToWorkspace(sandbox, { force: true });
-          return { sandbox, usedSnapshot: true };
+          return { sandbox, usedSnapshot: true, dockerReady };
         }
         if (lifecycle.ephemeral && syncStrategy.mode === "none") {
           await cloneAndSetupRepo(
@@ -1673,8 +1695,9 @@ export async function createSandboxAndPrepareRepo(
             name,
             false,
             onProgress,
+            gitAccess,
           );
-          return { sandbox, usedSnapshot: false };
+          return { sandbox, usedSnapshot: false, dockerReady };
         }
         await cloneAndSetupRepo(
           ctx,
@@ -1684,29 +1707,23 @@ export async function createSandboxAndPrepareRepo(
           name,
           !lifecycle.ephemeral && !skipInstallDeps,
           onProgress,
+          gitAccess,
         );
         if (syncStrategy.mode !== "none") {
           if (onProgress) await onProgress("Syncing repository...");
           await syncRepo(sandbox, owner, name, syncStrategy);
         }
-        return { sandbox, usedSnapshot: false };
+        return { sandbox, usedSnapshot: false, dockerReady };
       },
     );
   } catch (error) {
     if (sandbox) {
-      try {
-        await sandbox.delete();
-      } catch {}
-      // Best-effort cleanup of the credential-helper row. No-op if absent.
-      await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, {
-        sandboxId: sandbox.id,
-      });
+      await deleteSandboxAndCredentials(ctx, sandbox);
     }
     throw error;
   }
 }
 
-/** Resumes an existing sandbox or creates a new one with repo setup. */
 export async function getOrCreateSandbox(
   ctx: ActionCtx,
   client: SandboxClient,
@@ -1719,17 +1736,12 @@ export async function getOrCreateSandbox(
   snapshotName?: string,
   onProgress?: (label: string) => Promise<void>,
   syncStrategy: RepoSyncStrategy = { mode: "all" },
-  // Both only matter on the create fallback below — a resume reuses whatever the
-  // existing sandbox was built from. See createSandboxAndPrepareRepo.
-  skipInstallDeps = false,
-  image?: string,
-  skipDocker = false,
 ): Promise<{
   sandbox: SandboxHandle;
   isNew: boolean;
   resumeFellBack: boolean;
 }> {
-  const details = `${owner}/${name}, existingSandboxId=${existingSandboxId ?? "none"}, snapshot=${snapshotName ?? "none"}, image=${image ?? "none"}, syncStrategy=${syncStrategy.mode}`;
+  const details = `${owner}/${name}, existingSandboxId=${existingSandboxId ?? "none"}, snapshot=${snapshotName ?? "none"}, syncStrategy=${syncStrategy.mode}`;
   return await runLoggedGitStep("getOrCreateSandbox", details, async () => {
     if (existingSandboxId) {
       const resumed = await tryResumeSandbox(
@@ -1739,6 +1751,7 @@ export async function getOrCreateSandbox(
         installationId,
         owner,
         name,
+        sandboxEnvVars,
         syncStrategy,
         onProgress,
       );
@@ -1761,10 +1774,6 @@ export async function getOrCreateSandbox(
       undefined,
       onProgress,
       syncStrategy,
-      undefined,
-      skipInstallDeps,
-      image,
-      skipDocker,
     );
     return {
       sandbox,
@@ -1774,32 +1783,10 @@ export async function getOrCreateSandbox(
   });
 }
 
-/**
- * Does this error mean the sandbox is genuinely gone (deleted, archived,
- * expired) — i.e. safe to fall through to creating a new one?
- *
- * Takes the error object, not its message: classification reads the provider's
- * structured signals (HTTP status, error type) and only falls back to text for
- * a tagged provider error. See `sandboxErrors.ts`. An earlier version swallowed
- * every error and silently created a new sandbox, which orphaned the old one in
- * common races (e.g. user clicking Start while a stop is mid-flight — the
- * sandbox is in a transitional state, `start()` rejects, and we'd happily
- * burn a fresh sandbox + lose the old one's dev server / terminal state).
- */
 function isSandboxMissingError(err: unknown): boolean {
   return isSandboxGoneError(err);
 }
 
-/**
- * Attempts to resume an existing sandbox. Returns the sandbox on success,
- * `null` if the sandbox is genuinely gone (caller should create a new one),
- * or throws on persistent transient errors.
- *
- * Retries with backoff to ride through transitional sandbox states (e.g.
- * sandbox is mid-stop when Start is clicked). Only "missing" / unresumable
- * errors short-circuit to a new sandbox; everything else surfaces, so we
- * never silently abandon a recoverable sandbox.
- */
 async function tryResumeSandbox(
   ctx: ActionCtx,
   client: SandboxClient,
@@ -1807,6 +1794,7 @@ async function tryResumeSandbox(
   installationId: number,
   owner: string,
   name: string,
+  sandboxEnvVars: Record<string, string>,
   syncStrategy: RepoSyncStrategy,
   onProgress?: (label: string) => Promise<void>,
 ): Promise<SandboxHandle | null> {
@@ -1821,7 +1809,7 @@ async function tryResumeSandbox(
       } catch (refreshErr) {
         if (isSandboxMissingError(refreshErr)) {
           logGit(
-            `getOrCreateSandbox: resume refresh says gone — will create new one (${refreshErr instanceof Error ? refreshErr.message : String(refreshErr)})`,
+            `getOrCreateSandbox: resume refresh says gone — will create new one (${errorMessage(refreshErr)})`,
           );
           return null;
         }
@@ -1835,16 +1823,20 @@ async function tryResumeSandbox(
       }
       await ensureSandboxRunning(sandbox, {
         timeoutSeconds: RESUME_READY_TIMEOUT_SECONDS,
-        // Explicit user start (Start clicked / new run on a reused sandbox):
-        // wait out a stop still snapshotting and resume, instead of refusing.
         resumeAfterStop: true,
         onRestoring: onProgress
           ? () => onProgress("Resuming sandbox...")
           : undefined,
       });
-      // Self-heal: rotate the per-sandbox secret and (re)install the helper on
-      // every resume so the in-sandbox `git pull` works without a stale token
-      // and so sandboxes that pre-date this change pick up the helper.
+      if (!(await sandboxHoldsRepo(ctx, sandbox.id))) {
+        await installRuntimeEnv(
+          sandbox,
+          installationId,
+          aveSandboxEnv(sandboxEnvVars),
+        );
+        return sandbox;
+      }
+      await installRuntimeEnv(sandbox, installationId, sandboxEnvVars);
       await ensureGitCredentialHelper(ctx, sandbox, installationId, {
         owner,
         name,
@@ -1857,15 +1849,14 @@ async function tryResumeSandbox(
     } catch (err) {
       if (isSandboxMissingError(err)) {
         logGit(
-          `getOrCreateSandbox: resume failed because sandbox is gone — will create new one (${err instanceof Error ? err.message : String(err)})`,
+          `getOrCreateSandbox: resume failed because sandbox is gone — will create new one (${errorMessage(err)})`,
         );
-        // Unresumable (missing snap / deadline): do not burn another 180s retry.
         return null;
       }
       if (attempt === maxAttempts) throw err;
       const delay = backoffMs[attempt - 1] ?? 8000;
       logGit(
-        `getOrCreateSandbox: resume attempt ${attempt}/${maxAttempts} failed, retrying in ${delay}ms — ${err instanceof Error ? err.message : String(err)}`,
+        `getOrCreateSandbox: resume attempt ${attempt}/${maxAttempts} failed, retrying in ${delay}ms — ${errorMessage(err)}`,
       );
       await sleep(delay);
     }

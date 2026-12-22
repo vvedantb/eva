@@ -1,13 +1,15 @@
-import { v } from "convex/values";
-import type { GenericDatabaseReader } from "convex/server";
-import type { DataModel, Doc, Id } from "./_generated/dataModel";
+import { v, type Infer } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
+  assertMessageParentAccess,
   authAction,
   authQuery,
   authMutation,
+  getSessionWithAccess,
   hasRepoAccess,
-  hasTaskAccess,
 } from "./functions";
+import { findDocWithAccess, getDocWithAccess } from "./_docs/access";
+import { replaceDocBody } from "./_docs/body";
 import { allocateNumId, entityVisible, isEntityDeleted } from "./numId";
 import {
   internalMutation,
@@ -16,7 +18,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { components, internal } from "./_generated/api";
-import { extractPrNumberFromUrl } from "./_projects/prSync";
+import { extractPrNumber } from "./_github/prUrl";
 import {
   aiModelValidator,
   DEFAULT_AI_MODEL,
@@ -24,16 +26,26 @@ import {
   normalizeAIModel,
   prRecapOriginValidator,
   prRecapStatusValidator,
-  roleValidator,
   docKindValidator,
   docFields,
   evaluationStatusValidator,
+  messageFields,
 } from "./validators";
-import { resolvePrRecapWrite } from "./_prRecapWorkflow/recapState";
+import { chatEntityKindValidator } from "./_validators/enums";
+import { chatTurnAnchor } from "./_chat/chatParent";
+import {
+  hasStoredRecap,
+  resolvePrRecapWrite,
+} from "./_prRecapWorkflow/recapState";
+import {
+  recapWalkthroughStepValidator,
+  type RecapWalkthroughStep,
+} from "./_prRecapWorkflow/walkthrough";
 import { prosemirrorSync } from "./prosemirrorSync";
 import { markdownToDocJson } from "./_docEditor/markdown";
 import { workflow } from "./workflowManager";
-import { trackDocWorkflow } from "./workflowWatchdog";
+import { startAgentJob } from "./_agentJobs/slot";
+import { LIST_LIMIT } from "./_shared/readLimits";
 import {
   findAllSiblingRepoIds,
   findSiblingRepos,
@@ -41,231 +53,26 @@ import {
   resolveCodebaseDocsRepoId,
 } from "./_githubRepos/helpers";
 import { isEvaOwnedPullRequest } from "./_github/evaPrOwnership";
+import {
+  callerCanSeeChatSource,
+  chatSourceArgValidator,
+  chatSourceFieldsFromArg,
+  chatSourceSummaryValidator,
+  listRowsForChatRollUp,
+  listRowsForChatSource,
+  resolveChatSource,
+  type ChatSourceArg,
+  type RepoCache,
+} from "./_chatSource/helpers";
 
-const docValidator = v.object({
+export const docValidator = v.object({
   _id: v.id("docs"),
   _creationTime: v.number(),
   ...docFields,
 });
 
-const docSourceSummary = v.union(
-  v.null(),
-  v.object({
-    kind: v.union(
-      v.literal("session"),
-      v.literal("task"),
-      v.literal("project"),
-    ),
-    id: v.string(),
-    title: v.string(),
-    numId: v.optional(v.number()),
-    owner: v.string(),
-    repo: v.string(),
-    rootDirectory: v.optional(v.string()),
-  }),
-);
-
-const docSourceRequired = v.union(
-  v.object({
-    kind: v.literal("session"),
-    sessionId: v.id("sessions"),
-  }),
-  v.object({
-    kind: v.literal("task"),
-    taskId: v.id("agentTasks"),
-  }),
-  v.object({
-    kind: v.literal("project"),
-    projectId: v.id("projects"),
-  }),
-);
-
-const docSourceArg = v.optional(docSourceRequired);
-
-type DocSourceArg = {
-  kind: "session";
-  sessionId: Id<"sessions">;
-} | {
-  kind: "task";
-  taskId: Id<"agentTasks">;
-} | {
-  kind: "project";
-  projectId: Id<"projects">;
-};
-
-type DocSourceSummary =
-  | null
-  | {
-      kind: "session" | "task" | "project";
-      id: string;
-      title: string;
-      numId?: number;
-      owner: string;
-      repo: string;
-      rootDirectory?: string;
-    };
-
-type DocSourceFields = {
-  sourceKind?: "session" | "task" | "project";
-  sourceSessionId?: Id<"sessions">;
-  sourceTaskId?: Id<"agentTasks">;
-  sourceProjectId?: Id<"projects">;
-};
-
-/** Binds a create() source arg to stored fields, or skips a missing entity. */
-async function sourceFieldsFromArg(
-  ctx: { db: GenericDatabaseReader<DataModel>; userId: Id<"users"> },
-  source: DocSourceArg | undefined,
-): Promise<DocSourceFields> {
-  if (source === undefined) return {};
-  if (source.kind === "session") {
-    const sessionId = ctx.db.normalizeId("sessions", String(source.sessionId));
-    if (!sessionId) return {};
-    const session = await ctx.db.get(sessionId);
-    if (!session) return {};
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
-      throw new Error(
-        "Not authorized to attach this document to that session.",
-      );
-    }
-    return { sourceKind: "session", sourceSessionId: sessionId };
-  }
-  if (source.kind === "task") {
-    const taskId = ctx.db.normalizeId("agentTasks", String(source.taskId));
-    if (!taskId) return {};
-    const task = await ctx.db.get(taskId);
-    if (!task) return {};
-    if (!(await hasTaskAccess(ctx.db, task, ctx.userId))) {
-      throw new Error("Not authorized to attach this document to that task.");
-    }
-    return { sourceKind: "task", sourceTaskId: taskId };
-  }
-  const projectId = ctx.db.normalizeId("projects", String(source.projectId));
-  if (!projectId) return {};
-  const project = await ctx.db.get(projectId);
-  if (!project) return {};
-  if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) {
-    throw new Error(
-      "Not authorized to attach this document to that project.",
-    );
-  }
-  return { sourceKind: "project", sourceProjectId: projectId };
-}
-
-async function repoFromCache(
-  ctx: QueryCtx,
-  repoId: Id<"githubRepos">,
-  cache: Map<string, Doc<"githubRepos"> | null>,
-): Promise<Doc<"githubRepos"> | null> {
-  const key = String(repoId);
-  const cached = cache.get(key);
-  if (cached !== undefined) return cached;
-  const repo = await ctx.db.get(repoId);
-  cache.set(key, repo);
-  return repo;
-}
-
-function sourceSummary(
-  kind: "session" | "task" | "project",
-  entity: { _id: string; title: string; numId?: number; deletedAt?: number },
-  repo: Doc<"githubRepos"> | null,
-): DocSourceSummary {
-  if (isEntityDeleted(entity) || repo === null) return null;
-  return {
-    kind,
-    id: String(entity._id),
-    title: entity.title,
-    ...(entity.numId !== undefined ? { numId: entity.numId } : {}),
-    owner: repo.owner,
-    repo: repo.name,
-    ...(repo.rootDirectory !== undefined
-      ? { rootDirectory: repo.rootDirectory }
-      : {}),
-  };
-}
-
-/**
- * Resolves the chat this doc was created from. `sourceKind` wins; otherwise
- * `sessionId` (Plan → Save as document) is treated as a session source so those
- * rows still show on the Documents tab and in the sidebar.
- */
-async function resolveSource(
-  ctx: QueryCtx,
-  doc: Doc<"docs">,
-  repoCache: Map<string, Doc<"githubRepos"> | null>,
-): Promise<DocSourceSummary> {
-  if (doc.sourceKind === "session" && doc.sourceSessionId) {
-    const session = await ctx.db.get(doc.sourceSessionId);
-    if (!session) return null;
-    return sourceSummary(
-      "session",
-      session,
-      await repoFromCache(ctx, session.repoId, repoCache),
-    );
-  }
-  if (doc.sourceKind === "task" && doc.sourceTaskId) {
-    const task = await ctx.db.get(doc.sourceTaskId);
-    if (!task) return null;
-    const repoId = task.repoId
-      ? task.repoId
-      : task.projectId
-        ? (await ctx.db.get(task.projectId))?.repoId
-        : undefined;
-    if (!repoId) return null;
-    return sourceSummary(
-      "task",
-      task,
-      await repoFromCache(ctx, repoId, repoCache),
-    );
-  }
-  if (doc.sourceKind === "project" && doc.sourceProjectId) {
-    const project = await ctx.db.get(doc.sourceProjectId);
-    if (!project) return null;
-    return sourceSummary(
-      "project",
-      project,
-      await repoFromCache(ctx, project.repoId, repoCache),
-    );
-  }
-  if (doc.sessionId) {
-    const session = await ctx.db.get(doc.sessionId);
-    if (!session) return null;
-    return sourceSummary(
-      "session",
-      session,
-      await repoFromCache(ctx, session.repoId, repoCache),
-    );
-  }
-  return null;
-}
-
-async function callerCanSeeSource(
-  ctx: QueryCtx & { userId: Id<"users"> },
-  source: DocSourceArg,
-): Promise<boolean> {
-  if (source.kind === "session") {
-    const session = await ctx.db.get(source.sessionId);
-    return session
-      ? await hasRepoAccess(ctx.db, session.repoId, ctx.userId)
-      : false;
-  }
-  if (source.kind === "task") {
-    const task = await ctx.db.get(source.taskId);
-    return task ? await hasTaskAccess(ctx.db, task, ctx.userId) : false;
-  }
-  const project = await ctx.db.get(source.projectId);
-  return project
-    ? await hasRepoAccess(ctx.db, project.repoId, ctx.userId)
-    : false;
-}
-
-/** Soft-limit matching sidebar hover preview — avoid shipping full bodies on list. */
 const DOC_LIST_PREVIEW_MAX = 280;
 
-/**
- * Sidebar / picker list shape. Full `content`, `html`, and interview history are
- * loaded via `docs.get` on the detail page.
- */
 const docListItemValidator = v.object({
   _id: v.id("docs"),
   _creationTime: v.number(),
@@ -275,9 +82,7 @@ const docListItemValidator = v.object({
   kind: v.optional(docKindValidator),
   sessionId: v.optional(v.id("sessions")),
   title: v.string(),
-  /** Truncated description-or-content for sidebar hover cards. */
   contentPreview: v.union(v.string(), v.null()),
-  /** True when `content.trim()` is non-empty (Testing Arena "test all"). */
   hasContent: v.boolean(),
   prUrl: v.optional(v.string()),
   prNumber: v.optional(v.number()),
@@ -291,7 +96,7 @@ const docListItemValidator = v.object({
   createdBy: v.optional(v.id("users")),
   createdAt: v.number(),
   updatedAt: v.number(),
-  source: docSourceSummary,
+  source: chatSourceSummaryValidator,
 });
 
 function docListPreview(doc: {
@@ -341,11 +146,11 @@ function toDocListItem(doc: Doc<"docs">) {
 async function toDocListItemWithSource(
   ctx: QueryCtx,
   doc: Doc<"docs">,
-  repoCache: Map<string, Doc<"githubRepos"> | null>,
+  repoCache: RepoCache,
 ) {
   return {
     ...toDocListItem(doc),
-    source: await resolveSource(ctx, doc, repoCache),
+    source: await resolveChatSource(ctx, doc, repoCache, doc.sessionId),
   };
 }
 
@@ -354,7 +159,6 @@ export const list = authQuery({
   args: {
     repoId: v.id("githubRepos"),
     kind: v.optional(docKindValidator),
-    /** When true, hide Eva-origin sandbox PR recaps from the Documents sidebar. */
     excludeEvaRecaps: v.optional(v.boolean()),
   },
   returns: v.array(docListItemValidator),
@@ -364,14 +168,20 @@ export const list = authQuery({
     const siblingIds = await findAllSiblingRepoIds(ctx.db, args.repoId);
     const seen = new Set<string>();
     const docs: Doc<"docs">[] = [];
+    const docsBySibling = await Promise.all(
+      siblingIds.map((siblingId) =>
+        ctx.db
+          .query("docs")
+          .withIndex("by_repo_and_deleted", (q) =>
+            q.eq("repoId", siblingId).eq("deletedAt", undefined),
+          )
+          .order("desc")
+          .take(LIST_LIMIT),
+      ),
+    );
 
-    for (const siblingId of siblingIds) {
-      const siblingDocs = await ctx.db
-        .query("docs")
-        .withIndex("by_repo", (q) => q.eq("repoId", siblingId))
-        .collect();
-
-      for (const doc of siblingDocs) {
+    for (const [i, siblingId] of siblingIds.entries()) {
+      for (const doc of docsBySibling[i]) {
         if (seen.has(doc._id)) continue;
         if (args.kind !== undefined && doc.kind !== args.kind) continue;
         const isCurrentRepo = siblingId === args.repoId;
@@ -384,14 +194,12 @@ export const list = authQuery({
         ) {
           continue;
         }
-        if (isEntityDeleted(doc)) continue;
         seen.add(doc._id);
         docs.push(doc);
       }
     }
 
-    // PR recaps: newest PRs first. Other docs: most recently created first.
-    const repoCache = new Map<string, Doc<"githubRepos"> | null>();
+    const repoCache: RepoCache = new Map();
     return Promise.all(
       docs
         .toSorted((a, b) => {
@@ -406,34 +214,22 @@ export const list = authQuery({
   },
 });
 
-/** Docs created from one session, quick task, or project sandbox. */
+/**
+ * Docs created from one session, quick task, or project sandbox. A project
+ * rolls up its child tasks' docs (`listRowsForChatRollUp`); each row's
+ * `source` names the task that made it.
+ */
 export const listForSource = authQuery({
-  args: { source: docSourceRequired },
+  args: { source: chatSourceArgValidator },
   returns: v.array(docListItemValidator),
   handler: async (ctx, args) => {
-    if (!(await callerCanSeeSource(ctx, args.source))) return [];
-    const source = args.source;
-    const rows =
-      source.kind === "session"
-        ? await listDocsForSession(ctx, source.sessionId)
-        : source.kind === "task"
-          ? await ctx.db
-              .query("docs")
-              .withIndex("by_source_task", (q) =>
-                q.eq("sourceTaskId", source.taskId),
-              )
-              .collect()
-          : await ctx.db
-              .query("docs")
-              .withIndex("by_source_project", (q) =>
-                q.eq("sourceProjectId", source.projectId),
-              )
-              .collect();
+    if (!(await callerCanSeeChatSource(ctx, args.source))) return [];
+    const rows = await listDocsForSource(ctx, args.source);
     const visible = rows.filter(
       (doc) => !isEntityDeleted(doc) && doc.kind !== "pr-recap",
     );
     visible.sort((a, b) => b.createdAt - a.createdAt);
-    const repoCache = new Map<string, Doc<"githubRepos"> | null>();
+    const repoCache: RepoCache = new Map();
     return Promise.all(
       visible.map((doc) => toDocListItemWithSource(ctx, doc, repoCache)),
     );
@@ -441,24 +237,87 @@ export const listForSource = authQuery({
 });
 
 /**
- * Session Documents tab: MCP-created docs (`sourceSessionId`) plus Plan → Save
- * as document (`sessionId`). `getBySession` still reads only `sessionId`.
+ * Anchors a doc the agent just made to its chat turn, so it shows as an inline
+ * card under that reply. Called by `create_eva_doc` after the row exists.
  */
-async function listDocsForSession(
-  ctx: QueryCtx,
-  sessionId: Id<"sessions">,
-): Promise<Doc<"docs">[]> {
-  const [fromSource, fromPlan] = await Promise.all([
-    ctx.db
+export const anchorToChat = internalMutation({
+  args: {
+    docId: v.string(),
+    entityKind: chatEntityKindValidator,
+    entityId: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const docId = ctx.db.normalizeId("docs", args.docId);
+    if (!docId) return null;
+    const anchor = await chatTurnAnchor(ctx.db, args.entityKind, args.entityId);
+    if (anchor) await ctx.db.patch(docId, anchor);
+    return null;
+  },
+});
+
+/**
+ * The docs the agent made in one chat thread, for its inline cards. Light rows
+ * only: a card loads the body when the user opens it.
+ */
+export const listForChat = authQuery({
+  args: { parentId: messageFields.parentId },
+  returns: v.array(
+    v.object({
+      _id: v.id("docs"),
+      numId: v.optional(v.number()),
+      title: v.string(),
+      contentPreview: v.union(v.string(), v.null()),
+      messageId: v.optional(v.id("messages")),
+      createdAt: v.number(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    const rows = await ctx.db
       .query("docs")
-      .withIndex("by_source_session", (q) =>
-        q.eq("sourceSessionId", sessionId),
-      )
-      .collect(),
+      .withIndex("by_chat_parent", (q) => q.eq("chatParentId", args.parentId))
+      .take(LIST_LIMIT);
+    const repoAccess = new Map<Id<"githubRepos">, Promise<boolean>>();
+    const canSee = (repoId: Id<"githubRepos">) => {
+      const cached = repoAccess.get(repoId);
+      if (cached) return cached;
+      const check = hasRepoAccess(ctx.db, repoId, ctx.userId);
+      repoAccess.set(repoId, check);
+      return check;
+    };
+    const live = rows.filter((doc) => !isEntityDeleted(doc));
+    const access = await Promise.all(live.map((doc) => canSee(doc.repoId)));
+    return live
+      .filter((_, i) => access[i])
+      .map((doc) => ({
+        _id: doc._id,
+        numId: doc.numId,
+        title: doc.title,
+        contentPreview: docListPreview({
+          description: doc.description,
+          content: doc.content.replace(/^\s*#\s+[^\n]*\n/, ""),
+        }),
+        ...(doc.messageId !== undefined ? { messageId: doc.messageId } : {}),
+        createdAt: doc.createdAt,
+      }));
+  },
+});
+
+async function listDocsForSource(
+  ctx: QueryCtx & { userId: Id<"users"> },
+  source: ChatSourceArg,
+): Promise<Doc<"docs">[]> {
+  if (source.kind !== "session") {
+    return listRowsForChatRollUp(ctx, "docs", source);
+  }
+  const sessionId = source.sessionId;
+  const [fromSource, fromPlan] = await Promise.all([
+    listRowsForChatSource(ctx, "docs", source),
     ctx.db
       .query("docs")
       .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-      .collect(),
+      .take(LIST_LIMIT),
   ]);
   const seen = new Set<string>();
   const merged: Doc<"docs">[] = [];
@@ -470,7 +329,6 @@ async function listDocsForSession(
   return merged;
 }
 
-/** Returns the per-repo numId used in Eva doc URLs (/docs/$numId/…). */
 export const getPathNumId = internalQuery({
   args: { docId: v.id("docs") },
   returns: v.number(),
@@ -483,7 +341,6 @@ export const getPathNumId = internalQuery({
   },
 });
 
-/** Fetches a PR recap doc by pull request URL. */
 export const getRecapByPrUrl = authQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -511,18 +368,24 @@ export const get = authQuery({
   args: { id: v.id("docs") },
   returns: v.union(docValidator, v.null()),
   handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.id);
-    if (!doc) return null;
+    const doc = await findDocWithAccess(ctx.db, args.id, ctx.userId);
+    return doc ? entityVisible(doc) : null;
+  },
+});
 
-    if (doc.kind === "pr-recap") {
-      if (!(await hasCodebaseRepoAccess(ctx.db, doc.repoId, ctx.userId))) {
-        return null;
-      }
-      return entityVisible(doc);
-    }
-
-    if (!(await hasRepoAccess(ctx.db, doc.repoId, ctx.userId))) return null;
-    return entityVisible(doc);
+/**
+ * The id and title of a doc the caller can read, from an id taken out of a URL
+ * (`?panelItem=`), which may be stale or not an id at all. Null then, so the
+ * side panel can open a doc from outside its chat's own list.
+ */
+export const getRef = authQuery({
+  args: { id: v.string() },
+  returns: v.union(v.object({ _id: v.id("docs"), title: v.string() }), v.null()),
+  handler: async (ctx, args) => {
+    const docId = ctx.db.normalizeId("docs", args.id);
+    if (!docId) return null;
+    const doc = entityVisible(await findDocWithAccess(ctx.db, docId, ctx.userId));
+    return doc ? { _id: doc._id, title: doc.title } : null;
   },
 });
 
@@ -568,13 +431,12 @@ export const getByNumId = authQuery({
   },
 });
 
-/** Creates a new doc in a repo. */
 export const create = authMutation({
   args: {
     repoId: v.id("githubRepos"),
     title: v.string(),
     content: v.string(),
-    source: docSourceArg,
+    source: v.optional(chatSourceArgValidator),
   },
   returns: v.id("docs"),
   handler: async (ctx, args) => {
@@ -591,7 +453,7 @@ export const create = authMutation({
       createdAt: now,
       updatedAt: now,
       numId,
-      ...(await sourceFieldsFromArg(ctx, args.source)),
+      ...(await chatSourceFieldsFromArg(ctx, args.source, "document")),
     });
 
     await prosemirrorSync.create(ctx, docId, markdownToDocJson(args.content));
@@ -600,7 +462,11 @@ export const create = authMutation({
   },
 });
 
-/** Updates a doc's title or description. Content is now managed via live sync. */
+/**
+ * Updates a doc's title, description or whole body. A body goes through
+ * `replaceDocBody` so the open editor (the sync document) shows it and its
+ * next snapshot does not write the old text back.
+ */
 export const update = authMutation({
   args: {
     id: v.id("docs"),
@@ -610,22 +476,20 @@ export const update = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.id);
-    if (!doc) {
-      throw new Error("Doc not found");
-    }
+    await getDocWithAccess(ctx.db, args.id, ctx.userId);
     const updates: {
       title?: string;
-      content?: string;
       description?: string;
       updatedAt: number;
     } = {
       updatedAt: Date.now(),
     };
     if (args.title !== undefined) updates.title = args.title;
-    if (args.content !== undefined) updates.content = args.content;
     if (args.description !== undefined) updates.description = args.description;
     await ctx.db.patch(args.id, updates);
+    if (args.content !== undefined) {
+      await replaceDocBody(ctx, args.id, args.content);
+    }
     return null;
   },
 });
@@ -650,11 +514,11 @@ export const createFromSession = authMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.id("docs"),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) throw new Error("Session not found");
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
+    const session = await getSessionWithAccess(
+      ctx.db,
+      args.sessionId,
+      ctx.userId,
+    );
     const planContent = session.planContent?.trim();
     if (!planContent) {
       throw new Error("Session has no plan content to save");
@@ -667,26 +531,7 @@ export const createFromSession = authMutation({
     const planJson = markdownToDocJson(session.planContent ?? "");
 
     if (existing) {
-      // "Update Document": overwrite the live synced doc with the latest plan.
-      // We reset the sync component's data and recreate it (rather than a
-      // server-side transform, which would need the full editor schema in the
-      // isolate). This is an explicit, infrequent overwrite, so clobbering any
-      // in-flight collaborative edits on this doc is acceptable.
-      const snapshot = await ctx.runQuery(
-        components.prosemirrorSync.lib.getSnapshot,
-        { id: existing._id },
-      );
-      if (snapshot.content !== null) {
-        await ctx.runMutation(components.prosemirrorSync.lib.deleteDocument, {
-          id: existing._id,
-        });
-      }
-      await prosemirrorSync.create(ctx, existing._id, planJson);
-      await ctx.db.patch(existing._id, {
-        content: session.planContent ?? "",
-        contentUpdatedAt: now,
-        updatedAt: now,
-      });
+      await replaceDocBody(ctx, existing._id, session.planContent ?? "");
       return existing._id;
     }
 
@@ -708,16 +553,11 @@ export const createFromSession = authMutation({
   },
 });
 
-/** Ensures a sync document exists for a legacy doc (lazy migration). */
 export const ensureSyncDoc = authMutation({
   args: { id: v.id("docs") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.id);
-    if (!doc) throw new Error("Doc not found");
-    if (!(await hasRepoAccess(ctx.db, doc.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
+    const doc = await getDocWithAccess(ctx.db, args.id, ctx.userId);
 
     const existing = await ctx.runQuery(
       components.prosemirrorSync.lib.getSnapshot,
@@ -735,35 +575,29 @@ export const remove = authMutation({
   args: { id: v.id("docs") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.id);
-    if (!doc) {
-      throw new Error("Doc not found");
-    }
-    if (!(await hasRepoAccess(ctx.db, doc.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
+    await getDocWithAccess(ctx.db, args.id, ctx.userId);
     await ctx.db.patch(args.id, { deletedAt: Date.now() });
     return null;
   },
 });
 
-/** Appends a message to the doc's interview conversation history. */
+/**
+ * Appends the caller's own answer to the doc interview. Assistant turns are
+ * written only by the interview workflow (internal mutations).
+ */
 export const addInterviewMessage = authMutation({
   args: {
     id: v.id("docs"),
-    role: roleValidator,
+    role: v.literal("user"),
     content: v.string(),
-    activityLog: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.id);
-    if (!doc) throw new Error("Doc not found");
+    const doc = await getDocWithAccess(ctx.db, args.id, ctx.userId);
     const history = doc.interviewHistory ?? [];
     history.push({
       role: args.role,
       content: args.content,
-      activityLog: args.activityLog,
       userId: ctx.userId,
     });
     await ctx.db.patch(args.id, { interviewHistory: history });
@@ -771,13 +605,11 @@ export const addInterviewMessage = authMutation({
   },
 });
 
-/** Clears a doc's interview history and associated sandbox. */
 export const clearInterview = authMutation({
   args: { id: v.id("docs") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.id);
-    if (!doc) throw new Error("Doc not found");
+    await getDocWithAccess(ctx.db, args.id, ctx.userId);
     await ctx.db.patch(args.id, {
       interviewHistory: undefined,
       sandboxId: undefined,
@@ -786,7 +618,6 @@ export const clearInterview = authMutation({
   },
 });
 
-/** Looks up a PR recap doc by stable GitHub PR URL within a codebase. */
 export const getByPrUrl = internalQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -804,7 +635,21 @@ export const getByPrUrl = internalQuery({
   },
 });
 
-/** Creates or updates a system-owned PR recap doc and resets its ProseMirror content. */
+const recapRunValidator = v.object({
+  model: aiModelValidator,
+  ...modelTraitsExecutionFields,
+});
+
+function recapRunPatch(run: Infer<typeof recapRunValidator>) {
+  return {
+    prRecapModel: run.model,
+    reasoningLevel: run.reasoningLevel,
+    thinkingEnabled: run.thinkingEnabled,
+    use1mContext: run.use1mContext,
+    fastMode: run.fastMode,
+  };
+}
+
 async function upsertPrRecapDocImpl(
   ctx: MutationCtx,
   args: {
@@ -814,11 +659,11 @@ async function upsertPrRecapDocImpl(
     title: string;
     headSha: string;
     content: string;
-    html?: string;
+    recapWalkthrough?: RecapWalkthroughStep[];
+    run?: Infer<typeof recapRunValidator>;
     prRecapStatus: "pending" | "ready" | "error";
     prRecapError?: string;
     clearActiveWorkflowId?: boolean;
-    /** Set only when provided — never cleared on refresh, so Eva origin survives a regen. */
     prRecapOrigin?: "eva";
   },
 ): Promise<Id<"docs">> {
@@ -833,9 +678,26 @@ async function upsertPrRecapDocImpl(
 
   const markdownJson = markdownToDocJson(args.content);
 
+  if (existing && args.prRecapStatus === "pending") {
+    await ctx.db.patch(existing._id, {
+      title: args.title,
+      updatedAt: now,
+      kind: "pr-recap",
+      prUrl: args.prUrl,
+      prNumber: args.prNumber,
+      headSha: existing.headSha ?? args.headSha,
+      prRecapStatus: "pending",
+      prRecapError: undefined,
+      ...(args.prRecapOrigin !== undefined
+        ? { prRecapOrigin: args.prRecapOrigin }
+        : {}),
+    });
+    return existing._id;
+  }
+
   if (existing) {
     const shouldSnapshot =
-      existing.prRecapStatus === "ready" &&
+      hasStoredRecap(existing) &&
       existing.content.trim().length > 0 &&
       existing.content !== args.content;
 
@@ -864,12 +726,10 @@ async function upsertPrRecapDocImpl(
       });
     }
     await prosemirrorSync.create(ctx, existing._id, markdownJson);
-    // The invariant is about the row that ends up stored, so it is checked
-    // against the html this write leaves behind — a preserved walkthrough
-    // included.
     const resolved = resolvePrRecapWrite({
       prRecapStatus: args.prRecapStatus,
-      html: args.html ?? existing.html,
+      recapWalkthrough: args.recapWalkthrough ?? existing.recapWalkthrough,
+      html: args.recapWalkthrough !== undefined ? undefined : existing.html,
       prRecapError: args.prRecapError,
     });
     await ctx.db.patch(existing._id, {
@@ -883,9 +743,10 @@ async function upsertPrRecapDocImpl(
       headSha: args.headSha,
       prRecapStatus: resolved.prRecapStatus,
       prRecapError: resolved.prRecapError,
-      // Only overwrite html when the agent produced one, so a failed regen does
-      // not wipe a previously generated walkthrough.
-      ...(args.html !== undefined ? { html: args.html } : {}),
+      ...(args.recapWalkthrough !== undefined
+        ? { recapWalkthrough: args.recapWalkthrough, html: undefined }
+        : {}),
+      ...(args.run !== undefined ? recapRunPatch(args.run) : {}),
       ...(args.clearActiveWorkflowId ? { activeWorkflowId: undefined } : {}),
       ...(args.prRecapOrigin !== undefined
         ? { prRecapOrigin: args.prRecapOrigin }
@@ -896,7 +757,7 @@ async function upsertPrRecapDocImpl(
 
   const inserted = resolvePrRecapWrite({
     prRecapStatus: args.prRecapStatus,
-    html: args.html,
+    recapWalkthrough: args.recapWalkthrough,
     prRecapError: args.prRecapError,
   });
   const docId = await ctx.db.insert("docs", {
@@ -904,7 +765,8 @@ async function upsertPrRecapDocImpl(
     kind: "pr-recap",
     title: args.title,
     content: args.content,
-    html: args.html,
+    recapWalkthrough: args.recapWalkthrough,
+    ...(args.run !== undefined ? recapRunPatch(args.run) : {}),
     prUrl: args.prUrl,
     prNumber: args.prNumber,
     headSha: args.headSha,
@@ -930,7 +792,8 @@ export const upsertPrRecapDoc = internalMutation({
     title: v.string(),
     headSha: v.string(),
     content: v.string(),
-    html: v.optional(v.string()),
+    recapWalkthrough: v.optional(v.array(recapWalkthroughStepValidator)),
+    run: v.optional(recapRunValidator),
     prRecapStatus: prRecapStatusValidator,
     prRecapError: v.optional(v.string()),
     clearActiveWorkflowId: v.optional(v.boolean()),
@@ -953,11 +816,9 @@ export const patchPrRecapStatus = internalMutation({
     const doc = await ctx.db.get(args.docId);
     if (!doc) return null;
 
-    // A status patch carries no html, so "ready" is judged against the doc's
-    // stored walkthrough: without one the row would claim a recap it cannot
-    // show.
     const resolved = resolvePrRecapWrite({
       prRecapStatus: args.prRecapStatus,
+      recapWalkthrough: doc.recapWalkthrough,
       html: doc.html,
       prRecapError: args.prRecapError,
     });
@@ -992,14 +853,9 @@ export const patchPrRecapStatus = internalMutation({
   },
 });
 
-const reviewerFeedbackItemValidator = v.object({
-  anchorText: v.optional(v.string()),
-  content: v.string(),
-});
-
 /**
- * Upserts a pending recap doc and starts prRecapWorkflow. Shared by the panel
- * Generate button and "Revise recap" from agent-targeted comments.
+ * Upserts a pending recap doc and starts prRecapWorkflow (the panel's
+ * Generate button and the automatic recap).
  */
 export const startPrRecap = internalMutation({
   args: {
@@ -1013,9 +869,6 @@ export const startPrRecap = internalMutation({
     prTitle: v.string(),
     headSha: v.string(),
     pendingPlaceholder: v.optional(v.string()),
-    reviewerFeedback: v.optional(v.array(reviewerFeedbackItemValidator)),
-    consumeAgentCommentIds: v.optional(v.array(v.id("docComments"))),
-    /** Absent falls back to the repo default; resolved here so the doc records the real model. */
     model: v.optional(aiModelValidator),
     ...modelTraitsExecutionFields,
   },
@@ -1037,14 +890,8 @@ export const startPrRecap = internalMutation({
       throw new Error("Repository not found");
     }
 
-    const placeholder =
-      args.pendingPlaceholder ??
-      (args.reviewerFeedback && args.reviewerFeedback.length > 0
-        ? "_Revising recap from feedback…_"
-        : "_Generating recap…_");
+    const placeholder = args.pendingPlaceholder ?? "_Generating recap…_";
 
-    // Tag Eva-managed PRs so the docs Reviews sidebar hides them; those recaps
-    // belong on the sandbox Review tab instead.
     const prRecapOrigin = (await isEvaOwnedPullRequest(ctx, args.prUrl))
       ? "eva"
       : undefined;
@@ -1064,19 +911,8 @@ export const startPrRecap = internalMutation({
       ...(prRecapOrigin !== undefined ? { prRecapOrigin } : {}),
     });
 
-    // Written unconditionally so unsetting a trait clears it from the doc.
-    await ctx.db.patch(docId, {
-      prRecapModel: model,
-      reasoningLevel: args.reasoningLevel,
-      thinkingEnabled: args.thinkingEnabled,
-      use1mContext: args.use1mContext,
-      fastMode: args.fastMode,
-    });
-
-    const workflowId = await workflow.start(
-      ctx,
-      internal.prRecapWorkflow.prRecapWorkflow,
-      {
+    const workflowId = await startAgentJob(ctx, docId, () =>
+      workflow.start(ctx, internal.prRecapWorkflow.prRecapWorkflow, {
         docId,
         repoId: workflowRepo._id,
         installationId: args.installationId,
@@ -1085,90 +921,15 @@ export const startPrRecap = internalMutation({
         prUrl: args.prUrl,
         prTitle: args.prTitle,
         headSha: args.headSha,
-        reviewerFeedback: args.reviewerFeedback,
-        consumeAgentCommentIds: args.consumeAgentCommentIds,
         model,
         reasoningLevel: args.reasoningLevel,
         thinkingEnabled: args.thinkingEnabled,
         use1mContext: args.use1mContext,
         fastMode: args.fastMode,
-      },
+      }),
     );
 
-    await trackDocWorkflow(ctx, docId, workflowId);
-
-    return { docId, workflowId: String(workflowId) };
-  },
-});
-
-/** Starts a recap revision workflow from queued agent-targeted comments. */
-export const reviseRecapFromFeedback = authMutation({
-  args: { docId: v.id("docs") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.docId);
-    if (!doc || doc.kind !== "pr-recap") {
-      throw new Error("PR recap not found");
-    }
-    if (!(await hasCodebaseRepoAccess(ctx.db, doc.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
-    const pendingIds = doc.pendingAgentCommentIds ?? [];
-    if (pendingIds.length === 0) {
-      throw new Error("No pending agent feedback to revise from");
-    }
-    if (doc.activeWorkflowId) {
-      throw new Error("A recap revision is already in progress");
-    }
-    if (
-      doc.prUrl === undefined ||
-      doc.prNumber === undefined ||
-      doc.headSha === undefined
-    ) {
-      throw new Error("PR recap is missing pull request metadata");
-    }
-
-    const commentRows = await Promise.all(
-      pendingIds.map((commentId) => ctx.db.get(commentId)),
-    );
-    const reviewerFeedback = commentRows
-      .filter((comment) => comment !== null)
-      .map((comment) => ({
-        anchorText: comment.anchorText,
-        content: comment.content,
-      }));
-
-    const siblings = await findSiblingRepos(ctx.db, doc.repoId);
-    const workflowRepo =
-      siblings.find((repo) => repo.rootDirectory === undefined) ?? siblings[0];
-    if (!workflowRepo) {
-      throw new Error("Repository not found");
-    }
-
-    const titleMatch = doc.title.match(/^PR #\d+ — (.+)$/);
-    const prTitle = titleMatch ? titleMatch[1] : doc.title;
-
-    await ctx.runMutation(internal.docs.startPrRecap, {
-      repoId: workflowRepo._id,
-      userId: ctx.userId,
-      installationId: workflowRepo.installationId,
-      owner: workflowRepo.owner,
-      name: workflowRepo.name,
-      prUrl: doc.prUrl,
-      prNumber: doc.prNumber,
-      prTitle,
-      headSha: doc.headSha,
-      reviewerFeedback,
-      consumeAgentCommentIds: pendingIds,
-      // A revision reruns on the setup that produced the recap being revised.
-      model: doc.prRecapModel,
-      reasoningLevel: doc.reasoningLevel,
-      thinkingEnabled: doc.thinkingEnabled,
-      use1mContext: doc.use1mContext,
-      fastMode: doc.fastMode,
-    });
-
-    return null;
+    return { docId, workflowId };
   },
 });
 
@@ -1196,7 +957,7 @@ export const generatePrRecap = authAction({
       throw new Error("Not authorized");
     }
 
-    const prNumber = extractPrNumberFromUrl(args.prUrl);
+    const prNumber = extractPrNumber(args.prUrl);
     if (prNumber === null) {
       throw new Error("Invalid pull request URL");
     }

@@ -1,5 +1,3 @@
-"use client";
-
 import { formatForDisplay } from "@tanstack/react-hotkeys";
 import {
   Button,
@@ -7,14 +5,13 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { IconPencil } from "@tabler/icons-react";
 import {
   FileViewerToolbarButton,
   VIEWER_ICON_BUTTON_CLASS,
 } from "./FileViewerToolbarButton";
 
-/** What the viewer's edit control is, and what it can do right now. */
 export type FileViewerEditState =
   | { kind: "unavailable"; reason: string }
   | { kind: "idle"; onEdit: () => void }
@@ -27,13 +24,8 @@ export type FileViewerEditState =
       onSave: () => void;
     };
 
-// The editor's keymap has no save command, so the shortcut is ours to teach.
 const SAVE_SHORTCUT = formatForDisplay("Mod+S");
 
-/**
- * The right-hand end of the viewer header: Edit, or the Done / Discard + Save
- * pair once a session is open.
- */
 export function FileViewerEditControls({
   edit,
 }: {
@@ -43,10 +35,9 @@ export function FileViewerEditControls({
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          {/* A disabled button swallows pointer events, so the tooltip needs a
-              wrapper to hover — otherwise the reason is unreachable. */}
           <span className="shrink-0">
             <Button
+              shape="rounded"
               size="sm"
               variant="ghost"
               disabled

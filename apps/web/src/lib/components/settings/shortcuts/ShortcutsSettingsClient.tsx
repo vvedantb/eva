@@ -1,16 +1,18 @@
-"use client";
-
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@eva/backend";
-import { Button, Spinner } from "@eva/ui";
+import { patchLoadedQuery } from "@vvedantb/server";
+import {
+  Button,
+  Spinner,
+  SettingsToggleRow,
+  SettingsSection,
+  ListEnter,
+} from "@vvedantb/ui";
 import { normalizeHotkey, type Hotkey } from "@tanstack/react-hotkeys";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
-import { SettingsSection } from "@/lib/components/settings/SettingsSection";
-import { SettingsToggleRow } from "@/lib/components/settings/SettingsToggleRow";
 import { ShortcutRow } from "@/lib/components/settings/shortcuts/_components/ShortcutRow";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import { EDITING_KEYS } from "@/lib/components/settings/shortcuts/editingKeys";
-import { Kbd } from "@/lib/components/ui/Kbd";
+import { Kbd } from "@/lib/components/ui/KeyCap";
 import {
   SHORTCUT_DEFS,
   SHORTCUT_IDS,
@@ -23,11 +25,6 @@ import {
   withMutationToast,
 } from "@/lib/utils/mutationToast";
 
-/**
- * The other shortcuts bound to the same combo, keyed by id. A warning only:
- * two shortcuts can legitimately share a combo when their scopes never overlap,
- * and blocking duplicates would make a straight swap impossible.
- */
 function findConflicts(
   overrides: Record<string, string>,
 ): Record<string, ShortcutId[]> {
@@ -52,15 +49,15 @@ export function ShortcutsSettingsClient() {
   const setOverride = useMutation(
     api.auth.setShortcutOverride,
   ).withOptimisticUpdate((localStore, args) => {
-    const current = localStore.getQuery(api.auth.getShortcutOverrides, {});
-    if (current === undefined) return;
-    const next = { ...current };
-    if (args.hotkey === null) {
-      delete next[args.id];
-    } else {
-      next[args.id] = args.hotkey;
-    }
-    localStore.setQuery(api.auth.getShortcutOverrides, {}, next);
+    patchLoadedQuery(localStore, api.auth.getShortcutOverrides, {}, (cur) => {
+      const next = { ...cur };
+      if (args.hotkey === null) {
+        delete next[args.id];
+      } else {
+        next[args.id] = args.hotkey;
+      }
+      return next;
+    });
   });
 
   const resetAll = useMutation(
@@ -96,11 +93,6 @@ export function ShortcutsSettingsClient() {
         <SettingsSection
           key={section.group}
           title={section.group}
-          description={
-            index === 0
-              ? "Click a combo, then press the keys you want."
-              : undefined
-          }
           bodyVariant="list"
           action={
             index === 0 ? (
@@ -140,14 +132,11 @@ export function ShortcutsSettingsClient() {
 
       <SettingsSection
         title="Editing keys"
-        description="Handled by whatever is focused, so they cannot be rebound."
         bodyVariant="list"
       >
         {EDITING_KEYS.map((entry) => (
           <SettingsToggleRow
             key={entry.keys.join("+")}
-            // Multi-key combos are wide; wrap them under the description on a
-            // phone rather than squeezing the description to one word a line.
             className="max-sm:flex-wrap"
             title={entry.description}
             action={

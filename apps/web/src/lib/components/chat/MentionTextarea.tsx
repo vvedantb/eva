@@ -1,10 +1,13 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { forwardRef, useRef } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
-import { usePromptInputController, usePromptInputAttachments } from "@eva/ui";
-import { api, type Id } from "@eva/backend";
+import {
+  usePromptInputController,
+  usePromptInputAttachments,
+  useMediaQuery,
+} from "@vvedantb/ui";
+import { api } from "@eva/backend";
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
 import { attachPastedTextIfLarge } from "@/lib/components/attachments/attachmentMeta";
 import {
@@ -16,55 +19,31 @@ import {
   isSkillTokenId,
   mergeMentionItems,
 } from "@/lib/components/mentions";
+import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";
 import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
 import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import { useDataMentionNavigate } from "@/lib/useDataMentionNavigate";
 import { useInlineSuggestion } from "@/lib/hooks/useInlineSuggestion";
-import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
+import {
+  useComposerPrediction,
+  type ComposerPredictionTarget,
+} from "@/lib/hooks/useComposerPrediction";
+import { EVA_MENTION_ID, EVA_MENTION_ITEM } from "@eva/shared";
 
 export type MentionTextareaHandle = MentionEditorHandle;
 
 interface MentionTextareaProps {
-  /** Repo route prefix, e.g. `/owner/repo` or `/owner/repo--app`. */
-  repoBasePath: string;
-  repoId: Id<"githubRepos">;
-  /** `/` menu entries — repo skills plus installed Eva skills. */
+  repo?: ChatRepo;
   skillItems?: SlashItem[];
-  skillsSettingsHref?: string;
   placeholder?: string;
-  initialMentionMap?: Map<string, string>;
-  initialSkillMap?: Map<string, string>;
-  /**
-   * Previously sent messages as editable display text, newest-first. When
-   * provided, Alt+ArrowUp recalls older messages and Alt+ArrowDown moves
-   * back toward the live draft (terminal-style history).
-   */
+  initialTokenMap?: Map<string, string>;
   history?: string[];
-  /**
-   * When true, pasted images and large plain-text pastes are added as
-   * attachments (via the prompt-input attachment context) instead of being
-   * inserted as text.
-   */
   enableAttachmentPaste?: boolean;
-  /**
-   * What this composer is for, e.g. "message to an AI coding agent working on
-   * acme/web". Used for inline AI completion when the per-user experimental
-   * "Composer autocomplete" flag is on; otherwise ignored.
-   */
   completionContext?: string;
-  /**
-   * Called when Enter would have submitted but the submit button is disabled.
-   * The keystroke is still swallowed — this only lets the composer say why,
-   * instead of Enter doing nothing at all on a sleeping sandbox.
-   */
+  predictionTarget?: ComposerPredictionTarget;
   onBlockedSubmit?: () => void;
-  /**
-   * The visible draft after every edit. Separate from the prompt-input
-   * controller so a caller can react to typing (skill suggestions) without
-   * subscribing the whole composer to each keystroke.
-   */
   onDraftChange?: (value: string) => void;
+  mentionEva?: boolean;
   className?: string;
 }
 
@@ -73,16 +52,15 @@ export const MentionTextarea = forwardRef<
   MentionTextareaProps
 >(function MentionTextarea(
   {
-    repoBasePath,
-    repoId,
+    repo,
     skillItems = [],
-    skillsSettingsHref,
     placeholder,
-    initialMentionMap,
-    initialSkillMap,
+    initialTokenMap,
     history,
     enableAttachmentPaste,
+    mentionEva = false,
     completionContext,
+    predictionTarget,
     onBlockedSubmit,
     onDraftChange,
     className,
@@ -93,23 +71,27 @@ export const MentionTextarea = forwardRef<
   const controller = usePromptInputController();
   const attachments = usePromptInputAttachments();
   const value = controller.textInput.value;
-  const peopleItems = usePeopleMentionItems(repoId);
-  const dataItems = useDataMentionItems(repoId);
+  const teammates = usePeopleMentionItems(repo?.id);
+  const peopleItems = mentionEva ? [EVA_MENTION_ITEM, ...teammates] : teammates;
+  const dataItems = useDataMentionItems(repo?.id);
   const { items, peopleIds } = mergeMentionItems(peopleItems, dataItems);
-  const navigateToData = useDataMentionNavigate(repoBasePath, repoId);
+  const navigateToData = useDataMentionNavigate();
   const flags = useQuery(api.auth.getExperimentalFlags);
-  const { suggestion, dismiss } = useInlineSuggestion(
+  const completion = useInlineSuggestion(
     value,
     flags?.composerAutocomplete === true ? completionContext : undefined,
   );
+  const prediction = useComposerPrediction(
+    value,
+    flags?.composerPredictions === true ? predictionTarget : undefined,
+  );
+  const { suggestion, dismiss } =
+    prediction.suggestion !== undefined ? prediction : completion;
 
-  // Cursor into `history` (null = editing the live draft) and the draft stashed
-  // when history navigation began, so Alt+ArrowDown past the newest entry restores it.
   const historyIndexRef = useRef<number | null>(null);
   const stashedDraftRef = useRef("");
   const setInput = controller.textInput.setInput;
 
-  // Any manual keystroke exits history navigation back to a fresh draft.
   const handleValueChange = (next: string) => {
     historyIndexRef.current = null;
     setInput(next);
@@ -142,23 +124,21 @@ export const MentionTextarea = forwardRef<
     return true;
   };
 
-  // People chips are not navigable — a mention names a teammate, it does not
-  // point at a page.
   const handleMentionChipClick = (id: string) => {
     if (peopleIds.has(id)) return;
     void navigateToData(id);
   };
 
-  // Skills settings do not exist in simple view, so the chip and the empty
-  // state must not point at a page that redirects straight back out.
-  const simpleView = useSimpleView();
-  // Soft keyboard, not viewport: a narrow desktop window still has a physical
-  // Enter key that should send; a phone Return key should insert a newline.
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
   const isCoarsePointer = useMediaQuery("(pointer: coarse)");
 
+  const skillsSettingsHref = repo
+    ? `${repo.basePath}/settings/skills`
+    : undefined;
+
   const handleSkillChipClick = (_skillId: string) => {
-    if (simpleView) return;
-    navigate({ to: `${repoBasePath}/settings/skills` });
+    if (simpleChatActivity || !skillsSettingsHref) return;
+    navigate({ to: skillsSettingsHref });
   };
 
   return (
@@ -171,29 +151,27 @@ export const MentionTextarea = forwardRef<
       }
       suggestion={suggestion}
       onAcceptSuggestion={
-        // Through handleValueChange so accepting also exits history recall.
         suggestion ? () => handleValueChange(value + suggestion) : undefined
       }
       onDismissSuggestion={dismiss}
       items={items}
+      otherReposFrom={repo?.id}
       slashItems={skillItems}
       popupLayout="panel"
-      mentionPopupTitle="Mentions"
       onMentionChipClick={handleMentionChipClick}
       onSkillChipClick={handleSkillChipClick}
-      initialMentionMap={initialMentionMap}
-      initialSkillMap={initialSkillMap}
+      initialTokenMap={initialTokenMap}
       renderMentionChipHoverCard={(id) =>
-        peopleIds.has(id) ? (
+        id === EVA_MENTION_ID ? null : peopleIds.has(id) ? (
           <UserProfileHoverCardBody userId={id} />
-        ) : (
-          <DataMentionHoverCardBody entityId={id} repoId={repoId} />
-        )
+        ) : repo ? (
+          <DataMentionHoverCardBody entityId={id} />
+        ) : null
       }
       renderSkillChipHoverCard={(id) =>
         isSkillTokenId(id) ? <SkillMentionHoverCardBody skillId={id} /> : null
       }
-      placeholder={placeholder}
+      placeholder={prediction.suggestion !== undefined ? "" : placeholder}
       ariaLabel={placeholder ?? "Message input"}
       onImageFiles={enableAttachmentPaste ? attachments.add : undefined}
       onLargeTextPaste={
@@ -207,14 +185,12 @@ export const MentionTextarea = forwardRef<
           : undefined
       }
       dataSlot="input-group-control"
-      // max-h is where the composer starts scrolling instead of growing. 200px
-      // is +40px on the previous 160px — two more 20px `text-sm` lines.
       className={
         className ??
         "min-h-16 max-h-50 self-stretch overflow-y-auto rounded-none p-6 text-left focus-visible:outline-hidden"
       }
       emptySlashContent={
-        skillsSettingsHref && !simpleView ? (
+        skillsSettingsHref && !simpleChatActivity ? (
           <span>
             No available skills.{" "}
             <Link
@@ -239,9 +215,6 @@ export const MentionTextarea = forwardRef<
                 submitButton instanceof HTMLButtonElement &&
                 submitButton.disabled
               ) {
-                // Enter on a disabled composer used to do nothing at all, which
-                // reads as the app ignoring the user. The caller decides whether
-                // there is anything worth saying (an empty draft: no).
                 onBlockedSubmit?.();
                 return;
               }

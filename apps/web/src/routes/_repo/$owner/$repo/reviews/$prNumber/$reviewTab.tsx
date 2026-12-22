@@ -6,9 +6,8 @@ export const Route = createFileRoute(
   "/_repo/$owner/$repo/reviews/$prNumber/$reviewTab",
 )({
   beforeLoad: ({ params }) => {
-    // Unknown slugs fall back to the default tab; the old `diff` slug maps onto
-    // the canonical `diffs` the sandbox already used.
-    const canonical = canonicalReviewTab(params.reviewTab);
+    const mapped = canonicalReviewTab(params.reviewTab);
+    const canonical = mapped === "prs" ? REVIEW_DEFAULT_TAB : mapped;
     if (canonical !== params.reviewTab) {
       throw redirect({
         to: "/$owner/$repo/reviews/$prNumber/$reviewTab",

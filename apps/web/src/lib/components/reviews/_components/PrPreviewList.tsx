@@ -1,16 +1,9 @@
-import { CrossfadeIconSlot } from "@eva/ui";
+import { CrossfadeIconSlot, ListEnter, RelativeDateTime } from "@vvedantb/ui";
 import { IconArrowUpRight } from "@tabler/icons-react";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
-import { RelativeDateTime } from "@/lib/components/RelativeDateTime";
 import { ToneIcon, type PrOverview, type StatusTone } from "./prOverviewMeta";
 
 type PrPreview = PrOverview["previews"][number];
 
-/**
- * Deployment states as GitHub reports them, mapped onto the four tones the rest
- * of the surface already uses. `error` and `failure` are the same news told by
- * two providers, and `queued` and `in_progress` are both "not yet".
- */
 function previewTone(state: string): StatusTone {
   if (state === "success") return "success";
   if (state === "failure" || state === "error") return "failure";
@@ -20,17 +13,6 @@ function previewTone(state: string): StatusTone {
   return "neutral";
 }
 
-/**
- * Where to go and look at the change running. A reviewer reading a UI diff wants
- * the deployed page more than they want the patch, and until now the only route
- * to it was scrolling the conversation for whatever comment the provider's bot
- * left.
- *
- * The host is the label, not the environment name: every deployment of a repo
- * shares the environment ("Preview"), and the hostname is the part that says which
- * branch and which app. Truncated from the left would be better still, but a
- * middle-truncated URL is harder to recognise than a clipped one.
- */
 export function PrPreviewList({ previews }: { previews: PrPreview[] }) {
   return (
     <ul className="space-y-1.5">
@@ -94,11 +76,6 @@ function PreviewRow({ preview }: { preview: PrPreview }) {
   );
 }
 
-/**
- * The hostname where there is one, the environment name where there is not.
- * `URL` throws on anything that is not absolute, and providers do occasionally
- * report a bare path, so the fall-back is the raw string rather than a crash.
- */
 function previewLabel(preview: PrPreview): string {
   if (preview.url === null) return preview.environment;
   try {

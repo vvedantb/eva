@@ -1,39 +1,32 @@
-"use client";
-
 import { Children, type ReactNode } from "react";
 import { m } from "motion/react";
-import { Card, CardContent, cn, motionBase, motionStagger } from "@eva/ui";
+import {
+  cn,
+  Card,
+  CardContent,
+  tokenTransition,
+  staggerDelay,
+  useCountUpDisplay,
+} from "@vvedantb/ui";
 import {
   type Icon as TablerIcon,
   IconTrendingUp,
   IconTrendingDown,
   IconMinus,
 } from "@tabler/icons-react";
-import { useCountUpDisplay } from "./useCountUpDisplay";
+import { trendPercent } from "@eva/shared/statsRange";
 
 interface KpiProps {
-  /** Optional leading icon shown in a rounded pill next to the label. */
   icon?: TablerIcon;
   label: string;
   value: string | number;
-  /** Small supporting text: under the value when stacked, inline beside the label when row. */
   subtitle?: string;
-  /** Provide both current and previous to render a trend chip (stacked layout only). */
   previousValue?: number;
   currentValue?: number;
-  /**
-   * "stacked" (default): label/icon header, optional trend chip, then large value.
-   * "row": compact layout with the icon pill on the left and value + label on the right.
-   */
   layout?: "stacked" | "row";
-  /** Bumps the value text size; used for primary/hero cards in either layout. */
   size?: "default" | "lg";
 }
 
-/**
- * Trend chip rendered to the right of the label: green for a rise, red for a
- * fall, muted for no change. Mirrors the HeroUI KPI.Trend look.
- */
 function TrendBadge({
   current,
   previous,
@@ -41,18 +34,12 @@ function TrendBadge({
   current: number;
   previous: number;
 }) {
-  if (previous === 0 && current === 0) return null;
-
-  const diff =
-    previous > 0
-      ? Math.round(((current - previous) / previous) * 100)
-      : current > 0
-        ? 100
-        : 0;
+  const diff = trendPercent(current, previous);
+  if (diff === null) return null;
 
   if (diff === 0) {
     return (
-      <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+      <span className="inline-flex items-center gap-0.5 rounded-full bg-surface-secondary px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
         <IconMinus size={12} />
         0%
       </span>
@@ -79,11 +66,6 @@ function TrendBadge({
   );
 }
 
-/**
- * A single key-performance-indicator card: label + optional icon in the header,
- * an optional trend chip, then a large value with an optional subtitle.
- * Modelled on the HeroUI KPI component, styled with our design tokens.
- */
 export function Kpi({
   icon: Icon,
   label,
@@ -99,7 +81,7 @@ export function Kpi({
 
   if (layout === "row") {
     return (
-      <Card className="h-full transition-[background-color] duration-[var(--motion-base)] hover:bg-muted/40">
+      <Card className="h-full transition-[background-color] duration-[var(--motion-base)] hover:bg-surface-secondary/40">
         <CardContent className="flex h-full flex-row items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
           {Icon && (
             <div className="motion-base rounded-lg bg-secondary p-1.5 text-muted-foreground sm:p-2">
@@ -109,7 +91,7 @@ export function Kpi({
           <div className="min-w-0">
             <p
               className={cn(
-                "font-bold tabular-nums text-foreground",
+                "font-medium tabular-nums text-foreground",
                 size === "lg" ? "text-xl sm:text-3xl" : "text-lg sm:text-2xl",
               )}
             >
@@ -152,7 +134,7 @@ export function Kpi({
         <div className="min-w-0">
           <p
             className={cn(
-              "font-semibold tabular-nums tracking-tight text-foreground",
+              "font-medium tabular-nums tracking-tight text-foreground",
               size === "lg" ? "text-4xl sm:text-5xl" : "text-3xl",
             )}
           >
@@ -167,10 +149,6 @@ export function Kpi({
   );
 }
 
-/**
- * Responsive grid wrapper for a row of {@link Kpi} cards. Defaults to 1 column
- * on mobile, 2 on small screens, 4 on large; override with `className`.
- */
 export function KpiGroup({
   children,
   className,
@@ -189,7 +167,7 @@ export function KpiGroup({
         <m.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ ...motionBase, delay: motionStagger(index) }}
+          transition={{ ...tokenTransition.base, delay: staggerDelay(index) }}
         >
           {child}
         </m.div>

@@ -4,10 +4,6 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { parseStorageId } from "@/lib/components/artifacts/_meta";
 
-/**
- * Shared team logo upload/remove logic for team cards and the team detail page.
- * Mirrors useRepoLogoUpload: single-request Convex storage upload + setLogo.
- */
 export function useTeamLogoUpload() {
   const generateUploadUrl = useMutation(api.teams.generateLogoUploadUrl);
   const setLogo = useMutation(api.teams.setLogo);
@@ -16,8 +12,6 @@ export function useTeamLogoUpload() {
   const uploadLogo = async (teamId: Id<"teams">, file: File) => {
     setUploading(true);
     let uploadError: Error | undefined;
-    // Built outside the try: React Compiler bails on the whole file when a
-    // logical expression sits inside a try/catch.
     const contentType = file.type || "application/octet-stream";
     try {
       const uploadUrl = await generateUploadUrl({ teamId });

@@ -3,7 +3,6 @@ import {
   HEARTBEAT_FATAL_BURST,
   HEARTBEAT_FATAL_SLOW_COUNT,
   HEARTBEAT_FATAL_SLOW_WINDOW_MS,
-  CLAIM_MUTATION,
   READY_FILE,
   SCRIPT_STARTED_AT,
   STREAMING_ENTITY_ID,
@@ -40,12 +39,36 @@ let flushInterval: ReturnType<typeof setInterval> | null = null;
 let heartbeatInterval: ReturnType<typeof setInterval> | null = null;
 let activeFlush: Promise<void> | null = null;
 let flushRequested = false;
+let forceRequested = false;
+let lastSentShape = "";
+
+const TEXT_ONLY_SEND_INTERVAL_MS = 1_000;
+
+let heartbeatChain: Promise<void> = Promise.resolve();
+
+function oneAtATime<T>(send: () => Promise<T>): Promise<T> {
+  const next = heartbeatChain.then(send, send);
+  heartbeatChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
+function streamingShape(): string {
+  const complete = S.accumulatedSteps.filter(
+    (step) => step.status === "complete",
+  ).length;
+  return [
+    S.accumulatedSteps.length,
+    complete,
+    S.transientThinkingStep?.label ?? "",
+    S.pendingQuestionData,
+  ].join("|");
+}
 
 function ownsHeartbeatLease(): boolean {
-  return canSendTurnHeartbeat({
-    claimMutation: CLAIM_MUTATION,
-    ownership: getTurnOwnership(),
-  });
+  return canSendTurnHeartbeat(getTurnOwnership());
 }
 
 export function buildStreamingPayload(): string {
@@ -58,6 +81,7 @@ export function buildStreamingPayload(): string {
 
 function markHeartbeatSuccess(payload: string): void {
   S.lastSentPayload = payload;
+  lastSentShape = streamingShape();
   S.lastSentContent = S.currentStreamedContent;
   S.lastStreamingSentAt = Date.now();
   if (S.consecutiveHeartbeatFailures > 0) {
@@ -118,9 +142,6 @@ function noteHeartbeatFailure(error: Error | string): void {
       String(S.consecutiveHeartbeatFailures) +
       " consecutive failures: " +
       message;
-    // Setting the flag is the whole job: with no CLI subprocess left to kill,
-    // each SDK runner's watchdog picks this up on its next tick and aborts the
-    // turn through its own SDK cancellation path.
     log(S.fatalHeartbeatErrorMessage);
   }
 }
@@ -128,11 +149,13 @@ function noteHeartbeatFailure(error: Error | string): void {
 async function sendStreamingHeartbeatUpdate(payload: string): Promise<boolean> {
   if (!ownsHeartbeatLease()) return true;
   try {
-    await callStreamingHeartbeat(
-      STREAMING_ENTITY_ID ?? "",
-      payload,
-      S.currentStreamedContent,
-      S.pendingQuestionData || undefined,
+    await oneAtATime(() =>
+      callStreamingHeartbeat(
+        STREAMING_ENTITY_ID ?? "",
+        payload,
+        S.currentStreamedContent,
+        S.pendingQuestionData || undefined,
+      ),
     );
     markHeartbeatSuccess(payload);
     return true;
@@ -142,7 +165,7 @@ async function sendStreamingHeartbeatUpdate(payload: string): Promise<boolean> {
   }
 }
 
-async function flushStreamingPass(): Promise<void> {
+async function flushStreamingPass(force: boolean): Promise<void> {
   if (!ownsHeartbeatLease()) {
     void flushBackgroundShellQueue();
     return;
@@ -169,14 +192,20 @@ async function flushStreamingPass(): Promise<void> {
   const contentChanged = S.currentStreamedContent !== S.lastSentContent;
   const activityChanged = payload !== S.lastSentPayload;
   if (hasNew || contentChanged || activityChanged) {
-    await sendStreamingHeartbeatUpdate(payload);
+    if (
+      force ||
+      streamingShape() !== lastSentShape ||
+      Date.now() - S.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS
+    ) {
+      await sendStreamingHeartbeatUpdate(payload);
+    }
   } else if (
     S.inFlightToolUses > 0 &&
     Date.now() - S.lastStreamingSentAt > 15_000
   ) {
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (entityId) {
-      await callStreamingHeartbeatTouch(entityId);
+      await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
       S.lastStreamingSentAt = Date.now();
     }
   }
@@ -188,22 +217,21 @@ async function drainRequestedFlushes(): Promise<void> {
   S.flushInProgress = true;
   try {
     do {
+      const force = forceRequested;
       flushRequested = false;
-      await flushStreamingPass();
+      forceRequested = false;
+      await flushStreamingPass(force);
     } while (flushRequested);
   } finally {
     S.flushInProgress = false;
   }
 }
 
-/**
- * Coalesces concurrent parser flushes into one drain that every caller can
- * await. A result event can arrive while an earlier heartbeat is still in
- * flight; returning early in that case let finalization serialize the turn
- * before its last tool events were parsed, and live updates could disappear.
- */
-export function flushStreaming(): Promise<void> {
+export function flushStreaming(
+  options: { force?: boolean } = {},
+): Promise<void> {
   flushRequested = true;
+  if (options.force) forceRequested = true;
   if (activeFlush) return activeFlush;
 
   const flush = drainRequestedFlushes();
@@ -248,9 +276,7 @@ async function heartbeatPing(): Promise<void> {
     }
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (!entityId) return;
-    // Touch-only ping: keep watchdog heartbeats alive during long silent tool
-    // runs (e.g. `pnpm tsc`) without POSTing the full accumulatedSteps JSON.
-    await callStreamingHeartbeatTouch(entityId);
+    await oneAtATime(() => callStreamingHeartbeatTouch(entityId));
     S.lastStreamingSentAt = Date.now();
     S.consecutiveHeartbeatFailures = 0;
     S.heartbeatFailureStreakStartedAt = 0;
@@ -297,11 +323,6 @@ async function initialHeartbeat(): Promise<void> {
 const HEARTBEAT_TICK_MS = 10_000;
 let lastHeartbeatTickAt = 0;
 
-/**
- * A starved process (VM swap thrash, CPU starvation) cannot heartbeat, so its
- * lease expires server-side and the turn is finalised as stalled. This line is
- * the daemon-side evidence that the process was frozen rather than dead.
- */
 function logEventLoopStall(now: number): void {
   const stalledMs = measureTickStallMs({
     previousTickAt: lastHeartbeatTickAt,
@@ -346,7 +367,7 @@ export async function stopStreamingLoops(): Promise<void> {
   S.streamingLoopsStopped = true;
   if (flushInterval) clearInterval(flushInterval);
   if (heartbeatInterval) clearInterval(heartbeatInterval);
-  await flushStreaming();
+  await flushStreaming({ force: true });
 }
 
 const LEASE_EXIT_GRACE_MS = 500;
@@ -365,12 +386,6 @@ function enforceTurnLease(): boolean {
   if (heartbeatInterval) clearInterval(heartbeatInterval);
   S.streamingLoopsStopped = true;
   if (decision.reason !== "superseded") {
-    // The server already finalised this turn (stalled, cancelled or timed out),
-    // so nothing downstream will publish what the agent wrote: this daemon holds
-    // the only copy of those edits. persistTurnWork is synchronous, bounded by
-    // its own git timeouts, best-effort, and skips task runs itself.
-    // "superseded" is excluded on purpose: a rival daemon owns the same
-    // worktree, and a commit from the loser could race the winner's work.
     log(
       "persisting turn work before lease-terminal exit (" +
         decision.reason +
@@ -383,14 +398,11 @@ function enforceTurnLease(): boolean {
 }
 
 export async function setFinalizingState(): Promise<boolean> {
-  // No "Finalizing response..." step — status filler isn't shown in the
-  // activity flow; the response text itself is the signal.
   markLastComplete();
   S.lastStepType = "thinking";
   try {
     await sendStreamingHeartbeatUpdate(buildStreamingPayload());
   } catch {
-    /* ignore final heartbeat errors */
   }
   return enforceTurnLease();
 }
@@ -406,7 +418,6 @@ export async function runPreflightHeartbeat(): Promise<boolean> {
           "ms",
       );
     } catch {
-      /* ignore ready file errors */
     }
     return true;
   } catch (error) {

@@ -1,7 +1,8 @@
 "use node";
 
 import type { SandboxHandle } from "../_sandbox/provider";
-import { getPreviewGrantPublicJwk, signPreviewGrant } from "../previewGrant";
+import { getPreviewGrantPublicJwk } from "../_auth/previewCommentsToken";
+import { previewSessionSecret, signPreviewGrant } from "../previewGrant";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
 import { ensurePreviewNavigationProxy } from "../_sandbox_runtime/previewProxy";
 import { writeSandboxFile } from "../_sandbox_runtime/sandboxFiles";
@@ -13,7 +14,6 @@ import {
   BOAT_PTY_PUBLIC_PORT,
 } from "./boatBridge";
 
-/** Starts the in-VM PTY bridge unless the current version already answers. */
 async function ensureBridge(handle: SandboxHandle): Promise<void> {
   const healthy = await handle.exec(BOAT_PTY_BRIDGE_HEALTH, {
     timeoutSeconds: 10,
@@ -68,6 +68,7 @@ export async function connectBoatTerminal(
       webAppUrl,
       inject: false,
       authPort: BOAT_PTY_PUBLIC_PORT,
+      sessionSecret: previewSessionSecret(handle.id, BOAT_PTY_PUBLIC_PORT),
     },
     BOAT_PTY_PUBLIC_PORT,
   );

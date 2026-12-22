@@ -1,0 +1,322 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { v, type Infer } from "convex/values";
+import { internalMutation, type MutationCtx } from "../_generated/server";
+import { internal } from "../_generated/api";
+import type { Doc } from "../_generated/dataModel";
+import { prWatchValidator } from "../validators";
+import { isLivePrState } from "@eva/shared";
+import {
+  listOwnerPullRequests,
+  findPullRequestByUrl,
+  setPullRequestWatch,
+  startPullRequestWatch,
+  activePrChat,
+  type PrOwnerRef,
+} from "./store";
+import {
+  PR_WATCH_DEBOUNCE_MS,
+  prWatchEndedAlert,
+  prWatchEndValidator,
+  type PrWatchEnd,
+} from "./watchEvaluate";
+import { resolveChatParent } from "../_chat/chatParent";
+import { insertTurnFollowUp } from "../_messages/replies";
+import { findReposByOwnerAndName } from "../_githubRepos/helpers";
+import { chatEntityKindValidator, type ChatEntityKind } from "../_validators/enums";
+
+async function scheduleWatchCheck(
+  ctx: MutationCtx,
+  row: Doc<"pullRequests">,
+  delayMs: number,
+): Promise<void> {
+  const watch = row.watch;
+  if (watch === undefined) return;
+  const now = Date.now();
+  if (watch.checkAt !== undefined && watch.checkAt > now) return;
+  const checkAt = now + delayMs;
+  await setPullRequestWatch(ctx, row._id, { ...watch, checkAt });
+  await ctx.scheduler.runAfter(
+    delayMs,
+    internal._pullRequests.watchCheck.check,
+    { pullRequestId: row._id, checkAt },
+  );
+}
+
+export const noteActivity = internalMutation({
+  args: { prUrls: v.array(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, { prUrls }) => {
+    for (const prUrl of prUrls) {
+      const row = await findPullRequestByUrl(ctx.db, prUrl);
+      if (row?.watch !== undefined && isLivePrState(row.state)) {
+        await scheduleWatchCheck(ctx, row, PR_WATCH_DEBOUNCE_MS);
+      }
+    }
+    return null;
+  },
+});
+
+/**
+ * A commit status (Vercel and the like) reached a final state on these branch
+ * heads. Statuses name no PR, so the head branch finds the watched ones; the
+ * index holds only watched rows, so an unwatched branch reads nothing.
+ */
+export const noteHeadStatus = internalMutation({
+  args: { owner: v.string(), name: v.string(), branches: v.array(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, { owner, name, branches }) => {
+    for (const branch of branches) {
+      const watched = await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("pullRequests")
+          .withIndex("by_head_and_watch", (q) =>
+            q.eq("headBranch", branch).gt("watch.startedAt", 0),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
+      for (const row of watched) {
+        if (!isLivePrState(row.state)) continue;
+        const repo = await ctx.db.get(row.repoId);
+        if (
+          repo !== null &&
+          repo.owner.toLowerCase() === owner.toLowerCase() &&
+          repo.name.toLowerCase() === name.toLowerCase()
+        ) {
+          await scheduleWatchCheck(ctx, row, PR_WATCH_DEBOUNCE_MS);
+        }
+      }
+    }
+    return null;
+  },
+});
+
+/**
+ * A push to a branch. GitHub sends no event when a PR starts to conflict, so a
+ * push to a watched PR's base branch is the cue to read its mergeability.
+ */
+export const noteBasePush = internalMutation({
+  args: { owner: v.string(), name: v.string(), branch: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { owner, name, branch }) => {
+    const repos = await findReposByOwnerAndName(ctx.db, { owner, name });
+    for (const repo of repos) {
+      const watched = await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("pullRequests")
+          .withIndex("by_repo_base_and_watch", (q) =>
+            q
+              .eq("repoId", repo._id)
+              .eq("baseBranch", branch)
+              .gt("watch.startedAt", 0),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
+      for (const row of watched) {
+        if (isLivePrState(row.state)) {
+          await scheduleWatchCheck(ctx, row, PR_WATCH_DEBOUNCE_MS);
+        }
+      }
+    }
+    return null;
+  },
+});
+
+function ownerFor(
+  ctx: MutationCtx,
+  kind: ChatEntityKind,
+  id: string,
+): PrOwnerRef | null {
+  if (kind === "session") {
+    const sessionId = ctx.db.normalizeId("sessions", id);
+    return sessionId === null ? null : { kind, sessionId };
+  }
+  const projectId = ctx.db.normalizeId("projects", id);
+  return projectId === null ? null : { kind, projectId };
+}
+
+function samePrUrl(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+const watchReplyValidator = v.union(
+  v.object({
+    ok: v.literal(true),
+    prUrl: v.string(),
+    prNumber: v.number(),
+  }),
+  v.object({ ok: v.literal(false), error: v.string() }),
+);
+
+export const startWatch = internalMutation({
+  args: {
+    kind: chatEntityKindValidator,
+    id: v.string(),
+    prUrl: v.optional(v.string()),
+  },
+  returns: watchReplyValidator,
+  handler: async (ctx, args): Promise<Infer<typeof watchReplyValidator>> => {
+    const owner = ownerFor(ctx, args.kind, args.id);
+    if (owner === null) return { ok: false, error: "Unknown chat." };
+    const rows = await listOwnerPullRequests(ctx.db, owner);
+    const { prUrl } = args;
+    const row =
+      prUrl === undefined
+        ? (rows.find((pr) => pr.primary && isLivePrState(pr.state)) ??
+          rows.find((pr) => isLivePrState(pr.state)))
+        : rows.find((pr) => samePrUrl(pr.prUrl, prUrl));
+    if (row === undefined) {
+      return {
+        ok: false,
+        error:
+          prUrl === undefined
+            ? "This chat has no open pull request to watch."
+            : "That pull request is not linked to this chat. Only this chat's own pull requests can be watched; open extra ones from a side branch named after this chat's branch so Eva links them.",
+      };
+    }
+    if (!isLivePrState(row.state)) {
+      return {
+        ok: false,
+        error: `Pull request #${row.prNumber} is ${row.state}; there is nothing to watch.`,
+      };
+    }
+    if (row.watch === undefined) {
+      await startPullRequestWatch(ctx, row._id);
+    } else {
+      await setPullRequestWatch(ctx, row._id, {
+        ...row.watch,
+        commentWakes: 0,
+        botWakes: 0,
+      });
+    }
+    return { ok: true, prUrl: row.prUrl, prNumber: row.prNumber };
+  },
+});
+
+export const stopWatchForChat = internalMutation({
+  args: {
+    kind: chatEntityKindValidator,
+    id: v.string(),
+    prUrl: v.optional(v.string()),
+  },
+  returns: v.array(v.object({ prUrl: v.string(), prNumber: v.number() })),
+  handler: async (ctx, args) => {
+    const owner = ownerFor(ctx, args.kind, args.id);
+    if (owner === null) return [];
+    const { prUrl } = args;
+    const watched = (await listOwnerPullRequests(ctx.db, owner)).filter(
+      (row) =>
+        row.watch !== undefined &&
+        (prUrl === undefined || samePrUrl(row.prUrl, prUrl)),
+    );
+    for (const row of watched) {
+      await setPullRequestWatch(ctx, row._id, undefined);
+    }
+    return watched.map((row) => ({ prUrl: row.prUrl, prNumber: row.prNumber }));
+  },
+});
+
+async function postWatchEndedAlert(
+  ctx: MutationCtx,
+  row: Doc<"pullRequests">,
+  ended: PrWatchEnd,
+): Promise<void> {
+  const chat = await activePrChat(ctx, row.owner);
+  if (chat === null) return;
+  const parentId = await resolveChatParent(ctx.db, chat.kind, chat.id);
+  if (parentId === null) return;
+  await insertTurnFollowUp(ctx, {
+    parentId,
+    role: "assistant",
+    content: prWatchEndedAlert(row.prNumber, ended),
+    timestamp: Date.now(),
+    isSystemAlert: true,
+  });
+}
+
+export const claimCheck = internalMutation({
+  args: { pullRequestId: v.id("pullRequests"), checkAt: v.number() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      watch: prWatchValidator,
+      prUrl: v.string(),
+      prNumber: v.number(),
+      baseBranch: v.string(),
+      owner: v.string(),
+      name: v.string(),
+      installationId: v.number(),
+      target: v.object({
+        kind: v.union(v.literal("session"), v.literal("project")),
+        id: v.string(),
+        clerkUserId: v.string(),
+      }),
+    }),
+  ),
+  handler: async (ctx, { pullRequestId, checkAt }) => {
+    const row = await ctx.db.get(pullRequestId);
+    const watch = row?.watch;
+    if (!row || watch === undefined) return null;
+    const debounced = watch.checkAt === checkAt;
+    const baseline =
+      watch.headSha === undefined && checkAt === watch.startedAt;
+    if (!debounced && !baseline) return null;
+    const repo = await ctx.db.get(row.repoId);
+    const chat = await activePrChat(ctx, row.owner);
+    const clerkUserId = chat?.user.clerkId;
+    if (
+      !isLivePrState(row.state) ||
+      repo === null ||
+      chat === null ||
+      clerkUserId === undefined
+    ) {
+      await setPullRequestWatch(ctx, row._id, undefined);
+      return null;
+    }
+    const { checkAt: _claimed, ...rest } = watch;
+    if (debounced) await setPullRequestWatch(ctx, row._id, rest);
+    return {
+      watch: rest,
+      prUrl: row.prUrl,
+      prNumber: row.prNumber,
+      baseBranch: row.baseBranch ?? "the base branch",
+      owner: repo.owner,
+      name: repo.name,
+      installationId: repo.installationId,
+      target: { kind: chat.kind, id: chat.id, clerkUserId },
+    };
+  },
+});
+
+export const recordCheck = internalMutation({
+  args: {
+    pullRequestId: v.id("pullRequests"),
+    startedAt: v.number(),
+    next: v.union(prWatchValidator, v.null()),
+    retryInMs: v.optional(v.number()),
+    ended: v.optional(prWatchEndValidator),
+  },
+  returns: v.null(),
+  handler: async (ctx, { pullRequestId, startedAt, next, retryInMs, ended }) => {
+    const row = await ctx.db.get(pullRequestId);
+    const current = row?.watch;
+    if (!row || current === undefined || current.startedAt !== startedAt) {
+      return null;
+    }
+    if (next === null) {
+      await setPullRequestWatch(ctx, row._id, undefined);
+      if (ended !== undefined) {
+        await postWatchEndedAlert(ctx, row, ended);
+      }
+      return null;
+    }
+    const stored = {
+      ...next,
+      ...(current.checkAt === undefined ? {} : { checkAt: current.checkAt }),
+    };
+    await setPullRequestWatch(ctx, row._id, stored);
+    if (retryInMs !== undefined) {
+      await scheduleWatchCheck(ctx, { ...row, watch: stored }, retryInMs);
+    }
+    return null;
+  },
+});

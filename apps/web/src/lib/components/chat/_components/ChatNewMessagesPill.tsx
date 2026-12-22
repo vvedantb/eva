@@ -1,0 +1,56 @@
+import { cn, Button, springTransition } from "@vvedantb/ui";
+import { IconArrowUp, IconX } from "@tabler/icons-react";
+import { AnimatePresence, m } from "motion/react";
+import { useState } from "react";
+
+const PILL_HALF =
+  "h-7 px-0 text-xs font-medium tabular-nums active:scale-100 [&_svg]:size-3.5";
+
+export function ChatNewMessagesPill({
+  count,
+  visible,
+  onJump,
+}: {
+  count: number;
+  visible: boolean;
+  onJump: () => void;
+}) {
+  const [dismissed, setDismissed] = useState(false);
+  const label = count === 1 ? "1 new message" : `${count} new messages`;
+
+  return (
+    <div className="pointer-events-none absolute top-2 left-1/2 z-10 flex -translate-x-1/2 justify-center">
+      <AnimatePresence>
+        {visible && !dismissed ? (
+          <m.div
+            initial={{ opacity: 0, y: -8, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.94 }}
+            transition={springTransition}
+            className="pointer-events-auto flex items-center"
+          >
+            <Button
+              type="button"
+              size="sm"
+              onClick={onJump}
+              className={cn(PILL_HALF, "gap-1.5 rounded-r-none pr-1.5 pl-3")}
+            >
+              <IconArrowUp />
+              {label}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              aria-label="Dismiss"
+              title="Dismiss"
+              onClick={() => setDismissed(true)}
+              className={cn(PILL_HALF, "rounded-l-none pr-2.5 pl-1.5")}
+            >
+              <IconX />
+            </Button>
+          </m.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+}

@@ -1,0 +1,7 @@
+export const EVA_STAR_PATH =
+  "M232 512Q450 450 512 232Q574 450 792 512Q574 574 512 792Q450 574 232 512Z";
+export const EVA_STAR_VIEWBOX = "197.5 197.5 629 629";
+export const EVA_STAR_CENTRE = 512;
+export const EVA_STAR_INK = "#17181A";
+export const EVA_DISC_STAR_SCALE = 0.7;
+export const EVA_DISC_STAR_TRANSFORM = `translate(256 256) scale(${EVA_DISC_STAR_SCALE}) translate(-${EVA_STAR_CENTRE} -${EVA_STAR_CENTRE})`;

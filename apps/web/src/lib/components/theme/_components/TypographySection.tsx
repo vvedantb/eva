@@ -1,5 +1,3 @@
-"use client";
-
 import {
   FONT_FAMILIES,
   LETTER_SPACING_VALUES,
@@ -11,9 +9,9 @@ import type {
   LetterSpacing,
 } from "@/lib/contexts/ThemeContext";
 import { IconCheck } from "@tabler/icons-react";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import { SectionLabel } from "./SectionLabel";
 import { OptionButton } from "./OptionButton";
+import { ListEnter } from "@vvedantb/ui";
 
 function isFontFamily(value: string): value is FontFamily {
   return value in FONT_FAMILIES;
@@ -55,8 +53,6 @@ export function TypographySection({
 }) {
   preloadGoogleFontsForPicker();
   return (
-    // Three labelled sub-groups that read as one block, so the spacing lives
-    // here rather than depending on the parent's stack.
     <div className="space-y-5">
       <section>
         <SectionLabel>Border Radius</SectionLabel>
@@ -151,7 +147,7 @@ export function TypographySection({
                 onClick={() => onLetterSpacingChange(value)}
               >
                 <span
-                  className="text-xs font-semibold"
+                  className="text-xs font-medium"
                   style={{
                     letterSpacing: LETTER_SPACING_VALUES[value].value,
                   }}

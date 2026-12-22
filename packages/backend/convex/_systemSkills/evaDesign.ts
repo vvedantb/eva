@@ -1,9 +1,5 @@
 import type { SystemSkillHydration } from "./registry";
 
-/**
- * Variation directions, applied in order: variation `a` takes the first, `b` the
- * second, and so on. Ported from the old design-mode prompt.
- */
 const VARIATION_STRATEGIES = [
   "a — Clean/conventional: clarity, familiar patterns, straightforward navigation",
   "b — Creative/bold: unconventional layout, striking hierarchy, unique interactions",
@@ -12,12 +8,6 @@ const VARIATION_STRATEGIES = [
   "e — Accessible/minimal: maximum legibility, highest contrast, simplified interactions",
 ];
 
-/**
- * Content served by the `get_skill` MCP tool for `eva-design`. Replaces the old
- * design-mode turn prompt. The final-message JSON is a machine contract: Eva
- * parses the first JSON value in the reply to populate the session's Designs
- * tab, so the shape below must not drift.
- */
 export function buildEvaDesignContent(
   hydration: SystemSkillHydration,
 ): string {
@@ -89,7 +79,7 @@ Rules for every variation:
 - Prioritise distinctive design and WCAG accessibility.
 
 ## Step 5 — Verify
-Load each \`http://localhost:${devPort}/design-preview?v=<label>\` and confirm it renders. Eva auto-starts the dev server after every sandbox start and a cold compile takes 1-2 minutes, so retry before concluding it is down, and NEVER start a second dev server. Fix any variation that errors or renders blank.
+Load each \`http://localhost:${devPort}/design-preview?v=<label>\` and confirm it renders. Call eva MCP \`start_dev_server\` first: Eva does not start the dev server with the sandbox. A cold compile takes 1-2 minutes, so retry before concluding it is down, and NEVER start a second dev server. Fix any variation that errors or renders blank.
 
 Committing the variation files is fine — Eva pushes the branch after the turn.
 
@@ -112,5 +102,6 @@ One entry per variation you wrote, in label order. \`label\` and \`filePath\` ar
 ## Rules
 - Never use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`.
 - Do not delete or rewrite unrelated app files to make room for the harness.
+- Delete \`app/design-preview/\` before the work ships, unless the user wants to keep it.
 `;
 }

@@ -1,38 +1,51 @@
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
+import { errorMessage } from "@vvedantb/server";
 import {
   internalAction,
   internalMutation,
   internalQuery,
 } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
-import { finalizeStaleChatTurn } from "./_chat/stallWatchdog";
-import { sessionChatAdapter } from "./_chat/surfaceAdapters";
-import { clearStreamingActivity } from "./_taskWorkflow/helpers";
-import { startNextQueuedSessionMessage } from "./_queues/helpers";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import {
-  touchStreamingEntity,
-  upsertStreamingActivity,
-} from "./streaming";
+  finalizeStaleChatTurn,
+  scheduleTurnEndedDrain,
+} from "./_chat/stallWatchdog";
+import {
+  turnAdapterForEntity,
+  type AgentTurnOwner,
+  type ChatEntityId,
+  type ChatSurfaceAdapter,
+  type ChatAlert,
+} from "./_chat/surfaceAdapters";
+import { tearDownStaleAgentJob } from "./_agentJobs/slot";
+import { clearStreamingActivity, upsertStreamingActivity } from "./streaming";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import {
   acquireTurnLease,
   advanceTurn,
+  bindTurnWorkflow,
   closeTurn,
-  findOpenSessionTurn,
+  findOpenTurn,
   graceExpiredTurnLease,
+  openTurn,
   renewTurnLease,
+  type ChatTurnEntityId,
 } from "./_chat/turnStore";
 import {
   expiredTurnLeaseDecision,
   turnLeaseDurationMs,
   type ExpiredTurnLeaseCause,
 } from "./_chat/turnLease";
-import type { ChatAlert } from "./_chat/surfaceAdapters";
-import { turnStateValidator } from "./_validators/tableFields";
-import { isLegacySessionExecuting } from "./_chat/turnProjection";
+import {
+  chatParentIdValidator,
+  turnEntityIdValidator,
+  turnStateValidator,
+} from "./_validators/tableFields";
+import { normalizeAIModel } from "./_validators/aiModels";
 
-const sessionTurnStatusValidator = v.union(
+const chatTurnStatusValidator = v.union(
   v.object({
     source: v.literal("durable"),
     turnId: v.id("turns"),
@@ -43,31 +56,69 @@ const sessionTurnStatusValidator = v.union(
   }),
   v.object({ source: v.literal("legacy") }),
 );
+type ChatTurnStatus = Infer<typeof chatTurnStatusValidator>;
 
-/** Canonical UI projection for whether one session turn is open. */
+async function readChatStatus(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  entityId: ChatTurnEntityId,
+): Promise<ChatTurnStatus | null> {
+  const legacyExecuting = await readLegacyExecuting(ctx, userId, entityId);
+  if (legacyExecuting === null) return null;
+  const turn = await findOpenTurn(ctx, entityId);
+  if (!turn) return legacyExecuting ? { source: "legacy" } : null;
+  return {
+    source: "durable",
+    turnId: turn._id,
+    state: turn.state,
+    startedAt: turn.turnStartedAt,
+    leaseExpiresAt: turn.leaseExpiresAt,
+    placeholderMessageId: turn.placeholderMessageId,
+  };
+}
+
+async function readLegacyExecuting(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  entityId: ChatTurnEntityId,
+): Promise<boolean | null> {
+  const chatId = ctx.db.normalizeId("sessionChats", entityId);
+  if (chatId) {
+    const chat = await ctx.db.get(chatId);
+    if (!chat || !(await hasRepoAccess(ctx.db, chat.repoId, userId))) {
+      return null;
+    }
+    return false;
+  }
+  const sessionId = ctx.db.normalizeId("sessions", entityId);
+  if (sessionId) {
+    const session = await ctx.db.get(sessionId);
+    if (!session || !(await hasRepoAccess(ctx.db, session.repoId, userId))) {
+      return null;
+    }
+    return false;
+  }
+  const projectId = ctx.db.normalizeId("projects", entityId);
+  if (!projectId) return null;
+  const project = await ctx.db.get(projectId);
+  if (!project || !(await hasRepoAccess(ctx.db, project.repoId, userId))) {
+    return null;
+  }
+  return false;
+}
+
+export const getChatStatus = authQuery({
+  args: { entityId: chatParentIdValidator },
+  returns: v.union(chatTurnStatusValidator, v.null()),
+  handler: async (ctx, args): Promise<ChatTurnStatus | null> =>
+    await readChatStatus(ctx, ctx.userId, args.entityId),
+});
+
 export const getSessionStatus = authQuery({
   args: { sessionId: v.id("sessions") },
-  returns: v.union(sessionTurnStatusValidator, v.null()),
-  handler: async (
-    ctx,
-    args,
-  ): Promise<Infer<typeof sessionTurnStatusValidator> | null> => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
-    const turn = await findOpenSessionTurn(ctx, args.sessionId);
-    if (!turn) {
-      return isLegacySessionExecuting(session) ? { source: "legacy" } : null;
-    }
-    return {
-      source: "durable",
-      turnId: turn._id,
-      state: turn.state,
-      startedAt: turn.turnStartedAt,
-      leaseExpiresAt: turn.leaseExpiresAt,
-      placeholderMessageId: turn.placeholderMessageId,
-    };
-  },
+  returns: v.union(chatTurnStatusValidator, v.null()),
+  handler: async (ctx, args): Promise<ChatTurnStatus | null> =>
+    await readChatStatus(ctx, ctx.userId, args.sessionId),
 });
 
 const leaseIdentityValidator = v.object({
@@ -113,49 +164,16 @@ async function applyFencedHeartbeat(
     leaseGeneration: args.leaseGeneration,
     streamingEntityId: args.entityId,
   });
-  if (lease.status === "terminal") return lease;
-  if (args.touchOnly) {
-    await touchStreamingEntity(ctx, args.entityId);
-  } else {
-    await upsertStreamingActivity(ctx, {
-      entityId: args.entityId,
-      currentActivity: args.currentActivity ?? "[]",
-      currentContent: args.currentContent,
-      pendingQuestion: args.pendingQuestion,
-    });
-  }
+  if (lease.status === "terminal" || args.touchOnly) return lease;
+  await upsertStreamingActivity(ctx, {
+    entityId: args.entityId,
+    currentActivity: args.currentActivity ?? "[]",
+    currentContent: args.currentContent,
+    pendingQuestion: args.pendingQuestion,
+  });
   return lease;
 }
 
-const legacyHeartbeatArgs = {
-  entityId: v.string(),
-  touchOnly: v.boolean(),
-  currentActivity: v.optional(v.string()),
-  currentContent: v.optional(v.string()),
-  pendingQuestion: v.optional(v.string()),
-};
-const legacyHeartbeatArgsValidator = v.object(legacyHeartbeatArgs);
-
-async function applyLegacyHeartbeat(
-  ctx: MutationCtx,
-  args: Infer<typeof legacyHeartbeatArgsValidator>,
-): Promise<boolean> {
-  const sessionId = ctx.db.normalizeId("sessions", args.entityId);
-  if (sessionId && (await findOpenSessionTurn(ctx, sessionId))) return false;
-  if (args.touchOnly) {
-    await touchStreamingEntity(ctx, args.entityId);
-  } else {
-    await upsertStreamingActivity(ctx, {
-      entityId: args.entityId,
-      currentActivity: args.currentActivity ?? "[]",
-      currentContent: args.currentContent,
-      pendingQuestion: args.pendingQuestion,
-    });
-  }
-  return true;
-}
-
-/** Renews the exact lease generation presented by a sandbox runner. */
 export const renew = internalMutation({
   args: {
     turnId: v.string(),
@@ -166,14 +184,12 @@ export const renew = internalMutation({
   handler: async (ctx, args) => await renewTurnLease(ctx, args),
 });
 
-/** Atomically renews a fenced lease and writes only for its current owner. */
 export const heartbeat = internalMutation({
   args: heartbeatArgs,
   returns: leaseVerdictValidator,
   handler: applyFencedHeartbeat,
 });
 
-/** Authenticated fallback for callbacks without the scoped heartbeat route. */
 export const heartbeatFromCallback = authMutation({
   args: heartbeatArgs,
   returns: v.object({ lease: leaseVerdictValidator }),
@@ -182,37 +198,6 @@ export const heartbeatFromCallback = authMutation({
   }),
 });
 
-/** Legacy callbacks may write only while no durable Turn owns the session. */
-export const legacyHeartbeat = internalMutation({
-  args: legacyHeartbeatArgs,
-  returns: v.boolean(),
-  handler: applyLegacyHeartbeat,
-});
-
-/** Authenticated legacy fallback with the same durable ownership gate. */
-const legacyHeartbeatResultValidator = v.object({
-  accepted: v.boolean(),
-  lease: v.union(leaseVerdictValidator, v.null()),
-});
-
-export const legacyHeartbeatFromCallback = authMutation({
-  args: legacyHeartbeatArgs,
-  returns: legacyHeartbeatResultValidator,
-  handler: async (
-    ctx,
-    args,
-  ): Promise<Infer<typeof legacyHeartbeatResultValidator>> => {
-    const accepted = await applyLegacyHeartbeat(ctx, args);
-    return {
-      accepted,
-      lease: accepted
-        ? null
-        : { status: "terminal", reason: "superseded" },
-    };
-  },
-});
-
-/** Records that durable sandbox preparation has reached the launch phase. */
 export const markLaunching = internalMutation({
   args: {
     turnId: v.id("turns"),
@@ -226,7 +211,53 @@ export const markLaunching = internalMutation({
   },
 });
 
-/** Gives a one-shot runner its fenced lease immediately before process launch. */
+/**
+ * Opens a one-shot agent's turn already leased: the launch that follows starts
+ * the process that owns it. Binds the calling workflow so the reconciler can
+ * tear that workflow down if the agent stalls.
+ */
+export const openAgentTurnLease = internalMutation({
+  args: {
+    entityId: turnEntityIdValidator,
+    sessionId: v.optional(v.id("sessions")),
+    streamingEntityId: v.string(),
+    model: v.optional(v.string()),
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+    workflowId: v.string(),
+  },
+  returns: leaseIdentityValidator,
+  handler: async (ctx, args) => {
+    const turnId = await openTurn(ctx, {
+      entityId: args.entityId,
+      sessionId: args.sessionId,
+      streamingEntityId: args.streamingEntityId,
+      model: normalizeAIModel(args.model),
+      sandboxId: args.sandboxId,
+      repoId: args.repoId,
+    });
+    await bindTurnWorkflow(ctx, turnId, args.workflowId);
+    const turn = await ctx.db.get(turnId);
+    const lease = turn
+      ? await acquireTurnLease(ctx, turn, "running", {
+          sandboxId: args.sandboxId,
+        })
+      : null;
+    if (!lease) throw new Error("Agent turn lease was not acquired");
+    return lease;
+  },
+});
+
+export const closeAgentTurn = internalMutation({
+  args: { turnId: v.id("turns"), error: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const turn = await ctx.db.get(args.turnId);
+    if (turn) await closeTurn(ctx, turn, "error", { error: args.error });
+    return null;
+  },
+});
+
 export const acquireOneShotLease = internalMutation({
   args: {
     turnId: v.id("turns"),
@@ -240,11 +271,6 @@ export const acquireOneShotLease = internalMutation({
   },
 });
 
-/**
- * Appends why the reconciler gave up to the shared stall alert. The shared
- * wording assumes a dead process; a turn finalised after grace expired needs
- * to say the process was alive but mute, or the user reads a wrong cause.
- */
 function withCauseDetail(
   alert: ChatAlert,
   cause: ExpiredTurnLeaseCause,
@@ -258,7 +284,6 @@ function withCauseDetail(
   return { text: alert.text, detail: `${alert.detail ?? ""}${suffix}` };
 }
 
-/** Open turns whose owner lease has expired. */
 export const listExpired = internalQuery({
   args: { now: v.number(), limit: v.number() },
   returns: v.array(
@@ -300,6 +325,79 @@ export const graceExpired = internalMutation({
   },
 });
 
+async function finalizeExpiredChatTurn<TId extends ChatEntityId, TEntity>(
+  ctx: MutationCtx,
+  adapter: ChatSurfaceAdapter<TId, TEntity>,
+  id: TId,
+  turn: Doc<"turns">,
+  cause: ExpiredTurnLeaseCause,
+): Promise<void> {
+  const sandboxStopped = cause === "sandbox_stopped";
+  const entity = await adapter.getEntity(ctx, id);
+  const leaseDurationMs = turnLeaseDurationMs(turn.state);
+  const lastLeaseWriteAt = turn.leaseExpiresAt - leaseDurationMs;
+  const staleSeconds = Math.max(
+    1,
+    Math.round((Date.now() - lastLeaseWriteAt) / 1000),
+  );
+  const thresholdSeconds = Math.max(1, Math.round(leaseDurationMs / 1000));
+  const alert = sandboxStopped
+    ? adapter.alerts.sandboxStopped(staleSeconds)
+    : withCauseDetail(
+        adapter.alerts.stalled(staleSeconds, turn.state, thresholdSeconds),
+        cause,
+        turn.silentSince ?? lastLeaseWriteAt,
+      );
+  await closeTurn(ctx, turn, "error", { error: alert.text });
+  if (entity && turn.workflowId !== undefined) {
+    await finalizeStaleChatTurn(
+      ctx,
+      adapter,
+      id,
+      entity,
+      turn.workflowId,
+      alert,
+      { sandboxStopped },
+    );
+  } else if (entity && turn.placeholderMessageId !== undefined) {
+    const message = await ctx.db.get(turn.placeholderMessageId);
+    if (message && message.finishedAt === undefined) {
+      await ctx.db.patch(message._id, {
+        content: alert.text,
+        finishedAt: Date.now(),
+      });
+    }
+    await clearStreamingActivity(ctx, turn.streamingEntityId);
+    await adapter.finalizeOrphanTurn(ctx, id);
+    await scheduleTurnEndedDrain(ctx, id);
+  }
+  if (!sandboxStopped) {
+    await adapter.afterStallFinalize(ctx, id, turn._id);
+  }
+}
+
+async function finalizeExpiredAgentTurn(
+  ctx: MutationCtx,
+  owner: AgentTurnOwner,
+  turn: Doc<"turns">,
+  cause: ExpiredTurnLeaseCause,
+): Promise<void> {
+  const leaseDurationMs = turnLeaseDurationMs(turn.state);
+  const staleSeconds = Math.max(
+    1,
+    Math.round((Date.now() - (turn.leaseExpiresAt - leaseDurationMs)) / 1000),
+  );
+  const error = `Agent stalled: no heartbeat for ${staleSeconds}s (${cause})`;
+  console.log(
+    `[watchdog][lease-reconcile] agent=${owner.kind} id=${owner.id} turnId=${turn._id} cause=${cause}`,
+  );
+  if (turn.workflowId !== undefined) {
+    await tearDownStaleAgentJob(ctx, owner, turn.workflowId, error);
+  }
+  await clearStreamingActivity(ctx, turn.streamingEntityId);
+  await closeTurn(ctx, turn, "error", { error });
+}
+
 /** Re-reads and converges one expired lease; a concurrent renewal always wins. */
 export const finalizeExpired = internalMutation({
   args: {
@@ -314,64 +412,19 @@ export const finalizeExpired = internalMutation({
   handler: async (ctx, args) => {
     const turn = await ctx.db.get(args.turnId);
     if (!turn || !turn.open || turn.leaseExpiresAt >= Date.now()) return null;
-    const sandboxStopped = args.cause === "sandbox_stopped";
-    const sessionId = ctx.db.normalizeId("sessions", turn.entityId);
-    const session = sessionId ? await ctx.db.get(sessionId) : null;
-    const leaseDurationMs = turnLeaseDurationMs(turn.state);
-    const lastLeaseWriteAt = turn.leaseExpiresAt - leaseDurationMs;
-    const staleSeconds = Math.max(
-      1,
-      Math.round((Date.now() - lastLeaseWriteAt) / 1000),
-    );
-    const thresholdSeconds = Math.max(1, Math.round(leaseDurationMs / 1000));
-    const alert = sandboxStopped
-      ? sessionChatAdapter.alerts.sandboxStopped(staleSeconds)
-      : withCauseDetail(
-          sessionChatAdapter.alerts.stalled(
-            staleSeconds,
-            turn.state,
-            thresholdSeconds,
-          ),
-          args.cause,
-          turn.silentSince ?? lastLeaseWriteAt,
-        );
-    if (sessionId && session && turn.workflowId !== undefined) {
-      await finalizeStaleChatTurn(
-        ctx,
-        sessionChatAdapter,
-        sessionId,
-        session,
-        turn.workflowId,
-        alert,
-        { sandboxStopped },
-      );
-    } else if (sessionId && session && turn.placeholderMessageId !== undefined) {
-      const message = await ctx.db.get(turn.placeholderMessageId);
-      if (message && message.finishedAt === undefined) {
-        await ctx.db.patch(message._id, {
-          content: alert.text,
-          finishedAt: Date.now(),
-        });
-      }
-      await clearStreamingActivity(ctx, turn.streamingEntityId);
-      await ctx.db.patch(sessionId, {
-        syntheticTurnMessageId: undefined,
-        updatedAt: Date.now(),
-      });
-      await startNextQueuedSessionMessage(ctx, sessionId);
+    const finalize = turnAdapterForEntity(ctx.db, turn, {
+      chat: (adapter, id) =>
+        finalizeExpiredChatTurn(ctx, adapter, id, turn, args.cause),
+      agent: (owner) => finalizeExpiredAgentTurn(ctx, owner, turn, args.cause),
+    });
+    if (finalize) {
+      await finalize;
+      return null;
     }
-    await closeTurn(ctx, turn, "error", { error: alert.text });
-    if (sessionId && !sandboxStopped) {
-      await ctx.scheduler.runAfter(
-        0,
-        internal._sessions.execution.retryEmptyStalledSessionTurn,
-        {
-          sessionId,
-          turnId: args.turnId,
-          sandboxStopped,
-        },
-      );
-    }
+    await clearStreamingActivity(ctx, turn.streamingEntityId);
+    await closeTurn(ctx, turn, "error", {
+      error: `Turn owner not recognised (${args.cause})`,
+    });
     return null;
   },
 });
@@ -418,8 +471,6 @@ export const reconcile = internalAction({
         });
         continue;
       }
-      // Evidence must be read while the VM is still up, but never at the cost
-      // of leaving the turn open — a failed capture is only logged.
       if (decision.cause !== "sandbox_stopped" && turn.sandboxId) {
         try {
           const diagnostics = await ctx.runAction(
@@ -431,14 +482,20 @@ export const reconcile = internalAction({
           );
         } catch (error) {
           console.log(
-            `[watchdog][lease-diagnostics] turnId=${turn.turnId} capture failed: ${error instanceof Error ? error.message : String(error)}`,
+            `[watchdog][lease-diagnostics] turnId=${turn.turnId} capture failed: ${errorMessage(error)}`,
           );
         }
       }
-      await ctx.runMutation(internal.turns.finalizeExpired, {
-        turnId: turn.turnId,
-        cause: decision.cause,
-      });
+      try {
+        await ctx.runMutation(internal.turns.finalizeExpired, {
+          turnId: turn.turnId,
+          cause: decision.cause,
+        });
+      } catch (error) {
+        console.error(
+          `[watchdog][lease-finalize-failed] turnId=${turn.turnId}: ${errorMessage(error)}`,
+        );
+      }
     }
     return null;
   },

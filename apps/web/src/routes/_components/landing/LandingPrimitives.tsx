@@ -1,25 +1,18 @@
-﻿"use client";
-
 import type { ReactNode } from "react";
 import { m, type Variants } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn, motionEase } from "@vvedantb/ui";
 
-const LANDING_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+export const LANDING_CARD = "rounded-surface bg-card";
 
 const REVEAL_VARIANTS: Variants = {
   hidden: { opacity: 0, y: 16 },
   show: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.5, ease: LANDING_EASE },
+    transition: { duration: 0.5, ease: motionEase },
   },
 };
 
-/**
- * Fades a whole section in once as it enters the viewport. Applied per section
- * rather than per card â€” staggering every tile on a page this long reads as
- * noise and costs a subscription per element.
- */
 export function LandingReveal({
   children,
   className,
@@ -40,7 +33,6 @@ export function LandingReveal({
   );
 }
 
-/** Page section wrapper: anchor target, consistent width and vertical rhythm. */
 export function LandingSection({
   id,
   children,
@@ -54,7 +46,7 @@ export function LandingSection({
     <section
       id={id}
       className={cn(
-        "mx-auto w-full max-w-6xl scroll-mt-20 px-5 py-28 sm:px-8 sm:py-32 lg:px-10 lg:py-40",
+        "mx-auto w-full max-w-6xl scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24 lg:px-10 lg:py-28",
         className,
       )}
     >
@@ -63,49 +55,51 @@ export function LandingSection({
   );
 }
 
-/** Eyebrow + heading + supporting line, shared by every section on the page. */
+export function LandingEyebrow({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex items-center gap-2.5 font-mono text-xs text-muted-foreground">
+      <span aria-hidden className="h-px w-6 bg-primary" />
+      {children}
+    </p>
+  );
+}
+
 export function LandingSectionHeading({
   eyebrow,
   heading,
   intro,
+  split = false,
   className,
 }: {
-  eyebrow: string;
+  eyebrow: ReactNode;
   heading: string;
   intro: string;
+  split?: boolean;
   className?: string;
 }) {
   return (
-    <div className={cn("max-w-2xl", className)}>
-      <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-primary">
-        {eyebrow}
-      </p>
-      <h2 className="landing-display mt-5 text-balance text-3xl font-semibold leading-[1.1] tracking-tight text-foreground sm:text-4xl">
-        {heading}
-      </h2>
-      <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-muted-foreground">
+    <div
+      className={cn(
+        split
+          ? "grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-end lg:gap-16"
+          : "max-w-2xl",
+        className,
+      )}
+    >
+      <div>
+        <LandingEyebrow>{eyebrow}</LandingEyebrow>
+        <h2 className="landing-display mt-5 text-balance text-4xl font-medium leading-[1.02] text-foreground sm:text-5xl">
+          {heading}
+        </h2>
+      </div>
+      <p
+        className={cn(
+          "max-w-xl text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg",
+          !split && "mt-5",
+        )}
+      >
         {intro}
       </p>
-    </div>
-  );
-}
-
-/**
- * Hairline lattice: a border-coloured background showing through 1px grid gaps,
- * so adjacent cells share a single rule instead of stacking two borders. The
- * caller is responsible for a column count that divides its children exactly â€”
- * a ragged final row exposes the background as a solid block.
- */
-export function LandingLattice({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className="overflow-hidden rounded-surface border border-border">
-      <div className={cn("grid gap-px bg-border", className)}>{children}</div>
     </div>
   );
 }

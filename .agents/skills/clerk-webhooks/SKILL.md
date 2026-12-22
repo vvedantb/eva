@@ -347,7 +347,6 @@ const {
 
 ## See Also
 
-- `clerk-setup` - Initial Clerk install
 - `clerk-orgs` - Org membership events
 - `clerk-billing` - Subscription, subscription item, and payment attempt events
 - `clerk-backend-api` - Sync via direct API calls

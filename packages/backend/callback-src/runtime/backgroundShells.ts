@@ -7,7 +7,6 @@ const PENDING_CAP = 200;
 const QUEUE_CAP = 20;
 const FLUSH_FAILURE_COOLDOWN_MS = 10_000;
 
-/** Claude Code wording for a Bash tool that was backgrounded (explicit or auto). */
 const BG_SHELL_ID_RE = /running in (?:the )?background.*?ID:?\s*([\w-]+)/i;
 
 type PendingBash = { command: string };
@@ -29,8 +28,12 @@ const pendingBashToolUses = new Map<string, PendingBash>();
 const pendingKillShellUses = new Map<string, PendingKill>();
 const eventQueue: QueueEvent[] = [];
 
-let flushInFlight = false;
-let flushCooldownUntil = 0;
+type Drain =
+  | { phase: "idle" }
+  | { phase: "sending"; event: QueueEvent }
+  | { phase: "backoff"; event: QueueEvent; until: number };
+
+let drain: Drain = { phase: "idle" };
 
 function trimMap<K, V>(map: Map<K, V>, cap: number): void {
   while (map.size > cap) {
@@ -47,7 +50,6 @@ function enqueue(event: QueueEvent): void {
   eventQueue.push(event);
 }
 
-/** Track every Bash / KillShell tool_use so the matching result can register or clear. */
 export function trackClaudeToolUse(
   name: string,
   input: JsonObject,
@@ -115,35 +117,22 @@ export function trackClaudeToolResult(
 function canFlushBackgroundShells(): boolean {
   return (
     PROVIDER === "claude" &&
-    ENTITY_ID_FIELD === "sessionId" &&
+    ENTITY_ID_FIELD === "chatId" &&
     typeof ENTITY_ID === "string" &&
     ENTITY_ID.length > 0
   );
 }
 
-/**
- * Drain the FIFO register/kill queue serially. Survives turn boundaries —
- * do not clear from resetTurnState. Best-effort: runner death pre-flush
- * means the row never appears (accepted MVP gap).
- */
 export async function flushBackgroundShellQueue(): Promise<void> {
   if (!canFlushBackgroundShells()) return;
-  if (flushInFlight) return;
-  if (Date.now() < flushCooldownUntil) return;
-  if (eventQueue.length === 0) return;
-
-  flushInFlight = true;
-  // canFlushBackgroundShells already checked, but ENTITY_ID is module-level
-  // `string | undefined` so narrow again for JsonObject assignment.
+  if (drain.phase === "sending") return;
+  if (drain.phase === "backoff" && Date.now() < drain.until) return;
   const sessionId = ENTITY_ID;
-  if (typeof sessionId !== "string" || sessionId.length === 0) {
-    flushInFlight = false;
-    return;
-  }
-  try {
-    while (eventQueue.length > 0) {
-      const event = eventQueue[0];
-      if (!event) break;
+  if (typeof sessionId !== "string" || sessionId.length === 0) return;
+  let event = drain.phase === "backoff" ? drain.event : eventQueue.shift();
+  while (event) {
+    drain = { phase: "sending", event };
+    try {
       if (event.kind === "register") {
         const registerArgs: JsonObject = {
           sessionId,
@@ -165,35 +154,15 @@ export async function flushBackgroundShellQueue(): Promise<void> {
           { sessionId, shellId: event.shellId },
         );
       }
-      eventQueue.shift();
+    } catch (error) {
+      drain = { phase: "backoff", event, until: Date.now() + FLUSH_FAILURE_COOLDOWN_MS };
+      log(
+        "backgroundShells flush failed: " +
+          (error instanceof Error ? error.message : String(error)),
+      );
+      return;
     }
-  } catch (error) {
-    flushCooldownUntil = Date.now() + FLUSH_FAILURE_COOLDOWN_MS;
-    log(
-      "backgroundShells flush failed: " +
-        (error instanceof Error ? error.message : String(error)),
-    );
-  } finally {
-    flushInFlight = false;
+    event = eventQueue.shift();
   }
-}
-
-/** Test helper — reset module state between unit tests. */
-export function resetBackgroundShellsForTests(): void {
-  pendingBashToolUses.clear();
-  pendingKillShellUses.clear();
-  eventQueue.length = 0;
-  flushInFlight = false;
-  flushCooldownUntil = 0;
-}
-
-/** Test helper — expose the regex for unit coverage. */
-export function matchBackgroundShellId(resultText: string): string | null {
-  const match = BG_SHELL_ID_RE.exec(resultText);
-  return match?.[1] ?? null;
-}
-
-/** Test helper — pending queue length. */
-export function backgroundShellQueueLengthForTests(): number {
-  return eventQueue.length;
+  drain = { phase: "idle" };
 }

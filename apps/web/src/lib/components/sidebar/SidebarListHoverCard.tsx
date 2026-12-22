@@ -1,13 +1,14 @@
-﻿"use client";
-
 import type { ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { UserInitials } from "@eva/shared/user-initials";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@eva/ui";
-import { IconGitBranch } from "@tabler/icons-react";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
+import { IconGitBranch, IconGitFork } from "@tabler/icons-react";
+import { DynamicLink } from "@/lib/components/DynamicLink";
+import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
+import { TaskStatusBadge } from "@/lib/components/tasks/TaskStatusBadge";
 
 function authorDisplayName(user: {
   firstName?: string | null;
@@ -22,7 +23,6 @@ function authorDisplayName(user: {
   return "Unknown";
 }
 
-/** Folder rows are tight â€” first name only (or first token of fullName / email). */
 function authorFirstName(user: {
   firstName?: string | null;
   fullName?: string | null;
@@ -37,7 +37,6 @@ function authorFirstName(user: {
   return "Unknown";
 }
 
-/** Avatar + display name for sidebar hover footers (sessions, docs, automations). */
 function HoverCardAuthor({ userId }: { userId: Id<"users"> }) {
   const user = useQuery(api.users.get, { id: userId });
   if (!user) {
@@ -61,7 +60,23 @@ function HoverCardAuthor({ userId }: { userId: Id<"users"> }) {
   );
 }
 
-/** Compact author for folder-layout session rows (smaller avatar + name). */
+function HoverCardDates({
+  createdAt,
+  updatedAt,
+}: {
+  createdAt: number;
+  updatedAt?: number;
+}) {
+  return (
+    <div className="flex shrink-0 flex-col items-end text-xs text-muted-foreground">
+      <span>Created {compactRelativeTime(createdAt)}</span>
+      {updatedAt !== undefined && updatedAt !== createdAt ? (
+        <span>Updated {compactRelativeTime(updatedAt)}</span>
+      ) : null}
+    </div>
+  );
+}
+
 export function SessionFolderAuthor({ userId }: { userId: Id<"users"> }) {
   const user = useQuery(api.users.get, { id: userId });
   return (
@@ -78,7 +93,7 @@ export function SessionFolderAuthor({ userId }: { userId: Id<"users"> }) {
       {user ? (
         <span
           data-pii
-          className="truncate text-[10px] leading-none text-muted-foreground"
+          className="truncate text-3xs leading-none text-muted-foreground"
         >
           {authorFirstName(user)}
         </span>
@@ -87,27 +102,59 @@ export function SessionFolderAuthor({ userId }: { userId: Id<"users"> }) {
   );
 }
 
+interface ForkLink {
+  _id: Id<"sessions">;
+  title: string;
+  numId?: number;
+  repo: { owner: string; name: string; rootDirectory?: string };
+}
+
+function ForkLinkRow({ label, link }: { label: string; link: ForkLink }) {
+  return (
+    <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <IconGitFork size={12} className="shrink-0" />
+      <span className="shrink-0">{label}</span>
+      <DynamicLink
+        to={sessionHrefForRow(link.repo, link)}
+        className="min-w-0 truncate text-foreground/80 hover:text-foreground hover:underline"
+      >
+        {link.title}
+      </DynamicLink>
+    </div>
+  );
+}
+
+function SessionForkLinks({ sessionId }: { sessionId: Id<"sessions"> }) {
+  const links = useQuery(api.sessions.getForkLinks, { id: sessionId });
+  if (!links || (!links.forkedFrom && links.forks.length === 0)) return null;
+  return (
+    <div className="mt-3 flex flex-col gap-1">
+      {links.forkedFrom ? (
+        <ForkLinkRow label="Forked from" link={links.forkedFrom} />
+      ) : null}
+      {links.forks.map((fork) => (
+        <ForkLinkRow key={fork._id} label="Forked into" link={fork} />
+      ))}
+    </div>
+  );
+}
+
 interface SessionHoverCardBodyProps {
   title: string;
-  /** When set, loads the first user-message preview from messages (SoT). */
   sessionId?: Id<"sessions">;
-  /** Precomputed preview â€” prefer sessionId so list queries stay join-free. */
   preview?: string | null;
   createdAt: number;
+  updatedAt?: number;
   userId: Id<"users">;
-  /** Branch chosen at session creation. Absent on sessions predating the field. */
   baseBranch?: string;
 }
 
-/**
- * Hover body for a session, shared by the vertical sidebar row and the
- * horizontal Chrome-style tab so both describe a session the same way.
- */
 export function SessionHoverCardBody({
   title,
   sessionId,
   preview: previewProp,
   createdAt,
+  updatedAt,
   userId,
   baseBranch,
 }: SessionHoverCardBodyProps) {
@@ -117,10 +164,19 @@ export function SessionHoverCardBody({
   );
   const preview =
     sessionId !== undefined ? (fetchedPreview ?? null) : (previewProp ?? null);
+  const status = useQuery(
+    api.sessions.recordStatus,
+    sessionId ? { id: sessionId } : "skip",
+  );
 
   return (
     <>
       <p className="text-sm font-medium text-foreground">{title}</p>
+      {status ? (
+        <div className="mt-2">
+          <TaskStatusBadge status={status} />
+        </div>
+      ) : null}
       {preview ? (
         <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">
           {preview}
@@ -137,11 +193,10 @@ export function SessionHoverCardBody({
           </span>
         </div>
       ) : null}
+      {sessionId ? <SessionForkLinks sessionId={sessionId} /> : null}
       <div className="mt-3 flex items-center justify-between gap-2">
         <HoverCardAuthor userId={userId} />
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {compactRelativeTime(createdAt)}
-        </span>
+        <HoverCardDates createdAt={createdAt} updatedAt={updatedAt} />
       </div>
     </>
   );
@@ -151,17 +206,19 @@ interface SidebarListHoverCardProps {
   title: string;
   preview?: string | null;
   createdAt: number;
-  /** Author when known (new docs / automations). Omitted for legacy docs. */
+  updatedAt?: number;
   userId?: Id<"users">;
+  details?: ReactNode;
   children: ReactNode;
 }
 
-/** Whole-row hover card: title, optional preview (3 lines), author + created time. */
 export function SidebarListHoverCard({
   title,
   preview,
   createdAt,
+  updatedAt,
   userId,
+  details,
   children,
 }: SidebarListHoverCardProps) {
   return (
@@ -179,11 +236,10 @@ export function SidebarListHoverCard({
             {preview}
           </p>
         ) : null}
+        {details ? <div className="mt-3">{details}</div> : null}
         <div className="mt-3 flex items-center justify-between gap-2">
           {userId ? <HoverCardAuthor userId={userId} /> : <span />}
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {compactRelativeTime(createdAt)}
-          </span>
+          <HoverCardDates createdAt={createdAt} updatedAt={updatedAt} />
         </div>
       </HoverCardContent>
     </HoverCard>

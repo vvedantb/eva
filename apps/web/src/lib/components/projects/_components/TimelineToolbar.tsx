@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Button,
   Tabs,
@@ -8,21 +6,21 @@ import {
   Tooltip,
   TooltipTrigger,
   TooltipContent,
-  type Range,
-} from "@eva/ui";
+} from "@vvedantb/ui";
+import type { GanttRange } from "@vvedantb/ui";
 import {
   IconZoomIn,
   IconZoomOut,
   IconCalendarEvent,
 } from "@tabler/icons-react";
 
-const RANGE_OPTIONS: { value: Range; label: string }[] = [
+const RANGE_OPTIONS: { value: GanttRange; label: string }[] = [
   { value: "quarterly", label: "Quarter" },
   { value: "monthly", label: "Month" },
   { value: "daily", label: "Week" },
 ];
 
-function isRange(value: string): value is Range {
+function isRange(value: string): value is GanttRange {
   return value === "quarterly" || value === "monthly" || value === "daily";
 }
 
@@ -31,15 +29,13 @@ const ZOOM_MAX = 200;
 const ZOOM_STEP = 25;
 
 interface TimelineToolbarProps {
-  range: Range;
+  range: GanttRange;
   zoom: number;
-  onRangeChange: (range: Range) => void;
+  onRangeChange: (range: GanttRange) => void;
   onZoomChange: (zoom: number) => void;
   onToday: () => void;
 }
 
-/** Linear-style controls above the roadmap: jump-to-today, axis granularity,
- *  and zoom. State is owned by the parent (persisted in project filters). */
 export function TimelineToolbar({
   range,
   zoom,
@@ -71,7 +67,7 @@ export function TimelineToolbar({
           if (isRange(value)) onRangeChange(value);
         }}
       >
-        <TabsList className="tabs-segmented h-8 max-sm:h-10">
+        <TabsList variant="segmented" className="h-8 max-sm:h-10">
           {RANGE_OPTIONS.map((opt) => (
             <TabsTrigger
               key={opt.value}
@@ -84,10 +80,7 @@ export function TimelineToolbar({
         </TabsList>
       </Tabs>
 
-      <div className="flex items-center overflow-hidden rounded-surface bg-muted/40">
-        {/* Real 40px below `sm` rather than `hit-target`: these two abut, so an
-            8px pseudo-element bleed would eat into the neighbour, and the
-            group's `overflow-hidden` would clip it anyway. */}
+      <div className="flex items-center overflow-hidden rounded-surface bg-surface-secondary/40">
         <Button
           variant="ghost"
           size="icon"
@@ -98,7 +91,7 @@ export function TimelineToolbar({
         >
           <IconZoomOut size={15} aria-hidden />
         </Button>
-        <span className="w-10 text-center text-[11px] tabular-nums text-muted-foreground">
+        <span className="w-10 text-center text-2xs tabular-nums text-muted-foreground">
           {zoom}%
         </span>
         <Button

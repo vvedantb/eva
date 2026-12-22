@@ -1,16 +1,8 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import { cn } from "@eva/ui";
-import { useDisablePageMotion } from "@/lib/components/PageMotionProvider";
+import { cn, useDisablePageMotion } from "@vvedantb/ui";
 
 const SEGMENTS = 32;
 
-/**
- * Segmented tick-meter. Empty ticks stay mounted; a clipped fill row sweeps
- * left-to-right on `--motion-base`. `clip-path` (not `width`) keeps the tick
- * geometry unscaled — the same compositor rule as `UsageBar`'s `scaleX`.
- */
 export function ScoreBar({
   value,
   max,
@@ -55,7 +47,10 @@ export function ScoreBar({
         }}
       >
         {Array.from({ length: SEGMENTS }, (_, i) => (
-          <span key={i} className={cn("h-3.5 flex-1 rounded-full", fillClass)} />
+          <span
+            key={i}
+            className={cn("h-3.5 flex-1 rounded-full", fillClass)}
+          />
         ))}
       </div>
     </div>

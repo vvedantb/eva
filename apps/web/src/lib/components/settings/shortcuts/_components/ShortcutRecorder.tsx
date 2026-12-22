@@ -1,40 +1,24 @@
-"use client";
-
 import { useState } from "react";
-import { Button, cn } from "@eva/ui";
+import { cn, Button } from "@vvedantb/ui";
 import { useHotkeyRecorder, type Hotkey } from "@tanstack/react-hotkeys";
-import { Kbd } from "@/lib/components/ui/Kbd";
+import { Kbd } from "@/lib/components/ui/KeyCap";
 import { slotDigitOf, type ShortcutDef } from "@/lib/hotkeys/registry";
 
 const SLOT_HINT = "That combo needs to end in a digit from 1 to 9.";
 
-/**
- * The record button for one shortcut row. Click it, press the combo, done —
- * Escape cancels and Backspace clears back to the default, both handled by the
- * library's recorder.
- *
- * The button also cancels, because Escape and Backspace do not exist on a phone:
- * tapping it used to arm recording with no way out and no way to record, so the
- * row was a dead end on touch. Rebinding a shortcut still needs a keyboard —
- * that is inherent — but entering the state is now reversible for everyone.
- */
 export function ShortcutRecorder({
   def,
   binding,
   onRecord,
 }: {
   def: ShortcutDef;
-  /** The combo in force right now, shown while not recording. */
   binding: Hotkey;
-  /** `null` means "clear the override and go back to the default". */
   onRecord: (hotkey: Hotkey | null) => void;
 }) {
   const [rejected, setRejected] = useState<string | null>(null);
 
   const recorder = useHotkeyRecorder({
     onRecord: (hotkey) => {
-      // Slotted shortcuts drive a run of numbered bindings, so the recorded
-      // key has to be the digit the other slots are derived from.
       if (def.slots !== undefined && slotDigitOf(hotkey) === null) {
         setRejected(SLOT_HINT);
         return;
@@ -75,15 +59,18 @@ export function ShortcutRecorder({
         {recorder.isRecording ? (
           "Press keys…"
         ) : (
-          <Kbd hotkey={binding} className="border-0 bg-transparent p-0 text-current" />
+          <Kbd
+            hotkey={binding}
+            className="border-0 bg-transparent p-0 text-current"
+          />
         )}
       </Button>
       {recorder.isRecording ? (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-2xs text-muted-foreground">
           Esc or tap cancels · Backspace resets
         </p>
       ) : null}
-      {rejected ? <p className="text-[11px] text-warning">{rejected}</p> : null}
+      {rejected ? <p className="text-2xs text-warning">{rejected}</p> : null}
     </div>
   );
 }

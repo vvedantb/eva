@@ -1,34 +1,18 @@
-"use client";
-
-import { MotionConfig } from "motion/react";
+import { MotionConfig, MotionGlobalConfig } from "motion/react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@eva/backend";
-import {
-  createContext,
-  useContext,
-  useLayoutEffect,
-  type ReactNode,
-} from "react";
-
-const PageMotionContext = createContext(false);
-
-/** Stamp `html[data-page-motion]` so CSS page/panel/modal keyframes skip. */
-function applyPageMotionDataset(disabled: boolean): void {
-  document.documentElement.dataset.pageMotion = disabled ? "off" : "on";
-}
+import { PageMotionProvider as BasePageMotionProvider } from "@vvedantb/ui";
+import { useLayoutEffect, type ReactNode } from "react";
 
 /**
- * Convex `disablePageMotion` experimental flag (false while flags are loading
- * or when this hook is used outside `PageMotionProvider`).
- */
-export function useDisablePageMotion(): boolean {
-  return useContext(PageMotionContext);
-}
-
-/**
- * Nested MotionConfig + `html[data-page-motion]` from the Convex flag.
+ * Nested MotionConfig + `html[data-page-motion]` from the Convex
+ * `disablePageMotion` experimental flag (off while flags are loading).
  * Parent `MotionProvider` already pins `reducedMotion: never` so landing
  * (no Convex) never falls through to Motion's `user` / OS preference.
+ *
+ * `reducedMotion: always` still runs opacity fades, so when disabled the
+ * Motion global `instantAnimations` also snaps every Motion animation
+ * (components and `animate()`) to its end value.
  */
 export function PageMotionProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useConvexAuth();
@@ -39,14 +23,12 @@ export function PageMotionProvider({ children }: { children: ReactNode }) {
   const disabled = flags?.disablePageMotion === true;
 
   useLayoutEffect(() => {
-    applyPageMotionDataset(disabled);
+    MotionGlobalConfig.instantAnimations = disabled;
   }, [disabled]);
 
   return (
-    <PageMotionContext.Provider value={disabled}>
-      <MotionConfig reducedMotion={disabled ? "always" : "never"}>
-        {children}
-      </MotionConfig>
-    </PageMotionContext.Provider>
+    <BasePageMotionProvider disabled={disabled} motionConfig={MotionConfig}>
+      {children}
+    </BasePageMotionProvider>
   );
 }

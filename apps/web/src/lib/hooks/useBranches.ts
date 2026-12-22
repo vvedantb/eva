@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, useEffect } from "react";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
@@ -15,7 +13,7 @@ interface CacheEntry {
   timestamp: number;
 }
 
-const CACHE_DURATION_MS = 60 * 60 * 1000; // 1 hour
+const CACHE_DURATION_MS = 60 * 60 * 1000;
 const branchCache = new Map<string, CacheEntry>();
 
 function getCacheKey(owner: string, repo: string): string {
@@ -58,10 +56,7 @@ export function useBranches(
     }
   };
 
-  /* eslint-disable no-effect/no-derived-state, no-effect/no-adjust-state-on-prop-change, no-effect/no-event-handler --
-     GitHub branches come from a Convex *action*, which has no live query to
-     derive from: fetching imperatively and mirroring the result (plus the
-     module-level cache) into state is the only shape available here. */
+  /* eslint-disable no-effect/no-derived-state, no-effect/no-adjust-state-on-prop-change, no-effect/no-event-handler */
   useEffect(() => {
     if (!enabled) return;
 

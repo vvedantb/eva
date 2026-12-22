@@ -1,66 +1,21 @@
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { quote } from "shell-quote";
-import type {
-  SandboxExecResult,
-  SandboxHandle,
-} from "../convex/_sandbox/provider";
-import { workspaceDirShell } from "../convex/_sandbox_runtime/helpers";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { SandboxHandle } from "../convex/_sandbox/provider";
 import { pushBranchToOrigin } from "../convex/_sandbox_runtime/git";
 import { publishErrorNeedsForcePush } from "../convex/_sandbox_runtime/divergedPublish";
-
-/**
- * Two prod shapes that look alike by file counts and must be treated in
- * opposite ways:
- *
- * - Task 231 (25 Aug 2026): the sandbox rebased its eva/ branch onto a new
- *   base. Origin holds only the sandbox's own old tip; merging it back glues
- *   the old base on and conflicts inside publish. Replace origin, leased.
- * - Quick task 220 (evalucom/carepulse-ts, 2–3 Sep 2026): the sandbox never
- *   rebased. GitHub gained 118 commits on the PR branch that the sandbox never
- *   fetched, against one local commit. A file-count classifier called that a
- *   rewrite and refused twice; a merge publishes it.
- *
- * These run the real publish protocol against real git repositories: a bare
- * "GitHub" and a working clone standing in for the sandbox. The fake handle
- * runs each command locally, pointing the workspace and the remote URL at the
- * temp repositories.
- */
+import { git, localGitSandboxHandle } from "./_helpers/localGitSandbox";
 
 const OWNER = "evalucom";
 const REPO = "carepulse-ts";
 const BRANCH = "eva/task-rewrite";
 const REMOTE_URL = `https://github.com/${OWNER}/${REPO}.git`;
-/** Large enough that any "many remote-only files" heuristic would fire. */
 const STAGING_FILE_COUNT = 25;
 
 let root: string;
 let origin: string;
 let sandboxRepo: string;
-
-const gitEnv = {
-  ...process.env,
-  HOME: undefined,
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_TERMINAL_PROMPT: "0",
-  GIT_AUTHOR_NAME: "eva-test",
-  GIT_AUTHOR_EMAIL: "eva-test@example.com",
-  GIT_COMMITTER_NAME: "eva-test",
-  GIT_COMMITTER_EMAIL: "eva-test@example.com",
-};
-
-function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, {
-    cwd,
-    env: gitEnv,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
-}
 
 function commitFiles(cwd: string, subject: string, files: string[]): string {
   for (const file of files) {
@@ -81,67 +36,13 @@ function isAncestor(cwd: string, ancestor: string, descendant: string): boolean 
   }
 }
 
-/** Runs the sandbox's shell commands against the temp clone. */
 function sandboxHandle(): SandboxHandle {
-  const outOfScope = (member: string): never => {
-    throw new Error(`fake sandbox: ${member} is out of scope for this test`);
-  };
-  return {
-    id: "sbx-rewritten-publish",
-    state: "running",
-    errorReason: null,
-    classifyForReconcile: () => Promise.resolve("alive"),
-    exec: (cmd: string): Promise<SandboxExecResult> => {
-      // The commands quote the URL the way git.ts does, so match that form.
-      const local = cmd
-        .replaceAll(workspaceDirShell(), quote([sandboxRepo]))
-        .replaceAll(quote([REMOTE_URL]), quote([origin]));
-      try {
-        const output = execFileSync("bash", ["-c", local], {
-          env: gitEnv,
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "pipe"],
-        });
-        return Promise.resolve({ exitCode: 0, output });
-      } catch (error) {
-        const failure =
-          error instanceof Error &&
-          "status" in error &&
-          typeof error.status === "number" &&
-          "stderr" in error &&
-          typeof error.stderr === "string" &&
-          "stdout" in error &&
-          typeof error.stdout === "string"
-            ? {
-                exitCode: error.status,
-                output: `${error.stdout}${error.stderr}`,
-              }
-            : { exitCode: 1, output: String(error) };
-        return Promise.resolve(failure);
-      }
-    },
-    refresh: () => outOfScope("refresh"),
-    stop: () => outOfScope("stop"),
-    start: () => outOfScope("start"),
-    writeFile: () => outOfScope("writeFile"),
-    execDetached: () => outOfScope("execDetached"),
-    archive: () => outOfScope("archive"),
-    extendTimeout: () => outOfScope("extendTimeout"),
-    delete: () => outOfScope("delete"),
-    previewUrl: () => outOfScope("previewUrl"),
-    createSnapshot: () => outOfScope("createSnapshot"),
-    git: {
-      branches: () => outOfScope("git.branches"),
-      clone: () => outOfScope("git.clone"),
-      checkoutBranch: () => outOfScope("git.checkoutBranch"),
-    },
-  };
+  return localGitSandboxHandle({
+    workspace: sandboxRepo,
+    remote: { url: REMOTE_URL, path: origin },
+  });
 }
 
-/**
- * main ← staging (many files) ← eva/task-rewrite (one file), all on origin,
- * with the sandbox's branch published at the feature commit. Returns that tip.
- */
 function seedPublishedBranch(): string {
   const seed = join(root, "seed");
   mkdirSync(seed);
@@ -168,11 +69,6 @@ function seedPublishedBranch(): string {
   return tip;
 }
 
-/**
- * The task 231 shape: the sandbox rebases the published task branch from
- * staging onto main, so one local file stands against a large remote-only
- * tree. Returns the old (still published) tip and the rewritten one.
- */
 function seedRewrittenBranch(): { oldTip: string; rewrittenTip: string } {
   const oldTip = seedPublishedBranch();
   expect(git(sandboxRepo, "diff", "--name-only", "origin/main", BRANCH).split("\n").length)
@@ -205,15 +101,12 @@ describe("publishing a rewritten eva/ branch", () => {
 
     expect(result).toEqual({ pushed: true, published: true });
     expect(git(origin, "rev-parse", `refs/heads/${BRANCH}`)).toBe(rewrittenTip);
-    // The old history was never merged back in; the branch is exactly the rebase.
     expect(git(sandboxRepo, "rev-parse", "HEAD")).toBe(rewrittenTip);
     expect(git(sandboxRepo, "rev-list", "--count", "origin/main..HEAD")).toBe("1");
   });
 
   test("merges, never forces, when origin holds commits the sandbox never had", async () => {
     const { oldTip, rewrittenTip } = seedRewrittenBranch();
-    // A reviewer pushes to the PR branch from their own clone after the
-    // sandbox last saw it.
     const reviewer = join(root, "reviewer");
     git(root, "clone", "-q", "--branch", BRANCH, origin, reviewer);
     const reviewerTip = commitFiles(reviewer, "reviewer: fix typo", [
@@ -226,7 +119,6 @@ describe("publishing a rewritten eva/ branch", () => {
 
     expect(result).toEqual({ pushed: true, published: true });
     const originTip = git(origin, "rev-parse", `refs/heads/${BRANCH}`);
-    // The reviewer's commit and the sandbox's rewrite both survive.
     expect(isAncestor(sandboxRepo, reviewerTip, originTip)).toBe(true);
     expect(isAncestor(sandboxRepo, rewrittenTip, originTip)).toBe(true);
     expect(git(sandboxRepo, "rev-parse", "HEAD")).toBe(originTip);
@@ -238,7 +130,6 @@ describe("publishing a rewritten eva/ branch", () => {
     const shared = "release/2026-09";
     git(sandboxRepo, "branch", "-m", BRANCH, shared);
     git(sandboxRepo, "branch", "-u", `origin/${BRANCH}`, shared);
-    // Origin has the branch under its shared name, at the old history.
     git(origin, "update-ref", `refs/heads/${shared}`, `refs/heads/${BRANCH}`);
     git(sandboxRepo, "fetch", "-q", "origin", shared);
     const originTip = git(origin, "rev-parse", `refs/heads/${shared}`);
@@ -250,7 +141,6 @@ describe("publishing a rewritten eva/ branch", () => {
       await pushBranchToOrigin(sandboxHandle(), OWNER, REPO, shared);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      // The web recovery banner keys on this wording.
       expect(publishErrorNeedsForcePush(message)).toBe(true);
       expect(message).toContain(`git push --force-with-lease origin ${shared}`);
     }
@@ -287,8 +177,6 @@ describe("publishing a rewritten eva/ branch", () => {
     expect(result).toEqual({ pushed: true, published: true });
     const originTip = git(origin, "rev-parse", `refs/heads/${BRANCH}`);
     expect(originTip).not.toBe(oldTip);
-    // The leased push was rejected; the retry saw a tip the reflog never held
-    // and merged it rather than overwriting it.
     expect(isAncestor(sandboxRepo, racedTip, originTip)).toBe(true);
     expect(isAncestor(sandboxRepo, rewrittenTip, originTip)).toBe(true);
   });
@@ -297,8 +185,6 @@ describe("publishing a rewritten eva/ branch", () => {
 describe("publishing a branch that only origin advanced far", () => {
   test("quick task 220: one local commit against many foreign commits is merged, not refused", async () => {
     const publishedTip = seedPublishedBranch();
-    // GitHub's "Update branch" (or anyone's push) lands a large base merge on
-    // the PR branch — far more commits and files than the sandbox changed.
     const github = join(root, "github");
     git(root, "clone", "-q", "--branch", BRANCH, origin, github);
     let foreignTip = "";
@@ -309,7 +195,6 @@ describe("publishing a branch that only origin advanced far", () => {
       ]);
     }
     git(github, "push", "-q", "origin", BRANCH);
-    // The sandbox, still at its last fetch, makes one small fix.
     const localTip = commitFiles(sandboxRepo, "fix: show N/A for empty reason", [
       "apps/web/feature.tsx",
     ]);

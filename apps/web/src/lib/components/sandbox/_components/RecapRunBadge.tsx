@@ -1,5 +1,3 @@
-"use client";
-
 import {
   findAIModelOption,
   getReasoningLevelLabel,
@@ -7,12 +5,8 @@ import {
   type AIModel,
   type StoredModelTraits,
 } from "@eva/backend";
-import { Badge, formatModelDisplayLabel, ProviderIcon } from "@eva/ui";
+import { Badge, formatModelDisplayLabel, ProviderIcon } from "@vvedantb/ui";
 
-/**
- * States which model and traits produced the recap on screen. Traits appear
- * only when they differ from the model's own defaults.
- */
 export function RecapRunBadge({
   model,
   traits,
@@ -32,7 +26,7 @@ export function RecapRunBadge({
   if (!display.thinkingEnabled) chips.push("No thinking");
 
   return (
-    <Badge variant="outline" className="gap-1 font-normal text-[11px]">
+    <Badge variant="outline" className="gap-1 font-normal text-2xs">
       <ProviderIcon provider={option.provider} size={11} />
       {formatModelDisplayLabel(option.provider, option.label)}
       {chips.length > 0 ? (

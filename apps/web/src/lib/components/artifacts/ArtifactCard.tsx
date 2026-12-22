@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
@@ -21,39 +19,49 @@ import {
   DropdownMenuTrigger,
   Button,
   LIST_ROW_CONTROL_CLASS,
-} from "@eva/ui";
+  useRequestConfirm,
+} from "@vvedantb/ui";
 import { IconDots, IconLayoutDashboard } from "@tabler/icons-react";
+import { asProjectTaskSource } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { SessionSourceRow } from "@/lib/components/sandbox/SessionSourcePane";
 import { relativeTime } from "./_format";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 import { ArtifactCardMenuItems } from "./ArtifactCardMenuItems";
-import { artifactSourceLabel, artifactSourceRoute } from "./_source";
+import {
+  chatSourceKindLabel,
+  chatSourceLabel,
+  chatSourceRoute,
+} from "@/lib/components/sandbox/chatSource";
+import { openArtifactInNewTab } from "./_open";
 import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
-import { requestConfirm, useAltHeld } from "@/lib/confirm";
 
 type ArtifactRow = FunctionReturnType<typeof api.artifacts.listAll>[number];
 
-/** A single artifact tile: left-click opens the viewer; right-click for actions. */
 export function ArtifactCard({
   artifact,
   showSource = true,
   compact = false,
+  onOpen,
 }: {
   artifact: ArtifactRow;
-  showSource?: boolean;
-  /** Sandbox pane: a list row. The global Artifacts page keeps the tile. */
+  showSource?: boolean | "task";
   compact?: boolean;
+  onOpen?: (artifactId: string) => void;
 }) {
   const navigate = useNavigate();
   const remove = useMutation(api.artifacts.remove);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-  const altHeld = useAltHeld();
-  const source = showSource ? artifact.source : null;
-  const sourceRoute = source ? artifactSourceRoute(source) : null;
+  const { request: requestConfirm } = useRequestConfirm();
+  const source =
+    showSource === true
+      ? artifact.source
+      : showSource === "task"
+        ? asProjectTaskSource(artifact.source)
+        : null;
+  const sourceRoute = source ? chatSourceRoute(source, "artifacts") : null;
 
-  const openInNewTab = () =>
-    window.open(`/artifacts/${artifact._id}`, "_blank", "noopener");
+  const openInNewTab = () => openArtifactInNewTab(artifact._id);
 
   const onDelete = async () => {
     await withMutationToast(
@@ -66,11 +74,16 @@ export function ArtifactCard({
   };
 
   const menuProps = {
-    onOpen: () =>
+    onOpen: () => {
+      if (onOpen) {
+        onOpen(artifact._id);
+        return;
+      }
       void navigate({
         to: "/artifacts/$artifactId",
         params: { artifactId: artifact._id },
-      }),
+      });
+    },
     onOpenInNewTab: openInNewTab,
     ...(source && sourceRoute
       ? {
@@ -79,18 +92,16 @@ export function ArtifactCard({
               to: sourceRoute.to,
               params: sourceRoute.params,
             }),
-          sourceLabel:
-            source.kind === "session"
-              ? "session"
-              : source.kind === "task"
-                ? "task"
-                : "project",
+          sourceLabel: chatSourceKindLabel(source.kind).toLowerCase(),
         }
       : {}),
     onDelete: () =>
-      requestConfirm(altHeld, () => setConfirmDeleteOpen(true), () => {
-        void onDelete();
-      }),
+      requestConfirm(
+        () => setConfirmDeleteOpen(true),
+        () => {
+          void onDelete();
+        },
+      ),
   };
 
   const kebab = (
@@ -124,14 +135,14 @@ export function ArtifactCard({
       ) : null}
       {source ? (
         <p className="truncate text-xs text-muted-foreground">
-          {artifactSourceLabel(source)}
+          {chatSourceLabel(source)}
         </p>
       ) : null}
     </>
   );
 
   const compactPreview = source
-    ? artifactSourceLabel(source)
+    ? chatSourceLabel(source)
     : (artifact.description ?? null);
 
   return (
@@ -145,36 +156,40 @@ export function ArtifactCard({
               timeLabel={compactRelativeTime(artifact.createdAt)}
               icon={<IconLayoutDashboard size={16} />}
               link={
-                <Link
-                  to="/artifacts/$artifactId"
-                  params={{ artifactId: artifact._id }}
-                />
+                onOpen ? (
+                  <button type="button" onClick={() => onOpen(artifact._id)} />
+                ) : (
+                  <Link
+                    to="/artifacts/$artifactId"
+                    params={{ artifactId: artifact._id }}
+                  />
+                )
               }
               trailing={kebab}
             />
           ) : (
-          <div className="relative h-full">
-            <Link
-              to="/artifacts/$artifactId"
-              params={{ artifactId: artifact._id }}
-              className="flex h-full flex-col gap-2 rounded-surface bg-card p-4 transition-colors hover:bg-muted"
-            >
-              <div className="flex items-center gap-2">
-                <IconLayoutDashboard
-                  size={18}
-                  className="shrink-0 text-muted-foreground"
-                />
-                <span className="truncate font-medium text-foreground">
-                  {artifact.name}
+            <div className="relative h-full">
+              <Link
+                to="/artifacts/$artifactId"
+                params={{ artifactId: artifact._id }}
+                className="flex h-full flex-col gap-2 rounded-surface bg-card p-4 transition-colors hover:bg-surface-secondary"
+              >
+                <div className="flex items-center gap-2">
+                  <IconLayoutDashboard
+                    size={18}
+                    className="shrink-0 text-muted-foreground"
+                  />
+                  <span className="truncate font-medium text-foreground">
+                    {artifact.name}
+                  </span>
+                </div>
+                {meta}
+                <span className="mt-auto text-xs text-muted-foreground max-sm:pr-8">
+                  {relativeTime(artifact.createdAt)}
                 </span>
-              </div>
-              {meta}
-              <span className="mt-auto text-xs text-muted-foreground max-sm:pr-8">
-                {relativeTime(artifact.createdAt)}
-              </span>
-            </Link>
-            {kebab}
-          </div>
+              </Link>
+              {kebab}
+            </div>
           )}
         </ContextMenuTrigger>
         <ContextMenuContent>

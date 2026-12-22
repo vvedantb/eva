@@ -6,9 +6,22 @@ function tuple<const Values extends readonly [string, ...string[]]>(
   return values;
 }
 
-/** Canonical provider list for types, Convex validators, and Zod boundaries. */
 export const AI_PROVIDERS = tuple("claude", "codex", "opencode", "cursor");
 export type AIProvider = (typeof AI_PROVIDERS)[number];
+
+export const PROVIDER_LABELS: Record<AIProvider, string> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  opencode: "opencode",
+  cursor: "Cursor",
+};
+
+export const PROVIDER_HANDOFF_LABELS: Record<AIProvider, string> = {
+  claude: "Claude",
+  codex: "Codex",
+  opencode: "OpenCode",
+  cursor: "Cursor",
+};
 
 export const aiProviderValidator = v.union(
   ...AI_PROVIDERS.map((provider) => v.literal(provider)),
@@ -24,16 +37,14 @@ export const aiModelValidator = v.union(
   v.literal("claude:opusplan"),
   v.literal("claude:claude-opus-4-5-20251101"),
   v.literal("claude:claude-opus-4-6"),
+  v.literal("claude:claude-fable-5-2"),
   v.literal("claude:claude-fable-5-1"),
-  // Legacy Fable 5 — still accepted so existing sessions can load;
-  // normalizeAIModel maps it to claude-fable-5-1.
   v.literal("claude:claude-fable-5"),
+  v.literal("codex:gpt-6.3-astra"),
   v.literal("codex:gpt-6-astra"),
   v.literal("codex:gpt-5.6-sol"),
   v.literal("codex:gpt-5.6-terra"),
   v.literal("codex:gpt-5.6-luna"),
-  // Legacy Codex — still accepted so existing sessions can load;
-  // normalizeAIModel maps them to gpt-5.6-sol (the bare 5.6 alias included).
   v.literal("codex:gpt-5.6"),
   v.literal("codex:gpt-5.5"),
   v.literal("codex:gpt-5.5-pro"),
@@ -45,8 +56,6 @@ export const aiModelValidator = v.union(
   v.literal("opencode:openai/gpt-5.6-sol"),
   v.literal("opencode:openai/gpt-5.6-terra"),
   v.literal("opencode:openai/gpt-5.6-luna"),
-  // Legacy opencode — still accepted so existing sessions can load;
-  // normalizeAIModel maps them to openai/gpt-5.6-sol.
   v.literal("opencode:openai/gpt-5-codex"),
   v.literal("opencode:openai/gpt-5.2"),
   v.literal("opencode:openai/gpt-5.3-codex"),
@@ -58,9 +67,6 @@ export const aiModelValidator = v.union(
   v.literal("cursor:gpt-6-astra"),
   v.literal("cursor:gemini-3.1-pro"),
   v.literal("cursor:composer-2.5"),
-  // Legacy — still accepted so existing sessions with these lastModel values
-  // can load; normalizeAIModel remaps them. The reasoning-suffixed cursor ids
-  // predate the SDK migration (effort now lives on the traits menu).
   v.literal("cursor:grok-4.6-low"),
   v.literal("cursor:grok-4.6-medium"),
   v.literal("cursor:grok-4.6-high"),
@@ -74,12 +80,6 @@ export const aiModelValidator = v.union(
   v.literal("cursor:composer-2"),
 );
 
-/**
- * Abstract, provider-neutral reasoning effort levels for the traits menu.
- * Threaded to the sandbox as `AI_REASONING_EFFORT` only when the user picks a
- * non-default level; mapped per provider in `callback-src/config.ts` (Claude
- * `--effort`, Codex `model_reasoning_effort`).
- */
 export const REASONING_LEVELS = [
   "off",
   "low",
@@ -99,7 +99,6 @@ export const reasoningLevelValidator = v.union(
   v.literal("max"),
 );
 
-/** Optional trait overrides threaded from composer → queue → sandbox runner. */
 export const modelTraitsExecutionFields = {
   reasoningLevel: v.optional(reasoningLevelValidator),
   thinkingEnabled: v.optional(v.boolean()),
@@ -143,6 +142,11 @@ const CLAUDE_REASONING_FULL: ModelReasoningTraits = {
   ultrathink: true,
 };
 
+const CLAUDE_REASONING_OPUS: ModelReasoningTraits = {
+  ...CLAUDE_REASONING_FULL,
+  default: "medium",
+};
+
 const CLAUDE_REASONING_NO_XHIGH: ModelReasoningTraits = {
   levels: ["low", "medium", "high", "max"],
   default: "high",
@@ -154,35 +158,26 @@ const CLAUDE_REASONING_OPUS_46: ModelReasoningTraits = {
   ultrathink: true,
 };
 
-/** GPT-6 Astra: no none/minimal level; low is the floor. */
 const CODEX_REASONING_ASTRA: ModelReasoningTraits = {
   levels: ["low", "medium", "high", "xhigh", "max"],
   default: "medium",
 };
 
-/** GPT-5.6 Sol/Terra/Luna: none/off through `max` above xhigh. */
 const CODEX_REASONING_56: ModelReasoningTraits = {
   levels: ["off", "low", "medium", "high", "xhigh", "max"],
   default: "medium",
 };
 
-/**
- * Cursor SDK models: the level is resolved to a per-model SDK parameter at
- * runtime (resolveCursorModelSelection in callback-src) and degrades to the
- * bare model when the model exposes no reasoning parameter.
- */
-const CURSOR_REASONING: ModelReasoningTraits = {
+const CURSOR_REASONING:ModelReasoningTraits = {
   levels: ["low", "medium", "high"],
   default: "medium",
 };
 
-/** Grok 4.6/4.7: low, medium, high (default), xhigh. Fast is a separate trait. */
 const CURSOR_REASONING_GROK_XHIGH: ModelReasoningTraits = {
   levels: ["low", "medium", "high", "xhigh"],
   default: "high",
 };
 
-/** GPT-6 Astra on Cursor: no `max` (config.ts clamps max → high). */
 const CURSOR_REASONING_ASTRA: ModelReasoningTraits = {
   levels: ["low", "medium", "high", "xhigh"],
   default: "medium",
@@ -196,7 +191,8 @@ export type AIModel =
   | "claude:opusplan"
   | "claude:claude-opus-4-5-20251101"
   | "claude:claude-opus-4-6"
-  | "claude:claude-fable-5-1"
+  | "claude:claude-fable-5-2"
+  | "codex:gpt-6.3-astra"
   | "codex:gpt-6-astra"
   | "codex:gpt-5.6-sol"
   | "codex:gpt-5.6-terra"
@@ -214,6 +210,7 @@ export type AIModel =
 export type PersistedAIModel =
   | AIModel
   | LegacyClaudeModel
+  | "claude:claude-fable-5-1"
   | "claude:claude-fable-5"
   | "codex:gpt-5.6"
   | "codex:gpt-5.5"
@@ -249,12 +246,6 @@ export interface AIModelOption {
   contextWindow1m?: boolean;
   contextWindowDefaultLabel?: string;
   fastMode?: boolean;
-  /**
-   * Default context window in tokens, for the usage meter. Only set where the
-   * number is known here — left undefined rather than guessed, so the meter can
-   * say "unknown" instead of inventing a denominator. A run that reports its own
-   * `contextWindow` (e.g. Claude's 1M mode) always wins over this.
-   */
   contextWindow?: number;
 }
 
@@ -267,11 +258,20 @@ export interface AIProviderAvailability {
 
 export const DEFAULT_AI_MODEL: AIModel = "claude:sonnet";
 
+/** A project task whose coordinator names no model runs on this one, unless the project sets `taskModel`. */
+export const PROJECT_TASK_DEFAULT_MODEL: AIModel = "claude:sonnet";
+
+/** Whether a model spends Opus usage on a Claude account: every Opus id, Opus Plan too. */
+export function isOpusModel(model: string | null | undefined): boolean {
+  const normalized = normalizeAIModel(model);
+  return normalized.startsWith("claude:") && normalized.includes("opus");
+}
+
 export const AI_MODEL_OPTIONS: ReadonlyArray<AIModelOption> = [
   {
-    id: "claude:claude-fable-5-1",
+    id: "claude:claude-fable-5-2",
     provider: "claude",
-    label: "Fable 5.1",
+    label: "Fable 5.2",
     requiresAuth: true,
     reasoning: CLAUDE_REASONING_FULL,
     contextWindow1m: true,
@@ -282,7 +282,7 @@ export const AI_MODEL_OPTIONS: ReadonlyArray<AIModelOption> = [
     provider: "claude",
     label: "Opus",
     requiresAuth: true,
-    reasoning: CLAUDE_REASONING_FULL,
+    reasoning: CLAUDE_REASONING_OPUS,
     contextWindow: 200000,
   },
   {
@@ -326,6 +326,14 @@ export const AI_MODEL_OPTIONS: ReadonlyArray<AIModelOption> = [
     reasoning: CLAUDE_REASONING_OPUS_46,
     contextWindow1m: true,
     contextWindow: 200000,
+  },
+  {
+    id: "codex:gpt-6.3-astra",
+    provider: "codex",
+    label: "GPT-6.3 Astra",
+    requiresAuth: true,
+    reasoning: CODEX_REASONING_ASTRA,
+    fastMode: true,
   },
   {
     id: "codex:gpt-6-astra",
@@ -390,7 +398,6 @@ export const AI_MODEL_OPTIONS: ReadonlyArray<AIModelOption> = [
     requiresAuth: true,
     reasoning: CURSOR_REASONING_GROK_XHIGH,
     fastMode: true,
-    // xAI documents 500K for 4.7 (docs.x.ai/developers/grok-4-7, 21 Sep 2026).
     contextWindow: 500000,
   },
   {
@@ -447,27 +454,6 @@ export const CURSOR_MODELS: ReadonlyArray<AIModel> = AI_MODEL_OPTIONS.filter(
   (option) => option.provider === "cursor",
 ).map((option) => option.id);
 
-export const CODEX_AUTH_ENV_KEYS: ReadonlyArray<string> = [
-  "CODEX_AUTH_JSON",
-  "CODEX_AUTH_JSON_BASE64",
-];
-export const CODEX_CONFIG_ENV_KEYS: ReadonlyArray<string> = [
-  "CODEX_CONFIG_TOML",
-  "CODEX_CONFIG_TOML_BASE64",
-];
-export const OPENCODE_AUTH_ENV_KEYS: ReadonlyArray<string> = [
-  "OPENCODE_CONFIG_JSON",
-  "OPENCODE_CONFIG_JSON_BASE64",
-  "OPENCODE_AUTH_JSON",
-  "OPENCODE_AUTH_JSON_BASE64",
-];
-export const CURSOR_AUTH_ENV_KEYS: ReadonlyArray<string> = ["CURSOR_API_KEY"];
-
-/**
- * The canonical auth env-var key per provider. Used to mark a provider
- * "available" when a user has their own account for it, and as the primary
- * credential field in the Accounts UI.
- */
 export const PROVIDER_PRIMARY_AUTH_KEY: Record<AIProvider, string> = {
   claude: "CLAUDE_CODE_OAUTH_TOKEN",
   codex: "CODEX_AUTH_JSON",
@@ -475,117 +461,161 @@ export const PROVIDER_PRIMARY_AUTH_KEY: Record<AIProvider, string> = {
   cursor: "CURSOR_API_KEY",
 };
 
-/** Determines which AI providers are available based on the presence of required env var keys. */
+export const PROVIDER_CONFIG_KEY = {
+  codex: "CODEX_CONFIG_TOML",
+  opencode: "OPENCODE_CONFIG_JSON",
+} as const satisfies Partial<Record<AIProvider, string>>;
+
+export const CLAUDE_AUTH_ENV_KEYS: ReadonlyArray<string> = [
+  PROVIDER_PRIMARY_AUTH_KEY.claude,
+];
+export const CODEX_AUTH_ENV_KEYS: ReadonlyArray<string> = [
+  PROVIDER_PRIMARY_AUTH_KEY.codex,
+  "CODEX_AUTH_JSON_BASE64",
+];
+export const CODEX_CONFIG_ENV_KEYS: ReadonlyArray<string> = [
+  PROVIDER_CONFIG_KEY.codex,
+  "CODEX_CONFIG_TOML_BASE64",
+];
+export const OPENCODE_AUTH_ENV_KEYS: ReadonlyArray<string> = [
+  PROVIDER_CONFIG_KEY.opencode,
+  "OPENCODE_CONFIG_JSON_BASE64",
+  PROVIDER_PRIMARY_AUTH_KEY.opencode,
+  "OPENCODE_AUTH_JSON_BASE64",
+];
+export const CURSOR_AUTH_ENV_KEYS: ReadonlyArray<string> = [
+  PROVIDER_PRIMARY_AUTH_KEY.cursor,
+];
+
 export function getAIProviderAvailability(
   envVarKeys: Iterable<string>,
 ): AIProviderAvailability {
   const keys = envVarKeys instanceof Set ? envVarKeys : new Set(envVarKeys);
   return {
-    claude: keys.has("CLAUDE_CODE_OAUTH_TOKEN"),
+    claude: CLAUDE_AUTH_ENV_KEYS.some((key) => keys.has(key)),
     codex: CODEX_AUTH_ENV_KEYS.some((key) => keys.has(key)),
     opencode: OPENCODE_AUTH_ENV_KEYS.some((key) => keys.has(key)),
     cursor: CURSOR_AUTH_ENV_KEYS.some((key) => keys.has(key)),
   };
 }
 
-/** Normalizes a raw model string (including legacy formats) to a canonical AIModel value. */
+export const AI_MODEL_ALIASES: ReadonlyArray<
+  readonly [AIModel, ReadonlyArray<string>]
+> = [
+  ["claude:opus", ["opus", "claude:opus"]],
+  ["claude:sonnet", ["sonnet", "claude:sonnet"]],
+  ["claude:haiku", ["haiku", "claude:haiku"]],
+  ["claude:opusplan", ["opusplan", "claude:opusplan"]],
+  [
+    "claude:claude-opus-4-5-20251101",
+    ["claude-opus-4-5-20251101", "claude:claude-opus-4-5-20251101"],
+  ],
+  ["claude:claude-opus-4-6", ["claude-opus-4-6", "claude:claude-opus-4-6"]],
+  [
+    "claude:claude-fable-5-2",
+    [
+      "fable",
+      "claude:fable",
+      "claude-fable-5",
+      "claude:claude-fable-5",
+      "claude-fable-5-1",
+      "claude:claude-fable-5-1",
+      "claude-fable-5-2",
+      "claude:claude-fable-5-2",
+    ],
+  ],
+  ["codex:gpt-6.3-astra", ["codex:gpt-6.3-astra"]],
+  ["codex:gpt-6-astra", ["codex:gpt-6-astra"]],
+  [
+    "codex:gpt-5.6-sol",
+    [
+      "codex:gpt-5.6-sol",
+      "codex:gpt-5.6",
+      "codex:gpt-5.5",
+      "codex:gpt-5.5-pro",
+      "codex:gpt-5.4",
+      "codex:gpt-5.4-mini",
+      "codex:gpt-5.3-codex",
+      "codex:gpt-5.2-codex",
+    ],
+  ],
+  ["codex:gpt-5.6-terra", ["codex:gpt-5.6-terra"]],
+  ["codex:gpt-5.6-luna", ["codex:gpt-5.6-luna"]],
+  ["opencode:openai/gpt-6-astra", ["opencode:openai/gpt-6-astra"]],
+  [
+    "opencode:openai/gpt-5.6-sol",
+    [
+      "opencode:openai/gpt-5.6-sol",
+      "opencode:openai/gpt-5-codex",
+      "opencode:openai/gpt-5.2",
+      "opencode:openai/gpt-5.3-codex",
+      "opencode:openai/gpt-5.4",
+      "opencode:openai/gpt-5.4-mini",
+    ],
+  ],
+  ["opencode:openai/gpt-5.6-terra", ["opencode:openai/gpt-5.6-terra"]],
+  ["opencode:openai/gpt-5.6-luna", ["opencode:openai/gpt-5.6-luna"]],
+  [
+    "cursor:grok-4.5",
+    [
+      "cursor:claude-4.6-sonnet-medium-thinking",
+      "cursor:claude-opus-4-7-thinking-high",
+      "cursor:claude-4.6-opus-high-thinking",
+      "cursor:claude-4.5-opus-high-thinking",
+      "cursor:gpt-5.4-high",
+      "cursor:grok-4.5",
+      "cursor:grok-4.5-low",
+      "cursor:grok-4.5-medium",
+      "cursor:grok-4.5-high",
+    ],
+  ],
+  ["cursor:grok-4.7", ["cursor:grok-4.7"]],
+  [
+    "cursor:grok-4.6",
+    [
+      "cursor:grok-4.6",
+      "cursor:grok-4.6-low",
+      "cursor:grok-4.6-medium",
+      "cursor:grok-4.6-high",
+      "cursor:grok-4.6-xhigh",
+    ],
+  ],
+  [
+    "cursor:gpt-6-astra",
+    [
+      "cursor:gpt-6-astra",
+      "cursor:gpt-5.5",
+      "cursor:gpt-5.5-high",
+      "cursor:gpt-5.5-low",
+    ],
+  ],
+  ["cursor:gemini-3.1-pro", ["cursor:gemini-3.1-pro"]],
+  [
+    "cursor:composer-2.5",
+    ["cursor:gpt-5.3-codex-high", "cursor:composer-2", "cursor:composer-2.5"],
+  ],
+];
+
+const AI_MODEL_BY_ALIAS: ReadonlyMap<string, AIModel> = new Map(
+  AI_MODEL_ALIASES.flatMap(([model, aliases]) =>
+    aliases.map((alias): [string, AIModel] => [alias, model]),
+  ),
+);
+
 export function normalizeAIModel(model: string | null | undefined): AIModel {
-  switch (model) {
-    case "opus":
-    case "claude:opus":
-      return "claude:opus";
-    case "haiku":
-    case "claude:haiku":
-      return "claude:haiku";
-    case "opusplan":
-    case "claude:opusplan":
-      return "claude:opusplan";
-    case "claude-opus-4-5-20251101":
-    case "claude:claude-opus-4-5-20251101":
-      return "claude:claude-opus-4-5-20251101";
-    case "claude-opus-4-6":
-    case "claude:claude-opus-4-6":
-      return "claude:claude-opus-4-6";
-    case "fable":
-    case "claude:fable":
-    case "claude-fable-5":
-    case "claude:claude-fable-5":
-    case "claude-fable-5-1":
-    case "claude:claude-fable-5-1":
-      return "claude:claude-fable-5-1";
-    case "codex:gpt-6-astra":
-      return "codex:gpt-6-astra";
-    case "codex:gpt-5.6-sol":
-      return "codex:gpt-5.6-sol";
-    case "codex:gpt-5.6-terra":
-      return "codex:gpt-5.6-terra";
-    case "codex:gpt-5.6-luna":
-      return "codex:gpt-5.6-luna";
-    // Bare gpt-5.6 alias routes to Sol (OpenAI's flagship alias), and retired
-    // Codex generations collapse onto the current flagship.
-    case "codex:gpt-5.6":
-    case "codex:gpt-5.5":
-    case "codex:gpt-5.5-pro":
-    case "codex:gpt-5.4":
-    case "codex:gpt-5.4-mini":
-    case "codex:gpt-5.3-codex":
-    case "codex:gpt-5.2-codex":
-      return "codex:gpt-5.6-sol";
-    case "opencode:openai/gpt-6-astra":
-      return "opencode:openai/gpt-6-astra";
-    case "opencode:openai/gpt-5.6-sol":
-      return "opencode:openai/gpt-5.6-sol";
-    case "opencode:openai/gpt-5.6-terra":
-      return "opencode:openai/gpt-5.6-terra";
-    case "opencode:openai/gpt-5.6-luna":
-      return "opencode:openai/gpt-5.6-luna";
-    // Retired opencode models collapse onto the current flagship.
-    case "opencode:openai/gpt-5-codex":
-    case "opencode:openai/gpt-5.2":
-    case "opencode:openai/gpt-5.3-codex":
-    case "opencode:openai/gpt-5.4":
-    case "opencode:openai/gpt-5.4-mini":
-      return "opencode:openai/gpt-5.6-sol";
-    // Effort lives on the reasoning selector now — suffixed variants collapse
-    // to one base model (the stored reasoning level carries the distinction).
-    case "cursor:claude-4.6-sonnet-medium-thinking":
-    case "cursor:claude-opus-4-7-thinking-high":
-    case "cursor:claude-4.6-opus-high-thinking":
-    case "cursor:claude-4.5-opus-high-thinking":
-    case "cursor:gpt-5.4-high":
-    case "cursor:grok-4.5":
-    case "cursor:grok-4.5-low":
-    case "cursor:grok-4.5-medium":
-    case "cursor:grok-4.5-high":
-      return "cursor:grok-4.5";
-    case "cursor:grok-4.7":
-      return "cursor:grok-4.7";
-    case "cursor:grok-4.6":
-    case "cursor:grok-4.6-low":
-    case "cursor:grok-4.6-medium":
-    case "cursor:grok-4.6-high":
-    case "cursor:grok-4.6-xhigh":
-      return "cursor:grok-4.6";
-    case "cursor:gpt-5.3-codex-high":
-      return "cursor:composer-2.5";
-    case "cursor:gpt-6-astra":
-    case "cursor:gpt-5.5":
-    case "cursor:gpt-5.5-high":
-    case "cursor:gpt-5.5-low":
-      return "cursor:gpt-6-astra";
-    case "cursor:gemini-3.1-pro":
-      return "cursor:gemini-3.1-pro";
-    case "cursor:composer-2":
-    case "cursor:composer-2.5":
-      return "cursor:composer-2.5";
-    case "sonnet":
-    case "claude:sonnet":
-    default:
-      return DEFAULT_AI_MODEL;
-  }
+  return (model && AI_MODEL_BY_ALIAS.get(model)) || DEFAULT_AI_MODEL;
 }
 
-/** Returns the AI provider ("claude" | "codex" | "opencode") for a given model string. */
+/**
+ * The canonical AIModel a known alias or id names, or undefined for a string
+ * the catalog does not know. Unlike {@link normalizeAIModel} there is no
+ * default fallback, so an input boundary can reject a typo instead of running
+ * it on Sonnet.
+ */
+export function findAIModel(model: string): AIModel | undefined {
+  return AI_MODEL_BY_ALIAS.get(model);
+}
+
 export function getAIModelProvider(
   model: string | null | undefined,
 ): AIProvider {
@@ -603,8 +633,15 @@ export function usesChatDaemon(model: string | null | undefined): boolean {
 }
 
 /**
- * Per-model trait capabilities (reasoning levels, thinking toggle, 1M context).
+ * Whether the warm daemon can inject a message into its live turn: Claude via
+ * the SDK prompt stream, Codex via App Server `turn/steer`. Cursor and
+ * OpenCode steer by interrupting the turn and sending the message next.
  */
+export function supportsNativeSteer(model: string | null | undefined): boolean {
+  const provider = getAIModelProvider(model);
+  return provider === "claude" || provider === "codex";
+}
+
 export function getModelTraits(model: string | null | undefined): ModelTraits {
   const option = findAIModelOption(model);
   return {
@@ -680,8 +717,51 @@ export function resolveTraitsForDisplay(
 }
 
 /**
- * Build execution payload: only non-default trait overrides are included so the
- * runner uses each model's native defaults when the user has not changed them.
+ * What a model picker trigger shows after the model name: the reasoning
+ * level, "1M" when the 1M context is on, "No thinking" when thinking is off,
+ * joined by " · ", and whether Fast is on (a bolt). Shared by the web
+ * `ModelSelectWithTraits` and the phone composer footer.
+ */
+export function modelTraitSummary(
+  model: string | null | undefined,
+  stored: StoredModelTraits,
+): { suffix: string | undefined; fast: boolean } {
+  const config = getModelTraits(model);
+  const display = resolveTraitsForDisplay(model, stored);
+  const parts: string[] = [];
+  if (config.reasoning) {
+    parts.push(
+      getReasoningLevelLabel(display.effortLevel ?? config.reasoning.default),
+    );
+  }
+  if (config.contextWindow1m && display.use1mContext) parts.push("1M");
+  if (config.thinkingToggle && !display.thinkingEnabled) {
+    parts.push("No thinking");
+  }
+  return {
+    suffix: parts.length > 0 ? parts.join(" · ") : undefined,
+    fast: Boolean(config.fastMode && display.fastMode),
+  };
+}
+
+/**
+ * Effort a sandbox run gets. Claude always runs at an explicit level (the
+ * menu default when none was picked), because Claude Code and the API
+ * disagree on defaults: an omitted level ran Opus 5.5 at its API default
+ * (medium) or at Claude Code's own. Other providers keep their native default.
+ */
+export function launchReasoningLevel(
+  model: string | null | undefined,
+  level: ReasoningLevel | undefined,
+): ReasoningLevel | undefined {
+  return getAIModelProvider(model) === "claude"
+    ? resolveReasoningLevel(model, level)
+    : level;
+}
+
+/**
+ * Build execution payload: only non-default trait overrides are included.
+ * The sandbox launch fills Claude's default effort (`launchReasoningLevel`).
  */
 export function buildTraitsExecutionPayload(
   model: string | null | undefined,
@@ -690,13 +770,10 @@ export function buildTraitsExecutionPayload(
   const traits = getModelTraits(model);
   const payload: ModelTraitsExecutionArgs = {};
 
-  if (traits.reasoning && stored.effortLevel !== undefined) {
-    const { default: defaultLevel } = traits.reasoning;
-    if (stored.effortLevel !== defaultLevel) {
-      const resolved = resolveReasoningLevel(model, stored.effortLevel);
-      if (resolved) {
-        payload.reasoningLevel = resolved;
-      }
+  if (traits.reasoning) {
+    const resolved = resolveReasoningLevel(model, stored.effortLevel);
+    if (resolved && resolved !== traits.reasoning.default) {
+      payload.reasoningLevel = resolved;
     }
   }
 
@@ -708,8 +785,6 @@ export function buildTraitsExecutionPayload(
     payload.use1mContext = true;
   }
 
-  // Fast is deliberately explicit: Cursor first-party models can otherwise
-  // resolve a bare model id to their higher-priced Fast variant.
   if (traits.fastMode) {
     payload.fastMode = stored.fastMode === true;
   }
@@ -717,14 +792,6 @@ export function buildTraitsExecutionPayload(
   return payload;
 }
 
-/**
- * Stored run traits (session/task/project `last*` fields) normalised exactly as
- * the composer sends them, so every prewarm computes the same daemon opts
- * signature as the turn path. Forwarding the stored values verbatim mismatches:
- * a stored default level (e.g. Claude's "high") or a stored `fastMode: false`
- * on a model without the Fast trait produce sig fragments the send path omits,
- * so the warm daemon gets killed and respawned on every page open.
- */
 export function launchTraitsFromStored(
   model: string | null | undefined,
   stored: {
@@ -742,7 +809,6 @@ export function launchTraitsFromStored(
   });
 }
 
-/** Repo-config default traits, shaped for the composer traits menu. */
 export function storedTraitsFromRepoDefaults(repo: {
   defaultReasoningLevel?: ReasoningLevel;
   defaultThinkingEnabled?: boolean;
@@ -774,11 +840,6 @@ export function findAIModelOption(
   };
 }
 
-/**
- * The ways a result event can spell an option's id: the `AIModel` key minus its
- * provider prefix, plus (for opencode's `openai/gpt-6-astra` style ids) the part
- * after the slash.
- */
 function rawIdsForOption(option: AIModelOption): ReadonlyArray<string> {
   const withoutProvider = option.id.slice(option.id.indexOf(":") + 1);
   const slash = withoutProvider.lastIndexOf("/");
@@ -804,7 +865,6 @@ export function contextWindowForRawModel(rawModel: string): number | null {
   return null;
 }
 
-/** Checks whether any Codex authentication environment variable is present and non-empty. */
 export function hasCodexAuthEnvVar(envVars: Record<string, string>): boolean {
   return CODEX_AUTH_ENV_KEYS.some((key) => {
     const value = envVars[key];
@@ -812,7 +872,6 @@ export function hasCodexAuthEnvVar(envVars: Record<string, string>): boolean {
   });
 }
 
-/** Returns the list of AI model options visible to the user based on provider availability. */
 export function getVisibleAIModelOptions(
   availability: AIProviderAvailability | null | undefined,
   currentModel: string | null | undefined,
@@ -844,15 +903,11 @@ export function getVisibleAIModelOptions(
   });
 }
 
-/**
- * Simple view keeps one current model per provider family: the Claude models we
- * recommend, the latest Codex generation, and Cursor's latest Grok/Composer.
- * Everything else stays selectable in the normal UI — this only trims the list.
- */
 const SIMPLE_VIEW_MODEL_IDS: ReadonlySet<AIModel> = new Set<AIModel>([
-  "claude:claude-fable-5-1",
+  "claude:claude-fable-5-2",
   "claude:opus",
   "claude:sonnet",
+  "codex:gpt-6.3-astra",
   "codex:gpt-6-astra",
   "codex:gpt-5.6-sol",
   "codex:gpt-5.6-terra",
@@ -864,32 +919,23 @@ const SIMPLE_VIEW_MODEL_IDS: ReadonlySet<AIModel> = new Set<AIModel>([
   "opencode:openai/gpt-6-astra",
 ]);
 
-/**
- * Capability ladder for the simple-view slider, cheapest → strongest.
- * Advanced still lists the trimmed set above; this is only the five ticks.
- */
 export const SIMPLE_VIEW_MODEL_LADDER: ReadonlyArray<AIModel> = [
   "cursor:composer-2.5",
   "cursor:grok-4.5",
   "cursor:grok-4.7",
   "claude:opus",
-  "claude:claude-fable-5-1",
+  "claude:claude-fable-5-2",
 ];
 
-/**
- * Maps any current model onto a ladder tick so the slider has a position
- * without rewriting the selection. Moving the thumb commits a ladder model.
- */
 export function snapToSimpleViewLadder(model: string): AIModel {
   const normalized = normalizeAIModel(model);
   for (const step of SIMPLE_VIEW_MODEL_LADDER) {
     if (step === normalized) return step;
   }
-  if (normalized.includes("fable")) return "claude:claude-fable-5-1";
+  if (normalized.includes("fable")) return "claude:claude-fable-5-2";
   if (getAIModelProvider(normalized) === "claude") return "claude:opus";
   if (normalized.includes("composer")) return "cursor:composer-2.5";
   if (normalized.includes("grok-4.5")) return "cursor:grok-4.5";
-  // Grok 4.6 has no tick of its own: 4.7 is the Cursor top step now.
   return "cursor:grok-4.7";
 }
 

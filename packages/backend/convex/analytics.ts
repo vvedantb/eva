@@ -1,16 +1,178 @@
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
-import { authQuery, hasRepoAccess } from "./functions";
-import { filterActiveEntities } from "./numId";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalQuery, type DatabaseReader } from "./_generated/server";
+import { accessibleRepoIds, authQuery, hasRepoAccess } from "./functions";
 import { loadLastSeenAt } from "./_users/lastSeen";
+import { isStandaloneSession } from "./_sessions/owner";
+import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
+import { countTaskRuns, readRepoTaskRuns } from "./_agentTasks/taskRuns";
+import { asWorkSessions } from "./_agentTasks/workSessions";
 
-/**
- * Sidebar cook-rate strip: done + cancelled task counts only.
- *
- * RepoStatsSummary used to subscribe to `getImpactStats` with no time window,
- * which collected every session, project, task, and fat agentRun (logs) for
- * the repo on every sidebar mount. This query only needs two status indexes.
- */
+type RepoId = Id<"githubRepos">;
+
+const repoIdsArg = v.array(v.id("githubRepos"));
+
+
+async function readEachApp<T>(
+  repoIds: RepoId[],
+  read: (repoId: RepoId) => Promise<T[]>,
+): Promise<T[]> {
+  return (await Promise.all(repoIds.map(read))).flat();
+}
+
+type WorkStat = {
+  _id: Id<"sessions">;
+  status: NonNullable<Doc<"sessions">["workStatus"]>;
+  createdAt: number;
+  updatedAt: number;
+  createdBy: Id<"users">;
+};
+
+function workStats(rows: Doc<"sessions">[]): WorkStat[] {
+  return asWorkSessions(rows).map((session) => ({
+    _id: session._id,
+    status: session.workStatus,
+    createdAt: session.createdAt ?? session._creationTime,
+    updatedAt: session.updatedAt ?? session._creationTime,
+    createdBy: session.createdBy ?? session.userId,
+  }));
+}
+
+async function readTasksByRepo(db: DatabaseReader, repoId: RepoId) {
+  return workStats(
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("sessions")
+        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+  );
+}
+
+async function readTasksUpdatedSince(
+  db: DatabaseReader,
+  repoId: RepoId,
+  updatedSince: number,
+) {
+  return workStats(
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("sessions")
+        .withIndex("by_repo_and_updatedAt", (q) =>
+          q.eq("repoId", repoId).gte("updatedAt", updatedSince),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+  );
+}
+
+async function countLiveTasksInStatus(
+  db: DatabaseReader,
+  repoId: RepoId,
+  status: "done" | "cancelled",
+): Promise<number> {
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessions")
+      .withIndex("by_repo_workStatus_deleted_creator", (q) =>
+        q.eq("repoId", repoId).eq("workStatus", status).eq("deletedAt", undefined),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return rows.length;
+}
+
+function readProjectsByRepo(
+  db: DatabaseReader,
+  repoId: RepoId,
+  createdSince: number | undefined,
+) {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projects")
+      .withIndex("by_repo", (q) =>
+        createdSince === undefined
+          ? q.eq("repoId", repoId)
+          : q.eq("repoId", repoId).gte("_creationTime", createdSince),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
+async function readStandaloneSessionsByRepo(
+  db: DatabaseReader,
+  repoId: RepoId,
+  createdSince: number | undefined,
+) {
+  const sessions = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessions")
+      .withIndex("by_repo", (q) =>
+        createdSince === undefined
+          ? q.eq("repoId", repoId)
+          : q.eq("repoId", repoId).gte("_creationTime", createdSince),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return sessions.filter(isStandaloneSession);
+}
+
+async function readActiveStandaloneSessions(db: DatabaseReader, repoId: RepoId) {
+  const sessions = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessions")
+      .withIndex("by_repo_and_status", (q) =>
+        q.eq("repoId", repoId).eq("status", "active"),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return sessions.filter(isStandaloneSession);
+}
+
+type TaskPr = { sessionId: Id<"sessions">; prUrl: string; createdAt: number };
+
+function prSessionId(pr: Doc<"pullRequests">): Id<"sessions"> | undefined {
+  return pr.owner.kind === "session" && pr.owner.sessionRepoId === undefined
+    ? pr.owner.sessionId
+    : undefined;
+}
+
+async function readRepoTaskPrs(
+  db: DatabaseReader,
+  repoId: RepoId,
+  since: number | undefined,
+): Promise<TaskPr[]> {
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("pullRequests")
+      .withIndex("by_repo_and_createdAt", (q) =>
+        since === undefined
+          ? q.eq("repoId", repoId)
+          : q.eq("repoId", repoId).gte("createdAt", since),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return rows.flatMap((pr) => {
+    const sessionId = prSessionId(pr);
+    return sessionId === undefined
+      ? []
+      : [{ sessionId, prUrl: pr.prUrl, createdAt: pr.createdAt }];
+  });
+}
+
+function groupByTask<T extends { sessionId?: Id<"sessions"> }>(
+  rows: T[],
+): Map<Id<"sessions">, T[]> {
+  const byTask = new Map<Id<"sessions">, T[]>();
+  for (const row of rows) {
+    if (row.sessionId === undefined) continue;
+    const list = byTask.get(row.sessionId);
+    if (list) list.push(row);
+    else byTask.set(row.sessionId, [row]);
+  }
+  return byTask;
+}
+
 export const getShipRateStats = authQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -23,22 +185,10 @@ export const getShipRateStats = authQuery({
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
       return { tasksRan: 0, shipRate: 0 };
     }
-    const [doneDocs, cancelledDocs] = await Promise.all([
-      ctx.db
-        .query("agentTasks")
-        .withIndex("by_repo_and_status", (q) =>
-          q.eq("repoId", args.repoId).eq("status", "done"),
-        )
-        .collect(),
-      ctx.db
-        .query("agentTasks")
-        .withIndex("by_repo_and_status", (q) =>
-          q.eq("repoId", args.repoId).eq("status", "cancelled"),
-        )
-        .collect(),
+    const [done, cancelled] = await Promise.all([
+      countLiveTasksInStatus(ctx.db, args.repoId, "done"),
+      countLiveTasksInStatus(ctx.db, args.repoId, "cancelled"),
     ]);
-    const done = filterActiveEntities(doneDocs).length;
-    const cancelled = filterActiveEntities(cancelledDocs).length;
     const tasksRan = done + cancelled;
     return {
       tasksRan,
@@ -48,7 +198,9 @@ export const getShipRateStats = authQuery({
 });
 
 /**
- * Returns aggregate impact metrics for a repo, with optional period comparison.
+ * Returns aggregate impact metrics across the given apps, with optional
+ * period comparison. Each task, session and project belongs to one app, and
+ * PRs count once by URL, so joining apps never double counts.
  *
  * The comparison window is the caller's to supply. Deriving it here from
  * `Date.now()` looked simpler and was wrong: Convex invalidates a query on its
@@ -57,32 +209,21 @@ export const getShipRateStats = authQuery({
  */
 export const getImpactStats = authQuery({
   args: {
-    repoId: v.id("githubRepos"),
+    repoIds: repoIdsArg,
     startTime: v.optional(v.number()),
-    /** Start of the equal-length window before `startTime`. */
     previousStartTime: v.optional(v.number()),
   },
   returns: v.object({
     prsShipped: v.number(),
-    /** Tasks in a terminal outcome (done/merged + cancelled). */
     tasksRan: v.number(),
     totalSessions: v.number(),
     sessionsWithPr: v.number(),
-    /** done / (done + cancelled), as a percent. */
     shipRate: v.number(),
     tasksCompleted: v.number(),
-    /** Distinct session PRs whose live state is "merged". */
     prsMerged: v.number(),
-    /** prsMerged / distinct session PRs, as a percent. */
     mergeRate: v.number(),
-    /**
-     * Median task-created-to-PR latency. Absent when no task in the window
-     * produced a PR from a finished run.
-     */
     medianTimeToPrMs: v.optional(v.number()),
-    /** Done tasks that needed exactly one run, as a percent of done tasks that ran. */
     firstTryRate: v.number(),
-    /** Summed wall-clock time of runs that finished in the window. */
     agentWorkMs: v.number(),
     prevPrsShipped: v.optional(v.number()),
     prevTasksRan: v.optional(v.number()),
@@ -92,7 +233,8 @@ export const getImpactStats = authQuery({
     prevFirstTryRate: v.optional(v.number()),
   }),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
+    const repoIds = await accessibleRepoIds(ctx.db, args.repoIds, ctx.userId);
+    if (repoIds.length === 0) {
       return {
         prsShipped: 0,
         tasksRan: 0,
@@ -113,70 +255,41 @@ export const getImpactStats = authQuery({
         ? args.previousStartTime
         : args.startTime;
 
-    const sessions =
-      rangeStart === undefined
-        ? await ctx.db
-            .query("sessions")
-            .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-            .collect()
-        : await ctx.db
-            .query("sessions")
-            .withIndex("by_repo", (q) =>
-              q.eq("repoId", args.repoId).gte("_creationTime", rangeStart),
-            )
-            .collect();
+    const [sessions, allTasks, projects] = await Promise.all([
+      readEachApp(repoIds, (repoId) =>
+        readStandaloneSessionsByRepo(ctx.db, repoId, rangeStart),
+      ),
+      readEachApp(repoIds, (repoId) =>
+        rangeStart === undefined
+          ? readTasksByRepo(ctx.db, repoId)
+          : readTasksUpdatedSince(ctx.db, repoId, rangeStart),
+      ),
+      readEachApp(repoIds, (repoId) =>
+        readProjectsByRepo(ctx.db, repoId, rangeStart),
+      ),
+    ]);
 
-    const allTasks =
+    const doneTasks = allTasks.filter((task) => task.status === "done");
+    const [runs, prs, doneRunCounts] = await Promise.all([
+      readEachApp(repoIds, (repoId) =>
+        readRepoTaskRuns(ctx.db, repoId, "finishedAt", rangeStart),
+      ),
+      readEachApp(repoIds, (repoId) =>
+        readRepoTaskPrs(ctx.db, repoId, rangeStart),
+      ),
       rangeStart === undefined
-        ? await ctx.db
-            .query("agentTasks")
-            .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-            .collect()
-        : await ctx.db
-            .query("agentTasks")
-            .withIndex("by_repo_and_updatedAt", (q) =>
-              q.eq("repoId", args.repoId).gte("updatedAt", rangeStart),
-            )
-            .collect();
-
-    const projects =
-      rangeStart === undefined
-        ? await ctx.db
-            .query("projects")
-            .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-            .collect()
-        : await ctx.db
-            .query("projects")
-            .withIndex("by_repo", (q) =>
-              q.eq("repoId", args.repoId).gte("_creationTime", rangeStart),
-            )
-            .collect();
-
-    // Runs are only consulted for tasks that can appear in either the current
-    // or previous window. Skip older tasks' runs — agentRuns carry large logs.
-    const tasksNeedingRuns = allTasks.filter((task) => task.status !== "draft");
-    const runsByTaskId = new Map<
-      string,
-      Array<{ prUrl?: string; startedAt?: number; finishedAt?: number }>
-    >();
-    await Promise.all(
-      tasksNeedingRuns.map(async (task) => {
-        const runs = await ctx.db
-          .query("agentRuns")
-          .withIndex("by_task", (q) => q.eq("taskId", task._id))
-          .collect();
-        runsByTaskId.set(
-          task._id,
-          runs.map((run) => ({
-            prUrl: run.prUrl,
-            startedAt: run.startedAt,
-            finishedAt: run.finishedAt,
-          })),
-        );
-      }),
+        ? undefined
+        : Promise.all(doneTasks.map((task) => countTaskRuns(ctx.db, task._id, 2))),
+    ]);
+    const runsByTaskId = groupByTask(runs);
+    const prsByTaskId = groupByTask(prs);
+    const runCountByTaskId = new Map<Id<"sessions">, number>(
+      doneTasks.map((task, i) => [
+        task._id,
+        doneRunCounts?.[i] ?? runsByTaskId.get(task._id)?.length ?? 0,
+      ]),
     );
 
-    /** Middle value of `values`, averaging the two middles when even. */
     function median(values: number[]): number | undefined {
       if (values.length === 0) return undefined;
       const sorted = [...values].sort((a, b) => a - b);
@@ -186,11 +299,8 @@ export const getImpactStats = authQuery({
         : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
     }
 
-    /** Computes stats for sessions/tasks/runs starting from an optional timestamp. */
     function computeStats(from: number | undefined) {
       const prUrls = new Set<string>();
-      // Merge state only exists on sessions, so the merge rate is measured
-      // against session PRs rather than every PR counted in `prsShipped`.
       const sessionPrUrls = new Set<string>();
       const mergedPrUrls = new Set<string>();
       const filtered =
@@ -208,43 +318,35 @@ export const getImpactStats = authQuery({
       }
       let done = 0;
       let cancelled = 0;
-      // Denominator for the first-try rate: a done task with no runs never
-      // took a "try", so counting it would deflate the rate.
       let doneWithRuns = 0;
       let firstTryTasks = 0;
       let agentWorkMs = 0;
       const timeToPrMs: number[] = [];
       for (const task of allTasks) {
         if (from !== undefined && task.updatedAt < from) continue;
-        const runs = runsByTaskId.get(task._id) ?? [];
         if (task.status === "done") {
           done++;
-          if (runs.length > 0) {
+          const runCount = runCountByTaskId.get(task._id) ?? 0;
+          if (runCount > 0) {
             doneWithRuns++;
-            if (runs.length === 1) firstTryTasks++;
+            if (runCount === 1) firstTryTasks++;
           }
         } else if (task.status === "cancelled") cancelled++;
-        let firstPrRunFinishedAt: number | undefined;
-        for (const run of runs) {
-          if (run.prUrl) {
-            prUrls.add(run.prUrl);
-            if (
-              firstPrRunFinishedAt === undefined &&
-              run.finishedAt !== undefined
-            ) {
-              firstPrRunFinishedAt = run.finishedAt;
-            }
+        let firstPrAt: number | undefined;
+        for (const pr of prsByTaskId.get(task._id) ?? []) {
+          if (from !== undefined && pr.createdAt < from) continue;
+          prUrls.add(pr.prUrl);
+          if (firstPrAt === undefined || pr.createdAt < firstPrAt) {
+            firstPrAt = pr.createdAt;
           }
-          if (
-            run.startedAt !== undefined &&
-            run.finishedAt !== undefined &&
-            (from === undefined || run.finishedAt >= from)
-          ) {
+        }
+        for (const run of runsByTaskId.get(task._id) ?? []) {
+          if (from === undefined || run.finishedAt >= from) {
             agentWorkMs += Math.max(0, run.finishedAt - run.startedAt);
           }
         }
-        if (firstPrRunFinishedAt !== undefined) {
-          timeToPrMs.push(Math.max(0, firstPrRunFinishedAt - task.createdAt));
+        if (firstPrAt !== undefined) {
+          timeToPrMs.push(Math.max(0, firstPrAt - task.createdAt));
         }
       }
       const filteredProjects =
@@ -255,7 +357,6 @@ export const getImpactStats = authQuery({
         if (p.prUrl) prUrls.add(p.prUrl);
       }
       const tasksRan = done + cancelled;
-      // Cook rate: finished successfully vs finished at all (done/merged + cancelled).
       const rate = tasksRan > 0 ? Math.round((done / tasksRan) * 100) : 0;
       return {
         prsShipped: prUrls.size,
@@ -275,7 +376,6 @@ export const getImpactStats = authQuery({
             ? Math.round((firstTryTasks / doneWithRuns) * 100)
             : 0,
         agentWorkMs,
-        /** Raw counters kept out of the response, used to derive prev rates. */
         internal: { doneWithRuns, firstTryTasks },
       };
     }
@@ -283,8 +383,6 @@ export const getImpactStats = authQuery({
     const { internal: currentInternal, ...current } = computeStats(startTime);
 
     if (startTime !== undefined && args.previousStartTime !== undefined) {
-      // computeStats is cumulative from a timestamp, so the previous period is
-      // the wider window minus the current one — see the subtractions below.
       const prev = computeStats(args.previousStartTime);
       const prevTasksCompleted = prev.tasksCompleted - current.tasksCompleted;
       const prevTasksRan = prev.tasksRan - current.tasksRan;
@@ -335,12 +433,10 @@ export const getActiveUsers = authQuery({
       return { count: 0 };
     }
     const fiveMinAgo = args.now - 300_000;
-    const activeSessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_repo_and_status", (q) =>
-        q.eq("repoId", args.repoId).eq("status", "active"),
-      )
-      .collect();
+    const activeSessions = await readActiveStandaloneSessions(
+      ctx.db,
+      args.repoId,
+    );
 
     const repoUserIds = [
       ...new Set<Id<"users">>(activeSessions.map((session) => session.userId)),
@@ -356,8 +452,8 @@ export const getActiveUsers = authQuery({
 });
 
 /**
- * Returns time-bucketed activity data (tasks, runs, sessions, PRs, active
- * users) for charting, covering `startTime` through `endTime`.
+ * Per bucket from `startTime` to `endTime`: PRs shipped (task PRs plus
+ * standalone sessions with a PR) and completed runs by type (`logs.entityType`).
  *
  * `endTime` is the caller's rather than `Date.now()`: the bucket list is part of
  * the cached result, so a clock read here would keep returning the buckets that
@@ -365,131 +461,101 @@ export const getActiveUsers = authQuery({
  */
 export const getActivityTimeline = authQuery({
   args: {
-    repoId: v.id("githubRepos"),
+    repoIds: repoIdsArg,
     startTime: v.number(),
-    /** Right edge of the chart — the last bucket is the one containing it. */
     endTime: v.number(),
     bucketSizeMs: v.number(),
   },
   returns: v.array(
     v.object({
       date: v.number(),
-      tasks: v.number(),
-      tasksCompleted: v.number(),
-      runs: v.number(),
-      sessions: v.number(),
-      sessionsWithPr: v.number(),
-      activeUsers: v.number(),
       prsShipped: v.number(),
+      runsByType: v.array(
+        v.object({ entityType: v.string(), count: v.number() }),
+      ),
     }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const buckets: Record<
+    const repoIds = await accessibleRepoIds(ctx.db, args.repoIds, ctx.userId);
+    if (repoIds.length === 0) return [];
+    const buckets = new Map<
       number,
-      {
-        tasks: number;
-        tasksCompleted: number;
-        runs: number;
-        sessions: number;
-        sessionsWithPr: number;
-        prsShipped: number;
-      }
-    > = {};
-    const activeUsersByBucket: Record<number, Set<Id<"users">>> = {};
+      { prsShipped: number; runsByType: Map<string, number> }
+    >();
     for (let t = args.startTime; t <= args.endTime; t += args.bucketSizeMs) {
-      buckets[t] = {
-        tasks: 0,
-        tasksCompleted: 0,
-        runs: 0,
-        sessions: 0,
-        sessionsWithPr: 0,
-        prsShipped: 0,
-      };
-      activeUsersByBucket[t] = new Set<Id<"users">>();
+      buckets.set(t, { prsShipped: 0, runsByType: new Map() });
     }
-    /** Maps a timestamp to its corresponding bucket start time. */
-    const getBucket = (timestamp: number) => {
-      const bucketStart =
+    const bucketAt = (timestamp: number) =>
+      buckets.get(
         Math.floor((timestamp - args.startTime) / args.bucketSizeMs) *
           args.bucketSizeMs +
-        args.startTime;
-      return bucketStart;
-    };
-    const tasks = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .collect();
-    for (const task of tasks) {
-      if (task.createdAt >= args.startTime) {
-        const bucket = getBucket(task.createdAt);
-        if (buckets[bucket]) buckets[bucket].tasks++;
-      }
-      if (task.status === "done" && task.updatedAt >= args.startTime) {
-        const bucket = getBucket(task.updatedAt);
-        if (buckets[bucket]) buckets[bucket].tasksCompleted++;
-      }
-    }
-    const allTaskRuns = await Promise.all(
-      tasks.map((task) =>
-        ctx.db
-          .query("agentRuns")
-          .withIndex("by_task", (q) => q.eq("taskId", task._id))
-          .collect(),
+          args.startTime,
+      );
+    const [prs, sessions, logs] = await Promise.all([
+      readEachApp(repoIds, (repoId) =>
+        readRepoTaskPrs(ctx.db, repoId, args.startTime),
       ),
-    );
-    for (const runs of allTaskRuns) {
-      for (const run of runs) {
-        if (run.startedAt && run.startedAt >= args.startTime) {
-          const bucket = getBucket(run.startedAt);
-          if (buckets[bucket]) {
-            buckets[bucket].runs++;
-            if (run.prUrl) buckets[bucket].prsShipped++;
-          }
-        }
-      }
+      readEachApp(repoIds, (repoId) =>
+        readStandaloneSessionsByRepo(ctx.db, repoId, args.startTime),
+      ),
+      readEachApp(repoIds, (repoId) =>
+        readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("logs")
+            .withIndex("by_repo_and_created", (q) =>
+              q
+                .eq("repoId", repoId)
+                .gte("createdAt", args.startTime)
+                .lte("createdAt", args.endTime),
+            )
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        ),
+      ),
+    ]);
+    for (const pr of prs) {
+      const bucket = bucketAt(pr.createdAt);
+      if (bucket) bucket.prsShipped++;
     }
-    const sessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .collect();
-    const usersInActiveSessions = new Set<Id<"users">>();
     for (const session of sessions) {
-      if (session._creationTime >= args.startTime) {
-        const bucket = getBucket(session._creationTime);
-        if (buckets[bucket]) {
-          buckets[bucket].sessions++;
-          if (session.prUrl) {
-            buckets[bucket].prsShipped++;
-            buckets[bucket].sessionsWithPr++;
-          }
-        }
-      }
-      if (session.status === "active") {
-        usersInActiveSessions.add(session.userId);
-      }
+      const bucket = session.prUrl ? bucketAt(session._creationTime) : undefined;
+      if (bucket) bucket.prsShipped++;
     }
-    const activeSessionUserIds = [...usersInActiveSessions];
-    const lastSeenAts = await Promise.all(
-      activeSessionUserIds.map((id) => loadLastSeenAt(ctx.db, id)),
+    for (const entry of logs) {
+      const bucket = bucketAt(entry.createdAt);
+      if (!bucket) continue;
+      bucket.runsByType.set(
+        entry.entityType,
+        (bucket.runsByType.get(entry.entityType) ?? 0) + 1,
+      );
+    }
+    return Array.from(buckets, ([date, bucket]) => ({
+      date,
+      prsShipped: bucket.prsShipped,
+      runsByType: Array.from(bucket.runsByType, ([entityType, count]) => ({
+        entityType,
+        count,
+      })),
+    }));
+  },
+});
+
+/**
+ * PR numbers Eva opened in a repo, for `getEvaMergeShare`. Every
+ * `pullRequests` row sits on an Eva branch, so the table is the list.
+ */
+export const listEvaPrNumbers = internalQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.array(v.number()),
+  handler: async (ctx, args) => {
+    const rows = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("pullRequests")
+        .withIndex("by_repo_and_head_branch", (q) =>
+          q.eq("repoId", args.repoId),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    for (let i = 0; i < activeSessionUserIds.length; i++) {
-      const lastSeenAt = lastSeenAts[i];
-      if (lastSeenAt !== undefined && lastSeenAt >= args.startTime) {
-        const bucket = getBucket(lastSeenAt);
-        const bucketUsers = activeUsersByBucket[bucket];
-        if (bucketUsers) {
-          bucketUsers.add(activeSessionUserIds[i]);
-        }
-      }
-    }
-    return Object.entries(buckets)
-      .map(([date, data]) => ({
-        date: Number(date),
-        ...data,
-        activeUsers: activeUsersByBucket[Number(date)]?.size ?? 0,
-      }))
-      .sort((a, b) => a.date - b.date);
+    return rows.map((row) => row.prNumber);
   },
 });
 
@@ -503,7 +569,7 @@ export const getActivityTimeline = authQuery({
  */
 export const getActivityHeatmap = authQuery({
   args: {
-    repoId: v.id("githubRepos"),
+    repoIds: repoIdsArg,
     startTime: v.number(),
   },
   returns: v.array(
@@ -513,16 +579,19 @@ export const getActivityHeatmap = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    const repoIds = await accessibleRepoIds(ctx.db, args.repoIds, ctx.userId);
+    if (repoIds.length === 0) return [];
 
     const cutoff = args.startTime;
 
-    const tasks = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_repo_and_updatedAt", (q) =>
-        q.eq("repoId", args.repoId).gte("updatedAt", cutoff),
-      )
-      .collect();
+    const [tasks, runs] = await Promise.all([
+      readEachApp(repoIds, (repoId) =>
+        readTasksUpdatedSince(ctx.db, repoId, cutoff),
+      ),
+      readEachApp(repoIds, (repoId) =>
+        readRepoTaskRuns(ctx.db, repoId, "finishedAt", cutoff),
+      ),
+    ]);
 
     const dailyCounts = new Map<string, number>();
     for (const task of tasks) {
@@ -531,24 +600,11 @@ export const getActivityHeatmap = authQuery({
       dailyCounts.set(day, (dailyCounts.get(day) ?? 0) + 1);
     }
 
-    const runs = await Promise.all(
-      tasks.map((task) =>
-        ctx.db
-          .query("agentRuns")
-          .withIndex("by_task", (q) => q.eq("taskId", task._id))
-          .collect(),
-      ),
-    );
-    for (const taskRuns of runs) {
-      for (const run of taskRuns) {
-        if (
-          run.status === "success" &&
-          run.finishedAt &&
-          run.finishedAt >= cutoff
-        ) {
-          const day = new Date(run.finishedAt).toISOString().slice(0, 10);
-          dailyCounts.set(day, (dailyCounts.get(day) ?? 0) + 1);
-        }
+    const taskIds = new Set(tasks.map((task) => task._id));
+    for (const run of runs) {
+      if (run.succeeded && run.sessionId !== undefined && taskIds.has(run.sessionId)) {
+        const day = new Date(run.finishedAt).toISOString().slice(0, 10);
+        dailyCounts.set(day, (dailyCounts.get(day) ?? 0) + 1);
       }
     }
 
@@ -558,15 +614,14 @@ export const getActivityHeatmap = authQuery({
   },
 });
 
-/** Returns the top 5 users ranked by PRs created and tasks completed for a repo. */
 export const getLeaderboard = authQuery({
   args: {
-    repoId: v.id("githubRepos"),
+    repoIds: repoIdsArg,
     startTime: v.optional(v.number()),
   },
   returns: v.array(
     v.object({
-      clerkId: v.string(),
+      userId: v.id("users"),
       fullName: v.optional(v.string()),
       tasksCompleted: v.number(),
       prsCreated: v.number(),
@@ -574,31 +629,25 @@ export const getLeaderboard = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const tasks = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .collect();
+    const repoIds = await accessibleRepoIds(ctx.db, args.repoIds, ctx.userId);
+    if (repoIds.length === 0) return [];
+    const startTime = args.startTime;
+    const [filteredTasks, prs] = await Promise.all([
+      readEachApp(repoIds, (repoId) =>
+        startTime === undefined
+          ? readTasksByRepo(ctx.db, repoId)
+          : readTasksUpdatedSince(ctx.db, repoId, startTime),
+      ),
+      readEachApp(repoIds, (repoId) =>
+        readRepoTaskPrs(ctx.db, repoId, startTime),
+      ),
+    ]);
+    const prsByTaskId = groupByTask(prs);
     const userStats = new Map<
       Id<"users">,
       { tasksCompleted: number; prsCreated: number; sessionsWithPr: number }
     >();
-    const startTime = args.startTime;
-    const filteredTasks =
-      startTime !== undefined
-        ? tasks.filter((t) => t.updatedAt >= startTime)
-        : tasks;
-    const tasksWithCreator = filteredTasks.filter((t) => t.createdBy);
-    const leaderboardRuns = await Promise.all(
-      tasksWithCreator.map((task) =>
-        ctx.db
-          .query("agentRuns")
-          .withIndex("by_task", (q) => q.eq("taskId", task._id))
-          .collect(),
-      ),
-    );
-    for (let i = 0; i < tasksWithCreator.length; i++) {
-      const task = tasksWithCreator[i];
+    for (const task of filteredTasks) {
       if (!task.createdBy) continue;
       const cur = userStats.get(task.createdBy) ?? {
         tasksCompleted: 0,
@@ -606,22 +655,12 @@ export const getLeaderboard = authQuery({
         sessionsWithPr: 0,
       };
       if (task.status === "done") cur.tasksCompleted++;
-      const runs = leaderboardRuns[i];
-      const filteredRuns =
-        startTime !== undefined
-          ? runs.filter((r) => r.finishedAt && r.finishedAt >= startTime)
-          : runs;
-      cur.prsCreated += filteredRuns.filter((r) => r.prUrl).length;
+      cur.prsCreated += prsByTaskId.get(task._id)?.length ?? 0;
       userStats.set(task.createdBy, cur);
     }
-    const sessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .collect();
-    const filteredSessions =
-      startTime !== undefined
-        ? sessions.filter((s) => s._creationTime >= startTime)
-        : sessions;
+    const filteredSessions = await readEachApp(repoIds, (repoId) =>
+      readStandaloneSessionsByRepo(ctx.db, repoId, startTime),
+    );
     for (const session of filteredSessions) {
       if (session.prUrl) {
         const cur = userStats.get(session.userId) ?? {
@@ -638,13 +677,12 @@ export const getLeaderboard = authQuery({
       userStatEntries.map(([userId]) => ctx.db.get(userId)),
     );
     const leaderboard = userStatEntries
-      .map(([, stats], i) => {
+      .map(([userId, stats], i) => {
         const user = leaderboardUsers[i];
-        const clerkId = user?.clerkId ?? "";
-        if (!clerkId) return null;
+        if (!user?.clerkId) return null;
         return {
-          clerkId,
-          fullName: user?.fullName ?? undefined,
+          userId,
+          fullName: user.fullName,
           ...stats,
         };
       })

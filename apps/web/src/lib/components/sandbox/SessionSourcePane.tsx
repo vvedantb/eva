@@ -1,23 +1,21 @@
-"use client";
-
 import { Slot } from "@radix-ui/react-slot";
-import { CenteredSpinner, cn } from "@eva/ui";
-import { IconChevronRight } from "@tabler/icons-react";
+import { cn, CenteredSpinner } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
+import { Link } from "@tanstack/react-router";
+import { useQueryState } from "nuqs";
+import {
+  IconArrowUpRight,
+  IconChevronLeft,
+  IconChevronRight,
+} from "@tabler/icons-react";
 import {
   forwardRef,
   type ComponentPropsWithoutRef,
   type ReactElement,
   type ReactNode,
 } from "react";
-import { MarqueeOnHover } from "@/lib/components/ui/MarqueeOnHover";
+import { sourcePanelItemParser } from "@/lib/search-params";
 
-/**
- * Sandbox Artifacts / Documents chrome.
- *
- * The pane itself is `bg-card`. A muted wash behind the list lets each row
- * sit as a real surface (shadow ring, not a hairline) so cards no longer
- * vanish into the same fill or hover as flush pills.
- */
 const CARD_SHADOW =
   "shadow-[0_0_0_1px_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.06),0_2px_4px_0_rgba(0,0,0,0.04)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]";
 const CARD_SHADOW_HOVER =
@@ -26,13 +24,15 @@ const CARD_SHADOW_HOVER =
 export function SessionSourcePane({
   title,
   count,
-  viewAll,
+  viewAllHref,
+  actions,
   loading,
   children,
 }: {
   title: string;
   count?: number;
-  viewAll: ReactNode;
+  viewAllHref: string;
+  actions?: ReactNode;
   loading: boolean;
   children: ReactNode;
 }) {
@@ -40,30 +40,83 @@ export function SessionSourcePane({
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border px-3">
         <div className="flex min-w-0 items-center gap-2">
-          <p className="truncate text-[13px] font-medium tracking-[-0.01em] text-balance text-foreground">
+          <p className="truncate text-2sm font-medium text-balance text-foreground">
             {title}
           </p>
           {count !== undefined ? (
-            <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+            <span className="shrink-0 rounded-md bg-surface-secondary px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted-foreground">
               {count}
             </span>
           ) : null}
         </div>
-        {viewAll}
+        <div className="flex shrink-0 items-center gap-1">
+          {actions}
+          <Link to={viewAllHref} className={sessionSourceViewAllClass}>
+            View all
+            <IconArrowUpRight size={14} />
+          </Link>
+        </div>
       </div>
-      <div className="scrollbar scroll-fade min-h-0 flex-1 overflow-y-auto bg-muted/40">
-        {loading ? (
-          <CenteredSpinner label="Loading" />
-        ) : (
-          children
-        )}
+      <div className="scrollbar scroll-fade min-h-0 flex-1 overflow-y-auto bg-surface-secondary/40">
+        {loading ? <CenteredSpinner label="Loading" /> : children}
       </div>
     </div>
   );
 }
 
+export function useSourcePanelItem<T extends { _id: string }>(
+  rows: T[] | undefined,
+) {
+  const [openId, setOpenId] = useQueryState("panelItem", sourcePanelItemParser);
+  const openRow =
+    openId === null ? null : (rows?.find((row) => row._id === openId) ?? null);
+  return {
+    openId,
+    openRow,
+    open: (id: string) => void setOpenId(id),
+    close: () => void setOpenId(null),
+  };
+}
+
+export function SessionSourceDetail({
+  backLabel,
+  onBack,
+  title,
+  actions,
+  children,
+}: {
+  backLabel: string;
+  onBack: () => void;
+  title: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border px-2">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label={`Back to ${backLabel.toLowerCase()}`}
+          title={`Back to ${backLabel.toLowerCase()}`}
+          className={sessionSourceViewAllClass}
+        >
+          <IconChevronLeft size={14} />
+          {backLabel}
+        </button>
+        {title}
+        {actions}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export const sessionSourceDetailTitleClass =
+  "min-w-0 flex-1 truncate px-1.5 py-1 text-2sm font-medium text-foreground";
+
 export const sessionSourceViewAllClass =
-  "hit-target motion-press inline-flex shrink-0 items-center gap-0.5 rounded-md py-1 pl-2 pr-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.96]";
+  "hit-target motion-press inline-flex shrink-0 items-center gap-0.5 rounded-md py-1 pl-2 pr-1.5 text-xs text-muted-foreground hover:bg-surface-secondary hover:text-foreground active:scale-[0.96]";
 
 export function SessionSourceEmpty({
   icon,
@@ -76,10 +129,10 @@ export function SessionSourceEmpty({
 }) {
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-center">
-      <span className="mb-3 flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+      <span className="mb-3 flex size-11 items-center justify-center rounded-xl bg-surface-secondary text-muted-foreground">
         {icon}
       </span>
-      <p className="text-[13px] font-medium tracking-[-0.01em] text-balance text-foreground">
+      <p className="text-2sm font-medium text-balance text-foreground">
         {title}
       </p>
       <p className="mt-1 max-w-[16rem] text-pretty text-xs leading-relaxed text-muted-foreground">
@@ -127,15 +180,15 @@ export const SessionSourceRow = forwardRef<
         {link}
       </Slot>
       <div className="relative flex items-start gap-2.5 p-2.5">
-        <span className="mt-px flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+        <span className="mt-px flex size-9 shrink-0 items-center justify-center rounded-md bg-surface-secondary text-muted-foreground">
           {icon}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            <MarqueeOnHover className="min-w-0 flex-1 text-[13px] font-medium leading-5 tracking-[-0.01em] text-foreground">
+            <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 text-foreground">
               {title}
             </MarqueeOnHover>
-            <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+            <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
               {timeLabel}
             </span>
             {trailing}
@@ -149,7 +202,7 @@ export const SessionSourceRow = forwardRef<
         <IconChevronRight
           size={14}
           aria-hidden
-          className="mt-1.5 shrink-0 text-muted-foreground opacity-0 transition-[opacity,translate] duration-[var(--motion-fast)] ease-[var(--motion-ease-out)] group-hover:translate-x-0.5 group-hover:opacity-100"
+          className="mt-1.5 shrink-0 text-muted-foreground opacity-0 transition-[opacity,translate] duration-[var(--motion-fast)] group-hover:translate-x-0.5 group-hover:opacity-100"
         />
       </div>
     </div>

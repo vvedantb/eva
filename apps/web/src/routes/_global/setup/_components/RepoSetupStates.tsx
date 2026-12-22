@@ -1,11 +1,7 @@
-"use client";
-
-import { Button, Spinner } from "@eva/ui";
+import { Button, Spinner, EmptyState } from "@vvedantb/ui";
 import { IconBrandGithub } from "@tabler/icons-react";
 import { Container } from "@/lib/components/ui/Container";
-import { EmptyState } from "@/lib/components/ui/EmptyState";
 
-/** Where the installation's own permissions are changed. */
 const GITHUB_INSTALLATIONS_URL = "https://github.com/settings/installations";
 
 export function RepoSetupLoading() {
@@ -19,10 +15,6 @@ export function RepoSetupLoading() {
   );
 }
 
-/**
- * A brand-new installation is only verifiable through the user's own GitHub
- * token, so this is the authorize hop rather than a dead end.
- */
 export function RepoSetupNeedsAuth({
   authorizing,
   error,
@@ -37,7 +29,7 @@ export function RepoSetupNeedsAuth({
   return (
     <Container>
       <div className="max-w-md mx-auto py-20 text-center">
-        <h1 className="text-xl font-bold text-foreground mb-2">
+        <h1 className="text-xl font-medium text-foreground mb-2">
           Connect your GitHub account
         </h1>
         <p className="text-sm text-muted-foreground mb-6">
@@ -52,7 +44,9 @@ export function RepoSetupNeedsAuth({
             Cancel
           </Button>
         </div>
-        {error ? <p className="text-destructive text-sm mt-4">{error}</p> : null}
+        {error ? (
+          <p className="text-destructive text-sm mt-4">{error}</p>
+        ) : null}
       </div>
     </Container>
   );
@@ -77,29 +71,31 @@ export function RepoSetupError({
   );
 }
 
-/**
- * The installation granted access to no repository at all. Nothing on this page
- * can fix that, so the only action points at GitHub.
- */
 export function RepoSetupEmpty() {
   return (
     <Container>
-      <EmptyState
-        icon={<IconBrandGithub size={24} />}
-        title="This installation has no repositories Eva can see"
-        description="Grant the Eva GitHub App access to repositories, then come back here."
-        action={
-          <Button asChild className="mt-6">
-            <a
-              href={GITHUB_INSTALLATIONS_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Manage GitHub access
-            </a>
-          </Button>
-        }
-      />
+      <EmptyState.Root>
+        <EmptyState.Icon icon={IconBrandGithub} size={24} />
+        <EmptyState.Title>
+          This installation has no repositories Eva can see
+        </EmptyState.Title>
+        <EmptyState.Description>
+          Grant the Eva GitHub App access to repositories, then come back here.
+        </EmptyState.Description>
+        <EmptyState.Actions>
+          {
+            <Button asChild className="mt-6">
+              <a
+                href={GITHUB_INSTALLATIONS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Manage GitHub access
+              </a>
+            </Button>
+          }
+        </EmptyState.Actions>
+      </EmptyState.Root>
     </Container>
   );
 }

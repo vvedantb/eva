@@ -3,15 +3,11 @@ import {
   ContextMenuSeparator,
   DropdownMenuItem,
   DropdownMenuSeparator,
-} from "@eva/ui";
+  ConfirmSkipHint,
+  skipConfirmTitle,
+} from "@vvedantb/ui";
 import { IconPhoto, IconPhotoOff, IconTrash } from "@tabler/icons-react";
-import { ConfirmSkipHint, skipConfirmTitle } from "@/lib/confirm";
 
-/**
- * The team card's actions, hosted in either menu surface. Right-click covers
- * pointer devices; below `sm` a kebab re-hosts the same items, since touch has
- * nothing to right-click and the card carried no visible affordance at all.
- */
 export interface TeamCardMenuItemsProps {
   variant: "context" | "dropdown";
   hasLogo: boolean;

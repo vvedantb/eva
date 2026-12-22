@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Button,
   CrossfadeIcon,
@@ -10,14 +8,9 @@ import {
   DialogHeader,
   DialogTitle,
   Spinner,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { IconGitPullRequestClosed } from "@tabler/icons-react";
 
-/**
- * Closing a pull request notifies every reviewer and stops CI, so it asks
- * first — the same bar merge is held to one control over. Alt-click skips it
- * (see `requestConfirm` in the header).
- */
 export function PrCloseDialog({
   prNumber,
   open,

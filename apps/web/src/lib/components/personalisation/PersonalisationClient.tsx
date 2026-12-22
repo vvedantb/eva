@@ -1,9 +1,7 @@
-"use client";
-
 import { useQuery, useMutation } from "convex/react";
 import { api, PERSONALISATION_PRESETS } from "@eva/backend";
+import { patchLoadedQuery } from "@vvedantb/server";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
-import { SettingsSection } from "@/lib/components/settings/SettingsSection";
 import {
   Textarea,
   Button,
@@ -11,10 +9,13 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@eva/ui";
+  SettingsSection,
+} from "@vvedantb/ui";
 import { useState } from "react";
 import { IconChevronDown } from "@tabler/icons-react";
 import { RolePresetPicker } from "./RolePresetPicker";
+import { WorkProfileSection } from "./WorkProfileSection";
+import { useAskTeammates } from "@/lib/hooks/useAskTeammates";
 import {
   catchMutationError,
   withMutationToast,
@@ -22,34 +23,21 @@ import {
 
 export function PersonalisationClient() {
   const personalisation = useQuery(api.auth.getPersonalisation);
+  const askTeammates = useAskTeammates();
   const setCustomInstructions = useMutation(
     api.auth.setCustomInstructions,
   ).withOptimisticUpdate((localStore, args) => {
-    const current = localStore.getQuery(api.auth.getPersonalisation, {});
-    if (current) {
-      localStore.setQuery(
-        api.auth.getPersonalisation,
-        {},
-        {
-          ...current,
-          customInstructions: args.customInstructions,
-        },
-      );
-    }
+    patchLoadedQuery(localStore, api.auth.getPersonalisation, {}, (current) => ({
+      ...current,
+      customInstructions: args.customInstructions,
+    }));
   });
   const setRole = useMutation(api.auth.setRole).withOptimisticUpdate(
     (localStore, args) => {
-      const current = localStore.getQuery(api.auth.getPersonalisation, {});
-      if (current) {
-        localStore.setQuery(
-          api.auth.getPersonalisation,
-          {},
-          {
-            ...current,
-            role: args.role,
-          },
-        );
-      }
+      patchLoadedQuery(localStore, api.auth.getPersonalisation, {}, (current) => ({
+        ...current,
+        role: args.role,
+      }));
     },
   );
 
@@ -58,9 +46,6 @@ export function PersonalisationClient() {
   const [seenSaved, setSeenSaved] = useState(savedValue);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Adopt a new saved value during render rather than in an effect, and only
-  // when the draft is untouched. Picking a role preset (optimistic update) or a
-  // save from another tab used to wipe whatever the user was typing.
   if (savedValue !== seenSaved) {
     setSeenSaved(savedValue);
     if (draft === seenSaved) {
@@ -80,10 +65,7 @@ export function PersonalisationClient() {
         "personalisation-instructions",
       );
     } catch {
-      // Toast already shown.
     }
-    // No `finally`: the catch swallows, so this always runs (and `finally`
-    // bails the React Compiler out of the whole file).
     setIsSaving(false);
   };
 
@@ -103,7 +85,6 @@ export function PersonalisationClient() {
     <SettingsPage title="Personalisation">
       <SettingsSection
         title="Role preset"
-        description="How Eva talks to you. Does not change what code it edits."
       >
         <div className="space-y-3">
           <RolePresetPicker
@@ -124,7 +105,7 @@ export function PersonalisationClient() {
                 <IconChevronDown className="size-3.5" />
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <pre className="mt-2 whitespace-pre-wrap max-sm:wrap-break-word rounded-control bg-muted p-3 font-mono text-xs leading-relaxed text-foreground/80">
+                <pre className="mt-2 whitespace-pre-wrap max-sm:wrap-break-word rounded-control bg-surface-secondary p-3 font-mono text-xs leading-relaxed text-foreground/80">
                   {PERSONALISATION_PRESETS[activeRole].prompt}
                 </pre>
               </CollapsibleContent>
@@ -135,9 +116,10 @@ export function PersonalisationClient() {
         </div>
       </SettingsSection>
 
+      {askTeammates && <WorkProfileSection />}
+
       <SettingsSection
         title="Custom instructions"
-        description="Extra guidance included in every session."
         footer={
           <>
             {isDirty ? (

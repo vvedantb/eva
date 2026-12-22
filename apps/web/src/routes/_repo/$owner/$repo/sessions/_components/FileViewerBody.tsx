@@ -1,16 +1,17 @@
-"use client";
-
 import { Suspense, lazy } from "react";
 import type { ThemeTypes } from "@pierre/diffs";
-import { Button, MessageResponse, Spinner } from "@eva/ui";
+import {
+  Button,
+  Spinner,
+  Markdown,
+  ScreenshotPreview,
+  VideoPreview,
+} from "@vvedantb/ui";
 import { IconRefresh } from "@tabler/icons-react";
-import { ScreenshotPreview, VideoPreview } from "@/lib/components/MediaPreview";
 import { formatBytes, type ViewerState } from "../_utils/-fileViewerState";
 import { SandboxFileCode } from "./SandboxFileCode";
 import { ViewerNotice } from "./ViewerNotice";
 
-// `@pierre/diffs/edit` is a whole text editor. Nobody who only reads files
-// should pay to download it, so it arrives when Edit is first pressed.
 const SandboxFileEditor = lazy(async () => {
   const module = await import("./SandboxFileEditor");
   return { default: module.SandboxFileEditor };
@@ -18,9 +19,7 @@ const SandboxFileEditor = lazy(async () => {
 
 interface FileViewerBodyProps {
   state: ViewerState;
-  /** Absolute sandbox path, used as the media alt text. */
   filePath: string;
-  /** Repo-relative path handed to the highlighter. */
   name: string;
   cacheKey: string;
   wrap: boolean;
@@ -40,7 +39,6 @@ function Loading() {
   );
 }
 
-/** Everything below the viewer header: the state machine's non-header output. */
 export function FileViewerBody({
   state,
   filePath,
@@ -107,9 +105,7 @@ export function FileViewerBody({
         </p>
       ) : null}
       {renderMarkdown ? (
-        <MessageResponse className="prose prose-sm dark:prose-invert max-w-none px-4 py-3">
-          {state.content}
-        </MessageResponse>
+        <Markdown className="px-4 py-3 text-sm">{state.content}</Markdown>
       ) : editing ? (
         <Suspense fallback={<Loading />}>
           <SandboxFileEditor

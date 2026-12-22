@@ -1,9 +1,10 @@
-import { useEffect, useState, useRef } from "react";
+import { pendingRoots, repoAdditionKey, updateAddition } from "./repoAdditions";
+import { useEffect, useReducer, useState, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import { api, GITHUB_AUTH_REQUIRED } from "@eva/backend";
 import { Container } from "@/lib/components/ui/Container";
-import { Button, Spinner, toast } from "@eva/ui";
+import { Button, Spinner, toast, userFacingErrorMessage } from "@vvedantb/ui";
 import { RepoSetupList } from "./_components/RepoSetupList";
 import {
   RepoSetupEmpty,
@@ -13,7 +14,6 @@ import {
 } from "./_components/RepoSetupStates";
 import type { GitHubRepo } from "./_components/RepoSetupCard";
 import type { MonorepoApp } from "./_components/MonorepoAppsPanel";
-import { userFacingErrorMessage } from "@/lib/utils/convexErrorMessage";
 
 interface RepoSetupClientProps {
   installationId: string;
@@ -32,11 +32,9 @@ export function RepoSetupClient({
   const [error, setError] = useState<string | null>(null);
   const [needsGitHubAuth, setNeedsGitHubAuth] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
-  const [addedRepos, setAddedRepos] = useState<Set<string>>(new Set());
-  const [addingRepos, setAddingRepos] = useState<Set<string>>(new Set());
-  // Key → why its last connect failed, so a partial failure is recoverable in
-  // place instead of costing the user the whole page.
-  const [failures, setFailures] = useState<Record<string, string>>({});
+  const [additions, dispatch] = useReducer(updateAddition, {});
+  const pending = pendingRoots(repos, additions);
+  const adding = Object.values(additions).some((entry) => entry?.phase === "adding");
   const [expandedRepo, setExpandedRepo] = useState<string | null>(null);
   const [monorepoApps, setMonorepoApps] = useState<
     Record<string, MonorepoApp[]>
@@ -61,9 +59,6 @@ export function RepoSetupClient({
       })
       .catch((err) => {
         const message = err instanceof Error ? err.message : "";
-        // A brand-new installation is only verifiable through the user's own
-        // GitHub token, so send them through the authorize hop instead of
-        // showing a dead end.
         if (message.includes(GITHUB_AUTH_REQUIRED)) {
           setNeedsGitHubAuth(true);
         } else {
@@ -97,61 +92,43 @@ export function RepoSetupClient({
     }
   };
 
-  /** Connects one repo (or one app inside it). Resolves to whether it landed. */
   const addRepoEntry = async (repo: GitHubRepo, rootDirectory?: string) => {
-    const key = rootDirectory
-      ? `${repo.fullName}:${rootDirectory}`
-      : repo.fullName;
-    if (addedRepos.has(key)) return true;
+    const key = repoAdditionKey(repo.fullName, rootDirectory);
+    const previous = additions[key];
+    if (previous?.phase === "added") return true;
+    if (previous?.phase === "adding") return false;
 
-    setAddingRepos((prev) => new Set(prev).add(key));
-    setFailures((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-
-    let added = false;
+    dispatch({ key, phase: "adding" });
     try {
       await connectRepo({
         owner: repo.owner,
         name: repo.name,
         installationId: Number(installationId),
-        githubId: repo.id,
         rootDirectory,
       });
-      setAddedRepos((prev) => new Set([...prev, key]));
-      added = true;
+      dispatch({ key, phase: "added" });
+      return true;
     } catch (err) {
       const reason = userFacingErrorMessage(
         err instanceof Error ? err : null,
-        "Try again.",
+        "Something went wrong.",
       );
-      setFailures((prev) => ({ ...prev, [key]: reason }));
-      // An app inside a repo has no row of its own to hang the reason on.
+      dispatch({ key, phase: "failed", reason });
       if (rootDirectory) toast.error(`Couldn't add ${key}. ${reason}`);
+      return false;
     }
-    setAddingRepos((prev) => {
-      const next = new Set(prev);
-      next.delete(key);
-      return next;
-    });
-    return added;
   };
 
   const handleAddAll = async () => {
-    if (syncing) return;
+    if (syncing || adding || pending.length === 0) return;
     setSyncing(true);
 
-    const pending = repos.filter((repo) => !addedRepos.has(repo.fullName));
     const results = await Promise.all(
       pending.map((repo) => addRepoEntry(repo)),
     );
     setSyncing(false);
 
     const failed = results.filter((added) => !added);
-    // Navigating away here used to discard the failures with the page. The
-    // per-repo Retry only exists if the user is still standing on it.
     if (failed.length > 0) {
       toast.error(
         `Could not add ${failed.length} of ${pending.length} repositories. Retry them below.`,
@@ -161,10 +138,7 @@ export function RepoSetupClient({
     navigate({ to: "/home" });
   };
 
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change, no-effect/no-derived-state --
-     `?autoSync` returning from the GitHub App install means "add everything as
-     soon as the repo list loads"; the trigger is the redirect back, not a
-     click, and the ref keeps it to once. */
+  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change, no-effect/no-derived-state */
   useEffect(() => {
     if (!loading && repos.length > 0 && autoSync && !syncedRef.current) {
       syncedRef.current = true;
@@ -216,14 +190,12 @@ export function RepoSetupClient({
     );
   }
 
-  // Nothing to choose from: the install granted access to no repository, which
-  // is fixed on GitHub rather than here.
   if (repos.length === 0) return <RepoSetupEmpty />;
 
   return (
     <Container>
       <div className="max-w-2xl mx-auto py-4 sm:py-8">
-        <h1 className="text-xl sm:text-2xl font-bold text-foreground mb-2 text-balance">
+        <h1 className="text-xl sm:text-2xl font-medium text-foreground mb-2 text-balance">
           GitHub App Installed
         </h1>
         <p className="text-sm sm:text-base text-muted-foreground mb-4 sm:mb-6">
@@ -232,9 +204,7 @@ export function RepoSetupClient({
 
         <RepoSetupList
           repos={repos}
-          addedKeys={addedRepos}
-          addingKeys={addingRepos}
-          failures={failures}
+          additions={additions}
           expandedRepo={expandedRepo}
           monorepoApps={monorepoApps}
           detectingMonorepo={detectingMonorepo}
@@ -247,7 +217,7 @@ export function RepoSetupClient({
           <Button
             className="flex-1"
             onClick={handleAddAll}
-            disabled={syncing || repos.length === addedRepos.size}
+            disabled={syncing || adding || pending.length === 0}
           >
             {syncing ? <Spinner size="sm" /> : null}
             {syncing ? "Adding codebases" : "Add All & Continue"}

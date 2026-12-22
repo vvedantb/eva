@@ -1,9 +1,7 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { Spinner } from "@eva/ui";
+import { Spinner } from "@vvedantb/ui";
 import { MentionContentPreview } from "./MentionContentPreview";
 
 interface SkillMentionHoverCardBodyProps {
@@ -33,7 +31,7 @@ export function SkillMentionHoverCardBody({
 
   return (
     <MentionContentPreview title={skill.title}>
-      <pre className="whitespace-pre-wrap wrap-break-word font-mono text-[11px] leading-relaxed text-foreground">
+      <pre className="whitespace-pre-wrap wrap-break-word font-mono text-2xs leading-relaxed text-foreground">
         {skill.content}
       </pre>
     </MentionContentPreview>

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import {
   CLAUDE_PRICING_PER_MILLION,
   computeCacheSavingsUsd,
@@ -6,11 +6,6 @@ import {
   resolveModelPricing,
 } from "@eva/shared/modelPricing";
 
-/**
- * Cache savings on the Usage page are derived from these lookups. A miss
- * silently under-reports savings; a wrong prefix match silently reports the
- * wrong model's rate.
- */
 describe("resolveModelPricing", () => {
   test("resolves undated ids directly", () => {
     expect(resolveModelPricing("claude-opus-4-6")).toBe(
@@ -27,20 +22,43 @@ describe("resolveModelPricing", () => {
     );
   });
 
-  test("prefers the longest matching key", () => {
-    // fable-5-1 has a different cache-read rate from fable-5.
+  test("prices each minor version on its own row", () => {
     expect(resolveModelPricing("claude-fable-5-1")).toBe(
       CLAUDE_PRICING_PER_MILLION["claude-fable-5-1"],
     );
     expect(resolveModelPricing("claude-fable-5-1-20260801")).toBe(
       CLAUDE_PRICING_PER_MILLION["claude-fable-5-1"],
     );
+    expect(resolveModelPricing("claude-fable-5-2")).toBe(
+      CLAUDE_PRICING_PER_MILLION["claude-fable-5-2"],
+    );
+    expect(resolveModelPricing("claude-fable-5-2")?.inputPerMillion).toBe(8);
     expect(resolveModelPricing("claude-fable-5")).toBe(
       CLAUDE_PRICING_PER_MILLION["claude-fable-5"],
     );
+    expect(resolveModelPricing("claude-opus-5-5")?.inputPerMillion).toBe(4);
+    expect(resolveModelPricing("claude-sonnet-5-5")).toBe(
+      CLAUDE_PRICING_PER_MILLION["claude-sonnet-5-5"],
+    );
+    expect(resolveModelPricing("claude-opus-5-6")).toMatchObject({
+      inputPerMillion: 4,
+      cacheReadPerMillion: 0.2,
+      outputPerMillion: 20,
+    });
+    expect(resolveModelPricing("claude-haiku-5-5")).toMatchObject({
+      inputPerMillion: 0.1,
+      cacheReadPerMillion: 0.01,
+      outputPerMillion: 0.5,
+    });
+    expect(resolveModelPricing("claude-sonnet-5-6")).toMatchObject({
+      inputPerMillion: 2,
+      cacheReadPerMillion: 0.1,
+      outputPerMillion: 10,
+    });
   });
 
-  test("a prefix must end at a segment boundary", () => {
+  test("an unlisted version does not borrow another version's price", () => {
+    expect(resolveModelPricing("claude-opus-5-99")).toBeNull();
     expect(resolveModelPricing("claude-opus-4-50")).toBeNull();
   });
 
@@ -74,7 +92,6 @@ describe("resolveModelPricing", () => {
 
 describe("computeCacheSavingsUsd", () => {
   test("is tokens times the input minus cache-read spread", () => {
-    // Opus 4.6: $5 input, $0.50 cache read → $4.50 saved per MTok.
     expect(computeCacheSavingsUsd("claude-opus-4-6", 1_000_000)).toBeCloseTo(
       4.5,
     );

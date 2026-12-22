@@ -1,21 +1,33 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useRef } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { isTeamDetailTab, type TeamDetailTab } from "@/lib/search-params";
+import {
+  isTeamDetailTab,
+  teamDetailTabs,
+  type TeamDetailTab,
+} from "@/lib/search-params";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { useTeamLogoUpload } from "@/lib/hooks/useTeamLogoUpload";
 import { useTeamBackgroundUpload } from "@/lib/hooks/useTeamBackgroundUpload";
-import { Tabs, TabsList, TabsTrigger, Button, CenteredSpinner } from "@eva/ui";
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsTransition,
+  Button,
+  CenteredSpinner,
+} from "@vvedantb/ui";
 import { IconUsers, IconPhoto, IconPhotoOff } from "@tabler/icons-react";
 import { TeamActivityTab } from "./_components/TeamActivityTab";
 import { TeamMembersTab } from "./_components/TeamMembersTab";
 import { TeamReposTab } from "./_components/TeamReposTab";
 import { TeamEnvVarsTab } from "./_components/TeamEnvVarsTab";
+import { TeamConnectionsTab } from "./_components/TeamConnectionsTab";
 import { TeamArtifactsTab } from "./_components/TeamArtifactsTab";
 import { useNavigate } from "@tanstack/react-router";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 export function TeamDetailClient({
   teamId,
@@ -25,23 +37,23 @@ export function TeamDetailClient({
   tab: TeamDetailTab;
 }) {
   const navigate = useNavigate();
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const team = useQuery(api.teams.get, { id: teamId });
-  const members =
-    useQuery(api.teamMembers.list, team ? { teamId: team._id } : "skip") ?? [];
-  const repos =
-    useQuery(
-      api.githubRepos.listByTeam,
-      team && !simpleView ? { teamId: team._id } : "skip",
-    ) ?? [];
-  const allRepos =
-    useQuery(
-      api.githubRepos.list,
-      simpleView ? "skip" : { includeHidden: true },
-    ) ?? [];
+  const members = useQuery(
+    api.teamMembers.list,
+    team ? { teamId: team._id } : "skip",
+  );
+  const repos = useQuery(
+    api.githubRepos.listByTeam,
+    team && !simpleNavigation ? { teamId: team._id } : "skip",
+  );
+  const allRepos = useQuery(
+    api.githubRepos.list,
+    simpleNavigation ? "skip" : { includeHidden: true },
+  );
   const teamEnvVars = useQuery(
     api.teamEnvVars.list,
-    team && !simpleView ? { teamId: team._id } : "skip",
+    team && !simpleNavigation ? { teamId: team._id } : "skip",
   );
   const {
     uploadLogo,
@@ -56,9 +68,6 @@ export function TeamDetailClient({
   const logoInputRef = useRef<HTMLInputElement>(null);
   const backgroundInputRef = useRef<HTMLInputElement>(null);
 
-  // `useQuery` is `undefined` while the subscription is still in flight, so a
-  // single `!team` branch flashed "Team not found" on every cold load of a team
-  // that exists. Only `null` is a real miss.
   if (team === undefined) {
     return (
       <PageWrapper title="Team">
@@ -75,6 +84,9 @@ export function TeamDetailClient({
     );
   }
 
+  const tabLoading =
+    ((tab === "activity" || tab === "members") && members === undefined) ||
+    (tab === "codebases" && (repos === undefined || allRepos === undefined));
   const isOwner = team.userRole === "owner";
   const displayName = team.displayName ?? team.name;
 
@@ -98,7 +110,7 @@ export function TeamDetailClient({
             logoUrl={team.logoUrl}
             size={28}
             fallback={
-              <div className="flex size-7 items-center justify-center rounded-md border border-border bg-muted">
+              <div className="flex size-7 items-center justify-center rounded-md border border-border bg-surface-secondary">
                 <IconUsers size={14} className="text-muted-foreground" />
               </div>
             }
@@ -106,7 +118,6 @@ export function TeamDetailClient({
           <span className="truncate">{displayName}</span>
         </span>
       }
-      comfortable
       headerRight={
         <div className="flex items-center gap-1">
           <Button
@@ -117,7 +128,6 @@ export function TeamDetailClient({
             aria-label={team.logoUrl ? "Change logo" : "Set logo"}
           >
             <IconPhoto size={14} className="sm:mr-1.5" />
-            {/* The label is noise next to the title on a phone. */}
             <span className="hidden sm:inline">
               {team.logoUrl ? "Change logo" : "Set logo"}
             </span>
@@ -157,27 +167,21 @@ export function TeamDetailClient({
           <TabsList>
             <TabsTrigger value="activity">Activity</TabsTrigger>
             <TabsTrigger value="members">Members</TabsTrigger>
-            {simpleView ? null : (
+            {simpleNavigation ? null : (
               <>
                 <TabsTrigger value="codebases">Codebases</TabsTrigger>
-                <TabsTrigger value="env">Env Variables</TabsTrigger>
+                <TabsTrigger value="secrets">Secrets</TabsTrigger>
               </>
             )}
+            <TabsTrigger value="connections">Connections</TabsTrigger>
             <TabsTrigger value="artifacts">Artifacts</TabsTrigger>
           </TabsList>
         </Tabs>
       }
     >
-      {/* Stacks below `sm`: the copy plus two controls cannot share a phone
-          row without shredding the description into one word per line. */}
       <div className="mb-4 flex flex-col items-start gap-3 rounded-surface bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          {/* `size-10` is unconditional: it is this preview's only size, not a
-              mobile enlargement of a smaller desktop one. Gating it behind
-              `max-sm:` left the box unsized above 640px, and an indefinite
-              parent cannot resolve the `size-full` image inside — the banner
-              rendered at its intrinsic width and blew the row apart (f160d6423). */}
-          <div className="relative size-10 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
+          <div className="relative size-10 shrink-0 overflow-hidden rounded-md border border-border bg-surface-secondary">
             {team.backgroundUrl ? (
               <img
                 src={team.backgroundUrl}
@@ -231,27 +235,37 @@ export function TeamDetailClient({
         </div>
       </div>
 
-      {tab === "activity" ? <TeamActivityTab members={members} /> : null}
-      {tab === "members" ? (
-        <TeamMembersTab
-          teamId={team._id}
-          teamName={displayName}
-          members={members}
-          isOwner={isOwner}
-        />
-      ) : null}
-      {simpleView ? null : tab === "codebases" ? (
-        <TeamReposTab
-          teamId={team._id}
-          repos={repos}
-          allRepos={allRepos}
-          isOwner={isOwner}
-        />
-      ) : null}
-      {simpleView ? null : tab === "env" ? (
-        <TeamEnvVarsTab teamId={team._id} teamEnvVars={teamEnvVars} />
-      ) : null}
-      {tab === "artifacts" ? <TeamArtifactsTab teamId={team._id} /> : null}
+      <TabsTransition value={tab} order={teamDetailTabs}>
+        {tabLoading ? <CenteredSpinner label="Loading team" /> : null}
+        {members !== undefined && tab === "activity" ? (
+          <TeamActivityTab members={members} />
+        ) : null}
+        {members !== undefined && tab === "members" ? (
+          <TeamMembersTab
+            teamId={team._id}
+            teamName={displayName}
+            members={members}
+            isOwner={isOwner}
+          />
+        ) : null}
+        {simpleNavigation ||
+        repos === undefined ||
+        allRepos === undefined ? null : tab === "codebases" ? (
+          <TeamReposTab
+            teamId={team._id}
+            repos={repos}
+            allRepos={allRepos}
+            isOwner={isOwner}
+          />
+        ) : null}
+        {simpleNavigation ? null : tab === "secrets" ? (
+          <TeamEnvVarsTab teamId={team._id} teamEnvVars={teamEnvVars} />
+        ) : null}
+        {tab === "connections" ? (
+          <TeamConnectionsTab teamId={team._id} />
+        ) : null}
+        {tab === "artifacts" ? <TeamArtifactsTab teamId={team._id} /> : null}
+      </TabsTransition>
     </PageWrapper>
   );
 }

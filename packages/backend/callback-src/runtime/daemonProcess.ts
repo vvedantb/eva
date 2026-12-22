@@ -1,44 +1,50 @@
 import { readFileSync, unlinkSync, writeFileSync } from "fs";
 import {
-  resolveLegacySessionDaemonPaths,
-  type DaemonPaths,
-} from "../providers/daemonPaths.js";
+  CALLBACK_SCRIPT_FP,
+  DAEMON_OPTS_SIG,
+  ENTITY_ID,
+  ENTITY_ID_FIELD,
+} from "../config.js";
+import type { DaemonPaths } from "../providers/daemonPaths.js";
+import { refreshDaemonGithubTokenFromEnv } from "../providers/githubToken.js";
 import type { JsonValue } from "../types.js";
+import { log } from "../utils.js";
+import { runPreflightHeartbeat } from "./heartbeats.js";
 
 const CALLBACK_FINGERPRINT_PATH = "/tmp/eva-callback-fp";
 
-/** Shared warm-daemon poll knobs. Callers still decide what "busy" means. */
 export const DAEMON_CLAIM_POLL_TIMING = {
   idleExitMs: 45 * 60 * 1000,
   fencePollIntervalMs: 5000,
   fastPollIntervalMs: 50,
+  busyPollIntervalMs: 250,
   idlePollIntervalMs: 1000,
   fastPollWindowMs: 30_000,
+  quietBusyClaimMs: 5000,
+  quietIdleClaimMs: 15_000,
 } as const;
 
-/** Fast while a turn is busy or just finished; idle backoff otherwise. */
 export function selectClaimPollIntervalMs(params: {
   busy: boolean;
   lastIdleActivityAtMs: number;
   now?: number;
 }): number {
+  if (params.busy) return DAEMON_CLAIM_POLL_TIMING.busyPollIntervalMs;
   const now = params.now ?? Date.now();
   const recentlyActive =
     now - params.lastIdleActivityAtMs <
     DAEMON_CLAIM_POLL_TIMING.fastPollWindowMs;
-  return params.busy || recentlyActive
+  return recentlyActive
     ? DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs
     : DAEMON_CLAIM_POLL_TIMING.idlePollIntervalMs;
 }
 
-/** Resolves after `ms`. Shared by daemon poll loops and question waits. */
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
 }
 
-/** True when `pid` refers to a live process this user can signal. */
 export function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -69,10 +75,6 @@ export function isCallbackRunnerPid(pid: number): boolean {
   }
 }
 
-/**
- * Best-effort `/proc/.../oom_score_adj` write. Callers choose the score;
- * missing procfs or privilege just no-ops.
- */
 export function writeOomScoreAdj(target: "self" | number, score: string): void {
   if (target !== "self" && !target) return;
   const path =
@@ -82,14 +84,9 @@ export function writeOomScoreAdj(target: "self" | number, score: string): void {
   try {
     writeFileSync(path, score);
   } catch {
-    /* Non-Linux and restricted procfs fail open. */
   }
 }
 
-/**
- * True when a newer callback bundle was uploaded while this daemon is running.
- * The daemon then stops claiming so the next prewarm can spawn with fresh code.
- */
 export function callbackBundleWentStale(expectedFingerprint: string): boolean {
   if (!expectedFingerprint) return false;
   try {
@@ -102,7 +99,10 @@ export function callbackBundleWentStale(expectedFingerprint: string): boolean {
   }
 }
 
-/** Reads a pidfile; NaN when missing or unreadable. */
+export function callbackScriptWentStale(): boolean {
+  return callbackBundleWentStale(CALLBACK_SCRIPT_FP);
+}
+
 export function readPidFromFile(pidPath: string): number {
   try {
     return Number(readFileSync(pidPath, "utf8").trim());
@@ -111,7 +111,6 @@ export function readPidFromFile(pidPath: string): number {
   }
 }
 
-/** Prefixes Convex mutation args with the entity this daemon owns. */
 export function buildEntityMutationArgs(
   entityIdField: string | undefined,
   entityId: string | undefined,
@@ -123,30 +122,29 @@ export function buildEntityMutationArgs(
   };
 }
 
+export function entityMutationArgs(
+  fields: Record<string, JsonValue>,
+): Record<string, JsonValue> {
+  return buildEntityMutationArgs(ENTITY_ID_FIELD, ENTITY_ID, fields);
+}
+
 export type DaemonPidfileClaim =
   | { status: "claimed" }
   | { status: "rival_alive"; rivalPid: number };
 
-/**
- * First-writer-wins pidfile claim. A dead pid is overwritten; a live rival
- * is left untouched. Callers decide whether to exit on `rival_alive`.
- *
- * "Live rival" means a live callback runner ({@link isCallbackRunnerPid}), not
- * any live pid — a pidfile that survived a stop/resume names a pid the reboot
- * gave to something else.
- */
 export function claimDaemonPidfileBoot(params: {
   paths: DaemonPaths;
   entityId: string;
   optsSig: string;
   currentPid?: number;
-  /** Seam for tests; production always identifies the rival by its argv. */
-  isRival?: (pid: number) => boolean;
 }): DaemonPidfileClaim {
   const currentPid = params.currentPid ?? process.pid;
-  const isRival = params.isRival ?? isCallbackRunnerPid;
   const rivalPid = readPidFromFile(params.paths.pid);
-  if (!Number.isNaN(rivalPid) && rivalPid !== currentPid && isRival(rivalPid)) {
+  if (
+    !Number.isNaN(rivalPid) &&
+    rivalPid !== currentPid &&
+    isCallbackRunnerPid(rivalPid)
+  ) {
     return { status: "rival_alive", rivalPid };
   }
   writeFileSync(params.paths.pid, String(currentPid));
@@ -155,36 +153,25 @@ export function claimDaemonPidfileBoot(params: {
   return { status: "claimed" };
 }
 
-/**
- * Removes marker files only while this process still owns the pidfile.
- * A deposed daemon must never unlink a rival's claim.
- */
 export function cleanOwnedDaemonMarkers(params: {
   paths: DaemonPaths;
   currentPid?: number;
-  includeLegacySessionPaths: boolean;
 }): void {
   const currentPid = params.currentPid ?? process.pid;
   if (readPidFromFile(params.paths.pid) !== currentPid) return;
-  const legacy = params.includeLegacySessionPaths
-    ? resolveLegacySessionDaemonPaths()
-    : null;
-  const targets = [
-    params.paths.pid,
-    params.paths.entity,
-    params.paths.opts,
-    ...(legacy ? [legacy.pid, legacy.entity, legacy.opts] : []),
-  ];
+  const targets = [params.paths.pid, params.paths.entity, params.paths.opts];
   for (const path of targets) {
     try {
       unlinkSync(path);
     } catch {
-      /* ignore */
     }
   }
 }
 
-/** Periodic pidfile fence. Callers own the idle-exit action (process.exit vs stop). */
+export function cleanOwnedMarkers(paths: DaemonPaths): void {
+  cleanOwnedDaemonMarkers({ paths });
+}
+
 export function startDaemonDepositionFence(params: {
   readOwnerPid: () => number;
   hasActiveWork: () => boolean;
@@ -221,4 +208,40 @@ export function startDaemonDepositionFence(params: {
       clearInterval(timer);
     },
   };
+}
+
+export async function bootWarmDaemon(params: {
+  paths: DaemonPaths;
+  logPrefix: string;
+  hasActiveWork: () => boolean;
+  onDeposedIdle: () => void;
+}): Promise<void> {
+  const { paths, logPrefix } = params;
+  const bootClaim = claimDaemonPidfileBoot({
+    paths,
+    entityId: ENTITY_ID ?? "",
+    optsSig: DAEMON_OPTS_SIG,
+  });
+  if (bootClaim.status === "rival_alive") {
+    log(
+      `${logPrefix}: rival daemon pid=${bootClaim.rivalPid} already owns ${paths.pid} — exiting`,
+    );
+    process.exit(0);
+  }
+  startDaemonDepositionFence({
+    readOwnerPid: () => readPidFromFile(paths.pid),
+    hasActiveWork: params.hasActiveWork,
+    pollIntervalMs: DAEMON_CLAIM_POLL_TIMING.fencePollIntervalMs,
+    log,
+    logPrefix,
+    onDeposedIdle: params.onDeposedIdle,
+  });
+  const [preflightOk] = await Promise.all([
+    runPreflightHeartbeat(),
+    refreshDaemonGithubTokenFromEnv(),
+  ]);
+  if (!preflightOk) {
+    log(`${logPrefix}: preflight failed`);
+    process.exit(1);
+  }
 }

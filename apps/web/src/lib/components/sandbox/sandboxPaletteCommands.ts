@@ -10,12 +10,11 @@ import {
   IconLayoutDashboard,
   IconLetterCase,
   IconPalette,
-  IconRobot,
   IconTerminal2,
   IconWorld,
 } from "@tabler/icons-react";
 import type { SandboxTab } from "@/lib/search-params";
-import { slugifyAppTabName } from "@/lib/utils/appTabSlug";
+import { slugifyAppTabName } from "@eva/shared/appTabSlug";
 import type { ConsoleDockApi } from "./useConsoleDock";
 import type { TerminalPanelApi } from "./SandboxWorkspace";
 import type { SandboxPaletteCommand } from "./SandboxQuickOpenDialogs";
@@ -24,13 +23,13 @@ export interface SandboxCommandTab {
   value: SandboxTab;
   label: string;
   icon: ComponentType<{ className?: string }>;
+  activeIcon?: ComponentType<{ className?: string }>;
 }
 
 interface BuildSandboxPaletteCommandsArgs {
   activeTab: string;
   tabs: ReadonlyArray<SandboxCommandTab>;
   showFilesTab: boolean;
-  showAgentsTab: boolean;
   showPrdTab: boolean;
   showDesignsTab: boolean;
   showArtifactsTab: boolean;
@@ -41,20 +40,17 @@ interface BuildSandboxPaletteCommandsArgs {
   consoleDock: ConsoleDockApi;
   terminalPanel: TerminalPanelApi;
   onTabChange: (tab: string) => void;
-  onNewPreview: () => void;
+  onNewPreview?: () => void;
   newPreviewDisabled: boolean;
-  simpleView?: boolean;
-  /** Desktop rail: tab labels under the icons. */
+  simpleSandboxTabs?: boolean;
   showRailLabels: boolean;
   onToggleRailLabels: () => void;
 }
 
-/** Builds the shared, context-aware command palette vocabulary. */
 export function buildSandboxPaletteCommands({
   activeTab,
   tabs,
   showFilesTab,
-  showAgentsTab,
   showPrdTab,
   showDesignsTab,
   showArtifactsTab,
@@ -67,7 +63,7 @@ export function buildSandboxPaletteCommands({
   onTabChange,
   onNewPreview,
   newPreviewDisabled,
-  simpleView = false,
+  simpleSandboxTabs = false,
   showRailLabels,
   onToggleRailLabels,
 }: BuildSandboxPaletteCommandsArgs): SandboxPaletteCommand[] {
@@ -86,15 +82,6 @@ export function buildSandboxPaletteCommands({
       keywords: "view tab tree repository",
       icon: IconFileText,
       run: () => onTabChange("files"),
-    });
-  }
-  if (showAgentsTab) {
-    commands.push({
-      id: "show-agents",
-      label: "Show Agents",
-      keywords: "view tab subagents background transcripts",
-      icon: IconRobot,
-      run: () => onTabChange("agents"),
     });
   }
   if (showPrdTab) {
@@ -161,8 +148,6 @@ export function buildSandboxPaletteCommands({
     });
   }
 
-  // Outside the `simpleView` gate: the rail is there either way, and this is
-  // how a reader who cannot place the icons finds out the labels exist.
   commands.push({
     id: "toggle-rail-labels",
     label: showRailLabels ? "Hide tab labels" : "Show tab labels",
@@ -171,7 +156,7 @@ export function buildSandboxPaletteCommands({
     run: onToggleRailLabels,
   });
 
-  if (!simpleView) {
+  if (!simpleSandboxTabs && onNewPreview) {
     commands.push({
       id: "new-preview",
       label: "New Preview",
@@ -180,21 +165,24 @@ export function buildSandboxPaletteCommands({
       run: onNewPreview,
       disabled: newPreviewDisabled,
     });
-    commands.push(
-      {
-        id: "toggle-console",
-        label: "Toggle Preview Console",
-        keywords: "show hide logs dev server",
-        icon: IconTerminal2,
-        run: () => {
-          if (activeTab !== "preview") {
-            onTabChange("preview");
-            consoleDock.expand();
-            return;
-          }
-          consoleDock.toggle();
-        },
+    commands.push({
+      id: "toggle-console",
+      label: "Toggle Preview Console",
+      keywords: "show hide logs dev server",
+      icon: IconTerminal2,
+      run: () => {
+        if (activeTab !== "preview") {
+          onTabChange("preview");
+          consoleDock.expand();
+          return;
+        }
+        consoleDock.toggle();
       },
+    });
+  }
+
+  if (!simpleSandboxTabs) {
+    commands.push(
       {
         id: "toggle-terminal-panel",
         label: "Toggle Terminal Panel",

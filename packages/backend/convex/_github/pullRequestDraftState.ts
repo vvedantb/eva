@@ -1,6 +1,8 @@
 "use node";
 
 import type { getInstallationOctokit } from "../githubAuth";
+import { hasLegacyDraftLabel, LEGACY_DRAFT_LABEL } from "./prLabels";
+import { errorMessage } from "@vvedantb/server";
 
 type InstallationOctokit = Awaited<ReturnType<typeof getInstallationOctokit>>;
 
@@ -30,12 +32,31 @@ export async function convertPullRequestToDraft(
   await octokit.graphql(CONVERT_TO_DRAFT_MUTATION, { id: nodeId });
 }
 
-/** Marks a draft PR ready for review via GraphQL. */
 export async function markPullRequestReadyForReview(
   octokit: InstallationOctokit,
   nodeId: string,
 ): Promise<void> {
   await octokit.graphql(MARK_READY_MUTATION, { id: nodeId });
+}
+
+export async function removeLegacyDraftLabel(
+  octokit: InstallationOctokit,
+  target: PullRequestTarget,
+  pr: { labels: { name?: string }[] },
+): Promise<void> {
+  if (!hasLegacyDraftLabel(pr.labels)) return;
+  try {
+    await octokit.rest.issues.removeLabel({
+      owner: target.owner,
+      repo: target.repo,
+      issue_number: target.pull_number,
+      name: LEGACY_DRAFT_LABEL,
+    });
+  } catch (error) {
+    console.error(
+      `[github] Failed to remove legacy draft label from PR #${target.pull_number} (${target.owner}/${target.repo}): ${errorMessage(error)}`,
+    );
+  }
 }
 
 /**

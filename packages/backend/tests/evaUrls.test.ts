@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   buildEvaDocUrl,
   buildEvaProjectUrl,
   buildEvaReviewUrl,
   buildEvaSessionUrl,
   buildEvaTaskUrl,
-} from "../convex/_taskWorkflow/urls";
+} from "../convex/_env/webAppUrl";
 
 const PREV_WEB_APP_URL = process.env.WEB_APP_URL;
 
@@ -22,10 +22,9 @@ afterEach(() => {
 });
 
 test("buildEvaDocUrl uses numeric doc id and monorepo app segment", () => {
-  // GitHub Eva links must use numId paths, not Convex document ids.
   expect(
     buildEvaDocUrl("evalucom", "carepulse-ts", 42, "content", "apps/web"),
-  ).toBe("https://eva.example.com/evalucom/carepulse-ts/web/docs/42/content");
+  ).toBe("https://eva.example.com/evalucom/carepulse-ts/web/documents/42/content");
 });
 
 test("buildEvaReviewUrl uses GitHub PR number under Reviews", () => {
@@ -48,9 +47,9 @@ test("buildEvaTaskUrl routes project tasks to project URL", () => {
   );
 });
 
-test("buildEvaTaskUrl uses quick-tasks path without project", () => {
-  expect(buildEvaTaskUrl("vvedantb", "eva", "task_9")).toBe(
-    "https://eva.example.com/vvedantb/eva/quick-tasks/task_9",
+test("buildEvaTaskUrl uses the session path without project", () => {
+  expect(buildEvaTaskUrl("vvedantb", "eva", "sess_9")).toBe(
+    "https://eva.example.com/vvedantb/eva/sessions/sess_9",
   );
 });
 

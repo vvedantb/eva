@@ -1,0 +1,48 @@
+import type { ComponentType } from "react";
+import {
+  AutomationIcon,
+  BarChartIcon,
+  BoardIcon,
+  DocumentIcon,
+  FlaskIcon,
+  ReviewIcon,
+  type IconProps,
+} from "@vvedantb/ui";
+import { IconSunrise } from "@tabler/icons-react";
+import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
+
+type RailTileGroup = "catch-up" | "main";
+
+interface RailSectionTile {
+  section: RailSection | "projects" | "automations" | "stats" | "today";
+  label: string;
+  icon: ComponentType<IconProps>;
+  inSimpleView: boolean;
+  group: RailTileGroup;
+}
+
+export const RAIL_SECTION_TILES: readonly RailSectionTile[] = [
+  { group: "main", section: "projects", label: "Projects", icon: BoardIcon, inSimpleView: true },
+  { group: "main", section: "documents", label: "Documents", icon: DocumentIcon, inSimpleView: true },
+  { group: "main", section: "reviews", label: "Reviews", icon: ReviewIcon, inSimpleView: false },
+  {
+    group: "main",
+    section: "testing-arena",
+    label: "Testing Arena",
+    icon: FlaskIcon,
+    inSimpleView: true,
+  },
+  {
+    group: "main",
+    section: "automations",
+    label: "Automations",
+    icon: AutomationIcon,
+    inSimpleView: false,
+  },
+  { group: "main", section: "stats", label: "Stats", icon: BarChartIcon, inSimpleView: true },
+  { group: "catch-up", section: "today", label: "Today", icon: IconSunrise, inSimpleView: true },
+];
+
+export function railSectionLabel(section: RailSection): string {
+  return RAIL_SECTION_TILES.find((t) => t.section === section)?.label ?? "";
+}

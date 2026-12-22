@@ -1,12 +1,10 @@
-"use client";
-
 import { forwardRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
-import { cn } from "@eva/ui";
+import { cn, fieldFocusClass } from "@vvedantb/ui";
 import {
   MentionEditor,
   type MentionEditorHandle,
@@ -30,25 +28,10 @@ interface DescriptionMentionEditorProps {
   minHeight?: string;
   ariaLabel?: string;
   onBlur?: () => void;
-  initialMentionMap?: Map<string, string>;
-  initialSkillMap?: Map<string, string>;
-  /** When true, blocks all input. Used while a draft is loading. */
+  initialTokenMap?: Map<string, string>;
   disabled?: boolean;
-  /**
-   * What this field is for, e.g. "description of a coding task for acme/web".
-   * Used for inline AI completion when the per-user experimental "Composer
-   * autocomplete" flag is on; otherwise ignored.
-   */
   completionContext?: string;
-  /**
-   * Receives images pasted into the editor instead of inserting them as text.
-   * Omitting it drops pasted images, as before.
-   */
   onImageFiles?: (files: File[]) => void;
-  /**
-   * Called for large plain-text pastes. Return true when handled as an
-   * attachment so the editor skips inline insert.
-   */
   onLargeTextPaste?: (text: string) => boolean;
 }
 
@@ -64,8 +47,7 @@ export const DescriptionMentionEditor = forwardRef<
     minHeight = "min-h-[120px]",
     ariaLabel,
     onBlur,
-    initialMentionMap,
-    initialSkillMap,
+    initialTokenMap,
     disabled,
     completionContext,
     onImageFiles,
@@ -83,7 +65,7 @@ export const DescriptionMentionEditor = forwardRef<
   );
   const navigate = useNavigate();
   const items = useDataMentionItems(repo._id);
-  const navigateToData = useDataMentionNavigate(basePath, repo._id);
+  const navigateToData = useDataMentionNavigate();
 
   const handleMentionChipClick = (id: string) => {
     void navigateToData(id);
@@ -100,12 +82,11 @@ export const DescriptionMentionEditor = forwardRef<
       value={value}
       onValueChange={onValueChange}
       items={items}
+      otherReposFrom={repo._id}
       slashItems={slashItems}
-      mentionPopupTitle="Data"
       onMentionChipClick={handleMentionChipClick}
       onSkillChipClick={handleSkillChipClick}
-      initialMentionMap={initialMentionMap}
-      initialSkillMap={initialSkillMap}
+      initialTokenMap={initialTokenMap}
       disabled={disabled}
       onImageFiles={onImageFiles}
       onLargeTextPaste={onLargeTextPaste}
@@ -115,7 +96,7 @@ export const DescriptionMentionEditor = forwardRef<
       }
       onDismissSuggestion={dismiss}
       renderMentionChipHoverCard={(id) => (
-        <DataMentionHoverCardBody entityId={id} repoId={repo._id} />
+        <DataMentionHoverCardBody entityId={id} />
       )}
       renderSkillChipHoverCard={(id) =>
         isSkillTokenId(id) ? <SkillMentionHoverCardBody skillId={id} /> : null
@@ -123,7 +104,8 @@ export const DescriptionMentionEditor = forwardRef<
       placeholder={placeholder}
       ariaLabel={ariaLabel ?? placeholder ?? "Description"}
       className={cn(
-        "rounded-control border border-input px-3 py-2 text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+        "rounded-field border border-border px-3 py-2 text-sm",
+        fieldFocusClass,
         minHeight,
         className,
       )}

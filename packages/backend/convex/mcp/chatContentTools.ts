@@ -1,0 +1,342 @@
+import { toolErrorResult, toolJsonResult } from "@vvedantb/server";
+import { z } from "zod";
+import {
+  CHAT_LOG_AGENT_BODY_MAX,
+  CHAT_LOG_AGENT_TITLE_MAX,
+} from "@eva/shared/chatLog";
+import type { ActionCtx } from "../_generated/server";
+import { entityAccess, entityRefArgs, entitySummary } from "./entityRef";
+import {
+  chatSourceArg,
+  confirmedDeleteArg,
+  mcpCallAsUser,
+  mcpGetContext,
+  type McpCredentials,
+} from "./toolShared";
+import { defineTool, type EvaTool } from "./registry";
+import { projectCallerOf } from "./projectScope";
+import { siblingRowRefusal } from "./projectTools";
+
+const nullReply = z.null();
+
+const RENAME_PATH = {
+  session: "sessions:update",
+  project: "projects:update",
+};
+
+export function chatContentTools(
+  credentials: McpCredentials,
+  ctx: ActionCtx,
+): EvaTool[] {
+  const tools: EvaTool[] = [];
+  const { clerkUserId } = credentials;
+  const { resolveChat } = entityAccess(ctx, credentials);
+  const caller = projectCallerOf(credentials.owner);
+
+  tools.push(
+    defineTool({
+      name: "delete_artifact",
+      description: `Delete a saved Eva artifact: its hosted HTML and its row. This cannot be undone, and the artifact's viewUrl stops working for everyone on the team.
+
+Any member of the artifact's team may delete it. The reply echoes the id with status "deleted".`,
+      mutating: true,
+      input: {
+        artifactId: z
+          .string()
+          .describe("The artifact ID (from create_artifact or list_artifacts)"),
+        confirmed: confirmedDeleteArg,
+      },
+      handler: async ({ artifactId }) => {
+        await mcpGetContext(ctx, clerkUserId);
+        const refusal = await siblingRowRefusal(
+          ctx,
+          caller,
+          "artifacts",
+          artifactId,
+        );
+        if (refusal) return refusal;
+        await mcpCallAsUser(
+          ctx,
+          clerkUserId,
+          {
+            type: "mutation",
+            path: "artifacts:remove",
+            args: { id: artifactId },
+          },
+          nullReply,
+        );
+        return toolJsonResult({ artifactId, status: "deleted" });
+      },
+    }),
+  );
+
+  tools.push(
+    defineTool({
+      name: "delete_eva_doc",
+      description: `Delete an Eva design document (PRD). It disappears from the repo's Documents list and from any chat's Documents tab.
+
+You need access to the doc's repo. The reply echoes the id with status "deleted".`,
+      mutating: true,
+      input: {
+        docId: z
+          .string()
+          .describe("The Eva doc ID (from create_eva_doc or list_eva_docs)"),
+        confirmed: confirmedDeleteArg,
+      },
+      handler: async ({ docId }) => {
+        const refusal = await siblingRowRefusal(ctx, caller, "docs", docId);
+        if (refusal) return refusal;
+        await mcpGetContext(ctx, clerkUserId);
+        await mcpCallAsUser(
+          ctx,
+          clerkUserId,
+          { type: "mutation", path: "docs:remove", args: { id: docId } },
+          nullReply,
+        );
+        return toolJsonResult({ docId, status: "deleted" });
+      },
+    }),
+  );
+
+  tools.push(
+    defineTool({
+      name: "rename_chat",
+      description: `Rename a session or project. Name no chat and it renames the one you are running in.
+
+Pass "title" to set it, or "regenerate": true (sessions only) to have Eva write a new title from the whole conversation. A session that has opened a PR also renames that PR on GitHub to match.
+
+The reply is the chat's identity with the title it now has.`,
+      mutating: true,
+      input: {
+        ...entityRefArgs,
+        title: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe("The new title. Omit only when regenerate is true."),
+        regenerate: z
+          .boolean()
+          .optional()
+          .describe(
+            "Sessions only: let Eva write a new title from the conversation instead of passing one. Fails if a regeneration is already running or the session has no messages yet.",
+          ),
+      },
+      handler: async ({ title, regenerate, ...ref }) => {
+        const wantsRegenerate = regenerate === true;
+        if (wantsRegenerate === (title !== undefined)) {
+          return toolErrorResult(
+            'Pass exactly one of "title" or "regenerate".',
+          );
+        }
+
+        const resolved = await resolveChat(ref, "rename");
+        if ("content" in resolved) return resolved;
+        const { target } = resolved;
+
+        if (title === undefined) {
+          if (target.kind !== "session") {
+            return toolErrorResult(
+              'regenerate only works on sessions. Pass "title" to rename a project.',
+            );
+          }
+          const generated = await mcpCallAsUser(
+            ctx,
+            clerkUserId,
+            {
+              type: "action",
+              path: "textGen:regenerateSessionTitle",
+              args: { sessionId: target.targetId },
+            },
+            z.object({ title: z.string() }),
+          );
+          return toolJsonResult({
+            ...entitySummary(target),
+            title: generated.title,
+            status: "renamed",
+          });
+        }
+
+        await mcpCallAsUser(
+          ctx,
+          clerkUserId,
+          {
+            type: "mutation",
+            path: RENAME_PATH[target.kind],
+            args: { id: target.targetId, title },
+          },
+          nullReply,
+        );
+        return toolJsonResult({
+          ...entitySummary(target),
+          title,
+          status: "renamed",
+        });
+      },
+    }),
+  );
+
+  tools.push(
+    defineTool({
+      name: "update_plan",
+      description: `Replace the Plan tab of a session with new markdown. Name no chat and it writes the plan of the session you are running in.
+
+Sessions only: projects have no Plan tab. The whole plan is replaced, so pass the full text, not a diff.`,
+      mutating: true,
+      input: {
+        ...entityRefArgs,
+        planContent: z
+          .string()
+          .describe("The full plan as markdown. Replaces what is there."),
+      },
+      handler: async ({ planContent, ...ref }) => {
+        const resolved = await resolveChat(ref);
+        if ("content" in resolved) return resolved;
+        const { target } = resolved;
+        if (target.kind !== "session") {
+          return toolErrorResult(
+            "Only sessions have a Plan tab. Projects keep their plan in the spec.",
+          );
+        }
+
+        await mcpCallAsUser(
+          ctx,
+          clerkUserId,
+          {
+            type: "mutation",
+            path: "sessions:updatePlanContent",
+            args: { id: target.targetId, planContent },
+          },
+          nullReply,
+        );
+        return toolJsonResult({
+          ...entitySummary(target),
+          planLength: planContent.length,
+          status: "updated",
+        });
+      },
+    }),
+  );
+
+  tools.push(
+    defineTool({
+      name: "log_entry",
+      description: `Add one entry to a chat's Log, shown at the top of its Documents tab. Name no chat and it writes to the chat you are running in.
+
+The Log is append-only: it is how the user catches up on this chat weeks later, by skimming. Log decisions (with the reason), research findings and changes, in user terms: a headline title, at most 3 short bullets. When a decision, finding or figure changes, add the new entry and pass the old entry's id as "supersedes". Never log housekeeping (branch syncs, merges with main, sandbox state). The reply carries the new entry's id.`,
+      mutating: true,
+      alwaysLoad: true,
+      input: {
+        ...entityRefArgs,
+        entryKind: z
+          .enum(["decision", "research", "change", "note"])
+          .describe(
+            '"decision": a settled choice. "research": a finding that shaped the work. "change": what was built or changed. "note": anything else worth keeping.',
+          ),
+        title: z
+          .string()
+          .min(1)
+          .max(CHAT_LOG_AGENT_TITLE_MAX)
+          .describe(
+            "A headline that keeps the key fact or number. No markdown, no narration.",
+          ),
+        body: z
+          .string()
+          .max(CHAT_LOG_AGENT_BODY_MAX)
+          .optional()
+          .describe(
+            "Up to 3 short markdown bullets: the reason, the key evidence, an open risk. No paragraphs.",
+          ),
+        supersedes: z
+          .string()
+          .optional()
+          .describe(
+            "Id of the earlier entry (from read_chat_log) that this entry replaces: a changed decision, an updated finding or figure.",
+          ),
+      },
+      handler: async ({ entryKind, title, body, supersedes, ...ref }) => {
+        const resolved = await resolveChat(ref);
+        if ("content" in resolved) return resolved;
+        const { target } = resolved;
+        const entryId = await mcpCallAsUser(
+          ctx,
+          clerkUserId,
+          {
+            type: "mutation",
+            path: "chatLog:append",
+            args: {
+              source: chatSourceArg(target.kind, target.targetId),
+              kind: entryKind,
+              author: "agent",
+              title,
+              ...(body !== undefined ? { body } : {}),
+              ...(supersedes !== undefined ? { supersedesId: supersedes } : {}),
+            },
+          },
+          z.string(),
+        );
+        return toolJsonResult({
+          ...entitySummary(target),
+          entryId,
+          status: "logged",
+        });
+      },
+    }),
+  );
+
+  tools.push(
+    defineTool({
+      name: "read_chat_log",
+      description: `Read a chat's Log as markdown: current decisions, then every entry by day. Name no chat and it reads the chat you are running in. Use it to catch up on what was agreed earlier, or to find the id of an entry to supersede (ids are listed after the markdown).`,
+      mutating: false,
+      input: { ...entityRefArgs },
+      handler: async (ref) => {
+        const resolved = await resolveChat(ref, "read");
+        if ("content" in resolved) return resolved;
+        const { target } = resolved;
+        const source = chatSourceArg(target.kind, target.targetId);
+        const [markdown, rows] = await Promise.all([
+          mcpCallAsUser(
+            ctx,
+            clerkUserId,
+            {
+              type: "query",
+              path: "chatLog:markdownForSource",
+              args: { source },
+            },
+            z.string(),
+          ),
+          mcpCallAsUser(
+            ctx,
+            clerkUserId,
+            {
+              type: "query",
+              path: "chatLog:listForSource",
+              args: { source },
+            },
+            z.array(
+              z
+                .object({
+                  _id: z.string(),
+                  kind: z.string(),
+                  title: z.string(),
+                })
+                .passthrough(),
+            ),
+          ),
+        ]);
+        return toolJsonResult({
+          ...entitySummary(target),
+          markdown,
+          entries: rows.map((row) => ({
+            id: row._id,
+            kind: row.kind,
+            title: row.title,
+          })),
+        });
+      },
+    }),
+  );
+
+  return tools;
+}

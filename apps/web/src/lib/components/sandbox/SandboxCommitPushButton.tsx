@@ -1,0 +1,96 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { useState } from "react";
+import { useAction } from "convex/react";
+import type { FunctionArgs } from "convex/server";
+import { IconUpload } from "@tabler/icons-react";
+import { api, type Doc } from "@eva/backend";
+import {
+  Button,
+  Spinner,
+  toast,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  convexErrorMessage,
+} from "@vvedantb/ui";
+
+type SandboxGitTarget = FunctionArgs<
+  typeof api.sandbox.commitAndPushSandbox
+>["target"];
+
+export function SandboxCommitPushButton({
+  gitSync,
+  isSandboxActive,
+  target,
+  size = "sm",
+}: {
+  gitSync: Doc<"sessions">["sandboxGitSync"];
+  isSandboxActive: boolean;
+  target: SandboxGitTarget | undefined;
+  size?: "sm" | "default";
+}) {
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const commitAndPush = useAction(api.sandbox.commitAndPushSandbox);
+  const [isPushing, setIsPushing] = useState(false);
+
+  const uncommitted = gitSync?.uncommittedFiles ?? 0;
+  const unpushed = gitSync?.unpushedCommits ?? 0;
+  if (
+    target === undefined ||
+    !isSandboxActive ||
+    (uncommitted === 0 && unpushed === 0)
+  ) {
+    return null;
+  }
+
+  const label = hideGitDetails ? "Save to GitHub" : "Commit & push";
+  const counts = [
+    uncommitted > 0
+      ? `${uncommitted} uncommitted ${uncommitted === 1 ? "file" : "files"}`
+      : null,
+    unpushed > 0
+      ? `${unpushed} unpushed ${unpushed === 1 ? "commit" : "commits"}`
+      : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+
+  const handlePush = () => {
+    setIsPushing(true);
+    commitAndPush({ target })
+      .then(() => {
+        toast.success(hideGitDetails ? "Saved to GitHub" : "Pushed to GitHub");
+      })
+      .catch((error) => {
+        toast.error(convexErrorMessage(error, "Couldn't push the branch"));
+      })
+      .finally(() => setIsPushing(false));
+  };
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          size={size === "sm" ? "icon-sm" : "icon"}
+          variant="secondary"
+          onClick={handlePush}
+          disabled={isPushing}
+          className="text-warning"
+          aria-label={`${label}: ${counts}`}
+        >
+          {isPushing ? (
+            <Spinner size="sm" />
+          ) : (
+            <IconUpload className="h-4 w-4" />
+          )}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        <span className="block">{label}</span>
+        <span className="block text-muted-foreground">
+          {counts} not on GitHub yet
+        </span>
+      </TooltipContent>
+    </Tooltip>
+  );
+}

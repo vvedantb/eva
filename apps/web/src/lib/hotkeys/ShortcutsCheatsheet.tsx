@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Button,
   Dialog,
@@ -8,7 +6,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { Link } from "@tanstack/react-router";
 import { EDITING_KEYS } from "@/lib/components/settings/shortcuts/editingKeys";
 import {
@@ -26,21 +24,12 @@ import { useShortcut } from "@/lib/hotkeys/useShortcut";
 
 function SectionHeading({ children }: { children: string }) {
   return (
-    <h3 className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    <h3 className="px-3 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
       {children}
     </h3>
   );
 }
 
-/**
- * Every app-level shortcut on one screen, mounted once in the app chrome and
- * opened by `Mod+/` or from spotlight.
- *
- * The list is generated from the registry rather than written out, so a
- * shortcut cannot ship without appearing here, and each row shows the binding
- * currently in force rather than the default. Editing keys come last, read-only
- * — they belong to whatever is focused and cannot be rebound.
- */
 export function ShortcutsCheatsheet() {
   const open = useShortcutsCheatsheetOpen();
 

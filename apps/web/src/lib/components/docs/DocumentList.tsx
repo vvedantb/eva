@@ -1,33 +1,27 @@
-"use client";
-
-import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
+import { asProjectTaskSource } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
-import { entityPathSegment } from "@/lib/numId";
-import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { IconFile } from "@tabler/icons-react";
 import {
   SessionSourceEmpty,
   SessionSourceList,
   SessionSourceRow,
 } from "@/lib/components/sandbox/SessionSourcePane";
-import { docSourceLabel } from "./_source";
+import { ChatSourceLink } from "@/lib/components/sandbox/ChatSourceBadge";
 
 type DocRow = FunctionReturnType<typeof api.docs.listForSource>[number];
 
-/** Compact list of Eva docs, or an empty state. */
 export function DocumentList({
   docs,
-  basePath,
   emptyDescription,
-  showSource = true,
+  onOpen,
+  showTaskSource = false,
 }: {
   docs: DocRow[];
-  basePath: string;
   emptyDescription: string;
-  showSource?: boolean;
+  onOpen: (docId: string) => void;
+  showTaskSource?: boolean;
 }) {
   if (docs.length === 0) {
     return (
@@ -41,23 +35,22 @@ export function DocumentList({
   return (
     <SessionSourceList>
       {docs.map((doc) => {
-        const segment = entityPathSegment(doc);
-        if (!segment) return null;
-        const href = toInternalRepoHref(
-          `${basePath}/docs/${segment}/${DOC_VIEWER_DEFAULT_TAB}`,
-        );
-        const source = showSource ? doc.source : null;
-        const preview = source
-          ? docSourceLabel(source)
-          : (doc.contentPreview ?? null);
+        const taskSource = showTaskSource
+          ? asProjectTaskSource(doc.source)
+          : null;
         return (
           <SessionSourceRow
             key={doc._id}
             title={doc.title}
-            preview={preview}
+            preview={doc.contentPreview ?? null}
             timeLabel={compactRelativeTime(doc.updatedAt)}
             icon={<IconFile size={16} />}
-            link={<Link to={href} search={(prev) => prev} />}
+            link={<button type="button" onClick={() => onOpen(doc._id)} />}
+            trailing={
+              taskSource ? (
+                <ChatSourceLink source={taskSource} sandboxTab="documents" />
+              ) : undefined
+            }
           />
         );
       })}

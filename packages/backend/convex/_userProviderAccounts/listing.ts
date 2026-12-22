@@ -1,44 +1,44 @@
+import type { ProjectAccount } from "../_projects/projectAccount";
 import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { resolveUserDisplayFirstName } from "./defaults";
 import { listTeammateUserIds } from "./sharing";
+import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 
-/**
- * Building the list of accounts a user may run on. Lives here rather than in
- * `userProviderAccounts.ts` because the plan-usage query needs exactly the same
- * list — a popover that listed a different set of credentials from the picker
- * would be showing headroom for accounts the user cannot spend.
- */
-
-/** The masked stand-in for a credential value. Never the real one. */
 const MASKED_CREDENTIAL_VALUE = "••••••";
 
-/**
- * One user's accounts with credential values masked, labelled with that user's
- * first name. Shared by every picker query so owner-scoped lists and the
- * viewer's own list cannot drift apart. `isOwn` says whether `userId` is the
- * owner of the pool being built, so callers can keep teammates' shared accounts
- * out of defaults.
- */
 export async function listAccountsFor(
   ctx: QueryCtx,
   userId: Id<"users">,
   isOwn: boolean,
 ) {
-  const displayName =
-    (await resolveUserDisplayFirstName(ctx.db, userId)) ?? "Personal";
-  const rows = await ctx.db
-    .query("userProviderAccounts")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
-  // Teammates repeat across rows, so resolve each name once.
+  const [ownName, rows] = await Promise.all([
+    resolveUserDisplayFirstName(ctx.db, userId),
+    ctx.db
+      .query("userProviderAccounts")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(SMALL_SET_LIMIT),
+  ]);
+  const displayName = ownName ?? "Personal";
+  const usedByIds = [
+    ...new Set(
+      rows.flatMap((row) =>
+        row.lastUsedByUserId && row.lastUsedByUserId !== userId
+          ? [row.lastUsedByUserId]
+          : [],
+      ),
+    ),
+  ];
+  const usedByNames = await Promise.all(
+    usedByIds.map((id) => resolveUserDisplayFirstName(ctx.db, id)),
+  );
   const names = new Map<Id<"users">, string | undefined>();
+  usedByIds.forEach((id, i) => {
+    names.set(id, usedByNames[i]);
+  });
   const items = [];
   for (const row of rows) {
     const usedBy = row.lastUsedByUserId;
-    if (usedBy && usedBy !== userId && !names.has(usedBy)) {
-      names.set(usedBy, await resolveUserDisplayFirstName(ctx.db, usedBy));
-    }
     items.push({
       _id: row._id,
       _creationTime: row._creationTime,
@@ -59,21 +59,36 @@ export async function listAccountsFor(
   return items;
 }
 
-/**
- * The accounts `ownerUserId` may run on: their own, then every teammate's
- * shared accounts. Own accounts come first so nothing downstream prefers a
- * teammate's credential by accident.
- */
 export async function listSelectableAccountsFor(
   ctx: QueryCtx,
   ownerUserId: Id<"users">,
 ) {
-  const own = await listAccountsFor(ctx, ownerUserId, true);
-  const teammates = await listTeammateUserIds(ctx.db, ownerUserId);
-  const shared = [];
-  for (const teammateId of teammates) {
-    const rows = await listAccountsFor(ctx, teammateId, false);
-    shared.push(...rows.filter((row) => row.shared));
-  }
+  const [own, teammateRows] = await Promise.all([
+    listAccountsFor(ctx, ownerUserId, true),
+    listTeammateUserIds(ctx.db, ownerUserId).then((teammates) =>
+      Promise.all(
+        teammates.map((teammateId) => listAccountsFor(ctx, teammateId, false)),
+      ),
+    ),
+  ]);
+  const shared = teammateRows.flat().filter((row) => row.shared);
   return [...own, ...shared];
+}
+
+type AccountListItem = Awaited<ReturnType<typeof listAccountsFor>>[number];
+
+export async function withProjectAccountFirst(
+  ctx: QueryCtx,
+  rows: AccountListItem[],
+  project: ProjectAccount | null,
+): Promise<AccountListItem[]> {
+  const accountId = project?.providerAccountId;
+  if (!project || accountId === undefined) return rows;
+  const row =
+    rows.find((item) => item._id === accountId) ??
+    (await listAccountsFor(ctx, project.userId, false)).find(
+      (item) => item._id === accountId,
+    );
+  if (!row) return rows;
+  return [row, ...rows.filter((item) => item._id !== accountId)];
 }

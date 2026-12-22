@@ -1,5 +1,3 @@
-"use client";
-
 import { useLocalStorage } from "usehooks-ts";
 
 interface ConsoleDockState {
@@ -17,7 +15,6 @@ export interface ConsoleDockApi {
   setPreviewPct: (previewPct: number) => void;
 }
 
-/** Persisted controller shared by the console dock, hotkey, and action palette. */
 export function useConsoleDock(storageScope: string): ConsoleDockApi {
   const [state, setState] = useLocalStorage<ConsoleDockState>(
     `eva:${storageScope}:console`,

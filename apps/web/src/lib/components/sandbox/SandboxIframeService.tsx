@@ -1,11 +1,9 @@
-"use client";
-
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { useAction } from "convex/react";
 import { useSessionStorage } from "usehooks-ts";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { Spinner, Button } from "@eva/ui";
+import { Spinner, Button } from "@vvedantb/ui";
 import {
   IconRefresh,
   IconMaximize,
@@ -14,6 +12,10 @@ import {
 } from "@tabler/icons-react";
 import { ensureHttps } from "@/lib/utils/ensureHttps";
 import { stripPreviewGrant } from "@/lib/utils/previewGrant";
+import {
+  SandboxAsleepState,
+  type SandboxWake,
+} from "@/lib/components/sandbox/SandboxAsleepState";
 
 export type SandboxIframeServiceState =
   | "idle"
@@ -21,22 +23,13 @@ export type SandboxIframeServiceState =
   | "running"
   | "error";
 
-/**
- * Result shape the start callback must return. Mirrors `toggleCodeServer` —
- * desktop's toggle has no useful return so its wrapper returns `{ success: true }`.
- */
 export interface StartResult {
   success: boolean;
   message?: string;
   logs?: string;
+  transformUrl?: (url: string) => string;
 }
 
-/**
- * Formats a failed start into a user-facing message, appending sandbox logs
- * when the action returned any. A helper rather than an inline ternary because
- * React Compiler bails on a whole file when a conditional or nullish-coalescing
- * expression sits inside a try/catch, and this runs after the start await.
- */
 function startErrorMessage(
   result: { message?: string; logs?: string },
   fallback: string,
@@ -46,59 +39,40 @@ function startErrorMessage(
   return `${message}\n\nLogs:\n${result.logs}`;
 }
 
+function viewerTransform(
+  result: StartResult,
+  fallback: ((url: string) => string) | undefined,
+): ((url: string) => string) | undefined {
+  return result.transformUrl ?? fallback;
+}
+
 interface SandboxIframeServiceProps {
-  /** sessionStorage namespace for caching the resolved iframe URL. */
   cacheNamespace: string;
   cacheKey: string;
   sandboxId: string | undefined;
   isActive: boolean;
   repoId: Id<"githubRepos">;
   port: number;
-  /** Caller-bound Convex action to start the service. */
   startAction: () => Promise<StartResult>;
-  /** Caller-bound Convex action to stop the service. */
   stopAction: () => Promise<unknown>;
-  /** Optional URL transform applied after preview URL resolves. */
   transformUrl?: (url: string) => string;
-  /** Optional side-effect when the service becomes ready (e.g. launch chrome). */
   onReady?: (url: string) => void;
-  /** Run startAction before accepting an already-ready port. */
   ensureStartedBeforeReady?: boolean;
-  /** Maximum poll attempts before declaring failure. */
   maxAttempts: number;
-  /** Tabler icon shown in the inactive / idle empty states. */
   icon: ComponentType<{ className?: string }>;
-  /** Shown when the sandbox itself isn't running. */
   inactiveLabel: string;
-  /** Shown when the service is idle (sandbox up, service stopped). */
   idleLabel: string;
-  /** Label for the start button. */
   startLabel: string;
-  /** Label shown beside the spinner during startup. */
   startingLabel: string;
-  /** Error prefix used when polling exhausts max attempts. */
   pollFailedError: string;
-  /** Generic error fallback when the start action throws. */
   startFailedError: string;
-  /** Generic error fallback when polling throws. */
   loadFailedError: string;
-  /** Optional `allow` attribute on the iframe (e.g. clipboard). */
   iframeAllow?: string;
-  /**
-   * When set, skips the idle Start button and starts automatically — once per
-   * distinct key. Callers pass the timestamp of whatever proved the service is
-   * already up (e.g. the agent's browsing lock), so a manual Stop sticks until
-   * the next signal instead of instantly restarting.
-   */
   autoStartKey?: number;
+  externalHref?: string;
+  wake?: SandboxWake;
 }
 
-/**
- * Generic sandbox-service iframe panel. Shared by `EditorPanel` (code-server,
- * port 8080) and `DesktopPanel` (NoVNC, port 6080) — their state machines,
- * polling, sessionStorage cache, fullscreen toggle, and header buttons are
- * identical; only the port, action, URL transform, and copy differ.
- */
 export function SandboxIframeService({
   cacheNamespace,
   cacheKey,
@@ -122,12 +96,9 @@ export function SandboxIframeService({
   loadFailedError,
   iframeAllow,
   autoStartKey,
+  externalHref,
+  wake,
 }: SandboxIframeServiceProps) {
-  // Scope the cache key by sandboxId — Vercel signed URLs embed the sandbox
-  // ID in the domain, so a URL cached against a destroyed sandbox would
-  // 400 with "Sandbox not found" once the sandbox is recreated for the same
-  // session/task. useSessionStorage re-reads automatically when the key
-  // changes (e.g. on sandbox swap).
   const [cachedUrl, setCachedUrl] = useSessionStorage<string | null>(
     `eva:${cacheNamespace}:${cacheKey}:${sandboxId ?? "no-sandbox"}`,
     null,
@@ -142,6 +113,7 @@ export function SandboxIframeService({
   const attempts = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const handledAutoStartKey = useRef<number | undefined>(undefined);
+  const generation = useRef(0);
   const refreshIframe = () => {
     setIframeKey((k) => k + 1);
   };
@@ -153,17 +125,21 @@ export function SandboxIframeService({
     pollTimer.current = undefined;
   };
 
-  const acceptReady = (rawUrl: string) => {
-    const finalUrl = transformUrl ? transformUrl(rawUrl) : rawUrl;
+  const acceptReady = (
+    rawUrl: string,
+    transform: ((url: string) => string) | undefined,
+  ) => {
+    const finalUrl = transform ? transform(rawUrl) : rawUrl;
     setUrl(finalUrl);
     setState("running");
-    // Cache the grant-free URL; the iframe still loads `finalUrl` (with grant)
-    // for its first paint, which sets the proxy session cookie.
     setCachedUrl(stripPreviewGrant(finalUrl));
     onReady?.(finalUrl);
   };
 
-  const pollForReady = async () => {
+  const pollForReady = async (
+    gen: number,
+    transform: ((url: string) => string) | undefined,
+  ) => {
     if (!sandboxId || !isActive) return;
     attempts.current = 0;
 
@@ -175,8 +151,9 @@ export function SandboxIframeService({
           checkReady: true,
           repoId,
         });
+        if (generation.current !== gen) return;
         if (data.ready) {
-          acceptReady(data.url);
+          acceptReady(data.url, transform);
           return;
         }
         attempts.current += 1;
@@ -187,6 +164,7 @@ export function SandboxIframeService({
         }
         pollTimer.current = setTimeout(check, 3000);
       } catch (err) {
+        if (generation.current !== gen) return;
         setError(err instanceof Error ? err.message : loadFailedError);
         setState("error");
       }
@@ -197,6 +175,8 @@ export function SandboxIframeService({
 
   const start = async () => {
     if (!sandboxId) return;
+    generation.current += 1;
+    const gen = generation.current;
     setState("starting");
     setError(null);
     setUrl(null);
@@ -204,12 +184,13 @@ export function SandboxIframeService({
     try {
       if (ensureStartedBeforeReady) {
         const result = await startAction();
+        if (generation.current !== gen) return;
         if (!result.success) {
           setError(startErrorMessage(result, startFailedError));
           setState("error");
           return;
         }
-        await pollForReady();
+        await pollForReady(gen, viewerTransform(result, transformUrl));
         return;
       }
 
@@ -219,18 +200,21 @@ export function SandboxIframeService({
         checkReady: true,
         repoId,
       });
+      if (generation.current !== gen) return;
       if (existing.ready) {
-        acceptReady(existing.url);
+        acceptReady(existing.url, transformUrl);
         return;
       }
       const result = await startAction();
+      if (generation.current !== gen) return;
       if (!result.success) {
         setError(startErrorMessage(result, startFailedError));
         setState("error");
         return;
       }
-      await pollForReady();
+      await pollForReady(gen, viewerTransform(result, transformUrl));
     } catch (err) {
+      if (generation.current !== gen) return;
       setError(err instanceof Error ? err.message : startFailedError);
       setState("error");
     }
@@ -238,6 +222,7 @@ export function SandboxIframeService({
 
   const stop = async () => {
     if (!sandboxId) return;
+    generation.current += 1;
     stopPolling();
     setState("idle");
     setUrl(null);
@@ -246,34 +231,24 @@ export function SandboxIframeService({
     try {
       await stopAction();
     } catch {
-      // best-effort stop
     }
   };
 
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change --
-     Reads sessionStorage and kicks off a readiness poll against the sandbox;
-     the sandbox can also go down without any local event. */
-  // Hydrate from sessionStorage cache when the sandbox is up; clear on stop.
-  // Desktop (ensureStartedBeforeReady) must NOT paint a cached URL immediately —
-  // a stale noVNC URL loads the HTML chrome while the RFB WebSocket is dead
-  // (zombie websockify), which looks like a permanent "Loading" bar. Re-run
-  // start + readiness poll instead.
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change, no-effect/no-event-handler, no-effect/no-chain-state-updates, no-effect/no-pass-data-to-parent */
   useEffect(() => {
     if (isActive && sandboxId && state === "idle") {
       if (
         autoStartKey !== undefined &&
         handledAutoStartKey.current !== autoStartKey
       ) {
-        // Mark before starting so a later Stop (state → idle) is not undone by
-        // this effect re-running against the same key.
         handledAutoStartKey.current = autoStartKey;
         void start();
-        return stopPolling;
+        return;
       }
       if (cachedUrl) {
         if (ensureStartedBeforeReady) {
           void start();
-          return stopPolling;
+          return;
         }
         setUrl(cachedUrl);
         setState("running");
@@ -283,12 +258,10 @@ export function SandboxIframeService({
     if (!isActive) {
       setCachedUrl(null);
     }
-    return stopPolling;
   }, [
     isActive,
     sandboxId,
     state,
-    stopPolling,
     cachedUrl,
     setCachedUrl,
     onReady,
@@ -296,7 +269,15 @@ export function SandboxIframeService({
     start,
     autoStartKey,
   ]);
-  /* eslint-enable no-effect/no-adjust-state-on-prop-change */
+  /* eslint-enable no-effect/no-adjust-state-on-prop-change, no-effect/no-event-handler, no-effect/no-chain-state-updates, no-effect/no-pass-data-to-parent */
+  useEffect(
+    () => () => {
+      generation.current += 1;
+      stopPolling();
+      setState((current) => (current === "starting" ? "idle" : current));
+    },
+    [sandboxId, isActive],
+  );
 
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
@@ -317,18 +298,15 @@ export function SandboxIframeService({
     return () =>
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
   }, []);
-
-  // `isFullscreen` is owned here for the API symmetry with the original
-  // panels; we don't currently render anything different based on it, but it
-  // could drive an icon swap in the future. Reading it keeps lint happy.
   void isFullscreen;
 
   if (!isActive || !sandboxId) {
     return (
-      <div className="h-full flex flex-col items-center justify-center text-muted-foreground gap-3">
-        <Icon className="w-12 h-12 opacity-50" />
-        <p className="text-sm">{inactiveLabel}</p>
-      </div>
+      <SandboxAsleepState
+        icon={Icon}
+        label={inactiveLabel}
+        wake={isActive ? undefined : wake}
+      />
     );
   }
 
@@ -368,7 +346,7 @@ export function SandboxIframeService({
           </Button>
           <Button size="icon" variant="ghost" className="size-8" asChild>
             <a
-              href={stripPreviewGrant(url)}
+              href={externalHref ?? ensureHttps(stripPreviewGrant(url))}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Open in a new tab"

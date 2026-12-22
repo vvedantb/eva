@@ -1,12 +1,15 @@
-"use client";
-
 import { createContext, useContext, useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useNavigate, useLocation } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { api } from "@eva/backend";
-import { decodeRepoParam, toInternalRepoHref } from "@/lib/utils/repoUrl";
+import {
+  decodeRepoParam,
+  repoHref,
+  toInternalRepoHref,
+} from "@/lib/utils/repoUrl";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { FunctionReturnType } from "convex/server";
-import { CenteredSpinner } from "@eva/ui";
+import { CenteredSpinner } from "@vvedantb/ui";
 import { RepoNotFound } from "@/lib/components/RepoNotFound";
 
 type Repo = NonNullable<
@@ -25,14 +28,6 @@ interface RepoContextType {
 
 const RepoContext = createContext<RepoContextType | undefined>(undefined);
 
-/**
- * Internal load state for the repo query, as an explicit union: "not found" and
- * "still loading" used to both arrive as `undefined`, which is what made the
- * gate unable to tell them apart (and why a missing repo silently redirected
- * instead of saying so). Letting RepoProvider always render its children keeps
- * the sidebar/chrome above it mounted across navigation, while RepoGate scopes
- * the placeholder to the routed content that actually needs `repo`.
- */
 type RepoLoadState =
   | { status: "pending" }
   | { status: "not-found"; owner: string; name: string }
@@ -42,41 +37,10 @@ const PENDING: RepoLoadState = { status: "pending" };
 
 const RepoLoadStateContext = createContext<RepoLoadState>(PENDING);
 
-function resolveLoadState(
-  repo: Repo | null | undefined,
-  context: Pick<RepoContextType, "basePath" | "owner" | "name">,
-  passive: boolean,
-): RepoLoadState {
-  if (repo === undefined) return PENDING;
-  // Passive trees are cached and hidden: they must render nothing the user
-  // could act on, so a background repo can never explain itself over the top of
-  // the session they are actually looking at.
-  if (repo === null) {
-    return passive
-      ? PENDING
-      : { status: "not-found", owner: context.owner, name: context.name };
-  }
-  return {
-    status: "ready",
-    value: {
-      ...context,
-      repo,
-      repoId: repo._id,
-      installationId: repo.installationId,
-      rootDirectory: repo.rootDirectory,
-    },
-  };
-}
-
 interface RepoProviderProps {
   children: React.ReactNode;
   owner: string;
   repoParam: string;
-  /**
-   * Cached/hidden trees (session shell cache): skips URL canonicalization and
-   * the not-found screen so a background repo can never hijack navigation or
-   * speak over the visible one.
-   */
   passive?: boolean;
 }
 
@@ -89,7 +53,9 @@ export function RepoProvider({
   const { name, appName } = decodeRepoParam(repoParam);
 
   const navigate = useNavigate();
-  const location = useLocation();
+  const pathname = useRouterState({
+    select: (s) => (passive ? "" : s.location.pathname),
+  });
 
   const repo = useQuery(api.githubRepos.getByOwnerAndName, {
     owner,
@@ -97,12 +63,7 @@ export function RepoProvider({
     appName,
   });
 
-  /* eslint-disable no-effect/no-event-handler --
-     Canonicalises the URL the user landed on (bookmark, shared link, back
-     button) once the repo row arrives from Convex — no click involved. */
-  // Bare /owner/repo URLs for monorepos without a visible root row resolve to an
-  // app repo — canonicalize to the public slash form (router rewrite maps it
-  // to the internal `--` segment for matching).
+  /* eslint-disable no-effect/no-event-handler */
   useEffect(() => {
     if (passive) return;
     if (!repo?.rootDirectory || appName) return;
@@ -111,8 +72,8 @@ export function RepoProvider({
 
     const barePrefix = `/${owner}/${name}`;
     const canonicalPrefix = `/${owner}/${name}/${appSegment}`;
-    if (!location.pathname.startsWith(barePrefix)) return;
-    const after = location.pathname.slice(barePrefix.length);
+    if (!pathname.startsWith(barePrefix)) return;
+    const after = pathname.slice(barePrefix.length);
     if (after !== "" && !after.startsWith("/")) return;
     if (barePrefix === canonicalPrefix) return;
 
@@ -121,21 +82,33 @@ export function RepoProvider({
       search: (prev) => prev,
       replace: true,
     });
-  }, [repo, appName, owner, name, location.pathname, navigate, passive]);
+  }, [repo, appName, owner, name, pathname, navigate, passive]);
   /* eslint-enable no-effect/no-event-handler */
 
-  /**
-   * Public path prefix for the active repo. Monorepo apps use slash form
-   * (`/owner/repo/app`) so `<a href>` and the address bar never show `repo--app`.
-   * Pass through {@link toInternalRepoHref} before `navigate({ to })` / `<Link to>`
-   * so the router still matches the single-segment `$repo` param.
-   */
   const resolvedAppName = appName ?? repo?.rootDirectory?.split("/").pop();
   const basePath = resolvedAppName
     ? `/${owner}/${name}/${resolvedAppName}`
     : `/${owner}/${name}`;
 
-  const loadState = resolveLoadState(repo, { basePath, owner, name }, passive);
+  const loadState: RepoLoadState =
+    repo === undefined
+      ? PENDING
+      : repo === null
+        ? passive
+          ? PENDING
+          : { status: "not-found", owner, name }
+        : {
+            status: "ready",
+            value: {
+              basePath,
+              owner,
+              name,
+              repo,
+              repoId: repo._id,
+              installationId: repo.installationId,
+              rootDirectory: repo.rootDirectory,
+            },
+          };
 
   return (
     <RepoLoadStateContext.Provider value={loadState}>
@@ -144,11 +117,6 @@ export function RepoProvider({
   );
 }
 
-/**
- * Scopes the repo-loading placeholder to routed content, then provides
- * RepoContext to `children`. Chrome mounted above RepoProvider (sidebar, etc.)
- * is unaffected.
- */
 export function RepoGate({ children }: { children: React.ReactNode }) {
   const loadState = useContext(RepoLoadStateContext);
 
@@ -156,13 +124,8 @@ export function RepoGate({ children }: { children: React.ReactNode }) {
     return <RepoNotFound owner={loadState.owner} name={loadState.name} />;
   }
 
-  // A centred spinner said "something is happening" and nothing else; the
-  // page's own shape is a better answer to "what am I waiting for", and it
-  // does not re-centre as the real content lands.
   if (loadState.status === "pending") {
-    return (
-      <CenteredSpinner label="Loading codebase" />
-    );
+    return <CenteredSpinner label="Loading codebase" />;
   }
 
   return (
@@ -172,6 +135,25 @@ export function RepoGate({ children }: { children: React.ReactNode }) {
       </div>
     </RepoContext.Provider>
   );
+}
+
+export function AppRepoScope({
+  app,
+  children,
+}: {
+  app: RepoWithLogo;
+  children: React.ReactNode;
+}) {
+  const value: RepoContextType = {
+    basePath: repoHref(app.owner, app.name, app.rootDirectory),
+    owner: app.owner,
+    name: app.name,
+    repo: app,
+    repoId: app._id,
+    installationId: app.installationId,
+    rootDirectory: app.rootDirectory,
+  };
+  return <RepoContext.Provider value={value}>{children}</RepoContext.Provider>;
 }
 
 export function useRepo() {

@@ -1,16 +1,14 @@
-"use client";
-
 import { useState, useEffect, useRef } from "react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { OptimisticLocalStore } from "convex/browser";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useMutation } from "convex/react";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@eva/backend";
+import { patchLoadedQuery } from "@vvedantb/server";
 import { entityPathSegment } from "@/lib/numId";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { isDocViewerTab, type DocViewerTab } from "@/lib/search-params";
-import { useCommentAnchorId } from "@/lib/hooks/useCommentAnchor";
 import {
   ActivityTasks,
   Button,
@@ -26,8 +24,12 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  motionFast,
-} from "@eva/ui";
+  tokenTransition,
+  ConfirmSkipHint,
+  skipConfirmTitle,
+  useRequestConfirm,
+  RelativeDateTime,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import {
   IconCheck,
@@ -37,13 +39,12 @@ import {
   IconExternalLink,
   IconSettings,
   IconPlayerStop,
-  IconMessage,
   IconHistory,
   IconPencilCheck,
 } from "@tabler/icons-react";
-import { RelativeDateTime } from "@/lib/components/RelativeDateTime";
 import { DocInterviewDialog } from "../DocInterviewDialog";
 import { DocContentTab } from "./DocContentTab";
+import { toggleDocSidePanel, type DocSidePanel } from "./docSidePanel";
 import { HtmlPreviewFrame } from "./HtmlPreviewFrame";
 import { DocModeSwitcher } from "./DocModeSwitcher";
 import { DocPresenceFacepile } from "./DocPresenceFacepile";
@@ -51,12 +52,6 @@ import { DocTestGenDialog } from "./DocTestGenDialog";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { withMutationToast } from "@/lib/utils/mutationToast";
-import {
-  ConfirmSkipHint,
-  requestConfirm,
-  skipConfirmTitle,
-  useAltHeld,
-} from "@/lib/confirm";
 
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
 
@@ -64,18 +59,12 @@ function applyDocUpdateOptimistically(
   localStore: OptimisticLocalStore,
   args: FunctionArgs<typeof api.docs.update>,
 ) {
-  const current = localStore.getQuery(api.docs.get, { id: args.id });
-  if (current) {
-    localStore.setQuery(
-      api.docs.get,
-      { id: args.id },
-      {
-        ...current,
-        ...args,
-        updatedAt: Date.now(),
-      },
-    );
-  }
+  patchLoadedQuery(
+    localStore,
+    api.docs.get,
+    { id: args.id },
+    (current) => current && { ...current, ...args, updatedAt: Date.now() },
+  );
 }
 
 export function DocPrdViewer({
@@ -87,53 +76,29 @@ export function DocPrdViewer({
 }) {
   const navigate = useNavigate();
   const { basePath } = useRepo();
-  const streaming = useQuery(api.streaming.get, { entityId: doc._id });
+  const streaming = useStreamingActivity(doc._id);
   const streamingSteps = parseActivitySteps(streaming?.currentActivity);
-  const docComments =
-    useQuery(api.docComments.listByDoc, { docId: doc._id }) ?? [];
-  const openCommentCount = docComments.filter(
-    (c) => !c.parentId && c.resolvedAt === undefined,
-  ).length;
   const [interviewOpen, setInterviewOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [testGenConfirmOpen, setTestGenConfirmOpen] = useState(false);
-  const altHeld = useAltHeld();
+  const { request: requestConfirm } = useRequestConfirm();
   const [isTriggeringTestGen, setIsTriggeringTestGen] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [copied, setCopied] = useState(false);
-  // Arriving from a comment notification opens the panel the comment lives in;
-  // a plain visit still starts closed. Lazy initial state rather than an effect
-  // — the panel is open on the first paint, so nothing flashes shut.
-  const commentAnchorId = useCommentAnchorId();
-  const [commentsOpen, setCommentsOpen] = useState(
-    () => commentAnchorId !== null,
-  );
-  const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [sidePanel, setSidePanel] = useState<DocSidePanel>(null);
   const [suggestionCount, setSuggestionCount] = useState(0);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const toggleComments = () => {
-    setCommentsOpen((v) => !v);
-    setHistoryPanelOpen(false);
-    setSuggestionsOpen(false);
-  };
-  const toggleHistory = () => {
-    setHistoryPanelOpen((v) => !v);
-    setCommentsOpen(false);
-    setSuggestionsOpen(false);
-  };
-  const toggleSuggestions = () => {
-    setSuggestionsOpen((v) => !v);
-    setCommentsOpen(false);
-    setHistoryPanelOpen(false);
-  };
+  const toggleHistory = () =>
+    setSidePanel((current) => toggleDocSidePanel(current, "history"));
+  const toggleSuggestions = () =>
+    setSidePanel((current) => toggleDocSidePanel(current, "suggestions"));
 
   const handleDocTabChange = (value: string) => {
     if (!isDocViewerTab(value)) return;
     navigate({
       to: toInternalRepoHref(
-        `${basePath}/docs/${entityPathSegment(doc) ?? ""}/${value}`,
+        `${basePath}/documents/${entityPathSegment(doc) ?? ""}/${value}`,
       ),
       search: (prev) => prev,
     });
@@ -161,8 +126,6 @@ export function DocPrdViewer({
   const handleGenerateTests = async () => {
     if (isTriggeringTestGen || doc.testGenStatus === "running") return;
     setIsTriggeringTestGen(true);
-    // `try`/`finally` without a `catch` bails the React Compiler out of this
-    // whole file, so the reset is duplicated instead. See CLAUDE.md.
     try {
       await withMutationToast(
         startTestGenMutation({ docId: doc._id }),
@@ -198,13 +161,11 @@ export function DocPrdViewer({
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {/* `flex-wrap`: the title plus four trailing controls do not fit one row on
-          a phone, and without wrapping the title is squeezed to nothing. */}
       <div className="flex max-sm:flex-wrap items-center gap-1.5 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
         <input
           value={doc.title}
           onChange={(e) => updateDoc({ id: doc._id, title: e.target.value })}
-          className="text-lg font-semibold bg-transparent border-none outline-hidden focus:ring-0 p-0 min-w-0 w-auto cursor-text placeholder:text-muted-foreground"
+          className="text-lg font-medium bg-transparent border-none outline-hidden focus:ring-0 p-0 min-w-0 w-auto cursor-text placeholder:text-muted-foreground"
           placeholder="Document title"
           size={Math.max(doc.title.length, 12)}
         />
@@ -270,7 +231,6 @@ export function DocPrdViewer({
                   title={skipConfirmTitle("Generate Tests")}
                   onClick={() =>
                     requestConfirm(
-                      altHeld,
                       () => setTestGenConfirmOpen(true),
                       () => {
                         void handleGenerateTests();
@@ -322,7 +282,7 @@ export function DocPrdViewer({
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
           >
             <Surface density="tight" className="space-y-2">
               <div className="flex items-center gap-2 text-sm font-medium">
@@ -365,40 +325,25 @@ export function DocPrdViewer({
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <TabsBar
-          className="sm:px-4"
+          className="border-b-0 sm:px-4"
           actions={
             <div className="flex items-center gap-1">
               {activeTab === "content" && (
-                <>
-                  <Button
-                    size="sm"
-                    variant={suggestionsOpen ? "secondary" : "ghost"}
-                    className="h-7 px-2 max-sm:h-10 max-sm:px-3"
-                    onClick={toggleSuggestions}
-                  >
-                    <IconPencilCheck size={14} aria-hidden />
-                    <span className="text-xs">Suggestions</span>
-                    {suggestionCount > 0 && (
-                      <span className="ml-1 text-xs text-muted-foreground">
-                        {suggestionCount}
-                      </span>
-                    )}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={commentsOpen ? "secondary" : "ghost"}
-                    className="h-7 px-2 max-sm:h-10 max-sm:px-3"
-                    onClick={toggleComments}
-                  >
-                    <IconMessage size={14} aria-hidden />
-                    <span className="text-xs">Comments</span>
-                    {openCommentCount > 0 && (
-                      <span className="ml-1 text-xs text-muted-foreground">
-                        {openCommentCount}
-                      </span>
-                    )}
-                  </Button>
-                </>
+                <Button
+                  shape="rounded"
+                  size="sm"
+                  variant={sidePanel === "suggestions" ? "secondary" : "ghost"}
+                  className="h-7 px-2 max-sm:h-10 max-sm:px-3"
+                  onClick={toggleSuggestions}
+                >
+                  <IconPencilCheck size={14} aria-hidden />
+                  <span className="text-xs">Suggestions</span>
+                  {suggestionCount > 0 && (
+                    <span className="ml-1 text-xs text-muted-foreground">
+                      {suggestionCount}
+                    </span>
+                  )}
+                </Button>
               )}
             </div>
           }
@@ -417,7 +362,7 @@ export function DocPrdViewer({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={motionFast}
+              transition={tokenTransition.fast}
             >
               <TabsContent
                 value="content"
@@ -425,12 +370,8 @@ export function DocPrdViewer({
               >
                 <DocContentTab
                   doc={doc}
-                  commentsOpen={commentsOpen}
-                  onToggleComments={toggleComments}
-                  historyOpen={historyPanelOpen}
-                  onToggleHistory={toggleHistory}
-                  suggestionsOpen={suggestionsOpen}
-                  onToggleSuggestions={toggleSuggestions}
+                  sidePanel={sidePanel}
+                  onCloseSidePanel={() => setSidePanel(null)}
                   onSuggestionCount={setSuggestionCount}
                 />
               </TabsContent>
@@ -442,7 +383,7 @@ export function DocPrdViewer({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={motionFast}
+              transition={tokenTransition.fast}
             >
               <TabsContent
                 value="html"

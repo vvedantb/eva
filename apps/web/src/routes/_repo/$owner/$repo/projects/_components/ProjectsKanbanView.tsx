@@ -2,20 +2,21 @@ import type { FunctionReturnType } from "convex/server";
 import type { Id, api } from "@eva/backend";
 import { m, AnimatePresence } from "motion/react";
 import { Virtuoso } from "react-virtuoso";
-import { entityPathSegment } from "@/lib/numId";
+import { firstPaintItemCount } from "@/lib/components/virtualFirstPaint";
 import {
   KanbanColumn,
   KANBAN_COLUMN_WIDTH_CLASS,
 } from "@/lib/components/kanban/KanbanColumn";
-import {
-  phaseConfig,
-  PROJECT_PHASES,
-  type ProjectPhase,
-} from "@/lib/components/projects/ProjectPhaseBadge";
+import type { ProjectStage } from "@eva/shared/projectStatus";
+import type { ProjectListStatus } from "@eva/shared/projectView";
+import { PROJECT_STAGES } from "@eva/shared/projectView";
+import { projectStageConfig } from "@/lib/components/projects/ProjectPhaseBadge";
 import { ProjectCard } from "@/lib/components/projects/ProjectCard";
 import type { SelectionToggleOptions } from "@/lib/components/quick-tasks/selectionRange";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
-import { motionBase } from "@eva/ui";
+import { tokenTransition } from "@vvedantb/ui";
+import type { ProjectPlacement } from "@/lib/components/projects/projectPlacement";
+import { kanbanCardGlide } from "@/lib/components/kanban/kanbanCardGlide";
 
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 
@@ -29,28 +30,26 @@ interface ProjectsSelectionProps {
 }
 
 interface ProjectsKanbanViewProps extends ProjectsSelectionProps {
-  projectsByPhase: Record<ProjectPhase, Project[]>;
-  visiblePhases: Set<ProjectPhase>;
-  owner: string;
-  name: string;
-  basePath: string;
-  onDelete: (id: Id<"projects">, title: string) => void;
+  projectsByPhase: Record<ProjectStage, Project[]>;
+  visiblePhases: Set<ProjectStage>;
+  statuses: ReadonlyMap<string, ProjectListStatus>;
+  placement: ProjectPlacement;
+  onArchive: (id: Id<"projects">, title: string) => void;
 }
 
 export function ProjectsKanbanView({
   projectsByPhase,
   visiblePhases,
-  owner,
-  name,
-  basePath,
-  onDelete,
+  statuses,
+  placement,
+  onArchive,
   isSelecting,
   selectedIds,
   onToggleSelect,
 }: ProjectsKanbanViewProps) {
   return (
     <AnimatePresence initial={false}>
-      {PROJECT_PHASES.flatMap((phase) =>
+      {PROJECT_STAGES.flatMap((phase) =>
         visiblePhases.has(phase)
           ? [
               <m.div
@@ -60,15 +59,14 @@ export function ProjectsKanbanView({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 8 }}
-                transition={motionBase}
+                transition={tokenTransition.base}
               >
                 <VirtualProjectColumn
                   phase={phase}
                   projects={projectsByPhase[phase]}
-                  owner={owner}
-                  name={name}
-                  basePath={basePath}
-                  onDelete={onDelete}
+                  statuses={statuses}
+                  placement={placement}
+                  onArchive={onArchive}
                   isSelecting={isSelecting}
                   selectedIds={selectedIds}
                   onToggleSelect={onToggleSelect}
@@ -84,31 +82,28 @@ export function ProjectsKanbanView({
 function VirtualProjectColumn({
   phase,
   projects,
-  owner,
-  name,
-  basePath,
-  onDelete,
+  statuses,
+  placement,
+  onArchive,
   isSelecting = false,
   selectedIds,
   onToggleSelect,
 }: ProjectsSelectionProps & {
-  phase: ProjectPhase;
+  phase: ProjectStage;
   projects: Project[];
-  owner: string;
-  name: string;
-  basePath: string;
-  onDelete: (id: Id<"projects">, title: string) => void;
+  statuses: ReadonlyMap<string, ProjectListStatus>;
+  placement: ProjectPlacement;
+  onArchive: (id: Id<"projects">, title: string) => void;
 }) {
   const { scrollParent, scrollRef } = usePersistedScrollParent(
-    `${owner}/${name}/projects/kanban/${phase}`,
+    `${placement.scrollKey}/projects/kanban/${phase}`,
   );
-  // Shift-click spans this column only.
   const columnIds = projects.map((p) => p._id);
 
   return (
     <KanbanColumn
       id={phase}
-      config={phaseConfig[phase]}
+      config={projectStageConfig[phase]}
       count={projects.length}
       droppable={false}
       emptyLabel="No projects"
@@ -118,34 +113,34 @@ function VirtualProjectColumn({
         <Virtuoso
           customScrollParent={scrollParent}
           totalCount={projects.length}
+          initialItemCount={firstPaintItemCount(projects.length)}
           overscan={200}
           itemContent={(index) => {
             const project = projects[index];
             return (
-              <div className="pb-1.5">
+              <m.div className="pb-1.5" {...kanbanCardGlide(project._id)}>
                 <ProjectCard
                   projectId={project._id}
+                  repoId={project.repoId}
                   userId={project.userId}
                   title={project.title}
                   description={project.description}
                   rawInput={project.rawInput}
                   branchName={project.branchName}
                   numId={project.numId}
-                  repoFullName={`${owner}/${name}`}
                   createdAt={project._creationTime}
-                  accentColor={phaseConfig[phase].bar}
+                  accentColor={projectStageConfig[phase].bar}
                   members={project.members}
                   projectLead={project.projectLead}
-                  phase={phase}
-                  planningMode={project.planningMode}
-                  isBuilding={project.activeBuildWorkflowId !== undefined}
-                  sandboxStatus={project.reviewProjectSandboxStatus}
-                  href={
-                    entityPathSegment(project)
-                      ? `${basePath}/projects/${entityPathSegment(project)}`
-                      : `${basePath}/projects`
-                  }
-                  onDelete={() => onDelete(project._id, project.title)}
+                  status={statuses.get(project._id)}
+                  sandboxStatus={project.sandboxStatus}
+                  hasUnread={project.hasUnread}
+                  isAwaitingAnswer={project.isAwaitingAnswer}
+                  archived={project.archivedAt !== undefined}
+                  completed={project.completedAt !== undefined}
+                  href={placement.hrefFor(project)}
+                  app={placement.appFor?.(project)}
+                  onArchive={() => onArchive(project._id, project.title)}
                   isSelecting={isSelecting}
                   isSelected={selectedIds?.has(project._id)}
                   onToggleSelect={(event) =>
@@ -155,7 +150,7 @@ function VirtualProjectColumn({
                     })
                   }
                 />
-              </div>
+              </m.div>
             );
           }}
         />

@@ -1,12 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <!-- Full-bleed mark: apple-touch-icon, manifest icon, and any raw <img>.
-       Geometry mirrors src/lib/utils/evaMark.ts. The favicon uses favicon.svg
-       instead, which reserves a gutter for the unread badge. -->
+       Geometry mirrors packages/shared/src/evaMark.ts. The favicon uses
+       favicon.svg instead, which reserves a gutter for the unread badge. -->
   <style>
     .eva-disc { fill: #FFFFFF }
-    @media (prefers-color-scheme: dark) { .eva-disc { fill: #17181A } }
+    .eva-star { fill: #17181A }
+    @media (prefers-color-scheme: dark) {
+      .eva-disc { fill: #17181A }
+      .eva-star { fill: #FFFFFF }
+    }
   </style>
   <circle class="eva-disc" cx="256" cy="256" r="256" />
-  <polygon points="0,256 217,237 256,64 295,237 512,256" fill="#8B3FB8" />
-  <polygon points="0,256 217,275 256,449 295,275 512,256" fill="#3B7DD8" />
+  <path class="eva-star" transform="translate(256 256) scale(0.7) translate(-512 -512)" d="M232 512Q450 450 512 232Q574 450 792 512Q574 574 512 792Q450 574 232 512Z" />
 </svg>

@@ -1,27 +1,35 @@
-"use client";
-
-import type { Doc, Id, SandboxOwner } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { slugifyAppTabName } from "@/lib/utils/appTabSlug";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { Suspense } from "react";
+import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { api, type Doc, type Id, type SandboxOwner } from "@eva/backend";
+import { cn } from "@vvedantb/ui";
+import { DESKTOP_PORT, EDITOR_PORT, previewWakeUrl } from "@eva/shared";
+import { slugifyAppTabName } from "@eva/shared/appTabSlug";
+import { isSandboxVmTab } from "@/lib/search-params";
+import { SandboxPresenceBeacon } from "./SandboxPresenceBeacon";
+import { SandboxAutoWake } from "./SandboxAutoWake";
 import type { PreviewPortOption } from "@/lib/components/PreviewNavBar";
 import { CustomTabPanel } from "./CustomTabPanel";
-import { TerminalPanel } from "@/routes/_repo/$owner/$repo/sessions/TerminalPanel";
 import { WebPreviewPanel } from "@/routes/_repo/$owner/$repo/sessions/WebPreviewPanel";
 import { EditorPanel } from "@/routes/_repo/$owner/$repo/sessions/EditorPanel";
 import { DesktopPanel } from "@/routes/_repo/$owner/$repo/sessions/DesktopPanel";
-import { PrPanel } from "./PrPanel";
+import { LazyPrPanel, LazyTerminalPanel } from "./lazySandboxPanes";
 import { SandboxPaneBoundary } from "./SandboxPaneBoundary";
 import { PreviewPaneTabs } from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewPaneTabs";
 import { ConsoleDock } from "./ConsoleDock";
+import { KeepAlivePane } from "./KeepAlivePane";
+import { sandboxOwnerParentId } from "./PreviewToolCallExecutor";
 import type { SandboxPanesApi } from "./useSandboxPanes";
 import type { SandboxPreviewApi } from "./useSandboxPreview";
+import type { PreviewMiniPlayerSource } from "./previewMiniPlayerStore";
+import type { PreviewAnnotationTarget } from "./annotationSend";
 import {
-  isSimpleViewHiddenSandboxTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+  useIsHiddenSandboxTab,
+} from "@/lib/hooks/simpleViewHidden";
+import { useUserEngaged } from "@/lib/hooks/useUserEngaged";
 
 interface SandboxPaneSlotsProps {
-  /** Builtin tab id (SandboxTab) or a custom tab's name slug. */
   activeTab: string;
   panes: SandboxPanesApi;
   preview: SandboxPreviewApi;
@@ -29,53 +37,53 @@ interface SandboxPaneSlotsProps {
   sandboxId: string | undefined;
   isActive: boolean;
   repoId: Id<"githubRepos">;
-  /** sessionStorage cache namespace for editor / desktop URL caches. */
   cacheKey: string;
   devCommand?: string;
-  /** PR URL for the PR tab; absent when no PR exists for this surface. */
   prUrl?: string;
-  /** User-defined tabs for this app; expected pre-filtered to enabled ones. */
   customTabs?: ReadonlyArray<Doc<"appTabs">>;
   agentBrowsingAt?: number;
-  /**
-   * Clears the agent-browsing soft lock for this owner (session/task/project
-   * mutation, provided by the caller). Takeover overlay only renders when set.
-   */
   onReleaseBrowserLock?: () => void;
-  /**
-   * When false, the Preview Console does not auto-type the start command
-   * (session sandboxes start it in tmux from the backend after startup).
-   * Defaults to true for tasks/projects.
-   */
   runConsoleDevCommandOnConnect?: boolean;
-  /** Preview empty state Start button when sandbox is stopped. */
   onStartSandbox?: () => void;
   isSandboxStarting?: boolean;
-  /** Session-only: preview select-element → chat submit. */
-  onAnnotationSubmit?: (display: string, full: string) => Promise<void>;
-  /** Session-only: the visible preview may float into the mini-player. */
-  miniPlayer?: { sessionId: Id<"sessions">; returnTo: string; title: string };
-  /**
-   * Multi-repo sessions: the dev-server port of each checked-out repo, offered
-   * beside the Preview port input. Omitted for a single-repo surface.
-   */
+  annotation: PreviewAnnotationTarget;
+  miniPlayer: Omit<PreviewMiniPlayerSource, "sandboxId"> | undefined;
   previewPortOptions?: readonly PreviewPortOption[];
-  /** Session sticky Preview path from Convex. */
-  stickyPreviewPath?: string;
-  onStickyPreviewPathChange?: (path: string) => void;
-  /**
-   * Session sticky console history: seed + debounced persist of last ~500 lines.
-   * Only wired for the Preview Console pane.
-   */
-  stickyTerminalHistoryTail?: string;
-  onStickyTerminalHistoryTailChange?: (tail: string) => void;
+  viewState: SandboxViewState | undefined;
+  presenceEnabled?: boolean;
+  onScreen?: boolean;
+  autoWakeEligible?: boolean;
 }
 
-/**
- * Renders the standard sandbox tab slots (preview, editor, desktop,
- * Review) as a fragment. Callers wrap this in their own flex container and may
- * add their own slots alongside (e.g. session PRD slot).
- */
+export type SandboxViewState = FunctionReturnType<
+  typeof api.sandboxPanes.getViewState
+>;
+
+function previewPanePath(
+  viewState: SandboxViewState | undefined,
+  paneId: string | undefined,
+): string | undefined {
+  if (viewState === undefined) return undefined;
+  const path =
+    paneId === undefined
+      ? viewState?.previewPath
+      : viewState?.previewPanePaths?.find((entry) => entry.paneId === paneId)
+          ?.path;
+  return path ?? "/";
+}
+
+function withPreviewPanePath(
+  viewState: NonNullable<SandboxViewState>,
+  paneId: string | undefined,
+  path: string,
+): NonNullable<SandboxViewState> {
+  if (paneId === undefined) return { ...viewState, previewPath: path };
+  const others = (viewState.previewPanePaths ?? []).filter(
+    (entry) => entry.paneId !== paneId,
+  );
+  return { ...viewState, previewPanePaths: [...others, { paneId, path }] };
+}
+
 export function SandboxPaneSlots({
   activeTab,
   panes,
@@ -93,19 +101,52 @@ export function SandboxPaneSlots({
   runConsoleDevCommandOnConnect = true,
   onStartSandbox,
   isSandboxStarting,
-  onAnnotationSubmit,
+  annotation,
   miniPlayer,
   previewPortOptions,
-  stickyPreviewPath,
-  onStickyPreviewPathChange,
-  stickyTerminalHistoryTail,
-  onStickyTerminalHistoryTailChange,
+  viewState,
+  presenceEnabled = true,
+  onScreen = true,
+  autoWakeEligible,
 }: SandboxPaneSlotsProps) {
-  const simpleView = useSimpleView();
-  const resolvedTab =
-    simpleView && isSimpleViewHiddenSandboxTab(activeTab)
-      ? "preview"
-      : activeTab;
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
+  const wake = { onStartSandbox, isSandboxStarting };
+  const isHiddenTab = useIsHiddenSandboxTab();
+  const resolvedTab = isHiddenTab(activeTab) ? "preview" : activeTab;
+  const entityId = sandboxOwnerParentId(owner);
+  const currentUserId = useQuery(api.auth.me);
+  const idlePause = useQuery(api.sandboxIdlePause.getSandboxIdlePauseSettings);
+  const engaged = useUserEngaged();
+  const setPreviewPath = useMutation(
+    api.sandboxPanes.setPreviewPath,
+  ).withOptimisticUpdate((localStore, args) => {
+    const current = localStore.getQuery(api.sandboxPanes.getViewState, {
+      owner: args.owner,
+    });
+    if (!current) return;
+    localStore.setQuery(
+      api.sandboxPanes.getViewState,
+      { owner: args.owner },
+      withPreviewPanePath(current, args.paneId, args.path),
+    );
+  });
+  const setTerminalHistoryTail = useMutation(
+    api.sandboxPanes.setTerminalHistoryTail,
+  );
+  const beaconActive =
+    presenceEnabled &&
+    engaged &&
+    isActive &&
+    isSandboxVmTab(resolvedTab) &&
+    currentUserId !== undefined &&
+    currentUserId !== null;
+  const wakeHrefForPath = (path: string, port?: number) =>
+    previewWakeUrl(window.location.origin, {
+      kind: owner.kind,
+      id: String(entityId),
+      port,
+      path,
+    });
   const {
     previewIds,
     consolePane,
@@ -114,8 +155,6 @@ export function SandboxPaneSlots({
     handleClosePreview,
   } = panes;
 
-  // Keep Preview chrome + iframes mounted while the Preview tab is hidden so
-  // switching away (Editor / Review / …) does not remount the running app.
   const previewRegion = (
     <div className="flex h-full min-h-0 flex-col">
       <div className={resolvedTab === "preview" ? undefined : "hidden"}>
@@ -138,7 +177,7 @@ export function SandboxPaneSlots({
             Preparing preview...
           </div>
         ) : null}
-        {previewIds.map((id) => (
+        {previewIds.map((id, index) => (
           <div
             key={id}
             className={cn(
@@ -149,6 +188,9 @@ export function SandboxPaneSlots({
           >
             <WebPreviewPanel
               isActive={isActive}
+              isShown={
+                resolvedTab === "preview" && resolvedPreviewActive === id
+              }
               sandboxId={sandboxId}
               previewInfo={preview.previewInfo}
               isLoading={preview.isLoading}
@@ -166,15 +208,26 @@ export function SandboxPaneSlots({
                 id,
                 preview.effectivePort,
               ].join(":")}
-              stickyPath={stickyPreviewPath}
-              onStickyPathChange={onStickyPreviewPathChange}
+              toolCallParentId={sandboxOwnerParentId(owner)}
+              path={previewPanePath(viewState, index === 0 ? undefined : id)}
+              onPathChange={(path) => {
+                void setPreviewPath({
+                  owner,
+                  path,
+                  ...(index === 0 ? {} : { paneId: id }),
+                });
+              }}
               onStartSandbox={onStartSandbox}
               isSandboxStarting={isSandboxStarting}
-              onAnnotationSubmit={onAnnotationSubmit}
+              annotation={annotation}
+              evaWorking={annotation.isExecuting}
               miniPlayer={
                 resolvedTab === "preview" && resolvedPreviewActive === id
                   ? miniPlayer
                   : undefined
+              }
+              externalHrefForPath={(path) =>
+                wakeHrefForPath(path, preview.effectivePort)
               }
             />
           </div>
@@ -185,6 +238,22 @@ export function SandboxPaneSlots({
 
   return (
     <>
+      {beaconActive ? (
+        <SandboxPresenceBeacon
+          entityId={String(entityId)}
+          userId={currentUserId}
+        />
+      ) : null}
+      {idlePause?.mode === "on" &&
+      autoWakeEligible &&
+      presenceEnabled &&
+      engaged &&
+      !isActive &&
+      !isSandboxStarting &&
+      onStartSandbox &&
+      isSandboxVmTab(resolvedTab) ? (
+        <SandboxAutoWake wakeKey={String(entityId)} onWake={onStartSandbox} />
+      ) : null}
       <div
         className={
           resolvedTab === "preview"
@@ -193,7 +262,7 @@ export function SandboxPaneSlots({
         }
       >
         <SandboxPaneBoundary label="Preview">
-          {simpleView ? (
+          {simpleSandboxTabs ? (
             previewRegion
           ) : (
             <ConsoleDock
@@ -202,19 +271,25 @@ export function SandboxPaneSlots({
               renderConsole={(visible) =>
                 consolePane ? (
                   <div className="flex h-full min-h-0 flex-col overflow-hidden">
-                    <TerminalPanel
-                      owner={owner}
-                      sandboxId={sandboxId}
-                      isActive={isActive}
-                      ptyInstanceId={consolePane.id}
-                      isForeground={resolvedTab === "preview" && visible}
-                      runDevCommandOnConnect={runConsoleDevCommandOnConnect}
-                      devCommand={devCommand}
-                      stickyHistoryTail={stickyTerminalHistoryTail}
-                      onStickyHistoryTailChange={
-                        onStickyTerminalHistoryTailChange
-                      }
-                    />
+                    <Suspense fallback={null}>
+                      <LazyTerminalPanel
+                        owner={owner}
+                        sandboxId={sandboxId}
+                        isActive={isActive}
+                        ptyInstanceId={consolePane.id}
+                        isForeground={resolvedTab === "preview" && visible}
+                        runDevCommandOnConnect={runConsoleDevCommandOnConnect}
+                        devCommand={devCommand}
+                        stickyHistoryTail={
+                          viewState === undefined
+                            ? undefined
+                            : (viewState?.terminalHistoryTail ?? "")
+                        }
+                        onStickyHistoryTailChange={(tail) => {
+                          void setTerminalHistoryTail({ owner, tail });
+                        }}
+                      />
+                    </Suspense>
                   </div>
                 ) : null
               }
@@ -222,22 +297,26 @@ export function SandboxPaneSlots({
           )}
         </SandboxPaneBoundary>
       </div>
-      <div className={resolvedTab === "editor" ? "h-full" : "hidden"}>
+      <KeepAlivePane
+        active={resolvedTab === "editor"}
+        discard={!onScreen}
+        className="h-full"
+      >
         <SandboxPaneBoundary label="Editor">
           <EditorPanel
             cacheKey={cacheKey}
             sandboxId={sandboxId}
             isActive={isActive}
             repoId={repoId}
+            externalHref={wakeHrefForPath("/", EDITOR_PORT)}
+            wake={wake}
           />
         </SandboxPaneBoundary>
-      </div>
-      <div
-        className={
-          resolvedTab === "browser" || resolvedTab === "computer"
-            ? "h-full"
-            : "hidden"
-        }
+      </KeepAlivePane>
+      <KeepAlivePane
+        active={resolvedTab === "browser" || resolvedTab === "computer"}
+        discard={!onScreen}
+        className="h-full"
       >
         <SandboxPaneBoundary
           label={resolvedTab === "browser" ? "Browser" : "Computer"}
@@ -250,26 +329,31 @@ export function SandboxPaneSlots({
             surface={resolvedTab === "browser" ? "browser" : "desktop"}
             agentBrowsingAt={agentBrowsingAt}
             onReleaseLock={onReleaseBrowserLock}
+            externalHref={wakeHrefForPath("/", DESKTOP_PORT)}
+            wake={wake}
           />
         </SandboxPaneBoundary>
-      </div>
-      <div className={resolvedTab === "review" ? "h-full" : "hidden"}>
+      </KeepAlivePane>
+      <KeepAlivePane active={resolvedTab === "review"} className="h-full">
         <SandboxPaneBoundary label="Review">
-          <PrPanel
+          <LazyPrPanel
+            owner={owner}
             prUrl={prUrl}
             repoId={repoId}
             isActive={resolvedTab === "review"}
           />
         </SandboxPaneBoundary>
-      </div>
-      {simpleView
+      </KeepAlivePane>
+      {simpleSandboxTabs
         ? null
         : customTabs?.map((tab) => {
             const slug = slugifyAppTabName(tab.name);
             return (
-              <div
+              <KeepAlivePane
                 key={tab._id}
-                className={resolvedTab === slug ? "h-full" : "hidden"}
+                active={resolvedTab === slug}
+                discard={!onScreen}
+                className="h-full"
               >
                 <SandboxPaneBoundary label={tab.name}>
                   <CustomTabPanel
@@ -280,9 +364,14 @@ export function SandboxPaneSlots({
                     isForeground={resolvedTab === slug}
                     previewPort={preview.effectivePort}
                     repoId={repoId}
+                    externalHref={wakeHrefForPath(
+                      `/__tab/${tab.port}/`,
+                      preview.effectivePort,
+                    )}
+                    wake={wake}
                   />
                 </SandboxPaneBoundary>
-              </div>
+              </KeepAlivePane>
             );
           })}
     </>

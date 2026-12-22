@@ -1,45 +1,47 @@
-"use client";
-
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { IconPaperclip } from "@tabler/icons-react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
-import { motionFast } from "@eva/ui";
+import {
+  Button,
+  tokenTransition,
+  useRequestConfirm,
+  ListEnter,
+  ConfirmDialog,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { AttachmentCard } from "@/lib/components/attachments/AttachmentCard";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 import { labelForAttachment } from "@/lib/components/attachments/attachmentMeta";
-import { ConfirmDialog } from "@/lib/components/quick-tasks/_components/ConfirmDialog";
 import { withMutationToast } from "@/lib/utils/mutationToast";
-import { requestConfirm, useAltHeld } from "@/lib/confirm";
+import { useAddTaskFiles } from "./useAddTaskFiles";
 
-/**
- * "Files" section for a task's attachments. Each card opens the stored blob in a
- * new tab; hovering reveals a remove button. Removing deletes the stored blob,
- * so it is confirmed first and cannot be undone. Files can only be added when
- * the task is created.
- */
-export function TaskAttachments({ taskId }: { taskId: Id<"agentTasks"> }) {
-  const attachments = useQuery(api.agentTasks.listAttachments, { taskId });
-  const removeAttachment = useMutation(api.agentTasks.removeAttachment);
-  // The file awaiting confirmation, held until the user confirms or cancels.
+export function TaskAttachments({
+  taskId,
+  readOnly,
+}: {
+  taskId: Id<"sessions">;
+  readOnly: boolean;
+}) {
+  const attachments = useQuery(api.sessions.listAttachments, { sessionId: taskId });
+  const removeAttachment = useMutation(api.sessions.removeAttachment);
   const [pending, setPending] = useState<{
     storageId: Id<"_storage">;
     label: string;
   } | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
-  const altHeld = useAltHeld();
+  const { request: requestConfirm } = useRequestConfirm();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const addFiles = useAddTaskFiles(taskId);
 
   async function removeStored(file: {
     storageId: Id<"_storage">;
     label: string;
   }) {
     setIsRemoving(true);
-    // Reset is duplicated into the catch instead of using `finally`: React
-    // Compiler bails on the whole file when it meets a `finally` clause.
     try {
       await withMutationToast(
-        removeAttachment({ taskId, storageId: file.storageId }),
+        removeAttachment({ sessionId: taskId, storageId: file.storageId }),
         "File removed",
         "Couldn't remove file",
         "task-file-remove",
@@ -50,6 +52,15 @@ export function TaskAttachments({ taskId }: { taskId: Id<"agentTasks"> }) {
       return;
     }
     setIsRemoving(false);
+  }
+
+  function confirmRemove(file: { storageId: Id<"_storage">; label: string }) {
+    requestConfirm(
+      () => setPending(file),
+      () => {
+        void removeStored(file);
+      },
+    );
   }
 
   async function handleConfirm() {
@@ -69,7 +80,7 @@ export function TaskAttachments({ taskId }: { taskId: Id<"agentTasks"> }) {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            transition={motionFast}
+            transition={tokenTransition.fast}
           >
             <span className="text-xs font-medium text-muted-foreground">
               Files
@@ -87,18 +98,18 @@ export function TaskAttachments({ taskId }: { taskId: Id<"agentTasks"> }) {
                       <AttachmentCard
                         contentType={attachment.contentType}
                         url={attachment.url}
-                        onRemove={() => {
-                          const next = {
-                            storageId: attachment.storageId,
-                            label: labelForAttachment(
-                              undefined,
-                              attachment.contentType,
-                            ),
-                          };
-                          requestConfirm(altHeld, () => setPending(next), () => {
-                            void removeStored(next);
-                          });
-                        }}
+                        onRemove={
+                          readOnly
+                            ? undefined
+                            : () =>
+                                confirmRemove({
+                                  storageId: attachment.storageId,
+                                  label: labelForAttachment(
+                                    undefined,
+                                    attachment.contentType,
+                                  ),
+                                })
+                        }
                       />
                     </a>
                   </ListEnter>
@@ -108,7 +119,32 @@ export function TaskAttachments({ taskId }: { taskId: Id<"agentTasks"> }) {
           </m.div>
         ) : null}
       </AnimatePresence>
+      {readOnly ? null : (
+        <div>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={addFiles.isUploading}
+            onClick={() => inputRef.current?.click()}
+            className="-mx-2 h-auto gap-1.5 rounded-control px-2 py-1 text-xs font-normal text-muted-foreground hover:bg-surface-secondary/80 hover:text-foreground disabled:opacity-60"
+          >
+            <IconPaperclip size={14} />
+            <span>{addFiles.isUploading ? "Uploading…" : "Attach files"}</span>
+          </Button>
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              void addFiles.add(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
+          />
+        </div>
+      )}
       <ConfirmDialog
+        size="md"
         open={pending !== null}
         onOpenChange={(open) => {
           if (!open && !isRemoving) setPending(null);
@@ -120,11 +156,15 @@ export function TaskAttachments({ taskId }: { taskId: Id<"agentTasks"> }) {
             from this task?
           </>
         }
-        detail="The file is deleted from storage. This action cannot be undone."
+        body={
+          <p className="text-sm text-muted-foreground">
+            The file is deleted from storage. This action cannot be undone.
+          </p>
+        }
         confirmLabel="Remove"
         variant="destructive"
         onConfirm={handleConfirm}
-        isLoading={isRemoving}
+        pending={isRemoving}
       />
     </>
   );

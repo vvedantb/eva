@@ -1,21 +1,18 @@
 import type { ProgressStep } from "../types.js";
 
-/** Per-field caps at capture time (chars unless noted). */
 export const STEP_FIELD_CAPS = {
   command: 600,
+  commandDetail: 300,
   output: 1200,
   editSide: 1000,
   editsMax: 4,
   filesMax: 10,
   contentPreview: 1000,
-  /** Reasoning prose per burst; head-capped so one turn's thinking cannot
-   * dominate the payload. Prose rides `detail` (see applyReasoningSnapshot). */
   reasoning: 6000,
-  /** Soft ceiling for the whole steps JSON payload (under Convex 1 MiB). */
+  response: 4000,
   jsonBytes: 600 * 1024,
 } as const;
 
-/** Keeps the first `max` characters; sets truncated when clipped. */
 export function headCap(
   text: string,
   max: number,
@@ -26,7 +23,6 @@ export function headCap(
   return { text: text.slice(0, max), truncated: true };
 }
 
-/** Keeps the LAST `max` characters (errors live at the end). */
 export function tailCap(
   text: string,
   max: number,
@@ -61,14 +57,23 @@ function stripHeavyField(step: ProgressStep, field: HeavyField): boolean {
   return false;
 }
 
-/**
- * Strips heavy detail fields oldest-first until JSON fits under the budget.
- * Labels/types/status always survive.
- */
+function isSubagentText(step: ProgressStep): boolean {
+  return step.type === "response" && step.parentToolUseId !== undefined;
+}
+
 export function enforceStepBudget(steps: ProgressStep[]): ProgressStep[] {
   let encoded = JSON.stringify(steps);
   if (encoded.length <= STEP_FIELD_CAPS.jsonBytes) {
     return steps;
+  }
+
+  for (const step of steps) {
+    if (encoded.length <= STEP_FIELD_CAPS.jsonBytes) {
+      return steps;
+    }
+    if (isSubagentText(step) && stripHeavyField(step, "output")) {
+      encoded = JSON.stringify(steps);
+    }
   }
 
   for (const field of HEAVY_FIELDS) {
@@ -85,7 +90,23 @@ export function enforceStepBudget(steps: ProgressStep[]): ProgressStep[] {
   return steps;
 }
 
-/** Budget-enforce then stringify — use for every activityLog / heartbeat payload. */
 export function serializeSteps(steps: ProgressStep[]): string {
   return JSON.stringify(enforceStepBudget(steps));
+}
+
+export function serializeFinalSteps(
+  steps: ProgressStep[],
+  finalText: string,
+): string {
+  const final = finalText.trim();
+  const kept = final
+    ? steps.filter((step) => {
+        if (step.type !== "response" || step.parentToolUseId !== undefined) {
+          return true;
+        }
+        const detail = (step.detail ?? "").trim();
+        return !final.includes(detail) && !detail.startsWith(final);
+      })
+    : steps;
+  return serializeSteps(kept);
 }

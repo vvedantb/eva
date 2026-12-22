@@ -1,10 +1,9 @@
-"use client";
-
 import { useEffect, useSyncExternalStore } from "react";
-import { useThemeMode, type ThemeMode } from "@/lib/hooks/useThemeMode";
+import { nextThemeInCycle } from "@vvedantb/ui";
+import { useThemeMode } from "@/lib/hooks/useThemeMode";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
-import { api } from "@eva/backend";
+import { DEFAULT_ACCENT_COLOR, api } from "@eva/backend";
 import { writeCustomThemeHint } from "@/lib/contexts/themeHint";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import {
@@ -25,25 +24,13 @@ export type {
   CustomTheme,
 } from "@/lib/contexts/themeTokens";
 
-/** Next Light → Neutral → Dark → Light. System uses resolved appearance as the start. */
-function nextCycledTheme(
-  theme: ThemeMode,
-  appearance: "light" | "neutral" | "dark",
-): "light" | "neutral" | "dark" {
-  const current = theme === "system" ? appearance : theme;
-  if (current === "light") return "neutral";
-  if (current === "neutral") return "dark";
-  return "light";
-}
-
-/** Drops the injected accent stylesheet so `globals.css` supplies the accent. */
 function clearAccentOverride() {
   const el = document.getElementById("custom-theme-accent");
   if (el) el.remove();
 }
 
 function applyCustomThemeVars(customTheme: CustomTheme, _isDark: boolean) {
-  const accentColor = customTheme.accentColor ?? "zinc";
+  const accentColor = customTheme.accentColor ?? DEFAULT_ACCENT_COLOR;
   const radius = customTheme.radius ?? "xl";
   const fontFamily = customTheme.fontFamily ?? "inter";
   const letterSpacing = customTheme.letterSpacing ?? "tight";
@@ -62,8 +49,6 @@ function applyCustomThemeVars(customTheme: CustomTheme, _isDark: boolean) {
     LETTER_SPACING_VALUES[letterSpacing].value,
   );
 
-  // Persist hint so the next document paint can apply fonts/radius before React.
-  // Appearance is owned by ThemeModeProvider / Convex.
   writeCustomThemeHint({
     accentColor,
     radius,
@@ -71,16 +56,12 @@ function applyCustomThemeVars(customTheme: CustomTheme, _isDark: boolean) {
     letterSpacing,
   });
 
-  // Zinc matches globals.css — drop the override style so base CSS applies.
   if (accentColor === "zinc") {
     clearAccentOverride();
     return;
   }
 
   const colors = lookupAccent(accentColor);
-  // An accent this build does not define. Fall back to the CSS default instead
-  // of throwing on `colors.light`. See `lookupAccent` for why and for how to
-  // remove this.
   if (colors === undefined) {
     clearAccentOverride();
     return;
@@ -98,46 +79,26 @@ function applyCustomThemeVars(customTheme: CustomTheme, _isDark: boolean) {
 
   styleEl.textContent = `
     :root {
-      --primary: ${colors.light.primary};
-      --primary-foreground: ${colors.light.foreground};
-      --ring: ${colors.light.primary};
-      --chart-1: ${colors.light.primary};
-      --accent: ${colors.light.accent};
-      --accent-foreground: ${colors.light.accentFg};
-      --sidebar-primary: ${colors.light.primary};
-      --sidebar-primary-foreground: ${colors.light.foreground};
-      --sidebar-ring: ${colors.light.primary};
-      --sidebar-accent-foreground: ${colors.light.accentFg};
+      --accent: ${colors.light.primary};
+      --accent-foreground: ${colors.light.foreground};
+      --accent-soft: ${colors.light.accent};
+      --accent-soft-foreground: ${colors.light.accentFg};
     }
-    .dark,
-    .dark.neutral {
-      --primary: ${colors.dark.primary};
-      --primary-foreground: ${colors.dark.foreground};
-      --ring: ${colors.dark.primary};
-      --chart-1: ${colors.dark.primary};
-      --accent: ${colors.dark.accent};
-      --accent-foreground: ${colors.dark.accentFg};
-      --sidebar-primary: ${colors.dark.primary};
-      --sidebar-primary-foreground: ${colors.dark.foreground};
-      --sidebar-ring: ${colors.dark.primary};
-      --sidebar-accent-foreground: ${colors.dark.accentFg};
+    .dark {
+      --accent: ${colors.dark.primary};
+      --accent-foreground: ${colors.dark.foreground};
+      --accent-soft: ${colors.dark.accent};
+      --accent-soft-foreground: ${colors.dark.accentFg};
     }
   `;
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const { theme, appearance, setTheme: setNextTheme } = useThemeMode();
-  // Client-only gate without setState-in-effect (SSR snapshot = false).
+  const { theme, appearance, setTheme } = useThemeMode();
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,
     () => false,
-  );
-  const syncedTheme = useQuery(api.auth.getTheme);
-  const setThemeMutation = useMutation(api.auth.setTheme).withOptimisticUpdate(
-    (localStore, args) => {
-      localStore.setQuery(api.auth.getTheme, {}, args.theme);
-    },
   );
   const syncedCustomTheme = useQuery(api.auth.getCustomTheme);
   const setCustomThemeMutation = useMutation(
@@ -147,32 +108,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
-    if (syncedTheme === undefined || syncedTheme === null) return;
-    if (syncedTheme !== theme) {
-      setNextTheme(syncedTheme);
-    }
-  }, [syncedTheme]);
-
-  useEffect(() => {
     if (syncedCustomTheme === undefined) return;
     const customTheme = syncedCustomTheme ?? {};
-    // Neutral is dark-family — accent `.dark` rules apply via the `dark` class.
     applyCustomThemeVars(customTheme, appearance !== "light");
   }, [syncedCustomTheme, appearance]);
 
-  // Every mode persists, System included — it is a preference ("follow the OS"),
-  // not a resolved appearance, so it has to survive a reload like the others.
-  const setTheme = (next: ThemeMode) => {
-    setNextTheme(next);
-    void catchMutationError(
-      setThemeMutation({ theme: next }),
-      "Couldn't save theme",
-      "theme-mode",
-    );
-  };
-
   const toggleTheme = () => {
-    setTheme(nextCycledTheme(theme, appearance));
+    setTheme(nextThemeInCycle(theme === "system" ? appearance : theme));
   };
 
   const setCustomTheme = (customTheme: CustomTheme) => {

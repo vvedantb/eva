@@ -1,0 +1,78 @@
+import { v } from "convex/values";
+import { internalMutation, type MutationCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import { taskBranchName } from "../_git/branchNames";
+import { normalizeAIModel } from "../validators";
+import { loadTaskBaseBranch } from "./resolveBaseBranch";
+import { ensureMainChat } from "../_sessionChats/helpers";
+import { queueSystemChatMessage } from "../_sessions/execution";
+import { loadWorkSession } from "../_sessions/record";
+import {
+  findPullRequestByUrl,
+  recordPullRequest,
+  type PrState,
+} from "../_pullRequests/store";
+
+export async function recordTaskPullRequest(
+  ctx: MutationCtx,
+  args: {
+    sessionId: Id<"sessions">;
+    prUrl: string;
+    state?: PrState;
+  },
+): Promise<void> {
+  const session = await loadWorkSession(ctx.db, args.sessionId);
+  if (!session) return;
+  const [existing, baseBranch] = await Promise.all([
+    findPullRequestByUrl(ctx.db, args.prUrl),
+    loadTaskBaseBranch(ctx.db, session),
+  ]);
+  await recordPullRequest(ctx, {
+    owner: { kind: "session", sessionId: session._id },
+    repoId: session.repoId,
+    prUrl: args.prUrl,
+    state: existing?.state ?? args.state ?? "draft",
+    primary: true,
+    origin: "eva",
+    headBranch: taskBranchName(session),
+    baseBranch,
+    title: session.title,
+  });
+}
+
+function prOpenFollowUp(prUrl: string): string {
+  return `PR ${prUrl} is open. If your brief or the coordinator told you to merge after CI, do it now (ready, watch checks, fix, merge). If not, end the turn.`;
+}
+
+export const recordManualTaskPr = internalMutation({
+  args: {
+    sessionId: v.id("sessions"),
+    prUrl: v.string(),
+    draft: v.boolean(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const alreadyTracked =
+      (await findPullRequestByUrl(ctx.db, args.prUrl)) !== null;
+    await recordTaskPullRequest(ctx, {
+      sessionId: args.sessionId,
+      prUrl: args.prUrl,
+      state: args.draft ? "draft" : "open",
+    });
+    const session = await loadWorkSession(ctx.db, args.sessionId);
+    if (alreadyTracked || !session || session.projectId === undefined) return null;
+    const chat = await ensureMainChat(ctx, session);
+    const repo = await ctx.db.get(session.repoId);
+    await queueSystemChatMessage(ctx, {
+      context: { session, chat },
+      userId: session.createdBy ?? session.userId,
+      content: prOpenFollowUp(args.prUrl),
+      systemSender: { kind: "agent", name: "Eva" },
+      settings: {
+        model: normalizeAIModel(chat.lastModel ?? repo?.defaultModel),
+        providerAccountId: chat.providerAccountId,
+      },
+    });
+    return null;
+  },
+});

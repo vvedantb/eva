@@ -23,25 +23,11 @@ const revertResultValidator = v.union(
 
 type RevertResult = Infer<typeof revertResultValidator>;
 
-/** One (repo path, target sha) pair a revert resets. */
 export type RevertTarget = {
-  /**
-   * Absolute clone path. `undefined` selects the primary repo via
-   * `workspaceDirShell()` at exec time — the pre-multi-repo scalar fallback,
-   * used whenever the message has no `beforeShas` array.
-   */
   path: string | undefined;
   sha: string;
 };
 
-/**
- * Which (path, sha) pairs a "restore to before this turn" should reset. Prefers
- * the multi-repo `beforeShas` array (one entry per repo the turn checked out)
- * when the message recorded one; falls back to the single scalar `beforeSha`
- * for the primary repo otherwise (turns from before multi-repo checkpoints
- * existed, and every single-repo session). Pure so the decision is
- * unit-testable without a sandbox.
- */
 export function revertTargets(message: {
   beforeSha?: string;
   beforeShas?: Array<{ path: string; sha: string }>;
@@ -58,14 +44,6 @@ export function revertTargets(message: {
   return [];
 }
 
-/**
- * "Restore to before this turn": puts the workspace back to the tree of the
- * turn's `beforeSha` as a NEW commit on the session branch, then pushes. History
- * is never rewritten — a restore is one more commit the PR shows, and the user
- * can restore again to undo it. `git read-tree --reset -u` reads the whole tree
- * (adds, deletes, binaries) without the conflict surface of `git revert`
- * across the merge commits `synchronizeForPush` may have added.
- */
 export const revertSessionToTurn = action({
   args: {
     sessionId: v.id("sessions"),
@@ -77,7 +55,6 @@ export const revertSessionToTurn = action({
       sessionId: args.sessionId,
       messageId: args.messageId,
     });
-    // Access is checked before any status leaks back to the caller.
     const repo = await getActionRepoWithAccess(ctx, context.repoId);
     if (context.status !== "ok") return { status: context.status };
 
@@ -94,8 +71,6 @@ export const revertSessionToTurn = action({
     });
     if (targets.length === 0) return { status: "sha_missing" };
 
-    // Resolve each target's owner/name for push: the primary via the already
-    // access-checked `repo`, every other path via its `sessionRepos` row.
     const linkedRepos =
       targets.length > 1 || targets[0]?.path !== undefined
         ? await ctx.runQuery(internal.sessions.listLinkedReposInternal, {
@@ -114,9 +89,6 @@ export const revertSessionToTurn = action({
       };
     });
 
-    // All-or-nothing: verify every sha exists in its repo before touching any
-    // of them. The sandbox may be a fresh VM that only cloned recent history —
-    // try to fetch the exact commit before declaring it missing.
     for (const target of resolved) {
       const sha = quote([target.sha]);
       const known = await execHandle(
@@ -132,8 +104,6 @@ export const revertSessionToTurn = action({
       }
     }
 
-    // Local edits (terminal, code-server) in any repo would be swept into the
-    // restore commit unnoticed; make the user deal with them first.
     for (const target of resolved) {
       const dirty = await execHandle(
         handle,
@@ -189,8 +159,6 @@ export const revertSessionToTurn = action({
       }
     }
 
-    // Primary repo's commit, when reverted, else the first target's — a
-    // single-repo session always has exactly one.
     const primaryCommit =
       commits.find((commit) => commit.path === undefined) ?? commits[0];
     const commitSha = primaryCommit ? primaryCommit.sha : "";
@@ -198,14 +166,12 @@ export const revertSessionToTurn = action({
 
     if (pushed) {
       await ctx.runMutation(internal.sessionWorkflow.postSystemAlert, {
-        sessionId: args.sessionId,
+        chatId: context.chatId,
         content: `Restored workspace to before turn ${context.turnNumber} (commit ${shortSha})`,
       });
     } else {
-      // The restore commit(s) exist locally either way; the next turn's
-      // persistTurnWork (or PublishRecoveryBanner) will push them.
       await ctx.runMutation(internal.sessionWorkflow.postSystemAlert, {
-        sessionId: args.sessionId,
+        chatId: context.chatId,
         content: `Restored workspace to before turn ${context.turnNumber} (commit ${shortSha}), but the push failed`,
         errorDetail: pushErrors.join("; ") || "Push failed",
       });

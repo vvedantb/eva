@@ -1,26 +1,37 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "convex/react";
+import { IconBrain } from "@tabler/icons-react";
 import { api } from "@eva/backend";
 import {
   ActivityTasks,
-  Reasoning,
-  ReasoningTrigger,
-  CollapsibleContent,
   Shimmer,
+  AgentTraceCollapsible,
+  AgentTraceCollapsibleContent,
+  AgentTraceCollapsibleTrigger,
+  AgentTraceIcon,
+  AgentTraceLine,
+  AgentTraceTitle,
+  Collapsible,
+  CollapsibleContent,
   Spinner,
-  formatElapsed,
-  useElapsedSeconds,
-} from "@eva/ui";
+  formatActivityElapsed,
+  useActivityElapsedSeconds,
+  RollingNumber,
+  type ActivityLayout,
+  type ActivityStep,
+} from "@vvedantb/ui";
 import {
   isEmptyActivityPayload,
   isSandboxStartupActivity,
   parseActivitySteps,
 } from "@eva/shared/parseActivitySteps";
 import { formatDuration } from "@eva/shared/duration";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
+import { splitStepsAtQuestions, type QuestionSplitChunk } from "@eva/shared";
+import { AssistantQuestionRecord } from "@/lib/components/chat/_components/AssistantQuestionCards";
+import { useActivityLayout } from "@/lib/hooks/useActivityLayout";
 import { SandboxStartupIndicator } from "@/lib/components/sandbox/SandboxStartupIndicator";
+import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
 import {
   silentStreamDelayMs,
   thinkingHeartbeatLabel,
@@ -28,16 +39,10 @@ import {
   visibleActivityKey,
 } from "@/lib/components/streamingActivityHeartbeat";
 
-/**
- * How long an empty-but-live activity payload is treated as ordinary startup
- * lag before the placeholder admits it is receiving nothing. Every turn opens
- * with a few empty writes, so a shorter grace period would cry wolf on healthy
- * runs; past a minute the silence is the story.
- */
 const SILENT_STREAM_NOTICE_AFTER_SECONDS = 60;
 
 function SimpleViewWorkingStatus({ startedAt }: { startedAt?: number }) {
-  const elapsed = useElapsedSeconds(startedAt, true);
+  const elapsed = useActivityElapsedSeconds(startedAt, true);
   return (
     <div className="flex items-center gap-2 text-muted-foreground text-sm">
       <Spinner size="sm" />
@@ -45,7 +50,7 @@ function SimpleViewWorkingStatus({ startedAt }: { startedAt?: number }) {
         <Shimmer as="span" duration={2.5} spread={1.5}>
           Working for
         </Shimmer>{" "}
-        <span className="tabular-nums">{formatElapsed(elapsed)}</span>
+        <RollingNumber value={formatActivityElapsed(elapsed)} />
       </span>
     </div>
   );
@@ -60,7 +65,7 @@ function SimpleViewHeartbeat({
   isStreaming: boolean;
   startedAt?: number;
 }) {
-  const sinceLastOutput = useElapsedSeconds(
+  const sinceLastOutput = useActivityElapsedSeconds(
     lastOutputAt,
     Boolean(isStreaming && startedAt),
   );
@@ -79,9 +84,7 @@ function useSilentStreamNotice(
   startedAt: number | undefined,
 ) {
   const [silent, setSilent] = useState(false);
-  /* eslint-disable no-effect/no-adjust-state-on-prop-change --
-     The notice appears on a timer, not on the prop change itself: the stream
-     has to stay empty for N seconds before it flips. */
+  /* eslint-disable no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
     if (!isStreaming || !isEmptyActivityPayload(activity)) {
       setSilent(false);
@@ -104,10 +107,6 @@ function useSilentStreamNotice(
   return silent;
 }
 
-/**
- * Clock of last *visible* work. Reasoning-token updates leave this alone so
- * a long think still heartbeats instead of looking like a hang.
- */
 function useLastVisibleOutputAt(
   activity: string | undefined,
   isStreaming: boolean,
@@ -120,9 +119,7 @@ function useLastVisibleOutputAt(
     visibleKey ? Date.now() : (startedAt ?? Date.now()),
   );
 
-  /* eslint-disable no-effect/no-derived-state, no-effect/no-event-handler --
-     `Date.now()` is not derivable: the value being stored is *when* the stream
-     last changed, which can only be read at the moment the change lands. */
+  /* eslint-disable no-effect/no-derived-state, no-effect/no-event-handler */
   useEffect(() => {
     if (startedAt !== prevStartedAtRef.current) {
       prevStartedAtRef.current = startedAt;
@@ -158,14 +155,10 @@ export function StreamingActivityDisplay({
   thinkingLabel?: string;
   startedAt?: number;
   onOpenFile?: (path: string) => void;
-  /**
-   * The stream is a sandbox startup run. Set it where the caller already knows
-   * (the session chat reads the startup stream directly); elsewhere the steps
-   * themselves give it away.
-   */
   isSandboxStartup?: boolean;
 }) {
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const layout = useActivityLayout();
   const lastOutputAt = useLastVisibleOutputAt(activity, isStreaming, startedAt);
   const streamIsSilent = useSilentStreamNotice(
     activity,
@@ -175,7 +168,7 @@ export function StreamingActivityDisplay({
   const startingSandbox =
     isSandboxStartup || isSandboxStartupActivity(activity);
 
-  if (simpleView) {
+  if (simpleChatActivity) {
     if (!isStreaming) return null;
     if (startingSandbox) return <SandboxStartupIndicator />;
     return (
@@ -190,10 +183,14 @@ export function StreamingActivityDisplay({
     );
   }
 
+  if (startingSandbox && isStreaming) {
+    return <SandboxStartupSteps activity={activity} startedAt={startedAt} />;
+  }
+
   const steps = parseActivitySteps(activity);
 
   return (
-    <ActivityTasks
+    <ActivityTimeline
       steps={
         steps ?? [
           {
@@ -210,20 +207,128 @@ export function StreamingActivityDisplay({
       icon={icon}
       startedAt={startedAt}
       onOpenFile={onOpenFile}
+      layout={layout}
     />
   );
 }
 
-/**
- * The untrimmed activity payload for a transcript message, fetched only once a
- * reader opens a fold that could show the stripped step detail.
- *
- * `messages.listByParent` ships steps without their `output`/`edits`/
- * `contentPreview` — roughly half the activity bytes on a heavy session, none
- * of it on screen until a disclosure opens. Deliberately the uncached
- * `useQuery`: the subscription should die with the chat rather than keep the
- * bytes this whole change exists to avoid.
- */
+interface ActivityTimelineProps {
+  steps: ActivityStep[];
+  isStreaming?: boolean;
+  name?: string;
+  icon?: ReactNode;
+  startedAt?: number;
+  duration?: string;
+  onOpenFile?: (path: string) => void;
+  onRequestFullDetail?: () => void;
+  layout: ActivityLayout;
+}
+
+function ActivityTimeline(props: ActivityTimelineProps) {
+  const chunks = splitStepsAtQuestions(props.steps);
+  if (chunks.length === 1) return <ActivityTasks {...props} />;
+  if (!props.isStreaming && props.duration && props.layout === "folded") {
+    return (
+      <FoldedQuestionTimeline
+        {...props}
+        duration={props.duration}
+        chunks={chunks}
+      />
+    );
+  }
+  return <QuestionChunks {...props} chunks={chunks} />;
+}
+
+function QuestionChunks({
+  chunks,
+  isStreaming,
+  name,
+  icon,
+  startedAt,
+  onOpenFile,
+  onRequestFullDetail,
+  layout,
+}: Omit<ActivityTimelineProps, "steps" | "duration"> & {
+  chunks: QuestionSplitChunk<ActivityStep>[];
+}) {
+  return chunks.map((chunk, index) => {
+    const isLast = index === chunks.length - 1;
+    return (
+      <div key={chunk.question?.toolUseId ?? index}>
+        <ActivityTasks
+          steps={chunk.steps}
+          isStreaming={isLast ? isStreaming : false}
+          name={name}
+          icon={icon}
+          startedAt={startedAt}
+          onOpenFile={onOpenFile}
+          onRequestFullDetail={onRequestFullDetail}
+          layout={layout}
+        />
+        {chunk.question ? (
+          <AssistantQuestionRecord step={chunk.question} />
+        ) : null}
+      </div>
+    );
+  });
+}
+
+function FoldedQuestionTimeline({
+  duration,
+  onRequestFullDetail,
+  ...props
+}: Omit<ActivityTimelineProps, "steps" | "duration"> & {
+  duration: string;
+  chunks: QuestionSplitChunk<ActivityStep>[];
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Collapsible
+        className="group text-sm"
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) onRequestFullDetail?.();
+        }}
+      >
+        <div className="border-b border-border pb-1.5">
+          <AgentTraceCollapsibleTrigger>
+            <AgentTraceLine>
+              <AgentTraceTitle>{`Worked for ${duration}`}</AgentTraceTitle>
+            </AgentTraceLine>
+          </AgentTraceCollapsibleTrigger>
+        </div>
+        <CollapsibleContent className="mt-2">
+          <QuestionChunks
+            {...props}
+            {...(onRequestFullDetail ? { onRequestFullDetail } : {})}
+          />
+        </CollapsibleContent>
+      </Collapsible>
+      {open
+        ? null
+        : props.chunks.map((chunk, index) =>
+            chunk.question ? (
+              <AssistantQuestionRecord
+                key={chunk.question.toolUseId ?? index}
+                step={chunk.question}
+              />
+            ) : null,
+          )}
+    </>
+  );
+}
+
+export function sandboxStartupTail(
+  activity: string | undefined,
+  show: boolean,
+): ReactNode {
+  return show ? (
+    <StreamingActivityDisplay activity={activity} isSandboxStartup />
+  ) : null;
+}
+
 function useFullActivityLog(messageId: string | undefined) {
   const [requested, setRequested] = useState(false);
   const fullLog = useQuery(
@@ -243,29 +348,23 @@ export function ActivityLogDisplay({
   icon,
   startedAt,
   finishedAt,
-  finalText,
   onOpenFile,
 }: {
   activityLog: string;
-  /**
-   * Transcript messages only. Enables on-demand loading of the step detail
-   * `messages.listByParent` trimmed; surfaces with an inline log (project and
-   * doc interviews) leave it unset and render what they were given.
-   */
   messageId?: string;
   name?: string;
   icon?: ReactNode;
   startedAt?: number;
   finishedAt?: number;
-  finalText?: string;
   onOpenFile?: (path: string) => void;
 }) {
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const layout = useActivityLayout();
   const { fullLog, request } = useFullActivityLog(messageId);
   const duration =
     startedAt && finishedAt ? formatDuration(startedAt, finishedAt) : undefined;
 
-  if (simpleView) {
+  if (simpleChatActivity) {
     return null;
   }
 
@@ -273,35 +372,38 @@ export function ActivityLogDisplay({
 
   if (steps) {
     return (
-      <ActivityTasks
+      <ActivityTimeline
         steps={steps}
         name={name}
         icon={icon}
         duration={duration}
-        finalText={finalText}
         onOpenFile={onOpenFile}
         onRequestFullDetail={request}
+        layout={layout}
       />
     );
   }
 
-  // No parseable steps: a text-only reply (no tools) has an empty activity log
-  // ("[]"). Render nothing rather than a "View logs" accordion wrapping a bare
-  // "[]". The raw fallback below is only for a genuinely non-empty, unparseable
-  // log (kept for debugging odd payloads).
   const trimmedLog = activityLog.trim();
   if (trimmedLog === "" || trimmedLog === "[]") {
     return null;
   }
 
   return (
-    <Reasoning defaultOpen={false}>
-      <ReasoningTrigger getThinkingMessage={() => "View logs"} />
-      <CollapsibleContent className="mt-4 text-sm text-muted-foreground">
+    <AgentTraceCollapsible defaultOpen={false}>
+      <AgentTraceCollapsibleTrigger>
+        <AgentTraceLine>
+          <AgentTraceIcon>
+            <IconBrain />
+          </AgentTraceIcon>
+          <AgentTraceTitle>View logs</AgentTraceTitle>
+        </AgentTraceLine>
+      </AgentTraceCollapsibleTrigger>
+      <AgentTraceCollapsibleContent>
         <pre className="whitespace-pre-wrap max-sm:wrap-break-word font-mono text-xs max-h-64 overflow-y-auto scroll-fade">
           {activityLog}
         </pre>
-      </CollapsibleContent>
-    </Reasoning>
+      </AgentTraceCollapsibleContent>
+    </AgentTraceCollapsible>
   );
 }

@@ -1,8 +1,7 @@
 import { WorkflowManager, type WorkflowId } from "@convex-dev/workflow";
 import { components } from "./_generated/api";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 
-/** Shared workflow manager instance with retry and parallelism configuration. */
 export const workflow = new WorkflowManager(components.workflow, {
   workpoolOptions: {
     defaultRetryBehavior: {
@@ -11,11 +10,6 @@ export const workflow = new WorkflowManager(components.workflow, {
       base: 2,
     },
     retryActionsByDefault: true,
-    // Shared across every workflow type (sessions, tasks, design, projects…).
-    // At 10, a burst of concurrent turns queued steps behind each other and a
-    // warm session turn's handoff could wait 10s+ in the pool — the "slow hi".
-    // Raised to cut that head-of-line wait; Convex scales the functions, this
-    // cap is backpressure, not a hard resource limit.
     maxParallelism: 30,
   },
 });
@@ -31,7 +25,24 @@ export function toWorkflowId(workflowId: string): WorkflowId {
   return workflowId as WorkflowId;
 }
 
-/** Cancels a tracked workflow, swallowing errors when it has already completed or been cancelled. */
+/**
+ * True while a tracked workflow is still running. A slot left by a workflow
+ * that crashed or finished without clearing it reads as free, so a busy guard
+ * never locks the user out until the `TURN_BACKSTOP_MS` watchdog runs.
+ */
+export async function isTrackedWorkflowRunning(
+  ctx: QueryCtx,
+  workflowId: string | undefined,
+): Promise<boolean> {
+  if (!workflowId) return false;
+  try {
+    const status = await workflow.status(ctx, toWorkflowId(workflowId));
+    return status.type === "inProgress";
+  } catch {
+    return false;
+  }
+}
+
 export async function cancelTrackedWorkflow(
   ctx: MutationCtx,
   workflowId: string | undefined,
@@ -40,6 +51,5 @@ export async function cancelTrackedWorkflow(
   try {
     await workflow.cancel(ctx, toWorkflowId(workflowId));
   } catch {
-    // Workflow may have already completed or been cancelled
   }
 }

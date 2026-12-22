@@ -1,31 +1,20 @@
-import type { ActivityStep } from "@eva/ui";
+import type { ActivityStep } from "@vvedantb/ui";
 import type { BackgroundAgentEntry } from "@eva/backend";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 
-/**
- * One sub-agent (an `Agent`/`Task` tool run), folded from the activity logs
- * the daemon already persists plus the entity's `backgroundAgents` lifecycle
- * entries. Keyed by the spawning tool_use id — the only identity both sources
- * share.
- */
 export interface SubagentView {
   toolUseId: string;
-  /** The prompt/description the agent was spawned with. */
   title: string;
-  /** Raw lifecycle status ("running", "completed", "failed", "stale", ...). */
   status: string;
   backgrounded: boolean;
   startedAt?: number;
   settledAt?: number;
-  /** The agent's transcript: steps it ran, in execution order. */
   steps: ActivityStep[];
-  /** Final report from the Agent tool result, when the log captured it. */
   resultText?: string;
 }
 
 export type SubagentTone = "active" | "success" | "danger" | "muted";
 
-/** Dot colour bucket for a lifecycle status; unknown statuses read as settled. */
 export function subagentTone(status: string): SubagentTone {
   if (status === "running" || status === "pending") return "active";
   if (status === "completed") return "success";
@@ -44,37 +33,21 @@ function subagentTitle(step: ActivityStep): string | undefined {
   const detail = step.detail?.trim();
   if (detail) return detail;
   const label = step.label.trim();
-  // The parser's placeholder labels carry no information worth showing.
   if (label && label !== "Running agent..." && label !== "Ran agent") {
     return label;
   }
   return undefined;
 }
 
-/**
- * Folds persisted message activity logs, the live streaming payload, and
- * `backgroundAgents` lifecycle entries into one roster. Order is spawn order
- * (first observation wins). Later sources refine earlier ones: streaming may
- * repeat what the last message already persisted, and lifecycle entries are
- * the status/timestamps source of truth, so overlays never duplicate an agent
- * — they merge by tool_use id.
- */
 export function deriveSubagents({
   activityLogs,
   streamingActivity,
   backgroundAgents,
   sandboxRunning = true,
 }: {
-  /** Persisted `message.activityLog` payloads, in message order. */
   activityLogs: ReadonlyArray<string | undefined>;
-  /** Live `streamingActivity.currentActivity` — pass only while a turn runs. */
   streamingActivity?: string;
   backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
-  /**
-   * A sub-agent cannot outlive its sandbox, but a stop can strand entries as
-   * "running" before the daemon settles them. When false, active statuses
-   * read as stale instead of running forever.
-   */
   sandboxRunning?: boolean;
 }): SubagentView[] {
   const byId = new Map<string, SubagentView>();
@@ -115,9 +88,6 @@ export function deriveSubagents({
     }
     for (const [parentId, kids] of childrenByParent) {
       const agent = upsert(parentId);
-      // A later source repeating the same agent carries at least as many
-      // steps; replacing (not appending) keeps persisted + streaming from
-      // double-counting the same turn.
       if (kids.length >= agent.steps.length) agent.steps = kids;
     }
   };

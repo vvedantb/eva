@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@eva/backend";
@@ -15,7 +13,6 @@ interface ProjectBreadcrumbProps {
   title: string;
 }
 
-/** `Projects > <name>`, where the leaf switches between the repo's projects. */
 export function ProjectBreadcrumb({
   projectId,
   title,
@@ -44,6 +41,7 @@ export function ProjectBreadcrumb({
 
   return (
     <RepoSectionBreadcrumb
+      size="sm"
       sectionLabel="Projects"
       onSectionClick={() => navigate({ to: toInternalRepoHref(`${basePath}/projects`) })}
       entityLabel={title}

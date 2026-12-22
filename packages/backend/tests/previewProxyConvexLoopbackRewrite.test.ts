@@ -1,16 +1,6 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { extractFunctionSource } from "./_helpers/previewProxySource";
 
-/**
- * Guards the loopback-Convex rewrite injected into preview pages. A sandbox's
- * local Convex backend mints absolute URLs from its own origin, so
- * storage.generateUploadUrl() / storage.getUrl() hand the browser
- * http://127.0.0.1:3210/… addresses only the sandbox itself can reach —
- * uploads from the preview fail with a network error (reported on
- * eProcurement). The injected script must divert fetch/XHR/WebSocket calls
- * and src/href attributes onto the authenticated /__convex and /__convex-site
- * prefixes of the page's own origin, and leave every other URL alone.
- */
 
 const source = extractFunctionSource(
   'const convexRewriteScript = "(" + function () {',

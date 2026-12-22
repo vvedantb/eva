@@ -1,7 +1,21 @@
-/**
- * Cancel vs concurrent startExecute: a newer staged prompt or a different
- * tracked workflow must not be treated as the cancel's own turn.
- */
+import type { MutationCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import { cancelTrackedWorkflow } from "../workflowManager";
+import {
+  clearStreamingActivity,
+  readStreamingActivity,
+  finalizeCancelledAssistantMessage,
+} from "../streaming";
+import { finalizeOpenSyntheticTurnOnCancel } from "./chatResult";
+import {
+  closeOpenTurn,
+  closeTurnForWorkflow,
+  type ChatTurnEntityId,
+} from "./turnStore";
+import { newestChatRow } from "../_messages/taskEvents";
+
+const CANCELLED_BY_USER = "Cancelled by the user";
+
 export function detectCancelSupersession(input: {
   latestPendingTurn?: { requestedAt: number };
   cancelPendingRequestedAt?: number;
@@ -22,5 +36,84 @@ export function detectCancelSupersession(input: {
     newerTurnStaged,
     newerWorkflowTracked,
     cancelOwnsCurrentTurn: !newerTurnStaged && !newerWorkflowTracked,
+  };
+}
+
+type CancellableChatEntity = {
+  pendingTurn?: { requestedAt: number };
+  syntheticTurnMessageId?: Id<"messages">;
+};
+
+export async function cancelChatTurn<TEntity extends CancellableChatEntity>(
+  ctx: MutationCtx,
+  p: {
+    id: ChatTurnEntityId;
+    entity: TEntity;
+    activeWorkflowId: (
+      entity: TEntity,
+    ) => string | undefined | Promise<string | undefined>;
+    streamingEntityId: string;
+    interrupt: () => Promise<void>;
+    getLatest: () => Promise<TEntity | null>;
+  },
+): Promise<{
+  cancelOwnsCurrentTurn: boolean;
+  clearsWorkflow: boolean;
+  clearsPendingTurn: boolean;
+} | null> {
+  const workflowIdToCancel = await p.activeWorkflowId(p.entity);
+  const pendingRequestedAt = p.entity.pendingTurn?.requestedAt;
+
+  await cancelTrackedWorkflow(ctx, workflowIdToCancel);
+  await p.interrupt();
+
+  if (workflowIdToCancel !== undefined) {
+    await closeTurnForWorkflow(ctx, p.id, workflowIdToCancel, "cancelled", {
+      error: CANCELLED_BY_USER,
+    });
+  }
+
+  const streaming = await readStreamingActivity(ctx, p.streamingEntityId);
+
+  const latest = await p.getLatest();
+  if (!latest) return null;
+  const latestWorkflowId = await p.activeWorkflowId(latest);
+
+  const { cancelOwnsCurrentTurn } = detectCancelSupersession({
+    latestPendingTurn: latest.pendingTurn,
+    cancelPendingRequestedAt: pendingRequestedAt,
+    latestActiveWorkflowId: latestWorkflowId,
+    cancelWorkflowId: workflowIdToCancel,
+  });
+
+  if (cancelOwnsCurrentTurn) {
+    const syntheticTurnMessageId = latest.syntheticTurnMessageId;
+    const last = await newestChatRow(ctx.db, p.id);
+    if (
+      last &&
+      last.role === "assistant" &&
+      last.finishedAt === undefined &&
+      last._id !== syntheticTurnMessageId
+    ) {
+      await finalizeCancelledAssistantMessage(ctx, last, streaming);
+    }
+    await finalizeOpenSyntheticTurnOnCancel(
+      ctx,
+      syntheticTurnMessageId,
+      streaming,
+    );
+    await closeOpenTurn(ctx, p.id, "cancelled", { error: CANCELLED_BY_USER });
+  }
+
+  await clearStreamingActivity(ctx, p.streamingEntityId);
+
+  return {
+    cancelOwnsCurrentTurn,
+    clearsWorkflow:
+      workflowIdToCancel !== undefined &&
+      latestWorkflowId === workflowIdToCancel,
+    clearsPendingTurn:
+      pendingRequestedAt !== undefined &&
+      latest.pendingTurn?.requestedAt === pendingRequestedAt,
   };
 }

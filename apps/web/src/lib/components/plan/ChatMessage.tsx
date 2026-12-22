@@ -1,15 +1,11 @@
-"use client";
-
 import {
-  Avatar,
-  AvatarFallback,
   Message as AIMessage,
   MessageContent,
-  MessageResponse,
-  motionFast,
-} from "@eva/ui";
-import { UserInitials } from "@eva/shared/user-initials";
-import { EvaIcon } from "@/lib/components/EvaIcon";
+  tokenTransition,
+  Markdown,
+} from "@vvedantb/ui";
+import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
+import { IconEva } from "@vvedantb/ui/brand";
 import dayjs from "@eva/shared/dates";
 import type { Id } from "@eva/backend";
 import {
@@ -25,9 +21,6 @@ interface ChatMessageProps {
   logs?: string;
   isStreaming?: boolean;
   userId?: Id<"users">;
-  // Stamped when the assistant placeholder was inserted (drives the live
-  // timer while streaming) and when the run completed (drives the static
-  // duration label on the collapsed activity accordion).
   startedAt?: number;
   finishedAt?: number;
 }
@@ -44,17 +37,14 @@ export function ChatMessage({
   const isUser = role === "user";
 
   const evaIcon = (
-    <EvaIcon
-      size={20}
-      className="rounded-full outline-solid outline-1 outline-black/10 dark:outline-white/10"
-    />
+    <IconEva title="Eva" size={20} />
   );
 
   const messageBody = (
     <m.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={motionFast}
+      transition={tokenTransition.fast}
     >
       <AIMessage from={role}>
         <MessageContent
@@ -85,12 +75,9 @@ export function ChatMessage({
                       icon={evaIcon}
                       startedAt={startedAt}
                       finishedAt={finishedAt}
-                      finalText={content}
                     />
                   )}
-                  <MessageResponse className="prose prose-sm dark:prose-invert max-w-none">
-                    {content}
-                  </MessageResponse>
+                  <Markdown className="text-sm">{content}</Markdown>
                 </>
               )}
             </>
@@ -100,27 +87,18 @@ export function ChatMessage({
           <div className="flex items-center justify-end gap-2 mt-0.5 ml-auto">
             {startedAt !== undefined ? (
               <div className="reveal-on-hover transition-opacity flex items-center gap-3">
-                <span className="text-[11px] text-muted-foreground/60">
+                <span className="text-2xs text-muted-foreground/60">
                   {dayjs(startedAt).format("h:mm A")}
                 </span>
               </div>
             ) : null}
-            {userId ? (
-              <UserInitials userId={userId} hideLastSeen size="md" />
-            ) : (
-              <Avatar className="h-7 w-7">
-                <AvatarFallback className="bg-secondary text-xs text-muted-foreground">
-                  U
-                </AvatarFallback>
-              </Avatar>
-            )}
+            <UserMessageAvatar userId={userId} size="md" />
           </div>
         )}
       </AIMessage>
     </m.div>
   );
 
-  // Activity stream isn't copyable message text — only wrap finished turns.
   if (isStreaming) return messageBody;
 
   return (

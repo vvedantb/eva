@@ -1,90 +1,210 @@
-import type { DatabaseReader } from "../_generated/server";
+import type { DatabaseReader, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import { findOpenTurn, type TurnEntityId } from "./turnStore";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "../_shared/readLimits";
+import {
+  findCoordinatorSession,
+} from "../_sessions/owner";
+import { coordinatorProjectId } from "../_sessions/record";
 
-/**
- * Deployment bridge for workflows that started before durable Turns existed.
- * Once a session opens any durable Turn, the marker permanently removes these
- * fallbacks so stale legacy fields can never become authoritative again.
- */
-export function isLegacySessionExecuting(
-  session: Pick<
-    Doc<"sessions">,
-    "activeWorkflowId" | "syntheticTurnMessageId" | "turnLifecycleVersion"
-  >,
-): boolean {
-  return (
-    session.turnLifecycleVersion === undefined &&
-    (session.activeWorkflowId !== undefined ||
-      session.syntheticTurnMessageId !== undefined)
-  );
-}
-
-/** One indexed query per list subscription, never one turn lookup per row. */
-export async function openSessionIdsForRepo(
+export async function openChatEntityIdsForRepo(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
 ): Promise<ReadonlySet<string>> {
-  const turns = await db
-    .query("turns")
-    .withIndex("by_repo_open", (q) => q.eq("repoId", repoId).eq("open", true))
-    .collect();
-  return new Set(turns.map((turn) => turn.entityId));
+  return idsOfTurns(db, await openChatTurnsForRepo(db, repoId));
 }
 
-/** True while one named session has a turn open. */
-export async function sessionHasOpenTurn(
+export async function awaitingAnswerEntityIdsForRepo(
   db: DatabaseReader,
-  sessionId: Id<"sessions">,
+  repoId: Id<"githubRepos">,
+): Promise<ReadonlySet<string>> {
+  return awaitingAnswerIdsOf(db, await openChatTurnsForRepo(db, repoId));
+}
+
+export async function chatTurnFlagsForRepos(
+  db: DatabaseReader,
+  repoIds: Iterable<Id<"githubRepos">>,
+): Promise<{
+  openIds: ReadonlySet<string>;
+  awaitingAnswerIds: ReadonlySet<string>;
+}> {
+  const turns = (
+    await Promise.all(
+      [...new Set(repoIds)].map((repoId) => openChatTurnsForRepo(db, repoId)),
+    )
+  ).flat();
+  return {
+    openIds: await idsOfTurns(db, turns),
+    awaitingAnswerIds: await awaitingAnswerIdsOf(db, turns),
+  };
+}
+
+export async function chatTurnFlagsForSessions(
+  db: DatabaseReader,
+  sessionIds: ReadonlyArray<Id<"sessions">>,
+): Promise<{
+  openIds: ReadonlySet<string>;
+  awaitingAnswerIds: ReadonlySet<string>;
+}> {
+  const turns = (
+    await Promise.all(
+      sessionIds.map((sessionId) =>
+        db
+          .query("turns")
+          .withIndex("by_session_open", (q) =>
+            q.eq("sessionId", sessionId).eq("open", true),
+          )
+          .take(SMALL_SET_LIMIT),
+      ),
+    )
+  ).flat();
+  const [openIds, awaitingAnswerIds] = await Promise.all([
+    idsOfTurns(db, turns),
+    awaitingAnswerIdsOf(db, turns),
+  ]);
+  return { openIds, awaitingAnswerIds };
+}
+
+async function awaitingAnswerIdsOf(
+  db: DatabaseReader,
+  turns: ReadonlyArray<Doc<"turns">>,
+): Promise<ReadonlySet<string>> {
+  const asking = await Promise.all(
+    turns.map(async (turn) => {
+      const rows = await readAllPages((cursor) =>
+        pagedReader(db)
+          .query("pendingQuestions")
+          .withIndex("by_entity", (q) =>
+            q.eq("entityId", String(turn.entityId)),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
+      return rows.some((row) => row.answer === undefined) ? turn : null;
+    }),
+  );
+  return idsOfTurns(
+    db,
+    asking.filter((turn) => turn !== null),
+  );
+}
+
+async function openChatTurnsForRepo(
+  db: DatabaseReader,
+  repoId: Id<"githubRepos">,
+): Promise<Doc<"turns">[]> {
+  const turns = await db.query("turns")
+    .withIndex("by_repo_open", q => q.eq("repoId", repoId).eq("open", true))
+    .take(LIST_LIMIT);
+  if (turns.length < LIST_LIMIT) return turns;
+  return await readAllPages(cursor => pagedReader(db).query("turns")
+    .withIndex("by_repo_open", q => q.eq("repoId", repoId).eq("open", true))
+    .paginate({ cursor, numItems: READ_PAGE_SIZE }));
+}
+
+async function idsOfTurns(
+  db: DatabaseReader,
+  turns: ReadonlyArray<Doc<"turns">>,
+): Promise<ReadonlySet<string>> {
+  const ids = new Set<string>();
+  const sessionIds = new Set<Id<"sessions">>();
+  for (const turn of turns) {
+    ids.add(String(turn.entityId));
+    if (turn.sessionId !== undefined) {
+      ids.add(String(turn.sessionId));
+      sessionIds.add(turn.sessionId);
+    }
+  }
+  const sessions = new Map(
+    (await Promise.all([...sessionIds].map((id) => db.get(id))))
+      .filter((session) => session !== null)
+      .map((session) => [String(session._id), session]),
+  );
+  for (const session of sessions.values()) {
+    const projectId = coordinatorProjectId(session);
+    if (projectId) ids.add(String(projectId));
+  }
+  return ids;
+}
+
+export async function hasOpenChatTurn(
+  db: DatabaseReader,
+  entityId: Doc<"turns">["entityId"] | Id<"projects">,
 ): Promise<boolean> {
+  const projectId = db.normalizeId("projects", entityId);
+  const ownedSession = projectId ? await findCoordinatorSession(db, projectId) : null;
+  const sessionId = ownedSession?._id ?? db.normalizeId("sessions", entityId);
+  if (sessionId) {
+    const chatTurn = await db
+      .query("turns")
+      .withIndex("by_session_open", (q) =>
+        q.eq("sessionId", sessionId).eq("open", true),
+      )
+      .first();
+    if (chatTurn !== null) return true;
+  }
+  const turnEntityId = projectId ? null : turnOwnerId(db, entityId);
+  if (turnEntityId === null) return false;
   const turn = await db
     .query("turns")
     .withIndex("by_entity_open", (q) =>
-      q.eq("surface", "session").eq("entityId", String(sessionId)).eq("open", true),
+      q.eq("entityId", turnEntityId).eq("open", true),
     )
     .first();
   return turn !== null;
 }
 
-/**
- * Whether a session is mid-turn. `activeWorkflowId` alone is NOT the answer: a
- * daemon-minted continuation (`/loop`) never gets one, so anything keying off
- * that field alone reports an actively running session as idle.
- */
+function turnOwnerId(
+  db: DatabaseReader,
+  id: string,
+): Doc<"turns">["entityId"] | null {
+  return (
+    db.normalizeId("sessionChats", id) ??
+    db.normalizeId("sessions", id) ??
+    db.normalizeId("automationRuns", id) ??
+    db.normalizeId("docs", id) ??
+    db.normalizeId("evaluationReports", id)
+  );
+}
+
+export async function openChatEntityIdsFor(
+  db: DatabaseReader,
+  entityId: Doc<"turns">["entityId"] | Id<"projects">,
+): Promise<ReadonlySet<string>> {
+  return new Set(
+    (await hasOpenChatTurn(db, entityId)) ? [String(entityId)] : [],
+  );
+}
+
 export function sessionIsExecuting(
-  session: Pick<
-    Doc<"sessions">,
-    | "_id"
-    | "activeWorkflowId"
-    | "syntheticTurnMessageId"
-    | "turnLifecycleVersion"
-  >,
-  openSessionIds: ReadonlySet<string>,
+  session: Pick<Doc<"sessions">, "_id">,
+  openChatEntityIds: ReadonlySet<string>,
 ): boolean {
-  return (
-    openSessionIds.has(String(session._id)) || isLegacySessionExecuting(session)
-  );
+  return openChatEntityIds.has(String(session._id));
 }
 
-/** A quick task runs its main workflow and its sandbox chat independently. */
+export async function openTurnWorkflowId(
+  ctx: QueryCtx,
+  entityId: TurnEntityId,
+): Promise<string | undefined> {
+  return (await findOpenTurn(ctx, entityId))?.workflowId;
+}
+
 export function taskIsExecuting(
-  task: Pick<Doc<"agentTasks">, "activeWorkflowId" | "activeChatWorkflowId">,
+  task: Pick<Doc<"sessions">, "_id">,
+  openChatEntityIds: ReadonlySet<string>,
 ): boolean {
-  return (
-    task.activeWorkflowId !== undefined ||
-    task.activeChatWorkflowId !== undefined
-  );
+  return openChatEntityIds.has(String(task._id));
 }
 
-/** A project adds a build workflow to the same pair of slots. */
 export function projectIsExecuting(
-  project: Pick<
-    Doc<"projects">,
-    "activeWorkflowId" | "activeBuildWorkflowId" | "activeChatWorkflowId"
-  >,
+  project: Pick<Doc<"projects">, "_id">,
+  openChatEntityIds: ReadonlySet<string>,
 ): boolean {
-  return (
-    project.activeWorkflowId !== undefined ||
-    project.activeBuildWorkflowId !== undefined ||
-    project.activeChatWorkflowId !== undefined
-  );
+  return openChatEntityIds.has(String(project._id));
 }

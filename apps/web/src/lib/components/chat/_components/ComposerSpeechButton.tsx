@@ -1,5 +1,3 @@
-"use client";
-
 import { IconMicrophone, IconPlayerStop } from "@tabler/icons-react";
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
@@ -9,16 +7,11 @@ import {
   getSpeechRecognition,
   usePromptInputController,
   useSpeechRecognition,
-  CircleSpinner,
-} from "@eva/ui";
+  Spinner,
+} from "@vvedantb/ui";
 import { useGatewayDictation } from "@/lib/hooks/useGatewayDictation";
 import { useTranscriptPolish } from "@/lib/hooks/useTranscriptPolish";
 
-/**
- * Mic control for chat composers. When voice dictation is enabled, streams
- * through AI Gateway STT; otherwise falls back to the browser Web Speech API
- * wired through the prompt controller (fixes the old textarea-query no-op).
- */
 export function ComposerSpeechButton({ disabled }: { disabled?: boolean }) {
   const flags = useQuery(api.auth.getExperimentalFlags);
   const voiceEnabled = flags?.voiceDictation;
@@ -44,7 +37,6 @@ export function ComposerSpeechButton({ disabled }: { disabled?: boolean }) {
     );
   }
 
-  // Still loading the flag, or web speech unavailable with flag off.
   return null;
 }
 
@@ -57,7 +49,8 @@ function GatewaySpeechButton({
   value: string;
   setInput: (value: string) => void;
 }) {
-  const { isListening, isConnecting, toggle } = useGatewayDictation(setInput);
+  const { isListening, isConnecting, toggle, warm } =
+    useGatewayDictation(setInput);
   const { isPolishing, handleToggle } = useTranscriptPolish({
     value,
     setInput,
@@ -80,15 +73,16 @@ function GatewaySpeechButton({
   return (
     <PromptInputButton
       tooltip={label}
-      // The tooltip is hover-only, so on touch this is the button's only name.
       aria-label={label}
       onClick={() => handleToggle({ isListening, toggle })}
-      disabled={disabled || isConnecting || isPolishing}
+      onPointerEnter={warm}
+      onFocus={warm}
+      disabled={disabled || isPolishing}
       className={isListening && !isConnecting ? "text-destructive" : undefined}
     >
       <CrossfadeIconSlot iconKey={iconKey}>
         {iconKey === "connecting" ? (
-          <CircleSpinner size="sm" />
+          <Spinner variant="circle" size="sm" />
         ) : iconKey === "listening" ? (
           <IconPlayerStop className="size-4" />
         ) : (
@@ -135,7 +129,7 @@ function WebSpeechButton({
     >
       <CrossfadeIconSlot iconKey={iconKey}>
         {iconKey === "connecting" ? (
-          <CircleSpinner size="sm" />
+          <Spinner variant="circle" size="sm" />
         ) : iconKey === "listening" ? (
           <IconPlayerStop className="size-4" />
         ) : (

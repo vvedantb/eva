@@ -1,16 +1,18 @@
-"use client";
-
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
+import type { PrState } from "@eva/shared";
 import { m } from "motion/react";
-import type { Id } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
+import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
-  motionFast,
   toast,
-} from "@eva/ui";
+  useRequestConfirm,
+} from "@vvedantb/ui";
 import { useState } from "react";
 import { SidebarSessionItem } from "@/lib/components/sidebar/SidebarSessionItem";
+import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
 import type { SandboxStatus } from "@/lib/components/sandbox/sandboxStatusStyles";
 import {
   sessionHrefForRow,
@@ -26,93 +28,79 @@ import {
   useSendSessionForReview,
 } from "@/routes/_repo/$owner/$repo/sessions/_components/SessionReviewModal";
 import { canSendSessionForReview } from "@/routes/_repo/$owner/$repo/sessions/_utils/sessionReadOnly";
-import { requestConfirm, useAltHeld } from "@/lib/confirm";
+import { sidebarRowPresence } from "@/lib/components/sidebar/_utils/sidebarRowPresence";
 
 interface SessionItem {
   _id: Id<"sessions">;
+  repoId: Id<"githubRepos">;
   numId?: number;
   _creationTime: number;
   userId: Id<"users">;
   title: string;
   titleRegeneration?: { startedAt: number };
   status: SandboxStatus;
-  /** Set when the last wake attempt failed; the row's dot reads as an error. */
   sandboxError?: string;
   isExecuting?: boolean;
-  isOrchestrator?: boolean;
+  isAwaitingAnswer?: boolean;
+  hasUnread?: boolean;
   updatedAt?: number;
   sandboxId?: string;
   branchName?: string;
   baseBranch?: string;
   prUrl?: string;
-  prState?: "draft" | "open" | "merged" | "closed";
-  /**
-   * Set only on rows this app sees through a linked checkout: the session's
-   * primary repo, which owns its URL (see `sessionHrefForRow`).
-   */
+  prState?: PrState;
   linkedFrom?: RepoPathParts;
-  /** Linked repos cloned beside the primary; drives the `+N` badge. */
   linkedRepoCount?: number;
+  forkedFromSessionId?: Id<"sessions">;
 }
 
 interface SidebarSessionRowProps<T extends SessionItem> {
   session: T;
   isSelected: boolean;
-  /** The app whose sidebar this row sits in; the row's own repo unless linked in. */
   repo: RepoPathParts;
   onNavigate?: () => void;
   onRename?: (session: T, newTitle: string) => Promise<void>;
-  onDuplicate?: (session: T) => Promise<string>;
-  /** Active list: archive. Omit in archived list. */
-  onArchiveRequest?: (session: T) => void;
-  /** Archived list: unarchive. */
-  onUnarchive?: (session: T) => Promise<void>;
-  onDuplicateNavigate?: (pathSegment: string) => void;
+  onMarkDoneRequest?: (session: T) => void;
+  onReopen?: (session: T) => Promise<void>;
+  onForkNavigate?: (pathSegment: string) => void;
   onRenameRequest?: (session: T) => void;
+  app?: RepoWithLogo;
 }
 
-/**
- * One session row plus context menu. Active list gets rename/duplicate/archive;
- * archived list gets unarchive.
- */
 export function SidebarSessionRow<T extends SessionItem>({
   session,
   isSelected,
   repo,
   onNavigate,
   onRename,
-  onDuplicate,
-  onArchiveRequest,
-  onUnarchive,
-  onDuplicateNavigate,
+  onMarkDoneRequest,
+  onReopen,
+  onForkNavigate,
   onRenameRequest,
+  app,
 }: SidebarSessionRowProps<T>) {
   const href = sessionHrefForRow(repo, session);
-  const isArchivedList = onUnarchive !== undefined;
+  const isArchivedList = onReopen !== undefined;
   const isRegeneratingTitle = useIsRegeneratingTitle(session);
-  // Same gate the chat header uses, minus archived rows — an archived session
-  // is read-only, so opening its PR from here would be a dead end.
   const canSendForReview = !isArchivedList && canSendSessionForReview(session);
-  // Row-local: the dialog belongs to this session and the row outlives it
-  // (unlike archive, which removes the row and so is owned by the sidebar).
   const [isReviewOpen, setIsReviewOpen] = useState(false);
-  const altHeld = useAltHeld();
+  const { request: requestConfirm } = useRequestConfirm();
   const { sendForReview } = useSendSessionForReview(session._id);
+  const draftMarks = useQuery(api.drafts.listMarks, { repoId: session.repoId });
+  const hasDraft = draftMarks?.sessionIds.includes(session._id) ?? false;
+  const groupDialog = useGroupIntoProjectDialog(session);
 
   return (
     <>
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <m.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={motionFast}
+            {...sidebarRowPresence}
           >
             <SharedLayoutNavSurface
               itemId={session._id}
               isActive={isSelected}
-              className="group mx-1 rounded-menu-item"
+              className="group rounded-menu-item"
             >
               <SidebarSessionItem
                 href={href}
@@ -125,7 +113,9 @@ export function SidebarSessionRow<T extends SessionItem>({
                 status={session.status}
                 sandboxError={session.sandboxError}
                 isExecuting={session.isExecuting === true}
-                isOrchestrator={session.isOrchestrator === true}
+                isAwaitingAnswer={session.isAwaitingAnswer === true}
+                hasUnread={session.hasUnread === true}
+                hasDraft={hasDraft}
                 isSelected={isSelected}
                 onNavigate={onNavigate}
                 prUrl={session.prUrl}
@@ -133,12 +123,16 @@ export function SidebarSessionRow<T extends SessionItem>({
                 baseBranch={session.baseBranch}
                 linkedFrom={session.linkedFrom}
                 linkedRepoCount={session.linkedRepoCount}
+                forkedFromSessionId={session.forkedFromSessionId}
+                app={app}
               />
             </SharedLayoutNavSurface>
           </m.div>
         </ContextMenuTrigger>
         <ContextMenuContent onClick={(e) => e.stopPropagation()}>
           <SessionMenuItems
+            variant="context"
+            showOpenInNewTab
             session={session}
             href={href}
             isRegeneratingTitle={isRegeneratingTitle}
@@ -147,42 +141,35 @@ export function SidebarSessionRow<T extends SessionItem>({
                 ? () => onRenameRequest(session)
                 : undefined
             }
-            onDuplicate={
-              !isArchivedList && onDuplicate
-                ? () => onDuplicate(session)
-                : undefined
-            }
-            onDuplicateNavigate={onDuplicateNavigate}
+            onForkNavigate={onForkNavigate}
             onSendForReview={
               canSendForReview
                 ? () =>
                     requestConfirm(
-                      altHeld,
                       () => setIsReviewOpen(true),
                       () => {
                         void sendForReview().then((ok) => {
-                          if (ok)
-                            toast.success("Sent to the team for review.");
+                          if (ok) toast.success("Sent to the team for review.");
                         });
                       },
                     )
                 : undefined
             }
-            onUnarchive={
-              isArchivedList && onUnarchive
-                ? () => onUnarchive(session)
+            onReopen={
+              isArchivedList && onReopen
+                ? () => onReopen(session)
                 : undefined
             }
-            onArchiveRequest={
-              !isArchivedList && onArchiveRequest
-                ? () => onArchiveRequest(session)
+            onMarkDoneRequest={
+              !isArchivedList && onMarkDoneRequest
+                ? () => onMarkDoneRequest(session)
                 : undefined
             }
+            onGroupIntoProject={isArchivedList ? undefined : groupDialog.open}
           />
         </ContextMenuContent>
       </ContextMenu>
-      {/* Sibling of the menu, not a child: Radix unmounts menu content on close,
-          which would tear the dialog down with it. */}
+      {groupDialog.dialog}
       {canSendForReview ? (
         <SessionReviewModal
           sessionId={session._id}

@@ -1,15 +1,13 @@
-"use client";
-
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
+  cn,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-  cn,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import { IconChevronDown, IconUsers } from "@tabler/icons-react";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import {
@@ -17,10 +15,6 @@ import {
   sidebarNavLinkClassCompact,
 } from "@/lib/components/sidebar/SharedLayoutNav";
 
-/**
- * Home sidebar Teams row: the index link, plus an indented collapsible list of
- * the user's teams so they can jump to one without opening the Teams page.
- */
 export function HomeTeamsNav({
   pathname,
   onNavigate,
@@ -29,8 +23,7 @@ export function HomeTeamsNav({
   onNavigate?: () => void;
 }) {
   const teams = useQuery(api.teams.list);
-  const onTeams =
-    pathname === "/teams" || pathname.startsWith("/teams/");
+  const onTeams = pathname === "/teams" || pathname.startsWith("/teams/");
   const [open, setOpen] = useState(onTeams);
   const hasTeams = teams !== undefined && teams.length > 0;
   const indexActive = pathname === "/teams";
@@ -104,7 +97,7 @@ export function HomeTeamsNav({
                       logoUrl={team.logoUrl}
                       size={14}
                       fallback={
-                        <span className="flex size-3.5 items-center justify-center rounded-sm bg-muted text-[8px] font-semibold text-muted-foreground">
+                        <span className="flex size-3.5 items-center justify-center rounded-sm bg-surface-secondary text-[8px] font-medium text-muted-foreground">
                           {label.charAt(0).toUpperCase()}
                         </span>
                       }

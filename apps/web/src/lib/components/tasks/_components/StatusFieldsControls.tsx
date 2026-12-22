@@ -1,0 +1,362 @@
+import type { ReactMutation } from "convex/react";
+import type { api, Id } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  SelectLabel,
+  SelectGroup,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  tokenTransition,
+} from "@vvedantb/ui";
+import { AnimatePresence, m } from "motion/react";
+import {
+  IconFolder,
+  IconFolderPlus,
+  IconGitBranch,
+  IconInfoCircle,
+  IconBrandVercelFilled,
+} from "@tabler/icons-react";
+import {
+  statusConfig,
+  TASK_STATUSES,
+  type TaskStatus,
+} from "../TaskStatusBadge";
+import { PriorityIcon } from "@/lib/components/priority/PriorityIcon";
+import {
+  PRIORITY_LABELS,
+  PRIORITY_ORDER,
+  type Priority,
+} from "@/lib/components/priority/priorityMeta";
+import { BranchSelect } from "@/lib/components/BranchSelect";
+import {
+  FIELD_ROW_CLASS,
+  FIELD_TEXT_CLASS,
+  FIELD_TRIGGER_CLASS,
+} from "@/lib/components/fields/FieldsSection";
+import {
+  DEPLOYMENT_STATUS_CONFIG,
+  NO_PROJECT_VALUE,
+  NEW_PROJECT_VALUE,
+  NO_PRIORITY_VALUE,
+} from "./task-detail-constants";
+
+export type TaskDeploymentStatus = NonNullable<
+  FunctionReturnType<typeof api.sessions.getRunFacts>
+>["deploymentStatus"];
+type ProjectOptions = FunctionReturnType<typeof api.projects.list>;
+type UpdateTask = ReactMutation<typeof api.sessions.updateWork>;
+type UpdateStatus = ReactMutation<typeof api.sessions.updateStatus>;
+
+function StatusValue({ status }: { status: TaskStatus }) {
+  const config = statusConfig[status];
+  const Icon = config.icon;
+  return (
+    <div className="flex items-center gap-1.5">
+      <AnimatePresence mode="wait" initial={false}>
+        <m.span
+          key={status}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={tokenTransition.fast}
+          className={`flex items-center gap-1.5 ${config.text}`}
+        >
+          <Icon size={14} />
+          <span>{config.label}</span>
+        </m.span>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export function StatusSelectField({
+  taskId,
+  status,
+  updateStatus,
+  disabled,
+}: {
+  taskId: Id<"sessions">;
+  status: TaskStatus | undefined;
+  updateStatus: UpdateStatus;
+  disabled: boolean;
+}) {
+  return (
+    <Select
+      disabled={disabled}
+      value={status ?? ""}
+      onValueChange={(val) => {
+        const matched = TASK_STATUSES.find((s) => s === val);
+        if (matched) {
+          updateStatus({ id: taskId, status: matched });
+        }
+      }}
+    >
+      <SelectTrigger className={FIELD_TRIGGER_CLASS}>
+        <SelectValue placeholder="Status">
+          {status ? <StatusValue status={status} /> : null}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          <SelectLabel>Status</SelectLabel>
+          {TASK_STATUSES.map((s) => {
+            const config = statusConfig[s];
+            const Icon = config.icon;
+            return (
+              <SelectItem key={s} value={s}>
+                <div className={`flex items-center gap-1.5 ${config.text}`}>
+                  <Icon size={14} />
+                  <span>{config.label}</span>
+                </div>
+              </SelectItem>
+            );
+          })}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function PrioritySelectField({
+  taskId,
+  priority,
+  updateTask,
+  disabled,
+}: {
+  taskId: Id<"sessions">;
+  priority: Priority | undefined;
+  updateTask: UpdateTask;
+  disabled: boolean;
+}) {
+  return (
+    <Select
+      disabled={disabled}
+      value={priority ?? NO_PRIORITY_VALUE}
+      onValueChange={(val) => {
+        if (val === NO_PRIORITY_VALUE) {
+          updateTask({ id: taskId, priority: null });
+          return;
+        }
+        const matched = PRIORITY_ORDER.find((p) => p === val);
+        if (matched) {
+          updateTask({ id: taskId, priority: matched });
+        }
+      }}
+    >
+      <SelectTrigger className={FIELD_TRIGGER_CLASS}>
+        <SelectValue>
+          <div
+            className={`flex items-center gap-1.5 ${priority ? "" : "text-muted-foreground"}`}
+          >
+            <PriorityIcon level={priority} size={14} />
+            <span>{priority ? PRIORITY_LABELS[priority] : "Priority"}</span>
+          </div>
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          <SelectLabel>Priority</SelectLabel>
+          <SelectItem value={NO_PRIORITY_VALUE}>
+            <div className="flex items-center gap-1.5">
+              <PriorityIcon level={undefined} size={14} />
+              <span>No priority</span>
+            </div>
+          </SelectItem>
+          {PRIORITY_ORDER.map((p: Priority) => (
+            <SelectItem key={p} value={p}>
+              <div className="flex items-center gap-1.5">
+                <PriorityIcon level={p} size={14} />
+                <span>{PRIORITY_LABELS[p]}</span>
+              </div>
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function BaseBranchRow({
+  taskId,
+  hasProject,
+  status,
+  baseBranch,
+  updateTask,
+  disabled,
+}: {
+  taskId: Id<"sessions">;
+  hasProject: boolean;
+  status: TaskStatus | undefined;
+  disabled: boolean;
+  baseBranch: string;
+  updateTask: UpdateTask;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {!hasProject ? (
+        <m.div
+          key="base-branch"
+          className={FIELD_ROW_CLASS}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={tokenTransition.fast}
+        >
+          {status === "todo" ? (
+            <BranchSelect
+              disabled={disabled}
+              value={baseBranch}
+              onValueChange={(val) => {
+                updateTask({ id: taskId, baseBranch: val });
+              }}
+              className={`h-7 border-0 shadow-none bg-transparent px-0 hover:bg-transparent [&>svg:last-child]:hidden ${FIELD_TEXT_CLASS}`}
+            />
+          ) : (
+            <div className={`flex items-center gap-1.5 ${FIELD_TEXT_CLASS}`}>
+              <IconGitBranch size={14} className="text-muted-foreground" />
+              <span>{baseBranch}</span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <IconInfoCircle
+                    size={12}
+                    className="text-muted-foreground cursor-help"
+                  />
+                </TooltipTrigger>
+                <TooltipContent>
+                  Cannot be modified after task has run
+                </TooltipContent>
+              </Tooltip>
+            </div>
+          )}
+        </m.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+export function DeploymentRow({
+  viewVercelDeployment,
+  deploymentStatus,
+}: {
+  viewVercelDeployment: boolean;
+  deploymentStatus: TaskDeploymentStatus;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {viewVercelDeployment && deploymentStatus ? (
+        <m.div
+          key="vercel-deployment"
+          className={`${FIELD_ROW_CLASS} gap-1.5 ${FIELD_TEXT_CLASS}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={tokenTransition.fast}
+        >
+          <IconBrandVercelFilled
+            size={14}
+            className={
+              DEPLOYMENT_STATUS_CONFIG[deploymentStatus]
+                ?.iconColor ?? "text-muted-foreground"
+            }
+          />
+          <span>
+            {DEPLOYMENT_STATUS_CONFIG[deploymentStatus]
+              ?.label ?? "Unknown"}
+          </span>
+        </m.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+export function ProjectSelectField({
+  taskId,
+  projectId,
+  projectOptions,
+  onCreateProject,
+  updateTask,
+  disabled,
+}: {
+  taskId: Id<"sessions">;
+  projectId: Id<"projects"> | undefined;
+  projectOptions: ProjectOptions;
+  onCreateProject: () => void;
+  updateTask: UpdateTask;
+  disabled: boolean;
+}) {
+  const hasSelectedProject =
+    projectId !== undefined &&
+    projectOptions.some((project) => project._id === projectId);
+  const selectedProjectValue = projectId ?? NO_PROJECT_VALUE;
+  const selectedProjectTitle =
+    selectedProjectValue !== NO_PROJECT_VALUE
+      ? (projectOptions.find((p) => p._id === selectedProjectValue)?.title ??
+        "Project")
+      : "Project";
+
+  return (
+    <Select
+      disabled={disabled}
+      value={selectedProjectValue}
+      onValueChange={(val) => {
+        if (val === NEW_PROJECT_VALUE) {
+          onCreateProject();
+          return;
+        }
+        if (val === NO_PROJECT_VALUE) {
+          updateTask({ id: taskId, projectId: null });
+        } else {
+          const project = projectOptions.find((p) => p._id === val);
+          if (project) {
+            updateTask({ id: taskId, projectId: project._id });
+          }
+        }
+      }}
+    >
+      <SelectTrigger className={FIELD_TRIGGER_CLASS}>
+        <SelectValue placeholder="Project">
+          <div
+            className={`flex items-center gap-1.5 ${selectedProjectValue === NO_PROJECT_VALUE ? "text-muted-foreground" : ""}`}
+          >
+            <IconFolder size={14} className="text-muted-foreground" />
+            <span>{selectedProjectTitle}</span>
+          </div>
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          <SelectLabel>Project</SelectLabel>
+          <SelectItem value={NO_PROJECT_VALUE}>No project</SelectItem>
+          {projectId && !hasSelectedProject && (
+            <SelectItem value={projectId}>
+              <div className="flex items-center gap-1.5">
+                <IconFolder size={14} className="text-muted-foreground" />
+                <span>Current project</span>
+              </div>
+            </SelectItem>
+          )}
+          {projectOptions.map((project) => (
+            <SelectItem key={project._id} value={project._id}>
+              <div className="flex items-center gap-1.5">
+                <IconFolder size={14} className="text-muted-foreground" />
+                <span>{project.title}</span>
+              </div>
+            </SelectItem>
+          ))}
+          <SelectItem value={NEW_PROJECT_VALUE}>
+            <div className="flex items-center gap-1.5">
+              <IconFolderPlus size={14} className="text-muted-foreground" />
+              <span>New project...</span>
+            </div>
+          </SelectItem>
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  );
+}

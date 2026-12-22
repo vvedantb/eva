@@ -1,9 +1,6 @@
-"use client";
-
 import { PERSONALISATION_PRESETS } from "@eva/backend";
-import { cn } from "@eva/ui";
 import { IconBriefcase, IconCode, IconBrush } from "@tabler/icons-react";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
+import { cn, ListEnter } from "@vvedantb/ui";
 
 const PRESET_ICONS = {
   business: IconBriefcase,
@@ -32,18 +29,22 @@ export function RolePresetPicker({
         const isActive = activeRole === key;
 
         return (
-          <ListEnter key={key} index={index} fast slide={false} className="h-full">
+          <ListEnter
+            key={key}
+            index={index}
+            fast
+            slide={false}
+            className="h-full"
+          >
             <button
               type="button"
               aria-pressed={isActive}
               onClick={() => onSelect(isActive ? null : key)}
               className={cn(
-                // Inactive tiles keep a transparent border so selecting one does
-                // not shift the grid.
                 "h-full w-full cursor-pointer rounded-surface border p-3 text-left transition-[background-color,border-color]",
                 isActive
-                  ? "border-border bg-accent text-accent-foreground"
-                  : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted/60",
+                  ? "border-border bg-accent-soft text-accent-soft-foreground"
+                  : "border-transparent bg-surface-secondary/40 text-muted-foreground hover:bg-surface-secondary/60",
               )}
             >
               <div className="flex items-center gap-2">

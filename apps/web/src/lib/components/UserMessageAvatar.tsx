@@ -1,24 +1,22 @@
+import { UserAvatar } from "@vvedantb/ui";
 import { UserInitials } from "@eva/shared/user-initials";
-import { Avatar, AvatarFallback } from "@eva/ui";
+import { CHAT_AVATAR_SIZE } from "@eva/shared/chatAvatar";
+import type { UserInitialsFields } from "@eva/shared";
 import type { Id } from "@eva/backend";
 
 export function UserMessageAvatar({
   userId,
-  size = "sm",
-  className = "h-4 w-4",
+  user,
+  size,
 }: {
   userId?: Id<"users">;
-  size?: "sm" | "md" | "lg" | "xl";
-  className?: string;
+  user?: UserInitialsFields;
+  size: "md" | "chat";
 }) {
   if (userId) {
-    return <UserInitials userId={userId} hideLastSeen size={size} />;
+    return (
+      <UserInitials userId={userId} user={user} hideLastSeen size={size} />
+    );
   }
-  return (
-    <Avatar className={className}>
-      <AvatarFallback className="bg-secondary text-[10px] text-muted-foreground">
-        U
-      </AvatarFallback>
-    </Avatar>
-  );
+  return <UserAvatar user={null} size={size === "md" ? 28 : CHAT_AVATAR_SIZE} />;
 }

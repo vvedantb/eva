@@ -1,0 +1,6 @@
+# Phone: Manager Ave chat, routed questions and the teammates banner
+
+- The Inbox header gains Manager Ave's button (the web phone-width header's `AveHeaderButton`): Ave's mark, a green pip while Ave works, and the count of routed questions waiting on you, else a dot for an unread reply. It opens `app/ave.tsx`, the web `/ave` page: transcript, live reply, Stop, the web's empty state and placeholder; no repo, model picker or attachments. Messages typed while Ave works wait in a read-only Queued panel (`splitAveFollowUps`); the draft stays on the device; the chat marks Ave read while on screen.
+- Questions Eva routed to you dock above Ave's composer (`RoutedQuestionDock`): pager, "Why Eva is asking", teammate chips, replies, answer, "Resolve without answering" and "Open <source>" through the phone's web-link opener.
+- Session, task and project chats show "Waiting on teammates" (`RoutedThreadsBanner`) behind the `askTeammates` flag. The phone chat target now carries the owned `sessionId` for tasks and projects.
+- Shared: `@eva/shared/ave` (copy, `splitAveFollowUps`, `aveHasUnread`) and `@eva/shared/routedThreads` (status labels and tones, names, source label, copy); the web reads them from there.

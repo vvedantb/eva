@@ -1,49 +1,18 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+import type { PrState } from "@eva/shared";
 import {
   canSendSessionForReview,
-  getSessionReadOnlyMessage,
-  isSessionPrReadOnly,
   isSessionSidebarActive,
-  type SessionPrState,
 } from "./sessionReadOnly";
 
-describe("session PR read-only state", () => {
-  test.each<[SessionPrState | undefined, boolean]>([
-    [undefined, false],
-    ["draft", false],
-    ["open", false],
-    ["merged", true],
-    ["closed", true],
-  ])("%s -> %s", (state, expected) => {
-    expect(isSessionPrReadOnly(state)).toBe(expected);
+describe("session list state", () => {
+  test("Mark as Done removes a session from Active", () => {
+    expect(isSessionSidebarActive({ archived: true })).toBe(false);
   });
 
-  test("manual archive removes an otherwise live session from Active", () => {
-    expect(isSessionSidebarActive({ archived: true, prState: "open" })).toBe(
-      false,
-    );
-  });
-
-  test.each<SessionPrState>(["merged", "closed"])(
-    "%s removes a non-archived session from Active",
-    (prState) => {
-      expect(isSessionSidebarActive({ archived: false, prState })).toBe(false);
-    },
-  );
-
-  test("draft, open and no-PR sessions remain active", () => {
-    expect(isSessionSidebarActive({ prState: "draft" })).toBe(true);
-    expect(isSessionSidebarActive({ prState: "open" })).toBe(true);
+  test("a non-archived session stays active whatever its PR state", () => {
     expect(isSessionSidebarActive({})).toBe(true);
-  });
-
-  test("terminal PR reason wins over the generic archive message", () => {
-    expect(
-      getSessionReadOnlyMessage({ isArchived: true, prState: "merged" }),
-    ).toContain("merged");
-    expect(
-      getSessionReadOnlyMessage({ isArchived: true, prState: "closed" }),
-    ).toContain("closed");
+    expect(isSessionSidebarActive({ archived: false })).toBe(true);
   });
 
   test("send for review needs a branch and a PR not already out for review", () => {
@@ -54,7 +23,7 @@ describe("session PR read-only state", () => {
     expect(canSendSessionForReview({})).toBe(false);
   });
 
-  test.each<SessionPrState>(["open", "merged", "closed"])(
+  test.each<PrState>(["open", "merged", "closed"])(
     "%s PR is past send for review",
     (prState) => {
       expect(canSendSessionForReview({ branchName: "eva/x", prState })).toBe(
@@ -62,19 +31,4 @@ describe("session PR read-only state", () => {
       );
     },
   );
-
-  test("Manager Ave never sends for review", () => {
-    expect(
-      canSendSessionForReview({ branchName: "eva/x", isOrchestrator: true }),
-    ).toBe(false);
-  });
-
-  test("manual archive has its own fallback and live sessions have none", () => {
-    expect(
-      getSessionReadOnlyMessage({ isArchived: true, prState: "open" }),
-    ).toContain("archived");
-    expect(
-      getSessionReadOnlyMessage({ isArchived: false, prState: "open" }),
-    ).toBeUndefined();
-  });
 });

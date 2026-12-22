@@ -1,46 +1,41 @@
+import {
+  isDetachedHead,
+  isEvaOwnedBranch,
+  planBranchPublish,
+} from "@eva/shared/branchPublish";
+import {
+  AUTO_PUBLISH_BRANCH_GIT_CONFIG,
+  CHAT_BRANCH_GIT_CONFIG,
+  COMMIT_EXCLUDE_PATHSPECS,
+} from "@eva/shared/gitDefaults";
 import { REQUIRE_TASK_COMMIT, RUN_ID } from "../config.js";
 import { log } from "../utils.js";
-import { git } from "./gitExec.js";
+import { requestGitStateCheck } from "./branchWatcher.js";
+import {
+  git,
+  isReadOnlyCheckout,
+  readCurrentBranch,
+  readGitConfig,
+} from "./gitExec.js";
 
 const PUSH_TIMEOUT_MS = 60_000;
 
-// Media exclusions mirror the agent-facing commit convention in
-// convex/_sessions/prompts.ts — captures are chat deliverables, never commits.
-const COMMIT_ADD_ARGS = [
-  "add",
-  "-A",
-  "--",
-  ":!*.png",
-  ":!*.jpg",
-  ":!*.jpeg",
-  ":!*.gif",
-  ":!*.webp",
-  ":!*.webm",
-  ":!*.mp4",
-  ":!*.mov",
-  ":!screenshots/",
-  ":!recordings/",
-  ":!plan.md",
-];
+const COMMIT_ADD_ARGS = ["add", "-A", "--", ...COMMIT_EXCLUDE_PATHSPECS];
 
 type BranchSyncResult =
   | { status: "ready"; remoteExists: boolean }
   | { status: "failed" };
 
-/**
- * Keep in sync with `rewrittenBranchIsOwnHistory` in
- * convex/_sandbox_runtime/divergedPublish.ts: the local branch rewrote its own
- * history exactly when its reflog holds the remote tip. Any other remote tip
- * was pushed by someone else and is merged, whatever it touched.
- */
 function localBranchRewroteOwnHistory(branch: string, remoteRef: string): boolean {
   const remoteTip = git(["rev-parse", "--verify", remoteRef]);
   const reflog = git(["reflog", "show", "--format=%H", `refs/heads/${branch}`]);
-  if (!remoteTip.ok || !reflog.ok || remoteTip.out.length === 0) return false;
-  return reflog.out
+  if (!remoteTip.ok || !reflog.ok || remoteTip.stdout.length === 0) {
+    return false;
+  }
+  return reflog.stdout
     .split("\n")
     .map((line) => line.trim())
-    .includes(remoteTip.out);
+    .includes(remoteTip.stdout);
 }
 
 function isMissingRemoteRef(message: string): boolean {
@@ -60,7 +55,6 @@ function isNonFastForwardPush(message: string): boolean {
   );
 }
 
-/** Refreshes and safely incorporates the exact branch tip before pushing. */
 function synchronizeForPush(branch: string): BranchSyncResult {
   const remoteRef = `refs/remotes/origin/${branch}`;
   const fetch = git(
@@ -70,7 +64,7 @@ function synchronizeForPush(branch: string): BranchSyncResult {
       "origin",
       `+refs/heads/${branch}:${remoteRef}`,
     ],
-    PUSH_TIMEOUT_MS,
+    { timeoutMs: PUSH_TIMEOUT_MS },
   );
   if (!fetch.ok) {
     if (isMissingRemoteRef(fetch.out)) {
@@ -93,10 +87,10 @@ function synchronizeForPush(branch: string): BranchSyncResult {
     );
     return { status: "failed" };
   }
-  if (/^0\s+\d+$/.test(divergence.out)) {
+  if (/^0\s+\d+$/.test(divergence.stdout)) {
     return { status: "ready", remoteExists: true };
   }
-  if (/^[1-9]\d*\s+0$/.test(divergence.out)) {
+  if (/^[1-9]\d*\s+0$/.test(divergence.stdout)) {
     const fastForward = git(["merge", "--ff-only", remoteRef]);
     if (fastForward.ok) {
       return { status: "ready", remoteExists: true };
@@ -106,21 +100,16 @@ function synchronizeForPush(branch: string): BranchSyncResult {
     );
     return { status: "failed" };
   }
-  if (/^[1-9]\d*\s+[1-9]\d*$/.test(divergence.out)) {
-    // Merge, not rebase: a turn that merged the base branch in makes every
-    // base commit since the fork local-only, and a rebase replays all of them
-    // onto the remote tip (see synchronizeBranchForPublish in
-    // _sandbox_runtime/git.ts for the prod case this cost us).
-    // Skip that merge when the local branch rewrote its own history (task
-    // 231): merging the old tip back in conflicts only inside publish, and the
-    // workflow's publish step replaces origin with a leased push instead.
+  if (/^[1-9]\d*\s+[1-9]\d*$/.test(divergence.stdout)) {
     if (localBranchRewroteOwnHistory(branch, remoteRef)) {
       log(
         `persistTurnWork: skipped merge — local branch rewrote its own history vs origin/${branch}; left to the workflow publish`,
       );
       return { status: "failed" };
     }
-    const merge = git(["merge", "--no-edit", remoteRef], PUSH_TIMEOUT_MS);
+    const merge = git(["merge", "--no-edit", remoteRef], {
+      timeoutMs: PUSH_TIMEOUT_MS,
+    });
     if (merge.ok) {
       return { status: "ready", remoteExists: true };
     }
@@ -132,41 +121,98 @@ function synchronizeForPush(branch: string): BranchSyncResult {
   return { status: "failed" };
 }
 
-/** True when every commit reachable from HEAD is already in `exclusion`. */
 function tipAlreadyPublished(exclusion: readonly string[]): boolean {
   const unpushed = git(["rev-list", "--count", "HEAD", "--not", ...exclusion]);
-  return unpushed.ok && unpushed.out === "0";
+  return unpushed.ok && unpushed.stdout === "0";
 }
 
-/**
- * Makes the turn's work durable BEFORE the completion mutation is posted:
- * commits any uncommitted changes (safety net for agents that skipped the
- * prompt's commit convention) and pushes unpushed commits to origin.
- *
- * Why here and not the workflow's post-completion push step: the sandbox VM
- * can die at any moment (provider runtime cap, OOM, platform stop) and a hard
- * death takes no snapshot — the next resume rolls the filesystem back to the
- * pre-turn snapshot. Anything not on origin at that moment is erased. Session
- * 53 and task 213 (6 Aug 2026) both lost completed turns to exactly that
- * window. Once this has run, "turn completed" implies "work is on origin".
- *
- * Deliberately skipped for task runs (RUN_ID / REQUIRE_TASK_COMMIT): the run
- * workflow owns commit semantics there — the commit gate must keep failing
- * agents that did not commit, and the run's own push/PR steps follow.
- * Only ever acts on eva-owned branches (`eva/…`); never main or a base branch.
- * Best-effort throughout: failure must never fail the turn.
- */
 export function persistTurnWork(): void {
   if (REQUIRE_TASK_COMMIT || RUN_ID) return;
+  try {
+    if (isReadOnlyCheckout()) {
+      restoreReadOnlyCheckout();
+    } else {
+      commitAndPushTurnWork();
+    }
+  } finally {
+    requestGitStateCheck();
+  }
+}
+
+function restoreReadOnlyCheckout(): void {
+  const branch = readGitConfig(CHAT_BRANCH_GIT_CONFIG);
+  if (!isEvaOwnedBranch(branch)) return;
+  const remoteRef = `refs/remotes/origin/${branch}`;
+  const fetch = git(
+    ["fetch", "--no-tags", "origin", `+refs/heads/${branch}:${remoteRef}`],
+    { timeoutMs: PUSH_TIMEOUT_MS },
+  );
+  if (!fetch.ok) {
+    log(`persistTurnWork: read-only fetch failed: ${fetch.out.slice(0, 200)}`);
+  }
+  const from = readCurrentBranch();
+  const reset = git(["switch", "--discard-changes", "-C", branch, remoteRef]);
+  log(
+    `persistTurnWork: read-only checkout ${from} -> origin/${branch} ${reset.ok ? "ok" : "failed: " + reset.out.slice(0, 200)}`,
+  );
+}
+
+function settleTurnCheckout(): string | null {
+  const pinnedBranch = readGitConfig(AUTO_PUBLISH_BRANCH_GIT_CONFIG);
+  const currentAtStart = readCurrentBranch();
+  const chatBranch =
+    readGitConfig(CHAT_BRANCH_GIT_CONFIG) ||
+    pinnedBranch ||
+    (isEvaOwnedBranch(currentAtStart) ? currentAtStart : "");
+  if (!isEvaOwnedBranch(chatBranch)) return null;
+
+  for (let step = 0; step < 2; step += 1) {
+    const currentBranch = step === 0 ? currentAtStart : readCurrentBranch();
+    const plan = planBranchPublish({
+      currentBranch,
+      chatBranch,
+      chatBranchExists: git([
+        "show-ref",
+        "--verify",
+        "--quiet",
+        `refs/heads/${chatBranch}`,
+      ]).ok,
+      pinned: pinnedBranch === chatBranch,
+      strayCommits: isDetachedHead(currentBranch)
+        ? Number(
+            git(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"])
+              .stdout,
+          ) || 0
+        : 0,
+    });
+    switch (plan.action) {
+      case "publish":
+        return plan.branch;
+      case "switch-to-chat": {
+        const sw = git(["switch", chatBranch]);
+        log(
+          `persistTurnWork: detached HEAD; switch to ${chatBranch} ${sw.ok ? "ok" : "failed: " + sw.out.slice(0, 200)}`,
+        );
+        if (!sw.ok) return null;
+        break;
+      }
+      case "create-chat":
+        log(`persistTurnWork: skipped — no local ${chatBranch}; left to the workflow publish`);
+        return null;
+      case "skip":
+      case "refuse":
+        log(`persistTurnWork: skipped — ${plan.reason}`);
+        return null;
+    }
+  }
+  return null;
+}
+
+function commitAndPushTurnWork(): void {
   const startedAt = Date.now();
 
-  const branch = git(["rev-parse", "--abbrev-ref", "HEAD"]);
-  if (!branch.ok || !branch.out.startsWith("eva/")) {
-    if (branch.ok && branch.out) {
-      log(`persistTurnWork: skipped — branch "${branch.out}" is not eva-owned`);
-    }
-    return;
-  }
+  const branch = settleTurnCheckout();
+  if (branch === null) return;
 
   const dirty = git(["status", "--porcelain"]);
   if (dirty.ok && dirty.out.length > 0) {
@@ -184,45 +230,35 @@ export function persistTurnWork(): void {
     }
   }
 
-  // Cheap local answer first: synthetic turns finalize on every background-agent
-  // continuation, and the common case is a clean tree whose tip the tracking ref
-  // already contains. The tracking ref only ever lags behind origin, so a zero
-  // count here means origin genuinely has HEAD — no fetch or push needed.
-  if (tipAlreadyPublished([`refs/remotes/origin/${branch.out}`])) return;
+  if (tipAlreadyPublished([`refs/remotes/origin/${branch}`])) return;
 
-  // The exact remote branch is refreshed below before the ahead-of-remote gate
-  // and push, so a resumed sandbox cannot publish from a stale tracking ref.
-  // Fully-qualified refspec, both sides. `HEAD` resolves through whatever the
-  // branch currently points at and a bare name goes through the upstream, so
-  // either could aim at the base branch; this names the exact ref to update and
-  // cannot resolve anywhere else.
-  const refspec = `refs/heads/${branch.out}:refs/heads/${branch.out}`;
+  const refspec = `refs/heads/${branch}:refs/heads/${branch}`;
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const sync = synchronizeForPush(branch.out);
+    const sync = synchronizeForPush(branch);
     if (sync.status === "failed") return;
 
-    // Chat-only turns have nothing to publish. Once the branch exists, compare
-    // to that exact ref; otherwise compare against all fetched origin refs.
     const exclusion = sync.remoteExists
-      ? [`refs/remotes/origin/${branch.out}`]
+      ? [`refs/remotes/origin/${branch}`]
       : ["--remotes=origin"];
     if (tipAlreadyPublished(exclusion)) return;
 
-    const push = git(["push", "origin", refspec], PUSH_TIMEOUT_MS);
+    const push = git(["push", "origin", refspec], {
+      timeoutMs: PUSH_TIMEOUT_MS,
+    });
     if (push.ok) {
       log(
-        `persistTurnWork: push ok branch=${branch.out} in ${Date.now() - startedAt}ms`,
+        `persistTurnWork: push ok branch=${branch} in ${Date.now() - startedAt}ms`,
       );
       return;
     }
     if (attempt < 2 && isNonFastForwardPush(push.out)) {
       log(
-        `persistTurnWork: remote moved during push; refetching branch=${branch.out}`,
+        `persistTurnWork: remote moved during push; refetching branch=${branch}`,
       );
       continue;
     }
     log(
-      `persistTurnWork: push failed: ${push.out.slice(0, 200)} branch=${branch.out} in ${Date.now() - startedAt}ms`,
+      `persistTurnWork: push failed: ${push.out.slice(0, 200)} branch=${branch} in ${Date.now() - startedAt}ms`,
     );
     return;
   }

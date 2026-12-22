@@ -1,24 +1,38 @@
 import { spawnSync } from "child_process";
+import { READ_ONLY_CHECKOUT_GIT_CONFIG } from "@eva/shared/gitDefaults";
 import { WORK_DIR } from "../config.js";
 
-export const GIT_STEP_TIMEOUT_MS = 20_000;
+const GIT_STEP_TIMEOUT_MS = 20_000;
 
-/**
- * Runs git against the sandbox checkout and returns stdout+stderr combined.
- *
- * Synchronous on purpose: callers run it on shutdown paths where the event loop
- * is already being torn down, so an async child would never settle.
- * `GIT_TERMINAL_PROMPT=0` keeps a credential prompt from hanging the timeout.
- */
 export function git(
   args: string[],
-  timeoutMs: number = GIT_STEP_TIMEOUT_MS,
-): { ok: boolean; out: string } {
-  const result = spawnSync("git", ["-C", WORK_DIR, ...args], {
+  {
+    cwd = WORK_DIR,
+    timeoutMs = GIT_STEP_TIMEOUT_MS,
+  }: { cwd?: string; timeoutMs?: number } = {},
+): { ok: boolean; out: string; stdout: string } {
+  const result = spawnSync("git", ["-C", cwd, ...args], {
     encoding: "utf8",
     timeout: timeoutMs,
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
   });
+  const stdout = (result.stdout || "").trim();
   const out = ((result.stdout || "") + (result.stderr || "")).trim();
-  return { ok: result.status === 0, out };
+  return { ok: result.status === 0, out, stdout };
+}
+
+export function readCurrentBranch(
+  options: { timeoutMs?: number } = {},
+): string {
+  const result = git(["rev-parse", "--abbrev-ref", "HEAD"], options);
+  return result.ok ? result.stdout : "";
+}
+
+export function readGitConfig(key: string): string {
+  const value = git(["config", "--get", key]);
+  return value.ok ? value.stdout : "";
+}
+
+export function isReadOnlyCheckout(): boolean {
+  return readGitConfig(READ_ONLY_CHECKOUT_GIT_CONFIG) === "true";
 }

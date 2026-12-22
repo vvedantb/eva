@@ -5,24 +5,23 @@ import type {
   StepOutput,
   ToolCompleteResult,
 } from "../types.js";
+import { isJsonObject, readStringField } from "../utils.js";
+import { redactSecrets } from "@eva/shared/redactSecrets";
 import { headCap, STEP_FIELD_CAPS, tailCap } from "./stepBudget.js";
 
-/** Caps a command string for ProgressStep.command. */
 export function capCommand(command: string): string {
   return headCap(command, STEP_FIELD_CAPS.command).text;
 }
 
-/** Caps write content for ProgressStep.contentPreview. */
 export function capContentPreview(content: string): string {
   return headCap(content, STEP_FIELD_CAPS.contentPreview).text;
 }
 
-/** Builds a capped output payload (tail-biased). */
 export function buildStepOutput(
   text: string,
   exitCode?: number,
 ): StepOutput | undefined {
-  const trimmed = text.trim();
+  const trimmed = redactSecrets(text).trim();
   if (!trimmed && exitCode === undefined) {
     return undefined;
   }
@@ -34,7 +33,6 @@ export function buildStepOutput(
   };
 }
 
-/** Extracts Edit old/new strings (and defensive edits[] arrays) with caps. */
 export function extractClaudeEdits(input: JsonObject): StepEdit[] | undefined {
   const edits: StepEdit[] = [];
 
@@ -56,7 +54,7 @@ export function extractClaudeEdits(input: JsonObject): StepEdit[] | undefined {
   if (Array.isArray(input.edits)) {
     for (const item of input.edits) {
       if (edits.length >= STEP_FIELD_CAPS.editsMax) break;
-      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      if (!isJsonObject(item)) continue;
       const oldText =
         typeof item.old_string === "string"
           ? item.old_string
@@ -82,16 +80,6 @@ export function extractClaudeEdits(input: JsonObject): StepEdit[] | undefined {
   return edits.length > 0 ? edits : undefined;
 }
 
-function readStringField(obj: JsonObject, keys: string[]): string {
-  for (const key of keys) {
-    const value = obj[key];
-    if (typeof value === "string" && value.trim()) {
-      return value;
-    }
-  }
-  return "";
-}
-
 function readNumberField(obj: JsonObject, keys: string[]): number | undefined {
   for (const key of keys) {
     const value = obj[key];
@@ -102,7 +90,6 @@ function readNumberField(obj: JsonObject, keys: string[]): number | undefined {
   return undefined;
 }
 
-/** First non-empty string call id from a flat object. */
 export function pickToolCallId(obj: JsonObject): string | undefined {
   const id = readStringField(obj, [
     "call_id",
@@ -116,10 +103,6 @@ export function pickToolCallId(obj: JsonObject): string | undefined {
   return id.trim() ? id.trim() : undefined;
 }
 
-/**
- * Defensive multi-key probe for Cursor/OpenCode/Codex result payloads.
- * Accepts nested `result` objects and flat stdout/stderr/exit fields.
- */
 export function probeToolCompleteResult(
   source: JsonValue,
 ): ToolCompleteResult | undefined {
@@ -193,7 +176,6 @@ export function probeToolCompleteResult(
   };
 }
 
-/** Pulls file paths from codex-style `changes[]` or flat `files` arrays. */
 export function extractFilePaths(obj: JsonObject): string[] {
   const paths: string[] = [];
   const seen = new Set<string>();
@@ -214,7 +196,7 @@ export function extractFilePaths(obj: JsonObject): string[] {
 
   if (Array.isArray(obj.changes)) {
     for (const change of obj.changes) {
-      if (!change || typeof change !== "object" || Array.isArray(change)) {
+      if (!isJsonObject(change)) {
         continue;
       }
       if (typeof change.path === "string") add(change.path);
@@ -225,7 +207,6 @@ export function extractFilePaths(obj: JsonObject): string[] {
   return paths;
 }
 
-/** Codex item.completed / item.failed result probe. */
 export function probeCodexItemResult(
   item: JsonObject,
   failed: boolean,
@@ -249,7 +230,6 @@ export function probeCodexItemResult(
   };
 }
 
-/** OpenCode tool_use part state → complete result (+ optional duration). */
 export function probeOpencodeStateResult(
   state: JsonObject,
 ): ToolCompleteResult | undefined {

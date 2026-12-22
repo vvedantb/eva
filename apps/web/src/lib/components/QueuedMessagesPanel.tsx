@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Id } from "@eva/backend";
 import { findAIModelOption, getReasoningLevelLabel } from "@eva/backend";
+import { moveQueuedId, QUEUE_PANEL_LABEL } from "@eva/shared";
 import { UserInitials } from "@eva/shared/user-initials";
 import {
   Button,
@@ -26,45 +27,45 @@ import {
   TooltipContent,
   TooltipTrigger,
   formatModelDisplayLabel,
-  motionBase,
+  tokenTransition,
   useDragSensors,
-} from "@eva/ui";
+  skipConfirmTitle,
+  useRequestConfirm,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconArrowUp, IconPencil, IconTrash } from "@tabler/icons-react";
+import {
+  IconArrowUp,
+  IconPencil,
+  IconSteeringWheel,
+  IconTrash,
+} from "@tabler/icons-react";
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import {
-  arrayMove,
   SortableContext,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  requestConfirm,
-  skipConfirmTitle,
-  useAltHeld,
-} from "@/lib/confirm";
 
-interface QueuedMessageItem {
-  id: Id<"queuedMessages">;
+interface QueuedMessageItem<TId extends string> {
+  id: TId;
   content: string;
   model?: string;
   reasoningLevel?: string;
-  /** Who queued it ??? a shared chat's queue mixes several teammates' prompts. */
   userId?: Id<"users">;
+  steering?: boolean;
 }
 
-interface QueuedMessagesPanelProps {
-  items: QueuedMessageItem[];
+interface QueuedMessagesPanelProps<TId extends string> {
+  items: QueuedMessageItem<TId>[];
   label?: string;
   renderContent?: (content: string) => React.ReactNode;
-  onEdit?: (id: Id<"queuedMessages">, content: string) => Promise<void>;
-  onDelete?: (id: Id<"queuedMessages">) => Promise<void>;
-  /** When provided, items become reorderable; receives the new top-to-bottom id order. */
-  onReorder?: (orderedIds: Id<"queuedMessages">[]) => Promise<void>;
+  onEdit?: (id: TId, content: string) => Promise<void>;
+  onDelete?: (id: TId) => Promise<void>;
+  onReorder?: (orderedIds: TId[]) => Promise<void>;
+  onSteer?: (id: TId) => Promise<void>;
 }
 
-/** Tooltip copy for a queued row's model + effort snapshot. */
 function queueModelTooltip(
   model: string,
   reasoningLevel: string | undefined,
@@ -75,20 +76,18 @@ function queueModelTooltip(
   return `${modelLabel} · ${getReasoningLevelLabel(reasoningLevel)}`;
 }
 
-/** Left-rail drag handle: provider icon (with model/effort tooltip) or legacy dot. */
 function QueueRowHandle({
   item,
   draggable,
   attributes,
   listeners,
 }: {
-  item: QueuedMessageItem;
+  item: QueuedMessageItem<string>;
   draggable: boolean;
   attributes: ReturnType<typeof useSortable>["attributes"];
   listeners: ReturnType<typeof useSortable>["listeners"];
 }) {
   const dragProps = draggable ? { ...attributes, ...listeners } : {};
-  // Share one line-box with the text (`leading-4` / 16px) so the mark sits centered.
   const buttonClass = draggable
     ? "inline-flex size-4 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm border-0 bg-transparent p-0"
     : "inline-flex size-4 shrink-0 items-center justify-center border-0 bg-transparent p-0";
@@ -127,8 +126,7 @@ function QueueRowHandle({
   );
 }
 
-/** A single sortable queue row (provider handle + 2-line text + actions). */
-function SortableQueuedItem({
+function SortableQueuedItem<TId extends string>({
   item,
   index,
   draggable,
@@ -136,14 +134,16 @@ function SortableQueuedItem({
   onEditClick,
   onDeleteClick,
   onMoveToFront,
+  onSteerClick,
 }: {
-  item: QueuedMessageItem;
+  item: QueuedMessageItem<TId>;
   index: number;
   draggable: boolean;
   renderContent?: (content: string) => React.ReactNode;
-  onEditClick?: (item: QueuedMessageItem) => void;
-  onDeleteClick?: (item: QueuedMessageItem) => void;
-  onMoveToFront?: (item: QueuedMessageItem) => void;
+  onEditClick?: (item: QueuedMessageItem<TId>) => void;
+  onDeleteClick?: (item: QueuedMessageItem<TId>) => void;
+  onMoveToFront?: (item: QueuedMessageItem<TId>) => void;
+  onSteerClick?: (item: QueuedMessageItem<TId>) => void;
 }) {
   const {
     attributes,
@@ -166,9 +166,6 @@ function SortableQueuedItem({
       className={isDragging ? "opacity-50" : undefined}
     >
       <div className="flex items-center gap-2.5">
-        {/* Author then model, reading left to right as "who asked, on what".
-            Fixed box because `UserInitials` renders nothing until the profile
-            query resolves, which would otherwise shift the row. */}
         {item.userId ? (
           <span className="flex size-4 shrink-0 items-center justify-center">
             <UserInitials userId={item.userId} hideLastSeen />
@@ -183,69 +180,76 @@ function SortableQueuedItem({
         <QueueItemContent className="text-xs leading-4">
           {renderContent ? renderContent(item.content) : item.content}
         </QueueItemContent>
-        {/* `QueueItemActions` now carries `reveal-on-hover`, so it is visible on
-            touch by itself; only the tap target still needs growing here. */}
-        <QueueItemActions className="items-center max-sm:[&>button]:size-10">
-          {onEditClick ? (
-            <QueueItemAction
-              aria-label="Edit queued message"
-              onClick={() => onEditClick(item)}
-            >
-              <IconPencil size={14} />
-            </QueueItemAction>
-          ) : null}
-          {onMoveToFront && index > 0 ? (
-            <QueueItemAction
-              aria-label="Move queued message to front"
-              onClick={() => onMoveToFront(item)}
-            >
-              <IconArrowUp size={14} />
-            </QueueItemAction>
-          ) : null}
-          {onDeleteClick ? (
-            <QueueItemAction
-              aria-label="Delete queued message"
-              title={skipConfirmTitle("Delete queued message")}
-              onClick={() => onDeleteClick(item)}
-            >
-              <IconTrash size={14} />
-            </QueueItemAction>
-          ) : null}
-        </QueueItemActions>
+        {item.steering ? (
+          <span className="shrink-0 text-xs leading-4 text-muted-foreground">
+            Steering…
+          </span>
+        ) : (
+          <QueueItemActions className="items-center max-sm:[&>button]:size-10">
+            {onSteerClick ? (
+              <QueueItemAction
+                aria-label="Steer with queued message"
+                title="Send now and redirect the running agent"
+                className="gap-1 px-1.5 text-xs max-sm:w-auto"
+                onClick={() => onSteerClick(item)}
+              >
+                <IconSteeringWheel size={14} />
+                Steer
+              </QueueItemAction>
+            ) : null}
+            {onEditClick ? (
+              <QueueItemAction
+                aria-label="Edit queued message"
+                onClick={() => onEditClick(item)}
+              >
+                <IconPencil size={14} />
+              </QueueItemAction>
+            ) : null}
+            {onMoveToFront && index > 0 ? (
+              <QueueItemAction
+                aria-label="Move queued message to front"
+                onClick={() => onMoveToFront(item)}
+              >
+                <IconArrowUp size={14} />
+              </QueueItemAction>
+            ) : null}
+            {onDeleteClick ? (
+              <QueueItemAction
+                aria-label="Delete queued message"
+                title={skipConfirmTitle("Delete queued message")}
+                onClick={() => onDeleteClick(item)}
+              >
+                <IconTrash size={14} />
+              </QueueItemAction>
+            ) : null}
+          </QueueItemActions>
+        )}
       </div>
     </QueueItem>
   );
 }
 
-/**
- * Pending-message queue flush above the composer on sandbox chat pages
- * (sessions, quick tasks, projects). Fills the dock column in ComposerStash
- * (which insets it) with square bottom corners so it blends into the input
- * card — same idea as underCardLeading.
- */
-export function QueuedMessagesPanel({
+export function QueuedMessagesPanel<TId extends string>({
   items,
-  label = "Queued",
+  label = QUEUE_PANEL_LABEL,
   renderContent,
   onEdit,
   onDelete,
   onReorder,
-}: QueuedMessagesPanelProps) {
-  const [editingItem, setEditingItem] = useState<QueuedMessageItem | null>(
+  onSteer,
+}: QueuedMessagesPanelProps<TId>) {
+  const [editingItem, setEditingItem] = useState<QueuedMessageItem<TId> | null>(
     null,
   );
-  const [deletingItem, setDeletingItem] = useState<QueuedMessageItem | null>(
-    null,
-  );
+  const [deletingItem, setDeletingItem] =
+    useState<QueuedMessageItem<TId> | null>(null);
   const [draftContent, setDraftContent] = useState("");
-  const [draftForId, setDraftForId] = useState<Id<"queuedMessages"> | null>(
-    null,
-  );
+  const [draftForId, setDraftForId] = useState<TId | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const altHeld = useAltHeld();
+  const { request: requestConfirm } = useRequestConfirm();
 
-  const deleteQueued = async (item: QueuedMessageItem) => {
+  const deleteQueued = async (item: QueuedMessageItem<TId>) => {
     if (!onDelete) return;
     setIsDeleting(true);
     try {
@@ -264,9 +268,6 @@ export function QueuedMessagesPanel({
     setDraftContent(editingItem?.content ?? "");
   }
 
-  // A lone distance-armed `PointerSensor` competes with the vertical scroll the
-  // finger is also describing, so the browser claims the gesture and reordering
-  // a queued message by touch never starts. The house hook arms touch on a hold.
   const sensors = useDragSensors({ sortable: true });
 
   const draggable = Boolean(onReorder) && items.length > 1;
@@ -274,19 +275,27 @@ export function QueuedMessagesPanel({
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!onReorder || !over || active.id === over.id) return;
-    const oldIndex = items.findIndex((item) => item.id === active.id);
+    const moved = items.find((item) => item.id === active.id);
     const newIndex = items.findIndex((item) => item.id === over.id);
-    if (oldIndex === -1 || newIndex === -1) return;
-    const orderedIds = arrayMove(items, oldIndex, newIndex).map(
-      (item) => item.id,
+    if (!moved || newIndex === -1) return;
+    void onReorder(
+      moveQueuedId(
+        items.map((item) => item.id),
+        moved.id,
+        newIndex,
+      ),
     );
-    void onReorder(orderedIds);
   };
 
-  const handleMoveToFront = (item: QueuedMessageItem) => {
+  const handleMoveToFront = (item: QueuedMessageItem<TId>) => {
     if (!onReorder) return;
-    const rest = items.filter((entry) => entry.id !== item.id);
-    void onReorder([item.id, ...rest.map((entry) => entry.id)]);
+    void onReorder(
+      moveQueuedId(
+        items.map((entry) => entry.id),
+        item.id,
+        0,
+      ),
+    );
   };
 
   return (
@@ -299,12 +308,9 @@ export function QueuedMessagesPanel({
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            transition={motionBase}
+            transition={tokenTransition.base}
           >
-            {/* Flush above the composer: fills the dock column in ComposerStash,
-                which owns the inset, with a square bottom so it blends into the
-                input card (mirrors underCardLeading below). */}
-            <Queue className="w-full rounded-b-none rounded-t-surface bg-muted/50 shadow-none">
+            <Queue className="w-full rounded-b-none rounded-t-surface bg-surface-secondary/50 shadow-none">
               <QueueSection defaultOpen>
                 <QueueSectionTrigger>
                   <QueueSectionLabel count={items.length} label={label} />
@@ -332,7 +338,6 @@ export function QueuedMessagesPanel({
                               onDelete
                                 ? (item) =>
                                     requestConfirm(
-                                      altHeld,
                                       () => setDeletingItem(item),
                                       () => {
                                         void deleteQueued(item);
@@ -342,6 +347,13 @@ export function QueuedMessagesPanel({
                             }
                             onMoveToFront={
                               onReorder ? handleMoveToFront : undefined
+                            }
+                            onSteerClick={
+                              onSteer
+                                ? (item) => {
+                                    void onSteer(item.id);
+                                  }
+                                : undefined
                             }
                           />
                         ))}
@@ -367,10 +379,6 @@ export function QueuedMessagesPanel({
           <DialogHeader>
             <DialogTitle>Edit queued message</DialogTitle>
           </DialogHeader>
-          {/* A queued message is usually a whole follow-up prompt, so show a
-              dozen lines before scrolling. The dialog is a flex column under
-              max-h-[90vh], so a short viewport shrinks this rather than pushing
-              the buttons off screen. */}
           <Textarea
             value={draftContent}
             onChange={(event) => setDraftContent(event.target.value)}

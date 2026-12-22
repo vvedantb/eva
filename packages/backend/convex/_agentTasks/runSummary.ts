@@ -1,48 +1,50 @@
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { DatabaseReader, MutationCtx } from "../_generated/server";
 
-/** Inserts the no-runs sentinel row for a newly created task. */
-export async function createTaskRunSummary(
-  ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
-  repoId: Id<"githubRepos">,
-): Promise<void> {
-  await ctx.db.insert("agentTaskRunSummaries", { taskId, repoId });
+function summaryOf(db: DatabaseReader, sessionId: Id<"sessions">) {
+  return db
+    .query("agentTaskRunSummaries")
+    .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+    .first();
 }
 
-/** Upserts the small latest-run row used by task list queries. */
+export async function taskHasRun(
+  db: DatabaseReader,
+  sessionId: Id<"sessions">,
+): Promise<boolean> {
+  return (await summaryOf(db, sessionId))?.lastRunStartedAt !== undefined;
+}
+
+export async function taskLastRunStartedAt(
+  db: DatabaseReader,
+  sessionId: Id<"sessions">,
+): Promise<number | undefined> {
+  return (await summaryOf(db, sessionId))?.lastRunStartedAt;
+}
+
 export async function setTaskLastRunStartedAt(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   repoId: Id<"githubRepos">,
   lastRunStartedAt: number,
 ): Promise<void> {
-  const summary = await ctx.db
-    .query("agentTaskRunSummaries")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
-    .unique();
+  const summary = await summaryOf(ctx.db, sessionId);
   if (summary) {
     await ctx.db.patch(summary._id, { repoId, lastRunStartedAt });
     return;
   }
   await ctx.db.insert("agentTaskRunSummaries", {
-    taskId,
+    sessionId,
     repoId,
     lastRunStartedAt,
   });
 }
 
-/** Keeps the summary's repo key correct when a task moves between repos. */
 export async function moveTaskRunSummary(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   repoId: Id<"githubRepos">,
 ): Promise<void> {
-  const summary = await ctx.db
-    .query("agentTaskRunSummaries")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
-    .unique();
-  if (summary) {
-    await ctx.db.patch(summary._id, { repoId });
-  }
+  const summary = await summaryOf(ctx.db, sessionId);
+  if (summary) await ctx.db.patch(summary._id, { repoId });
 }

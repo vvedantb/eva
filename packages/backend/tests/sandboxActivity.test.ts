@@ -1,0 +1,162 @@
+import { convexTest } from "convex-test";
+import { describe, expect, test } from "bun:test";
+import { internal } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import {
+  getSandboxActivity,
+  touchAgentFinished,
+  touchUserActivity,
+} from "../convex/_sandbox/activity";
+import { ACTIVITY_TOUCH_MIN_INTERVAL_MS } from "../convex/_sandbox/idlePolicy";
+import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "./_helpers/sessions";
+
+const TIMEOUT_MS = 30_000;
+
+async function fixture() {
+  const t = convexTest(schema, modules);
+  const ids = await t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId: "clerk|idle" });
+    const repoId = await ctx.db.insert("githubRepos", {
+      owner: "vvedantb",
+      name: "eva",
+      installationId: 1,
+      connectedBy: userId,
+    });
+    const sessionId = await insertStandaloneSession(ctx.db, {
+      repoId,
+      userId,
+      title: "Idle session",
+      status: "active",
+      sandboxId: "sbx-session",
+    });
+    return { userId, sessionId };
+  });
+  return { t, ...ids };
+}
+
+const CHAT = { source: "chat" as const };
+
+describe("sandbox activity record", () => {
+  test(
+    "a second touch inside the interval is a read-only no-op",
+    async () => {
+      const { t, sessionId } = await fixture();
+      const ref = { kind: "session" as const, entityId: String(sessionId) };
+      const first = 1_000_000;
+      await t.run((ctx) => touchUserActivity(ctx, ref, CHAT, first));
+      await t.run((ctx) =>
+        touchUserActivity(
+          ctx,
+          ref,
+          CHAT,
+          first + ACTIVITY_TOUCH_MIN_INTERVAL_MS - 1,
+        ),
+      );
+      const held = await t.run((ctx) => getSandboxActivity(ctx.db, ref));
+      expect(held?.lastUserActivityAt).toBe(first);
+
+      await t.run((ctx) =>
+        touchUserActivity(ctx, ref, CHAT, first + ACTIVITY_TOUCH_MIN_INTERVAL_MS),
+      );
+      const advanced = await t.run((ctx) => getSandboxActivity(ctx.db, ref));
+      expect(advanced?.lastUserActivityAt).toBe(
+        first + ACTIVITY_TOUCH_MIN_INTERVAL_MS,
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "user and agent timestamps live on one row and do not clobber each other",
+    async () => {
+      const { t, sessionId } = await fixture();
+      const ref = { kind: "session" as const, entityId: String(sessionId) };
+      await t.run((ctx) => touchUserActivity(ctx, ref, CHAT, 10));
+      await t.run((ctx) => touchAgentFinished(ctx, ref, 20));
+      const rows = await t.run((ctx) =>
+        ctx.db.query("sandboxActivity").collect(),
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.lastUserActivityAt).toBe(10);
+      expect(rows[0]?.lastAgentFinishedAt).toBe(20);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "touchBySandbox resolves the session that holds a sandbox",
+    async () => {
+      const { t, sessionId } = await fixture();
+      for (const sandboxId of ["sbx-session", "sbx-unknown"]) {
+        await t.mutation(internal._sandbox.activity.touchBySandbox, {
+          sandboxId,
+          source: "terminal",
+        });
+      }
+      const rows = await t.run((ctx) =>
+        ctx.db.query("sandboxActivity").collect(),
+      );
+      expect(rows.map((row) => [row.kind, row.entityId])).toEqual([
+        ["session", String(sessionId)],
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a different source or user is recorded even inside the throttle window",
+    async () => {
+      const { t, sessionId, userId } = await fixture();
+      const ref = { kind: "session" as const, entityId: String(sessionId) };
+      await t.run((ctx) =>
+        touchUserActivity(ctx, ref, { source: "preview-page" }, 1_000),
+      );
+      await t.run((ctx) =>
+        touchUserActivity(ctx, ref, { source: "chat", userId }, 1_001),
+      );
+      const row = await t.run((ctx) => getSandboxActivity(ctx.db, ref));
+      expect(row?.lastUserActivityAt).toBe(1_001);
+      expect(row?.lastUserActivitySource).toBe("chat");
+      expect(row?.lastUserActivityUserId).toBe(userId);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "touchBySandbox credits the user behind a Clerk subject",
+    async () => {
+      const { t, sessionId, userId } = await fixture();
+      await t.mutation(internal._sandbox.activity.touchBySandbox, {
+        sandboxId: "sbx-session",
+        source: "preview-page",
+        clerkUserId: "clerk|idle",
+      });
+      const row = await t.run((ctx) =>
+        getSandboxActivity(ctx.db, {
+          kind: "session",
+          entityId: String(sessionId),
+        }),
+      );
+      expect(row?.lastUserActivitySource).toBe("preview-page");
+      expect(row?.lastUserActivityUserId).toBe(userId);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an unknown sandbox id writes nothing",
+    async () => {
+      const { t } = await fixture();
+      await t.mutation(internal._sandbox.activity.touchBySandbox, {
+        sandboxId: "sbx-gone",
+        source: "terminal",
+      });
+      const rows = await t.run((ctx) =>
+        ctx.db.query("sandboxActivity").collect(),
+      );
+      expect(rows).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+});

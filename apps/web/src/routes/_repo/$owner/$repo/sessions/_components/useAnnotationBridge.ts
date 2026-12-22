@@ -1,11 +1,10 @@
-"use client";
-
-// useEffect: subscribe to iframe postMessage + arm annotate mode on toggle/reload.
 import { useEffect, useState, type RefObject } from "react";
+import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import {
   parseAnnotationInbound,
   type PreviewAnnotationContext,
 } from "../_utils/-previewAnnotation";
+import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 
 export interface AnnotationPending {
   context: PreviewAnnotationContext;
@@ -14,15 +13,16 @@ export interface AnnotationPending {
 
 function postAnnotateMessage(
   iframeRef: RefObject<HTMLIFrameElement | null>,
-  payload: { type: string; active?: boolean },
+  payload: {
+    type:
+      | typeof PREVIEW_FRAME_MESSAGE.annotateMode
+      | typeof PREVIEW_FRAME_MESSAGE.annotateClear;
+    active?: boolean;
+  },
 ): void {
-  iframeRef.current?.contentWindow?.postMessage(payload, "*");
+  postToFrame(iframeRef.current, payload);
 }
 
-/**
- * Bridges parent ↔ preview iframe annotation postMessages for one pane.
- * Mode is controlled by the parent; `ready` re-arms after reload.
- */
 export function useAnnotationBridge({
   iframeRef,
   mode,
@@ -37,12 +37,14 @@ export function useAnnotationBridge({
 
   const clearPending = () => {
     setPending(null);
-    postAnnotateMessage(iframeRef, { type: "eva-preview-annotate-clear" });
+    postAnnotateMessage(iframeRef, {
+      type: PREVIEW_FRAME_MESSAGE.annotateClear,
+    });
   };
 
   useEffect(() => {
     postAnnotateMessage(iframeRef, {
-      type: "eva-preview-annotate-mode",
+      type: PREVIEW_FRAME_MESSAGE.annotateMode,
       active: mode,
     });
   }, [iframeRef, mode]);
@@ -53,13 +55,13 @@ export function useAnnotationBridge({
 
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
-      if (event.source !== iframeRef.current?.contentWindow) return;
+      if (!isFromFrame(event, iframeRef.current)) return;
 
       if (
         typeof event.data === "object" &&
         event.data !== null &&
         "type" in event.data &&
-        event.data.type === "navigation"
+        event.data.type === PREVIEW_FRAME_MESSAGE.navigation
       ) {
         setPending(null);
         return;
@@ -73,7 +75,7 @@ export function useAnnotationBridge({
         setPending(null);
         if (mode) {
           postAnnotateMessage(iframeRef, {
-            type: "eva-preview-annotate-mode",
+            type: PREVIEW_FRAME_MESSAGE.annotateMode,
             active: true,
           });
         }

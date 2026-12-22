@@ -1,41 +1,70 @@
-"use client";
-
-import { useMutation, useQuery } from "convex/react";
-import { api } from "@eva/backend";
-import type { BackgroundAgentEntry, Id, SandboxOwner } from "@eva/backend";
+import type { Id, SandboxOwner } from "@eva/backend";
 import {
-  isSessionSandboxTab,
-  type SandboxTab,
-  type TaskRouteSandboxTab,
-} from "@/lib/search-params";
-import { useNavigate, useParams } from "@tanstack/react-router";
+  IconChecklist,
+  IconWorld,
+  IconWorldFilled,
+} from "@tabler/icons-react";
+import {
+  REPLIES_TAB,
+  RepliesPane,
+} from "@/lib/components/chat/replies/RepliesPane";
+import { TaskRepliesPane } from "@/lib/components/tasks/TaskSandboxChatPanel";
+import { projectEvaPath } from "@eva/shared";
+import { KeepAlivePane } from "@/lib/components/sandbox/KeepAlivePane";
+import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
+import { useParams } from "@tanstack/react-router";
 import { entityPathSegment } from "@/lib/numId";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SandboxTabBar } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabBar";
+import { ReviewChatTargetProvider } from "@/lib/contexts/ReviewChatTargetContext";
 import { SandboxPaneSlots } from "@/lib/components/sandbox/SandboxPaneSlots";
 import { type SandboxPanesApi } from "@/lib/components/sandbox/useSandboxPanes";
 import type { TerminalPanelApi } from "@/lib/components/sandbox/SandboxWorkspace";
-import { useSandboxPreview } from "@/lib/components/sandbox/useSandboxPreview";
 import { useSandboxFileList } from "@/lib/components/sandbox/useSandboxFileList";
+import { useSandboxRail } from "@/lib/components/sandbox/useSandboxRail";
 import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
-import { useSubagentRoster } from "@/lib/components/sandbox/useSubagentRoster";
-import { FilesPanel } from "@/routes/_repo/$owner/$repo/sessions/FilesPanel";
-import { SandboxAgentsPanel } from "@/lib/components/sandbox/SandboxAgentsPanel";
-import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { SimpleViewSandboxRedirect } from "@/lib/components/sandbox/SimpleViewSandboxRedirect";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
+import { SandboxRailPanes } from "@/lib/components/sandbox/SandboxRailPanes";
+import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
+import type { OwnedSession } from "@/lib/components/sandbox/useOwnedSession";
+import { useProjectChatBinding } from "./ProjectSandboxChatPanel";
+import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifacts";
+import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
+import { useProjectDocuments } from "./useProjectDocuments";
+import { ProjectTasksPanel } from "./ProjectTasksPanel";
 import {
-  SessionArtifactsPanel,
-  useSourceArtifacts,
-} from "@/lib/components/artifacts/SessionArtifactsPanel";
+  ROUTINES_RAIL_TAB,
+  RoutinesPane,
+} from "@/lib/components/routines/RoutinesPane";
+import { ProjectPreviewTab } from "./ProjectPreviewTab";
+import { PROJECT_PREVIEW_TAB_LABEL } from "@eva/shared/projectPreview";
+import { ROUTINES_TAB } from "@eva/shared/projectView";
 import {
-  SessionDocumentsPanel,
-  useSourceDocuments,
-} from "@/lib/components/docs/SessionDocumentsPanel";
+  isCoordinatorHiddenTab,
+  isProjectSandboxTab,
+  isProjectTaskTab,
+  PROJECT_PREVIEW_PANEL_TAB,
+  projectEvaPanel,
+  projectPanelTabs,
+  type ProjectPanelLeadingTab,
+  type ProjectSandboxTab,
+} from "./projectSandboxTabs";
+import {
+  useProjectTaskStatus,
+  type ProjectTaskListRow,
+} from "./useProjectStatus";
+import { ProjectTaskPane } from "./ProjectTaskPane";
+import { projectTaskRailTab } from "./useProjectTaskTabs";
+
+const PREVIEW_TAB: SandboxTabDescriptor = {
+  value: PROJECT_PREVIEW_PANEL_TAB,
+  label: PROJECT_PREVIEW_TAB_LABEL,
+  icon: { kind: "component", Icon: IconWorld, ActiveIcon: IconWorldFilled },
+};
 
 interface ProjectSandboxPanelProps {
   projectId: Id<"projects">;
+  projectSession: OwnedSession;
   projectNumId?: number;
   sandboxId: string | undefined;
   isActive: boolean;
@@ -46,17 +75,25 @@ interface ProjectSandboxPanelProps {
   owner: SandboxOwner;
   panes: SandboxPanesApi;
   terminalPanel: TerminalPanelApi;
-  /** Sub-agent lifecycle entries from the project doc (Agents tab). */
-  backgroundAgents?: BackgroundAgentEntry[];
-  sandboxTab: TaskRouteSandboxTab;
+  sandboxTab: ProjectSandboxTab;
   onStartSandbox?: () => void;
   isSandboxStarting?: boolean;
+  autoWakeEligible?: boolean;
+  previewCanStart: boolean;
   collapsed?: boolean;
   onToggle?: () => void;
+  title: string;
+  selectedTask: ProjectTaskListRow | undefined;
+  selectedTaskLoading: boolean;
+  openTaskIds: ReadonlySet<string>;
+  onOpenTask: (taskNumId: number) => void;
+  onSelectTab: (tab: ProjectSandboxTab) => void;
+  onOpenTaskFile: (path: string) => void;
 }
 
 export function ProjectSandboxPanel({
   projectId,
+  projectSession,
   projectNumId,
   sandboxId,
   isActive,
@@ -67,80 +104,82 @@ export function ProjectSandboxPanel({
   owner,
   panes,
   terminalPanel,
-  backgroundAgents,
   sandboxTab,
   onStartSandbox,
   isSandboxStarting,
+  autoWakeEligible,
+  previewCanStart,
   collapsed = false,
   onToggle,
+  title,
+  selectedTask,
+  selectedTaskLoading,
+  openTaskIds,
+  onOpenTask,
+  onSelectTab,
+  onOpenTaskFile,
 }: ProjectSandboxPanelProps) {
-  const simpleView = useSimpleView();
-  const navigate = useNavigate();
   const { basePath } = useRepo();
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
-  const projectIdStr = String(projectId);
+  const chatBinding = useProjectChatBinding(projectId, projectSession);
 
-  const viewState = useQuery(api.sandboxPanes.getViewState, { owner });
-  const setPreviewPath = useMutation(api.sandboxPanes.setPreviewPath);
-  const setPreviewPort = useMutation(api.sandboxPanes.setPreviewPort);
-  const setTerminalHistoryTail = useMutation(
-    api.sandboxPanes.setTerminalHistoryTail,
+  const projectDocuments = useProjectDocuments(projectId, repoId);
+  const { status: taskStatus } = useProjectTaskStatus(
+    projectId,
+    repoId,
   );
-  const releaseBrowserLock = useMutation(api.sandboxPanes.releaseBrowserLock);
-
-  const activeTab: SandboxTab = sandboxTab;
-
-  // Content-keyed Agents tab, folded from the chat transcript the project's
-  // chat panel already subscribes to (same entity ids).
-  const artifactSource = { kind: "project" as const, projectId };
-  const { artifactCount } = useSourceArtifacts(artifactSource);
-  const { documentCount } = useSourceDocuments(artifactSource);
-  const { agents, hasAgents, hasRunningAgents } = useSubagentRoster({
-    parentId: projectId,
-    streamingEntityId: `project-chat-${projectIdStr}`,
-    backgroundAgents,
-    sandboxRunning: isActive,
-  });
-
-  const navigateToSandboxTab = (tab: SandboxTab) => {
-    if (tab === "prd" || !projectPathSegment) return;
-    if (tab === "review") {
-      void navigate({
-        to: toInternalRepoHref(
-          `${basePath}/projects/${projectPathSegment}/sandbox/review/diffs/unified`,
-        ),
-        search: true,
-      });
-      return;
-    }
-    void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/${tab}`,
-      ),
-      // Keep diffFile across sandbox tabs.
-      search: true,
-    });
-  };
-
-  const preview = useSandboxPreview({
+  const taskSelected = selectedTask !== undefined || selectedTaskLoading;
+  const { active: activeTab, leading } = projectPanelTabs(
+    selectedTask
+      ? { kind: "loaded", task: selectedTask }
+      : selectedTaskLoading
+        ? { kind: "loading" }
+        : { kind: "none" },
+    sandboxTab,
+  );
+  const rail = useSandboxRail({
+    owner,
     sandboxId,
     isActive,
     repoId,
     devPort,
-    onPortPersist: (port) => {
-      void setPreviewPort({ owner, port });
-    },
+    devCommand,
+    binding: chatBinding,
+    activeTab,
+    collapsed,
   });
+  const needsYouCount = taskStatus?.counts.blocked ?? 0;
+  const tasksTab: SandboxTabDescriptor = {
+    value: "tasks",
+    label: "Tasks",
+    icon: { kind: "component", Icon: IconChecklist },
+    count: needsYouCount > 0 ? needsYouCount : undefined,
+    indicatorLabel:
+      needsYouCount > 0
+        ? `${needsYouCount} ${needsYouCount === 1 ? "task needs" : "tasks need"} you`
+        : undefined,
+  };
+
+  const artifactSource = { kind: "project" as const, projectId };
+  const { artifactCount } = useSourceArtifacts(artifactSource);
+  const { documentCount } = useSourceDocuments(artifactSource);
 
   const fileList = useSandboxFileList({ sandboxId, repoId, isActive });
 
-  // This surface has no custom tabs, so the tab bar only emits builtin ids.
-  const handleTabChange = (tab: string) => {
-    if (!isSessionSandboxTab(tab) || tab === "prd") return;
-    navigateToSandboxTab(tab);
+  const leadingTab = (tab: ProjectPanelLeadingTab): SandboxTabDescriptor => {
+    if (tab === "tasks") return tasksTab;
+    if (tab === PROJECT_PREVIEW_PANEL_TAB) return PREVIEW_TAB;
+    if (tab === "replies") return REPLIES_TAB;
+    return projectTaskRailTab(tab);
   };
 
-  const enabledTabs = withBrowserTab(panes.enabledTabs);
+  const handleTabChange = (tab: string) => {
+    if (isProjectSandboxTab(tab)) onSelectTab(tab);
+  };
+
+  const enabledTabs = withBrowserTab(panes.enabledTabs).filter(
+    (tab) => !isCoordinatorHiddenTab(tab),
+  );
   const { owner: ownerParam, repo: repoParam } = useParams({ strict: false });
 
   return (
@@ -148,9 +187,9 @@ export function ProjectSandboxPanel({
       {projectPathSegment &&
       typeof ownerParam === "string" &&
       typeof repoParam === "string" ? (
-        <SimpleViewSandboxRedirect
+        <HiddenSandboxTabRedirect
           activeTab={activeTab}
-          to="/$owner/$repo/projects/$numId/sandbox/$sandboxTab"
+          to="/$owner/$repo/projects/$numId/eva/$sandboxTab"
           params={{
             owner: ownerParam,
             repo: repoParam,
@@ -162,22 +201,20 @@ export function ProjectSandboxPanel({
         collapsed={collapsed}
         tabBar={
           <SandboxTabBar
+            previewTarget={isActive && sandboxId ? { sandboxId, repoId, port: rail.preview.effectivePort } : undefined}
             activeTab={activeTab}
             onTabChange={handleTabChange}
             collapsed={collapsed}
             onToggle={onToggle}
-            onNewPreview={() => {
-              panes.handleNewPreview();
-              navigateToSandboxTab("preview");
-            }}
             newPreviewDisabled={panes.newPreviewDisabled}
-            enabledTabs={enabledTabs}
-            showFilesTab
-            showAgentsTab={hasAgents}
-            hasRunningAgents={hasRunningAgents}
+            enabledTabs={taskSelected ? [] : enabledTabs}
+            leadingTabs={leading.map(leadingTab)}
+            trailingTabs={taskSelected ? [] : [ROUTINES_RAIL_TAB]}
+            showArtifactsTab={!taskSelected}
+            showDocumentsTab={!taskSelected}
             artifactCount={artifactCount}
             documentCount={documentCount}
-            agentBrowsingAt={viewState?.agentBrowsingAt}
+            agentBrowsingAt={rail.agentBrowsingAt}
             fileList={fileList}
             consoleDock={panes.consoleDock}
             terminalPanel={terminalPanel}
@@ -185,69 +222,82 @@ export function ProjectSandboxPanel({
         }
       >
         <div className="h-full overflow-hidden">
-          <div
-            className={
-              activeTab === "artifacts"
-                ? "flex h-full min-h-0 flex-col overflow-hidden"
-                : "hidden"
-            }
+          <KeepAlivePane
+            active={activeTab === "tasks"}
+            className="flex h-full min-h-0 flex-col overflow-hidden"
           >
-            <SessionArtifactsPanel source={artifactSource} />
-          </div>
-          <div
-            className={
-              activeTab === "documents"
-                ? "flex h-full min-h-0 flex-col overflow-hidden"
-                : "hidden"
-            }
-          >
-            <SessionDocumentsPanel source={artifactSource} />
-          </div>
-          <div className={!simpleView && activeTab === "files" ? "h-full min-h-0" : "hidden"}>
-            <FilesPanel
-              sandboxId={sandboxId}
+            <ProjectTasksPanel
+              projectId={projectId}
               repoId={repoId}
-              isActive={isActive}
-              fileList={fileList}
+              openTaskIds={openTaskIds}
+              onOpenTask={onOpenTask}
             />
-          </div>
-          <div
-            className={
-              !simpleView && activeTab === "agents" ? "h-full min-h-0" : "hidden"
-            }
+          </KeepAlivePane>
+          {selectedTask && activeTab === "task-replies" ? (
+            <TaskRepliesPane key={selectedTask._id} taskId={selectedTask._id} />
+          ) : null}
+          {selectedTask &&
+          isProjectTaskTab(activeTab) &&
+          activeTab !== "task-replies" ? (
+            <ProjectTaskPane
+              key={selectedTask._id}
+              row={selectedTask}
+              tab={activeTab}
+              collapsed={collapsed}
+              onSelectTab={onSelectTab}
+              onOpenFile={onOpenTaskFile}
+            />
+          ) : null}
+          <KeepAlivePane
+            active={activeTab === PROJECT_PREVIEW_PANEL_TAB}
+            className="h-full min-h-0 overflow-hidden"
           >
-            <SandboxAgentsPanel entity={{ kind: "project", projectId }} agents={agents} />
-          </div>
-          <SandboxPaneSlots
-            activeTab={activeTab}
-            panes={panes}
-            preview={preview}
-            owner={owner}
-            sandboxId={sandboxId}
-            isActive={isActive}
-            repoId={repoId}
-            cacheKey={projectIdStr}
-            devCommand={devCommand}
-            prUrl={prUrl}
-            agentBrowsingAt={viewState?.agentBrowsingAt}
-            onReleaseBrowserLock={() => void releaseBrowserLock({ owner })}
-            // Backend starts the app in the Console tmux session after startup.
-            runConsoleDevCommandOnConnect={false}
-            onStartSandbox={onStartSandbox}
-            isSandboxStarting={isSandboxStarting}
-            stickyPreviewPath={viewState?.previewPath}
-            onStickyPreviewPathChange={(path) => {
-              void setPreviewPath({ owner, path });
-            }}
-            stickyTerminalHistoryTail={
-              viewState === undefined
-                ? undefined
-                : (viewState?.terminalHistoryTail ?? "")
-            }
-            onStickyTerminalHistoryTailChange={(tail) => {
-              void setTerminalHistoryTail({ owner, tail });
-            }}
+            <ProjectPreviewTab
+              projectId={projectId}
+              projectSession={projectSession}
+              canStart={previewCanStart}
+              active={activeTab === PROJECT_PREVIEW_PANEL_TAB && !collapsed}
+              miniPlayer={
+                projectPathSegment && !collapsed
+                  ? {
+                      returnTo: projectEvaPath(
+                        basePath,
+                        projectPathSegment,
+                        projectEvaPanel(PROJECT_PREVIEW_PANEL_TAB),
+                      ),
+                      title,
+                    }
+                  : undefined
+              }
+            />
+          </KeepAlivePane>
+          <RepliesPane
+            binding={chatBinding}
+            active={activeTab === "replies"}
           />
+          <RoutinesPane
+            owner={{ kind: "project", projectId }}
+            active={activeTab === ROUTINES_TAB}
+          />
+          <SandboxRailPanes
+            activeTab={activeTab}
+            artifactSource={artifactSource}
+            projectDocuments={projectDocuments}
+          />
+          <ReviewChatTargetProvider value={rail.reviewTarget}>
+            <SandboxPaneSlots
+              {...rail.paneSlots}
+              activeTab={activeTab}
+              panes={panes}
+              cacheKey={String(projectId)}
+              prUrl={prUrl}
+              onStartSandbox={onStartSandbox}
+              isSandboxStarting={isSandboxStarting}
+              autoWakeEligible={autoWakeEligible}
+              presenceEnabled={!collapsed}
+              miniPlayer={undefined}
+            />
+          </ReviewChatTargetProvider>
         </div>
       </SandboxPanelFrame>
     </>

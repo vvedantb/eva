@@ -1,8 +1,5 @@
-"use client";
-
-import { Tabs, TabsList, TabsTrigger, motionFast } from "@eva/ui";
-import { AnimatePresence, m } from "motion/react";
-import type { EnvVarScope } from "@/lib/search-params";
+import { Tabs, TabsList, TabsTransition, TabsTrigger } from "@vvedantb/ui";
+import { envVarScopes, type EnvVarScope } from "@/lib/search-params";
 import { useNavigate } from "@tanstack/react-router";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
@@ -16,7 +13,7 @@ export function EnvVariablesPageClient({ scope }: { scope: EnvVarScope }) {
 
   return (
     <SettingsPage
-      title="Environment Variables"
+      title="Secrets"
       stack={false}
       tabs={
         <Tabs
@@ -25,31 +22,23 @@ export function EnvVariablesPageClient({ scope }: { scope: EnvVarScope }) {
             if (value === "repo" || value === "team") {
               navigate({
                 to: toInternalRepoHref(
-                  `${basePath}/settings/env-variables/${value}`,
+                  `${basePath}/settings/secrets/${value}`,
                 ),
               });
             }
           }}
         >
-          <TabsList className="tabs-segmented">
+          <TabsList variant="segmented">
             <TabsTrigger value="repo">Repo</TabsTrigger>
             <TabsTrigger value="team">Team</TabsTrigger>
           </TabsList>
         </Tabs>
       }
     >
-      <AnimatePresence mode="wait" initial={false}>
-        <m.div
-          key={scope}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={motionFast}
-        >
-          {scope === "repo" ? <EnvVariablesClient /> : null}
-          {scope === "team" ? <TeamEnvVarsClient /> : null}
-        </m.div>
-      </AnimatePresence>
+      <TabsTransition value={scope} order={envVarScopes}>
+        {scope === "repo" ? <EnvVariablesClient /> : null}
+        {scope === "team" ? <TeamEnvVarsClient /> : null}
+      </TabsTransition>
     </SettingsPage>
   );
 }

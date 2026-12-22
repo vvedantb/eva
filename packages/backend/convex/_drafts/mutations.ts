@@ -6,7 +6,8 @@ import { resolveTarget } from "./helpers";
 /**
  * Creates, updates, or deletes a draft for a surface target.
  * - Empty content after trimming → deletes the existing row (if any).
- * - Non-empty content → patches the existing row or inserts a new one.
+ * - Non-empty content → patches the existing row or inserts a new one; the
+ *   same content writes nothing.
  */
 export const set = authMutation({
   args: {
@@ -30,6 +31,7 @@ export const set = authMutation({
       return null;
     }
 
+    if (existing?.content === args.content) return null;
     if (existing) {
       await ctx.db.patch(existing._id, {
         content: args.content,
@@ -38,37 +40,15 @@ export const set = authMutation({
       return null;
     }
 
-    // Build the insert payload by spreading only the FK fields that match the kind.
-    const base = {
+    await ctx.db.insert("drafts", {
       userId: ctx.userId,
       repoId,
       kind: args.target.kind,
       content: args.content,
       updatedAt: Date.now(),
-    } as const;
-
-    if (args.target.kind === "taskComment") {
-      await ctx.db.insert("drafts", {
-        ...base,
-        taskId: args.target.taskId,
-        parentCommentId: args.target.parentCommentId,
-      });
-    } else if (args.target.kind === "taskChat") {
-      await ctx.db.insert("drafts", {
-        ...base,
-        taskId: args.target.taskId,
-      });
-    } else if (args.target.kind === "projectChat") {
-      await ctx.db.insert("drafts", {
-        ...base,
-        projectId: args.target.projectId,
-      });
-    } else {
-      await ctx.db.insert("drafts", {
-        ...base,
-        sessionId: args.target.sessionId,
-      });
-    }
+      sessionId: args.target.sessionId,
+      chatId: args.target.chatId,
+    });
 
     return null;
   },

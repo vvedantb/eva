@@ -1,5 +1,3 @@
-"use client";
-
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import {
   fittedPreviewContainStyle,
@@ -49,7 +47,8 @@ function PreviewViewportResizeHandles({
   ) {
     if (event.button !== 0) return;
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
     const originX = event.clientX;
     const originY = event.clientY;
     const start = { width, height };
@@ -58,6 +57,10 @@ function PreviewViewportResizeHandles({
 
     function onMove(moveEvent: PointerEvent) {
       if (moveEvent.pointerId !== pointerId) return;
+      if (moveEvent.buttons === 0) {
+        onEnd(moveEvent);
+        return;
+      }
       onResize(
         resizePreviewViewport(
           start,
@@ -71,16 +74,17 @@ function PreviewViewportResizeHandles({
       );
     }
 
-    function onUp(upEvent: PointerEvent) {
-      if (upEvent.pointerId !== pointerId) return;
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
+    function onEnd(endEvent: PointerEvent) {
+      if (endEvent.pointerId !== pointerId) return;
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("lostpointercapture", onEnd);
+      if (handle.hasPointerCapture(pointerId)) {
+        handle.releasePointerCapture(pointerId);
+      }
     }
 
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("lostpointercapture", onEnd);
   }
 
   return (
@@ -116,7 +120,7 @@ export function PreviewViewportFrame({
 
   return (
     <div
-      className="relative flex min-h-0 flex-1 items-center justify-center bg-muted"
+      className="relative flex min-h-0 flex-1 items-center justify-center bg-surface-secondary"
       style={{
         containerType: "size",
         padding: PREVIEW_VIEWPORT_RAIL_PX,

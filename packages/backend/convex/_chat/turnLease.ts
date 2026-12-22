@@ -1,4 +1,4 @@
-import { RUN_TIMEOUT_MS } from "../_taskWorkflow/staleness";
+import { TURN_BACKSTOP_MS } from "@eva/shared/agentTurnLimits";
 import type { TurnState } from "../validators";
 
 export type TerminalTurnState = "done" | "error" | "cancelled";
@@ -7,14 +7,6 @@ export const TURN_STARTUP_LEASE_MS = 15 * 60 * 1000;
 export const TURN_RUNNING_LEASE_MS = 2 * 60 * 1000;
 export const TURN_FINALIZING_LEASE_MS = 10 * 60 * 1000;
 
-/**
- * How long an expired lease is tolerated while the sandbox probe still reports
- * the agent process alive (or the probe itself is unreachable) before the turn
- * is finalised anyway. A frozen-but-alive daemon — a VM swapping hard under
- * parallel sub agents — used to lose its turn the moment its 2-minute lease
- * lapsed. The absolute 2h `RUN_TIMEOUT_MS` cap still applies via
- * `turnLeaseExpiry`, so grace can never extend a turn past it.
- */
 export const TURN_SILENT_ALIVE_GRACE_MS = 10 * 60 * 1000;
 
 export type ExpiredTurnLeaseCause =
@@ -26,15 +18,6 @@ export type ExpiredTurnLeaseDecision =
   | { action: "grace" }
   | { action: "finalize"; cause: ExpiredTurnLeaseCause };
 
-/**
- * Decides what the lease reconciler does with one open turn whose lease
- * expired. A confirmed-dead (or unprobeable-because-absent) sandbox is
- * finalised immediately; a process the probe still sees running is granted
- * grace until it has been silent for `TURN_SILENT_ALIVE_GRACE_MS`.
- *
- * `liveness === null` means the turn has no sandbox to probe, so nothing can
- * still be running for it.
- */
 export function expiredTurnLeaseDecision(input: {
   liveness: { alive: boolean; reason: string } | null;
   silentSince: number | undefined;
@@ -49,8 +32,6 @@ export function expiredTurnLeaseDecision(input: {
   if (!input.liveness.alive) {
     return { action: "finalize", cause: "process_dead" };
   }
-  // Alive, or the probe could not reach the sandbox to say otherwise — both
-  // get grace, bounded so a permanently wedged process still settles.
   if (
     input.silentSince !== undefined &&
     input.now - input.silentSince >= TURN_SILENT_ALIVE_GRACE_MS
@@ -78,11 +59,7 @@ export function canTransitionTurn(from: TurnState, to: TurnState): boolean {
         isTerminalTurnState(to)
       );
     case "running":
-      return (
-        to === "running" ||
-        to === "finalizing" ||
-        isTerminalTurnState(to)
-      );
+      return to === "running" || to === "finalizing" || isTerminalTurnState(to);
     case "finalizing":
       return to === "finalizing" || isTerminalTurnState(to);
     case "done":
@@ -115,7 +92,7 @@ export function turnLeaseExpiry(input: {
 }): number {
   return Math.min(
     input.now + turnLeaseDurationMs(input.state),
-    input.turnStartedAt + RUN_TIMEOUT_MS,
+    input.turnStartedAt + TURN_BACKSTOP_MS,
   );
 }
 
@@ -123,26 +100,9 @@ export function turnExceededAbsoluteLimit(
   turnStartedAt: number,
   now: number,
 ): boolean {
-  return now >= turnStartedAt + RUN_TIMEOUT_MS;
+  return now >= turnStartedAt + TURN_BACKSTOP_MS;
 }
 
-/** Heartbeat row is missing or older than the running-turn lease. */
-export function isStreamingActivityStale(
-  streaming: { lastUpdatedAt?: number } | null,
-  now = Date.now(),
-): boolean {
-  return (
-    streaming === null ||
-    now - (streaming.lastUpdatedAt ?? 0) > TURN_RUNNING_LEASE_MS
-  );
-}
-
-/**
- * Heartbeats used to patch `leaseExpiresAt` on every flush (~150ms while
- * tokens stream). The running lease is two minutes; writing it every flush
- * only created OCC with overlapping heartbeats. Renew when the phase
- * changed or less than half the lease remains.
- */
 export function shouldWriteTurnLeaseRenewal(input: {
   currentState: TurnState;
   nextState: TurnState;

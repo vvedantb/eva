@@ -1,6 +1,11 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
+import {
+  pagedReader,
+  READ_PAGE_SIZE,
+  readAllPages,
+} from "../_shared/readLimits";
 
 type LegacyUserJson = {
   experimentalSessionTabsEnabled?: boolean;
@@ -10,20 +15,16 @@ type LegacyUserJson = {
 
 type UserRest = Omit<Doc<"users">, "_id" | "_creationTime">;
 
-/**
- * Copies legacy top-level experimental booleans into `users.experimentalFlags`,
- * then strips those columns so the schema can drop them.
- *
- * Run once on each deployment:
- *   npx convex run migrations:backfillExperimentalFlags
- *   npx convex run migrations:backfillExperimentalFlags --prod
- */
 export const backfillExperimentalFlags = internalMutation({
   args: {},
   returns: v.object({ usersPatched: v.number() }),
   handler: async (ctx) => {
     let usersPatched = 0;
-    const users = await ctx.db.query("users").collect();
+    const users = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("users")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const user of users) {
       const serialized = JSON.stringify(user);
       const parsed: Doc<"users"> & LegacyUserJson = JSON.parse(serialized);

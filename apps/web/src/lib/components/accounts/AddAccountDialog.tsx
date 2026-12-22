@@ -1,9 +1,8 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { useAction } from "convex/react";
-import { api, type AIProvider, type Id } from "@eva/backend";
+import { api, PROVIDER_LABELS, type AIProvider, type Id } from "@eva/backend";
 import {
+  cn,
   Button,
   Dialog,
   DialogContent,
@@ -14,19 +13,14 @@ import {
   Textarea,
   Spinner,
   ProviderIcon,
-  cn,
-} from "@eva/ui";
-import { PROVIDER_CREDENTIAL_FIELDS, PROVIDER_LABELS } from "./_credentialSpec";
+} from "@vvedantb/ui";
+import {
+  ACCOUNT_PROVIDERS,
+  PROVIDER_CREDENTIAL_FIELDS,
+} from "@eva/shared/providerCredentials";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
-const PROVIDERS: ReadonlyArray<AIProvider> = [
-  "claude",
-  "cursor",
-  "codex",
-  "opencode",
-];
 
-/** The existing account being edited (values arrive masked; revealed on open). */
 export interface EditingAccount {
   _id: Id<"userProviderAccounts">;
   provider: AIProvider;
@@ -40,10 +34,6 @@ interface AddAccountDialogProps {
   editing: EditingAccount | null;
 }
 
-/**
- * Create or edit a provider account. Label is derived from the user's first
- * name server-side — this dialog only collects provider and secrets.
- */
 export function AddAccountDialog({
   open,
   onOpenChange,
@@ -52,7 +42,6 @@ export function AddAccountDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        {/* Remount when opened/editing target changes so draft state resets. */}
         {open ? (
           <AddAccountForm
             key={editing?._id ?? "new"}
@@ -82,7 +71,6 @@ function AddAccountForm({
   const [saving, setSaving] = useState(false);
   const [prefilling, setPrefilling] = useState(editing !== null);
 
-  // Reveal masked credentials once on mount when editing an existing account.
   useEffect(() => {
     if (!editing) return;
     let cancelled = false;
@@ -118,8 +106,6 @@ function AddAccountForm({
       const value = values[field.key]?.trim() ?? "";
       return value.length > 0 ? [{ key: field.key, value }] : [];
     });
-    // Built out here: ternaries and optional chaining inside the `try` bail the
-    // React Compiler out of this whole file. See CLAUDE.md.
     const accountId = editing?._id;
     const successMessage = editing ? "Account updated" : "Account added";
     const errorMessage = editing
@@ -156,19 +142,17 @@ function AddAccountForm({
             Provider
           </p>
           <div className="flex flex-wrap gap-2">
-            {PROVIDERS.map((option) => (
+            {ACCOUNT_PROVIDERS.map((option) => (
               <button
                 key={option}
                 type="button"
                 disabled={editing !== null}
                 onClick={() => setProvider(option)}
                 className={cn(
-                  // `max-sm:min-h-10` lifts the 30px chip to a comfortable tap
-                  // target on touch without changing the desktop density.
                   "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors max-sm:min-h-10",
                   provider === option
-                    ? "border-border bg-muted text-foreground"
-                    : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted/60",
+                    ? "border-border bg-surface-secondary text-foreground"
+                    : "border-transparent bg-surface-secondary/40 text-muted-foreground hover:bg-surface-secondary/60",
                   editing !== null && "cursor-not-allowed opacity-60",
                 )}
               >
@@ -177,7 +161,7 @@ function AddAccountForm({
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">
+          <p className="mt-1.5 text-2xs text-muted-foreground">
             Shown as your first name with this provider&apos;s icon.
           </p>
         </div>

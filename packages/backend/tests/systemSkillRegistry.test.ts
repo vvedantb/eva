@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import {
   SYSTEM_SKILLS,
   SYSTEM_SKILL_MARKER,
@@ -60,7 +60,6 @@ describe("buildStubMarkdown", () => {
     expect(stub).toContain(SYSTEM_SKILL_MARKER);
     expect(stub).toContain("get_skill");
     expect(stub).toContain('{"name": "eva-capture"}');
-    // The stub must not stand in for the real instructions when MCP is down.
     expect(stub).toContain("Do not improvise a replacement");
   });
 });
@@ -71,7 +70,6 @@ describe("eva-capture content", () => {
   it("hydrates the repo's dev server and app directory", () => {
     expect(content).toContain("acme/web");
     expect(content).toContain("http://localhost:4321");
-    expect(content).toContain("pnpm run start");
     expect(content).toContain("/tmp/repo/apps/site");
     expect(content).toContain("pnpm convex dev");
   });
@@ -82,14 +80,13 @@ describe("eva-capture content", () => {
     expect(content).toContain("/tmp/checks/");
   });
 
-  it("falls back to port 3000 and the default dev command", () => {
+  it("falls back to port 3000", () => {
     const bare = SYSTEM_SKILLS["eva-capture"].buildContent({
       owner: "acme",
       name: "web",
       baseBranch: "main",
     });
     expect(bare).toContain("http://localhost:3000");
-    expect(bare).toContain("pnpm run dev");
     expect(bare).not.toContain("App directory");
   });
 });
@@ -125,50 +122,5 @@ describe("eva-audit content", () => {
     const content = SYSTEM_SKILLS["eva-audit"].buildContent(hydration);
     expect(content).toContain("markdown, not JSON");
     expect(content).toContain("offering to fix the findings");
-  });
-});
-
-describe("eva-orchestrator content", () => {
-  const content = SYSTEM_SKILLS["eva-orchestrator"].buildContent(hydration);
-
-  it("names every orchestrator-only tool", () => {
-    for (const tool of [
-      "list_agents",
-      "get_agent_state",
-      "send_agent_message",
-      "stop_agent",
-      "create_session",
-      "watch_agent",
-      "unwatch_agent",
-    ]) {
-      expect(content).toContain(tool);
-    }
-  });
-
-  it("describes the supervision loop and the status report", () => {
-    expect(content).toContain("[agent-notification]");
-    expect(content).toContain("One consolidated message per agent per round");
-    expect(content).toContain("| Agent | Repo | Status | Doing |");
-  });
-
-  it("reads production logs from the shell rather than a tool", () => {
-    expect(content).toContain("There is no log tool");
-    expect(content).toContain("npx convex logs");
-    expect(content).toContain("vercel logs");
-    expect(content).toContain("gh run view");
-  });
-
-  /**
-   * It is served without a repo install row, so it must not depend on one being
-   * hydrated — the same content goes to every master session.
-   */
-  it("is repo-agnostic", () => {
-    expect(content).toBe(
-      SYSTEM_SKILLS["eva-orchestrator"].buildContent({
-        owner: "other",
-        name: "repo",
-        baseBranch: "main",
-      }),
-    );
   });
 });

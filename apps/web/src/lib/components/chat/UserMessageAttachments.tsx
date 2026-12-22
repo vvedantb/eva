@@ -1,24 +1,24 @@
 import { useState } from "react";
-import { toast } from "@eva/ui";
+import { cn, toast, ImageLightbox, ListEnter } from "@vvedantb/ui";
 import {
   iconForAttachment,
   isImageContentType,
+  isTextAttachment,
   labelForAttachment,
 } from "@/lib/components/attachments/attachmentMeta";
 import { TextAttachmentModal } from "@/lib/components/attachments/TextAttachmentModal";
-import { ImageLightbox } from "@/lib/components/ImageLightbox";
-import { ListEnter } from "@/lib/components/ui/ListEnter";
 
 export type ChatAttachmentMeta = {
   url: string | null;
   contentType: string | null;
 };
 
-/** Renders a user message's attachments — image thumbs or text file chips. */
 export function UserMessageAttachments({
   attachments,
+  className,
 }: {
   attachments?: ChatAttachmentMeta[];
+  className?: string;
 }) {
   const [viewer, setViewer] = useState<{
     title: string;
@@ -32,8 +32,6 @@ export function UserMessageAttachments({
   );
   if (resolved.length === 0 && viewer === null) return null;
 
-  // Only the images take part in the lightbox, so a thumb's gallery position is
-  // its index among images, not among all attachments.
   const galleryImages = resolved
     .filter((item) => isImageContentType(item.contentType))
     .map((item) => ({ url: item.url, alt: "Attached image" }));
@@ -41,7 +39,7 @@ export function UserMessageAttachments({
   return (
     <>
       {resolved.length > 0 ? (
-        <div className="mb-2 flex flex-wrap gap-2">
+        <div className={cn("mb-2 flex flex-wrap gap-2", className)}>
           {resolved.map((item, index) => {
             if (isImageContentType(item.contentType)) {
               const galleryIndex = galleryImages.findIndex(
@@ -52,7 +50,7 @@ export function UserMessageAttachments({
                   <button
                     type="button"
                     onClick={() => setLightboxIndex(galleryIndex)}
-                    className="block size-24 cursor-pointer overflow-hidden rounded-surface border border-border bg-muted motion-press active:scale-[0.99]"
+                    className="block size-24 cursor-pointer overflow-hidden rounded-surface border border-border bg-surface-secondary motion-press active:scale-[0.99]"
                   >
                     <img
                       src={item.url}
@@ -69,8 +67,12 @@ export function UserMessageAttachments({
               <ListEnter key={item.url} index={index} fast>
                 <button
                   type="button"
-                  className="flex max-w-56 items-center gap-2 rounded-surface border border-border bg-muted px-2.5 py-1.5 text-xs text-foreground hover:bg-muted/80"
+                  className="flex max-w-56 items-center gap-2 rounded-surface border border-border bg-surface-secondary px-2.5 py-1.5 text-xs text-foreground hover:bg-surface-secondary/80"
                   onClick={() => {
+                    if (!isTextAttachment(undefined, item.contentType)) {
+                      window.open(item.url, "_blank", "noreferrer");
+                      return;
+                    }
                     void (async () => {
                       try {
                         const response = await fetch(item.url);

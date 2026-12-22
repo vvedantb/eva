@@ -1,8 +1,7 @@
-"use client";
-
 import {
   Button,
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -11,13 +10,9 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@eva/ui";
+} from "@vvedantb/ui";
 import {
-  IconAdjustmentsHorizontal,
+  IconCategory,
   IconLayoutList,
   IconList,
   IconMinus,
@@ -37,12 +32,14 @@ import {
   SESSION_SORT_LABELS,
   SESSION_SORT_ORDERS,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
+import { SidebarOptionsTrigger } from "@/lib/components/sidebar/_components/SidebarOptionsTrigger";
+import {
+  isSessionListGrouping,
+  SESSION_LIST_GROUPING_LABELS,
+  SESSION_LIST_GROUPINGS,
+} from "@eva/shared";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 
-/**
- * Sessions panel options — same control surface as Projects Options
- * (Eva menu tokens + header icon button).
- */
 export function SessionsSidebarOptionsMenu() {
   const {
     settings,
@@ -50,25 +47,13 @@ export function SessionsSidebarOptionsMenu() {
     setSessionSortOrder,
     setSessionPreviewCount,
     setLayout,
+    setShowAll,
+    setGroupBy,
   } = useSessionsSidebarSettings();
 
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              className="h-8 w-8 shrink-0 text-muted-foreground"
-              aria-label="Sidebar options"
-            >
-              <IconAdjustmentsHorizontal size={16} />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Sidebar options</TooltipContent>
-      </Tooltip>
+      <SidebarOptionsTrigger />
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -93,24 +78,47 @@ export function SessionsSidebarOptionsMenu() {
 
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
-            <IconSortDescending size={16} />
-            Sort projects
+            <IconCategory size={16} />
+            Group by
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuRadioGroup
-              value={settings.appSortOrder}
+              value={settings.groupBy}
               onValueChange={(value) => {
-                if (isAppSortOrder(value)) setAppSortOrder(value);
+                if (isSessionListGrouping(value)) setGroupBy(value);
               }}
             >
-              {APP_SORT_ORDERS.map((order) => (
-                <DropdownMenuRadioItem key={order} value={order}>
-                  {APP_SORT_LABELS[order]}
+              {SESSION_LIST_GROUPINGS.map((grouping) => (
+                <DropdownMenuRadioItem key={grouping} value={grouping}>
+                  {SESSION_LIST_GROUPING_LABELS[grouping]}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+
+        {settings.groupBy === "app" ? (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <IconSortDescending size={16} />
+              Sort projects
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuRadioGroup
+                value={settings.appSortOrder}
+                onValueChange={(value) => {
+                  if (isAppSortOrder(value)) setAppSortOrder(value);
+                }}
+              >
+                {APP_SORT_ORDERS.map((order) => (
+                  <DropdownMenuRadioItem key={order} value={order}>
+                    {APP_SORT_LABELS[order]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        ) : null}
 
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -133,44 +141,58 @@ export function SessionsSidebarOptionsMenu() {
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
-        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem
+          checked={settings.showAll}
+          onCheckedChange={(checked) => setShowAll(checked === true)}
+          onSelect={(e) => e.preventDefault()}
+        >
+          Show all sessions
+        </DropdownMenuCheckboxItem>
 
-        <DropdownMenuLabel>Visible threads</DropdownMenuLabel>
-        <div className="flex items-center gap-1 px-2.5 pb-2">
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            className="h-8 w-8"
-            aria-label="Decrease visible thread count"
-            disabled={settings.sessionPreviewCount <= MIN_SESSION_PREVIEW_COUNT}
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.preventDefault();
-              setSessionPreviewCount(settings.sessionPreviewCount - 1);
-            }}
-          >
-            <IconMinus size={16} />
-          </Button>
-          <span className="min-w-8 flex-1 text-center text-sm tabular-nums text-muted-foreground">
-            {settings.sessionPreviewCount}
-          </span>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            className="h-8 w-8"
-            aria-label="Increase visible thread count"
-            disabled={settings.sessionPreviewCount >= MAX_SESSION_PREVIEW_COUNT}
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.preventDefault();
-              setSessionPreviewCount(settings.sessionPreviewCount + 1);
-            }}
-          >
-            <IconPlus size={16} />
-          </Button>
-        </div>
+        {settings.groupBy === "app" ? (
+          <>
+            <DropdownMenuSeparator />
+
+            <DropdownMenuLabel>Visible threads</DropdownMenuLabel>
+            <div className="flex items-center gap-1 px-2.5 pb-2">
+              <Button
+                shape="rounded"
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="h-8 w-8"
+                aria-label="Decrease visible thread count"
+                disabled={settings.sessionPreviewCount <= MIN_SESSION_PREVIEW_COUNT}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  setSessionPreviewCount(settings.sessionPreviewCount - 1);
+                }}
+              >
+                <IconMinus size={16} />
+              </Button>
+              <span className="min-w-8 flex-1 text-center text-sm tabular-nums text-muted-foreground">
+                {settings.sessionPreviewCount}
+              </span>
+              <Button
+                shape="rounded"
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="h-8 w-8"
+                aria-label="Increase visible thread count"
+                disabled={settings.sessionPreviewCount >= MAX_SESSION_PREVIEW_COUNT}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  setSessionPreviewCount(settings.sessionPreviewCount + 1);
+                }}
+              >
+                <IconPlus size={16} />
+              </Button>
+            </div>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

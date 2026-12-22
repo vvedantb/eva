@@ -1,27 +1,13 @@
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createBoatClient } from "../convex/_sandbox/boatProvider";
 import type { SandboxClient, SandboxHandle } from "../convex/_sandbox/provider";
 import { ensurePreviewNavigationProxy } from "../convex/_sandbox_runtime/previewProxy";
-import {
-  getPreviewGrantPublicJwk,
-  signPreviewGrant,
-} from "../convex/previewGrant";
+import { getPreviewGrantPublicJwk } from "../convex/_auth/previewCommentsToken";
+import { previewSessionSecret, signPreviewGrant } from "../convex/previewGrant";
 import { PREVIEW_GRANT_PARAM } from "../convex/previewGrantConfig";
 import { connectBoatTerminal } from "../convex/_pty/boat";
-import { ensureSharedTerminal } from "../convex/_pty/tmux";
+import { ensureSharedTerminal } from "../convex/_pty/vercel";
 import { EVA_ENV_FILE } from "../convex/_sandbox/vercelEnvFile";
-
-/**
- * Opt-in end-to-end run against a real Boat account: the provider, the preview
- * auth proxy, the terminal bridge, the desktop stack and template snapshots,
- * each through the same code Eva runs. Skipped unless BOAT_E2E_API_KEY is set
- * (it bills a few cents and takes a few minutes):
- *
- *   BOAT_E2E_API_KEY=boat_… PREVIEW_GRANT_PRIVATE_KEY="$(npx convex env get PREVIEW_GRANT_PRIVATE_KEY)" \
- *     SANDBOX_BOAT_TYPE=default npx vitest run tests/boatProvider.e2e.test.ts
- *
- * SANDBOX_BOAT_TYPE=default is for trial accounts, which cannot start `large`.
- */
 
 const apiKey = process.env.BOAT_E2E_API_KEY;
 const TIMEOUT = 300_000;
@@ -32,9 +18,8 @@ describe.skipIf(!apiKey)("boat provider end to end", () => {
   const cleanup: string[] = [];
 
   beforeAll(async () => {
-    // The terminal refuses to open without it (the proxy gate needs it).
     process.env.WEB_APP_URL ??= "https://eva.example";
-    client = createBoatClient({ apiKey: apiKey ?? "" });
+    client = createBoatClient({ apiKey: apiKey ?? "", vcpus: 8 });
     handle = await client.create({
       envVars: {},
       lifecycle: { autoStopMinutes: 60, labels: { "eva.purpose": "e2e" } },
@@ -107,6 +92,7 @@ describe.skipIf(!apiKey)("boat provider end to end", () => {
           webAppUrl: "https://eva.example",
           inject: false,
           authPort: 3000,
+          sessionSecret: previewSessionSecret(handle.id, 3000),
         },
         3000,
       );
@@ -183,7 +169,6 @@ describe.skipIf(!apiKey)("boat provider end to end", () => {
       expect(result.output).toContain("from-env-file");
       expect(result.texts.at(-1)).toContain('"code": 3');
 
-      // Without a grant the upgrade is refused.
       const bare = new URL(wsUrl);
       bare.searchParams.delete(PREVIEW_GRANT_PARAM);
       const refused = await new Promise<boolean>((resolve) => {
@@ -231,6 +216,17 @@ describe.skipIf(!apiKey)("boat provider end to end", () => {
         "persisted\n",
       );
       await fork.delete();
+
+      const sessionFork = await client.create({
+        forkFrom: handle.id,
+        envVars: {},
+        lifecycle: { autoStopMinutes: 60 },
+      });
+      cleanup.push(sessionFork.id);
+      expect((await sessionFork.exec("cat /tmp/repo/marker")).output).toBe(
+        "persisted\n",
+      );
+      await sessionFork.delete();
 
       await handle.start(120, { resumeAfterStop: true });
       expect(handle.state).toBe("running");

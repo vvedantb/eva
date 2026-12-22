@@ -1,20 +1,3 @@
-/**
- * Browser terminal for Boat sandboxes.
- *
- * Vercel hosts the PTY WebSocket itself (`openInteractive`); Boat does not, so
- * a small bridge runs inside the VM and speaks the same JSON framing the web
- * `TerminalPanel` already uses with Vercel (`start` / `resize` text frames,
- * binary keystrokes in, output out, `control` / `exit` status frames). The
- * client therefore needs no Boat branch.
- *
- * The bridge only listens on loopback. The public URL is Eva's in-sandbox auth
- * proxy (previewProxy.ts) on its own Boat port, which checks the short-lived
- * preview grant on the upgrade — the same gate the desktop websocket uses.
- *
- * Python stdlib only (pty, select, a minimal RFC 6455): Boat's Ubuntu image
- * ships python3, and node has no built-in PTY.
- */
-
 /** Loopback port the bridge listens on. */
 export const BOAT_PTY_BRIDGE_PORT = 17681;
 /** Boat-exposed port of the auth proxy that fronts the bridge. */

@@ -6,10 +6,22 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
-import { authQuery, authMutation } from "./functions";
+import {
+  authQuery,
+  authMutation,
+  getTeamMembership,
+  hasTeamAccess,
+  requireTeamOwner,
+} from "./functions";
 import { teamFields } from "./_validators/tableFields";
+import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
+import {
+  LIST_LIMIT,
+  pagedReader,
+  readAllPages,
+  READ_PAGE_SIZE,
+} from "./_shared/readLimits";
 
-/** Team doc fields plus resolved media URLs and membership role for list/get. */
 const teamWithLogoValidator = v.object({
   _id: v.id("teams"),
   _creationTime: v.number(),
@@ -20,8 +32,8 @@ const teamWithLogoValidator = v.object({
   userRole: v.union(v.literal("owner"), v.literal("member")),
 });
 
-/** Computes a team's display name, deriving personal-team labels from the current user or owner. */
-async function resolveDisplayName(
+/** The team's name as the user sees it: personal teams read "My Team" or "<owner>'s Team". */
+export async function resolveDisplayName(
   ctx: QueryCtx,
   team: Doc<"teams">,
   currentUserId: Id<"users">,
@@ -33,45 +45,39 @@ async function resolveDisplayName(
   return `${ownerName}'s Team`;
 }
 
-/** Resolves logo/background storage ids to public URLs for UI rendering. */
 async function attachTeamMediaUrls(
   ctx: QueryCtx | MutationCtx,
   team: Doc<"teams">,
 ): Promise<{ logoUrl: string | null; backgroundUrl: string | null }> {
-  return {
-    logoUrl: team.logoStorageId
-      ? await ctx.storage.getUrl(team.logoStorageId)
+  const [logoUrl, backgroundUrl] = await Promise.all([
+    team.logoStorageId ? ctx.storage.getUrl(team.logoStorageId) : null,
+    team.backgroundStorageId
+      ? ctx.storage.getUrl(team.backgroundStorageId)
       : null,
-    backgroundUrl: team.backgroundStorageId
-      ? await ctx.storage.getUrl(team.backgroundStorageId)
-      : null,
-  };
+  ]);
+  return { logoUrl, backgroundUrl };
 }
 
-/** Throws unless the user is a member of the team (any role). */
 async function assertTeamMember(
   db: GenericDatabaseReader<DataModel>,
   teamId: Id<"teams">,
   userId: Id<"users">,
 ): Promise<void> {
-  const membership = await db
-    .query("teamMembers")
-    .withIndex("by_team_and_user", (q) =>
-      q.eq("teamId", teamId).eq("userId", userId),
-    )
-    .first();
-  if (!membership) throw new Error("Not authorized");
+  if (!(await hasTeamAccess(db, teamId, userId))) {
+    throw new Error("Not authorized");
+  }
 }
 
-/** Gets the user's personal team, creating one (with owner membership) if it doesn't exist. */
 export const getOrCreatePersonal = internalMutation({
   args: { userId: v.id("users") },
   returns: v.id("teams"),
   handler: async (ctx, args) => {
-    const teams = await ctx.db
-      .query("teams")
-      .withIndex("by_created_by", (q) => q.eq("createdBy", args.userId))
-      .collect();
+    const teams = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("teams")
+        .withIndex("by_created_by", (q) => q.eq("createdBy", args.userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
 
     const personalTeam = teams.find((t) => t.isPersonal === true);
     if (personalTeam) {
@@ -96,7 +102,6 @@ export const getOrCreatePersonal = internalMutation({
   },
 });
 
-/** Creates a new team and adds the current user as owner. */
 export const create = authMutation({
   args: {
     name: v.string(),
@@ -124,7 +129,6 @@ export const create = authMutation({
   },
 });
 
-/** Lists all teams the current user belongs to, with display names, logos, and user role. */
 export const list = authQuery({
   args: {},
   returns: v.array(teamWithLogoValidator),
@@ -132,57 +136,46 @@ export const list = authQuery({
     const memberships = await ctx.db
       .query("teamMembers")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+      .take(LIST_LIMIT);
 
-    const teams = [];
-    for (const membership of memberships) {
-      const team = await ctx.db.get(membership.teamId);
-      if (team) {
-        teams.push({
-          ...team,
-          ...(await attachTeamMediaUrls(ctx, team)),
-          displayName: await resolveDisplayName(ctx, team, ctx.userId),
-          userRole: membership.role,
-        });
-      }
-    }
+    const teams = await Promise.all(
+      memberships.map(async (membership) => {
+        const team = await ctx.db.get(membership.teamId);
+        if (!team) return [];
+        const [media, displayName] = await Promise.all([
+          attachTeamMediaUrls(ctx, team),
+          resolveDisplayName(ctx, team, ctx.userId),
+        ]);
+        return [{ ...team, ...media, displayName, userRole: membership.role }];
+      }),
+    );
 
-    return teams;
+    return teams.flat();
   },
 });
 
 /** Fetches a single team by ID, returning null if not found or user isn't a member. */
 export const get = authQuery({
-  // Accepts a raw string so client route params need no `as Id` cast;
-  // normalizeId returns null for anything that is not a valid teams id.
   args: { id: v.string() },
   returns: v.union(teamWithLogoValidator, v.null()),
   handler: async (ctx, args) => {
     const teamId = ctx.db.normalizeId("teams", args.id);
     if (!teamId) return null;
 
-    const team = await ctx.db.get(teamId);
-    if (!team) return null;
+    const [team, membership] = await Promise.all([
+      ctx.db.get(teamId),
+      getTeamMembership(ctx.db, teamId, ctx.userId),
+    ]);
+    if (!team || !membership) return null;
 
-    const membership = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team_and_user", (q) =>
-        q.eq("teamId", teamId).eq("userId", ctx.userId),
-      )
-      .first();
-
-    if (!membership) return null;
-
-    return {
-      ...team,
-      ...(await attachTeamMediaUrls(ctx, team)),
-      displayName: await resolveDisplayName(ctx, team, ctx.userId),
-      userRole: membership.role,
-    };
+    const [media, displayName] = await Promise.all([
+      attachTeamMediaUrls(ctx, team),
+      resolveDisplayName(ctx, team, ctx.userId),
+    ]);
+    return { ...team, ...media, displayName, userRole: membership.role };
   },
 });
 
-/** Updates team settings (name). Only team owners can update. */
 export const update = authMutation({
   args: {
     id: v.id("teams"),
@@ -190,16 +183,12 @@ export const update = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const membership = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team_and_user", (q) =>
-        q.eq("teamId", args.id).eq("userId", ctx.userId),
-      )
-      .first();
-
-    if (!membership || membership.role !== "owner") {
-      throw new Error("Only team owners can update team settings");
-    }
+    await requireTeamOwner(
+      ctx.db,
+      args.id,
+      ctx.userId,
+      "Only team owners can update team settings",
+    );
 
     const updates: { name?: string } = {};
     if (args.name !== undefined) updates.name = args.name;
@@ -209,7 +198,6 @@ export const update = authMutation({
   },
 });
 
-/** Generates a short-lived upload URL for a team logo (any team member). */
 export const generateLogoUploadUrl = authMutation({
   args: { teamId: v.id("teams") },
   returns: v.string(),
@@ -248,7 +236,6 @@ export const setLogo = authMutation({
   },
 });
 
-/** Generates a short-lived upload URL for a team sidebar background (any member). */
 export const generateBackgroundUploadUrl = authMutation({
   args: { teamId: v.id("teams") },
   returns: v.string(),
@@ -292,6 +279,7 @@ export const remove = authMutation({
   args: { id: v.id("teams") },
   returns: v.null(),
   handler: async (ctx, args) => {
+    await rejectSandboxCaller(ctx);
     const team = await ctx.db.get(args.id);
     if (!team) throw new Error("Team not found");
 
@@ -299,31 +287,41 @@ export const remove = authMutation({
       throw new Error("Cannot delete Personal team");
     }
 
-    const membership = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team_and_user", (q) =>
-        q.eq("teamId", args.id).eq("userId", ctx.userId),
-      )
-      .first();
+    await requireTeamOwner(
+      ctx.db,
+      args.id,
+      ctx.userId,
+      "Only team owners can delete the team",
+    );
 
-    if (!membership || membership.role !== "owner") {
-      throw new Error("Only team owners can delete the team");
-    }
-
-    const allMembers = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team", (q) => q.eq("teamId", args.id))
-      .collect();
+    const allMembers = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("teamMembers")
+        .withIndex("by_team", (q) => q.eq("teamId", args.id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const member of allMembers) {
       await ctx.db.delete(member._id);
     }
 
-    const teamRepos = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_team", (q) => q.eq("teamId", args.id))
-      .collect();
+    const teamRepos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .withIndex("by_team", (q) => q.eq("teamId", args.id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const repo of teamRepos) {
       await ctx.db.patch(repo._id, { teamId: undefined });
+    }
+
+    const teamConnections = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("connectedAccounts")
+        .withIndex("by_team_and_provider", (q) => q.eq("teamId", args.id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
+    for (const connection of teamConnections) {
+      await ctx.db.delete(connection._id);
     }
 
     const teamEnvVars = await ctx.db

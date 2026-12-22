@@ -7,40 +7,22 @@ import {
   automationFindingValidator,
   findingTriageValidator,
   runStatusValidator,
-  turnCheckpointArgs,
 } from "../validators";
 import { authQuery, authMutation, hasRepoAccess } from "../functions";
-import { cancelTrackedWorkflow } from "../workflowManager";
+import { isTerminalRunStatus } from "./runStatus";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import {
   gatherAccessibleRepos,
   resolveSandboxRepoId,
 } from "../_githubRepos/helpers";
-import { resolveAutomationDoc } from "./systemAutomations";
+import { automationAction, getSystemAutomation } from "./systemAutomations";
+import { queueRunEmail } from "./email";
+import { automationsVisibleInRepo, loadRunWithAccess } from "./helpers";
+import { stopAgentJob } from "../_agentJobs/slot";
+import { syncCheckRunLater } from "./checkRun";
+import { postRunCommentLater } from "./prComment";
 
-/** Loads a run and its automation, throwing unless the user can access the repo. */
-async function loadRunWithAccess(
-  db: GenericDatabaseReader<DataModel>,
-  userId: Id<"users">,
-  runId: Id<"automationRuns">,
-): Promise<{ run: Doc<"automationRuns">; automation: Doc<"automations"> }> {
-  const run = await db.get(runId);
-  if (!run) throw new Error("Run not found");
-  const automation = await db.get(run.automationId);
-  if (!automation) throw new Error("Automation not found");
-  if (!(await hasRepoAccess(db, automation.repoId, userId))) {
-    throw new Error("Not authorized");
-  }
-  return { run, automation };
-}
-import { taskCompleteEvent } from "../_taskWorkflow/events";
-import {
-  recordCompletionLog,
-  sendCompletionEvent,
-} from "../_taskWorkflow/helpers";
-import { listAutomationsForRepo } from "./helpers";
-
-/** Lists the most recent 50 runs for a given automation, newest first. */
 export const listRuns = authQuery({
   args: { automationId: v.id("automations") },
   returns: v.array(
@@ -51,6 +33,11 @@ export const listRuns = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
+    const automation = await ctx.db.get(args.automationId);
+    if (!automation) return [];
+    if (!(await hasRepoAccess(ctx.db, automation.repoId, ctx.userId))) {
+      throw new Error("Not authorized");
+    }
     return await ctx.db
       .query("automationRuns")
       .withIndex("by_automation", (q) =>
@@ -61,7 +48,6 @@ export const listRuns = authQuery({
   },
 });
 
-/** Marks an automation run as acknowledged by the user. */
 export const acknowledgeRun = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
@@ -72,7 +58,6 @@ export const acknowledgeRun = authMutation({
   },
 });
 
-/** Counts automations whose latest run is unacknowledged and completed. */
 async function countUnreadForAutomations(
   db: GenericDatabaseReader<DataModel>,
   automationIds: Array<Id<"automations">>,
@@ -100,17 +85,40 @@ async function countUnreadForAutomations(
   return count;
 }
 
-/** Unread automation runs across every repo the user can see (rail badge). */
 export const countUnreadAll = authQuery({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
     const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
+    const loadedRepoIds = new Set(repos.map((repo) => repo._id));
+    const rowsByRepo = new Map<
+      Id<"githubRepos">,
+      Promise<Array<Doc<"automations">>>
+    >();
+    const loadRepoRows = (repoId: Id<"githubRepos">) => {
+      const cached = rowsByRepo.get(repoId);
+      if (cached) return cached;
+      const rows = readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("automations")
+          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
+      rowsByRepo.set(repoId, rows);
+      return rows;
+    };
     const perRepo = await Promise.all(
-      repos.map((repo) => listAutomationsForRepo(ctx.db, repo._id)),
+      repos.map(async (repo) => {
+        const parentId = repo.parentRepoId;
+        const canonicalId =
+          parentId === undefined
+            ? repo._id
+            : loadedRepoIds.has(parentId) || (await ctx.db.get(parentId))
+              ? parentId
+              : repo._id;
+        return automationsVisibleInRepo(repo._id, canonicalId, loadRepoRows);
+      }),
     );
-    // Shared monorepo automations surface into every child app, so dedupe
-    // before counting or one unread run is counted once per app.
     const automationIds = new Set<Id<"automations">>();
     for (const automations of perRepo) {
       for (const automation of automations) automationIds.add(automation._id);
@@ -119,7 +127,6 @@ export const countUnreadAll = authQuery({
   },
 });
 
-/** Fetches repository data needed for an automation run. */
 export const getAutomationData = internalQuery({
   args: { automationId: v.id("automations"), repoId: v.id("githubRepos") },
   returns: v.union(
@@ -128,63 +135,31 @@ export const getAutomationData = internalQuery({
       repoName: v.string(),
       rootDirectory: v.string(),
       defaultBaseBranch: v.optional(v.string()),
-      /** App row used for sandbox credentials (VERCEL_PROJECT_ID lives here). */
       sandboxRepoId: v.id("githubRepos"),
+      commitOptional: v.boolean(),
     }),
     v.null(),
   ),
   handler: async (ctx, args) => {
-    const repo = await ctx.db.get(args.repoId);
+    const [repo, automation] = await Promise.all([
+      ctx.db.get(args.repoId),
+      ctx.db.get(args.automationId),
+    ]);
     if (!repo) return null;
+    const systemKey = automation?.systemKey;
     return {
       repoOwner: repo.owner,
       repoName: repo.name,
       rootDirectory: repo.rootDirectory ?? "",
       defaultBaseBranch: repo.defaultBaseBranch,
       sandboxRepoId: await resolveSandboxRepoId(ctx.db, args.repoId),
+      commitOptional:
+        systemKey !== undefined &&
+        getSystemAutomation(systemKey)?.commitOptional === true,
     };
   },
 });
 
-/**
- * Returns a successful run's summary for emailing: its markdown content, finish
- * time, edition number (this automation's count of successful runs, this one
- * included), and the automation title used for the subject and heading. Returns
- * null if the run is not a completed success. Internal use only.
- */
-export const getRunForEmail = internalQuery({
-  args: { runId: v.id("automationRuns") },
-  returns: v.union(
-    v.object({
-      content: v.string(),
-      publishedAt: v.number(),
-      runNumber: v.number(),
-      automationTitle: v.string(),
-    }),
-    v.null(),
-  ),
-  handler: async (ctx, args) => {
-    const run = await ctx.db.get(args.runId);
-    if (!run || run.status !== "success") return null;
-    if (!run.resultSummary || !run.finishedAt) return null;
-    const automation = await ctx.db.get(run.automationId);
-    if (!automation) return null;
-    const successfulRuns = await ctx.db
-      .query("automationRuns")
-      .withIndex("by_automation_and_status", (q) =>
-        q.eq("automationId", automation._id).eq("status", "success"),
-      )
-      .collect();
-    return {
-      content: run.resultSummary,
-      publishedAt: run.finishedAt,
-      runNumber: successfulRuns.length,
-      automationTitle: resolveAutomationDoc(automation).title,
-    };
-  },
-});
-
-/** Updates an automation run's status and optional metadata fields (sandbox, error, PR URL, etc). */
 export const updateRunStatus = internalMutation({
   args: {
     runId: v.id("automationRuns"),
@@ -198,6 +173,14 @@ export const updateRunStatus = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const current = await ctx.db.get(args.runId);
+    if (!current) return null;
+    if (isTerminalRunStatus(current.status)) {
+      console.log(
+        `[automations] updateRunStatus ignored runId=${args.runId} ${current.status} -> ${args.status}`,
+      );
+      return null;
+    }
     const patch: Partial<Doc<"automationRuns">> = { status: args.status };
     if (args.sandboxId !== undefined) patch.sandboxId = args.sandboxId;
     if (args.error !== undefined) patch.error = args.error;
@@ -206,13 +189,13 @@ export const updateRunStatus = internalMutation({
     if (args.prUrl !== undefined) patch.prUrl = args.prUrl;
     if (args.activityLog !== undefined) patch.activityLog = args.activityLog;
     if (args.findings !== undefined) patch.findings = args.findings;
-    if (args.status === "success" || args.status === "error") {
+    if (isTerminalRunStatus(args.status)) {
       patch.finishedAt = Date.now();
     }
     await ctx.db.patch(args.runId, patch);
+    await syncCheckRunLater(ctx, current);
+    if (args.status === "success") await postRunCommentLater(ctx, current);
 
-    // Findings land unranked and possibly duplicating open work. Triage runs
-    // out of band so the run finishes at the same speed either way.
     if (args.findings !== undefined && args.findings.length > 0) {
       await ctx.scheduler.runAfter(
         0,
@@ -221,27 +204,21 @@ export const updateRunStatus = internalMutation({
       );
     }
 
-    // When a run succeeds and the automation opts into email, broadcast its
-    // result summary to all users with email notifications enabled.
     if (args.status === "success") {
       const run = await ctx.db.get(args.runId);
       const automation = run ? await ctx.db.get(run.automationId) : null;
-      if (automation?.sendEmail === true) {
-        await ctx.scheduler.runAfter(
-          0,
-          internal.automationEmail.sendAutomationEmail,
-          { runId: args.runId },
-        );
+      if (
+        run &&
+        automation?.sendEmail === true &&
+        automationAction(automation) === "run"
+      ) {
+        await queueRunEmail(ctx, run, automation);
       }
     }
     return null;
   },
 });
 
-/**
- * A run's repo and findings for the triage action. Null when the run is gone
- * or produced nothing to triage.
- */
 export const getRunForTriage = internalQuery({
   args: { runId: v.id("automationRuns") },
   returns: v.union(
@@ -258,11 +235,6 @@ export const getRunForTriage = internalQuery({
   },
 });
 
-/**
- * Stamps triage verdicts onto a run's findings. Re-reads the run rather than
- * taking the array the action saw, so a `taskId` linked while Jev was thinking
- * survives the write.
- */
 export const setFindingsTriage = internalMutation({
   args: {
     runId: v.id("automationRuns"),
@@ -285,7 +257,6 @@ export const setFindingsTriage = internalMutation({
   },
 });
 
-/** Clears the active workflow reference from a completed or failed automation run. */
 export const clearRunWorkflow = internalMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
@@ -295,67 +266,25 @@ export const clearRunWorkflow = internalMutation({
   },
 });
 
-/** Cancels an active automation run, stopping the workflow and cleaning up streaming state. */
 export const cancelRun = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const { run } = await loadRunWithAccess(ctx.db, ctx.userId, args.runId);
+    if (isTerminalRunStatus(run.status)) return null;
 
-    await cancelTrackedWorkflow(ctx, run.activeWorkflowId);
-
+    await stopAgentJob(
+      ctx,
+      { kind: "automation", id: args.runId },
+      run.activeWorkflowId,
+      { state: "cancelled" },
+    );
     await ctx.db.patch(args.runId, {
       status: "cancelled",
       finishedAt: Date.now(),
       activeWorkflowId: undefined,
     });
-
-    const streamingEntityId = `automation-run-${String(args.runId)}`;
-    const streaming = await ctx.db
-      .query("streamingActivity")
-      .withIndex("by_entity", (q) => q.eq("entityId", streamingEntityId))
-      .first();
-    if (streaming) await ctx.db.delete(streaming._id);
-
-    return null;
-  },
-});
-
-/** Receives sandbox completion callback and forwards the event to the active automation workflow. */
-export const handleCompletion = authMutation({
-  args: {
-    automationRunId: v.id("automationRuns"),
-    runId: v.optional(v.string()),
-    success: v.boolean(),
-    result: v.union(v.string(), v.null()),
-    error: v.union(v.string(), v.null()),
-    activityLog: v.union(v.string(), v.null()),
-    rawResultEvent: v.optional(v.string()),
-    ...turnCheckpointArgs,
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const run = await ctx.db.get(args.automationRunId);
-    if (!run || !run.activeWorkflowId) return null;
-
-    await sendCompletionEvent(ctx, taskCompleteEvent, run.activeWorkflowId, {
-      success: args.success,
-      result: args.result,
-      error: args.error,
-      activityLog: args.activityLog,
-    });
-
-    const automation = await ctx.db.get(run.automationId);
-    if (automation) {
-      await recordCompletionLog(ctx, {
-        entityType: "automation",
-        entityId: String(args.automationRunId),
-        entityTitle: resolveAutomationDoc(automation).title,
-        repoId: run.repoId,
-        rawResultEvent: args.rawResultEvent,
-      });
-    }
-
+    await syncCheckRunLater(ctx, run);
     return null;
   },
 });
