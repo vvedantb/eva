@@ -8,6 +8,7 @@ import { buildEvaResolveConflictsContent } from "./evaResolveConflicts";
 import { buildEvaSetupContent } from "./evaSetup";
 import { buildEvaTaskBriefContent } from "./evaTaskBrief";
 import { buildEvaExtractPrContent } from "./evaExtractPr";
+import { buildEvaInfoContent } from "./evaInfo";
 
 export const SYSTEM_SKILL_NAMES = [
   "eva-capture",
@@ -20,6 +21,7 @@ export const SYSTEM_SKILL_NAMES = [
   "eva-setup",
   "eva-task-brief",
   "eva-extract-pr",
+  "eva-info",
 ] as const;
 
 export type SystemSkillName = (typeof SYSTEM_SKILL_NAMES)[number];
@@ -107,6 +109,13 @@ export const SYSTEM_SKILLS: Record<SystemSkillName, SystemSkillDefinition> = {
     description:
       "Ship this chat's work as a separate PR that merges on its own, from a squashed side branch Eva links to this chat. Use when the user asks to split, duplicate or extract this chat's work into its own PR.",
     buildContent: buildEvaExtractPrContent,
+    alwaysInstalled: true,
+  },
+  "eva-info": {
+    name: "eva-info",
+    description:
+      "Answer questions about Eva itself: how to use it, what a feature or setting does, where to find it, and why something in Eva is not working. Use when the user asks how Eva works or how to do something in Eva, not for questions about this repo's code.",
+    buildContent: buildEvaInfoContent,
     alwaysInstalled: true,
   },
 };
