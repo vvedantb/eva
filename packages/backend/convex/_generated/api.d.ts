@@ -236,6 +236,7 @@ import type * as _migrations_backfillExperimentalFlags from "../_migrations/back
 import type * as _migrations_backfillNumIds from "../_migrations/backfillNumIds.js";
 import type * as _migrations_backfillQueuedMessageOrder from "../_migrations/backfillQueuedMessageOrder.js";
 import type * as _migrations_backfillSessionChats from "../_migrations/backfillSessionChats.js";
+import type * as _migrations_boardStatuses from "../_migrations/boardStatuses.js";
 import type * as _migrations_deleteRepos from "../_migrations/deleteRepos.js";
 import type * as _migrations_excludeConvexUrlFromSandbox from "../_migrations/excludeConvexUrlFromSandbox.js";
 import type * as _migrations_handTriageToEva from "../_migrations/handTriageToEva.js";
@@ -424,6 +425,7 @@ import type * as _sessions_quietMessages from "../_sessions/quietMessages.js";
 import type * as _sessions_record from "../_sessions/record.js";
 import type * as _sessions_repos from "../_sessions/repos.js";
 import type * as _sessions_resultTarget from "../_sessions/resultTarget.js";
+import type * as _sessions_review from "../_sessions/review.js";
 import type * as _sessions_sandbox from "../_sessions/sandbox.js";
 import type * as _sessions_sessionPrompt from "../_sessions/sessionPrompt.js";
 import type * as _sessions_sessionTask from "../_sessions/sessionTask.js";
@@ -898,6 +900,7 @@ declare const fullApi: ApiFromModules<{
   "_migrations/backfillNumIds": typeof _migrations_backfillNumIds;
   "_migrations/backfillQueuedMessageOrder": typeof _migrations_backfillQueuedMessageOrder;
   "_migrations/backfillSessionChats": typeof _migrations_backfillSessionChats;
+  "_migrations/boardStatuses": typeof _migrations_boardStatuses;
   "_migrations/deleteRepos": typeof _migrations_deleteRepos;
   "_migrations/excludeConvexUrlFromSandbox": typeof _migrations_excludeConvexUrlFromSandbox;
   "_migrations/handTriageToEva": typeof _migrations_handTriageToEva;
@@ -1086,6 +1089,7 @@ declare const fullApi: ApiFromModules<{
   "_sessions/record": typeof _sessions_record;
   "_sessions/repos": typeof _sessions_repos;
   "_sessions/resultTarget": typeof _sessions_resultTarget;
+  "_sessions/review": typeof _sessions_review;
   "_sessions/sandbox": typeof _sessions_sandbox;
   "_sessions/sessionPrompt": typeof _sessions_sessionPrompt;
   "_sessions/sessionTask": typeof _sessions_sessionTask;

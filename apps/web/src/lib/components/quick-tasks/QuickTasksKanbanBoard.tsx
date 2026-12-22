@@ -114,7 +114,10 @@ export function QuickTasksKanbanBoard({
                   items: group.rows,
                   header: (
                     <p className="flex items-baseline justify-between gap-2 px-1 py-1.5 text-xs font-medium text-muted-foreground">
-                      <span data-pii className="min-w-0 truncate">
+                      <span
+                        data-pii={group.userId === viewerId ? undefined : true}
+                        className="min-w-0 truncate"
+                      >
                         {title}
                         <span className="ml-1.5 tabular-nums text-foreground/50">
                           {group.rows.length}
