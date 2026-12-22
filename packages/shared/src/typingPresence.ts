@@ -1,6 +1,5 @@
-import { isAvatarAccent } from "./avatarTone";
 import { collectQuestionSteps } from "./chatRows";
-import type { AccentColor } from "./themeTokens";
+import { isAccentColor, type AccentColor } from "./themeTokens";
 import { parseActivitySteps } from "./utils/parseActivitySteps";
 
 export const TYPING_TIMEOUT_MS = 3000;
@@ -29,7 +28,7 @@ function typingData(
         firstName,
         ...("accentColor" in data &&
         typeof data.accentColor === "string" &&
-        isAvatarAccent(data.accentColor)
+        isAccentColor(data.accentColor)
           ? { accentColor: data.accentColor }
           : {}),
       }
