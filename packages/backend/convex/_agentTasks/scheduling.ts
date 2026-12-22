@@ -1,9 +1,10 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
-import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
+import { scheduledRunBlocker } from "../_agentTasks/taskRunStatus";
 import { fireTaskRunSchedule, taskScheduledAt } from "../_agentTasks/runState";
 import { startScheduledProjectTask } from "../_projects/scheduledTasks";
+import { createNotification } from "../notifications";
 import { loadWorkSession } from "../_sessions/record";
 
 /** Fires a work session's scheduled run. */
@@ -28,11 +29,19 @@ export const executeScheduledTask = internalMutation({
       await startScheduledProjectTask(ctx, current, current.projectId, at);
       return null;
     }
-    if (current.workStatus !== "todo") return null;
-    if (await hasActiveTaskRun(ctx.db, current)) return null;
-    await startTaskRunTurn(ctx, current, {
-      userId: current.createdBy ?? current.userId,
-    });
+    const userId = current.createdBy ?? current.userId;
+    const blocker = await scheduledRunBlocker(ctx.db, current);
+    if (blocker !== null) {
+      await createNotification(ctx, {
+        userId,
+        title: `Scheduled run skipped: ${current.title}`,
+        message: blocker,
+        repoId: current.repoId,
+        sessionId,
+      });
+      return null;
+    }
+    await startTaskRunTurn(ctx, current, { userId });
     return null;
   },
 });

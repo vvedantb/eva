@@ -12,6 +12,7 @@ import { sessionSandboxProfile } from "../convex/_sessions/owner";
 import { COORDINATOR_VCPUS } from "../convex/_sandbox/provider";
 import { modules } from "./_helpers/convexModules";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
+import { insertWorkSession } from "../convex/_sessions/work";
 import { ensureCoordinatorSession } from "../convex/_sessions/ownedSession";
 import { findMainChat } from "../convex/_sessionChats/helpers";
 import { createProjectSession, sessionAndChat } from "./_helpers/projectSessions";
@@ -310,6 +311,58 @@ describe("who starts project tasks", () => {
       expect(
         wakes.filter((row) => row.reason === "scheduled_start").map((row) => row.text),
       ).toEqual(['Scheduled task #2 "Later" started.']);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a scheduled run that cannot start says why",
+    async () => {
+      const f = await fixture(1);
+      const due = Date.now() - 1;
+      const [projectTask] = f.tasks;
+      const ownTask = await f.t.run(async (ctx) => {
+        const repo = await ctx.db.get(f.repoId);
+        if (!repo) throw new Error("repo missing");
+        const session = await insertWorkSession(ctx, {
+          repo,
+          createdBy: f.userId,
+          title: "Nightly",
+          workStatus: "todo",
+        });
+        return session._id;
+      });
+      for (const sessionId of [projectTask, ownTask]) {
+        await f.t.run(async (ctx) => {
+          const jobId = await ctx.scheduler.runAfter(
+            86_400_000,
+            internal.taskWorkflow.executeScheduledTask,
+            { sessionId },
+          );
+          await ctx.db.patch(sessionId, {
+            workStatus: "in_progress",
+            run: { state: "scheduled", at: due, jobId },
+          });
+        });
+        await f.t.mutation(internal.taskWorkflow.executeScheduledTask, {
+          sessionId,
+          scheduledAt: due,
+        });
+      }
+      const [notifications, wakes] = await f.t.run((ctx) =>
+        Promise.all([
+          ctx.db.query("notifications").collect(),
+          ctx.db.query("projectCoordinatorWakes").collect(),
+        ]),
+      );
+      expect(
+        notifications.map((row) => [row.userId, row.title, row.message]),
+      ).toEqual([
+        [f.userId, "Scheduled run skipped: Nightly", "It was no longer in To Do."],
+      ]);
+      expect(wakes.map((row) => row.text)).toEqual([
+        expect.stringContaining("did not start. It was no longer in To Do."),
+      ]);
     },
     TIMEOUT_MS,
   );

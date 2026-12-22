@@ -181,6 +181,7 @@ import type * as _github_sessionMergeGuard from "../_github/sessionMergeGuard.js
 import type * as _github_sync from "../_github/sync.js";
 import type * as _github_userAuth from "../_github/userAuth.js";
 import type * as _github_userTokens from "../_github/userTokens.js";
+import type * as _github_webhookDeliveries from "../_github/webhookDeliveries.js";
 import type * as _githubRepos_helpers from "../_githubRepos/helpers.js";
 import type * as _githubRepos_logo from "../_githubRepos/logo.js";
 import type * as _githubRepos_logoSync from "../_githubRepos/logoSync.js";
@@ -845,6 +846,7 @@ declare const fullApi: ApiFromModules<{
   "_github/sync": typeof _github_sync;
   "_github/userAuth": typeof _github_userAuth;
   "_github/userTokens": typeof _github_userTokens;
+  "_github/webhookDeliveries": typeof _github_webhookDeliveries;
   "_githubRepos/helpers": typeof _githubRepos_helpers;
   "_githubRepos/logo": typeof _githubRepos_logo;
   "_githubRepos/logoSync": typeof _githubRepos_logoSync;
