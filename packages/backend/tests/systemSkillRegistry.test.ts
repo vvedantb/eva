@@ -124,3 +124,18 @@ describe("eva-audit content", () => {
     expect(content).toContain("offering to fix the findings");
   });
 });
+
+describe("eva-info content", () => {
+  it("links this app's pages, with the app folder of a monorepo", () => {
+    const content = SYSTEM_SKILLS["eva-info"].buildContent(hydration);
+    expect(content).toContain("](/acme/web/site/settings/skills)");
+    expect(content).toContain("](/acme/web/site/automations)");
+
+    const singleApp = SYSTEM_SKILLS["eva-info"].buildContent({
+      owner: "acme",
+      name: "web",
+      baseBranch: "main",
+    });
+    expect(singleApp).toContain("](/acme/web/settings/skills)");
+  });
+});

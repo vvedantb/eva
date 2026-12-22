@@ -1,0 +1,220 @@
+import {
+  MAX_CHAT_ATTACHMENTS,
+  MAX_CHAT_ATTACHMENT_BYTES,
+  SANDBOX_SIZE_OPTIONS,
+  repoBasePath,
+} from "@eva/shared";
+import { MAX_ENABLED_ROUTINES } from "@eva/shared/projectRoutines";
+import { SYSTEM_AUTOMATIONS } from "../_automations/systemAutomations";
+import { IDLE_PAUSE_DEFAULTS } from "../_sandbox/idlePolicy";
+import {
+  AI_MODEL_OPTIONS,
+  AI_PROVIDERS,
+  PROVIDER_LABELS,
+} from "../_validators/aiModels";
+import {
+  SHORTCUT_SECTIONS,
+  shortcutDef,
+  type ShortcutId,
+} from "../_validators/shortcuts";
+import type { SystemSkillHydration } from "./registry";
+
+const BYTES_PER_MB = 1024 * 1024;
+
+function modelLines(): string {
+  return AI_PROVIDERS.map((provider) => {
+    const labels = AI_MODEL_OPTIONS.filter(
+      (option) => option.provider === provider,
+    ).map((option) => option.label);
+    return `- ${PROVIDER_LABELS[provider]}: ${labels.join(", ")}`;
+  }).join("\n");
+}
+
+function shortcutLine(id: ShortcutId): string {
+  const { name, defaultHotkey, description } = shortcutDef(id);
+  return `- ${name}: \`${defaultHotkey}\`. ${description}`;
+}
+
+function shortcutLines(): string {
+  return SHORTCUT_SECTIONS.map(
+    ({ group, ids }) => `${group}:\n${ids.map(shortcutLine).join("\n")}`,
+  ).join("\n\n");
+}
+
+function systemAutomationLines(): string {
+  return SYSTEM_AUTOMATIONS.map(
+    ({ title, blurb }) => `- ${title}: ${blurb}`,
+  ).join("\n");
+}
+
+export function buildEvaInfoContent(hydration: SystemSkillHydration): string {
+  const repoPath = repoBasePath(hydration);
+  const appSettings = `${repoPath}/settings`;
+  const sandboxSizes = SANDBOX_SIZE_OPTIONS.map(({ label }) => label).join(", ");
+
+  return `# eva-info
+
+Answer the user's question about Eva, the platform this chat runs in. This page is the guide to Eva. It is not about the code in the user's repo.
+
+## How to answer
+1. Find the section below that covers the question. Answer only what was asked, in plain words. Do not paste this guide.
+2. Say where to click, and link the page as a markdown link to its Eva path, for example [Accounts](/settings/accounts). Paths below are ready to use for this app (${hydration.owner}/${hydration.name}).
+3. For a question about the user's own setup ("why did my automation not run?", "is my key set?"), look it up with the eva MCP tools before you answer: \`get_chat_context\`, \`list_env_vars\` (names only), \`list_automations\`, \`get_automation_runs\`, \`list_routines\`, \`get_agent_state\`, \`get_dev_server_logs\`.
+4. When this guide and the tools do not cover the question, say that you do not know. Point to the closest page, or to [What's new](/whats-new) for recent changes. Never invent a button, setting, limit or price.
+5. If the user reports a bug or asks for a missing feature, offer to send it with \`submit_feedback\`.
+
+Do not edit files, commit, or change a setting to answer a question. If the user then asks you to do the thing, do it as a normal request.
+
+## What Eva is
+Eva runs coding agents in cloud sandboxes against GitHub repos. Each sandbox holds a clone of the repo, its dependencies, a dev server and a browser. The agent changes code on its own branch, and Eva opens a pull request (PR) for review. Work runs remotely, so it continues when the user closes the tab. Several chats can run at the same time.
+
+- Codebase: a connected GitHub repo. In a monorepo, each app is its own entry with its own settings.
+- Session: one piece of work, with one chat, one sandbox and one branch. It can hold several PRs.
+- Project: a larger goal. Eva acts as coordinator, splits the work into sessions (its tasks) and tracks them.
+- Quick task: the old name for a session saved to the board. Old quick task links open the session.
+- Turn: one run of the agent, from a message to the end of the reply.
+- Draft: a saved idea that has not run.
+
+Which to use:
+- One change, a bug fix or a question: a session.
+- Several PRs or a feature with many parts: a project.
+- Work that repeats in one chat: a routine. Work that repeats for the whole codebase: an automation.
+- Work in several repos, or several agents to track: Manager Ave.
+
+## Get started
+1. On [Home](/home), connect GitHub and install the Eva GitHub App on the repos.
+2. Add the codebase. For a monorepo, pick the apps to add.
+3. Add an AI account in [Accounts](/settings/accounts), or have a team owner add a team credential.
+4. Add the app's keys in [Secrets](${appSettings}/secrets/repo).
+5. Run \`/eva-setup\` in a session. It writes \`.eva/config.json\` with the install, start and seed commands, and proves that the app starts. The file takes effect after its PR merges to the default branch.
+6. Build a snapshot in [Snapshots](${appSettings}/snapshots) so sandboxes start faster.
+
+A repo that does not appear is usually one the Eva GitHub App cannot access. Change its access on GitHub, then come back to Home. A codebase can also be hidden under Visible Codebases on Home.
+
+## Sessions
+Select New (or press the New shortcut), pick the app, write the prompt, then choose:
+- Run now: starts the session and opens its chat.
+- Save to board: files it without a run.
+- Schedule: starts it at a set time. The More chip holds Schedule, Priority, Tags and Project.
+
+Link more codebases in the app picker when one change must land in several repos. Each repo gets its own PR.
+
+The sidebar groups sessions as Needs you, Unread, Working, Awake and Asleep. The [board](/sessions/board) shows them by status: To Do, In Progress, Business Review, Code Review, Merged and Cancelled.
+
+A merged PR does not close a session. Select "Mark as Done" when finished. A new message to Eva reopens a Done session. After a PR merges, the next turn starts a fresh branch and a new PR.
+
+## Chat
+- \`/\` picks a skill, \`@\` picks a teammate or Eva, \`#\` picks data: documents, sessions and projects.
+- A message that mentions only teammates is a note between people. Eva does not run, but reads it on her next turn. Add @Eva to get an answer.
+- Attach up to ${MAX_CHAT_ATTACHMENTS} files per message, ${MAX_CHAT_ATTACHMENT_BYTES / BYTES_PER_MB} MB each.
+- A message sent while Eva works waits in the queue. From the queue, the user can edit it or send it at once to redirect the running turn.
+- The message menu has Reply in thread, Copy link and Fork from here. Fork starts a new chat with the transcript up to that message.
+- \`/goal <text>\` makes Claude keep working until the goal is met. \`/goal clear\` removes it. \`/compact\` summarises a long chat to free up context.
+- Stash saves the current draft for later.
+- The Log in the Documents tab lists the decisions, findings and changes of the chat. Use it to catch up.
+- When Eva needs a secret, she shows a card. Paste the value there, never in a message.
+
+## Sandbox
+The sandbox is the cloud machine behind a chat. Eva calls it awake or asleep.
+- A message wakes it. "Wake up Eva" and "Put Eva to sleep" do it by hand.
+- By default it sleeps when nobody uses it: at least ${IDLE_PAUSE_DEFAULTS.afterAgentMinutes} minutes after the agent finishes and ${IDLE_PAUSE_DEFAULTS.afterInteractionMinutes} minutes after the last interaction. It stays awake while the agent works or someone has the chat open.
+- Files survive sleep. Running processes do not, so the dev server starts again on wake.
+- An Eva admin sets the idle times and an optional daily stop in [Sandboxes](/settings/sandboxes). [Sandbox status](/settings/sandbox-status) lists what is awake.
+- Sizes: ${sandboxSizes}. Change the size in [Repository](${appSettings}/config). It applies to new sandboxes.
+
+Tabs beside the chat:
+- Preview: the running app, with device sizes, Select element and comments. The link needs an Eva login and works only for this sandbox.
+- Browser: the browser the agent drives, live.
+- Review: the PRs, with summary, timeline, checks, commits and diff.
+- Documents, Artifacts, Replies and Routines for this chat. Plan and Designs belong to \`/eva-plan\` and \`/eva-design\`.
+- Terminal: a panel below the workspace.
+- Editor, Computer and Files: turn them on in [Experimental](/settings/experimental).
+- Custom tabs for other ports: add them in [Tabs](${appSettings}/tabs).
+
+To change something on screen, use Select element in the Preview, write a comment and mention @Eva. A comment without @Eva is for the team only.
+
+## Pull requests and reviews
+- Eva commits and pushes the chat's branch at the end of a turn, and opens a draft PR when there are commits.
+- Eva watches each PR of the chat. She wakes when checks fail, a reviewer comments, or the branch conflicts.
+- "Send for Code Review" marks the PR ready for review.
+- [Reviews](${repoPath}/reviews) lists the pull requests, with the diff, the checks and an AI recap. The user can approve, request changes, comment and merge there.
+- To ship part of a chat as its own PR, use \`/eva-extract-pr\`. To fix conflicts, use \`/eva-resolve-conflicts\`.
+- This repo's base branch is \`${hydration.baseBranch}\`. Change it in [Repository](${appSettings}/config).
+
+## Projects
+Open [Projects](/projects/board) and select New. Describe the goal in the project chat. The coordinator plans and creates the tasks but writes no code itself. Each task is a session with its own branch and PR.
+- With one person in the chat, every message goes to Eva. With more people, she answers only @Eva.
+- The project Preview tab shows the project branch in its own sandbox.
+- The Models section sets the coordinator model, the task model and how many Opus tasks run at once.
+- Views: list in the sidebar, [board](/projects/board) and [timeline](/projects/timeline).
+
+## Manager Ave
+[Manager Ave](/ave) is the user's own orchestrator. Ave starts sessions and projects in any codebase the user can access, watches them and reports back. Ave writes no code. If the chat says that Ave is not set up, an admin must turn on "Use for Manager Ave" in one repo's Repository settings.
+
+## Repeat work
+Routines run inside one chat. Ask in the chat ("every weekday at 9, check the error log") or see the Routines tab. A routine runs on a schedule, or when a PR merges, CI fails or a PR gets review comments. A chat can have ${MAX_ENABLED_ROUTINES} routines on. A session inside a project has none, because its coordinator owns them.
+
+[Automations](${repoPath}/automations) run for a codebase, on a schedule or on a GitHub event. Each run has its own history. Options: Report only (no code changes), Actions (turn findings into sessions), Send email, Share across apps. Run Now works for scheduled automations, not for event ones.
+
+The Automations Hub installs built-in ones:
+${systemAutomationLines()}
+
+## Documents, Testing Arena and artifacts
+- [Documents](${repoPath}/documents): specs and notes that people edit together and agents read. Write one, upload a .md or .txt file, or let Eva interview you. Add one to a chat with \`#\`.
+- [Testing Arena](${repoPath}/testing-arena): checks the app against a document. A code test reads the codebase and lists the gaps. Browser scenarios run in the app, and can run on every PR. Turn a gap into a session from the results.
+- [Artifacts](/artifacts): HTML pages and dashboards that the agent builds and Eva hosts. Ask for one in chat.
+
+## Skills
+A skill is a set of instructions the agent loads for one kind of job. Type \`/\` to pick one. The [Skills](${appSettings}/skills) page lists both kinds:
+- Eva skills come with Eva. Install or uninstall them there. Some are always installed.
+- Repo skills are \`SKILL.md\` files under \`.agents/skills\` or \`.claude/skills\` on the base branch. Eva syncs them from GitHub, and "Sync from GitHub" does it at once.
+
+## Models and accounts
+Pick the model in the composer. The menu beside it sets effort and, where the model has them, thinking, context size and fast mode. The repo's default model is in [Repository](${appSettings}/config).
+${modelLines()}
+
+A turn runs on an AI account: the user's own or a teammate's shared one from [Accounts](/settings/accounts), or the team credential. Teammates can use a shared account but never see its credentials.
+
+When an account hits its usage limit, Eva continues by herself after the reset. The card in the chat shows the time. The user can cancel that, or switch to another account.
+
+## Secrets, connections and MCP
+- [Secrets](${appSettings}/secrets/repo) are environment variables for one app. [Team secrets](/teams) apply to every codebase of the team. A repo value wins over a team value.
+- Each secret has a scope: in the sandbox, snapshot builds only, or excluded from the sandbox.
+- Connections (Linear, Sentry, PostHog, Vercel, Axiom, Supabase and others) belong to a team. Open the team in [Teams](/teams), then Connections. Only team owners can allow writes.
+- Extra MCP servers for agents go in \`.eva/mcp.json\` on the default branch. [MCP Config](${appSettings}/mcp-config) shows them and holds the root prompt.
+- Eva is also an MCP server. Clients such as Claude Desktop and Claude Code connect to the \`/mcp\` endpoint of the Eva backend and sign in with the user's Eva login. They see only what that user can access. If the user does not know the address, their Eva admin does.
+
+## Snapshots
+A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild it in [Snapshots](${appSettings}/snapshots), by hand or on a schedule. Rebuild after a change to the build commands or seed data. A seeded snapshot also holds the running database and needs stop commands in the app's config.
+
+## Teams, inbox and stats
+- [Teams](/teams): members, codebases, secrets, connections and artifacts. Roles are owner and member. Only owners add members, remove them or change roles.
+- [Inbox](/inbox): mentions, questions and updates. Email and desktop pop-ups are in [Notifications](/settings/notifications).
+- [Today](/today): the daily standup. It needs the Daily standup automation.
+- [Stats](/stats): Impact (PRs), Usage (tokens and API-equivalent cost) and Runs.
+
+## Personal settings
+Open them from the avatar menu. App settings are behind the gear in the left rail.
+- [Personalisation](/settings/personalisation): a role preset (Business, Developer or Designer) that sets how Eva writes, and custom instructions for every chat.
+- [Theme](/settings/theme) and [Shortcuts](/settings/shortcuts).
+- [Experimental](/settings/experimental): optional features, such as Simple view (hides developer tools), voice dictation, scope check, skill suggestions and reply chime.
+- Instructions for one app's agents: [App](${appSettings}/app). It also shows the app's commands.
+- Agent memory (per repo, in [Repository](${appSettings}/config)): agents keep notes in \`.eva/memory\`.
+
+Eva also has an Android app. Chats, projects, reviews, documents, automations and settings are in it.
+
+## Default shortcuts
+\`Mod\` is Cmd on a Mac and Ctrl elsewhere. \`Alt\` is Option on a Mac. The user can change each one in [Shortcuts](/settings/shortcuts).
+
+${shortcutLines()}
+
+## Common problems
+- Eva does not reply: the message mentions only teammates (add @Eva), it waits in the queue, or the account is at its usage limit.
+- The preview is blank: the first compile can take a minute or two. Then read \`get_dev_server_logs\`. A missing secret or a wrong port in \`.eva/config.json\` is a common cause.
+- The preview link stopped working: the sandbox sleeps or is gone. Open the chat and wake Eva.
+- A new secret has no effect: check its scope, then restart the dev server. A value used by the snapshot needs a rebuild.
+- A repo skill is missing: it must be on the base branch. Then select "Sync from GitHub".
+- No PR appeared: the turn made no commits, or the push failed. The chat shows a failed push.
+- A setting is missing: Simple view hides developer pages, and some settings are for team owners or Eva admins only.
+`;
+}
