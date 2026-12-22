@@ -217,7 +217,7 @@ export function DetachedNote({ detached }: { detached: boolean }) {
 export function WorkLabel({ comment }: { comment: PreviewComment }) {
   if (comment.kind !== "message" || !comment.work) return null;
   return (
-    <span className="px-1 text-xs text-muted-foreground">
+    <span className="text-xs text-muted-foreground">
       {PREVIEW_COMMENT_WORK_LABELS[comment.work]}
     </span>
   );

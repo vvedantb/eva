@@ -162,7 +162,7 @@ export function WorkLabel({ work }: { work: PostedComment["work"] }) {
   const theme = EVA_THEME[useScheme()];
   if (!work) return null;
   return (
-    <Text className="px-1 text-xs" style={{ color: theme.mutedForeground }}>
+    <Text className="text-xs" style={{ color: theme.mutedForeground }}>
       {PREVIEW_COMMENT_WORK_LABELS[work]}
     </Text>
   );
