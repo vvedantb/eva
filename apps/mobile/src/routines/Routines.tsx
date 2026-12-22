@@ -1,4 +1,4 @@
-import { api, type Id } from "@eva/backend";
+import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   ROUTINE_LAST_RUN_FAILED_LABEL,
@@ -11,20 +11,26 @@ import { IconCalendarRepeat, IconDots, IconTrash } from "@tabler/icons-react-nat
 import { Button, CenteredSpinner, EmptyState, MenuSheet, SheetRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SettingsSwitch } from "@/settings/SettingsSwitch";
 import { useScheme } from "@/ui/theme";
 
-type RecurringRoutine = FunctionReturnType<typeof api.projects.listRoutines>[number];
+type RoutineOwner = FunctionArgs<typeof api.routines.list>["owner"];
+type RecurringRoutine = FunctionReturnType<typeof api.routines.list>[number];
 
 const ROW_CLASS = "flex-row items-center gap-3 rounded-2xl p-3";
 
-export function ProjectRoutines({ projectId }: { projectId: Id<"projects"> }) {
+/** The Routines tab of a session and of a project. */
+export function Routines({ owner }: { owner: RoutineOwner }) {
   const theme = EVA_THEME[useScheme()];
-  const scheduled = useQuery(api.projects.listScheduledTasks, { projectId });
-  const recurring = useQuery(api.projects.listRoutines, { projectId });
+  const projectTasks = useQuery(
+    api.projects.listScheduledTasks,
+    owner.kind === "project" ? { projectId: owner.projectId } : "skip",
+  );
+  const scheduled = owner.kind === "project" ? projectTasks : [];
+  const recurring = useQuery(api.routines.list, { owner });
   const cancel = useMutation(api.projects.cancelScheduledTask);
   if (scheduled === undefined || recurring === undefined) return <CenteredSpinner label="Loading routines" />;
   if (scheduled.length === 0 && recurring.length === 0) {
@@ -60,8 +66,8 @@ export function ProjectRoutines({ projectId }: { projectId: Id<"projects"> }) {
 
 function RecurringRoutineRow({ routine }: { routine: RecurringRoutine }) {
   const theme = EVA_THEME[useScheme()];
-  const setEnabled = useMutation(api.projects.setRoutineEnabled);
-  const remove = useMutation(api.projects.deleteRoutine);
+  const setEnabled = useMutation(api.routines.setEnabled);
+  const remove = useMutation(api.routines.remove);
   const [menuOpen, setMenuOpen] = useState(false);
   return (
     <View className={ROW_CLASS} style={{ backgroundColor: theme.secondary }}>

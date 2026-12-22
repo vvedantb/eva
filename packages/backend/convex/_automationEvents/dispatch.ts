@@ -37,7 +37,7 @@ import { isTerminalRunStatus } from "../_automations/runStatus";
 import { syncCheckRunLater } from "../_automations/checkRun";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator } from "../_validators/enums";
-import { fireProjectRoutineEvents } from "../_projects/routineRun";
+import { fireRoutineEvents } from "../_projects/routineRun";
 
 function headShaList(headSha: string | undefined): string[] | undefined {
   return headSha === undefined ? undefined : [headSha];
@@ -123,7 +123,7 @@ export const dispatch = internalMutation({
   args: { event: repoEventValidator },
   returns: v.null(),
   handler: async (ctx, { event }) => {
-    await fireProjectRoutineEvents(ctx, event);
+    await fireRoutineEvents(ctx, event);
     const repos = await findReposByOwnerAndName(ctx.db, event);
 
     const matched: Array<{

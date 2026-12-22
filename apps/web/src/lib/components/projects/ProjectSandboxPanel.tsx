@@ -1,6 +1,5 @@
 import type { Id, SandboxOwner } from "@eva/backend";
 import {
-  IconCalendarRepeat,
   IconChecklist,
   IconWorld,
   IconWorldFilled,
@@ -33,13 +32,13 @@ import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifact
 import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
 import { useProjectDocuments } from "./useProjectDocuments";
 import { ProjectTasksPanel } from "./ProjectTasksPanel";
-import { ProjectRoutinesPanel } from "./ProjectRoutinesPanel";
+import {
+  ROUTINES_RAIL_TAB,
+  RoutinesPane,
+} from "@/lib/components/routines/RoutinesPane";
 import { ProjectPreviewTab } from "./ProjectPreviewTab";
 import { PROJECT_PREVIEW_TAB_LABEL } from "@eva/shared/projectPreview";
-import {
-  PROJECT_ROUTINES_TAB,
-  PROJECT_ROUTINES_TAB_LABEL,
-} from "@eva/shared/projectView";
+import { ROUTINES_TAB } from "@eva/shared/projectView";
 import {
   isCoordinatorHiddenTab,
   isProjectSandboxTab,
@@ -61,12 +60,6 @@ const PREVIEW_TAB: SandboxTabDescriptor = {
   value: PROJECT_PREVIEW_PANEL_TAB,
   label: PROJECT_PREVIEW_TAB_LABEL,
   icon: { kind: "component", Icon: IconWorld, ActiveIcon: IconWorldFilled },
-};
-
-const ROUTINES_TAB: SandboxTabDescriptor = {
-  value: PROJECT_ROUTINES_TAB,
-  label: PROJECT_ROUTINES_TAB_LABEL,
-  icon: { kind: "component", Icon: IconCalendarRepeat },
 };
 
 interface ProjectSandboxPanelProps {
@@ -216,7 +209,7 @@ export function ProjectSandboxPanel({
             newPreviewDisabled={panes.newPreviewDisabled}
             enabledTabs={taskSelected ? [] : enabledTabs}
             leadingTabs={leading.map(leadingTab)}
-            trailingTabs={taskSelected ? [] : [ROUTINES_TAB]}
+            trailingTabs={taskSelected ? [] : [ROUTINES_RAIL_TAB]}
             showArtifactsTab={!taskSelected}
             showDocumentsTab={!taskSelected}
             artifactCount={artifactCount}
@@ -282,12 +275,10 @@ export function ProjectSandboxPanel({
             binding={chatBinding}
             active={activeTab === "replies"}
           />
-          <KeepAlivePane
-            active={activeTab === PROJECT_ROUTINES_TAB}
-            className="flex h-full min-h-0 flex-col overflow-hidden"
-          >
-            <ProjectRoutinesPanel projectId={projectId} />
-          </KeepAlivePane>
+          <RoutinesPane
+            owner={{ kind: "project", projectId }}
+            active={activeTab === ROUTINES_TAB}
+          />
           <SandboxRailPanes
             activeTab={activeTab}
             artifactSource={artifactSource}

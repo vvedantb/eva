@@ -104,6 +104,7 @@ const NON_VM_SANDBOX_TABS = new Set([
   "documents",
   "replies",
   "task-replies",
+  "routines",
 ]);
 
 export function isSandboxVmTab(tab: string): boolean {
