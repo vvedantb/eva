@@ -44,7 +44,6 @@ interface BaseTask {
   review?: WorkReview;
 }
 
-/** Rows of a column under one heading; a column without groups is one group with no header. */
 type KanbanGroup<T> = { key: string; header: ReactNode; items: T[] };
 
 interface KanbanBoardProps<T extends BaseTask> {

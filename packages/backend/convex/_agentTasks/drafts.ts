@@ -31,9 +31,8 @@ import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { titleFromPrompt } from "@eva/shared";
 import { insertWorkSession } from "../_sessions/work";
-import { loadWorkSession, type WorkSession } from "../_sessions/record";
+import { asWorkSessions, loadWorkSession, type WorkSession } from "../_sessions/record";
 import { ensureMainChat } from "../_sessionChats/helpers";
-import { asWorkSessions } from "../_sessions/record";
 
 async function myLiveDrafts(
   db: QueryCtx["db"],

@@ -78,8 +78,7 @@ type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 const at = (f: Fixture, name: Name) => `@[${name}](${f.users[name]})`;
 
-/** What Jev decides for the newest mention of `name`; the real call needs a network. */
-async function route(f: Fixture, name: Name, choice: "reply" | "fyi" | "withdraw") {
+async function actAsJev(f: Fixture, name: Name, choice: "reply" | "fyi" | "withdraw") {
   const newest = await f.t.run(async (ctx) =>
     (
       await ctx.db
@@ -106,7 +105,7 @@ const say = (f: Fixture, name: Name, message: string) =>
 
 async function ask(f: Fixture, from: Name, to: Name, choice: "reply" | "fyi" | "withdraw" = "reply") {
   await say(f, from, `${at(f, to)} can you check this?`);
-  return await route(f, to, choice);
+  return await actAsJev(f, to, choice);
 }
 
 const session = (f: Fixture) => f.t.run((ctx) => ctx.db.get(f.sessionId));
@@ -170,7 +169,7 @@ describe("In Review follows who was asked", () => {
         }),
       );
       await f.as("Ana").mutation(api.threads.reply, { rootId, content: `${at(f, "Ben")} is this right?` });
-      await route(f, "Ben", "reply");
+      await actAsJev(f, "Ben", "reply");
       expect(await waitingOn(f)).toEqual(["Ben"]);
       await say(f, "Ben", `${at(f, "Ana")} something else`);
       expect(await waitingOn(f)).toEqual(["Ben"]);

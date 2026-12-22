@@ -155,7 +155,6 @@ async function readColumn(
   return asWorkSessions(perIndexRange.flat());
 }
 
-/** In Review: every session that waits on a mentioned person, longest wait first. */
 async function readInReview(
   ctx: QueryCtx,
   repoIds: Id<"githubRepos">[],
