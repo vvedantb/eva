@@ -131,6 +131,8 @@
     "./uiTaskPrompt": "./src/uiTaskPrompt.ts",
     "./usageLimitRecovery": "./src/usageLimitRecovery.ts",
     "./usageLimits": "./src/usageLimits.ts",
+    "./userPresence": "./src/userPresence.ts",
+    "./userCardFooter": "./src/components/userCardFooter.ts",
     "./user-initials": "./src/components/user-initials.tsx",
     "./userInitials": "./src/components/userInitials.ts"
   },
