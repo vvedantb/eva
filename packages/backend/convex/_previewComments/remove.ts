@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { formatMessagePreview } from "../_messages/preview";
 import { reclaimQueuedAttachments } from "../_queues/attachments";
+import { canTakeOutSend, takeOutSend, unsentRowsByMessage } from "../_chat/instantSend";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { getSessionChatWithAccess } from "../_sessionChats/helpers";
 
@@ -43,9 +44,11 @@ async function turnStartedAfter(ctx: QueryCtx, row: Doc<"messages">): Promise<bo
 async function postedCommentRemoval(
   ctx: QueryCtx,
   row: Doc<"messages">,
+  unsentRow: Doc<"queuedMessages"> | undefined,
 ): Promise<PreviewCommentRemoval> {
-  if (row.quiet !== true) return "received";
+  if (unsentRow ? !canTakeOutSend(unsentRow) : row.quiet !== true) return "received";
   if ((row.replyCount ?? 0) > 0) return "replied";
+  if (unsentRow) return "deleted";
   return (await turnStartedAfter(ctx, row)) ? "received" : "deleted";
 }
 
@@ -53,8 +56,9 @@ export async function canDeletePostedComment(
   ctx: QueryCtx,
   row: Doc<"messages">,
   userId: Id<"users">,
+  unsentRow: Doc<"queuedMessages"> | undefined,
 ): Promise<boolean> {
-  return row.userId === userId && (await postedCommentRemoval(ctx, row)) === "deleted";
+  return row.userId === userId && (await postedCommentRemoval(ctx, row, unsentRow)) === "deleted";
 }
 
 async function deleteCommentMentions(
@@ -83,8 +87,8 @@ async function deleteCommentMentions(
 
 /**
  * Takes back the caller's own preview comment while Eva does not have it: a
- * queued one, or a note between people she has not read (she reads those when
- * a turn starts). Otherwise nothing changes and the result says why. Its
+ * queued one, a project comment that waits for her next turn, or a note
+ * between people she has not read (she reads those when a turn starts). Otherwise nothing changes and the result says why. Its
  * mention notifications go too: they carry no comment id, but `Date.now()` is
  * frozen in a mutation, so they share the comment's timestamp. `inChat` limits a token caller to its chat.
  */
@@ -123,8 +127,10 @@ export async function removeComment(
       queued.createdAt,
     );
   } else if (posted) {
-    const removal = await postedCommentRemoval(ctx, posted);
+    const unsentRow = (await unsentRowsByMessage(ctx, chatId)).get(posted._id);
+    const removal = await postedCommentRemoval(ctx, posted, unsentRow);
     if (removal !== "deleted") return removal;
+    if (unsentRow) await takeOutSend(ctx, unsentRow, posted);
     const participants = await ctx.db
       .query("threadParticipants")
       .withIndex("by_root", (q) => q.eq("rootId", posted._id))

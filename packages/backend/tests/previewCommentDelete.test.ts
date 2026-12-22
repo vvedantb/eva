@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
+import { sendInstantly } from "../convex/_chat/instantSend";
+import { drainSteers } from "../convex/_chat/steerClaim";
+import { loadSessionChat } from "../convex/_sessionChats/helpers";
 import { modules } from "./_helpers/convexModules";
 
 const AUTHOR = "clerk|comment-author";
@@ -94,6 +97,27 @@ const queue = (f: Fixture, extra: { shownAsSent?: boolean; steer?: "requested" }
     }),
   );
 
+const sendInProject = (f: Fixture, content: string, file?: Id<"_storage">) =>
+  f.t.run(async (ctx) => {
+    const context = await loadSessionChat(ctx.db, f.chatId);
+    if (!context) throw new Error("chat missing");
+    const at = Date.now();
+    const order = (await ctx.db.query("queuedMessages").collect()).reduce((max, row) => Math.max(max, row.order ?? 0), 0) + 1;
+    const queuedId = await ctx.db.insert("queuedMessages", {
+      parentId: f.chatId,
+      content: `prompt: ${content}`,
+      displayContent: content,
+      createdAt: at,
+      order,
+      userId: f.authorId,
+      annotation,
+      attachmentStorageIds: file && [file],
+    });
+    await sendInstantly(ctx, context, queuedId);
+  });
+
+const queueRows = (f: Fixture) => f.t.run((ctx) => ctx.db.query("queuedMessages").collect());
+
 const evaTurn = (f: Fixture) =>
   f.t.run((ctx) =>
     ctx.db.insert("messages", { parentId: f.chatId, role: "assistant", content: "", timestamp: 3_000 }),
@@ -165,5 +189,47 @@ describe("taking back a preview comment", () => {
     expect(await deletable(f, f.teammate)).toEqual([false]);
     await expect(f.teammate.mutation(api.previewComments.remove, { id })).rejects.toThrow("Comment not found");
     expect(await exists(f, id)).toBe(true);
+  });
+
+  test("a project comment that waits for Eva goes alone, and the ones joined with it still reach her", async () => {
+    const f = await fixture();
+    const file = await f.t.run((ctx) => ctx.storage.store(new Blob(["shot"])));
+    await sendInProject(f, "one");
+    expect(await f.author.query(api.previewComments.list, { chatId: f.chatId })).toMatchObject([
+      { kind: "message", feedback: "one", canDelete: true, unsent: true },
+    ]);
+    await sendInProject(f, "two", file);
+    await sendInProject(f, "three");
+    const sent = await f.t.run((ctx) => ctx.db.query("messages").collect());
+    const idOf = (content: string) => {
+      const found = sent.find((message) => message.content === content);
+      if (!found) throw new Error("comment missing");
+      return found._id;
+    };
+    expect(await f.author.mutation(api.previewComments.remove, { id: idOf("two") })).toBe("deleted");
+    const [row] = await queueRows(f);
+    expect(row?.content).toBe("prompt: one\n\nprompt: three");
+    expect(row?.attachmentStorageIds).toBeUndefined();
+    expect(row?.sentMessageIds).toEqual([idOf("one"), idOf("three")]);
+    await f.author.mutation(api.previewComments.remove, { id: idOf("one") });
+    await f.author.mutation(api.previewComments.remove, { id: idOf("three") });
+    expect(await queueRows(f)).toEqual([]);
+  });
+
+  test("a project comment stays once it is on its way into Eva's turn", async () => {
+    const f = await fixture();
+    await sendInProject(f, "one");
+    await f.t.run(async (ctx) => {
+      const row = await ctx.db.query("queuedMessages").first();
+      const chat = await ctx.db.get(f.chatId);
+      if (!row || !chat) throw new Error("row missing");
+      await ctx.db.patch(row._id, { steer: "requested" });
+      await drainSteers(ctx, { ...chat, steerRequestedAt: 1 }, { acceptSteer: true });
+    });
+    const [comment] = await f.author.query(api.previewComments.list, { chatId: f.chatId });
+    if (!comment) throw new Error("comment missing");
+    expect(comment.canDelete).toBe(false);
+    expect(await f.author.mutation(api.previewComments.remove, { id: comment.id })).toBe("received");
+    expect(await queueRows(f)).toHaveLength(1);
   });
 });

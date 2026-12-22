@@ -219,9 +219,12 @@ const PREVIEW_COMMENT_WORK_STATUS: Record<PreviewCommentWork, PreviewCommentStat
 
 /** Whether Eva has the comment yet, then how far her work on it is. */
 export function previewCommentStatus(
-  comment: { kind: "queued"; canDelete: boolean } | { kind: "message"; work?: PreviewCommentWork },
+  comment: { canDelete: boolean } & (
+    | { kind: "queued" }
+    | { kind: "message"; unsent: boolean; work?: PreviewCommentWork }
+  ),
 ): PreviewCommentStatus | undefined {
-  if (comment.kind === "message") return comment.work && PREVIEW_COMMENT_WORK_STATUS[comment.work];
+  if (comment.kind === "message" && !comment.unsent) return comment.work && PREVIEW_COMMENT_WORK_STATUS[comment.work];
   return {
     label: "Not sent yet",
     hint: comment.canDelete ? "Eva has not received this. You can still delete it." : "Eva has not received this.",
