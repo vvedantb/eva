@@ -24,6 +24,7 @@ export {
   watchConvexReadiness,
   getPreviewUrl,
   openPreviewLink,
+  stopPreviewProxy,
   previewUrlForAuthorizedSandbox,
   createOrResumeSandbox,
   fetchBaseBranch,

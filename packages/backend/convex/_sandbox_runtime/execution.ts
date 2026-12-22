@@ -118,6 +118,7 @@ import {
 import { deleteSandboxAndCredentials } from "./gitCredentials";
 import {
   ensurePreviewNavigationProxy,
+  stopPreviewNavigationProxy,
   verifyWarmPreview,
   PREVIEW_TAB_PREFIX,
   VERCEL_PREVIEW_PROXY_PORT,
@@ -1004,6 +1005,24 @@ export const getPreviewUrl = action({
     if (args.warmOnly) return { ready: false, url: "", port: args.port };
     await assertActionSandboxAccess(ctx, args.repoId, args.sandboxId);
     return await buildPreviewUrl(ctx, args, identity.subject);
+  },
+});
+
+export const stopPreviewProxy = action({
+  args: {
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+    port: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args): Promise<null> => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    await assertActionSandboxAccess(ctx, args.repoId, args.sandboxId);
+    const handle = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
+    if (handle.state !== "running") return null;
+    await stopPreviewNavigationProxy(handle, previewProxyPort(args.port));
+    return null;
   },
 });
 

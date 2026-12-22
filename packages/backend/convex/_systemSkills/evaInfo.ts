@@ -211,6 +211,7 @@ ${shortcutLines()}
 ## Common problems
 - Eva does not reply: the message mentions only teammates (add @Eva), it waits in the queue, or the account is at its usage limit.
 - The preview is blank: the first compile can take a minute or two. Then read \`get_dev_server_logs\`. A missing secret or a wrong port in \`.eva/config.json\` is a common cause.
+- The Eva toolbar or comments in the preview look old: open the Preview ⋯ menu and select "Restart preview proxy". The dev server keeps running.
 - The preview link stopped working: the sandbox sleeps or is gone. Open the chat and wake Eva.
 - A new secret has no effect: check its scope, then restart the dev server. A value used by the snapshot needs a rebuild.
 - A repo skill is missing: it must be on the base branch. Then select "Sync from GitHub".
