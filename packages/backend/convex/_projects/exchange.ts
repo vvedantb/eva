@@ -14,26 +14,28 @@ import {
 } from "../validators";
 import { ensureOwnerChat } from "../_sessions/ownedSession";
 import { linkThreadToTasks } from "../_messages/replies";
+import { linkTurnCommentsToTasks } from "./commentTasks";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 
 export type CoordinatorLink = Infer<typeof coordinatorLinkValidator>;
 
 export async function coordinatorLinkToTask(
   db: DatabaseReader,
   ref: Infer<typeof coordinatorTaskArgValidator>,
-): Promise<CoordinatorLink> {
+): Promise<CoordinatorLink & { sessionId: Id<"sessions"> }> {
   const projectId = normalizeIdOrThrow(db, "projects", ref.projectId, "Project");
-  const taskId = normalizeIdOrThrow(db, "agentTasks", ref.taskId, "Task");
-  const task = await db.get(taskId);
-  if (!task || task.projectId !== projectId) {
+  const sessionId = normalizeIdOrThrow(db, "sessions", ref.sessionId, "Session");
+  const session = await loadWorkSession(db, sessionId);
+  if (!session || session.projectId !== projectId) {
     throw new Error("That task is not part of this project.");
   }
-  return { projectId, taskId, direction: "to_task" };
+  return { projectId, sessionId, direction: "to_task" };
 }
 
 export async function postTaskReportInCoordinatorChat(
   ctx: MutationCtx,
   params: {
-    task: Doc<"agentTasks">;
+    session: Pick<WorkSession, "_id">;
     projectId: Id<"projects">;
     text: string;
     media?: Pick<Doc<"messages">, "mediaStorageIds" | "mediaNames">;
@@ -51,7 +53,7 @@ export async function postTaskReportInCoordinatorChat(
     sentViaOrchestrator: true,
     coordinatorLink: {
       projectId: params.projectId,
-      taskId: params.task._id,
+      sessionId: params.session._id,
       direction: "to_coordinator",
     },
     ...params.media,
@@ -61,16 +63,27 @@ export async function postTaskReportInCoordinatorChat(
 export async function linkCoordinatorThreadToTasks(
   ctx: MutationCtx,
   project: Doc<"projects">,
-  taskIds: readonly Id<"agentTasks">[],
+  sessionIds: readonly Id<"sessions">[],
 ): Promise<void> {
   const { chat } = await ensureOwnerChat(ctx, { kind: "project", project });
-  await linkThreadToTasks(ctx, chat._id, taskIds);
+  await linkTurnWorkToTasks(ctx, chat._id, sessionIds);
+}
+
+async function linkTurnWorkToTasks(
+  ctx: MutationCtx,
+  chatId: Id<"sessionChats">,
+  sessionIds: readonly Id<"sessions">[],
+): Promise<void> {
+  await Promise.all([
+    linkThreadToTasks(ctx, chatId, sessionIds),
+    linkTurnCommentsToTasks(ctx, chatId, sessionIds),
+  ]);
 }
 
 export const recordCoordinatorSend = internalMutation({
   args: {
     projectId: v.string(),
-    taskId: v.string(),
+    sessionId: v.string(),
     message: v.string(),
   },
   returns: v.null(),
@@ -86,45 +99,45 @@ export const recordCoordinatorSend = internalMutation({
       timestamp: Date.now(),
       userId: project.userId,
       sentViaOrchestrator: true,
-      sentToTask: { projectId: link.projectId, taskId: link.taskId },
+      sentToTask: { projectId: link.projectId, sessionId: link.sessionId },
     });
-    await linkThreadToTasks(ctx, chat._id, [link.taskId]);
+    await linkTurnWorkToTasks(ctx, chat._id, [link.sessionId]);
     return null;
   },
 });
 
 const exchangeTaskValidator = v.object({
-  _id: v.id("agentTasks"),
+  _id: v.id("sessions"),
   projectId: v.id("projects"),
-  taskNumber: v.optional(v.number()),
+  numId: v.optional(v.number()),
   title: v.string(),
 });
 
 async function projectTaskWithAccess(
   db: DatabaseReader,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   userId: Id<"users">,
 ): Promise<Infer<typeof exchangeTaskValidator> | null> {
-  const task = await getTaskWithAccess(db, taskId, userId);
-  if (task.projectId === undefined) return null;
+  const session = await getTaskWithAccess(db, sessionId, userId);
+  if (session.projectId === undefined) return null;
   return {
-    _id: task._id,
-    projectId: task.projectId,
-    taskNumber: task.taskNumber,
-    title: task.title,
+    _id: session._id,
+    projectId: session.projectId,
+    numId: session.numId,
+    title: session.title,
   };
 }
 
-/** The task a "Message from" line names. Null: not a project task. */
+/** The project session a "Message from" line names. Null: not a project session. */
 export const coordinatorExchangeTask = authQuery({
-  args: { taskId: v.id("agentTasks") },
+  args: { sessionId: v.id("sessions") },
   returns: v.union(exchangeTaskValidator, v.null()),
   handler: async (ctx, args) =>
-    await projectTaskWithAccess(ctx.db, args.taskId, ctx.userId),
+    await projectTaskWithAccess(ctx.db, args.sessionId, ctx.userId),
 });
 
 export const coordinatorExchangeTasks = authQuery({
-  args: { taskIds: v.array(v.id("agentTasks")) },
+  args: { sessionIds: v.array(v.id("sessions")) },
   returns: v.array(
     v.object({
       ...exchangeTaskValidator.fields,
@@ -133,20 +146,21 @@ export const coordinatorExchangeTasks = authQuery({
   ),
   handler: async (ctx, args) => {
     const rows = await Promise.all(
-      args.taskIds.slice(0, LIST_LIMIT).map(async (taskId) => {
-        const task = await getTaskWithAccess(ctx.db, taskId, ctx.userId);
-        if (task.projectId === undefined) return null;
-        const project = await ctx.db.get(task.projectId);
-        const repoId = task.repoId ?? project?.repoId;
-        const repo = repoId ? await ctx.db.get(repoId) : null;
+      args.sessionIds.slice(0, LIST_LIMIT).map(async (sessionId) => {
+        const session = await getTaskWithAccess(ctx.db, sessionId, ctx.userId);
+        if (session.projectId === undefined) return null;
+        const [project, repo] = await Promise.all([
+          ctx.db.get(session.projectId),
+          ctx.db.get(session.repoId),
+        ]);
         return {
-          _id: task._id,
-          projectId: task.projectId,
-          taskNumber: task.taskNumber,
-          title: task.title,
+          _id: session._id,
+          projectId: session.projectId,
+          numId: session.numId,
+          title: session.title,
           path:
-            repo && project?.numId !== undefined && task.numId !== undefined
-              ? projectTaskHref(repo, project.numId, task.numId)
+            repo && project?.numId !== undefined && session.numId !== undefined
+              ? projectTaskHref(repo, project.numId, session.numId)
               : undefined,
         };
       }),
@@ -157,11 +171,11 @@ export const coordinatorExchangeTasks = authQuery({
 
 /**
  * Every message between a task and its project's coordinator, both
- * directions, oldest first (the latest `LIST_LIMIT`). Read-only. `taskId`
+ * directions, oldest first (the latest `LIST_LIMIT`). Read-only. `sessionId`
  * comes from the URL; a malformed one reads as no exchange.
  */
 export const coordinatorExchange = authQuery({
-  args: { taskId: v.string() },
+  args: { sessionId: v.string() },
   returns: v.union(
     v.object({
       task: exchangeTaskValidator,
@@ -177,14 +191,14 @@ export const coordinatorExchange = authQuery({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    const taskId = ctx.db.normalizeId("agentTasks", args.taskId);
-    if (!taskId) return null;
-    const task = await projectTaskWithAccess(ctx.db, taskId, ctx.userId);
+    const sessionId = ctx.db.normalizeId("sessions", args.sessionId);
+    if (!sessionId) return null;
+    const task = await projectTaskWithAccess(ctx.db, sessionId, ctx.userId);
     if (!task) return null;
     const rows = await ctx.db
       .query("messages")
-      .withIndex("by_coordinator_task", (q) =>
-        q.eq("coordinatorLink.taskId", task._id),
+      .withIndex("by_coordinator_session", (q) =>
+        q.eq("coordinatorLink.sessionId", task._id),
       )
       .order("desc")
       .take(LIST_LIMIT);

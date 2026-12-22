@@ -11,6 +11,7 @@ import { createTodoTask } from "../_agentTasks/mutations";
 import { setWorkChatModel } from "../_agentTasks/taskChatSeed";
 import { scheduleTaskRun } from "../_agentTasks/runState";
 import { linkCoordinatorThreadToTasks } from "./exchange";
+import { loadWorkSession } from "../_sessions/record";
 
 const coordinatorTaskInput = v.object({
   title: v.optional(v.string()),
@@ -58,7 +59,7 @@ export async function createCoordinatorTasks(
     tasks: ReadonlyArray<CoordinatorTask>;
   },
 ): Promise<{
-  taskIds: Id<"agentTasks">[];
+  sessionIds: Id<"sessions">[];
   batchIds: Id<"projectTaskBatches">[];
 }> {
   const { projectId, userId, tasks } = params;
@@ -104,11 +105,11 @@ export async function createCoordinatorTasks(
     }
   }
   const userCtx = { ...ctx, userId };
-  const taskIds: Id<"agentTasks">[] = [];
+  const sessionIds: Id<"sessions">[] = [];
   const batchIds: Id<"projectTaskBatches">[] = [];
-  const startNow: Id<"agentTasks">[] = [];
+  const startNow: Id<"sessions">[] = [];
   for (const task of tasks) {
-    const taskId = await createTodoTask(
+    const sessionId = await createTodoTask(
       userCtx,
       {
         repoId: task.repoId ?? project.repoId,
@@ -122,19 +123,19 @@ export async function createCoordinatorTasks(
       { start: true },
     );
     if (task.model !== undefined) {
-      const created = await ctx.db.get(taskId);
+      const created = await loadWorkSession(ctx.db, sessionId);
       if (created) {
-        await setWorkChatModel(ctx, { kind: "task", task: created }, task.model);
+        await setWorkChatModel(ctx, { kind: "work", session: created }, task.model);
       }
     }
-    taskIds.push(taskId);
+    sessionIds.push(sessionId);
     if (task.startAt === undefined) {
-      startNow.push(taskId);
+      startNow.push(sessionId);
       continue;
     }
     const scheduled = await scheduleTaskRun(
       ctx,
-      taskId,
+      sessionId,
       "schedule",
       task.startAt,
     );
@@ -142,7 +143,7 @@ export async function createCoordinatorTasks(
     batchIds.push(
       await ctx.db.insert("projectTaskBatches", {
         projectId,
-        taskIds: [taskId],
+        sessionIds: [sessionId],
         createdAt: now,
       }),
     );
@@ -151,12 +152,12 @@ export async function createCoordinatorTasks(
     batchIds.unshift(
       await ctx.db.insert("projectTaskBatches", {
         projectId,
-        taskIds: startNow,
+        sessionIds: startNow,
         createdAt: now,
       }),
     );
   }
-  return { taskIds, batchIds };
+  return { sessionIds, batchIds };
 }
 
 export const createTasksFromCoordinator = internalMutation({
@@ -172,7 +173,7 @@ export const createTasksFromCoordinator = internalMutation({
     ),
   },
   returns: v.object({
-    taskIds: v.array(v.id("agentTasks")),
+    sessionIds: v.array(v.id("sessions")),
     batchIds: v.array(v.id("projectTaskBatches")),
   }),
   handler: async (ctx, args) => {
@@ -203,7 +204,7 @@ export const createTasksFromCoordinator = internalMutation({
     });
     const project = await ctx.db.get(projectId);
     if (project) {
-      await linkCoordinatorThreadToTasks(ctx, project, created.taskIds);
+      await linkCoordinatorThreadToTasks(ctx, project, created.sessionIds);
     }
     return created;
   },

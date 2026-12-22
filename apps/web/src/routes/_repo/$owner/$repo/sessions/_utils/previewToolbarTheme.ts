@@ -15,7 +15,7 @@ export function readPreviewToolbarTheme(): PreviewToolbarTheme {
   );
   const idle = probe("text-muted-foreground");
   const hover = probe("bg-surface-secondary/60 text-foreground");
-  const active = probe("bg-secondary text-primary");
+  const active = probe("bg-primary text-primary-foreground");
   const badge = probe("bg-foreground text-background");
   const destructive = probe("text-destructive");
   const primary = probe("bg-primary");

@@ -18,7 +18,7 @@ export const seedRefsSchema = z.object({
   shellRepoId: id<"githubRepos">(),
   sessionId: id<"sessions">(),
   mainChatId: id<"sessionChats">(),
-  taskId: id<"agentTasks">(),
+  taskSessionId: id<"sessions">(),
   projectId: id<"projects">(),
   docId: id<"docs">(),
   automationId: id<"automations">(),
@@ -56,7 +56,7 @@ function q<Query extends FunctionReference<"query">>(
   return { name, surface, functionName: getFunctionName(query), run: (call, refs) => call(query, args(refs)) };
 }
 
-type QuickTaskColumnArgs = FunctionArgs<typeof api.agentTasks.countQuickTasks>;
+type QuickTaskColumnArgs = FunctionArgs<typeof api.sessions.countBoard>;
 
 function quickTaskColumn(
   now: number,
@@ -92,7 +92,7 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("sessionChats.resolveForSession", "session open", api.sessionChats.resolveForSession, (r) => ({ sessionId: r.sessionId })),
   q("turns.getChatStatus", "session open", api.turns.getChatStatus, (r) => ({ entityId: r.mainChatId })),
   q("queuedMessages.listByParent", "session open", api.queuedMessages.listByParent, (r) => ({ parentId: r.mainChatId })),
-  q("streaming.get", "session open", api.streaming.get, (r) => ({ entityId: r.mainChatId })),
+  q("streaming.live", "session open", api.streaming.live, (r) => ({ entityId: r.mainChatId })),
   q("chatUi.listByParent", "session open", api.chatUi.listByParent, (r) => ({ parentId: r.mainChatId })),
   q("chatHtml.listByParent", "session open", api.chatHtml.listByParent, (r) => ({ parentId: r.mainChatId })),
   q("envVarRequests.listByParent", "session open", api.envVarRequests.listByParent, (r) => ({ parentId: r.mainChatId })),
@@ -105,14 +105,14 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("projects.list", "projects page", api.projects.list, (r) => ({ repoId: r.repoId })),
   q("projects.listAwakeProjectOwners", "sidebar badge", api.projects.listAwakeProjectOwners, (r) => ({ repoId: r.repoId })),
   q("projects.listTaskProgress", "projects page", api.projects.listTaskProgress, (r) => ({ repoId: r.repoId })),
-  q("agentTasks.getAllTasks", "tasks board", api.agentTasks.getAllTasks, (r) => ({ repoId: r.repoId })),
-  q("agentTasks.listQuickTaskPage", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId), paginationOpts: FIRST_PAGE(30) })),
-  q("agentTasks.listQuickTaskPage.title", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { sortField: "title" }), paginationOpts: FIRST_PAGE(30) })),
-  q("agentTasks.listQuickTaskPage.search", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { q: "task 1" }), paginationOpts: FIRST_PAGE(30) })),
-  q("agentTasks.countQuickTasks", "tasks board column", api.agentTasks.countQuickTasks, (r) => quickTaskColumn(r.now, r.repoId)),
-  q("agentTasks.listDrafts", "tasks board", api.agentTasks.listDrafts, (r) => ({ repoId: r.repoId })),
-  q("agentTasks.listByProject", "project page", api.agentTasks.listByProject, (r) => ({ projectId: r.projectId })),
-  q("agentTasks.getRunFacts", "task page", api.agentTasks.getRunFacts, (r) => ({ taskId: r.taskId })),
+  q("sessions.listTags", "tag pickers", api.sessions.listTags, (r) => ({ repoId: r.repoId })),
+  q("sessions.listBoardPage", "tasks board column", api.sessions.listBoardPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId), paginationOpts: FIRST_PAGE(30) })),
+  q("sessions.listBoardPage.title", "tasks board column", api.sessions.listBoardPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { sortField: "title" }), paginationOpts: FIRST_PAGE(30) })),
+  q("sessions.listBoardPage.search", "tasks board column", api.sessions.listBoardPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { q: "task 1" }), paginationOpts: FIRST_PAGE(30) })),
+  q("sessions.countBoard", "tasks board column", api.sessions.countBoard, (r) => quickTaskColumn(r.now, r.repoId)),
+  q("sessions.listDrafts", "tasks board", api.sessions.listDrafts, (r) => ({ repoId: r.repoId })),
+  q("sessions.listByProject", "project page", api.sessions.listByProject, (r) => ({ projectId: r.projectId })),
+  q("sessions.getRunFacts", "task page", api.sessions.getRunFacts, (r) => ({ sessionId: r.taskSessionId })),
   q("needsYou.list", "rail badge, every page", api.needsYou.list, () => ({})),
   q("inbox.list", "inbox", api.inbox.list, () => ({})),
   q("notifications.list", "inbox", api.notifications.list, () => ({})),

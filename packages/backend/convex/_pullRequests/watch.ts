@@ -22,7 +22,7 @@ import {
 import { resolveChatParent } from "../_chat/chatParent";
 import { insertTurnFollowUp } from "../_messages/replies";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
-import { chatEntityKindValidator } from "../_validators/enums";
+import { chatEntityKindValidator, type ChatEntityKind } from "../_validators/enums";
 
 async function scheduleWatchCheck(
   ctx: MutationCtx,
@@ -123,16 +123,12 @@ export const noteBasePush = internalMutation({
 
 function ownerFor(
   ctx: MutationCtx,
-  kind: Doc<"pullRequests">["owner"]["kind"],
+  kind: ChatEntityKind,
   id: string,
 ): PrOwnerRef | null {
   if (kind === "session") {
     const sessionId = ctx.db.normalizeId("sessions", id);
     return sessionId === null ? null : { kind, sessionId };
-  }
-  if (kind === "task") {
-    const taskId = ctx.db.normalizeId("agentTasks", id);
-    return taskId === null ? null : { kind, taskId };
   }
   const projectId = ctx.db.normalizeId("projects", id);
   return projectId === null ? null : { kind, projectId };
@@ -250,7 +246,7 @@ export const claimCheck = internalMutation({
       name: v.string(),
       installationId: v.number(),
       target: v.object({
-        kind: chatEntityKindValidator,
+        kind: v.union(v.literal("session"), v.literal("project")),
         id: v.string(),
         clerkUserId: v.string(),
       }),

@@ -32,10 +32,16 @@ permissions:
   contents: read
 
 jobs:
-  startup:
-    name: Startup and preview benchmarks
+  # One runner per suite, so a pull request waits for the slowest suite and not
+  # for their sum. Suites never share a runner: a second load skews the timings.
+  benchmarks:
+    name: Benchmarks (${{ matrix.suite }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [startup, interactions, backend]
     permissions:
       contents: read
       actions: read
@@ -45,43 +51,62 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: "24"
-          cache: pnpm
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "1.4.4"
+      # The store that the check job saves on main. setup-node's own pnpm cache
+      # kept a second copy and uploaded it again after every lockfile change.
+      - name: Find the pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile --prefer-offline
       - name: Restore base benchmark
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/previous
-          key: eva-startup-${{ github.event.pull_request.base.sha || github.event.before }}
-      - run: node --test packages/backend/scripts/startup/report.test.mjs
-      - name: Exercise 10k tasks and 100k messages
-        run: pnpm bench:scale
-      - name: Replay concurrent agent streams
-        run: pnpm bench:agents
+          key: eva-bench-${{ matrix.suite }}-${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Compare with the base when it has a result
+        run: |
+          args="--output $RUNNER_TEMP/result.json"
+          previous="$RUNNER_TEMP/previous/result.json"
+          if [ -s "$previous" ]; then args="$args --baseline $previous"; fi
+          echo "BENCH_ARGS=$args" >> "$GITHUB_ENV"
       - name: Build web assets for size budgets
+        if: matrix.suite == 'startup'
         env:
           VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
           VITE_CONVEX_URL: https://sample.convex.cloud
         run: pnpm --filter @eva/web build
-      - name: Measure startup, interactions and sandbox performance
+      - name: Measure app start, previews and sandbox tools
+        if: matrix.suite == 'startup'
         env:
           EVA_BUNDLE_DIR: apps/web/dist
-        run: |
-          args=()
-          previous="$RUNNER_TEMP/previous/startup.json"
-          if [ -s "$previous" ]; then args+=(--baseline "$previous"); fi
-          pnpm bench:startup --output "$RUNNER_TEMP/startup.json" "${args[@]}"
-      - name: Measure MCP requests and backend builds
-        if: ${{ !cancelled() }}
-        run: |
-          args=()
-          previous="$RUNNER_TEMP/previous/backend.json"
-          if [ -s "$previous" ]; then args+=(--baseline "$previous"); fi
-          pnpm bench:backend --output "$RUNNER_TEMP/backend.json" "${args[@]}"
+        run: pnpm bench:startup --suite startup $BENCH_ARGS
+      - name: Measure interactions, memory and streaming
+        if: matrix.suite == 'interactions'
+        run: pnpm bench:startup --suite interactions $BENCH_ARGS
+      - name: Test Android release budgets
+        if: matrix.suite == 'backend'
+        run: python3 scripts/test-apk-budgets.py
+      - name: Test the benchmark report
+        if: matrix.suite == 'backend'
+        run: node --test packages/backend/scripts/startup/report.test.mjs
+      - name: Exercise 10k tasks and 100k messages
+        if: matrix.suite == 'backend'
+        run: pnpm bench:scale
+      - name: Replay concurrent agent streams
+        if: matrix.suite == 'backend'
+        run: pnpm bench:agents
+      - name: Measure Reviews, MCP requests and backend builds
+        if: ${{ !cancelled() && matrix.suite == 'backend' }}
+        run: pnpm bench:backend $BENCH_ARGS
       - name: Check live sandbox budgets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EVA_REMOTE_BENCH == '1'
+        if: matrix.suite == 'backend' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EVA_REMOTE_BENCH == '1'
         env:
           VERCEL_TOKEN: ${{ secrets.EVA_BENCH_VERCEL_TOKEN }}
           VERCEL_TEAM_ID: ${{ vars.EVA_BENCH_TEAM_ID }}
@@ -91,12 +116,12 @@ jobs:
         if: github.event_name == 'push'
         run: |
           mkdir -p "$RUNNER_TEMP/previous"
-          cp "$RUNNER_TEMP/startup.json" "$RUNNER_TEMP/backend.json" "$RUNNER_TEMP/previous/"
+          cp "$RUNNER_TEMP/result.json" "$RUNNER_TEMP/previous/"
       - uses: actions/cache/save@v6
         if: github.event_name == 'push'
         with:
           path: ${{ runner.temp }}/previous
-          key: eva-startup-${{ github.sha }}
+          key: eva-bench-${{ matrix.suite }}-${{ github.sha }}
 
   check:
     uses: ./.github/workflows/ci-app.yml

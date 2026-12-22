@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
@@ -77,9 +77,8 @@ export function DocInterviewDialog({
   const { isListening, toggle: toggleSpeech } =
     useSpeechRecognition(setDictation);
 
-  const streaming = useQuery(
-    api.streaming.get,
-    open && !readOnly ? { entityId: doc._id } : "skip",
+  const streaming = useStreamingActivity(
+    open && !readOnly ? doc._id : undefined,
   );
 
   const messages = doc.interviewHistory ?? [];

@@ -10,6 +10,7 @@ import { getDocWithAccess } from "./_docs/access";
 import { GENERATE_PROMPT, INTERVIEW_PROMPT } from "./prompts";
 import { llmJson } from "./_shared/llmJson";
 import type { AgentJobResult } from "./_agentJobs/completion";
+import { buildOutputSchema } from "./_agentJobs/outputSchema";
 import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
 import { startAgentJob } from "./_agentJobs/slot";
 
@@ -29,12 +30,8 @@ const interviewReplySchema = z.object({
     .optional(),
 });
 
-const INTERVIEW_OUTPUT_SCHEMA = JSON.stringify(
-  z.toJSONSchema(interviewReplySchema),
-);
-const GENERATE_OUTPUT_SCHEMA = JSON.stringify(
-  z.toJSONSchema(generatedDocSchema),
-);
+const INTERVIEW_OUTPUT_SCHEMA = buildOutputSchema(interviewReplySchema);
+const GENERATE_OUTPUT_SCHEMA = buildOutputSchema(generatedDocSchema);
 
 function interviewReplyContent(result: string | null): string {
   const json = result ? llmJson.extract(result).json : [];
@@ -67,7 +64,7 @@ function buildQuestionPrompt(
   }
 
   prompt += `## Your Task
-Ask one question about this feature from a product perspective — who uses it, what they experience, what happens in edge cases, or what success looks like. If you have enough information, output {"ready": true} instead.`;
+Ask one question about this feature from a product perspective — who uses it, what they experience, what happens in edge cases, or what success looks like. If you have enough information, set \`ready\` to true instead.`;
 
   return prompt;
 }

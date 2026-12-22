@@ -6,7 +6,7 @@ import { coordinatorExchangeSender } from "@eva/shared/coordinatorExchange";
 import { ViewedMessage } from "../MessageBubble";
 
 export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
-  const exchange = useQuery(api.projects.coordinatorExchange, { taskId });
+  const exchange = useQuery(api.projects.coordinatorExchange, { sessionId: taskId });
   if (exchange === undefined) return null;
   if (exchange === null || exchange.messages.length === 0) {
     return (

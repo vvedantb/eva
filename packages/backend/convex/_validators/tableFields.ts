@@ -29,7 +29,6 @@ import {
   roleUserValidator,
   roleValidator,
   routedAuthorKindValidator,
-  routedSourceKindValidator,
   routedThreadStatusValidator,
   runModeValidator,
   runStatusValidator,
@@ -67,7 +66,6 @@ import {
 } from "./shapes";
 import { shortcutOverridesValidator } from "./shortcuts";
 import { recapWalkthroughStepValidator } from "../_prRecapWorkflow/walkthrough";
-import { sessionOwnerValidator } from "../_sessions/owner";
 
 const avePageContextArgFields = {
   path: v.string(),
@@ -221,7 +219,6 @@ export const repoEntityTypeValidator = v.union(
   v.literal("sessions"),
   v.literal("docs"),
   v.literal("projects"),
-  v.literal("agentTasks"),
   v.literal("automations"),
 );
 
@@ -285,12 +282,9 @@ export const chatParentIdValidator = v.union(
 
 export type ChatParentId = Infer<typeof chatParentIdValidator>;
 
-export const chatTurnEntityIdValidator = chatParentIdValidator;
-
 export const chatReadParentIdValidator = v.union(
   v.id("sessionChats"),
   v.id("sessions"),
-  v.id("agentTasks"),
   v.id("projects"),
 );
 
@@ -319,7 +313,7 @@ export const taskEventValidator = v.object({
  */
 export const coordinatorLinkValidator = v.object({
   projectId: v.id("projects"),
-  taskId: v.id("agentTasks"),
+  sessionId: v.optional(v.id("sessions")),
   direction: v.union(v.literal("to_task"), v.literal("to_coordinator")),
 });
 
@@ -330,7 +324,7 @@ export const coordinatorLinkValidator = v.object({
  */
 export const sentToTaskValidator = v.object({
   projectId: v.id("projects"),
-  taskId: v.id("agentTasks"),
+  sessionId: v.optional(v.id("sessions")),
 });
 
 /** Who sent a message no person typed; the chat names it on the system line. */
@@ -340,16 +334,16 @@ export const systemSenderValidator = v.union(
   v.object({ kind: v.literal("prCheck") }),
   v.object({
     kind: v.literal("projectUpdate"),
-    taskId: v.optional(v.id("agentTasks")),
+    sessionId: v.optional(v.id("sessions")),
   }),
   v.object({ kind: v.literal("automation"), name: v.string() }),
 );
 export type SystemSender = Infer<typeof systemSenderValidator>;
 
-/** The coordinator's MCP send to one task, as raw ids from the caller. */
+/** The coordinator's MCP send to one project session, as raw ids from the caller. */
 export const coordinatorTaskArgValidator = v.object({
   projectId: v.string(),
-  taskId: v.string(),
+  sessionId: v.string(),
 });
 
 export const turnFields = {
@@ -383,6 +377,7 @@ export const coordinatorContextValidator = v.object({
   briefHash: v.optional(v.string()),
   repoPromptHash: v.optional(v.string()),
   instructionsHash: v.optional(v.string()),
+  platformHash: v.optional(v.string()),
   taskBriefHash: v.optional(v.string()),
 });
 
@@ -433,19 +428,13 @@ export const prOwnerValidator = v.union(
     sessionRepoId: v.optional(v.id("sessionRepos")),
   }),
   v.object({
-    kind: v.literal("task"),
-    taskId: v.id("agentTasks"),
-  }),
-  v.object({
     kind: v.literal("project"),
     projectId: v.id("projects"),
-    taskId: v.optional(v.id("agentTasks")),
   }),
 );
 
 export const prOwnerRefValidator = v.union(
   v.object({ kind: v.literal("session"), sessionId: v.id("sessions") }),
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
   v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
 );
 
@@ -501,6 +490,7 @@ const prSummaryFields = {
 export const pinnedQuestionValidator = v.object({
   payload: v.string(),
   askedAt: v.number(),
+  messageId: v.optional(v.id("messages")),
 });
 
 export const sessionChatFields = {
@@ -518,9 +508,7 @@ export const sessionChatFields = {
   lastThinkingEnabled: v.optional(v.boolean()),
   lastUse1mContext: v.optional(v.boolean()),
   lastFastMode: v.optional(v.boolean()),
-  claudePersistenceSeed: v.optional(
-    v.union(v.id("sessions"), v.id("agentTasks"), v.id("projects")),
-  ),
+  claudePersistenceSeed: v.optional(v.string()),
   pinnedQuestion: v.optional(pinnedQuestionValidator),
   posterIds: v.optional(v.array(v.id("users"))),
   coordinatorContext: v.optional(
@@ -535,42 +523,42 @@ export const taskRunValidator = v.object({
   jobId: v.id("_scheduled_functions"),
 });
 
-export const agentTaskFields = {
-  ...entityNumIdFields,
-  archivedAt: v.optional(v.number()),
-  shippedAt: v.optional(v.number()),
-  closedAt: v.optional(v.number()),
-  title: v.string(),
+/**
+ * What a session is, and a work session's record (B14). Every work session
+ * (standalone, project task, Draft) has `workStatus`; a project's coordinator
+ * chat has `coordinatorOf`, its preview `previewOf`, and a Manager Ave chat
+ * `aveThreadOf`. `legacyTaskNumber` is the old task `numId`, kept so old
+ * `/projects/P/<task number>` links redirect. The old `owner` field went
+ * after schema-narrowing-ok: sessionOwnerMarkers, and the leftover task ids
+ * across tables after schema-narrowing-ok: clearTaskIdFields.
+ */
+export const sessionWorkFields = {
+  projectId: v.optional(v.id("projects")),
+  coordinatorOf: v.optional(v.id("projects")),
+  previewOf: v.optional(v.id("projects")),
+  aveThreadOf: v.optional(v.id("aveThreads")),
+  workStatus: v.optional(taskStatusValidator),
   description: v.optional(v.string()),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
-  repoId: v.optional(v.id("githubRepos")),
-  linkedRepoIds: v.optional(v.array(v.id("githubRepos"))),
-  projectId: v.optional(v.id("projects")),
-  origin: v.optional(taskOriginValidator),
   tags: v.optional(v.array(v.string())),
-  taskNumber: v.optional(v.number()),
-  status: taskStatusValidator,
   priority: v.optional(priorityValidator),
-  createdAt: v.number(),
-  updatedAt: v.number(),
-  createdBy: v.id("users"),
-  baseBranch: v.optional(v.string()),
-  branchName: v.optional(v.string()),
+  origin: v.optional(taskOriginValidator),
   run: v.optional(taskRunValidator),
-  lastTurnFinishedAt: v.optional(v.number()),
-  lastPersonMessageAt: v.optional(v.number()),
-  watchedByAve: v.optional(v.id("aveThreads")),
+  createdAt: v.optional(v.number()),
+  shippedAt: v.optional(v.number()),
+  closedAt: v.optional(v.number()),
   approvedAt: v.optional(v.number()),
   handedToCoordinatorAt: v.optional(v.number()),
-  mergedIntoTaskId: v.optional(v.id("agentTasks")),
+  mergedIntoSessionId: v.optional(v.id("sessions")),
   coordinatorRetries: v.optional(v.number()),
   phaseLabel: v.optional(v.string()),
-  ...prSummaryFields,
+  legacyTaskNumber: v.optional(v.number()),
 };
 
 export const sessionFields = {
   ...entityNumIdFields,
   ...softDeleteFields,
+  ...sessionWorkFields,
   repoId: v.id("githubRepos"),
   userId: v.id("users"),
   title: v.string(),
@@ -593,7 +581,6 @@ export const sessionFields = {
       sandboxDeleteAfter: v.optional(v.number()),
     }),
   ),
-  owner: sessionOwnerValidator,
   createdBy: v.optional(v.id("users")),
   planContent: v.optional(v.string()),
   lastInteractionMode: v.optional(interactionModeValidator),
@@ -879,7 +866,6 @@ export const automationTriggerValidator = v.union(
   }),
 );
 
-
 export const automationFields = {
   ...entityNumIdFields,
   ...softDeleteFields,
@@ -938,7 +924,7 @@ export const automationRunFields = {
   eventKey: v.optional(v.string()),
   targetUrl: v.optional(v.string()),
   eventCursor: v.optional(v.number()),
-  createdTaskId: v.optional(v.id("agentTasks")),
+  createdSessionId: v.optional(v.id("sessions")),
   superseded: v.optional(v.boolean()),
   headSha: v.optional(v.string()),
   headShas: v.optional(v.array(v.string())),
@@ -1057,17 +1043,18 @@ export const messageFields = {
   afterShas: v.optional(v.array(repoShaValidator)),
   scopeCheck: v.optional(scopeCheckValidator),
   replyTo: v.optional(v.id("messages")),
+  answerId: v.optional(v.id("messages")),
   replyCount: v.optional(v.number()),
   lastReplyAt: v.optional(v.number()),
   replierIds: v.optional(v.array(v.id("users"))),
-  threadTaskIds: v.optional(v.array(v.id("agentTasks"))),
+  threadSessionIds: v.optional(v.array(v.id("sessions"))),
   taskEvent: v.optional(taskEventValidator),
   replyQuote: v.optional(
     v.object({ messageId: v.id("messages"), text: v.string() }),
   ),
 };
 
-/** One person's Manager Ave chat: its session (`owner.kind` "ave") runs in the sandbox. */
+/** One person's Manager Ave chat: its session (`aveThreadOf` set) runs in the sandbox. */
 export const aveThreadFields = {
   userId: v.id("users"),
   sessionId: v.optional(v.id("sessions")),
@@ -1104,7 +1091,7 @@ export const queuedMessageFields = {
 };
 
 export const taskSubscriberFields = {
-  taskId: v.id("agentTasks"),
+  sessionId: v.optional(v.id("sessions")),
   userId: v.id("users"),
   subscribed: v.boolean(),
   createdAt: v.number(),
@@ -1202,7 +1189,6 @@ export const sandboxGitCredentialsFields = {
 export const chatSourceFields = {
   sourceKind: v.optional(chatEntityKindValidator),
   sourceSessionId: v.optional(v.id("sessions")),
-  sourceTaskId: v.optional(v.id("agentTasks")),
   sourceProjectId: v.optional(v.id("projects")),
 };
 
@@ -1390,7 +1376,6 @@ export const artifactFields = {
       v.id("sessionChats"),
       v.id("sessions"),
       v.id("projects"),
-      v.id("agentTasks"),
     ),
   ),
   messageId: v.optional(v.id("messages")),
@@ -1488,7 +1473,6 @@ export const sessionProposalFields = {
     v.id("sessionChats"),
     v.id("sessions"),
     v.id("projects"),
-    v.id("agentTasks"),
   ),
   messageId: v.optional(v.id("messages")),
   repoId: v.id("githubRepos"),
@@ -1511,7 +1495,6 @@ export const previewToolCallFields = {
     v.id("sessionChats"),
     v.id("sessions"),
     v.id("projects"),
-    v.id("agentTasks"),
   ),
   kind: v.union(v.literal("list"), v.literal("invoke")),
   name: v.optional(v.string()),
@@ -1530,7 +1513,7 @@ export const previewToolCallFields = {
 
 export const projectTaskReportFields = {
   projectId: v.id("projects"),
-  taskId: v.id("agentTasks"),
+  sessionId: v.optional(v.id("sessions")),
   kind: v.union(v.literal("report"), v.literal("ask")),
   text: v.string(),
   state: v.union(v.literal("open"), v.literal("answered"), v.literal("closed")),
@@ -1541,7 +1524,7 @@ export const projectTaskReportFields = {
 
 export const projectTaskBatchFields = {
   projectId: v.id("projects"),
-  taskIds: v.array(v.id("agentTasks")),
+  sessionIds: v.optional(v.array(v.id("sessions"))),
   createdAt: v.number(),
 };
 
@@ -1557,7 +1540,7 @@ export const projectCoordinatorWakeFields = {
     v.literal("routine"),
     v.literal("preview_failed"),
   ),
-  taskId: v.optional(v.id("agentTasks")),
+  sessionId: v.optional(v.id("sessions")),
   key: v.string(),
   text: v.string(),
   createdAt: v.number(),
@@ -1672,7 +1655,7 @@ export const workProfileFields = {
 export const routedThreadFields = {
   teamId: v.id("teams"),
   repoId: v.id("githubRepos"),
-  sourceKind: routedSourceKindValidator,
+  sourceKind: chatEntityKindValidator,
   sourceId: v.string(),
   sourceNumId: v.optional(v.number()),
   sourceTitle: v.string(),

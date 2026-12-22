@@ -1,5 +1,4 @@
 import {
-  type DatabaseReader,
   type MutationCtx,
   internalQuery,
   internalMutation,
@@ -7,8 +6,7 @@ import {
 import { v, type Infer } from "convex/values";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { entityHref, projectEvaPath, projectTaskPath, repoBasePath } from "@eva/shared";
-import { taskHref } from "./_agentTasks/taskHref";
-import { findWorkSession } from "./_sessions/owner";
+import { asWorkSession } from "./_sessions/record";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import {
@@ -57,36 +55,31 @@ export const HIGH_URGENCY_EMAIL_DELAY_MS = 60_000;
 const DIGEST_SCAN_LIMIT = 200;
 
 /**
- * Where a notification opens on the web: the page of its doc, task, project
- * or session. With `threadRootId`, the chat's Replies pane opens on that
+ * Where a notification opens on the web: the page of its doc, project
+ * session, project or session. With `threadRootId`, the chat's Replies pane opens on that
  * thread (`<chat>/replies?thread=<root>`).
  */
-export async function notificationHref(
-  db: DatabaseReader,
+export function notificationHref(
   repo: Doc<"githubRepos">,
   target: {
     doc?: Doc<"docs"> | null;
-    task?: Doc<"agentTasks"> | null;
     project?: Doc<"projects"> | null;
     session?: Doc<"sessions"> | null;
     threadRootId?: Id<"messages">;
   },
-): Promise<string> {
-  const { doc, task, project, session, threadRootId } = target;
+): string {
+  const { doc, project, session, threadRootId } = target;
   const base = repoBasePath(repo);
   const thread = threadRootId === undefined ? "" : `?thread=${threadRootId}`;
   if (doc?.numId !== undefined) return `${base}/documents/${doc.numId}/content`;
-  if (project?.numId !== undefined && task?.numId !== undefined) {
+  if (
+    session?.projectId !== undefined &&
+    session.numId !== undefined &&
+    project?.numId !== undefined
+  ) {
     return threadRootId === undefined
-      ? projectTaskPath(base, project.numId, task.numId)
-      : `${projectTaskPath(base, project.numId, task.numId, "replies")}${thread}`;
-  }
-  if (task?.numId !== undefined) {
-    const taskSession =
-      threadRootId === undefined ? null : await findWorkSession(db, task);
-    return taskSession?.numId !== undefined
-      ? `${entityHref("session", repo, taskSession.numId)}/replies${thread}`
-      : await taskHref(db, repo, task);
+      ? projectTaskPath(base, project.numId, session.numId)
+      : `${projectTaskPath(base, project.numId, session.numId, "replies")}${thread}`;
   }
   if (project?.numId !== undefined) {
     return threadRootId === undefined
@@ -97,12 +90,12 @@ export async function notificationHref(
     const href = entityHref("session", repo, session.numId);
     return threadRootId === undefined ? href : `${href}/replies${thread}`;
   }
-  return entityHref("task", repo, undefined);
+  return entityHref("session", repo, undefined);
 }
 
 /**
  * Creates a notification for a user, auto-generating an href from
- * repo/project/task/doc/session context. Returns the new row's id so a caller
+ * repo/project/doc/session context. Returns the new row's id so a caller
  * that routes the notification afterwards (mentions → urgency) can name it.
  */
 export async function createNotification(
@@ -115,7 +108,6 @@ export async function createNotification(
     href?: string;
     repoId?: Id<"githubRepos">;
     projectId?: Id<"projects">;
-    taskId?: Id<"agentTasks">;
     docId?: Id<"docs">;
     sessionId?: Id<"sessions">;
     routesUrgency?: boolean;
@@ -126,9 +118,10 @@ export async function createNotification(
   const type = params.type ?? "system";
 
   const doc = params.docId ? await ctx.db.get(params.docId) : null;
-  const task = params.taskId ? await ctx.db.get(params.taskId) : null;
-  const project = params.projectId ? await ctx.db.get(params.projectId) : null;
-  const session = params.sessionId ? await ctx.db.get(params.sessionId) : null;
+  const sessionRow = params.sessionId ? await ctx.db.get(params.sessionId) : null;
+  const session = sessionRow ? (asWorkSession(sessionRow) ?? sessionRow) : null;
+  const projectId = params.projectId ?? session?.projectId;
+  const project = projectId ? await ctx.db.get(projectId) : null;
 
   const givenHref =
     params.href !== undefined && isInternalAppHref(params.href)
@@ -141,9 +134,8 @@ export async function createNotification(
   const href =
     givenHref ??
     (repo
-      ? await notificationHref(ctx.db, repo, {
+      ? notificationHref(repo, {
           doc,
-          task,
           project,
           session,
           threadRootId: params.threadRootId,
@@ -154,15 +146,15 @@ export async function createNotification(
   if (CONTEXT_LABEL_TYPES.has(type)) {
     if (doc) {
       contextLabel = doc.title;
-    } else if (task) {
-      contextLabel = project ? `${project.title}: ${task.title}` : task.title;
+    } else if (session?.projectId !== undefined) {
+      contextLabel = project ? `${project.title}: ${session.title}` : session.title;
     } else if (project) {
       contextLabel = project.title;
     } else if (session) {
       contextLabel = session.title;
     }
   }
-  const chatTarget = task?._id ?? session?._id ?? project?._id;
+  const chatTarget = session?._id ?? project?._id;
   const notificationId = await ctx.db.insert("notifications", {
     userId: params.userId,
     type,

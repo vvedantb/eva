@@ -50,16 +50,13 @@ const DIFF_LINE_CHUNK = 400;
 
 export function PrDiffGate({
   state,
-  loading,
   children,
 }: {
   state: PrDiffState;
-  loading?: ReactNode;
   children: (diff: ReadyDiff) => ReactNode;
 }) {
   const scheme = useScheme();
   const muted = textColor(scheme, "muted");
-  if (state.status === "loading" && loading) return loading;
   if (state.status === "loading") {
     return (
       <View className="flex-1 flex-row items-center justify-center gap-2">
@@ -297,7 +294,7 @@ export function PendingCommentCount({ count }: { count: number }) {
   );
 }
 
-export function FilePath({ entry, className = "min-w-0 shrink text-sm" }: { entry: DiffFileEntry; className?: string }) {
+function FilePath({ entry, className = "min-w-0 shrink text-sm" }: { entry: DiffFileEntry; className?: string }) {
   const scheme = useScheme();
   const muted = textColor(scheme, "muted");
   return (

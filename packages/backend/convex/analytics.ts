@@ -2,11 +2,11 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "./_generated/server";
 import { accessibleRepoIds, authQuery, hasRepoAccess } from "./functions";
-import { filterUnarchived } from "./numId";
 import { loadLastSeenAt } from "./_users/lastSeen";
 import { isStandaloneSession } from "./_sessions/owner";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 import { countTaskRuns, readRepoTaskRuns } from "./_agentTasks/taskRuns";
+import { asWorkSessions } from "./_agentTasks/workSessions";
 
 type RepoId = Id<"githubRepos">;
 
@@ -20,43 +20,66 @@ async function readEachApp<T>(
   return (await Promise.all(repoIds.map(read))).flat();
 }
 
-function readTasksByRepo(db: DatabaseReader, repoId: RepoId) {
-  return readAllPages((cursor) =>
-    pagedReader(db)
-      .query("agentTasks")
-      .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+type WorkStat = {
+  _id: Id<"sessions">;
+  status: NonNullable<Doc<"sessions">["workStatus"]>;
+  createdAt: number;
+  updatedAt: number;
+  createdBy: Id<"users">;
+};
+
+function workStats(rows: Doc<"sessions">[]): WorkStat[] {
+  return asWorkSessions(rows).map((session) => ({
+    _id: session._id,
+    status: session.workStatus,
+    createdAt: session.createdAt ?? session._creationTime,
+    updatedAt: session.updatedAt ?? session._creationTime,
+    createdBy: session.createdBy ?? session.userId,
+  }));
+}
+
+async function readTasksByRepo(db: DatabaseReader, repoId: RepoId) {
+  return workStats(
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("sessions")
+        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   );
 }
 
-function readTasksUpdatedSince(
+async function readTasksUpdatedSince(
   db: DatabaseReader,
   repoId: RepoId,
   updatedSince: number,
 ) {
-  return readAllPages((cursor) =>
-    pagedReader(db)
-      .query("agentTasks")
-      .withIndex("by_repo_and_updatedAt", (q) =>
-        q.eq("repoId", repoId).gte("updatedAt", updatedSince),
-      )
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  return workStats(
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("sessions")
+        .withIndex("by_repo_and_updatedAt", (q) =>
+          q.eq("repoId", repoId).gte("updatedAt", updatedSince),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   );
 }
 
-function readTasksByStatus(
+async function countLiveTasksInStatus(
   db: DatabaseReader,
   repoId: RepoId,
   status: "done" | "cancelled",
-) {
-  return readAllPages((cursor) =>
+): Promise<number> {
+  const rows = await readAllPages((cursor) =>
     pagedReader(db)
-      .query("agentTasks")
-      .withIndex("by_repo_and_status", (q) =>
-        q.eq("repoId", repoId).eq("status", status),
+      .query("sessions")
+      .withIndex("by_repo_workStatus_deleted_creator", (q) =>
+        q.eq("repoId", repoId).eq("workStatus", status).eq("deletedAt", undefined),
       )
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
+  return rows.length;
 }
 
 function readProjectsByRepo(
@@ -106,10 +129,12 @@ async function readActiveStandaloneSessions(db: DatabaseReader, repoId: RepoId) 
   return sessions.filter(isStandaloneSession);
 }
 
-type TaskPr = { taskId: Id<"agentTasks">; prUrl: string; createdAt: number };
+type TaskPr = { sessionId: Id<"sessions">; prUrl: string; createdAt: number };
 
-function prTaskId(pr: Doc<"pullRequests">): Id<"agentTasks"> | undefined {
-  return pr.owner.kind === "session" ? undefined : pr.owner.taskId;
+function prSessionId(pr: Doc<"pullRequests">): Id<"sessions"> | undefined {
+  return pr.owner.kind === "session" && pr.owner.sessionRepoId === undefined
+    ? pr.owner.sessionId
+    : undefined;
 }
 
 async function readRepoTaskPrs(
@@ -128,21 +153,22 @@ async function readRepoTaskPrs(
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
   return rows.flatMap((pr) => {
-    const taskId = prTaskId(pr);
-    return taskId === undefined
+    const sessionId = prSessionId(pr);
+    return sessionId === undefined
       ? []
-      : [{ taskId, prUrl: pr.prUrl, createdAt: pr.createdAt }];
+      : [{ sessionId, prUrl: pr.prUrl, createdAt: pr.createdAt }];
   });
 }
 
-function groupByTask<T extends { taskId: Id<"agentTasks"> }>(
+function groupByTask<T extends { sessionId?: Id<"sessions"> }>(
   rows: T[],
-): Map<Id<"agentTasks">, T[]> {
-  const byTask = new Map<Id<"agentTasks">, T[]>();
+): Map<Id<"sessions">, T[]> {
+  const byTask = new Map<Id<"sessions">, T[]>();
   for (const row of rows) {
-    const list = byTask.get(row.taskId);
+    if (row.sessionId === undefined) continue;
+    const list = byTask.get(row.sessionId);
     if (list) list.push(row);
-    else byTask.set(row.taskId, [row]);
+    else byTask.set(row.sessionId, [row]);
   }
   return byTask;
 }
@@ -159,12 +185,10 @@ export const getShipRateStats = authQuery({
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
       return { tasksRan: 0, shipRate: 0 };
     }
-    const [doneDocs, cancelledDocs] = await Promise.all([
-      readTasksByStatus(ctx.db, args.repoId, "done"),
-      readTasksByStatus(ctx.db, args.repoId, "cancelled"),
+    const [done, cancelled] = await Promise.all([
+      countLiveTasksInStatus(ctx.db, args.repoId, "done"),
+      countLiveTasksInStatus(ctx.db, args.repoId, "cancelled"),
     ]);
-    const done = filterUnarchived(doneDocs).length;
-    const cancelled = filterUnarchived(cancelledDocs).length;
     const tasksRan = done + cancelled;
     return {
       tasksRan,
@@ -259,7 +283,7 @@ export const getImpactStats = authQuery({
     ]);
     const runsByTaskId = groupByTask(runs);
     const prsByTaskId = groupByTask(prs);
-    const runCountByTaskId = new Map<Id<"agentTasks">, number>(
+    const runCountByTaskId = new Map<Id<"sessions">, number>(
       doneTasks.map((task, i) => [
         task._id,
         doneRunCounts?.[i] ?? runsByTaskId.get(task._id)?.length ?? 0,
@@ -578,7 +602,7 @@ export const getActivityHeatmap = authQuery({
 
     const taskIds = new Set(tasks.map((task) => task._id));
     for (const run of runs) {
-      if (run.succeeded && taskIds.has(run.taskId)) {
+      if (run.succeeded && run.sessionId !== undefined && taskIds.has(run.sessionId)) {
         const day = new Date(run.finishedAt).toISOString().slice(0, 10);
         dailyCounts.set(day, (dailyCounts.get(day) ?? 0) + 1);
       }

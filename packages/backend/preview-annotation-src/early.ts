@@ -1,4 +1,27 @@
+function installReactDevtoolsHook(): void {
+  if (Reflect.get(window, "__REACT_DEVTOOLS_GLOBAL_HOOK__")) return;
+  let nextId = 0;
+  const renderers = new Map<number, object>();
+  const noop = () => {};
+  Reflect.set(window, "__REACT_DEVTOOLS_GLOBAL_HOOK__", {
+    renderers,
+    supportsFiber: true,
+    inject(renderer: object) {
+      nextId += 1;
+      renderers.set(nextId, renderer);
+      return nextId;
+    },
+    checkDCE: noop,
+    onScheduleFiberRoot: noop,
+    onCommitFiberRoot: noop,
+    onCommitFiberUnmount: noop,
+    onPostCommitFiberRoot: noop,
+    setStrictMode: noop,
+  });
+}
+
 export function installPreviewHooks() {
+  installReactDevtoolsHook();
   type RegisteredWebMcpTool = {
     name: string;
     title?: string;

@@ -12,7 +12,7 @@ import {
   useTaskSandboxControls,
 } from "./useTaskDetailControls";
 
-type TaskRow = FunctionReturnType<typeof api.agentTasks.get> | undefined;
+type TaskRow = FunctionReturnType<typeof api.sessions.getWork> | undefined;
 type RepoRow = FunctionReturnType<typeof api.githubRepos.get> | undefined;
 
 function deriveTaskRowFields(
@@ -29,11 +29,11 @@ function deriveTaskRowFields(
   };
 }
 
-function useTaskDetailQueries(taskId: Id<"agentTasks">) {
-  const taskResult = useQuery(api.agentTasks.get, { id: taskId });
+function useTaskDetailQueries(taskId: Id<"sessions">) {
+  const taskResult = useQuery(api.sessions.getWork, { id: taskId });
   const task = taskResult === null ? null : (taskResult ?? undefined);
   const taskSession = useTaskSession(taskId, task);
-  const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId });
+  const runFacts = useQuery(api.sessions.getRunFacts, { sessionId: taskId });
   const hasActiveRun = runFacts?.hasActiveRun ?? false;
   const hasRuns = runFacts?.hasRuns ?? false;
   const projects = useQuery(
@@ -45,7 +45,7 @@ function useTaskDetailQueries(taskId: Id<"agentTasks">) {
     task?.projectId ? { id: task.projectId } : "skip",
   );
   const isArchived =
-    task?.archivedAt !== undefined || project?.archivedAt !== undefined;
+    task?.deletedAt !== undefined || project?.archivedAt !== undefined;
   const repoForTask = useQuery(
     api.githubRepos.get,
     task?.repoId ? { id: task.repoId } : "skip",
@@ -74,7 +74,7 @@ function deriveRunSummary({
   hasActiveRun,
   isArchived,
 }: TaskDetailQueries) {
-  const status = task?.status;
+  const status = task?.workStatus;
   const latestPrUrl = task?.prUrl;
   return {
     status,
@@ -86,7 +86,7 @@ function deriveRunSummary({
 }
 
 export function useTaskDetail(
-  taskId: Id<"agentTasks">,
+  taskId: Id<"sessions">,
   routing?: UseTaskDetailRouting,
 ) {
   const data = useTaskDetailQueries(taskId);

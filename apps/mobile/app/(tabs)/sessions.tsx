@@ -10,8 +10,6 @@ import {
   EmptyState,
   HeaderIconButton,
   ListDivider,
-  SkeletonList,
-  SkeletonRow,
   type SwipeAction,
 } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
@@ -137,13 +135,7 @@ function SessionsSection() {
 
   return (
     <>
-      {entries === undefined ? (
-        <SkeletonList
-          label="Loading sessions"
-          count={8}
-          renderRow={(row) => <SkeletonRow index={row} leading={10} />}
-        />
-      ) : sections.every((section) => section.rows.length === 0) ? (
+      {entries === undefined ? null : sections.every((section) => section.rows.length === 0) ? (
         <EmptyState icon={IconTerminal2} title="No sessions yet" description="Press + to start one." />
       ) : (
         <SectionList

@@ -10,10 +10,11 @@ import { allocateNumId, isEntityArchived, isEntityDeleted } from "../numId";
 import {
   assertSessionMovable,
   moveSessionIntoProject,
-  ownedSessionHref,
+  projectPageHref,
   sessionHasOpenTurn,
 } from "./addToProject";
 import { isStandaloneSession } from "./owner";
+import { coordinatorProjectId, asWorkSession } from "./record";
 
 const MAX_GROUP_SESSIONS = 20;
 const IDLE_RETRY_MS = 30_000;
@@ -89,30 +90,25 @@ export const groupIntoProject = authMutation({
     }
     return {
       projectId: project._id,
-      href: await ownedSessionHref(ctx.db, {
-        kind: "project",
-        projectId: project._id,
-      }),
+      href: await projectPageHref(ctx.db, project._id),
     };
   },
 });
 
-async function projectOfOwner(
+async function projectOfSession(
   ctx: MutationCtx,
-  owner: Doc<"sessions">["owner"],
+  session: Doc<"sessions">,
 ): Promise<Doc<"projects"> | null> {
-  if (owner.kind === "project") return await ctx.db.get(owner.projectId);
-  if (owner.kind !== "task") return null;
-  const task = await ctx.db.get(owner.taskId);
-  if (!task?.projectId) return null;
-  return await ctx.db.get(task.projectId);
+  const projectId =
+    coordinatorProjectId(session) ?? asWorkSession(session)?.projectId;
+  return projectId === undefined ? null : await ctx.db.get(projectId);
 }
 
 async function ownedOrReservedProject(
   ctx: MutationCtx,
   source: Doc<"sessions">,
 ): Promise<Doc<"projects"> | null> {
-  const owned = await projectOfOwner(ctx, source.owner);
+  const owned = await projectOfSession(ctx, source);
   if (owned && !isEntityArchived(owned)) return owned;
   if (source.groupingProjectId === undefined) return null;
   const reserved = await ctx.db.get(source.groupingProjectId);

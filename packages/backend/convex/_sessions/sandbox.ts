@@ -21,13 +21,11 @@ import { chatDaemonPrewarmArgs } from "./daemonTurn";
 import { chatDaemonPrewarmArgsFields } from "./daemonPrewarmArgs";
 import { normalizeAIModel } from "../validators";
 import { resolveSessionBaseBranch } from "./baseBranch";
-import {
-  seedSandboxStartupActivity,
-  clearSandboxStartupActivity,
-} from "../_sandbox/startupActivity";
+import { seedSandboxStartupActivity } from "../_sandbox/startupActivity";
 import { markAllRunningExited } from "../backgroundProcesses";
 import {
   clearStreamingActivity,
+  readStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
 import { detachPendingQuestions } from "../pendingQuestions";
@@ -61,7 +59,7 @@ import {
 import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { errorMessage } from "@vvedantb/server";
-import { sessionOwnerTaskId } from "./owner";
+import { isProjectSession, asWorkSession } from "./record";
 import {
   isPreviewSandboxAllowed,
   previewSandboxNotAllowedError,
@@ -106,10 +104,10 @@ async function previewBlockedError(
   session: Doc<"sessions">,
 ): Promise<Error | null> {
   if (session.sandboxId !== undefined) return null;
-  const taskId = sessionOwnerTaskId(session);
-  const task = taskId ? await db.get(taskId) : null;
-  if (!task || (await isPreviewSandboxAllowed(db, task))) return null;
-  return previewSandboxNotAllowedError(task);
+  if (!isProjectSession(session)) return null;
+  const work = asWorkSession(session);
+  if (!work || (await isPreviewSandboxAllowed(db, work))) return null;
+  return previewSandboxNotAllowedError(work);
 }
 
 export async function requestSessionSandboxStart(
@@ -140,7 +138,7 @@ export async function requestSessionSandboxStart(
     updatedAt: Date.now(),
   });
   await seedSandboxStartupActivity(
-    ctx.db,
+    ctx,
     sandboxStartupEntityId({ kind: "session", sessionId: session._id }),
   );
   const reusableSandboxId = session.sandboxId;
@@ -299,8 +297,8 @@ export async function requestSessionSandboxStop(
     return;
   }
 
-  await clearSandboxStartupActivity(
-    ctx.db,
+  await clearStreamingActivity(
+    ctx,
     sandboxStartupEntityId({ kind: "session", sessionId }),
   );
 
@@ -308,10 +306,7 @@ export async function requestSessionSandboxStop(
     const streamingEntityId = sessionChatStreamingEntityId(chat._id);
     const syntheticMessage = await ctx.db.get(chat.syntheticTurnMessageId);
     if (syntheticMessage && syntheticMessage.finishedAt === undefined) {
-      const streaming = await ctx.db
-        .query("streamingActivity")
-        .withIndex("by_entity", (q) => q.eq("entityId", streamingEntityId))
-        .first();
+      const streaming = await readStreamingActivity(ctx, streamingEntityId);
       await finalizeCancelledAssistantMessage(ctx, syntheticMessage, streaming);
     }
     await clearStreamingActivity(ctx, streamingEntityId);
@@ -548,9 +543,8 @@ export const sandboxReady = internalMutation({
       ...(args.markSetupPending ? { sandboxSetupPending: true } : {}),
       sandboxServicesPending: args.markServicesPending ? true : undefined,
     });
-    const owner = session.owner;
-    if (owner.kind === "projectPreview" && !args.markServicesPending) {
-      await requestProjectPreviewSync(ctx, owner.projectId, { mode: "pull" });
+    if (session.previewOf !== undefined && !args.markServicesPending) {
+      await requestProjectPreviewSync(ctx, session.previewOf, { mode: "pull" });
     }
     await touchUserActivity(
       ctx,
@@ -685,8 +679,8 @@ export const sandboxStartupWarning = internalMutation({
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
     if (session.status !== "active") return null;
-    if (session.owner.kind === "projectPreview") {
-      await notePreviewStartupFailure(ctx, session.owner.projectId, args.error);
+    if (session.previewOf !== undefined) {
+      await notePreviewStartupFailure(ctx, session.previewOf, args.error);
     }
     const isBranchCheckoutFailure =
       /\.(checkoutSessionBranch|checkoutBranch):/.test(args.error);

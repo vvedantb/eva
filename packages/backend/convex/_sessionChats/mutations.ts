@@ -16,7 +16,7 @@ import {
   assertProviderAccountUsableBy,
   reconcileProviderAccountForModel,
 } from "../_userProviderAccounts/defaults";
-import { sessionOwnerProjectId } from "../_sessions/owner";
+import { coordinatorProjectId } from "../_sessions/record";
 import {
   ensureMainChat,
   getSessionChatWithAccess,
@@ -82,7 +82,7 @@ async function onChatAccountChanged(
   { chat, session }: SessionChatContext,
   providerAccountId: Id<"userProviderAccounts"> | undefined,
 ): Promise<void> {
-  const projectId = sessionOwnerProjectId(session);
+  const projectId = coordinatorProjectId(session);
   if (projectId === undefined) return;
   if (providerAccountId === chat.providerAccountId) return;
   await ctx.scheduler.runAfter(0, internal.buildWorkflow.scheduleReadyTasks, {

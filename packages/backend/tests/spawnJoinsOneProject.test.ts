@@ -5,7 +5,7 @@ import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|spawn-joins-one-project";
@@ -70,9 +70,7 @@ async function projectState(f: Fixture, sessionIds: Id<"sessions">[]) {
     const source = await ctx.db.get(f.sourceId);
     const projectIdOf = async (sessionId: Id<"sessions">) => {
       const session = await ctx.db.get(sessionId);
-      if (session?.owner.kind !== "task") return null;
-      const task = await ctx.db.get(session.owner.taskId);
-      return task?.projectId ?? null;
+      return session?.projectId ?? null;
     };
     return {
       projectIds: projects.map((project) => project._id),
@@ -104,7 +102,7 @@ describe("spawns from one standalone session", () => {
       expect(state.projectIds).toHaveLength(1);
       const [projectId] = state.projectIds;
       expect(state.spawnedProjectIds).toEqual(sessionIds.map(() => projectId));
-      expect(state.source?.owner.kind).toBe("standalone");
+      expect(state.source?.projectId).toBeUndefined();
       expect(state.source?.groupingProjectId).toBe(projectId);
     },
     TIMEOUT_MS,

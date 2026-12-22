@@ -11,22 +11,9 @@ import { MAX_THREAD_REPLIES } from "./_messages/replies";
 import { joinThread } from "./_messages/threadParticipants";
 import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
-import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
-import { chatPosterId, isLivePrState, withChatPoster } from "@eva/shared";
+import { chatPosterId, withChatPoster } from "@eva/shared";
 import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
-import {
-  branchMerged,
-  settleTaskPrs,
-  taskRunPending,
-} from "./_agentTasks/settle";
-import { findOwnedSession, sessionOwnerEntityId } from "./_sessions/owner";
-import { taskLeavesProject } from "./_sessions/leaveProject";
-import { recordTaskRun } from "./_agentTasks/taskRuns";
-import {
-  listOwnerPullRequests,
-  schedulePullRequestAction,
-  syncOwnerPrSummary,
-} from "./_pullRequests/store";
+import { isTaskEvent } from "./_messages/taskEvents";
 
 export const dataMigrations = new Migrations<DataModel, typeof schema>(
   components.migrations,
@@ -48,18 +35,6 @@ export const rankInboxReads = dataMigrations.define({
   },
 });
 
-export const indexNestedChatReads = dataMigrations.define({
-  table: "chatReads",
-  migrateOne: async ({ db }, row) => {
-    const id = db.normalizeId("sessions", row.parentId);
-    const session = id ? await db.get(id) : null;
-    if (db.normalizeId("sessionChats", row.parentId) || (session && sessionOwnerEntityId(session))) {
-      await db.patch(row._id, { inboxNested: true });
-    }
-  },
-});
-
-/** Moves large SKILL.md bodies out of rows read by repoSkills.listByRepo. */
 export const splitRepoSkillContent = dataMigrations.define({
   table: "repoSkills",
   migrateOne: async (ctx, skill) => {
@@ -232,84 +207,6 @@ export const dropPrWatchPassed = dataMigrations.define({
 });
 
 /**
- * Clears the duplicate PRs Eva opened on a task branch after that branch's
- * PR merged (the turn that merged it pushed once more). A live duplicate
- * kept its done task "In review": it closes. A duplicate that is the task's
- * main PR (closed by hand) hands that role back to the newest merged PR, so
- * the task links to its merged work. Then the task settles. Skips a task
- * with a turn open or queued: run it again later.
- *
- *   npx convex run dataMigrations:closeSpentBranchPrs '{dryRun: true}' --prod
- *   npx convex run dataMigrations:closeSpentBranchPrs --prod
- */
-export const closeSpentBranchPrs = dataMigrations.define({
-  table: "pullRequests",
-  migrateOne: async (ctx, pr) => {
-    if (pr.owner.kind !== "task" || pr.headBranch === undefined) return;
-    const live = isLivePrState(pr.state);
-    if (!live && !(pr.primary && pr.state === "closed")) return;
-    const taskId = pr.owner.taskId;
-    if (!(await branchMerged(ctx.db, taskId, pr.headBranch))) return;
-    if (await taskRunPending(ctx, taskId)) return;
-    const now = Date.now();
-    if (live) await schedulePullRequestAction(ctx, pr, { kind: "close" });
-    await ctx.db.patch(pr._id, {
-      state: "closed",
-      primary: false,
-      watch: undefined,
-      updatedAt: now,
-    });
-    if (pr.primary) {
-      const [merged] = await listOwnerPullRequests(ctx.db, pr.owner).then(
-        (rows) => rows.filter((row) => row.state === "merged"),
-      );
-      if (merged) await ctx.db.patch(merged._id, { primary: true, updatedAt: now });
-    }
-    await syncOwnerPrSummary(ctx, { kind: "task", taskId });
-    await settleTaskPrs(ctx, taskId);
-  },
-});
-
-/**
- * Settles tasks whose PR merged while a turn was open, and whose turn then
- * closed without a settle (a synthetic continuation, Stop or a stall). They
- * sat in Review or In Progress; they move to Done. Skips a task with a turn
- * open or queued. Safe to re-run.
- *
- *   npx convex run dataMigrations:settleMergedTasks '{dryRun: true}' --prod
- *   npx convex run dataMigrations:settleMergedTasks --prod
- */
-export const settleMergedTasks = dataMigrations.define({
-  table: "pullRequests",
-  migrateOne: async (ctx, pr) => {
-    if (pr.owner.kind !== "task" || pr.state !== "merged") return;
-    await settleTaskPrs(ctx, pr.owner.taskId);
-  },
-});
-
-/**
- * B7: a session's task record that the session's archive hid comes back as a
- * Done or Cancelled card. For a task, `archivedAt` now means deleted; for a
- * session, archived means finished. A record whose session is live or deleted
- * stays as it is. Safe to re-run.
- *
- *   npx convex run dataMigrations:run '{fn: "dataMigrations:unhideSessionRecords"}' --prod
- */
-export const unhideSessionRecords = dataMigrations.define({
-  table: "agentTasks",
-  migrateOne: async (ctx, task) => {
-    if (task.origin !== "session" || task.archivedAt === undefined) return;
-    const session = await findOwnedSession(ctx.db, {
-      kind: "task",
-      taskId: task._id,
-    });
-    if (!session || session.archive === undefined) return;
-    await ctx.db.patch(task._id, { archivedAt: undefined });
-    await reconcileTaskCloseTimes(ctx, task._id);
-  },
-});
-
-/**
  * Moves the retired `simpleView` flag to its eight parts: `true` turns every
  * part on, then the old key goes. A user with no `simpleView` key is skipped,
  * so a second run changes nothing.
@@ -346,54 +243,6 @@ export const dropDisableAutoArchive = dataMigrations.define({
   },
 });
 
-/**
- * Writes a `taskRuns` row for every closed task-mode turn of a task's live
- * session, as `closeTurn` now does for each new one. Turns carry prompts, so
- * the batch is small. A turn that already has its row is skipped, so a
- * second run changes nothing.
- *
- *   npx convex run dataMigrations:run '{fn: "dataMigrations:backfillTaskRuns"}' --prod
- */
-export const backfillTaskRuns = dataMigrations.define({
-  table: "turns",
-  batchSize: 20,
-  migrateOne: async (ctx, turn) => {
-    if (turn.open || turn.taskRun === undefined) return;
-    if (turn.sessionId === undefined) return;
-    const session = await ctx.db.get(turn.sessionId);
-    if (session?.owner.kind !== "task" || session.deletedAt !== undefined) {
-      return;
-    }
-    const task = await ctx.db.get(session.owner.taskId);
-    if (!task) return;
-    await recordTaskRun(
-      ctx,
-      task,
-      turn,
-      turn.finishedAt ?? turn.turnStartedAt,
-      turn.state === "done",
-    );
-  },
-});
-
-/**
- * Converts the draft quick tasks that `quickTasksToSessions` skipped but that
- * already had a task-owned session (10 in prod on 15 December 2026): the
- * session becomes standalone and the task gets `origin: "session"`
- * (`taskLeavesProject`). A deleted draft (`archivedAt`) and a draft with no
- * session are left as is. Safe to re-run. Run once after the deploy:
- *
- *   npx convex run dataMigrations:draftQuickTasksToSessions --prod
- */
-export const draftQuickTasksToSessions = dataMigrations.define({
-  table: "agentTasks",
-  migrateOne: async (ctx, task) => {
-    if (task.projectId !== undefined || task.origin === "session") return;
-    if (task.status !== "draft" || task.archivedAt !== undefined) return;
-    await taskLeavesProject(ctx, task._id);
-  },
-});
-
 const CHAT_POSTERS_BATCH = 5;
 
 /**
@@ -422,5 +271,55 @@ export const backfillChatPosters = dataMigrations.define({
       if (posterIds.length === 2) break;
     }
     return { posterIds };
+  },
+});
+
+const COMMENT_ANSWERS_BATCH = 5;
+const COMMENT_ANSWER_SCAN_LIMIT = 6;
+
+/**
+ * Fills `messages.answerId` for preview comments from before the field, with
+ * the rule the drawer used then: the first top-level assistant row after the
+ * comment, unless a person's message comes first. Reads only each chat's
+ * comments (`by_parent_and_annotation_page`). Safe to re-run:
+ *
+ *   npx convex run dataMigrations:backfillCommentAnswers --prod
+ */
+export const backfillCommentAnswers = dataMigrations.define({
+  table: "sessionChats",
+  batchSize: COMMENT_ANSWERS_BATCH,
+  migrateOne: async (ctx, chat) => {
+    for await (const comment of ctx.db
+      .query("messages")
+      .withIndex("by_parent_and_annotation_page", (q) =>
+        q.eq("parentId", chat._id).gte("annotation.pagePath", ""),
+      )) {
+      if (
+        comment.role !== "user" ||
+        comment.replyTo !== undefined ||
+        comment.answerId !== undefined ||
+        comment.quiet === true
+      ) {
+        continue;
+      }
+      const after = await ctx.db
+        .query("messages")
+        .withIndex("by_parent_and_reply_to", (q) =>
+          q
+            .eq("parentId", chat._id)
+            .eq("replyTo", undefined)
+            .gt("_creationTime", comment._creationTime),
+        )
+        .take(COMMENT_ANSWER_SCAN_LIMIT);
+      const next = after.find(
+        (row) =>
+          row.isSystemAlert !== true &&
+          !isTaskEvent(row) &&
+          (row.role === "user" || row.role === "assistant"),
+      );
+      if (next?.role === "assistant") {
+        await ctx.db.patch(comment._id, { answerId: next._id });
+      }
+    }
   },
 });

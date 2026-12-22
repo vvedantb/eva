@@ -31,10 +31,6 @@ export async function hasRepoReferences(
       .withIndex("by_repo", (q) => q.eq("repoId", repoId))
       .first(),
     ctx.db
-      .query("agentTasks")
-      .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-      .first(),
-    ctx.db
       .query("notifications")
       .withIndex("by_repo", (q) => q.eq("repoId", repoId))
       .first(),

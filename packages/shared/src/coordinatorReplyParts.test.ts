@@ -21,4 +21,12 @@ describe("splitCoordinatorReply", () => {
     expect(splitCoordinatorReply(unknown, known)).toEqual([{ text: "Mine.\n\nOther." }]);
     expect(splitCoordinatorReply("Done.", known)).toEqual([{ text: "Done." }]);
   });
+
+  test("quoteSinglePart keeps the quote when the reply answers one message", () => {
+    const content = `<reply to="${askA}">The filters change merged.</reply>`;
+    expect(splitCoordinatorReply(content, known, { quoteSinglePart: true })).toEqual([
+      { text: "The filters change merged.", quotedMessageId: askA },
+    ]);
+    expect(splitCoordinatorReply("Done.", known, { quoteSinglePart: true })).toEqual([{ text: "Done." }]);
+  });
 });

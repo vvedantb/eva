@@ -87,16 +87,10 @@ export async function resolveDaemonChatId(
   return mainChat?._id ?? null;
 }
 
-export const sessionChatPersistenceIdValidator = v.union(
-  v.id("sessions"),
-  v.id("sessionChats"),
-  v.id("agentTasks"),
-  v.id("projects"),
-);
+/** The id a chat's Claude resume key is made from (old chats keep a retired task id). */
+export const sessionChatPersistenceIdValidator = v.string();
 
-export function sessionChatPersistenceId(
-  chat: Doc<"sessionChats">,
-): Id<"sessions"> | Id<"sessionChats"> | Id<"agentTasks"> | Id<"projects"> {
+export function sessionChatPersistenceId(chat: Doc<"sessionChats">): string {
   return chat.claudePersistenceSeed ?? chat._id;
 }
 

@@ -1,3 +1,4 @@
+import { coordinatorProjectId } from "./_sessions/record";
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
@@ -11,6 +12,7 @@ import { schedulePush } from "./push";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { pinnedQuestionValidator } from "./_validators/tableFields";
 import { newestChatRow } from "./_messages/taskEvents";
+import { findOpenTurn } from "./_chat/turnStore";
 
 async function listEntityQuestions(
   db: GenericDatabaseReader<DataModel>,
@@ -123,7 +125,7 @@ async function nonBlockingCoordinatorChatId(
   const chatId = db.normalizeId("sessionChats", entityId);
   const chat = chatId ? await db.get(chatId) : null;
   const session = chat ? await db.get(chat.sessionId) : null;
-  return chatId && session?.owner.kind === "project" ? chatId : null;
+  return chatId && session && coordinatorProjectId(session) !== undefined ? chatId : null;
 }
 
 async function pushQuestion(
@@ -163,9 +165,17 @@ export const post = authMutation({
     if (access === "denied") throw new Error("Not authorized");
     const pinChatId = await nonBlockingCoordinatorChatId(ctx.db, args.entityId);
     if (pinChatId) {
-      const previous = (await ctx.db.get(pinChatId))?.pinnedQuestion;
+      const [chat, turn] = await Promise.all([
+        ctx.db.get(pinChatId),
+        findOpenTurn(ctx, pinChatId),
+      ]);
+      const previous = chat?.pinnedQuestion;
       await ctx.db.patch(pinChatId, {
-        pinnedQuestion: { payload: args.payload, askedAt: Date.now() },
+        pinnedQuestion: {
+          payload: args.payload,
+          askedAt: Date.now(),
+          messageId: turn?.placeholderMessageId,
+        },
       });
       if (previous?.payload !== args.payload) {
         await pushQuestion(ctx, args.entityId, args.payload);

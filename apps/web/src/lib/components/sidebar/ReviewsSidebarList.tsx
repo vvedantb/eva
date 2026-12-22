@@ -5,12 +5,9 @@ import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
 import { Button, Spinner } from "@vvedantb/ui";
 import { AnimatePresence } from "motion/react";
-import { prErrorMessage, prefetchPrReview } from "@/lib/prReviewQueries";
+import { prErrorMessage, prefetchPrReview, prListQuery } from "@/lib/prReviewQueries";
 import type { PullRequestListState } from "@/lib/search-params";
-import {
-  repoBasePaths,
-  repoSubPathMatches,
-} from "@/lib/components/sidebar/_utils/repoSessionPaths";
+import { repoBasePaths } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
   githubRepoPrimaryApp,
   groupByGithubRepo,
@@ -42,26 +39,25 @@ export function ReviewsSidebarList({
   listState: PullRequestListState;
   onNavigate?: () => void;
 }) {
-  const listPullRequests = useAction(api.github.listPullRequests);
-  const runners = {
-    diff: useAction(api.github.getPrDiff),
-    overview: useAction(api.github.getPullRequestOverview),
-    header: useAction(api.github.getPullRequestHeader),
-  };
+  const listPullRequests = useAction(api.github.listReviewBatch);
+  const getOverview = useAction(api.github.getPullRequestOverview);
   const queryClient = useQueryClient();
   const [renaming, setRenaming] = useState<Renaming | null>(null);
 
-  const groups = groupByGithubRepo(repos).map((apps) => ({
-    apps,
-    primary: githubRepoPrimaryApp(apps),
-  }));
+  const groups = groupByGithubRepo(repos).map((apps) => {
+    const primary = githubRepoPrimaryApp(apps);
+    const activeBase = apps.flatMap(repoBasePaths).find((path) => pathname.startsWith(path + "/reviews/"));
+    return {
+      primary,
+      base: repoBasePaths(primary)[0],
+      activeNumber: activeBase ? pathname.slice(activeBase.length + "/reviews/".length).split("/", 1)[0] : undefined,
+    };
+  });
   const queries = useQueries({
-    queries: groups.map(({ primary }) => ({
-      queryKey: ["pr", "list", primary._id, listState],
-      queryFn: () => listPullRequests({ repoId: primary._id, state: listState }),
-    })),
+    queries: groups.map(({ primary }) => prListQuery(listPullRequests, primary._id, listState)),
   });
 
+  if (!groups.length) return null;
   const renameDialog = (
     <PrRenameDialog
       repoId={renaming?.repoId ?? groups[0].primary._id}
@@ -70,23 +66,13 @@ export function ReviewsSidebarList({
     />
   );
 
-  if (queries.some((query) => query.isPending)) {
-    return (
-      <div className="flex items-center justify-center py-3">
-        <Spinner size="sm" />
-      </div>
-    );
-  }
-
-  const failed = queries.filter((query) => query.data === undefined);
+  const pending = queries.some((query) => query.isPending);
+  const failed = queries.filter((query) => query.isError);
   const rows = groups
     .flatMap((group, index) =>
       (queries[index].data ?? []).map((pr) => ({ ...group, pr })),
     )
-    .toSorted(
-      (a, b) =>
-        new Date(b.pr.updatedAt).getTime() - new Date(a.pr.updatedAt).getTime(),
-    );
+    .toSorted((a, b) => b.pr.updatedAt.localeCompare(a.pr.updatedAt));
 
   return (
     <>
@@ -107,26 +93,24 @@ export function ReviewsSidebarList({
           </Button>
         </div>
       ) : null}
-      {rows.length === 0 && failed.length === 0 ? (
+      {rows.length === 0 && !pending && failed.length === 0 ? (
         <p className="px-2.5 py-8 text-center text-xs font-medium text-foreground">
           No {listState === "all" ? "" : `${listState} `}pull requests
         </p>
       ) : (
         <SharedLayoutNav layoutId="reviews-sidebar-nav" className="space-y-0.5">
           <AnimatePresence initial={false}>
-            {rows.map(({ apps, primary, pr }) => (
+            {rows.map(({ base, primary, activeNumber, pr }) => (
               <ReviewsSidebarRow
                 key={`${primary._id}-${pr.number}`}
                 pr={pr}
                 app={primary}
-                href={`${repoBasePaths(primary)[0]}/reviews/${pr.number}/summary`}
+                href={`${base}/reviews/${pr.number}/summary`}
                 githubUrl={pr.htmlUrl}
-                isActive={apps.some((app) =>
-                  repoSubPathMatches(app, pathname, `/reviews/${pr.number}`),
-                )}
+                isActive={activeNumber === String(pr.number)}
                 onNavigate={onNavigate}
                 onPrefetch={() =>
-                  prefetchPrReview(queryClient, runners, primary._id, pr.number)
+                  prefetchPrReview(queryClient, getOverview, primary._id, pr.number)
                 }
                 onRename={() =>
                   setRenaming({
@@ -140,6 +124,11 @@ export function ReviewsSidebarList({
           </AnimatePresence>
         </SharedLayoutNav>
       )}
+      {rows.length === 0 && queries.some((query) => query.isFetching) ? (
+        <div className="flex items-center justify-center py-3">
+          <Spinner size="sm" />
+        </div>
+      ) : null}
       {renameDialog}
     </>
   );

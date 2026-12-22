@@ -19,10 +19,10 @@ import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { AppTag, type App } from "@/ui/AppFilter";
 
-type QuickTask = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
+type QuickTask = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 type QuickTaskRowTask = Pick<
   QuickTask,
-  "_id" | "repoId" | "title" | "isExecuting" | "hasUnread" | "isAwaitingAnswer" | "numId" | "priority" | "tags" | "createdAt" | "run"
+  "_id" | "_creationTime" | "repoId" | "title" | "isExecuting" | "hasUnread" | "isAwaitingAnswer" | "numId" | "priority" | "tags" | "createdAt" | "run"
 > & { sandboxStatus?: QuickTask["sandboxStatus"] };
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
@@ -30,7 +30,7 @@ const MAX_TAGS = 3;
 
 export const META_TEXT = { fontSize: 12, lineHeight: 16, letterSpacing: XS_TRACKING };
 
-export const SANDBOX_DOT = {
+const SANDBOX_DOT = {
   active: { color: "#10b981", label: "Awake" },
   starting: { color: "#fbbf24", label: "Waking up" },
   stopping: { color: "#fbbf24", label: "Going to sleep" },
@@ -77,7 +77,7 @@ export function QuickTaskDraftRow({ draft, app }: { draft: QuickTaskDraft; app?:
       <View className="mt-0.5 flex-row items-center justify-between gap-2 pt-0.5">
       <MetaPill icon={IconFileText} label="Draft" />
       <Text className="font-instrument-sans" style={{ ...META_TEXT, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>
-        {timeAgo(draft.updatedAt)}
+        {timeAgo(draft.updatedAt ?? draft._creationTime)}
       </Text>
     </View>
     </SurfaceRow>
@@ -130,7 +130,7 @@ export function QuickTaskRow({
   const muted = theme.mutedForeground;
   const age = (
     <Text className="font-instrument-sans" style={{ ...META_TEXT, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>
-      {timeAgo(task.createdAt)}
+      {timeAgo(task.createdAt ?? task._creationTime)}
     </Text>
   );
 

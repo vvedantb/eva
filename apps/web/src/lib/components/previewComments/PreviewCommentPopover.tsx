@@ -6,9 +6,14 @@ import {
   previewThreadStep,
 } from "@eva/shared/previewComments";
 import { previewThreadPopoverBox } from "@eva/shared/previewOverlay";
-import type { PreviewComment } from "./PreviewCommentCard";
+import {
+  CopyCommentLinkButton,
+  previewCommentHref,
+  usePreviewCommentLinks,
+  type PreviewComment,
+} from "./PreviewCommentCard";
 import { isResolved } from "./PreviewCommentsDrawer";
-import { PreviewCommentThread } from "./PreviewCommentThread";
+import { ThreadView } from "@/lib/components/comments/ThreadView";
 import type { PreviewBox } from "./useIframeBox";
 import type { Id } from "@eva/backend";
 import { usePortalTarget } from "@/lib/portalTarget";
@@ -23,6 +28,7 @@ function focusOnMount(node: HTMLDivElement | null) {
 export function PreviewCommentPopover({
   box,
   frameElement,
+  chatId,
   repoId,
   popover,
   comments,
@@ -34,6 +40,7 @@ export function PreviewCommentPopover({
 }: {
   box: PreviewBox;
   frameElement: HTMLIFrameElement | null;
+  chatId: Id<"sessionChats"> | undefined;
   repoId: Id<"githubRepos"> | undefined;
   popover: PinPopover;
   comments: readonly PreviewComment[];
@@ -44,6 +51,7 @@ export function PreviewCommentPopover({
   onClose: () => void;
 }) {
   const portalTarget = usePortalTarget();
+  const links = usePreviewCommentLinks(chatId);
   const comment = comments.find(
     (entry): entry is Extract<PreviewComment, { kind: "message" }> =>
       entry.kind === "message" && entry.id === popover.id,
@@ -88,17 +96,18 @@ export function PreviewCommentPopover({
         if (event.key === "Escape") onClose();
       }}
     >
-      <PreviewCommentThread
+      <ThreadView
         key={comment.id}
+        rootId={comment.id}
         repoId={repoId}
-        comment={comment}
+        active
+        linkHref={(replyId) => previewCommentHref(links, comment.id, replyId)}
         detached={detached.has(comment.id)}
+        actions={<CopyCommentLinkButton linkHref={previewCommentHref(links, comment.id)} />}
         previous={previewThreadStep(ids, comment.id, -1)}
         next={previewThreadStep(ids, comment.id, 1)}
         onBack={onExpand}
         onStep={onStep}
-        onView={undefined}
-        onOpenPage={undefined}
         onClose={onClose}
       />
     </div>,

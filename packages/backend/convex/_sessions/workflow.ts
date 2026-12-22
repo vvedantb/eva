@@ -12,7 +12,7 @@ import {
   prepareLinkedRepoSteps,
   publishLinkedRepoSteps,
 } from "./linkedRepoSteps";
-import { authMutation, hasRepoAccess } from "../functions";
+import { authMutation, authQuery, hasRepoAccess } from "../functions";
 import {
   aiModelValidator,
   DEFAULT_AI_MODEL,
@@ -46,7 +46,7 @@ import {
 } from "../_chat/chatResult";
 import { splitCoordinatorTurnReply } from "../_projects/replyParts";
 import { isCoordinatorWakePrompt } from "../_projects/coordinatorWakeDelivery";
-import { wakeTurnReply } from "@eva/shared";
+import { SILENT_REPLY, wakeTurnReply } from "@eva/shared";
 import { resolveStorageUrls } from "../_chat/storageUrls";
 import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import { buildSessionBranchName } from "../_git/branchNames";
@@ -61,14 +61,17 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { notifyThreadAnswer } from "../_mentions/notifyChatMentions";
 import {
   clearStreamingActivity,
+  readStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
-import { backgroundAgentEntryValidator } from "../_validators/tableFields";
+import {
+  backgroundAgentEntryValidator,
+  coordinatorContextValidator,
+} from "../_validators/tableFields";
 import { mergeBackgroundAgents } from "./backgroundAgents";
-import { claimedHeldContext } from "./coordinatorContext";
+import { deliveredContext } from "./coordinatorContext";
 import { agentGoalArg, agentGoalPatch } from "../_chat/agentGoal";
 import { isDaemonClaimPaused } from "../_chat/daemonClaimPause";
-import { isStreamingActivityStale } from "../_chat/turnLease";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import {
   advanceTurn,
@@ -97,7 +100,6 @@ import {
   isReadOnlySandboxOwner,
   isStandaloneSession,
   sessionOwner,
-  sessionOwnerTaskId,
 } from "./owner";
 import { newestChatRow, newestChatRows } from "../_messages/taskEvents";
 
@@ -134,12 +136,10 @@ async function finalizeOpenSyntheticTurn(
   if (syntheticTurnMessageId === undefined) return;
   const syntheticMessage = await ctx.db.get(syntheticTurnMessageId);
   if (syntheticMessage && syntheticMessage.finishedAt === undefined) {
-    const streaming = await ctx.db
-      .query("streamingActivity")
-      .withIndex("by_entity", (q) =>
-        q.eq("entityId", sessionChatStreamingEntityId(chatId)),
-      )
-      .first();
+    const streaming = await readStreamingActivity(
+      ctx,
+      sessionChatStreamingEntityId(chatId),
+    );
     await finalizeCancelledAssistantMessage(ctx, syntheticMessage, streaming);
   }
   await ctx.db.patch(chatId, { syntheticTurnMessageId: undefined });
@@ -226,9 +226,9 @@ export const sessionExecuteWorkflow = workflow.define({
     });
     const sessionId = data.sessionId;
     const settleOwnerTask = async () => {
-      if (data.ownerTaskId === undefined) return;
+      if (!data.projectTask) return;
       await step.runMutation(internal._agentTasks.settle.settleTaskAfterTurn, {
-        taskId: data.ownerTaskId,
+        sessionId,
         workflowId: step.workflowId,
       });
     };
@@ -425,6 +425,11 @@ export const sessionExecuteWorkflow = workflow.define({
         await settleOwnerTask();
         return;
       }
+      await step.runMutation(internal.sessionWorkflow.recordDeliveredContext, {
+        chatId: args.chatId,
+        turnId: args.turnId,
+        coordinatorContext: data.coordinatorContext,
+      });
     }
 
     const result = await step.awaitEvent(sessionCompleteEvent);
@@ -497,17 +502,17 @@ export const sessionExecuteWorkflow = workflow.define({
       const turnCommitted =
         result.afterSha !== undefined && result.afterSha !== result.beforeSha;
       if (
-        data.ownerTaskId !== undefined &&
+        data.projectTask &&
         (pushedCommits || (branchPublished && turnCommitted))
       ) {
         try {
           await step.runAction(internal.taskWorkflowActions.ensureTaskChatPr, {
-            taskId: data.ownerTaskId,
+            sessionId,
           });
         } catch (error) {
           const errorDetail = errorMessage(error);
           console.error(
-            `[sessionWorkflow] ensureTaskChatPr failed taskId=${data.ownerTaskId}: ${errorDetail}`,
+            `[sessionWorkflow] ensureTaskChatPr failed sessionId=${sessionId}: ${errorDetail}`,
           );
           await step.runMutation(internal.sessionWorkflow.postSystemAlert, {
             chatId: args.chatId,
@@ -541,7 +546,7 @@ export const sessionExecuteWorkflow = workflow.define({
 
     if (
       result.success &&
-      (data.ownsPullRequests !== false || data.ownerTaskId !== undefined) &&
+      (data.ownsPullRequests !== false || data.projectTask) &&
       (data.linkedRepoCount ?? 0) > 0
     ) {
       await publishLinkedRepoSteps(step, {
@@ -728,6 +733,7 @@ export const getSessionData = internalQuery({
     repoName: v.string(),
     repoId: v.id("githubRepos"),
     prompt: v.string(),
+    coordinatorContext: v.optional(coordinatorContextValidator),
     branchName: v.optional(v.string()),
     primaryPrUrl: v.optional(v.string()),
     baseBranch: v.string(),
@@ -737,7 +743,7 @@ export const getSessionData = internalQuery({
     linkedRepoCount: v.optional(v.number()),
     sandboxSetupPending: v.boolean(),
     ownsPullRequests: v.optional(v.boolean()),
-    ownerTaskId: v.optional(v.id("agentTasks")),
+    projectTask: v.boolean(),
     readOnlyGit: v.boolean(),
   }),
   handler: async (ctx, args) => {
@@ -756,7 +762,7 @@ export const getSessionData = internalQuery({
     ]);
     if (!repo) throw new Error("Repository not found");
 
-    const { prompt, branchName } = await buildSessionPrompt(ctx, {
+    const { prompt, branchName, coordinatorContext } = await buildSessionPrompt(ctx, {
       session,
       chat,
       repo,
@@ -774,6 +780,7 @@ export const getSessionData = internalQuery({
       repoName: repo.name,
       repoId: session.repoId,
       prompt,
+      coordinatorContext,
       branchName,
       primaryPrUrl: primaryPr?.prUrl,
       baseBranch: resolveSessionBaseBranch(session, repo),
@@ -783,9 +790,26 @@ export const getSessionData = internalQuery({
       linkedRepoCount: session.linkedRepoCount,
       sandboxSetupPending: session.sandboxSetupPending === true,
       ownsPullRequests: isStandaloneSession(session),
-      ownerTaskId: sessionOwnerTaskId(session),
+      projectTask: sessionOwner(session).kind === "task",
       readOnlyGit: isReadOnlySandboxOwner(sessionOwner(session)),
     };
+  },
+});
+
+/** A daemon turn records this when it is claimed; a one-shot turn has no claim. */
+export const recordDeliveredContext = internalMutation({
+  args: {
+    chatId: v.id("sessionChats"),
+    turnId: v.id("turns"),
+    coordinatorContext: v.optional(coordinatorContextValidator),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await ctx.db.patch(
+      args.chatId,
+      await deliveredContext(ctx, args.coordinatorContext, args.turnId),
+    );
+    return null;
   },
 });
 
@@ -852,18 +876,13 @@ async function notifyAnswerInThread(
   });
 }
 
-function silentWakeReply(
+function silentReplyContent(
   turn: Doc<"turns"> | null,
   result: { success: boolean; result: string | null; pendingQuestion?: string },
 ): string | undefined {
-  if (
-    !result.success ||
-    result.pendingQuestion !== undefined ||
-    !isCoordinatorWakePrompt(turn?.prompt)
-  ) {
-    return undefined;
-  }
-  return wakeTurnReply(result.result);
+  if (!result.success || result.pendingQuestion !== undefined) return undefined;
+  if (isCoordinatorWakePrompt(turn?.prompt)) return wakeTurnReply(result.result);
+  return result.result?.trim() === SILENT_REPLY ? SILENT_REPLY : undefined;
 }
 
 export const saveResult = internalMutation({
@@ -920,7 +939,7 @@ export const saveResult = internalMutation({
       content:
         designParsed !== null
           ? designParsed.summary || "Here are the design variations:"
-          : silentWakeReply(turn, args),
+          : silentReplyContent(turn, args),
       extraPatch,
     });
     if (outcome === "publish-failure" || outcome === "no-target") return null;
@@ -957,7 +976,35 @@ export const saveResult = internalMutation({
 });
 
 /**
- * Daemon-pull turn claim. The warm sandbox daemon polls this every ~50ms; when
+ * True while `claimPendingTurn` has something to hand over. A warm daemon
+ * subscribes to this, so it claims when work arrives and stays silent otherwise.
+ */
+export const hasPendingClaim = authQuery({
+  args: daemonChatTargetArgs,
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const chatId = await resolveDaemonChatId(ctx.db, args);
+    const chat = chatId === null ? null : await ctx.db.get(chatId);
+    if (!chat) return false;
+    if (
+      chat.userId !== ctx.userId &&
+      !(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId))
+    ) {
+      throw new Error("Not authorized");
+    }
+    return (
+      chat.pendingTurn !== undefined ||
+      chat.cancelRequestedAt !== undefined ||
+      chat.steerRequestedAt !== undefined ||
+      chat.usageRefreshRequestedAt !== undefined ||
+      (chat.pendingTaskStops ?? []).length > 0
+    );
+  },
+});
+
+/**
+ * Daemon-pull turn claim. The warm sandbox daemon calls this when
+ * `hasPendingClaim` turns true, and polls it while that signal is down; when
  * a send has staged a prompt in `chat.pendingTurn`, this atomically
  * hands it over and clears the field so the same prompt is never claimed twice
  * (which would double-execute the turn). Returns `{ prompt: null }` when nothing
@@ -1074,7 +1121,11 @@ export const claimPendingTurn = authMutation({
       pendingTurn: undefined,
       ...(chat.coordinatorContext !== undefined ||
       chat.pendingTurn.coordinatorContext !== undefined
-        ? await claimedHeldContext(ctx, chat, pendingTurnId)
+        ? await deliveredContext(
+            ctx,
+            chat.pendingTurn.coordinatorContext,
+            pendingTurnId,
+          )
         : {}),
     });
     console.log(
@@ -1452,13 +1503,8 @@ export const handleStaleSyntheticTurn = internalMutation({
       return null;
     }
 
-    const streamingEntityId = sessionChatStreamingEntityId(chat._id);
-    const streaming = await ctx.db
-      .query("streamingActivity")
-      .withIndex("by_entity", (q) => q.eq("entityId", streamingEntityId))
-      .first();
-    const streamingStale = isStreamingActivityStale(streaming);
-    if (!streamingStale) {
+    const openTurn = await findOpenTurn(ctx, chat._id);
+    if (openTurn && openTurn.leaseExpiresAt > Date.now()) {
       await ctx.scheduler.runAfter(
         10 * 60 * 1000,
         internal.sessionWorkflow.handleStaleSyntheticTurn,
@@ -1467,8 +1513,9 @@ export const handleStaleSyntheticTurn = internalMutation({
       return null;
     }
 
+    const streamingEntityId = sessionChatStreamingEntityId(chat._id);
+    const streaming = await readStreamingActivity(ctx, streamingEntityId);
     await finalizeCancelledAssistantMessage(ctx, message, streaming);
-    const openTurn = await findOpenTurn(ctx, chat._id);
     if (openTurn?.placeholderMessageId === args.messageId) {
       await closeTurn(ctx, openTurn, "error", {
         error: "Synthetic turn stopped reporting activity",

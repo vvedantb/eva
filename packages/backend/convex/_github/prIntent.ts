@@ -12,8 +12,6 @@ function chatEntityId(owner: ChatRef): string {
   switch (owner.kind) {
     case "session":
       return owner.sessionId;
-    case "task":
-      return owner.taskId;
     case "project":
       return owner.projectId;
   }

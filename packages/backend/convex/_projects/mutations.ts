@@ -18,7 +18,6 @@ import {
 import { listProjectTasks, taskLabel } from "./scheduler";
 import { allocateNumId } from "../numId";
 import {
-  mirrorOwnerIntoSession,
   syncProjectSession,
   syncProjectSessionBranch,
 } from "../_sessions/ownedSession";
@@ -111,7 +110,6 @@ export const update = authMutation({
     }
     const edited = await ctx.db.get(args.id);
     if (edited) {
-      await mirrorOwnerIntoSession(ctx, { kind: "project", project: edited });
       await syncProjectSessionBranch(ctx, args.id);
       if (edited.branchName !== project.branchName) {
         await ensureProjectBranchLater(ctx, edited);
@@ -189,10 +187,10 @@ export const archive = authMutation({
   handler: async (ctx, args) => {
     const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
     if (project.archivedAt !== undefined) return null;
-    for (const task of await listProjectTasks(ctx.db, args.id)) {
-      if (task.status === "in_progress" || (await taskRunPending(ctx.db, task))) {
+    for (const session of await listProjectTasks(ctx.db, args.id)) {
+      if (session.workStatus === "in_progress" || (await taskRunPending(ctx.db, session))) {
         throw new ConvexError(
-          `Task ${taskLabel(task)} is running. Stop it or wait for it to end, then archive the project.`,
+          `Task ${taskLabel(session)} is running. Stop it or wait for it to end, then archive the project.`,
         );
       }
     }

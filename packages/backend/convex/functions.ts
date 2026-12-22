@@ -30,8 +30,12 @@ import type {
   TableNames,
 } from "./_generated/dataModel";
 import { isEntityArchived } from "./numId";
-import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { cancelTaskRunSchedule } from "./_agentTasks/runState";
+import { readProjectWorkSessions } from "./_agentTasks/workSessions";
+import {
+  loadWorkSession,
+  type WorkSession,
+} from "./_sessions/record";
 
 export async function userCanAccessRepo(
   db: GenericDatabaseReader<DataModel>,
@@ -153,77 +157,76 @@ export async function requireTeamOwner(
   }
 }
 
-/** A `draft` task is private to its creator; every other status is shared. */
+type VisibilityFields = Pick<Doc<"sessions">, "workStatus" | "createdBy" | "userId">;
+
+/** A Draft is private to its creator; every other piece of work is shared. */
 export function isTaskVisibleTo(
-  task: Pick<Doc<"agentTasks">, "status" | "createdBy">,
+  session: VisibilityFields,
   userId: Id<"users">,
 ): boolean {
-  return task.status !== "draft" || task.createdBy === userId;
+  return session.workStatus !== "draft" || (session.createdBy ?? session.userId) === userId;
 }
 
-/** Checks if a user can access a task: draft privacy, then its parent repo or project. */
+/** Checks if a user can open a work session: Draft privacy, then its repo. */
 export async function hasTaskAccess(
   db: GenericDatabaseReader<DataModel>,
-  task: Pick<
-    Doc<"agentTasks">,
-    "repoId" | "projectId" | "status" | "createdBy"
-  >,
+  session: VisibilityFields & Pick<Doc<"sessions">, "repoId">,
   userId: Id<"users">,
 ): Promise<boolean> {
-  if (!isTaskVisibleTo(task, userId)) return false;
-  if (task.repoId) return hasRepoAccess(db, task.repoId, userId);
-  if (task.projectId) {
-    const project = await db.get(task.projectId);
-    return project ? hasRepoAccess(db, project.repoId, userId) : false;
-  }
-  return false;
+  if (!isTaskVisibleTo(session, userId)) return false;
+  return hasRepoAccess(db, session.repoId, userId);
 }
 
 /**
- * A project's live tasks the user may know of (no one else's drafts), each
- * with whether the user can open it (`hasTaskAccess`: a task in a repo they
- * cannot access is locked). With `archived`, the tasks archived on their own
+ * A project's work sessions the user may know of (no one else's Drafts), each
+ * with whether the user can open it (`hasTaskAccess`: a session in a repo they
+ * cannot access is locked). With `deleted`, the sessions deleted on their own
  * instead. The caller checks access to the project.
  */
+export async function listProjectTaskRows(
+  db: GenericDatabaseReader<DataModel>,
+  projectId: Id<"projects">,
+  userId: Id<"users">,
+  deleted: boolean | "all" = false,
+): Promise<Array<{ session: WorkSession; canAccess: boolean }>> {
+  const sessions = (await readProjectWorkSessions(db, projectId)).filter(
+    (session) =>
+      (deleted === "all" || (session.deletedAt !== undefined) === deleted) &&
+      isTaskVisibleTo(session, userId),
+  );
+  const access = new Map<Id<"githubRepos">, Promise<boolean>>();
+  return Promise.all(sessions.map(async (session) => {
+    let allowed = access.get(session.repoId);
+    if (!allowed) {
+      allowed = hasRepoAccess(db, session.repoId, userId);
+      access.set(session.repoId, allowed);
+    }
+    return { session, canAccess: await allowed };
+  }));
+}
+
+/** `listProjectTaskRows` without the locked rows: the project sessions the user can open. */
 export async function listProjectTasksForUser(
   db: GenericDatabaseReader<DataModel>,
   projectId: Id<"projects">,
   userId: Id<"users">,
-  archived: boolean | "all" = false,
-): Promise<Array<{ task: Doc<"agentTasks">; canAccess: boolean }>> {
-  const tasks = (
-    await readAllPages((cursor) =>
-      pagedReader(db)
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", projectId))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    )
-  ).filter(
-    (task) =>
-      (archived === "all" || isEntityArchived(task) === archived) && isTaskVisibleTo(task, userId),
-  );
-  const access = new Map<Id<"githubRepos"> | undefined, Promise<boolean>>();
-  return Promise.all(tasks.map(async task => {
-    let allowed = access.get(task.repoId);
-    if (!allowed) {
-      allowed = hasTaskAccess(db, task, userId);
-      access.set(task.repoId, allowed);
-    }
-    return { task, canAccess: await allowed };
-  }));
+  deleted: boolean | "all" = false,
+): Promise<WorkSession[]> {
+  const rows = await listProjectTaskRows(db, projectId, userId, deleted);
+  return rows.flatMap((row) => (row.canAccess ? [row.session] : []));
 }
 
 export async function getTaskWithAccess(
   db: GenericDatabaseReader<DataModel>,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   userId: Id<"users">,
-): Promise<Doc<"agentTasks">> {
-  const task = await db.get(taskId);
-  if (!task) throw new Error("Task not found");
-  if (!(await hasTaskAccess(db, task, userId))) {
+): Promise<WorkSession> {
+  const session = await loadWorkSession(db, sessionId);
+  if (!session) throw new Error("Session not found");
+  if (!(await hasTaskAccess(db, session, userId))) {
     throw new Error("Not authorized");
   }
-  return task;
+  return session;
 }
 
 export async function getSessionWithAccess(
@@ -244,8 +247,7 @@ export async function assertMessageParentAccess(
   parentId:
     | Id<"sessionChats">
     | Id<"sessions">
-    | Id<"projects">
-    | Id<"agentTasks">,
+    | Id<"projects">,
   userId: Id<"users">,
 ): Promise<void> {
   const rawId = String(parentId);
@@ -267,12 +269,6 @@ export async function assertMessageParentAccess(
   if (projectId) {
     await getProjectWithAccess(db, projectId, userId);
     return;
-  }
-
-  const taskId = db.normalizeId("agentTasks", rawId);
-  if (taskId) {
-    const task = await db.get(taskId);
-    if (task && (await hasTaskAccess(db, task, userId))) return;
   }
 
   throw new Error("Not authorized");
@@ -305,17 +301,17 @@ export function assertProjectNotArchived(project: { archivedAt?: number }): void
 }
 
 /**
- * Refuses an edit to an archived task, or to a task of an archived project
- * (a project archives as one unit). Every mutation that edits a task calls this.
+ * Refuses an edit to a deleted work session, or to one of an archived project
+ * (a project archives as one unit). Every mutation that edits work calls this.
  */
 export async function assertTaskNotArchived(
   db: GenericDatabaseReader<DataModel>,
-  task: Pick<Doc<"agentTasks">, "archivedAt" | "projectId">,
+  session: Pick<Doc<"sessions">, "deletedAt" | "projectId">,
 ): Promise<void> {
-  if (isEntityArchived(task)) {
+  if (session.deletedAt !== undefined) {
     throw new ConvexError(archiveCopy("task").readOnly);
   }
-  const project = task.projectId ? await db.get(task.projectId) : null;
+  const project = session.projectId ? await db.get(session.projectId) : null;
   if (project) assertProjectNotArchived(project);
 }
 
@@ -333,29 +329,30 @@ export async function getProjectWithAccess(
 }
 
 /**
- * A run of the task is scheduled, going or queued: its schedule is set
- * (`agentTasks.run`) or a task-mode turn is open or queued in its chat.
+ * A run of the work is scheduled, going or queued: its schedule is set
+ * (`sessions.run`) or a task-mode turn is open or queued in its chat.
  */
 export async function taskRunPending(
   db: GenericDatabaseReader<DataModel>,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
 ): Promise<boolean> {
-  return task.run !== undefined || (await hasActiveTaskRun(db, task));
+  return session.run !== undefined || (await hasActiveTaskRun(db, session));
 }
 
 /**
- * Archives a task: cancels its scheduled run and hides it from lists. The row
- * and its chat stay; `unarchive` brings it back. The caller retires its session.
+ * Deletes a piece of work (soft, `deletedAt`): cancels its scheduled run and
+ * hides it from lists. The row and its chat stay; `restoreWork` brings it
+ * back. The caller stops its sandbox.
  */
 export async function archiveAgentTask(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<void> {
-  const task = await ctx.db.get(taskId);
-  if (!task || isEntityArchived(task)) return;
-  await cancelTaskRunSchedule(ctx, taskId);
-  await ctx.db.patch(taskId, { archivedAt: Date.now() });
-  await reconcileTaskCloseTimes(ctx, taskId);
+  const session = await loadWorkSession(ctx.db, sessionId);
+  if (!session || session.deletedAt !== undefined) return;
+  await cancelTaskRunSchedule(ctx, sessionId);
+  await ctx.db.patch(sessionId, { deletedAt: Date.now() });
+  await reconcileTaskCloseTimes(ctx, sessionId);
 }
 
 const getUserIdFromIdentityRef = makeFunctionReference<

@@ -20,6 +20,8 @@ export const DAEMON_CLAIM_POLL_TIMING = {
   busyPollIntervalMs: 250,
   idlePollIntervalMs: 1000,
   fastPollWindowMs: 30_000,
+  quietBusyClaimMs: 5000,
+  quietIdleClaimMs: 15_000,
 } as const;
 
 export function selectClaimPollIntervalMs(params: {

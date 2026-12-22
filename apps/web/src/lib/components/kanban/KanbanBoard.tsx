@@ -39,7 +39,7 @@ interface BaseTask {
   _id: string;
   title: string;
   description?: string;
-  status: TaskStatus;
+  workStatus: TaskStatus;
 }
 
 interface KanbanBoardProps<T extends BaseTask> {
@@ -57,7 +57,7 @@ interface KanbanBoardProps<T extends BaseTask> {
   columnFooter?: (status: TaskStatus) => ReactNode;
 }
 
-export type ColumnCount = { count: number; capped: boolean };
+type ColumnCount = { count: number; capped: boolean };
 
 const COLUMNS: KanbanColumnDef[] = KANBAN_STATUSES.map((status) => ({
   id: status,
@@ -89,7 +89,7 @@ export function KanbanBoard<T extends BaseTask>({
   const kanbanData: KanbanItem[] = items.map((item) => ({
     id: item._id,
     name: item.title,
-    column: item.status,
+    column: item.workStatus,
   }));
 
   const itemsByStatus = new Map<string, T[]>();
@@ -97,7 +97,7 @@ export function KanbanBoard<T extends BaseTask>({
     itemsByStatus.set(status, []);
   }
   for (const item of items) {
-    itemsByStatus.get(item.status)?.push(item);
+    itemsByStatus.get(item.workStatus)?.push(item);
   }
 
   const countByStatus: Record<string, number> = {};
@@ -128,8 +128,8 @@ export function KanbanBoard<T extends BaseTask>({
     if (!activeItemData) return;
 
     const targetStatus = KANBAN_STATUSES.find((s) => s === overId);
-    const status = targetStatus ?? itemsById.get(overId)?.status;
-    if (status === undefined || status === activeItemData.status) return;
+    const status = targetStatus ?? itemsById.get(overId)?.workStatus;
+    if (status === undefined || status === activeItemData.workStatus) return;
     setDroppedId(activeId);
     try {
       await onStatusChange(activeId, status);

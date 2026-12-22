@@ -28,7 +28,7 @@ import { useChatLog } from "./chatLog/useChatLog";
 export interface ProjectDocumentsContext {
   summaryDocId: string | undefined;
   counts: ReactNode;
-  taskSource: (taskId: string) => ChatSource | undefined;
+  taskSource: (sessionId: string) => ChatSource | undefined;
 }
 
 export function SessionDocumentsPanel({
@@ -64,8 +64,8 @@ export function SessionDocumentsPanel({
         entrySource={
           taskSourceOf
             ? (entry) => {
-                const task = entry.sourceTaskId
-                  ? taskSourceOf(entry.sourceTaskId)
+                const task = entry.sourceSessionId
+                  ? taskSourceOf(entry.sourceSessionId)
                   : undefined;
                 return task ? (
                   <ChatSourceLink source={task} sandboxTab="documents" />

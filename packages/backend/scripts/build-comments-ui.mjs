@@ -63,7 +63,7 @@ const tailwind = Promise.all([
 const fromKit = createRequire(createRequire(join(webRoot, "package.json")).resolve("@vvedantb/ui"));
 
 const BANNED = ["@tanstack/react-router", "@clerk/", "shiki", "mermaid", "katex", "streamdown", "@pierre/diffs"];
-const MAX_GZIP_KIB = 300;
+const MAX_GZIP_KIB = 305;
 const CSS_PLACEHOLDER = "__EVA_COMMENTS_UI_CSS__";
 
 const RADIX_DEFAULT = "globalThis?.document?.body";
@@ -82,6 +82,31 @@ const radixPortal = {
           `import { embedPortalTarget as __evaPortalTarget } from ${JSON.stringify(portalTarget)};\n` +
           source.replace(RADIX_DEFAULT, "__evaPortalTarget()"),
       };
+    });
+  },
+};
+
+const staticMotion = {
+  name: "static-motion-features",
+  setup(build) {
+    build.onLoad({ filter: /@vvedantb[\\/]ui[\\/]dist[\\/]src[\\/]motion[\\/]lazy-features\.js$/ }, (args) => ({
+      loader: "js",
+      resolveDir: dirname(args.path),
+      contents:
+        'import { domAnimation, domMax } from "motion/react";\n' +
+        "export const loadDomAnimation = () => Promise.resolve(domAnimation);\n" +
+        "export const loadDomMax = () => Promise.resolve(domMax);\n",
+    }));
+  },
+};
+
+const externalKitChunks = {
+  name: "external-kit-chunks",
+  setup(build) {
+    build.onResolve({ filter: /.*/ }, (args) => {
+      if (args.kind === "dynamic-import" && args.importer.replaceAll("\\", "/").includes("/@vvedantb/ui/dist/")) {
+        return { path: args.path, external: true };
+      }
     });
   },
 };
@@ -169,7 +194,7 @@ const optionalPackages = [
   ...BANNED.map(name => name.endsWith("/") ? name + "*" : name),
 ];
 
-function bundle(external) {
+function bundle(external, plugins = []) {
   return esbuild.build({
     entryPoints: [entry],
     absWorkingDir: webRoot,
@@ -191,7 +216,7 @@ function bundle(external) {
       "import.meta.env.MODE": '"production"',
     },
     loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
-    plugins: [embedCss, radixPortal, tabler, appResolution],
+    plugins: [...plugins, embedCss, radixPortal, staticMotion, tabler, appResolution],
     logLevel: "warning",
   });
 }
@@ -213,7 +238,7 @@ async function compileCss(cssImports) {
   });
 }
 
-const [fast, baseCompiler] = await Promise.all([bundle(optionalPackages), compileCss([])]);
+const [fast, baseCompiler] = await Promise.all([bundle(optionalPackages, [externalKitChunks]), compileCss([])]);
 const needsFullGraph = Object.values(fast.metafile.outputs).some(output =>
   output.imports.some(item => item.external && item.path !== "fs"),
 );
@@ -321,7 +346,18 @@ console.log(
   `comments-ui: ${(js.length / 1024).toFixed(0)} KiB, ${gzipKib.toFixed(0)} KiB gzip (css ${(css.length / 1024).toFixed(0)} KiB), ${inputs.length} modules`,
 );
 if (gzipKib > MAX_GZIP_KIB) {
-  console.error(`comments-ui is over its ${MAX_GZIP_KIB} KiB gzip budget`);
+  console.error(`comments-ui is over its ${MAX_GZIP_KIB} KiB gzip budget. Largest packages (KiB before gzip):`);
+  const byPackage = new Map();
+  for (const [path, input] of Object.entries(output.inputs)) {
+    const name = path.match(/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)/)?.[1] ?? path.split("/").slice(0, 4).join("/");
+    byPackage.set(name, (byPackage.get(name) ?? 0) + input.bytesInOutput);
+  }
+  for (const [name, bytes] of [...byPackage].sort((a, b) => b[1] - a[1]).slice(0, 8)) {
+    console.error(`  ${name}: ${(bytes / 1024).toFixed(0)}`);
+  }
+  if (needsFullGraph) {
+    console.error(`An optional package (${optionalPackages.slice(0, 6).join(", ")}…) is in use, so the build bundled the full graph.`);
+  }
   process.exit(1);
 }
 

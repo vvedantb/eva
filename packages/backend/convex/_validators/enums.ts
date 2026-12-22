@@ -179,7 +179,7 @@ export const notificationTypeValidator = v.union(
   v.literal("thread_answer"),
 );
 
-export const CHAT_ENTITY_KINDS = ["session", "task", "project"] as const;
+export const CHAT_ENTITY_KINDS = ["session", "project"] as const;
 export const chatEntityKindValidator = v.union(
   ...CHAT_ENTITY_KINDS.map((kind) => v.literal(kind)),
 );
@@ -188,8 +188,6 @@ export type ChatEntityKind = Infer<typeof chatEntityKindValidator>;
 export const previewWakeKindValidator = v.union(
   ...PREVIEW_WAKE_KINDS.map((kind) => v.literal(kind)),
 );
-
-export const routedSourceKindValidator = chatEntityKindValidator;
 
 export const routedThreadStatusValidator = v.union(
   v.literal("open"),
@@ -253,7 +251,6 @@ export const runModeValidator = v.union(
   v.literal("implementation"),
   v.literal("resolve_conflicts"),
 );
-
 
 export const webhookEventStatusValidator = v.union(
   v.literal("pending"),
@@ -327,7 +324,6 @@ export const letterSpacingValidator = v.union(
   v.literal("wide"),
   v.literal("wider"),
 );
-
 
 export const FINDING_SEVERITIES = [
   "low",

@@ -153,7 +153,7 @@ export function ProjectProgressChart({
   if (!chart) return null;
   const day = selected === null ? undefined : chart.days[selected];
   const detail = day ? progressDayDetail(day, chart.tasks) : undefined;
-  const openTask = (task: ProgressTaskName<Id<"agentTasks">>) => {
+  const openTask = (task: ProgressTaskName<Id<"sessions">>) => {
     if (task.numId !== undefined) onOpenTask(task.numId);
   };
   const empty =

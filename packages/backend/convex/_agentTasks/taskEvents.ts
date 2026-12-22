@@ -2,7 +2,6 @@ import type { Infer } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { taskEventValidator } from "../validators";
-import { findWorkSession } from "../_sessions/owner";
 import { findMainChat } from "../_sessionChats/helpers";
 import { shouldCoalesceTaskEvent } from "./taskEventCoalesce";
 
@@ -21,11 +20,9 @@ export type TaskFieldChange = {
 
 async function taskChatId(
   db: DatabaseReader,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<Id<"sessionChats"> | null> {
-  const session = await findWorkSession(db, { _id: taskId });
-  if (!session) return null;
-  return (await findMainChat(db, session._id))?._id ?? null;
+  return (await findMainChat(db, sessionId))?._id ?? null;
 }
 
 function taskEventOf(
@@ -55,15 +52,16 @@ async function insertTaskEvent(
   });
 }
 
+/** Writes a record change into the session's main chat, folding quick repeats by one person. */
 export async function logTaskEvent(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   source: TaskEventSource,
   change: TaskFieldChange,
 ): Promise<void> {
   if (source.kind === "auto") return;
   if (change.oldValue === change.newValue) return;
-  const chatId = await taskChatId(ctx.db, taskId);
+  const chatId = await taskChatId(ctx.db, sessionId);
   if (!chatId) return;
 
   const actorId = source.kind === "person" ? source.userId : undefined;

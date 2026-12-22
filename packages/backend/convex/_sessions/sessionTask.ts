@@ -1,16 +1,15 @@
-import type { DataModel, Doc, Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import type { GenericDatabaseWriter, WithoutSystemFields } from "convex/server";
-import { allocateNumId } from "../numId";
-import { createTaskRunSummary } from "../_agentTasks/runSummary";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
+import { isStandaloneWork, loadWorkSession } from "./record";
 
-type TaskStatus = Doc<"agentTasks">["status"];
+type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
 
 function isFinished(status: TaskStatus): boolean {
   return status === "done" || status === "cancelled";
 }
 
+/** A standalone session's status when it is marked done: Done with a merged or open PR, else Cancelled. */
 export function finishedSessionTaskStatus(
   prState: Doc<"sessions">["prState"],
 ): TaskStatus {
@@ -21,76 +20,29 @@ function liveSessionTaskStatus(prState: Doc<"sessions">["prState"]): TaskStatus 
   return prState === "open" ? "code_review" : "in_progress";
 }
 
-export async function insertSessionTask(
+/**
+ * Keeps a standalone session's status in step with Mark done: archiving
+ * finishes it (`finishedSessionTaskStatus`), unarchiving makes a finished one
+ * live again. Project sessions follow their own status.
+ */
+export async function syncSessionWorkArchive(
   ctx: MutationCtx,
-  fields: Pick<
-    Doc<"agentTasks">,
-    "title" | "createdBy" | "baseBranch" | "status" | "priority" | "tags"
-  > & {
-    repoId: Id<"githubRepos">;
-  },
-): Promise<Id<"agentTasks">> {
-  const now = Date.now();
-  const taskId = await ctx.db.insert("agentTasks", {
-    ...fields,
-    origin: "session",
-    numId: await allocateNumId(ctx.db, fields.repoId, "agentTasks"),
-    createdAt: now,
-    updatedAt: now,
-  });
-  await createTaskRunSummary(ctx, taskId, fields.repoId);
-  return taskId;
-}
-
-export async function insertStandaloneSession(
-  db: Pick<GenericDatabaseWriter<DataModel>, "insert">,
-  fields: Omit<WithoutSystemFields<Doc<"sessions">>, "owner">,
-): Promise<Id<"sessions">> {
-  const now = Date.now();
-  const taskId = await db.insert("agentTasks", {
-    title: fields.title ?? "Session",
-    repoId: fields.repoId,
-    status: "in_progress",
-    origin: "session",
-    createdAt: now,
-    updatedAt: now,
-    createdBy: fields.createdBy ?? fields.userId,
-  });
-  return await db.insert("sessions", { ...fields, owner: { kind: "standalone", taskId } });
-}
-
-export function isSessionRecord(task: Pick<Doc<"agentTasks">, "origin">): boolean {
-  return task.origin === "session";
-}
-
-export async function syncSessionTaskTitle(
-  ctx: MutationCtx,
-  session: Pick<Doc<"sessions">, "owner">,
-  title: string,
+  sessionId: Id<"sessions">,
+  archived: boolean,
 ): Promise<void> {
-  if (session.owner.kind !== "standalone") return;
-  const task = await ctx.db.get(session.owner.taskId);
-  if (!task || task.title === title) return;
-  await ctx.db.patch(task._id, { title, updatedAt: Date.now() });
-}
-
-export async function syncSessionTaskArchive(
-  ctx: MutationCtx,
-  session: Doc<"sessions">,
-  archivedAt: number | undefined,
-): Promise<void> {
-  if (session.owner.kind !== "standalone") return;
-  const task = await ctx.db.get(session.owner.taskId);
-  if (!task) return;
-  const status =
-    archivedAt === undefined
-      ? isFinished(task.status)
-        ? liveSessionTaskStatus(session.prState)
-        : task.status
-      : isFinished(task.status)
-        ? task.status
-        : finishedSessionTaskStatus(session.prState);
-  if (task.status === status) return;
-  await ctx.db.patch(task._id, { status, updatedAt: Date.now() });
-  await reconcileTaskCloseTimes(ctx, task._id);
+  const session = await ctx.db.get(sessionId);
+  if (!session || !isStandaloneWork(session)) return;
+  const work = await loadWorkSession(ctx.db, sessionId);
+  if (!work) return;
+  const finished = isFinished(work.workStatus);
+  const workStatus = archived
+    ? finished
+      ? work.workStatus
+      : finishedSessionTaskStatus(work.prState)
+    : finished
+      ? liveSessionTaskStatus(work.prState)
+      : work.workStatus;
+  if (workStatus === work.workStatus) return;
+  await ctx.db.patch(sessionId, { workStatus });
+  await reconcileTaskCloseTimes(ctx, sessionId);
 }

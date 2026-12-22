@@ -2,6 +2,8 @@ import { v, type Infer } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { ChatEntityId } from "./surfaceAdapters";
+import { findOpenTurn } from "./turnStore";
+import { linkCommentAnswers } from "../_messages/commentAnswers";
 
 export const steerClaimArgs = {
   acceptSteer: v.optional(v.boolean()),
@@ -34,8 +36,15 @@ export async function drainSteers(
     if (!row || row.parentId !== entity._id || row.steer !== "delivering") {
       continue;
     }
-    if (ack.delivered) await ctx.db.delete(row._id);
-    else await ctx.db.patch(row._id, { steer: undefined });
+    if (ack.delivered) {
+      await ctx.db.delete(row._id);
+      const answerId = (await findOpenTurn(ctx, entity._id))?.placeholderMessageId;
+      if (answerId !== undefined) {
+        await linkCommentAnswers(ctx, row.sentMessageIds ?? [], answerId);
+      }
+    } else {
+      await ctx.db.patch(row._id, { steer: undefined });
+    }
   }
   if (
     entity.steerRequestedAt === undefined ||

@@ -36,12 +36,18 @@ export function parseUsageLimitResetTime(errorMsg: string): number | null {
     ),
   );
 
-  if (resetDate.getTime() <= now.getTime()) {
+  const passedMs = now.getTime() - resetDate.getTime();
+  if (passedMs >= JUST_PASSED_RESET_MS) {
     resetDate.setUTCDate(resetDate.getUTCDate() + 1);
+  } else if (passedMs >= 0) {
+    return now.getTime() + RESET_MARGIN_MS;
   }
 
-  return resetDate.getTime() + 2 * 60 * 1000;
+  return resetDate.getTime() + RESET_MARGIN_MS;
 }
+
+const RESET_MARGIN_MS = 2 * 60 * 1000;
+const JUST_PASSED_RESET_MS = 60 * 60 * 1000;
 
 const USAGE_LIMIT_FALLBACK_RESET_MS = 60 * 60 * 1000;
 
@@ -51,7 +57,7 @@ export function usageLimitResetAt(errorMsg: string, now: number): number {
   );
 }
 
-export const USAGE_LIMIT_QUEUE_RESUME_DELAY_MS = 8 * 60 * 1000;
+export const USAGE_LIMIT_QUEUE_RESUME_DELAY_MS = 60 * 1000;
 
 const TEAM_CREDENTIAL_LABEL = "Team";
 
@@ -77,6 +83,8 @@ export function findUsageLimitHold(
   for (const message of messagesNewestFirst) {
     if (message.isSystemAlert === true) continue;
     if (resumeAt === undefined) {
+      const waitsBehindFailure = message.role === "user";
+      if (waitsBehindFailure) continue;
       if (
         message.role !== "assistant" ||
         message.errorType !== "rate_limit" ||

@@ -154,6 +154,7 @@ export function resolvePreviewAnchor(anchor: PreviewCommentAnchor, root: Documen
 
 export const PREVIEW_COMMENTS_COPY = {
   title: "Comments",
+  sendsTo: "Sends to",
   notePlaceholder: "Comment, or @Eva to make the change",
   submit: "Comment",
   copyPlaceholder: "What should Eva change?",
@@ -174,13 +175,25 @@ export const PREVIEW_COMMENTS_COPY = {
   noOpenOnPage: "No open comments on this page. Use Select element to add one.",
   noOpen: "No open comments. Use Select element to add one.",
   queued: "Queued, sends when Eva finishes",
+  held: (resumeAt: number) =>
+    `Usage limit reached. Resumes at ${new Date(resumeAt).toISOString().slice(11, 16)} UTC`,
   working: "Working…",
   resolve: "Resolve",
   reopen: "Reopen",
   view: "View",
   resolveFailed: "Could not resolve the comment",
+  answerFailed: "Could not send your answer",
   reopenFailed: "Could not reopen the comment",
 };
+
+/** The card's waiting note: a usage-limit hold, else a queued send. */
+export function previewCommentWaitingText(comment: {
+  kind: "message" | "queued";
+  heldUntil?: number;
+}): string | null {
+  if (comment.heldUntil !== undefined) return PREVIEW_COMMENTS_COPY.held(comment.heldUntil);
+  return comment.kind === "queued" ? PREVIEW_COMMENTS_COPY.queued : null;
+}
 
 export type PreviewSelectMode = "off" | "once" | "sticky";
 

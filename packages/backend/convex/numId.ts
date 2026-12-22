@@ -9,13 +9,12 @@ export type RepoEntityType =
   | "sessions"
   | "docs"
   | "projects"
-  | "agentTasks"
   | "automations";
 
 /**
  * True when a session, doc or automation was soft-deleted and should be hidden
- * / 404 in the UI. Tasks and projects are never deleted: `archivedAt` marks
- * them (`isEntityArchived`), so the `archivedAt?: never` rejects them here.
+ * / 404 in the UI. Projects are never deleted: `archivedAt` marks them
+ * (`isEntityArchived`), so the `archivedAt?: never` rejects them here.
  */
 export function isEntityDeleted(doc: {
   deletedAt?: number;
@@ -24,7 +23,7 @@ export function isEntityDeleted(doc: {
   return doc.deletedAt !== undefined;
 }
 
-/** True when a task or project is archived: hidden from lists, still opens by URL. */
+/** True when a project is archived: hidden from lists, still opens by URL. */
 export function isEntityArchived(doc: { archivedAt?: number }): boolean {
   return doc.archivedAt !== undefined;
 }
@@ -54,15 +53,15 @@ export async function archivedProjectIds(
   return new Set(projects.map((project) => String(project._id)));
 }
 
-/** Live tasks: not archived and not in an archived project (`archivedProjectIds`). */
+/** Live work sessions: not deleted and not in an archived project (`archivedProjectIds`). */
 export function filterLiveTasks<
-  T extends { archivedAt?: number; projectId?: Id<"projects"> },
->(tasks: readonly T[], archivedProjects: ReadonlySet<string>): T[] {
-  return tasks.filter(
-    (task) =>
-      !isEntityArchived(task) &&
-      (task.projectId === undefined ||
-        !archivedProjects.has(String(task.projectId))),
+  T extends { deletedAt?: number; projectId?: Id<"projects"> },
+>(sessions: readonly T[], archivedProjects: ReadonlySet<string>): T[] {
+  return sessions.filter(
+    (session) =>
+      session.deletedAt === undefined &&
+      (session.projectId === undefined ||
+        !archivedProjects.has(String(session.projectId))),
   );
 }
 

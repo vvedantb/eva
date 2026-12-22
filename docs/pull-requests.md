@@ -7,10 +7,10 @@ A session, quick task or project can hold several pull requests. Every one is a 
 | Table / field | Purpose |
 |---|---|
 | `pullRequests` | One row per PR: `repoId`, `prUrl` (unique), `prNumber`, `headBranch`, `baseBranch`, `title`, `state`, `stateOnArchive`, `primary`, `origin`, `owner`. Indexes `by_pr_url`, `by_session` / `by_task` / `by_project` (on `owner.*`), `by_repo_and_head_branch`. |
-| `owner` | `{ kind: "session", sessionId, sessionRepoId? }`, `{ kind: "task", taskId, runId? }` or `{ kind: "project", projectId, taskId?, runId? }`. A linked repo's PR names its `sessionRepos` row; a task or project PR names the run that opened it. |
+| `owner` | `{ kind: "session", sessionId, sessionRepoId? }` or `{ kind: "project", projectId }`. Every piece of work (standalone, project session, Draft) is a session, so its PRs are session-owned. A linked repo's PR names its `sessionRepos` row. `{ kind: "task", taskId }` is old data until `dataMigrations:tasksIntoSessions` runs. |
 | `primary` | The PR Eva's own flow opened for the owner's current branch. At most one per owner; a newer Eva PR demotes the old one. Drives Send for Review, title sync and draft/ready sync. |
 | `origin` | `eva` when Eva's flow opened it, `agent` when it was attached from a webhook (the agent or a person opened it on an Eva branch). |
-| `sessions/agentTasks/projects.prUrl, prState, prCount` | Summary, written only by `syncOwnerPrSummary`, so list rows need no join. `prUrl` is the primary (else the newest). `prState` stays live while any PR is live, then reads merged if any merged, else closed. With one PR it is exactly that PR. |
+| `sessions/projects.prUrl, prState, prCount` | Summary, written only by `syncOwnerPrSummary`, so list rows need no join. `prUrl` is the primary (else the newest). `prState` stays live while any PR is live, then reads merged if any merged, else closed. With one PR it is exactly that PR. |
 
 All writes go through `_pullRequests/store.ts`. Nothing else patches a PR row or a summary.
 

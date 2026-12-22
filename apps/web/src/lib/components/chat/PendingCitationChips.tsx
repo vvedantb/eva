@@ -27,7 +27,7 @@ export function PendingCitationChips() {
         return (
           <span
             key={citation.id}
-            className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-card py-0.5 pl-2 pr-1 text-xs text-foreground"
+            className="inline-flex max-w-full items-center gap-1 rounded-lg bg-foreground/6 py-0.5 pl-1.5 pr-1 text-xs text-foreground"
           >
             <Tooltip>
               <TooltipTrigger asChild>
@@ -63,7 +63,7 @@ export function PendingCitationChips() {
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-surface-secondary"
+                  className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-foreground/10"
                   aria-label={
                     citation.comment
                       ? "Edit citation comment"
@@ -109,7 +109,7 @@ export function PendingCitationChips() {
             </Popover>
             <button
               type="button"
-              className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-surface-secondary"
+              className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-foreground/10"
               aria-label={`Remove citation: ${label}`}
               onClick={() => citations.remove(citation.id)}
             >

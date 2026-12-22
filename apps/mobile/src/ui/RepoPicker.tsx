@@ -1,12 +1,12 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconBrandGithub, IconChevronDown, type IconProps } from "@tabler/icons-react-native";
-import { EmptyState, SheetRow } from "@vvedantb/native-ui/primitives";
+import { IconBrandGithub, IconChevronDown } from "@tabler/icons-react-native";
+import { SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Fragment, useState, type ComponentType, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, Text } from "react-native";
 import { z } from "zod";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
@@ -87,7 +87,7 @@ export function RepoPickerTrigger({ repo, expanded, onPress }: { repo: Repo; exp
   );
 }
 
-export function RepoSheet({
+function RepoSheet({
   open,
   onOpenChange,
   repos,
@@ -116,29 +116,5 @@ export function RepoSheet({
         />
       ))}
     </FooterSheet>
-  );
-}
-
-export function RepoSection({
-  icon,
-  placeholder,
-  children,
-}: {
-  icon: ComponentType<IconProps>;
-  placeholder: ReactNode;
-  children: (repo: Repo) => ReactNode;
-}) {
-  const { repos, repo, setRepo } = useRepoParam();
-  if (repos === undefined) return placeholder;
-  if (!repo) {
-    return <EmptyState icon={icon} title="No repos" description="Connect a repo on the web. It shows up here." />;
-  }
-  return (
-    <View className="flex-1">
-      <View className="px-4">
-        <RepoPicker repos={repos} value={repo} onChange={setRepo} />
-      </View>
-      <Fragment key={repo._id}>{children(repo)}</Fragment>
-    </View>
   );
 }

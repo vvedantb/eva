@@ -6,9 +6,9 @@ import { lastResultStore, pageArgs, stableRequest, usePagedColumns } from "./pag
 import { QUICK_TASK_COUNT_CAP, quickTaskQueryFilters, quickTaskQueryNow, type QuickTaskListFilters } from "./quickTaskFilters";
 import { TASK_STATUSES, type DisplayTaskStatus } from "./taskMeta";
 
-export type QuickTaskPageRow = FunctionReturnType<typeof api.agentTasks.listQuickTaskPage>["page"][number];
+export type QuickTaskPageRow = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 
-export type QuickTaskColumnCount = FunctionReturnType<typeof api.agentTasks.countQuickTasks>;
+export type QuickTaskColumnCount = FunctionReturnType<typeof api.sessions.countBoard>;
 
 const QUICK_TASK_PAGE_SIZE = 30;
 const lastPages = lastResultStore<PaginationResult<QuickTaskPageRow>>();
@@ -32,8 +32,8 @@ export function quickTaskFirstQueries(repoIds: readonly Id<"githubRepos">[], fil
 export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
   const shown = new Set<DisplayTaskStatus>(filters.statuses);
   const argsFor = quickTaskColumnArgs(repoIds, filters);
-  const column = usePagedColumns(api.agentTasks.listQuickTaskPage, TASK_STATUSES, argsFor, QUICK_TASK_PAGE_SIZE, lastPages);
-  const countQuery = api.agentTasks.countQuickTasks;
+  const column = usePagedColumns(api.sessions.listBoardPage, TASK_STATUSES, argsFor, QUICK_TASK_PAGE_SIZE, lastPages);
+  const countQuery = api.sessions.countBoard;
   const countName = getFunctionName(countQuery);
   const countArgs = TASK_STATUSES.flatMap((status) => {
     const args = argsFor(status);
@@ -72,39 +72,39 @@ export function quickTaskCountLabel(size: { count: number; capped: boolean }): s
   return size.capped ? `${size.count}+` : String(size.count);
 }
 
-export type QuickTaskPatch = Partial<Pick<QuickTaskPageRow, "status" | "tags" | "updatedAt">>;
+export type QuickTaskPatch = Partial<Pick<QuickTaskPageRow, "workStatus" | "tags" | "updatedAt">>;
 
 type RowMove = { before: QuickTaskPageRow; after: QuickTaskPageRow | null };
 
-type ColumnQueryArgs = FunctionArgs<typeof api.agentTasks.countQuickTasks> & { paginationOpts?: PaginationOptions };
+type ColumnQueryArgs = FunctionArgs<typeof api.sessions.countBoard> & { paginationOpts?: PaginationOptions };
 
 function viewKey({ status: _status, paginationOpts: _page, ...filters }: ColumnQueryArgs): string {
   return JSON.stringify(filters);
 }
 
-export function patchQuickTaskPages(store: OptimisticLocalStore, taskId: string, patch: QuickTaskPatch | "remove") {
-  const pageQuery = api.agentTasks.listQuickTaskPage;
-  const countQuery = api.agentTasks.countQuickTasks;
+export function patchQuickTaskPages(store: OptimisticLocalStore, sessionId: string, patch: QuickTaskPatch | "remove") {
+  const pageQuery = api.sessions.listBoardPage;
+  const countQuery = api.sessions.countBoard;
   const movesByFilters = new Map<string, Map<string, RowMove>>();
   for (const { args, value } of store.getAllQueries(pageQuery)) {
     if (value === undefined) continue;
     const filterKey = viewKey(args);
     let changed = false;
     const page = value.page.flatMap((row) => {
-      if (row._id !== taskId) return [row];
+      if (row._id !== sessionId) return [row];
       changed = true;
       const after = patch === "remove" ? null : { ...row, ...patch };
       const moves = movesByFilters.get(filterKey) ?? new Map<string, RowMove>();
       moves.set(row._id, { before: row, after });
       movesByFilters.set(filterKey, moves);
-      return after !== null && after.status === args.status ? [after] : [];
+      return after !== null && after.workStatus === args.status ? [after] : [];
     });
     if (changed) store.setQuery(pageQuery, args, { ...value, page });
   }
   for (const { args, value } of store.getAllQueries(pageQuery)) {
     if (value === undefined || args.paginationOpts.cursor !== null) continue;
     const arriving = [...(movesByFilters.get(viewKey(args))?.values() ?? [])].flatMap(({ before, after }) =>
-      after !== null && after.status === args.status && before.status !== args.status && !value.page.some((row) => row._id === after._id)
+      after !== null && after.workStatus === args.status && before.workStatus !== args.status && !value.page.some((row) => row._id === after._id)
         ? [after]
         : [],
     );
@@ -114,8 +114,8 @@ export function patchQuickTaskPages(store: OptimisticLocalStore, taskId: string,
     if (value === undefined) continue;
     let delta = 0;
     for (const { before, after } of movesByFilters.get(viewKey(args))?.values() ?? []) {
-      const was = before.status === args.status;
-      const is = after !== null && after.status === args.status;
+      const was = before.workStatus === args.status;
+      const is = after !== null && after.workStatus === args.status;
       if (was && !is) delta -= 1;
       if (!was && is) delta += 1;
     }

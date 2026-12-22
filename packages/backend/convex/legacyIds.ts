@@ -1,6 +1,5 @@
 import { v } from "convex/values";
 import { authQuery, hasRepoAccess } from "./functions";
-import { repoEntityTypeValidator } from "./validators";
 
 /**
  * Maps a legacy Convex document id sitting in a URL to the entity's per-repo
@@ -17,7 +16,12 @@ import { repoEntityTypeValidator } from "./validators";
 export const resolveNumId = authQuery({
   args: {
     repoId: v.id("githubRepos"),
-    entityType: repoEntityTypeValidator,
+    entityType: v.union(
+      v.literal("sessions"),
+      v.literal("docs"),
+      v.literal("projects"),
+      v.literal("automations"),
+    ),
     docId: v.string(),
   },
   returns: v.union(v.number(), v.null()),

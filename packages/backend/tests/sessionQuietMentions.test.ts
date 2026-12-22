@@ -5,7 +5,6 @@ import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 import { PEOPLE_SAID_HEADING } from "../convex/_sessions/quietMessages";
 import { EVA_MENTION_ID } from "@eva/shared";
 import { modules } from "./_helpers/convexModules";
@@ -74,7 +73,8 @@ async function fixture() {
       connectedBy: authorId,
       teamId,
     });
-    const sessionId = await insertStandaloneSession(ctx.db, {
+    const sessionId = await ctx.db.insert("sessions", {
+      workStatus: "in_progress",
       repoId,
       userId: authorId,
       createdBy: authorId,

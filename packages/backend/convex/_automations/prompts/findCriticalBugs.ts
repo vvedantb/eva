@@ -14,23 +14,22 @@ Inspect recent commits and identify critical correctness bugs that escaped revie
 ## Confidence bar
 
 - You must be able to describe a concrete scenario that triggers the bug.
-- If you cannot construct a plausible trigger scenario, do not open a PR.
-- When in doubt, report your findings in Slack without opening a PR.
+- If you cannot construct a plausible trigger scenario, change no code. Name the suspicion in your summary instead.
 
 ## Fix strategy
 
 - If you find a critical bug, implement a minimal, high-confidence fix.
 - Add or update tests when possible to lock in the behavior.
-- Avoid broad refactors in the same PR.
+- Avoid broad refactors alongside the fix.
 
 ## Safety rules
 
-- Do not open a PR unless you are highly confident the bug is real and the fix is correct.
-- If no critical bug is found, post a short "no critical bugs found" summary. This is the expected outcome most days.
+- Change code only when you are highly confident the bug is real and the fix is correct.
+- If no critical bug is found, make no commit and say "no critical bugs found" in your summary. This is the expected outcome most days.
 
 ## Output
 
-If fixed, include:
+If you fixed a bug, cover these in your summary:
 - Bug and impact
 - Root cause
 - Fix and validation performed`;

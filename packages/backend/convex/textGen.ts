@@ -19,7 +19,7 @@ import { readBoolean } from "./_jev/answers";
 import { evaluateDecision } from "./_jev/client";
 import { buildTitleDigest } from "./_sessions/prompts";
 import { ownedSessionOwnerValidator } from "./_sessions/owner";
-import { chatTurnEntityIdValidator } from "./validators";
+import { chatParentIdValidator } from "./validators";
 
 const TEXT_GEN_MODEL = "openai/gpt-6-luna";
 
@@ -111,7 +111,7 @@ export const generateOwnerTitle = internalAction({
   handler: async (ctx, args) => {
     try {
       const title = await generateRequestTitle(
-        args.owner.kind,
+        args.owner.kind === "work" ? "task" : "project",
         tokenizedToDisplayText(args.prompt),
       );
       if (!title) {
@@ -221,7 +221,7 @@ export const regenerateProjectTitle = action({
  */
 export const generateTaskTags = internalAction({
   args: {
-    taskId: v.id("agentTasks"),
+    sessionId: v.id("sessions"),
     title: v.string(),
     description: v.optional(v.string()),
     existingTags: v.array(v.string()),
@@ -277,8 +277,8 @@ export const generateTaskTags = internalAction({
       if (tags.length === 0) {
         return null;
       }
-      await ctx.runMutation(internal.agentTasks.applyGeneratedTags, {
-        taskId: args.taskId,
+      await ctx.runMutation(internal._agentTasks.internal.applyGeneratedTags, {
+        sessionId: args.sessionId,
         tags,
       });
     } catch (error) {
@@ -390,7 +390,7 @@ function cleanPrediction(raw: string): string {
  */
 export const predictNextMessageInternal = internalAction({
   args: {
-    parentId: chatTurnEntityIdValidator,
+    parentId: chatParentIdValidator,
     replyId: v.id("messages"),
   },
   returns: v.string(),
@@ -437,7 +437,7 @@ const predictionCache = new ActionCache(components.actionCache, {
  */
 export const predictNextMessage = action({
   args: {
-    parentId: chatTurnEntityIdValidator,
+    parentId: chatParentIdValidator,
   },
   returns: v.string(),
   handler: async (ctx, args): Promise<string> => {
@@ -559,6 +559,9 @@ Transcript, oldest first (the newest part when it is long):
 ${context.transcript || "(no messages)"}`,
     providerOptions: { ...FLEX_GATEWAY_PROVIDER_OPTIONS },
   });
+  if (result.finishReason !== "stop") {
+    throw new Error(`Recap did not finish: ${result.finishReason}`);
+  }
   return keepKnownMentions(stripWrappingQuotes(result.text), context.allowedIds);
 }
 

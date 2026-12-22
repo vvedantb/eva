@@ -1,104 +1,60 @@
-import { v, type Infer } from "convex/values";
-import type { FilterBuilder, NamedTableInfo } from "convex/server";
-import type { DataModel, Doc, Id } from "../_generated/dataModel";
+import { v } from "convex/values";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { COORDINATOR_VCPUS } from "../_sandbox/provider";
 import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared/sandboxPorts";
+import { isProjectSession, type WorkSession } from "./record";
 
-export const sessionOwnerValidator = v.union(
-  v.object({
-    kind: v.literal("standalone"),
-    taskId: v.id("agentTasks"),
-  }),
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
-  v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
-  v.object({
-    kind: v.literal("projectPreview"),
-    projectId: v.id("projects"),
-  }),
-  v.object({ kind: v.literal("ave"), threadId: v.id("aveThreads") }),
-);
+/**
+ * What a session is: standalone work, a project session ("task"), a project
+ * coordinator, a project preview or Manager Ave. Derived from the row by
+ * `sessionOwner`.
+ */
+export type SessionOwner =
+  | { kind: "standalone" }
+  | { kind: "task" }
+  | { kind: "project"; projectId: Id<"projects"> }
+  | { kind: "projectPreview"; projectId: Id<"projects"> }
+  | { kind: "ave"; threadId: Id<"aveThreads"> };
 
-export type SessionOwner = Infer<typeof sessionOwnerValidator>;
-
+/** A session a surface opens by what it belongs to: a piece of work, or a project's coordinator. */
 export const ownedSessionOwnerValidator = v.union(
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
+  v.object({ kind: v.literal("work"), sessionId: v.id("sessions") }),
   v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
 );
-export type OwnedSessionOwner = Extract<
-  SessionOwner,
-  { kind: "task" } | { kind: "project" }
+/** See `ownedSessionOwnerValidator`. */
+export type OwnedSessionOwner = typeof ownedSessionOwnerValidator.type;
+
+type RoleFields = Pick<
+  Doc<"sessions">,
+  "workStatus" | "projectId" | "coordinatorOf" | "previewOf" | "aveThreadOf"
 >;
 
-type OwnerFields = Pick<Doc<"sessions">, "owner">;
-
-export function sessionRecordTaskId(
-  session: OwnerFields,
-): Id<"agentTasks"> | undefined {
-  const owner = sessionOwner(session);
-  return owner.kind === "standalone" || owner.kind === "task"
-    ? owner.taskId
-    : undefined;
+/** What a session is (see `SessionOwner`). */
+export function sessionOwner(session: RoleFields): SessionOwner {
+  if (session.coordinatorOf !== undefined) return { kind: "project", projectId: session.coordinatorOf };
+  if (session.previewOf !== undefined) return { kind: "projectPreview", projectId: session.previewOf };
+  if (session.aveThreadOf !== undefined) return { kind: "ave", threadId: session.aveThreadOf };
+  return isProjectSession(session) ? { kind: "task" } : { kind: "standalone" };
 }
 
-export async function loadSessionTask(
-  db: DatabaseReader,
-  session: OwnerFields,
-): Promise<Doc<"agentTasks"> | null> {
-  const taskId = sessionRecordTaskId(session);
-  return taskId === undefined ? null : await db.get(taskId);
-}
-
-export function sessionOwner(session: OwnerFields): SessionOwner {
-  return session.owner;
-}
-
-export function isStandaloneSession(session: OwnerFields): boolean {
+/** True for work outside any project: the Sessions list and Board rows. */
+export function isStandaloneSession(session: RoleFields): boolean {
   return sessionOwner(session).kind === "standalone";
 }
 
-export function standaloneOnly(
-  q: FilterBuilder<NamedTableInfo<DataModel, "sessions">>,
-) {
-  return q.eq(q.field("owner.kind"), "standalone");
-}
-
-type WorkTask = Pick<Doc<"agentTasks">, "_id">;
-
-export type WorkTarget = WorkTask | OwnerEntity;
-
-export function workSessionOwner(target: WorkTarget): OwnedSessionOwner {
-  if (!("kind" in target)) return { kind: "task", taskId: target._id };
-  return target.kind === "task"
-    ? { kind: "task", taskId: target.task._id }
-    : { kind: "project", projectId: target.project._id };
-}
-
-export async function findWorkSession(
-  db: DatabaseReader,
-  target: WorkTarget,
-): Promise<Doc<"sessions"> | null> {
-  return await findOwnedSession(db, workSessionOwner(target));
-}
-
+/** The session a chat or link names by kind. */
 export async function findEntitySession(
   db: DatabaseReader,
-  kind: "session" | "task" | "project",
+  kind: "session" | "project",
   id: string,
 ): Promise<Doc<"sessions"> | null> {
   if (kind === "session") {
     const sessionId = db.normalizeId("sessions", id);
     return sessionId ? await db.get(sessionId) : null;
   }
-  if (kind === "task") {
-    const taskId = db.normalizeId("agentTasks", id);
-    const task = taskId ? await db.get(taskId) : null;
-    return task ? await findWorkSession(db, task) : null;
-  }
   const projectId = db.normalizeId("projects", id);
-  return projectId
-    ? await findOwnedSession(db, { kind: "project", projectId })
-    : null;
+  return projectId ? await findCoordinatorSession(db, projectId) : null;
 }
 
 /**
@@ -154,44 +110,19 @@ export function sessionSandboxProfile(
  * its repo, and a user in their own Manager Ave session.
  */
 export function canUseSessionSandbox(
-  session: Pick<Doc<"sessions">, "owner" | "userId">,
+  session: Pick<Doc<"sessions">, "aveThreadOf" | "userId">,
   userId: Id<"users">,
   repoAccess: () => Promise<boolean>,
 ): Promise<boolean> {
-  if (session.owner.kind === "ave" && session.userId === userId) {
+  if (session.aveThreadOf !== undefined && session.userId === userId) {
     return Promise.resolve(true);
   }
   return repoAccess();
 }
 
-export function sessionOwnerTaskId(
-  session: OwnerFields,
-): Id<"agentTasks"> | undefined {
-  const owner = sessionOwner(session);
-  return owner.kind === "task" ? owner.taskId : undefined;
-}
-
-export function sessionOwnerProjectId(
-  session: OwnerFields,
-): Id<"projects"> | undefined {
-  const owner = sessionOwner(session);
-  return owner.kind === "project" ? owner.projectId : undefined;
-}
-
-export function sessionWorkEntityId(
-  session: OwnerFields,
-): Id<"agentTasks"> | Id<"projects"> | undefined {
-  return sessionRecordTaskId(session) ?? sessionOwnerProjectId(session);
-}
-
-export function sessionOwnerEntityId(
-  session: OwnerFields,
-): Id<"agentTasks"> | Id<"projects"> | undefined {
-  return sessionOwnerTaskId(session) ?? sessionOwnerProjectId(session);
-}
-
+/** Throws unless the session is standalone work. */
 export function assertStandaloneSession(
-  session: OwnerFields,
+  session: RoleFields,
   action: string,
 ): void {
   const owner = sessionOwner(session);
@@ -200,46 +131,45 @@ export function assertStandaloneSession(
   }
 }
 
+/** A project's coordinator chat session. */
+export async function findCoordinatorSession(
+  db: DatabaseReader,
+  projectId: Id<"projects">,
+): Promise<Doc<"sessions"> | null> {
+  return await db
+    .query("sessions")
+    .withIndex("by_coordinator_of", (q) => q.eq("coordinatorOf", projectId))
+    .first();
+}
+
+/** The session an owned-session target names: the work itself, or the project's coordinator. */
 export async function findOwnedSession(
   db: DatabaseReader,
   owner: OwnedSessionOwner,
 ): Promise<Doc<"sessions"> | null> {
-  switch (owner.kind) {
-    case "task":
-      return await db
-        .query("sessions")
-            .withIndex("by_owner_task", (q) =>
-          q.eq("owner.taskId", owner.taskId).eq("deletedAt", undefined),
-        )
-        .unique();
-    case "project":
-      return await db
-        .query("sessions")
-        .withIndex("by_owner_kind_and_project", (q) =>
-          q.eq("owner.kind", "project").eq("owner.projectId", owner.projectId),
-        )
-        .unique();
-  }
+  if (owner.kind === "project") return await findCoordinatorSession(db, owner.projectId);
+  const session = await db.get(owner.sessionId);
+  return session && session.deletedAt === undefined ? session : null;
 }
 
+/** A project's preview session. */
 export async function findProjectPreviewSession(
   db: DatabaseReader,
   projectId: Id<"projects">,
 ): Promise<Doc<"sessions"> | null> {
   return await db
     .query("sessions")
-    .withIndex("by_owner_kind_and_project", (q) =>
-      q.eq("owner.kind", "projectPreview").eq("owner.projectId", projectId),
-    )
+    .withIndex("by_preview_of", (q) => q.eq("previewOf", projectId))
     .unique();
 }
 
+/** What a chat surface belongs to: a piece of work, or a project (its coordinator). */
 export type OwnerEntity =
-  | { kind: "task"; task: Doc<"agentTasks"> }
+  | { kind: "work"; session: WorkSession }
   | { kind: "project"; project: Doc<"projects"> };
 
+/** A session and its main chat. */
 export type OwnerChat = {
   session: Doc<"sessions">;
   chat: Doc<"sessionChats">;
 };
-

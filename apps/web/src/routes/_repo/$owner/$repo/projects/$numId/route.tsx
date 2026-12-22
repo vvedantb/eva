@@ -1,6 +1,5 @@
 import {
   createFileRoute,
-  Navigate,
   redirect,
   useParams,
   useRouterState,
@@ -9,10 +8,7 @@ import { z } from "zod";
 
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
-import {
-  useAgentTaskByNumId,
-  useProjectByNumId,
-} from "@/lib/useResolveByNumId";
+import { useProjectByNumId } from "@/lib/useResolveByNumId";
 import { parseRouteNumId } from "@/lib/numId";
 import { sandboxTabIdFromParam } from "@/lib/search-params";
 import {
@@ -83,7 +79,6 @@ function ProjectDetailShell() {
   const project = useProjectByNumId(numId, repoId);
   const taskNumId =
     typeof params.taskNumId === "string" ? params.taskNumId : undefined;
-  const task = useAgentTaskByNumId(taskNumId, repoId);
   const sandboxTabParam =
     typeof params.sandboxTab === "string" ? params.sandboxTab : undefined;
   const taskPanelTabParam =
@@ -92,10 +87,6 @@ function ProjectDetailShell() {
   const view: ProjectView = isDetailsTab ? "overview" : "coordinator";
   const selectedTaskNumId =
     taskNumId === undefined ? null : parseRouteNumId(taskNumId);
-
-  if (task.redirectTo !== null) {
-    return <Navigate to={task.redirectTo} search={true} replace />;
-  }
 
   return (
     <EntityNumIdGate

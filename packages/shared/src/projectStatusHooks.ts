@@ -11,7 +11,7 @@ import {
 } from "./projectView";
 
 export type ProjectTaskListRow = FunctionReturnType<
-  typeof api.agentTasks.listByProject
+  typeof api.sessions.listByProject
 >[number];
 
 export function projectStatusHooks(useQuery: typeof convexUseQuery) {
@@ -19,14 +19,14 @@ export function projectStatusHooks(useQuery: typeof convexUseQuery) {
     repoId: Id<"githubRepos">,
     rows: ReadonlyArray<ProjectTaskListRow> | undefined,
   ): ReadonlySet<string> | undefined {
-    const taskIds = (rows ?? [])
+    const sessionIds = (rows ?? [])
       .filter(row => !row.locked && (!row.facts || projectTaskView(row, false).displayStatus === "working"))
       .map((row) => row._id);
     const failed = useQuery(
-      api.agentTasks.getTaskIdsWithFailedRun,
-      taskIds.length === 0 ? "skip" : { repoId, taskIds },
+      api.sessions.listFailedRunIds,
+      sessionIds.length === 0 ? "skip" : { repoId, sessionIds },
     );
-    if (rows && !taskIds.length) return new Set<string>();
+    if (rows && !sessionIds.length) return new Set<string>();
     return failed === undefined ? undefined : new Set<string>(failed);
   }
 
@@ -34,7 +34,7 @@ export function projectStatusHooks(useQuery: typeof convexUseQuery) {
     projectId: Id<"projects">,
     repoId: Id<"githubRepos">,
   ) {
-    const tasks = useQuery(api.agentTasks.listByProject, { projectId });
+    const tasks = useQuery(api.sessions.listByProject, { projectId });
     const project = useQuery(api.projects.get, { id: projectId });
     const failedTaskIds = useFailedTaskIds(repoId, tasks);
     const status: ProjectStatus | undefined =

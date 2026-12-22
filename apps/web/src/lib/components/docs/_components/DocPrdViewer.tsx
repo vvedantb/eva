@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { OptimisticLocalStore } from "convex/browser";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useMutation } from "convex/react";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@eva/backend";
@@ -76,7 +76,7 @@ export function DocPrdViewer({
 }) {
   const navigate = useNavigate();
   const { basePath } = useRepo();
-  const streaming = useQuery(api.streaming.get, { entityId: doc._id });
+  const streaming = useStreamingActivity(doc._id);
   const streamingSteps = parseActivitySteps(streaming?.currentActivity);
   const [interviewOpen, setInterviewOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);

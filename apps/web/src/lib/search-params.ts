@@ -12,6 +12,7 @@ import {
   TASK_STATUSES,
 } from "@eva/shared";
 import { SANDBOX_TABS, type SandboxTab } from "@eva/shared/appTabSlug";
+import type { DocViewerTab } from "./docViewerTabs";
 import {
   PROJECT_STAGES,
 } from "@eva/shared/projectView";
@@ -261,14 +262,11 @@ export function isSnapshotSettingsTab(s: string): s is SnapshotSettingsTab {
   return snapshotSettingsTabs.some((tab) => tab === s);
 }
 
-const docViewerTabs = ["content", "html", "recap", "summary"] as const;
-export type DocViewerTab = (typeof docViewerTabs)[number];
-
-export function isDocViewerTab(s: string): s is DocViewerTab {
-  return docViewerTabs.some((tab) => tab === s);
-}
-
-export const DOC_VIEWER_DEFAULT_TAB: DocViewerTab = "content";
+export {
+  DOC_VIEWER_DEFAULT_TAB,
+  isDocViewerTab,
+  type DocViewerTab,
+} from "./docViewerTabs";
 
 export type RecapDocTab = "recap" | "summary";
 
@@ -298,11 +296,6 @@ export const feedbackRepoParser = parseAsString.withOptions(searchOptions);
 
 export const reviewPullRequestParser = parseAsString.withOptions(searchOptions);
 
-const docCommentFilters = ["open", "resolved"] as const;
-export const docCommentFilterParser = parseAsStringLiteral(docCommentFilters)
-  .withDefault("open")
-  .withOptions(searchOptions);
-
 const automationTabs = ["latest", "run-history", "settings"] as const;
 export type AutomationTab = (typeof automationTabs)[number];
 
@@ -319,6 +312,8 @@ export const inboxHistoryParser = parseAsBoolean
   .withOptions(searchOptions);
 
 export const messageLinkParser = parseAsString.withOptions(searchOptions);
+export const previewCommentLinkParser = parseAsString.withOptions(searchOptions);
+export const threadReplyLinkParser = parseAsString.withOptions(searchOptions);
 
 export type { PullRequestListState } from "@eva/shared";
 export const pullRequestListStateParser = parseAsStringLiteral(PR_LIST_STATES)
@@ -358,7 +353,7 @@ export function isTeamDetailTab(s: string): s is TeamDetailTab {
 
 export const runGroupParser = parseAsString.withOptions(searchOptions);
 
-export const statsViews = ["impact", "usage", "runs"] as const;
+const statsViews = ["impact", "usage", "runs"] as const;
 export type StatsView = (typeof statsViews)[number];
 export const statsViewParser = parseAsStringLiteral(statsViews)
   .withDefault("impact")

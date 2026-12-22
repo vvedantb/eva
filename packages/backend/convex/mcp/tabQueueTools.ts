@@ -84,7 +84,7 @@ const appTabIdArg = z
   .describe("The tab id, as listed by list_app_tabs.");
 
 const REPO_WIDE_NOTE =
-  "Tabs are repo-wide: every session, quick task and project on that repo (for every teammate) sees them. Ask the user before adding, removing or disabling one unless they asked for it.";
+  "Tabs are repo-wide: every session and project on that repo (for every teammate) sees them. Ask the user before adding, removing or disabling one unless they asked for it.";
 
 function preview(text: string): string {
   return text.length > CONTENT_PREVIEW_CHARS

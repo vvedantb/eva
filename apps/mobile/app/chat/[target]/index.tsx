@@ -11,10 +11,10 @@ import {
   findStreamingTargetMessage,
   forkThreadTitle,
   formatForkPrompt,
+  hasInlineRetry,
   isChatTurnExecuting,
   isOtherUserChatMessage,
   messageAttachments,
-  previewCommentAttachments,
   type ResolvedMediaEntry,
   appendReviewCommentsToPrompt,
   prNumberFromGithubUrl,
@@ -43,7 +43,8 @@ import { messageLinkHref } from "@eva/shared/messageLink";
 import { showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { sessionOpensOnTask } from "@eva/shared/quickTaskSessionPage";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
-import { findQuestionAnchorId, formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { formatQuestionAnswers, type ParsedQuestion } from "@eva/shared/questionAnswers";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
 import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
 import {
@@ -85,7 +86,8 @@ import { TaskEventLines } from "@/chat/TaskEventLines";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { useChatTeammates } from "@/chat/useChatTeammates";
-import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
+import { PreviewCommentAttachments, PreviewCommentPage } from "@/chat/PreviewCommentMeta";
+import { PreviewCommentContent } from "@/chat/PreviewCommentContent";
 import { chatPreviewOpener } from "@/chat/chatPreview";
 import { previewCommentDisplay } from "@eva/shared/previewAnnotationDisplay";
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
@@ -141,7 +143,7 @@ import { useMentionComposer } from "@/chat/useMentionComposer";
 import { WEB_URL } from "@/config";
 import { useSessionActions } from "@/sessions/useSessionActions";
 import { TaskSubscribers } from "@/quickTasks/TaskSubscribers";
-import { SessionTaskTab, useSessionTask } from "@/sessions/SessionTaskTab";
+import { SessionTaskTab, standaloneSession, useSessionTask } from "@/sessions/SessionTaskTab";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { textColor, useScheme } from "@/ui/theme";
 import { useChatTranscript } from "@/chat/useChatTranscript";
@@ -174,7 +176,8 @@ export default function ChatScreen() {
   const turn = useQuery(api.turns.getChatStatus, parentId ? { entityId: parentId } : "skip");
   const chatQuestion = useQuery(api.pendingQuestions.getActive, parentId ? { entityId: parentId } : "skip");
   const pinned = useQuery(api.pendingQuestions.getPinned, parentId ? { entityId: parentId } : "skip");
-  const sessionRow = useQuery(api.sessions.get, chat?.session ? { id: chat.session.id } : "skip");
+  const ownSession = standaloneSession(chat);
+  const sessionRow = useQuery(api.sessions.get, ownSession ? { id: ownSession.id } : "skip");
   const feedbackRows = useQuery(api.feedback.listForChat, parentId ? { parentId } : "skip");
   const taskEventRows = useTaskEvents(parentId);
   const focused = useIsFocused();
@@ -187,7 +190,7 @@ export default function ChatScreen() {
     messages: messages ?? [],
     currentUserId: me ?? undefined,
   });
-  const sandbox = useSessionSandbox(chat?.session?.id);
+  const sandbox = useSessionSandbox(ownSession?.id);
   const threadTurn = useQuery(
     api.messages.openThreadTurn,
     parentId ? { parentId } : "skip",
@@ -201,7 +204,7 @@ export default function ChatScreen() {
   const simpleChatActivity = useSimpleViewPart("chatActivity");
   const hideGitDetails = useSimpleViewPart("gitDetails");
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
-  const sessionActions = useSessionActions({ onMarkedDone: () => goBackOrReplace(router, "/sessions"), sessionId: chat?.session?.id });
+  const sessionActions = useSessionActions({ onMarkedDone: () => goBackOrReplace(router, "/sessions"), sessionId: ownSession?.id });
 
   const liveReplyId = findStreamingTargetMessage(messages ?? [])?._id;
   const visible = visibleChatMessages(messages ?? [], simpleChatActivity).filter((message) =>
@@ -219,7 +222,7 @@ export default function ChatScreen() {
   const messageMenu = useMessageMenu(restore.request);
   const quotes = useQuotes();
   const [find, setFind] = useState<{ target: string; activeId: string | null } | null>(null);
-  const previewChatId = chat?.session?.chatId ?? chat?.task?.sessionChatId ?? chat?.project?.sessionChatId;
+  const previewChatId = chat?.session?.chatId ?? chat?.project?.sessionChatId;
   const previewComments = useQuery(api.previewComments.list, previewChatId ? { chatId: previewChatId } : "skip") ?? [];
   const [previewCommentsOpen, setPreviewCommentsOpen] = useState(false);
   const findOpen = find !== null && find.target === target;
@@ -230,8 +233,8 @@ export default function ChatScreen() {
     setTimeout(() => setShownQuoteId((current) => (current === messageId ? null : current)), 1600);
   };
   const requestRecap = useMutation(api.chatRecaps.requestFull);
-  const projectTask = useProjectTaskRow(chat?.task?.id);
-  const sessionTask = useSessionTask(chat ?? undefined, sessionRow);
+  const projectTask = useProjectTaskRow(chat);
+  const sessionTask = useSessionTask(chat ?? undefined);
   const pickedTab = tabParam === "task" || tabParam === "sandbox" ? tabParam : undefined;
 
   if (chat === undefined || chat === null || (sessionTask.kind === "loading" && pickedTab !== "sandbox")) {
@@ -249,9 +252,9 @@ export default function ChatScreen() {
 
   const working = isChatTurnExecuting({ status: turn, messages });
   const tab =
-    sessionTask.kind === "task" ? (pickedTab ?? (sessionOpensOnTask(sessionTask.task.status) ? "task" : "sandbox")) : "sandbox";
+    sessionTask.kind === "task" ? (pickedTab ?? (sessionOpensOnTask(sessionTask.task.workStatus) ? "task" : "sandbox")) : "sandbox";
   const { canReply } = chat;
-  const sandboxAwake = chat.session ? sandbox.isActive : chat.sandboxActive;
+  const sandboxAwake = ownSession ? sandbox.isActive : chat.sandboxActive;
   const empty = sandboxChatEmptyState({
     isSandboxActive: sandboxAwake,
     isSandboxStopping: sandbox.isStopping,
@@ -295,11 +298,11 @@ export default function ChatScreen() {
       : undefined;
   const newestMessage = messages?.[messages.length - 1];
   const webUrl = (path: string) => `${WEB_URL}${path}`;
-  const sessionTarget = chat.session
+  const sessionTarget = ownSession
     ? {
-        sessionId: chat.session.id,
-        title: chat.session.title,
-        archived: chat.session.archived,
+        sessionId: ownSession.id,
+        title: ownSession.title,
+        archived: ownSession.archived,
         webPath: chat.webPath,
         branchName: chat.intendedBranch,
         prUrl: chat.prUrl,
@@ -337,16 +340,15 @@ export default function ChatScreen() {
       toast.error("Couldn't fork the chat");
     }
   };
-  const forkFrom = chat.kind === "session" ? (messageId: string) => void handleFork(messageId) : undefined;
+  const forkFrom = ownSession ? (messageId: string) => void handleFork(messageId) : undefined;
   const rateReply = (messageId: ChatMessage["_id"], sentiment: Sentiment | null) => {
     rate({ messageId, sentiment }).catch(() => toast.error("Couldn't save your rating"));
   };
 
-  const session = chat.session;
   const turnFor = (message: ChatMessage): TurnChangesTarget | undefined => {
-    const checkpoint = session && !hideGitDetails ? turnCheckpoint(message) : null;
-    return checkpoint && session
-      ? { checkpoint, messageId: message._id, sessionId: session.id, repoId: chat.repoId, target, sandboxRunning: chat.sandboxActive }
+    const checkpoint = ownSession && !hideGitDetails ? turnCheckpoint(message) : null;
+    return checkpoint && ownSession
+      ? { checkpoint, messageId: message._id, sessionId: ownSession.id, repoId: chat.repoId, target, sandboxRunning: chat.sandboxActive }
       : undefined;
   };
   const changesFor = (message: ChatMessage) => {
@@ -378,7 +380,7 @@ export default function ChatScreen() {
           ? { sentiment: mine.get(message._id)?.sentiment, onRate: (next) => rateReply(message._id, next) }
           : undefined,
       onFork: forkFrom ? () => forkFrom(message._id) : undefined,
-      onRetry: message.errorType !== undefined ? retryFor(message._id) : undefined,
+      onRetry: hasInlineRetry(message.errorType) ? retryFor(message._id) : undefined,
       turn: turnFor(message),
       onSelectText:
         message.role === "assistant" && canReply && !pending && !savedQuestion && message.content.trim() !== ""
@@ -444,7 +446,7 @@ export default function ChatScreen() {
         onStop={stopTurn}
         leadingItems={leadingMenu}
         usage={<UsageButton chat={chat} />}
-        subscribe={sessionTask.kind === "task" ? <TaskSubscribers taskId={sessionTask.task._id} /> : undefined}
+        subscribe={sessionTask.kind === "task" ? <TaskSubscribers sessionId={sessionTask.task._id} /> : undefined}
         sandbox={<SandboxControl sandbox={sandbox} working={working} />}
         subtitle={projectTask ? <ProjectTaskFacts task={projectTask} /> : undefined}
         sessionMenu={
@@ -584,7 +586,7 @@ export default function ChatScreen() {
                 outputs={outputs.byMessageId.get(message._id)}
                 changes={changesFor(message)}
                 onPanelReply={panelReply}
-                onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
+                onRetryTurn={hasInlineRetry(message.errorType) ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
                 onOpenThread={openThread}
                 onOpenPreviewPage={openPreviewPage}
@@ -632,12 +634,12 @@ export default function ChatScreen() {
             closedReason={closedReason}
             onStop={stopTurn}
             settledPrChip={
-              chat.session ? (
+              ownSession ? (
                 <SettledPrChip
-                  archived={chat.session.archived}
+                  archived={ownSession.archived}
                   prState={sessionRow?.prState}
                   onMarkDone={() => {
-                    if (chat.session) void sessionActions.markDone(chat.session.id);
+                    void sessionActions.markDone(ownSession.id);
                   }}
                 />
               ) : null
@@ -645,10 +647,10 @@ export default function ChatScreen() {
             banners={
               <>
                 <SandboxErrorBanner sandbox={sandbox} />
-                <GoalBanner chatId={chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId} target={chat.target} />
-                <RoutedThreadsBanner sessionId={chat.session?.id ?? chat.task?.sessionId ?? chat.project?.sessionId} />
-                {chat.session && canReply ? (
-                  <PublishRecoveryBanner sessionId={chat.session.id} newest={newestMessage} isSandboxActive={chat.sandboxActive} />
+                <GoalBanner chatId={chat.session?.chatId ?? chat.project?.sessionChatId} target={chat.target} />
+                <RoutedThreadsBanner sessionId={chat.session?.id ?? chat.project?.sessionId} />
+                {ownSession && canReply ? (
+                  <PublishRecoveryBanner sessionId={ownSession.id} newest={newestMessage} isSandboxActive={chat.sandboxActive} />
                 ) : null}
               </>
             }
@@ -721,8 +723,9 @@ function ChatDock({
   const answer = useMutation(api.pendingQuestions.answer);
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
+  const ownSession = standaloneSession(chat);
   const draft = useDraftSync(
-    chat.session ? { kind: "sessionChat", sessionId: chat.session.id, chatId: chat.session.chatId } : null,
+    ownSession ? { kind: "sessionChat", sessionId: ownSession.id, chatId: ownSession.chatId } : null,
   );
   const typing = useTypingPresence(chatTypingRoom(chat.parentId ?? target), me);
   const composer = useMentionComposer(
@@ -896,10 +899,10 @@ function ChatDock({
             status={
               <>
                 <BackgroundAgentsChip
-                  chatId={chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId}
+                  chatId={chat.session?.chatId ?? chat.project?.sessionChatId}
                   readOnly={!canReply}
                 />
-                <BackgroundProcessesChip sessionId={chat.session?.id} />
+                <BackgroundProcessesChip sessionId={ownSession?.id} />
                 {settledPrChip}
               </>
             }
@@ -1015,15 +1018,18 @@ function ChatMessageRow({
   const outputList = outputs && outputs.length > 0 ? <TurnOutputs outputs={outputs} /> : null;
   const userBody = (
     <>
-      <UserAttachments attachments={comment ? previewCommentAttachments(message) : attachments} />
       {comment ? (
+        <PreviewCommentContent
+          page={<PreviewCommentPage comment={comment} onOpenPage={onOpenPreviewPage} />}
+          text={<UserMessageText content={comment.text} />}
+          attachments={<PreviewCommentAttachments message={message} />}
+        />
+      ) : (
         <>
-          <PreviewCommentPage pagePath={comment.pagePath} onOpenPage={onOpenPreviewPage} />
-          <UserMessageText content={comment.text} />
+          <UserAttachments attachments={attachments} />
+          {message.content ? <UserMessageText content={message.content} /> : null}
         </>
-      ) : message.content ? (
-        <UserMessageText content={message.content} />
-      ) : null}
+      )}
     </>
   );
   const evaTeammate =
@@ -1065,9 +1071,10 @@ function ChatMessageRow({
     !message.media?.length &&
     !tabbed &&
     !markdownFillsRow(message.content);
+  const evaModel = message.role === "assistant" && turn?.model ? { ...turn, model: turn.model } : undefined;
   const threadControl =
     onOpenThread && (message.replyCount ?? 0) > 0 ? (
-      <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} onPress={() => onOpenThread(message._id)} />
+      <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} lastReplyAt={message.lastReplyAt} onPress={() => onOpenThread(message._id)} />
     ) : null;
   return (
     <SwipeDetailsRow
@@ -1088,8 +1095,10 @@ function ChatMessageRow({
         menu={() => menuFor(message._id)}
       >
         {senderName ? <TeammateName name={senderName} at={message.timestamp} /> : null}
-        {evaTeammate && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} /> : null}
-        {evaReply && !evaTeammate && !evaTyping && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} /> : null}
+        {evaTeammate && !joinsPrevious ? <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} model={evaModel} /> : null}
+        {evaReply && !evaTeammate && !evaTyping && !joinsPrevious ? (
+          <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} model={evaModel} />
+        ) : null}
         {fromTeammate ? (
           <TeammateBubble sender={teammate} joinsNext={joinsNext}>
             {userBody}

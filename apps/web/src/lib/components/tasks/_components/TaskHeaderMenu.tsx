@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api, type Doc, type Id } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
+import type { WorkSession } from "@eva/shared";
 import {
   Button,
   DropdownMenu,
@@ -22,7 +23,7 @@ import {
 } from "./TaskFooterMoreMenu";
 
 interface TaskHeaderMenuProps extends TaskSandboxMenuItemsProps {
-  task: Doc<"agentTasks">;
+  task: WorkSession;
   chatId: Id<"sessionChats"> | undefined;
   buttonSize: "default" | "sm";
   iconSize: number;
@@ -53,7 +54,7 @@ export function TaskHeaderMenu({
   const { menuProps, dialogs } = useTaskMenu({
     id: task._id,
     title: task.title,
-    status: task.status,
+    status: task.workStatus,
     href:
       sessionNumId !== undefined
         ? `${basePath}/sessions/${sessionNumId}`
@@ -62,7 +63,7 @@ export function TaskHeaderMenu({
     repoId: task.repoId,
     groupedCodebases: groupedCodebases ?? undefined,
     projects: projects ?? undefined,
-    archived: task.archivedAt !== undefined,
+    archived: task.deletedAt !== undefined,
     onRemoved: () => {
       void navigate({ to: SESSIONS_BOARD_PATH });
     },

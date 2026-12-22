@@ -28,8 +28,15 @@ function mergeTraits(
 
 export function useChatModelPick(target: string, chat: Chat | null | undefined) {
   const [switching, setSwitching] = useState(false);
-  const sessionAccounts = useQuery(api.userProviderAccounts.listForSessionOwner, chat?.session ? { sessionId: chat.session.id } : "skip");
-  const taskAccounts = useQuery(api.userProviderAccounts.listForTaskOwner, chat?.task ? { taskId: chat.task.id } : "skip");
+  const session = chat?.session;
+  const sessionAccounts = useQuery(
+    api.userProviderAccounts.listForSessionOwner,
+    session && session.projectId === undefined ? { sessionId: session.id } : "skip",
+  );
+  const taskAccounts = useQuery(
+    api.userProviderAccounts.listForTaskOwner,
+    session?.projectId !== undefined ? { sessionId: session.id } : "skip",
+  );
   const projectAccounts = useQuery(api.userProviderAccounts.listForProjectOwner, chat?.project ? { projectId: chat.project.id } : "skip");
   const setChatModel = useMutation(api.chats.setModel).withOptimisticUpdate((store, pick) =>
     patchChat(store, target, (current) => ({ model: pick.model ?? current.model, traits: mergeTraits(current.traits, pick) })),
@@ -41,11 +48,10 @@ export function useChatModelPick(target: string, chat: Chat | null | undefined) 
   const prewarmSession = useAction(api.sessionWorkflow.prewarmDaemonNow);
 
   if (!chat) return { pick: undefined, switching, switchAccount: undefined };
-  const { session, task, project } = chat;
-  const sessionChatId = session?.chatId ?? task?.sessionChatId ?? project?.sessionChatId;
+  const { project } = chat;
+  const sessionChatId = chat.session?.chatId ?? project?.sessionChatId;
   const resolveChatId = async (): Promise<Id<"sessionChats"> | undefined> => {
     if (sessionChatId) return sessionChatId;
-    if (task) return (await ensureOwned({ owner: { kind: "task", taskId: task.id } })).chatId;
     if (project) return (await ensureOwned({ owner: { kind: "project", projectId: project.id } })).chatId;
     return undefined;
   };

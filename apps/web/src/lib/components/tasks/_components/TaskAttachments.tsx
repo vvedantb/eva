@@ -20,11 +20,11 @@ export function TaskAttachments({
   taskId,
   readOnly,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   readOnly: boolean;
 }) {
-  const attachments = useQuery(api.agentTasks.listAttachments, { taskId });
-  const removeAttachment = useMutation(api.agentTasks.removeAttachment);
+  const attachments = useQuery(api.sessions.listAttachments, { sessionId: taskId });
+  const removeAttachment = useMutation(api.sessions.removeAttachment);
   const [pending, setPending] = useState<{
     storageId: Id<"_storage">;
     label: string;
@@ -41,7 +41,7 @@ export function TaskAttachments({
     setIsRemoving(true);
     try {
       await withMutationToast(
-        removeAttachment({ taskId, storageId: file.storageId }),
+        removeAttachment({ sessionId: taskId, storageId: file.storageId }),
         "File removed",
         "Couldn't remove file",
         "task-file-remove",

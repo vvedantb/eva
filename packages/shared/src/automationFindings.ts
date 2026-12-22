@@ -25,7 +25,7 @@ export const DUPLICATE_HINT_THRESHOLD = 0.7;
 
 export function isLikelyDuplicate(finding: Finding): boolean {
   const triage = finding.triage;
-  if (!triage || triage.duplicateOfTaskId === undefined) return false;
+  if (!triage || triage.duplicateOfSessionId === undefined) return false;
   return triage.duplicateProbability >= DUPLICATE_HINT_THRESHOLD;
 }
 
@@ -34,7 +34,7 @@ export function defaultSelectedIds(
 ): Set<string> {
   const ids = new Set<string>();
   for (const finding of findings) {
-    if (finding.taskId !== undefined) continue;
+    if (finding.sessionId !== undefined) continue;
     if (isLikelyDuplicate(finding)) continue;
     const severity = effectiveSeverity(finding);
     if (severity === "high" || severity === "critical") ids.add(finding.id);

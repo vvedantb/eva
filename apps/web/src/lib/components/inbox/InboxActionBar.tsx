@@ -19,8 +19,8 @@ export function InboxActionBar({
   onOpen: (() => void) | undefined;
   onDone: (() => void) | undefined;
 }) {
-  const retry = useMutation(api.agentTasks.startExecution);
-  const { taskId, prUrl } = row;
+  const retry = useMutation(api.sessions.startExecution);
+  const { sessionId, prUrl } = row;
   const buttonClass = "h-7 gap-1.5 text-xs";
   return (
     <div className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-2">
@@ -37,13 +37,13 @@ export function InboxActionBar({
           </a>
         </Button>
       ) : null}
-      {row.action === "retry" && taskId ? (
+      {row.action === "retry" && sessionId ? (
         <Button
           size="sm"
           className={buttonClass}
           onClick={() =>
             void catchMutationError(
-              retry({ id: taskId }),
+              retry({ id: sessionId }),
               "Couldn't retry the task",
               "inbox-retry",
             )

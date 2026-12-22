@@ -1,5 +1,5 @@
 import type { Id } from "@eva/backend";
-import { projectTaskPath } from "@eva/shared";
+import { projectTaskPath, workUpdatedAt } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
 import type {
   ProjectTaskRowLine,
@@ -62,7 +62,7 @@ export function ProjectInlineRowBody({
   );
 }
 
-export function RowAge({
+function RowAge({
   at,
   className,
 }: {
@@ -95,7 +95,7 @@ export function ProjectTaskRow({
   view: ProjectTaskView;
   open?: boolean;
   line: ProjectTaskRowLine;
-  onSelectTask: (id: Id<"agentTasks">) => void;
+  onSelectTask: (id: Id<"sessions">) => void;
   basePath: string;
   projectNumId: number | undefined;
   readOnly: boolean;
@@ -110,12 +110,12 @@ export function ProjectTaskRow({
   const { menuProps, dialogs, hasDialogOpen } = useTaskMenu({
     id: task._id,
     title: task.title,
-    status: task.status,
+    status: task.workStatus,
     href,
     showOpenInNewTab: true,
     projectId: task.projectId,
     repoId: task.repoId,
-    archived: task.archivedAt !== undefined,
+    archived: task.deletedAt !== undefined,
   });
   if (task.locked === true) {
     return (
@@ -157,7 +157,7 @@ export function ProjectTaskRow({
         title={task.title}
         meta={line.number}
         detail={line.actionReason}
-        trailing={<RowAge at={task.updatedAt} />}
+        trailing={<RowAge at={workUpdatedAt(task)} />}
       />
     </ListRow>
   );

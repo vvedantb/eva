@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { agentTaskFields, reasoningLevelValidator } from "../validators";
+import { reasoningLevelValidator, taskStatusValidator } from "../validators";
+import { sessionFields } from "../_validators/tableFields";
 
 export const runTraitFields = {
   reasoningLevel: v.optional(reasoningLevelValidator),
@@ -31,14 +32,13 @@ export function normalizeTaskTags(
 export function buildTaskNotificationMessage(
   task: {
     projectId?: Id<"projects">;
-    status: string;
     description?: string;
-    taskNumber?: number;
+    numId?: number;
   },
 ): string {
-  const scopeLabel = task.projectId ? "Project task" : "Quick task";
+  const scopeLabel = task.projectId ? "Project task" : "Session";
   const taskNumberLabel =
-    task.taskNumber === undefined ? "" : `Task #${task.taskNumber}. `;
+    task.numId === undefined ? "" : `#${task.numId}. `;
   const description = task.description?.trim();
   const summary =
     description && description.length > 180
@@ -48,8 +48,10 @@ export function buildTaskNotificationMessage(
   return summary ? `${message} ${summary}` : message;
 }
 
-export const agentTaskValidator = v.object({
-  _id: v.id("agentTasks"),
+/** A work session as clients read it: its row, with `workStatus` always set. */
+export const workSessionValidator = v.object({
+  _id: v.id("sessions"),
   _creationTime: v.number(),
-  ...agentTaskFields,
+  ...sessionFields,
+  workStatus: taskStatusValidator,
 });

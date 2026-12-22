@@ -40,7 +40,7 @@ export async function ensureAveChat(
     userId: thread.userId,
     createdBy: thread.userId,
     title: "Manager Ave",
-    owner: { kind: "ave", threadId: thread._id },
+    aveThreadOf: thread._id,
     status: "closed",
     numId: await allocateNumId(ctx.db, repoId, "sessions"),
     branchName: "",
@@ -85,6 +85,6 @@ export const isAveSandbox = internalQuery({
       .query("sessions")
       .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
       .first();
-    return session?.owner.kind === "ave";
+    return session?.aveThreadOf !== undefined;
   },
 });

@@ -5,13 +5,14 @@ import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL, PROJECT_TASK_DEFAULT_MODEL } from "../convex/validators";
 import { openTurn } from "../convex/_chat/turnStore";
-import { ensureWorkSession, ownedSessionBusy } from "../convex/_sessions/ownedSession";
+import { ensureCoordinatorSession, ownedSessionBusy } from "../convex/_sessions/ownedSession";
 import { sessionAccountHolder } from "../convex/_projects/projectAccount";
 import {
   buildProjectBranchName,
-  buildTaskBranchName,
+  buildSessionBranchName,
 } from "../convex/_git/branchNames";
 import { modules } from "./_helpers/convexModules";
+import { createProjectSession } from "./_helpers/projectSessions";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|project-sessions";
@@ -33,15 +34,10 @@ async function fixture() {
       rawInput: "Project",
       numId: 1,
     });
-    const now = Date.now();
-    const taskId = await ctx.db.insert("agentTasks", {
+    const taskId = await createProjectSession(ctx, {
       repoId,
       projectId,
       title: "Project task",
-      status: "todo",
-      numId: 1,
-      createdAt: now,
-      updatedAt: now,
       createdBy: userId,
     });
     return { userId, repoId, projectId, taskId };
@@ -65,7 +61,7 @@ describe("projects on sessions", () => {
   });
 
   test(
-    "a project owns one hidden session, and each of its tasks owns its own",
+    "a project owns one hidden coordinator session, and each project session is its own work session",
     async () => {
       const f = await fixture();
       const first = await ensureProjectSession(f);
@@ -75,12 +71,13 @@ describe("projects on sessions", () => {
       ).toEqual([]);
 
       const taskChat = await f.asUser.mutation(api.sessions.ensureOwned, {
-        owner: { kind: "task", taskId: f.taskId },
+        owner: { kind: "work", sessionId: f.taskId },
       });
+      expect(taskChat.sessionId).toBe(f.taskId);
       expect(taskChat.sessionId).not.toBe(first.sessionId);
       expect(
         await f.asUser.mutation(api.sessions.ensureOwned, {
-          owner: { kind: "task", taskId: f.taskId },
+          owner: { kind: "work", sessionId: f.taskId },
         }),
       ).toEqual(taskChat);
       const [chat, taskSession, projectSession] = await f.t.run(
@@ -91,14 +88,15 @@ describe("projects on sessions", () => {
         ],
       );
       expect(chat?.sessionId).toBe(taskSession?._id);
-      expect(chat?.taskId).toBeUndefined();
       expect(taskSession).toMatchObject({
-        owner: { kind: "task", taskId: f.taskId },
-        branchName: buildTaskBranchName(f.taskId),
+        projectId: f.projectId,
+        workStatus: "todo",
+        branchName: buildSessionBranchName(f.taskId),
         status: "closed",
       });
+      expect(taskSession?.owner).toBeUndefined();
       expect(projectSession).toMatchObject({
-        owner: { kind: "project", projectId: f.projectId },
+        coordinatorOf: f.projectId,
         branchName: buildProjectBranchName(f.projectId),
       });
     },
@@ -110,20 +108,16 @@ describe("projects on sessions", () => {
     async () => {
       const f = await fixture();
       const other = await f.t.run(async (ctx) =>
-        ctx.db.insert("agentTasks", {
+        createProjectSession(ctx, {
           repoId: f.repoId,
           projectId: f.projectId,
           title: "Second project task",
-          status: "todo",
-          numId: 2,
-          createdAt: 0,
-          updatedAt: 0,
           createdBy: f.userId,
         }),
       );
       const { sessionId, chatId } = await f.asUser.mutation(
         api.sessions.ensureOwned,
-        { owner: { kind: "task", taskId: f.taskId } },
+        { owner: { kind: "work", sessionId: f.taskId } },
       );
       await ensureProjectSession(f);
       await f.t.run(async (ctx) => {
@@ -136,8 +130,8 @@ describe("projects on sessions", () => {
         });
       });
       const busy = await f.t.run(async (ctx) => [
-        await ownedSessionBusy(ctx.db, { kind: "task", taskId: f.taskId }),
-        await ownedSessionBusy(ctx.db, { kind: "task", taskId: other }),
+        await ownedSessionBusy(ctx.db, { kind: "work", sessionId: f.taskId }),
+        await ownedSessionBusy(ctx.db, { kind: "work", sessionId: other }),
         await ownedSessionBusy(ctx.db, {
           kind: "project",
           projectId: f.projectId,
@@ -209,17 +203,20 @@ describe("projects on sessions", () => {
     "a project task whose coordinator runs Opus still starts on Sonnet",
     async () => {
       const f = await fixture();
-      await f.t.run(async (ctx) => {
+      const taskId = await f.t.run(async (ctx) => {
         const project = await ctx.db.get(f.projectId);
         if (!project) throw new Error("project missing");
-        await ensureWorkSession(
-          ctx,
-          { kind: "project", project },
-          { lastModel: "claude:opus" },
-        );
+        const { mainChat } = await ensureCoordinatorSession(ctx, project);
+        await ctx.db.patch(mainChat._id, { lastModel: "claude:opus" });
+        return await createProjectSession(ctx, {
+          repoId: f.repoId,
+          projectId: f.projectId,
+          title: "Second project task",
+          createdBy: f.userId,
+        });
       });
       const { chatId } = await f.asUser.mutation(api.sessions.ensureOwned, {
-        owner: { kind: "task", taskId: f.taskId },
+        owner: { kind: "work", sessionId: taskId },
       });
       const chat = await f.t.run((ctx) => ctx.db.get(chatId));
       expect(chat?.lastModel).toBe("claude:sonnet");
@@ -246,17 +243,17 @@ describe("projects on sessions", () => {
         });
         const project = await ctx.db.get(f.projectId);
         if (!project) throw new Error("project missing");
-        await ensureWorkSession(
-          ctx,
-          { kind: "project", project },
-          { lastModel: DEFAULT_AI_MODEL, providerAccountId: accountId },
-        );
+        const { mainChat } = await ensureCoordinatorSession(ctx, project);
+        await ctx.db.patch(mainChat._id, {
+          lastModel: DEFAULT_AI_MODEL,
+          providerAccountId: accountId,
+        });
         await ctx.db.patch(f.taskId, { createdBy: creatorId });
         return { creatorId, accountId };
       });
       const { sessionId, chatId } = await f.asUser.mutation(
         api.sessions.ensureOwned,
-        { owner: { kind: "task", taskId: f.taskId } },
+        { owner: { kind: "work", sessionId: f.taskId } },
       );
       const seeded = await f.t.run((ctx) => ctx.db.get(chatId));
       expect(seeded?.providerAccountId).toBeUndefined();
@@ -301,21 +298,16 @@ test(
     const eva = await f.asUser.mutation(api.sessions.ensureOwned, {
       owner: { kind: "project", projectId },
     });
-    const taskId = await f.t.run(async (ctx) => {
-      const now = Date.now();
-      return await ctx.db.insert("agentTasks", {
+    const taskId = await f.t.run((ctx) =>
+      createProjectSession(ctx, {
         repoId: f.repoId,
         projectId,
         title: "Child task",
-        status: "todo",
-        numId: 2,
-        createdAt: now,
-        updatedAt: now,
         createdBy: f.userId,
-      });
-    });
+      }),
+    );
     const child = await f.asUser.mutation(api.sessions.ensureOwned, {
-      owner: { kind: "task", taskId },
+      owner: { kind: "work", sessionId: taskId },
     });
     const [evaAccount, childAccount, holder] = await f.t.run(async (ctx) => {
       const session = await ctx.db.get(child.sessionId);

@@ -106,7 +106,7 @@ import {
 } from "@/lib/utils/mutationToast";
 
 type QuickTaskDraft = FunctionReturnType<
-  typeof api.agentTasks.listDrafts
+  typeof api.sessions.listDrafts
 >[number];
 
 function undefinedIfEmpty<T>(items: T[]): T[] | undefined {
@@ -132,37 +132,37 @@ function initialDescriptionMaps(initialDraft: QuickTaskDraft | undefined) {
 }
 
 function useQuickTaskDrafts(repoId: Repo["_id"]) {
-  const removeDraft = useMutation(api.agentTasks.deleteDraft).withOptimisticUpdate(
+  const removeDraft = useMutation(api.sessions.deleteDraft).withOptimisticUpdate(
     (localStore, args) => {
       const draftArgs = { repoId };
       patchLoadedQuery(
         localStore,
-        api.agentTasks.listDrafts,
+        api.sessions.listDrafts,
         draftArgs,
         (cur) => draftsAfterRemove(cur, args.id),
       );
       patchLoadedQuery(
         localStore,
-        api.agentTasks.countDrafts,
+        api.sessions.countDrafts,
         draftArgs,
         draftCountAfterRemove,
       );
     },
   );
-  const drafts = useQuery(api.agentTasks.listDrafts, { repoId });
+  const drafts = useQuery(api.sessions.listDrafts, { repoId });
   return { removeDraft, drafts };
 }
 
 function useDraftAttachmentHydration(
-  activeDraftId: Id<"agentTasks"> | null,
+  activeDraftId: Id<"sessions"> | null,
   attachments: ReturnType<typeof useTaskAttachments>,
 ) {
   const draftAttachments = useQuery(
-    api.agentTasks.listAttachments,
-    activeDraftId ? { taskId: activeDraftId } : "skip",
+    api.sessions.listAttachments,
+    activeDraftId ? { sessionId: activeDraftId } : "skip",
   );
   const [hydratedDraftId, setHydratedDraftId] =
-    useState<Id<"agentTasks"> | null>(null);
+    useState<Id<"sessions"> | null>(null);
   if (activeDraftId && draftAttachments && hydratedDraftId !== activeDraftId) {
     setHydratedDraftId(activeDraftId);
     if (draftAttachments.length > 0) attachments.hydrate(draftAttachments);
@@ -451,9 +451,9 @@ function DraftRow({
   draft: QuickTaskDraft;
   confirmingDelete: boolean;
   requestConfirm: RequestConfirm;
-  setConfirmDeleteId: (id: Id<"agentTasks"> | null) => void;
+  setConfirmDeleteId: (id: Id<"sessions"> | null) => void;
   loadDraft: (draft: QuickTaskDraft) => void;
-  handleDeleteDraft: (draftId: Id<"agentTasks">) => Promise<void>;
+  handleDeleteDraft: (draftId: Id<"sessions">) => Promise<void>;
 }) {
   if (confirmingDelete) {
     return (
@@ -519,11 +519,11 @@ function DraftsMenu({
   ...rowProps
 }: {
   drafts: QuickTaskDraft[] | undefined;
-  confirmDeleteId: Id<"agentTasks"> | null;
+  confirmDeleteId: Id<"sessions"> | null;
   requestConfirm: RequestConfirm;
-  setConfirmDeleteId: (id: Id<"agentTasks"> | null) => void;
+  setConfirmDeleteId: (id: Id<"sessions"> | null) => void;
   loadDraft: (draft: QuickTaskDraft) => void;
-  handleDeleteDraft: (draftId: Id<"agentTasks">) => Promise<void>;
+  handleDeleteDraft: (draftId: Id<"sessions">) => Promise<void>;
 }) {
   if (!drafts || drafts.length === 0) return null;
   return (
@@ -557,7 +557,7 @@ function DraftsMenu({
 /**
  * The New dialog's form, web: one prompt and one chip row for every new piece
  * of work. "Run now" starts a session and opens its chat; "Save to board"
- * files a task; a schedule runs it later (`agentTasks.submitNewWork`).
+ * files a task; a schedule runs it later (`sessions.submitNewWork`).
  * Closing with text keeps it as a draft.
  */
 export function NewWorkForm({
@@ -582,11 +582,11 @@ export function NewWorkForm({
     initialDraft ? tokenizedToEditable(draftPrompt(initialDraft)).displayText : "",
   );
   const [isLoading, setIsLoading] = useState(false);
-  const [activeDraftId, setActiveDraftId] = useState<Id<"agentTasks"> | null>(
+  const [activeDraftId, setActiveDraftId] = useState<Id<"sessions"> | null>(
     initialDraft?._id ?? null,
   );
   const [confirmDeleteId, setConfirmDeleteId] =
-    useState<Id<"agentTasks"> | null>(null);
+    useState<Id<"sessions"> | null>(null);
   const { request: requestConfirm } = useRequestConfirm();
   const [selectedProjectId, setSelectedProjectId] = useState<
     Id<"projects"> | undefined
@@ -623,8 +623,8 @@ export function NewWorkForm({
 
   const initialDescMaps = initialDescriptionMaps(initialDraft);
 
-  const submitNewWork = useMutation(api.agentTasks.submitNewWork);
-  const saveDraft = useMutation(api.agentTasks.saveDraft);
+  const submitNewWork = useMutation(api.sessions.submitNewWork);
+  const saveDraft = useMutation(api.sessions.saveDraft);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
   const buttons = newWorkButtons({
     scheduledAt,
@@ -778,7 +778,7 @@ export function NewWorkForm({
     readiness.reset();
   };
 
-  const handleDeleteDraft = async (draftId: Id<"agentTasks">) => {
+  const handleDeleteDraft = async (draftId: Id<"sessions">) => {
     try {
       await withMutationToast(
         removeDraft({ id: draftId }),

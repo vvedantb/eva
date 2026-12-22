@@ -15,7 +15,7 @@ import { z } from "zod";
 import { buildImplementationPrompt } from "../../../convex/_agentTasks/prompts";
 import { buildTypecheckCommand } from "../../../convex/_sandbox_runtime/typecheckCommand";
 import { buildEditPrompt, chatSystemPrompt } from "../../../convex/_sessions/prompts";
-import { SESSION_TOOLS, taskOwnerPrompt } from "../../../convex/_sessions/sessionPrompt";
+import { SESSION_TOOLS, workSessionPrompt } from "../../../convex/_sessions/sessionPrompt";
 import { buildCustomInstructionsBlock } from "../../../convex/prompts";
 import { BENCH_MODELS, benchModelSchema, estimateCostFromStreamedUsage } from "../models";
 import { type Brief, HILLCLIMB_DIR, REPO_ROOT, loadBriefs, loadCases, writeJson } from "./cases";
@@ -235,8 +235,8 @@ function buildPrompt(brief: Brief, branch: string): string {
     isQuickTask: brief.isQuickTask,
     rootDirectory: brief.rootDirectory,
   });
-  const turn = taskOwnerPrompt(
-    { title: brief.title, description: brief.description, tags: brief.tags, taskNumber: brief.taskNumber, status: "in_progress" },
+  const turn = workSessionPrompt(
+    { title: brief.title, description: brief.description, tags: brief.tags, numId: brief.taskNumber, workStatus: "in_progress" },
     message,
   );
   return buildEditPrompt({

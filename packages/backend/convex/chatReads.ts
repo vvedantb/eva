@@ -2,22 +2,14 @@ import { v } from "convex/values";
 import type { DatabaseReader, MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertMessageParentAccess, authMutation, authQuery } from "./functions";
-import { chatTurnEntityIdValidator } from "./validators";
+import { chatParentIdValidator } from "./validators";
 import type { ChatParentId } from "./_validators/tableFields";
-import { sessionOwnerEntityId } from "./_sessions/owner";
+import { coordinatorProjectId } from "./_sessions/record";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { expireRecap, maybeStartRecap } from "./chatRecaps";
 
-type ChatEntityId =
-  | Id<"sessionChats">
-  | Id<"sessions">
-  | Id<"agentTasks">
-  | Id<"projects">;
-type ChatEntity =
-  | Doc<"sessionChats">
-  | Doc<"sessions">
-  | Doc<"agentTasks">
-  | Doc<"projects">;
+type ChatEntityId = Id<"sessionChats"> | Id<"sessions"> | Id<"projects">;
+type ChatEntity = Doc<"sessionChats"> | Doc<"sessions"> | Doc<"projects">;
 
 /** Chats the user "owns": creator, owner or project member. Shared chats they never opened stay quiet. */
 export function isOwnChat(
@@ -160,7 +152,7 @@ export async function hasUnreadByPointRead(
 
 /** Unread state of the open chat, plus the read time the "NEW" divider anchors on. */
 export const isUnread = authQuery({
-  args: { parentId: chatTurnEntityIdValidator },
+  args: { parentId: chatParentIdValidator },
   returns: v.object({
     hasUnread: v.boolean(),
     lastReadAt: v.optional(v.number()),
@@ -185,7 +177,7 @@ export function inboxRank(entity: Parameters<typeof lastChatActivityAt>[0]): num
 
 function nestedRead(db: DatabaseReader, entity: ChatEntity): true | undefined {
   if (db.normalizeId("sessionChats", entity._id)) return true;
-  return "owner" in entity && sessionOwnerEntityId(entity) !== undefined ? true : undefined;
+  return "status" in entity && coordinatorProjectId(entity) !== undefined ? true : undefined;
 }
 
 async function upsertReadRow(
@@ -227,14 +219,8 @@ async function loadChatChain(
   if (chatId && !chat) return [];
   const sessionId = chat ? chat.sessionId : db.normalizeId("sessions", parentId);
   const session = sessionId ? await db.get(sessionId) : null;
-  const ownerId = session ? sessionOwnerEntityId(session) : undefined;
-  const taskId = ownerId ? db.normalizeId("agentTasks", ownerId) : null;
-  const projectId = ownerId ? db.normalizeId("projects", ownerId) : null;
-  const owner = taskId
-    ? await db.get(taskId)
-    : projectId
-      ? await db.get(projectId)
-      : null;
+  const projectId = session ? coordinatorProjectId(session) : undefined;
+  const owner = projectId ? await db.get(projectId) : null;
   const chain: ChatEntity[] = [];
   for (const entity of [chat, session, owner]) {
     if (entity) chain.push(entity);
@@ -338,7 +324,7 @@ async function markJoined(
  * not being away from it.
  */
 export const touchVisit = authMutation({
-  args: { parentId: chatTurnEntityIdValidator },
+  args: { parentId: chatParentIdValidator },
   returns: v.null(),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
@@ -353,7 +339,7 @@ export const touchVisit = authMutation({
 
 export const markRead = authMutation({
   args: {
-    parentId: chatTurnEntityIdValidator,
+    parentId: chatParentIdValidator,
     opened: v.optional(v.boolean()),
   },
   returns: v.null(),

@@ -1,15 +1,15 @@
 import { FALLBACK_GIT_BASE_BRANCH, isLivePrState } from "@eva/shared";
-import { settleTaskPrs } from "./_agentTasks/settle";
+import { settleSessionPrs } from "./_agentTasks/settle";
+import { loadWorkSession } from "./_sessions/record";
 import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { onProjectTasksChanged } from "./functions";
 import { notifyIfSessionPrsSettled } from "./_sessions/prSettled";
 import {
   derivePrStateFromEvent,
   findPullRequestByUrl,
-  linkedPullRequestTaskId,
   listOwnerPullRequests,
   ownerRef,
   parseEvaOwnerBranch,
@@ -86,7 +86,7 @@ export const handlePullRequestEvent = internalMutation({
     if (nextState === null || nextState === previousState) return null;
 
     const owner = row.owner;
-    const linkedTaskId = await linkedPullRequestTaskId(ctx.db, row);
+    let work: { sessionId: Id<"sessions">; projectId: Id<"projects"> } | undefined;
     if (owner.kind === "session") {
       await notifyIfSessionPrsSettled(ctx, owner.sessionId, previousState);
       if (nextState === "merged" && args.mergeCommitSha !== undefined) {
@@ -96,20 +96,19 @@ export const handlePullRequestEvent = internalMutation({
           { prUrl: row.prUrl, mergeCommitSha: args.mergeCommitSha },
         );
       }
-      if (linkedTaskId === undefined) return null;
+      const projectId = (await loadWorkSession(ctx.db, owner.sessionId))?.projectId;
+      if (projectId === undefined) return null;
+      work = { sessionId: owner.sessionId, projectId };
     }
 
     const terminal = nextState === "merged" || nextState === "closed";
     let finished = false;
-    const taskId = owner.kind === "task" ? owner.taskId : linkedTaskId;
-    if (taskId !== undefined && terminal) {
-      finished = await settleTaskPrs(ctx, taskId);
-      const task = await ctx.db.get(taskId);
-      if (nextState === "merged" && task?.projectId !== undefined) {
-        await onProjectTasksChanged(ctx, task.projectId);
+    if (work !== undefined && terminal) {
+      finished = await settleSessionPrs(ctx, work.sessionId);
+      if (nextState === "merged" && !finished) {
+        await onProjectTasksChanged(ctx, work.projectId);
       }
     }
-    const eventTaskId = owner.kind === "session" ? taskId : owner.taskId;
     if (terminal) {
       await ctx.db.insert("githubWebhookEvents", {
         event: "pull_request",
@@ -118,7 +117,7 @@ export const handlePullRequestEvent = internalMutation({
         merged: nextState === "merged",
         status: finished ? "completed" : "skipped",
         createdAt: Date.now(),
-        ...(eventTaskId !== undefined ? { taskId: eventTaskId } : {}),
+        ...(work !== undefined ? { sessionId: work.sessionId } : {}),
       });
     }
     return null;
@@ -152,10 +151,7 @@ async function attachUntrackedPullRequest(
     repoName: args.repoName,
   });
   if (!resolved) return null;
-  const existing = await listOwnerPullRequests(
-    ctx.db,
-    ownerRef(resolved.owner),
-  );
+  const existing = await listOwnerPullRequests(ctx.db, ownerRef(resolved.owner));
   const ownerHasPrimary = existing.some((row) => row.primary);
   return await recordPullRequest(ctx, {
     owner: resolved.owner,

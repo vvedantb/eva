@@ -28,7 +28,6 @@ export function repoBasePath(repo: RepoPathFields): string {
 
 export const ENTITY_SECTION = {
   session: "sessions",
-  task: "quick-tasks",
   project: "projects",
 } as const satisfies Record<ChatEntityKind, string>;
 

@@ -49,7 +49,7 @@ export function ProjectSummarySection({
   );
 }
 
-export function ProjectSummaryDocLink({
+function ProjectSummaryDocLink({
   docId,
   documentsHref,
   className,

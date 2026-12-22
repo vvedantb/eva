@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { isSandboxNetworkIssue } from "../convex/_sandbox/networkIssue";
 import { isUsageLimitError } from "@eva/shared/agentTurnLimits";
 import { parseUsageLimitResetTime } from "../convex/_queues/usageLimitReset";
@@ -56,4 +56,16 @@ test("parseUsageLimitResetTime parses UTC reset clock and advances past times", 
   expect(parsed).toBeGreaterThan(Date.now() - 60_000);
 
   expect(parseUsageLimitResetTime("no reset info here")).toBeNull();
+});
+
+test("parseUsageLimitResetTime retries soon when the reset clock just passed", () => {
+  const limit = "You've hit your 5-hour limit · resets 3:50pm (UTC)";
+  setSystemTime(new Date("2026-12-21T15:52:00Z"));
+  try {
+    expect(parseUsageLimitResetTime(limit)).toBe(Date.parse("2026-12-21T15:54:00Z"));
+    setSystemTime(new Date("2026-12-21T17:00:00Z"));
+    expect(parseUsageLimitResetTime(limit)).toBe(Date.parse("2026-12-22T15:52:00Z"));
+  } finally {
+    setSystemTime();
+  }
 });

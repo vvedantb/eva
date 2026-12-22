@@ -11,6 +11,7 @@ import { getSandboxHandle } from "./helpers";
 import { launchPreviewDevServer } from "./sessions";
 import { vercelAppListenPort } from "./vercelAppPorts";
 import { sandboxOwnerKey } from "@eva/shared";
+import { sessionOwner, sessionSandboxProfile } from "../_sessions/owner";
 
 async function recoverSessionPreview(
   ctx: ActionCtx,
@@ -20,6 +21,7 @@ async function recoverSessionPreview(
   const status = session.status;
   if (status === "closed" || status === "stopping" || status === "starting")
     return null;
+  if (!sessionSandboxProfile(sessionOwner(session)).runsServices) return null;
 
   const { devPort, devCommand } = session;
   if (devPort === undefined || devCommand === undefined) return null;

@@ -7,7 +7,7 @@ type ChatTurnEntityId = FunctionArgs<
   typeof api.turns.getChatStatus
 >["entityId"];
 
-export function useChatTurnStatus(
+function useChatTurnStatus(
   entityId: ChatTurnEntityId | undefined,
 ): FunctionReturnType<typeof api.turns.getChatStatus> | undefined {
   return useQuery(

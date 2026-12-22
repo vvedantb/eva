@@ -44,26 +44,14 @@ async function loadChildSummary(
       parentId: chatId ?? session._id,
     };
   }
-  if (child.kind === "project") {
-    const project = await ctx.db.get(child.projectId);
-    if (!project || project.watchedByAve === undefined) return null;
-    const owned = await findWorkChat(ctx.db, { kind: "project", project });
-    return {
-      threadId: project.watchedByAve,
-      kindLabel: "project",
-      title: project.title,
-      repoId: project.repoId,
-      parentId: owned?.chat._id,
-    };
-  }
-  const task = await ctx.db.get(child.taskId);
-  if (!task || task.watchedByAve === undefined) return null;
-  const owned = await findWorkChat(ctx.db, { kind: "task", task });
+  const project = await ctx.db.get(child.projectId);
+  if (!project || project.watchedByAve === undefined) return null;
+  const owned = await findWorkChat(ctx.db, { kind: "project", project });
   return {
-    threadId: task.watchedByAve,
-    kindLabel: "task",
-    title: task.title,
-    repoId: task.repoId,
+    threadId: project.watchedByAve,
+    kindLabel: "project",
+    title: project.title,
+    repoId: project.repoId,
     parentId: owned?.chat._id,
   };
 }
@@ -76,11 +64,7 @@ async function clearWatch(
     await ctx.db.patch(child.sessionId, { watchedByAve: undefined });
     return;
   }
-  if (child.kind === "project") {
-    await ctx.db.patch(child.projectId, { watchedByAve: undefined });
-    return;
-  }
-  await ctx.db.patch(child.taskId, { watchedByAve: undefined });
+  await ctx.db.patch(child.projectId, { watchedByAve: undefined });
 }
 
 async function resolveChildOutcome(

@@ -4,7 +4,7 @@ import { WORK_DIR } from "./config.js";
 import type { JsonObject, JsonValue } from "./types.js";
 import { log, tryParseJson } from "./utils.js";
 
-export type McpServerDefinition =
+type McpServerDefinition =
   | { type: "http"; url: string; headers: Record<string, string> }
   | { type: "sse"; url: string; headers: Record<string, string> }
   | {
@@ -18,7 +18,7 @@ export type McpServers = Record<string, McpServerDefinition>;
 
 const EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 
-export interface ConnectorMcpEntry {
+interface ConnectorMcpEntry {
   name: string;
   label: string;
   url: string;
@@ -55,7 +55,7 @@ function stringField(value: JsonObject, key: string): string | null {
   return typeof field === "string" && field.length > 0 ? field : null;
 }
 
-export function parseConnectorMcpEntries(
+function parseConnectorMcpEntries(
   text: string | undefined,
 ): ConnectorMcpEntry[] {
   const parsed = text ? tryParseJson(text) : null;

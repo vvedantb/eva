@@ -54,6 +54,7 @@ import {
   collectForkPrefix,
   forkThreadTitle,
   formatForkPrompt,
+  hasInlineRetry,
   placeChatUiPanels,
   SANDBOX_CHAT_COPY,
 } from "@eva/shared";
@@ -125,10 +126,8 @@ import {
   parsePendingQuestion,
 } from "@eva/shared/pendingQuestion";
 
-import {
-  ChatMessageScroll,
-  useLinkedMessageId,
-} from "@/lib/components/chat/messageLink";
+import { useLinkedMessageId } from "@/lib/components/chat/messageLink";
+import { ChatMessageScroll } from "@/lib/components/chat/ChatMessageScroll";
 
 export interface ChatSendOptions {
   draftContent?: string;
@@ -982,7 +981,7 @@ function ChatBodyInner({
           sandboxRunning={sandboxRunning}
           turnCheckpoint={hideGitDetails ? undefined : turnCheckpoint}
           onRetryTurn={
-            message.errorType !== undefined ? handleRetryTurn : undefined
+            hasInlineRetry(message.errorType) ? handleRetryTurn : undefined
           }
           precedingUser={precedingUser}
           citeHighlight={citations?.highlightedMessageId === message._id}

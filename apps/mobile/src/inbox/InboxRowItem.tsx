@@ -131,8 +131,8 @@ function RepoMark({ repo }: { repo: InboxRepo }) {
 }
 
 function InboxRowAction({ row, onReply }: { row: InboxRow; onReply: () => void }) {
-  const retry = useMutation(api.agentTasks.startExecution);
-  const { prUrl, taskId } = row;
+  const retry = useMutation(api.sessions.startExecution);
+  const { prUrl, sessionId } = row;
   if (row.action === "answer") {
     return (
       <Button size="sm" variant="outline" fullWidth={false} onPress={onReply}>
@@ -147,13 +147,13 @@ function InboxRowAction({ row, onReply }: { row: InboxRow; onReply: () => void }
       </Button>
     );
   }
-  if (row.action === "retry" && taskId) {
+  if (row.action === "retry" && sessionId) {
     return (
       <Button
         size="sm"
         variant="outline"
         fullWidth={false}
-        onPress={() => retry({ id: taskId }).catch(() => toast.error("Couldn't retry the task", { id: "inbox-retry" }))}
+        onPress={() => retry({ id: sessionId }).catch(() => toast.error("Couldn't retry the task", { id: "inbox-retry" }))}
       >
         Retry
       </Button>

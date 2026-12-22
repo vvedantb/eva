@@ -6,7 +6,11 @@ import { formatMessagePreview } from "../_messages/preview";
 import { authorDisplayName, teamMentionRecipients } from "./mentionRecipients";
 import { stripMentionTokens } from "./resolveDocMentions";
 import { stripSkillTokens } from "./skillToken";
-import { sessionOwner } from "../_sessions/owner";
+import {
+  coordinatorProjectId,
+  asWorkSession,
+  type WorkSession,
+} from "../_sessions/record";
 import { isNeedsYouNotification } from "@eva/shared/notificationRouting";
 import {
   followingParticipantIds,
@@ -21,7 +25,7 @@ export type ChatMentionSurface =
       chat?: Doc<"sessionChats">;
     }
   | { kind: "project"; project: Doc<"projects"> }
-  | { kind: "task"; task: Doc<"agentTasks"> };
+  | { kind: "task"; session: WorkSession };
 
 const SURFACE_NAME: Record<ChatMentionSurface["kind"], string> = {
   session: "session",
@@ -33,7 +37,6 @@ function notificationTarget(surface: ChatMentionSurface): {
   repoId?: Id<"githubRepos">;
   sessionId?: Id<"sessions">;
   projectId?: Id<"projects">;
-  taskId?: Id<"agentTasks">;
 } {
   switch (surface.kind) {
     case "session":
@@ -42,9 +45,9 @@ function notificationTarget(surface: ChatMentionSurface): {
       return { repoId: surface.project.repoId, projectId: surface.project._id };
     case "task":
       return {
-        repoId: surface.task.repoId,
-        projectId: surface.task.projectId,
-        taskId: surface.task._id,
+        repoId: surface.session.repoId,
+        projectId: surface.session.projectId,
+        sessionId: surface.session._id,
       };
   }
 }
@@ -56,7 +59,7 @@ function surfaceTitle(surface: ChatMentionSurface): string {
     case "project":
       return surface.project.title;
     case "task":
-      return surface.task.title;
+      return surface.session.title;
   }
 }
 
@@ -65,18 +68,13 @@ async function ownerSurface(
   surface: ChatMentionSurface,
 ): Promise<ChatMentionSurface> {
   if (surface.kind !== "session") return surface;
-  const owner = surface.chat
-    ? sessionOwner(surface.session)
-    : sessionOwner(surface.session);
-  if (owner.kind === "task") {
-    const task = await ctx.db.get(owner.taskId);
-    return task ? { kind: "task", task } : surface;
-  }
-  if (owner.kind === "project") {
-    const project = await ctx.db.get(owner.projectId);
+  const projectId = coordinatorProjectId(surface.session);
+  if (projectId !== undefined) {
+    const project = await ctx.db.get(projectId);
     return project ? { kind: "project", project } : surface;
   }
-  return surface;
+  const work = asWorkSession(surface.session);
+  return work?.projectId !== undefined ? { kind: "task", session: work } : surface;
 }
 
 const OWN_MENTIONS_SCAN = 100;
@@ -97,7 +95,7 @@ async function answerOwnChatMentions(
   ).filter(isNeedsYouNotification);
   if (unread.length === 0) return;
   const target = notificationTarget(await ownerSurface(ctx, surface));
-  const chatTarget = target.taskId ?? target.sessionId ?? target.projectId;
+  const chatTarget = target.sessionId ?? target.projectId;
   for (const row of unread) {
     if (row.chatTarget === chatTarget && row.threadRootId === undefined) {
       await ctx.db.patch(row._id, { read: true });

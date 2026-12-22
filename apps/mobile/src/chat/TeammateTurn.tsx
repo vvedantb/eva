@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { Text, View, type ViewStyle } from "react-native";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { renderChatLink } from "@/chat/DocLinkText";
+import { ModelIcon, type TurnModel } from "@/chat/MessageDetails";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
@@ -25,26 +26,38 @@ export const TEAMMATE_FOOTER_INSET = "pl-8";
 
 /**
  * The teammate's first name above their bubble: `text-2xs font-medium`, muted,
- * left inset `CHAT_NAME_INSET` (it starts at the bubble text), then " · " and the clock time when `at` is set, as the web.
+ * left inset `CHAT_NAME_INSET` (it starts at the bubble text), then " · " and the clock time when `at` is set,
+ * then " · " and the turn's provider icon when `model` is set, as the web. The icon's title holds the model and account.
  */
-export function TeammateName({ name, at }: { name: string; at?: number }) {
+export function TeammateName({ name, at, model }: { name: string; at?: number; model?: TurnModel }) {
   const theme = EVA_THEME[useScheme()];
-  return (
+  const label = (
     <Text
       numberOfLines={1}
-      className="font-instrument-sans-medium"
-      style={{ paddingLeft: CHAT_NAME_INSET, fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
+      className="font-instrument-sans-medium shrink"
+      style={{ fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
     >
       {name}
       {at !== undefined ? <SenderTime at={at} /> : null}
+      {model ? <SenderTime separatorOnly /> : null}
     </Text>
+  );
+  return (
+    <View className="flex-row items-center" style={{ paddingLeft: CHAT_NAME_INSET }}>
+      {label}
+      {model ? (
+        <View style={{ opacity: 0.7 }}>
+          <ModelIcon {...model} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
-function SenderTime({ at }: { at: number }) {
+function SenderTime(props: { at: number } | { separatorOnly: true }) {
   return (
     <Text className="font-instrument-sans" style={{ fontWeight: "400", opacity: 0.7 }}>
-      {` · ${formatClockTime(at)}`}
+      {"at" in props ? ` · ${formatClockTime(props.at)}` : " · "}
     </Text>
   );
 }
@@ -78,8 +91,7 @@ export function EvaTeammateBubble({ joinsNext, fill, children }: { joinsNext: bo
   );
 }
 
-/** An icon and a sender name above a bubble, then " · " and the time when `at` is set, as the web `SenderRow`. */
-export function SenderRow({ icon, name, at }: { icon: ReactNode; name: string; at?: number }) {
+function SenderRow({ icon, name, at }: { icon: ReactNode; name: string; at?: number }) {
   const theme = EVA_THEME[useScheme()];
   const textStyle = { fontSize: 11, lineHeight: 16, color: theme.mutedForeground };
   return (
@@ -93,7 +105,7 @@ export function SenderRow({ icon, name, at }: { icon: ReactNode; name: string; a
   );
 }
 
-export function EvaSenderRow({ at }: { at?: number }) {
+function EvaSenderRow({ at }: { at?: number }) {
   return <SenderRow icon={<IconEva title="Eva" size={16} />} name={BUBBLE_CHAT_NAME.coordinator} at={at} />;
 }
 

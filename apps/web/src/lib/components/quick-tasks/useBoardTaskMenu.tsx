@@ -21,9 +21,9 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 const TASK_MENU_ID_ATTRIBUTE = "data-task-id";
 
 type ActiveMenu =
-  | { taskId: Id<"agentTasks">; via: "context" }
+  | { taskId: Id<"sessions">; via: "context" }
   | {
-      taskId: Id<"agentTasks">;
+      taskId: Id<"sessions">;
       via: "kebab";
       open: boolean;
       anchor: DOMRect;
@@ -82,7 +82,7 @@ export function useBoardTaskMenu({
     ) : null;
 
   return {
-    openKebab: (taskId: Id<"agentTasks">, button: HTMLElement) =>
+    openKebab: (taskId: Id<"sessions">, button: HTMLElement) =>
       setActive({
         taskId,
         via: "kebab",
@@ -133,7 +133,7 @@ function ActiveTaskMenu({
   const { menuProps, dialogs } = useTaskMenu({
     id: task._id,
     title: task.title,
-    status: task.status,
+    status: task.workStatus,
     href: placement.hrefFor(task),
     showOpenInNewTab: true,
     projectId: task.projectId,

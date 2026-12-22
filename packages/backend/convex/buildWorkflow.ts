@@ -1,5 +1,7 @@
 import { v } from "convex/values";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { loadWorkSession, type WorkSession } from "./_sessions/record";
 import { normalizeIdOrThrow } from "./functions";
 import {
   mergeHandedTask,
@@ -23,77 +25,83 @@ export const scheduleReadyTasks = internalMutation({
   },
 });
 
+async function coordinatorProjectSession(
+  ctx: MutationCtx,
+  projectId: string,
+  sessionId: Id<"sessions">,
+): Promise<WorkSession> {
+  const session = await loadWorkSession(ctx.db, sessionId);
+  if (!session || String(session.projectId) !== projectId) {
+    throw new Error("That task is not part of this project.");
+  }
+  return session;
+}
+
 /**
- * The coordinator restarts a failed child task, once (`retryFailedTask`),
+ * The coordinator restarts a failed project session, once (`retryFailedTask`),
  * with a note on what went wrong that the retried run's prompt carries.
- * Internal: the coordinator's `retry_task` tool calls it; a person restarts a
- * task with `agentTasks.startExecution`, which does not use the count.
+ * Internal: the coordinator's `retry_session` tool calls it; a person restarts
+ * a session with `sessions.startExecution`, which does not use the count.
  */
 export const retryFailedTaskAsCoordinator = internalMutation({
   args: {
     projectId: v.string(),
-    taskId: v.string(),
+    sessionId: v.string(),
     note: v.string(),
     model: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const taskId = normalizeIdOrThrow(ctx.db, "agentTasks", args.taskId, "Task");
-    const task = await ctx.db.get(taskId);
-    if (!task || String(task.projectId) !== args.projectId) {
-      throw new Error("That task is not part of this project.");
-    }
+    const sessionId = normalizeIdOrThrow(ctx.db, "sessions", args.sessionId, "Session");
+    const session = await coordinatorProjectSession(ctx, args.projectId, sessionId);
     if (args.model !== undefined) {
-      await setWorkChatModel(ctx, { kind: "task", task }, args.model);
+      await setWorkChatModel(ctx, { kind: "work", session }, args.model);
     }
-    await retryFailedTask(ctx, taskId, args.note);
+    await retryFailedTask(ctx, sessionId, args.note);
     return null;
   },
 });
 
 /**
- * The coordinator's `start_task`: starts a handed task (`startHandedTask`).
- * A picked `model` goes on the task's chat first, so its run starts on it.
+ * The coordinator's `start_session`: starts a handed session (`startHandedTask`).
+ * A picked `model` goes on the session's chat first, so its run starts on it.
  */
 export const startTaskAsCoordinator = internalMutation({
   args: {
     projectId: v.string(),
-    taskId: v.string(),
+    sessionId: v.string(),
     model: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const taskId = normalizeIdOrThrow(ctx.db, "agentTasks", args.taskId, "Task");
+    const sessionId = normalizeIdOrThrow(ctx.db, "sessions", args.sessionId, "Session");
     if (args.model !== undefined) {
-      const task = await ctx.db.get(taskId);
-      if (!task || String(task.projectId) !== args.projectId) {
-        throw new Error("That task is not part of this project.");
-      }
-      await setWorkChatModel(ctx, { kind: "task", task }, args.model);
+      const session = await coordinatorProjectSession(ctx, args.projectId, sessionId);
+      await setWorkChatModel(ctx, { kind: "work", session }, args.model);
     }
     await startHandedTask(
       ctx,
       normalizeIdOrThrow(ctx.db, "projects", args.projectId, "Project"),
-      taskId,
+      sessionId,
     );
     return null;
   },
 });
 
 /**
- * The coordinator's `merge_task_into`: closes a handed task as added
- * to an open task (`mergeHandedTask`). Returns the target's task number.
+ * The coordinator's `merge_session_into`: closes a handed session as added
+ * to an open one (`mergeHandedTask`). Returns the target's session number.
  */
 export const mergeTaskIntoAsCoordinator = internalMutation({
-  args: { projectId: v.string(), taskId: v.string(), intoTaskId: v.string() },
-  returns: v.object({ intoTaskNumber: v.optional(v.number()) }),
+  args: { projectId: v.string(), sessionId: v.string(), intoSessionId: v.string() },
+  returns: v.object({ intoNumId: v.optional(v.number()) }),
   handler: async (ctx, args) => {
     const into = await mergeHandedTask(
       ctx,
       normalizeIdOrThrow(ctx.db, "projects", args.projectId, "Project"),
-      normalizeIdOrThrow(ctx.db, "agentTasks", args.taskId, "Task"),
-      normalizeIdOrThrow(ctx.db, "agentTasks", args.intoTaskId, "Task"),
+      normalizeIdOrThrow(ctx.db, "sessions", args.sessionId, "Session"),
+      normalizeIdOrThrow(ctx.db, "sessions", args.intoSessionId, "Session"),
     );
-    return { intoTaskNumber: into.taskNumber };
+    return { intoNumId: into.numId };
   },
 });

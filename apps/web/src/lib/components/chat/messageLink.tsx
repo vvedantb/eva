@@ -1,7 +1,5 @@
-import { useRef } from "react";
 import { useQueryState } from "nuqs";
-import { useStickToBottomContext } from "use-stick-to-bottom";
-import { toast } from "@vvedantb/ui";
+import { copyLink } from "@/lib/utils/copyLink";
 import { MESSAGE_LINK_PARAM, messageLinkHref } from "@eva/shared/messageLink";
 import { messageLinkParser } from "@/lib/search-params";
 
@@ -10,9 +8,7 @@ export function messageLinkUrl(messageId: string): string {
 }
 
 export function copyMessageLink(messageId: string) {
-  void navigator.clipboard
-    .writeText(messageLinkUrl(messageId))
-    .then(() => toast.success("Link copied"));
+  copyLink(messageLinkUrl(messageId));
 }
 
 export function useLinkedMessageId(): string | null {
@@ -25,32 +21,4 @@ export function useShowMessage(): (messageId: string) => void {
   return (messageId) => {
     void setMessageId(messageId);
   };
-}
-
-export function ChatMessageScroll({
-  messageId,
-  block,
-  smooth = false,
-}: {
-  messageId: string;
-  block: ScrollLogicalPosition;
-  smooth?: boolean;
-}) {
-  const { scrollRef, stopScroll } = useStickToBottomContext();
-  const scrolledRef = useRef(false);
-
-  const ref = (node: HTMLSpanElement | null) => {
-    if (!node || scrolledRef.current) return;
-    scrolledRef.current = true;
-    stopScroll();
-    requestAnimationFrame(() => {
-      scrollRef.current
-        ?.querySelector<HTMLElement>(
-          `[data-message-id="${CSS.escape(messageId)}"]`,
-        )
-        ?.scrollIntoView({ block, behavior: smooth ? "smooth" : "auto" });
-    });
-  };
-
-  return <span ref={ref} hidden />;
 }

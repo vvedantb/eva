@@ -17,7 +17,7 @@ describe("Manager Ave instructions", () => {
       "render_ui",
       "send_email",
       "create_automation",
-      "schedule_task",
+      "schedule_session",
     ]) {
       expect(instructions).not.toContain(`\`${excluded}\``);
     }

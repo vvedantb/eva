@@ -10,7 +10,6 @@ import schema from "../convex/schema";
 import { recordTurnChange } from "../convex/chatLog";
 import { buildEditPrompt } from "../convex/_sessions/prompts";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|chat-log";
@@ -28,21 +27,14 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await insertStandaloneSession(ctx.db, {
+    const sessionId = await ctx.db.insert("sessions", {
       repoId,
       userId,
+      createdBy: userId,
       title: "Build the log",
       status: "active",
+      workStatus: "in_progress",
       numId: 1,
-    });
-    const taskId = await ctx.db.insert("agentTasks", {
-      repoId,
-      title: "Quick log",
-      status: "code_review",
-      numId: 2,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: userId,
     });
     const projectId = await ctx.db.insert("projects", {
       repoId,
@@ -52,7 +44,18 @@ async function fixture() {
       numId: 3,
       updatedAt: now,
     });
-    return { sessionId, taskId, projectId };
+    const quickSessionId = await ctx.db.insert("sessions", {
+      repoId,
+      userId,
+      createdBy: userId,
+      title: "Quick log",
+      status: "closed",
+      workStatus: "code_review",
+      numId: 2,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { sessionId, quickSessionId, projectId };
   });
   return {
     t,
@@ -69,24 +72,22 @@ describe("chat log", () => {
       const f = await fixture();
       const sources = [
         { kind: "session" as const, sessionId: f.sessionId },
-        { kind: "task" as const, taskId: f.taskId },
+        { kind: "session" as const, sessionId: f.quickSessionId },
         { kind: "project" as const, projectId: f.projectId },
       ];
-      for (const source of sources) {
+      for (const [index, source] of sources.entries()) {
         await f.asUser.mutation(api.chatLog.append, {
           source,
           kind: "note",
           author: "user",
-          title: `Note for ${source.kind}`,
+          title: `Note ${index}`,
         });
       }
-      for (const source of sources) {
+      for (const [index, source] of sources.entries()) {
         const rows = await f.asUser.query(api.chatLog.listForSource, {
           source,
         });
-        expect(rows.map((row) => row.title)).toEqual([
-          `Note for ${source.kind}`,
-        ]);
+        expect(rows.map((row) => row.title)).toEqual([`Note ${index}`]);
       }
     },
     TIMEOUT_MS,
@@ -128,7 +129,7 @@ describe("chat log", () => {
     async () => {
       const f = await fixture();
       const other = await f.asUser.mutation(api.chatLog.append, {
-        source: { kind: "task", taskId: f.taskId },
+        source: { kind: "session", sessionId: f.quickSessionId },
         kind: "decision",
         author: "agent",
         title: "Task decision",
@@ -382,7 +383,7 @@ describe("chat log", () => {
         supersedesId: decisionId,
       });
       await f.asUser.mutation(api.chatLog.append, {
-        source: { kind: "task", taskId: f.taskId },
+        source: { kind: "session", sessionId: f.quickSessionId },
         kind: "note",
         author: "user",
         title: "Task note",
@@ -401,7 +402,7 @@ describe("chat log", () => {
           latestTitle: log.latestTitle,
         })),
       ).toEqual([
-        { kind: "task", entryCount: 1, decisionCount: 0, latestTitle: "Task note" },
+        { kind: "session", entryCount: 1, decisionCount: 0, latestTitle: "Task note" },
         {
           kind: "session",
           entryCount: 2,

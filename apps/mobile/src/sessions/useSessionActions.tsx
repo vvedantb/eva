@@ -298,9 +298,9 @@ export function useSessionActions({
                 if (!target) return;
                 toast.loading("Adding to project…", { id: "session-add-to-project" });
                 addToProject({ sessionId: target.sessionId, projectId: project._id }).then(
-                  ({ taskId }) => {
+                  (added) => {
                     toast.success(`Added to ${project.title}`, { id: "session-add-to-project" });
-                    router.push({ pathname: "/chat/[target]", params: { target: taskId } });
+                    router.push({ pathname: "/chat/[target]", params: { target: added.sessionId } });
                   },
                   () => toast.error("Couldn't add the session", { id: "session-add-to-project" }),
                 );

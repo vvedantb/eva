@@ -53,7 +53,7 @@ export default function NewWorkScreen() {
   const lastRepoId = useLastRepoId();
   const first =
     repos?.find((candidate) => candidate._id === params.repoId) ?? repos?.find((candidate) => candidate._id === lastRepoId) ?? repos?.[0];
-  const linkedDrafts = useQuery(api.agentTasks.listDrafts, params.draftId && first ? { repoId: first._id } : "skip");
+  const linkedDrafts = useQuery(api.sessions.listDrafts, params.draftId && first ? { repoId: first._id } : "skip");
   const initialDraft = linkedDrafts?.find((draft) => draft._id === params.draftId);
   const stackOn = Number(params.stackOn);
   const stack =
@@ -94,13 +94,13 @@ function NewWorkForm({
   const [picked, setPicked] = useState<Id<"githubRepos">>(initialRepo._id);
   const repo = repos.find((candidate) => candidate._id === picked) ?? initialRepo;
   const repoArgs = { repoId: repo._id };
-  const tasks = useQuery(api.agentTasks.getAllTasks, repoArgs);
+  const repoTags = useQuery(api.sessions.listTags, repoArgs);
   const projects = useQuery(api.projects.list, repoArgs);
-  const submitNewWork = useMutation(api.agentTasks.submitNewWork);
-  const saveDraft = useMutation(api.agentTasks.saveDraft);
+  const submitNewWork = useMutation(api.sessions.submitNewWork);
+  const saveDraft = useMutation(api.sessions.saveDraft);
   const codebases = useCodebases(repos);
   const [pickingRepo, setPickingRepo] = useState(false);
-  const drafts = useQuery(api.agentTasks.listDrafts, repoArgs);
+  const drafts = useQuery(api.sessions.listDrafts, repoArgs);
   const navigation = useNavigation();
 
   const [priority, setPriority] = useState<Priority | undefined>(initialDraft?.priority);
@@ -116,7 +116,7 @@ function NewWorkForm({
     seededBranch ? { repoId: initialRepo._id, branch: seededBranch } : null,
   );
   const [saving, setSaving] = useState<NewWorkSubmit["kind"] | null>(null);
-  const [activeDraftId, setActiveDraftId] = useState<Id<"agentTasks"> | null>(initialDraft?._id ?? null);
+  const [activeDraftId, setActiveDraftId] = useState<Id<"sessions"> | null>(initialDraft?._id ?? null);
 
   const project = useQuery(api.projects.get, projectId ? { id: projectId } : "skip");
   const model = pickedModel ?? normalizeAIModel(repo.defaultModel);
@@ -160,7 +160,7 @@ function NewWorkForm({
     return () => queueMicrotask(unsubscribe);
   }, [navigation, draftToSave, saveDraft]);
 
-  const allTags = [...new Set([...TASK_TAGS, ...(tasks ?? []).flatMap((task) => task.tags ?? [])])].sort();
+  const allTags = [...new Set([...TASK_TAGS, ...(repoTags ?? [])])].sort();
   const canSubmit = saving === null && prompt.trim().length > 0 && displayBranch.length > 0;
 
   const changeRepo = (repoId: Id<"githubRepos">) => {

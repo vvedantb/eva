@@ -9,6 +9,10 @@ import { writeReport } from "./report.mjs";
 
 const backend = fileURLToPath(new URL("../../", import.meta.url));
 const limits = {
+  "reviews.firstPage": [10, 25],
+  "reviews.fullList": [25, 60],
+  "reviews.overview": [12, 40],
+  "reviews.revisit": [1, 5],
   "mcp.ping": [3, 10],
   "mcp.initialize": [5, 15],
   "mcp.direct": [8, 25],
@@ -30,8 +34,14 @@ try {
   execSync("bun test ./loadtest/mcp.bench.ts", {
     cwd: backend, stdio: "pipe", env: { ...process.env, EVA_MCP_SAMPLES: samples },
   });
-  const measurements = z.record(z.string(), z.array(z.number())).parse(JSON.parse(readFileSync(samples, "utf8")));
-  const data = new Map(Object.entries(measurements));
+  const reviews = join(dir, "reviews.json");
+  execSync("bun test ./loadtest/reviews.bench.ts", {
+    cwd: backend, stdio: "pipe", env: { ...process.env, EVA_REVIEW_SAMPLES: reviews },
+  });
+  const schema = z.record(z.string(), z.array(z.number()));
+  const data = new Map([samples, reviews].flatMap(file =>
+    Object.entries(schema.parse(JSON.parse(readFileSync(file, "utf8")))),
+  ));
   for (const [key, values] of data) {
     assert.equal(values.length, key === "mcp.catalogKiB" ? 1 : 20, key);
   }
@@ -72,8 +82,8 @@ try {
     assert.ok(statSync(join(dir, artifact)).size);
   }
   writeReport(data, limits, [
-    "### Eva MCP and build benchmarks", "",
-    "Local MCP handler with 20 warm samples. Builds include Node startup. Times in ms except catalog KiB and module count.", "",
+    "### Eva Reviews, MCP and build benchmarks", "",
+    "20 local samples for Reviews (mock GitHub) and MCP. Builds include Node startup. Times in ms except catalog KiB and module count.", "",
   ]);
 } finally {
   rmSync(dir, { recursive: true, force: true });

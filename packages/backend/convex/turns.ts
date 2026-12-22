@@ -20,17 +20,8 @@ import {
   type ChatAlert,
 } from "./_chat/surfaceAdapters";
 import { tearDownStaleAgentJob } from "./_agentJobs/slot";
-import {
-  clearStreamingActivity,
-  touchStreamingEntity,
-  upsertStreamingActivity,
-} from "./streaming";
-import {
-  authMutation,
-  authQuery,
-  hasRepoAccess,
-  hasTaskAccess,
-} from "./functions";
+import { clearStreamingActivity, upsertStreamingActivity } from "./streaming";
+import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import {
   acquireTurnLease,
   advanceTurn,
@@ -48,7 +39,7 @@ import {
   type ExpiredTurnLeaseCause,
 } from "./_chat/turnLease";
 import {
-  chatTurnEntityIdValidator,
+  chatParentIdValidator,
   turnEntityIdValidator,
   turnStateValidator,
 } from "./_validators/tableFields";
@@ -107,12 +98,6 @@ async function readLegacyExecuting(
     }
     return false;
   }
-  const taskId = ctx.db.normalizeId("agentTasks", entityId);
-  if (taskId) {
-    const task = await ctx.db.get(taskId);
-    if (!task || !(await hasTaskAccess(ctx.db, task, userId))) return null;
-    return false;
-  }
   const projectId = ctx.db.normalizeId("projects", entityId);
   if (!projectId) return null;
   const project = await ctx.db.get(projectId);
@@ -123,7 +108,7 @@ async function readLegacyExecuting(
 }
 
 export const getChatStatus = authQuery({
-  args: { entityId: chatTurnEntityIdValidator },
+  args: { entityId: chatParentIdValidator },
   returns: v.union(chatTurnStatusValidator, v.null()),
   handler: async (ctx, args): Promise<ChatTurnStatus | null> =>
     await readChatStatus(ctx, ctx.userId, args.entityId),
@@ -179,17 +164,13 @@ async function applyFencedHeartbeat(
     leaseGeneration: args.leaseGeneration,
     streamingEntityId: args.entityId,
   });
-  if (lease.status === "terminal") return lease;
-  if (args.touchOnly) {
-    await touchStreamingEntity(ctx, args.entityId);
-  } else {
-    await upsertStreamingActivity(ctx, {
-      entityId: args.entityId,
-      currentActivity: args.currentActivity ?? "[]",
-      currentContent: args.currentContent,
-      pendingQuestion: args.pendingQuestion,
-    });
-  }
+  if (lease.status === "terminal" || args.touchOnly) return lease;
+  await upsertStreamingActivity(ctx, {
+    entityId: args.entityId,
+    currentActivity: args.currentActivity ?? "[]",
+    currentContent: args.currentContent,
+    pendingQuestion: args.pendingQuestion,
+  });
   return lease;
 }
 

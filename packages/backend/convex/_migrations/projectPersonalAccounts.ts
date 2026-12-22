@@ -6,6 +6,7 @@ import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
 import { projectRetiresSession } from "../_sessions/ownedSession";
 import { findWorkChat } from "../_sessions/ownerState";
 import { listProjectTasks } from "../_projects/scheduler";
+import { findMainChat } from "../_sessionChats/helpers";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
 import {
   pagedReader,
@@ -16,7 +17,7 @@ import {
 const resultValidator = v.object({
   projectId: v.id("projects"),
   providerAccountId: v.id("userProviderAccounts"),
-  taskIds: v.array(v.id("agentTasks")),
+  sessionIds: v.array(v.id("sessions")),
 });
 
 type ProjectResult = typeof resultValidator.type;
@@ -47,7 +48,7 @@ export const moveProjectsOffSeededTeam = internalMutation({
       results.push({
         projectId: project._id,
         providerAccountId,
-        taskIds: taskChats.map(({ taskId }) => taskId),
+        sessionIds: taskChats.map(({ sessionId }) => sessionId),
       });
       if (args.dryRun) continue;
       const updatedAt = Date.now();
@@ -66,17 +67,17 @@ async function teamTaskChats(
   ctx: MutationCtx,
   project: Doc<"projects">,
   provider: string,
-): Promise<{ taskId: Id<"agentTasks">; chatId: Id<"sessionChats"> }[]> {
-  const found: { taskId: Id<"agentTasks">; chatId: Id<"sessionChats"> }[] = [];
-  for (const task of await listProjectTasks(ctx.db, project._id)) {
-    if (isTerminalTaskStatus(task.status)) continue;
-    const own = await findWorkChat(ctx.db, { kind: "task", task });
+): Promise<{ sessionId: Id<"sessions">; chatId: Id<"sessionChats"> }[]> {
+  const found: { sessionId: Id<"sessions">; chatId: Id<"sessionChats"> }[] = [];
+  for (const session of await listProjectTasks(ctx.db, project._id)) {
+    if (isTerminalTaskStatus(session.workStatus)) continue;
+    const chat = await findMainChat(ctx.db, session._id);
     if (
-      own &&
-      own.chat.providerAccountId === undefined &&
-      getAIModelProvider(own.chat.lastModel) === provider
+      chat &&
+      chat.providerAccountId === undefined &&
+      getAIModelProvider(chat.lastModel) === provider
     ) {
-      found.push({ taskId: task._id, chatId: own.chat._id });
+      found.push({ sessionId: session._id, chatId: chat._id });
     }
   }
   return found;

@@ -7,7 +7,6 @@ import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { createNotification } from "../convex/notifications";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|mobile-push";
@@ -30,7 +29,8 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await insertStandaloneSession(ctx.db, {
+    const sessionId = await ctx.db.insert("sessions", {
+      workStatus: "in_progress",
       repoId,
       userId,
       title: "Fix the login bug",

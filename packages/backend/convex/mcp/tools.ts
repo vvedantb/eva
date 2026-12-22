@@ -23,9 +23,10 @@ import {
 import { defineTool, type EvaTool } from "./registry";
 import {
   applyProjectToolPolicy,
+  MCP_ENTITY_KINDS,
   projectCallerOf,
-  resolveNewTaskProject,
-  type NewTaskProject,
+  resolveNewSessionProject,
+  type NewSessionProject,
 } from "./projectScope";
 import { projectTools, siblingRowRefusal } from "./projectTools";
 import { projectPreviewTools } from "./projectPreviewTools";
@@ -35,6 +36,7 @@ import { previewTools } from "../_mcp/previewTools";
 import { renderUiTool } from "../_mcp/renderUiTool";
 import { renderHtmlTool } from "../_mcp/renderHtmlTool";
 import { sendEmailTool } from "../_mcp/sendEmailTool";
+import { reportBrokenEnvironmentTool } from "../_mcp/reportBrokenEnvironmentTool";
 import {
   submitFeedbackTool,
   type SubmitFeedbackOutcome,
@@ -60,7 +62,7 @@ import {
   mcpAccountArg,
   mcpCallerSender,
   mcpModelArg,
-  mcpTaskModelArg,
+  mcpSessionModelArg,
   type McpCredentials,
   type RepoInfo,
 } from "./toolShared";
@@ -69,7 +71,7 @@ const MODEL_COORDINATOR_ONLY =
   "model works only in a project coordinator chat. Drop it to use the default.";
 
 const START_AT_COORDINATOR_ONLY =
-  "startAt works only in a project coordinator chat. To start a quick task later, create it, then call schedule_task.";
+  "startAt works only in a project coordinator chat. To start a session later, create it, then call schedule_session.";
 
 export const ASK_TEAMMATE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "list_work_profiles",
@@ -88,10 +90,10 @@ export const AVE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "list_entities",
   "get_agent_state",
   "send_agent_message",
+  "launch_session",
   "create_session",
-  "create_task",
-  "create_and_run_task",
-  "create_tasks_batch",
+  "create_and_start_session",
+  "create_sessions_batch",
   "create_project",
   "stop_agent",
   "cancel_queued_message",
@@ -157,7 +159,7 @@ export function buildTools(
     defineTool({
       name: "list_repos",
       description:
-        'List all GitHub repos you have access to, plus your saved codebase groups. Call this first to discover available repos and their instructions for data routing (e.g. which backend to query for which data), and to find a "group" name for create_session\'s multi-repo session.',
+        'List all GitHub repos you have access to, plus your saved codebase groups. Call this first to discover available repos and their instructions for data routing (e.g. which backend to query for which data), and to find a "group" name for launch_session\'s multi-repo session.',
       mutating: false,
       input: {},
       handler: async () => {
@@ -629,6 +631,30 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     }),
   );
 
+  const isUnattendedRun =
+    !isAve && entityId !== undefined && entityKind === undefined;
+  if (isUnattendedRun && scopedRepoId !== undefined) {
+    tools.push(
+      reportBrokenEnvironmentTool(async (problem) => {
+        const { userId } = await getContext();
+        const stored = await ctx.runMutation(
+          internal.feedback.createExternalFromAgent,
+          {
+            userId,
+            repoId: scopedRepoId,
+            sentiment: "negative",
+            comment: `Broken environment: ${problem}`,
+          },
+        );
+        if (stored.status === "rate_limited") {
+          console.error(
+            `[MCP][report_broken_environment] daily limit reached, not stored: entityId=${entityId}`,
+          );
+        }
+      }),
+    );
+  }
+
   if (entityKind !== undefined && chatContentId !== undefined) {
     tools.push(
       ...previewTools({
@@ -653,12 +679,12 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     return matchRepoByName(await getUserRepos(userId), repoName, app);
   }
 
-  async function watchTaskAsAve(taskId: string): Promise<void> {
+  async function watchSessionAsAve(sessionId: string): Promise<void> {
     if (aveThreadId === undefined) return;
     await ctx.runAction(internal.mcp.nodeActions.orchestratorSetWatch, {
       clerkUserId,
-      kind: "task",
-      id: taskId,
+      kind: "session",
+      id: sessionId,
       aveThreadId,
     });
   }
@@ -668,27 +694,27 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     .datetime({ offset: true })
     .optional()
     .describe(
-      'Project coordinator only: start this task at this time instead of at once ("in 2 days", "Friday at 9"), as an ISO 8601 time with the offset of the person\'s time zone from the turn header, e.g. "2026-12-12T09:00:00+01:00". Must be in the future. Reply with the date and time it starts. The task starts when the code may have changed: write its brief so it stands alone and checks the current state first ("If the flag is already gone, report that and stop.").',
+      'Project coordinator only: start this session at this time instead of at once ("in 2 days", "Friday at 9"), as an ISO 8601 time with the offset of the person\'s time zone from the turn header, e.g. "2026-12-12T09:00:00+01:00". Must be in the future. Reply with the date and time it starts. The session starts when the code may have changed: write its brief so it stands alone and checks the current state first ("If the flag is already gone, report that and stop.").',
     );
 
   const linkedRepoNamesArg = z
     .array(z.string())
     .optional()
     .describe(
-      'Project coordinator only: other repos this task changes together with its own (same name grammar as repoName). They are checked out in the same sandbox and each gets its own PR. Use it only when one change must land in several repos together.',
+      'Project coordinator only: other repos this session changes together with its own (same name grammar as repoName). They are checked out in the same sandbox and each gets its own PR. Use it only when one change must land in several repos together.',
     );
 
-  const taskArgs = {
+  const sessionArgs = {
     title: z
       .string()
       .optional()
       .describe(
-        "Short task title. If omitted, the task is titled from its description.",
+        "Short session title. If omitted, the session is titled from its description.",
       ),
     description: z
       .string()
       .describe(
-        "The full prompt, plan, or instructions for the task (plain text or markdown)",
+        "The full prompt, plan, or instructions for the session (plain text or markdown)",
       ),
     repoName: z
       .string()
@@ -710,25 +736,25 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       .string()
       .optional()
       .describe(
-        "Optional project ID (Convex ID from the projects table) to attach this task to. When provided, the task's number is automatically set to the next position in the project. In a project chat (the coordinator or one of its tasks) the task joins that project by default when it is in the project's home repo; pass standalone: true to opt out.",
+        "Optional project ID (Convex ID from the projects table) to add this session to. In a project chat (the coordinator or one of its sessions) the session joins that project by default when it is in the project's home repo; pass standalone: true to opt out.",
       ),
     standalone: z
       .boolean()
       .optional()
       .describe(
-        "Project task chats only: set true to create a task outside the project, for work that is clearly unrelated. Without it, a task made from a project task joins the project and goes to its coordinator.",
+        "Project session chats only: set true to create a session outside the project, for work that is clearly unrelated. Without it, a session made from a project session joins the project and goes to its coordinator.",
       ),
     phaseLabel: z
       .string()
       .optional()
       .describe(
-        'Project tasks: the phase this task belongs to (a label like "Phase 1: API"), for grouping only.',
+        'Project sessions: the phase this session belongs to (a label like "Phase 1: API"), for grouping only.',
       ),
     linkedRepoNames: linkedRepoNamesArg,
     attachments: forwardAttachmentsArg,
   };
 
-  type TaskInput = {
+  type SessionInput = {
     title?: string;
     description: string;
     repoName?: string;
@@ -743,11 +769,11 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
 
   const caller = projectCallerOf(credentials.owner);
 
-  function newTaskProject(input: {
+  function newSessionProject(input: {
     projectId?: string;
     standalone?: boolean;
-  }): Exclude<NewTaskProject, { kind: "refused" }> | ReturnType<typeof toolErrorResult> {
-    const resolved = resolveNewTaskProject(caller, input);
+  }): Exclude<NewSessionProject, { kind: "refused" }> | ReturnType<typeof toolErrorResult> {
+    const resolved = resolveNewSessionProject(caller, input);
     return resolved.kind === "refused"
       ? toolErrorResult(resolved.message)
       : resolved;
@@ -784,10 +810,10 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     return { linkedRepoIds };
   }
 
-  async function createProjectTasks(
+  async function createProjectSessions(
     projectId: string,
     userId: string,
-    tasks: Array<{
+    sessions: Array<{
       title?: string;
       description?: string;
       repoId?: string;
@@ -804,48 +830,53 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         {
           projectId,
           userId,
-          tasks: tasks.map(({ startAt, ...task }) => ({
-            ...task,
+          tasks: sessions.map(({ startAt, ...session }) => ({
+            ...session,
             ...(startAt !== undefined ? { startAt: Date.parse(startAt) } : {}),
           })),
         },
       );
-      const scheduled = tasks.filter((task) => task.startAt !== undefined);
+      const scheduled = sessions.filter((session) => session.startAt !== undefined);
       return toolJsonResult({
         projectId,
-        taskIds: created.taskIds,
+        sessionIds: created.sessionIds,
         batchIds: created.batchIds,
-        taskCount: created.taskIds.length,
+        sessionCount: created.sessionIds.length,
         status: "created",
         note:
           scheduled.length === 0
-            ? "The scheduler starts them all, in task-number order."
-            : scheduled.length === tasks.length
-              ? "Each task starts at its startAt."
-              : "Tasks with a startAt start then; the scheduler starts the others now, in task-number order.",
+            ? "The scheduler starts them all, in the order given."
+            : scheduled.length === sessions.length
+              ? "Each session starts at its startAt."
+              : "Sessions with a startAt start then; the scheduler starts the others now, in the order given.",
       });
     });
   }
 
-  async function createTaskForRepo(
-    input: TaskInput,
+  async function createSessionForRepo(
+    input: SessionInput,
     userId: string,
     run: boolean,
-    project: Exclude<NewTaskProject, { kind: "refused" }>,
+    project: Exclude<NewSessionProject, { kind: "refused" }>,
     attachmentStorageIds: Id<"_storage">[],
   ): Promise<
-    | { taskId: string; repoFullName: string; joinedProject: boolean }
+    | {
+        sessionId: string;
+        numId?: number;
+        repoFullName: string;
+        joinedProject: boolean;
+      }
     | ReturnType<typeof toolErrorResult>
   > {
     if (input.repoName === undefined) {
-      return toolErrorResult('Pass "repoName": which repo the task runs in.');
+      return toolErrorResult('Pass "repoName": which repo the session runs in.');
     }
     const resolved = await resolveRepoByName(input.repoName, input.app, userId);
     if ("content" in resolved) return resolved;
     const { repo } = resolved;
 
     const projectId = project.kind === "project" ? project.projectId : undefined;
-    const { taskId, joinedProject } = await ctx.runMutation(
+    const { sessionId, joinedProject } = await ctx.runMutation(
       internal._agentTasks.mutations.createAgentTask,
       {
         userId,
@@ -861,36 +892,44 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       },
     );
 
-    await watchTaskAsAve(taskId);
+    const [numId] = await Promise.all([
+      ctx.runQuery(internal.mcp.projectQueries.sessionNumber, { sessionId }),
+      watchSessionAsAve(sessionId),
+    ]);
 
-    return { taskId, repoFullName: `${repo.owner}/${repo.name}`, joinedProject };
+    return {
+      sessionId,
+      numId: numId ?? undefined,
+      repoFullName: `${repo.owner}/${repo.name}`,
+      joinedProject,
+    };
   }
 
   function projectOutcome(
-    project: Exclude<NewTaskProject, { kind: "refused" }>,
+    project: Exclude<NewSessionProject, { kind: "refused" }>,
     joinedProject: boolean,
   ) {
     if (project.kind !== "project") return {};
     if (joinedProject) return { projectId: project.projectId };
     return {
-      note: "The task is standalone, not in the project: it is in a repo other than the project's home repo, which has no project branch. Ask the coordinator with report_to_coordinator if it belongs to the project.",
+      note: "The session is standalone, not in the project: it is in a repo other than the project's home repo, which has no project branch. Ask the coordinator with report_to_coordinator if it belongs to the project.",
     };
   }
 
   tools.push(
     defineTool({
-      name: "create_and_run_task",
+      name: "create_and_start_session",
       description:
-        "Create a task on the Eva platform and immediately start execution. Use this to send plans, prompts, or instructions to Eva for autonomous execution against a repo. From a project task's chat the new task joins that project by default and goes to the project coordinator, which starts it. A task in a repo other than the project's home repo stays standalone; pass standalone: true for clearly unrelated work.",
+        "Create a session on the Eva platform and immediately start its run. Use this to send plans, prompts, or instructions to Eva for autonomous execution against a repo. From a project session's chat the new session joins that project by default and goes to the project coordinator, which starts it. A session in a repo other than the project's home repo stays standalone; pass standalone: true for clearly unrelated work.",
       mutating: true,
-      input: taskArgs,
+      input: sessionArgs,
       handler: async (input) => {
         const { userId } = await getContext();
-        const project = newTaskProject(input);
+        const project = newSessionProject(input);
         if ("content" in project) return project;
         if (input.linkedRepoNames !== undefined && input.linkedRepoNames.length > 0) {
           return toolErrorResult(
-            "linkedRepoNames works only with create_task or create_tasks_batch in a project coordinator chat.",
+            "linkedRepoNames works only with create_session or create_sessions_batch in a project coordinator chat.",
           );
         }
         return withForwardedAttachments(
@@ -898,7 +937,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
           userId,
           [input.attachments],
           async ([attachmentStorageIds = []]) => {
-            const result = await createTaskForRepo(
+            const result = await createSessionForRepo(
               input,
               userId,
               true,
@@ -916,14 +955,15 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
                 {
                   type: "mutation",
                   path: "_agentTasks/execution:startExecution",
-                  args: { id: result.taskId },
+                  args: { id: result.sessionId },
                 },
                 jsonValue,
               );
             }
 
             return toolJsonResult({
-              taskId: result.taskId,
+              sessionId: result.sessionId,
+              numId: result.numId,
               repo: result.repoFullName,
               title: input.title,
               ...projectOutcome(project, result.joinedProject),
@@ -937,14 +977,14 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
 
   tools.push(
     defineTool({
-      name: "create_task",
+      name: "create_session",
       description:
-        "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution. In a project coordinator chat the task joins this project and starts as soon as a slot is free, or at startAt, with an optional phaseLabel. From a project task's chat the task joins that project by default and goes to the coordinator (a task in a repo other than the project's home repo stays standalone); pass standalone: true for clearly unrelated work.",
+        "Create a session on the Eva platform without starting it. Use this to queue work for later review or a later run. In a project coordinator chat the session joins this project and starts as soon as a slot is free, or at startAt, with an optional phaseLabel. From a project session's chat the session joins that project by default and goes to the coordinator (a session in a repo other than the project's home repo stays standalone); pass standalone: true for clearly unrelated work. To start an interactive session with a first message now, use launch_session.",
       mutating: true,
-      input: { ...taskArgs, model: mcpTaskModelArg, startAt: startAtArg },
+      input: { ...sessionArgs, model: mcpSessionModelArg, startAt: startAtArg },
       handler: async (input) => {
         const { userId } = await getContext();
-        const project = newTaskProject(input);
+        const project = newSessionProject(input);
         if ("content" in project) return project;
         if (input.model !== undefined && caller?.role !== "coordinator") {
           return toolErrorResult(MODEL_COORDINATOR_ONLY);
@@ -968,7 +1008,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
           [input.attachments],
           async ([attachmentStorageIds = []]) => {
             if (repo !== null && project.kind === "project") {
-              return createProjectTasks(project.projectId, userId, [
+              return createProjectSessions(project.projectId, userId, [
                 {
                   title: input.title,
                   description: input.description,
@@ -981,7 +1021,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
                 },
               ]);
             }
-            const result = await createTaskForRepo(
+            const result = await createSessionForRepo(
               input,
               userId,
               false,
@@ -991,7 +1031,8 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
             if ("content" in result) return result;
 
             return toolJsonResult({
-              taskId: result.taskId,
+              sessionId: result.sessionId,
+              numId: result.numId,
               repo: result.repoFullName,
               title: input.title,
               ...projectOutcome(project, result.joinedProject),
@@ -1005,10 +1046,10 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
 
   tools.push(
     defineTool({
-      name: "create_tasks_batch",
-      description: `Create multiple tasks at once, and optionally group them into a project. Each task in the array has a title and a description.
+      name: "create_sessions_batch",
+      description: `Create multiple sessions at once, and optionally group them into a project. Each session in the array has a title and a description.
 
-In a project coordinator chat the batch joins this project (do not pass projectTitle): the scheduler starts the tasks in task-number order as slots free up, so list them in the order they should run. Each task may name its own repoName (any repo you can access; default the home repo), linkedRepoNames (other repos the same change must land in), a phaseLabel, a startAt (a task with one starts then, in a batch of its own) and attachments.`,
+In a project coordinator chat the batch joins this project (do not pass projectTitle): the scheduler starts the sessions in the order given as slots free up, so list them in the order they should run. Each session may name its own repoName (any repo you can access; default the home repo), linkedRepoNames (other repos the same change must land in), a phaseLabel, a startAt (a session with one starts then, in a batch of its own) and attachments.`,
       mutating: true,
       input: {
         repoName: z
@@ -1017,43 +1058,43 @@ In a project coordinator chat the batch joins this project (do not pass projectT
           .describe(
             'Repo name (e.g. "eva" or "vvedantb/eva"). Resolved by matching against your connected repos. Required outside a project coordinator chat.',
           ),
-        tasks: z
+        sessions: z
           .array(
             z.object({
               title: z
                 .string()
                 .optional()
                 .describe(
-                  "Short task title. If omitted, the task is titled from its description.",
+                  "Short session title. If omitted, the session is titled from its description.",
                 ),
               description: z
                 .string()
                 .optional()
                 .describe(
-                  "Full prompt/instructions for the task. Required when title is omitted.",
+                  "Full prompt/instructions for the session. Required when title is omitted.",
                 ),
               repoName: z
                 .string()
                 .optional()
                 .describe(
-                  "Project coordinator only: this task's repo, any repo you can access. Defaults to the batch repoName, else the home repo.",
+                  "Project coordinator only: this session's repo, any repo you can access. Defaults to the batch repoName, else the home repo.",
                 ),
               phaseLabel: z
                 .string()
                 .optional()
-                .describe("Project coordinator only: this task's phase label."),
+                .describe("Project coordinator only: this session's phase label."),
               linkedRepoNames: linkedRepoNamesArg,
-              model: mcpTaskModelArg,
+              model: mcpSessionModelArg,
               startAt: startAtArg,
               attachments: forwardAttachmentsArg,
             }),
           )
-          .describe("Ordered array of tasks to create"),
+          .describe("Ordered array of sessions to create"),
         projectTitle: z
           .string()
           .optional()
           .describe(
-            "If provided, creates a project with this title and assigns all tasks to it",
+            "If provided, creates a project with this title and adds all sessions to it",
           ),
         baseBranch: z
           .string()
@@ -1068,34 +1109,34 @@ In a project coordinator chat the batch joins this project (do not pass projectT
       },
       handler: async (input) => {
         const { userId } = await getContext();
-        const attachmentGroups = input.tasks.map((task) => task.attachments);
+        const attachmentGroups = input.sessions.map((session) => session.attachments);
         if (caller?.role === "coordinator") {
           if (input.projectTitle !== undefined) {
             return toolErrorResult(
-              "The project coordinator adds tasks to its own project. Drop projectTitle.",
+              "The project coordinator adds sessions to its own project. Drop projectTitle.",
             );
           }
-          const tasks: Parameters<typeof createProjectTasks>[2] = [];
-          for (const task of input.tasks) {
+          const sessions: Parameters<typeof createProjectSessions>[2] = [];
+          for (const session of input.sessions) {
             const repo = await coordinatorRepoId(
-              task.repoName ?? input.repoName,
+              session.repoName ?? input.repoName,
               input.app,
               userId,
             );
             if ("content" in repo) return repo;
             const linked = await coordinatorLinkedRepoIds(
-              task.linkedRepoNames,
+              session.linkedRepoNames,
               userId,
             );
             if ("content" in linked) return linked;
-            tasks.push({
-              title: task.title,
-              description: task.description,
+            sessions.push({
+              title: session.title,
+              description: session.description,
               ...repo,
               ...linked,
-              phaseLabel: task.phaseLabel,
-              model: task.model,
-              startAt: task.startAt,
+              phaseLabel: session.phaseLabel,
+              model: session.model,
+              startAt: session.startAt,
             });
           }
           return withForwardedAttachments(
@@ -1103,29 +1144,29 @@ In a project coordinator chat the batch joins this project (do not pass projectT
             userId,
             attachmentGroups,
             (storageIds) =>
-              createProjectTasks(
+              createProjectSessions(
                 caller.projectId,
                 userId,
-                tasks.map((task, index) => ({
-                  ...task,
+                sessions.map((session, index) => ({
+                  ...session,
                   attachmentStorageIds: storageIds[index],
                 })),
               ),
           );
         }
-        if (input.tasks.some((task) => (task.linkedRepoNames?.length ?? 0) > 0)) {
+        if (input.sessions.some((session) => (session.linkedRepoNames?.length ?? 0) > 0)) {
           return toolErrorResult(
             "linkedRepoNames works only in a project coordinator chat.",
           );
         }
-        if (input.tasks.some((task) => task.model !== undefined)) {
+        if (input.sessions.some((session) => session.model !== undefined)) {
           return toolErrorResult(MODEL_COORDINATOR_ONLY);
         }
-        if (input.tasks.some((task) => task.startAt !== undefined)) {
+        if (input.sessions.some((session) => session.startAt !== undefined)) {
           return toolErrorResult(START_AT_COORDINATOR_ONLY);
         }
         if (input.repoName === undefined) {
-          return toolErrorResult('Pass "repoName": which repo the tasks run in.');
+          return toolErrorResult('Pass "repoName": which repo the sessions run in.');
         }
         const resolved = await resolveRepoByName(
           input.repoName,
@@ -1148,7 +1189,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
                 path: "_agentTasks/mutations:createTasksBatch",
                 args: {
                   repoId: repo.id,
-                  tasks: input.tasks.map((t, index) => ({
+                  tasks: input.sessions.map((t, index) => ({
                     ...(t.title ? { title: t.title } : {}),
                     ...(t.description ? { description: t.description } : {}),
                     ...((storageIds[index]?.length ?? 0) > 0
@@ -1162,18 +1203,20 @@ In a project coordinator chat the batch joins this project (do not pass projectT
                 },
               },
               z.object({
-                taskIds: z.array(z.string()),
+                sessionIds: z.array(z.string()),
                 projectId: z.string().optional(),
               }),
             );
 
-            for (const taskId of result.taskIds) await watchTaskAsAve(taskId);
+            for (const sessionId of result.sessionIds) {
+              await watchSessionAsAve(sessionId);
+            }
 
             return toolJsonResult({
               repo: repoRefLabel(repo),
-              taskIds: result.taskIds,
+              sessionIds: result.sessionIds,
               ...(result.projectId ? { projectId: result.projectId } : {}),
-              taskCount: input.tasks.length,
+              sessionCount: input.sessions.length,
               status: "created",
             });
           },
@@ -1185,7 +1228,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
   tools.push(
     defineTool({
       name: "send_chat_message",
-      description: `Send a chat message into an EXISTING Eva session, quick task or project and run it there, exactly as typing in that chat does. Use this to carry on with a pull request Eva already opened. It never creates a new session, task or project.
+      description: `Send a chat message into an EXISTING Eva session or project and run it there, exactly as typing in that chat does. Use this to carry on with a pull request Eva already opened. It never creates a new session or project.
 
 Name the chat by its Convex "id", by its GitHub "prUrl", or by "numId" plus "kind" and a repo. An idle chat starts its sandbox and runs the message straight away; one mid-turn queues it to run next. The reply says which happened.
 
@@ -1217,28 +1260,30 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
             "That is this sandbox's own chat. Reply in your own turn instead of messaging yourself.",
           );
         }
-        const recordCoordinatorSend = (projectId: string, taskId: string) =>
+        const recordCoordinatorSend = (projectId: string, sessionId: string) =>
           ctx.runMutation(internal._projects.exchange.recordCoordinatorSend, {
             projectId,
-            taskId,
+            sessionId,
             message,
           });
 
-        const coordinatorToTask =
-          caller?.role === "coordinator" && target.kind === "task";
+        const coordinatorToSession =
+          caller?.role === "coordinator" &&
+          target.kind === "session" &&
+          target.projectId === caller.projectId;
         const crossProject =
           caller?.role === "coordinator" &&
           target.kind === "project" &&
           target.targetId !== caller.projectId;
-        if (caller?.role === "coordinator" && !coordinatorToTask && !crossProject) {
+        if (caller?.role === "coordinator" && !coordinatorToSession && !crossProject) {
           return toolErrorResult(
-            "The project coordinator messages its project's tasks and other projects' coordinator chats.",
+            "The project coordinator messages its project's sessions and other projects' coordinator chats.",
           );
         }
         let outgoing = message;
         if (caller?.role === "coordinator" && crossProject) {
           const number = await ctx.runQuery(
-            internal.mcp.projectQueries.projectNumber,
+            internal.mcp.projectQueries.projectNumId,
             { projectId: caller.projectId },
           );
           outgoing = `From project ${number ?? caller.projectId} coordinator: ${message}`;
@@ -1251,12 +1296,12 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
           async ([attachmentStorageIds = []]) => {
             const files =
               attachmentStorageIds.length > 0 ? { attachmentStorageIds } : {};
-            if (coordinatorToTask && caller?.role === "coordinator") {
+            if (coordinatorToSession && caller?.role === "coordinator") {
               const answer = await guarded(async () => {
                 const outcome = await ctx.runMutation(
                   internal._projects.reports.answerAskAsCoordinator,
                   {
-                    taskId: target.targetId,
+                    sessionId: target.targetId,
                     projectId: caller.projectId,
                     userId,
                     message,
@@ -1266,7 +1311,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
                 if (outcome === "none") return null;
                 if (outcome === "answered_by_person") {
                   return toolErrorResult(
-                    "A person already answered this task's question, and the task went on with that answer. Your message was not sent. Send it again only if it adds something.",
+                    "A person already answered this session's question, and the session went on with that answer. Your message was not sent. Send it again only if it adds something.",
                   );
                 }
                 await recordCoordinatorSend(caller.projectId, target.targetId);
@@ -1297,17 +1342,17 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
                 aveThreadId,
                 sentViaOrchestrator: true,
                 systemSender: await mcpCallerSender(ctx, credentials),
-                ...(coordinatorToTask && caller?.role === "coordinator"
+                ...(coordinatorToSession && caller?.role === "coordinator"
                   ? {
                       coordinatorTask: {
                         projectId: caller.projectId,
-                        taskId: target.targetId,
+                        sessionId: target.targetId,
                       },
                     }
                   : {}),
               },
             );
-            if (coordinatorToTask && caller?.role === "coordinator") {
+            if (coordinatorToSession && caller?.role === "coordinator") {
               await recordCoordinatorSend(caller.projectId, target.targetId);
             }
 
@@ -1329,7 +1374,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
     defineTool({
       name: "create_eva_doc",
       description:
-        "Create a design document (PRD) stored on the Eva platform, attached to one of your repos. This is Eva's own document store — NOT a connected repo's database (use get_document for that). When called from a session, quick task, or project sandbox, the document is linked to that chat: it appears in the chat's Documents tab and in the repo Documents list.",
+        "Create a design document (PRD) stored on the Eva platform, attached to one of your repos. This is Eva's own document store — NOT a connected repo's database (use get_document for that). When called from a session or project sandbox, the document is linked to that chat: it appears in the chat's Documents tab and in the repo Documents list.",
       mutating: true,
       input: {
         repoName: z
@@ -1434,7 +1479,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
           .enum(["project"])
           .optional()
           .describe(
-            'In a project chat (its coordinator or one of its tasks): "project" lists the docs of the project and of every task in it, the summary included.',
+            'In a project chat (its coordinator or one of its sessions): "project" lists the docs of the project and of every session in it, the summary included.',
           ),
       },
       handler: async ({ repoName, app, kind, scope }) => {
@@ -1594,7 +1639,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
     defineTool({
       name: "ask_teammate",
       description:
-        "Route a clarification to one or more teammates as a group thread (they answer from Manager Ave) that any of them can answer. Non-blocking: posts the question, notifies them, and returns immediately — do not wait, and do not also dump the question only in this chat. The first reply is injected back into this session/task/project and wakes the run. Omit userIds and Eva picks the right people automatically; pass userIds from list_work_profiles when you already know who owns the decision, or role to narrow the pool. Defaults to the current chat as the source. Always pass context so they know what is being built and why you need the call.",
+        "Route a clarification to one or more teammates as a group thread (they answer from Manager Ave) that any of them can answer. Non-blocking: posts the question, notifies them, and returns immediately — do not wait, and do not also dump the question only in this chat. The first reply is injected back into this session or project and wakes the run. Omit userIds and Eva picks the right people automatically; pass userIds from list_work_profiles when you already know who owns the decision, or role to narrow the pool. Defaults to the current chat as the source. Always pass context so they know what is being built and why you need the call.",
       mutating: true,
       input: {
         question: z.string().describe("The question for the teammate."),
@@ -1619,7 +1664,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
             "Teammate user ids from list_work_profiles. Omit to let Eva pick who should answer.",
           ),
         sourceKind: z
-          .enum(["session", "task", "project"])
+          .enum(MCP_ENTITY_KINDS)
           .optional()
           .describe("Override the source chat. Defaults to this sandbox."),
         sourceId: z
@@ -1641,7 +1686,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
         const id = sourceId ?? entityId;
         if (!kind || !id) {
           return toolErrorResult(
-            "No source chat. Pass sourceKind and sourceId, or call this from a session, task, or project sandbox.",
+            "No source chat. Pass sourceKind and sourceId, or call this from a session or project sandbox.",
           );
         }
         const result = await ctx.runAction(
@@ -1685,7 +1730,7 @@ For persistent state use window.cowork.state (localStorage is in-memory only):
 - cowork.state.subscribe(fn) — fn(snapshot) on every change, including other viewers' writes; returns an unsubscribe function
 opts = { scope: "user" } (default, private to each viewer) or { scope: "shared" } (one copy for the whole team). Limits: 200 keys per scope, 64 KB per value.
 
-From a session, quick task or project sandbox, the artifact links to that chat: a card under your reply, the chat's Artifacts tab, and the main Artifacts page.
+From a session or project sandbox, the artifact links to that chat: a card under your reply, the chat's Artifacts tab, and the main Artifacts page.
 
 Do not use this for recordings, screen captures or screenshots. Save those under repo-root recordings/ or screenshots/ and leave them on disk; Eva attaches them to the chat.`,
       mutating: true,
@@ -1778,14 +1823,14 @@ Do not use this for recordings, screen captures or screenshots. Save those under
     defineTool({
       name: "list_artifacts",
       description:
-        'List all Eva artifacts across the teams you belong to, each with its hosted view URL. In a project chat, scope "project" lists only the artifacts of the project and its tasks.',
+        'List all Eva artifacts across the teams you belong to, each with its hosted view URL. In a project chat, scope "project" lists only the artifacts of the project and its sessions.',
       mutating: false,
       input: {
         scope: z
           .enum(["project"])
           .optional()
           .describe(
-            '"project": only this project\'s artifacts and its tasks\' (project chats only).',
+            '"project": only this project\'s artifacts and its sessions\' (project chats only).',
           ),
       },
       handler: async ({ scope }) => {

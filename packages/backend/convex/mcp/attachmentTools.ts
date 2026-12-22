@@ -101,7 +101,7 @@ export function attachmentTools(
   return [
     defineTool({
       name: "list_chat_attachments",
-      description: `The files (images, PDFs, any type) on the newest messages of the chat you are running in, newest first: each message's id, time and first words, and each file's index, type and size in bytes. To send files on to a task or chat, pass them as "attachments" ({ messageId, index }) to send_chat_message, create_task or create_tasks_batch. Read-only.`,
+      description: `The files (images, PDFs, any type) on the newest messages of the chat you are running in, newest first: each message's id, time and first words, and each file's index, type and size in bytes. To send files on to a session or chat, pass them as "attachments" ({ messageId, index }) to send_chat_message, create_session or create_sessions_batch. Read-only.`,
       mutating: false,
       input: {
         messages: z
@@ -117,7 +117,7 @@ export function attachmentTools(
       handler: async ({ messages }) => {
         if (credentials.chatId === undefined) {
           return toolErrorResult(
-            "Only an agent running in an Eva session, quick task or project chat has chat attachments.",
+            "Only an agent running in an Eva session or project chat has chat attachments.",
           );
         }
         const { userId } = await mcpGetContext(ctx, credentials.clerkUserId);

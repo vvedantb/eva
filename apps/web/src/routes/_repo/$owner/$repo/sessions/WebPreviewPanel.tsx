@@ -53,6 +53,7 @@ import {
   HostedPreviewCommentsDrawer,
 } from "./_components/HostedPreviewComments";
 import { usePreviewCommentPins } from "./_components/usePreviewCommentPins";
+import { useLinkedPreviewComment } from "./_components/useLinkedPreviewComment";
 import type { PreviewComment } from "@/lib/components/previewComments/PreviewCommentCard";
 import { PreviewSketchLayer } from "./_components/PreviewSketchLayer";
 import { usePendingPreviewSnapshots } from "@/lib/contexts/PendingPreviewSnapshotsContext";
@@ -135,7 +136,7 @@ export function WebPreviewPanel({
   const [selectMode, setSelectMode] = useState<PreviewSelectMode>("off");
   const changeSelect = (event: PreviewSelectEvent) =>
     setSelectMode((mode) => nextPreviewSelectMode(mode, event));
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpenState, setCommentsOpen] = useState(false);
   const comments =
     useQuery(
       api.previewComments.list,
@@ -156,6 +157,15 @@ export function WebPreviewPanel({
       : undefined;
   const iframeElement = usePreviewIframeElement(pathStorageKey);
   const screenshot = usePreviewScreenshot(iframeElement);
+  const linkedComment = useLinkedPreviewComment({
+    ready: isShown && isActive && sandboxId !== undefined && !isFloating,
+    comments,
+  });
+  const commentsOpen = commentsOpenState || linkedComment.id !== null;
+  const closeComments = () => {
+    setCommentsOpen(false);
+    linkedComment.clear();
+  };
   const drawerShown =
     annotation !== undefined && commentsOpen && !sketchMode && !isFloating;
   const pins = usePreviewCommentPins({
@@ -165,6 +175,7 @@ export function WebPreviewPanel({
     drawerOpen: drawerShown,
     onPinOpen: () => setCommentsOpen(true),
   });
+
   usePreviewToolbarBridge({
     iframeElement,
     shown: isShown && isActive && sandboxId !== undefined && !isFloating,
@@ -179,7 +190,7 @@ export function WebPreviewPanel({
     },
     actions: {
       select: changeSelect,
-      comments: () => setCommentsOpen(!commentsOpen),
+      comments: () => (commentsOpen ? closeComments() : setCommentsOpen(true)),
       sketch: () => {
         setSketchMode(!sketchMode);
         changeSelect("exit");
@@ -487,6 +498,7 @@ export function WebPreviewPanel({
           {drawerShown ? (
             <HostedPreviewCommentsDrawer
               iframeElement={iframeElement}
+              chatId={annotation?.chatId}
               repoId={annotation?.repoId}
               comments={comments}
               detached={pins.detached}
@@ -495,12 +507,18 @@ export function WebPreviewPanel({
               onView={viewComment}
               onOpenPage={openPreviewPage}
               onSelectElement={() => changeSelect("drawer")}
-              onClose={() => setCommentsOpen(false)}
+              linkedThread={
+                linkedComment.id === null
+                  ? undefined
+                  : { id: linkedComment.id, replyId: linkedComment.replyId ?? undefined }
+              }
+              onClose={closeComments}
             />
           ) : null}
           {pins.popover ? (
             <HostedPreviewCommentPopover
               iframeElement={iframeElement}
+              chatId={annotation?.chatId}
               repoId={annotation?.repoId}
               popover={pins.popover}
               comments={comments}

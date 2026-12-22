@@ -4,6 +4,9 @@ import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
+import { insertWorkSession } from "../convex/_sessions/work";
+import { findMainChat } from "../convex/_sessionChats/helpers";
+import { readBoard } from "./_helpers/board";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -19,79 +22,57 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const now = Date.now();
-    const taskId = await ctx.db.insert("agentTasks", {
-      repoId,
-      title: "Quick task",
-      status: "todo",
-      numId: 1,
-      createdAt: now,
-      updatedAt: now,
+    const repo = await ctx.db.get(repoId);
+    if (!repo) throw new Error("repo not stored");
+    const session = await insertWorkSession(ctx, {
+      repo,
       createdBy: userId,
+      title: "Quick task",
+      workStatus: "todo",
     });
-    return { userId, repoId, taskId };
+    const chat = await findMainChat(ctx.db, session._id);
+    if (!chat) throw new Error("main chat missing");
+    return { userId, repoId, sessionId: session._id, chatId: chat._id };
   });
   return { t, asUser: t.withIdentity({ subject: CLERK_ID }), ...ids };
 }
 
-describe("quick tasks on sessions", () => {
+describe("work on the Board is one session row", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
   afterEach(() => {
     vi.useRealTimers();
   });
+
   test(
-    "a quick task is exactly one standalone session, listed in the Sessions list once started",
+    "new work is one closed session with its own number, listed on the Board",
     async () => {
       const f = await fixture();
-      const first = await f.asUser.mutation(api.sessions.ensureOwned, {
-        owner: { kind: "task", taskId: f.taskId },
+      const [created] = await f.asUser.mutation(api.sessions.createBatch, {
+        repoId: f.repoId,
+        tasks: [{ title: "Second" }],
       });
-      const second = await f.asUser.mutation(api.sessions.ensureOwned, {
-        owner: { kind: "task", taskId: f.taskId },
-      });
-      expect(second).toEqual(first);
-      expect(
-        (await f.asUser.query(api.sessions.getOwnedWithSeed, { owner: { kind: "task", taskId: f.taskId } }))?.session,
-      ).toEqual(first);
-
-      const owned = await f.t.run(async (ctx) => {
-        await ctx.db.patch(first.sessionId, { status: "active" });
-        return await ctx.db
+      const rows = await f.t.run((ctx) =>
+        ctx.db
           .query("sessions")
-          .withIndex("by_owner_task", (q) =>
-            q.eq("owner.taskId", f.taskId).eq("deletedAt", undefined),
-          )
-          .collect();
-      });
-      expect(owned).toHaveLength(1);
-      expect(owned[0]?.numId).toBeDefined();
-      expect(owned[0]?.owner).toEqual({ kind: "standalone", taskId: f.taskId });
-
-      const listedTodo = await f.asUser.query(api.sessions.list, {
-        repoId: f.repoId,
-      });
-      expect(listedTodo.map((row) => row._id)).not.toContain(first.sessionId);
-      await f.t.run((ctx) => ctx.db.patch(f.taskId, { status: "in_progress" }));
-      const listed = await f.asUser.query(api.sessions.list, {
-        repoId: f.repoId,
-      });
-      expect(listed.map((row) => row._id)).toContain(first.sessionId);
-      expect(
-        await f.asUser.query(api.sessions.countActive, { repoId: f.repoId }),
-      ).toBe(1);
+          .withIndex("by_repo", (q) => q.eq("repoId", f.repoId))
+          .collect(),
+      );
+      expect(rows).toHaveLength(2);
+      expect(new Set(rows.map((row) => row.numId)).size).toBe(2);
+      expect(rows.every((row) => row.status === "closed")).toBe(true);
+      const board = await readBoard(f.asUser, f.repoId);
+      expect(board.map((row) => row._id).sort()).toEqual([f.sessionId, created].sort());
+      expect(board.every((row) => row.workStatus === "todo")).toBe(true);
     },
     TIMEOUT_MS,
   );
 
   test(
-    "moving a quick task to another repo gives it that repo's next numId, retires its session and opens a new one there",
+    "moving work that never ran to another repo gives it that repo's next number",
     async () => {
       const f = await fixture();
-      const first = await f.asUser.mutation(api.sessions.ensureOwned, {
-        owner: { kind: "task", taskId: f.taskId },
-      });
       const otherRepoId = await f.t.run(async (ctx) => {
         const repoId = await ctx.db.insert("githubRepos", {
           owner: "vvedantb",
@@ -101,41 +82,30 @@ describe("quick tasks on sessions", () => {
         });
         await ctx.db.insert("repoEntityCounters", {
           repoId,
-          entityType: "agentTasks",
+          entityType: "sessions",
           nextNumId: 7,
         });
         return repoId;
       });
-      await f.asUser.mutation(api.agentTasks.update, {
-        id: f.taskId,
+      await f.asUser.mutation(api.sessions.updateWork, {
+        id: f.sessionId,
         repoId: otherRepoId,
       });
-      const moved = await f.t.run((ctx) => ctx.db.get(f.taskId));
+      const [moved, chat] = await f.t.run((ctx) =>
+        Promise.all([ctx.db.get(f.sessionId), ctx.db.get(f.chatId)]),
+      );
       expect(moved?.numId).toBe(7);
-      const old = await f.t.run((ctx) => ctx.db.get(first.sessionId));
-      expect(old?.deletedAt).toBeDefined();
-      expect(old?.archive).toBeDefined();
-      const next = await f.asUser.mutation(api.sessions.ensureOwned, {
-        owner: { kind: "task", taskId: f.taskId },
-      });
-      expect(next.sessionId).not.toBe(first.sessionId);
-      expect(
-        (await f.asUser.query(api.sessions.getOwnedWithSeed, { owner: { kind: "task", taskId: f.taskId } }))?.session,
-      ).toEqual(next);
-      const fresh = await f.t.run((ctx) => ctx.db.get(next.sessionId));
-      expect(fresh?.repoId).toBe(otherRepoId);
+      expect(moved?.repoId).toBe(otherRepoId);
+      expect(chat?.repoId).toBe(otherRepoId);
     },
     TIMEOUT_MS,
   );
 
   test(
-    "a chat message sent while the task's run is open queues behind the run",
+    "a chat message sent while the run is open queues behind the run",
     async () => {
       const f = await fixture();
-      const { sessionId, chatId } = await f.asUser.mutation(
-        api.sessions.ensureOwned,
-        { owner: { kind: "task", taskId: f.taskId } },
-      );
+      const { sessionId, chatId } = f;
       await f.t.run((ctx) =>
         openSessionChatTurn(ctx, {
           chatId,
@@ -165,26 +135,6 @@ describe("quick tasks on sessions", () => {
           .collect(),
       );
       expect(queued.map((row) => row.content)).toEqual(["follow-up"]);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "marking a quick task's session done finishes the task, keeps it on the Board and reopens it",
-    async () => {
-      const f = await fixture();
-      const { sessionId } = await f.asUser.mutation(api.sessions.ensureOwned, {
-        owner: { kind: "task", taskId: f.taskId },
-      });
-      await f.t.run((ctx) => ctx.db.patch(f.taskId, { status: "in_progress" }));
-
-      await f.asUser.mutation(api.sessions.markDone, { id: sessionId });
-      const finished = await f.t.run((ctx) => ctx.db.get(f.taskId));
-      expect(finished?.status).toBe("cancelled");
-      expect(finished?.archivedAt).toBeUndefined();
-
-      await f.asUser.mutation(api.sessions.reopen, { id: sessionId });
-      expect((await f.t.run((ctx) => ctx.db.get(f.taskId)))?.status).toBe("in_progress");
     },
     TIMEOUT_MS,
   );

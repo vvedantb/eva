@@ -4,19 +4,14 @@ import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { authMutation } from "../functions";
 import { loadRunWithAccess } from "./helpers";
-import { allocateNumId } from "../numId";
 import { ensureSubscribed } from "../taskSubscribers";
 import type { Doc, Id } from "../_generated/dataModel";
-import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { createTaskRunSummary } from "../_agentTasks/runSummary";
-import {
-  chatSeedFields,
-  ensureNewTaskSession,
-  ensureWorkSession,
-} from "../_sessions/ownedSession";
+import { chatSeedFields } from "../_sessions/ownedSession";
+import { insertWorkSession } from "../_sessions/work";
 import { normalizeAIModel } from "../validators";
 import { storedComposerTraits } from "../_shared/composerTraits";
 
+/** Files an automation's piece of work as a session in Todo, on the automation's model when it has one. */
 export async function insertAutomationTask(
   ctx: MutationCtx,
   params: {
@@ -26,43 +21,31 @@ export async function insertAutomationTask(
     title: string;
     description: string;
   },
-): Promise<{ taskId: Id<"agentTasks">; numId: number }> {
+): Promise<{ sessionId: Id<"sessions">; numId: number }> {
   const { automation, repo, userId, title, description } = params;
-  const now = Date.now();
-  const numId = await allocateNumId(ctx.db, automation.repoId, "agentTasks");
-  const taskId = await ctx.db.insert("agentTasks", {
-    title,
-    description,
-    repoId: automation.repoId,
-    status: "todo",
-    createdAt: now,
-    updatedAt: now,
+  const session = await insertWorkSession(ctx, {
+    repo,
     createdBy: userId,
-    baseBranch: repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
-    numId,
+    title,
+    workStatus: "todo",
+    description,
+    chat:
+      automation.model === undefined
+        ? undefined
+        : chatSeedFields({
+            model: normalizeAIModel(automation.model),
+            traits: storedComposerTraits(null),
+          }),
   });
-  await createTaskRunSummary(ctx, taskId, automation.repoId);
-  const task = automation.model !== undefined ? await ctx.db.get(taskId) : null;
-  if (task && automation.model !== undefined) {
-    await ensureWorkSession(
-      ctx,
-      { kind: "task", task },
-      chatSeedFields({
-        model: normalizeAIModel(automation.model),
-        traits: storedComposerTraits(null),
-      }),
-    );
-  } else {
-    await ensureNewTaskSession(ctx, taskId);
-  }
-  await ensureSubscribed(ctx, taskId, userId);
+  if (session.numId === undefined) throw new Error("Session has no number");
+  await ensureSubscribed(ctx, session._id, userId);
   await ctx.scheduler.runAfter(0, internal.textGen.generateTaskTags, {
-    taskId,
+    sessionId: session._id,
     title,
     description,
     existingTags: [],
   });
-  return { taskId, numId };
+  return { sessionId: session._id, numId: session.numId };
 }
 
 export const createTasksFromFindings = authMutation({
@@ -71,7 +54,7 @@ export const createTasksFromFindings = authMutation({
     findingIds: v.array(v.string()),
     autoRun: v.boolean(),
   },
-  returns: v.array(v.id("agentTasks")),
+  returns: v.array(v.id("sessions")),
   handler: async (ctx, args) => {
     const { run, automation } = await loadRunWithAccess(
       ctx.db,
@@ -85,11 +68,11 @@ export const createTasksFromFindings = authMutation({
 
     const selectedIds = new Set(args.findingIds);
     const updatedFindings = [...run.findings];
-    const taskIds: Id<"agentTasks">[] = [];
+    const sessionIds: Id<"sessions">[] = [];
 
     for (let i = 0; i < updatedFindings.length; i++) {
       const finding = updatedFindings[i];
-      if (!selectedIds.has(finding.id) || finding.taskId) continue;
+      if (!selectedIds.has(finding.id) || finding.sessionId) continue;
 
       const descriptionParts = [finding.description];
       if (finding.filePaths && finding.filePaths.length > 0) {
@@ -99,7 +82,7 @@ export const createTasksFromFindings = authMutation({
         descriptionParts.push(`\nSuggested fix: ${finding.suggestedFix}`);
       }
 
-      const { taskId } = await insertAutomationTask(ctx, {
+      const { sessionId } = await insertAutomationTask(ctx, {
         automation,
         repo,
         userId: ctx.userId,
@@ -107,33 +90,33 @@ export const createTasksFromFindings = authMutation({
         description: descriptionParts.join(""),
       });
 
-      updatedFindings[i] = { ...finding, taskId };
-      taskIds.push(taskId);
+      updatedFindings[i] = { ...finding, sessionId };
+      sessionIds.push(sessionId);
     }
 
     await ctx.db.patch(args.runId, { findings: updatedFindings });
 
     if (args.autoRun) {
-      for (const taskId of taskIds) {
+      for (const sessionId of sessionIds) {
         await ctx.scheduler.runAfter(0, internal.automations.autoStartTask, {
-          taskId,
+          sessionId,
           userId: ctx.userId,
         });
       }
     }
 
-    return taskIds;
+    return sessionIds;
   },
 });
 
 export const autoStartTask = internalMutation({
   args: {
-    taskId: v.id("agentTasks"),
+    sessionId: v.id("sessions"),
     userId: v.id("users"),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await autoStartTaskRun(ctx, args.taskId, args.userId);
+    await autoStartTaskRun(ctx, args.sessionId, args.userId);
     return null;
   },
 });

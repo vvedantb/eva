@@ -37,12 +37,10 @@ export const USER_BUBBLE_CLASS =
 export const OWN_BUBBLE_CLASS =
   "rounded-surface bg-primary/10 group-[.is-user]:bg-primary/10";
 
-/** A teammate's bubble, on the left; its corners come from `sideBubbleRadius`. */
-export const SIDE_BUBBLE_CLASS =
+const SIDE_BUBBLE_CLASS =
   "bg-secondary group-[.is-user]:ml-0 group-[.is-user]:bg-secondary";
 
-/** A side bubble's corners: square at the bottom left, against the avatar, unless the next bubble joins it. */
-export function sideBubbleRadius(joinsNext: boolean): string {
+function sideBubbleRadius(joinsNext: boolean): string {
   const r = "clamp(0.75rem, var(--radius), 1rem)";
   return joinsNext ? r : `${r} ${r} ${r} 0`;
 }

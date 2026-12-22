@@ -9,7 +9,7 @@ import {
   type TypingUser,
 } from "@eva/shared/typingPresence";
 
-export type { TypingUser };
+;
 
 export interface TypingPresence {
   typingUsers: TypingUser[];

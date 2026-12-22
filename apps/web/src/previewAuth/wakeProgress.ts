@@ -4,7 +4,7 @@ import { sandboxStartupEntityId } from "@eva/shared";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { parsePreviewLink } from "./sharedPreview";
 
-export type WakeStep = { label: string; status: "active" | "complete" | "pending" };
+type WakeStep = { label: string; status: "active" | "complete" | "pending" };
 
 export type WakeProgress =
   | { phase: "opening" }

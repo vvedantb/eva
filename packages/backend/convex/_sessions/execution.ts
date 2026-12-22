@@ -88,6 +88,10 @@ import {
 } from "../_sessionChats/helpers";
 import { userAuth } from "../_auth/currentUser";
 import { isTaskEvent, newestChatRows } from "../_messages/taskEvents";
+import {
+  claimUsageLimitedComments,
+  moveCommentAnswers,
+} from "../_messages/commentAnswers";
 
 type TurnSettings = {
   model: Doc<"turns">["model"];
@@ -97,16 +101,6 @@ type TurnSettings = {
   fastMode?: boolean;
   providerAccountId?: Id<"userProviderAccounts">;
   attachmentStorageIds?: Id<"_storage">[];
-};
-
-const turnSettingsArgs = {
-  model: aiModelValidator,
-  reasoningLevel: v.optional(reasoningLevelValidator),
-  thinkingEnabled: v.optional(v.boolean()),
-  use1mContext: v.optional(v.boolean()),
-  fastMode: v.optional(v.boolean()),
-  providerAccountId: v.optional(v.id("userProviderAccounts")),
-  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
 };
 
 const sendOutcomeValidator = v.union(
@@ -130,20 +124,19 @@ async function stageAndStartChatTurn(
     replyTo?: Id<"messages">;
     taskRun?: Doc<"turns">["taskRun"];
   },
-): Promise<void> {
+): Promise<Id<"messages">> {
   const { chat, session } = params.context;
   const { settings } = params;
   const [stickyProviderAccountId, user] = await Promise.all([
-    resolveTurnProviderAccountId(ctx.db, {
-      requestedAccountId: settings.providerAccountId,
-      ownerUserId: await sessionAccountHolder(
-        ctx.db,
-        session,
-        settings.providerAccountId,
-      ),
-      model: settings.model,
-      changePolicy: "owner-pool",
-    }),
+    sessionAccountHolder(ctx.db, session, settings.providerAccountId).then(
+      (ownerUserId) =>
+        resolveTurnProviderAccountId(ctx.db, {
+          requestedAccountId: settings.providerAccountId,
+          ownerUserId,
+          model: settings.model,
+          changePolicy: "owner-pool",
+        }),
+    ),
     ctx.db.get(params.actingUserId),
   ]);
   const credentialOwnerUserId = await sessionAccountHolder(
@@ -246,6 +239,7 @@ async function stageAndStartChatTurn(
 
   await bindTurnWorkflow(ctx, turnId, String(workflowId));
   await trackSessionChatWorkflow(ctx, chat._id, workflowId);
+  return placeholderMessageId;
 }
 
 async function threadTurnMessage(
@@ -354,7 +348,7 @@ export const retryStalledSessionTurn = internalMutation({
     if (!repo) return null;
 
     const actingUserId = session.createdBy ?? session.userId;
-    await stageAndStartChatTurn(ctx, {
+    const answerId = await stageAndStartChatTurn(ctx, {
       context,
       repo,
       actingUserId,
@@ -372,6 +366,9 @@ export const retryStalledSessionTurn = internalMutation({
         attachmentStorageIds: turn.attachmentStorageIds,
       },
     });
+    if (turn.placeholderMessageId !== undefined) {
+      await moveCommentAnswers(ctx, turn.placeholderMessageId, answerId);
+    }
     console.log(
       `[sessions] retryStalledSessionTurn chatId=${args.chatId} turnId=${args.turnId} resumes=${retry.resumes}`,
     );
@@ -400,7 +397,7 @@ export const retryLastTurnWithAccount = authMutation({
     }
     const recent = await newestChatRows(ctx.db, chat._id, 20);
     const userMessage = selectUsageLimitRetryUserMessage(recent);
-    const failedReplyTo = resultTargetMessage(recent)?.replyTo;
+    const failed = resultTargetMessage(recent);
 
     const repo = await ctx.db.get(session.repoId);
     if (!repo) throw new Error("Repository not found");
@@ -419,7 +416,7 @@ export const retryLastTurnWithAccount = authMutation({
       )),
     });
 
-    await stageAndStartChatTurn(ctx, {
+    const answerId = await stageAndStartChatTurn(ctx, {
       context,
       repo,
       actingUserId: ctx.userId,
@@ -427,7 +424,7 @@ export const retryLastTurnWithAccount = authMutation({
       ...(await threadTurnMessage(
         ctx,
         session,
-        failedReplyTo,
+        failed?.replyTo,
         userMessage.content,
       )),
       settings: {
@@ -440,6 +437,11 @@ export const retryLastTurnWithAccount = authMutation({
         attachmentStorageIds: userMessage.attachmentStorageIds,
       },
     });
+    if (failed?.replyTo === undefined) {
+      await claimUsageLimitedComments(ctx, chat._id, answerId);
+    } else {
+      await moveCommentAnswers(ctx, failed._id, answerId);
+    }
     console.log(
       `[sessions] retryLastTurnWithAccount chatId=${args.chatId} providerAccountId=${String(args.providerAccountId)}`,
     );
@@ -613,24 +615,6 @@ export const sendFromMcp = internalMutation({
       sentViaOrchestrator: args.sentViaOrchestrator,
       systemSender: args.systemSender,
       coordinatorLink,
-    });
-  },
-});
-
-export const addReply = authMutation({
-  args: {
-    rootId: v.string(),
-    content: v.string(),
-    ...turnSettingsArgs,
-  },
-  returns: v.id("messages"),
-  handler: async (ctx, args) => {
-    const { rootId, content, ...settings } = args;
-    return await addThreadReply(ctx, {
-      userId: ctx.userId,
-      rootId,
-      content,
-      settings,
     });
   },
 });

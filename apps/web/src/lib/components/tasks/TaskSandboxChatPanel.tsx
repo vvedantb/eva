@@ -15,9 +15,9 @@ import { useTaskSession } from "./useTaskSession";
 export function TaskSandboxChatPanel({
   taskId,
   ...panel
-}: SandboxChatPanelProps & { taskId: Id<"agentTasks"> }) {
+}: SandboxChatPanelProps & { taskId: Id<"sessions"> }) {
   const binding = useTaskChatBinding(taskId);
-  const task = useQuery(api.agentTasks.get, { id: taskId });
+  const task = useQuery(api.sessions.getWork, { id: taskId });
   return (
     <SandboxChatPanel
       binding={binding}
@@ -31,26 +31,26 @@ export function TaskSandboxChatPanel({
   );
 }
 
-export function TaskRepliesPane({ taskId }: { taskId: Id<"agentTasks"> }) {
+export function TaskRepliesPane({ taskId }: { taskId: Id<"sessions"> }) {
   const binding = useTaskChatBinding(taskId);
   return <RepliesPane binding={binding} active />;
 }
 
 export function useTaskChatBinding(
-  taskId: Id<"agentTasks">,
+  taskId: Id<"sessions">,
 ): SandboxChatBinding {
-  const task = useQuery(api.agentTasks.get, { id: taskId });
+  const task = useQuery(api.sessions.getWork, { id: taskId });
   const taskSession = useTaskSession(taskId, task);
   const accounts = useTaskOwnerProviderAccounts(taskId);
   return useOwnedChatBinding({
     ownedSession: taskSession,
     ownerLabel: "task",
-    prOwner: { kind: "task", taskId },
+    prOwner: { kind: "session", sessionId: taskId },
     title: task?.title,
     common: {
       accounts: accounts.options,
       resolveAccountId: accounts.resolveId,
     },
-    stopTarget: { taskId },
+    stopTarget: { sessionId: taskId },
   });
 }

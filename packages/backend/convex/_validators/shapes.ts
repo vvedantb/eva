@@ -81,7 +81,7 @@ export const evalResultValidator = v.object({
 /**
  * A single issue flagged by a testing-arena run. Unlike evalResultValidator this
  * is not tied to a fixed requirement list: the agent returns however many issues
- * it finds, ranked by severity. `taskId` marks an issue already converted to a task.
+ * it finds, ranked by severity. `sessionId` marks an issue already turned into a session.
  */
 export const evalIssueValidator = v.object({
   id: v.string(),
@@ -90,7 +90,7 @@ export const evalIssueValidator = v.object({
   severity: auditSeverityValidator,
   filePaths: v.optional(v.array(v.string())),
   suggestedFix: v.optional(v.string()),
-  taskId: v.optional(v.id("agentTasks")),
+  sessionId: v.optional(v.id("sessions")),
 });
 
 /**
@@ -161,7 +161,7 @@ export const conversationMessageValidator = v.object({
  */
 export const findingTriageValidator = v.object({
   severity: findingSeverityValidator,
-  duplicateOfTaskId: v.optional(v.id("agentTasks")),
+  duplicateOfSessionId: v.optional(v.id("sessions")),
   duplicateOfNumId: v.optional(v.number()),
   duplicateProbability: v.number(),
   evaluatedAt: v.number(),
@@ -219,7 +219,7 @@ export const automationFindingValidator = v.object({
   severity: findingSeverityValidator,
   filePaths: v.optional(v.array(v.string())),
   suggestedFix: v.optional(v.string()),
-  taskId: v.optional(v.id("agentTasks")),
+  sessionId: v.optional(v.id("sessions")),
   triage: v.optional(findingTriageValidator),
 });
 
@@ -376,7 +376,6 @@ export const maskedEnvVarEntryValidator = v.object({
 
 export const chatRefValidator = v.union(
   v.object({ kind: v.literal("session"), sessionId: v.id("sessions") }),
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
   v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
 );
 export type ChatRef = Infer<typeof chatRefValidator>;

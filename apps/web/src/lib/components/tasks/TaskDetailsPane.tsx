@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { IconClock } from "@tabler/icons-react";
-import { taskScheduledAt, type Doc, type Id } from "@eva/backend";
+import { taskScheduledAt, type Id } from "@eva/backend";
+import type { WorkSession } from "@eva/shared";
 import { cn, Badge } from "@vvedantb/ui";
 import dayjs from "@eva/shared/dates";
 import { MobilePaneSwitcher } from "@/lib/components/MobilePaneSwitcher";
@@ -28,8 +29,8 @@ export function TaskDetailsPane({
   detail,
   allTags,
 }: {
-  taskId: Id<"agentTasks">;
-  task: Doc<"agentTasks">;
+  taskId: Id<"sessions">;
+  task: WorkSession;
   detail: TaskDetailsData;
   allTags?: string[];
 }) {
@@ -50,13 +51,13 @@ export function TaskDetailsPane({
       <div className="shrink-0 space-y-4 px-4 pb-4 pt-4 @2xl:px-6 @2xl:pr-6 @2xl:pt-5">
         <div>
           <TaskHeader
-            taskNumber={task.taskNumber}
+            numId={task.numId}
             title={task.title}
             canEditTaskText={canEditText}
             hasActiveRun={hasActiveRun}
             taskId={taskId}
           />
-          <TaskRepoBadges task={task} />
+          <TaskRepoBadges sessionId={taskId} />
           {scheduledAt ? (
             <div className="mt-2 flex items-center gap-2">
               <Badge

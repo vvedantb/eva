@@ -3,17 +3,15 @@ import type { MutationCtx } from "../_generated/server";
 import type { runModeValidator } from "../validators";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import {
-  ensureWorkSession,
-  syncOwnedSessionWithTaskStatus,
-} from "../_sessions/ownedSession";
+import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
 import { reconcileTaskCloseTimes } from "./closeTimes";
-import { findWorkChat } from "../_sessions/ownerState";
+import { ensureMainChat, findMainChat } from "../_sessionChats/helpers";
+import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
 import { queueTaskRunMessage } from "../_sessions/execution";
 import { buildTaskRunPrompt } from "../_agentTasks/workflowQueries";
 import { evaChatSettings, takesEvaSettings } from "../_projects/projectAccount";
-import { setTaskLastRunStartedAt } from "./runSummary";
+import { setTaskLastRunStartedAt, taskLastRunStartedAt } from "./runSummary";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { hasActiveTaskRun } from "./taskRunStatus";
 import type { CoordinatorLink } from "../_projects/exchange";
@@ -22,10 +20,10 @@ type TaskRunMode = Infer<typeof runModeValidator>;
 
 async function attachmentsAddedSince(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
   previousRunStartedAt: number | undefined,
 ): Promise<Id<"_storage">[]> {
-  const ids = task.attachmentStorageIds ?? [];
+  const ids = session.attachmentStorageIds ?? [];
   if (previousRunStartedAt === undefined || ids.length === 0) return ids;
   const blobs = await Promise.all(
     ids.map((id) => ctx.db.system.get("_storage", id)),
@@ -40,7 +38,7 @@ function nonEmpty<T>(items: T[]): T[] | undefined {
 }
 
 export function runChatPrompt(p: {
-  task: Pick<Doc<"agentTasks">, "title" | "description">;
+  task: Pick<Doc<"sessions">, "title" | "description">;
   mode: TaskRunMode;
   isFirstRun: boolean;
   note: string | undefined;
@@ -57,7 +55,7 @@ export function runChatPrompt(p: {
 
 export async function startTaskRunTurn(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
   p: {
     mode?: TaskRunMode;
     userId: Id<"users"> | undefined;
@@ -68,24 +66,17 @@ export async function startTaskRunTurn(
     coordinatorLink?: CoordinatorLink;
   },
 ): Promise<void> {
-  if (await hasActiveTaskRun(ctx.db, task)) {
+  if (await hasActiveTaskRun(ctx.db, session)) {
     throw new Error("Task already has an active execution");
   }
-  const repoId = task.repoId;
-  if (!repoId) throw new Error("Task has no associated repository");
-  const repo = await ctx.db.get(repoId);
+  const repo = await ctx.db.get(session.repoId);
   if (!repo) throw new Error("Repository not found");
   const mode = p.mode ?? "implementation";
-  const summary = await ctx.db
-    .query("agentTaskRunSummaries")
-    .withIndex("by_task", (q) => q.eq("taskId", task._id))
-    .unique();
-  const previousRunStartedAt = summary?.lastRunStartedAt;
-  const context = await ensureWorkSession(ctx, { kind: "task", task });
-  let chat = context.mainChat;
+  const previousRunStartedAt = await taskLastRunStartedAt(ctx.db, session._id);
+  let chat = await ensureMainChat(ctx, session);
   const project =
-    task.projectId !== undefined ? await ctx.db.get(task.projectId) : null;
-  if (project && (await takesEvaSettings(ctx.db, task))) {
+    session.projectId !== undefined ? await ctx.db.get(session.projectId) : null;
+  if (project && (await takesEvaSettings(ctx.db, session))) {
     const eva = await evaChatSettings(ctx.db, project);
     if (eva?.lastModel !== undefined) {
       await ctx.db.patch(chat._id, {
@@ -95,27 +86,28 @@ export async function startTaskRunTurn(
       chat = (await ctx.db.get(chat._id)) ?? chat;
     }
   }
-  const prompt = await buildTaskRunPrompt(ctx, { task, repo, mode });
+  const prompt = await buildTaskRunPrompt(ctx, { session, repo, mode });
   const note = p.note?.trim() || undefined;
   const isFirstRun = previousRunStartedAt === undefined;
   const now = Date.now();
-  await setTaskLastRunStartedAt(ctx, task._id, repoId, now);
-  await ctx.db.patch(task._id, {
-    status: "in_progress",
+  await setTaskLastRunStartedAt(ctx, session._id, session.repoId, now);
+  await ctx.db.patch(session._id, {
+    workStatus: "in_progress",
     updatedAt: now,
   });
-  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "in_progress");
-  await reconcileTaskCloseTimes(ctx, task._id);
+  await syncOwnedSessionWithTaskStatus(ctx, session, session.workStatus, "in_progress");
+  await reconcileTaskCloseTimes(ctx, session._id);
+  const current = (await ctx.db.get(session._id)) ?? session;
   await queueTaskRunMessage(ctx, {
-    context: { session: context.session, chat },
-    userId: p.userId ?? task.createdBy,
+    context: { session: current, chat },
+    userId: p.userId ?? session.createdBy ?? session.userId,
     content: note ? `${prompt}\n\n${note}` : prompt,
     displayContent:
       p.displayContent ??
-      runChatPrompt({ task, mode, isFirstRun, note }),
+      runChatPrompt({ task: session, mode, isFirstRun, note }),
     taskRun: { mode },
     attachmentStorageIds: nonEmpty([
-      ...(await attachmentsAddedSince(ctx, task, previousRunStartedAt)),
+      ...(await attachmentsAddedSince(ctx, session, previousRunStartedAt)),
       ...(p.attachmentStorageIds ?? []),
     ]),
     sentViaOrchestrator: p.sentViaOrchestrator,
@@ -125,42 +117,42 @@ export async function startTaskRunTurn(
 
 export async function autoStartTaskRun(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   userId: Id<"users">,
 ): Promise<void> {
-  const task = await ctx.db.get(taskId);
-  if (!task) throw new Error("Task not found");
-  if (await hasActiveTaskRun(ctx.db, task)) return;
-  await startTaskRunTurn(ctx, task, { userId });
+  const session = await loadWorkSession(ctx.db, sessionId);
+  if (!session) throw new Error("Session not found");
+  if (await hasActiveTaskRun(ctx.db, session)) return;
+  await startTaskRunTurn(ctx, session, { userId });
 }
 
 export async function stopTaskRun(
   ctx: MutationCtx,
-  task: Doc<"agentTasks">,
+  session: WorkSession,
 ): Promise<void> {
-  const owned = await findWorkChat(ctx.db, { kind: "task", task });
-  const queued = owned
+  const chat = await findMainChat(ctx.db, session._id);
+  const queued = chat
     ? (
         await readAllPages((cursor) =>
           pagedReader(ctx.db)
             .query("queuedMessages")
             .withIndex("by_parent_and_order", (q) =>
-              q.eq("parentId", owned.chat._id),
+              q.eq("parentId", chat._id),
             )
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         )
       ).filter((row) => row.taskRun !== undefined)
     : [];
-  const ask = await findOpenAsk(ctx.db, task._id);
+  const ask = await findOpenAsk(ctx.db, session._id);
   if (queued.length === 0 && ask === null) return;
   for (const row of queued) await ctx.db.delete(row._id);
-  if (ask) await closeTaskReports(ctx, task._id);
-  if (task.status === "in_progress") {
-    await ctx.db.patch(task._id, { status: "todo", updatedAt: Date.now() });
+  if (ask) await closeTaskReports(ctx, session._id);
+  if (session.workStatus === "in_progress") {
+    await ctx.db.patch(session._id, { workStatus: "todo", updatedAt: Date.now() });
   }
-  if (task.projectId !== undefined) {
+  if (session.projectId !== undefined) {
     await ctx.scheduler.runAfter(0, internal.buildWorkflow.scheduleReadyTasks, {
-      projectId: task.projectId,
+      projectId: session.projectId,
     });
   }
 }

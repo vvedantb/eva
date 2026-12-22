@@ -18,10 +18,10 @@ import { IconBell, IconBellFilled } from "@tabler/icons-react";
 import { UserInitials } from "@eva/shared/user-initials";
 import { getUserDisplayName, taskSubscriptionView } from "@eva/shared/taskDetail";
 
-export function TaskSubscribers({ taskId }: { taskId: Id<"agentTasks"> }) {
+export function TaskSubscribers({ taskId }: { taskId: Id<"sessions"> }) {
   const currentUserId = useQuery(api.auth.me);
   const users = useQuery(api.users.listAll);
-  const subscribers = useQuery(api.taskSubscribers.listByTask, { taskId });
+  const subscribers = useQuery(api.taskSubscribers.listByTask, { sessionId: taskId });
   const setSubscription = useMutation(api.taskSubscribers.setSubscription);
 
   if (subscribers === undefined) return null;
@@ -58,7 +58,7 @@ export function TaskSubscribers({ taskId }: { taskId: Id<"agentTasks"> }) {
           checked={isSubscribed}
           disabled={!currentUserId}
           onCheckedChange={(checked) =>
-            void setSubscription({ taskId, subscribed: checked })
+            void setSubscription({ sessionId: taskId, subscribed: checked })
           }
         >
           <div className="flex items-center gap-1.5">
@@ -83,7 +83,7 @@ export function TaskSubscribers({ taskId }: { taskId: Id<"agentTasks"> }) {
                 checked={ids.has(user._id)}
                 onCheckedChange={(checked) =>
                   void setSubscription({
-                    taskId,
+                    sessionId: taskId,
                     userId: user._id,
                     subscribed: checked,
                   })

@@ -1,23 +1,23 @@
 /**
  * Pin local Convex backend binaries for Vercel sandboxes.
  *
- * Vercel Sandbox is Amazon Linux 2023 (glibc 2.34). Convex linux-gnu
- * precompiles from `precompiled-2026-07-15-*` onward require GLIBC_2.35
- * (`libm.so.6`), so `npx convex dev` dies before writing `CONVEX_DEPLOYMENT`.
- * Pin binary must be ≤ 2026-07-14 (ELF VERNEED max GLIBC_2.34).
+ * Convex linux-gnu precompiles from `precompiled-2026-07-15-*` onward need
+ * glibc 2.35. Ubuntu sandboxes have it and run the pinned build. Sandboxes
+ * restored from an Amazon Linux 2023 snapshot (glibc 2.34) get the legacy
+ * build, the last one that starts there. On the same database the legacy build
+ * idles at about 6.4 GB and the pinned build at about 0.3 GB.
  *
  * CarePulse uses anonymous mode, which rejects `--local-backend-version`. We
  * download a known-good binary and plant it into the CLI cache directory named
  * after "latest" so the cache hit serves our binary. The sandbox often gets
  * 403 from version.convex.dev (urllib), while the Convex CLI still resolves
- * latest successfully — so we always also plant under
- * EXPECTED_LATEST_CONVEX_LOCAL_BACKEND_VERSION.
+ * latest successfully, so we always also plant under the pinned version.
  */
 export const PINNED_CONVEX_LOCAL_BACKEND_VERSION =
-  "precompiled-2026-07-14-7b3d1a5";
+  "precompiled-2026-12-21-26984c6";
 
-export const EXPECTED_LATEST_CONVEX_LOCAL_BACKEND_VERSION =
-  "precompiled-2026-07-21-82d5e9f";
+export const LEGACY_GLIBC_CONVEX_LOCAL_BACKEND_VERSION =
+  "precompiled-2026-07-14-7b3d1a5";
 
 const LINUX_X64_ARTIFACT = "convex-local-backend-x86_64-unknown-linux-gnu.zip";
 
@@ -30,6 +30,13 @@ export const CONVEX_LOCAL_BACKEND_HEALTH_URL = "http://127.0.0.1:3210/version";
 export const CONVEX_FUNCTIONS_READY_LOG_LINE = "Convex functions ready";
 
 export const CONVEX_FUNCTIONS_READY_ATTEMPTS = 60;
+
+/**
+ * An empty backend fails its first push with this line when `auth.config.ts`
+ * reads an env var. The seed commands set the var, so waiting cannot help.
+ */
+export const CONVEX_AUTH_ENV_MISSING_LOG_LINE =
+  "is used in auth config file but its value was not set";
 
 function findLocalDeploymentConfig(repoDir: string): string {
   return `find ${repoDir} -name node_modules -prune -o -path "*/.convex/local/*/config.json" -print`;
@@ -194,8 +201,8 @@ function buildConvexSupervisorLines(command: string): string[] {
 
 export function buildConvexBackgroundScriptBody(command: string): string {
   const pinLiteral = JSON.stringify(PINNED_CONVEX_LOCAL_BACKEND_VERSION);
-  const expectedLatestLiteral = JSON.stringify(
-    EXPECTED_LATEST_CONVEX_LOCAL_BACKEND_VERSION,
+  const legacyLiteral = JSON.stringify(
+    LEGACY_GLIBC_CONVEX_LOCAL_BACKEND_VERSION,
   );
   const artifactLiteral = JSON.stringify(LINUX_X64_ARTIFACT);
   return [
@@ -203,8 +210,11 @@ export function buildConvexBackgroundScriptBody(command: string): string {
     "find /tmp -maxdepth 1 -type d -name '.tmp*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true",
     "python3 - <<'PY'",
     "import glob, json, os, pathlib, shutil, subprocess, tempfile, urllib.request, zipfile",
-    `PIN = ${pinLiteral}`,
-    `EXPECTED_LATEST = ${expectedLatestLiteral}`,
+    `PINNED = ${pinLiteral}`,
+    `LEGACY = ${legacyLiteral}`,
+    "glibc = tuple(int(n) for n in os.confstr('CS_GNU_LIBC_VERSION').split()[1].split('.')[:2])",
+    "legacy_glibc = glibc < (2, 35)",
+    "PIN = LEGACY if legacy_glibc else PINNED",
     `ARTIFACT = ${artifactLiteral}`,
     "CURL = ['curl', '-fSL', '--http1.1', '--retry', '5', '--retry-delay', '5', '--retry-all-errors']",
     "def download_release_asset(repo, tag, asset, output):",
@@ -248,9 +258,9 @@ export function buildConvexBackgroundScriptBody(command: string): string {
     "    print(f'urllib version api failed ({e})')",
     "  return None",
     "fetched = fetch_latest()",
-    "latest = fetched or EXPECTED_LATEST",
-    "print(f'convex local backend: fetched={fetched} plant_as={latest} pin_binary={PIN}')",
-    "labels = {PIN, EXPECTED_LATEST, latest}",
+    "latest = fetched or PINNED",
+    "print(f'convex local backend: glibc={glibc} fetched={fetched} plant_as={latest} pin_binary={PIN}')",
+    "labels = {PINNED, latest}",
     "cache_roots = []",
     "for root in (",
     "  os.path.expanduser('~/.cache/convex/binaries'),",
@@ -271,6 +281,8 @@ export function buildConvexBackgroundScriptBody(command: string): string {
     "    try:",
     "      os.makedirs(dest_dir, exist_ok=True)",
     "      exec_path = exec_path_of(dest_dir)",
+    "      # Snapshot pruning hard-links equal binaries; replace the link, not the shared file.",
+    "      if os.path.lexists(exec_path): os.unlink(exec_path)",
     "      shutil.copy2(src, exec_path)",
     "      os.chmod(exec_path, 0o755)",
     "      open(os.path.join(dest_dir, '.eva-glibc-pin'), 'w').write(PIN + '\\n')",
@@ -290,13 +302,19 @@ export function buildConvexBackgroundScriptBody(command: string): string {
     "  with tempfile.TemporaryDirectory() as td:",
     "    zpath = os.path.join(td, ARTIFACT)",
     "    print(f'downloading {url}')",
-    "    download_release_asset('get-convex/convex-backend', PIN, ARTIFACT, zpath)",
-    "    with zipfile.ZipFile(zpath) as zf:",
-    "      zf.extractall(td)",
-    "    matches = list(pathlib.Path(td).rglob('convex-local-backend'))",
-    "    if not matches:",
-    "      raise SystemExit(f'pin zip missing convex-local-backend: {os.listdir(td)}')",
-    "    plant_all(str(matches[0]), needed)",
+    "    try:",
+    "      download_release_asset('get-convex/convex-backend', PIN, ARTIFACT, zpath)",
+    "    except Exception as e:",
+    "      # Any build runs on this glibc, so a cached one beats no backend at all.",
+    "      if legacy_glibc: raise",
+    "      print(f'pin download failed ({e}); using the cached or CLI-fetched build')",
+    "    else:",
+    "      with zipfile.ZipFile(zpath) as zf:",
+    "        zf.extractall(td)",
+    "      matches = list(pathlib.Path(td).rglob('convex-local-backend'))",
+    "      if not matches:",
+    "        raise SystemExit(f'pin zip missing convex-local-backend: {os.listdir(td)}')",
+    "      plant_all(str(matches[0]), needed)",
     "for p in glob.glob('/tmp/repo/**/.convex/**/config.json', recursive=True):",
     "  try:",
     "    with open(p) as f: cfg=json.load(f)",

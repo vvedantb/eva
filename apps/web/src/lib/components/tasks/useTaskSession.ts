@@ -1,12 +1,13 @@
-import type { Doc, Id } from "@eva/backend";
+import type { Id } from "@eva/backend";
+import type { WorkSession } from "@eva/shared";
 import { useOwnedSession } from "@/lib/components/sandbox/useOwnedSession";
 
 export function useTaskSession(
-  taskId: Id<"agentTasks">,
-  task: Doc<"agentTasks"> | null | undefined,
+  taskId: Id<"sessions">,
+  task: WorkSession | null | undefined,
 ) {
   return {
-    ...useOwnedSession({ kind: "task", taskId }),
+    ...useOwnedSession({ kind: "work", sessionId: taskId }),
     isQuickTask: task != null && task.projectId === undefined,
   };
 }

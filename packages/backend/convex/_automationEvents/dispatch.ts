@@ -99,7 +99,7 @@ async function shouldQueue(
   }
   if (event.kind === "issue_labeled") {
     return !sameKey.some(
-      (run) => run.createdTaskId !== undefined || run.status === "running",
+      (run) => run.createdSessionId !== undefined || run.status === "running",
     );
   }
   if (
@@ -404,32 +404,32 @@ export const createTaskForEvent = internalMutation({
   },
   returns: v.union(
     v.null(),
-    v.object({ taskId: v.id("agentTasks"), numId: v.number() }),
+    v.object({ sessionId: v.id("sessions"), numId: v.number() }),
   ),
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
-    if (!run || run.status !== "running" || run.createdTaskId !== undefined) {
+    if (!run || run.status !== "running" || run.createdSessionId !== undefined) {
       return null;
     }
     const automation = await ctx.db.get(run.automationId);
     const repo = automation ? await ctx.db.get(automation.repoId) : null;
     if (!automation || !repo) return null;
 
-    const { taskId, numId } = await insertAutomationTask(ctx, {
+    const { sessionId, numId } = await insertAutomationTask(ctx, {
       automation,
       repo,
       userId: automation.createdBy,
       title: args.title,
       description: args.description,
     });
-    await ctx.db.patch(args.runId, { createdTaskId: taskId });
+    await ctx.db.patch(args.runId, { createdSessionId: sessionId });
     if (automation.autoStartTasks !== false) {
       await ctx.scheduler.runAfter(0, internal.automations.autoStartTask, {
-        taskId,
+        sessionId,
         userId: automation.createdBy,
       });
     }
-    return { taskId, numId };
+    return { sessionId, numId };
   },
 });
 

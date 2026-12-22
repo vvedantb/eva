@@ -130,7 +130,7 @@ import { getPreviewGrantPublicJwk } from "../_auth/previewCommentsToken";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
 import { createHash, createHmac } from "node:crypto";
 import { sessionSystemPrompt } from "../_sessions/coordinatorRules";
-import { sessionOwner, type SessionOwner } from "../_sessions/owner";
+import { sessionOwner, sessionSandboxProfile, type SessionOwner } from "../_sessions/owner";
 import { chatDaemonPrewarmArgsFields } from "../_sessions/daemonPrewarmArgs";
 import { previewActivityHmacMessage } from "./callbackAuth";
 import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
@@ -158,12 +158,7 @@ function previewCommentsUiUrl(): string | undefined {
   return siteUrl ? siteUrl + PREVIEW_COMMENTS_UI_ROUTE : undefined;
 }
 
-const sessionPersistenceIdValidator = v.union(
-  v.id("sessionChats"),
-  v.id("sessions"),
-  v.id("projects"),
-  v.id("agentTasks"),
-);
+const sessionPersistenceIdValidator = v.string();
 
 const PREWARM_LAUNCH_LEASE_WAIT_MS = 90_000;
 const PREWARM_LAUNCH_LEASE_POLL_MS = 500;
@@ -764,10 +759,19 @@ async function buildPreviewUrl(
     earlyGrant = grant;
   }
   if (warm?.warmOnly) return { ready: false, url: "", port: args.port };
-  const [handle, freshGrant] = await Promise.all([
+  const servesApp = args.port !== DESKTOP_PORT && args.port !== EDITOR_PORT;
+  const [handle, freshGrant, session] = await Promise.all([
     getSandboxHandle(ctx, args.repoId, args.sandboxId),
     warm && !args.checkReady && !earlyGrant ? sign() : earlyGrant,
+    servesApp
+      ? ctx.runQuery(internal.sessions.getBySandboxInternal, { sandboxId: args.sandboxId })
+      : null,
   ]);
+  if (session && !sessionSandboxProfile(sessionOwner(session)).runsServices) {
+    throw new Error(
+      "A project coordinator's sandbox never runs the app. Open the project preview instead.",
+    );
+  }
 
   let ready = true;
   if (args.checkReady) {

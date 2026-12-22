@@ -36,23 +36,20 @@ export function buildSessionBranchName(sessionId: Id<"sessions">): string {
   return `${EVA_BRANCH_PREFIX}session-${String(sessionId)}`;
 }
 
-export function buildTaskBranchName(taskId: Id<"agentTasks">): string {
-  return `${EVA_BRANCH_PREFIX}task-${String(taskId)}`;
+type BranchSession = Pick<Doc<"sessions">, "_id" | "branchName">;
+
+/** The branch a work session runs on. */
+export function taskBranchName(session: BranchSession): string {
+  return session.branchName ?? buildSessionBranchName(session._id);
 }
 
-export function taskBranchName(
-  task: Pick<Doc<"agentTasks">, "_id" | "branchName">,
-): string {
-  return task.branchName ?? buildTaskBranchName(task._id);
-}
+const VERSIONED_OWNER_BRANCH = /^(.*-(?:session|task)-[^-]+)-(\d+)$/;
 
-export function nextTaskBranchName(
-  task: Pick<Doc<"agentTasks">, "_id" | "branchName">,
-): string {
-  const base = buildTaskBranchName(task._id);
-  const match = new RegExp(`^${base}-(\\d+)$`).exec(taskBranchName(task));
-  const version = match ? Number(match[1]) + 1 : 2;
-  return `${base}-${version}`;
+/** The next branch for a work session that reopens after its PR merged: `<branch>-2`, then `-3`. */
+export function nextTaskBranchName(session: BranchSession): string {
+  const current = taskBranchName(session);
+  const match = VERSIONED_OWNER_BRANCH.exec(current);
+  return match ? `${match[1]}-${Number(match[2]) + 1}` : `${current}-2`;
 }
 
 function slugify(text: string): string {

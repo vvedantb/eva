@@ -4,11 +4,8 @@ import { v } from "convex/values";
 import { z } from "zod";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
-import {
-  annotationRef,
-  buildAnnotationPrompt,
-  parseAnnotationContext,
-} from "@eva/shared/previewAnnotationContext";
+import { parseAnnotationContext } from "@eva/shared/previewAnnotationContext";
+import { annotationRef, buildAnnotationPrompt } from "@eva/shared/previewAnnotationPrompt";
 import { MAX_CHAT_ATTACHMENTS } from "@eva/shared/attachmentLabels";
 import { verifyPreviewCommentsToken } from "./_auth/previewCommentsToken";
 
@@ -54,11 +51,11 @@ export const handle = internalAction({
     const { userId, chatId } = claims;
     try {
       if (args.op === "list") {
-        const comments: unknown = await ctx.runQuery(
-          internal.previewComments.listForUser,
-          { userId, chatId },
-        );
-        return { status: 200, json: JSON.stringify({ comments }) };
+        const [comments, selectShortcut] = await Promise.all([
+          ctx.runQuery(internal.previewComments.listForUser, { userId, chatId }),
+          ctx.runQuery(internal.previewComments.selectShortcutForUser, { userId }),
+        ]);
+        return { status: 200, json: JSON.stringify({ comments, selectShortcut }) };
       }
       await ctx.runQuery(internal.previewComments.requireAccessForUser, {
         userId,

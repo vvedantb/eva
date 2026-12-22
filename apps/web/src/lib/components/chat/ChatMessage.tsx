@@ -80,6 +80,7 @@ import { ScopeCheckChip } from "@/lib/components/chat/_components/ScopeCheckChip
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
+import { PreviewCommentContent } from "@/lib/components/previewComments/PreviewCommentContent";
 import {
   ForwardedAttachments,
   ForwardedTaskMedia,
@@ -263,6 +264,7 @@ export function ChatMessage({
         rootId={message._id}
         replyCount={message.replyCount ?? 0}
         replierIds={message.replierIds ?? []}
+        lastReplyAt={message.lastReplyAt}
         onOpen={() => onReply(message._id)}
       />
     ) : null;
@@ -550,14 +552,16 @@ function UserTurnBubble({
     comment === null ? (
       <UserMessageBody message={message} repo={repo} />
     ) : (
-      <>
-        <UserMessageAttachments attachments={previewCommentAttachments(message)} />
-        <PreviewCommentPage
-          messageId={message._id}
-          pagePath={comment.pagePath}
-        />
-        <UserMessageText text={comment.text} repo={repo} />
-      </>
+      <PreviewCommentContent
+        page={<PreviewCommentPage messageId={message._id} comment={comment} />}
+        text={<UserMessageText text={comment.text} repo={repo} />}
+        attachments={
+          <UserMessageAttachments
+            attachments={previewCommentAttachments(message)}
+            className="mt-2 mb-0"
+          />
+        }
+      />
     );
   const content = isOtherUser ? (
     <TeammateBubbleRow

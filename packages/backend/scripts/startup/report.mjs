@@ -3,9 +3,7 @@ import { measureBundles, bundleLimits } from "./bundles.mjs";
 import { parseArgs } from "node:util";
 
 export const runs = 20;
-const budgets = {
-  "stream.frame": [50, 50],
-  "stream.heapKiB": [4096, 4096],
+const startup = {
   "route.navigation": [50, 100],
   "route.repository": [50, 100],
   "route.project": [50, 100],
@@ -44,38 +42,67 @@ const budgets = {
   "proxy.upstreamHeaders": [10, 35],
 };
 
-budgets.heapGrowthKiB = [2048, 2048];
+const interactions = {
+  "stream.frame": [50, 50],
+  "stream.heapKiB": [4096, 4096],
+  heapGrowthKiB: [2048, 2048],
+};
 for (const device of ["desktop", "mobile"]) {
   const multiplier = device === "mobile" ? 3 : 1;
   for (const [key, median] of Object.entries({
     query: 100, sidebar: 150, chatOpen: 100, palette: 100, typing: 50, largeDiff: 150, restore: 100, tabSwitch: 50, send: 50, stream: 25, search: 100,
   })) {
-    budgets[device + "." + key] = [median * multiplier, median * multiplier * 2];
+    interactions[device + "." + key] = [median * multiplier, median * multiplier * 2];
   }
-  budgets[device + ".reads"] = [1, 1];
-  budgets[device + ".bytes"] = [1500, 2000];
-  budgets[device + ".streamRows"] = [1, 2];
-  budgets[device + ".slowFrames"] = [1, 4];
+  interactions[device + ".reads"] = [1, 1];
+  interactions[device + ".bytes"] = [1500, 2000];
+  interactions[device + ".streamRows"] = [1, 2];
+  interactions[device + ".slowFrames"] = [1, 4];
+}
+
+const suites = { startup, interactions };
+
+export function benchOptions() {
+  const { values } = parseArgs({ options: {
+    baseline: { type: "string" }, output: { type: "string" }, suite: { type: "string" },
+  } });
+  if (values.suite !== undefined && !Object.hasOwn(suites, values.suite))
+    throw new Error("Unknown suite " + values.suite + ". Use " + Object.keys(suites).join(" or "));
+  return values;
+}
+
+const BASELINE_RUNS = 5;
+
+function medianOf(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function baselineHistory(previous) {
+  if (!previous) return [];
+  return previous.history ?? [previous.median];
 }
 
 export function checkMetric(samples, limits, base, name = "") {
   if (!samples.length || samples.some(value => !Number.isFinite(value) || value < 0))
     throw new Error("Invalid benchmark data");
   const sorted = [...samples].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  const median = medianOf(sorted);
   const p95 = sorted.length === 1 ? null : sorted[Math.ceil(0.95 * sorted.length) - 1];
   const size = name.startsWith("bundle.") || name === "mcp.catalogKiB";
-  const floor = name.startsWith("mcp.") ? 3 : 50;
+  const floor = name.startsWith("mcp.") || name.startsWith("reviews.") ? 3 : 50;
   const regression = base != null && (size
     ? median > base * 1.05
-    : p95 !== null && median - base > Math.max(floor, base * 0.5));
+    : p95 !== null && median - base > Math.max(floor, base * 0.3));
   const fail = regression || median > limits[0] || (p95 !== null && p95 > limits[1]);
   return { median, p95, fail };
 }
 
 export function report(data, browser) {
-  if (process.env.EVA_BUNDLE_DIR) {
+  const { suite } = benchOptions();
+  const budgets = suite ? { ...suites[suite] } : { ...startup, ...interactions };
+  if (process.env.EVA_BUNDLE_DIR && suite !== "interactions") {
     for (const [name, size] of Object.entries(measureBundles(process.env.EVA_BUNDLE_DIR))) {
       budgets[name] = [bundleLimits[name], bundleLimits[name]];
       data.set(name, [size]);
@@ -90,7 +117,7 @@ export function report(data, browser) {
     measured.set(name, samples);
   }
   writeReport(measured, budgets, [
-    "### Eva startup benchmarks",
+    "### Eva " + (suite ?? "startup") + " benchmarks",
     "",
     "Local Chromium " + browser + ", 20 measured navigations after one warmup. Fixed auth and app fixtures. Milliseconds except KiB, bytes and counts (reads, streamRows and slowFrames).",
     "",
@@ -98,9 +125,7 @@ export function report(data, browser) {
 }
 
 export function writeReport(data, limits, heading, browser) {
-  const { values } = parseArgs({ options: {
-    baseline: { type: "string" }, output: { type: "string" },
-  } });
+  const values = benchOptions();
   const previous = values.baseline && JSON.parse(readFileSync(values.baseline, "utf8"));
   const metrics = {};
   const rows = [
@@ -112,17 +137,21 @@ export function writeReport(data, limits, heading, browser) {
     const samples = data.get(name);
     if (!samples) throw new Error("Missing samples for " + name);
     const single = samples.length === 1;
-    const base = previous?.metrics[name]?.median;
+    const history = baselineHistory(previous?.metrics[name]);
+    const base = history.length ? medianOf(history) : undefined;
     const { median, p95, fail } = checkMetric(samples, limits[name], base, name);
     const delta = base == null ? "-" : (median - base).toFixed(2);
     if (fail) process.exitCode = 1;
-    metrics[name] = { median, p95, samples };
+    metrics[name] = {
+      median, p95, samples, history: [...history, median].slice(-BASELINE_RUNS),
+    };
     rows.push(["", name, median.toFixed(2), p95?.toFixed(2) ?? "-", delta,
       single ? medianLimit : medianLimit + " / " + tailLimit, fail ? "FAIL" : "pass", ""].join(" | ").trim());
   }
   rows.push("", browser
-    ? "A median increase over both 50 ms and 50% also fails. Bundle growth over 5% also fails."
-    : "A median increase over 50% also fails if it exceeds 3 ms for MCP or 50 ms for builds. Catalog growth over 5% also fails.",
+    ? "A median increase over both 50 ms and 30% also fails. Bundle growth over 5% also fails."
+    : "A median increase over 30% also fails if it exceeds 3 ms for Reviews and MCP or 50 ms for builds. Catalog growth over 5% also fails.",
+  "Median change compares with the median of main's last " + BASELINE_RUNS + " runs.",
   "A dash for p95 indicates a single measurement.");
   const markdown = rows.join("\n") + "\n";
   console.log(markdown);

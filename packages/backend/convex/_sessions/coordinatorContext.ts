@@ -9,6 +9,7 @@ export type HeldContext = {
   briefHash?: string;
   repoPromptHash?: string;
   instructionsHash?: string;
+  platformHash?: string;
   taskBriefHash?: string;
 };
 
@@ -33,15 +34,18 @@ export function fingerprint(text: string): string {
   return `${(fnv >>> 0).toString(36)}-${(djb >>> 0).toString(36)}-${text.length}`;
 }
 
+/**
+ * What the chat's agent still holds from its last turn, or undefined after a
+ * compaction or a lost context. Only Claude turns hold every block; the other
+ * providers get theirs each turn and hold the platform instructions alone.
+ */
 export async function heldContext(
   ctx: QueryCtx,
   chat: Pick<Doc<"sessionChats">, "_id" | "coordinatorContext">,
   model: string,
 ): Promise<HeldContext | undefined> {
   const held = chat.coordinatorContext;
-  if (held === undefined || getAIModelProvider(model) !== "claude") {
-    return undefined;
-  }
+  if (held === undefined) return undefined;
   const replies = await ctx.db
     .query("messages")
     .withIndex("by_parent_and_role", (q) =>
@@ -57,7 +61,9 @@ export async function heldContext(
   );
   if (lostContext) return undefined;
   const { fromTime: _fromTime, ...hashes } = held;
-  return hashes;
+  return getAIModelProvider(model) === "claude"
+    ? hashes
+    : { platformHash: hashes.platformHash };
 }
 
 export function coordinatorContextBlocks(
@@ -118,18 +124,17 @@ export function childContextBlocks(
   };
 }
 
-export async function claimedHeldContext(
+export async function deliveredContext(
   ctx: QueryCtx,
-  chat: Pick<Doc<"sessionChats">, "coordinatorContext" | "pendingTurn">,
+  delivered: HeldContext | undefined,
   turnId: Id<"turns"> | undefined,
 ): Promise<Pick<Doc<"sessionChats">, "coordinatorContext">> {
-  const carried = chat.pendingTurn?.coordinatorContext;
-  if (carried === undefined) return { coordinatorContext: undefined };
+  if (delivered === undefined) return { coordinatorContext: undefined };
   const turn = turnId === undefined ? null : await ctx.db.get(turnId);
   const reply = turn?.placeholderMessageId
     ? await ctx.db.get(turn.placeholderMessageId)
     : null;
   return {
-    coordinatorContext: { ...carried, fromTime: reply?._creationTime ?? 0 },
+    coordinatorContext: { ...delivered, fromTime: reply?._creationTime ?? 0 },
   };
 }

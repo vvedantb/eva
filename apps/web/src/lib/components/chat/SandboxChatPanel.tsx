@@ -8,6 +8,8 @@ import {
   type TranscriptMessage,
 } from "@/lib/hooks/useChatTranscript";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
+import { useHeldResult } from "@vvedantb/ui";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { ChatBody, type ChatBodyProps } from "./ChatBody";
 import { SandboxBranchChip } from "./SandboxBranchChip";
@@ -117,9 +119,10 @@ export function SandboxChatPanel({
     api.queuedMessages.listByParent,
     liveParentId ? { parentId: liveParentId } : "skip",
   );
-  const chatStreaming = useHeldQuery(
-    api.streaming.get,
-    active && streamingEntityId ? { entityId: streamingEntityId } : "skip",
+  const liveStreamId = active && streamingEntityId ? streamingEntityId : undefined;
+  const chatStreaming = useHeldResult(
+    useStreamingActivity(liveStreamId),
+    liveStreamId ?? null,
   );
   const threadTurn = useHeldQuery(
     api.messages.openThreadTurn,

@@ -1,16 +1,19 @@
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
+import type { ChatSourceKind } from "@eva/shared";
 import { encodeRepoParam } from "@/lib/utils/repoUrl";
 
 export type ChatSourceArg = FunctionArgs<
   typeof api.docs.listForSource
 >["source"];
 
-export type ChatSource = NonNullable<
+type StoredChatSource = NonNullable<
   FunctionReturnType<typeof api.docs.listForSource>[number]["source"]
 >;
 
-export type ChatSourceKind = ChatSource["kind"];
+export type ChatSource = Omit<StoredChatSource, "kind"> & { kind: ChatSourceKind };
+
+export type { ChatSourceKind } from "@eva/shared";
 export {
   chatSourceKindLabel,
   chatSourceLabel,
@@ -27,31 +30,17 @@ export function chatSourceRoute<Tab extends "documents" | "artifacts">(
         | "/$owner/$repo/projects/$numId/eva/$sandboxTab";
       params: { owner: string; repo: string; numId: string; sandboxTab: Tab };
     }
-  | {
-      to: "/$owner/$repo/quick-tasks/$";
-      params: { owner: string; repo: string; _splat: string };
-    }
   | null {
   if (source.numId === undefined) return null;
   const repo = encodeRepoParam(source.repo, source.rootDirectory);
-  if (source.kind === "task") {
-    return {
-      to: "/$owner/$repo/quick-tasks/$",
-      params: {
-        owner: source.owner,
-        repo,
-        _splat: `${source.numId}/sandbox/${sandboxTab}`,
-      },
-    };
-  }
   const params = {
     owner: source.owner,
     repo,
     numId: String(source.numId),
     sandboxTab,
   };
-  if (source.kind === "session") {
-    return { to: "/$owner/$repo/sessions/$numId/$sandboxTab", params };
+  if (source.kind === "project") {
+    return { to: "/$owner/$repo/projects/$numId/eva/$sandboxTab", params };
   }
-  return { to: "/$owner/$repo/projects/$numId/eva/$sandboxTab", params };
+  return { to: "/$owner/$repo/sessions/$numId/$sandboxTab", params };
 }

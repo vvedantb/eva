@@ -11,7 +11,7 @@ import {
   type ProjectTaskView,
 } from "@eva/shared/projectView";
 import { IconLayoutList } from "@tabler/icons-react-native";
-import { EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { EmptyState } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { SectionList, Text, View } from "react-native";
@@ -49,7 +49,7 @@ export function ProjectTasks({
   const projects = useQuery(api.projects.list, { repoId: repo._id });
   const repos = useQuery(api.githubRepos.list, {});
   const notesByTask = useProjectTaskNotes(project._id);
-  const archivedTasks = useQuery(api.agentTasks.listByProject, { projectId: project._id, archived: true });
+  const archivedTasks = useQuery(api.sessions.listByProject, { projectId: project._id, archived: true });
   const projectPrs = useQuery(api.pullRequests.listForProject, { projectId: project._id });
   const actions = useQuickTaskActions({ repos: [repo], projects });
   const [toggled, toggle] = toggledProjectTaskStatuses.useSet("all");
@@ -61,14 +61,7 @@ export function ProjectTasks({
     repos === undefined ||
     notesByTask === undefined
   ) {
-    return (
-      <SkeletonList
-        label="Loading tasks"
-        divided={false}
-        className="px-3"
-        renderRow={(row) => <SkeletonRow index={row} lines={2} trailing={false} minHeight={44} className="px-2" />}
-      />
-    );
+    return null;
   }
   const sections = projectTaskStatusSections(tasks, failedTaskIds, archivedTasks);
   const live = project.archivedAt === undefined;

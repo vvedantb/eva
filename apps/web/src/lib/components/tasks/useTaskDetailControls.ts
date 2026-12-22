@@ -1,8 +1,8 @@
 import { convexErrorMessage } from "@vvedantb/ui";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@eva/backend";
-import type { Doc, Id } from "@eva/backend";
-import { taskCanStartSandbox } from "@eva/shared";
+import type { Id } from "@eva/backend";
+import { taskCanStartSandbox, type TaskStatus } from "@eva/shared";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { useSandboxControls } from "@/lib/components/sandbox/useSandboxLifecycle";
@@ -17,10 +17,10 @@ export const PROJECT_TASK_ROUTING: UseTaskDetailRouting = {
   mode: "project-task",
 };
 
-type TaskDetailTask = FunctionReturnType<typeof api.agentTasks.get> | undefined;
+type TaskDetailTask = FunctionReturnType<typeof api.sessions.getWork> | undefined;
 
-export function useTaskExecutionControls(taskId: Id<"agentTasks">) {
-  const startExecution = useMutation(api.agentTasks.startExecution);
+export function useTaskExecutionControls(taskId: Id<"sessions">) {
+  const startExecution = useMutation(api.sessions.startExecution);
   const createTaskPrAction = useAction(api.taskWorkflowActions.createTaskPr);
 
   const [isCreatingPr, setIsCreatingPr] = useState(false);
@@ -55,7 +55,7 @@ export function useTaskExecutionControls(taskId: Id<"agentTasks">) {
   const handleCreatePr = async () => {
     setIsCreatingPr(true);
     try {
-      await createTaskPrAction({ taskId });
+      await createTaskPrAction({ sessionId: taskId });
     } catch (err) {
       setExecutionError(convexErrorMessage(err, "Failed to create PR"));
     }
@@ -76,7 +76,7 @@ export function useTaskExecutionControls(taskId: Id<"agentTasks">) {
 }
 
 export function canViewTaskSandbox(
-  status: Doc<"agentTasks">["status"] | undefined,
+  status: TaskStatus | undefined,
   sandbox: { sandboxId?: string; status?: OwnedSandboxFields["status"] },
   hasRuns: boolean,
 ): boolean {
@@ -96,7 +96,7 @@ export function useTaskSandboxControls({
   hasRuns,
   routing,
 }: {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   task: TaskDetailTask;
   taskSession: TaskSession;
   hasRuns: boolean;
@@ -113,14 +113,14 @@ export function useTaskSandboxControls({
       const { sessionId } = await taskSession.ensure();
       return await startSessionSandbox({ sessionId });
     },
-    stop: () => stopWorkSandbox({ target: { taskId } }),
+    stop: () => stopWorkSandbox({ target: { sessionId: taskId } }),
     onStarted: () => {
       if (routing?.mode === "session-task") routing.onOpenSandbox();
     },
   });
 
   return {
-    canStartSandbox: taskCanStartSandbox(task?.status, hasRuns),
+    canStartSandbox: taskCanStartSandbox(task?.workStatus, hasRuns),
     isSandboxActive: controls.isSandboxActive,
     isSandboxStarting: controls.isSandboxStarting,
     sandboxStartupActivity: controls.sandboxStartupActivity,

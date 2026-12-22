@@ -31,6 +31,7 @@ import { evaMcpServers, hasRepoMcpFile } from "../evaMcp.js";
 import {
   buildClaudeStartupStep,
   markClaudeContextLost,
+  takeInstructionUpdate,
   withContextLossNotice,
 } from "../session/claudeSession.js";
 import { emitParsedStreamLine } from "../parse/streamRouter.js";
@@ -40,7 +41,7 @@ import {
   trimBufferHead,
 } from "../runtime/buffers.js";
 import { buildCanUseTool } from "../runtime/pendingQuestion.js";
-import { lowMemoryNotice } from "../runtime/vmMemory.js";
+import { lowMemoryNotice, memoryKillNotice } from "../runtime/vmMemory.js";
 import { callbackState as S } from "../runtime/state.js";
 import {
   startClaudeUsageReport,
@@ -306,6 +307,15 @@ const UNSUPPORTED_TOOLS = [
   "ListAgents",
 ];
 
+function deniedTools(): string[] {
+  const allowed = new Set(ALLOWED_TOOLS.split(","));
+  return [
+    ...UNSUPPORTED_TOOLS,
+    ...["Bash", "Write", "Edit"].filter((tool) => !allowed.has(tool)),
+    ...(allowed.has("Edit") ? [] : ["NotebookEdit"]),
+  ];
+}
+
 function buildSdkOptionsFromParts(
   sessionMode: SessionMode,
   extraArgs: Record<string, string>,
@@ -373,22 +383,19 @@ function buildSdkOptionsFromParts(
     ...(WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {}),
     model: normalizedClaudeModel,
     pathToClaudeCodeExecutable: claudeExecutablePath(),
-    systemPrompt: SYSTEM_PROMPT
-      ? {
-          type: "preset",
-          preset: "claude_code",
-          append: `${EVA_SDK_SYSTEM_APPEND}\n\n${SYSTEM_PROMPT}`,
-        }
-      : {
-          type: "preset",
-          preset: "claude_code",
-          append: EVA_SDK_SYSTEM_APPEND,
-        },
+    systemPrompt: {
+      type: "preset",
+      preset: "claude_code",
+      append: SYSTEM_PROMPT
+        ? `${EVA_SDK_SYSTEM_APPEND}\n\n${SYSTEM_PROMPT}`
+        : EVA_SDK_SYSTEM_APPEND,
+      snapshot: true,
+    },
     ...permissionOption,
     includePartialMessages: true,
     forwardSubagentText: true,
     ...allowedToolsOption,
-    disallowedTools: UNSUPPORTED_TOOLS,
+    disallowedTools: deniedTools(),
     env,
     ...(sessionMode.mode === "session" && sessionMode.sessionId
       ? { sessionId: sessionMode.sessionId }
@@ -404,13 +411,30 @@ function buildSdkOptionsFromParts(
     ...effortOption,
     ...thinkingOption,
     ...outputFormatOption,
-    hooks: { PreToolUse: [{ matcher: "Bash", hooks: [warnOnLowMemory] }] },
+    hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [warnOnMemoryPressure] }],
+      UserPromptSubmit: [{ hooks: [sendInstructionUpdate] }],
+    },
   };
 }
 
-const warnOnLowMemory: HookCallback = async () => {
-  const notice = lowMemoryNotice();
-  return notice === null
+const sendInstructionUpdate: HookCallback = async () => {
+  const update = takeInstructionUpdate();
+  return update === null
+    ? {}
+    : {
+        hookSpecificOutput: {
+          hookEventName: "UserPromptSubmit",
+          additionalContext: update,
+        },
+      };
+};
+
+const warnOnMemoryPressure: HookCallback = async () => {
+  const notice = [memoryKillNotice(), lowMemoryNotice()]
+    .filter((text) => text !== null)
+    .join(" ");
+  return notice === ""
     ? {}
     : {
         hookSpecificOutput: {

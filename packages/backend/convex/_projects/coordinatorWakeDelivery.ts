@@ -14,43 +14,44 @@ import {
 } from "../_shared/readLimits";
 import { coordinatorWakeMessage, wakeMessageLines } from "@eva/shared";
 import { batchWakeKey, undeliveredWakes } from "./coordinatorWake";
+import { commentHintLines } from "./commentTasks";
 
 type WakeRow = Pick<
   Doc<"projectCoordinatorWakes">,
-  "_id" | "reason" | "taskId" | "key"
+  "_id" | "reason" | "sessionId" | "key"
 >;
 
 export function coveredTurnEnds(
   pending: ReadonlyArray<WakeRow>,
-  batchTaskIds: ReadonlyMap<string, ReadonlyArray<string>>,
+  batchSessionIds: ReadonlyMap<string, ReadonlyArray<string>>,
 ): Set<string> {
   const covering = new Set<string>();
   for (const row of pending) {
     if (row.reason === "turn_end") continue;
-    if (row.taskId !== undefined) covering.add(row.taskId);
-    for (const taskId of batchTaskIds.get(row.key) ?? []) covering.add(taskId);
+    if (row.sessionId !== undefined) covering.add(row.sessionId);
+    for (const sessionId of batchSessionIds.get(row.key) ?? []) covering.add(sessionId);
   }
   const covered = new Set<string>();
   const newestTurnEnd = new Map<string, string>();
   for (const row of pending) {
-    if (row.reason !== "turn_end" || row.taskId === undefined) continue;
-    if (covering.has(row.taskId)) {
+    if (row.reason !== "turn_end" || row.sessionId === undefined) continue;
+    if (covering.has(row.sessionId)) {
       covered.add(row._id);
       continue;
     }
-    const older = newestTurnEnd.get(row.taskId);
+    const older = newestTurnEnd.get(row.sessionId);
     if (older !== undefined) covered.add(older);
-    newestTurnEnd.set(row.taskId, row._id);
+    newestTurnEnd.set(row.sessionId, row._id);
   }
   return covered;
 }
 
-async function pendingBatchTaskIds(
+async function pendingBatchSessionIds(
   ctx: MutationCtx,
   projectId: Id<"projects">,
   pending: ReadonlyArray<WakeRow>,
-): Promise<Map<string, Id<"agentTasks">[]>> {
-  const byKey = new Map<string, Id<"agentTasks">[]>();
+): Promise<Map<string, Id<"sessions">[]>> {
+  const byKey = new Map<string, Id<"sessions">[]>();
   const batchKeys = new Set(
     pending.filter((row) => row.reason === "batch_done").map((row) => row.key),
   );
@@ -68,7 +69,7 @@ async function pendingBatchTaskIds(
   );
   for (const batch of batches) {
     const key = batchWakeKey(batch._id);
-    if (batchKeys.has(key)) byKey.set(key, batch.taskIds);
+    if (batchKeys.has(key)) byKey.set(key, batch.sessionIds ?? []);
   }
   return byKey;
 }
@@ -147,18 +148,23 @@ export async function deliverPendingCoordinatorWakes(
   if (await holdForCaptures(ctx, projectId, all, now)) return "held";
   const covered = coveredTurnEnds(
     all,
-    await pendingBatchTaskIds(ctx, projectId, all),
+    await pendingBatchSessionIds(ctx, projectId, all),
   );
   const pending = all.filter((row) => !covered.has(row._id));
   const context = await ensureOwnerChat(ctx, { kind: "project", project });
   const repo = await ctx.db.get(context.session.repoId);
-  const carried = await takeQueuedWakeLines(ctx, context.chat._id);
+  const [carried, hints] = await Promise.all([
+    takeQueuedWakeLines(ctx, context.chat._id),
+    commentHintLines(
+      ctx.db,
+      pending.flatMap((row) => (row.sessionId === undefined ? [] : [row.sessionId])),
+    ),
+  ]);
   await queueSystemChatMessage(ctx, {
     context,
     userId: project.userId,
     content: coordinatorWakeMessage([
-      ...carried,
-      ...pending.map((row) => `- ${row.text}`),
+      ...new Set([...carried, ...pending.map((row) => `- ${row.text}`), ...hints]),
     ]),
     systemSender: { kind: "projectUpdate" },
     settings: {

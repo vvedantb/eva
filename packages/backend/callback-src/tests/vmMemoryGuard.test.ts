@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   isCriticalMemory,
+  lowMemoryNotice,
   rankOomVictims,
 } from "../runtime/vmMemory";
 
@@ -40,4 +41,19 @@ describe("memory guard", () => {
     );
     expect(ranked.map((victim) => victim.name)).toEqual(["vite", "tsc"]);
   });
+});
+
+test("the low-memory notice comes once each time memory goes low", () => {
+  const low = {
+    memTotalMb: 16643,
+    memAvailableMb: 500,
+    swapTotalMb: 6144,
+    swapUsedMb: 100,
+  };
+  const normal = { ...low, memAvailableMb: 8000 };
+
+  expect(lowMemoryNotice(low)).toContain("500 MB RAM free");
+  expect(lowMemoryNotice(low)).toBeNull();
+  expect(lowMemoryNotice(normal)).toBeNull();
+  expect(lowMemoryNotice(low)).not.toBeNull();
 });

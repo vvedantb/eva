@@ -26,7 +26,7 @@ import {
 interface ScheduleTasksModalProps {
   isOpen: boolean;
   onClose: () => void;
-  selectedTaskIds: Set<Id<"agentTasks">>;
+  selectedTaskIds: Set<Id<"sessions">>;
   onSuccess: () => void;
 }
 
@@ -37,8 +37,8 @@ export function ScheduleTasksModal({
   onSuccess,
 }: ScheduleTasksModalProps) {
   "use no memo";
-  const schedule = useMutation(api.agentTasks.scheduleExecution);
-  const updateSchedule = useMutation(api.agentTasks.updateScheduledExecution);
+  const schedule = useMutation(api.sessions.scheduleExecution);
+  const updateSchedule = useMutation(api.sessions.updateScheduledExecution);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { selectedDate, setSelectedDate, time, setTime, timestamp, reset } =

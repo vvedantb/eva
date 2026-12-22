@@ -59,11 +59,7 @@ export function canTransitionTurn(from: TurnState, to: TurnState): boolean {
         isTerminalTurnState(to)
       );
     case "running":
-      return (
-        to === "running" ||
-        to === "finalizing" ||
-        isTerminalTurnState(to)
-      );
+      return to === "running" || to === "finalizing" || isTerminalTurnState(to);
     case "finalizing":
       return to === "finalizing" || isTerminalTurnState(to);
     case "done":
@@ -105,16 +101,6 @@ export function turnExceededAbsoluteLimit(
   now: number,
 ): boolean {
   return now >= turnStartedAt + TURN_BACKSTOP_MS;
-}
-
-export function isStreamingActivityStale(
-  streaming: { lastUpdatedAt?: number } | null,
-  now = Date.now(),
-): boolean {
-  return (
-    streaming === null ||
-    now - (streaming.lastUpdatedAt ?? 0) > TURN_RUNNING_LEASE_MS
-  );
 }
 
 export function shouldWriteTurnLeaseRenewal(input: {

@@ -24,7 +24,7 @@ import {
   listRowsForChatSource,
 } from "./_chatSource/helpers";
 import { listProjectTasks } from "./_projects/scheduler";
-import { findWorkSession } from "./_sessions/owner";
+import { coordinatorProjectId } from "./_sessions/record";
 import { findMainChat } from "./_sessionChats/helpers";
 import { isTaskEvent } from "./_messages/taskEvents";
 
@@ -189,35 +189,33 @@ async function recapChats(
   ctx: QueryCtx,
   parentId: ChatParentId,
   since: number,
-): Promise<{ chats: RecapChat[]; taskIds: Id<"agentTasks">[] }> {
+): Promise<{ chats: RecapChat[]; sessionIds: Id<"sessions">[] }> {
   const chatId = ctx.db.normalizeId("sessionChats", parentId);
   const chat = chatId ? await ctx.db.get(chatId) : null;
   const session = chat ? await ctx.db.get(chat.sessionId) : null;
-  if (!chat || !session || session.owner.kind !== "project") {
-    return { chats: [{ parentId, label: "This chat" }], taskIds: [] };
+  const projectId = session ? coordinatorProjectId(session) : undefined;
+  if (!chat || projectId === undefined) {
+    return { chats: [{ parentId, label: "This chat" }], sessionIds: [] };
   }
   const chats: RecapChat[] = [{ parentId: chat._id, label: "Project chat" }];
-  const taskIds: Id<"agentTasks">[] = [];
-  const childTasks = (await listProjectTasks(ctx.db, session.owner.projectId))
-    .filter((task) => (task.lastTurnFinishedAt ?? 0) > since)
+  const sessionIds: Id<"sessions">[] = [];
+  const childSessions = (await listProjectTasks(ctx.db, projectId))
+    .filter((child) => (child.lastTurnFinishedAt ?? 0) > since)
     .sort((a, b) => (b.lastTurnFinishedAt ?? 0) - (a.lastTurnFinishedAt ?? 0))
     .slice(0, TASK_CHATS_MAX);
   const childChats = await Promise.all(
-    childTasks.map(async (task) => {
-      const taskSession = await findWorkSession(ctx.db, task);
-      return taskSession ? findMainChat(ctx.db, taskSession._id) : null;
-    }),
+    childSessions.map((child) => findMainChat(ctx.db, child._id)),
   );
-  for (const [index, task] of childTasks.entries()) {
-    const taskChat = childChats[index];
-    if (!taskChat) continue;
-    taskIds.push(task._id);
+  for (const [index, child] of childSessions.entries()) {
+    const childChat = childChats[index];
+    if (!childChat) continue;
+    sessionIds.push(child._id);
     chats.push({
-      parentId: taskChat._id,
-      label: formatChipToken("hash", task.title, task._id),
+      parentId: childChat._id,
+      label: formatChipToken("hash", child.title, child._id),
     });
   }
-  return { chats, taskIds };
+  return { chats, sessionIds };
 }
 
 function clip(text: string, limit: number): string {
@@ -228,7 +226,7 @@ function clip(text: string, limit: number): string {
 /**
  * Everything the model needs: the transcript since the read time (newest
  * kept when it runs over budget, then oldest first), the chat's Log entries
- * from the same span, and the task ids it may link.
+ * from the same span, and the session ids it may link.
  */
 export const recapContext = internalQuery({
   args: { recapId: v.id("chatRecaps") },
@@ -245,7 +243,7 @@ export const recapContext = internalQuery({
   handler: async (ctx, args) => {
     const recap = await ctx.db.get(args.recapId);
     if (!recap) return null;
-    const { chats, taskIds } = await recapChats(
+    const { chats, sessionIds } = await recapChats(
       ctx,
       recap.parentId,
       recap.since,
@@ -308,7 +306,7 @@ export const recapContext = internalQuery({
       awayMs: recap.createdAt - recap.since,
       transcript: kept.join("\n\n"),
       log,
-      allowedIds: taskIds.map(String),
+      allowedIds: sessionIds.map(String),
     };
   },
 });

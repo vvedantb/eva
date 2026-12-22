@@ -1,16 +1,15 @@
+import { useQueryState } from "nuqs";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
-import { Spinner } from "@vvedantb/ui";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { PendingReviewCommentsProvider } from "@/lib/contexts/PendingReviewCommentsContext";
 import { githubPrUrl } from "@eva/shared";
-import { prErrorMessage, prHeaderQuery } from "@/lib/prReviewQueries";
-import { REVIEW_DEFAULT_TAB, isReviewTab } from "@/lib/search-params";
+import { prDiffQuery, prErrorMessage, prHeaderQuery, prListQuery, prOverviewQuery } from "@/lib/prReviewQueries";
+import { REVIEW_DEFAULT_TAB, isReviewTab, pullRequestListStateParser } from "@/lib/search-params";
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import { ReviewTabsPanel } from "./ReviewTabsPanel";
-import { usePrRefresh } from "./usePrOverview";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 
@@ -31,12 +30,30 @@ export function ReviewDetailClient({
     ? githubPrUrl(owner, name, prNumber)
     : undefined;
 
+  const getDiff = useAction(api.github.getPrDiff);
+  useQuery({
+    ...prDiffQuery(getDiff, repoId, isValidPrNumber ? prNumber : undefined),
+    enabled: isValidPrNumber && tab === "diffs",
+    notifyOnChangeProps: [],
+  });
   const getHeader = useAction(api.github.getPullRequestHeader);
-  const headerQuery = useQuery(
-    prHeaderQuery(getHeader, repoId, isValidPrNumber ? prNumber : undefined),
-  );
-  const prHeader = headerQuery.data;
-  const { refresh, refreshing } = usePrRefresh(repoId, prNumber);
+  const getOverview = useAction(api.github.getPullRequestOverview);
+  const overview = useQuery({
+    ...prOverviewQuery(getOverview, repoId, isValidPrNumber ? prNumber : undefined),
+    enabled: false,
+  });
+  const headerQuery = useQuery({
+    ...prHeaderQuery(getHeader, repoId, isValidPrNumber ? prNumber : undefined),
+    enabled: overview.isError && overview.data === undefined,
+  });
+  const [listState] = useQueryState("prState", pullRequestListStateParser);
+  const list = useAction(api.github.listReviewBatch);
+  const row = useQuery({
+    ...prListQuery(list, repoId, listState),
+    enabled: false,
+    select: (rows) => rows.find((pr) => pr.number === prNumber),
+  });
+  const prHeader = overview.data ?? row.data ?? headerQuery.data;
   useEntityDocumentTitle(
     prHeader === undefined ? null : `#${prHeader.number} ${prHeader.title}`,
   );
@@ -69,9 +86,7 @@ export function ReviewDetailClient({
         {prErrorMessage(headerQuery.error, "Couldn't load pull request")}
       </p>
     ) : (
-      <div className="flex h-6 items-center">
-        <Spinner size="sm" />
-      </div>
+      <h1 className="text-base font-medium">Pull request #{prNumber}</h1>
     );
 
   return (
@@ -83,7 +98,8 @@ export function ReviewDetailClient({
         activeTab={tab}
         onTabChange={goToTab}
         placeholder={placeholder}
-        refresh={{ run: refresh, running: refreshing }}
+        initialRow={row.data}
+        key={prNumber}
       />
     </PendingReviewCommentsProvider>
   );

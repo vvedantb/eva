@@ -44,7 +44,7 @@ export function IssuesList({ report }: { report: EvaluationReport }) {
   const [isCreating, setIsCreating] = useState(false);
   const createTasks = useMutation(api.evaluationReports.createTasksFromIssues);
 
-  const selectableIssues = issues.filter((i) => !i.taskId);
+  const selectableIssues = issues.filter((i) => i.sessionId === undefined);
   const allSelected =
     selectableIssues.length > 0 &&
     selectableIssues.every((i) => selected.has(i.id));
@@ -171,14 +171,14 @@ function IssueRow({
 }) {
   const { basePath } = useRepo();
   const [expanded, setExpanded] = useState(false);
-  const hasTaskCreated = issue.taskId !== undefined;
+  const hasTaskCreated = issue.sessionId !== undefined;
   const task = useQuery(
-    api.agentTasks.get,
-    hasTaskCreated && issue.taskId ? { id: issue.taskId } : "skip",
+    api.sessions.getWork,
+    issue.sessionId ? { id: issue.sessionId } : "skip",
   );
   const taskSegment = task ? entityPathSegment(task) : null;
   const taskUrl =
-    taskSegment !== null ? `${basePath}/quick-tasks/${taskSegment}` : null;
+    taskSegment !== null ? `${basePath}/sessions/${taskSegment}` : null;
 
   return (
     <Collapsible

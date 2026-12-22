@@ -2,12 +2,13 @@ import type { Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { loadWorkSession } from "../_sessions/record";
 import type { taskRunValidator } from "../_validators/tableFields";
 import { cancelScheduledFunction } from "../_scheduling/helpers";
 
 export type TaskRun = Infer<typeof taskRunValidator>;
 
-export type TaskRunSource = Pick<Doc<"agentTasks">, "run">;
+export type TaskRunSource = Pick<Doc<"sessions">, "run">;
 
 export function taskRunState(task: TaskRunSource): TaskRun | undefined {
   return task.run;
@@ -55,16 +56,16 @@ export function nextTaskRun(
 
 async function applyTaskRunEvent(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   event: TaskRunEvent,
 ): Promise<TaskRunTransition & { previous: TaskRun | undefined }> {
-  const task = await ctx.db.get(taskId);
-  if (!task)
-    return { ok: false, reason: "Task not found", previous: undefined };
-  const previous = taskRunState(task);
+  const session = await loadWorkSession(ctx.db, sessionId);
+  if (!session)
+    return { ok: false, reason: "Session not found", previous: undefined };
+  const previous = taskRunState(session);
   const result = nextTaskRun(previous, event);
   if (result.ok) {
-    await ctx.db.patch(taskId, { run: result.next });
+    await ctx.db.patch(sessionId, { run: result.next });
   }
   return { ...result, previous };
 }
@@ -80,19 +81,19 @@ async function cancelJob(
 
 export async function scheduleTaskRun(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   type: "schedule",
   at: number,
 ): Promise<TaskRunTransition> {
   const jobId = await ctx.scheduler.runAt(
     at,
     internal.taskWorkflow.executeScheduledTask,
-    { taskId, scheduledAt: at },
+    { sessionId, scheduledAt: at },
   );
-  const result = await applyTaskRunEvent(ctx, taskId, { type, at, jobId });
+  const result = await applyTaskRunEvent(ctx, sessionId, { type, at, jobId });
   if (result.ok) {
     await cancelJob(ctx, result.previous);
-    await ctx.db.patch(taskId, { updatedAt: Date.now() });
+    await ctx.db.patch(sessionId, { updatedAt: Date.now() });
   } else {
     await ctx.scheduler.cancel(jobId);
   }
@@ -101,9 +102,9 @@ export async function scheduleTaskRun(
 
 export async function cancelTaskRunSchedule(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
 ): Promise<TaskRunTransition> {
-  const result = await applyTaskRunEvent(ctx, taskId, {
+  const result = await applyTaskRunEvent(ctx, sessionId, {
     type: "cancelSchedule",
   });
   if (result.ok) await cancelJob(ctx, result.previous);
@@ -112,10 +113,10 @@ export async function cancelTaskRunSchedule(
 
 export async function fireTaskRunSchedule(
   ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
+  sessionId: Id<"sessions">,
   at: number | undefined,
 ): Promise<TaskRunTransition> {
-  return applyTaskRunEvent(ctx, taskId, {
+  return applyTaskRunEvent(ctx, sessionId, {
     type: "fire",
     at,
     now: Date.now(),

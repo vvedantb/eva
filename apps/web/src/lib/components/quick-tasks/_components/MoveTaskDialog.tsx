@@ -6,7 +6,7 @@ import { toast, ConfirmDialog } from "@vvedantb/ui";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 export function useMoveAgentTask() {
-  return useMutation(api.agentTasks.update).withOptimisticUpdate(
+  return useMutation(api.sessions.updateWork).withOptimisticUpdate(
     (localStore, args) => {
       if (args.repoId) patchQuickTask(localStore, args.id, "remove");
     },
@@ -18,7 +18,7 @@ interface MoveTaskDialogProps {
   targetAppName: string;
   onClose: () => void;
   onDone?: () => void;
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   taskTitle: string;
 }
 

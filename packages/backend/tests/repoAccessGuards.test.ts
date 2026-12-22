@@ -5,7 +5,7 @@ import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { cancelTrackedWorkflow } from "../convex/workflowManager";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
 const OWNER = "clerk|access-owner";
@@ -58,11 +58,13 @@ async function fixture() {
       status: "active",
       ptySessionId: "pty_owner",
     });
-    const taskId = await ctx.db.insert("agentTasks", {
+    const taskId = await ctx.db.insert("sessions", {
       title: "Owner task",
-      status: "todo",
-      numId: 1,
+      workStatus: "todo",
+      status: "closed",
+      numId: 2,
       repoId,
+      userId: ownerUserId,
       createdAt: now,
       updatedAt: now,
       createdBy: ownerUserId,
@@ -152,7 +154,7 @@ describe("public functions refuse callers without repo access", () => {
         f.owner.mutation(api.projects.createFromTasks, {
           repoId: f.otherRepoId,
           title: "Grab",
-          taskIds: [f.taskId],
+          sessionIds: [f.taskId],
         }),
       ).rejects.toThrow("Tasks must belong to this repository");
     },
@@ -163,10 +165,10 @@ describe("public functions refuse callers without repo access", () => {
     "only authorized users can read task details",
     async () => {
       const f = await fixture();
-      expect(await f.stranger.query(api.agentTasks.get, { id: f.taskId })).toBeNull();
-      expect(await f.owner.query(api.agentTasks.get, { id: f.taskId })).toMatchObject({
+      expect(await f.stranger.query(api.sessions.getWork, { id: f.taskId })).toBeNull();
+      expect(await f.owner.query(api.sessions.getWork, { id: f.taskId })).toMatchObject({
         _id: f.taskId,
-        status: "todo",
+        workStatus: "todo",
       });
     },
     TIMEOUT_MS,

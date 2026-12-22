@@ -4,7 +4,7 @@ import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { BG_HEAL_MIN_INTERVAL_MS } from "../convex/sandboxHeal";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 
 const TIMEOUT_MS = 30_000;

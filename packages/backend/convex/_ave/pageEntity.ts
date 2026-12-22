@@ -1,3 +1,4 @@
+import { asWorkSession } from "../_sessions/record";
 import type { Infer } from "convex/values";
 import { parseAppHref, type AppLinkTarget } from "@eva/shared/appHref";
 import { parseEvaEntityLink } from "@eva/shared";
@@ -51,14 +52,15 @@ async function findEntity(
       return row && { kind: "session", title: row.title, status: row.status };
     }
     case "task": {
-      const row = await db
-        .query("agentTasks")
+      const session = await db
+        .query("sessions")
         .withIndex("by_repo_and_numId", (q) =>
           q.eq("repoId", repoId).eq("numId", target.numId),
         )
         .first();
+      const row = session && session.deletedAt === undefined ? asWorkSession(session) : null;
       return row && isTaskVisibleTo(row, userId)
-        ? { kind: "quick task", title: row.title, status: row.status }
+        ? { kind: "quick task", title: row.title, status: row.workStatus }
         : null;
     }
     case "project": {

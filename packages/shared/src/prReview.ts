@@ -1,5 +1,6 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
+import { inCommentOrder, type CommentOrder } from "./commentOrder";
 
 export type PrOverview = FunctionReturnType<
   typeof api.github.getPullRequestOverview
@@ -436,9 +437,9 @@ export function buildSummaryComments(overview: PrOverview): SummaryComment[] {
 
 export function splitSummaryComments(
   all: readonly SummaryComment[],
-  order: "newest" | "oldest",
+  order: CommentOrder,
 ): { people: SummaryComment[]; bots: SummaryComment[] } {
-  const ordered = order === "newest" ? [...all].reverse() : [...all];
+  const ordered = inCommentOrder([...all].reverse(), order);
   return {
     people: ordered.filter((comment) => !comment.isBot),
     bots: ordered.filter((comment) => comment.isBot),

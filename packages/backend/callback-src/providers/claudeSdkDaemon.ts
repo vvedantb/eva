@@ -74,6 +74,7 @@ import {
   endTurnOwnership,
 } from "../runtime/turnLease.js";
 import { isJsonObject, log, trimmedString } from "../utils.js";
+import { openClaimGate } from "../runtime/claimGate.js";
 import {
   DAEMON_CLAIM_POLL_TIMING,
   bootWarmDaemon,
@@ -821,7 +822,58 @@ function canTakeSteer(): boolean {
   );
 }
 
+async function claimAndRoute(
+  agentRunner: WarmRunner,
+  steerArgs: ReturnType<typeof steerClaimArgs>,
+): Promise<void> {
+  const acceptTurn =
+    supervisor.phase === "idle" && supervisor.pendingClaim === null;
+  const claimed = await callConvexWithRetry(
+    "mutation",
+    CLAIM_MUTATION ?? "",
+    entityMutationArgs({ model: MODEL, acceptTurn, ...steerArgs }),
+  );
+  confirmSteerAcks(steerArgs);
+  const stopIds = readStopTaskToolUseIds(claimed);
+  for (const toolUseId of stopIds) {
+    pendingAgentStops.add(toolUseId);
+  }
+  if (readCancelRequested(claimed)) {
+    handleCancelRequested(agentRunner);
+  }
+  await deliverSteers(readSteers(claimed), async (text) => {
+    if (!canTakeSteer()) return false;
+    agentRunner.push(text, "next");
+    return true;
+  });
+  if (readUsageRefreshRequested(claimed) && !usageRefreshInFlight) {
+    usageRefreshInFlight = true;
+    log("daemon: usage refresh requested — reading SDK plan usage");
+    const report = captureAndReportClaudeUsage({
+      readUsage: agentRunner.readUsage,
+      force: true,
+    });
+    void report.finally(() => {
+      usageRefreshInFlight = false;
+    });
+  }
+  const turn = readClaimedTurn(claimed);
+  if (turn !== null) {
+    await materializeTurnAttachments(turn);
+    lastIdleActivityAtMs = Date.now();
+    const routed = routeClaimedTurn({
+      turn,
+      hasActiveRealTurn: supervisor.currentTurn?.kind === "real",
+      isCancellationInFlight: supervisor.isCancellationInFlight,
+      park: () => supervisor.parkClaim(turn),
+      logPrefix: "daemon",
+    });
+    if (routed === "parked") wakeIdlePump?.();
+  }
+}
+
 function startClaimWatcher(agentRunner: WarmRunner): void {
+  const claimGate = openClaimGate();
   void (async () => {
     while (!supervisor.isStopping) {
       if (callbackScriptWentStale()) {
@@ -849,59 +901,19 @@ function startClaimWatcher(agentRunner: WarmRunner): void {
         supervisor.stop();
         process.exit(0);
       }
-      const acceptTurn =
-        supervisor.phase === "idle" && supervisor.pendingClaim === null;
       const steerArgs = steerClaimArgs(canTakeSteer());
+      const claimIsDue = claimGate.takeClaimSlot({
+        busy: supervisor.hasWork,
+        hasSteerAcks: steerArgs.steerAcks !== undefined,
+      });
       try {
-        const claimed = await callConvexWithRetry(
-          "mutation",
-          CLAIM_MUTATION ?? "",
-          entityMutationArgs({ model: MODEL, acceptTurn, ...steerArgs }),
-        );
-        confirmSteerAcks(steerArgs);
-        const stopIds = readStopTaskToolUseIds(claimed);
-        for (const toolUseId of stopIds) {
-          pendingAgentStops.add(toolUseId);
-        }
+        if (claimIsDue) await claimAndRoute(agentRunner, steerArgs);
         await dispatchPendingAgentStops(agentRunner);
-        if (readCancelRequested(claimed)) {
-          handleCancelRequested(agentRunner);
-        }
-        await deliverSteers(readSteers(claimed), async (text) => {
-          if (!canTakeSteer()) return false;
-          agentRunner.push(text, "next");
-          return true;
-        });
-        if (readUsageRefreshRequested(claimed) && !usageRefreshInFlight) {
-          usageRefreshInFlight = true;
-          log("daemon: usage refresh requested — reading SDK plan usage");
-          const report = captureAndReportClaudeUsage({
-            readUsage: agentRunner.readUsage,
-            force: true,
-          });
-          void report.finally(() => {
-            usageRefreshInFlight = false;
-          });
-        }
-        const turn = readClaimedTurn(claimed);
-        if (turn !== null) {
-          await materializeTurnAttachments(turn);
-          lastIdleActivityAtMs = Date.now();
-          const routed = routeClaimedTurn({
-            turn,
-            hasActiveRealTurn: supervisor.currentTurn?.kind === "real",
-            isCancellationInFlight: supervisor.isCancellationInFlight,
-            park: () => supervisor.parkClaim(turn),
-            logPrefix: "daemon",
-          });
-          if (routed === "parked") wakeIdlePump?.();
-        }
       } catch {
       }
-      const turnInFlight = supervisor.hasWork;
-      await sleep(
+      await claimGate.sleep(
         selectClaimPollIntervalMs({
-          busy: turnInFlight,
+          busy: supervisor.hasWork,
           lastIdleActivityAtMs,
         }),
       );

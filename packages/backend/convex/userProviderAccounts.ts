@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { loadWorkSession } from "./_sessions/record";
 import { internalQuery, internalMutation } from "./_generated/server";
 import {
   authQuery,
@@ -54,24 +55,24 @@ export const listSelectable = authQuery({
 });
 
 /**
- * Lists the accounts the task owner can run on (masked) for the model picker.
- * The task chat runs on the owner's credentials whoever sends the turn, so
- * collaborators pick from the owner's accounts. A project's child task lists
- * its project's account first (`withProjectAccountFirst`).
+ * Lists the accounts a work session's owner can run on (masked) for the model
+ * picker. Its chat runs on the owner's credentials whoever sends the turn, so
+ * collaborators pick from the owner's accounts. A project session lists its
+ * project's account first (`withProjectAccountFirst`).
  */
 export const listForTaskOwner = authQuery({
-  args: { taskId: v.id("agentTasks") },
+  args: { sessionId: v.id("sessions") },
   returns: v.array(accountListItemValidator),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.taskId);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId))) {
+    const session = await loadWorkSession(ctx.db, args.sessionId);
+    if (!session || !(await hasTaskAccess(ctx.db, session, ctx.userId))) {
       return [];
     }
     const project =
-      task.projectId !== undefined ? await ctx.db.get(task.projectId) : null;
+      session.projectId !== undefined ? await ctx.db.get(session.projectId) : null;
     return await withProjectAccountFirst(
       ctx,
-      await listSelectableAccountsFor(ctx, task.createdBy),
+      await listSelectableAccountsFor(ctx, session.createdBy ?? session.userId),
       project ? await projectAccount(ctx.db, project) : null,
     );
   },

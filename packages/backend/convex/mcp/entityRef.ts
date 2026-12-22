@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { entityHref } from "@eva/shared";
+import { entityHref, projectTaskHref } from "@eva/shared";
 import { canonicalPrUrl } from "./sessionRef";
 import {
   APP_PARAM_DESCRIPTION,
@@ -12,15 +12,16 @@ import {
   mcpListUserRepos,
   type McpCredentials,
 } from "./toolShared";
-import { CHAT_ENTITY_KINDS } from "../_validators/enums";
 import {
+  MCP_ENTITY_KINDS,
   projectCallerOf,
   projectTargetRefusal,
+  type McpEntityKind,
   type TargetIntent,
 } from "./projectScope";
 
-export const ENTITY_KINDS = CHAT_ENTITY_KINDS;
-export type EntityKind = (typeof ENTITY_KINDS)[number];
+export const ENTITY_KINDS = MCP_ENTITY_KINDS;
+export type EntityKind = McpEntityKind;
 
 export const repoRefArgs = {
   repoId: z
@@ -46,25 +47,25 @@ export const entityRefArgs = {
     .string()
     .optional()
     .describe(
-      "The Convex id of the session, quick task or project, if you already have it.",
+      "The Convex id of the session or project, if you already have it.",
     ),
   prUrl: z
     .string()
     .optional()
     .describe(
-      'The pull request the session, task or project opened, e.g. "https://github.com/vvedantb/eva/pull/664".',
+      'The pull request the session or project opened, e.g. "https://github.com/vvedantb/eva/pull/664".',
     ),
   numId: z
     .number()
     .optional()
     .describe(
-      'The number in the Eva url (42 in ".../sessions/42"). Needs "kind" and repoName or repoId as well.',
+      'The number in the Eva url (42 in ".../sessions/42" or ".../projects/3/42"). Needs "kind" and repoName or repoId as well.',
     ),
   kind: z
     .enum(ENTITY_KINDS)
     .optional()
     .describe(
-      'Which surface: "session", "task" (a quick task\'s sandbox chat) or "project" (a project\'s sandbox chat). Required with numId, since each numbers its own rows; otherwise it just narrows the search.',
+      'Which surface: "session" (any session, in a project or not) or "project" (a project\'s coordinator chat). Required with numId, since each numbers its own rows; otherwise it just narrows the search.',
     ),
   ...repoRefArgs,
 };
@@ -99,12 +100,13 @@ export interface EntityTarget {
   devPort?: number;
   sandboxSessionId?: string;
   projectId?: string;
-  ownedByTask?: boolean;
+  projectNumId?: number;
 }
 
 export interface EntityLocation {
   kind: EntityKind;
   numId?: number;
+  projectNumId?: number;
   repoOwner: string;
   repoName: string;
   repoRootDirectory?: string;
@@ -112,15 +114,14 @@ export interface EntityLocation {
 
 export function entityPath(location: EntityLocation): string | undefined {
   if (location.numId === undefined) return undefined;
-  return entityHref(
-    location.kind,
-    {
-      owner: location.repoOwner,
-      name: location.repoName,
-      rootDirectory: location.repoRootDirectory,
-    },
-    location.numId,
-  );
+  const repo = {
+    owner: location.repoOwner,
+    name: location.repoName,
+    rootDirectory: location.repoRootDirectory,
+  };
+  return location.kind === "session" && location.projectNumId !== undefined
+    ? projectTaskHref(repo, location.projectNumId, location.numId)
+    : entityHref(location.kind, repo, location.numId);
 }
 
 export function entityPreviewPath(
@@ -128,10 +129,7 @@ export function entityPreviewPath(
 ): string | undefined {
   const base = entityPath(location);
   if (base === undefined) return undefined;
-  if (location.kind === "session") return `${base}/preview`;
-  return location.kind === "project"
-    ? `${base}/eva/preview`
-    : `${base}/sandbox/preview`;
+  return location.kind === "session" ? `${base}/preview` : `${base}/eva/preview`;
 }
 
 export interface EntitySummary {
@@ -143,6 +141,7 @@ export interface EntitySummary {
   path?: string;
   prUrl?: string;
   branch?: string;
+  projectId?: string;
 }
 
 export function entitySummary(target: EntityTarget): EntitySummary {
@@ -155,6 +154,9 @@ export function entitySummary(target: EntityTarget): EntitySummary {
     path: entityPath(target),
     prUrl: target.prUrl,
     branch: target.branchName,
+    ...(target.kind === "session" && target.projectId !== undefined
+      ? { projectId: target.projectId }
+      : {}),
   };
 }
 
@@ -169,7 +171,7 @@ export function withSelfDefault<Ref extends EntityRef>(
   if (owner !== undefined) {
     return owner.kind === "project"
       ? { ...ref, id: owner.projectId, kind: "project" }
-      : { ...ref, id: owner.taskId, kind: "task" };
+      : { ...ref, id: owner.sessionId, kind: "session" };
   }
   const { entityId, entityKind } = credentials;
   if (entityId === undefined || entityKind === undefined) return ref;
@@ -224,6 +226,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
     ref: EntityRef,
     userId: string,
     intent: TargetIntent = "write",
+    includeDeleted = false,
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
     const { id, prUrl, numId, kind } = ref;
     if (id === undefined && prUrl === undefined && numId === undefined) {
@@ -233,7 +236,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
     }
     if (id === undefined && prUrl === undefined && kind === undefined) {
       return toolErrorResult(
-        'A numId needs "kind" too ("session", "task" or "project"): each numbers its own rows, so 42 alone is ambiguous.',
+        'A numId needs "kind" too ("session" or "project"): each numbers its own rows, so 42 alone is ambiguous.',
       );
     }
 
@@ -257,11 +260,19 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
 
     const target = await ctx.runQuery(
       internal.mcp.queries.resolveChatTargetForUser,
-      { userId, kind, id, numId, prUrl: canonicalPr, repoId: scopeRepoId },
+      {
+        userId,
+        kind,
+        id,
+        numId,
+        prUrl: canonicalPr,
+        repoId: scopeRepoId,
+        includeDeleted,
+      },
     );
     if (!target) {
       return toolErrorResult(
-        "Nothing matched that reference, or you do not have access to it. A PR opened by a quick task resolves to that task, not a session.",
+        "Nothing matched that reference, or you do not have access to it.",
       );
     }
 

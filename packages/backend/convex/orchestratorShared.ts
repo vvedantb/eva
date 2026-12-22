@@ -7,7 +7,6 @@ export const orchestratorNotifyChildValidator = v.union(
     sessionId: v.id("sessions"),
     chatId: v.optional(v.id("sessionChats")),
   }),
-  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
   v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
 );
 
@@ -17,7 +16,6 @@ export type OrchestratorNotifyChild =
       sessionId: Id<"sessions">;
       chatId?: Id<"sessionChats">;
     }
-  | { kind: "task"; taskId: Id<"agentTasks"> }
   | { kind: "project"; projectId: Id<"projects"> };
 
 export const REPLY_TAIL_CHARS = 500;

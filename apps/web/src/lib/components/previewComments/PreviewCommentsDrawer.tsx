@@ -13,12 +13,15 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { IconClick, IconX } from "@tabler/icons-react";
+import { IconClick, IconMessage, IconX } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
 import { usePortalTarget } from "@/lib/portalTarget";
 import {
+  CopyCommentLinkButton,
   PreviewCommentCard,
+  previewCommentHref,
   type PreviewComment,
+  usePreviewCommentLinks,
 } from "./PreviewCommentCard";
 import {
   groupPreviewCommentsByPage,
@@ -46,7 +49,15 @@ import {
   RIGHT_PANEL_ID,
   TOP_PANEL_ID,
 } from "@/lib/hooks/usePersistentPanelSize";
-import { PreviewCommentThread } from "./PreviewCommentThread";
+import {
+  COMMENT_ORDER_KEYS,
+  inCommentOrder,
+} from "@eva/shared/commentOrder";
+import {
+  CommentOrderButton,
+  useCommentOrder,
+} from "@/lib/components/comments/CommentOrderButton";
+import { ThreadView } from "@/lib/components/comments/ThreadView";
 import type { PreviewBox } from "./useIframeBox";
 import type { PinFocus } from "./pinTargets";
 
@@ -114,10 +125,12 @@ export function usePreviewCommentsDrawerSize(
 export function PreviewCommentsDrawer({
   box,
   size,
+  chatId,
   repoId,
   comments,
   detached,
   focus,
+  linkedThread,
   previewPath,
   selectShortcut,
   onView,
@@ -127,10 +140,12 @@ export function PreviewCommentsDrawer({
 }: {
   box: PreviewBox;
   size: PreviewCommentsDrawerSize;
+  chatId: Id<"sessionChats"> | undefined;
   repoId: Id<"githubRepos"> | undefined;
   comments: readonly PreviewComment[];
   detached: ReadonlySet<string>;
   focus: PinFocus | null;
+  linkedThread?: { id: string; replyId?: string };
   previewPath: string;
   selectShortcut: ReactNode;
   onView: (comment: PreviewComment) => void;
@@ -139,9 +154,13 @@ export function PreviewCommentsDrawer({
   onClose: () => void;
 }) {
   const portalTarget = usePortalTarget();
+  const links = usePreviewCommentLinks(chatId);
   const [scope, setScope] = useState<"page" | "all">("all");
   const [status, setStatus] = useState<"open" | "resolved">("open");
-  const [view, setView] = useState<PreviewCommentsView>({ kind: "list" });
+  const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.previewComments);
+  const [view, setView] = useState<PreviewCommentsView>(
+    linkedThread ? { kind: "thread", id: linkedThread.id } : { kind: "list" },
+  );
   const resizedRef = useRef(false);
   const [shownFocus, setShownFocus] = useState(focus);
   if (focus && focus !== shownFocus) {
@@ -165,7 +184,7 @@ export function PreviewCommentsDrawer({
     (comment) => pagePathname(comment.pagePath) === currentPage,
   ).length;
   const resolvedCount = withScope.filter(isResolved).length;
-  const shown = withStatus.filter(inScope);
+  const shown = inCommentOrder(withStatus.filter(inScope), order);
   const groups =
     scope === "all"
       ? groupByPage(shown)
@@ -332,11 +351,18 @@ export function PreviewCommentsDrawer({
       }}
     >
       {threadComment ? (
-        <PreviewCommentThread
+        <ThreadView
           key={threadComment.id}
+          rootId={threadComment.id}
           repoId={repoId}
-          comment={threadComment}
+          active
+          linkHref={(replyId) => previewCommentHref(links, threadComment.id, replyId)}
+          linkedReplyId={
+            linkedThread?.id === threadComment.id ? linkedThread.replyId : undefined
+          }
           detached={detached.has(threadComment.id)}
+          dragHandle
+          actions={<CopyCommentLinkButton linkHref={previewCommentHref(links, threadComment.id)} />}
           previous={previewThreadStep(threadIds, threadComment.id, -1)}
           next={previewThreadStep(threadIds, threadComment.id, 1)}
           onBack={() => {
@@ -348,11 +374,9 @@ export function PreviewCommentsDrawer({
             const target = comments.find((comment) => comment.id === id);
             if (target?.kind === "message") openThread(target.id);
           }}
-          onOpenPage={
-            pagePathname(threadComment.pagePath) === currentPage
-              ? undefined
-              : (comment) => onOpenPage(comment.pagePath)
-          }
+          {...(pagePathname(threadComment.pagePath) === currentPage
+            ? {}
+            : { onOpenPage })}
           onClose={onClose}
         />
       ) : (
@@ -391,6 +415,18 @@ export function PreviewCommentsDrawer({
             </Button>
           </div>
         </div>
+        {links ? (
+          <a
+            href={links.chatUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="flex min-w-0 items-center gap-1.5 px-3 pb-1.5 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <IconMessage className="size-3.5 shrink-0" aria-hidden />
+            <span className="shrink-0">{PREVIEW_COMMENTS_COPY.sendsTo}</span>
+            <span className="truncate text-foreground">{links.chatTitle}</span>
+          </a>
+        ) : null}
         <div className="flex flex-col items-start gap-1.5 px-3 pb-1.5">
           <Tabs
             value={scope}
@@ -409,23 +445,28 @@ export function PreviewCommentsDrawer({
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          <Tabs
-            value={status}
-            onValueChange={(value) => {
-              if (value === "open" || value === "resolved") setStatus(value);
-            }}
-          >
-            <TabsList
-              size="sm"
-              variant="segmented"
-              aria-label="Open or resolved"
+          <div className="flex w-full flex-wrap items-center justify-between gap-1.5">
+            <Tabs
+              value={status}
+              onValueChange={(value) => {
+                if (value === "open" || value === "resolved") setStatus(value);
+              }}
             >
-              <TabsTrigger value="open">
-                Open ({withScope.length - resolvedCount})
-              </TabsTrigger>
-              <TabsTrigger value="resolved">Resolved ({resolvedCount})</TabsTrigger>
-            </TabsList>
-          </Tabs>
+              <TabsList
+                size="sm"
+                variant="segmented"
+                aria-label="Open or resolved"
+              >
+                <TabsTrigger value="open">
+                  Open ({withScope.length - resolvedCount})
+                </TabsTrigger>
+                <TabsTrigger value="resolved">Resolved ({resolvedCount})</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            {shown.length > 1 ? (
+              <CommentOrderButton order={order} onChange={setOrder} />
+            ) : null}
+          </div>
         </div>
         <div
           ref={restoreListScroll}
@@ -468,6 +509,7 @@ export function PreviewCommentsDrawer({
                       <PreviewCommentCard
                         comment={comment}
                         detached={detached.has(comment.id)}
+                        linkHref={previewCommentHref(links, comment.id)}
                         onView={viewComment}
                         onOpenThread={openThread}
                       />

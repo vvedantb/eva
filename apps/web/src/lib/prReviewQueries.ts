@@ -1,9 +1,10 @@
 import {
+  experimental_streamedQuery as streamedQuery,
   queryOptions,
   skipToken,
   type QueryClient,
 } from "@tanstack/react-query";
-import type { FunctionReturnType } from "convex/server";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api, Id } from "@eva/backend";
 import {
   buildDiffFileEntries,
@@ -50,6 +51,36 @@ export function toPrDiffData(payload: PrDiffPayload): PrDiffData {
     repoUrl: payload.repoUrl,
     workBranch: payload.workBranch,
   };
+}
+
+type ReviewBatch = FunctionReturnType<typeof api.github.listReviewBatch>;
+type ReviewBatchArgs = FunctionArgs<typeof api.github.listReviewBatch>;
+
+export function prListQuery(
+  run: (args: ReviewBatchArgs) => Promise<ReviewBatch>,
+  repoId: Id<"githubRepos">,
+  state: ReviewBatchArgs["state"],
+) {
+  return queryOptions({
+    queryKey: ["pr", "list", repoId, state],
+    queryFn: streamedQuery<ReviewBatch["rows"], ReviewBatch["rows"]>({
+      refetchMode: "replace",
+      initialValue: [],
+      reducer: (rows, batch) => {
+        if (!rows.length) return batch;
+        const seen = new Set(rows.map((row) => row.number));
+        return rows.concat(batch.filter((row) => !seen.has(row.number)));
+      },
+      streamFn: async function* ({ signal }) {
+        const first = await run({ repoId, state });
+        yield first.rows;
+        if (first.next && !signal.aborted) {
+          const remaining = await run({ repoId, state, after: first.next });
+          yield remaining.rows;
+        }
+      },
+    }),
+  });
 }
 
 export function prDiffQuery(
@@ -174,21 +205,11 @@ export function prErrorMessage(error: Error | null, fallback: string): string {
   return error.message;
 }
 
-export interface PrReviewRunners {
-  readonly diff: PrRunner<PrDiffPayload>;
-  readonly overview: PrRunner<PrOverviewPayload>;
-  readonly header: PrRunner<PrHeaderPayload>;
-}
-
 export function prefetchPrReview(
   client: QueryClient,
-  runners: PrReviewRunners,
+  overview: PrRunner<PrOverviewPayload>,
   repoId: Id<"githubRepos">,
   prNumber: number,
 ): void {
-  void client.prefetchQuery(prDiffQuery(runners.diff, repoId, prNumber));
-  void client.prefetchQuery(
-    prOverviewQuery(runners.overview, repoId, prNumber),
-  );
-  void client.prefetchQuery(prHeaderQuery(runners.header, repoId, prNumber));
+  void client.prefetchQuery(prOverviewQuery(overview, repoId, prNumber));
 }

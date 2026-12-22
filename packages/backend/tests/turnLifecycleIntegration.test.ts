@@ -28,7 +28,7 @@ import {
 } from "../callback-src/runtime/turnLease";
 import type { JsonObject } from "../callback-src/types";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { insertStandaloneSession } from "./_helpers/sessions";
 
 
 async function createSessionFixture() {
@@ -339,30 +339,71 @@ describe("turn lifecycle integration", () => {
     expect(rows.placeholder?.content).toBe(scenario.expected);
   });
 
-  test("a streaming touch within 2s does not rewrite lastUpdatedAt", async () => {
-    const { t, chatId } = await createSessionFixture();
+  test("a still-alive beat renews the lease and leaves the live output alone", async () => {
+    const { t, chatId, turnId } = await createSessionFixture();
     const entityId = String(chatId);
-    const stamped = await t.run(async (ctx) => {
-      const lastUpdatedAt = Date.now();
-      await ctx.db.insert("streamingActivity", {
+    const lease = await t.run(async (ctx) => {
+      const turn = await ctx.db.get(turnId);
+      if (!turn) throw new Error("missing turn");
+      const identity = await acquireTurnLease(ctx, turn, "running");
+      if (!identity) throw new Error("missing lease");
+      await ctx.db.patch(turnId, { leaseExpiresAt: Date.now() + 1 });
+      return identity;
+    });
+    const beat = (fields: { touchOnly: boolean; currentActivity?: string }) =>
+      t.mutation(internal.turns.heartbeat, {
+        turnId,
+        leaseGeneration: lease.leaseGeneration,
         entityId,
-        currentActivity: "[]",
-        currentContent: "",
-        lastUpdatedAt,
+        ...fields,
       });
-      return lastUpdatedAt;
+    const read = () =>
+      t.run(async (ctx) => ({
+        turn: await ctx.db.get(turnId),
+        live: await ctx.db.query("streamingActivity").collect(),
+      }));
+
+    await beat({ touchOnly: false, currentActivity: '[{"type":"tool"}]' });
+    const { live } = await read();
+    await t.run((ctx) =>
+      ctx.db.patch(turnId, { leaseExpiresAt: Date.now() + 1 }),
+    );
+    expect(await beat({ touchOnly: true })).toMatchObject({
+      status: "renewed",
     });
 
-    await t.mutation(internal.streaming.internalTouch, { entityId });
+    const after = await read();
+    expect(after.live).toEqual(live);
+    expect(after.turn?.leaseExpiresAt).toBeGreaterThan(Date.now() + 1_000);
+  });
 
-    const after = await t.run(
-      async (ctx) =>
-        await ctx.db
-          .query("streamingActivity")
-          .withIndex("by_entity", (q) => q.eq("entityId", entityId))
-          .unique(),
+  test("a background turn is ended only after its lease runs out", async () => {
+    const { t, chatId, turnId, placeholderMessageId } =
+      await createSessionFixture();
+    const steps = Array.from({ length: 20 }, (_, n) => ({ type: "tool", n }));
+    await t.run((ctx) =>
+      ctx.db.patch(chatId, { syntheticTurnMessageId: placeholderMessageId }),
     );
-    expect(after?.lastUpdatedAt).toBe(stamped);
+    await t.mutation(internal.streaming.internalSet, {
+      entityId: String(chatId),
+      currentActivity: JSON.stringify(steps),
+      currentContent: "Half an answer",
+    });
+    const check = async (leaseExpiresAt: number) => {
+      await t.run((ctx) => ctx.db.patch(turnId, { leaseExpiresAt }));
+      await t.mutation(internal.sessionWorkflow.handleStaleSyntheticTurn, {
+        chatId,
+        messageId: placeholderMessageId,
+      });
+      return await t.run((ctx) => ctx.db.get(placeholderMessageId));
+    };
+
+    expect((await check(Date.now() + 60_000))?.finishedAt).toBeUndefined();
+
+    const ended = await check(Date.now() - 1);
+    expect(ended?.finishedAt).toBeDefined();
+    expect(ended?.content).toBe("Half an answer");
+    expect(JSON.parse(ended?.activityLog ?? "")).toEqual(steps);
   });
 });
 
@@ -451,14 +492,6 @@ describe("a stale session chat turn torn down by the backstop", () => {
       const session = await ctx.db.get(f.sessionId);
       if (!session) throw new Error("missing session");
       const now = Date.now();
-      const taskId = await ctx.db.insert("agentTasks", {
-        repoId: session.repoId,
-        title: "Pick",
-        status: "code_review",
-        createdAt: now,
-        updatedAt: now,
-        createdBy: session.userId,
-      });
       const projectId = await ctx.db.insert("projects", {
         repoId: session.repoId,
         userId: session.userId,
@@ -470,11 +503,11 @@ describe("a stale session chat turn torn down by the backstop", () => {
         chat: (adapter: { kind: string }) => adapter.kind,
         agent: (owner: { kind: string }) => owner.kind,
       };
-      return [f.chatId, taskId, projectId, "not-an-id"].map((entityId) =>
+      return [f.chatId, projectId, "not-an-id"].map((entityId) =>
         turnAdapterForEntity(ctx.db, { entityId }, visit),
       );
     });
-    expect(kinds).toEqual(["sessionChat", null, null, null]);
+    expect(kinds).toEqual(["sessionChat", null, null]);
   });
 });
 

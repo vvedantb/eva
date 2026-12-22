@@ -2,11 +2,22 @@ import type { DatabaseReader } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { findMainChat } from "../_sessionChats/helpers";
 import type { ChatEntityKind } from "../_validators/enums";
-import { findOwnedSession } from "../_sessions/owner";
-import { findWorkChat } from "../_sessions/ownerState";
+import { findCoordinatorSession } from "../_sessions/owner";
 import { newestChatRow } from "../_messages/taskEvents";
 
 type ChatParentId = Id<"sessionChats"> | Id<"sessions">;
+
+/** A stored chat parent id as a session, chat or project id. */
+export function liveChatParentId(
+  db: DatabaseReader,
+  id: string,
+): Id<"sessionChats"> | Id<"sessions"> | Id<"projects"> | null {
+  return (
+    db.normalizeId("sessionChats", id) ??
+    db.normalizeId("sessions", id) ??
+    db.normalizeId("projects", id)
+  );
+}
 
 export function chatParentIdOf(
   db: DatabaseReader,
@@ -18,6 +29,7 @@ export function chatParentIdOf(
   );
 }
 
+/** The main chat of the session or project a chat ref names. */
 export async function resolveChatParent(
   db: DatabaseReader,
   entityKind: ChatEntityKind,
@@ -31,16 +43,9 @@ export async function resolveChatParent(
     const mainChat = await findMainChat(db, sessionId);
     return mainChat?._id ?? null;
   }
-  if (entityKind === "task") {
-    const taskId = db.normalizeId("agentTasks", entityId);
-    const task = taskId ? await db.get(taskId) : null;
-    if (!task) return null;
-    const taskChat = await findWorkChat(db, { kind: "task", task });
-    return taskChat?.chat._id ?? null;
-  }
   const projectId = db.normalizeId("projects", entityId);
   if (!projectId) return null;
-  const session = await findOwnedSession(db, { kind: "project", projectId });
+  const session = await findCoordinatorSession(db, projectId);
   return session ? ((await findMainChat(db, session._id))?._id ?? null) : null;
 }
 

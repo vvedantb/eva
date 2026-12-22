@@ -121,6 +121,7 @@ export {
 } from "./sandboxOwnerKeys";
 export {
   PREVIEW_WAKE_KINDS,
+  chatPreviewWakeKind,
   previewWakePath,
   previewWakeUrl,
   previewWakeSearchSchema,
@@ -170,7 +171,8 @@ export {
 export { isChatTurnExecuting } from "./chatTurnExecuting";
 export {
   threadAnswerContent,
-  threadPendingQuestion,
+  threadCardText,
+  threadRootContent,
   threadRootPreview,
   threadTurnStatusText,
 } from "./replyThreads";
@@ -253,6 +255,7 @@ export {
   type ArchivableKind,
 } from "./archive";
 export {
+  asProjectTaskSource,
   chatSourceKindLabel,
   chatSourceLabel,
   chatSourceShortLabel,
@@ -282,6 +285,8 @@ export {
   quickTaskQueryFilters,
   quickTaskQueryNow,
   quickTaskTodoDrafts,
+  workCreatedAt,
+  workUpdatedAt,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
   hasActiveQuickTaskFilters,
@@ -328,6 +333,7 @@ export {
   type DisplayTaskStatus,
   type Priority,
   type TaskStatus,
+  type WorkSession,
 } from "./taskMeta";
 export {
   getNotificationAppearance,
@@ -400,6 +406,8 @@ export {
 } from "./prReview";
 export {
   appLeafName,
+  githubRepoPrimaryApp,
+  groupByGithubRepo,
   repoDisplayLabel,
   repoTileSlot,
   type RepoTileSlot,
@@ -446,7 +454,6 @@ export {
   projectFilterChips,
   sameHiddenPhases,
   projectProgressSegments,
-  projectTaskSections,
   toggleHiddenProjectPhase,
   type ProjectFilterKey,
   type ProjectListFilters,
@@ -454,7 +461,6 @@ export {
   type ProjectSortField,
   type ProjectTaskProgress,
   type SearchableProject,
-  type SectionableProjectTask,
 } from "./projectMeta";
 export { MAINTENANCE_ERROR, isMaintenanceError } from "./maintenance";
 export { readableErrorMessage, readableServerError } from "./serverError";
@@ -553,7 +559,7 @@ export {
   type SandboxDisplayStatus,
   type SandboxStatus,
 } from "./sandboxStatus";
-export { stripErrorPrefix, turnErrorTitle } from "./turnError";
+export { hasInlineRetry, stripErrorPrefix, turnErrorTitle } from "./turnError";
 export {
   PREVIEW_SANDBOX_ALLOWED_STATUSES,
   sandboxAutoWakeEligible,

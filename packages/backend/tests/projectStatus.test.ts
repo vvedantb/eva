@@ -11,12 +11,12 @@ import {
 
 function task(
   id: string,
-  taskNumber: number,
+  numId: number,
   facts: Partial<ProjectTaskFacts> = {},
 ): ProjectTaskFacts {
   return {
     id,
-    taskNumber,
+    numId,
     status: "todo",
     approved: true,
     usageLimited: false,
@@ -39,7 +39,7 @@ describe("tasksToStart", () => {
     const waiting = [task("w9", 9), task("w5", 5), task("w7", 7)];
     expect(tasksToStart([...running, ...waiting], 2)).toEqual(["w5", "w7", "w9"]);
     const started = waiting.map((w) =>
-      task(w.id, w.taskNumber ?? 0, { status: "in_progress" }),
+      task(w.id, w.numId ?? 0, { status: "in_progress" }),
     );
     expect(tasksToStart([...running, ...started], 2)).toEqual([]);
   });

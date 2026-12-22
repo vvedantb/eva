@@ -5,7 +5,6 @@ import type { Id } from "@eva/backend";
 import {
   prCommitsQuery,
   prErrorMessage,
-  prHeaderQuery,
   prOverviewQuery,
   type PrCommitsData,
 } from "@/lib/prReviewQueries";
@@ -102,34 +101,4 @@ export function usePrCommits(
       ? prErrorMessage(load.error, "Couldn't load commits")
       : null,
   };
-}
-
-export function usePrRefresh(
-  repoId: Id<"githubRepos">,
-  prNumber: number,
-): { refresh: () => void; refreshing: boolean } {
-  const getOverview = useAction(api.github.getPullRequestOverview);
-  const getHeader = useAction(api.github.getPullRequestHeader);
-  const queryClient = useQueryClient();
-
-  const overviewOptions = prOverviewQuery(getOverview, repoId, prNumber);
-  const headerOptions = prHeaderQuery(getHeader, repoId, prNumber);
-
-  const refresh = useMutation({
-    mutationFn: () =>
-      catchMutationError(
-        Promise.all([
-          getOverview({ repoId, prNumber, force: true }),
-          getHeader({ repoId, prNumber, force: true }),
-        ]),
-        "Couldn't refresh pull request",
-        "pr-refresh",
-      ),
-    onSuccess: ([overview, header]) => {
-      queryClient.setQueryData(overviewOptions.queryKey, overview);
-      queryClient.setQueryData(headerOptions.queryKey, header);
-    },
-  });
-
-  return { refresh: () => refresh.mutate(), refreshing: refresh.isPending };
 }

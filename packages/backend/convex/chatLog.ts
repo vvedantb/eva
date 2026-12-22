@@ -113,7 +113,6 @@ function sameChat(
   return (
     row.sourceKind === source.sourceKind &&
     row.sourceSessionId === source.sourceSessionId &&
-    row.sourceTaskId === source.sourceTaskId &&
     row.sourceProjectId === source.sourceProjectId
   );
 }
@@ -121,9 +120,6 @@ function sameChat(
 function storedFields(source: ChatSourceArg): ChatSourceStoredFields {
   if (source.kind === "session") {
     return { sourceKind: "session", sourceSessionId: source.sessionId };
-  }
-  if (source.kind === "task") {
-    return { sourceKind: "task", sourceTaskId: source.taskId };
   }
   return { sourceKind: "project", sourceProjectId: source.projectId };
 }
@@ -165,7 +161,7 @@ export const listForRepo = authQuery({
     const chats = new Map<string, Doc<"chatLogEntries">[]>();
     for (const row of recent) {
       const key = String(
-        row.sourceSessionId ?? row.sourceTaskId ?? row.sourceProjectId,
+        row.sourceSessionId ?? row.sourceProjectId,
       );
       const group = chats.get(key);
       if (group) group.push(row);
@@ -197,7 +193,7 @@ export const listForRepo = authQuery({
 
 /**
  * Every entry for one chat, oldest first. A project's Log rolls up its child
- * tasks' entries (`listRowsForChatRollUp`); `sourceTaskId` names the task.
+ * sessions' entries (`listRowsForChatRollUp`); `sourceSessionId` names the session.
  */
 export const listForSource = authQuery({
   args: { source: chatSourceArgValidator },

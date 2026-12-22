@@ -4,6 +4,7 @@ import {
   threadPrompt,
   type ThreadPost,
 } from "./threadPrompt";
+import { SHORT_REPLY_RULE } from "./shortReplyRule";
 
 const at = Date.UTC(2026, 11, 16, 9, 0);
 
@@ -48,7 +49,7 @@ describe("threadPrompt", () => {
     expect(prompt).toContain("[reply 3] Ann Cole, 2026-12-16 09:12 UTC:");
     expect(prompt).toContain("Attachments: send-button.png");
     expect(prompt).toContain("not on what the root message asked");
-    expect(prompt).toContain('"Acting on: <outcome> (agreed by <names>)."');
+    expect(prompt).toContain("When you act, say what you are doing");
     expect(prompt).toContain("do not act. Ask in this thread");
     expect(prompt).not.toContain("If people disagree with a change");
   });
@@ -66,9 +67,9 @@ describe("threadPrompt", () => {
     expect(prompt).toContain("do not create or message tasks, change code or revert anything");
     expect(prompt).toContain("Act only when the thread asks you to do something");
     expect(prompt.indexOf("answer with your opinion")).toBeLessThan(
-      prompt.indexOf("Acting on: <outcome>"),
+      prompt.indexOf("When you act"),
     );
-    expect(prompt.trimEnd().endsWith("Answer in this thread, in a few short lines.")).toBe(true);
+    expect(prompt.trimEnd().endsWith(SHORT_REPLY_RULE)).toBe(true);
   });
 
   test("keeps the newest replies of a long thread and counts the rest", () => {

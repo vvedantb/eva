@@ -30,16 +30,7 @@ async function createFixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const now = Date.now();
-    const taskId = await ctx.db.insert("agentTasks", {
-      repoId,
-      title: "Fence args",
-      status: "code_review",
-      createdAt: now,
-      updatedAt: now,
-      createdBy: userId,
-    });
-    return { taskId, repoId };
+    return { repoId };
   });
   return { t, ...ids };
 }

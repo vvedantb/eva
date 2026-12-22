@@ -8,7 +8,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
-import { DocsSection } from "@/docs/DocsSection";
+import { DocsOptionsButton, DocsSection } from "@/docs/DocsSection";
 import { AutomationsSection } from "@/automations/AutomationsSection";
 import {
   ProjectsOptionsButton,
@@ -22,7 +22,6 @@ import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { useNewAutomation } from "@/automations/useNewAutomation";
-import { useRepoParam } from "@/ui/RepoPicker";
 import { StatsSection } from "@/stats/StatsSection";
 
 type Section = "projects" | "docs" | "automations" | "stats";
@@ -38,11 +37,10 @@ export default function ProjectsScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
   const { openNew } = useProjectRepo();
-  const { repo } = useRepoParam();
   const [filters, setFilters] = useState<StageListFilters>(STAGE_LIST_DEFAULTS);
   const [searching, setSearching] = useState(false);
   const changeFilters = (patch: Partial<StageListFilters>) => setFilters({ ...filters, ...patch });
-  const newAutomation = useNewAutomation(repo?._id);
+  const newAutomation = useNewAutomation();
   const sections = SECTIONS;
   const lastSection = lastTabSection.useValue("projects");
   const index = sectionIndex(sections, sectionParam ?? lastSection ?? undefined);
@@ -72,12 +70,15 @@ export default function ProjectsScreen() {
                 </HeaderIconButton>
               </>
             ) : section.id === "docs" ? (
-              <HeaderIconButton
+              <>
+                <DocsOptionsButton />
+                <HeaderIconButton
                 label="New document"
-                onPress={() => router.push(repo ? { pathname: "/doc/new", params: { repo: repo._id } } : "/doc/new")}
-              >
-                <IconPlus size={18} color={foreground} />
-              </HeaderIconButton>
+                  onPress={() => router.push("/doc/new")}
+                >
+                  <IconPlus size={18} color={foreground} />
+                </HeaderIconButton>
+              </>
             ) : section.id === "automations" ? (
               <HeaderIconButton label="New automation" onPress={newAutomation.open}>
                 <IconPlus size={18} color={foreground} />

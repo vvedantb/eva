@@ -14,7 +14,7 @@ import { preloadCalendar } from "@/lib/components/LazyCalendar";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
 interface SchedulePopoverProps {
-  taskId: Id<"agentTasks">;
+  taskId: Id<"sessions">;
   scheduledAt?: number;
   disabled?: boolean;
   trigger?: React.ReactNode;
@@ -30,9 +30,9 @@ export function SchedulePopover({
     useScheduleDateTime(scheduledAt);
   const [open, setOpen] = useState(false);
 
-  const schedule = useMutation(api.agentTasks.scheduleExecution);
-  const updateSchedule = useMutation(api.agentTasks.updateScheduledExecution);
-  const cancelSchedule = useMutation(api.agentTasks.cancelScheduledExecution);
+  const schedule = useMutation(api.sessions.scheduleExecution);
+  const updateSchedule = useMutation(api.sessions.updateScheduledExecution);
+  const cancelSchedule = useMutation(api.sessions.cancelScheduledExecution);
 
   const isScheduled = scheduledAt !== undefined;
 

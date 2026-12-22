@@ -15,7 +15,7 @@ import {
 } from "../_generated/server";
 import { authMutation, authQuery, hasRepoAccess } from "../functions";
 import { resolveProjectBranchName } from "../_git/branchNames";
-import { findProjectPreviewSession, findWorkSession } from "../_sessions/owner";
+import { findProjectPreviewSession } from "../_sessions/owner";
 import { resolveSessionBaseBranch } from "../_sessions/baseBranch";
 import {
   requestSessionSandboxStart,
@@ -105,7 +105,7 @@ async function ensurePreviewSession(
     userId: project.userId,
     createdBy: project.userId,
     title: `${project.title} (preview)`,
-    owner: { kind: "projectPreview", projectId: project._id },
+    previewOf: project._id,
     status: "closed",
     branchName,
     baseBranch: resolveSessionBaseBranch(
@@ -346,15 +346,14 @@ export const tasksWorking = authQuery({
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) {
       return false;
     }
-    const tasks = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_project_archive_pr", (q) =>
-        q.eq("projectId", args.projectId).eq("archivedAt", undefined),
+    const sessions = await ctx.db
+      .query("sessions")
+      .withIndex("by_project_deleted_pr", (q) =>
+        q.eq("projectId", args.projectId).eq("deletedAt", undefined),
       )
       .take(LIST_LIMIT);
-    for (const task of tasks) {
-      const session = await findWorkSession(ctx.db, { kind: "task", task });
-      if (session && (await hasOpenReplyTurn(ctx.db, session._id))) return true;
+    for (const session of sessions) {
+      if (await hasOpenReplyTurn(ctx.db, session._id)) return true;
     }
     return false;
   },

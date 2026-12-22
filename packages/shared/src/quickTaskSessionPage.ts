@@ -1,8 +1,3 @@
-export interface QuickTaskSessionPage {
-  sessionId: string;
-  numId: number;
-}
-
 export const SESSION_TASK_SEGMENT = "task";
 
 export function sessionSurfaceHref(
@@ -19,38 +14,26 @@ export function sessionSurfaceHref(
 
 export function quickTaskLinkHref(
   basePath: string,
-  page: QuickTaskSessionPage,
+  sessionNumId: number,
   sandboxTab: string | undefined,
 ): string {
   return sandboxTab === undefined
-    ? `${basePath}/sessions/${page.numId}`
-    : sessionSurfaceHref(basePath, page.numId, sandboxTab);
+    ? `${basePath}/sessions/${sessionNumId}`
+    : sessionSurfaceHref(basePath, sessionNumId, sandboxTab);
 }
 
-export function quickTaskSessionPageArgs(
-  repo: { owner: string; name: string; rootDirectory?: string },
-  numId: number,
-): { owner: string; name: string; appName?: string; numId: number } {
-  const appName = repo.rootDirectory?.split("/").pop();
-  return {
-    owner: repo.owner,
-    name: repo.name,
-    ...(appName ? { appName } : {}),
-    numId,
-  };
+/** A `sessions` row's role fields, as `sessions.get` returns them. */
+export interface SessionRoleShape {
+  workStatus?: string;
+  projectId?: string;
 }
 
-export type SessionOwnerShape<TaskId> =
-  | { kind: "standalone"; taskId: TaskId }
-  | { kind: "task"; taskId: TaskId }
-  | { kind: "project" }
-  | { kind: "projectPreview" }
-  | { kind: "ave" };
-
-export function sessionTaskId<TaskId>(
-  owner: SessionOwnerShape<TaskId>,
-): TaskId | undefined {
-  return owner.kind === "standalone" ? owner.taskId : undefined;
+/**
+ * True for standalone work: a session outside any project with a work
+ * record. Its page opens on the Task tab.
+ */
+export function isStandaloneWorkSession(session: SessionRoleShape): boolean {
+  return session.projectId === undefined && session.workStatus !== undefined;
 }
 
 export function sessionOpensOnTask(status: string | undefined): boolean {

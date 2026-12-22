@@ -1,4 +1,8 @@
 import { bumpThreadRoot } from "../_messages/replies";
+import {
+  claimUsageLimitedComments,
+  linkCommentAnswers,
+} from "../_messages/commentAnswers";
 import { recordChatPoster } from "../_sessionChats/posters";
 import { v } from "convex/values";
 import {
@@ -116,13 +120,14 @@ type ChatQueueConfig<TId extends ChatQueueId, TEntity, TPrepared> = {
     next: Doc<"queuedMessages">,
     prepared: TPrepared,
     now: number,
-  ) => Promise<void>;
+  ) => Promise<Id<"messages">[]>;
   startWorkflow: (
     ctx: MutationCtx,
     id: TId,
     entity: TEntity,
     next: Doc<"queuedMessages">,
     prepared: TPrepared,
+    promptIds: readonly Id<"messages">[],
   ) => Promise<WorkflowId>;
   onStarted: (
     ctx: MutationCtx,
@@ -135,6 +140,7 @@ type ChatQueueConfig<TId extends ChatQueueId, TEntity, TPrepared> = {
     id: TId,
     content: string,
     replyTo: Id<"messages"> | undefined,
+    promptIds: readonly Id<"messages">[],
   ) => Promise<void>;
   orchestratorNotifyChild: (
     ctx: MutationCtx,
@@ -286,7 +292,13 @@ async function startNextQueuedChatMessage<
     await reclaimQueuedAttachments(ctx, nextMessage);
     const reason =
       error instanceof Error ? error.message : config.defaultStartErrorMessage;
-    await config.recordError(ctx, id, `Error: ${reason}`, nextMessage.replyTo);
+    await config.recordError(
+      ctx,
+      id,
+      `Error: ${reason}`,
+      nextMessage.replyTo,
+      nextMessage.sentMessageIds ?? [],
+    );
     await notifyWatchingOrchestrator("error");
     return false;
   }
@@ -318,7 +330,13 @@ async function startNextQueuedChatMessage<
   );
   if (!guard.ok) {
     await reclaimQueuedAttachments(ctx, nextMessage);
-    await config.recordError(ctx, id, guard.error, nextMessage.replyTo);
+    await config.recordError(
+      ctx,
+      id,
+      guard.error,
+      nextMessage.replyTo,
+      nextMessage.sentMessageIds ?? [],
+    );
     await notifyWatchingOrchestrator("error");
     return false;
   }
@@ -326,7 +344,14 @@ async function startNextQueuedChatMessage<
   await clearStreamingActivity(ctx, config.streamingEntityId(id));
 
   const now = Date.now();
-  await config.insertUserMessage(ctx, id, entity, nextMessage, guard.data, now);
+  const promptIds = await config.insertUserMessage(
+    ctx,
+    id,
+    entity,
+    nextMessage,
+    guard.data,
+    now,
+  );
   const activityRef = activityRefForParentId(
     ctx.db,
     config.activityParentId(entity, id),
@@ -354,6 +379,7 @@ async function startNextQueuedChatMessage<
       entity,
       nextMessage,
       guard.data,
+      promptIds,
     );
     await config.onStarted(ctx, id, workflowId, now);
     return true;
@@ -365,6 +391,7 @@ async function startNextQueuedChatMessage<
       id,
       `Error: ${errorMessage}`,
       nextMessage.replyTo,
+      promptIds,
     );
     await notifyWatchingOrchestrator("error");
     return false;
@@ -487,17 +514,20 @@ const sessionChatQueueConfig: ChatQueueConfig<
     return { ok: true, data: { repo, model: next.model, providerAccountId } };
   },
   insertUserMessage: async (ctx, id, { session }, next, prepared, now) => {
-    if (next.replyTo !== undefined || next.shownAsSent === true) return;
-    await insertQueuedUserMessage(ctx, {
-      chatId: id,
-      session,
-      next,
-      model: prepared.model,
-      providerAccountId: prepared.providerAccountId,
-      now,
-    });
+    if (next.replyTo !== undefined) return [];
+    if (next.shownAsSent === true) return next.sentMessageIds ?? [];
+    return [
+      await insertQueuedUserMessage(ctx, {
+        chatId: id,
+        session,
+        next,
+        model: prepared.model,
+        providerAccountId: prepared.providerAccountId,
+        now,
+      }),
+    ];
   },
-  startWorkflow: async (ctx, id, { session, chat }, next, prepared) => {
+  startWorkflow: async (ctx, id, { session, chat }, next, prepared, promptIds) => {
     const placeholderMessageId = await ctx.db.insert("messages", {
       parentId: id,
       role: "assistant",
@@ -508,6 +538,10 @@ const sessionChatQueueConfig: ChatQueueConfig<
     });
     if (next.replyTo !== undefined) {
       await bumpThreadRoot(ctx, next.replyTo, undefined);
+    }
+    await linkCommentAnswers(ctx, promptIds, placeholderMessageId);
+    if (next.replyTo === undefined) {
+      await claimUsageLimitedComments(ctx, id, placeholderMessageId);
     }
     const turnId = await openSessionChatTurn(ctx, {
       chatId: id,
@@ -591,8 +625,8 @@ const sessionChatQueueConfig: ChatQueueConfig<
     await ctx.db.patch(id, { updatedAt: now });
     await trackSessionChatWorkflow(ctx, id, workflowId);
   },
-  recordError: async (ctx, id, content, replyTo) => {
-    await ctx.db.insert("messages", {
+  recordError: async (ctx, id, content, replyTo, promptIds) => {
+    const errorId = await ctx.db.insert("messages", {
       parentId: id,
       role: "assistant",
       content,
@@ -600,16 +634,11 @@ const sessionChatQueueConfig: ChatQueueConfig<
       replyTo,
     });
     if (replyTo !== undefined) await bumpThreadRoot(ctx, replyTo, undefined);
+    await linkCommentAnswers(ctx, promptIds, errorId);
     await ctx.db.patch(id, { updatedAt: Date.now() });
   },
   orchestratorNotifyChild: async (ctx, { session }, id) => {
     const owner = sessionOwner(session);
-    if (owner.kind === "task") {
-      const task = await ctx.db.get(owner.taskId);
-      return task?.watchedByAve === undefined
-        ? undefined
-        : { kind: "task", taskId: owner.taskId };
-    }
     if (owner.kind === "project") {
       const project = await ctx.db.get(owner.projectId);
       return project?.watchedByAve === undefined

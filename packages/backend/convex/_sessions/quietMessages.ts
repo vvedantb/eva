@@ -1,3 +1,4 @@
+import { coordinatorProjectId } from "./record";
 import {
   chatMessageRoute,
   isSystemSentMessage,
@@ -33,7 +34,7 @@ export async function existingChatSurface(
   { chat, session }: SessionChatContext,
   authorId: Id<"users">,
 ): Promise<ChatSurface> {
-  if (session.owner.kind !== "project") return { kind: "session" };
+  if (coordinatorProjectId(session) === undefined) return { kind: "session" };
   const firstTurn = await ctx.db
     .query("messages")
     .withIndex("by_parent_and_role", (q) =>

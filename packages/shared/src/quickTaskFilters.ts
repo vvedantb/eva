@@ -73,15 +73,26 @@ export const QUICK_TASK_LIST_DEFAULTS: Readonly<QuickTaskListFilters> = {
 export type FilterableQuickTask = {
   title: string;
   description?: string;
-  status: TaskStatus;
+  workStatus: TaskStatus;
   projectId?: string;
   createdBy?: string;
   tags?: string[];
   priority?: Priority;
-  createdAt: number;
-  updatedAt: number;
+  _creationTime: number;
+  createdAt?: number;
+  updatedAt?: number;
   lastRunStartedAt?: number;
 };
+
+/** When a piece of work was created: `createdAt`, else its row's creation time. */
+export function workCreatedAt(task: Pick<FilterableQuickTask, "_creationTime" | "createdAt">): number {
+  return task.createdAt ?? task._creationTime;
+}
+
+/** When a piece of work last changed: `updatedAt`, else its row's creation time. */
+export function workUpdatedAt(task: Pick<FilterableQuickTask, "_creationTime" | "updatedAt">): number {
+  return task.updatedAt ?? task._creationTime;
+}
 
 export type QuickTaskQueryFilters = Omit<QuickTaskListFilters, "statuses">;
 
@@ -116,9 +127,9 @@ export function quickTaskMatchesSearch(task: Pick<FilterableQuickTask, "title" |
 export function quickTaskMatches(task: FilterableQuickTask, filters: Omit<QuickTaskListFilters, "sortField" | "sortDir">, now = Date.now()): boolean {
   if (!quickTaskMatchesSearch(task, filters.q)) return false;
   if (filters.user !== "all" && task.createdBy !== filters.user) return false;
-  if (task.status === "draft" || !filters.statuses.some((status) => status === task.status)) return false;
+  if (task.workStatus === "draft" || !filters.statuses.some((status) => status === task.workStatus)) return false;
   if (filters.tags.length > 0 && !task.tags?.some((tag) => filters.tags.includes(tag))) return false;
-  return filters.timeRange === "all" || task.createdAt >= now - TIME_RANGE_MS[filters.timeRange];
+  return filters.timeRange === "all" || workCreatedAt(task) >= now - TIME_RANGE_MS[filters.timeRange];
 }
 
 export function applyQuickTaskFilters<T extends FilterableQuickTask>(
@@ -130,14 +141,14 @@ export function applyQuickTaskFilters<T extends FilterableQuickTask>(
   return shown.sort((a, b) => {
     let cmp = 0;
     if (filters.sortField === "status") {
-      cmp = statusWorkflowOrder(a.status) - statusWorkflowOrder(b.status);
-      if (cmp === 0) return b.updatedAt - a.updatedAt;
+      cmp = statusWorkflowOrder(a.workStatus) - statusWorkflowOrder(b.workStatus);
+      if (cmp === 0) return workUpdatedAt(b) - workUpdatedAt(a);
     } else if (filters.sortField === "lastRun") {
-      cmp = (a.lastRunStartedAt ?? a.createdAt) - (b.lastRunStartedAt ?? b.createdAt);
+      cmp = (a.lastRunStartedAt ?? workCreatedAt(a)) - (b.lastRunStartedAt ?? workCreatedAt(b));
     } else if (filters.sortField === "updated") {
-      cmp = a.updatedAt - b.updatedAt;
+      cmp = workUpdatedAt(a) - workUpdatedAt(b);
     } else if (filters.sortField === "created") {
-      cmp = a.createdAt - b.createdAt;
+      cmp = workCreatedAt(a) - workCreatedAt(b);
     } else if (filters.sortField === "title") {
       cmp = a.title.localeCompare(b.title);
     } else {
@@ -153,7 +164,7 @@ export function quickTaskTodoDrafts<T extends FilterableQuickTask>(
   now = Date.now(),
 ): T[] {
   if (!filters.statuses.includes("todo")) return [];
-  const asTodo = drafts.filter((draft) => draft.projectId === undefined).map((draft) => ({ ...draft, status: "todo" as const, draft }));
+  const asTodo = drafts.filter((draft) => draft.projectId === undefined).map((draft) => ({ ...draft, workStatus: "todo" as const, draft }));
   return applyQuickTaskFilters(asTodo, filters, now).map((row) => row.draft);
 }
 
@@ -212,11 +223,11 @@ export function toggleQuickTaskStatus(statuses: readonly DisplayTaskStatus[], st
   return statuses.length === 1 ? [...statuses] : statuses.filter((entry) => entry !== status);
 }
 
-export function runAllPlan<T extends { status: TaskStatus; createdBy?: string }>(
+export function runAllPlan<T extends { workStatus: TaskStatus; createdBy?: string }>(
   tasks: readonly T[],
   userId: string | undefined,
 ): { owned: T[]; skippedCount: number } {
-  const todo = tasks.filter((task) => task.status === "todo");
+  const todo = tasks.filter((task) => task.workStatus === "todo");
   const owned = todo.filter((task) => userId !== undefined && task.createdBy === userId);
   return { owned, skippedCount: todo.length - owned.length };
 }

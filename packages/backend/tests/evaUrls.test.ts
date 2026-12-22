@@ -47,9 +47,9 @@ test("buildEvaTaskUrl routes project tasks to project URL", () => {
   );
 });
 
-test("buildEvaTaskUrl uses quick-tasks path without project", () => {
-  expect(buildEvaTaskUrl("vvedantb", "eva", "task_9")).toBe(
-    "https://eva.example.com/vvedantb/eva/quick-tasks/task_9",
+test("buildEvaTaskUrl uses the session path without project", () => {
+  expect(buildEvaTaskUrl("vvedantb", "eva", "sess_9")).toBe(
+    "https://eva.example.com/vvedantb/eva/sessions/sess_9",
   );
 });
 

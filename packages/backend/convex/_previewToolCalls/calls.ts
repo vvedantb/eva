@@ -11,7 +11,7 @@ import {
   authQuery,
 } from "../functions";
 import { previewToolCallFields } from "../validators";
-import { resolveChatParent } from "../_chat/chatParent";
+import { liveChatParentId, resolveChatParent } from "../_chat/chatParent";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { chatEntityKindValidator } from "../_validators/enums";
 import { findMainChat } from "../_sessionChats/helpers";
@@ -41,7 +41,7 @@ const callValidator = v.object({
 });
 
 export const listPending = authQuery({
-  args: { parentId: previewToolCallFields.parentId },
+  args: { parentId: v.union(v.id("sessionChats"), v.id("sessions"), v.id("projects")) },
   returns: v.array(pendingCallValidator),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
@@ -86,8 +86,9 @@ export const claim = authMutation({
   returns: v.boolean(),
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.id);
-    if (!row) return false;
-    await assertMessageParentAccess(ctx.db, row.parentId, ctx.userId);
+    const parentId = row && liveChatParentId(ctx.db, row.parentId);
+    if (!row || parentId === null) return false;
+    await assertMessageParentAccess(ctx.db, parentId, ctx.userId);
     if (row.status !== "pending") return false;
     await ctx.db.patch(row._id, {
       status: "claimed",
@@ -111,8 +112,9 @@ export const complete = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.id);
-    if (!row) return null;
-    await assertMessageParentAccess(ctx.db, row.parentId, ctx.userId);
+    const parentId = row && liveChatParentId(ctx.db, row.parentId);
+    if (!row || parentId === null) return null;
+    await assertMessageParentAccess(ctx.db, parentId, ctx.userId);
     if (row.status !== "claimed" || row.claimedBy !== args.clientId) {
       return null;
     }

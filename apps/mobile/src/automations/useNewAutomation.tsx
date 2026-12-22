@@ -1,13 +1,22 @@
 import { api, type Id } from "@eva/backend";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import type { TextInput } from "react-native";
+import { RepoPicker, rememberRepo, useLastRepoId } from "@/ui/RepoPicker";
 
-export function useNewAutomation(repoId: Id<"githubRepos"> | undefined) {
+/**
+ * The New Automation dialog. With `fixedRepoId` it creates in that app;
+ * without, it shows an app picker that opens on the last picked app.
+ */
+export function useNewAutomation(fixedRepoId?: Id<"githubRepos">) {
   const router = useRouter();
+  const repos = useQuery(api.githubRepos.list, fixedRepoId === undefined ? {} : "skip");
+  const lastRepoId = useLastRepoId();
+  const picked = repos?.find((repo) => repo._id === lastRepoId) ?? repos?.[0];
+  const repoId = fixedRepoId ?? picked?._id;
   const create = useMutation(api.automations.create);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -42,6 +51,9 @@ export function useNewAutomation(repoId: Id<"githubRepos"> | undefined) {
         <DialogHeader>
           <DialogTitle>New Automation</DialogTitle>
         </DialogHeader>
+        {fixedRepoId === undefined && repos !== undefined && picked ? (
+          <RepoPicker repos={repos} value={picked} onChange={rememberRepo} />
+        ) : null}
         <Input
           ref={field}
           accessibilityLabel="Title"

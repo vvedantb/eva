@@ -59,7 +59,7 @@ export function useProviderAccounts(): {
 }
 
 export function useTaskOwnerProviderAccounts(
-  taskId: Id<"agentTasks"> | null | undefined,
+  taskId: Id<"sessions"> | null | undefined,
 ): {
   options: ReadonlyArray<ModelAccount>;
   resolveId: (id: string | null) => Id<"userProviderAccounts"> | undefined;
@@ -67,7 +67,7 @@ export function useTaskOwnerProviderAccounts(
 } {
   const accounts = useQuery(
     api.userProviderAccounts.listForTaskOwner,
-    taskId ? { taskId } : "skip",
+    taskId ? { sessionId: taskId } : "skip",
   );
   return toModelAccounts(accounts);
 }

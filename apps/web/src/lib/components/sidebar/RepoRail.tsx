@@ -2,7 +2,10 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { railViewHref } from "@/lib/components/sidebar/railViewPaths";
 import { useRailView } from "@/lib/components/sidebar/useRailView";
-import { Fragment } from "react";
+import { Fragment, useEffect, useRef } from "react";
+import { useAction } from "convex/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { prListQuery } from "@/lib/prReviewQueries";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionReturnType } from "convex/server";
@@ -50,7 +53,7 @@ import {
 
 import { appSettingsHref } from "@/lib/utils/repoUrl";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
-import { appMatchesLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import { appMatchesLabel, githubRepoPrimaryApp, groupByGithubRepo, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 interface RepoRailProps {
   repos: RepoWithLogo[];
@@ -202,6 +205,22 @@ function RepoRailView({
     ) ??
     appFilter.selected ??
     repos[0];
+  const queryClient = useQueryClient();
+  const listReviews = useAction(api.github.listReviewBatch);
+  const intent = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelReviewIntent = () => {
+    if (intent.current !== null) clearTimeout(intent.current);
+    intent.current = null;
+  };
+  useEffect(() => cancelReviewIntent, [repos, settingsApp]);
+  const warmReviews = (all: boolean) => {
+    cancelReviewIntent();
+    for (const apps of groupByGithubRepo(repos)) {
+      if (!all && !apps.some((app) => app._id === settingsApp?._id)) continue;
+      const primary = githubRepoPrimaryApp(apps);
+      void queryClient.prefetchQuery(prListQuery(listReviews, primary._id, "open"));
+    }
+  };
   const sessionsLabel = countLabel(activeSessionCount);
   const projectsLabel = countLabel(activeProjectCount);
 
@@ -210,6 +229,7 @@ function RepoRailView({
   );
   const renderTile = (tile: (typeof RAIL_SECTION_TILES)[number]) => {
     const active = isTileActive(tile.section);
+    const reviews = tile.section === "reviews" && !active;
     const isProjects = tile.section === "projects";
     const isAutomations = tile.section === "automations";
     return (
@@ -235,6 +255,15 @@ function RepoRailView({
               ? railViewHref("projects", projectsRailView)
               : `/${tile.section}`
           }
+          onPointerEnter={reviews ? (event) => {
+            if (event.pointerType !== "mouse") return;
+            cancelReviewIntent();
+            intent.current = setTimeout(() => warmReviews(false), 150);
+          } : undefined}
+          onPointerLeave={reviews ? cancelReviewIntent : undefined}
+          onPointerDown={reviews ? (event) => {
+            if (event.button === 0) warmReviews(true);
+          } : undefined}
           onClick={onNavigate}
         >
           <tile.icon

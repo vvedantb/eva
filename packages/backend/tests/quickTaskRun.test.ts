@@ -5,6 +5,8 @@ import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import type { Doc } from "../convex/_generated/dataModel";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
+import { insertWorkSession } from "../convex/_sessions/work";
+import { findMainChat } from "../convex/_sessionChats/helpers";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -14,7 +16,6 @@ async function fixture() {
   const t = convexTest(schema, modules);
   workflow.register(t);
   const ids = await t.run(async (ctx) => {
-    const now = Date.now();
     const userId = await ctx.db.insert("users", { clerkId: CLERK_ID });
     const repoId = await ctx.db.insert("githubRepos", {
       owner: "vvedantb",
@@ -23,33 +24,32 @@ async function fixture() {
       connectedBy: userId,
       defaultModel: "claude:opus",
     });
-    const taskId = await ctx.db.insert("agentTasks", {
-      repoId,
+    const repo = await ctx.db.get(repoId);
+    if (!repo) throw new Error("repo not stored");
+    const session = await insertWorkSession(ctx, {
+      repo,
+      createdBy: userId,
       title: "Clean up the flag",
       description: "Remove the never events flag.",
-      status: "todo",
-      numId: 1,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: userId,
+      workStatus: "todo",
     });
-    return { userId, repoId, taskId };
+    return { userId, repoId, taskId: session._id };
   });
   const asUser = t.withIdentity({ subject: CLERK_ID });
   const status = () =>
-    t.run(async (ctx) => (await ctx.db.get(ids.taskId))?.status);
+    t.run(async (ctx) => (await ctx.db.get(ids.taskId))?.workStatus);
   const facts = () =>
-    asUser.query(api.agentTasks.getRunFacts, { taskId: ids.taskId });
+    asUser.query(api.sessions.getRunFacts, { sessionId: ids.taskId });
 
   async function endTurn(
     taskRun: Doc<"turns">["taskRun"],
     state: "done" | "error" | "cancelled",
   ) {
-    const { sessionId, chatId } = await asUser.mutation(
-      api.sessions.ensureOwned,
-      { owner: { kind: "task", taskId: ids.taskId } },
-    );
+    const sessionId = ids.taskId;
     await t.run(async (ctx) => {
+      const chat = await findMainChat(ctx.db, sessionId);
+      if (!chat) throw new Error("main chat missing");
+      const chatId = chat._id;
       const turnId = await openSessionChatTurn(ctx, {
         chatId,
         sessionId,
@@ -63,8 +63,8 @@ async function fixture() {
     });
   }
 
-  const setStatus = (value: Doc<"agentTasks">["status"]) =>
-    t.run((ctx) => ctx.db.patch(ids.taskId, { status: value }));
+  const setStatus = (value: NonNullable<Doc<"sessions">["workStatus"]>) =>
+    t.run((ctx) => ctx.db.patch(ids.taskId, { workStatus: value }));
 
   return { t, ids, asUser, status, facts, endTurn, setStatus };
 }
@@ -81,7 +81,7 @@ describe("a quick task's Run is a turn in its chat", () => {
     "Run asks its chat for a task-mode turn",
     async () => {
       const { t, ids, asUser, status, facts } = await fixture();
-      await asUser.mutation(api.agentTasks.startExecution, { id: ids.taskId });
+      await asUser.mutation(api.sessions.startExecution, { id: ids.taskId });
 
       expect(await status()).toBe("in_progress");
       expect(await facts()).toMatchObject({ hasRuns: true, hasActiveRun: true });
@@ -97,7 +97,7 @@ describe("a quick task's Run is a turn in its chat", () => {
       expect(queued[0]?.content).toContain("Implement this task by editing the source files directly.");
 
       await expect(
-        asUser.mutation(api.agentTasks.startExecution, { id: ids.taskId }),
+        asUser.mutation(api.sessions.startExecution, { id: ids.taskId }),
       ).rejects.toThrow("already has an active execution");
     },
     TIMEOUT_MS,
@@ -121,9 +121,9 @@ describe("a quick task's Run is a turn in its chat", () => {
       await endTurn(run, "error");
       expect(await status()).toBe("todo");
       expect(
-        await asUser.query(api.agentTasks.getTaskIdsWithFailedRun, {
+        await asUser.query(api.sessions.listFailedRunIds, {
           repoId: ids.repoId,
-          taskIds: [ids.taskId],
+          sessionIds: [ids.taskId],
         }),
       ).toEqual([ids.taskId]);
     },
@@ -154,9 +154,9 @@ describe("a quick task's Run is a turn in its chat", () => {
       await endTurn({ mode: "implementation" }, "error");
       await endTurn(undefined, "done");
       expect(
-        await asUser.query(api.agentTasks.getTaskIdsWithFailedRun, {
+        await asUser.query(api.sessions.listFailedRunIds, {
           repoId: ids.repoId,
-          taskIds: [ids.taskId],
+          sessionIds: [ids.taskId],
         }),
       ).toEqual([]);
     },

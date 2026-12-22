@@ -13,6 +13,10 @@ const outTs = join(
   outputRoot,
   "convex/_sandbox_runtime/callbackScript.generated.ts",
 );
+const convexBrowserEntryWithoutWs = join(
+  backendRoot,
+  "node_modules/convex/dist/esm/browser/index.js",
+);
 const callbackTsconfig = join(backendRoot, "callback-src/tsconfig.json");
 
 checkBuildTypes(callbackTsconfig);
@@ -27,6 +31,7 @@ await esbuild.build({
   platform: "node",
   target: "node20",
   format: "esm",
+  alias: { "convex/browser": convexBrowserEntryWithoutWs },
   outfile: outJs,
   logLevel: "info",
 });

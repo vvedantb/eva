@@ -1,5 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconAlertTriangle, IconHelpCircle } from "@tabler/icons-react-native";
+import { IconHelpCircle } from "@tabler/icons-react-native";
 import { LoadingState, StatusDot, type StatusTone } from "@vvedantb/native-ui/primitives";
 import { useIsFocused } from "expo-router";
 import { View } from "react-native";
@@ -15,11 +15,6 @@ export function AwaitingAnswerMark() {
       accessibilityLabel="Waiting for your answer"
     />
   );
-}
-
-export function NeedsYouMark({ size = 14 }: { size?: number }) {
-  const scheme = useScheme();
-  return <IconAlertTriangle size={size} strokeWidth={2} color={EVA_THEME[scheme].warning} accessibilityLabel="Needs you" />;
 }
 
 export function WorkingMark() {

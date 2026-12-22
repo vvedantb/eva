@@ -12,8 +12,6 @@ import {
   ListDivider,
   Pager,
   PillTabs,
-  SkeletonList,
-  SkeletonRow,
 } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -148,11 +146,7 @@ function InboxSection() {
   return (
     <View className="flex-1">
       {rows === undefined ? (
-        <SkeletonList
-          label="Loading inbox"
-          count={8}
-          renderRow={(row) => <SkeletonRow index={row} lines={2} minHeight={72} />}
-        />
+        <View className="flex-1" />
       ) : rows.length === 0 ? (
         <View className="flex-1">
           <EmptyState icon={IconInbox} title={history ? "No notifications yet" : "Nothing new since you looked"} />

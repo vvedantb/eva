@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import type { ChatSourceLabelFields } from "@eva/shared";
+import { asProjectTaskSource, type ChatSourceLabelFields } from "@eva/shared";
 import { PROJECT_DOCUMENT_PARAM } from "@eva/shared/projectView";
 import { CHAT_LOG_KIND_LABELS } from "@eva/shared/chatLog";
 import { EVA_THEME } from "@eva/shared/evaTheme";
@@ -18,11 +18,7 @@ import { FieldGroup } from "@/ui/FieldRows";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 
 type LogEntry = FunctionReturnType<typeof api.chatLog.listForSource>[number];
-type ChatSource = FunctionReturnType<typeof api.docs.listForSource>[number]["source"];
 
-function taskBadge(source: ChatSource): ChatSourceLabelFields | null {
-  return source?.kind === "task" ? source : null;
-}
 
 export function ProjectDocuments({
   projectId,
@@ -55,7 +51,7 @@ export function ProjectDocuments({
   }
   const tasksById = new Map((tasks ?? []).map((task) => [String(task._id), task]));
   const entryTask = (entry: LogEntry): ChatSourceLabelFields | undefined => {
-    const task = entry.sourceTaskId ? tasksById.get(entry.sourceTaskId) : undefined;
+    const task = entry.sourceSessionId ? tasksById.get(entry.sourceSessionId) : undefined;
     return task && task.locked !== true ? { kind: "task", numId: task.numId, title: task.title } : undefined;
   };
 
@@ -76,7 +72,7 @@ export function ProjectDocuments({
           {docs.map((doc, index) => (
             <View key={doc._id} className="-mx-4">
               {index > 0 ? <ListDivider /> : null}
-              <DocListRow doc={doc} repoId={repoId} source={taskBadge(doc.source)} onLongPress={() => actions.openSheet(doc)} />
+              <DocListRow doc={doc} repoId={repoId} source={asProjectTaskSource(doc.source)} onLongPress={() => actions.openSheet(doc)} />
             </View>
           ))}
         </FieldGroup>
@@ -85,7 +81,7 @@ export function ProjectDocuments({
         <FieldGroup title="Artifacts">
           <View className="gap-3">
             {artifacts.map((artifact) => {
-              const task = taskBadge(artifact.source);
+              const task = asProjectTaskSource(artifact.source);
               return (
                 <View key={artifact._id} className="gap-1.5">
                   {task ? <ChatSourceBadge source={task} /> : null}

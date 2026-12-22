@@ -8,12 +8,10 @@ import {
   EVA_MENTION_ID,
   mentionsEva,
   threadAnswerContent,
-  threadPendingQuestion,
   threadRootPreview,
   threadTurnStatusText,
 } from "@eva/shared";
 import { modules } from "./_helpers/convexModules";
-import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|reply-threads";
@@ -37,7 +35,8 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await insertStandaloneSession(ctx.db, {
+    const sessionId = await ctx.db.insert("sessions", {
+      workStatus: "in_progress",
       repoId,
       userId,
       title: "Threads",
@@ -77,11 +76,10 @@ describe("reply threads", () => {
       const storageId = await f.t.run((ctx) =>
         ctx.storage.store(new Blob(["png"], { type: "image/png" })),
       );
-      const replyId = await f.asUser.mutation(api.sessionWorkflow.addReply, {
+      const replyId = await f.asUser.mutation(api.threads.reply, {
         rootId: f.rootId,
         content: "",
-        model: "claude:sonnet",
-        attachmentStorageIds: [storageId],
+        attachments: [storageId],
       });
 
       const reply = await f.t.run((ctx) => ctx.db.get(replyId));
@@ -95,10 +93,9 @@ describe("reply threads", () => {
     "a reply stays out of the transcript, counts into its root, and wakes no one",
     async () => {
       const f = await fixture();
-      const replyId = await f.asUser.mutation(api.sessionWorkflow.addReply, {
+      const replyId = await f.asUser.mutation(api.threads.reply, {
         rootId: f.rootId,
         content: "Can we rename it?",
-        model: "claude:sonnet",
       });
 
       const rows = await transcript(f, f.chatId);
@@ -106,10 +103,10 @@ describe("reply threads", () => {
       expect(rows[0]?.replyCount).toBe(1);
       expect(rows[0]?.replierIds).toEqual([f.userId]);
 
-      const thread = await f.asUser.query(api.messages.listReplies, {
+      const thread = await f.asUser.query(api.threads.posts, {
         rootId: f.rootId,
       });
-      expect(thread?.replies.map((row) => row._id)).toEqual([replyId]);
+      expect(thread?.posts.map((post) => post.id)).toEqual([replyId]);
 
       const state = await f.t.run(async (ctx) => ({
         queued: await ctx.db.query("queuedMessages").collect(),
@@ -125,10 +122,9 @@ describe("reply threads", () => {
     "a reply that @mentions Eva opens her turn, and her answer joins the thread",
     async () => {
       const f = await fixture();
-      await f.asUser.mutation(api.sessionWorkflow.addReply, {
+      await f.asUser.mutation(api.threads.reply, {
         rootId: f.rootId,
         content: `${EVA} can you split it in two?`,
-        model: "claude:sonnet",
       });
 
       const state = await f.t.run(async (ctx) => {
@@ -144,13 +140,10 @@ describe("reply threads", () => {
       const rows = await transcript(f, f.chatId);
       expect(rows.map((row) => row._id)).toEqual([f.rootId]);
       expect(rows[0]?.replyCount).toBe(2);
-      const thread = await f.asUser.query(api.messages.listReplies, {
+      const thread = await f.asUser.query(api.threads.posts, {
         rootId: f.rootId,
       });
-      expect(thread?.replies.map((row) => row.role)).toEqual([
-        "user",
-        "assistant",
-      ]);
+      expect(thread?.posts.map((post) => post.eva)).toEqual([false, true]);
     },
     TIMEOUT_MS,
   );
@@ -159,15 +152,13 @@ describe("reply threads", () => {
     "a thread turn's alerts and retry bubble stay in the thread",
     async () => {
       const f = await fixture();
-      await f.asUser.mutation(api.sessionWorkflow.addReply, {
+      await f.asUser.mutation(api.threads.reply, {
         rootId: f.rootId,
         content: `${EVA} can you split it in two?`,
-        model: "claude:sonnet",
       });
-      await f.asUser.mutation(api.sessionWorkflow.addReply, {
+      await f.asUser.mutation(api.threads.reply, {
         rootId: f.rootId,
         content: "Thanks!",
-        model: "claude:sonnet",
       });
       await f.t.mutation(internal.sessionWorkflow.addAssistantPlaceholder, {
         chatId: f.chatId,
@@ -183,17 +174,11 @@ describe("reply threads", () => {
       expect(turn?.replyTo).toBe(f.rootId);
       const rows = await transcript(f, f.chatId);
       expect(rows.map((row) => row._id)).toEqual([f.rootId]);
-      const thread = await f.asUser.query(api.messages.listReplies, {
+      const thread = await f.asUser.query(api.threads.posts, {
         rootId: f.rootId,
       });
-      expect(
-        thread?.replies.map((row) => [row.role, row.isSystemAlert ?? false]),
-      ).toEqual([
-        ["user", false],
-        ["assistant", false],
-        ["user", false],
-        ["assistant", true],
-      ]);
+      expect(thread?.posts.map((post) => post.eva)).toEqual([false, true, false, true]);
+      expect(thread?.posts.at(-1)?.text).toBe("Failed to create draft PR");
       expect(rows[0]?.replyCount).toBe(4);
 
       const { sessionId } = await f.t.run(async (ctx) => {
@@ -214,15 +199,13 @@ describe("reply threads", () => {
     "a queued thread reply stays out of the chat's queue panel",
     async () => {
       const f = await fixture();
-      await f.asUser.mutation(api.sessionWorkflow.addReply, {
+      await f.asUser.mutation(api.threads.reply, {
         rootId: f.rootId,
         content: `${EVA} first`,
-        model: "claude:sonnet",
       });
-      await f.asUser.mutation(api.sessionWorkflow.addReply, {
+      await f.asUser.mutation(api.threads.reply, {
         rootId: f.rootId,
         content: `${EVA} second`,
-        model: "claude:sonnet",
       });
 
       const queued = await f.t.run(async (ctx) =>
@@ -245,10 +228,9 @@ describe("reply threads", () => {
         f.asUser.query(api.messages.openThreadTurn, { parentId: f.chatId });
       expect(await openThreadTurn()).toBeNull();
 
-      await f.asUser.mutation(api.sessionWorkflow.addReply, {
+      await f.asUser.mutation(api.threads.reply, {
         rootId: f.rootId,
         content: `${EVA} can you split it in two?`,
-        model: "claude:sonnet",
       });
       expect(await openThreadTurn()).toEqual({
         rootId: f.rootId,
@@ -288,39 +270,43 @@ describe("threadRootPreview", () => {
 });
 
 describe("thread questions", () => {
-  const ask = JSON.stringify([{ question: "Which?" }]);
 
   test("the status line names a question", () => {
     expect(threadTurnStatusText(false)).toBe("Eva is replying in a thread on");
     expect(threadTurnStatusText(true)).toBe("Eva has a question in a thread on");
   });
 
-  test("a thread shows its own turn's streamed question, not the chat's", () => {
-    const replies = [{ role: "user" }, { role: "assistant" }];
-    expect(
-      threadPendingQuestion({ isTurnThread: true, streamingQuestion: ask, replies }),
-    ).toBe(ask);
-    expect(
-      threadPendingQuestion({ isTurnThread: false, streamingQuestion: ask, replies }),
-    ).toBeUndefined();
-  });
-
-  test("a question saved on the thread's last reply stays to answer", () => {
-    expect(
-      threadPendingQuestion({
-        isTurnThread: false,
-        streamingQuestion: undefined,
-        replies: [{ role: "user" }, { role: "assistant", pendingQuestion: ask }],
-      }),
-    ).toBe(ask);
-    expect(
-      threadPendingQuestion({
-        isTurnThread: false,
-        streamingQuestion: undefined,
-        replies: [{ role: "assistant", pendingQuestion: ask }, { role: "user" }],
-      }),
-    ).toBeUndefined();
-  });
+  test(
+    "a question saved on the thread's last Eva reply stays until someone replies",
+    async () => {
+      const f = await fixture();
+      const questions = [
+        { question: "Which?", header: "Pick", multiSelect: false, options: [{ label: "A", description: "" }] },
+      ];
+      await f.t.run((ctx) =>
+        ctx.db.insert("messages", {
+          parentId: f.chatId,
+          role: "assistant",
+          content: "One question first.",
+          timestamp: Date.now(),
+          finishedAt: Date.now(),
+          replyTo: f.rootId,
+          pendingQuestion: JSON.stringify({ questions }),
+        }),
+      );
+      expect(await f.asUser.query(api.threads.question, { rootId: f.rootId })).toEqual({
+        kind: "reply",
+        questions,
+      });
+      await f.asUser.mutation(api.threads.answerQuestion, {
+        rootId: f.rootId,
+        target: { kind: "reply" },
+        answer: "A",
+      });
+      expect(await f.asUser.query(api.threads.question, { rootId: f.rootId })).toBeNull();
+    },
+    TIMEOUT_MS,
+  );
 
   test("an answer in a thread wakes Eva", () => {
     expect(mentionsEva(threadAnswerContent("The first one"))).toBe(true);

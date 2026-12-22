@@ -1,3 +1,4 @@
+import { sessionProjectRef } from "../_sessions/record";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { v, type Infer } from "convex/values";
 import { internalMutation } from "../_generated/server";
@@ -9,7 +10,7 @@ import {
   authQuery,
 } from "../functions";
 import { messageFields, sessionProposalFields } from "../validators";
-import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
+import { latestChatMessageId, liveChatParentId, resolveChatParent } from "../_chat/chatParent";
 import { chatEntityKindValidator } from "../_validators/enums";
 import { createSession } from "../_sessions/mutations";
 
@@ -29,12 +30,12 @@ async function isProjectChat(
   entityId: string,
 ): Promise<boolean> {
   if (entityKind === "project") return true;
-  if (entityKind !== "task") return false;
-  const taskId = db.normalizeId("agentTasks", entityId);
-  const task = taskId ? await db.get(taskId) : null;
-  return task?.projectId !== undefined;
+  const sessionId = db.normalizeId("sessions", entityId);
+  const session = sessionId ? await db.get(sessionId) : null;
+  return session !== null && sessionProjectRef(session) !== undefined;
 }
 
+/** A proposal posted in a chat. */
 export const create = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,
@@ -82,8 +83,9 @@ async function pendingProposal(
   userId: Id<"users">,
 ): Promise<Doc<"sessionProposals">> {
   const proposal = await db.get(proposalId);
-  if (!proposal) throw new Error("This proposal no longer exists.");
-  await assertMessageParentAccess(db, proposal.parentId, userId);
+  const parentId = proposal && liveChatParentId(db, proposal.parentId);
+  if (!proposal || parentId === null) throw new Error("This proposal no longer exists.");
+  await assertMessageParentAccess(db, parentId, userId);
   if (proposal.status !== "pending") {
     throw new Error("This proposal was already answered.");
   }

@@ -1,6 +1,7 @@
-import type { Doc } from "@eva/backend";
+import type { api, Doc } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
 
-export type TaskStatus = Doc<"agentTasks">["status"];
+export type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
 
 export type DisplayTaskStatus = Exclude<TaskStatus, "draft">;
 
@@ -28,12 +29,12 @@ export function statusWorkflowOrder(status: TaskStatus): number {
   return index === -1 ? TASK_STATUSES.length : index;
 }
 
-export function groupByTaskStatus<T extends { status: TaskStatus }>(
+export function groupByTaskStatus<T extends { workStatus: TaskStatus }>(
   tasks: readonly T[],
 ): Array<{ status: DisplayTaskStatus; tasks: T[] }> {
   return TASK_STATUSES.map((status) => ({
     status,
-    tasks: tasks.filter((task) => task.status === status),
+    tasks: tasks.filter((task) => task.workStatus === status),
   }));
 }
 
@@ -46,7 +47,7 @@ export function formatEntityNumLabel(options: {
   return projectNumId !== undefined ? `#${projectNumId}/${numId}` : `#${numId}`;
 }
 
-export type Priority = NonNullable<Doc<"agentTasks">["priority"]>;
+export type Priority = NonNullable<Doc<"sessions">["priority"]>;
 
 export const PRIORITY_ORDER: Priority[] = ["urgent", "high", "medium", "low"];
 
@@ -72,3 +73,6 @@ export function priorityCompare(
   const rb = b === undefined ? 0 : PRIORITY_RANK[b];
   return ra - rb;
 }
+
+/** A piece of work as `sessions.getWork` returns it: a session row with its work record. */
+export type WorkSession = NonNullable<FunctionReturnType<typeof api.sessions.getWork>>;

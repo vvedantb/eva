@@ -11,9 +11,9 @@ if (!clientEnv.VITE_CONVEX_URL) {
 }
 
 const mutationMetrics = new Map<string, BrowserMetric>([
-  ["agentTasks:submitNewWork", "taskCreate"], ["agentTasks:createQuickTasksBatch", "taskCreate"],
-  ["agentTasks:update", "taskUpdate"], ["agentTasks:updateStatus", "taskUpdate"],
-  ["agentTasks:archive", "taskArchive"], ["chats:send", "sendAck"], ["chats:stop", "cancelAck"],
+  ["sessions:submitNewWork", "taskCreate"], ["sessions:createBatch", "taskCreate"],
+  ["sessions:updateWork", "taskUpdate"], ["sessions:updateStatus", "taskUpdate"],
+  ["sessions:deleteWork", "taskArchive"], ["chats:send", "sendAck"], ["chats:stop", "cancelAck"],
 ]);
 
 class MeasuredClient extends ConvexReactClient {
