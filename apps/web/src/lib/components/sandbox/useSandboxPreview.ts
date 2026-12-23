@@ -141,11 +141,7 @@ export function useSandboxPreview({
     }
   };
 
-  /** A new load replaces the one before it; only a retry passes its load's generation. */
-  const fetchPreview = async (
-    misses = 0,
-    generation = ++generationRef.current,
-  ) => {
+  const pollPreview = async (misses: number, generation: number) => {
     if (generation !== generationRef.current) return;
     if (!misses) pollingStarted.current = performance.now();
     if (!sandboxId || !isActive) return;
@@ -196,7 +192,7 @@ export function useSandboxPreview({
       } else {
         setIsLoading(true);
         pollingRef.current = setTimeout(() => {
-          void fetchPreview(misses + 1, generation);
+          void pollPreview(misses + 1, generation);
         }, previewRetryDelay(misses));
       }
     } catch (err) {
@@ -204,6 +200,11 @@ export function useSandboxPreview({
       setError(err instanceof Error ? err.message : "Failed to load preview");
       setIsLoading(false);
     }
+  };
+
+  const fetchPreview = async () => {
+    generationRef.current += 1;
+    await pollPreview(0, generationRef.current);
   };
 
   const reloadPreview = async () => {
@@ -225,8 +226,8 @@ export function useSandboxPreview({
       return;
     }
     if (generation !== generationRef.current) return;
-    // A URL prefetched before the stop points at the dead proxy.
-    if (sessionId) takePreview(sessionId, target);
+    const discardUrlOfStoppedProxy = takePreview;
+    if (sessionId) discardUrlOfStoppedProxy(sessionId, target);
     await reloadPreview();
   };
 

@@ -459,8 +459,8 @@ export const markSandboxClosed = internalMutation({
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
     if (!ownsSandboxStop(session, args.startAttempt)) return null;
-    // A session marked Done keeps its queue asleep: a drain would restart it.
-    if (session.archive === undefined || !isStandaloneWork(session)) {
+    const markedDone = session.archive !== undefined && isStandaloneWork(session);
+    if (!markedDone) {
       await scheduleDrainAfterStopSettles(ctx, args.sessionId);
     }
     const mainChat = await ensureMainChat(ctx, session);
