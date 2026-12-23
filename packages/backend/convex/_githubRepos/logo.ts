@@ -127,43 +127,54 @@ export const getLogoSyncTarget = internalQuery({
       installationId: v.number(),
       ref: v.string(),
       rootDirectory: v.optional(v.string()),
-      currentSha256: v.union(v.string(), v.null()),
     }),
     v.null(),
   ),
   handler: async (ctx, args) => {
     const repo = await ctx.db.get(args.repoId);
     if (!repo || repo.connected === false) return null;
-    const current = repo.logoStorageId
-      ? await ctx.db.system.get(repo.logoStorageId)
-      : null;
     return {
       owner: repo.owner,
       name: repo.name,
       installationId: repo.installationId,
       ref: repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
       rootDirectory: repo.rootDirectory,
-      currentSha256: current?.sha256 ?? null,
     };
   },
 });
 
+/**
+ * Stores what a sync read at `readAt`. A sync that read earlier than the last
+ * applied one is dropped, and unchanged bytes keep the stored file.
+ */
 export const applyLogo = internalMutation({
   args: {
     repoId: v.id("githubRepos"),
     storageId: v.union(v.id("_storage"), v.null()),
+    readAt: v.number(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const repo = await ctx.db.get(args.repoId);
-    if (!repo) {
+    if (!repo || (repo.logoReadAt ?? 0) > args.readAt) {
       if (args.storageId) await ctx.storage.delete(args.storageId);
       return null;
     }
     const previousId = repo.logoStorageId;
-    if (previousId === (args.storageId ?? undefined)) return null;
+    if (previousId && args.storageId) {
+      const [previous, next] = await Promise.all([
+        ctx.db.system.get(previousId),
+        ctx.db.system.get(args.storageId),
+      ]);
+      if (previous && previous.sha256 === next?.sha256) {
+        await ctx.db.patch(args.repoId, { logoReadAt: args.readAt });
+        await ctx.storage.delete(args.storageId);
+        return null;
+      }
+    }
     await ctx.db.patch(args.repoId, {
       logoStorageId: args.storageId ?? undefined,
+      logoReadAt: args.readAt,
     });
     if (previousId) await ctx.storage.delete(previousId);
     return null;

@@ -4,7 +4,7 @@ import { getEvaBaseUrl } from "./_env/webAppUrl";
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { sendEmail } from "./email";
+import { sendClaimedNotifications } from "./_notifications/sendClaimed";
 import { buildNotificationDigestHtml } from "./emailTemplates";
 import { digestWindowStart } from "./_notifications/digestWindow";
 
@@ -29,23 +29,22 @@ export const sendDailyDigests = internalAction({
     let sent = 0;
     const failures: string[] = [];
     for (const recipient of recipients) {
-      const count = recipient.notifications.length;
-      const html = buildNotificationDigestHtml({
-        recipientName: recipient.name,
-        appUrl,
-        notifications: recipient.notifications,
-        subtext: "Since the last digest",
-      });
       try {
-        await sendEmail({
-          to: recipient.email,
-          subject: `You have ${count} unread notification${count === 1 ? "" : "s"}`,
-          html,
-        });
-        await ctx.runMutation(internal.notifications.markEmailed, {
-          notificationIds: recipient.notifications.map((n) => n.id),
-        });
-        sent += 1;
+        const delivered = await sendClaimedNotifications(
+          ctx,
+          recipient.notifications,
+          (notifications) => ({
+            to: recipient.email,
+            subject: `You have ${notifications.length} unread notification${notifications.length === 1 ? "" : "s"}`,
+            html: buildNotificationDigestHtml({
+              recipientName: recipient.name,
+              appUrl,
+              notifications,
+              subtext: "Since the last digest",
+            }),
+          }),
+        );
+        if (delivered) sent += 1;
       } catch (error) {
         failures.push(`${recipient.email}: ${String(error)}`);
       }

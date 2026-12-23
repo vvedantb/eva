@@ -606,6 +606,7 @@ export const sessionFields = {
   lastPersonMessageAt: v.optional(v.number()),
   agentBrowsingAt: v.optional(v.number()),
   sandboxSetupPending: v.optional(v.boolean()),
+  restoringUntil: v.optional(v.number()),
   sandboxServicesPending: v.optional(v.boolean()),
   watchedByAve: v.optional(v.id("aveThreads")),
   sandboxBranch: v.optional(v.string()),
@@ -780,6 +781,7 @@ export const githubRepoFields = {
   devCommand: v.optional(v.string()),
   systemPrompt: v.optional(v.string()),
   logoStorageId: v.optional(v.id("_storage")),
+  logoReadAt: v.optional(v.number()),
   label: v.optional(v.string()),
   connectors: v.optional(v.array(repoConnectorSettingValidator)),
 };
@@ -958,6 +960,7 @@ export const automationRunFields = {
   headSha: v.optional(v.string()),
   headShas: v.optional(v.array(v.string())),
   checkRunId: v.optional(v.number()),
+  checkRunSyncingAt: v.optional(v.number()),
   pushedSha: v.optional(v.string()),
   commentNodeId: v.optional(v.string()),
 };

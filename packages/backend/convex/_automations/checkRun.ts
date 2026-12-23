@@ -2,7 +2,6 @@ import { v, type Infer } from "convex/values";
 import {
   internalAction,
   internalMutation,
-  internalQuery,
   type MutationCtx,
 } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -13,6 +12,8 @@ import { runStatusValidator } from "../_validators/enums";
 import { resolveAutomationDoc } from "./systemAutomations";
 
 const MAX_SUMMARY_CHARS = 60_000;
+const SYNC_CLAIM_MS = 60_000;
+const SYNC_RETRY_MS = 5_000;
 
 export async function syncCheckRunLater(
   ctx: MutationCtx,
@@ -43,7 +44,12 @@ const checkRunContextValidator = v.object({
 
 type CheckRunContext = Infer<typeof checkRunContextValidator>;
 
-export const getCheckRunContext = internalQuery({
+/**
+ * Claims a run's GitHub check for one sync at a time. The start and the end of
+ * a run each sync it; a second sync waits, so it updates the check the first
+ * one creates instead of creating another.
+ */
+export const claimCheckRunSync = internalMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.union(v.null(), checkRunContextValidator),
   handler: async (ctx, { runId }) => {
@@ -54,6 +60,19 @@ export const getCheckRunContext = internalQuery({
     const stored = await ctx.db.get(run.automationId);
     const repo = await ctx.db.get(run.repoId);
     if (!stored || !repo) return null;
+    const now = Date.now();
+    if (
+      run.checkRunSyncingAt !== undefined &&
+      now - run.checkRunSyncingAt < SYNC_CLAIM_MS
+    ) {
+      await ctx.scheduler.runAfter(
+        SYNC_RETRY_MS,
+        internal._automations.checkRun.syncCheckRun,
+        { runId },
+      );
+      return null;
+    }
+    await ctx.db.patch(runId, { checkRunSyncingAt: now });
     const automation = resolveAutomationDoc(stored);
     return {
       installationId: repo.installationId,
@@ -72,13 +91,19 @@ export const getCheckRunContext = internalQuery({
   },
 });
 
-export const setCheckRunId = internalMutation({
-  args: { runId: v.id("automationRuns"), checkRunId: v.number() },
+export const releaseCheckRunSync = internalMutation({
+  args: {
+    runId: v.id("automationRuns"),
+    checkRunId: v.optional(v.number()),
+  },
   returns: v.null(),
   handler: async (ctx, { runId, checkRunId }) => {
     const run = await ctx.db.get(runId);
-    if (!run || run.checkRunId !== undefined) return null;
-    await ctx.db.patch(runId, { checkRunId });
+    if (!run) return null;
+    await ctx.db.patch(runId, {
+      checkRunId: run.checkRunId ?? checkRunId,
+      checkRunSyncingAt: undefined,
+    });
     return null;
   },
 });
@@ -153,11 +178,12 @@ export const syncCheckRun = internalAction({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
   handler: async (ctx, { runId }): Promise<null> => {
-    const context = await ctx.runQuery(
-      internal._automations.checkRun.getCheckRunContext,
+    const context = await ctx.runMutation(
+      internal._automations.checkRun.claimCheckRunSync,
       { runId },
     );
     if (context === null) return null;
+    let { checkRunId } = context;
     try {
       const detailsUrl =
         context.automationNumId === undefined
@@ -171,7 +197,7 @@ export const syncCheckRun = internalAction({
             );
       const body = checkRunBody(context, detailsUrl);
       const octokit = await getInstallationOctokit(context.installationId);
-      if (context.checkRunId === undefined) {
+      if (checkRunId === undefined) {
         const { data } = await octokit.rest.checks.create({
           owner: context.owner,
           repo: context.name,
@@ -181,15 +207,12 @@ export const syncCheckRun = internalAction({
           details_url: detailsUrl,
           ...body,
         });
-        await ctx.runMutation(internal._automations.checkRun.setCheckRunId, {
-          runId,
-          checkRunId: data.id,
-        });
+        checkRunId = data.id;
       } else {
         await octokit.rest.checks.update({
           owner: context.owner,
           repo: context.name,
-          check_run_id: context.checkRunId,
+          check_run_id: checkRunId,
           details_url: detailsUrl,
           ...body,
         });
@@ -200,6 +223,10 @@ export const syncCheckRun = internalAction({
         error,
       );
     }
+    await ctx.runMutation(internal._automations.checkRun.releaseCheckRunSync, {
+      runId,
+      checkRunId,
+    });
     return null;
   },
 });

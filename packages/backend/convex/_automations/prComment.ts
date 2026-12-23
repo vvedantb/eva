@@ -39,7 +39,6 @@ const commentContextValidator = v.object({
   title: v.string(),
   automationNumId: v.optional(v.number()),
   resultSummary: v.string(),
-  previousCommentNodeId: v.optional(v.string()),
 });
 
 export const getCommentContext = internalQuery({
@@ -62,19 +61,6 @@ export const getCommentContext = internalQuery({
     const repo = await ctx.db.get(run.repoId);
     if (prNumber === null || !stored || !repo) return null;
     const automation = resolveAutomationDoc(stored);
-    const targetUrl = run.targetUrl;
-    const earlier = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("automationRuns")
-        .withIndex("by_automation_and_targetUrl", (q) =>
-          q.eq("automationId", run.automationId).eq("targetUrl", targetUrl),
-        )
-        .order("desc")
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    const previous = earlier.find(
-      (other) => other._id !== runId && other.commentNodeId !== undefined,
-    );
     return {
       installationId: repo.installationId,
       owner: repo.owner,
@@ -85,17 +71,37 @@ export const getCommentContext = internalQuery({
       title: automation.title,
       automationNumId: automation.numId,
       resultSummary: run.resultSummary,
-      previousCommentNodeId: previous?.commentNodeId,
     };
   },
 });
 
-export const setCommentNodeId = internalMutation({
+/**
+ * Saves a run's comment and returns the one it makes outdated: the comment of
+ * the run before it, or its own when a newer run commented first.
+ */
+export const saveComment = internalMutation({
   args: { runId: v.id("automationRuns"), commentNodeId: v.string() },
-  returns: v.null(),
+  returns: v.union(v.null(), v.string()),
   handler: async (ctx, { runId, commentNodeId }) => {
+    const run = await ctx.db.get(runId);
+    if (!run) return null;
     await ctx.db.patch(runId, { commentNodeId });
-    return null;
+    const runs = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("automationRuns")
+        .withIndex("by_automation_and_targetUrl", (q) =>
+          q
+            .eq("automationId", run.automationId)
+            .eq("targetUrl", run.targetUrl),
+        )
+        .order("desc")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
+    const commented = runs.filter(
+      (other) => other._id === runId || other.commentNodeId !== undefined,
+    );
+    if (commented[0]?._id !== runId) return commentNodeId;
+    return commented[1]?.commentNodeId ?? null;
   },
 });
 
@@ -152,14 +158,12 @@ export const postRunComment = internalAction({
                 ),
         }),
       });
-      await ctx.runMutation(internal._automations.prComment.setCommentNodeId, {
-        runId,
-        commentNodeId: data.node_id,
-      });
-      if (context.previousCommentNodeId !== undefined) {
-        await octokit.graphql(MINIMIZE_COMMENT, {
-          id: context.previousCommentNodeId,
-        });
+      const outdated = await ctx.runMutation(
+        internal._automations.prComment.saveComment,
+        { runId, commentNodeId: data.node_id },
+      );
+      if (outdated !== null) {
+        await octokit.graphql(MINIMIZE_COMMENT, { id: outdated });
       }
     } catch (error) {
       console.error(
