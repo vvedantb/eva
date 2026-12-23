@@ -1,17 +1,23 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { syncSessionReview } from "../_sessions/review";
 
 type CloseState = Pick<
   Doc<"sessions">,
   "workStatus" | "prState" | "deletedAt" | "shippedAt" | "closedAt"
 >;
 
-export function taskShipped(session: Pick<Doc<"sessions">, "workStatus" | "prState">): boolean {
-  return session.workStatus === "done" || session.prState === "merged";
+export function taskShipped(session: Pick<Doc<"sessions">, "prState">): boolean {
+  return session.prState === "merged";
 }
 
 export function taskClosed(session: Pick<Doc<"sessions">, "workStatus" | "prState" | "deletedAt">): boolean {
-  return taskShipped(session) || session.workStatus === "cancelled" || session.deletedAt !== undefined;
+  return (
+    taskShipped(session) ||
+    session.workStatus === "done" ||
+    session.workStatus === "cancelled" ||
+    session.deletedAt !== undefined
+  );
 }
 
 export function taskCloseTimesPatch(
@@ -27,6 +33,7 @@ export function taskCloseTimesPatch(
     : { shippedAt, closedAt };
 }
 
+/** Brings what follows from a session's status in step with it: its ship and close times and its open asks. */
 export async function reconcileTaskCloseTimes(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -35,4 +42,5 @@ export async function reconcileTaskCloseTimes(
   if (session?.workStatus === undefined) return;
   const patch = taskCloseTimesPatch(session, Date.now());
   if (patch) await ctx.db.patch(sessionId, patch);
+  await syncSessionReview(ctx, sessionId);
 }

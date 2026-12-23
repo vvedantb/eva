@@ -1,3 +1,4 @@
+import { WORK_STATUSES, type TaskStatus } from "@eva/shared/taskMeta";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -24,7 +25,7 @@ import {
 import { projectSandboxStatus } from "../_sessions/ownedSession";
 import { listSelectableAccountsFor } from "../_userProviderAccounts/listing";
 import {
-  ALL_TASK_STATUSES,
+  STORED_TASK_STATUSES,
   SANDBOX_STATUSES,
   getAIModelProvider,
   prOriginValidator,
@@ -369,8 +370,8 @@ function asSessionStatus(
 
 function asWorkStatus(
   status: string,
-): (typeof ALL_TASK_STATUSES)[number] | undefined {
-  return ALL_TASK_STATUSES.find((candidate) => candidate === status);
+): TaskStatus | undefined {
+  return WORK_STATUSES.find((candidate) => candidate === status);
 }
 
 const PROJECT_STAGES: readonly ProjectStage[] = ["todo", "in_progress", "done"];
@@ -409,17 +410,21 @@ async function scanSessions(
   const archivedProjects = await archivedProjectIds(ctx.db, repoId);
   const workStatus = status === undefined ? undefined : asWorkStatus(status);
   if (workStatus !== undefined) {
-    const rows = await ctx.db
-      .query("sessions")
-      .withIndex("by_repo_workStatus_deleted_creator", (q) =>
-        q
-          .eq("repoId", repoId)
-          .eq("workStatus", workStatus)
-          .eq("deletedAt", undefined),
-      )
-      .order("desc")
-      .take(take);
-    return liveWorkSessions(rows, archivedProjects);
+    const perStatus = await Promise.all(
+      STORED_TASK_STATUSES[workStatus].map((stored) =>
+        ctx.db
+          .query("sessions")
+          .withIndex("by_repo_workStatus_deleted_creator", (q) =>
+            q
+              .eq("repoId", repoId)
+              .eq("workStatus", stored)
+              .eq("deletedAt", undefined),
+          )
+          .order("desc")
+          .take(take),
+      ),
+    );
+    return liveWorkSessions(perStatus.flat(), archivedProjects).slice(0, take);
   }
   if (status !== undefined) {
     const narrowed = asSessionStatus(status);

@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { PREVIEW_WAKE_KINDS } from "@eva/shared/previewWake";
+import { WORK_STATUSES } from "@eva/shared/taskMeta";
 
 export function literalUnion<const Values extends readonly [string, ...string[]]>(
   values: Values,
@@ -7,30 +8,38 @@ export function literalUnion<const Values extends readonly [string, ...string[]]
   return v.union(...values.map((value) => v.literal<Values[number]>(value)));
 }
 
-export const ALL_TASK_STATUSES = [
-  "draft",
-  "todo",
-  "in_progress",
-  "code_review",
-  "business_review",
-  "done",
-  "cancelled",
-] as const;
-export const taskStatusValidator = literalUnion(ALL_TASK_STATUSES);
+/** The statuses of a piece of work. */
+export const taskStatusValidator = literalUnion(WORK_STATUSES);
 type TaskStatus = Infer<typeof taskStatusValidator>;
 
+/**
+ * Statuses in the database only until `dataMigrations:b2Statuses` has run.
+ * Every read maps them (`asWorkSession`); nothing writes them. They leave the
+ * schema after schema-narrowing-ok: b2Statuses.
+ */
+export const storedTaskStatusValidator = v.union(
+  taskStatusValidator,
+  literalUnion(["code_review", "business_review", "cancelled"]),
+);
+export type StoredTaskStatus = Infer<typeof storedTaskStatusValidator>;
+
+/** The stored values that read as `status`, for index reads. */
+export const STORED_TASK_STATUSES: Record<TaskStatus, readonly StoredTaskStatus[]> = {
+  draft: ["draft"],
+  todo: ["todo"],
+  in_progress: ["in_progress", "code_review", "business_review"],
+  done: ["done", "cancelled"],
+};
+
 export const OPEN_TASK_STATUSES = [
-  "todo",
-  "in_progress",
-  "code_review",
-  "business_review",
-] as const satisfies readonly TaskStatus[];
+  ...STORED_TASK_STATUSES.todo,
+  ...STORED_TASK_STATUSES.in_progress,
+] as const;
 
 export const NON_DRAFT_TASK_STATUSES = [
   ...OPEN_TASK_STATUSES,
-  "done",
-  "cancelled",
-] as const satisfies readonly TaskStatus[];
+  ...STORED_TASK_STATUSES.done,
+] as const;
 
 export const RUN_STATUSES = [
   "queued",
@@ -65,17 +74,6 @@ export const SANDBOX_STATUSES = [
   "closed",
 ] as const;
 export const sessionStatusValidator = literalUnion(SANDBOX_STATUSES);
-
-export const PROJECT_PHASES = [
-  "draft",
-  "finalized",
-  "in_progress",
-  "business_review",
-  "code_review",
-  "completed",
-  "cancelled",
-] as const;
-export const phaseValidator = literalUnion(PROJECT_PHASES);
 
 export const indexingStatusValidator = v.union(
   v.literal("pending"),

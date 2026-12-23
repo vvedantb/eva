@@ -46,13 +46,11 @@ export function TaskPromptCard({ taskId }: { taskId: Id<"sessions"> }) {
           numId={undefined}
           title={task.title}
           canEditTaskText={canEditTaskText}
-          hasActiveRun={hasActiveRun}
           taskId={taskId}
         />
         <TaskDescription
           description={task.description}
           canEditTaskText={canEditTaskText}
-          hasActiveRun={hasActiveRun}
           taskId={taskId}
           inline={true}
         />

@@ -26,13 +26,11 @@ function stripHtml(raw: string): string {
 export function TaskDescription({
   description,
   canEditTaskText,
-  hasActiveRun,
   taskId,
   inline: _inline,
 }: {
   description: string | undefined;
   canEditTaskText: boolean;
-  hasActiveRun: boolean;
   taskId: Id<"sessions">;
   inline: boolean;
 }) {
@@ -107,7 +105,7 @@ export function TaskDescription({
         onClick={isEmptyPlaceholder ? undefined : handleClick}
         title={
           !isEditing && !canEditTaskText
-            ? taskTextLockReason(hasActiveRun, "Description")
+            ? taskTextLockReason("Description")
             : undefined
         }
         className={cn(

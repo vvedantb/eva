@@ -4,8 +4,8 @@ import {
   QUICK_TASK_SORT_FIELD_LABELS,
   QUICK_TASK_TIME_RANGES,
   QUICK_TASK_TIME_RANGE_LABELS,
-  TASK_STATUSES,
-  TASK_STATUS_LABELS,
+  BOARD_COLUMNS,
+  BOARD_COLUMN_LABELS,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
   hasActiveQuickTaskFilters,
@@ -69,7 +69,7 @@ export function QuickTaskOptionsButton({
 
   const userFilterLabel = filters.user === "all" ? "All Users" : (userName(filters.user) ?? "User");
   const statusesLabel =
-    filters.statuses.length === TASK_STATUSES.length ? "All Statuses" : `${filters.statuses.length} Statuses`;
+    filters.statuses.length === BOARD_COLUMNS.length ? "All Statuses" : `${filters.statuses.length} Statuses`;
   const tagsLabel =
     filters.tags.length === 0 ? "All Tags" : `${filters.tags.length} Tag${filters.tags.length > 1 ? "s" : ""}`;
   const sortLabel = `Sort: ${QUICK_TASK_SORT_FIELD_LABELS[filters.sortField]} ${filters.sortDir === "asc" ? "↑" : "↓"}`;
@@ -179,13 +179,13 @@ export function QuickTaskOptionsButton({
           </>
         );
       case "statuses":
-        return TASK_STATUSES.map((status) => {
+        return BOARD_COLUMNS.map((status) => {
           const { icon: Icon, text } = statusAppearance(status, scheme);
           return (
             <SheetRow
               key={status}
               leading={<Icon size={20} color={text} />}
-              title={TASK_STATUS_LABELS[status]}
+              title={BOARD_COLUMN_LABELS[status]}
               active={filters.statuses.includes(status)}
               multiple
               onPress={() => onChange({ statuses: toggleQuickTaskStatus(filters.statuses, status) })}

@@ -2,10 +2,6 @@ import { cn, Badge, KanbanBoard } from "@vvedantb/ui";
 import type { ReactNode, RefCallback } from "react";
 
 import type { IconCircle } from "@tabler/icons-react";
-import { TASK_STATUSES } from "@/lib/components/tasks/TaskStatusBadge";
-
-export { TASK_STATUSES as KANBAN_STATUSES };
-
 export const KANBAN_COLUMN_WIDTH_CLASS =
   "min-w-[70vw] flex-1 sm:min-w-0 sm:flex-[1_0_calc((100%-0.75rem)/2)] lg:flex-[1_0_calc((100%-1.5rem)/3)] xl:flex-[1_0_calc((100%-2.25rem)/4)] 2xl:flex-[1_0_calc((100%-3rem)/5)]";
 

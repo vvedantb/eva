@@ -25,12 +25,15 @@ import {
 import {
   IconClock,
   IconDots,
+  IconGitPullRequest,
   IconTag,
 } from "@tabler/icons-react";
 import {
   statusConfig,
-  type TaskStatus,
+  type DisplayStatus,
 } from "@/lib/components/tasks/TaskStatusBadge";
+import { prStateIconClass } from "@/lib/components/prStateIconClass";
+import { prStateLabel, type PrState } from "@eva/shared";
 import { PriorityIcon } from "@/lib/components/priority/PriorityIcon";
 import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
 import {
@@ -52,7 +55,8 @@ interface QuickTaskCardProps {
   id: Id<"sessions">;
   title: string;
   description?: string;
-  status: TaskStatus;
+  status: DisplayStatus;
+  prState?: PrState;
   priority?: Priority;
   numId?: number;
   scheduledAt?: number;
@@ -71,6 +75,7 @@ interface QuickTaskCardProps {
   isAgentActive?: boolean;
   hasUnread?: boolean;
   isAwaitingAnswer?: boolean;
+  awaitingHint?: string;
   layout?: "card" | "row";
 }
 
@@ -80,6 +85,7 @@ export function QuickTaskCard({
   title,
   description,
   status,
+  prState,
   priority,
   numId,
   scheduledAt,
@@ -98,6 +104,7 @@ export function QuickTaskCard({
   isAgentActive = false,
   hasUnread = false,
   isAwaitingAnswer = false,
+  awaitingHint = "Eva asked you a question",
   layout = "card",
 }: QuickTaskCardProps) {
   const isRow = layout === "row";
@@ -109,7 +116,8 @@ export function QuickTaskCard({
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const [armed, setArmed] = useState(false);
 
-  const hasMetadata = tags !== undefined && tags.length > 0;
+  const settledPr = prState === "merged" || prState === "closed" ? prState : undefined;
+  const hasMetadata = settledPr !== undefined || (tags !== undefined && tags.length > 0);
 
   const creatorFirstName =
     createdByUser?.firstName ?? createdByUser?.fullName?.split(/\s+/)[0];
@@ -197,7 +205,7 @@ export function QuickTaskCard({
         </CardHint>
       ) : null}
       {isAwaitingAnswer ? (
-        <CardHint armed={armed} hint="Eva asked you a question">
+        <CardHint armed={armed} hint={awaitingHint}>
           <span className="relative flex items-center hit-target">
             <AwaitingAnswerMark />
           </span>
@@ -253,6 +261,19 @@ export function QuickTaskCard({
 
       {hasMetadata ? (
         <div className="flex min-w-0 flex-wrap items-center gap-1">
+          {settledPr ? (
+            <Badge
+              variant="secondary"
+              className="px-1.5 py-0 text-3xs font-medium leading-4"
+            >
+              <span className="flex items-center gap-0.5">
+                <IconGitPullRequest
+                  className={cn("size-2.5 shrink-0", prStateIconClass(settledPr))}
+                />
+                {prStateLabel(settledPr)}
+              </span>
+            </Badge>
+          ) : null}
           {tagBadges}
         </div>
       ) : null}

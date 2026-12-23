@@ -20,6 +20,7 @@ import { findOpenTurn } from "../_chat/turnStore";
 import { requestCoordinatorWake } from "../_projects/coordinatorWake";
 import { assertStandaloneSession, sessionOwner } from "./owner";
 import { asWorkSession } from "./record";
+import type { TaskStatus } from "@eva/shared/taskMeta";
 import { isTaskEvent } from "../_messages/taskEvents";
 import { retagTaskLogs } from "../_logs/resolveProjectId";
 
@@ -28,10 +29,8 @@ const DESCRIPTION_LIMIT = 4000;
 /** The status a session gets when it joins a project, from its PR. */
 export function addedTaskStatus(
   prState: Doc<"sessions">["prState"],
-): NonNullable<Doc<"sessions">["workStatus"]> {
-  if (prState === "merged") return "done";
-  if (prState === "open") return "code_review";
-  return "in_progress";
+): TaskStatus {
+  return prState === "merged" ? "done" : "in_progress";
 }
 
 async function firstPersonMessage(

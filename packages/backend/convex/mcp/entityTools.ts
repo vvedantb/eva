@@ -122,7 +122,7 @@ Only entities you could already open in Eva are returned. The page is capped; "t
           .string()
           .optional()
           .describe(
-            'Exact value to filter on: a session\'s status ("draft", "todo", "in_progress", "code_review", "business_review", "done", "cancelled") or sandbox status ("active", "starting", "stopping", "closed"), or a project\'s stage ("todo", "in_progress", "done"). A value that belongs to another surface simply matches nothing there.',
+            'Exact value to filter on: a session\'s status ("draft", "todo", "in_progress", "done") or sandbox status ("active", "starting", "stopping", "closed"), or a project\'s stage ("todo", "in_progress", "done"). A value that belongs to another surface simply matches nothing there.',
           ),
         limit: z
           .number()

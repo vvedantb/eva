@@ -6,7 +6,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import {
-  taskStatusValidator,
   aiModelValidator,
   priorityValidator,
 } from "../validators";
@@ -29,7 +28,8 @@ import {
   runTraitFields,
 } from "./helpers";
 import { startProjectBranch } from "../_projects/projectBranch";
-import { FALLBACK_GIT_BASE_BRANCH, MAX_CHAT_ATTACHMENTS } from "@eva/shared";
+import { FALLBACK_GIT_BASE_BRANCH, MAX_CHAT_ATTACHMENTS, TASK_STATUSES } from "@eva/shared";
+import { literalUnion } from "../_validators/enums";
 import { logTaskEvent } from "./taskEvents";
 import { moveTaskRunSummary, taskHasRun } from "./runSummary";
 import { newWorkChatSeed } from "./taskChatSeed";
@@ -46,11 +46,6 @@ import { taskLeavesProject } from "../_sessions/leaveProject";
 import { insertWorkSession } from "../_sessions/work";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import {
-  applyPrLifecycleTransition,
-  findPrimaryPullRequest,
-} from "../_pullRequests/store";
-import { selectPrLifecycleTransition } from "../_github/prLifecycleActions";
-import {
   buildTaskUpdates,
   logTaskUpdateActivity,
   updateTaskArgs,
@@ -66,13 +61,6 @@ import {
 } from "./execution";
 
 type AuthMutationCtx = MutationCtx & { userId: Id<"users"> };
-
-const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
-  "code_review",
-  "business_review",
-  "done",
-  "cancelled",
-]);
 
 async function moveWorkToRepo(
   ctx: MutationCtx,
@@ -146,10 +134,11 @@ export const update = authMutation({
   },
 });
 
+/** Moves a piece of work to a status a person can pick. Done closes its open asks and reports; its PR stays as it is. */
 export const updateStatus = authMutation({
   args: {
     id: v.id("sessions"),
-    status: taskStatusValidator,
+    status: literalUnion(TASK_STATUSES),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -175,62 +164,13 @@ export const updateStatus = authMutation({
     await syncOwnedSessionWithTaskStatus(ctx, session, previousStatus, args.status);
     await reconcileTaskCloseTimes(ctx, args.id);
 
-    const enteringCodeReview =
-      args.status === "code_review" && previousStatus !== "code_review";
-    const enteringCancelled =
-      args.status === "cancelled" && previousStatus !== "cancelled";
-    if (enteringCancelled) await closeTaskReports(ctx, args.id);
-    const leavingCancelled =
-      previousStatus === "cancelled" &&
-      args.status !== "cancelled" &&
-      args.status !== "done";
-    const leavingCodeReview =
-      previousStatus === "code_review" &&
-      args.status !== "code_review" &&
-      args.status !== "done" &&
-      args.status !== "cancelled";
-    if (enteringCodeReview || leavingCodeReview || enteringCancelled || leavingCancelled) {
-      const owner = { kind: "session" as const, sessionId: args.id };
-      const primaryPr = await findPrimaryPullRequest(ctx.db, owner);
-      const prUrl = primaryPr?.prUrl;
-      const repo = await ctx.db.get(session.repoId);
-      const transition = selectPrLifecycleTransition({
-        enteringCancelled,
-        leavingCancelled,
-        enteringCodeReview,
-        leavingCodeReview,
-        asReadyOnReopen: args.status === "code_review",
-      });
-      if (transition) {
-        await applyPrLifecycleTransition(ctx, owner, transition);
-      }
-      const current = await ctx.db.get(args.id);
-      const sandboxId = current?.sandboxId;
-      if (enteringCodeReview && prUrl && repo && sandboxId) {
-        await ctx.scheduler.runAfter(0, internal.github.generatePrDescription, {
-          installationId: repo.installationId,
-          repoOwner: repo.owner,
-          repoName: repo.name,
-          prUrl,
-          sandboxId,
-          repoId: session.repoId,
-          owner: { kind: "session", sessionId: args.id },
-          restoreStoppedSandbox: current?.status !== "active",
-        });
-      }
-    }
-
-    if (previousStatus !== args.status && STATUS_CHANGE_NOTIFY.has(args.status)) {
-      const isDone = args.status === "done";
+    if (previousStatus !== "done" && args.status === "done") {
+      await closeTaskReports(ctx, args.id);
       await notifySubscribers(ctx, {
         sessionId: args.id,
-        type: isDone ? "task_complete" : "status_changed",
-        title: isDone
-          ? `Completed: "${session.title}"`
-          : `"${session.title}" moved to ${args.status.replace(/_/g, " ")}`,
-        message: isDone
-          ? buildTaskNotificationMessage(session)
-          : `Status changed to ${args.status.replace(/_/g, " ")}.`,
+        type: "task_complete",
+        title: `Completed: "${session.title}"`,
+        message: buildTaskNotificationMessage(session),
         repoId: session.repoId,
         projectId: session.projectId,
         actorId: ctx.userId,

@@ -22,13 +22,15 @@ import { getReadRow, inboxRank, lastChatActivityAt } from "./chatReads";
 import { findMainChat } from "./_sessionChats/helpers";
 import { findWorkChat } from "./_sessions/ownerState";
 import { isSessionArchived } from "./_sessions/archive";
+import { syncReviewsOf, unreadMentions } from "./_sessions/review";
+import { ownedNotifications } from "./notifications";
 import { coordinatorProjectId, isProjectSession, asWorkSession } from "./_sessions/record";
 
 const inboxChatIdValidator = v.union(v.id("projects"), v.id("sessions"));
 
 const inboxRowValidator = v.object({
   key: v.string(),
-  group: v.union(v.literal("holding"), v.literal("waiting"), v.literal("new")),
+  group: v.union(v.literal("needs_you"), v.literal("new")),
   kind: v.union(v.literal("chat"), v.literal("alert")),
   contextLabel: v.string(),
   title: v.string(),
@@ -371,8 +373,9 @@ async function chatOfTarget(
 /**
  * Done: the chat leaves New since you looked until something newer happens
  * in it. It does not move the read time, so Undo brings the row back as it
- * was. A notification the row holds (`notificationId`) is marked read too, so
- * History does not keep it unread; Undo marks it unread again.
+ * was. The notification the row holds (`notificationId`) and the caller's open
+ * mentions in the chat are marked read too, so History does not keep them
+ * unread and no ask still waits on them; Undo marks them unread again.
  */
 export const markDone = authMutation({
   args: {
@@ -381,27 +384,31 @@ export const markDone = authMutation({
   },
   returns: v.object({
     previousDoneAt: v.optional(v.number()),
-    readNotificationId: v.optional(v.id("notifications")),
+    readNotificationIds: v.array(v.id("notifications")),
   }),
   handler: async (ctx, args) => {
-    const [entity, row, notification] = await Promise.all([
+    const [entity, row, notification, mentions] = await Promise.all([
       ctx.db.get(args.chatId),
       getReadRow(ctx.db, ctx.userId, args.chatId),
       args.notificationId === undefined ? null : ctx.db.get(args.notificationId),
+      unreadMentions(ctx, args.chatId),
     ]);
     const repoId = entity?.repoId;
     if (!entity || repoId === undefined || !(await hasRepoAccess(ctx.db, repoId, ctx.userId))) {
       throw new Error("Not found");
     }
     const now = Date.now();
-    const readNotificationId =
-      notification && notification.userId === ctx.userId && !notification.read
-        ? notification._id
-        : undefined;
+    const mine = mentions.filter((mention) => mention.userId === ctx.userId);
+    if (
+      notification &&
+      notification.userId === ctx.userId &&
+      !notification.read &&
+      !mine.some((mention) => mention._id === notification._id)
+    ) {
+      mine.push(notification);
+    }
     await Promise.all([
-      readNotificationId === undefined
-        ? null
-        : ctx.db.patch(readNotificationId, { read: true }),
+      ...mine.map((unread) => ctx.db.patch(unread._id, { read: true })),
       row
         ? ctx.db.patch(row._id, { doneAt: now })
         : ctx.db.insert("chatReads", {
@@ -413,29 +420,29 @@ export const markDone = authMutation({
             doneAt: now,
           }),
     ]);
-    return { previousDoneAt: row?.doneAt, readNotificationId };
+    await syncReviewsOf(ctx, mine);
+    return { previousDoneAt: row?.doneAt, readNotificationIds: mine.map((unread) => unread._id) };
   },
 });
 
-/** Undo Done: puts back the Done time `markDone` replaced, and the notification it read. */
+/** Undo Done: puts back the Done time `markDone` replaced, and the notifications it read. */
 export const undoDone = authMutation({
   args: {
     chatId: inboxChatIdValidator,
     previousDoneAt: v.optional(v.number()),
-    readNotificationId: v.optional(v.id("notifications")),
+    readNotificationIds: v.array(v.id("notifications")),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const [row, notification] = await Promise.all([
+    const [row, notifications] = await Promise.all([
       getReadRow(ctx.db, ctx.userId, args.chatId),
-      args.readNotificationId === undefined ? null : ctx.db.get(args.readNotificationId),
+      ownedNotifications(ctx, ctx.userId, args.readNotificationIds),
     ]);
     await Promise.all([
       row ? ctx.db.patch(row._id, { doneAt: args.previousDoneAt }) : null,
-      notification && notification.userId === ctx.userId
-        ? ctx.db.patch(notification._id, { read: false })
-        : null,
+      ...notifications.map((notification) => ctx.db.patch(notification._id, { read: false })),
     ]);
+    await syncReviewsOf(ctx, notifications);
     return null;
   },
 });

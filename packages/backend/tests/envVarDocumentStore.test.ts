@@ -9,7 +9,6 @@ import {
   upsertEnvVarEntry,
 } from "../convex/_envVars/documentStore";
 import { extractPrNumber } from "../convex/_github/prUrl";
-import { selectPrLifecycleTransition } from "../convex/_github/prLifecycleActions";
 import {
   buildDockerInfoWaitLoop,
   buildSeedRunDockerStartCommand,
@@ -101,54 +100,6 @@ test("a value edit keeps a seed-only var seed-only; un-toggling clears it", () =
 test("extractPrNumber reads /pull/N", () => {
   expect(extractPrNumber("https://github.com/acme/app/pull/42")).toBe(42);
   expect(extractPrNumber("https://github.com/acme/app")).toBeNull();
-});
-
-test("selectPrLifecycleTransition prefers close then reopen then ready then draft", () => {
-  expect(
-    selectPrLifecycleTransition({
-      enteringCancelled: true,
-      leavingCancelled: true,
-      enteringCodeReview: true,
-      leavingCodeReview: true,
-      asReadyOnReopen: false,
-    }),
-  ).toEqual({ kind: "close" });
-  expect(
-    selectPrLifecycleTransition({
-      enteringCancelled: false,
-      leavingCancelled: true,
-      enteringCodeReview: false,
-      leavingCodeReview: false,
-      asReadyOnReopen: true,
-    }),
-  ).toEqual({ kind: "reopen", asReady: true });
-  expect(
-    selectPrLifecycleTransition({
-      enteringCancelled: false,
-      leavingCancelled: false,
-      enteringCodeReview: true,
-      leavingCodeReview: false,
-      asReadyOnReopen: false,
-    }),
-  ).toEqual({ kind: "ready" });
-  expect(
-    selectPrLifecycleTransition({
-      enteringCancelled: false,
-      leavingCancelled: false,
-      enteringCodeReview: false,
-      leavingCodeReview: true,
-      asReadyOnReopen: false,
-    }),
-  ).toEqual({ kind: "draft" });
-  expect(
-    selectPrLifecycleTransition({
-      enteringCancelled: false,
-      leavingCancelled: false,
-      enteringCodeReview: false,
-      leavingCodeReview: false,
-      asReadyOnReopen: false,
-    }),
-  ).toBeNull();
 });
 
 test("docker wait loop and seed-run start share the same info poll", () => {

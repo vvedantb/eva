@@ -18,14 +18,9 @@ import {
   SelectValue,
 } from "@vvedantb/ui";
 import { withMutationToast } from "@/lib/utils/mutationToast";
-import {
-  type DisplayTaskStatus,
-  statusConfig,
-  TASK_STATUSES,
-} from "../tasks/TaskStatusBadge";
+import type { PickableTaskStatus } from "@eva/shared";
+import { statusConfig, TASK_STATUSES } from "../tasks/TaskStatusBadge";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
-
-type TaskStatus = DisplayTaskStatus;
 
 interface ChangeStatusModalProps {
   isOpen: boolean;
@@ -48,7 +43,7 @@ export function ChangeStatusModal({
       updatedAt: Date.now(),
     });
   });
-  const [selectedStatus, setSelectedStatus] = useState<TaskStatus | "">("");
+  const [selectedStatus, setSelectedStatus] = useState<PickableTaskStatus | "">("");
   const [isLoading, setIsLoading] = useState(false);
 
   const count = selectedTaskIds.size;

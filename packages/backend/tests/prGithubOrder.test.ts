@@ -24,7 +24,7 @@ const PR_URL = "https://github.com/vvedantb/eva/pull/1";
 const SECRET = "webhook-secret";
 
 const github = { state: "open", draft: false, body: "" };
-type Moment = "readPr" | "readFiles";
+type Moment = "readFiles";
 const meanwhile = new Map<Moment, () => Promise<void>>();
 async function runPlannedChange(moment: Moment): Promise<void> {
   const change = meanwhile.get(moment);
@@ -39,9 +39,6 @@ const octokit = {
       { filename: "a.ts", status: "added", additions: 1, deletions: 0, patch: "+a" },
     ];
   },
-  graphql: async (mutation: string) => {
-    github.draft = mutation.includes("convertPullRequestToDraft");
-  },
   rest: {
     pulls: {
       listFiles: {},
@@ -53,7 +50,6 @@ const octokit = {
           node_id: "pr",
           labels: [],
         };
-        await runPlannedChange("readPr");
         return { data };
       },
       update: async (patch: { state?: string; body?: string }) => {
@@ -115,7 +111,7 @@ async function fixture() {
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-function jobRunner(f: Fixture, kind: "action" | "mutation", name: RegExp) {
+function jobRunner(f: Fixture, name: RegExp) {
   const started = new Set<Id<"_scheduled_functions">>();
   const waiting = async () =>
     (
@@ -126,52 +122,14 @@ function jobRunner(f: Fixture, kind: "action" | "mutation", name: RegExp) {
     run: async () => {
       for (const job of await waiting()) {
         started.add(job._id);
-        if (kind === "action") {
-          await f.t.action(makeFunctionReference<"action">(job.name), job.args[0]);
-        } else {
-          await f.t.mutation(
-            makeFunctionReference<"mutation">(job.name),
-            job.args[0],
-          );
-        }
+        await f.t.mutation(
+          makeFunctionReference<"mutation">(job.name),
+          job.args[0],
+        );
       }
     },
   };
 }
-
-describe("a status changed back while the PR change runs", () => {
-  const cases = [
-    { from: "in_progress", to: "cancelled", back: "in_progress", ends: { state: "open", draft: true } },
-    { from: "in_progress", to: "code_review", back: "in_progress", ends: { state: "open", draft: true } },
-    { from: "cancelled", to: "in_progress", back: "code_review", ends: { state: "open", draft: false } },
-  ] as const;
-  for (const { from, to, back, ends } of cases) {
-    test(
-      `leaves the PR as asked: ${from}, ${to}, ${back}`,
-      async () => {
-        const f = await fixture();
-        const setStatus = (status: typeof to | typeof back) =>
-          f.asUser.mutation(api.sessions.updateStatus, { id: f.sessionId, status });
-        const jobs = jobRunner(f, "action", /taskWorkflowActions|prLifecycle/);
-        if (from === "cancelled") {
-          await setStatus("cancelled");
-          await jobs.run();
-        } else {
-          github.draft = true;
-        }
-        await setStatus(to);
-        meanwhile.set("readPr", async () => {
-          await setStatus(back);
-          await jobs.run();
-        });
-        await jobs.run();
-        await jobs.run();
-        expect(github).toMatchObject(ends);
-      },
-      TIMEOUT_MS,
-    );
-  }
-});
 
 describe("PR webhooks that arrive out of order", () => {
   async function deliver(
@@ -225,7 +183,7 @@ describe("PR webhooks that arrive out of order", () => {
       `keep what happened last: ${name}`,
       async () => {
         const f = await fixture();
-        const jobs = jobRunner(f, "mutation", /handlePullRequestEvent/);
+        const jobs = jobRunner(f, /handlePullRequestEvent/);
         await deliver(f, ...early);
         await jobs.run();
         await deliver(f, ...late);

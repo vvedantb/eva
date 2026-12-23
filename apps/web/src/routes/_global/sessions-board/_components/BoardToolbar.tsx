@@ -31,15 +31,12 @@ import {
   IconClock,
   IconX,
 } from "@tabler/icons-react";
-import {
-  statusConfig,
-  TASK_STATUSES,
-  type DisplayTaskStatus,
-} from "@/lib/components/tasks/TaskStatusBadge";
+import { statusConfig } from "@/lib/components/tasks/TaskStatusBadge";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
 import { useQuickTaskFilters } from "@/lib/components/quick-tasks/boardFilters";
 import {
+  BOARD_COLUMNS,
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_SORT_FIELD_LABELS,
   QUICK_TASK_TIME_RANGES,
@@ -47,6 +44,7 @@ import {
   clearedQuickTaskFilters,
   hasActiveQuickTaskFilters,
   toggleQuickTaskStatus,
+  type BoardColumn,
   type QuickTaskSortDir,
   type QuickTaskSortField,
   type QuickTaskTimeRange,
@@ -109,7 +107,7 @@ export function BoardToolbar({
   const visibleStatuses = new Set(statuses);
   const selectedTags = new Set(tags);
 
-  const handleStatusToggle = (status: DisplayTaskStatus) => {
+  const handleStatusToggle = (status: BoardColumn) => {
     setParams({ statuses: toggleQuickTaskStatus(statuses, status) });
   };
 
@@ -259,12 +257,12 @@ export function BoardToolbar({
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <IconFilter size={16} className="mr-2" />
-                {visibleStatuses.size === TASK_STATUSES.length
+                {visibleStatuses.size === BOARD_COLUMNS.length
                   ? "All Statuses"
                   : `${visibleStatuses.size} Statuses`}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {TASK_STATUSES.map((s) => {
+                {BOARD_COLUMNS.map((s) => {
                   const cfg = statusConfig[s];
                   return (
                     <DropdownMenuCheckboxItem

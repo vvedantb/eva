@@ -40,7 +40,7 @@ import {
   snapshotScheduleValidator,
   taskActivityFieldValidator,
   taskOriginValidator,
-  taskStatusValidator,
+  storedTaskStatusValidator,
   teamMemberRoleValidator,
   themeValidator,
   usageLimitCompletenessValidator,
@@ -473,7 +473,7 @@ export const prWatchValidator = v.object({
   unreadableSince: v.optional(v.number()),
 });
 
-export const prLifecycleTransitionValidator = v.union(
+const prLifecycleTransitionValidator = v.union(
   v.object({ kind: v.literal("close") }),
   v.object({ kind: v.literal("reopen"), asReady: v.boolean() }),
   v.object({ kind: v.literal("ready") }),
@@ -558,7 +558,19 @@ export const sessionWorkFields = {
   coordinatorOf: v.optional(v.id("projects")),
   previewOf: v.optional(v.id("projects")),
   aveThreadOf: v.optional(v.id("aveThreads")),
-  workStatus: v.optional(taskStatusValidator),
+  workStatus: v.optional(storedTaskStatusValidator),
+  review: v.optional(
+    v.object({
+      askedAt: v.number(),
+      waitingOn: v.array(
+        v.object({
+          userId: v.id("users"),
+          askedAt: v.number(),
+          askedBy: v.optional(v.id("users")),
+        }),
+      ),
+    }),
+  ),
   description: v.optional(v.string()),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   tags: v.optional(v.array(v.string())),
@@ -1650,6 +1662,7 @@ export const notificationFields = {
   archivedAt: v.optional(v.number()),
   urgency: v.optional(notificationUrgencyValidator),
   chatTarget: v.optional(v.string()),
+  askedBy: v.optional(v.id("users")),
   threadRootId: v.optional(v.id("messages")),
   remindedAt: v.optional(v.number()),
 };
