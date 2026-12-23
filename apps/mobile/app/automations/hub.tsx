@@ -94,16 +94,10 @@ export default function AutomationsHubScreen() {
               repoId={repo}
               automationId={idOf(entry.numId)}
               onInstall={() =>
-                install({ repoId: repo, key: entry.key }).then(
-                  () => toast.success("Automation installed", { id: "system-automation-install" }),
-                  () => toast.error("Couldn't install automation", { id: "system-automation-install" }),
-                )
+                install({ repoId: repo, key: entry.key }).catch(() => toast.error("Couldn't install automation", { id: "system-automation-install" }))
               }
               onUninstall={() =>
-                uninstall({ repoId: repo, key: entry.key }).then(
-                  () => toast.success("Automation removed", { id: "system-automation-uninstall" }),
-                  () => toast.error("Couldn't uninstall automation", { id: "system-automation-uninstall" }),
-                )
+                uninstall({ repoId: repo, key: entry.key }).catch(() => toast.error("Couldn't uninstall automation", { id: "system-automation-uninstall" }))
               }
             />
           ))}

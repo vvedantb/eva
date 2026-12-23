@@ -51,7 +51,6 @@ export function GroupTasksSheet({
     setBusy(true);
     createFromTasks({ repoId, title: trimmed, sessionIds })
       .then((projectId) => {
-        toast.success("Project created", { id: "project-create-from-tasks" });
         close(false);
         onDone();
         router.push({ pathname: "/project/[projectId]", params: { projectId } });

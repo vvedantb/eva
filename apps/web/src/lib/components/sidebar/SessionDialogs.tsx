@@ -11,7 +11,7 @@ import {
   Input,
 } from "@vvedantb/ui";
 import { DONE_LABELS } from "@eva/shared";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 import {
   useMarkSessionDone,
   type MarkDoneTarget,
@@ -59,7 +59,6 @@ export function SessionDialogs({
           id: renameTarget.session._id,
           title: renameValue.trim(),
         });
-        mutationSuccess("Session renamed", "session-rename");
         onCloseRename();
       } catch {
         mutationError("Couldn't rename session", "session-rename");

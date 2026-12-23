@@ -169,7 +169,6 @@ function DocEditSheet({ open, onOpenChange, doc }: { open: boolean; onOpenChange
     setSaving(true);
     update({ id: doc._id, title: title.trim() || doc.title, content })
       .then(() => {
-        toast.success("Document saved", { id: "doc-save" });
         onOpenChange(false);
       })
       .catch(() => toast.error("Couldn't save the document", { id: "doc-save" }))

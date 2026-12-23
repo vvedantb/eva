@@ -60,12 +60,10 @@ export function QuickTaskBulkBar({
   const ids = [...selected];
   const count = ids.length;
 
-  const each = (write: (id: Id<"sessions">) => Promise<unknown>, done: string, failure: string) => {
+  const each = (write: (id: Id<"sessions">) => Promise<unknown>, failure: string) => {
     setSheet(null);
     onExitSelect();
-    Promise.all(ids.map((id) => write(id)))
-      .then(() => toast.success(done))
-      .catch(() => toast.error(failure));
+    Promise.all(ids.map((id) => write(id))).catch(() => toast.error(failure));
   };
 
   const run = async () => {
@@ -109,7 +107,6 @@ export function QuickTaskBulkBar({
             label: "Undo",
             onPress: () => {
               Promise.all(ids.map((id) => unarchiveTask({ id })))
-                .then(() => toast.success(copy.unarchived, { id: "tasks-bulk-unarchive" }))
                 .catch(() => toast.error(copy.unarchiveFailed, { id: "tasks-bulk-unarchive" }));
             },
           },
@@ -128,7 +125,6 @@ export function QuickTaskBulkBar({
     const byId = new Map(tasks.map((task) => [task._id, task]));
     each(
       (id) => updateTask({ id, tags: [...new Set([...(byId.get(id)?.tags ?? []), ...tags])] }),
-      `Added labels to ${plural(count)}`,
       "Couldn't add labels",
     );
   };
@@ -160,7 +156,7 @@ export function QuickTaskBulkBar({
         <TaskStatusRows
           value="draft"
           onPick={(status: DisplayTaskStatus) =>
-            each((id) => updateStatus({ id, status }), `Moved ${plural(count)}`, "Couldn't change the status")
+            each((id) => updateStatus({ id, status }), "Couldn't change the status")
           }
         />
       </FooterSheet>

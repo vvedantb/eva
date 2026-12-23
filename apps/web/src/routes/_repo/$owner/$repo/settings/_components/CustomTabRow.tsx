@@ -10,11 +10,7 @@ import {
   slugifyAppTabName,
 } from "@eva/shared/appTabSlug";
 import { TablerIconByName } from "@/lib/components/TablerIconByName";
-import {
-  catchMutationError,
-  mutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError, mutationError } from "@/lib/utils/mutationToast";
 
 interface CustomTabRowProps {
   tab: Doc<"appTabs">;
@@ -130,9 +126,8 @@ export function CustomTabRow({ tab, takenSlugs }: CustomTabRowProps) {
             className="size-10 max-sm:shrink-0 text-destructive hover:bg-destructive/10 sm:size-8"
             aria-label="Delete tab"
             onClick={() =>
-              void withMutationToast(
+              void catchMutationError(
                 remove({ id: tab._id }),
-                "Tab deleted",
                 "Couldn't delete tab",
                 "app-tab-delete",
               )

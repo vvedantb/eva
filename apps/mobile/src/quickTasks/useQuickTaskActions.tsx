@@ -69,10 +69,7 @@ export function useQuickTaskActions({
     run().catch(() => toast.error(failure));
   };
   const unarchive = (sessionId: Id<"sessions">) => {
-    unarchiveTask({ id: sessionId }).then(
-      () => toast.success(copy.unarchived, { id: "task-unarchive" }),
-      () => toast.error(copy.unarchiveFailed, { id: "task-unarchive" }),
-    );
+    unarchiveTask({ id: sessionId }).catch(() => toast.error(copy.unarchiveFailed, { id: "task-unarchive" }));
   };
   const archive = (sessionId: Id<"sessions">) => {
     archiveTask({ id: sessionId }).then(

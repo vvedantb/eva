@@ -13,7 +13,7 @@ import {
   useRequestConfirm,
 } from "@vvedantb/ui";
 import { ResolveConfirmDialog } from "@/lib/components/tasks/_components/TaskConfirmDialogs";
-import { catchMutationError, withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 /** Create PR and Resolve Conflicts for the session menu, with the confirm dialog to render beside it. */
 export function useSessionWorkMenu(sessionId: Id<"sessions">): {
@@ -79,9 +79,8 @@ export function useSessionWorkMenu(sessionId: Id<"sessions">): {
               disabled={isBusy}
               onSelect={() =>
                 run(
-                  withMutationToast(
+                  catchMutationError(
                     createTaskPr({ sessionId }),
-                    "PR created",
                     "Couldn't create the PR",
                     "session-create-pr",
                   ),

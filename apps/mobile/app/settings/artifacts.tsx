@@ -24,10 +24,7 @@ export default function ArtifactsScreen() {
     if (!deleting) return;
     const { _id } = deleting;
     setDeleting(null);
-    remove({ id: _id }).then(
-      () => toast.success("Artifact deleted", { id: "artifact-delete" }),
-      () => toast.error("Couldn't delete artifact", { id: "artifact-delete" }),
-    );
+    remove({ id: _id }).catch(() => toast.error("Couldn't delete artifact", { id: "artifact-delete" }));
   };
 
   return (

@@ -9,7 +9,7 @@ import {
   Input,
   Spinner,
 } from "@vvedantb/ui";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 /** Add one variable. Pasting several lines into the key field hands them to `onBulkPaste`. */
 export function AddEnvVarDialog({
@@ -45,9 +45,8 @@ export function AddEnvVarDialog({
     const seedOnly = target === "seed";
     setSaving(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         onUpsert(keyInput.trim(), valueInput, seedOnly, seedOnly),
-        "Variable added",
         "Couldn't add variable",
         "env-var-add",
       );

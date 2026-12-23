@@ -22,7 +22,7 @@ import {
 import { IconPlus, IconUsers } from "@tabler/icons-react";
 import { TeamDeleteDialog } from "./_components/TeamDeleteDialog";
 import { TeamCard } from "./_components/TeamCard";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 export function TeamsClient() {
   const teams = useQuery(api.teams.list);
@@ -48,9 +48,8 @@ export function TeamsClient() {
     if (!target) return;
     setIsDeleting(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         deleteTeam({ id: target.id }),
-        "Team deleted",
         "Couldn't delete team",
         "team-delete",
       );

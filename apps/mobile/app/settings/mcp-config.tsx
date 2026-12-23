@@ -116,7 +116,6 @@ function EditRootPrompt({ repo, onDone }: { repo: Repo; onDone: () => void }) {
     setSaving(true);
     updateMcpRootPrompt({ repoId: repo._id, mcpRootPrompt: draft.trim() || undefined }).then(
       () => {
-        toast.success("Root prompt saved", { id: "mcp-root-prompt-save" });
         onDone();
       },
       () => {

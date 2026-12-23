@@ -41,7 +41,6 @@ export default function GrokBotSettingsScreen() {
       .then(() => {
         setUrlDraft(null);
         setKey("");
-        toast.success("Grok Bot webhook cleared", { id: "grok-bot-webhook-clear" });
       })
       .catch((error: Error) => toast.error(error.message || "Couldn't clear webhook", { id: "grok-bot-webhook-clear" }));
   };

@@ -23,7 +23,7 @@ import {
   setContentUntracked,
 } from "@/lib/components/editor/suggestChanges";
 import type { DocSidePanel } from "./docSidePanel";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { baseDocEditorExtensions, useDocSync } from "../_utils/useDocSync";
 
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
@@ -197,7 +197,7 @@ export function DocContentTab({
 
   const handleRestoreVersion = async (pmContent: string) => {
     if (!editor) return;
-    await withMutationToast(
+    await catchMutationError(
       saveVersion({
         docId: doc._id,
         content: editor.getMarkdown(),
@@ -210,7 +210,6 @@ export function DocContentTab({
         }
         setSelectedVersionId(null);
       }),
-      "Version restored",
       "Couldn't restore version",
       "doc-restore-version",
     );

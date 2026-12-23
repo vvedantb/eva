@@ -27,10 +27,7 @@ import { TimelineSidebarMeta } from "./_components/TimelineSidebarMeta";
 import { TimelineToolbar } from "./_components/TimelineToolbar";
 import { UnscheduledProjectsSection } from "./_components/UnscheduledProjectsSection";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 
@@ -154,9 +151,8 @@ export function ProjectsTimeline({
   };
 
   const handleSchedule = (id: Id<"projects">, start: number, end: number) => {
-    void withMutationToast(
+    void catchMutationError(
       updateProject({ id, projectStartDate: start, projectEndDate: end }),
-      "Project scheduled",
       "Couldn't schedule project",
       "project-schedule",
     );

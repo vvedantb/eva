@@ -22,7 +22,7 @@ import { useCreateDoc } from "@/lib/components/docs/useCreateDoc";
 import { repoBasePaths } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { entityPathSegment } from "@/lib/numId";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
@@ -40,7 +40,6 @@ function useCreateDocAndOpen(onNavigate?: () => void) {
       search: (prev) => prev,
     });
     if (onNavigate) onNavigate();
-    mutationSuccess("Document created", "doc-create");
     return true;
   };
 }

@@ -16,10 +16,7 @@ import { IconChevronDown } from "@tabler/icons-react";
 import { RolePresetPicker } from "./RolePresetPicker";
 import { WorkProfileSection } from "./WorkProfileSection";
 import { useAskTeammates } from "@/lib/hooks/useAskTeammates";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 export function PersonalisationClient() {
   const personalisation = useQuery(api.auth.getPersonalisation);
@@ -58,9 +55,8 @@ export function PersonalisationClient() {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         setCustomInstructions({ customInstructions: draft }),
-        "Instructions saved",
         "Couldn't save instructions",
         "personalisation-instructions",
       );

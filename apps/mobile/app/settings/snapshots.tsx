@@ -86,10 +86,7 @@ function ConfigurationTab({ app, snapshot }: { app: Doc<"githubRepos">; snapshot
   const deleteRepoSnapshot = useMutation(api.repoSnapshots.deleteRepoSnapshot);
   const remove = () => {
     if (!snapshot) return;
-    deleteRepoSnapshot({ repoSnapshotId: snapshot._id }).then(
-      () => toast.success("Snapshot config deleted", { id: "snapshot-config-delete" }),
-      () => toast.error("Couldn't delete snapshot config", { id: "snapshot-config-delete" }),
-    );
+    deleteRepoSnapshot({ repoSnapshotId: snapshot._id }).catch(() => toast.error("Couldn't delete snapshot config", { id: "snapshot-config-delete" }));
   };
   return (
     <View className="gap-6">

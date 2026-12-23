@@ -100,10 +100,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
 import { EvaAurora } from "@/lib/components/EvaAurora";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 type QuickTaskDraft = FunctionReturnType<
   typeof api.sessions.listDrafts
@@ -805,9 +802,8 @@ export function NewWorkForm({
 
   const handleDeleteDraft = async (draftId: Id<"sessions">) => {
     try {
-      await withMutationToast(
+      await catchMutationError(
         removeDraft({ id: draftId }),
-        "Draft deleted",
         "Couldn't delete draft",
         "draft-delete",
       );

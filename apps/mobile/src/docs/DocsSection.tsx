@@ -226,7 +226,6 @@ export function useDocActions() {
     setIsRenaming(true);
     updateDoc({ id: renameTarget._id, title: renameValue.trim() })
       .then(() => {
-        toast.success("Document renamed", { id: "document-rename" });
         setRenameTarget(null);
       })
       .catch(() => toast.error("Couldn't rename document", { id: "document-rename" }))
@@ -328,7 +327,6 @@ export function useDocActions() {
         onConfirm={() => {
           if (!deleteTarget) return;
           removeDoc({ id: deleteTarget._id })
-            .then(() => toast.success("Document deleted", { id: "doc-delete" }))
             .catch(() => toast.error("Couldn't delete document", { id: "doc-delete" }));
         }}
       />

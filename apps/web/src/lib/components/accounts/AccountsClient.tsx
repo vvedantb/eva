@@ -25,10 +25,7 @@ import { IconKey, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { relativeTime } from "@/lib/components/artifacts/_format";
 import { credentialCountLabel } from "@eva/shared/providerCredentials";
 import { AddAccountDialog, type EditingAccount } from "./AddAccountDialog";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 const SHARING_HELP_ID = "account-sharing-help";
 
@@ -45,9 +42,8 @@ export function AccountsClient() {
   const { request: requestConfirm } = useRequestConfirm();
 
   const deleteAccount = (accountId: Id<"userProviderAccounts">) => {
-    void withMutationToast(
+    void catchMutationError(
       remove({ accountId }),
-      "Account deleted",
       "Couldn't delete account",
       "account-delete",
     ).then(() => setDeleteId(null));

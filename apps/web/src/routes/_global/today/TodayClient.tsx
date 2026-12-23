@@ -22,13 +22,12 @@ import { AppFilter } from "@/lib/components/AppFilter";
 import { AppLogo } from "@/lib/components/AppLogo";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 const standupProseClass =
   "text-sm " +
   "[&_h1]:text-xs [&_h2]:text-xs [&_h3]:text-xs [&_h4]:text-xs " +
   "[&_h1]:font-medium [&_h2]:font-medium [&_h3]:font-medium [&_h4]:font-medium " +
-  "[&_h1]:uppercase [&_h2]:uppercase [&_h3]:uppercase [&_h4]:uppercase [&_h1]:tracking-wide [&_h2]:tracking-wide [&_h3]:tracking-wide [&_h4]:tracking-wide " +
   "[&_h1]:text-muted-foreground [&_h2]:text-muted-foreground [&_h3]:text-muted-foreground [&_h4]:text-muted-foreground " +
   "[&_h1]:mt-4 [&_h2]:mt-4 [&_h3]:mt-4 [&_h4]:mt-4 " +
   "[&_h1]:mb-1.5 [&_h2]:mb-1.5 [&_h3]:mb-1.5 [&_h4]:mb-1.5 " +
@@ -107,12 +106,11 @@ export function TodayClient() {
                 <Button
                   size="sm"
                   onClick={() => {
-                    void withMutationToast(
+                    void catchMutationError(
                       install({
                         repoId: selectedRepo._id,
                         key: DAILY_STANDUP_KEY,
                       }),
-                      "Daily standup switched on",
                       "Couldn't switch on Daily standup",
                       "daily-standup-install",
                     );

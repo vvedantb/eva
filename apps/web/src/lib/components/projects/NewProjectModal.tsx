@@ -32,7 +32,7 @@ import { PriorityPicker } from "@/lib/components/priority/PriorityPicker";
 import type { Priority } from "@/lib/components/priority/priorityMeta";
 import { EvaAurora } from "@/lib/components/EvaAurora";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 interface NewProjectModalProps {
   isOpen: boolean;
@@ -90,7 +90,7 @@ export function NewProjectModal({
 
     setIsLoading(true);
     try {
-      const projectId = await withMutationToast(
+      const projectId = await catchMutationError(
         createProject({
           repoId: repo._id,
           rawInput,
@@ -98,7 +98,6 @@ export function NewProjectModal({
           priority,
           run,
         }),
-        "Project created",
         "Couldn't create project",
         "project-create",
       );

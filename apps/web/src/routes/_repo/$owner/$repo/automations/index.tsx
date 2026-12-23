@@ -16,7 +16,7 @@ import { PageWrapper } from "@/lib/components/PageWrapper";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SystemAutomationCard } from "./_components/SystemAutomationCard";
 import { NewAutomationButton } from "./_components/NewAutomationButton";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 function patchInstalled(installed: boolean) {
   return (
@@ -106,17 +106,15 @@ function AutomationsHubPage() {
                   numId={entry.numId}
                   basePath={basePath}
                   onInstall={() => {
-                    void withMutationToast(
+                    void catchMutationError(
                       install({ repoId, key: entry.key }),
-                      "Automation installed",
                       "Couldn't install automation",
                       "system-automation-install",
                     );
                   }}
                   onUninstall={() => {
-                    void withMutationToast(
+                    void catchMutationError(
                       uninstall({ repoId, key: entry.key }),
-                      "Automation removed",
                       "Couldn't uninstall automation",
                       "system-automation-uninstall",
                     );
