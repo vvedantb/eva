@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
+import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { ChatEntityId } from "./surfaceAdapters";
@@ -24,6 +25,54 @@ export function steerPrompt(
   if (!messageIds || messageIds.length === 0) return content;
   const names = messageIds.map((id) => `message ${id}`).join(", ");
   return `The person sent this while you were working (${names}):\n\n${content}`;
+}
+
+/**
+ * Puts steers the agent never picked up back in the queue. A turn that ends
+ * while its queue is held (Stop, or an open question) calls this: nothing would
+ * hand them over, and a row marked as steering cannot be sent, edited or deleted.
+ */
+export async function releaseRequestedSteers(
+  ctx: MutationCtx,
+  chatId: ChatEntityId,
+): Promise<void> {
+  const chat = await ctx.db.get(chatId);
+  if (chat?.steerRequestedAt === undefined) return;
+  await ctx.db.patch(chatId, { steerRequestedAt: undefined });
+  for (const row of await listQueue(ctx, chatId)) {
+    if (row.steer === "requested") {
+      await ctx.db.patch(row._id, { steer: undefined });
+    }
+  }
+}
+
+/**
+ * Frees every steer of a chat whose sandbox stopped: the agent that took a
+ * `delivering` row is gone, so its answer can never come.
+ */
+export async function releaseAllSteers(
+  ctx: MutationCtx,
+  chatId: ChatEntityId,
+): Promise<void> {
+  await ctx.db.patch(chatId, { steerRequestedAt: undefined });
+  for (const row of await listQueue(ctx, chatId)) {
+    if (row.steer !== undefined) {
+      await ctx.db.patch(row._id, { steer: undefined });
+    }
+  }
+}
+
+async function listQueue(
+  ctx: MutationCtx,
+  chatId: ChatEntityId,
+): Promise<Doc<"queuedMessages">[]> {
+  return await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("queuedMessages")
+      .withIndex("by_parent_and_order", (q) => q.eq("parentId", chatId))
+      .order("asc")
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }
 
 export async function drainSteers(
@@ -55,13 +104,7 @@ export async function drainSteers(
     return [];
   }
   await ctx.db.patch(entity._id, { steerRequestedAt: undefined });
-  const queued = await readAllPages((cursor) =>
-    pagedReader(ctx.db)
-      .query("queuedMessages")
-      .withIndex("by_parent_and_order", (q) => q.eq("parentId", entity._id))
-      .order("asc")
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-  );
+  const queued = await listQueue(ctx, entity._id);
   const handoffs: SteerHandoff[] = [];
   for (const row of queued) {
     if (row.steer !== "requested") continue;

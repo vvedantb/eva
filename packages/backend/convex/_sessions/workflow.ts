@@ -1,6 +1,6 @@
 import { deploymentTarget, POLL_INTERVAL_MS, startDeploymentPoll } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
-import { drainSteers, steerClaimArgs } from "../_chat/steerClaim";
+import { drainSteers, steerClaimArgs, releaseRequestedSteers } from "../_chat/steerClaim";
 import { v, type ObjectType } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -996,6 +996,9 @@ export const saveResult = internalMutation({
         args.error ? { error: args.error } : {},
       );
       await notifyAnswerInThread(ctx, turn, args.success, { session, chat });
+    }
+    if (args.pendingQuestion !== undefined) {
+      await releaseRequestedSteers(ctx, chat._id);
     }
     await drainSessionChatQueues(ctx, session._id, chat._id);
     return null;
