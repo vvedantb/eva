@@ -269,16 +269,19 @@ export const createPullRequest = internalAction({
   },
 });
 
+/**
+ * Gives a pull request its owner's current title, and reads it again after
+ * each write, so renames that overlap end on the last one.
+ */
 export const updatePrTitle = internalAction({
   args: {
     installationId: v.number(),
     repoOwner: v.string(),
     repoName: v.string(),
     prUrl: v.string(),
-    title: v.string(),
   },
   returns: v.null(),
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
     const prNumber = extractPrNumber(args.prUrl);
     if (prNumber === null) return null;
     try {
@@ -290,7 +293,19 @@ export const updatePrTitle = internalAction({
       };
       const pr = await getPullRequest(octokit, target);
       if (pr.merged) return null;
-      await patchPullRequest(octokit, target, { title: `Eva: ${args.title}` });
+      const readTitle = () =>
+        ctx.runQuery(internal._github.prTitleSync.getOwnerTitle, {
+          prUrl: args.prUrl,
+        });
+      let sent: string | null = null;
+      for (
+        let title = await readTitle();
+        title !== null && title !== sent;
+        title = await readTitle()
+      ) {
+        await patchPullRequest(octokit, target, { title: `Eva: ${title}` });
+        sent = title;
+      }
     } catch (error) {
       console.error(
         `[github] Failed to update PR title for ${args.prUrl}: ${errorMessage(error)}`,

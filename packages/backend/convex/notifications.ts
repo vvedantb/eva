@@ -602,13 +602,35 @@ export const getUnreadEmailableForUser = internalQuery({
   },
 });
 
-export const markEmailed = internalMutation({
+/**
+ * Takes the notifications one email will carry, before it is sent, and returns
+ * those no other email took first. Two sends that overlap never repeat one.
+ */
+export const claimForEmail = internalMutation({
+  args: { notificationIds: v.array(v.id("notifications")) },
+  returns: v.array(v.id("notifications")),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const claimed: Id<"notifications">[] = [];
+    for (const id of args.notificationIds) {
+      const notification = await ctx.db.get(id);
+      if (!notification || notification.emailedAt !== undefined) continue;
+      await ctx.db.patch(id, { emailedAt: now });
+      claimed.push(id);
+    }
+    return claimed;
+  },
+});
+
+/** Puts back what an email that failed had taken, so a later one carries it. */
+export const releaseFromEmail = internalMutation({
   args: { notificationIds: v.array(v.id("notifications")) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const now = Date.now();
     for (const id of args.notificationIds) {
-      await ctx.db.patch(id, { emailedAt: now });
+      if (await ctx.db.get(id)) {
+        await ctx.db.patch(id, { emailedAt: undefined });
+      }
     }
     return null;
   },

@@ -1,6 +1,5 @@
 "use node";
 
-import { createHash } from "node:crypto";
 import { v } from "convex/values";
 import { errorMessage } from "@vvedantb/server";
 import { internalAction } from "../_generated/server";
@@ -20,6 +19,7 @@ export const syncLogo = internalAction({
   args: { repoId: v.id("githubRepos") },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
+    const readAt = Date.now();
     const target = await ctx.runQuery(
       internal._githubRepos.logo.getLogoSyncTarget,
       { repoId: args.repoId },
@@ -64,27 +64,18 @@ export const syncLogo = internalAction({
       return null;
     }
 
-    if (!found) {
-      if (target.currentSha256 !== null) {
-        await ctx.runMutation(internal._githubRepos.logo.applyLogo, {
-          repoId: args.repoId,
-          storageId: null,
-        });
-      }
-      return null;
-    }
-
-    const sha256 = createHash("sha256").update(found.bytes).digest("base64");
-    if (sha256 === target.currentSha256) return null;
-
-    const storageId = await ctx.storage.store(
-      new Blob([new Uint8Array(found.bytes)], {
-        type: logoContentType(found.path) ?? "application/octet-stream",
-      }),
-    );
+    const storageId =
+      found === null
+        ? null
+        : await ctx.storage.store(
+            new Blob([new Uint8Array(found.bytes)], {
+              type: logoContentType(found.path) ?? "application/octet-stream",
+            }),
+          );
     await ctx.runMutation(internal._githubRepos.logo.applyLogo, {
       repoId: args.repoId,
       storageId,
+      readAt,
     });
     return null;
   },

@@ -65,7 +65,6 @@ async function logTitleChange(
     await schedulePrTitleSync(ctx, {
       repoId: primaryPr.repoId,
       prUrl: primaryPr.prUrl,
-      title: args.title,
     });
   }
 }

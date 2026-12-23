@@ -329,7 +329,6 @@ export const update = authMutation({
         await schedulePrTitleSync(ctx, {
           repoId: primaryPr.repoId,
           prUrl: primaryPr.prUrl,
-          title: args.title,
         });
       }
     }

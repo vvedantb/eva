@@ -1150,6 +1150,7 @@ export const claimPendingTurn = authMutation({
 
     const session = await ctx.db.get(chat.sessionId);
     if (session?.sandboxSetupPending === true) return drained;
+    if ((session?.restoringUntil ?? 0) > Date.now()) return drained;
 
     if (args.acceptTurn === false) return drained;
 
