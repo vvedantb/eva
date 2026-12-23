@@ -41,6 +41,7 @@ export const syncEvaConfig = internalAction({
   args: { repoId: v.id("githubRepos") },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
+    const readAt = Date.now();
     const target = await ctx.runQuery(internal._evaConfig.cache.getSyncTarget, {
       repoId: args.repoId,
     });
@@ -62,6 +63,7 @@ export const syncEvaConfig = internalAction({
       owner: target.owner,
       name: target.name,
       ref: target.ref,
+      readAt,
       configText,
       mcpText,
     });

@@ -1,7 +1,12 @@
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v, type Infer } from "convex/values";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { internalMutation, internalQuery } from "../_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  type DatabaseReader,
+} from "../_generated/server";
+import type { Doc } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 
 function isPresent<T>(value: T | null): value is T {
@@ -115,22 +120,51 @@ export const getGroupForBuild = internalQuery({
   },
 });
 
+async function currentGroupFingerprint(
+  db: DatabaseReader,
+  group: Doc<"repoGroups">,
+): Promise<string | null> {
+  const [primary, ...linkedDocs] = await Promise.all(
+    [group.primaryRepoId, ...group.linkedRepoIds].map((repoId) =>
+      db.get(repoId),
+    ),
+  );
+  const linked = linkedDocs.filter(isPresent);
+  if (!primary?.seededSnapshotName || linked.length !== linkedDocs.length) {
+    return null;
+  }
+  return computeRepoGroupFingerprint({
+    primarySeededSnapshotName: primary.seededSnapshotName,
+    members: linked.map((doc) => ({
+      repoId: String(doc._id),
+      defaultBaseBranch: memberBaseBranch(doc.defaultBaseBranch),
+    })),
+    installDependencies: group.installDependencies !== false,
+  });
+}
+
+/** Stores a built snapshot. False when the group changed since its build began. */
 export const setGroupSeededSnapshot = internalMutation({
   args: {
     groupId: v.id("repoGroups"),
     seededSnapshotName: v.string(),
     seededFingerprint: v.string(),
   },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, args) => {
     const group = await ctx.db.get(args.groupId);
-    if (!group) return null;
+    if (
+      !group ||
+      (await currentGroupFingerprint(ctx.db, group)) !== args.seededFingerprint
+    ) {
+      return false;
+    }
     await ctx.db.patch(args.groupId, {
       seededSnapshotName: args.seededSnapshotName,
       seededFingerprint: args.seededFingerprint,
       updatedAt: Date.now(),
     });
-    return null;
+    return true;
   },
 });
 
@@ -142,21 +176,7 @@ export const getGroupSnapshotForBoot = internalQuery({
     if (!group || !group.seededSnapshotName || !group.seededFingerprint) {
       return null;
     }
-    const primaryDoc = await ctx.db.get(group.primaryRepoId);
-    if (!primaryDoc || !primaryDoc.seededSnapshotName) return null;
-    const linkedDocs = await Promise.all(
-      group.linkedRepoIds.map((repoId) => ctx.db.get(repoId)),
-    );
-    const linked = linkedDocs.filter(isPresent);
-    if (linked.length !== group.linkedRepoIds.length) return null;
-    const fingerprint = computeRepoGroupFingerprint({
-      primarySeededSnapshotName: primaryDoc.seededSnapshotName,
-      members: linked.map((doc) => ({
-        repoId: String(doc._id),
-        defaultBaseBranch: memberBaseBranch(doc.defaultBaseBranch),
-      })),
-      installDependencies: group.installDependencies !== false,
-    });
+    const fingerprint = await currentGroupFingerprint(ctx.db, group);
     return fingerprint === group.seededFingerprint
       ? group.seededSnapshotName
       : null;

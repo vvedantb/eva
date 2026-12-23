@@ -5,6 +5,7 @@ import type { GenericActionCtx } from "convex/server";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { decryptValue, encryptValue } from "../encryption";
+import { refreshOnce } from "../_shared/tokenRefresh";
 
 const authSchema = z
   .object({
@@ -97,57 +98,40 @@ export async function codexLaunchEnv(
     accountId?: Id<"userProviderAccounts">;
   },
 ): Promise<Record<string, string>> {
-  const read = () => ctx.runQuery(internal.codexCredentials.read, args);
-  const deadline = Date.now() + 20000;
-  while (Date.now() < deadline) {
-    const source = await read();
-    if (!source) return {};
-    const value = decryptValue(source.value);
-    const base64 = source.key === "CODEX_AUTH_JSON_BASE64";
-    const raw = base64 ? Buffer.from(value, "base64").toString() : value;
-    const login = parseLogin(raw);
-    if (!login || !needsRefresh(login, Date.now())) {
-      return launchEnv(raw);
-    }
-    const entityId = "codex-refresh:" + source.id;
-    if (
-      !(await ctx.runMutation(internal.sandboxDaemon.claimDaemonLaunchLease, {
-        entityId,
-        ttlMs: 45000,
-      }))
-    ) {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      continue;
-    }
-    try {
-      const current = await read();
-      if (
-        current?.id !== source.id ||
-        current.key !== source.key ||
-        current.value !== source.value
-      )
-        continue;
-      const next = JSON.stringify(await renew(login));
-      const saved = await ctx.runMutation(internal.codexCredentials.rotate, {
-        id: source.id,
-        key: source.key,
-        previous: source.value,
-        next: encryptValue(
-          base64 ? Buffer.from(next).toString("base64") : next,
-        ),
-      });
-      if (!saved)
-        throw new Error(
-          "Codex credentials changed during renewal. Retry the session.",
-        );
-      return launchEnv(next);
-    } finally {
-      await ctx.runMutation(internal.sandboxDaemon.releaseDaemonLaunchLease, {
-        entityId,
-      });
-    }
-  }
-  throw new Error(
-    "Timed out waiting for Codex credential renewal. Retry the session.",
+  const source = await ctx.runQuery(internal.codexCredentials.read, args);
+  if (!source) return {};
+  return await refreshOnce<Record<string, string>>(
+    ctx,
+    `codex:${source.id}`,
+    async () => {
+      const current = await ctx.runQuery(internal.codexCredentials.read, args);
+      if (!current) return { kind: "settled", value: {} };
+      const value = decryptValue(current.value);
+      const base64 = current.key === "CODEX_AUTH_JSON_BASE64";
+      const raw = base64 ? Buffer.from(value, "base64").toString() : value;
+      const login = parseLogin(raw);
+      if (!login || !needsRefresh(login, Date.now())) {
+        return { kind: "settled", value: launchEnv(raw) };
+      }
+      return {
+        kind: "expired",
+        refresh: async () => {
+          const next = JSON.stringify(await renew(login));
+          const saved = await ctx.runMutation(internal.codexCredentials.rotate, {
+            id: current.id,
+            key: current.key,
+            previous: current.value,
+            next: encryptValue(
+              base64 ? Buffer.from(next).toString("base64") : next,
+            ),
+          });
+          if (!saved)
+            throw new Error(
+              "Codex credentials changed during renewal. Retry the session.",
+            );
+          return launchEnv(next);
+        },
+      };
+    },
   );
 }

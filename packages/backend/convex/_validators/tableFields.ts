@@ -715,6 +715,9 @@ export const snapshotBuildFields = {
   error: v.optional(v.string()),
   workflowRunId: v.optional(v.number()),
   workflowId: v.optional(v.string()),
+  prepSandbox: v.optional(
+    v.object({ sandboxId: v.string(), repoId: v.id("githubRepos") }),
+  ),
   startedAt: v.number(),
   completedAt: v.optional(v.number()),
   retryCount: v.optional(v.number()),
@@ -757,6 +760,7 @@ export const githubRepoFields = {
   stopCommands: v.optional(v.array(v.string())),
   seededSnapshotName: v.optional(v.string()),
   seededFingerprint: v.optional(v.string()),
+  evaConfigReadAt: v.optional(v.number()),
   evaConfig: v.optional(
     v.object({
       ref: v.string(),
@@ -819,6 +823,8 @@ export const commentWorkStageValidator = v.union(
   v.object({
     kind: v.literal("merged"),
     awaitingPreviewOf: v.optional(v.id("projects")),
+    mergeCommit: v.optional(v.string()),
+    previewAttemptAtMerge: v.optional(v.number()),
   }),
   v.object({ kind: v.literal("in_preview") }),
 );
@@ -1559,6 +1565,7 @@ export const projectCoordinatorWakeFields = {
   text: v.string(),
   createdAt: v.number(),
   sentAt: v.optional(v.number()),
+  replyId: v.optional(v.id("messages")),
   captureHold: v.optional(
     v.object({ until: v.number(), deliveryWaiting: v.boolean() }),
   ),

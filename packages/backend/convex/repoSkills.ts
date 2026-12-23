@@ -215,6 +215,15 @@ export const applyGithubSync = internalMutation({
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
 
+    if (existing.some((skill) => (skill.lastSyncedAt ?? 0) > args.syncedAt)) {
+      const available = existing.filter((skill) => skill.available !== false);
+      return {
+        synced: 0,
+        available: available.length,
+        stale: existing.length - available.length,
+      };
+    }
+
     const existingBySourcePath = new Map(
       existing
         .filter((skill) => skill.sourcePath !== undefined)
