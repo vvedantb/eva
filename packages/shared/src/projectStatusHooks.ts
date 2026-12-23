@@ -3,6 +3,11 @@ import type { useQuery as convexUseQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import type { ProjectStatus } from "./projectStatus";
 import {
+  projectEstimateBar,
+  projectLedgerHistory,
+  projectLedgerTasks,
+} from "./projectLedger";
+import {
   projectStatusFromRows,
   projectTaskView,
   projectTaskNotesByTask,
@@ -67,5 +72,45 @@ export function projectStatusHooks(useQuery: typeof convexUseQuery) {
     return reports === undefined ? undefined : projectTaskNotesByTask(reports);
   }
 
-  return { useProjectTaskStatus, useProjectListStatuses, useProjectTaskNotes };
+  /** Everything the project ledger draws, or undefined while it loads. */
+  function useProjectLedger(
+    projectId: Id<"projects">,
+    repoId: Id<"githubRepos">,
+    options: { showAll: boolean; now: number },
+  ) {
+    const ledger = useQuery(api.projects.getLedger, { projectId });
+    const log = useQuery(api.chatLog.listForSource, {
+      source: { kind: "project", projectId },
+    });
+    const archivedTasks = useQuery(api.sessions.listByProject, {
+      projectId,
+      archived: true,
+    });
+    const { tasks, failedTaskIds, status } = useProjectTaskStatus(
+      projectId,
+      repoId,
+    );
+    if (!ledger || !log || !archivedTasks || !tasks || !status) return undefined;
+    return {
+      bar: projectEstimateBar(ledger, ledger.estimates, options.now),
+      history: projectLedgerHistory(
+        {
+          log,
+          estimates: ledger.estimates,
+          tasks: [...tasks, ...archivedTasks],
+        },
+        options.showAll,
+      ),
+      now: ledger.status,
+      tasks: projectLedgerTasks(tasks, failedTaskIds),
+      counts: status,
+    };
+  }
+
+  return {
+    useProjectTaskStatus,
+    useProjectListStatuses,
+    useProjectTaskNotes,
+    useProjectLedger,
+  };
 }

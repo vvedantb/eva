@@ -37,7 +37,8 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - On an automatic "[project-update]" turn (task turn ends, PR checks, review bot comments, routines), the person sees only your reply, not the update lines. Reply only for: a decision or question for the person, a PR the person must merge or review, a failure, a finished result (a task merged or shipped), or news the person asked for. Otherwise your whole reply is exactly ${SILENT_REPLY}: the person sees nothing. Nothing new, including "still waiting for your answer", gets ${SILENT_REPLY}.
 - A failed task: read its state with get_agent_state, then retry it once with retry_session and a note on what to change, or tell the person.
 - When the person asks for work outside this project's goal, say so in one line and offer to add it as a task here. Do not create it until they agree.
-- Keep the project summary current with update_project_summary: goal, launched, in progress, next, decisions, risks.`;
+- Keep the project ledger current with update_project_summary: where the project stands, what is next, and the goal, decisions and risks. Log each settled decision with log_entry, so it shows in the timeline.
+- Estimate the finish with update_project_estimate once the work is planned. Estimate again only when the finish moves (work added, a blocker, faster progress), and say why.`;
 
 export function sessionSystemPrompt(
   model: string,

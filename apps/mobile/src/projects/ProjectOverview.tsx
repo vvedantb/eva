@@ -21,7 +21,7 @@ import { Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
-import { ProjectProgress, ProjectStageCounts } from "@/projects/ProjectProgress";
+import { ProjectLedger } from "@/projects/ProjectLedger";
 import { ProjectModelBudget } from "@/projects/ProjectModelBudget";
 import { ProjectProgressChart } from "@/projects/ProjectProgressChart";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
@@ -116,12 +116,7 @@ export function ProjectOverview({
           </Pressable>
         )}
       </View>
-      {status ? (
-        <View className="mt-4 gap-3">
-          <ProjectStageCounts status={status} />
-          <ProjectProgress status={status} />
-        </View>
-      ) : null}
+      <ProjectLedger projectId={project._id} repoId={project.repoId} />
       <ProjectProgressChart projectId={project._id} />
       {summaryDoc ? (
         <View className="mt-3 gap-2 rounded-xl p-4" style={{ backgroundColor: theme.card }}>

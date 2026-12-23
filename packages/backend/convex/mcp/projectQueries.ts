@@ -18,6 +18,7 @@ import {
 import { loadProjectTaskRows } from "../_projects/taskTable";
 import { projectTaskRowValidator } from "../_validators/projectTasks";
 import { upsertProjectSummary } from "../_projects/summary";
+import { addProjectEstimate } from "../_projects/ledger";
 import { chatTurnOrQueuePending } from "../_agentTasks/settle";
 import { listOwnerPullRequests } from "../_pullRequests/store";
 import { takeMatching } from "../_shared/takeMatching";
@@ -292,6 +293,9 @@ export const updateProjectSummary = internalMutation({
     projectId: v.string(),
     userId: v.string(),
     markdown: v.string(),
+    headline: v.string(),
+    now: v.string(),
+    upNext: v.array(v.string()),
   },
   returns: v.id("docs"),
   handler: async (ctx, args) => {
@@ -301,6 +305,38 @@ export const updateProjectSummary = internalMutation({
       normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
     );
     if (!args.markdown.trim()) throw new Error("The summary cannot be empty.");
+    const headline = args.headline.trim();
+    const now = args.now.trim();
+    if (!headline || !now) {
+      throw new Error("headline and now cannot be empty.");
+    }
+    await ctx.db.patch(project._id, {
+      ledgerStatus: {
+        headline,
+        now,
+        upNext: args.upNext.map((item) => item.trim()).filter(Boolean),
+        updatedAt: Date.now(),
+      },
+    });
     return await upsertProjectSummary(ctx, project._id, args.markdown);
+  },
+});
+
+export const updateProjectEstimate = internalMutation({
+  args: {
+    projectId: v.string(),
+    userId: v.string(),
+    minHoursLeft: v.number(),
+    maxHoursLeft: v.number(),
+    reason: v.string(),
+  },
+  returns: v.object({ earliestAt: v.number(), latestAt: v.number() }),
+  handler: async (ctx, args) => {
+    const project = await getProjectWithAccess(
+      ctx.db,
+      normalizeIdOrThrow(ctx.db, "projects", args.projectId, "Project"),
+      normalizeIdOrThrow(ctx.db, "users", args.userId, "User"),
+    );
+    return await addProjectEstimate(ctx, project._id, args);
   },
 });

@@ -827,12 +827,30 @@ export const projectPreviewSyncModeValidator = v.union(
   v.literal("restart"),
 );
 
+/** The coordinator's words on the project ledger: "Now" and "Up next". */
+export const projectLedgerStatusValidator = v.object({
+  headline: v.string(),
+  now: v.string(),
+  upNext: v.array(v.string()),
+  updatedAt: v.number(),
+});
+
+/** One forecast of a project's finish. Append-only: the newest row counts. */
+export const projectEstimateFields = {
+  projectId: v.id("projects"),
+  earliestAt: v.number(),
+  latestAt: v.number(),
+  reason: v.string(),
+  createdAt: v.number(),
+};
+
 export const projectFields = {
   ...entityNumIdFields,
   archivedAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
   repoId: v.id("githubRepos"),
   summaryDocId: v.optional(v.id("docs")),
+  ledgerStatus: v.optional(projectLedgerStatusValidator),
   phaseLabels: v.optional(v.array(v.string())),
   userId: v.id("users"),
   title: v.string(),

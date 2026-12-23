@@ -44,6 +44,7 @@
     "./coordinatorBriefs": "./src/coordinatorBriefs.ts",
     "./coordinatorReplyParts": "./src/coordinatorReplyParts.ts",
     "./projectProgress": "./src/projectProgress.ts",
+    "./projectLedger": "./src/projectLedger.ts",
     "./quickTaskFilters": "./src/quickTaskFilters.ts",
     "./appFilter": "./src/appFilter.ts",
     "./railView": "./src/railView.ts",

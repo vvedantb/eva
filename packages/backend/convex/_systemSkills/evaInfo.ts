@@ -146,6 +146,8 @@ To take back your own comment, open its menu and select Delete (on the phone, th
 ## Projects
 Open [Projects](/projects/board) and select New. Describe the goal in the project chat. The coordinator plans and creates the tasks but writes no code itself. Each task is a session with its own branch and PR. When a task finishes work from a preview comment, the coordinator answers in that comment's thread and notifies the commenter. Project news stays in the project chat.
 - With one person in the chat, every message goes to Eva. With more people, she answers only @Eva.
+- Details shows the project ledger: a timeline of decisions, answers and finished tasks, then what happens now and what is next. "Show all" adds changes, research and notes.
+- The bar above it is the coordinator's time estimate: solid is time passed, the lighter end is the likely finish window. It appears after the first estimate. Each change is in the timeline with its reason. Ask Eva in the project chat to estimate again.
 - The project Preview tab shows the project branch in its own sandbox.
 - The Models section sets the coordinator model, the task model and how many Opus tasks run at once.
 - Views: list in the sidebar, [board](/projects/board) and [timeline](/projects/timeline).

@@ -1,9 +1,9 @@
 import type { Id } from "@eva/backend";
 import { ProjectDescription } from "./ProjectDescription";
 import { ProjectFieldsPanel } from "./ProjectFieldsPanel";
+import { ProjectLedger } from "./ProjectLedger";
 import { ProjectProgressChart } from "./ProjectProgressChart";
 import { ProjectSummarySection } from "./ProjectSummarySection";
-import { useProjectTaskStatus } from "./useProjectStatus";
 
 export function ProjectOverviewTab({
   projectId,
@@ -22,7 +22,6 @@ export function ProjectOverviewTab({
   onOpenTask: (numId: number) => void;
   readOnly: boolean;
 }) {
-  const { status } = useProjectTaskStatus(projectId, repoId);
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar md:overflow-hidden">
       <div className="flex min-h-0 flex-1 flex-col md:grid md:grid-cols-[14fr_6fr] md:grid-rows-1 md:overflow-hidden">
@@ -37,10 +36,14 @@ export function ProjectOverviewTab({
             clamp={false}
             readOnly={readOnly}
           />
+          <ProjectLedger
+            projectId={projectId}
+            repoId={repoId}
+            onOpenTask={onOpenTask}
+          />
           <ProjectProgressChart projectId={projectId} onOpenTask={onOpenTask} />
           <ProjectSummarySection
             projectId={projectId}
-            status={status}
             documentsHref={documentsHref}
           />
         </div>
