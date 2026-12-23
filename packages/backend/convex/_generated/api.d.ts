@@ -329,6 +329,7 @@ import type * as _sandbox_resolveExistingSandboxId from "../_sandbox/resolveExis
 import type * as _sandbox_snapshotPrune from "../_sandbox/snapshotPrune.js";
 import type * as _sandbox_startupActivity from "../_sandbox/startupActivity.js";
 import type * as _sandbox_stickyPreview from "../_sandbox/stickyPreview.js";
+import type * as _sandbox_stopGuard from "../_sandbox/stopGuard.js";
 import type * as _sandbox_stopReason from "../_sandbox/stopReason.js";
 import type * as _sandbox_stopRecovery from "../_sandbox/stopRecovery.js";
 import type * as _sandbox_tags from "../_sandbox/tags.js";
@@ -994,6 +995,7 @@ declare const fullApi: ApiFromModules<{
   "_sandbox/snapshotPrune": typeof _sandbox_snapshotPrune;
   "_sandbox/startupActivity": typeof _sandbox_startupActivity;
   "_sandbox/stickyPreview": typeof _sandbox_stickyPreview;
+  "_sandbox/stopGuard": typeof _sandbox_stopGuard;
   "_sandbox/stopReason": typeof _sandbox_stopReason;
   "_sandbox/stopRecovery": typeof _sandbox_stopRecovery;
   "_sandbox/tags": typeof _sandbox_tags;

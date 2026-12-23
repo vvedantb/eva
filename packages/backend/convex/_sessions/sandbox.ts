@@ -370,19 +370,6 @@ export async function scheduleFinalizeStop(
   );
 }
 
-/**
- * False once a stop no longer applies, so a duplicate or late stop leaves a
- * restarted sandbox alone. A deleted session's sandbox still stops.
- */
-export const stopStillWanted = internalQuery({
-  args: { sessionId: v.id("sessions"), startAttempt: v.optional(v.number()) },
-  returns: v.boolean(),
-  handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    return session === null || ownsSandboxStop(session, args.startAttempt);
-  },
-});
-
 export const finalizeStopSandbox = internalAction({
   args: {
     sessionId: v.id("sessions"),
@@ -393,19 +380,16 @@ export const finalizeStopSandbox = internalAction({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const stop = { sessionId: args.sessionId, startAttempt: args.startAttempt };
-    if (!(await ctx.runQuery(internal._sessions.sandbox.stopStillWanted, stop))) {
-      console.log(
-        `[sessions] finalizeStopSandbox skipped sessionId=${args.sessionId}: the stop no longer applies`,
-      );
-      return null;
-    }
     let stopError: string | undefined;
     try {
       await ctx.runAction(internal.sandbox.stopSandbox, {
         sandboxId: args.sandboxId,
         repoId: args.repoId,
-        forStop: stop,
+        guard: {
+          kind: "session_stop",
+          sessionId: args.sessionId,
+          startAttempt: args.startAttempt,
+        },
       });
     } catch (err) {
       stopError = errorMessage(err);
@@ -633,23 +617,39 @@ export const stagedChatDaemonPrewarms = internalQuery({
   },
 });
 
+const startScopedArgs = {
+  sessionId: v.id("sessions"),
+  startAttempt: v.optional(v.number()),
+};
+
+async function currentStartSession(
+  ctx: MutationCtx,
+  args: { sessionId: Id<"sessions">; startAttempt?: number },
+): Promise<Doc<"sessions"> | null> {
+  const session = await ctx.db.get(args.sessionId);
+  return session &&
+    isCurrentSandboxStartAttempt(session.sandboxStartAttempt, args.startAttempt)
+    ? session
+    : null;
+}
+
 export const clearSandboxSetupPending = internalMutation({
-  args: { sessionId: v.id("sessions") },
+  args: startScopedArgs,
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session || session.sandboxSetupPending !== true) return null;
+    const session = await currentStartSession(ctx, args);
+    if (session?.sandboxSetupPending !== true) return null;
     await ctx.db.patch(args.sessionId, { sandboxSetupPending: undefined });
     return null;
   },
 });
 
 export const clearSandboxServicesPending = internalMutation({
-  args: { sessionId: v.id("sessions") },
+  args: startScopedArgs,
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session || session.sandboxServicesPending !== true) return null;
+    const session = await currentStartSession(ctx, args);
+    if (session?.sandboxServicesPending !== true) return null;
     await ctx.db.patch(args.sessionId, { sandboxServicesPending: undefined });
     return null;
   },
@@ -712,15 +712,11 @@ export const sandboxError = internalMutation({
 });
 
 export const sandboxStartupWarning = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    error: v.string(),
-  },
+  args: { ...startScopedArgs, error: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
-    if (session.status !== "active") return null;
+    const session = await currentStartSession(ctx, args);
+    if (session?.status !== "active") return null;
     if (session.previewOf !== undefined) {
       await notePreviewStartupFailure(ctx, session.previewOf, args.error);
     }

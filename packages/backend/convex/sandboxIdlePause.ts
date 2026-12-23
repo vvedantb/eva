@@ -409,7 +409,7 @@ export const sandboxOwnerStateValidator = v.union(
   v.literal("closed"),
 );
 
-async function resolveSandboxOwnerState(
+export async function resolveSandboxOwnerState(
   ctx: QueryCtx,
   sandboxId: string,
 ): Promise<
