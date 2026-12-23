@@ -139,6 +139,7 @@ async function openTaskPr(
     sessionId,
     prUrl,
     draft,
+    title: data.taskTitle,
   });
   return prUrl;
 }

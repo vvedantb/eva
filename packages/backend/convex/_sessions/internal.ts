@@ -17,7 +17,10 @@ import {
   setPullRequestState,
 } from "../_pullRequests/store";
 import { notifyIfSessionPrsSettled } from "./prSettled";
-import { schedulePrTitleSync } from "../_github/prTitleSync";
+import {
+  schedulePrTitleSync,
+  syncPrTitleIfRenamed,
+} from "../_github/prTitleSync";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findEntitySession, isStandaloneSession } from "./owner";
@@ -114,6 +117,12 @@ export const recordSessionPr = internalMutation({
       baseBranch: args.baseBranch,
       title: args.title,
     });
+    if (args.sessionRepoId === undefined) {
+      await syncPrTitleIfRenamed(ctx, {
+        prUrl: args.prUrl,
+        sentTitle: args.title,
+      });
+    }
     await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
     return null;
   },

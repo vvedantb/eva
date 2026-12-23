@@ -802,6 +802,7 @@ export const projectPreviewSyncValidator = v.union(
     attempt: v.number(),
     commit: v.optional(v.string()),
     startedAt: v.number(),
+    restart: v.optional(v.boolean()),
   }),
   v.object({
     kind: v.literal("ready"),
