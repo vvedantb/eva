@@ -93,6 +93,7 @@ export function SandboxChatPanel({
   bubbleChat,
   onThreadOpen,
   emptyState,
+  placeholder,
   frame,
   beforeBanner,
   statusChips,
@@ -104,6 +105,7 @@ export function SandboxChatPanel({
     binding: SandboxChatBinding;
     bubbleChat?: BubbleChat;
     emptyState?: ReactNode;
+    placeholder?: string;
   }) {
   const { repo, basePath } = useRepo();
   const { entity, doc, model, ownerLabel, active } = binding;
@@ -278,7 +280,11 @@ export function SandboxChatPanel({
         isExecuting={isExecuting}
         isInputDisabled={composer.isInputDisabled}
         isArchived={isArchived}
-        placeholder={composer.placeholder}
+        placeholder={
+          composer.isInputDisabled
+            ? composer.placeholder
+            : (placeholder ?? composer.placeholder)
+        }
         emptyStateTitle={empty.title}
         emptyStateDescription={empty.description}
         emptyState={emptyState}

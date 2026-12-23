@@ -36,7 +36,7 @@ export function TaskFiles({ sessionId, readOnly }: { sessionId: Id<"sessions">; 
   };
 
   return (
-    <View className="mt-4 gap-2">
+    <View className="gap-2">
       {shown.length > 0 ? (
         <>
           <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.mutedForeground, fontWeight: "500" }}>

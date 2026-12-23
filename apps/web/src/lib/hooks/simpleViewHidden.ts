@@ -7,6 +7,7 @@ import {
 import { PROJECT_PREVIEW_PANEL_TAB } from "@/lib/components/projects/projectSandboxTabs";
 
 const SIMPLE_VIEW_SANDBOX_TABS = new Set([
+  "properties",
   "preview",
   "browser",
   "task-preview",

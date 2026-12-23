@@ -8,7 +8,7 @@ import {
 import type { SandboxChatBinding } from "@/lib/components/chat/sandboxChatBinding";
 import { useOwnedChatBinding } from "@/lib/components/chat/useOwnedChatBinding";
 import { useTaskOwnerProviderAccounts } from "@/lib/hooks/useAvailableAiModels";
-import { ProjectTaskPromptCard } from "@/lib/components/projects/ProjectTaskPromptCard";
+import { TaskPromptCard } from "./TaskPromptCard";
 import { RepliesPane } from "@/lib/components/chat/replies/RepliesPane";
 import { useTaskSession } from "./useTaskSession";
 
@@ -23,7 +23,7 @@ export function TaskSandboxChatPanel({
       binding={binding}
       emptyState={
         task && showsProjectTaskPrompt(task) ? (
-          <ProjectTaskPromptCard taskId={taskId} />
+          <TaskPromptCard taskId={taskId} />
         ) : undefined
       }
       {...panel}

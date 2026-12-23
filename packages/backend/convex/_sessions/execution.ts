@@ -55,6 +55,7 @@ import {
 } from "./ownedSession";
 import { sessionAccountHolder } from "../_projects/projectAccount";
 import { reopenDoneSession } from "./archive";
+import { startPendingSession } from "../_agentTasks/pendingSession";
 import { postQuietPersonMessage } from "./quietMessages";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -96,7 +97,7 @@ import {
   moveCommentAnswers,
 } from "../_messages/commentAnswers";
 
-type TurnSettings = {
+export type TurnSettings = {
   model: Doc<"turns">["model"];
   reasoningLevel?: Doc<"sessionChats">["lastReasoningLevel"];
   thinkingEnabled?: boolean;
@@ -735,7 +736,8 @@ export async function addThreadReply(
  * message for teammates only); agent and system sends and a new chat's first
  * message always run. A quiet message revives no retired coordinator. A
  * coordinator's message to its task is a task run: the scheduler sees it
- * pending, and a stall or error counts as a failed run it may retry.
+ * pending, and a stall or error counts as a failed run it may retry. The first
+ * message of a session that waits in To Do starts it (`startPendingSession`).
  */
 export async function sendSessionChatMessage(
   ctx: MutationCtx,
@@ -797,6 +799,12 @@ export async function sendSessionChatMessage(
     attachmentStorageIds: params.settings.attachmentStorageIds,
   });
   if (routed === "started") return "started";
+  if (
+    params.systemSender === undefined &&
+    (await startPendingSession(ctx, session._id, params))
+  ) {
+    return "started";
+  }
   const queuedId = await enqueueChatMessage(ctx, {
     ...params,
     taskRun:
@@ -838,6 +846,7 @@ export async function queueTaskRunMessage(
     content: string;
     displayContent: string;
     taskRun: NonNullable<Doc<"queuedMessages">["taskRun"]>;
+    settings?: TurnSettings;
     attachmentStorageIds?: Id<"_storage">[];
     sentViaOrchestrator?: boolean;
     coordinatorLink?: CoordinatorLink;
@@ -852,11 +861,11 @@ export async function queueTaskRunMessage(
     taskRun: params.taskRun,
     sentViaOrchestrator: params.sentViaOrchestrator,
     coordinatorLink: params.coordinatorLink,
-    settings: stickyTurnSettings(
-      chat,
-      normalizeAIModel(chat.lastModel),
-      params.attachmentStorageIds,
-    ),
+    settings: {
+      ...(params.settings ??
+        stickyTurnSettings(chat, normalizeAIModel(chat.lastModel))),
+      attachmentStorageIds: params.attachmentStorageIds,
+    },
   });
   await drainChatQueueQuietly(ctx, chat._id);
 }
