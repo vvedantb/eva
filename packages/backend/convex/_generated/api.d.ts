@@ -221,6 +221,7 @@ import type * as _mentions_dataKinds from "../_mentions/dataKinds.js";
 import type * as _mentions_extractMentionedUserIds from "../_mentions/extractMentionedUserIds.js";
 import type * as _mentions_findEntity from "../_mentions/findEntity.js";
 import type * as _mentions_listData from "../_mentions/listData.js";
+import type * as _mentions_matchTeammates from "../_mentions/matchTeammates.js";
 import type * as _mentions_mentionRecipients from "../_mentions/mentionRecipients.js";
 import type * as _mentions_notifyChatMentions from "../_mentions/notifyChatMentions.js";
 import type * as _mentions_resolveDocMentions from "../_mentions/resolveDocMentions.js";
@@ -891,6 +892,7 @@ declare const fullApi: ApiFromModules<{
   "_mentions/extractMentionedUserIds": typeof _mentions_extractMentionedUserIds;
   "_mentions/findEntity": typeof _mentions_findEntity;
   "_mentions/listData": typeof _mentions_listData;
+  "_mentions/matchTeammates": typeof _mentions_matchTeammates;
   "_mentions/mentionRecipients": typeof _mentions_mentionRecipients;
   "_mentions/notifyChatMentions": typeof _mentions_notifyChatMentions;
   "_mentions/resolveDocMentions": typeof _mentions_resolveDocMentions;

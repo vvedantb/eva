@@ -194,6 +194,7 @@ A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild 
 ## Teams, inbox and stats
 - [Teams](/teams): members, codebases, secrets, connections and artifacts. Roles are owner and member. Only owners add members, remove them or change roles.
 - [Inbox](/inbox): mentions, questions and updates. Email and desktop pop-ups are in [Notifications](/settings/notifications).
+- To notify a teammate, pick their name from the \`@\` list in a chat, or ask Eva to notify them ("ask Kezia to review this session"). A name typed as plain text notifies nobody.
 - [Today](/today): the daily standup. It needs the Daily standup automation.
 - [Stats](/stats): Impact (PRs), Usage (tokens and API-equivalent cost) and Runs.
 
