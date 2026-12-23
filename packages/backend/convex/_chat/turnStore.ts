@@ -100,9 +100,7 @@ type OpenTurnFields = {
   streamingEntityId: string;
   placeholderMessageId?: Id<"messages">;
   replyTo?: Id<"messages">;
-  /** The person whose message this turn answers. Data tools read other repos as them. */
   askedBy?: Id<"users">;
-  /** Other people whose messages were steered into this turn. */
   steeredBy?: Id<"users">[];
   taskRun?: Doc<"turns">["taskRun"];
   prompt?: string;

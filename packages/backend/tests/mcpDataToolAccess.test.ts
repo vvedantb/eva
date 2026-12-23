@@ -24,14 +24,8 @@ const replySchema = z.object({
 
 type EnvVar = { key: string; value: string };
 
-/**
- * The owner and a teammate share `home` through a team. Only the owner can
- * access `other`; nobody here can access `foreign`. `envReads` lists the repos
- * whose credentials a call went on to read, so an authorised call shows up
- * there and a refused one does not.
- */
-async function fixture() {
-  const envReads: string[] = [];
+async function ownerWithPrivateOtherRepo() {
+  const credentialReads: string[] = [];
   const envVars = new Map<string, EnvVar[]>();
   const t = convexTest(schema, {
     ...modules,
@@ -39,7 +33,7 @@ async function fixture() {
       getDecryptedRepoEnvVars: internalAction({
         args: { repoId: v.string() },
         handler: async (_ctx, { repoId }) => {
-          envReads.push(repoId);
+          credentialReads.push(repoId);
           return envVars.get(repoId) ?? [];
         },
       }),
@@ -110,13 +104,12 @@ async function fixture() {
       }),
     );
 
-  /** Calls a tool with the owner's token, as the chat's reused daemon does. */
-  const call = async (
+  const callWithOwnerToken = async (
     name: string,
     args: object,
     token: "chat" | "automation" = "chat",
   ) => {
-    envReads.length = 0;
+    credentialReads.length = 0;
     const response = await t.action(internal.mcp.nodeActions.handleMcpRequest, {
       clerkUserId: OWNER,
       scopedRepoId: ids.home,
@@ -138,11 +131,11 @@ async function fixture() {
     return {
       text: result.content.map((item) => item.text).join("\n"),
       isError: result.isError === true,
-      envReads: [...envReads],
+      credentialReads: [...credentialReads],
     };
   };
 
-  return { t, ...ids, envVars, openTurn, call };
+  return { t, ...ids, envVars, openTurn, call: callWithOwnerToken };
 }
 
 const DATA_TOOLS: Array<[string, object]> = [
@@ -158,22 +151,22 @@ describe("data tools called from a chat", () => {
   test.each(DATA_TOOLS)(
     "%s reads the chat's own repo by default, and any repo the asker can access",
     async (name, args) => {
-      const f = await fixture();
+      const f = await ownerWithPrivateOtherRepo();
       await f.openTurn(f.owner);
 
-      expect((await f.call(name, args)).envReads).toEqual([f.home]);
+      expect((await f.call(name, args)).credentialReads).toEqual([f.home]);
       expect(
-        (await f.call(name, { ...args, repoName: "acme/home" })).envReads,
+        (await f.call(name, { ...args, repoName: "acme/home" })).credentialReads,
       ).toEqual([f.home]);
       expect(
-        (await f.call(name, { ...args, repoName: "acme/other" })).envReads,
+        (await f.call(name, { ...args, repoName: "acme/other" })).credentialReads,
       ).toEqual([f.other]);
 
       const byId = await f.call(name, { ...args, repoId: f.foreign });
-      expect(byId.envReads).toEqual([]);
+      expect(byId.credentialReads).toEqual([]);
       expect(byId.text).toContain("you do not have access to this repo");
       const byName = await f.call(name, { ...args, repoName: "acme/foreign" });
-      expect(byName.envReads).toEqual([]);
+      expect(byName.credentialReads).toEqual([]);
       expect(byName.text).toContain("you do not have access to it");
     },
     TIMEOUT_MS,
@@ -182,17 +175,17 @@ describe("data tools called from a chat", () => {
   test(
     "access lost since the chat began is refused on the next call",
     async () => {
-      const f = await fixture();
+      const f = await ownerWithPrivateOtherRepo();
       await f.openTurn(f.owner);
       const args = { sql: "SELECT 1", repoId: f.other };
-      expect((await f.call("postgres_query", args)).envReads).toEqual([f.other]);
+      expect((await f.call("postgres_query", args)).credentialReads).toEqual([f.other]);
 
       await f.t.run(({ db }) =>
         db.patch(f.other, { connectedBy: f.stranger }),
       );
 
       const refused = await f.call("postgres_query", args);
-      expect(refused.envReads).toEqual([]);
+      expect(refused.credentialReads).toEqual([]);
       expect(refused.text).toContain("you do not have access to this repo");
     },
     TIMEOUT_MS,
@@ -201,17 +194,17 @@ describe("data tools called from a chat", () => {
   test(
     "a teammate's turn cannot read the owner's repo through the owner's token",
     async () => {
-      const f = await fixture();
+      const f = await ownerWithPrivateOtherRepo();
       await f.openTurn(f.teammate);
 
       const refused = await f.call("postgres_query", {
         sql: "SELECT 1",
         repoId: f.other,
       });
-      expect(refused.envReads).toEqual([]);
+      expect(refused.credentialReads).toEqual([]);
       expect(refused.text).toContain("you do not have access to this repo");
       expect(
-        (await f.call("postgres_query", { sql: "SELECT 1" })).envReads,
+        (await f.call("postgres_query", { sql: "SELECT 1" })).credentialReads,
       ).toEqual([f.home]);
     },
     TIMEOUT_MS,
@@ -220,10 +213,10 @@ describe("data tools called from a chat", () => {
   test(
     "a teammate who steers the owner's turn must have access too",
     async () => {
-      const f = await fixture();
+      const f = await ownerWithPrivateOtherRepo();
       await f.openTurn(f.owner);
       const args = { sql: "SELECT 1", repoId: f.other };
-      expect((await f.call("postgres_query", args)).envReads).toEqual([f.other]);
+      expect((await f.call("postgres_query", args)).credentialReads).toEqual([f.other]);
 
       await f.t.run(async (ctx) => {
         await ctx.db.insert("queuedMessages", {
@@ -241,7 +234,7 @@ describe("data tools called from a chat", () => {
       });
 
       const refused = await f.call("postgres_query", args);
-      expect(refused.envReads).toEqual([]);
+      expect(refused.credentialReads).toEqual([]);
       expect(refused.text).toContain("does not have access to this repo");
     },
     TIMEOUT_MS,
@@ -250,7 +243,7 @@ describe("data tools called from a chat", () => {
   test(
     "a background continuation keeps the asker of the turn before it",
     async () => {
-      const f = await fixture();
+      const f = await ownerWithPrivateOtherRepo();
       const turnId = await f.openTurn(f.teammate);
       await f.t.run(({ db }) => db.patch(turnId, { open: false, state: "done" }));
 
@@ -262,7 +255,7 @@ describe("data tools called from a chat", () => {
         sql: "SELECT 1",
         repoId: f.other,
       });
-      expect(refused.envReads).toEqual([]);
+      expect(refused.credentialReads).toEqual([]);
       expect(refused.text).toContain("you do not have access to this repo");
     },
     TIMEOUT_MS,
@@ -271,17 +264,17 @@ describe("data tools called from a chat", () => {
   test(
     "with no open turn, or in an automation run, only the own repo is readable",
     async () => {
-      const f = await fixture();
+      const f = await ownerWithPrivateOtherRepo();
       for (const token of ["chat", "automation"] as const) {
         const refused = await f.call(
           "postgres_query",
           { sql: "SELECT 1", repoId: f.other },
           token,
         );
-        expect(refused.envReads).toEqual([]);
+        expect(refused.credentialReads).toEqual([]);
         expect(refused.text).toContain("can read its own repo only");
         expect(
-          (await f.call("postgres_query", { sql: "SELECT 1" }, token)).envReads,
+          (await f.call("postgres_query", { sql: "SELECT 1" }, token)).credentialReads,
         ).toEqual([f.home]);
       }
     },
@@ -306,7 +299,6 @@ const rpcSchema = z.object({
     .optional(),
 });
 
-/** Stands in for mcp.supabase.com and records which project each call read. */
 function stubSupabase() {
   const calls: Array<{ tool?: string; project?: string; auth: string | null }> =
     [];
@@ -356,7 +348,7 @@ function stubSupabase() {
 test(
   "supabase tools reach another accessible repo even when the chat's repo has no Supabase, but never return its key",
   async () => {
-    const f = await fixture();
+    const f = await ownerWithPrivateOtherRepo();
     const calls = stubSupabase();
     f.envVars.set(f.other, [
       { key: "SUPABASE_ACCESS_TOKEN", value: "other-token" },

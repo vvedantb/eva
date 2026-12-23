@@ -20,14 +20,13 @@ const CONNECT_TIMEOUT_MS = 15_000;
 const CALL_TIMEOUT_MS = 30_000;
 
 const SUPABASE_REMOTE_URL = "https://mcp.supabase.com/mcp?read_only=true";
-/** Returns a key, so a sandbox may call it for its own repo only. */
-const KEY_TOOL = "get_anon_key";
+const KEY_RETURNING_TOOL = "get_anon_key";
 
 const READ_ONLY_SUPABASE_TOOLS = new Set([
   "execute_sql",
   "generate_typescript_types",
   "get_advisors",
-  KEY_TOOL,
+  KEY_RETURNING_TOOL,
   "get_logs",
   "get_project",
   "get_project_url",
@@ -390,7 +389,7 @@ export async function supabaseTools(
           } = input;
           const target = await resolveDataRepo(repoRefSchema.parse(input));
           if ("content" in target) return target;
-          if (tool.name === KEY_TOOL) {
+          if (tool.name === KEY_RETURNING_TOOL) {
             await assertRepoAccess(target.repoId, target.userId);
           }
           const current = await resolveCredentials(ctx, target.repoId);

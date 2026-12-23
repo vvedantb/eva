@@ -178,6 +178,16 @@ export function withSelfDefault<Ref extends EntityRef>(
   return { ...ref, id: entityId, kind: entityKind };
 }
 
+/**
+ * Repo and chat access checks for one MCP caller.
+ *
+ * `resolveDataRepo` picks the repo a read-only data tool reads, and the person
+ * it reads as. A sandbox token cannot vouch for that person: a chat's daemon
+ * keeps the token of whoever started it, so a teammate's message can run on the
+ * chat owner's token. Another repo's data is therefore authorised against the
+ * people who wrote in the open turn. A run without one (an automation) stays on
+ * its own repo.
+ */
 export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
   const { scopedRepoId } = credentials;
 
@@ -222,15 +232,6 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
     return { repoId: matched.repo.id };
   }
 
-  /**
-   * The repo a read-only data tool reads, and the person it reads as.
-   *
-   * A sandbox token cannot vouch for that person: a chat's daemon keeps the
-   * token of whoever started it, so a teammate's message can run on the chat
-   * owner's token. Another repo's data is therefore authorised against the
-   * people who wrote in the open turn. A run without one (an automation) stays
-   * on its own repo.
-   */
   async function resolveDataRepo(
     ref: RepoRef,
   ): Promise<

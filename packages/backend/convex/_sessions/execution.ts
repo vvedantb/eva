@@ -122,7 +122,6 @@ async function stageAndStartChatTurn(
     context: SessionChatContext;
     repo: Doc<"githubRepos">;
     actingUserId: Id<"users">;
-    /** Set on a retry that runs for someone other than the person who asked. */
     askedBy?: Id<"users">;
     steeredBy?: Id<"users">[];
     message: string;
