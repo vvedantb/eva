@@ -181,6 +181,7 @@ mock.module("../convex/_sandbox_runtime/git", () => ({
 
 beforeEach(() => {
   stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+  stubEnv("CONVEX_SITE_URL", "https://eva.test");
   Object.assign(vercel, {
     created: 0,
     live: new Set(),
