@@ -7,10 +7,7 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 export function useSessionPlanDocument(sessionId: Id<"sessions">) {
   const { basePath } = useRepo();
@@ -25,12 +22,11 @@ export function useSessionPlanDocument(sessionId: Id<"sessions">) {
   const savePlan = async (markdown: string) => {
     setIsSaving(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         updatePlanContent({
           id: sessionId,
           planContent: markdown,
         }),
-        "Plan saved",
         "Couldn't save plan",
         "session-plan-save",
       );

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { IconMessageReply } from "@tabler/icons-react";
 import { Button } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
-import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import { PREVIEW_COMMENTS_COPY, type PreviewCommentStatus } from "@eva/shared/previewComments";
 import type { ChatMessageActionItem } from "@/lib/components/chat/ChatMessageContextMenu";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import { CommentPost, type CommentAuthor } from "./CommentPost";
@@ -24,6 +24,7 @@ export function ThreadCard({
   commentId,
   author,
   at,
+  status,
   content,
   menuItems,
   className,
@@ -35,6 +36,7 @@ export function ThreadCard({
   commentId?: string;
   author: CommentAuthor;
   at: number;
+  status?: PreviewCommentStatus;
   content: string;
   menuItems: ChatMessageActionItem[];
   className?: string;
@@ -49,6 +51,7 @@ export function ThreadCard({
       commentId={commentId}
       author={author}
       at={at}
+      status={status}
       content={content}
       menuItems={menuItems}
       className={className}

@@ -197,6 +197,7 @@ export function SandboxPaneSlots({
               error={preview.error}
               iframeKey={preview.iframeKey}
               onRefresh={preview.reloadPreview}
+              onRestartProxy={preview.restartProxy}
               port={preview.effectivePort}
               onPortChange={preview.setPort}
               portOptions={previewPortOptions}

@@ -22,7 +22,7 @@ import {
 import { api, type Id } from "@eva/backend";
 import {
   PROJECT_MENU_LABELS,
-  projectCompletedCopy,
+  projectCompletedFailure,
   projectCopyActions,
   projectMenuActions,
   type ProjectCopyAction,
@@ -107,13 +107,11 @@ export function ProjectCardMenuItems({
   const groups = projectMenuActions({ archived, completed });
 
   const setDone = (next: boolean) => {
-    const copy = projectCompletedCopy(next);
-    setCompleted({ id: projectId, completed: next }).then(
-      () => toast.success(copy.success, { id: "project-completed" }),
-      (error) =>
-        toast.error(convexErrorMessage(error, copy.failure), {
-          id: "project-completed",
-        }),
+    const failure = projectCompletedFailure(next);
+    setCompleted({ id: projectId, completed: next }).catch((error) =>
+      toast.error(convexErrorMessage(error, failure), {
+        id: "project-completed",
+      }),
     );
   };
   const hasPrGroup = showPrActions && prs.length > 0;
@@ -183,7 +181,7 @@ export function ProjectCardMenuItems({
               const toastId = "project-regenerate-title";
               toast.loading("Regenerating title…", { id: toastId });
               regenerateTitle({ projectId }).then(
-                () => toast.success("Title updated", { id: toastId }),
+                () => toast.dismiss(toastId),
                 (error) =>
                   toast.error(
                     convexErrorMessage(error, "Couldn't regenerate title"),

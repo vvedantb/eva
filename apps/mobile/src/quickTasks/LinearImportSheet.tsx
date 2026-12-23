@@ -1,6 +1,6 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { linearImportedMessage, linearImportLabel, linearIssueTask, parseLinearIdentifiers } from "@eva/shared/linearImport";
+import { linearImportLabel, linearIssueTask, parseLinearIdentifiers } from "@eva/shared/linearImport";
 import { IconAlertCircle } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -46,7 +46,6 @@ export function LinearImportSheet({
         return;
       }
       await createBatch({ repoId, tasks: issues.map(linearIssueTask) });
-      toast.success(linearImportedMessage(issues.length), { id: "linear-import" });
       setInput("");
       setLoading(false);
       onOpenChange(false);

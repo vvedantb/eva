@@ -1,4 +1,5 @@
 import { convexTest } from "convex-test";
+import prosemirrorSync from "@convex-dev/prosemirror-sync/test";
 import workflowTest from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
@@ -9,6 +10,7 @@ import { isTrackedWorkflowRunning, workflow } from "../convex/workflowManager";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
+const PR_URL = "https://github.com/vvedantb/eva/pull/1";
 const OWNER = "clerk|agent-jobs-owner";
 const STRANGER = "clerk|agent-jobs-stranger";
 
@@ -29,6 +31,7 @@ afterEach(() => {
 
 async function createFixture() {
   const t = convexTest(schema, modules);
+  prosemirrorSync.register(t);
   workflowTest.register(t);
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert("users", { clerkId: OWNER });
@@ -41,7 +44,10 @@ async function createFixture() {
     });
     const docId = await ctx.db.insert("docs", {
       repoId,
-      title: "Spec",
+      kind: "pr-recap",
+      prUrl: PR_URL,
+      prNumber: 1,
+      title: "Recap",
       content: "",
       createdAt: 0,
       updatedAt: 0,
@@ -100,21 +106,26 @@ async function createFixture() {
       workflowId,
     });
   const owner = t.withIdentity({ subject: OWNER });
-  const startTestGen = async () => {
-    await owner.mutation(api.testGenWorkflow.startTestGen, {
-      docId: ids.docId,
+  const startRecap = async () => {
+    const { docId, workflowId } = await t.mutation(internal.docs.startPrRecap, {
+      repoId: ids.repoId,
+      userId: ids.userId,
+      installationId: 1,
+      owner: "vvedantb",
+      name: "eva",
+      prUrl: PR_URL,
+      prNumber: 1,
+      prTitle: "Recap",
+      headSha: "head",
     });
-    const doc = await t.run(async (ctx) => ctx.db.get(ids.docId));
-    if (doc?.activeWorkflowId === undefined) {
-      throw new Error("Test generation did not start");
-    }
-    return doc.activeWorkflowId;
+    expect(docId).toBe(ids.docId);
+    return workflowId;
   };
   return {
     t,
     ...ids,
     owner,
-    startTestGen,
+    startRecap,
     stranger: t.withIdentity({ subject: STRANGER }),
     scheduled,
     streamingRows,
@@ -132,7 +143,7 @@ describe("startAgentJob", () => {
         await ctx.db.patch(f.docId, { activeWorkflowId: "ended-workflow" });
       });
 
-      const workflowId = await f.startTestGen();
+      const workflowId = await f.startRecap();
       expect(workflowId).not.toBe("ended-workflow");
       expect(await f.scheduled()).toContainEqual({
         name: "agentJobs:handleStale",
@@ -140,7 +151,7 @@ describe("startAgentJob", () => {
       });
 
       await expect(
-        f.owner.mutation(api.testGenWorkflow.startTestGen, { docId: f.docId }),
+        f.startRecap(),
       ).rejects.toThrow("Another document task is still running");
       const after = await f.t.run(async (ctx) => ctx.db.get(f.docId));
       expect(after?.activeWorkflowId).toBe(workflowId);
@@ -208,7 +219,7 @@ describe("agentJobs:handleCompletion", () => {
     async () => {
       const f = await createFixture();
       const sendEvent = vi.spyOn(workflow, "sendEvent");
-      const workflowId = await f.startTestGen();
+      const workflowId = await f.startRecap();
       const lease = await f.openTurn(
         f.docId,
         String(f.docId),
@@ -249,7 +260,7 @@ describe("agentJobs.handleStale backstop", () => {
       await f.t.run(async (ctx) => {
         await ctx.db.patch(f.docId, {
           activeWorkflowId: "wf-doc",
-          testGenStatus: "running",
+          prRecapStatus: "pending",
         });
       });
       const lease = await f.openTurn(
@@ -280,7 +291,7 @@ describe("agentJobs.handleStale backstop", () => {
       expect(turn?.open).toBe(false);
       expect(turn?.state).toBe("error");
       expect(doc?.activeWorkflowId).toBeUndefined();
-      expect(doc?.testGenStatus).toBe("error");
+      expect(doc?.prRecapStatus).toBe("error");
       expect(await f.streamingRows(String(f.docId))).toHaveLength(0);
       expect(await f.scheduled()).toContainEqual({
         name: "sandbox:deleteSandbox",
@@ -334,39 +345,38 @@ describe("agentJobs.handleStale backstop", () => {
 
 describe("stopAgentJob", () => {
   test(
-    "cancelling test generation stops the workflow and tears the job down",
+    "cancelling a run stops its workflow and tears the job down",
     async () => {
       const f = await createFixture();
-      const workflowId = await f.startTestGen();
+      const workflowId = await f.startRecap();
+      const streamingEntityId = automationRunStreamingEntityId(f.runId);
       await f.t.run(async (ctx) => {
-        await ctx.db.patch(f.docId, { testGenStatus: "running" });
+        await ctx.db.patch(f.runId, { activeWorkflowId: workflowId });
       });
       const lease = await f.openTurn(
-        f.docId,
-        String(f.docId),
-        "sbx-gen",
+        f.runId,
+        streamingEntityId,
+        "sbx-run",
         workflowId,
       );
-      await f.addStreamingRow(String(f.docId));
+      await f.addStreamingRow(streamingEntityId);
 
-      await f.owner.mutation(api.testGenWorkflow.cancelTestGen, {
-        docId: f.docId,
-      });
+      await f.owner.mutation(api.automations.cancelRun, { runId: f.runId });
 
-      const { doc, turn, running } = await f.t.run(async (ctx) => ({
-        doc: await ctx.db.get(f.docId),
+      const { run, turn, running } = await f.t.run(async (ctx) => ({
+        run: await ctx.db.get(f.runId),
         turn: await ctx.db.get(lease.turnId),
         running: await isTrackedWorkflowRunning(ctx, workflowId),
       }));
       expect(running).toBe(false);
       expect(turn?.open).toBe(false);
       expect(turn?.state).toBe("cancelled");
-      expect(doc?.activeWorkflowId).toBeUndefined();
-      expect(doc?.testGenStatus).toBeUndefined();
-      expect(await f.streamingRows(String(f.docId))).toHaveLength(0);
+      expect(run?.status).toBe("cancelled");
+      expect(run?.activeWorkflowId).toBeUndefined();
+      expect(await f.streamingRows(streamingEntityId)).toHaveLength(0);
       expect(await f.scheduled()).toContainEqual({
         name: "sandbox:deleteSandbox",
-        args: { sandboxId: "sbx-gen", repoId: f.repoId },
+        args: { sandboxId: "sbx-run", repoId: f.repoId },
       });
     },
     TIMEOUT_MS,

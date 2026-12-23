@@ -8,6 +8,8 @@ import {
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { coordinatorProjectId } from "../_sessions/record";
+import { notifyThreadAnswer } from "../_mentions/notifyChatMentions";
+import { bumpThreadRoot } from "../_messages/replies";
 import { isTaskEvent } from "../_messages/taskEvents";
 import { isCoordinatorWakePrompt } from "./coordinatorWakeDelivery";
 
@@ -32,21 +34,24 @@ function isQuotablePersonMessage(
  * assistant row, each with a quote of the person's message it answers. A
  * thread turn or a failed turn posts one bubble with no quote; only the
  * `<reply>` tags come out. Runs in the
- * same mutation that writes the reply, so no client sees the tags. On an
- * automatic wake turn only preview comments are quoted, even a single one:
- * the reply lands far from the comment, and the comments drawer shows every
- * reply that quotes its comment.
+ * same mutation that writes the reply, so no client sees the tags.
+ *
+ * On an automatic wake turn only preview comments are quoted, even a single
+ * one, and those parts leave the main chat: each posts in its comment's
+ * thread and notifies the commenter. The turn's own row takes the first part
+ * that stays in the chat, and moves to a thread only when none does. The
+ * quote stays on thread parts: `unansweredComment` and `evaPostsOf` read it.
  */
 export async function splitCoordinatorTurnReply(
   ctx: MutationCtx,
   params: {
     session: Doc<"sessions">;
-    chatId: Id<"sessionChats">;
+    chat: Doc<"sessionChats">;
     turn: Doc<"turns">;
   },
 ): Promise<void> {
-  const { turn, chatId } = params;
-  if (coordinatorProjectId(params.session) === undefined) return;
+  const { session, turn, chat } = params;
+  if (coordinatorProjectId(session) === undefined) return;
   if (turn.placeholderMessageId === undefined) return;
   const reply = await ctx.db.get(turn.placeholderMessageId);
   if (!reply || reply.role !== "assistant" || !hasReplyParts(reply.content)) {
@@ -68,7 +73,7 @@ export async function splitCoordinatorTurnReply(
       const id = ctx.db.normalizeId("messages", quotedId);
       const row = id ? await ctx.db.get(id) : null;
       if (
-        isQuotablePersonMessage(row, chatId) &&
+        isQuotablePersonMessage(row, chat._id) &&
         (!wake || row.annotation !== undefined)
       ) {
         rows.set(quotedId, row);
@@ -78,27 +83,43 @@ export async function splitCoordinatorTurnReply(
   const parts = splitCoordinatorReply(reply.content, (id) => rows.has(id), {
     quoteSinglePart: wake,
   });
-  const quoteOf = (messageId: string | undefined) => {
-    const row = messageId === undefined ? undefined : rows.get(messageId);
-    return row ? { messageId: row._id, text: replyQuoteText(row.content) } : undefined;
-  };
-
-  const [first, ...rest] = parts;
-  if (!first) return;
-  await ctx.db.patch(reply._id, {
-    content: first.text,
-    replyQuote: quoteOf(first.quotedMessageId),
+  const bubbles = parts.map((part) => {
+    const quoted =
+      part.quotedMessageId === undefined ? undefined : rows.get(part.quotedMessageId);
+    return { text: part.text, quoted, thread: wake ? quoted : undefined };
   });
+  const own = bubbles.find((bubble) => bubble.thread === undefined) ?? bubbles[0];
+  if (!own) return;
   const finishedAt = reply.finishedAt ?? Date.now();
-  for (const part of rest) {
-    await ctx.db.insert("messages", {
-      parentId: chatId,
-      role: "assistant",
-      content: part.text,
-      timestamp: reply.timestamp,
-      finishedAt,
-      model: reply.model,
-      replyQuote: quoteOf(part.quotedMessageId),
+  for (const bubble of bubbles) {
+    const { quoted, thread } = bubble;
+    const placed = {
+      content: bubble.text,
+      replyQuote: quoted
+        ? { messageId: quoted._id, text: replyQuoteText(quoted.content) }
+        : undefined,
+      replyTo: thread?._id,
+    };
+    if (bubble === own) {
+      await ctx.db.patch(reply._id, placed);
+    } else {
+      await ctx.db.insert("messages", {
+        parentId: chat._id,
+        role: "assistant",
+        timestamp: reply.timestamp,
+        finishedAt,
+        model: reply.model,
+        ...placed,
+      });
+    }
+    if (thread === undefined) continue;
+    await bumpThreadRoot(ctx, thread._id, undefined, finishedAt);
+    if (thread.userId === undefined) continue;
+    await notifyThreadAnswer(ctx, {
+      askerId: thread.userId,
+      rootId: thread._id,
+      content: bubble.text,
+      surface: { kind: "session", session, chat },
     });
   }
 }

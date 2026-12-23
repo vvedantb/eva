@@ -14,6 +14,7 @@ import {
   type PrOwnerRef,
 } from "./store";
 import {
+  PR_WATCH_CLAIM_MS,
   PR_WATCH_DEBOUNCE_MS,
   prWatchEndedAlert,
   prWatchEndValidator,
@@ -260,6 +261,14 @@ export const claimCheck = internalMutation({
     const baseline =
       watch.headSha === undefined && checkAt === watch.startedAt;
     if (!debounced && !baseline) return null;
+    const now = Date.now();
+    if (
+      watch.checkingSince !== undefined &&
+      now - watch.checkingSince < PR_WATCH_CLAIM_MS
+    ) {
+      await scheduleWatchCheck(ctx, row, PR_WATCH_DEBOUNCE_MS);
+      return null;
+    }
     const repo = await ctx.db.get(row.repoId);
     const chat = await activePrChat(ctx, row.owner);
     const clerkUserId = chat?.user.clerkId;
@@ -272,8 +281,12 @@ export const claimCheck = internalMutation({
       await setPullRequestWatch(ctx, row._id, undefined);
       return null;
     }
-    const { checkAt: _claimed, ...rest } = watch;
-    if (debounced) await setPullRequestWatch(ctx, row._id, rest);
+    const { checkAt: due, checkingSince: _expired, ...rest } = watch;
+    await setPullRequestWatch(ctx, row._id, {
+      ...rest,
+      ...(debounced ? {} : { checkAt: due }),
+      checkingSince: now,
+    });
     return {
       watch: rest,
       prUrl: row.prUrl,
@@ -290,19 +303,22 @@ export const claimCheck = internalMutation({
 export const recordCheck = internalMutation({
   args: {
     pullRequestId: v.id("pullRequests"),
-    startedAt: v.number(),
+    claimed: prWatchValidator,
     next: v.union(prWatchValidator, v.null()),
     retryInMs: v.optional(v.number()),
     ended: v.optional(prWatchEndValidator),
   },
   returns: v.null(),
-  handler: async (ctx, { pullRequestId, startedAt, next, retryInMs, ended }) => {
+  handler: async (ctx, { pullRequestId, claimed, next, retryInMs, ended }) => {
     const row = await ctx.db.get(pullRequestId);
     const current = row?.watch;
-    if (!row || current === undefined || current.startedAt !== startedAt) {
+    if (!row || current === undefined || current.startedAt !== claimed.startedAt) {
       return null;
     }
-    if (next === null) {
+    const budgetReset =
+      current.commentWakes < claimed.commentWakes ||
+      (current.botWakes ?? 0) < (claimed.botWakes ?? 0);
+    if (next === null || (ended !== undefined && !budgetReset)) {
       await setPullRequestWatch(ctx, row._id, undefined);
       if (ended !== undefined) {
         await postWatchEndedAlert(ctx, row, ended);
@@ -311,6 +327,7 @@ export const recordCheck = internalMutation({
     }
     const stored = {
       ...next,
+      ...(budgetReset ? { commentWakes: 0, botWakes: 0 } : {}),
       ...(current.checkAt === undefined ? {} : { checkAt: current.checkAt }),
     };
     await setPullRequestWatch(ctx, row._id, stored);

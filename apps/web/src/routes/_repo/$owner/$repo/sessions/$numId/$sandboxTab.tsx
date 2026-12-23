@@ -1,10 +1,11 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-
+import { SESSION_PROPERTIES_TAB } from "@eva/shared/quickTaskSessionPage";
 import {
   isDiffView,
   isLegacyDesktopSandboxTab,
   isLegacyDiffsSandboxTab,
   isLegacyPrSandboxTab,
+  isLegacyTaskSandboxTab,
   reviewPathFromSearch,
   splitCorruptedSandboxTabParam,
 } from "@/lib/search-params";
@@ -93,6 +94,18 @@ export const Route = createFileRoute(
           repo: params.repo,
           numId: params.numId,
           sandboxTab: "computer",
+        },
+        replace: true,
+      });
+    }
+    if (isLegacyTaskSandboxTab(params.sandboxTab)) {
+      throw redirect({
+        to: "/$owner/$repo/sessions/$numId/$sandboxTab",
+        params: {
+          owner: params.owner,
+          repo: params.repo,
+          numId: params.numId,
+          sandboxTab: SESSION_PROPERTIES_TAB,
         },
         replace: true,
       });

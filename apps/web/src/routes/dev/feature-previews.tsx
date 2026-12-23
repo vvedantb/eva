@@ -637,6 +637,7 @@ function PreviewToolsPreview() {
                 previewInfo={{ url: "http://localhost:5173", port: 5173 }}
                 isLoading={false}
                 onRefresh={() => {}}
+                onRestartProxy={() => {}}
                 containerRef={containerRef}
                 iframeElement={null}
                 port={5173}

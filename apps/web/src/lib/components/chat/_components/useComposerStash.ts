@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionReturnType } from "convex/server";
@@ -55,6 +55,12 @@ async function fileFromStashAttachment(
   }
 }
 
+function joinPrompts(first: string, second: string): string {
+  if (first.trim() === "") return second;
+  if (second.trim() === "") return first;
+  return `${first}\n\n${second}`;
+}
+
 export function useComposerStash({
   repoId,
   mentionRef,
@@ -63,6 +69,10 @@ export function useComposerStash({
   mentionRef: RefObject<MentionTextareaHandle | null>;
 }) {
   const { textInput, attachments } = usePromptInputController();
+  const latestInput = useRef(textInput);
+  useEffect(() => {
+    latestInput.current = textInput;
+  }, [textInput]);
   const uploadChatAttachments = useUploadChatAttachments();
   const entries = useQuery(api.promptStash.listForRepo, { repoId }) ?? [];
 
@@ -97,7 +107,10 @@ export function useComposerStash({
       : visibleSnapshot.trim();
 
     textInput.clear();
-    const putTextBack = () => textInput.setInput(visibleSnapshot);
+    const putTextBack = () => {
+      const { value, setInput } = latestInput.current;
+      setInput(joinPrompts(visibleSnapshot, value));
+    };
 
     let attachmentStorageIds: Id<"_storage">[] = [];
     try {
@@ -167,10 +180,8 @@ export function useComposerStash({
     const { displayText, tokenMap } = tokenizedToEditable(entry.content);
     mentionRef.current?.addTokenMap(tokenMap);
 
-    const current = textInput.value;
-    const next =
-      current.trim() === "" ? displayText : `${current}\n\n${displayText}`;
-    textInput.setInput(next);
+    const { value, setInput } = latestInput.current;
+    setInput(joinPrompts(value, displayText));
 
     if (restoredFiles.length > 0) {
       attachments.add(restoredFiles);

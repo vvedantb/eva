@@ -156,6 +156,7 @@ async function syncSkillsForTarget(
   ctx: ActionCtx,
   target: SyncTarget,
 ): Promise<SyncOutcome> {
+  const syncedAt = Date.now();
   const octokit = await getInstallationOctokit(target.installationId);
   const directoriesByRoot = await Promise.all(
     SKILLS_ROOT_PATHS.map((rootPath) =>
@@ -180,7 +181,7 @@ async function syncSkillsForTarget(
     const result = await ctx.runMutation(internal.repoSkills.applyGithubSync, {
       repoId: target.canonicalRepoId,
       skills: [],
-      syncedAt: Date.now(),
+      syncedAt,
     });
     return { ...result, skipped, warnings };
   }
@@ -213,7 +214,7 @@ async function syncSkillsForTarget(
   const result = await ctx.runMutation(internal.repoSkills.applyGithubSync, {
     repoId: target.canonicalRepoId,
     skills,
-    syncedAt: Date.now(),
+    syncedAt,
   });
   return { ...result, skipped, warnings };
 }

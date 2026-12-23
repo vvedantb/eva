@@ -86,6 +86,14 @@ export function TaskDescription({
     if (!isEditing && canEditTaskText) {
       setEditValue(desc);
       setIsEditing(true);
+      requestAnimationFrame(() => {
+        const element = mentionRef.current?.getElement();
+        if (!element) return;
+        element.focus();
+        const selection = window.getSelection();
+        selection?.selectAllChildren(element);
+        selection?.collapseToEnd();
+      });
     }
   };
 
@@ -109,7 +117,14 @@ export function TaskDescription({
         )}
       >
         {isEditing ? (
-          <div>
+          <div
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || event.defaultPrevented) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setIsEditing(false);
+            }}
+          >
             <DescriptionMentionEditor
               ref={mentionRef}
               value={editValue}
@@ -118,7 +133,6 @@ export function TaskDescription({
               onImageFiles={(files) => void addFiles.add(files)}
               placeholder="Add description..."
               minHeight="min-h-[160px]"
-              className="rounded-none border-0 px-0 py-0 shadow-none focus-visible:ring-0"
             />
           </div>
         ) : desc ? (

@@ -4,9 +4,14 @@ import {
   isSimpleViewPartOn,
   type SimpleViewFlags,
 } from "@eva/shared/simpleView";
-import { PROJECT_PREVIEW_PANEL_TAB } from "@/lib/components/projects/projectSandboxTabs";
+import {
+  PROJECT_DETAILS_TAB,
+  PROJECT_PREVIEW_PANEL_TAB,
+} from "@/lib/components/projects/projectSandboxTabs";
 
 const SIMPLE_VIEW_SANDBOX_TABS = new Set([
+  "properties",
+  PROJECT_DETAILS_TAB,
   "preview",
   "browser",
   "task-preview",

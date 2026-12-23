@@ -17,7 +17,10 @@ import {
   setPullRequestState,
 } from "../_pullRequests/store";
 import { notifyIfSessionPrsSettled } from "./prSettled";
-import { schedulePrTitleSync } from "../_github/prTitleSync";
+import {
+  schedulePrTitleSync,
+  syncPrTitleIfRenamed,
+} from "../_github/prTitleSync";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findEntitySession, isStandaloneSession } from "./owner";
@@ -114,6 +117,12 @@ export const recordSessionPr = internalMutation({
       baseBranch: args.baseBranch,
       title: args.title,
     });
+    if (args.sessionRepoId === undefined) {
+      await syncPrTitleIfRenamed(ctx, {
+        prUrl: args.prUrl,
+        sentTitle: args.title,
+      });
+    }
     await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
     return null;
   },
@@ -220,8 +229,13 @@ export const markTitleRegenerating = internalMutation({
   },
 });
 
+/** Ends a regeneration. Its title applies only if nobody renamed the session meanwhile. */
 export const applyRegeneratedTitle = internalMutation({
-  args: { sessionId: v.id("sessions"), title: v.optional(v.string()) },
+  args: {
+    sessionId: v.id("sessions"),
+    previousTitle: v.string(),
+    title: v.optional(v.string()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
@@ -230,6 +244,7 @@ export const applyRegeneratedTitle = internalMutation({
     const shouldApply =
       title !== undefined &&
       title.length > 0 &&
+      session.title === args.previousTitle &&
       title !== session.title &&
       title !== DEFAULT_SESSION_TITLE;
     await ctx.db.patch(args.sessionId, {
@@ -246,7 +261,6 @@ export const applyRegeneratedTitle = internalMutation({
       await schedulePrTitleSync(ctx, {
         repoId: primaryPr.repoId,
         prUrl: primaryPr.prUrl,
-        title,
       });
     }
     return null;
@@ -323,5 +337,34 @@ export const getRevertContext = internalQuery({
       turnNumber,
       chatId: chat._id,
     };
+  },
+});
+
+const RESTORE_HOLD_MS = 3 * 60_000;
+
+/**
+ * Holds the session for a workspace restore: until `finishRestore`, no agent
+ * takes a turn. False when a turn is already open.
+ */
+export const beginRestore = internalMutation({
+  args: { sessionId: v.id("sessions") },
+  returns: v.boolean(),
+  handler: async (ctx, { sessionId }) => {
+    if (await hasOpenChatTurn(ctx.db, sessionId)) return false;
+    await ctx.db.patch(sessionId, {
+      restoringUntil: Date.now() + RESTORE_HOLD_MS,
+    });
+    return true;
+  },
+});
+
+export const finishRestore = internalMutation({
+  args: { sessionId: v.id("sessions") },
+  returns: v.null(),
+  handler: async (ctx, { sessionId }) => {
+    if (await ctx.db.get(sessionId)) {
+      await ctx.db.patch(sessionId, { restoringUntil: undefined });
+    }
+    return null;
   },
 });

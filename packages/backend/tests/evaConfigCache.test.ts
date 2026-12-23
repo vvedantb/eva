@@ -62,6 +62,7 @@ async function fixture() {
       owner: "acme",
       name: "mono",
       ref: "main",
+      readAt: Date.now(),
       configText,
       mcpText,
     });

@@ -1,9 +1,23 @@
 import { previewCommentAttachments } from "@eva/shared/attachmentLabels";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import type { PreviewCommentStatus } from "@eva/shared/previewComments";
 import { IconWorld } from "@tabler/icons-react-native";
+import { toast } from "@vvedantb/native-ui/toast";
 import { Pressable, Text, View } from "react-native";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useScheme } from "@/ui/theme";
+
+/** A comment's status before its time, inside that text. A tap says what it means. */
+export function CommentStatusLabel({ status }: { status: PreviewCommentStatus }) {
+  return (
+    <>
+      <Text accessibilityRole="button" accessibilityHint={status.hint} onPress={() => toast(status.hint, { id: "comment-status" })}>
+        {status.label}
+      </Text>
+      {" · "}
+    </>
+  );
+}
 
 export function PreviewCommentPage({
   comment: { pagePath, pageTitle },

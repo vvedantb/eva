@@ -19,7 +19,6 @@ type Fake = {
 const actionArgs = z.object({
   repoId: z.string(),
   sandboxId: z.string().optional(),
-  existingSandboxId: z.string().optional(),
 });
 
 function fakeStep(failOn: string, opts: { deleteFails?: boolean } = {}): Fake {
@@ -35,7 +34,7 @@ function fakeStep(failOn: string, opts: { deleteFails?: boolean } = {}): Fake {
         switch (name) {
           case "sandbox:createOrResumeSandbox":
             return {
-              sandboxId: args.existingSandboxId ?? FRESH_SANDBOX,
+              sandboxId: FRESH_SANDBOX,
               resumeFellBack: false,
             };
           case "sandbox:startupCommandsMarkerExists":
@@ -106,7 +105,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("a half-prepared ephemeral sandbox is deleted", () => {
+describe("a half-prepared sandbox is deleted", () => {
   test.each([
     "sandbox:setupSandboxBranch",
     "sandbox:restoreSeededRuntimeState",
@@ -114,7 +113,7 @@ describe("a half-prepared ephemeral sandbox is deleted", () => {
   ])("when %s throws after create", async (failOn) => {
     const fake = fakeStep(failOn);
     await expect(
-      prepareSandboxSteps(fake.step, { ...BASE_ARGS, ephemeral: true }),
+      prepareSandboxSteps(fake.step, BASE_ARGS),
     ).rejects.toThrow(`${failOn} failed`);
     expect(fake.deleted).toEqual([
       { sandboxId: FRESH_SANDBOX, repoId: REPO_ID },
@@ -124,36 +123,16 @@ describe("a half-prepared ephemeral sandbox is deleted", () => {
   test("a failed delete still surfaces the original error", async () => {
     const fake = fakeStep("sandbox:setupSandboxBranch", { deleteFails: true });
     await expect(
-      prepareSandboxSteps(fake.step, { ...BASE_ARGS, ephemeral: true }),
+      prepareSandboxSteps(fake.step, BASE_ARGS),
     ).rejects.toThrow("sandbox:setupSandboxBranch failed");
   });
 });
 
-describe("sandboxes the prepare does not own are left alone", () => {
-  test("a non-ephemeral sandbox belongs to its entity", async () => {
-    const fake = fakeStep("sandbox:setupSandboxBranch");
-    await expect(
-      prepareSandboxSteps(fake.step, { ...BASE_ARGS, ephemeral: false }),
-    ).rejects.toThrow();
-    expect(fake.deleted).toEqual([]);
-  });
-
-  test("a reused sandbox is not deleted, even for an ephemeral run", async () => {
-    const fake = fakeStep("sandbox:setupSandboxBranch");
-    await expect(
-      prepareSandboxSteps(fake.step, {
-        ...BASE_ARGS,
-        ephemeral: true,
-        existingSandboxId: "sbx_existing",
-      }),
-    ).rejects.toThrow();
-    expect(fake.deleted).toEqual([]);
-  });
-
-  test("a successful prepare returns the sandbox and deletes nothing", async () => {
+describe("a prepared sandbox is kept", () => {
+  test("a successful prepare returns it and deletes nothing", async () => {
     const fake = fakeStep("none");
     await expect(
-      prepareSandboxSteps(fake.step, { ...BASE_ARGS, ephemeral: true }),
+      prepareSandboxSteps(fake.step, BASE_ARGS),
     ).resolves.toEqual({ sandboxId: FRESH_SANDBOX, resumeFellBack: false });
     expect(fake.deleted).toEqual([]);
   });

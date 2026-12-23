@@ -8,7 +8,7 @@ import {
   SettingsSection,
 } from "@vvedantb/ui";
 import { useState } from "react";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 interface WorkProfileDraft {
   headline: string;
@@ -59,9 +59,8 @@ export function WorkProfileSection() {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         upsert(draft),
-        "Work profile saved",
         "Couldn't save work profile",
         "work-profile",
       );

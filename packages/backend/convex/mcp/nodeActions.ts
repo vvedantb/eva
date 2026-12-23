@@ -1138,20 +1138,21 @@ export const mcpCancelQueuedMessages = internalAction({
       doomed = [match];
     }
 
+    const cancelled: { id: string; content: string }[] = [];
     for (const message of doomed) {
-      await runAsUser("mutation", clerkUserId, "queuedMessages:remove", {
-        id: message._id,
-      });
+      const removed = await runAsUser(
+        "mutation",
+        clerkUserId,
+        "queuedMessages:remove",
+        { id: message._id },
+      );
+      if (removed === true) {
+        cancelled.push({ id: message._id, content: message.content });
+      }
     }
 
     const remaining = await listQueuedAsUser(clerkUserId, id);
-    const stillQueued = new Set(remaining.map((message) => message._id));
-    return {
-      cancelled: doomed
-        .filter((message) => !stillQueued.has(message._id))
-        .map((message) => ({ id: message._id, content: message.content })),
-      remaining: remaining.length,
-    };
+    return { cancelled, remaining: remaining.length };
   },
 });
 

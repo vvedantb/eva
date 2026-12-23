@@ -1,27 +1,48 @@
 import { api, type Id } from "@eva/backend";
-import { chatSourceKindLabel, chatSourceShortLabel, type ChatSourceKind, type ChatSourceLabelFields } from "@eva/shared";
+import { chatSourceKindLabel, chatSourceShortLabel, repoBasePath, type ChatSourceKind, type ChatSourceLabelFields } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
+  IconClipboard,
   IconCode,
   IconFile,
   IconLayoutKanban,
+  IconLink,
+  IconMarkdown,
   IconMessage,
+  IconPencil,
   IconTerminal2,
   IconTrash,
   type IconProps,
 } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
-import { ConfirmDialog, EmptyState, ListDivider, SheetRow, MenuDivider, MenuSheet } from "@vvedantb/native-ui/primitives";
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  EmptyState,
+  Input,
+  ListDivider,
+  MenuDivider,
+  MenuSheet,
+  SheetRow,
+} from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { usePerAppRows } from "@eva/shared/appFilter";
-import { useMutation, useQuery } from "convex/react";
+import { isListedDoc } from "@eva/shared/docList";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
-import { useState, type ComponentType } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { useRef, useState, type ComponentRef, type ComponentType } from "react";
+import { FlatList, Pressable, Text, View, type TextInput } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { META_TEXT } from "@/quickTasks/QuickTaskRow";
+import { WEB_URL } from "@/config";
+import { copyText } from "@/ui/copyText";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { AppMark, type App } from "@/ui/AppFilter";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
@@ -61,8 +82,8 @@ export function DocsOptionsButton() {
 
 /**
  * Every app's documents in one list, most recently updated first, each row
- * led by its app's logo, as the web's Documents rail. PR recaps stay hidden;
- * chat documents show while "Show chat documents" is on.
+ * led by its app's logo, as the web's Documents rail. Only `isListedDoc`
+ * rows show; chat documents show while "Show chat documents" is on.
  */
 export function DocsSection() {
   const repos = useQuery(api.githubRepos.list, {});
@@ -78,7 +99,7 @@ export function DocsSection() {
   const repoById = new Map(repos.map((repo) => [repo._id, repo]));
   const seen = new Set<string>();
   const rows = docs
-    .filter((doc) => doc.kind !== "pr-recap")
+    .filter(isListedDoc)
     .filter((doc) => showChatDocs || !doc.source)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .flatMap((doc) => {
@@ -167,15 +188,49 @@ export function ChatSourceBadge({ source }: { source: ChatSourceLabelFields }) {
   );
 }
 
-type DocMenuTarget = Pick<DocRow, "_id" | "title" | "source">;
+type DocMenuTarget = Pick<DocRow, "_id" | "title" | "source" | "repoId" | "numId" | "hasContent">;
 
 export function useDocActions() {
   const router = useRouter();
   const theme = EVA_THEME[useScheme()];
   const [target, setTarget] = useState<DocMenuTarget | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DocMenuTarget | null>(null);
+  const [renameTarget, setRenameTarget] = useState<DocMenuTarget | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [isRenaming, setIsRenaming] = useState(false);
+  const renameInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const convex = useConvex();
+  const repos = useQuery(api.githubRepos.list, {});
+  const updateDoc = useMutation(api.docs.update);
   const removeDoc = useMutation(api.docs.remove);
   const source = target?.source;
+  const targetRepo = repos?.find((repo) => repo._id === target?.repoId);
+  const link =
+    targetRepo && target?.numId !== undefined ? `${WEB_URL}${repoBasePath(targetRepo)}/documents/${target.numId}` : undefined;
+
+  const pick = (action: (doc: DocMenuTarget) => void) => () => {
+    if (!target) return;
+    setTarget(null);
+    action(target);
+  };
+
+  const copyMarkdown = async (doc: DocMenuTarget) => {
+    const full = await convex.query(api.docs.get, { id: doc._id });
+    if (!full) throw new Error("Document not found");
+    await copyText(full.content);
+  };
+
+  const canSaveRename = renameValue.trim() !== "" && !isRenaming;
+  const saveRename = () => {
+    if (!renameTarget || !canSaveRename) return;
+    setIsRenaming(true);
+    updateDoc({ id: renameTarget._id, title: renameValue.trim() })
+      .then(() => {
+        setRenameTarget(null);
+      })
+      .catch(() => toast.error("Couldn't rename document", { id: "document-rename" }))
+      .then(() => setIsRenaming(false));
+  };
 
   const dialogs = (
     <>
@@ -200,15 +255,58 @@ export function useDocActions() {
           </>
         ) : null}
         <SheetRow
-          icon={IconTrash}
-          title="Delete"
-          danger
-          onPress={() => {
-            setDeleteTarget(target);
-            setTarget(null);
-          }}
+          icon={IconPencil}
+          title="Rename"
+          onPress={pick((doc) => {
+            setRenameValue(doc.title);
+            setRenameTarget(doc);
+          })}
         />
+        <SheetRow icon={IconClipboard} title="Copy title" onPress={pick((doc) => void copyText(doc.title))} />
+        {link ? <SheetRow icon={IconLink} title="Copy link" onPress={pick(() => void copyText(link))} /> : null}
+        <SheetRow
+          icon={IconMarkdown}
+          title="Copy Markdown"
+          disabled={target?.hasContent === false}
+          onPress={pick((doc) => {
+            copyMarkdown(doc).then(
+              () => toast.success("Markdown copied", { id: "doc-copy" }),
+              () => toast.error("Couldn't copy the document", { id: "doc-copy" }),
+            );
+          })}
+        />
+        <MenuDivider />
+        <SheetRow icon={IconTrash} title="Delete" danger onPress={pick(setDeleteTarget)} />
       </MenuSheet>
+      <Dialog
+        open={renameTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRenameTarget(null);
+        }}
+      >
+        <DialogContent onShow={() => renameInput.current?.focus()}>
+          <DialogHeader>
+            <DialogTitle>Rename document</DialogTitle>
+          </DialogHeader>
+          <Input
+            ref={renameInput}
+            accessibilityLabel="Document title"
+            value={renameValue}
+            onChangeText={setRenameValue}
+            onSubmitEditing={saveRename}
+            returnKeyType="done"
+            selectTextOnFocus
+          />
+          <DialogFooter>
+            <Button variant="ghost" disabled={isRenaming} onPress={() => setRenameTarget(null)}>
+              Cancel
+            </Button>
+            <Button disabled={!canSaveRename} onPress={saveRename}>
+              {isRenaming ? "Saving…" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => {
@@ -229,7 +327,6 @@ export function useDocActions() {
         onConfirm={() => {
           if (!deleteTarget) return;
           removeDoc({ id: deleteTarget._id })
-            .then(() => toast.success("Document deleted", { id: "doc-delete" }))
             .catch(() => toast.error("Couldn't delete document", { id: "doc-delete" }));
         }}
       />

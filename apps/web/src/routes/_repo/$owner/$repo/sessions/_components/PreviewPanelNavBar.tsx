@@ -22,6 +22,7 @@ import {
   IconPictureInPicture,
   IconPlayerStop,
   IconPlug,
+  IconRefresh,
 } from "@tabler/icons-react";
 import {
   PreviewNavBar,
@@ -41,6 +42,7 @@ export function PreviewPanelNavBar({
   previewInfo,
   isLoading,
   onRefresh,
+  onRestartProxy,
   containerRef,
   iframeElement,
   onToggleFullscreen,
@@ -60,6 +62,7 @@ export function PreviewPanelNavBar({
   previewInfo: PreviewInfo | null;
   isLoading: boolean;
   onRefresh: () => void;
+  onRestartProxy: () => void;
   containerRef: RefObject<HTMLDivElement | null>;
   iframeElement?: HTMLIFrameElement | null;
   onToggleFullscreen?: () => void;
@@ -157,15 +160,19 @@ export function PreviewPanelNavBar({
           disabled={webMcp.disabled}
           onSelect={webMcp.discover}
         />
+        <DropdownMenuSeparator />
+        <PreviewToolItem
+          icon={<IconRefresh className="size-3.5" />}
+          label="Restart preview proxy"
+          disabled={isLoading}
+          onSelect={onRestartProxy}
+        />
         {onStop ? (
-          <>
-            <DropdownMenuSeparator />
-            <PreviewToolItem
-              icon={<IconPlayerStop className="size-3.5" />}
-              label="Stop"
-              onSelect={onStop}
-            />
-          </>
+          <PreviewToolItem
+            icon={<IconPlayerStop className="size-3.5" />}
+            label="Stop"
+            onSelect={onStop}
+          />
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>

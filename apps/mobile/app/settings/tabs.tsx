@@ -73,7 +73,6 @@ function AddTab({ repoId, takenSlugs }: { repoId: Id<"githubRepos">; takenSlugs:
         setName("");
         setIcon("");
         setPort("");
-        toast.success("Tab added", { id: "app-tab-create" });
       },
       (error: Error) => {
         setSubmitError(error.message || "Failed to add tab");
@@ -233,10 +232,7 @@ function CustomTabRow({ tab, takenSlugs }: { tab: Doc<"appTabs">; takenSlugs: Re
             accessibilityRole="button"
             accessibilityLabel="Delete tab"
             onPress={() =>
-              remove({ id: tab._id }).then(
-                () => toast.success("Tab deleted", { id: "app-tab-delete" }),
-                () => toast.error("Couldn't delete tab", { id: "app-tab-delete" }),
-              )
+              remove({ id: tab._id }).catch(() => toast.error("Couldn't delete tab", { id: "app-tab-delete" }))
             }
             className="size-11 items-center justify-center active:opacity-70"
           >

@@ -17,7 +17,6 @@ export function useClosePullRequest() {
         prNumber: target.prNumber,
         state: "closed",
       });
-      toast.success(`Pull request #${target.prNumber} closed`);
       closed = true;
     } catch (error) {
       toast.error(

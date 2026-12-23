@@ -4,7 +4,8 @@ import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import {
   PREVIEW_COMMENTS_COPY,
-  previewCommentWaitingText,
+  previewCommentHeldText,
+  previewCommentStatus,
 } from "@eva/shared/previewComments";
 import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import { useMutation } from "convex/react";
@@ -62,6 +63,7 @@ export function PreviewCommentCard({
   linkHref,
   page,
   onView,
+  onDelete,
   onOpenThread,
 }: {
   comment: PreviewComment;
@@ -69,6 +71,7 @@ export function PreviewCommentCard({
   linkHref: string | undefined;
   page?: ReactNode;
   onView?: (comment: PreviewComment) => void;
+  onDelete?: (id: PreviewComment["id"]) => void;
   onOpenThread: (id: Id<"messages">) => void;
 }) {
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
@@ -77,15 +80,14 @@ export function PreviewCommentCard({
       commentId={comment.id}
       author={personAuthor(comment)}
       at={comment.timestamp}
+      status={previewCommentStatus(comment)}
       content={comment.feedback}
-      menuItems={
-        comment.kind === "message"
-          ? commentMenuItems({
-              onReply: () => onOpenThread(comment.id),
-              linkHref,
-            })
-          : []
-      }
+      menuItems={commentMenuItems({
+        ...(comment.kind === "message"
+          ? { onReply: () => onOpenThread(comment.id), linkHref }
+          : {}),
+        onDelete: comment.canDelete && onDelete ? () => onDelete(comment.id) : undefined,
+      })}
       className={resolved ? "opacity-70" : undefined}
       thread={
         comment.kind === "message"
@@ -120,7 +122,7 @@ export function PreviewCommentCard({
         attachments={<CommentImages comment={comment} />}
       />
       <DetachedNote detached={detached} />
-      <WaitingNote comment={comment} />
+      <HeldNote comment={comment} />
       <ResolvedNote comment={comment} />
     </ThreadCard>
   );
@@ -253,8 +255,8 @@ export function ResolveButton({
   );
 }
 
-function WaitingNote({ comment }: { comment: PreviewComment }) {
-  const text = previewCommentWaitingText(comment);
+function HeldNote({ comment }: { comment: PreviewComment }) {
+  const text = previewCommentHeldText(comment);
   if (text === null) return null;
   return (
     <p className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-warning">

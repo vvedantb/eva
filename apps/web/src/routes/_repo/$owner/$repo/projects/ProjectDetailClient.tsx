@@ -21,10 +21,7 @@ import { useAgentBrowsingAutoSwitch } from "@/lib/components/sandbox/useSandboxL
 import { useSandboxRailWidthPx } from "@/lib/components/sandbox/useSandboxRailLabels";
 import { ProjectBreadcrumb } from "./_components/ProjectBreadcrumb";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
-import type {
-  ProjectSandboxTab,
-  ProjectView,
-} from "@/lib/components/projects/projectSandboxTabs";
+import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
 import {
   useProjectTaskTabRows,
   useProjectTaskTabs,
@@ -34,7 +31,6 @@ import {
   ProjectDetailHeaderActions,
   type ProjectShownChat,
 } from "./_components/ProjectDetailHeaderActions";
-import { ProjectDetailMainContent } from "./_components/ProjectDetailMainContent";
 import { ProjectDetailSandboxContent } from "./_components/ProjectDetailSandboxContent";
 
 export function ProjectDetailClient({
@@ -42,12 +38,10 @@ export function ProjectDetailClient({
   projectNumId,
   sandboxTab,
   selectedTaskNumId,
-  view,
 }: {
   projectId: Id<"projects">;
   projectNumId?: number;
   sandboxTab: ProjectSandboxTab;
-  view: ProjectView;
   selectedTaskNumId: number | null;
 }) {
   const navigate = useNavigate();
@@ -87,14 +81,11 @@ export function ProjectDetailClient({
     projectPathSegment,
     selected: selectedTaskNumId,
     sandboxTab,
-    view,
     onShowPanel: () => setExpandRightSignal((n) => n + 1),
   });
   const taskTabRows = useProjectTaskTabRows(projectId, repo._id, taskTabs);
   const shownChat: ProjectShownChat =
-    view !== "coordinator"
-    ? { kind: "eva" }
-    : taskTabRows.selectedRow
+    taskTabRows.selectedRow
       ? { kind: "task", taskId: taskTabRows.selectedRow._id }
       : taskTabRows.selectedLoading
         ? { kind: "loading" }
@@ -143,13 +134,10 @@ export function ProjectDetailClient({
   const chatTabs = (
     <ProjectChatTabs
       rows={taskTabRows.rows}
-      selected={
-        view === "coordinator" ? (taskTabs.selected ?? "eva") : view
-      }
+      selected={taskTabs.selected ?? "eva"}
       evaRunning={chatTurnOpen === true}
       evaUnread={chatUnread && chatTurnOpen !== true}
       isArchived={project?.archivedAt !== undefined}
-      onSelectOverview={taskTabs.selectOverview}
       onSelect={taskTabs.select}
       onClose={taskTabs.close}
       onAskEva={taskTabs.askEva}
@@ -205,35 +193,24 @@ export function ProjectDetailClient({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
-      <ProjectDetailMainContent
+      <ProjectDetailSandboxContent
         projectId={projectId}
+        projectNumId={projectNumId}
         project={project}
-        view={view}
+        repoId={repo._id}
+        basePath={basePath}
+        sandboxTab={sandboxTab}
+        sandbox={sandbox}
+        chatTurnOpen={chatTurnOpen}
+        sandboxRailWidthPx={sandboxRailWidthPx}
+        expandRightSignal={expandRightSignal}
+        taskTabs={taskTabs}
+        taskTabRows={taskTabRows}
         header={header}
         chatTabs={chatTabs}
-        coordinatorContent={
-          <ProjectDetailSandboxContent
-            projectId={projectId}
-            projectNumId={projectNumId}
-            project={project}
-            repoId={repo._id}
-            basePath={basePath}
-            sandboxTab={sandboxTab}
-            sandbox={sandbox}
-            chatTurnOpen={chatTurnOpen}
-            sandboxRailWidthPx={sandboxRailWidthPx}
-            expandRightSignal={expandRightSignal}
-            taskTabs={taskTabs}
-            taskTabRows={taskTabRows}
-            header={header}
-            chatTabs={chatTabs}
-            openFile={openFile}
-            openDiffs={openDiffs}
-            openDocument={openDocument}
-          />
-        }
-        basePath={basePath}
-        onOpenTask={taskTabs.open}
+        openFile={openFile}
+        openDiffs={openDiffs}
+        openDocument={openDocument}
       />
     </div>
   );

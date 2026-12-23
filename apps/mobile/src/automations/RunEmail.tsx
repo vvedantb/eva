@@ -116,10 +116,7 @@ function EmailDraft({ runId, email }: { runId: Doc<"automationRuns">["_id"]; ema
           fullWidth={false}
           leftIcon={<IconTrash size={14} color={theme.foreground} />}
           onPress={() =>
-            discardEmail({ runId }).then(
-              () => toast.success("Email discarded", { id: "automation-email-discard" }),
-              () => toast.error("Couldn't discard the email", { id: "automation-email-discard" }),
-            )
+            discardEmail({ runId }).catch(() => toast.error("Couldn't discard the email", { id: "automation-email-discard" }))
           }
         >
           Discard

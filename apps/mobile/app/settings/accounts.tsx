@@ -62,10 +62,7 @@ export default function AccountsSettingsScreen() {
   };
 
   const deleteAccount = (account: Account) => {
-    remove({ accountId: account._id }).then(
-      () => toast.success("Account deleted", { id: "account-delete" }),
-      () => toast.error("Couldn't delete account", { id: "account-delete" }),
-    );
+    remove({ accountId: account._id }).catch(() => toast.error("Couldn't delete account", { id: "account-delete" }));
   };
 
   return (
@@ -181,7 +178,6 @@ function AccountForm({ editing, onDone }: { editing: Editing | null; onDone: () 
     });
     upsert({ accountId: editing?.id, provider, credentials }).then(
       () => {
-        toast.success(editing ? "Account updated" : "Account added", { id: "account-upsert" });
         onDone();
       },
       () => {

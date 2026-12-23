@@ -1,17 +1,12 @@
 import type { Doc } from "../_generated/dataModel";
 
-type StaleDocFields = Pick<
-  Doc<"docs">,
-  "testGenStatus" | "prRecapStatus" | "interviewHistory"
->;
+type StaleDocFields = Pick<Doc<"docs">, "prRecapStatus">;
 
 type StaleDocPatch = {
   activeWorkflowId: undefined;
-  testGenStatus?: "error";
   prRecapStatus?: "error";
   prRecapError?: string;
   updatedAt?: number;
-  interviewHistory?: Doc<"docs">["interviewHistory"];
 };
 
 export function buildStaleDocPatch(
@@ -20,23 +15,10 @@ export function buildStaleDocPatch(
 ): StaleDocPatch {
   const patch: StaleDocPatch = { activeWorkflowId: undefined };
 
-  if (doc.testGenStatus === "running") {
-    patch.testGenStatus = "error";
-  }
-
   if (doc.prRecapStatus === "pending") {
     patch.prRecapStatus = "error";
     patch.prRecapError = "Recap generation timed out";
     patch.updatedAt = now;
-  }
-
-  if (doc.interviewHistory && doc.interviewHistory.length > 0) {
-    const history = [...doc.interviewHistory];
-    const last = history[history.length - 1];
-    if (last && last.role === "assistant" && !last.content) {
-      last.content = JSON.stringify({ error: true });
-    }
-    patch.interviewHistory = history;
   }
 
   return patch;

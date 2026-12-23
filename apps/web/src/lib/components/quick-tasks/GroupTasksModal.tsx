@@ -37,7 +37,7 @@ import { useProjectListStatuses } from "@/lib/components/projects/useProjectStat
 import { entityPathSegment } from "@/lib/numId";
 import { IconGripVertical } from "@tabler/icons-react";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError, withMutationToast } from "@/lib/utils/mutationToast";
 
 type Task = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 
@@ -139,13 +139,12 @@ export function GroupTasksModal({
     if (!title.trim() || taskIds.length === 0) return;
     setIsLoading(true);
     try {
-      const projectId = await withMutationToast(
+      const projectId = await catchMutationError(
         createFromTasks({
           repoId: repo._id,
           title: title.trim(),
           sessionIds: taskIds,
         }),
-        "Project created",
         "Couldn't create project",
         "project-create-from-tasks",
       );

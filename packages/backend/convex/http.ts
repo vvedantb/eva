@@ -369,6 +369,11 @@ http.route({
 const nullableString = z.string().nullable().catch(null);
 const loginObject = z.object({ login: nullableString }).nullable().catch(null);
 
+function parseTimestamp(value: string | null): number | undefined {
+  const time = value === null ? NaN : Date.parse(value);
+  return Number.isNaN(time) ? undefined : time;
+}
+
 const prWebhookSchema = z.object({
   action: z.string(),
   pull_request: z.object({
@@ -377,6 +382,7 @@ const prWebhookSchema = z.object({
     draft: z.boolean().nullable().catch(null),
     number: z.number().nullable().catch(null),
     title: nullableString,
+    updated_at: nullableString,
     merge_commit_sha: nullableString,
     head: z
       .object({
@@ -552,6 +558,7 @@ async function handleGithubDelivery(
         merged: pullRequest.merged ?? undefined,
         mergeCommitSha: pullRequest.merge_commit_sha ?? undefined,
         title: pullRequest.title ?? undefined,
+        updatedAt: parseTimestamp(pullRequest.updated_at),
         headBranch: pullRequest.head?.ref ?? undefined,
         baseBranch: pullRequest.base?.ref ?? undefined,
         repoOwner: repository?.owner?.login ?? undefined,

@@ -37,6 +37,7 @@ const QUERIES: Record<string, FunctionReference<"query">> = {
 
 const MUTATIONS: Record<string, FunctionReference<"mutation">> = {
   "previewComments:setResolved": api.previewComments.setResolvedByToken,
+  "previewComments:remove": api.previewComments.removeByToken,
   "threads:reply": api.previewComments.threadReplyByToken,
   "threads:answerQuestion": api.previewComments.answerThreadQuestionByToken,
   "messages:generateUploadUrl": api.previewComments.generateUploadUrlByToken,

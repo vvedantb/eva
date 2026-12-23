@@ -6,6 +6,7 @@ import { CHAT_HEADER_ACTIONS_CLASS } from "@/lib/components/ChatPageWrapper";
 import { useHeaderActionsElement } from "@/lib/components/HeaderActionsSlot";
 import type { SandboxChatState } from "@/lib/components/chat/SandboxChatPanel";
 import { useSessionChatHeader } from "./SessionChatHeader";
+import { PendingSessionMenu } from "./PendingSessionMenu";
 import {
   SessionReviewModal,
   useSendSessionForReview,
@@ -18,6 +19,7 @@ export function SessionChatFrame({
   isSandboxActive,
   isSandboxToggling,
   onSandboxToggle,
+  isPending,
   children,
 }: {
   session: Doc<"sessions">;
@@ -26,6 +28,7 @@ export function SessionChatFrame({
   isSandboxActive: boolean;
   isSandboxToggling: boolean;
   onSandboxToggle: (action: "start" | "stop") => void;
+  isPending: boolean | undefined;
   children: ReactNode;
 }) {
   const sessionId = session._id;
@@ -58,7 +61,13 @@ export function SessionChatFrame({
     <div className="flex h-full min-h-0 w-full flex-col">
       {actionsElement
         ? createPortal(
-            <div className={CHAT_HEADER_ACTIONS_CLASS}>{headerRight}</div>,
+            <div className={CHAT_HEADER_ACTIONS_CLASS}>
+              {isPending ? (
+                <PendingSessionMenu sessionId={sessionId} />
+              ) : isPending === undefined ? null : (
+                headerRight
+              )}
+            </div>,
             actionsElement,
           )
         : null}

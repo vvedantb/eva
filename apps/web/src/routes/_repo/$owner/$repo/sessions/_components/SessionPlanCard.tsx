@@ -120,7 +120,7 @@ export function SessionPlanCard({
           <div className="flex min-w-0 items-center gap-2">
             <Badge
               variant="secondary"
-              className="shrink-0 rounded-md px-1.5 py-0 text-3xs font-medium tracking-wide uppercase"
+              className="shrink-0 rounded-md px-1.5 py-0 text-3xs font-medium"
             >
               Plan
             </Badge>

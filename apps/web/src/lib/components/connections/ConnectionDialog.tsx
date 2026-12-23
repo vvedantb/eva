@@ -9,7 +9,7 @@ import {
   type ConnectorStatus,
   type ConnectorWritesChoice,
 } from "@eva/shared/connectorStatus";
-import { catchMutationError, withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { CONNECTOR_LOGOS } from "./connectorLogos";
 
 /**
@@ -53,9 +53,8 @@ export function ConnectionDialog({
   };
 
   const remove = (current: ConnectorStatus) => {
-    void withMutationToast(
+    void catchMutationError(
       disconnect({ provider: current.provider, teamId }),
-      "Disconnected",
       "Couldn't disconnect",
       `connector-disconnect-${current.provider}`,
     );

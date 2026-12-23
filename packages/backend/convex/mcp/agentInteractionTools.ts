@@ -240,6 +240,66 @@ urgency "normal" (default) also lands in the user's daily email digest if they h
     }),
   );
 
+  tools.push(
+    defineTool({
+      name: "notify_teammate",
+      description: `Tell one or more teammates that your user wants them in a chat: a review, an answer, a decision. Each gets an Eva inbox item that opens the chat, a push, and an email within a minute if their email is on.
+
+Use it when your user asks you to tag, tell or ask a person, for example "make a session and ask Kezia and Matt to review". Writing a name or an @name in your reply notifies nobody, and a tag in Linear or GitHub sends no Eva notification. Do not use it unless your user asked for that person.
+
+People are matched by name among the members of the chat's team. If a name matches nobody or several people, nobody is notified and the error lists the teammates. To send them to another chat, name that chat. For your own user, use notify_user.`,
+      mutating: true,
+      input: {
+        people: z
+          .array(z.string().min(1))
+          .min(1)
+          .max(10)
+          .describe('Names or emails, e.g. ["Kezia", "Matthew Wright"].'),
+        title: z
+          .string()
+          .min(1)
+          .max(120)
+          .describe(
+            'What you need from them, in one line, e.g. "review the missing hourly rate fix". Eva puts "<your user> asks via Eva:" before it.',
+          ),
+        body: z
+          .string()
+          .max(500)
+          .optional()
+          .describe("A sentence or two of detail. Plain text."),
+        ...entityRefArgs,
+      },
+      handler: async ({ people, title, body, ...rawRef }) => {
+        const { userId } = await mcpGetContext(ctx, clerkUserId);
+        const [resolved, turn] = await Promise.all([
+          resolveEntityTarget(withSelfDefault(rawRef, credentials), userId),
+          credentials.chatId === undefined
+            ? null
+            : ctx.runQuery(internal.mcp.queries.openTurnPeople, {
+                chatId: credentials.chatId,
+              }),
+        ]);
+        if ("content" in resolved) return resolved;
+        const { target } = resolved;
+        const result = await ctx.runMutation(
+          internal.mcp.agentInteractionQueries.notifyTeammatesFromAgent,
+          {
+            requesterId: turn?.askedBy ?? userId,
+            people,
+            title,
+            message: body,
+            chat: { kind: target.kind, id: target.targetId },
+          },
+        );
+        if (!result.ok) return toolErrorResult(result.error);
+        return toolJsonResult({
+          notified: result.notified,
+          linkedTo: entitySummary(target),
+        });
+      },
+    }),
+  );
+
   return tools;
 }
 

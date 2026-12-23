@@ -1,5 +1,6 @@
 import { FALLBACK_GIT_BASE_BRANCH, isLivePrState } from "@eva/shared";
 import { settleSessionPrs } from "./_agentTasks/settle";
+import { dropQueuedPrOpenFollowUp } from "./_agentTasks/taskPr";
 import { loadWorkSession } from "./_sessions/record";
 import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
@@ -21,6 +22,7 @@ import {
 import { findReposByOwnerAndName } from "./_githubRepos/helpers";
 import { scheduleLogoSync } from "./_githubRepos/logo";
 import { resolveProjectBranchName } from "./_git/branchNames";
+import { onCommentWorkMerged } from "./_projects/commentWork";
 import { requestProjectPreviewSync } from "./_projects/preview";
 
 const TRACKED_ACTIONS = new Set([
@@ -47,6 +49,7 @@ export const handlePullRequestEvent = internalMutation({
     merged: v.optional(v.boolean()),
     mergeCommitSha: v.optional(v.string()),
     title: v.optional(v.string()),
+    updatedAt: v.optional(v.number()),
     headBranch: v.optional(v.string()),
     baseBranch: v.optional(v.string()),
     repoOwner: v.optional(v.string()),
@@ -69,19 +72,35 @@ export const handlePullRequestEvent = internalMutation({
       eventState !== null &&
       isLivePrState(eventState) &&
       args.action !== "reopened";
-    const nextState = staleLiveEvent ? null : eventState;
+    const olderThan = (seenAt: number | undefined) =>
+      args.updatedAt !== undefined &&
+      seenAt !== undefined &&
+      args.updatedAt < seenAt;
+    const outOfOrder =
+      eventState !== "merged" && olderThan(row?.githubStateAt);
+    const nextState = staleLiveEvent || outOfOrder ? null : eventState;
     if (row) {
       await setPullRequestState(ctx, row, {
         state: nextState ?? row.state,
-        title: args.title,
-        headBranch: args.headBranch,
-        baseBranch: args.baseBranch,
+        ...(nextState === null ? {} : { githubStateAt: args.updatedAt }),
+        ...(olderThan(row.githubDetailsAt)
+          ? {}
+          : {
+              title: args.title,
+              headBranch: args.headBranch,
+              baseBranch: args.baseBranch,
+              githubDetailsAt: args.updatedAt,
+            }),
       });
       row = await ctx.db.get(row._id);
       if (!row) return null;
     } else {
       row = await attachUntrackedPullRequest(ctx, args, nextState);
       if (!row) return null;
+      await ctx.db.patch(row._id, {
+        githubStateAt: args.updatedAt,
+        githubDetailsAt: args.updatedAt,
+      });
     }
     if (nextState === null || nextState === previousState) return null;
 
@@ -103,7 +122,15 @@ export const handlePullRequestEvent = internalMutation({
 
     const terminal = nextState === "merged" || nextState === "closed";
     let finished = false;
+    if (work !== undefined && nextState === "merged") {
+      await onCommentWorkMerged(ctx, {
+        ...work,
+        baseBranch: row.baseBranch,
+        mergeCommit: args.mergeCommitSha,
+      });
+    }
     if (work !== undefined && terminal) {
+      await dropQueuedPrOpenFollowUp(ctx, work.sessionId, row.prUrl);
       finished = await settleSessionPrs(ctx, work.sessionId);
       if (nextState === "merged" && !finished) {
         await onProjectTasksChanged(ctx, work.projectId);

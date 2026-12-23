@@ -40,10 +40,7 @@ const TRIGGER_KINDS = [
 export function AutomationSettings({ automation, repo, onRemoved }: { automation: Automation; repo: Repo; onRemoved: () => void }) {
   const update = useMutation(api.automations.update);
   const commit = (fields: Fields) => {
-    update({ id: automation._id, ...fields }).then(
-      () => toast.success("Saved", { id: "automation-saved" }),
-      () => toast.error("Couldn't save changes", { id: "automation-saved" }),
-    );
+    update({ id: automation._id, ...fields }).catch(() => toast.error("Couldn't save changes", { id: "automation-saved" }));
   };
   return automation.systemKey === undefined ? (
     <CustomSettings automation={automation} repo={repo} commit={commit} onRemoved={onRemoved} />
@@ -72,7 +69,6 @@ function CustomSettings({
   const deleteAutomation = () => {
     remove({ id: automation._id }).then(
       () => {
-        toast.success("Automation deleted", { id: "automation-delete" });
         onRemoved();
       },
       () => toast.error("Couldn't delete automation", { id: "automation-delete" }),

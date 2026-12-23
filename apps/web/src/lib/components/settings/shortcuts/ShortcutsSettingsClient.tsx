@@ -20,10 +20,7 @@ import {
   resolveBinding,
   type ShortcutId,
 } from "@/lib/hotkeys/registry";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 function findConflicts(
   overrides: Record<string, string>,
@@ -101,9 +98,8 @@ export function ShortcutsSettingsClient() {
                 variant="ghost"
                 disabled={!hasOverrides}
                 onClick={() =>
-                  void withMutationToast(
+                  void catchMutationError(
                     resetAll({}),
-                    "Shortcuts reset to defaults",
                     "Couldn't reset shortcuts",
                     "shortcuts-reset",
                   )

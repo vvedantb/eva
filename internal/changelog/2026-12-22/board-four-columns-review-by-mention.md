@@ -25,3 +25,4 @@
 - Run `npx convex run dataMigrations:b2Statuses --prod` after the deploy. It is safe to run again.
 - Then merge the narrow PR, which drops the old values from the schema.
 - Old phone builds send removed arguments, so publish a phone release with this deploy.
+- A status change no longer opens, closes or drafts a PR, so the code that queued those changes (`prLifecycleActions`, `prLifecycleRun`) is gone. "Mark PR ready" uses `markPrReady`.

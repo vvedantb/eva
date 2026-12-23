@@ -59,7 +59,6 @@ function GroupIntoProjectDialog({
     const toastId = "session-group-into-project";
     groupIntoProject({ sessionIds: [session._id, ...picked] }).then(
       ({ href }) => {
-        toast.success("Project created", { id: toastId });
         onClose();
         if (href && isInternalAppHref(href)) {
           void navigate(hrefToNavigateOptions(href));

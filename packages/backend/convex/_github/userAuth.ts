@@ -9,6 +9,7 @@ import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { decryptValue, encryptValue } from "../encryption";
 import { getGitHubCredentials } from "../githubAuth";
+import { refreshOnce } from "../_shared/tokenRefresh";
 import { GITHUB_AUTH_REQUIRED } from "./authErrors";
 
 const EXPIRY_SKEW_MS = 60 * 1000;
@@ -96,34 +97,48 @@ export const completeUserAuthorization = internalAction({
   },
 });
 
+function isDeadGrant(error: Error): boolean {
+  return error.message.includes("bad_refresh_token");
+}
+
 async function resolveUserAccessToken(
   ctx: ActionCtx,
   userId: Id<"users">,
 ): Promise<string | null> {
-  const stored = await ctx.runQuery(
-    internal._github.userTokens.getStoredToken,
-    { userId },
-  );
-  if (!stored) return null;
-
-  const now = Date.now();
-  if (stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > now) {
-    return decryptValue(stored.accessToken);
-  }
-
-  if (
-    !stored.refreshToken ||
-    (stored.refreshTokenExpiresAt ?? 0) - EXPIRY_SKEW_MS <= now
-  ) {
-    return null;
-  }
-
-  const { authentication } = await getOAuthApp().refreshToken({
-    refreshToken: decryptValue(stored.refreshToken),
+  return await refreshOnce<string | null>(ctx, `github:${userId}`, async () => {
+    const stored = await ctx.runQuery(
+      internal._github.userTokens.getStoredToken,
+      { userId },
+    );
+    if (!stored) return { kind: "settled", value: null };
+    const now = Date.now();
+    if (stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > now) {
+      return { kind: "settled", value: decryptValue(stored.accessToken) };
+    }
+    const { refreshToken } = stored;
+    if (
+      !refreshToken ||
+      (stored.refreshTokenExpiresAt ?? 0) - EXPIRY_SKEW_MS <= now
+    ) {
+      return { kind: "settled", value: null };
+    }
+    return {
+      kind: "expired",
+      refresh: async () => {
+        try {
+          const { authentication } = await getOAuthApp().refreshToken({
+            refreshToken: decryptValue(refreshToken),
+          });
+          const refreshed = toResolvedToken(authentication);
+          await storeToken(ctx, userId, refreshed);
+          return refreshed.accessToken;
+        } catch (error) {
+          if (error instanceof Error && isDeadGrant(error)) return null;
+          throw error;
+        }
+      },
+    };
   });
-  const refreshed = toResolvedToken(authentication);
-  await storeToken(ctx, userId, refreshed);
-  return refreshed.accessToken;
 }
 
 export interface InstallationRepo {

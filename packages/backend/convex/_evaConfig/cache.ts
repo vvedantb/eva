@@ -52,6 +52,7 @@ export const applyEvaConfig = internalMutation({
     owner: v.string(),
     name: v.string(),
     ref: v.string(),
+    readAt: v.number(),
     configText: v.union(v.string(), v.null()),
     mcpText: v.union(v.string(), v.null()),
   },
@@ -65,11 +66,14 @@ export const applyEvaConfig = internalMutation({
         )
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    if (siblings.length === 0) return null;
+    if (siblings.some((row) => (row.evaConfigReadAt ?? 0) > args.readAt)) {
+      return null;
+    }
+    const { readAt: evaConfigReadAt } = args;
 
     if (args.configText === null) {
       for (const row of siblings) {
-        if (row.evaConfig) await ctx.db.patch(row._id, { evaConfig: undefined });
+        await ctx.db.patch(row._id, { evaConfig: undefined, evaConfigReadAt });
       }
       return null;
     }
@@ -96,17 +100,19 @@ export const applyEvaConfig = internalMutation({
         ? findEvaApp(parsed.value, row.rootDirectory)
         : null;
       if (!parsed.ok) {
-        await ctx.db.patch(row._id, { evaConfig });
+        await ctx.db.patch(row._id, { evaConfig, evaConfigReadAt });
         continue;
       }
       if (!app) {
         await ctx.db.patch(row._id, {
           evaConfig: { ...evaConfig, appListed: false },
+          evaConfigReadAt,
         });
         continue;
       }
       await ctx.db.patch(row._id, {
         evaConfig,
+        evaConfigReadAt,
         startupCommands: nonEmpty(app.startup),
         backgroundCommands: nonEmpty(app.background),
         stopCommands: nonEmpty(app.stop),

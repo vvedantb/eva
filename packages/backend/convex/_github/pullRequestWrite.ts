@@ -218,3 +218,17 @@ export async function patchPullRequest(
   const { data } = await octokit.rest.pulls.update({ ...target, ...patch });
   return data;
 }
+
+/**
+ * Changes a PR body from the text GitHub holds right now, so an edit made
+ * earlier in the caller's work is kept. GitHub has no conditional update.
+ */
+export async function rewritePullRequestBody(
+  octokit: InstallationOctokit,
+  target: { owner: string; repo: string; pull_number: number },
+  rewrite: (body: string) => string,
+): Promise<void> {
+  const current = (await getPullRequest(octokit, target)).body ?? "";
+  const body = rewrite(current);
+  if (body !== current) await patchPullRequest(octokit, target, { body });
+}

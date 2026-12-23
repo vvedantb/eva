@@ -221,7 +221,6 @@ function RenameApp({ repo, onDone }: { repo: Repo; onDone: () => void }) {
     setSaving(true);
     update({ repoId: repo._id, label: value }).then(
       () => {
-        toast.success("Display name saved", { id: "repo-label-save" });
         onDone();
       },
       () => {

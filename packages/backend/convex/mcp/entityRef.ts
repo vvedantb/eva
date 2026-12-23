@@ -178,6 +178,16 @@ export function withSelfDefault<Ref extends EntityRef>(
   return { ...ref, id: entityId, kind: entityKind };
 }
 
+/**
+ * Repo and chat access checks for one MCP caller.
+ *
+ * `resolveDataRepo` picks the repo a read-only data tool reads, and the person
+ * it reads as. A sandbox token cannot vouch for that person: a chat's daemon
+ * keeps the token of whoever started it, so a teammate's message can run on the
+ * chat owner's token. Another repo's data is therefore authorised against the
+ * people who wrote in the open turn. A run without one (an automation) stays on
+ * its own repo.
+ */
 export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
   const { scopedRepoId } = credentials;
 
@@ -220,6 +230,57 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
     const matched = matchRepoByName(repos, ref.repoName, ref.app);
     if ("content" in matched) return matched;
     return { repoId: matched.repo.id };
+  }
+
+  async function resolveDataRepo(
+    ref: RepoRef,
+  ): Promise<
+    { repoId: string; userId: string } | ReturnType<typeof toolErrorResult>
+  > {
+    const { userId } = await mcpGetContext(ctx, credentials.clerkUserId);
+    const namesRepo =
+      ref.repoId !== undefined ||
+      ref.repoName !== undefined ||
+      ref.app !== undefined;
+    if (scopedRepoId !== undefined && !namesRepo) {
+      await assertUserRepoAccess(scopedRepoId, userId);
+      return { repoId: scopedRepoId, userId };
+    }
+
+    const people =
+      scopedRepoId !== undefined && credentials.chatId !== undefined
+        ? await ctx.runQuery(internal.mcp.queries.openTurnPeople, {
+            chatId: credentials.chatId,
+          })
+        : null;
+    const resolved = await resolveRepoRef(ref, people?.askedBy ?? userId);
+    if ("content" in resolved) return resolved;
+    const { repoId } = resolved;
+
+    if (scopedRepoId === undefined || repoId === scopedRepoId) {
+      await assertUserRepoAccess(repoId, userId);
+      return { repoId, userId };
+    }
+    if (people === null) {
+      throw new Error(
+        "Access denied: only a chat turn that a person started can read another repo's data. This run can read its own repo only.",
+      );
+    }
+    await assertUserRepoAccess(repoId, people.askedBy);
+    const steerersHaveAccess = await Promise.all(
+      people.steeredBy.map((steererId) =>
+        ctx.runQuery(internal.mcp.queries.checkRepoAccessForUser, {
+          repoId,
+          userId: steererId,
+        }),
+      ),
+    );
+    if (steerersHaveAccess.includes(false)) {
+      throw new Error(
+        "Access denied: a person who added a message to this turn does not have access to this repo.",
+      );
+    }
+    return { repoId, userId: people.askedBy };
   }
 
   async function resolveEntityTarget(
@@ -304,6 +365,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
     assertRepoAccess,
     assertUserRepoAccess,
     resolveRepoRef,
+    resolveDataRepo,
     resolveEntityTarget,
     resolveChat,
   };

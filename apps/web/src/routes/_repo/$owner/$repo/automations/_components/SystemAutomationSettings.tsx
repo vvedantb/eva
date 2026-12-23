@@ -35,13 +35,12 @@ export function SystemAutomationSettings({
   const commit = (
     fields: Omit<Parameters<typeof updateAutomation>[0], "id">,
   ) =>
-    updateAutomation({ id: automation._id, ...fields })
-      .then(() => {
-        toast.success("Saved", { id: "automation-saved" });
-      })
-      .catch(() => {
+    updateAutomation({ id: automation._id, ...fields }).then(
+      () => undefined,
+      () => {
         toast.error("Couldn't save changes", { id: "automation-saved" });
-      });
+      },
+    );
 
   return (
     <SettingsStack>
