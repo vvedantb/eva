@@ -367,6 +367,7 @@ export const turnFields = {
   placeholderMessageId: v.optional(v.id("messages")),
   replyTo: v.optional(v.id("messages")),
   askedBy: v.optional(v.id("users")),
+  steeredBy: v.optional(v.array(v.id("users"))),
   prompt: v.optional(v.string()),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   model: aiModelValidator,

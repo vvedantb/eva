@@ -122,6 +122,9 @@ async function stageAndStartChatTurn(
     context: SessionChatContext;
     repo: Doc<"githubRepos">;
     actingUserId: Id<"users">;
+    /** Set on a retry that runs for someone other than the person who asked. */
+    askedBy?: Id<"users">;
+    steeredBy?: Id<"users">[];
     message: string;
     settings: TurnSettings;
     replyTo?: Id<"messages">;
@@ -186,7 +189,8 @@ async function stageAndStartChatTurn(
     streamingEntityId,
     placeholderMessageId,
     replyTo: params.replyTo,
-    askedBy: params.actingUserId,
+    askedBy: params.askedBy ?? params.actingUserId,
+    steeredBy: params.steeredBy,
     prompt,
     attachmentStorageIds: settings.attachmentStorageIds,
     model: normalizedModel,
@@ -356,6 +360,8 @@ export const retryStalledSessionTurn = internalMutation({
       context,
       repo,
       actingUserId,
+      askedBy: turn.askedBy,
+      steeredBy: turn.steeredBy,
       taskRun: turn.taskRun,
       ...(retry.resumes
         ? { message: retry.prompt, replyTo: turn.replyTo }

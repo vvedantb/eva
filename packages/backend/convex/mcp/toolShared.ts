@@ -12,6 +12,8 @@ import {
   type SystemSender,
 } from "../validators";
 
+export const POSTGRES_REPLICA_ENV_KEY = "POSTGRES_READ_REPLICA_URL";
+
 const MCP_MODEL_CHOICES = `"opus", "sonnet", "haiku", "fable", or a full Eva model id (${AI_MODEL_OPTIONS.map((option) => option.id).join(", ")})`;
 
 export function mcpModelArg(usage: string) {
@@ -218,7 +220,7 @@ export function matchRepoByName(
   if (!repo) {
     const available = visible.map(repoRefLabel).join(", ");
     return toolErrorResult(
-      `Repo "${repoName}" not found. Your repos: ${available}`,
+      `Repo "${repoName}" does not exist, or you do not have access to it. Your repos: ${available}`,
     );
   }
 

@@ -77,6 +77,7 @@ import {
   advanceTurn,
   claimStagedTurn,
   closeTurn,
+  findLatestTurn,
   findOpenTurn,
   isSupersededChatResult,
   leaseSyntheticTurn,
@@ -1444,6 +1445,7 @@ export const openSyntheticTurn = authMutation({
       throw new Error("Not authorized");
 
     const turnModel = normalizeAIModel(args.model ?? chat.lastModel);
+    const continued = await findLatestTurn(ctx, chat._id);
     const { messageId, replyTo } = await insertTurnFollowUp(ctx, {
       parentId: chat._id,
       role: "assistant",
@@ -1459,6 +1461,8 @@ export const openSyntheticTurn = authMutation({
       streamingEntityId: sessionChatStreamingEntityId(chat._id),
       placeholderMessageId: messageId,
       replyTo,
+      askedBy: continued?.askedBy,
+      steeredBy: continued?.steeredBy,
       prompt: "[synthetic continuation]",
       model: turnModel,
       sandboxId: session.sandboxId,

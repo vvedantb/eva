@@ -7,7 +7,7 @@ import type { ZodTypeAny } from "zod";
 import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { defineTool, type EvaTool } from "./registry";
-import { entityAccess, repoRefArgs, type RepoRef } from "./entityRef";
+import { entityAccess, repoRefArgs } from "./entityRef";
 import {
   mcpGetContext,
   mcpListUserRepos,
@@ -20,11 +20,14 @@ const CONNECT_TIMEOUT_MS = 15_000;
 const CALL_TIMEOUT_MS = 30_000;
 
 const SUPABASE_REMOTE_URL = "https://mcp.supabase.com/mcp?read_only=true";
+/** Returns a key, so a sandbox may call it for its own repo only. */
+const KEY_TOOL = "get_anon_key";
+
 const READ_ONLY_SUPABASE_TOOLS = new Set([
   "execute_sql",
   "generate_typescript_types",
   "get_advisors",
-  "get_anon_key",
+  KEY_TOOL,
   "get_logs",
   "get_project",
   "get_project_url",
@@ -272,27 +275,32 @@ function resolveCredentials(
 async function discoveryCredentials(
   ctx: ActionCtx,
   credentials: McpCredentials,
-): Promise<SupabaseCredentials | null> {
-  if (credentials.scopedRepoId !== undefined) {
-    return resolveCredentials(ctx, credentials.scopedRepoId);
+): Promise<(SupabaseCredentials & { repoId: string }) | null> {
+  const { clerkUserId, scopedRepoId } = credentials;
+  if (scopedRepoId !== undefined) {
+    const own = await resolveCredentials(ctx, scopedRepoId);
+    if (own) return { ...own, repoId: scopedRepoId };
   }
-  const { clerkUserId } = credentials;
   const cached = discoveryRepoCache.get(clerkUserId);
   if (cached && cached.expiresAt > Date.now()) {
-    return cached.repoId === null
-      ? null
-      : resolveCredentials(ctx, cached.repoId);
+    if (cached.repoId === null) return null;
+    const found = await resolveCredentials(ctx, cached.repoId);
+    return found && { ...found, repoId: cached.repoId };
   }
   const { userId } = await mcpGetContext(ctx, clerkUserId);
   const repos = await mcpListUserRepos(ctx, userId);
-  for (const repo of repos) {
-    const found = await resolveCredentials(ctx, repo.id);
+  const candidates = await ctx.runQuery(internal.mcp.queries.reposWithEnvVar, {
+    key: "SUPABASE_ACCESS_TOKEN",
+    repoIds: repos.map((repo) => repo.id),
+  });
+  for (const repoId of candidates) {
+    const found = await resolveCredentials(ctx, repoId);
     if (found) {
       discoveryRepoCache.set(clerkUserId, {
-        repoId: repo.id,
+        repoId,
         expiresAt: Date.now() + TOOL_CACHE_TTL_MS,
       });
-      return found;
+      return { ...found, repoId };
     }
   }
   discoveryRepoCache.set(clerkUserId, {
@@ -309,25 +317,9 @@ export async function supabaseTools(
   ctx: ActionCtx,
 ): Promise<EvaTool[]> {
   const { scopedRepoId } = credentials;
-  const { assertRepoAccess, resolveRepoRef } = entityAccess(ctx, credentials);
+  const { assertRepoAccess, resolveDataRepo } = entityAccess(ctx, credentials);
 
-  async function targetRepo(
-    ref: RepoRef,
-  ): Promise<{ repoId: string } | ReturnType<typeof toolErrorResult>> {
-    if (!ref.repoId && !ref.repoName) {
-      if (scopedRepoId !== undefined) return { repoId: scopedRepoId };
-      return toolErrorResult(
-        "Provide repoId (from list_repos) or repoName for the repo whose Supabase project to use.",
-      );
-    }
-    const { userId } = await mcpGetContext(ctx, credentials.clerkUserId);
-    const resolved = await resolveRepoRef(ref, userId);
-    if ("content" in resolved) return resolved;
-    await assertRepoAccess(resolved.repoId, userId);
-    return resolved;
-  }
-
-  let discovery: SupabaseCredentials | null;
+  let discovery: Awaited<ReturnType<typeof discoveryCredentials>>;
   try {
     discovery = await discoveryCredentials(ctx, credentials);
   } catch (err) {
@@ -377,7 +369,7 @@ export async function supabaseTools(
         .string()
         .optional()
         .describe(
-          scopedRepoId === undefined
+          scopedRepoId !== discovery.repoId
             ? 'One of the named repo\'s Supabase projects, by label (e.g. "staging", "prod") or ref. May be omitted when the repo has one; otherwise the error lists the allowed labels and refs.'
             : `One of this repo's Supabase projects, by label or ref: ${describeSupabaseProjects(discovery.projects)}. May be omitted when there is only one.`,
         );
@@ -396,8 +388,11 @@ export async function supabaseTools(
             app: _app,
             ...args
           } = input;
-          const target = await targetRepo(repoRefSchema.parse(input));
+          const target = await resolveDataRepo(repoRefSchema.parse(input));
           if ("content" in target) return target;
+          if (tool.name === KEY_TOOL) {
+            await assertRepoAccess(target.repoId, target.userId);
+          }
           const current = await resolveCredentials(ctx, target.repoId);
           if (!current) {
             return toolErrorResult(

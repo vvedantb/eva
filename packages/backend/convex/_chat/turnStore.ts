@@ -100,7 +100,10 @@ type OpenTurnFields = {
   streamingEntityId: string;
   placeholderMessageId?: Id<"messages">;
   replyTo?: Id<"messages">;
+  /** The person whose message this turn answers. Data tools read other repos as them. */
   askedBy?: Id<"users">;
+  /** Other people whose messages were steered into this turn. */
+  steeredBy?: Id<"users">[];
   taskRun?: Doc<"turns">["taskRun"];
   prompt?: string;
   attachmentStorageIds?: Id<"_storage">[];
@@ -138,7 +141,8 @@ export async function openTurn(
     leaseGeneration: 0,
     placeholderMessageId: params.placeholderMessageId,
     replyTo: params.replyTo,
-    askedBy: params.replyTo === undefined ? undefined : params.askedBy,
+    askedBy: params.askedBy,
+    steeredBy: params.steeredBy,
     prompt: params.prompt,
     attachmentStorageIds: params.attachmentStorageIds,
     model: params.model,
