@@ -1062,6 +1062,7 @@ export const messageFields = {
   stopped: v.optional(v.literal(true)),
   errorType: v.optional(errorTypeValidator),
   limitResetAt: v.optional(v.number()),
+  continueQueued: v.optional(v.literal(true)),
   variations: v.optional(v.array(variationValidator)),
   imageStorageId: v.optional(v.id("_storage")),
   videoStorageId: v.optional(v.id("_storage")),

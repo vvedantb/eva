@@ -1683,15 +1683,18 @@ async function runPrewarmEntityDaemon(
         10,
       );
 
+    const isWarm = (aliveState: string): boolean => {
+      if (aliveState !== "alive") return false;
+      console.log(
+        `[sandbox][execution] prewarmEntityDaemon: already warm entityId=${entityIdStr}`,
+      );
+      return true;
+    };
+
     const settleIfReady = async (
       aliveState: string,
     ): Promise<{ prewarmed: boolean } | null> => {
-      if (aliveState === "alive") {
-        console.log(
-          `[sandbox][execution] prewarmEntityDaemon: already warm entityId=${entityIdStr}`,
-        );
-        return { prewarmed: false };
-      }
+      if (isWarm(aliveState)) return { prewarmed: false };
       if (aliveState === "stale") {
         console.log(
           `[sandbox][execution] prewarmEntityDaemon: stale callback script — uploading bundle entityId=${entityIdStr}`,
@@ -1725,27 +1728,25 @@ async function runPrewarmEntityDaemon(
       return true;
     };
 
-    const initialReady = await settleIfReady(await probeAliveState());
-    if (initialReady !== null) return initialReady;
+    if (isWarm(await probeAliveState())) return { prewarmed: false };
 
     const claimLease = () =>
       ctx.runMutation(internal.sandboxDaemon.claimDaemonLaunchLease, {
         entityId: entityIdStr,
       });
-    let leased = await claimLease();
-    if (!leased) {
+    let leaseId = await claimLease();
+    if (leaseId === null) {
       console.log(
         `[sandbox][execution] prewarmEntityDaemon: launch lease held — waiting for in-flight launch entityId=${entityIdStr}`,
       );
       const waitDeadline = Date.now() + PREWARM_LAUNCH_LEASE_WAIT_MS;
-      while (!leased && Date.now() < waitDeadline) {
+      while (leaseId === null && Date.now() < waitDeadline) {
         await sleep(PREWARM_LAUNCH_LEASE_POLL_MS);
         if (await skipIfStopped()) return { prewarmed: false };
-        const waitedReady = await settleIfReady(await probeAliveState());
-        if (waitedReady !== null) return waitedReady;
-        leased = await claimLease();
+        if (isWarm(await probeAliveState())) return { prewarmed: false };
+        leaseId = await claimLease();
       }
-      if (!leased) {
+      if (leaseId === null) {
         console.log(
           `[sandbox][execution] prewarmEntityDaemon: launch lease held — giving up after ${Date.now() - startedAt}ms entityId=${entityIdStr}`,
         );
@@ -1842,7 +1843,7 @@ async function runPrewarmEntityDaemon(
       return { prewarmed: true };
     } finally {
       await ctx.runMutation(internal.sandboxDaemon.releaseDaemonLaunchLease, {
-        entityId: entityIdStr,
+        leaseId,
       });
     }
   } catch (error) {
@@ -2064,6 +2065,7 @@ async function launchAgentOnSandbox(
     const paths = await materializeAttachmentsToSandbox(
       ctx,
       sandbox,
+      args.turnId ?? args.entityId,
       args.attachmentStorageIds,
     );
     prompt += buildAttachmentPromptNote(paths);

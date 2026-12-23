@@ -72,6 +72,7 @@ import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
 import { touchUserActivity } from "../_sandbox/activity";
 import { bindTurnWorkflow, findOpenTurn, openSessionChatTurn } from "../_chat/turnStore";
 import { steerQueuedMessage } from "../_chat/steer";
+import { dropUsageLimitResume } from "../_chat/runtimeContinue";
 import { releaseRequestedSteers } from "../_chat/steerClaim";
 import {
   hasOpenChatTurn,
@@ -420,6 +421,7 @@ export const retryLastTurnWithAccount = authMutation({
       )),
     });
 
+    await dropUsageLimitResume(ctx, chat._id);
     const answerId = await stageAndStartChatTurn(ctx, {
       context,
       repo,

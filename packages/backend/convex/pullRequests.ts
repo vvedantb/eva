@@ -7,5 +7,4 @@ export {
   getByUrlInternal,
   prIntentInternal,
   record,
-  setStateByUrl,
 } from "./_pullRequests/functions";

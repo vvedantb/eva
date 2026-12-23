@@ -20,11 +20,11 @@ export function quickTaskDraftRoute(draft: Pick<QuickTaskDraft, "_id" | "repoId"
 export function DraftsMenu({
   drafts,
   onLoad,
-  onDeleted,
+  onDelete,
 }: {
   drafts: QuickTaskDraft[] | undefined;
   onLoad: (draft: QuickTaskDraft) => void;
-  onDeleted: (draftId: Id<"sessions">) => void;
+  onDelete: (draftId: Id<"sessions">) => void;
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
@@ -35,6 +35,8 @@ export function DraftsMenu({
   if (!drafts || drafts.length === 0) return null;
 
   const remove = async (draftId: Id<"sessions">) => {
+    setConfirmId(null);
+    onDelete(draftId);
     try {
       await removeDraft({ id: draftId });
     } catch {
@@ -42,8 +44,6 @@ export function DraftsMenu({
       return;
     }
     toast.success("Draft deleted", { id: "draft-delete" });
-    setConfirmId(null);
-    onDeleted(draftId);
   };
 
   return (

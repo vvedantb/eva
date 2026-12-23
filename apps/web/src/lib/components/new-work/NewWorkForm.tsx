@@ -804,6 +804,8 @@ export function NewWorkForm({
   };
 
   const handleDeleteDraft = async (draftId: Id<"sessions">) => {
+    setConfirmDeleteId(null);
+    if (activeDraftId === draftId) resetForm();
     try {
       await withMutationToast(
         removeDraft({ id: draftId }),
@@ -811,10 +813,6 @@ export function NewWorkForm({
         "Couldn't delete draft",
         "draft-delete",
       );
-      setConfirmDeleteId(null);
-      if (activeDraftId === draftId) {
-        resetForm();
-      }
     } catch {
       return;
     }

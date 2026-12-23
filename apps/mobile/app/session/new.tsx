@@ -338,7 +338,7 @@ function NewWorkForm({
           <DraftsMenu
             drafts={drafts}
             onLoad={loadDraft}
-            onDeleted={(draftId) => {
+            onDelete={(draftId) => {
               if (draftId === activeDraftId) resetForm();
             }}
           />

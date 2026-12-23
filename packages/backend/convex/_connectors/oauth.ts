@@ -310,11 +310,11 @@ export const revokeAndDelete = internalAction({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const stored = await ctx.runQuery(
-      internal._connectors.tokens.getStoredToken,
+    const accessToken = await ctx.runMutation(
+      internal._connectors.tokens.takeStoredToken,
       { teamId: args.teamId, provider: args.provider },
     );
-    if (!stored) return null;
+    if (accessToken === null) return null;
     const endpoint = CONNECTORS[args.provider].oauth?.revokeUrl;
     if (endpoint) {
       try {
@@ -323,17 +323,13 @@ export const revokeAndDelete = internalAction({
           method: "POST",
           headers: clientHeaders(clientId, clientSecret),
           body: formBody({
-            token: decryptValue(stored.accessToken),
+            token: decryptValue(accessToken),
             client_id: clientId,
           }),
         });
       } catch {
       }
     }
-    await ctx.runMutation(internal._connectors.tokens.deleteStoredToken, {
-      teamId: args.teamId,
-      provider: args.provider,
-    });
     return null;
   },
 });

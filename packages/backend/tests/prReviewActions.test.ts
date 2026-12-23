@@ -15,8 +15,10 @@ const github = {
   get: vi.fn(),
   requestReviewers: vi.fn(),
   removeRequestedReviewers: vi.fn(),
-  updateIssue: vi.fn(),
-  setLabels: vi.fn(),
+  addAssignees: vi.fn(),
+  removeAssignees: vi.fn(),
+  addLabels: vi.fn(),
+  removeLabel: vi.fn(async () => {}),
   listCollaborators: vi.fn(),
   listLabelsForRepo: vi.fn(),
   graphql: vi.fn(),
@@ -38,8 +40,10 @@ mock.module("../convex/githubAuth", () => ({
       },
       issues: {
         createComment: github.createComment,
-        update: github.updateIssue,
-        setLabels: github.setLabels,
+        addAssignees: github.addAssignees,
+        removeAssignees: github.removeAssignees,
+        addLabels: github.addLabels,
+        removeLabel: github.removeLabel,
         listLabelsForRepo: github.listLabelsForRepo,
       },
       repos: { listCollaborators: github.listCollaborators },
@@ -326,7 +330,7 @@ describe("pull request review actions", () => {
   );
 
   test(
-    "reviewers, assignees and labels are set as whole sets, from the candidates list",
+    "reviewers, assignees and labels change one at a time, from the candidates list",
     async () => {
       const { ids, asUser } = await fixture();
       github.listCollaborators.mockResolvedValue({ data: [{ login: "octocat", avatar_url: "https://example.test/o.png" }, { login: "hubot" }] });
@@ -342,16 +346,22 @@ describe("pull request review actions", () => {
         ],
       });
 
-      github.get.mockResolvedValue({ data: { requested_reviewers: [{ login: "octocat" }, { login: "hubot" }] } });
-      await asUser.action(api.github.setPullRequestReviewers, { repoId: ids.repoId, prNumber: 12, logins: ["hubot", "monalisa"] });
-      expect(github.removeRequestedReviewers).toHaveBeenCalledWith({ owner: "acme", repo: "widgets", pull_number: 12, reviewers: ["octocat"] });
-      expect(github.requestReviewers).toHaveBeenCalledWith({ owner: "acme", repo: "widgets", pull_number: 12, reviewers: ["monalisa"] });
-
-      await asUser.action(api.github.setPullRequestAssignees, { repoId: ids.repoId, prNumber: 12, logins: [] });
-      expect(github.updateIssue).toHaveBeenCalledWith({ owner: "acme", repo: "widgets", issue_number: 12, assignees: [] });
-
-      await asUser.action(api.github.setPullRequestLabels, { repoId: ids.repoId, prNumber: 12, names: ["bug"] });
-      expect(github.setLabels).toHaveBeenCalledWith({ owner: "acme", repo: "widgets", issue_number: 12, labels: ["bug"] });
+      const change = (field: "reviewers" | "assignees" | "labels", value: string, selected: boolean) =>
+        asUser.action(api.github.setPullRequestMeta, { repoId: ids.repoId, prNumber: 12, field, value, selected });
+      const pull = { owner: "acme", repo: "widgets", pull_number: 12 };
+      const issue = { owner: "acme", repo: "widgets", issue_number: 12 };
+      await change("reviewers", "monalisa", true);
+      expect(github.requestReviewers).toHaveBeenCalledWith({ ...pull, reviewers: ["monalisa"] });
+      await change("reviewers", "octocat", false);
+      expect(github.removeRequestedReviewers).toHaveBeenCalledWith({ ...pull, reviewers: ["octocat"] });
+      await change("assignees", "hubot", true);
+      expect(github.addAssignees).toHaveBeenCalledWith({ ...issue, assignees: ["hubot"] });
+      await change("assignees", "octocat", false);
+      expect(github.removeAssignees).toHaveBeenCalledWith({ ...issue, assignees: ["octocat"] });
+      await change("labels", "bug", true);
+      expect(github.addLabels).toHaveBeenCalledWith({ ...issue, labels: ["bug"] });
+      await change("labels", "docs", false);
+      expect(github.removeLabel).toHaveBeenCalledWith({ ...issue, name: "docs" });
     },
     TIMEOUT_MS,
   );
@@ -372,14 +382,14 @@ describe("pull request review actions", () => {
       await expect(asUser.action(api.github.updatePullRequest, { repoId, prNumber: 1, state: "closed" })).rejects.toThrow(
         "Not authorized",
       );
-      await expect(asUser.action(api.github.setPullRequestLabels, { repoId, prNumber: 1, names: [] })).rejects.toThrow(
+      await expect(asUser.action(api.github.setPullRequestMeta, { repoId, prNumber: 1, field: "labels", value: "bug", selected: true })).rejects.toThrow(
         "Not authorized",
       );
       expect(github.createReview).not.toHaveBeenCalled();
       expect(github.createComment).not.toHaveBeenCalled();
       expect(github.merge).not.toHaveBeenCalled();
       expect(github.update).not.toHaveBeenCalled();
-      expect(github.setLabels).not.toHaveBeenCalled();
+      expect(github.addLabels).not.toHaveBeenCalled();
     },
     TIMEOUT_MS,
   );

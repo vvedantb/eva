@@ -24,6 +24,8 @@ export function PrReviewForm({
   onBodyChange,
   event,
   onEventChange,
+  submitting,
+  onSubmittingChange,
   onSubmitted,
 }: {
   repoId: Id<"githubRepos">;
@@ -32,11 +34,12 @@ export function PrReviewForm({
   onBodyChange: (body: string) => void;
   event: ReviewEvent;
   onEventChange: (event: ReviewEvent) => void;
+  submitting: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
   onSubmitted: () => void;
 }) {
   const review = usePendingReviewComments();
   const submitPrReview = useAction(api.github.submitPrReview);
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pending = review?.comments ?? [];
   const comments = pending.flatMap((comment) =>
@@ -58,11 +61,11 @@ export function PrReviewForm({
   const canSubmit = canSubmitReview(event, trimmed, comments.length);
 
   const submit = () => {
-    setSubmitting(true);
+    onSubmittingChange(true);
     setError(null);
     submitPrReview({ repoId, prNumber, event, body: trimmed, comments })
       .then((result) => {
-        review?.clear();
+        for (const comment of pending) review?.remove(comment.id);
         toast.success(verdictSuccessTitle(result.state), {
           description:
             comments.length > 0
@@ -74,7 +77,7 @@ export function PrReviewForm({
       .catch((cause: Error) => {
         setError(cause.message || "GitHub rejected the review.");
       })
-      .finally(() => setSubmitting(false));
+      .finally(() => onSubmittingChange(false));
   };
 
   return (
@@ -97,6 +100,7 @@ export function PrReviewForm({
             : "Leave a summary…"
         }
         aria-label="Review summary"
+        disabled={submitting}
         className="min-h-20 text-sm"
       />
       <div
