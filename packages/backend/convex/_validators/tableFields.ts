@@ -472,6 +472,13 @@ export const prWatchValidator = v.object({
   unreadableSince: v.optional(v.number()),
 });
 
+export const prLifecycleTransitionValidator = v.union(
+  v.object({ kind: v.literal("close") }),
+  v.object({ kind: v.literal("reopen"), asReady: v.boolean() }),
+  v.object({ kind: v.literal("ready") }),
+  v.object({ kind: v.literal("draft") }),
+);
+
 export const pullRequestFields = {
   repoId: v.id("githubRepos"),
   prUrl: v.string(),
@@ -485,6 +492,11 @@ export const pullRequestFields = {
   origin: prOriginValidator,
   owner: prOwnerValidator,
   watch: v.optional(prWatchValidator),
+  lifecycle: v.optional(
+    v.object({ wanted: prLifecycleTransitionValidator, startedAt: v.number() }),
+  ),
+  githubStateAt: v.optional(v.number()),
+  githubDetailsAt: v.optional(v.number()),
   createdAt: v.number(),
   updatedAt: v.number(),
 };

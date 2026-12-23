@@ -22,7 +22,8 @@ import { getInstallationOctokit } from "../githubAuth";
 import { addPullRequestToStack } from "./prStack";
 import { invalidatePrOverviewCache } from "./prOverview";
 import { sessionPullRequestLabels } from "./prLabels";
-import { getPullRequest, patchPullRequest } from "./pullRequestWrite";
+import { applyPrTransition } from "./prLifecycleRun";
+import { rewritePullRequestBody } from "./pullRequestWrite";
 import { errorMessage } from "@vvedantb/server";
 
 export const createSessionPr = action({
@@ -65,12 +66,11 @@ export const createSessionPr = action({
 
     const prNumber = extractPrNumber(prUrl);
     if (prNumber) {
-      await ctx.runAction(internal.taskWorkflowActions.markPrReadyForReview, {
-        installationId: repo.installationId,
-        repoOwner: repo.owner,
-        repoName: repo.name,
-        prNumber,
-      });
+      await applyPrTransition(
+        repo.installationId,
+        { owner: repo.owner, repo: repo.name, pull_number: prNumber },
+        { kind: "ready" },
+      );
     }
 
     if (session.sandboxId !== undefined) {
@@ -356,11 +356,9 @@ async function patchTaskPrRelatedPrs(
       repo: repo.name,
       pull_number: taskPr.prNumber,
     };
-    const current = await getPullRequest(octokit, target);
-    const body = upsertRelatedPrsBlock(current.body ?? "", relatedPrs);
-    if (body !== (current.body ?? "")) {
-      await patchPullRequest(octokit, target, { body });
-    }
+    await rewritePullRequestBody(octokit, target, (body) =>
+      upsertRelatedPrsBlock(body, relatedPrs),
+    );
   } catch (error) {
     console.error(
       `[github] Failed to list related PRs on task PR ${taskPr.prUrl}: ${errorMessage(error)}`,

@@ -224,7 +224,8 @@ export const reorder = authMutation({
     let index = 0;
     for (const id of args.orderedIds) {
       const queuedMessage = await ctx.db.get(id);
-      if (!queuedMessage || queuedMessage.parentId !== parentId) {
+      if (!queuedMessage) continue;
+      if (queuedMessage.parentId !== parentId) {
         throw new Error("Queued message does not belong to this parent");
       }
       await ctx.db.patch(id, { order: index });

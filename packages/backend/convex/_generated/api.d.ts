@@ -168,6 +168,7 @@ import type * as _github_prFlow from "../_github/prFlow.js";
 import type * as _github_prIntent from "../_github/prIntent.js";
 import type * as _github_prLabels from "../_github/prLabels.js";
 import type * as _github_prLifecycleActions from "../_github/prLifecycleActions.js";
+import type * as _github_prLifecycleRun from "../_github/prLifecycleRun.js";
 import type * as _github_prMeta from "../_github/prMeta.js";
 import type * as _github_prOverview from "../_github/prOverview.js";
 import type * as _github_prRecapService from "../_github/prRecapService.js";
@@ -836,6 +837,7 @@ declare const fullApi: ApiFromModules<{
   "_github/prIntent": typeof _github_prIntent;
   "_github/prLabels": typeof _github_prLabels;
   "_github/prLifecycleActions": typeof _github_prLifecycleActions;
+  "_github/prLifecycleRun": typeof _github_prLifecycleRun;
   "_github/prMeta": typeof _github_prMeta;
   "_github/prOverview": typeof _github_prOverview;
   "_github/prRecapService": typeof _github_prRecapService;

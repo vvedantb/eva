@@ -89,17 +89,17 @@ export function useTaskAttachments() {
       contentType: string | null;
     }>,
   ) => {
-    setAttachments((current) => {
-      current.forEach(revoke);
-      return stored.map((item) => ({
+    setAttachments((current) => [
+      ...stored.map((item) => ({
         key: item.storageId,
         contentType: item.contentType,
         url: item.url,
         isObjectUrl: false,
         storageId: item.storageId,
         file: null,
-      }));
-    });
+      })),
+      ...current,
+    ]);
   };
 
   const upload = async (): Promise<Id<"_storage">[]> => {

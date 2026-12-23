@@ -49,6 +49,7 @@ export const handlePullRequestEvent = internalMutation({
     merged: v.optional(v.boolean()),
     mergeCommitSha: v.optional(v.string()),
     title: v.optional(v.string()),
+    updatedAt: v.optional(v.number()),
     headBranch: v.optional(v.string()),
     baseBranch: v.optional(v.string()),
     repoOwner: v.optional(v.string()),
@@ -71,19 +72,35 @@ export const handlePullRequestEvent = internalMutation({
       eventState !== null &&
       isLivePrState(eventState) &&
       args.action !== "reopened";
-    const nextState = staleLiveEvent ? null : eventState;
+    const olderThan = (seenAt: number | undefined) =>
+      args.updatedAt !== undefined &&
+      seenAt !== undefined &&
+      args.updatedAt < seenAt;
+    const outOfOrder =
+      eventState !== "merged" && olderThan(row?.githubStateAt);
+    const nextState = staleLiveEvent || outOfOrder ? null : eventState;
     if (row) {
       await setPullRequestState(ctx, row, {
         state: nextState ?? row.state,
-        title: args.title,
-        headBranch: args.headBranch,
-        baseBranch: args.baseBranch,
+        ...(nextState === null ? {} : { githubStateAt: args.updatedAt }),
+        ...(olderThan(row.githubDetailsAt)
+          ? {}
+          : {
+              title: args.title,
+              headBranch: args.headBranch,
+              baseBranch: args.baseBranch,
+              githubDetailsAt: args.updatedAt,
+            }),
       });
       row = await ctx.db.get(row._id);
       if (!row) return null;
     } else {
       row = await attachUntrackedPullRequest(ctx, args, nextState);
       if (!row) return null;
+      await ctx.db.patch(row._id, {
+        githubStateAt: args.updatedAt,
+        githubDetailsAt: args.updatedAt,
+      });
     }
     if (nextState === null || nextState === previousState) return null;
 
