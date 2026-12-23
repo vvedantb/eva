@@ -312,7 +312,6 @@ export {
   parseEvaEntityLink,
   parseEvaTaskLink,
   parseProjectTaskHref,
-  projectDetailsPath,
   projectEvaHref,
   projectEvaPath,
   projectTaskHref,

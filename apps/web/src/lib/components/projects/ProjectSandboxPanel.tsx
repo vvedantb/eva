@@ -1,9 +1,6 @@
+import type { ReactNode } from "react";
 import type { Id, SandboxOwner } from "@eva/backend";
-import {
-  IconChecklist,
-  IconWorld,
-  IconWorldFilled,
-} from "@tabler/icons-react";
+import { IconWorld, IconWorldFilled } from "@tabler/icons-react";
 import {
   REPLIES_TAB,
   RepliesPane,
@@ -43,6 +40,7 @@ import {
   isCoordinatorHiddenTab,
   isProjectSandboxTab,
   isProjectTaskTab,
+  PROJECT_DETAILS_TAB,
   PROJECT_PREVIEW_PANEL_TAB,
   projectEvaPanel,
   projectPanelTabs,
@@ -54,6 +52,7 @@ import {
   type ProjectTaskListRow,
 } from "./useProjectStatus";
 import { ProjectTaskPane } from "./ProjectTaskPane";
+import { PROJECT_DETAILS_RAIL_TAB, projectTasksRailTab } from "./projectRailTabs";
 import { projectTaskRailTab } from "./useProjectTaskTabs";
 
 const PREVIEW_TAB: SandboxTabDescriptor = {
@@ -83,6 +82,7 @@ interface ProjectSandboxPanelProps {
   collapsed?: boolean;
   onToggle?: () => void;
   title: string;
+  details: ReactNode;
   selectedTask: ProjectTaskListRow | undefined;
   selectedTaskLoading: boolean;
   openTaskIds: ReadonlySet<string>;
@@ -112,6 +112,7 @@ export function ProjectSandboxPanel({
   collapsed = false,
   onToggle,
   title,
+  details,
   selectedTask,
   selectedTaskLoading,
   openTaskIds,
@@ -149,16 +150,7 @@ export function ProjectSandboxPanel({
     collapsed,
   });
   const needsYouCount = taskStatus?.counts.blocked ?? 0;
-  const tasksTab: SandboxTabDescriptor = {
-    value: "tasks",
-    label: "Tasks",
-    icon: { kind: "component", Icon: IconChecklist },
-    count: needsYouCount > 0 ? needsYouCount : undefined,
-    indicatorLabel:
-      needsYouCount > 0
-        ? `${needsYouCount} ${needsYouCount === 1 ? "task needs" : "tasks need"} you`
-        : undefined,
-  };
+  const tasksTab = projectTasksRailTab(needsYouCount);
 
   const artifactSource = { kind: "project" as const, projectId };
   const { artifactCount } = useSourceArtifacts(artifactSource);
@@ -168,6 +160,7 @@ export function ProjectSandboxPanel({
 
   const leadingTab = (tab: ProjectPanelLeadingTab): SandboxTabDescriptor => {
     if (tab === "tasks") return tasksTab;
+    if (tab === PROJECT_DETAILS_TAB) return PROJECT_DETAILS_RAIL_TAB;
     if (tab === PROJECT_PREVIEW_PANEL_TAB) return PREVIEW_TAB;
     if (tab === "replies") return REPLIES_TAB;
     return projectTaskRailTab(tab);
@@ -232,6 +225,12 @@ export function ProjectSandboxPanel({
               openTaskIds={openTaskIds}
               onOpenTask={onOpenTask}
             />
+          </KeepAlivePane>
+          <KeepAlivePane
+            active={activeTab === PROJECT_DETAILS_TAB}
+            className="h-full min-h-0"
+          >
+            {details}
           </KeepAlivePane>
           {selectedTask && activeTab === "task-replies" ? (
             <TaskRepliesPane key={selectedTask._id} taskId={selectedTask._id} />

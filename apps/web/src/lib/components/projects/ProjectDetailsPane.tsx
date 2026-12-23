@@ -5,7 +5,7 @@ import { ProjectProgressChart } from "./ProjectProgressChart";
 import { ProjectSummarySection } from "./ProjectSummarySection";
 import { useProjectTaskStatus } from "./useProjectStatus";
 
-export function ProjectOverviewTab({
+export function ProjectDetailsPane({
   projectId,
   repoId,
   title,
@@ -24,9 +24,9 @@ export function ProjectOverviewTab({
 }) {
   const { status } = useProjectTaskStatus(projectId, repoId);
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar md:overflow-hidden">
-      <div className="flex min-h-0 flex-1 flex-col md:grid md:grid-cols-[14fr_6fr] md:grid-rows-1 md:overflow-hidden">
-        <div className="min-w-0 space-y-4 px-4 pt-4 md:overflow-y-auto md:scrollbar md:px-6 md:pt-5">
+    <div className="@container h-full min-h-0">
+      <div className="h-full overflow-y-auto scrollbar @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_15rem] @2xl:grid-rows-1 @2xl:overflow-hidden">
+        <div className="min-w-0 space-y-4 px-4 pt-4 @2xl:overflow-y-auto @2xl:scrollbar @2xl:px-5 @2xl:pb-5 @2xl:pt-5">
           <h1 className="text-lg font-medium text-foreground md:text-xl">
             {title}
           </h1>
@@ -44,7 +44,7 @@ export function ProjectOverviewTab({
             documentsHref={documentsHref}
           />
         </div>
-        <div className="mt-6 flex shrink-0 flex-col px-4 pb-4 md:mt-0 md:overflow-y-auto md:scrollbar md:px-0 md:pb-6 md:pl-8 md:pr-6 md:pt-5">
+        <div className="mt-6 px-4 pb-4 @2xl:mt-0 @2xl:overflow-y-auto @2xl:scrollbar @2xl:pb-5 @2xl:pt-5">
           <ProjectFieldsPanel projectId={projectId} />
         </div>
       </div>
