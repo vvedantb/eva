@@ -1,6 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { ChatEntityId } from "./surfaceAdapters";
@@ -106,9 +106,11 @@ export async function drainSteers(
   await ctx.db.patch(entity._id, { steerRequestedAt: undefined });
   const queued = await listQueue(ctx, entity._id);
   const handoffs: SteerHandoff[] = [];
+  const steeredBy = new Set<Id<"users">>();
   for (const row of queued) {
     if (row.steer !== "requested") continue;
     await ctx.db.patch(row._id, { steer: "delivering" });
+    steeredBy.add(row.userId);
     handoffs.push({
       id: row._id,
       text:
@@ -117,6 +119,12 @@ export async function drainSteers(
           : tokenizedToDisplayText(row.displayContent ?? row.content),
       prompt: steerPrompt(row.content, row.sentMessageIds),
     });
+  }
+  const turn = steeredBy.size > 0 ? await findOpenTurn(ctx, entity._id) : null;
+  if (turn) {
+    for (const userId of turn.steeredBy ?? []) steeredBy.add(userId);
+    if (turn.askedBy !== undefined) steeredBy.delete(turn.askedBy);
+    await ctx.db.patch(turn._id, { steeredBy: [...steeredBy] });
   }
   return handoffs;
 }

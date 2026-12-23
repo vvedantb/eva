@@ -185,6 +185,7 @@ When an account hits its usage limit, Eva continues by herself after the reset. 
 - Connections (Linear, Sentry, PostHog, Vercel, Axiom, Supabase and others) belong to a team. Open the team in [Teams](/teams), then Connections. Only team owners can allow writes.
 - Extra MCP servers for agents go in \`.eva/mcp.json\` on the default branch. [MCP Config](${appSettings}/mcp-config) shows them and holds the root prompt.
 - Eva is also an MCP server. Clients such as Claude Desktop and Claude Code connect to the \`/mcp\` endpoint of the Eva backend and sign in with the user's Eva login. They see only what that user can access. If the user does not know the address, their Eva admin does.
+- In a chat, Eva can read the data of any codebase that the person who sent the message can access, not only the chat's own. An automation run reads its own codebase only.
 
 ## Snapshots
 A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild it in [Snapshots](${appSettings}/snapshots), by hand or on a schedule. Rebuild after a change to the build commands or seed data. A seeded snapshot also holds the running database and needs stop commands in the app's config.
