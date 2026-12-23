@@ -468,6 +468,7 @@ export const prWatchValidator = v.object({
   commentWakes: v.number(),
   botWakes: v.optional(v.number()),
   checkAt: v.optional(v.number()),
+  checkingSince: v.optional(v.number()),
   unreadableSince: v.optional(v.number()),
 });
 

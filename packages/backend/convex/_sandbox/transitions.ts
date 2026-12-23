@@ -55,15 +55,21 @@ export async function discardUntrackedSandbox(
   if (args.repoId === undefined || args.sandboxId === args.trackedSandboxId) {
     return;
   }
-  const action = args.isNew
-    ? internal.sandbox.deleteSandbox
-    : internal.sandbox.stopSandbox;
+  const { sandboxId, repoId } = args;
   console.log(
     `[sandbox] ${args.isNew ? "deleting" : "stopping"} untracked sandbox ${args.sandboxId} (tracked ${args.trackedSandboxId ?? "none"})`,
   );
-  await ctx.scheduler.runAfter(0, action, {
-    sandboxId: args.sandboxId,
-    repoId: args.repoId,
+  if (args.isNew) {
+    await ctx.scheduler.runAfter(0, internal.sandbox.deleteSandbox, {
+      sandboxId,
+      repoId,
+    });
+    return;
+  }
+  await ctx.scheduler.runAfter(0, internal.sandbox.stopSandbox, {
+    sandboxId,
+    repoId,
+    guard: { kind: "unwanted" },
   });
 }
 

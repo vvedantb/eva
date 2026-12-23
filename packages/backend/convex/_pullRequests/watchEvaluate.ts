@@ -29,6 +29,8 @@ export const PR_WATCH_COMMENT_WAKE_LIMIT = 10;
 export const PR_WATCH_BOT_WAKE_LIMIT = 5;
 export const PR_WATCH_DEBOUNCE_MS = 60_000;
 export const PR_WATCH_UNREADABLE_MS = 15 * 60_000;
+/** Past Convex's 10-minute action limit, so a check that died frees its claim. */
+export const PR_WATCH_CLAIM_MS = 11 * 60_000;
 export const PR_WATCH_RETRY_MS = 2 * 60_000;
 const LISTED_CHECKS = 10;
 
