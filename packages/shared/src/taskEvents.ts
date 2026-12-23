@@ -78,11 +78,14 @@ const FIELD_LABELS: Record<TaskEventRow["field"], string> = {
   pr: "PR",
 };
 
-const STATUS_LABEL_BY_VALUE = new Map<string, string>([
-  ...Object.entries(TASK_STATUS_LABELS),
+const LEGACY_STATUS_LABELS = new Map<string, string>([
   ["code_review", "Code Review"],
   ["business_review", "Business Review"],
   ["cancelled", "Cancelled"],
+]);
+const STATUS_LABEL_BY_VALUE = new Map<string, string>([
+  ...Object.entries(TASK_STATUS_LABELS),
+  ...LEGACY_STATUS_LABELS,
 ]);
 const PRIORITY_LABEL_BY_VALUE = new Map<string, string>(Object.entries(PRIORITY_LABELS));
 const VALUE_MAX = 50;
@@ -109,6 +112,15 @@ export function describeTaskEvent(event: TaskEventRow): TaskEventDescription {
       action: merged ? "PR merged" : "PR closed",
       from: undefined,
       to: merged ? TASK_STATUS_LABELS.done : undefined,
+    };
+  }
+  if (event.field === "status" && event.actorName === undefined) {
+    const legacy = LEGACY_STATUS_LABELS.get(event.oldValue ?? "");
+    return {
+      actor: undefined,
+      action: "Session moved from",
+      from: legacy === undefined ? formatValue("status", event.oldValue) : `${legacy} (legacy)`,
+      to: formatValue("status", event.newValue),
     };
   }
   const action = `changed ${FIELD_LABELS[event.field]}`;

@@ -328,7 +328,8 @@ export const backfillCommentAnswers = dataMigrations.define({
 /**
  * The Board's four statuses (B2): `code_review` and `business_review` become
  * `in_progress`, and `cancelled` becomes `done`. Then each session's `review`
- * is set from its open asks. Readers map the old values until this has run,
+ * is set from its open asks. A changed session gets a line in its chat that
+ * names the old status. Readers map the old values until this has run,
  * so nothing leaves the Board before it. Safe to re-run:
  *
  *   npx convex run dataMigrations:b2Statuses --prod
