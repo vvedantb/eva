@@ -1,7 +1,6 @@
 import type { PrOwnerRef } from "@eva/backend";
 import { useRef, useState } from "react";
 import {
-  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
@@ -35,8 +34,9 @@ export function ViewPrsChip({ owner }: { owner: PrOwnerRef }) {
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
+        {/* design-check-ignore-next-line — a composer-edge pill (COMPOSER_CHIP_CLASS), as BackgroundProcessesChip; Button would force control height and padding */}
+        <button
+          type="button"
           className={COMPOSER_CHIP_CLASS}
           onPointerEnter={(event) => {
             if (event.pointerType === "mouse") openNow();
@@ -60,7 +60,7 @@ export function ViewPrsChip({ owner }: { owner: PrOwnerRef }) {
               }
             />
           ) : null}
-        </Button>
+        </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
