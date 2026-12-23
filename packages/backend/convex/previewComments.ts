@@ -22,7 +22,8 @@ import {
 import { previewAnnotationValidator } from "./_validators/tableFields";
 import { listRepoTeammates, teammateValidator } from "./teamMembers";
 import { SHORTCUT_DEFS } from "./_validators/shortcuts";
-import { taskHref } from "./_agentTasks/taskHref";
+import { entityHref } from "@eva/shared";
+import { ownedSessionHref } from "./_sessions/addToProject";
 import { tryGetEvaBaseUrl } from "./_env/webAppUrl";
 import {
   markThreadRead,
@@ -46,6 +47,12 @@ import {
   previewCommentValidator,
   usageLimitWait,
 } from "./_previewComments/comments";
+import {
+  canDeleteQueuedComment,
+  commentIdValidator,
+  removalValidator,
+  removeComment,
+} from "./_previewComments/remove";
 import {
   answerQuestionIn,
   questionAnswerTargetValidator,
@@ -91,7 +98,7 @@ async function listComments(
   const waiting = await Promise.all(
     queued.flatMap((row) => {
       const annotation = row.annotation;
-      if (!annotation || row.replyTo !== undefined) return [];
+      if (!annotation || row.replyTo !== undefined || row.shownAsSent === true) return [];
       return [
         pinOf(ctx, annotation, row.attachmentStorageIds).then((pin) => ({
           kind: "queued" as const,
@@ -99,6 +106,7 @@ async function listComments(
           ...authorOf(people, row.userId),
           feedback: feedbackOf(row.displayContent ?? row.content),
           ...pin,
+          canDelete: canDeleteQueuedComment(row, userId),
           ...(heldUntil !== undefined ? { heldUntil } : {}),
           timestamp: row.createdAt,
         })),
@@ -121,7 +129,10 @@ async function linksOf(
   const { session } = await getSessionChatWithAccess(ctx.db, chatId, userId);
   const repo = await ctx.db.get(session.repoId);
   if (!repo) return null;
-  const chatUrl = `${tryGetEvaBaseUrl() ?? ""}${await taskHref(ctx.db, repo, session)}`;
+  const page =
+    (await ownedSessionHref(ctx.db, session)) ??
+    entityHref("session", repo, session.numId);
+  const chatUrl = `${tryGetEvaBaseUrl() ?? ""}${page}`;
   return { chatUrl, chatTitle: session.title, previewUrl: `${chatUrl}/preview` };
 }
 
@@ -166,6 +177,13 @@ export const setResolved = authMutation({
   returns: v.null(),
   handler: (ctx, args) =>
     setCommentResolved(ctx, ctx.userId, args.id, args.resolved),
+});
+
+/** Takes back the caller's own comment while Eva does not have it (`removeComment`). */
+export const remove = authMutation({
+  args: { id: commentIdValidator },
+  returns: removalValidator,
+  handler: (ctx, args) => removeComment(ctx, { userId: ctx.userId, id: args.id }),
 });
 
 /**
@@ -396,6 +414,19 @@ export const setResolvedByToken = mutation({
   },
 });
 
+/** `previewComments.remove` for a direct link, limited to the token's chat. */
+export const removeByToken = mutation({
+  args: { token: v.string(), id: commentIdValidator },
+  returns: removalValidator,
+  handler: async (ctx, args) => {
+    const caller = await requireTokenCaller(ctx, args.token);
+    return await removeComment(ctx, {
+      userId: caller.userId,
+      id: args.id,
+      inChat: caller.chatId,
+    });
+  },
+});
 
 /** `threads.readState` for a direct link, limited to the token chat's comments. */
 export const threadReadStateByToken = query({
@@ -403,7 +434,7 @@ export const threadReadStateByToken = query({
   returns: threadReadStateValidator,
   handler: async (ctx, args) => {
     const caller = await previewCommentsTokenCaller(ctx.db, args.token);
-    if (!caller) return null;
+    if (!caller || !(await ctx.db.get(args.rootId))) return null;
     await requireCommentInChat(ctx, caller.chatId, args.rootId);
     return await threadReadState(ctx.db, caller.userId, args.rootId);
   },
@@ -415,9 +446,10 @@ export const markThreadReadByToken = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const caller = await requireTokenCaller(ctx, args.token);
-    await requireCommentInChat(ctx, caller.chatId, args.rootId);
     const root = await ctx.db.get(args.rootId);
-    if (root) await markThreadRead(ctx, caller.userId, root, false);
+    if (!root) return null;
+    await requireCommentInChat(ctx, caller.chatId, args.rootId);
+    await markThreadRead(ctx, caller.userId, root, false);
     return null;
   },
 });
@@ -489,6 +521,7 @@ export const threadReplyByToken = mutation({
     rootId: v.string(),
     content: v.string(),
     attachments: v.optional(v.array(v.id("_storage"))),
+    steer: v.optional(v.boolean()),
   },
   returns: v.id("messages"),
   handler: async (ctx, args) => {
@@ -499,6 +532,7 @@ export const threadReplyByToken = mutation({
       rootId: args.rootId,
       content: args.content,
       attachmentStorageIds: args.attachments ?? [],
+      steer: args.steer,
       inChat: caller.chatId,
     });
   },
@@ -532,7 +566,7 @@ async function tokenThread(
   rawRootId: string,
 ) {
   const rootId = ctx.db.normalizeId("messages", rawRootId);
-  if (!rootId) return null;
+  if (!rootId || !(await ctx.db.get(rootId))) return null;
   await requireCommentInChat(ctx, caller.chatId, rootId);
   return await threadChat(ctx, rootId, caller.userId, caller.chatId);
 }

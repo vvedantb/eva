@@ -37,13 +37,8 @@ export function projectMenuActions(project: {
   ];
 }
 
-export function projectCompletedCopy(completed: boolean): {
-  success: string;
-  failure: string;
-} {
-  return completed
-    ? { success: "Project marked Done", failure: "Couldn't mark the project Done" }
-    : { success: "Project reopened", failure: "Couldn't reopen the project" };
+export function projectCompletedFailure(completed: boolean): string {
+  return completed ? "Couldn't mark the project Done" : "Couldn't reopen the project";
 }
 
 export function projectCopyActions(project: { hasLink: boolean; branchName?: string }): ProjectCopyAction[] {

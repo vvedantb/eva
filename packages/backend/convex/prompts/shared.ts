@@ -68,9 +68,10 @@ export function buildReadOnlyRootDirectoryInstruction(
 
 export const REPLY_STYLE_INSTRUCTION = `
 
-Reply style. Use these defaults only when no Role style is set; a Role style replaces them. A length rule given for this chat (such as the coordinator rules) and Custom Instructions win over both. Never drop the visual-change list.
-- Length: short enough to scan at a glance; outcomes only, with no process, paths, jargon or code.
-- Writing: ASD-STE100 Simplified Technical English, about 80%. One idea per sentence, about 20 words or fewer. Active voice, simple tenses, literal verbs, no idioms, one word per meaning. Numbered steps for sequences, bullets for conditions. Keep technical names, domain terms and the reason behind each decision.`;
+Reply style. A length rule given for this chat (such as the coordinator rules) and Custom Instructions win over these rules. Never drop the visual-change list.
+- Length, with or without a Role style: short enough to scan at a glance. Give the outcome and any decision the user must make. Leave out process, repeated points and detail nobody asked for; offer it instead.
+- Content, only when no Role style is set: outcomes only, with no paths, jargon or code. A Role style sets this instead.
+- Writing, only when no Role style is set: ASD-STE100 Simplified Technical English, about 80%. One idea per sentence, about 20 words or fewer. Active voice, simple tenses, literal verbs, no idioms, one word per meaning. Numbered steps for sequences, bullets for conditions. Keep technical names, domain terms and the reason behind each decision.`;
 
 export const VISUAL_CHANGE_INSTRUCTION = `
 

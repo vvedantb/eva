@@ -4,12 +4,18 @@ import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import { useThreadReadState } from "@eva/shared/chatReadState";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import {
+  isPreviewCommentCancel,
+  PREVIEW_COMMENTS_COPY,
+  previewCommentRequest,
+  type PreviewCommentStatus,
+  previewCommentStatus,
+} from "@eva/shared/previewComments";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { Button, EmptyState, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { IconArrowUpRight, IconMessages } from "@tabler/icons-react-native";
+import { IconArrowBackUp, IconArrowUpRight, IconMessages } from "@tabler/icons-react-native";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { type ReactNode, useState } from "react";
@@ -21,7 +27,7 @@ import { QuestionCard } from "@/chat/InlineQuestion";
 import { MessageMarkdown } from "@/chat/MentionChip";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { PreviewCommentContent } from "@/chat/PreviewCommentContent";
-import { PreviewCommentPage } from "@/chat/PreviewCommentMeta";
+import { CommentStatusLabel, PreviewCommentPage } from "@/chat/PreviewCommentMeta";
 import { WorkingBubble } from "@/chat/TypingIndicator";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { useAttachments } from "@/chat/useAttachments";
@@ -78,7 +84,7 @@ export function ThreadPosts({
   );
 }
 
-function PostHeader({ avatar, author, at }: { avatar: ReactNode; author: string; at: number }) {
+function PostHeader({ avatar, author, at, status }: { avatar: ReactNode; author: string; at: number; status?: PreviewCommentStatus | undefined }) {
   const theme = EVA_THEME[useScheme()];
   return (
     <View className="flex-row items-center gap-2">
@@ -87,6 +93,7 @@ function PostHeader({ avatar, author, at }: { avatar: ReactNode; author: string;
         {author}
       </Text>
       <Text className="text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
+        {status ? <CommentStatusLabel status={status} /> : null}
         {compactRelativeTime(at)}
       </Text>
     </View>
@@ -135,7 +142,7 @@ function RootPost({
   const { comment } = thread.root;
   return (
     <View className="gap-2">
-      <PostHeader avatar={<UserAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={24} />} author={comment.author} at={comment.timestamp} />
+      <PostHeader avatar={<UserAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={24} />} author={comment.author} at={comment.timestamp} status={previewCommentStatus(comment)} />
       <PreviewCommentContent
         page={<PreviewCommentPage comment={comment} onOpenPage={onOpenPage} />}
         text={<MessageMarkdown content={comment.feedback} />}
@@ -209,6 +216,9 @@ function ThreadQuestion({ rootId }: { rootId: string }) {
 
 /** A thread's reply box; send posts into the thread on the chat's model. */
 export function ThreadComposer({ rootId, repoId }: { rootId: string; repoId: Id<"githubRepos"> | undefined }) {
+  const theme = EVA_THEME[useScheme()];
+  const thread = useQuery(api.threads.posts, { rootId });
+  const request = thread?.root.kind === "preview" ? previewCommentRequest(thread.root.comment, thread.posts) : null;
   const reply = useMutation(api.threads.reply);
   const composer = useMentionComposer(repoId, undefined, undefined, [EVA_MENTION_ITEM]);
   const [phase, setPhase] = useState<"editing" | "sending">("editing");
@@ -222,7 +232,7 @@ export function ThreadComposer({ rootId, repoId }: { rootId: string; repoId: Id<
       return;
     }
     setPhase("sending");
-    reply({ rootId, content, attachments: attachments.storageIds })
+    reply({ rootId, content, attachments: attachments.storageIds, steer: isPreviewCommentCancel(content) })
       .then(() => {
         composer.setText("");
         attachments.clear();
@@ -231,6 +241,20 @@ export function ThreadComposer({ rootId, repoId }: { rootId: string; repoId: Id<
       .finally(() => setPhase("editing"));
   };
   return (
+    <>
+    {request && composer.text === "" ? (
+      <View className="mb-2 flex-row">
+        <Button
+          size="sm"
+          variant="secondary"
+          fullWidth={false}
+          leftIcon={<IconArrowBackUp size={14} color={theme.foreground} />}
+          onPress={() => composer.restore(`@[${EVA_MENTION_ITEM.label}](${EVA_MENTION_ITEM.id}) ${request.text}`)}
+        >
+          {request.label}
+        </Button>
+      </View>
+    ) : null}
     <PromptInput
       layout="inline"
       shape="pill"
@@ -245,5 +269,6 @@ export function ThreadComposer({ rootId, repoId }: { rootId: string; repoId: Id<
       leading={<AttachButton attachments={attachments} />}
       header={attachments.items.length > 0 ? <AttachmentChips attachments={attachments} /> : undefined}
     />
+    </>
   );
 }

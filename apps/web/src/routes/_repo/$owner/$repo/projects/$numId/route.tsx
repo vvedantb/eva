@@ -17,13 +17,11 @@ import {
   projectEvaTabFromSegment,
   projectTaskPanelFromSegment,
   type ProjectSandboxTab,
-  type ProjectView,
 } from "@/lib/components/projects/projectSandboxTabs";
 import { ProjectDetailClient } from "../ProjectDetailClient";
 
 const EVA_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/eva";
 const EVA_REVIEW_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/eva/review";
-const DETAILS_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/details";
 
 const legacyTabsSearch = z.object({
   task: z.coerce.number().int().positive().optional(),
@@ -72,9 +70,6 @@ function ProjectDetailShell() {
   const isEvaReview = useRouterState({
     select: (s) => s.matches.some((m) => m.routeId === EVA_REVIEW_ROUTE_ID),
   });
-  const isDetailsTab = useRouterState({
-    select: (s) => s.matches.some((m) => m.routeId === DETAILS_ROUTE_ID),
-  });
 
   const project = useProjectByNumId(numId, repoId);
   const taskNumId =
@@ -84,7 +79,6 @@ function ProjectDetailShell() {
   const taskPanelTabParam =
     typeof params.detailTab === "string" ? params.detailTab : undefined;
 
-  const view: ProjectView = isDetailsTab ? "overview" : "coordinator";
   const selectedTaskNumId =
     taskNumId === undefined ? null : parseRouteNumId(taskNumId);
 
@@ -98,7 +92,6 @@ function ProjectDetailShell() {
         <ProjectDetailClient
           projectId={projectDoc._id}
           projectNumId={project.numId ?? undefined}
-          view={view}
           selectedTaskNumId={selectedTaskNumId}
           sandboxTab={
             selectedTaskNumId !== null

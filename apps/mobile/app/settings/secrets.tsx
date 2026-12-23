@@ -204,7 +204,6 @@ function EditEnvVar({ row, env, onDone }: { row: EnvVarRow; env: EnvVarApi; onDo
     setPhase("saving");
     env.upsert(row.key, value, row.sandboxExclude, row.seedOnly ?? false).then(
       () => {
-        toast.success("Variable saved", { id: "env-save" });
         onDone();
       },
       () => {
@@ -278,7 +277,6 @@ function EditEnvVar({ row, env, onDone }: { row: EnvVarRow; env: EnvVarApi; onDo
           setPhase("deleting");
           await env.remove(row.key).then(
             () => {
-              toast.success("Variable deleted", { id: "env-delete" });
               onDone();
             },
             () => {
@@ -301,7 +299,6 @@ function AddEnvVar({ seed, env, onDone }: { seed: boolean; env: EnvVarApi; onDon
     setSaving(true);
     env.upsert(key.trim(), value, seed, seed).then(
       () => {
-        toast.success("Variable added", { id: "env-add" });
         onDone();
       },
       () => {

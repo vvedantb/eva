@@ -28,6 +28,7 @@ import {
   readStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
+import { releaseAllSteers } from "../_chat/steerClaim";
 import { detachPendingQuestions } from "../pendingQuestions";
 import { clearPreviewToolCallsForParent } from "../_previewToolCalls/calls";
 import { settleOrphanedBackgroundAgents } from "./backgroundAgents";
@@ -53,13 +54,14 @@ import {
   discardUntrackedSandbox,
   isCurrentSandboxStartAttempt,
   nextSandboxStartAttempt,
+  ownsSandboxStop,
   scheduleStuckStartExpiry,
   shouldApplySandboxStartFailure,
 } from "../_sandbox/transitions";
 import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { errorMessage } from "@vvedantb/server";
-import { isProjectSession, asWorkSession } from "./record";
+import { isProjectSession, isStandaloneWork, asWorkSession } from "./record";
 import {
   isPreviewSandboxAllowed,
   previewSandboxNotAllowedError,
@@ -271,6 +273,7 @@ export async function requestSessionSandboxStop(
         sandboxId: session.sandboxId,
         repoId: session.repoId,
         stopReason,
+        startAttempt: session.sandboxStartAttempt ?? 0,
       });
     } else {
       await ctx.db.patch(sessionId, {
@@ -287,6 +290,7 @@ export async function requestSessionSandboxStop(
       sandboxId: session.sandboxId,
       repoId: session.repoId,
       stopReason,
+      startAttempt: session.sandboxStartAttempt ?? 0,
     });
   } else {
     await ctx.db.patch(sessionId, {
@@ -347,6 +351,7 @@ export async function scheduleFinalizeStop(
     sandboxId: string;
     repoId: Id<"githubRepos">;
     stopReason?: StopReason;
+    startAttempt: number;
   },
 ): Promise<void> {
   await ctx.scheduler.runAfter(
@@ -357,7 +362,11 @@ export async function scheduleFinalizeStop(
   await ctx.scheduler.runAfter(
     STUCK_STOPPING_RECOVER_MS,
     internal._sessions.sandbox.recoverStuckStopping,
-    { sessionId: args.sessionId, stopReason: args.stopReason },
+    {
+      sessionId: args.sessionId,
+      stopReason: args.stopReason,
+      startAttempt: args.startAttempt,
+    },
   );
 }
 
@@ -367,6 +376,7 @@ export const finalizeStopSandbox = internalAction({
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
     stopReason: stopReasonValidator,
+    startAttempt: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -375,6 +385,11 @@ export const finalizeStopSandbox = internalAction({
       await ctx.runAction(internal.sandbox.stopSandbox, {
         sandboxId: args.sandboxId,
         repoId: args.repoId,
+        guard: {
+          kind: "session_stop",
+          sessionId: args.sessionId,
+          startAttempt: args.startAttempt,
+        },
       });
     } catch (err) {
       stopError = errorMessage(err);
@@ -383,17 +398,22 @@ export const finalizeStopSandbox = internalAction({
       sessionId: args.sessionId,
       error: stopError,
       stopReason: args.stopReason,
+      startAttempt: args.startAttempt,
     });
     return null;
   },
 });
 
 export const recoverStuckStopping = internalMutation({
-  args: { sessionId: v.id("sessions"), stopReason: stopReasonValidator },
+  args: {
+    sessionId: v.id("sessions"),
+    stopReason: stopReasonValidator,
+    startAttempt: v.optional(v.number()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session || session.status !== "stopping" || !session.sandboxId) {
+    if (!session?.sandboxId || !ownsSandboxStop(session, args.startAttempt)) {
       return null;
     }
     await ctx.scheduler.runAfter(
@@ -404,6 +424,7 @@ export const recoverStuckStopping = internalMutation({
         sandboxId: session.sandboxId,
         repoId: session.repoId,
         stopReason: args.stopReason,
+        startAttempt: args.startAttempt,
       },
     );
     return null;
@@ -415,13 +436,17 @@ export const markSandboxClosed = internalMutation({
     sessionId: v.id("sessions"),
     error: v.optional(v.string()),
     stopReason: stopReasonValidator,
+    startAttempt: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    if (session.status !== "stopping") return null;
-    await scheduleDrainAfterStopSettles(ctx, args.sessionId);
+    if (!ownsSandboxStop(session, args.startAttempt)) return null;
+    const markedDone = session.archive !== undefined && isStandaloneWork(session);
+    if (!markedDone) {
+      await scheduleDrainAfterStopSettles(ctx, args.sessionId);
+    }
     const mainChat = await ensureMainChat(ctx, session);
     if (args.error) {
       await ctx.db.insert("messages", {
@@ -448,6 +473,7 @@ export const markSandboxClosed = internalMutation({
         isSystemAlert: true,
       });
     }
+    await releaseAllSteers(ctx, mainChat._id);
     await markAllRunningExited(ctx.db, args.sessionId);
     await ctx.db.patch(args.sessionId, {
       status: "closed",
@@ -591,23 +617,39 @@ export const stagedChatDaemonPrewarms = internalQuery({
   },
 });
 
+const startScopedArgs = {
+  sessionId: v.id("sessions"),
+  startAttempt: v.optional(v.number()),
+};
+
+async function currentStartSession(
+  ctx: MutationCtx,
+  args: { sessionId: Id<"sessions">; startAttempt?: number },
+): Promise<Doc<"sessions"> | null> {
+  const session = await ctx.db.get(args.sessionId);
+  return session &&
+    isCurrentSandboxStartAttempt(session.sandboxStartAttempt, args.startAttempt)
+    ? session
+    : null;
+}
+
 export const clearSandboxSetupPending = internalMutation({
-  args: { sessionId: v.id("sessions") },
+  args: startScopedArgs,
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session || session.sandboxSetupPending !== true) return null;
+    const session = await currentStartSession(ctx, args);
+    if (session?.sandboxSetupPending !== true) return null;
     await ctx.db.patch(args.sessionId, { sandboxSetupPending: undefined });
     return null;
   },
 });
 
 export const clearSandboxServicesPending = internalMutation({
-  args: { sessionId: v.id("sessions") },
+  args: startScopedArgs,
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session || session.sandboxServicesPending !== true) return null;
+    const session = await currentStartSession(ctx, args);
+    if (session?.sandboxServicesPending !== true) return null;
     await ctx.db.patch(args.sessionId, { sandboxServicesPending: undefined });
     return null;
   },
@@ -670,15 +712,11 @@ export const sandboxError = internalMutation({
 });
 
 export const sandboxStartupWarning = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    error: v.string(),
-  },
+  args: { ...startScopedArgs, error: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
-    if (session.status !== "active") return null;
+    const session = await currentStartSession(ctx, args);
+    if (session?.status !== "active") return null;
     if (session.previewOf !== undefined) {
       await notePreviewStartupFailure(ctx, session.previewOf, args.error);
     }

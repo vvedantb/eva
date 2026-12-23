@@ -6,11 +6,13 @@ import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import {
   groupPreviewCommentsByPage,
   isPreviewCommentResolved,
+  PREVIEW_COMMENT_KEPT_TEXT,
   PREVIEW_COMMENTS_COPY,
-  previewCommentWaitingText,
+  previewCommentHeldText,
+  previewCommentStatus,
 } from "@eva/shared/previewComments";
-import { IconArrowBackUp, IconArrowDown, IconCheck, IconChevronLeft } from "@tabler/icons-react-native";
-import { Button, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, UserAvatar } from "@vvedantb/native-ui/primitives";
+import { IconArrowBackUp, IconArrowDown, IconCheck, IconChevronLeft, IconTrash } from "@tabler/icons-react-native";
+import { Button, ConfirmDialog, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -66,6 +68,14 @@ export function PreviewCommentsSheet({
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.previewComments);
   const [screen, setScreen] = useState<SheetScreen>({ kind: "list", restoreY: 0 });
+  const [deletingId, setDeletingId] = useState<PreviewComment["id"] | null>(null);
+  const removeComment = useMutation(api.previewComments.remove);
+  const deleteComment = (id: PreviewComment["id"]) =>
+    removeComment({ id })
+      .then((removal) => {
+        if (removal !== "deleted") toast.error(PREVIEW_COMMENT_KEPT_TEXT[removal], { id: "preview-comment-delete" });
+      })
+      .catch(() => toast.error(PREVIEW_COMMENTS_COPY.deleteFailed, { id: "preview-comment-delete" }));
   const listY = useRef(0);
   const listScroller = useRef<{ scrollTo: (options: { y: number; animated: boolean }) => void }>(null);
   const listBodyRefProp = { ref: listScroller };
@@ -151,7 +161,7 @@ export function PreviewCommentsSheet({
                     <View key={group.pagePath} className="gap-2">
                       <PagePath path={group.pagePath} />
                       {group.comments.map((comment) => (
-                        <CommentCard key={comment.id} comment={comment} onView={view} onOpenThread={openThread} />
+                        <CommentCard key={comment.id} comment={comment} onView={view} onDelete={setDeletingId} onOpenThread={openThread} />
                       ))}
                     </View>
                   ))}
@@ -160,6 +170,18 @@ export function PreviewCommentsSheet({
             </SheetBody>
           </>
         )}
+        <ConfirmDialog
+          open={deletingId !== null}
+          onOpenChange={(next) => {
+            if (!next) setDeletingId(null);
+          }}
+          title={PREVIEW_COMMENTS_COPY.deleteTitle}
+          confirmLabel={PREVIEW_COMMENTS_COPY.delete}
+          variant="destructive"
+          onConfirm={() => {
+            if (deletingId !== null) void deleteComment(deletingId);
+          }}
+        />
       </SheetContent>
     </Sheet>
   );
@@ -188,21 +210,30 @@ export function CommentCard({
   comment,
   page,
   onView,
+  onDelete,
   onOpenThread,
 }: {
   comment: PreviewComment;
   page?: ReactNode;
   onView: ((comment: PreviewComment) => void) | undefined;
+  onDelete?: (id: PreviewComment["id"]) => void;
   onOpenThread: (id: Id<"messages">) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
-  const waiting = previewCommentWaitingText(comment);
+  const held = previewCommentHeldText(comment);
+  const deleteButton =
+    comment.canDelete && onDelete ? (
+      <HeaderIconButton label={PREVIEW_COMMENTS_COPY.delete} onPress={() => onDelete(comment.id)}>
+        <IconTrash size={16} color={theme.destructive} />
+      </HeaderIconButton>
+    ) : null;
   return (
     <ThreadCard
       avatar={<UserAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={16} />}
       author={comment.author}
       at={comment.timestamp}
+      status={previewCommentStatus(comment)}
       dimmed={resolved !== undefined}
       thread={comment.kind === "message" ? { rootId: comment.id, replyCount: comment.replies, lastReplyAt: comment.lastReplyAt } : null}
       onOpenThread={() => {
@@ -212,10 +243,13 @@ export function CommentCard({
         comment.kind === "message" ? (
           <>
             <ResolveButton comment={comment} />
+            {deleteButton}
             <View className="flex-1" />
             {onView ? <ViewCommentButton onPress={() => onView(comment)} /> : null}
           </>
-        ) : null
+        ) : (
+          deleteButton
+        )
       }
     >
       <PreviewCommentContent
@@ -231,10 +265,10 @@ export function CommentCard({
           </View>
         }
       />
-      {waiting !== null ? (
+      {held !== null ? (
         <View className="rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
           <Text className="text-xs" style={{ color: theme.warning }}>
-            {waiting}
+            {held}
           </Text>
         </View>
       ) : null}

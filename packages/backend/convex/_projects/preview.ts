@@ -22,7 +22,9 @@ import {
   requestSessionSandboxStop,
 } from "../_sessions/sandbox";
 import { projectRetiresSession } from "../_sessions/ownedSession";
-import type { projectPreviewSyncModeValidator } from "../_validators/tableFields";
+import { projectPreviewSyncModeValidator } from "../_validators/tableFields";
+import { claimLease } from "../_sandbox_runtime/daemonEntitySnapshot";
+import { onProjectPreviewReady } from "./commentWork";
 import { requestCoordinatorWake } from "./coordinatorWake";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { hasOpenReplyTurn } from "../_agentTasks/taskRunStatus";
@@ -30,6 +32,22 @@ import { hasOpenReplyTurn } from "../_agentTasks/taskRunStatus";
 type PreviewSyncMode = Infer<typeof projectPreviewSyncModeValidator>;
 
 const SYNC_DEADLINE_PAST_ACTION_LIMIT_MS = 15 * 60_000;
+const SYNC_LEASE_PAST_ACTION_LIMIT_MS = 11 * 60_000;
+const SYNC_WAIT_MS = 5_000;
+
+export const previewSyncArgs = {
+  projectId: v.id("projects"),
+  attempt: v.number(),
+  mode: projectPreviewSyncModeValidator,
+  sessionId: v.id("sessions"),
+  sandboxId: v.string(),
+  repoId: v.id("githubRepos"),
+  branch: v.string(),
+};
+
+export function previewSyncLeaseKey(sandboxId: string): string {
+  return `preview-sync:${sandboxId}`;
+}
 
 export const projectPreviewStateValidator = v.union(
   v.object({ kind: v.literal("off") }),
@@ -156,11 +174,15 @@ export async function requestProjectPreviewSync(
     return "not_running";
   }
   const attempt = (project.preview?.attempt ?? 0) + 1;
+  const restart =
+    request.mode === "restart" ||
+    (project.preview?.kind === "syncing" && project.preview.restart === true);
   await ctx.db.patch(projectId, {
     preview: {
       kind: "syncing",
       attempt,
       startedAt: Date.now(),
+      ...(restart ? { restart } : {}),
       ...(request.commit !== undefined ? { commit: request.commit } : {}),
     },
   });
@@ -170,20 +192,59 @@ export async function requestProjectPreviewSync(
     {
       projectId,
       attempt,
-      mode: request.mode,
+      mode: restart ? "restart" : request.mode,
       sessionId: session._id,
       sandboxId: session.sandboxId,
       repoId: session.repoId,
       branch: resolveProjectBranchName(projectId, project),
     },
   );
+  await scheduleSyncExpiry(ctx, { projectId, attempt });
+  return "scheduled";
+}
+
+async function scheduleSyncExpiry(
+  ctx: MutationCtx,
+  args: { projectId: Id<"projects">; attempt: number },
+): Promise<void> {
   await ctx.scheduler.runAfter(
     SYNC_DEADLINE_PAST_ACTION_LIMIT_MS,
     internal._projects.preview.expirePreviewSync,
-    { projectId, attempt },
+    args,
   );
-  return "scheduled";
 }
+
+/**
+ * Lets one sync at a time work in the preview's sandbox. A later attempt
+ * tries again until the one before it is done, and its deadline counts from
+ * when it starts. Only the newest attempt may start.
+ */
+export const beginPreviewSync = internalMutation({
+  args: previewSyncArgs,
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const { projectId, attempt } = args;
+    const preview = (await ctx.db.get(projectId))?.preview;
+    if (preview?.kind !== "syncing" || preview.attempt !== attempt) return false;
+    const claimed = await claimLease(ctx, {
+      entityId: previewSyncLeaseKey(args.sandboxId),
+      ttlMs: SYNC_LEASE_PAST_ACTION_LIMIT_MS,
+    });
+    if (!claimed) {
+      await ctx.scheduler.runAfter(
+        SYNC_WAIT_MS,
+        internal._projects.previewSync.syncProjectPreview,
+        args,
+      );
+      return false;
+    }
+    await ctx.db.patch(projectId, {
+      preview: { ...preview, startedAt: Date.now() },
+    });
+    await scheduleSyncExpiry(ctx, { projectId, attempt });
+    return true;
+  },
+});
 
 async function failPreview(
   ctx: MutationCtx,
@@ -265,6 +326,9 @@ export const expirePreviewSync = internalMutation({
     if (!project || preview?.kind !== "syncing" || preview.attempt !== args.attempt) {
       return null;
     }
+    if (Date.now() < preview.startedAt + SYNC_DEADLINE_PAST_ACTION_LIMIT_MS) {
+      return null;
+    }
     console.error(
       `[projectPreview] sync project=${args.projectId} attempt=${args.attempt} did not finish in ${SYNC_DEADLINE_PAST_ACTION_LIMIT_MS / 60_000} minutes`,
     );
@@ -309,6 +373,10 @@ export const finishPreviewSync = internalMutation({
           commit: args.outcome.commit,
           at: Date.now(),
         },
+      });
+      await onProjectPreviewReady(ctx, args.projectId, {
+        attempt: args.attempt,
+        commit: args.outcome.commit,
       });
       return null;
     }

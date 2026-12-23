@@ -16,12 +16,11 @@ import { IconEva } from "@vvedantb/ui/brand";
 import { IconPlus, IconX } from "@tabler/icons-react";
 import type { ProjectTaskTabRow } from "./useProjectTaskTabs";
 
-export type ProjectChatTabSelection = "overview" | "eva" | number | null;
+export type ProjectChatTabSelection = "eva" | number;
 
-export const TAB_ROW_CLASS =
+const TAB_ROW_CLASS =
   "flex min-w-0 shrink-0 items-center gap-1 px-2 pb-1.5";
 
-const OVERVIEW_VALUE = "overview";
 const EVA_VALUE = "eva";
 
 function taskValue(numId: number) {
@@ -29,7 +28,6 @@ function taskValue(numId: number) {
 }
 
 function tabsValue(selected: ProjectChatTabSelection) {
-  if (selected === null) return "";
   return typeof selected === "number" ? taskValue(selected) : selected;
 }
 
@@ -39,7 +37,6 @@ export function ProjectChatTabs({
   evaRunning,
   evaUnread,
   isArchived,
-  onSelectOverview,
   onSelect,
   onClose,
   onAskEva,
@@ -49,7 +46,6 @@ export function ProjectChatTabs({
   evaRunning: boolean;
   evaUnread: boolean;
   isArchived: boolean;
-  onSelectOverview: () => void;
   onSelect: (numId: number | null) => void;
   onClose: (numId: number) => void;
   onAskEva: () => void;
@@ -59,7 +55,6 @@ export function ProjectChatTabs({
     <Tabs
       value={value}
       onValueChange={(next) => {
-        if (next === OVERVIEW_VALUE) return onSelectOverview();
         if (next === EVA_VALUE) return onSelect(null);
         const row = rows.find(({ numId }) => taskValue(numId) === next);
         if (row) onSelect(row.numId);
@@ -70,9 +65,6 @@ export function ProjectChatTabs({
         aria-label="Project tabs"
         className="min-w-0 flex-nowrap justify-start overflow-x-auto scrollbar-thin"
       >
-        <ProjectTab value={OVERVIEW_VALUE} selected={value}>
-          {PROJECT_FIXED_TAB_LABEL.overview}
-        </ProjectTab>
         <ProjectTab value={EVA_VALUE} selected={value} running={evaRunning}>
           <IconEva size={16} aria-hidden className="shrink-0" />
           {PROJECT_FIXED_TAB_LABEL.eva}

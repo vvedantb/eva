@@ -20,10 +20,7 @@ import {
 } from "@vvedantb/ui";
 import { IconMail, IconSend, IconTrash } from "@tabler/icons-react";
 import { HtmlPreviewFrame } from "@/lib/components/docs/_components/HtmlPreviewFrame";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError, withMutationToast } from "@/lib/utils/mutationToast";
 
 type Mode = "preview" | "edit";
 const EMAIL_MODES: ReadonlyArray<Mode> = ["preview", "edit"];
@@ -160,9 +157,8 @@ function EmailDraft({
           size="sm"
           variant="ghost"
           onClick={() =>
-            void withMutationToast(
+            void catchMutationError(
               discardEmail({ runId }),
-              "Email discarded",
               "Couldn't discard the email",
               "automation-email-discard",
             )

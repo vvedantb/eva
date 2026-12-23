@@ -88,7 +88,7 @@ export function ProjectOverview({
         {project.title}
       </Text>
       <View className="mt-4 gap-1">
-        <Text className="font-instrument-sans-medium text-xs uppercase" style={{ color: muted, fontWeight: "500" }}>
+        <Text className="font-instrument-sans-medium text-xs" style={{ color: muted, fontWeight: "500" }}>
           Project context
         </Text>
         {editingContext ? (

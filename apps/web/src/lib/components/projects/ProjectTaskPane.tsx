@@ -4,7 +4,6 @@ import { Spinner } from "@vvedantb/ui";
 import { EntityNumLabel } from "@/lib/components/ui/EntityNumLabel";
 import { useTaskChatBinding } from "@/lib/components/tasks/TaskSandboxChatPanel";
 import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
-import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailControls";
 import { SandboxPaneSlots } from "@/lib/components/sandbox/SandboxPaneSlots";
 import { SandboxRailPanes } from "@/lib/components/sandbox/SandboxRailPanes";
 import { LazyFilesPanel } from "@/lib/components/sandbox/lazySandboxPanes";
@@ -43,7 +42,7 @@ export function ProjectTaskPane({
   onOpenFile: (path: string) => void;
 }) {
   const { _id: taskId, prUrl } = row;
-  const detail = useTaskDetail(taskId, PROJECT_TASK_ROUTING);
+  const detail = useTaskDetail(taskId);
 
   const {
     task,

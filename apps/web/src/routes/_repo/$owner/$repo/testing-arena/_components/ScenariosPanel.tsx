@@ -17,10 +17,7 @@ import {
   IconSparkles,
   IconTrash,
 } from "@tabler/icons-react";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 type Scenario = FunctionReturnType<typeof api.arenaScenarios.listByDoc>[number];
 
@@ -42,9 +39,8 @@ export function ScenariosPanel({
   const handleDraft = async () => {
     setIsDrafting(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         draft({ docId }),
-        "Drafted scenarios from the document",
         "Couldn't draft scenarios",
         "arena-draft-scenarios",
       );
@@ -107,9 +103,8 @@ export function ScenariosPanel({
           submitLabel="Add"
           onCancel={() => setIsAdding(false)}
           onSubmit={async (values) => {
-            await withMutationToast(
+            await catchMutationError(
               create({ docId, ...values }),
-              "Scenario added",
               "Couldn't add scenario",
               "arena-scenario-create",
             );

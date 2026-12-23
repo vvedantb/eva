@@ -85,17 +85,12 @@ function MergeAction({
     if (merging) return;
     setMerging(true);
     try {
-      const result = await mergePr({
+      await mergePr({
         repoId,
         prNumber: overview.number,
         method,
       });
       setConfirming(false);
-      if (result.message) {
-        toast.success(result.message);
-      } else {
-        toast.success("Pull request merged");
-      }
       onDone();
     } catch (error) {
       toast.error(
@@ -236,7 +231,6 @@ function ReopenAction({
     setWorking(true);
     try {
       await update({ repoId, prNumber: overview.number, state: "open" });
-      toast.success("Pull request reopened");
       onDone();
     } catch (error) {
       toast.error(

@@ -49,6 +49,7 @@ import {
   entityRefArgs,
   entitySummary,
   repoRefArgs,
+  type RepoRef,
 } from "./entityRef";
 
 import {
@@ -56,6 +57,7 @@ import {
   chatSourceArg,
   guarded,
   matchRepoByName,
+  POSTGRES_REPLICA_ENV_KEY,
   mcpCallAsUser,
   repoRefLabel,
   mcpGetContext,
@@ -115,7 +117,7 @@ export function buildTools(
   const isAve = aveThreadId !== undefined;
   const tools: EvaTool[] = [];
 
-  const { assertRepoAccess, resolveRepoRef, resolveEntityTarget } =
+  const { assertRepoAccess, resolveDataRepo, resolveEntityTarget } =
     entityAccess(ctx, credentials);
 
   async function getContext(): Promise<{ userId: string }> {
@@ -126,12 +128,13 @@ export function buildTools(
     return mcpListUserRepos(ctx, userId);
   }
 
-  async function resolveTargetWithAccess(
-    repoId: string,
-    userId: string,
+  async function resolveConvexTarget(
+    ref: RepoRef,
     environment: "staging" | "prod",
-  ): Promise<RepoCredentials> {
-    await assertRepoAccess(repoId, userId);
+  ): Promise<RepoCredentials | ReturnType<typeof toolErrorResult>> {
+    const target = await resolveDataRepo(ref);
+    if ("content" in target) return target;
+    const { repoId, userId } = target;
 
     const repoCreds = await ctx.runAction(
       internal.mcp.nodeActions.getRepoConvexCredentials,
@@ -168,7 +171,8 @@ export function buildTools(
         const repos = (await getUserRepos(userId)).filter((r) => !r.hidden);
 
         const [replicaRepoIdList, savedGroups] = await Promise.all([
-          ctx.runQuery(internal.mcp.queries.reposWithPostgresReplica, {
+          ctx.runQuery(internal.mcp.queries.reposWithEnvVar, {
+            key: POSTGRES_REPLICA_ENV_KEY,
             repoIds: repos.map((r) => r.id),
           }),
           ctx.runQuery(internal.repoGroups.listForUserInternal, { userId }),
@@ -235,14 +239,11 @@ export function buildTools(
         environment: environmentArg,
       },
       handler: async ({ repoId, repoName, app, environment }) => {
-        const { userId } = await getContext();
-        const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
-        if ("content" in ref) return ref;
-        const target = await resolveTargetWithAccess(
-          ref.repoId,
-          userId,
+        const target = await resolveConvexTarget(
+          { repoId, repoName, app },
           environment,
         );
+        if ("content" in target) return target;
 
         const tables = await ctx.runAction(
           internal.mcp.nodeActions.listTables,
@@ -291,14 +292,11 @@ export function buildTools(
         app,
         environment,
       }) => {
-        const { userId } = await getContext();
-        const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
-        if ("content" in ref) return ref;
-        const target = await resolveTargetWithAccess(
-          ref.repoId,
-          userId,
+        const target = await resolveConvexTarget(
+          { repoId, repoName, app },
           environment,
         );
+        if ("content" in target) return target;
 
         const result = await ctx.runAction(
           internal.mcp.nodeActions.queryTable,
@@ -340,14 +338,11 @@ export function buildTools(
             "Invalid document ID format. IDs should be alphanumeric.",
           );
         }
-        const { userId } = await getContext();
-        const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
-        if ("content" in ref) return ref;
-        const target = await resolveTargetWithAccess(
-          ref.repoId,
-          userId,
+        const target = await resolveConvexTarget(
+          { repoId, repoName, app },
           environment,
         );
+        if ("content" in target) return target;
 
         const result = await ctx.runAction(
           internal.mcp.nodeActions.runTestQuery,
@@ -392,14 +387,11 @@ Example: "const users = await ctx.db.query('users').collect(); return users.filt
         environment: environmentArg,
       },
       handler: async ({ code, repoId, repoName, app, environment }) => {
-        const { userId } = await getContext();
-        const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
-        if ("content" in ref) return ref;
-        const target = await resolveTargetWithAccess(
-          ref.repoId,
-          userId,
+        const target = await resolveConvexTarget(
+          { repoId, repoName, app },
           environment,
         );
+        if ("content" in target) return target;
 
         const result = await ctx.runAction(
           internal.mcp.nodeActions.runTestQuery,
@@ -439,14 +431,11 @@ Example: "const users = await ctx.db.query('users').collect(); return users.filt
             "Invalid table name. Use alphanumeric characters and underscores.",
           );
         }
-        const { userId } = await getContext();
-        const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
-        if ("content" in ref) return ref;
-        const target = await resolveTargetWithAccess(
-          ref.repoId,
-          userId,
+        const target = await resolveConvexTarget(
+          { repoId, repoName, app },
           environment,
         );
+        if ("content" in target) return target;
 
         const result = await ctx.runAction(
           internal.mcp.nodeActions.runTestQuery,
@@ -488,10 +477,8 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         ...repoRefArgs,
       },
       handler: async ({ sql, limit, repoId, repoName, app }) => {
-        const { userId } = await getContext();
-        const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
+        const ref = await resolveDataRepo({ repoId, repoName, app });
         if ("content" in ref) return ref;
-        await assertRepoAccess(ref.repoId, userId);
 
         const result = await ctx.runAction(
           internal.mcp.postgres.runPostgresQuery,

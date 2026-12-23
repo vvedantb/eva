@@ -8,7 +8,7 @@ import { reconcileTaskCloseTimes } from "./closeTimes";
 import { ensureMainChat, findMainChat } from "../_sessionChats/helpers";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
-import { queueTaskRunMessage } from "../_sessions/execution";
+import { queueTaskRunMessage, type TurnSettings } from "../_sessions/execution";
 import { buildTaskRunPrompt } from "../_agentTasks/workflowQueries";
 import { evaChatSettings, takesEvaSettings } from "../_projects/projectAccount";
 import { setTaskLastRunStartedAt, taskLastRunStartedAt } from "./runSummary";
@@ -61,6 +61,7 @@ export async function startTaskRunTurn(
     userId: Id<"users"> | undefined;
     note?: string;
     displayContent?: string;
+    settings?: TurnSettings;
     attachmentStorageIds?: Id<"_storage">[];
     sentViaOrchestrator?: boolean;
     coordinatorLink?: CoordinatorLink;
@@ -106,6 +107,7 @@ export async function startTaskRunTurn(
       p.displayContent ??
       runChatPrompt({ task: session, mode, isFirstRun, note }),
     taskRun: { mode },
+    settings: p.settings,
     attachmentStorageIds: nonEmpty([
       ...(await attachmentsAddedSince(ctx, session, previousRunStartedAt)),
       ...(p.attachmentStorageIds ?? []),

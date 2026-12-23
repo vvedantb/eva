@@ -240,7 +240,7 @@ export {
 export { DONE_LABELS, sessionDoneCopy, settledPrLabel } from "./sessionDone";
 export {
   PROJECT_MENU_LABELS,
-  projectCompletedCopy,
+  projectCompletedFailure,
   projectCopyActions,
   projectMenuActions,
   type ProjectCopyAction,
@@ -307,11 +307,11 @@ export {
 export {
   ENTITY_SECTION,
   entityHref,
+  ownerPageTabHref,
   parseEvaDocLink,
   parseEvaEntityLink,
   parseEvaTaskLink,
   parseProjectTaskHref,
-  projectDetailsPath,
   projectEvaHref,
   projectEvaPath,
   projectTaskHref,

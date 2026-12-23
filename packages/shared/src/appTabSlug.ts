@@ -1,4 +1,5 @@
 export const SANDBOX_TABS = [
+  "properties",
   "preview",
   "browser",
   "editor",
@@ -14,7 +15,7 @@ export const SANDBOX_TABS = [
 ] as const;
 export type SandboxTab = (typeof SANDBOX_TABS)[number];
 
-const LEGACY_SANDBOX_TAB_SLUGS = ["terminal", "desktop", "diffs", "pr", "agents"];
+const LEGACY_SANDBOX_TAB_SLUGS = ["terminal", "desktop", "diffs", "pr", "agents", "task"];
 
 export const RESERVED_APP_TAB_SLUGS: ReadonlySet<string> = new Set([
   ...SANDBOX_TABS,

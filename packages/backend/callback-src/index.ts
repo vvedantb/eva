@@ -12,7 +12,6 @@ import {
   PROVIDER,
   READY_FILE,
   REPO_ID,
-  REQUIRE_TASK_COMMIT,
   RUN_ID,
   SCRIPT_STARTED_AT,
   WORK_DIR,
@@ -60,7 +59,7 @@ import {
   syncProviderStateToPersist,
 } from "./providers/attempts.js";
 import type { JsonObject } from "./types.js";
-import { hasNewTaskCommitSince, log, readGitHeadSha } from "./utils.js";
+import { log } from "./utils.js";
 import { writeOomScoreAdj } from "./runtime/daemonProcess.js";
 import { startMemoryGuard } from "./runtime/vmMemory.js";
 import { serializeFinalSteps, serializeSteps } from "./parse/stepBudget.js";
@@ -154,13 +153,6 @@ log(
 
 try {
   beginTurnCheckpoint();
-  const taskCommitBaselineHead = REQUIRE_TASK_COMMIT ? readGitHeadSha() : "";
-  if (REQUIRE_TASK_COMMIT) {
-    log(
-      "task commit gate enabled baselineHead=" +
-        (taskCommitBaselineHead || "unavailable"),
-    );
-  }
 
   const initialSessionMode = prepareProviderSessionState();
   const firstAttempt = await runProviderAttempt(initialSessionMode);
@@ -228,23 +220,6 @@ try {
       : finalCode === 0;
   if (attemptEndedDueToTimeout && !runSucceededWithResult) {
     completionSuccess = false;
-  }
-  if (completionSuccess && REQUIRE_TASK_COMMIT) {
-    if (!hasNewTaskCommitSince(taskCommitBaselineHead)) {
-      completionSuccess = false;
-      const commitGateMessage =
-        "Agent finished without creating a new git commit. Edit the required files, run git add and git commit locally, then try again.";
-      errorValue = errorValue
-        ? errorValue + "\n\n" + commitGateMessage
-        : commitGateMessage;
-      log(
-        "completion: rejected — no new commit (baseline=" +
-          (taskCommitBaselineHead || "none") +
-          " current=" +
-          (readGitHeadSha() || "none") +
-          ")",
-      );
-    }
   }
   log(
     "completion: success=" +

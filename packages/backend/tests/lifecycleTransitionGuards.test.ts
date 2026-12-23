@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { internal } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Doc } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { requestSessionSandboxStart } from "../convex/_sessions/sandbox";
@@ -16,7 +16,7 @@ async function sessionWithStatus(
   sandboxStartAttempt?: number,
 ) {
   const t = convexTest(schema, modules);
-  const sessionId = await t.run(async (ctx) => {
+  const { sessionId, repoId } = await t.run(async (ctx) => {
     const userId = await ctx.db.insert("users", { clerkId: "clerk|ada" });
     const repoId = await ctx.db.insert("githubRepos", {
       owner: "vvedantb",
@@ -24,7 +24,7 @@ async function sessionWithStatus(
       installationId: 1,
       connectedBy: userId,
     });
-    return insertStandaloneSession(ctx.db, {
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Fix the login bug",
@@ -32,6 +32,7 @@ async function sessionWithStatus(
       sandboxId: "sbx_1",
       sandboxStartAttempt,
     });
+    return { sessionId, repoId };
   });
   const readStatus = () =>
     t.run(async (ctx) => (await ctx.db.get(sessionId))?.status);
@@ -41,7 +42,7 @@ async function sessionWithStatus(
         (job) => job.name,
       ),
     );
-  return { t, sessionId, status: readStatus, scheduledNames };
+  return { t, sessionId, repoId, status: readStatus, scheduledNames };
 }
 
 describe("sandbox lifecycle guards", () => {
@@ -224,6 +225,22 @@ describe("sandbox lifecycle guards", () => {
         if (session) await requestSessionSandboxStart(ctx, session);
       });
       expect(await s.scheduledNames()).toContain("sessions:sandboxError");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a session marked Done cannot start until its stop has finished",
+    async () => {
+      const s = await sessionWithStatus("active");
+      const ada = s.t.withIdentity({ subject: "clerk|ada" });
+      await ada.mutation(api.sessions.markDone, { id: s.sessionId });
+      await ada.mutation(api.sessions.reopen, { id: s.sessionId });
+      await s.t.run(async (ctx) => {
+        const session = await ctx.db.get(s.sessionId);
+        if (session) await requestSessionSandboxStart(ctx, session);
+      });
+      expect(await s.status()).toBe("stopping");
     },
     TIMEOUT_MS,
   );

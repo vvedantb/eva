@@ -11,7 +11,7 @@ import {
   Spinner,
 } from "@vvedantb/ui";
 import { useSetRepoLabel } from "@/lib/hooks/useSetRepoLabel";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 interface RepoLabelDialogProps {
   open: boolean;
@@ -69,9 +69,8 @@ function RepoLabelForm({
   const save = async () => {
     setSaving(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         setLabel({ repoId, label: value }),
-        "Display name saved",
         "Couldn't save display name",
         "repo-label-save",
       );

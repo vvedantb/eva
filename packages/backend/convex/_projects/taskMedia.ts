@@ -112,9 +112,9 @@ export async function forwardTaskMediaToCoordinator(
       names,
     });
   }
-  const wake = (await undeliveredWakes(ctx.db, projectId))
-    .filter((row) => row.reason === "turn_end" && row.sessionId === session._id)
-    .at(-1);
+  const wake = (await undeliveredWakes(ctx.db, projectId)).find(
+    (row) => row.reason === "turn_end" && row.replyId === params.reply._id,
+  );
   if (!wake) return;
   await ctx.db.patch(wake._id, {
     captureHold: undefined,

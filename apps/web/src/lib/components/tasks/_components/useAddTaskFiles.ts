@@ -8,7 +8,7 @@ import {
   contentTypeForUpload,
 } from "@/lib/components/attachments/attachmentMeta";
 import { useUploadBlobs } from "@/lib/components/attachments/useUploadBlobs";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 export function useAddTaskFiles(taskId: Id<"sessions">) {
   const attachments = useQuery(api.sessions.listAttachments, { sessionId: taskId });
@@ -37,9 +37,8 @@ export function useAddTaskFiles(taskId: Id<"sessions">) {
       toast.error("Some files failed to upload and were left off.");
     }
     if (storageIds.length > 0) {
-      await withMutationToast(
+      await catchMutationError(
         addAttachments({ sessionId: taskId, storageIds }),
-        storageIds.length === 1 ? "File added" : "Files added",
         "Couldn't add files",
         "task-file-add",
       ).catch(() => undefined);

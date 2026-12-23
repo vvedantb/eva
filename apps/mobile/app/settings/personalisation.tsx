@@ -79,10 +79,7 @@ function CustomInstructionsSection({ saved }: { saved: string }) {
   const save = () => {
     setSaving(true);
     setCustomInstructions({ customInstructions: draft })
-      .then(
-        () => toast.success("Instructions saved", { id: "personalisation-instructions" }),
-        () => toast.error("Couldn't save instructions", { id: "personalisation-instructions" }),
-      )
+      .catch(() => toast.error("Couldn't save instructions", { id: "personalisation-instructions" }))
       .then(() => setSaving(false));
   };
   return (
@@ -124,10 +121,7 @@ function WorkProfileSection() {
   const save = () => {
     setSaving(true);
     upsert(draft)
-      .then(
-        () => toast.success("Work profile saved", { id: "work-profile" }),
-        () => toast.error("Couldn't save work profile", { id: "work-profile" }),
-      )
+      .catch(() => toast.error("Couldn't save work profile", { id: "work-profile" }))
       .then(() => setSaving(false));
   };
   return (

@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { IconLink, IconMessages } from "@tabler/icons-react";
-import { UserAvatar, cn } from "@vvedantb/ui";
+import { IconLink, IconMessages, IconTrash } from "@tabler/icons-react";
+import { Tooltip, TooltipContent, TooltipTrigger, UserAvatar, cn } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
+import type { PreviewCommentStatus } from "@eva/shared/previewComments";
 import type { AccentColor } from "@eva/shared/themeTokens";
 import {
   ChatMessageContextMenu,
@@ -25,7 +26,7 @@ export function personAuthor(post: {
 }
 
 /**
- * One comment or reply: avatar, name, time and the dots menu over `children`,
+ * One comment or reply: avatar, name, `status` and time, and the dots menu over `children`,
  * all inside the message context menu. Preview comment cards and threads and
  * the Replies list all render through this, so they cannot drift.
  */
@@ -33,6 +34,7 @@ export function CommentPost({
   commentId,
   author,
   at,
+  status,
   content,
   menuItems,
   card = false,
@@ -42,6 +44,7 @@ export function CommentPost({
   commentId?: string;
   author: CommentAuthor;
   at: number;
+  status?: PreviewCommentStatus;
   content: string;
   menuItems: ChatMessageActionItem[];
   card?: boolean;
@@ -75,6 +78,17 @@ export function CommentPost({
             {author.kind === "eva" ? "Eva" : author.name}
           </span>
           <span className="ml-auto shrink-0 tabular-nums">
+            {status ? (
+              <>
+                <Tooltip>
+                  <TooltipTrigger className="cursor-help rounded-control outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35">
+                    {status.label}
+                  </TooltipTrigger>
+                  <TooltipContent>{status.hint}</TooltipContent>
+                </Tooltip>
+                {" · "}
+              </>
+            ) : null}
             {compactRelativeTime(at)}
           </span>
           <ChatMessageMenuButton className="-my-1 size-5" />
@@ -89,9 +103,11 @@ export function CommentPost({
 export function commentMenuItems({
   onReply,
   linkHref,
+  onDelete,
 }: {
   onReply?: () => void;
   linkHref?: string;
+  onDelete?: () => void;
 }): ChatMessageActionItem[] {
   const items: ChatMessageActionItem[] = [];
   if (onReply) {
@@ -108,6 +124,15 @@ export function commentMenuItems({
       label: messageMenuLabel("copy-link"),
       icon: <IconLink />,
       onClick: () => copyLink(linkHref),
+    });
+  }
+  if (onDelete) {
+    items.push({
+      key: "delete",
+      label: messageMenuLabel("delete"),
+      icon: <IconTrash />,
+      onClick: onDelete,
+      opensDialog: true,
     });
   }
   return items;

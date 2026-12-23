@@ -21,7 +21,7 @@ import {
   Badge,
 } from "@vvedantb/ui";
 import { IconPencil, IconPlug } from "@tabler/icons-react";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { RepoConnectionsSection } from "./_components/RepoConnectionsSection";
 
 export function McpConfigClient() {
@@ -47,12 +47,11 @@ export function McpConfigClient() {
     setSaving(true);
     const trimmedPrompt = draft.trim() || undefined;
     try {
-      await withMutationToast(
+      await catchMutationError(
         updateMcpRootPrompt({
           repoId,
           mcpRootPrompt: trimmedPrompt,
         }),
-        "Root prompt saved",
         "Couldn't save root prompt",
         "mcp-root-prompt-save",
       );

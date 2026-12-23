@@ -12,7 +12,7 @@ describe("preview proxy script delivery", () => {
     const script = "console.log('preview');".repeat(10_000);
     const calls: string[] = [];
     const launch = new Function(
-      "buildPreviewProxyScript", "writeSandboxFile", "gzipSync", "execHandle", "HEALTH_PATH", "SCRIPT_VERSION",
+      "buildPreviewProxyScript", "writeSandboxFile", "gzipSync", "execHandle", "HEALTH_PATH", "SCRIPT_VERSION", "stopProxyCommand",
       new Bun.Transpiler({ loader: "ts" }).transformSync(launchProxySource) + "\nreturn launchProxy;",
     )(
       () => script,
@@ -23,7 +23,7 @@ describe("preview proxy script delivery", () => {
       },
       gzipSync,
       (_sandbox: object, command: string) => calls.push(command),
-      "/health", "test",
+      "/health", "test", () => "",
     );
     await launch({ execDetached: (cmd: string) => calls.push(cmd) }, 3000, 9000, {});
     expect(calls[0]).toBe("/tmp/eva-preview-proxy-3000.mjs.gz");

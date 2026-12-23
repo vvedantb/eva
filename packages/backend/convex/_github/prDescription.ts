@@ -6,7 +6,7 @@ import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import { getInstallationOctokit } from "../githubAuth";
 import { extractPrNumber } from "./prUrl";
-import { getPullRequest, patchPullRequest } from "./pullRequestWrite";
+import { rewritePullRequestBody } from "./pullRequestWrite";
 import { resolveEnvVars } from "../envVarResolver";
 import { getAIProviderAvailability } from "../_validators/aiModels";
 import {
@@ -92,9 +92,9 @@ export const generatePrDescription = internalAction({
         return null;
       }
 
-      await patchPullRequest(octokit, pullRef, {
-        body: insertMergeRisk(pr.body ?? "", assessMergeRisk(files)),
-      });
+      await rewritePullRequestBody(octokit, pullRef, (body) =>
+        insertMergeRisk(body, assessMergeRisk(files)),
+      );
 
       if (!getAIProviderAvailability(Object.keys(envVars)).claude) {
         console.log(
@@ -147,6 +147,7 @@ export const generatePrDescription = internalAction({
             await ctx.runAction(internal.sandbox.stopSandbox, {
               sandboxId: args.sandboxId,
               repoId: args.repoId,
+              guard: { kind: "unwanted" },
             });
           } catch (stopError) {
             console.error(
@@ -161,19 +162,8 @@ export const generatePrDescription = internalAction({
         return null;
       }
 
-      const latest = await getPullRequest(octokit, {
-        owner: target.owner,
-        repo: target.repo,
-        pull_number: target.prNumber,
-      });
-      await patchPullRequest(
-        octokit,
-        {
-          owner: target.owner,
-          repo: target.repo,
-          pull_number: target.prNumber,
-        },
-        { body: insertPrDescription(latest.body ?? "", description) },
+      await rewritePullRequestBody(octokit, pullRef, (body) =>
+        insertPrDescription(body, description),
       );
     } catch (error) {
       console.error(

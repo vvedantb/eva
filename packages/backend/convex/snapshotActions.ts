@@ -472,6 +472,7 @@ export const pollSeedRun = internalAction({
 export const createSeedPrepSandbox = internalAction({
   args: {
     repoId: v.id("githubRepos"),
+    buildId: v.id("snapshotBuilds"),
     imageSnapshot: v.optional(v.string()),
   },
   returns: v.union(
@@ -519,6 +520,14 @@ export const createSeedPrepSandbox = internalAction({
       undefined,
       DRIVE_CACHE_WRITER,
     );
+    const claimed = await ctx.runMutation(
+      internal.repoSnapshots.claimPrepSandbox,
+      { buildId: args.buildId, sandboxId: sandbox.id, repoId: args.repoId },
+    );
+    if (!claimed) {
+      await sandbox.delete();
+      return { ok: false, error: "The build ended before its VM was ready" };
+    }
     return { ok: true, sandboxId: sandbox.id };
   },
 });

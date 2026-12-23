@@ -7,7 +7,6 @@ import { canEditTaskText } from "@eva/shared/taskDetail";
 import { useTaskSession } from "./useTaskSession";
 import type { OwnedSandboxFields } from "@/lib/components/sandbox/useOwnedSession";
 import {
-  type UseTaskDetailRouting,
   useTaskExecutionControls,
   useTaskSandboxControls,
 } from "./useTaskDetailControls";
@@ -85,10 +84,7 @@ function deriveRunSummary({
   };
 }
 
-export function useTaskDetail(
-  taskId: Id<"sessions">,
-  routing?: UseTaskDetailRouting,
-) {
+export function useTaskDetail(taskId: Id<"sessions">) {
   const data = useTaskDetailQueries(taskId);
   const execution = useTaskExecutionControls(taskId);
   const sandbox = useTaskSandboxControls({
@@ -96,7 +92,6 @@ export function useTaskDetail(
     task: data.task,
     taskSession: data.taskSession,
     hasRuns: data.hasRuns,
-    routing,
   });
 
   return {
@@ -105,7 +100,5 @@ export function useTaskDetail(
     ...execution,
     ...sandbox,
     canStartSandbox: sandbox.canStartSandbox && !data.isArchived,
-    layoutGridClass: "grid-cols-1 md:grid-cols-[1fr_1fr_200px]",
-    modalWidthClass: "max-w-[calc(100vw-2rem)] md:max-w-6xl",
   };
 }

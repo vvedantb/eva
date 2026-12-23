@@ -63,7 +63,7 @@ const tailwind = Promise.all([
 const fromKit = createRequire(createRequire(join(webRoot, "package.json")).resolve("@vvedantb/ui"));
 
 const BANNED = ["@tanstack/react-router", "@clerk/", "shiki", "mermaid", "katex", "streamdown", "@pierre/diffs"];
-const MAX_GZIP_KIB = 310;
+const MAX_GZIP_KIB = 315;
 const CSS_PLACEHOLDER = "__EVA_COMMENTS_UI_CSS__";
 
 const RADIX_DEFAULT = "globalThis?.document?.body";
@@ -81,6 +81,42 @@ const radixPortal = {
         contents:
           `import { embedPortalTarget as __evaPortalTarget } from ${JSON.stringify(portalTarget)};\n` +
           source.replace(RADIX_DEFAULT, "__evaPortalTarget()"),
+      };
+    });
+  },
+};
+
+const radixOutsidePress = {
+  name: "radix-outside-press",
+  setup(build) {
+    build.onLoad({ filter: /@radix-ui[\\/]react-dismissable-layer[\\/]dist[\\/]index\.mjs$/ }, (args) => {
+      const source = readFileSync(args.path, "utf8");
+      if (!source.includes('ownerDocument.addEventListener("pointerdown"')) {
+        throw new Error("@radix-ui/react-dismissable-layer changed: its menus would not close on a press in the drawer (see isolatePreviewOverlays)");
+      }
+      return {
+        loader: "js",
+        resolveDir: dirname(args.path),
+        contents: source.replace(/ownerDocument\.(add|remove)EventListener\(/g, "ownerDocument.documentElement.$1EventListener("),
+      };
+    });
+  },
+};
+
+const radixEscape = {
+  name: "radix-escape",
+  setup(build) {
+    build.onLoad({ filter: /@radix-ui[\\/]react-use-escape-keydown[\\/]dist[\\/]index\.mjs$/ }, (args) => {
+      const source = readFileSync(args.path, "utf8");
+      if (!source.includes('ownerDocument.addEventListener("keydown"')) {
+        throw new Error("@radix-ui/react-use-escape-keydown changed: Escape would not close menus in the drawer (see scopeEscape)");
+      }
+      return {
+        loader: "js",
+        resolveDir: dirname(args.path),
+        contents:
+          `import { embedKeyTarget as __evaKeyTarget } from ${JSON.stringify(portalTarget)};\n` +
+          source.replace(/ownerDocument\.(add|remove)EventListener\(/g, "__evaKeyTarget().$1EventListener("),
       };
     });
   },
@@ -216,7 +252,7 @@ function bundle(external, plugins = []) {
       "import.meta.env.MODE": '"production"',
     },
     loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
-    plugins: [...plugins, embedCss, radixPortal, staticMotion, tabler, appResolution],
+    plugins: [...plugins, embedCss, radixPortal, radixOutsidePress, radixEscape, staticMotion, tabler, appResolution],
     logLevel: "warning",
   });
 }

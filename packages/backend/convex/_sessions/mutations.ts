@@ -329,7 +329,6 @@ export const update = authMutation({
         await schedulePrTitleSync(ctx, {
           repoId: primaryPr.repoId,
           prUrl: primaryPr.prUrl,
-          title: args.title,
         });
       }
     }
@@ -343,17 +342,12 @@ export const markDone = authMutation({
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
     assertStandaloneSession(session, "be marked done on its own");
-    if (session.sandboxId) await requestSessionSandboxStop(ctx, session._id);
-    const fresh = await ctx.db.get(session._id);
-    if (!fresh) return null;
-    if (fresh.sandboxId) {
-      await ctx.scheduler.runAfter(0, internal.sandbox.archiveSandbox, {
-        sandboxId: fresh.sandboxId,
-        repoId: fresh.repoId,
+    if (session.status !== "closed") {
+      await requestSessionSandboxStop(ctx, session._id, {
+        stopReason: { kind: "task" },
       });
     }
-    await ctx.db.patch(fresh._id, { status: "closed" });
-    await archiveSession(ctx, fresh);
+    await archiveSession(ctx, session);
     return null;
   },
 });

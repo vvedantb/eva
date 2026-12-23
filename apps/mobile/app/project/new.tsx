@@ -78,7 +78,6 @@ function NewProjectForm({ repos, initialRepo, onLeave: leave }: { repos: Repo[];
         priority,
         run,
       });
-      toast.success("Project created");
       router.replace({ pathname: "/chat/[target]", params: { target: projectId } });
     } catch {
       toast.error("Couldn't create project");
