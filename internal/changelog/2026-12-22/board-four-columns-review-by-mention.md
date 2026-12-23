@@ -14,6 +14,7 @@
 - The Inbox has two groups: Needs you, and New since you looked.
 - "Send for Review" is now "Mark PR ready", because review is a mention.
 - Ship rate is Done work with a merged PR, divided by all Done work.
+- `b2Statuses` leaves a line in the chat of each session it changes, such as "Session moved from Code Review (legacy) → In Progress". It notifies nobody.
 
 ## Decisions
 - `review` is kept on the session so the Board can page and count by index, and one function (`syncSessionReview`) writes it.
