@@ -35,17 +35,56 @@ async function resolveBuildKind(
   return (repo?.stopCommands?.length ?? 0) > 0 ? "seeded" : "base";
 }
 
+async function abandonBuild(
+  ctx: MutationCtx,
+  build: Doc<"snapshotBuilds">,
+  error: string,
+): Promise<void> {
+  await cancelTrackedWorkflow(ctx, build.workflowId);
+  await ctx.db.patch(build._id, {
+    status: "error",
+    error,
+    completedAt: Date.now(),
+  });
+  if (build.prepSandbox) {
+    await ctx.scheduler.runAfter(
+      0,
+      internal.snapshotActions.deleteSeedPrepSandbox,
+      build.prepSandbox,
+    );
+  }
+}
+
+/**
+ * Records the VM a running build prepares, so ending the build early deletes
+ * it. False when the build already ended: the caller then deletes the VM.
+ */
+export const claimPrepSandbox = internalMutation({
+  args: {
+    buildId: v.id("snapshotBuilds"),
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, { buildId, ...prepSandbox }) => {
+    const build = await ctx.db.get(buildId);
+    if (build?.status !== "running") return false;
+    await ctx.db.patch(buildId, { prepSandbox });
+    return true;
+  },
+});
+
 async function expireStaleBuild(
   ctx: MutationCtx,
   runningBuild: Doc<"snapshotBuilds"> | null,
 ): Promise<boolean> {
   if (!runningBuild || runningBuild.status !== "running") return false;
   if (Date.now() - runningBuild.startedAt > STALE_BUILD_MS) {
-    await ctx.db.patch(runningBuild._id, {
-      status: "error",
-      error: `Build timed out (exceeded ${STALE_BUILD_MS / 60_000} minutes)`,
-      completedAt: Date.now(),
-    });
+    await abandonBuild(
+      ctx,
+      runningBuild,
+      `Build timed out (exceeded ${STALE_BUILD_MS / 60_000} minutes)`,
+    );
     return false;
   }
   return true;
@@ -378,12 +417,7 @@ export const cancelBuild = authMutation({
       throw new Error("Build is not running");
     }
 
-    await cancelTrackedWorkflow(ctx, build.workflowId);
-    await ctx.db.patch(build._id, {
-      status: "error",
-      error: "Cancelled by user",
-      completedAt: Date.now(),
-    });
+    await abandonBuild(ctx, build, "Cancelled by user");
     return null;
   },
 });

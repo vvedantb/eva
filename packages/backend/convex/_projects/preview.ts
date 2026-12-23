@@ -311,7 +311,10 @@ export const finishPreviewSync = internalMutation({
           at: Date.now(),
         },
       });
-      await onProjectPreviewReady(ctx, args.projectId);
+      await onProjectPreviewReady(ctx, args.projectId, {
+        attempt: args.attempt,
+        commit: args.outcome.commit,
+      });
       return null;
     }
     await failPreview(ctx, project, {

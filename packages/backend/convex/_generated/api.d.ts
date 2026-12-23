@@ -446,6 +446,7 @@ import type * as _shared_modelHandoff from "../_shared/modelHandoff.js";
 import type * as _shared_ownerTitle from "../_shared/ownerTitle.js";
 import type * as _shared_readLimits from "../_shared/readLimits.js";
 import type * as _shared_takeMatching from "../_shared/takeMatching.js";
+import type * as _shared_tokenRefresh from "../_shared/tokenRefresh.js";
 import type * as _skillSuggestions_rank from "../_skillSuggestions/rank.js";
 import type * as _streaming_activityChunks from "../_streaming/activityChunks.js";
 import type * as _systemSkills_evaAsk from "../_systemSkills/evaAsk.js";
@@ -1112,6 +1113,7 @@ declare const fullApi: ApiFromModules<{
   "_shared/ownerTitle": typeof _shared_ownerTitle;
   "_shared/readLimits": typeof _shared_readLimits;
   "_shared/takeMatching": typeof _shared_takeMatching;
+  "_shared/tokenRefresh": typeof _shared_tokenRefresh;
   "_skillSuggestions/rank": typeof _skillSuggestions_rank;
   "_streaming/activityChunks": typeof _streaming_activityChunks;
   "_systemSkills/evaAsk": typeof _systemSkills_evaAsk;

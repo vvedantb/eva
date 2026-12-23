@@ -93,15 +93,25 @@ export async function onCommentWorkMerged(
       ? { kind: "in_preview" }
       : {
           kind: "merged",
-          ...(toProjectBranch ? { awaitingPreviewOf: projectId } : {}),
+          ...(toProjectBranch
+            ? {
+                awaitingPreviewOf: projectId,
+                mergeCommit: params.mergeCommit,
+                previewAttemptAtMerge: preview?.attempt ?? 0,
+              }
+            : {}),
         },
   );
 }
 
-/** The project preview now runs the project branch, with every merge in it. */
+/**
+ * A preview sync is ready. It holds a merge when it was requested after that
+ * merge, or when it runs the merge commit itself; an older sync does not.
+ */
 export async function onProjectPreviewReady(
   ctx: MutationCtx,
   projectId: Id<"projects">,
+  ready: { attempt: number; commit: string },
 ): Promise<void> {
   const links = await ctx.db
     .query("previewCommentTasks")
@@ -110,7 +120,14 @@ export async function onProjectPreviewReady(
     )
     .take(LIST_LIMIT);
   await Promise.all(
-    links.map((link) => ctx.db.patch(link._id, { stage: { kind: "in_preview" } })),
+    links
+      .filter(
+        ({ stage }) =>
+          stage?.kind === "merged" &&
+          (stage.mergeCommit === ready.commit ||
+            ready.attempt > (stage.previewAttemptAtMerge ?? 0)),
+      )
+      .map((link) => ctx.db.patch(link._id, { stage: { kind: "in_preview" } })),
   );
 }
 
