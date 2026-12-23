@@ -41,6 +41,11 @@ import {
   RoutinesPane,
 } from "@/lib/components/routines/RoutinesPane";
 import { ROUTINES_TAB } from "@eva/shared/projectView";
+import { SESSION_PROPERTIES_TAB } from "@eva/shared/quickTaskSessionPage";
+import {
+  PROPERTIES_RAIL_TAB,
+  SessionPropertiesPane,
+} from "./_components/SessionPropertiesPane";
 import { getLatestVariations } from "./_utils/designVariations";
 import { previewPortOptions } from "./_utils";
 import { designVariationPrompt } from "./_utils/composerPrompts";
@@ -177,6 +182,7 @@ export function SandboxPanel({
           documentCount={documentCount}
           showFilesTab
           customTabs={simpleSandboxTabs ? undefined : customTabs}
+          leadingTabs={[PROPERTIES_RAIL_TAB]}
           trailingTabs={[REPLIES_TAB, ROUTINES_RAIL_TAB]}
           agentBrowsingAt={rail.agentBrowsingAt}
           hotkeysEnabled={isRouteActive}
@@ -187,6 +193,10 @@ export function SandboxPanel({
       }
     >
       <div className="h-full overflow-hidden">
+        <SessionPropertiesPane
+          sessionId={sessionId}
+          active={activeTab === SESSION_PROPERTIES_TAB}
+        />
         <RepliesPane binding={binding} active={activeTab === "replies"} />
         <RoutinesPane
           owner={{ kind: "work", sessionId }}

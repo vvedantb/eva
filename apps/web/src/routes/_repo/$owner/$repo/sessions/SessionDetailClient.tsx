@@ -4,6 +4,7 @@ import { CenteredSpinner } from "@vvedantb/ui";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { sandboxAutoWakeEligible } from "@eva/shared";
+import { sessionAwaitsStart } from "@eva/shared/quickTaskSessionPage";
 import { useEffect, useState, type ReactNode } from "react";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
@@ -47,6 +48,16 @@ export function SessionDetailClient({
     api.sessions.get,
     isRouteActive ? { id: sessionId } : "skip",
   );
+  const awaitsStart = session ? sessionAwaitsStart(session) : false;
+  const runFacts = useHeldQuery(
+    api.sessions.getRunFacts,
+    isRouteActive && awaitsStart ? { sessionId } : "skip",
+    sessionId,
+  );
+  const isPending =
+    awaitsStart && runFacts === undefined
+      ? undefined
+      : awaitsStart && runFacts?.hasRuns === false;
   const activeChat = useHeldQuery(
     api.sessionChats.resolveForSession,
     isRouteActive ? { sessionId } : "skip",
@@ -160,6 +171,7 @@ export function SessionDetailClient({
       isSandboxStopping={isSandboxStopping}
       onSandboxToggle={handleSandboxToggle}
       isRouteActive={isRouteActive}
+      isPending={isPending}
       onOpenFile={onOpenFile}
       onViewDiff={handleViewDiff}
       onOpenDocument={handleOpenDocument}
@@ -202,7 +214,7 @@ export function SessionDetailClient({
                 activeTab={activeSandboxTab}
                 onTabChange={onSandboxTabChange}
                 onStartSandbox={
-                  isSandboxStopping
+                  isSandboxStopping || isPending !== false
                     ? undefined
                     : () => {
                         void handleSandboxToggle("start");
@@ -231,6 +243,7 @@ export function SessionDetailClient({
             leftDefaultSize="40%"
             leftMinWidthPx={350}
             rightMinWidthPx={300}
+            defaultRightCollapsed={!awaitsStart}
             rightCollapsedSizePx={sandboxRailWidthPx}
             seamlessSeparator
             storageKey="sandbox-collapsed"

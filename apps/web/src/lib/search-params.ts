@@ -96,6 +96,7 @@ export function isSessionSandboxTab(s: string): s is SandboxTab {
 }
 
 const NON_VM_SANDBOX_TABS = new Set([
+  "properties",
   "tasks",
   "review",
   "prd",
@@ -114,6 +115,10 @@ export function isSandboxVmTab(tab: string): boolean {
 
 export function isLegacyDesktopSandboxTab(s: string): boolean {
   return s === "desktop";
+}
+
+export function isLegacyTaskSandboxTab(s: string): boolean {
+  return s === "task";
 }
 
 export function isLegacyDiffsSandboxTab(s: string): boolean {

@@ -81,19 +81,25 @@ export function TaskDescription({
   model,
   editable,
   onSave,
+  onEditingChange,
 }: {
   description: string | undefined;
   repoId: Id<"githubRepos">;
   model: AIModel | undefined;
   editable: boolean;
   onSave: (description: string) => void;
+  onEditingChange: (editing: boolean) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
   const composer = useMentionComposer(
     repoId,
     getAIModelProvider(normalizeAIModel(model)),
   );
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditingState] = useState(false);
+  const setEditing = (next: boolean) => {
+    setEditingState(next);
+    onEditingChange(next);
+  };
   const text = description?.trim() ?? "";
   if (editing) {
     return (

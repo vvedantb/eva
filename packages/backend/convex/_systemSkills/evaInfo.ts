@@ -94,7 +94,7 @@ A repo that does not appear is usually one the Eva GitHub App cannot access. Cha
 ## Sessions
 Select New (or press the New shortcut), pick the app, write the prompt, then choose:
 - Run now: starts the session and opens its chat.
-- Save to board: files it without a run.
+- Save to board: files it in To Do without a run. Open it to edit the prompt and files in the pending card in its chat, then select Start. A message sent there also starts it, with the prompt and that message.
 - Schedule: starts it at a set time. The More chip holds Schedule, Priority, Tags and Project.
 
 Link more codebases in the app picker when one change must land in several repos. Each repo gets its own PR.
@@ -123,6 +123,7 @@ The sandbox is the cloud machine behind a chat. Eva calls it awake or asleep.
 - Sizes: ${sandboxSizes}. Change the size in [Repository](${appSettings}/config). It applies to new sandboxes.
 
 Tabs beside the chat:
+- Properties: the session's status, priority, model, base branch, labels and project. On the phone it is a tab above the chat.
 - Preview: the running app, with device sizes, Select element and comments. The link needs an Eva login and works only for this sandbox.
 - Browser: the browser the agent drives, live.
 - Review: the PRs, with summary, timeline, checks, commits and diff.
