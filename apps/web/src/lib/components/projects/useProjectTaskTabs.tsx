@@ -5,7 +5,6 @@ import { useLocalStorage } from "usehooks-ts";
 import { api, type Id } from "@eva/backend";
 import {
   parseProjectTaskHref,
-  projectDetailsPath,
   projectEvaPath,
   projectTaskPath,
 } from "@eva/shared";
@@ -40,7 +39,6 @@ import {
   type ProjectSandboxTab,
   type ProjectTaskTab,
   type ProjectTaskTabsAction,
-  type ProjectView,
 } from "./projectSandboxTabs";
 import {
   useProjectTaskStatus,
@@ -87,7 +85,6 @@ export interface ProjectTaskTabs {
   open: (numId: number) => void;
   openKeepingPanelTab: (numId: number) => void;
   select: (numId: number | null) => void;
-  selectOverview: () => void;
   close: (numId: number) => void;
   showTab: (tab: ProjectSandboxTab) => void;
   revealPanel: () => void;
@@ -108,7 +105,6 @@ export function useProjectTaskTabs({
   projectPathSegment,
   selected,
   sandboxTab,
-  view,
   onShowPanel,
 }: {
   projectId: Id<"projects">;
@@ -116,7 +112,6 @@ export function useProjectTaskTabs({
   projectPathSegment: string | null;
   selected: number | null;
   sandboxTab: ProjectSandboxTab;
-  view: ProjectView;
   onShowPanel: () => void;
 }): ProjectTaskTabs {
   const navigate = useNavigate();
@@ -129,14 +124,14 @@ export function useProjectTaskTabs({
     PROJECT_DEFAULT_SANDBOX_TAB,
   );
 
-  const onEva = view === "coordinator" && selected === null;
+  const onEva = selected === null;
   const keepCoordinatorTab = () => {
     if (onEva && !isProjectTaskTab(sandboxTab)) setCoordinatorTab(sandboxTab);
   };
 
   const apply = async (action: ProjectTaskTabsAction) => {
     const step = projectTaskTabsTransition(
-      { tabs: numIds, selected, view, panelTab: sandboxTab },
+      { tabs: numIds, selected, panelTab: sandboxTab },
       action,
     );
     if (step.kind === "none") return;
@@ -178,16 +173,6 @@ export function useProjectTaskTabs({
 
   const select = (numId: number | null) => {
     void apply({ type: "select", numId });
-  };
-
-  const selectOverview = () => {
-    if (!projectPathSegment || view === "overview") return;
-    keepCoordinatorTab();
-    setStored(numIds);
-    void navigate({
-      to: toInternalRepoHref(projectDetailsPath(basePath, projectPathSegment)),
-      search: true,
-    });
   };
 
   const askEva = () => {
@@ -253,7 +238,6 @@ export function useProjectTaskTabs({
     open,
     openKeepingPanelTab,
     select,
-    selectOverview,
     close,
     showTab,
     revealPanel: onShowPanel,
