@@ -4,22 +4,18 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { formatInTimeZone } from "@eva/shared/timeZone";
 import { authQuery, hasRepoAccess } from "../functions";
 import {
+  LIST_LIMIT,
+  pagedReader,
+  READ_PAGE_SIZE,
+  readAllPages,
+} from "../_shared/readLimits";
+import {
   projectEstimateFields,
   projectLedgerStatusValidator,
 } from "../_validators/tableFields";
 
 const HOUR_MS = 60 * 60 * 1000;
 const MAX_ESTIMATE_HOURS = 365 * 24;
-
-async function listEstimates(
-  ctx: QueryCtx,
-  projectId: Id<"projects">,
-): Promise<Doc<"projectEstimates">[]> {
-  return await ctx.db
-    .query("projectEstimates")
-    .withIndex("by_project", (q) => q.eq("projectId", projectId))
-    .collect();
-}
 
 /** What the project ledger shows beside the tasks and the Log. */
 export const getLedger = authQuery({
@@ -48,7 +44,11 @@ export const getLedger = authQuery({
       startedAt: project.projectStartDate ?? project._creationTime,
       completedAt: project.completedAt,
       status: project.ledgerStatus,
-      estimates: await listEstimates(ctx, project._id),
+      estimates: await ctx.db
+        .query("projectEstimates")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .order("desc")
+        .take(LIST_LIMIT),
     };
   },
 });
@@ -89,7 +89,12 @@ export async function deleteProjectEstimates(
   ctx: MutationCtx,
   projectId: Id<"projects">,
 ): Promise<number> {
-  const rows = await listEstimates(ctx, projectId);
+  const rows = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("projectEstimates")
+      .withIndex("by_project", (q) => q.eq("projectId", projectId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const row of rows) await ctx.db.delete(row._id);
   return rows.length;
 }

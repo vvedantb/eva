@@ -72,7 +72,6 @@ export function projectStatusHooks(useQuery: typeof convexUseQuery) {
     return reports === undefined ? undefined : projectTaskNotesByTask(reports);
   }
 
-  /** Everything the project ledger draws, or undefined while it loads. */
   function useProjectLedger(
     projectId: Id<"projects">,
     repoId: Id<"githubRepos">,

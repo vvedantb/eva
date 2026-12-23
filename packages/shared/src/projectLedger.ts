@@ -119,8 +119,7 @@ const KEY_LOG_KINDS: ReadonlySet<LedgerLogEntry["kind"]> = new Set([
   "question",
 ]);
 
-/** Estimates that keep the same finish window are left out. */
-function estimateEvents(
+function movedEstimateEvents(
   estimates: readonly ProjectEstimate[],
 ): LedgerEvent<never>[] {
   let previous: string | undefined;
@@ -146,8 +145,7 @@ function estimateEvents(
     });
 }
 
-/** Launches with no other event between them on the same day share one row. */
-function mergeLaunches<Task extends LedgerTask>(
+function mergeAdjacentSameDayLaunches<Task extends LedgerTask>(
   events: readonly LedgerEvent<Task>[],
 ): LedgerEvent<Task>[] {
   const merged: LedgerEvent<Task>[] = [];
@@ -209,13 +207,13 @@ export function projectLedgerHistory<Task extends LedgerTask>(
         ],
   );
   const inOrder = (events: LedgerEvent<Task>[]) =>
-    mergeLaunches(events.sort((a, b) => a.at - b.at));
-  const all = inOrder([...log, ...estimateEvents(source.estimates), ...launched]);
+    mergeAdjacentSameDayLaunches(events.sort((a, b) => a.at - b.at));
+  const all = inOrder([...log, ...movedEstimateEvents(source.estimates), ...launched]);
   const recent = inOrder([
     ...log.filter(
       (event) => event.kind === "log" && KEY_LOG_KINDS.has(event.logKind),
     ),
-    ...estimateEvents(source.estimates),
+    ...movedEstimateEvents(source.estimates),
     ...launched,
   ]).slice(-LEDGER_RECENT_EVENTS);
   const shown = showAll ? all : recent;
