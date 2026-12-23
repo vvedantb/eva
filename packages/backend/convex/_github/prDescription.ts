@@ -147,6 +147,7 @@ export const generatePrDescription = internalAction({
             await ctx.runAction(internal.sandbox.stopSandbox, {
               sandboxId: args.sandboxId,
               repoId: args.repoId,
+              guard: { kind: "unwanted" },
             });
           } catch (stopError) {
             console.error(

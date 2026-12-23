@@ -191,6 +191,7 @@ export const sessionSandboxStartupWorkflow = workflow.define({
 
     await step.runMutation(internal.sessions.clearSandboxSetupPending, {
       sessionId: args.sessionId,
+      startAttempt: args.startAttempt,
     });
   },
 });

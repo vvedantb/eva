@@ -18,6 +18,7 @@ export type AgentJobSandbox = {
     base: number;
   };
   skipStartupCommands?: boolean;
+  automationRunId?: Id<"automationRuns">;
 };
 
 type AgentJobAgent = Pick<
@@ -42,7 +43,6 @@ type RunOneShotAgentSpec = {
   streamingEntityId?: string;
   agent: AgentJobAgent;
   prompt: string | ((sandboxId: string) => Promise<string>);
-  onSandboxReady?: (sandboxId: string) => Promise<void>;
   onResult: (result: AgentJobResult, sandboxId: string) => Promise<void>;
   onError: (message: string) => Promise<void>;
 };
@@ -62,7 +62,6 @@ export async function runOneShotAgent(
       streamingEntityId,
       ...spec.sandbox,
     }));
-    await spec.onSandboxReady?.(sandboxId);
     const prompt =
       typeof spec.prompt === "string"
         ? spec.prompt

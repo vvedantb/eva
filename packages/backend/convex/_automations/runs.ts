@@ -156,7 +156,6 @@ export const updateRunStatus = internalMutation({
   args: {
     runId: v.id("automationRuns"),
     status: runStatusValidator,
-    sandboxId: v.optional(v.string()),
     error: v.optional(v.string()),
     resultSummary: v.optional(v.string()),
     prUrl: v.optional(v.string()),
@@ -174,7 +173,6 @@ export const updateRunStatus = internalMutation({
       return null;
     }
     const patch: Partial<Doc<"automationRuns">> = { status: args.status };
-    if (args.sandboxId !== undefined) patch.sandboxId = args.sandboxId;
     if (args.error !== undefined) patch.error = args.error;
     if (args.resultSummary !== undefined)
       patch.resultSummary = args.resultSummary;
@@ -208,6 +206,21 @@ export const updateRunStatus = internalMutation({
       }
     }
     return null;
+  },
+});
+
+/**
+ * Records a run's VM as soon as it exists, so a cancel can delete it. False
+ * when the run already ended: the caller then deletes the VM itself.
+ */
+export const claimRunSandbox = internalMutation({
+  args: { runId: v.id("automationRuns"), sandboxId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (!run || isTerminalRunStatus(run.status)) return false;
+    await ctx.db.patch(args.runId, { sandboxId: args.sandboxId });
+    return true;
   },
 });
 
