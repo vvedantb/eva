@@ -1035,7 +1035,6 @@ function ChatMessageRow({
     cards && cards.length > 0 ? (
       <InlineCards cards={cards} rowKey={message._id} onReply={onPanelReply} onOpenWebChat={onOpenWebChat} />
     ) : null;
-  const tabbed = !isUser && cardList !== null && live === undefined && message.content.trim() !== "";
   const outputList = outputs && outputs.length > 0 ? <TurnOutputs outputs={outputs} /> : null;
   const userBody = (
     <>
@@ -1079,7 +1078,6 @@ function ChatMessageRow({
       hideTrace={evaBubble || evaTeammate}
       hideOpenQuestion={hideOpenQuestion}
       media={message.media}
-      tabPanels={tabbed ? cardList : undefined}
       failure={failure ? { title: failure, onRetry: onRetryTurn } : undefined}
       stopped={message.stopped === true}
     />
@@ -1090,7 +1088,6 @@ function ChatMessageRow({
     !failure &&
     !message.replyQuote &&
     !message.media?.length &&
-    !tabbed &&
     !markdownFillsRow(message.content);
   const evaModel = message.role === "assistant" && turn?.model ? { ...turn, model: turn.model } : undefined;
   const threadControl =
@@ -1147,7 +1144,7 @@ function ChatMessageRow({
         )}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
-        {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}
+        {!isUser && cardList ? <View className="mt-2">{cardList}</View> : null}
         {changes ? <View className="mt-1 px-1">{changes}</View> : null}
         {threadControl ? (
           <View className={fromTeammate || evaTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
