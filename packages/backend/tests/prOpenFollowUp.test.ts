@@ -70,6 +70,7 @@ test("merging a PR drops only its own queued open-PR follow-up", async () => {
       sessionId,
       prUrl: prUrl(n),
       draft: false,
+      title: "Filters",
     });
   }
   expect(await queued()).toEqual([prUrl(1), prUrl(2)]);

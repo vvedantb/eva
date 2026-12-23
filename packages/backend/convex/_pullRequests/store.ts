@@ -284,7 +284,8 @@ export type RecordPullRequestArgs = {
 /**
  * Links a PR to its owner. Idempotent by URL: the first owner to claim a PR
  * keeps it, and a later Eva write upgrades a row the webhook attached first
- * (GitHub's `opened` event can beat the API call that created the PR).
+ * (GitHub's `opened` event can beat the API call that created the PR). That
+ * row keeps its state, because GitHub may have moved it on since.
  * Marking a row primary demotes the owner's previous primary.
  */
 export async function recordPullRequest(
@@ -310,14 +311,12 @@ export async function recordPullRequest(
   if (existing) {
     id = existing._id;
     await ctx.db.patch(existing._id, {
-      state: args.state,
       primary,
       origin: args.origin === "eva" ? "eva" : existing.origin,
       owner,
       headBranch: args.headBranch ?? existing.headBranch,
       baseBranch: args.baseBranch ?? existing.baseBranch,
       title: args.title ?? existing.title,
-      ...(isLivePrState(args.state) ? {} : { watch: undefined }),
       updatedAt: now,
     });
   } else {

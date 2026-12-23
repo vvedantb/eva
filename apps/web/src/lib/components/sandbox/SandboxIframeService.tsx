@@ -114,6 +114,7 @@ export function SandboxIframeService({
   const containerRef = useRef<HTMLDivElement>(null);
   const handledAutoStartKey = useRef<number | undefined>(undefined);
   const generation = useRef(0);
+  const pendingStop = useRef<Promise<void>>(Promise.resolve());
   const refreshIframe = () => {
     setIframeKey((k) => k + 1);
   };
@@ -182,6 +183,8 @@ export function SandboxIframeService({
     setUrl(null);
     stopPolling();
     try {
+      await pendingStop.current;
+      if (generation.current !== gen) return;
       if (ensureStartedBeforeReady) {
         const result = await startAction();
         if (generation.current !== gen) return;
@@ -228,10 +231,11 @@ export function SandboxIframeService({
     setUrl(null);
     setError(null);
     setCachedUrl(null);
-    try {
-      await stopAction();
-    } catch {
-    }
+    pendingStop.current = stopAction().then(
+      () => undefined,
+      () => undefined,
+    );
+    await pendingStop.current;
   };
 
   /* eslint-disable no-effect/no-adjust-state-on-prop-change, no-effect/no-event-handler, no-effect/no-chain-state-updates, no-effect/no-pass-data-to-parent */

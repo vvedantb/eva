@@ -1,6 +1,6 @@
 "use node";
 
-import { v, type Infer } from "convex/values";
+import { v, type Infer, type ObjectType } from "convex/values";
 import { quote } from "shell-quote";
 import { redactSecrets } from "@eva/shared/redactSecrets";
 import { internal } from "../_generated/api";
@@ -23,7 +23,7 @@ import {
 } from "../_sandbox_runtime/sessions";
 import { previewConsoleSessionName } from "../_pty/consoleSessionName";
 import { sleep } from "../_shared/async";
-import { projectPreviewSyncModeValidator } from "../_validators/tableFields";
+import { previewSyncArgs, previewSyncLeaseKey } from "./preview";
 
 const DAEMON_FAIL_FAST_WAIT_MS = 30_000;
 
@@ -103,15 +103,7 @@ type SyncOutcome =
   | { kind: "ready"; commit: string }
   | { kind: "failed"; commit?: string; logTail: string };
 
-type SyncArgs = {
-  projectId: Id<"projects">;
-  attempt: number;
-  mode: Infer<typeof projectPreviewSyncModeValidator>;
-  sessionId: Id<"sessions">;
-  sandboxId: string;
-  repoId: Id<"githubRepos">;
-  branch: string;
-};
+type SyncArgs = ObjectType<typeof previewSyncArgs>;
 
 async function syncPreview(
   ctx: ActionCtx,
@@ -208,7 +200,8 @@ async function syncPreview(
 }
 
 /**
- * One preview sync (`requestProjectPreviewSync`): fetch and check
+ * One preview sync (`requestProjectPreviewSync`), alone in the sandbox
+ * (`beginPreviewSync`): fetch and check
  * out `origin/<branch>` (a branch not on GitHub yet keeps what the sandbox
  * runs). When the commit differs from the last healthy sync
  * (`SYNCED_COMMIT_PATH`, which survives a pause, so a preview that wakes on a
@@ -223,17 +216,14 @@ async function syncPreview(
  * The outcome lands on `projects.preview`.
  */
 export const syncProjectPreview = internalAction({
-  args: {
-    projectId: v.id("projects"),
-    attempt: v.number(),
-    mode: projectPreviewSyncModeValidator,
-    sessionId: v.id("sessions"),
-    sandboxId: v.string(),
-    repoId: v.id("githubRepos"),
-    branch: v.string(),
-  },
+  args: previewSyncArgs,
   returns: v.null(),
   handler: async (ctx, args) => {
+    const begun: boolean = await ctx.runMutation(
+      internal._projects.preview.beginPreviewSync,
+      args,
+    );
+    if (!begun) return null;
     let outcome: SyncOutcome | null;
     try {
       outcome = await syncPreview(ctx, args);
@@ -242,6 +232,10 @@ export const syncProjectPreview = internalAction({
         kind: "failed",
         logTail: redactSecrets(errorMessage(error, "The preview sync failed.")),
       };
+    } finally {
+      await ctx.runMutation(internal.sandboxDaemon.releaseDaemonLaunchLease, {
+        entityId: previewSyncLeaseKey(args.sandboxId),
+      });
     }
     if (outcome === null) return null;
     console.log(

@@ -130,20 +130,21 @@ export const steer = authMutation({
  * timestamp. The blobs are safe to delete because a queued message's
  * attachments are uploaded for that message alone, and dequeuing hands the same
  * ids to the `messages` row without going through here (see `_queues/helpers`).
+ * Returns false when the message already left the queue.
  */
 export const remove = authMutation({
   args: {
     id: v.id("queuedMessages"),
   },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, args) => {
     const queuedMessage = await ctx.db.get(args.id);
     if (!queuedMessage) {
-      return null;
+      return false;
     }
     const parent = await ctx.db.get(queuedMessage.parentId);
     if (!parent || !parent.repoId) {
-      return null;
+      return false;
     }
     if (!(await hasRepoAccess(ctx.db, parent.repoId, ctx.userId))) {
       throw new Error("Not authorized");
@@ -152,7 +153,7 @@ export const remove = authMutation({
     await ctx.db.delete(args.id);
     await reclaimQueuedAttachments(ctx, queuedMessage);
     await ctx.db.patch(queuedMessage.parentId, { updatedAt: Date.now() });
-    return null;
+    return true;
   },
 });
 

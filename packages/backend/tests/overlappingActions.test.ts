@@ -30,7 +30,7 @@ const CLERK_ID = "clerk|ada";
 const PR_URL = "https://github.com/vvedantb/eva/pull/1";
 
 const nothing = async () => {};
-type Moment = "check" | "comment" | "email" | "favicon" | "model" | "prTitle" | "fetch" | "readTree";
+type Moment = "check" | "comment" | "email" | "favicon" | "model" | "prCreate" | "prTitle" | "fetch" | "readTree";
 const meanwhile = new Map<Moment, () => Promise<void>>();
 async function runPlannedChange(moment: Moment): Promise<void> {
   const change = meanwhile.get(moment) ?? nothing;
@@ -66,7 +66,11 @@ const octokit = {
         github.checks[args.check_run_id - 1] = args.status;
       },
     },
+    repos: {
+      compareCommitsWithBasehead: async () => ({ data: { ahead_by: 1 } }),
+    },
     issues: {
+      addLabels: async () => {},
       createComment: async ({ body }: { body: string }) => {
         github.comments.push(body);
         const node_id = `comment-${github.comments.length}`;
@@ -75,6 +79,12 @@ const octokit = {
       },
     },
     pulls: {
+      list: async () => ({ data: [] }),
+      create: async ({ title }: { title: string }) => {
+        github.prTitle = title;
+        await runPlannedChange("prCreate");
+        return { data: { number: 1, html_url: PR_URL } };
+      },
       get: async () => {
         await runPlannedChange("prTitle");
         return { data: { merged: false } };
@@ -404,6 +414,112 @@ describe("a title", () => {
       });
       await f.t.action(internal.taskWorkflowActions.updatePrTitle, first);
       expect(github.prTitle).toBe("Eva: Third title");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("a pull request", () => {
+  beforeEach(() => stubEnv("WEB_APP_URL", "https://eva.test"));
+
+  async function unopened() {
+    const f = await fixture();
+    await f.t.run(async (ctx) => {
+      const row = await ctx.db.query("pullRequests").unique();
+      if (row) await ctx.db.delete(row._id);
+    });
+    return f;
+  }
+  const event = (f: Fixture, action: string, draft: boolean) =>
+    f.t.mutation(internal.githubWebhook.handlePullRequestEvent, {
+      prUrl: PR_URL,
+      action,
+      draft,
+      headBranch: `eva/session-${f.sessionId}`,
+      repoOwner: "vvedantb",
+      repoName: "eva",
+    });
+  const syncTitles = async (f: Fixture) => {
+    const jobs = await f.t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect())
+        .filter((job) => job.name.includes("updatePrTitle"))
+        .map((job) => job.args[0]),
+    );
+    for (const job of jobs) {
+      await f.t.action(internal.taskWorkflowActions.updatePrTitle, job);
+    }
+  };
+  const open = {
+    session: async (f: Fixture) => {
+      await f.t.action(internal.github.createDraftSessionPr, {
+        sessionId: f.sessionId,
+      });
+    },
+    "project task": async (f: Fixture) => {
+      await f.asUser.action(api.taskWorkflowActions.createTaskPr, {
+        sessionId: f.sessionId,
+      });
+    },
+  };
+
+  for (const kind of ["session", "project task"] as const) {
+    test(
+      `of a ${kind} renamed while it is created gets the new title`,
+      async () => {
+        const f = await unopened();
+        meanwhile.set("prCreate", async () => {
+          await f.asUser.mutation(api.sessions.update, {
+            id: f.sessionId,
+            title: "Second title",
+          });
+        });
+        await open[kind](f);
+        await syncTitles(f);
+        expect(github.prTitle).toBe("Eva: Second title");
+      },
+      TIMEOUT_MS,
+    );
+  }
+
+  test(
+    "of a project renamed while it is created gets the new title",
+    async () => {
+      const f = await unopened();
+      const projectId = await f.t.run((ctx) =>
+        ctx.db.insert("projects", {
+          repoId: f.repoId,
+          userId: f.userId,
+          title: "First title",
+          rawInput: "First title",
+          branchName: "eva/project",
+        }),
+      );
+      meanwhile.set("prCreate", async () => {
+        await f.asUser.mutation(api.projects.update, {
+          id: projectId,
+          title: "Second title",
+        });
+      });
+      await f.asUser.action(api.taskWorkflowActions.createProjectPr, {
+        projectId,
+      });
+      await syncTitles(f);
+      expect(github.prTitle).toBe("Eva: Second title");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "sent for review while it is created is not shown as a draft",
+    async () => {
+      const f = await unopened();
+      meanwhile.set("prCreate", async () => {
+        await event(f, "opened", true);
+        await event(f, "ready_for_review", false);
+      });
+      await open.session(f);
+      const session = await f.t.run((ctx) => ctx.db.get(f.sessionId));
+      expect(session?.prState).toBe("open");
     },
     TIMEOUT_MS,
   );

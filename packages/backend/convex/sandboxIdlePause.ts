@@ -43,6 +43,7 @@ import {
   fallbackLastActivity,
   isStreamingRowFresh,
   resolveIdleThresholds,
+  type IdlePauseDecision,
   type IdleThresholds,
 } from "./_sandbox/idlePolicy";
 import {
@@ -296,6 +297,22 @@ const candidateValidator = v.object({
 
 type Candidate = Infer<typeof candidateValidator>;
 
+function decidePause(
+  candidate: Candidate,
+  thresholds: IdleThresholds,
+): IdlePauseDecision {
+  return decideIdlePause({
+    now: Date.now(),
+    mode: thresholds.mode,
+    status: candidate.status,
+    busy: candidate.busy,
+    present: candidate.present,
+    lastUserActivityAt: candidate.lastUserActivityAt,
+    lastAgentFinishedAt: candidate.lastAgentFinishedAt,
+    thresholds,
+  });
+}
+
 async function hasPendingWork(ctx: QueryCtx, entityId: string): Promise<boolean> {
   const streaming = await ctx.db
     .query("streamingActivity")
@@ -485,20 +502,24 @@ export const listLeakedSandboxes = internalQuery({
 });
 
 /**
- * Internal: requests the stop. Re-reads status and busy state inside the
- * mutation so a turn that started between the sweep's read and this write wins.
+ * Internal: requests the stop. Decides again inside the mutation, so a turn, a
+ * viewer or a settings change that came after the sweep's read wins.
  */
 export const pause = internalMutation({
-  args: { ...sandboxActivityRefArgs, idleMinutes: v.number() },
+  args: sandboxActivityRefArgs,
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    const stopReason = { kind: "idle" as const, idleMinutes: args.idleMinutes };
     const id = ctx.db.normalizeId("sessions", args.entityId);
     const candidate = id ? await inspectSession(ctx, id) : null;
-    if (!id || !candidate || candidate.status !== "active" || candidate.busy) {
-      return false;
-    }
-    await requestSessionSandboxStop(ctx, id, { stopReason });
+    if (!id || !candidate) return false;
+    const thresholds = resolveIdleThresholds(
+      await ctx.db.query("appSettings").first(),
+    );
+    const decision = decidePause(candidate, thresholds);
+    if (decision.action === "skip") return false;
+    await requestSessionSandboxStop(ctx, id, {
+      stopReason: { kind: "idle", idleMinutes: decision.idleMinutes },
+    });
     return true;
   },
 });
@@ -526,7 +547,6 @@ export const run = internalAction({
       entityId: String(id),
     }));
 
-    const now = Date.now();
     let busy = 0;
     let present = 0;
     let paused = 0;
@@ -545,16 +565,7 @@ export const run = internalAction({
         });
         continue;
       }
-      const decision = decideIdlePause({
-        now,
-        mode: thresholds.mode,
-        status: candidate.status,
-        busy: candidate.busy,
-        present: candidate.present,
-        lastUserActivityAt: candidate.lastUserActivityAt,
-        lastAgentFinishedAt: candidate.lastAgentFinishedAt,
-        thresholds,
-      });
+      const decision = decidePause(candidate, thresholds);
       if (decision.action === "skip") {
         if (decision.reason === "busy") busy += 1;
         continue;
@@ -563,10 +574,10 @@ export const run = internalAction({
       console.log(
         `[sandboxIdlePause] pause kind=${ref.kind} id=${ref.entityId} idleMinutes=${decision.idleMinutes} lastUser=${new Date(candidate.lastUserActivityAt).toISOString()} lastAgent=${candidate.lastAgentFinishedAt === undefined ? "none" : new Date(candidate.lastAgentFinishedAt).toISOString()} lastSource=${candidate.lastUserActivitySource ?? "unknown"} lastUserId=${candidate.lastUserActivityUserId ?? "none"}`,
       );
-      const stopped = await ctx.runMutation(internal.sandboxIdlePause.pause, {
-        ...ref,
-        idleMinutes: decision.idleMinutes,
-      });
+      const stopped = await ctx.runMutation(
+        internal.sandboxIdlePause.pause,
+        ref,
+      );
       if (!stopped) continue;
       paused += 1;
     }
