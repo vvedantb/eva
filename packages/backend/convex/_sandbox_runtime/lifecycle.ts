@@ -152,7 +152,16 @@ export const killSandboxProcess = internalAction({
 });
 
 export const stopSandbox = internalAction({
-  args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
+  args: {
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+    forStop: v.optional(
+      v.object({
+        sessionId: v.id("sessions"),
+        startAttempt: v.optional(v.number()),
+      }),
+    ),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const issuedBefore = Date.now();
@@ -193,6 +202,18 @@ export const stopSandbox = internalAction({
             console.log(
               `[sandbox] stopSandbox skipping swap release sandboxId=${args.sandboxId} state=${state}`,
             );
+          }
+          if (
+            args.forStop &&
+            !(await ctx.runQuery(
+              internal._sessions.sandbox.stopStillWanted,
+              args.forStop,
+            ))
+          ) {
+            console.log(
+              `[sandbox] stopSandbox skipped sandboxId=${args.sandboxId}: the session restarted`,
+            );
+            return;
           }
           await sandbox.stop();
         })(),
@@ -288,40 +309,3 @@ export const deleteSandbox = internalAction({
   },
 });
 
-export const archiveSandbox = internalAction({
-  args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    try {
-      const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-      await sandbox.refresh();
-      const state = sandbox.state;
-      const issuedBefore = Date.now();
-      console.log(
-        `[sandbox] Archiving sandbox ${args.sandboxId}, current state: ${state}`,
-      );
-
-      if (state === "archived") {
-        console.log(`[sandbox] Sandbox ${args.sandboxId} already archived`);
-        return null;
-      }
-
-      if (state === "running") {
-        await releaseSwapFile(sandbox);
-        await sandbox.stop();
-        console.log(`[sandbox] Stopped sandbox ${args.sandboxId}`);
-      }
-
-      await sandbox.archive();
-      await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, {
-        sandboxId: args.sandboxId, issuedBefore,
-      });
-      console.log(`[sandbox] Archived sandbox ${args.sandboxId}`);
-    } catch (error) {
-      console.warn(
-        `[sandbox] Failed to archive sandbox ${args.sandboxId}: ${errorMessage(error)}`,
-      );
-    }
-    return null;
-  },
-});

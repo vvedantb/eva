@@ -72,6 +72,7 @@ import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
 import { touchUserActivity } from "../_sandbox/activity";
 import { bindTurnWorkflow, findOpenTurn, openSessionChatTurn } from "../_chat/turnStore";
 import { steerQueuedMessage } from "../_chat/steer";
+import { releaseRequestedSteers } from "../_chat/steerClaim";
 import {
   hasOpenChatTurn,
   openTurnWorkflowId,
@@ -938,6 +939,7 @@ export async function cancelChatExecution(
     chatPatch.syntheticTurnMessageId = undefined;
   }
   await ctx.db.patch(chat._id, chatPatch);
+  if (holdQueue) await releaseRequestedSteers(ctx, chat._id);
   await drainSessionChatQueues(ctx, session._id, chat._id);
 }
 

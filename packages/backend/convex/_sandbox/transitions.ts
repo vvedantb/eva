@@ -32,6 +32,17 @@ export function isSupersededStart(
   return !isCurrentSandboxStartAttempt(current, attempt);
 }
 
+/** True while the stop asked for on `startAttempt` still applies: the session is stopping and nobody restarted it. */
+export function ownsSandboxStop(
+  session: { status: SandboxStatus; sandboxStartAttempt?: number },
+  startAttempt: number | undefined,
+): boolean {
+  return (
+    session.status === "stopping" &&
+    isCurrentSandboxStartAttempt(session.sandboxStartAttempt ?? 0, startAttempt)
+  );
+}
+
 export async function discardUntrackedSandbox(
   ctx: MutationCtx,
   args: {

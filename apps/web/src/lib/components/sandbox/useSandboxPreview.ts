@@ -141,10 +141,14 @@ export function useSandboxPreview({
     }
   };
 
-  const fetchPreview = async (misses = 0) => {
+  /** A new load replaces the one before it; only a retry passes its load's generation. */
+  const fetchPreview = async (
+    misses = 0,
+    generation = ++generationRef.current,
+  ) => {
+    if (generation !== generationRef.current) return;
     if (!misses) pollingStarted.current = performance.now();
     if (!sandboxId || !isActive) return;
-    const generation = generationRef.current;
     if (loadedUrlRef.current === null) {
       setIsLoading(true);
     }
@@ -192,7 +196,7 @@ export function useSandboxPreview({
       } else {
         setIsLoading(true);
         pollingRef.current = setTimeout(() => {
-          void fetchPreview(misses + 1);
+          void fetchPreview(misses + 1, generation);
         }, previewRetryDelay(misses));
       }
     } catch (err) {

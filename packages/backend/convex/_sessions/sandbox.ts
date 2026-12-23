@@ -28,6 +28,7 @@ import {
   readStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
+import { releaseAllSteers } from "../_chat/steerClaim";
 import { detachPendingQuestions } from "../pendingQuestions";
 import { clearPreviewToolCallsForParent } from "../_previewToolCalls/calls";
 import { settleOrphanedBackgroundAgents } from "./backgroundAgents";
@@ -53,13 +54,14 @@ import {
   discardUntrackedSandbox,
   isCurrentSandboxStartAttempt,
   nextSandboxStartAttempt,
+  ownsSandboxStop,
   scheduleStuckStartExpiry,
   shouldApplySandboxStartFailure,
 } from "../_sandbox/transitions";
 import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { errorMessage } from "@vvedantb/server";
-import { isProjectSession, asWorkSession } from "./record";
+import { isProjectSession, isStandaloneWork, asWorkSession } from "./record";
 import {
   isPreviewSandboxAllowed,
   previewSandboxNotAllowedError,
@@ -271,6 +273,7 @@ export async function requestSessionSandboxStop(
         sandboxId: session.sandboxId,
         repoId: session.repoId,
         stopReason,
+        startAttempt: session.sandboxStartAttempt ?? 0,
       });
     } else {
       await ctx.db.patch(sessionId, {
@@ -287,6 +290,7 @@ export async function requestSessionSandboxStop(
       sandboxId: session.sandboxId,
       repoId: session.repoId,
       stopReason,
+      startAttempt: session.sandboxStartAttempt ?? 0,
     });
   } else {
     await ctx.db.patch(sessionId, {
@@ -347,6 +351,7 @@ export async function scheduleFinalizeStop(
     sandboxId: string;
     repoId: Id<"githubRepos">;
     stopReason?: StopReason;
+    startAttempt: number;
   },
 ): Promise<void> {
   await ctx.scheduler.runAfter(
@@ -357,9 +362,26 @@ export async function scheduleFinalizeStop(
   await ctx.scheduler.runAfter(
     STUCK_STOPPING_RECOVER_MS,
     internal._sessions.sandbox.recoverStuckStopping,
-    { sessionId: args.sessionId, stopReason: args.stopReason },
+    {
+      sessionId: args.sessionId,
+      stopReason: args.stopReason,
+      startAttempt: args.startAttempt,
+    },
   );
 }
+
+/**
+ * False once a stop no longer applies, so a duplicate or late stop leaves a
+ * restarted sandbox alone. A deleted session's sandbox still stops.
+ */
+export const stopStillWanted = internalQuery({
+  args: { sessionId: v.id("sessions"), startAttempt: v.optional(v.number()) },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.sessionId);
+    return session === null || ownsSandboxStop(session, args.startAttempt);
+  },
+});
 
 export const finalizeStopSandbox = internalAction({
   args: {
@@ -367,14 +389,23 @@ export const finalizeStopSandbox = internalAction({
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
     stopReason: stopReasonValidator,
+    startAttempt: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const stop = { sessionId: args.sessionId, startAttempt: args.startAttempt };
+    if (!(await ctx.runQuery(internal._sessions.sandbox.stopStillWanted, stop))) {
+      console.log(
+        `[sessions] finalizeStopSandbox skipped sessionId=${args.sessionId}: the stop no longer applies`,
+      );
+      return null;
+    }
     let stopError: string | undefined;
     try {
       await ctx.runAction(internal.sandbox.stopSandbox, {
         sandboxId: args.sandboxId,
         repoId: args.repoId,
+        forStop: stop,
       });
     } catch (err) {
       stopError = errorMessage(err);
@@ -383,17 +414,22 @@ export const finalizeStopSandbox = internalAction({
       sessionId: args.sessionId,
       error: stopError,
       stopReason: args.stopReason,
+      startAttempt: args.startAttempt,
     });
     return null;
   },
 });
 
 export const recoverStuckStopping = internalMutation({
-  args: { sessionId: v.id("sessions"), stopReason: stopReasonValidator },
+  args: {
+    sessionId: v.id("sessions"),
+    stopReason: stopReasonValidator,
+    startAttempt: v.optional(v.number()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session || session.status !== "stopping" || !session.sandboxId) {
+    if (!session?.sandboxId || !ownsSandboxStop(session, args.startAttempt)) {
       return null;
     }
     await ctx.scheduler.runAfter(
@@ -404,6 +440,7 @@ export const recoverStuckStopping = internalMutation({
         sandboxId: session.sandboxId,
         repoId: session.repoId,
         stopReason: args.stopReason,
+        startAttempt: args.startAttempt,
       },
     );
     return null;
@@ -415,13 +452,17 @@ export const markSandboxClosed = internalMutation({
     sessionId: v.id("sessions"),
     error: v.optional(v.string()),
     stopReason: stopReasonValidator,
+    startAttempt: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    if (session.status !== "stopping") return null;
-    await scheduleDrainAfterStopSettles(ctx, args.sessionId);
+    if (!ownsSandboxStop(session, args.startAttempt)) return null;
+    // A session marked Done keeps its queue asleep: a drain would restart it.
+    if (session.archive === undefined || !isStandaloneWork(session)) {
+      await scheduleDrainAfterStopSettles(ctx, args.sessionId);
+    }
     const mainChat = await ensureMainChat(ctx, session);
     if (args.error) {
       await ctx.db.insert("messages", {
@@ -448,6 +489,7 @@ export const markSandboxClosed = internalMutation({
         isSystemAlert: true,
       });
     }
+    await releaseAllSteers(ctx, mainChat._id);
     await markAllRunningExited(ctx.db, args.sessionId);
     await ctx.db.patch(args.sessionId, {
       status: "closed",
