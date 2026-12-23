@@ -25,7 +25,7 @@ import { internal } from "../_generated/api";
 import { isSessionArchived } from "../_sessions/archive";
 import { newPrWatch } from "./watchEvaluate";
 import {
-  schedulePrLifecycleActions,
+  requestPrLifecycle,
   type PrLifecycleTransition,
 } from "../_github/prLifecycleActions";
 import type { SiblingPr } from "../prBody";
@@ -384,6 +384,8 @@ export async function setPullRequestState(
     title?: string;
     headBranch?: string;
     baseBranch?: string;
+    githubStateAt?: number;
+    githubDetailsAt?: number;
   },
 ): Promise<void> {
   await ctx.db.patch(row._id, {
@@ -394,6 +396,8 @@ export async function setPullRequestState(
     ...(patch.title !== undefined ? { title: patch.title } : {}),
     ...(patch.headBranch !== undefined ? { headBranch: patch.headBranch } : {}),
     ...(patch.baseBranch !== undefined ? { baseBranch: patch.baseBranch } : {}),
+    ...(patch.githubStateAt !== undefined ? { githubStateAt: patch.githubStateAt } : {}),
+    ...(patch.githubDetailsAt !== undefined ? { githubDetailsAt: patch.githubDetailsAt } : {}),
     ...(isLivePrState(patch.state) ? {} : { watch: undefined }),
     updatedAt: Date.now(),
   });
@@ -416,32 +420,13 @@ export async function detachPullRequest(
   await syncRowOwnerPrSummary(ctx, row.owner);
 }
 
-export async function schedulePullRequestAction(
-  ctx: MutationCtx,
-  row: Doc<"pullRequests">,
-  transition: PrLifecycleTransition,
-): Promise<void> {
-  const repo = await ctx.db.get(row.repoId);
-  if (!repo) return;
-  await schedulePrLifecycleActions(
-    ctx,
-    {
-      installationId: repo.installationId,
-      repoOwner: repo.owner,
-      repoName: repo.name,
-      prNumber: row.prNumber,
-    },
-    transition,
-  );
-}
-
 export async function closeLivePullRequests(
   ctx: MutationCtx,
   owner: PrOwnerRef,
 ): Promise<void> {
   for (const row of await listOwnerPullRequests(ctx.db, owner)) {
     if (!isLivePrState(row.state)) continue;
-    await schedulePullRequestAction(ctx, row, { kind: "close" });
+    await requestPrLifecycle(ctx, row, { kind: "close" });
     await ctx.db.patch(row._id, {
       state: "closed",
       stateOnArchive: row.state,
@@ -464,7 +449,7 @@ export async function reopenArchivedPullRequests(
       continue;
     }
     const ready = asReady ?? row.stateOnArchive === "open";
-    await schedulePullRequestAction(ctx, row, { kind: "reopen", asReady: ready });
+    await requestPrLifecycle(ctx, row, { kind: "reopen", asReady: ready });
     await ctx.db.patch(row._id, {
       state: ready ? "open" : "draft",
       stateOnArchive: undefined,
@@ -499,7 +484,7 @@ export async function applyPrLifecycleTransition(
   );
   for (const row of targets) {
     if (isLivePrState(row.state)) {
-      await schedulePullRequestAction(ctx, row, transition);
+      await requestPrLifecycle(ctx, row, transition);
     }
   }
 }
