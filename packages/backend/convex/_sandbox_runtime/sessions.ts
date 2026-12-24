@@ -740,6 +740,12 @@ async function prepareSessionSandboxInternal(
                   sessionStopRequested(ctx, args.sessionId, args.startAttempt),
               }),
           );
+          if (!args.hasLinkedRepos) {
+            await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
+              sessionId: args.sessionId,
+              startAttempt: args.startAttempt,
+            });
+          }
           if (!profile.runsServices) {
             reusedResult = {
               sandbox: handle,
@@ -1074,6 +1080,7 @@ async function prepareSessionSandboxInternal(
     if (!args.hasLinkedRepos) {
       await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
         sessionId: args.sessionId,
+        startAttempt: args.startAttempt,
       });
     }
 
@@ -1226,6 +1233,7 @@ async function prepareSessionSandboxInternal(
     if (startupCommandErrors.length > 0) {
       await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
         sessionId: args.sessionId,
+        startAttempt: args.startAttempt,
         error: startupCommandErrors
           .map((e) => (e.length > 500 ? `${e.slice(0, 500)}…` : e))
           .join("\n")
@@ -1260,9 +1268,11 @@ async function prepareSessionSandboxInternal(
       );
       await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
         sessionId: args.sessionId,
+        startAttempt: args.startAttempt,
       });
       await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
         sessionId: args.sessionId,
+        startAttempt: args.startAttempt,
         error: setupMessage,
       });
       try {
@@ -1419,23 +1429,21 @@ export const startSessionSandbox = internalAction({
       );
     } catch (e) {
       const stopId = args.existingSandboxId;
+      const failedStart = {
+        kind: "failed_start" as const,
+        sessionId: args.sessionId,
+        startAttempt: args.startAttempt,
+      };
       if (e instanceof SandboxStartAbortedError) {
         console.log(
           `[sandbox][sessions] startSessionSandbox aborted by stop sessionId=${args.sessionId}: ${e.message}`,
         );
-        const superseded = isSupersededStart(
-          (
-            await ctx.runQuery(internal.sessions.getInternal, {
-              id: args.sessionId,
-            })
-          )?.sandboxStartAttempt,
-          args.startAttempt,
-        );
-        if (args.repoId && stopId && !superseded) {
+        if (args.repoId && stopId) {
           try {
             await ctx.runAction(internal.sandbox.stopSandbox, {
               sandboxId: stopId,
               repoId: args.repoId,
+              guard: failedStart,
             });
           } catch (stopErr) {
             console.log(
@@ -1453,6 +1461,11 @@ export const startSessionSandbox = internalAction({
         id: args.sessionId,
       });
       if (
+        isSupersededStart(sessionAfter?.sandboxStartAttempt, args.startAttempt)
+      ) {
+        return null;
+      }
+      if (
         sessionAfter &&
         sessionAfter.status === "active" &&
         sessionAfter.sandboxId
@@ -1460,24 +1473,27 @@ export const startSessionSandbox = internalAction({
         console.warn(
           `[sandbox][sessions] startSessionSandbox failed after early-ready; keeping active sessionId=${args.sessionId} sandboxId=${sessionAfter.sandboxId}: ${failMessage}`,
         );
+        await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
+          sessionId: args.sessionId,
+          startAttempt: args.startAttempt,
+        });
         await ctx.runMutation(internal.sessions.clearSandboxServicesPending, {
           sessionId: args.sessionId,
+          startAttempt: args.startAttempt,
         });
         await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
           sessionId: args.sessionId,
+          startAttempt: args.startAttempt,
           error: failMessage,
         });
         return null;
       }
-      const superseded = isSupersededStart(
-        sessionAfter?.sandboxStartAttempt,
-        args.startAttempt,
-      );
-      if (args.repoId && stopId && !superseded) {
+      if (args.repoId && stopId) {
         try {
           await ctx.runAction(internal.sandbox.stopSandbox, {
             sandboxId: stopId,
             repoId: args.repoId,
+            guard: failedStart,
           });
           console.log(
             `[sandbox][sessions] stopped sandbox ${stopId} after start failure`,

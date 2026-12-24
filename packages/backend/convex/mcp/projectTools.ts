@@ -10,6 +10,7 @@ import {
 } from "./toolShared";
 import { defineTool, type EvaTool } from "./registry";
 import { ASK_KIND_RULE, REPORT_KIND_RULE } from "../_sessions/sessionPrompt";
+import { PROJECT_SUMMARY_FORMAT } from "../_sessions/coordinatorRules";
 import { projectCallerOf, type ProjectCaller } from "./projectScope";
 
 export const projectSessionRefArgs = {
@@ -87,7 +88,8 @@ export function projectTools(
   tools.push(
     defineTool({
       name: "update_project_summary",
-      description: `Replace this project's summary document (the ledger people read) with new markdown. Coordinator only. Pass the whole text, not a diff. Use these sections: Goal, Launched, In progress, Next, Decisions, Risks. Do not write session counts: the project shows live counts above the summary.`,
+      description: `Replace this project's summary document (the ledger people read) with new markdown. Coordinator only. Pass the whole text, not a diff. Do not write session counts: the project shows live counts above the summary.
+${PROJECT_SUMMARY_FORMAT}`,
       mutating: true,
       alwaysLoad: true,
       input: {

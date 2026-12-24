@@ -9,7 +9,8 @@ import {
   QUICK_TASK_FILTER_DEFAULTS,
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_TIME_RANGES,
-  TASK_STATUSES,
+  BOARD_COLUMNS,
+  BOARD_SHOWS,
 } from "@eva/shared";
 import { SANDBOX_TABS, type SandboxTab } from "@eva/shared/appTabSlug";
 import type { DocViewerTab } from "./docViewerTabs";
@@ -31,10 +32,14 @@ export const searchParser = parseAsString
   .withDefault("")
   .withOptions(searchOptions);
 
+export const boardShowParser = parseAsStringLiteral(BOARD_SHOWS)
+  .withDefault(QUICK_TASK_FILTER_DEFAULTS.show)
+  .withOptions(searchOptions);
+
 export const statusesParser = parseAsArrayOf(
-  parseAsStringLiteral(TASK_STATUSES),
+  parseAsStringLiteral(BOARD_COLUMNS),
 )
-  .withDefault([...TASK_STATUSES])
+  .withDefault([...BOARD_COLUMNS])
   .withOptions(searchOptions);
 
 const sortDirections = ["asc", "desc"] as const;
@@ -96,6 +101,7 @@ export function isSessionSandboxTab(s: string): s is SandboxTab {
 }
 
 const NON_VM_SANDBOX_TABS = new Set([
+  "properties",
   "tasks",
   "review",
   "prd",
@@ -114,6 +120,10 @@ export function isSandboxVmTab(tab: string): boolean {
 
 export function isLegacyDesktopSandboxTab(s: string): boolean {
   return s === "desktop";
+}
+
+export function isLegacyTaskSandboxTab(s: string): boolean {
+  return s === "task";
 }
 
 export function isLegacyDiffsSandboxTab(s: string): boolean {

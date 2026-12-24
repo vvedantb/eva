@@ -7,6 +7,7 @@ import type { Doc } from "../convex/_generated/dataModel";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { insertWorkSession } from "../convex/_sessions/work";
 import { findMainChat } from "../convex/_sessionChats/helpers";
+import { taskScheduledAt } from "../convex/_agentTasks/runState";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -104,22 +105,74 @@ describe("a quick task's Run is a turn in its chat", () => {
   );
 
   test(
-    "a Run turn's end moves the card: Review on success, To Do otherwise",
+    "the first chat message starts a To Do session with its saved prompt",
+    async () => {
+      const { t, ids, asUser, status, facts, setStatus } = await fixture();
+      const [savedFile, sentFile] = await t.run(async (ctx) => [
+        await ctx.storage.store(new Blob(["saved"])),
+        await ctx.storage.store(new Blob(["sent"])),
+      ]);
+      await asUser.mutation(api.sessions.addAttachments, {
+        sessionId: ids.taskId,
+        storageIds: [savedFile],
+      });
+      await asUser.mutation(api.sessions.scheduleExecution, {
+        id: ids.taskId,
+        scheduledAt: Date.now() + 60_000,
+      });
+      const send = (message: string, attachmentStorageIds?: typeof savedFile[]) =>
+        asUser.mutation(api.chats.send, {
+          target: String(ids.taskId),
+          message,
+          attachmentStorageIds,
+          timeZone: "Europe/London",
+        });
+
+      await send("Keep the docs.", [sentFile]);
+
+      expect(await status()).toBe("in_progress");
+      expect(await facts()).toMatchObject({ hasRuns: true, hasActiveRun: true });
+      const session = await t.run((ctx) => ctx.db.get(ids.taskId));
+      expect(session && taskScheduledAt(session)).toBeUndefined();
+      const [first] = await t.run((ctx) =>
+        ctx.db.query("queuedMessages").collect(),
+      );
+      expect(first).toMatchObject({
+        displayContent:
+          "Clean up the flag\n\nRemove the never events flag.\n\nKeep the docs.",
+        taskRun: { mode: "implementation" },
+        attachmentStorageIds: [savedFile, sentFile],
+      });
+      expect(first?.content).toContain("Keep the docs.");
+
+      await setStatus("todo");
+      await send("One more thing.");
+      const rows = await t.run((ctx) =>
+        ctx.db.query("queuedMessages").collect(),
+      );
+      expect(rows.at(-1)).toMatchObject({ content: "One more thing." });
+      expect(rows.at(-1)?.taskRun).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a Run turn's end leaves the card In progress, and a failed Run is marked",
     async () => {
       const { ids, asUser, status, endTurn, setStatus } = await fixture();
       const run: Doc<"turns">["taskRun"] = { mode: "implementation" };
 
       await setStatus("in_progress");
       await endTurn(run, "done");
-      expect(await status()).toBe("business_review");
+      expect(await status()).toBe("in_progress");
 
       await setStatus("in_progress");
       await endTurn(run, "cancelled");
-      expect(await status()).toBe("todo");
+      expect(await status()).toBe("in_progress");
 
       await setStatus("in_progress");
       await endTurn(run, "error");
-      expect(await status()).toBe("todo");
+      expect(await status()).toBe("in_progress");
       expect(
         await asUser.query(api.sessions.listFailedRunIds, {
           repoId: ids.repoId,
@@ -135,9 +188,9 @@ describe("a quick task's Run is a turn in its chat", () => {
     async () => {
       const { status, endTurn, setStatus } = await fixture();
 
-      await setStatus("code_review");
+      await setStatus("done");
       await endTurn({ mode: "implementation" }, "error");
-      expect(await status()).toBe("code_review");
+      expect(await status()).toBe("done");
 
       await setStatus("in_progress");
       await endTurn(undefined, "done");

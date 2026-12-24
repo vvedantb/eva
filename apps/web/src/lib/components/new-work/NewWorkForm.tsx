@@ -100,10 +100,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
 import { EvaAurora } from "@/lib/components/EvaAurora";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 type QuickTaskDraft = FunctionReturnType<
   typeof api.sessions.listDrafts
@@ -154,9 +151,10 @@ function useQuickTaskDrafts(repoId: Repo["_id"]) {
 }
 
 function useDraftAttachmentHydration(
-  activeDraftId: Id<"sessions"> | null,
+  activeDraft: QuickTaskDraft | null,
   attachments: ReturnType<typeof useTaskAttachments>,
 ) {
+  const activeDraftId = activeDraft?._id ?? null;
   const draftAttachments = useQuery(
     api.sessions.listAttachments,
     activeDraftId ? { sessionId: activeDraftId } : "skip",
@@ -165,9 +163,13 @@ function useDraftAttachmentHydration(
     useState<Id<"sessions"> | null>(null);
   if (activeDraftId && draftAttachments && hydratedDraftId !== activeDraftId) {
     setHydratedDraftId(activeDraftId);
-    if (draftAttachments.length > 0) attachments.hydrate(draftAttachments);
+    attachments.hydrate(draftAttachments);
   }
-  return setHydratedDraftId;
+  const loaded = hydratedDraftId === activeDraftId;
+  return {
+    setHydratedDraftId,
+    unloadedFileIds: loaded ? [] : (activeDraft?.attachmentStorageIds ?? []),
+  };
 }
 
 function useModelAndAccount(repo: Repo) {
@@ -581,10 +583,11 @@ export function NewWorkForm({
   const [description, setDescription] = useState(() =>
     initialDraft ? tokenizedToEditable(draftPrompt(initialDraft)).displayText : "",
   );
-  const [isLoading, setIsLoading] = useState(false);
-  const [activeDraftId, setActiveDraftId] = useState<Id<"sessions"> | null>(
-    initialDraft?._id ?? null,
+  const [busy, setBusy] = useState<"submitting" | "saving draft" | null>(null);
+  const [activeDraft, setActiveDraft] = useState<QuickTaskDraft | null>(
+    initialDraft ?? null,
   );
+  const activeDraftId = activeDraft?._id ?? null;
   const [confirmDeleteId, setConfirmDeleteId] =
     useState<Id<"sessions"> | null>(null);
   const { request: requestConfirm } = useRequestConfirm();
@@ -604,7 +607,7 @@ export function NewWorkForm({
   if (repo._id !== formRepoId) {
     setFormRepoId(repo._id);
     setSelectedProjectId(undefined);
-    setActiveDraftId(null);
+    setActiveDraft(null);
   }
   const editorRef = useRef<DescriptionMentionEditorHandle>(null);
   const flags = useQuery(api.auth.getExperimentalFlags);
@@ -643,8 +646,8 @@ export function NewWorkForm({
   const { removeDraft, drafts } = useQuickTaskDrafts(repo._id);
 
   const attachments = useTaskAttachments();
-  const setHydratedDraftId = useDraftAttachmentHydration(
-    activeDraftId,
+  const { setHydratedDraftId, unloadedFileIds } = useDraftAttachmentHydration(
+    activeDraft,
     attachments,
   );
 
@@ -682,7 +685,7 @@ export function NewWorkForm({
     setPickedTraits({});
     setProviderAccountId(defaultProviderAccountId(accounts, defaultModel));
     setAccountDefaulted(accounts.length > 0);
-    setActiveDraftId(null);
+    setActiveDraft(null);
     setSelectedProjectId(undefined);
     setSelectedTags([]);
     setTagSearch("");
@@ -694,19 +697,39 @@ export function NewWorkForm({
     readiness.reset();
   };
 
+  const uploadFiles = async () =>
+    undefinedIfEmpty([...unloadedFileIds, ...(await attachments.upload())]);
+
+  const saveAsDraft = async (desc: string) => {
+    const attachmentStorageIds = await uploadFiles();
+    await saveDraft({
+      id: activeDraftId ?? undefined,
+      repoId: repo._id,
+      description: desc || undefined,
+      baseBranch: branchLockedToProject ? undefined : baseBranch,
+      projectId: selectedProjectId,
+      attachmentStorageIds,
+    });
+  };
+
   const handleClose = async () => {
+    if (busy !== null) return;
     const desc = getDescription();
-    if (desc || attachments.attachments.length > 0) {
-      const attachmentStorageIds = await attachments.upload();
-      await saveDraft({
-        id: activeDraftId ?? undefined,
-        repoId: repo._id,
-        description: desc || undefined,
-        baseBranch: branchLockedToProject ? undefined : baseBranch,
-        projectId: selectedProjectId,
-        attachmentStorageIds:
-          attachmentStorageIds.length > 0 ? attachmentStorageIds : undefined,
-      });
+    const hasFiles =
+      attachments.attachments.length > 0 || unloadedFileIds.length > 0;
+    if (desc || hasFiles) {
+      setBusy("saving draft");
+      try {
+        await catchMutationError(
+          saveAsDraft(desc),
+          "Couldn't save draft",
+          "draft-save",
+        );
+      } catch {
+        setBusy(null);
+        return;
+      }
+      setBusy(null);
     }
     resetForm();
     onClose();
@@ -746,23 +769,20 @@ export function NewWorkForm({
           : "Couldn't create task";
     const sessionHref = (numId: number) =>
       toInternalRepoHref(`${basePath}/sessions/${numId}`);
-    setIsLoading(true);
+    setBusy("submitting");
     let result: Awaited<ReturnType<typeof submitNewWork>>;
     try {
-      const attachmentStorageIds = await attachments.upload();
+      const attachmentStorageIds = await uploadFiles();
       result = await catchMutationError(
-        submitNewWork({
-          ...fields,
-          attachmentStorageIds: undefinedIfEmpty(attachmentStorageIds),
-        }),
+        submitNewWork({ ...fields, attachmentStorageIds }),
         errorMessage,
         "task-create",
       );
     } catch {
-      setIsLoading(false);
+      setBusy(null);
       return;
     }
-    setIsLoading(false);
+    setBusy(null);
     resetForm();
     onClose();
     if (result.session) await navigate({ to: sessionHref(result.session.numId) });
@@ -771,7 +791,9 @@ export function NewWorkForm({
   const loadDraft = (draft: QuickTaskDraft) => {
     setDescription(draftPrompt(draft));
     setBaseBranch(draft.baseBranch ?? defaultBranch);
-    setActiveDraftId(draft._id);
+    setActiveDraft(draft);
+    setHydratedDraftId(null);
+    attachments.reset();
     setSelectedProjectId(draft.projectId);
     setSelectedTags(draft.tags ?? []);
     setPriority(draft.priority);
@@ -780,9 +802,8 @@ export function NewWorkForm({
 
   const handleDeleteDraft = async (draftId: Id<"sessions">) => {
     try {
-      await withMutationToast(
+      await catchMutationError(
         removeDraft({ id: draftId }),
-        "Draft deleted",
         "Couldn't delete draft",
         "draft-delete",
       );
@@ -808,7 +829,7 @@ export function NewWorkForm({
     setTagSearch("");
   };
 
-  const canSubmit = !isLoading && !!description.trim() && !!displayBaseBranch;
+  const canSubmit = busy === null && !!description.trim() && !!displayBaseBranch;
 
   useShortcut("submitComposerForm", (e) => {
     e.preventDefault();
@@ -824,7 +845,7 @@ export function NewWorkForm({
       <Dialog
         open
         onOpenChange={(v) => {
-          if (!v) handleClose();
+          if (!v) void handleClose();
         }}
       >
         <DialogContent
@@ -904,7 +925,7 @@ export function NewWorkForm({
                 isListening={isListening}
                 isConnecting={isConnecting}
                 isPolishing={isPolishing}
-                isLoading={isLoading}
+                isLoading={busy !== null}
                 onToggle={() => handleToggle({ isListening, toggle })}
                 onWarm={warmDictation}
               />
@@ -1025,7 +1046,7 @@ export function NewWorkForm({
                 onClick={() => void handleSubmit(buttons.primary.submit)}
                 disabled={!canSubmit}
               >
-                {isLoading && <Spinner size="sm" />}
+                {busy === "submitting" && <Spinner size="sm" />}
                 {buttons.primary.label}
                 <ShortcutKbd
                   id="submitComposerForm"

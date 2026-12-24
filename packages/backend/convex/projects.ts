@@ -9,6 +9,7 @@ export {
   listTaskProgress,
   getProjectPrCreationData,
   listStatusesForRepo,
+  waitsOnPerson,
   listAwakeProjectOwners,
 } from "./_projects/queries";
 

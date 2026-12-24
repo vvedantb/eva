@@ -44,7 +44,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 
@@ -143,9 +143,8 @@ export function SessionMenuItems({
           <Item
             disabled={isRegeneratingTitle}
             onSelect={() => {
-              void withMutationToast(
+              void catchMutationError(
                 regenerateTitle({ sessionId: session._id }),
-                "Title updated",
                 "Couldn't regenerate title",
                 "session-regenerate-title",
               );
@@ -164,7 +163,7 @@ export function SessionMenuItems({
             toast.loading("Forking session…", { id: toastId });
             forkSession({ sessionId: session._id }).then(
               ({ numId }) => {
-                toast.success("Session forked", { id: toastId });
+                toast.dismiss(toastId);
                 onForkNavigate(String(numId));
               },
               (error) => {
@@ -236,10 +235,10 @@ export function SessionMenuItems({
       {showSendForReview ? (
         <Item
           onSelect={onSendForReview}
-          title={skipConfirmTitle("Send for Review")}
+          title={skipConfirmTitle("Mark PR ready")}
         >
           <IconEye size={iconSize} className="text-status-code-review" />
-          Send for Review
+          Mark PR ready
           <ConfirmSkipHint />
         </Item>
       ) : null}
@@ -323,7 +322,7 @@ function AddToProjectItems({
             toast.loading("Adding to project…", { id: toastId });
             addToProject({ sessionId, projectId: project._id }).then(
               ({ href }) => {
-                toast.success(`Added to ${project.title}`, { id: toastId });
+                toast.dismiss(toastId);
                 if (href && isInternalAppHref(href)) {
                   void navigate(hrefToNavigateOptions(href));
                 }

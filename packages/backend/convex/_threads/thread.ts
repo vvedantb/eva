@@ -262,6 +262,7 @@ export async function replyIn(
     content: string;
     attachmentStorageIds: Id<"_storage">[];
     inChat?: Id<"sessionChats">;
+    steer?: boolean;
   },
 ): Promise<Id<"messages">> {
   const thread = await threadChat(ctx, params.rootId, params.userId, params.inChat);
@@ -276,6 +277,7 @@ export async function replyIn(
       params.attachmentStorageIds,
     ),
     inChat: params.inChat,
+    steer: params.steer,
   });
 }
 

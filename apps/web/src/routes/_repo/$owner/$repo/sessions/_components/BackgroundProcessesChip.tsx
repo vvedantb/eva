@@ -17,7 +17,7 @@ import { IconPlayerStop, IconTerminal2 } from "@tabler/icons-react";
 import { api } from "@eva/backend";
 import { formatDurationMs } from "@eva/shared/duration";
 import type { Id } from "@eva/backend";
-import { COMPOSER_CHIP_CLASS } from "@/lib/components/chat/composerChip";
+import { ComposerChip } from "@/lib/components/chat/ComposerChip";
 
 export function BackgroundProcessesChip({
   sessionId,
@@ -121,16 +121,13 @@ export function BackgroundProcessesChip({
         >
           <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
             <PopoverTrigger asChild>
-              {/* design-check-ignore-next-line — a composer-edge pill (COMPOSER_CHIP_CLASS), as BackgroundAgentsChip; Button would force control height and padding */}
-              <button
-                type="button"
+              <ComposerChip
                 aria-label={`${count} background ${count === 1 ? "process" : "processes"}`}
-                className={COMPOSER_CHIP_CLASS}
               >
                 <IconTerminal2 className="size-3.5 shrink-0 text-muted-foreground" />
                 <CountPop label={String(count)} className="tabular-nums" />
                 <span>{count === 1 ? "process" : "processes"}</span>
-              </button>
+              </ComposerChip>
             </PopoverTrigger>
             <PopoverContent className="w-96 p-0" align="start">
               <ul className="divide-y divide-border">

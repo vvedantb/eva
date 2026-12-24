@@ -180,6 +180,7 @@ function ProjectPreviewFrame({
       error={preview.error}
       iframeKey={preview.iframeKey}
       onRefresh={preview.reloadPreview}
+      onRestartProxy={preview.restartProxy}
       port={preview.effectivePort}
       onPortChange={preview.setPort}
       pathStorageKey={[

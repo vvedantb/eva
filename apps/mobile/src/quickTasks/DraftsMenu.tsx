@@ -41,7 +41,6 @@ export function DraftsMenu({
       toast.error("Couldn't delete draft", { id: "draft-delete" });
       return;
     }
-    toast.success("Draft deleted", { id: "draft-delete" });
     setConfirmId(null);
     onDeleted(draftId);
   };

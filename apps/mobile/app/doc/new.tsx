@@ -55,7 +55,6 @@ function NewDocForm({ repoId, picker, onLeave }: { repoId: Id<"githubRepos">; pi
       toast.error("Couldn't create the document.", { id: "doc-create" });
       return;
     }
-    toast.success("Document created", { id: "doc-create" });
     router.replace({ pathname: "/doc/[docId]", params: { docId, repo: repoId } });
   };
 

@@ -47,7 +47,7 @@ import { displayTitle, timeAgo } from "@/ui/format";
 import { AppMark, type App } from "@/ui/AppFilter";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
-import { SessionsOptionsTrigger } from "@/sessions/SessionListOptions";
+import { OptionsTrigger } from "@/work/WorkListOptions";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { z } from "zod";
 
@@ -66,7 +66,7 @@ export function DocsOptionsButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <SessionsOptionsTrigger onPress={() => setOpen(true)} label="Documents options" />
+      <OptionsTrigger onPress={() => setOpen(true)} label="Documents options" />
       <MenuSheet open={open} onOpenChange={setOpen} title="Options">
         <SheetRow
           icon={IconMessage}
@@ -226,7 +226,6 @@ export function useDocActions() {
     setIsRenaming(true);
     updateDoc({ id: renameTarget._id, title: renameValue.trim() })
       .then(() => {
-        toast.success("Document renamed", { id: "document-rename" });
         setRenameTarget(null);
       })
       .catch(() => toast.error("Couldn't rename document", { id: "document-rename" }))
@@ -328,7 +327,6 @@ export function useDocActions() {
         onConfirm={() => {
           if (!deleteTarget) return;
           removeDoc({ id: deleteTarget._id })
-            .then(() => toast.success("Document deleted", { id: "doc-delete" }))
             .catch(() => toast.error("Couldn't delete document", { id: "doc-delete" }));
         }}
       />

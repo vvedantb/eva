@@ -1,7 +1,8 @@
 "use node";
 
-import type { getInstallationOctokit } from "../githubAuth";
+import { getInstallationOctokit } from "../githubAuth";
 import { hasLegacyDraftLabel, LEGACY_DRAFT_LABEL } from "./prLabels";
+import { getPullRequest } from "./pullRequestWrite";
 import { errorMessage } from "@vvedantb/server";
 
 type InstallationOctokit = Awaited<ReturnType<typeof getInstallationOctokit>>;
@@ -12,34 +13,13 @@ export type PullRequestTarget = {
   pull_number: number;
 };
 
-const CONVERT_TO_DRAFT_MUTATION = `mutation($id: ID!) {
-  convertPullRequestToDraft(input: { pullRequestId: $id }) {
-    pullRequest { isDraft }
-  }
-}`;
-
 const MARK_READY_MUTATION = `mutation($id: ID!) {
   markPullRequestReadyForReview(input: { pullRequestId: $id }) {
     pullRequest { isDraft }
   }
 }`;
 
-/** Converts an open PR to draft via GraphQL (REST ignores the draft field). */
-export async function convertPullRequestToDraft(
-  octokit: InstallationOctokit,
-  nodeId: string,
-): Promise<void> {
-  await octokit.graphql(CONVERT_TO_DRAFT_MUTATION, { id: nodeId });
-}
-
-export async function markPullRequestReadyForReview(
-  octokit: InstallationOctokit,
-  nodeId: string,
-): Promise<void> {
-  await octokit.graphql(MARK_READY_MUTATION, { id: nodeId });
-}
-
-export async function removeLegacyDraftLabel(
+async function removeLegacyDraftLabel(
   octokit: InstallationOctokit,
   target: PullRequestTarget,
   pr: { labels: { name?: string }[] },
@@ -59,21 +39,20 @@ export async function removeLegacyDraftLabel(
   }
 }
 
-/**
- * Flips draft state only when it does not already match `asReady`.
- * GitHub preserves draft-ness across reopen, so callers reuse this after
- * `pulls.update({ state: "open" })`.
- */
-export async function syncPullRequestDraftState(
-  octokit: InstallationOctokit,
-  pr: { draft?: boolean | null; node_id: string },
-  asReady: boolean,
+/** Takes an open PR out of draft on GitHub. A merged PR stays as it is. */
+export async function markPrReady(
+  installationId: number,
+  target: PullRequestTarget,
 ): Promise<void> {
-  if (pr.draft && asReady) {
-    await markPullRequestReadyForReview(octokit, pr.node_id);
-    return;
-  }
-  if (!pr.draft && !asReady) {
-    await convertPullRequestToDraft(octokit, pr.node_id);
+  const label = `PR #${target.pull_number} (${target.owner}/${target.repo})`;
+  try {
+    const octokit = await getInstallationOctokit(installationId);
+    const pr = await getPullRequest(octokit, target);
+    if (pr.merged) return;
+    await removeLegacyDraftLabel(octokit, target, pr);
+    if (pr.draft) await octokit.graphql(MARK_READY_MUTATION, { id: pr.node_id });
+    console.log(`[github] Marked ${label} ready`);
+  } catch (error) {
+    console.error(`[github] Failed to mark ${label} ready: ${errorMessage(error)}`);
   }
 }

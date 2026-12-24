@@ -16,7 +16,7 @@ import {
   tokenizeMentionText,
   QUICK_TASK_LIST_DEFAULTS,
   applyQuickTaskFilters,
-  groupByTaskStatus,
+  groupByBoardColumn,
   runAllPlan,
   startAll,
 } from "@eva/shared";
@@ -83,7 +83,7 @@ async function fixture() {
       userId,
       title: "Bump the deps",
       status: "closed",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       numId: 7,
       createdAt: now,
       updatedAt: now,
@@ -682,14 +682,12 @@ describe("mobile api", () => {
         projectId: ids.projectId,
       });
       const listed = await readBoard(asUser, ids.repoId);
-      const sections = groupByTaskStatus(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()));
-      expect(sections.map((section) => [section.status, section.tasks.map((row) => row.title)])).toEqual([
+      const sections = groupByBoardColumn(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()));
+      expect(sections.map((section) => [section.column, section.rows.map((row) => row.title)])).toEqual([
         ["todo", ["Fix the footer"]],
-        ["in_progress", ["Fix the login bug"]],
-        ["business_review", []],
-        ["code_review", ["Bump the deps"]],
+        ["in_progress", ["Fix the login bug", "Bump the deps"]],
+        ["in_review", []],
         ["done", []],
-        ["cancelled", []],
       ]);
       expect(await asUser.query(api.chats.get, { target: taskId })).toMatchObject({ kind: "session", canReply: true });
     },
@@ -803,7 +801,7 @@ describe("mobile api", () => {
 
       await asUser.mutation(api.sessions.markDone, { id: ids.sessionId });
       const archived = await t.run((ctx) => ctx.db.get(ids.sessionId));
-      expect(archived).toMatchObject({ archive: { archivedAt: expect.any(Number) }, status: "closed" });
+      expect(archived).toMatchObject({ archive: { archivedAt: expect.any(Number) }, status: "stopping" });
       expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).not.toContain(ids.sessionId);
       expect((await asUser.query(api.mobile.listChats, { archived: true })).map((r) => r.sessionId)).toContain(
         ids.sessionId,

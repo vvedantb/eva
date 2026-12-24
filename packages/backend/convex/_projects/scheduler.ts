@@ -8,6 +8,8 @@ import {
   type ProjectTaskFacts,
   type TaskStageFacts,
 } from "@eva/shared/projectStatus";
+import { reviewFromAsks } from "@eva/shared/taskMeta";
+import { projectChatReview } from "../_sessions/review";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ChatSettingsSource } from "../_sessionChats/helpers";
@@ -16,7 +18,6 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { isEntityArchived } from "../numId";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import {
-  hasActiveTaskRun,
   lastTaskRunOutcome,
   taskRunState,
   taskTurnOpen,
@@ -29,7 +30,7 @@ import {
   ownedSessionActivity,
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
-import { loadWorkSession, type WorkSession } from "../_sessions/record";
+import { asWorkSessions, loadWorkSession, type WorkSession } from "../_sessions/record";
 import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
 import { findMainChat } from "../_sessionChats/helpers";
 import { projectMaxOpusTasks, projectTaskModel } from "./modelBudget";
@@ -54,19 +55,18 @@ export async function listProjectTasks(
 
 /** The work sessions among `rows` (their record set), lowest number first. */
 export function workSessionsByNumber(rows: readonly Doc<"sessions">[]): WorkSession[] {
-  return rows
-    .flatMap((row) => {
-      const { workStatus } = row;
-      return workStatus === undefined ? [] : [{ ...row, workStatus }];
-    })
-    .sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0));
+  return asWorkSessions(rows).sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0));
 }
 
 /** A session's stage facts as the shared project rules read them. */
 export function sessionStageFacts(
-  session: Pick<WorkSession, "workStatus" | "prState">,
+  session: Pick<WorkSession, "workStatus" | "prState" | "review">,
 ): TaskStageFacts {
-  return { status: session.workStatus, prState: session.prState };
+  return {
+    status: session.workStatus,
+    prState: session.prState,
+    waitsOnPerson: session.review !== undefined,
+  };
 }
 
 export interface ProjectFactsContext {
@@ -126,7 +126,7 @@ export async function projectTaskFacts(
   displayOnly = false,
 ): Promise<ProjectTaskFacts> {
   const stage = projectTaskStage(sessionStageFacts(session));
-  if (stage === "launched" || stage === "cancelled") {
+  if (stage === "launched") {
     return settledTaskFacts(session, await taskTurnOpen(db, session));
   }
   const { now } = context;
@@ -172,8 +172,9 @@ export async function projectTaskFacts(
 }
 
 export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"projects">) {
-  const [sessions, activity, asks] = await Promise.all([
+  const [sessions, chatReview, activity, asks] = await Promise.all([
     listProjectTasks(db, project._id),
+    projectChatReview({ db }, project._id),
     ownedSessionActivity(db, { kind: "project", projectId: project._id }),
     readAllPages(cursor => pagedReader(db).query("projectTaskReports")
       .withIndex("by_project_state_kind", q => q.eq("projectId", project._id).eq("state", "open").eq("kind", "ask"))
@@ -195,19 +196,29 @@ export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"proj
   const facts = await Promise.all(sessions.map(async (session): Promise<ProjectTaskFacts> => {
     const ask = bySession.get(session._id) ?? null;
     if (session.workStatus === "todo") return await projectTaskFacts(db, context, session, ask, true);
-    const stage = projectTaskStage(sessionStageFacts(session));
+    const openAsk = openAskHolder(ask, context);
+    const mayWork = session.workStatus === "in_progress" && session.prState !== "closed" && openAsk !== "person";
+    const run = mayWork ? await taskRunState(db, session, false) : undefined;
     return {
       ...taskOwnFacts(session),
-      openAsk: openAskHolder(ask, context),
-      runPending: stage === "in_review" && session.prState !== "closed" &&
-        openAskHolder(ask, context) !== "person" && await hasActiveTaskRun(db, session),
-      turnOpen: false,
+      openAsk,
+      runPending: run?.active === true,
+      turnOpen: run?.turnOpen === true,
       scheduled: false,
       usageLimited: false,
       opus: false,
     };
   }));
-  return { facts, coordinatorTurnOpen: activity.turnOpen };
+  const review =
+    project.completedAt === undefined
+      ? reviewFromAsks([
+          ...(chatReview?.waitingOn ?? []),
+          ...sessions.flatMap((session) =>
+            session.workStatus === "done" ? [] : (session.review?.waitingOn ?? []),
+          ),
+        ])
+      : undefined;
+  return { facts, review, coordinatorTurnOpen: activity.turnOpen };
 }
 
 export function settledTaskFacts(session: WorkSession, turnOpen: boolean): ProjectTaskFacts {
@@ -225,8 +236,7 @@ function taskOwnFacts(session: WorkSession) {
   return {
     id: String(session._id),
     numId: session.numId,
-    status: session.workStatus,
-    prState: session.prState,
+    ...sessionStageFacts(session),
     approved: session.approvedAt !== undefined,
     withCoordinator:
       session.workStatus === "todo" && session.handedToCoordinatorAt !== undefined,
@@ -346,7 +356,7 @@ export function isBatchFinished(tasks: readonly ProjectTaskFacts[]): boolean {
   if (tasks.length === 0 || !tasks.some((task) => task.approved)) return false;
   return tasks.every((task) => {
     const stage = projectTaskStage(task);
-    if (stage === "launched" || stage === "cancelled") return true;
+    if (stage === "launched") return true;
     return (
       task.halted === "failed" &&
       (task.coordinatorRetries ?? 0) >= MAX_COORDINATOR_RETRIES
@@ -452,7 +462,6 @@ export async function mergeHandedTask(
   if (!into) throw new Error("The target task is not part of this project.");
   if (
     into.workStatus === "done" ||
-    into.workStatus === "cancelled" ||
     into.prState === "closed"
   ) {
     throw new Error(
@@ -460,12 +469,12 @@ export async function mergeHandedTask(
     );
   }
   await ctx.db.patch(session._id, {
-    workStatus: "cancelled",
+    workStatus: "done",
     mergedIntoSessionId: into._id,
     handedToCoordinatorAt: undefined,
     updatedAt: Date.now(),
   });
-  await syncOwnedSessionWithTaskStatus(ctx, session, session.workStatus, "cancelled");
+  await syncOwnedSessionWithTaskStatus(ctx, session, session.workStatus, "done");
   await reconcileTaskCloseTimes(ctx, session._id);
   return into;
 }

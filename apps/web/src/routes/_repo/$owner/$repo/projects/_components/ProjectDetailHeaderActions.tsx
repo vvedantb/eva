@@ -20,7 +20,6 @@ import { RecapChatMenuItem } from "@/lib/components/chat/RecapChatMenuItem";
 import { ArchivedLabel } from "@/lib/components/ArchivedLabel";
 import { useChatTurnOpen } from "@/lib/components/chat/useChatTurnOpen";
 import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
-import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailControls";
 import { ProjectArchiveDialog } from "./ProjectArchiveDialog";
 import { useProjectArchive } from "./useProjectArchive";
 import type {
@@ -144,7 +143,7 @@ function ProjectTaskSandboxButton({ taskId }: { taskId: Id<"sessions"> }) {
     taskSession,
     handleStartSandbox,
     handleStopSandbox,
-  } = useTaskDetail(taskId, PROJECT_TASK_ROUTING);
+  } = useTaskDetail(taskId);
   const turnOpen = useChatTurnOpen(taskSession.owned?.chatId);
   if (isLoading || !(canStartSandbox || isSandboxActive)) return null;
   return (

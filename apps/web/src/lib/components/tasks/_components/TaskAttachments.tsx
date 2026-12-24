@@ -13,7 +13,7 @@ import {
 import { AnimatePresence, m } from "motion/react";
 import { AttachmentCard } from "@/lib/components/attachments/AttachmentCard";
 import { labelForAttachment } from "@/lib/components/attachments/attachmentMeta";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { useAddTaskFiles } from "./useAddTaskFiles";
 
 export function TaskAttachments({
@@ -40,9 +40,8 @@ export function TaskAttachments({
   }) {
     setIsRemoving(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         removeAttachment({ sessionId: taskId, storageId: file.storageId }),
-        "File removed",
         "Couldn't remove file",
         "task-file-remove",
       );

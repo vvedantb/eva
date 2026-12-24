@@ -50,11 +50,6 @@ export function CustomTabPanel({
   const containerRef = useRef<HTMLDivElement>(null);
   const pollTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const attempts = useRef(0);
-  const generation = useRef(0);
-  const foregroundRef = useRef(isForeground);
-  useEffect(() => {
-    foregroundRef.current = isForeground;
-  }, [isForeground]);
 
   const getPreviewUrl = useAction(api.sandbox.getPreviewUrl);
 
@@ -65,7 +60,6 @@ export function CustomTabPanel({
 
   /* eslint-disable no-effect/no-adjust-state-on-prop-change */
   useEffect(() => {
-    generation.current += 1;
     stopPolling();
     attempts.current = 0;
     setUrl(null);
@@ -86,10 +80,9 @@ export function CustomTabPanel({
       return stopPolling;
     }
 
-    const gen = generation.current;
+    let current = true;
 
     const fetchUrl = async () => {
-      if (!foregroundRef.current) return;
       try {
         const data = await getPreviewUrl({
           sandboxId,
@@ -98,10 +91,8 @@ export function CustomTabPanel({
           checkReady: true,
           repoId,
         });
-        if (gen !== generation.current) return;
-        if (!foregroundRef.current) return;
+        if (!current) return;
         if (data.ready) {
-          if (gen !== generation.current) return;
           setUrl(data.url);
           setState("running");
           setIframeKey((k) => k + 1);
@@ -117,7 +108,7 @@ export function CustomTabPanel({
           void fetchUrl();
         }, 3000);
       } catch (err) {
-        if (gen !== generation.current) return;
+        if (!current) return;
         setError(
           err instanceof Error ? err.message : `Failed to load ${name}.`,
         );
@@ -126,7 +117,10 @@ export function CustomTabPanel({
     };
 
     void fetchUrl();
-    return stopPolling;
+    return () => {
+      current = false;
+      stopPolling();
+    };
   }, [
     isActive,
     sandboxId,

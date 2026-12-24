@@ -1,6 +1,6 @@
 import {
-  isSessionListGrouping,
-  type SessionListGrouping,
+  isWorkListGrouping,
+  type WorkListGrouping,
   APP_SORT_ORDERS,
   clampSessionPreviewCount,
   DEFAULT_SESSION_PREVIEW_COUNT,
@@ -31,9 +31,6 @@ export {
   sortSessionsForSidebar,
 } from "@eva/shared";
 
-const SESSION_LIST_MODES = ["active", "archived"] as const;
-export type SessionListMode = (typeof SESSION_LIST_MODES)[number];
-
 export const SESSION_LAYOUTS = ["list", "folder"] as const;
 export type SessionLayout = (typeof SESSION_LAYOUTS)[number];
 
@@ -48,7 +45,7 @@ export interface SessionsSidebarSettings {
   sessionPreviewCount: number;
   layout: SessionLayout;
   showAll: boolean;
-  groupBy: SessionListGrouping;
+  groupBy: WorkListGrouping;
 }
 
 export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
@@ -70,13 +67,6 @@ export function isAppSortOrder(value: string): value is AppSortOrder {
 export function isSessionSortOrder(value: string): value is SessionSortOrder {
   for (const order of SESSION_SORT_ORDERS) {
     if (order === value) return true;
-  }
-  return false;
-}
-
-export function isSessionListMode(value: string): value is SessionListMode {
-  for (const mode of SESSION_LIST_MODES) {
-    if (mode === value) return true;
   }
   return false;
 }
@@ -110,7 +100,7 @@ export function parseSessionsSidebarSettings(
         : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.layout,
     showAll: raw.showAll === true,
     groupBy:
-      typeof raw.groupBy === "string" && isSessionListGrouping(raw.groupBy)
+      typeof raw.groupBy === "string" && isWorkListGrouping(raw.groupBy)
         ? raw.groupBy
         : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.groupBy,
   };

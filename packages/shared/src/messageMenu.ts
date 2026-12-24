@@ -11,6 +11,7 @@ export const MESSAGE_MENU_ACTIONS = [
   "retry",
   "turn-diff",
   "turn-restore",
+  "delete",
 ] as const;
 
 export const MESSAGE_MENU_BUTTON_LABEL = "Message actions";
@@ -25,6 +26,7 @@ const LABELS: Record<Exclude<MessageMenuActionKey, "turn-restore">, string> = {
   "copy-link": "Copy link",
   fork: "Fork from here",
   retry: "Retry",
+  delete: "Delete",
   "turn-diff": DIFF_TURN_LABEL,
 };
 

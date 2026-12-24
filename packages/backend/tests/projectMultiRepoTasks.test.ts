@@ -153,7 +153,7 @@ describe("a project task across several repos", () => {
       const f = await fixture();
       const sessionId = await multiRepoTask(f);
       await f.t.run(async (ctx) => {
-        await ctx.db.patch(sessionId, { workStatus: "code_review" });
+        await ctx.db.patch(sessionId, { workStatus: "in_progress" });
         const linkRow = await ctx.db
           .query("sessionRepos")
           .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
@@ -186,7 +186,7 @@ describe("a project task across several repos", () => {
 
       await closePr(f, HOME_PR, true);
       task = await taskDoc(f, sessionId);
-      expect([task.prState, task.workStatus]).toEqual(["open", "code_review"]);
+      expect([task.prState, task.workStatus]).toEqual(["open", "in_progress"]);
 
       await closePr(f, LINKED_PR, true);
       task = await taskDoc(f, sessionId);

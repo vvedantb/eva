@@ -26,7 +26,7 @@ import { asProjectTaskSource } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { SessionSourceRow } from "@/lib/components/sandbox/SessionSourcePane";
 import { relativeTime } from "./_format";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { ArtifactCardMenuItems } from "./ArtifactCardMenuItems";
 import {
   chatSourceKindLabel,
@@ -64,9 +64,8 @@ export function ArtifactCard({
   const openInNewTab = () => openArtifactInNewTab(artifact._id);
 
   const onDelete = async () => {
-    await withMutationToast(
+    await catchMutationError(
       remove({ id: artifact._id }),
-      "Artifact deleted",
       "Couldn't delete artifact",
       "artifact-delete",
     );

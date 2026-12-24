@@ -21,7 +21,6 @@ import {
 import { TablerIconByName } from "@/lib/components/TablerIconByName";
 import { CustomTabRow } from "./_components/CustomTabRow";
 import { IconLayoutNavbar } from "@tabler/icons-react";
-import { mutationSuccess } from "@/lib/utils/mutationToast";
 
 function TabIconPreview({ icon }: { icon: string }) {
   return (
@@ -73,7 +72,6 @@ export function TabsSettingsClient() {
       setName("");
       setIcon("");
       setPort("");
-      mutationSuccess("Tab added", "app-tab-create");
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Failed to add tab");
       toast.error("Couldn't add tab", { id: "app-tab-create" });

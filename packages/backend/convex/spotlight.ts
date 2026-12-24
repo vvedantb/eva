@@ -70,6 +70,7 @@ const GLOBAL_PAGES: Array<{ title: string; href: string; keywords: string }> = [
   { title: "Home", href: "/home", keywords: "home dashboard" },
   { title: "Inbox", href: "/inbox", keywords: "inbox notifications" },
   { title: "Sessions", href: "/sessions", keywords: "sessions" },
+  { title: "Board", href: "/board", keywords: "board kanban work sessions projects" },
   { title: "Artifacts", href: "/artifacts", keywords: "artifacts html" },
   { title: "Teams", href: "/teams", keywords: "teams" },
 ];

@@ -88,6 +88,7 @@ export async function requestTurnEndWake(
       reply,
       await taskPrSummary(ctx.db, session),
     ),
+    replyId: turn.placeholderMessageId,
     captureHold: {
       until: Date.now() + CAPTURE_HOLD_MS,
       deliveryWaiting: false,

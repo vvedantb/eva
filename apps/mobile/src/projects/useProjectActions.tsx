@@ -3,7 +3,7 @@ import {
   PROJECT_MENU_LABELS,
   archiveCopy,
   entityHref,
-  projectCompletedCopy,
+  projectCompletedFailure,
   projectCopyActions,
   projectMenuActions,
   readableServerError,
@@ -106,10 +106,7 @@ export function useProjectActions({
   };
 
   const unarchive = (projectId: Id<"projects">) => {
-    unarchiveProject({ id: projectId }).then(
-      () => toast.success(archiveText.unarchived, { id: "project-unarchive" }),
-      () => toast.error(archiveText.unarchiveFailed, { id: "project-unarchive" }),
-    );
+    unarchiveProject({ id: projectId }).catch(() => toast.error(archiveText.unarchiveFailed, { id: "project-unarchive" }));
   };
   const archive = (projectId: Id<"projects">) => {
     archiveProject({ id: projectId }).then(
@@ -126,11 +123,8 @@ export function useProjectActions({
 
   const setDone = (projectId: Id<"projects">, completed: boolean) => {
     close();
-    const copy = projectCompletedCopy(completed);
-    setCompleted({ id: projectId, completed }).then(
-      () => toast.success(copy.success, { id: "project-completed" }),
-      (error: Error) => toast.error(readableServerError(error, copy.failure), { id: "project-completed" }),
-    );
+    const failure = projectCompletedFailure(completed);
+    setCompleted({ id: projectId, completed }).catch((error: Error) => toast.error(readableServerError(error, failure), { id: "project-completed" }));
   };
 
   const repoOf = (project: ProjectMenuTarget) => repos.find((repo) => repo._id === project.repoId);
@@ -142,7 +136,6 @@ export function useProjectActions({
     setIsRenaming(true);
     try {
       await updateProject({ id: renameTarget._id, title });
-      toast.success("Project renamed", { id: "project-rename" });
       setRenameTarget(null);
     } catch {
       toast.error("Couldn't rename project", { id: "project-rename" });
@@ -175,7 +168,7 @@ export function useProjectActions({
               close();
               toast.loading("Regenerating title…", { id: "project-regenerate-title" });
               regenerateTitle({ projectId: project._id }).then(
-                () => toast.success("Title updated", { id: "project-regenerate-title" }),
+                () => toast.dismiss("project-regenerate-title"),
                 (error: Error) =>
                   toast.error(readableServerError(error, "Couldn't regenerate title"), { id: "project-regenerate-title" }),
               );

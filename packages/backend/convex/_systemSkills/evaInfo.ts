@@ -94,12 +94,12 @@ A repo that does not appear is usually one the Eva GitHub App cannot access. Cha
 ## Sessions
 Select New (or press the New shortcut), pick the app, write the prompt, then choose:
 - Run now: starts the session and opens its chat.
-- Save to board: files it without a run.
+- Save to board: files it in To Do without a run. Open it to edit the prompt and files in the pending card in its chat, then select Start. A message sent there also starts it, with the prompt and that message.
 - Schedule: starts it at a set time. The More chip holds Schedule, Priority, Tags and Project.
 
 Link more codebases in the app picker when one change must land in several repos. Each repo gets its own PR.
 
-The sidebar groups sessions as Needs you, Unread, Working, Awake and Asleep. The [board](/sessions/board) shows them by status: To Do, In Progress, Business Review, Code Review, Merged and Cancelled.
+The Work sidebar lists sessions and projects together. Needs you, Unread and Active (Eva works, or the sandbox is awake) mix both. The rest sit under Projects and Sessions. A folder marks a project. Sessions in a project show only in that project. The options menu can group by app. On the phone this is the Work tab. Board and Timeline are at the top. The [board](/board) shows projects and sessions together by status: To Do, In Progress, In Review and Done. Projects come first in each column. In Options, Show limits the board to projects or sessions. Drag a session to change its status. A project's status follows its sessions, so drag it only into Done, or out of Done to reopen it. A session is In Review while a mentioned teammate owes a reply; that column groups cards by who they wait on.
 
 A merged PR does not close a session. Select "Mark as Done" when finished. A new message to Eva reopens a Done session. After a PR merges, the next turn starts a fresh branch and a new PR.
 
@@ -123,6 +123,7 @@ The sandbox is the cloud machine behind a chat. Eva calls it awake or asleep.
 - Sizes: ${sandboxSizes}. Change the size in [Repository](${appSettings}/config). It applies to new sandboxes.
 
 Tabs beside the chat:
+- Properties: the session's status, priority, model, base branch, labels and project. On the phone it is a tab above the chat.
 - Preview: the running app, with device sizes, Select element and comments. The link needs an Eva login and works only for this sandbox.
 - Browser: the browser the agent drives, live.
 - Review: the PRs, with summary, timeline, checks, commits and diff.
@@ -131,7 +132,9 @@ Tabs beside the chat:
 - Editor, Computer and Files: turn them on in [Experimental](/settings/experimental).
 - Custom tabs for other ports: add them in [Tabs](${appSettings}/tabs).
 
-To change something on screen, use Select element in the Preview, write a comment and mention @Eva. A comment without @Eva is for the team only. Eva answers in the comment's thread and notifies the commenter; the chat shows the comment with her newest answer in one line. When one turn answers several comments or messages together, the answer can be in the main chat. In a project, a comment Eva sent to a session shows how far it is: Queued, Building, In review, Merged or In preview.
+To change something on screen, use Select element in the Preview, write a comment and mention @Eva. A comment without @Eva is for the team only. Eva answers in the comment's thread and notifies the commenter; the chat shows the comment with her newest answer in one line. When one turn answers several comments or messages together, the answer can be in the main chat. In a project, a comment Eva sent to a session shows how far it is: Assigned, Building, In review, Merged or In preview. Hover the status (tap it on the phone) to see what it means.
+
+To take back your own comment, open its menu and select Delete (on the phone, the bin button). This works while the comment says "Not sent yet", or for a comment without @Eva that has no replies and that Eva has not read. Eva reads those when her next turn starts. After that, open the comment's thread: "Cancel this" (while the work is open) or "Undo this" (once Eva has answered) writes the request to Eva in the reply box, and you send it. Cancel reaches Eva at once if she is working on that comment.
 
 ## Pull requests and reviews
 - Eva commits and pushes the chat's branch at the end of a turn, and opens a draft PR when there are commits.
@@ -142,11 +145,13 @@ To change something on screen, use Select element in the Preview, write a commen
 - This repo's base branch is \`${hydration.baseBranch}\`. Change it in [Repository](${appSettings}/config).
 
 ## Projects
-Open [Projects](/projects/board) and select New. Describe the goal in the project chat. The coordinator plans and creates the tasks but writes no code itself. Each task is a session with its own branch and PR. When a task finishes work from a preview comment, the coordinator answers in that comment's thread and notifies the commenter. Project news stays in the project chat.
+In the Work sidebar, open the arrow beside New session and select New project. Describe the goal in the project chat. The coordinator plans and creates the tasks but writes no code itself. Each task is a session with its own branch and PR. When a task finishes work from a preview comment, the coordinator answers in that comment's thread and notifies the commenter. Project news stays in the project chat. The coordinator lists PRs to review together, when the running tasks finish, five are ready or the next work needs a merge. It posts failures and questions at once.
 - With one person in the chat, every message goes to Eva. With more people, she answers only @Eva.
+- Details, a tab in the panel beside Eva's chat, holds the project context, progress, summary and properties. On the phone it is a tab above the chat.
+- The coordinator keeps the project summary up to date. It explains the goal, the status, the decisions and what each finished session changed, with links to the sessions and PRs, so a new person can catch up from it alone.
 - The project Preview tab shows the project branch in its own sandbox.
 - The Models section sets the coordinator model, the task model and how many Opus tasks run at once.
-- Views: list in the sidebar, [board](/projects/board) and [timeline](/projects/timeline).
+- Views: the Work sidebar, the [board](/board) and [timeline](/projects/timeline). Projects have the same statuses as sessions. A project is In Review while a mentioned teammate owes a reply in its chat or in one of its sessions.
 
 ## Manager Ave
 [Manager Ave](/ave) is the user's own orchestrator. Ave starts sessions and projects in any codebase the user can access, watches them and reports back. Ave writes no code. If the chat says that Ave is not set up, an admin must turn on "Use for Manager Ave" in one repo's Repository settings.
@@ -183,6 +188,7 @@ When an account hits its usage limit, Eva continues by herself after the reset. 
 - Connections (Linear, Sentry, PostHog, Vercel, Axiom, Supabase and others) belong to a team. Open the team in [Teams](/teams), then Connections. Only team owners can allow writes.
 - Extra MCP servers for agents go in \`.eva/mcp.json\` on the default branch. [MCP Config](${appSettings}/mcp-config) shows them and holds the root prompt.
 - Eva is also an MCP server. Clients such as Claude Desktop and Claude Code connect to the \`/mcp\` endpoint of the Eva backend and sign in with the user's Eva login. They see only what that user can access. If the user does not know the address, their Eva admin does.
+- In a chat, Eva can read the data of any codebase that the person who sent the message can access, not only the chat's own. An automation run reads its own codebase only.
 
 ## Snapshots
 A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild it in [Snapshots](${appSettings}/snapshots), by hand or on a schedule. Rebuild after a change to the build commands or seed data. A seeded snapshot also holds the running database and needs stop commands in the app's config.
@@ -190,6 +196,7 @@ A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild 
 ## Teams, inbox and stats
 - [Teams](/teams): members, codebases, secrets, connections and artifacts. Roles are owner and member. Only owners add members, remove them or change roles.
 - [Inbox](/inbox): mentions, questions and updates. Email and desktop pop-ups are in [Notifications](/settings/notifications).
+- To notify a teammate, pick their name from the \`@\` list in a chat, or ask Eva to notify them ("ask Kezia to review this session"). A name typed as plain text notifies nobody.
 - [Today](/today): the daily standup. It needs the Daily standup automation.
 - [Stats](/stats): Impact (PRs), Usage (tokens and API-equivalent cost) and Runs.
 
@@ -211,6 +218,7 @@ ${shortcutLines()}
 ## Common problems
 - Eva does not reply: the message mentions only teammates (add @Eva), it waits in the queue, or the account is at its usage limit.
 - The preview is blank: the first compile can take a minute or two. Then read \`get_dev_server_logs\`. A missing secret or a wrong port in \`.eva/config.json\` is a common cause.
+- The Eva toolbar or comments in the preview look old: open the Preview ⋯ menu and select "Restart preview proxy". The dev server keeps running.
 - The preview link stopped working: the sandbox sleeps or is gone. Open the chat and wake Eva.
 - A new secret has no effect: check its scope, then restart the dev server. A value used by the snapshot needs a rebuild.
 - A repo skill is missing: it must be on the base branch. Then select "Sync from GitHub".

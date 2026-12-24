@@ -12,7 +12,7 @@ import { connectedAccountStatusValidator } from "../_validators/tableFields";
 
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
-const storedTokenValidator = v.object({
+export const storedTokenValidator = v.object({
   _id: v.id("connectedAccounts"),
   connectedBy: v.id("users"),
   accessToken: v.string(),

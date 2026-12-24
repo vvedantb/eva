@@ -1,6 +1,6 @@
 import { deploymentTarget, POLL_INTERVAL_MS, startDeploymentPoll } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
-import { drainSteers, steerClaimArgs } from "../_chat/steerClaim";
+import { drainSteers, steerClaimArgs, releaseRequestedSteers } from "../_chat/steerClaim";
 import { v, type ObjectType } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -77,6 +77,7 @@ import {
   advanceTurn,
   claimStagedTurn,
   closeTurn,
+  findLatestTurn,
   findOpenTurn,
   isSupersededChatResult,
   leaseSyntheticTurn,
@@ -192,6 +193,7 @@ export const sessionSandboxStartupWorkflow = workflow.define({
 
     await step.runMutation(internal.sessions.clearSandboxSetupPending, {
       sessionId: args.sessionId,
+      startAttempt: args.startAttempt,
     });
   },
 });
@@ -1002,6 +1004,9 @@ export const saveResult = internalMutation({
       );
       await notifyAnswerInThread(ctx, turn, args.success, { session, chat });
     }
+    if (args.pendingQuestion !== undefined) {
+      await releaseRequestedSteers(ctx, chat._id);
+    }
     await drainSessionChatQueues(ctx, session._id, chat._id);
     return null;
   },
@@ -1151,6 +1156,7 @@ export const claimPendingTurn = authMutation({
 
     const session = await ctx.db.get(chat.sessionId);
     if (session?.sandboxSetupPending === true) return drained;
+    if ((session?.restoringUntil ?? 0) > Date.now()) return drained;
 
     if (args.acceptTurn === false) return drained;
 
@@ -1445,6 +1451,7 @@ export const openSyntheticTurn = authMutation({
       throw new Error("Not authorized");
 
     const turnModel = normalizeAIModel(args.model ?? chat.lastModel);
+    const continued = await findLatestTurn(ctx, chat._id);
     const { messageId, replyTo } = await insertTurnFollowUp(ctx, {
       parentId: chat._id,
       role: "assistant",
@@ -1460,6 +1467,8 @@ export const openSyntheticTurn = authMutation({
       streamingEntityId: sessionChatStreamingEntityId(chat._id),
       placeholderMessageId: messageId,
       replyTo,
+      askedBy: continued?.askedBy,
+      steeredBy: continued?.steeredBy,
       prompt: "[synthetic continuation]",
       model: turnModel,
       sandboxId: session.sandboxId,

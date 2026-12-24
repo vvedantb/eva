@@ -55,6 +55,7 @@ import {
 } from "./ownedSession";
 import { sessionAccountHolder } from "../_projects/projectAccount";
 import { reopenDoneSession } from "./archive";
+import { startPendingSession } from "../_agentTasks/pendingSession";
 import { postQuietPersonMessage } from "./quietMessages";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -70,7 +71,9 @@ import { composerTraitFields } from "../_shared/composerTraits";
 import { cancelChatTurn } from "../_chat/cancelRace";
 import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
 import { touchUserActivity } from "../_sandbox/activity";
-import { bindTurnWorkflow, openSessionChatTurn } from "../_chat/turnStore";
+import { bindTurnWorkflow, findOpenTurn, openSessionChatTurn } from "../_chat/turnStore";
+import { steerQueuedMessage } from "../_chat/steer";
+import { releaseRequestedSteers } from "../_chat/steerClaim";
 import {
   hasOpenChatTurn,
   openTurnWorkflowId,
@@ -96,7 +99,7 @@ import {
   returnAnswerToThread,
 } from "../_messages/commentAnswers";
 
-type TurnSettings = {
+export type TurnSettings = {
   model: Doc<"turns">["model"];
   reasoningLevel?: Doc<"sessionChats">["lastReasoningLevel"];
   thinkingEnabled?: boolean;
@@ -122,6 +125,8 @@ async function stageAndStartChatTurn(
     context: SessionChatContext;
     repo: Doc<"githubRepos">;
     actingUserId: Id<"users">;
+    askedBy?: Id<"users">;
+    steeredBy?: Id<"users">[];
     message: string;
     settings: TurnSettings;
     replyTo?: Id<"messages">;
@@ -186,7 +191,8 @@ async function stageAndStartChatTurn(
     streamingEntityId,
     placeholderMessageId,
     replyTo: params.replyTo,
-    askedBy: params.actingUserId,
+    askedBy: params.askedBy ?? params.actingUserId,
+    steeredBy: params.steeredBy,
     prompt,
     attachmentStorageIds: settings.attachmentStorageIds,
     model: normalizedModel,
@@ -357,6 +363,8 @@ export const retryStalledSessionTurn = internalMutation({
       context,
       repo,
       actingUserId,
+      askedBy: turn.askedBy,
+      steeredBy: turn.steeredBy,
       taskRun: turn.taskRun,
       ...(retry.resumes
         ? { message: retry.prompt, replyTo: turn.replyTo }
@@ -626,6 +634,16 @@ export const sendFromMcp = internalMutation({
   },
 });
 
+async function isTurnAnswering(ctx: MutationCtx, root: Doc<"messages">): Promise<boolean> {
+  const chatId = ctx.db.normalizeId("sessionChats", root.parentId);
+  const turn = chatId ? await findOpenTurn(ctx, chatId) : null;
+  if (!turn) return false;
+  return (
+    turn.replyTo === root._id ||
+    (root.answerId !== undefined && turn.placeholderMessageId === root.answerId)
+  );
+}
+
 export async function addThreadReply(
   ctx: MutationCtx,
   params: {
@@ -634,6 +652,7 @@ export async function addThreadReply(
     content: string;
     settings: TurnSettings;
     inChat?: Id<"sessionChats">;
+    steer?: boolean;
   },
 ): Promise<Id<"messages">> {
   const content = params.content.trim();
@@ -699,7 +718,7 @@ export async function addThreadReply(
   });
 
   if (mentionsEva(content)) {
-    await enqueueChatMessage(ctx, {
+    const queuedId = await enqueueChatMessage(ctx, {
       context,
       userId: params.userId,
       content: await buildThreadPrompt(ctx.db, { root, ask: content, session }),
@@ -707,7 +726,12 @@ export async function addThreadReply(
       settings: params.settings,
       replyTo: root._id,
     });
-    await drainChatQueueQuietly(ctx, chat._id);
+    const queued =
+      params.steer === true && (await isTurnAnswering(ctx, root))
+        ? await ctx.db.get(queuedId)
+        : null;
+    if (queued) await steerQueuedMessage(ctx, queued);
+    else await drainChatQueueQuietly(ctx, chat._id);
   }
   return replyId;
 }
@@ -722,7 +746,8 @@ export async function addThreadReply(
  * message for teammates only); agent and system sends and a new chat's first
  * message always run. A quiet message revives no retired coordinator. A
  * coordinator's message to its task is a task run: the scheduler sees it
- * pending, and a stall or error counts as a failed run it may retry.
+ * pending, and a stall or error counts as a failed run it may retry. The first
+ * message of a session that waits in To Do starts it (`startPendingSession`).
  */
 export async function sendSessionChatMessage(
   ctx: MutationCtx,
@@ -784,6 +809,12 @@ export async function sendSessionChatMessage(
     attachmentStorageIds: params.settings.attachmentStorageIds,
   });
   if (routed === "started") return "started";
+  if (
+    params.systemSender === undefined &&
+    (await startPendingSession(ctx, session._id, params))
+  ) {
+    return "started";
+  }
   const queuedId = await enqueueChatMessage(ctx, {
     ...params,
     taskRun:
@@ -825,6 +856,7 @@ export async function queueTaskRunMessage(
     content: string;
     displayContent: string;
     taskRun: NonNullable<Doc<"queuedMessages">["taskRun"]>;
+    settings?: TurnSettings;
     attachmentStorageIds?: Id<"_storage">[];
     sentViaOrchestrator?: boolean;
     coordinatorLink?: CoordinatorLink;
@@ -839,11 +871,11 @@ export async function queueTaskRunMessage(
     taskRun: params.taskRun,
     sentViaOrchestrator: params.sentViaOrchestrator,
     coordinatorLink: params.coordinatorLink,
-    settings: stickyTurnSettings(
-      chat,
-      normalizeAIModel(chat.lastModel),
-      params.attachmentStorageIds,
-    ),
+    settings: {
+      ...(params.settings ??
+        stickyTurnSettings(chat, normalizeAIModel(chat.lastModel))),
+      attachmentStorageIds: params.attachmentStorageIds,
+    },
   });
   await drainChatQueueQuietly(ctx, chat._id);
 }
@@ -926,6 +958,7 @@ export async function cancelChatExecution(
     chatPatch.syntheticTurnMessageId = undefined;
   }
   await ctx.db.patch(chat._id, chatPatch);
+  if (holdQueue) await releaseRequestedSteers(ctx, chat._id);
   await drainSessionChatQueues(ctx, session._id, chat._id);
 }
 

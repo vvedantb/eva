@@ -6,5 +6,5 @@ export const Route = createFileRoute("/_repo/$owner/$repo/")({
 });
 
 function RepoHomeRedirect() {
-  return <RedirectToCrossAppPage path="/projects/board" />;
+  return <RedirectToCrossAppPage path="/board" />;
 }

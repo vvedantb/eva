@@ -50,7 +50,7 @@ async function fixture() {
       createdBy: userId,
       title: "Quick log",
       status: "closed",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       numId: 2,
       createdAt: now,
       updatedAt: now,

@@ -75,7 +75,6 @@ import {
   turnErrorTitle as getTurnErrorTitle,
 } from "@/lib/components/chat/chatBodyUtils";
 import { AssistantQuestionCards } from "@/lib/components/chat/_components/AssistantQuestionCards";
-import { ChatUiPanelTabs } from "@/lib/components/chat/generativeUi/ChatUiPanelTabs";
 import { ScopeCheckChip } from "@/lib/components/chat/_components/ScopeCheckChip";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
@@ -637,11 +636,6 @@ function AssistantTurn({
     turnModel,
     messageModel: message.model,
   });
-  const panelTabs =
-    belowContent !== undefined &&
-    turnErrorTitle === null &&
-    message.content.trim().length > 0;
-
   return (
     <>
       <AssistantTurnContent
@@ -656,9 +650,7 @@ function AssistantTurn({
         onOpenFile={onOpenFile}
         onRetryTurn={onRetryTurn}
         precedingUser={precedingUser}
-        belowContent={belowContent}
         turnErrorTitle={turnErrorTitle}
-        panelTabs={panelTabs}
       />
       {artifacts ? (
         <div className="mt-1 flex flex-col gap-2">{artifacts}</div>
@@ -671,7 +663,7 @@ function AssistantTurn({
           />
         </div>
       ) : null}
-      {belowContent && !panelTabs ? (
+      {belowContent ? (
         <div className="mt-2 flex flex-col gap-2">{belowContent}</div>
       ) : null}
     </>
@@ -686,19 +678,16 @@ function AssistantTurnContent({
   onOpenFile,
   onRetryTurn,
   precedingUser,
-  belowContent,
   turnErrorTitle,
-  panelTabs,
   bubble,
   joinsPrevious,
   joinsNext,
   senderModel,
 }: Omit<
   AssistantTurnProps,
-  "showScopeCheck" | "turnModel" | "artifacts"
+  "showScopeCheck" | "turnModel" | "artifacts" | "belowContent"
 > & {
   turnErrorTitle: string | null;
-  panelTabs: boolean;
 }) {
   const simpleChatActivity = useSimpleViewPart("chatActivity");
   const { isStreamingPlaceholder, questionSteps } = turnState;
@@ -761,8 +750,6 @@ function AssistantTurnContent({
           <AssistantTurnOutcome
             message={message}
             turnErrorTitle={turnErrorTitle}
-            panelTabs={panelTabs}
-            belowContent={belowContent}
             onRetryTurn={onRetryTurn}
             precedingUser={precedingUser}
           />
@@ -823,23 +810,14 @@ function ReplyQuote({ quote }: { quote: { messageId: string; text: string } }) {
 function AssistantTurnOutcome({
   message,
   turnErrorTitle,
-  panelTabs,
-  belowContent,
   onRetryTurn,
   precedingUser,
 }: {
   message: ChatBodyMessage;
   turnErrorTitle: string | null;
-  panelTabs: boolean;
-  belowContent?: ReactNode;
   onRetryTurn?: ChatMessageProps["onRetryTurn"];
   precedingUser?: ChatMessageProps["precedingUser"];
 }) {
-  const turnProse = (
-    <Markdown mode="static" components={CHAT_MARKDOWN_COMPONENTS}>
-      {message.content}
-    </Markdown>
-  );
   const retryAction =
     onRetryTurn && precedingUser
       ? {
@@ -877,11 +855,9 @@ function AssistantTurnOutcome({
           exit={{ opacity: 0 }}
           transition={tokenTransition.fast}
         >
-          {panelTabs ? (
-            <ChatUiPanelTabs panel={belowContent} text={turnProse} />
-          ) : (
-            turnProse
-          )}
+          <Markdown mode="static" components={CHAT_MARKDOWN_COMPONENTS}>
+            {message.content}
+          </Markdown>
           {message.stopped ? (
             <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
               <IconPlayerStop size={12} />

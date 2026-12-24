@@ -1,16 +1,20 @@
-import { v } from "convex/values";
+import type { ProjectTaskFacts } from "@eva/shared/projectStatus";
+import { v, type GenericValidator } from "convex/values";
 import { taskStatusValidator } from "./enums";
 import { prStateValidator } from "./tableFields";
 
 /**
  * `ProjectTaskFacts` (`@eva/shared/projectStatus`) as a return value: what
  * clients pass to the shared rules (`projectStatus`, `projectTaskNeedsYou`).
+ * `satisfies` makes a fact missing here a type error: Convex rejects the whole
+ * query at runtime for a field its validator does not list.
  */
 export const projectTaskFactsValidator = v.object({
   id: v.string(),
   numId: v.optional(v.number()),
   status: taskStatusValidator,
   prState: v.optional(prStateValidator),
+  waitsOnPerson: v.optional(v.boolean()),
   approved: v.boolean(),
   withCoordinator: v.optional(v.boolean()),
   halted: v.optional(v.union(v.literal("failed"), v.literal("cancelled"))),
@@ -21,7 +25,7 @@ export const projectTaskFactsValidator = v.object({
   coordinatorRetries: v.optional(v.number()),
   openAsk: v.optional(v.union(v.literal("coordinator"), v.literal("person"))),
   opus: v.boolean(),
-});
+} satisfies Record<keyof ProjectTaskFacts, GenericValidator>);
 
 const needsYouValidator = v.union(
   v.literal("usage_limit"),
@@ -43,13 +47,13 @@ export const projectTaskRowValidator = v.union(
     sessionId: v.id("sessions"),
     numId: v.optional(v.number()),
     title: v.string(),
+    path: v.optional(v.string()),
     workStatus: taskStatusValidator,
     stage: v.union(
       v.literal("launched"),
       v.literal("in_review"),
       v.literal("in_progress"),
       v.literal("todo"),
-      v.literal("cancelled"),
     ),
     withCoordinator: v.boolean(),
     phaseLabel: v.optional(v.string()),

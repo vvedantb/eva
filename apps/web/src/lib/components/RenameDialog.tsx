@@ -8,7 +8,7 @@ import {
   DialogTitle,
   Input,
 } from "@vvedantb/ui";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 
 interface RenameDialogProps {
   noun: string;
@@ -51,13 +51,7 @@ function RenameForm({
     if (!trimmed || isSaving) return;
     setIsSaving(true);
     onSave(trimmed).then(
-      () => {
-        mutationSuccess(
-          `${noun.charAt(0).toUpperCase()}${noun.slice(1)} renamed`,
-          toastId,
-        );
-        onClose();
-      },
+      onClose,
       () => {
         mutationError(`Couldn't rename ${noun}`, toastId);
         setIsSaving(false);

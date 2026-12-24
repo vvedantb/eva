@@ -12,6 +12,8 @@ import { accentColorValidator } from "../_validators/enums";
 import { previewPagePointValidator } from "../_validators/tableFields";
 import type { previewAnnotationValidator } from "../_validators/tableFields";
 import { commentWork } from "../_projects/commentWork";
+import { unsentRowsByMessage } from "../_chat/instantSend";
+import { canDeletePostedComment } from "./remove";
 import { findThreadParticipant } from "../_messages/threadParticipants";
 
 export const MAX_COMMENTS = 200;
@@ -48,6 +50,7 @@ const commentFields = {
   point: v.optional(previewPagePointValidator),
   snapshotUrl: v.optional(v.string()),
   attachments: v.array(attachmentValidator),
+  canDelete: v.boolean(),
   heldUntil: v.optional(v.number()),
 };
 
@@ -56,6 +59,8 @@ export const postedCommentValidator = v.object({
   kind: v.literal("message"),
   id: v.id("messages"),
   ...commentFields,
+  mine: v.boolean(),
+  unsent: v.boolean(),
   reply: v.optional(replyValidator),
   unread: v.boolean(),
   work: v.optional(
@@ -283,14 +288,26 @@ export async function postedComments(
     ),
     ...roots.flatMap((row) => (row.userId ? [row.userId] : [])),
   ]);
+  const chatIds = new Set(
+    roots.flatMap((row) => {
+      const mayWait = row.quiet !== true && row.answerId === undefined;
+      const chatId = mayWait ? ctx.db.normalizeId("sessionChats", row.parentId) : null;
+      return chatId ? [chatId] : [];
+    }),
+  );
+  const unsentRows = new Map(
+    (await Promise.all([...chatIds].map((id) => unsentRowsByMessage(ctx, id)))).flatMap((byId) => [...byId]),
+  );
   const comments = await Promise.all(
     roots.map(async (row) => {
       const annotation = row.annotation;
       if (!annotation) return null;
-      const [evaPosts, pin, work] = await Promise.all([
+      const unsentRow = unsentRows.get(row._id);
+      const [evaPosts, pin, work, canDelete] = await Promise.all([
         evaPostsOf(ctx, row),
         pinOf(ctx, annotation, row.attachmentStorageIds),
         annotation.resolvedAt === undefined ? commentWork(ctx.db, row._id) : null,
+        canDeletePostedComment(ctx, row, userId, unsentRow),
       ]);
       const { reply, unread } = await evaReplyOf(ctx, row, evaPosts, userId);
       const evaAnswers = evaPosts.filter((post) => post.replyTo !== row._id).length;
@@ -301,7 +318,10 @@ export async function postedComments(
         ...authorOf(people, row.userId),
         feedback: feedbackOf(row.content),
         ...pin,
-        ...(wait && row.answerId !== undefined && wait.failedReplyIds.has(row.answerId)
+        canDelete,
+        mine: row.userId === userId,
+        unsent: unsentRow !== undefined,
+        ...(wait && (unsentRow || (row.answerId !== undefined && wait.failedReplyIds.has(row.answerId)))
           ? { heldUntil: wait.resumeAt }
           : {}),
         timestamp: row.timestamp,

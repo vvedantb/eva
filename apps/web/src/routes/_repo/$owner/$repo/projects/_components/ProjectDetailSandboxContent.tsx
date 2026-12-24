@@ -6,7 +6,8 @@ import { ProjectSandboxPanel } from "@/lib/components/projects/ProjectSandboxPan
 import { ProjectSandboxChatPanel } from "@/lib/components/projects/ProjectSandboxChatPanel";
 import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
-import { ProjectTasksPanel } from "@/lib/components/projects/ProjectTasksPanel";
+import { ProjectDetailsPane } from "@/lib/components/projects/ProjectDetailsPane";
+import { ProjectStarterPanel } from "@/lib/components/projects/ProjectStarterPanel";
 import { ProjectTaskChat } from "@/lib/components/projects/ProjectTaskChat";
 import {
   PROJECT_PREVIEW_PANEL_TAB,
@@ -96,6 +97,25 @@ export function ProjectDetailSandboxContent({
     taskTabs,
   );
 
+  const openTaskIds = new Set(rows.map(({ row }) => row._id));
+  const details = (
+    <ChatTaskLinkProvider value={chatTaskLinks}>
+      <ProjectDetailsPane
+        projectId={projectId}
+        repoId={repoId}
+        title={project.title}
+        description={project.description}
+        readOnly={isArchived}
+        onOpenTask={taskTabs.openKeepingPanelTab}
+        documentsHref={
+          projectPathSegment
+            ? projectEvaPath(basePath, projectPathSegment, "documents")
+            : undefined
+        }
+      />
+    </ChatTaskLinkProvider>
+  );
+
   const projectSandboxPanel = (
     panes: SandboxPanesApi,
     owner: SandboxOwner,
@@ -108,6 +128,7 @@ export function ProjectDetailSandboxContent({
       projectSession={sandbox.projectSession}
       projectNumId={projectNumId}
       title={project.title}
+      details={details}
       sandboxId={projectSandboxId}
       isActive={isSandboxActive}
       repoId={repoId}
@@ -134,7 +155,7 @@ export function ProjectDetailSandboxContent({
       onToggle={onToggle}
       selectedTask={selectedRow}
       selectedTaskLoading={selectedLoading}
-      openTaskIds={new Set(rows.map(({ row }) => row._id))}
+      openTaskIds={openTaskIds}
       onOpenTask={taskTabs.openKeepingPanelTab}
       onSelectTab={taskTabs.showPanelTab}
       onOpenTaskFile={taskTabs.openFile}
@@ -254,15 +275,19 @@ export function ProjectDetailSandboxContent({
           }
         </SandboxWorkspace>
       ) : (
-        layout(() => (
-          <div className="flex h-full min-h-0 flex-col">
-            <ProjectTasksPanel
-              projectId={projectId}
-              repoId={repoId}
-              openTaskIds={new Set(rows.map(({ row }) => row._id))}
-              onOpenTask={taskTabs.openKeepingPanelTab}
-            />
-          </div>
+        layout(({ rightPanelCollapsed, onToggleRightPanel }) => (
+          <ProjectStarterPanel
+            projectId={projectId}
+            repoId={repoId}
+            details={details}
+            taskSelected={!onEva}
+            sandboxTab={sandboxTab}
+            collapsed={rightPanelCollapsed}
+            onToggle={onToggleRightPanel}
+            openTaskIds={openTaskIds}
+            onOpenTask={taskTabs.openKeepingPanelTab}
+            onSelectTab={taskTabs.showPanelTab}
+          />
         ))
       )}
     </SandboxSurfaceProviders>

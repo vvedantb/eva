@@ -41,7 +41,7 @@ import { chatTypers, chatTypingRoom } from "@eva/shared/typingPresence";
 import { isUsageLimitFailure } from "@eva/shared/usageLimitRecovery";
 import { messageLinkHref } from "@eva/shared/messageLink";
 import { ROUTINES_TAB, ROUTINES_TAB_LABEL, showsProjectTaskPrompt } from "@eva/shared/projectView";
-import { sessionOpensOnTask } from "@eva/shared/quickTaskSessionPage";
+import { isPendingSession, PENDING_COMPOSER_PLACEHOLDER, SESSION_PROPERTIES_TAB, sessionAwaitsStart } from "@eva/shared/quickTaskSessionPage";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
 import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { formatQuestionAnswers, type ParsedQuestion } from "@eva/shared/questionAnswers";
@@ -144,12 +144,12 @@ import { WEB_URL } from "@/config";
 import { useSessionActions } from "@/sessions/useSessionActions";
 import { TaskSubscribers } from "@/quickTasks/TaskSubscribers";
 import { Routines } from "@/routines/Routines";
-import { SessionTaskTab, standaloneSession, useSessionTask } from "@/sessions/SessionTaskTab";
+import { SessionPromptCard } from "@/sessions/SessionPromptCard";
+import { SessionProperties, standaloneSession, useSessionTask } from "@/sessions/SessionProperties";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { textColor, useScheme } from "@/ui/theme";
 import { useChatTranscript } from "@/chat/useChatTranscript";
 import { ProjectTaskFacts, useProjectTaskRow } from "@/projects/ProjectTaskFacts";
-import { ProjectTaskPromptCard } from "@/projects/ProjectTaskPromptCard";
 import { useComposerPrediction } from "@/chat/useComposerPrediction";
 import { useQueueSwitchGuard } from "@/chat/useQueueSwitchGuard";
 import { PreviewCommentsSheet } from "@/chat/PreviewCommentsSheet";
@@ -161,8 +161,8 @@ type PendingQuestion = NonNullable<FunctionReturnType<typeof api.pendingQuestion
 const HEADER_HIDDEN_ACTIONS: ReadonlySet<SessionMenuAction> = new Set(["copyLink"]);
 
 const SESSION_TABS = [
-  { value: "task", label: "Task" },
-  { value: "sandbox", label: "Sandbox" },
+  { value: "chat", label: "Chat" },
+  { value: SESSION_PROPERTIES_TAB, label: "Properties" },
   { value: ROUTINES_TAB, label: ROUTINES_TAB_LABEL },
 ] as const;
 
@@ -237,9 +237,15 @@ export default function ChatScreen() {
   const requestRecap = useMutation(api.chatRecaps.requestFull);
   const projectTask = useProjectTaskRow(chat);
   const sessionTask = useSessionTask(chat ?? undefined);
+  const awaitsStart = sessionTask.kind === "task" && sessionAwaitsStart(sessionTask.task);
+  const runFacts = useQuery(
+    api.sessions.getRunFacts,
+    awaitsStart && sessionTask.kind === "task" ? { sessionId: sessionTask.task._id } : "skip",
+  );
+  const loadingRunFacts = awaitsStart && runFacts === undefined;
   const pickedTab = SESSION_TABS.find((option) => option.value === tabParam)?.value;
 
-  if (chat === undefined || chat === null || (sessionTask.kind === "loading" && pickedTab !== "sandbox")) {
+  if (chat === undefined || chat === null || sessionTask.kind === "loading") {
     return (
       <View className="flex-1">
         <RouterStackPageHeader title="Chat" />
@@ -253,8 +259,9 @@ export default function ChatScreen() {
   }
 
   const working = isChatTurnExecuting({ status: turn, messages });
-  const tab =
-    sessionTask.kind === "task" ? (pickedTab ?? (sessionOpensOnTask(sessionTask.task.workStatus) ? "task" : "sandbox")) : "sandbox";
+  const tab = sessionTask.kind === "task" ? (pickedTab ?? "chat") : "chat";
+  const pendingTask =
+    sessionTask.kind === "task" && isPendingSession(sessionTask.task, runFacts?.hasRuns) ? sessionTask.task : undefined;
   const { canReply } = chat;
   const sandboxAwake = ownSession ? sandbox.isActive : chat.sandboxActive;
   const empty = sandboxChatEmptyState({
@@ -449,7 +456,7 @@ export default function ChatScreen() {
         leadingItems={leadingMenu}
         usage={<UsageButton chat={chat} />}
         subscribe={sessionTask.kind === "task" ? <TaskSubscribers sessionId={sessionTask.task._id} /> : undefined}
-        sandbox={<SandboxControl sandbox={sandbox} working={working} />}
+        sandbox={pendingTask ? undefined : <SandboxControl sandbox={sandbox} working={working} />}
         subtitle={projectTask ? <ProjectTaskFacts task={projectTask} /> : undefined}
         sessionMenu={
           sessionTarget
@@ -473,8 +480,8 @@ export default function ChatScreen() {
         </View>
       ) : null}
       {sessionActions.dialogs}
-      {sessionTask.kind === "task" && tab === "task" ? (
-        <SessionTaskTab task={sessionTask.task} repoId={chat.repoId} onRan={() => router.setParams({ tab: "sandbox" })} />
+      {sessionTask.kind === "task" && tab === SESSION_PROPERTIES_TAB ? (
+        <SessionProperties task={sessionTask.task} repoId={chat.repoId} />
       ) : sessionTask.kind === "task" && tab === ROUTINES_TAB ? (
         <Routines owner={{ kind: "work", sessionId: sessionTask.task._id }} />
       ) : (
@@ -522,15 +529,20 @@ export default function ChatScreen() {
             ) : (messages?.length ?? 0) === 0 ? (
               projectTask && showsProjectTaskPrompt(projectTask) ? (
                 <View className={`pt-3 ${THREAD_INSET}`}>
-                  <ProjectTaskPromptCard task={projectTask} repoId={chat.repoId} readOnly={chat.archived !== undefined} />
+                  <SessionPromptCard task={projectTask} repoId={chat.repoId} readOnly={chat.archived !== undefined} />
                 </View>
-              ) : (
+              ) : pendingTask || loadingRunFacts ? undefined : (
                 <ConversationEmptyState icon={IconMessageCircle} title={emptyTitle} description={emptyDescription} />
               )
             ) : undefined
           }
           ListHeaderComponent={
             <>
+              {pendingTask && !transcriptLoading ? (
+                <View className={`pt-3 ${THREAD_INSET}`}>
+                  <SessionPromptCard task={pendingTask} repoId={chat.repoId} readOnly={pendingTask.deletedAt !== undefined} />
+                </View>
+              ) : null}
               {recap && visible.length > 0 && !transcriptLoading ? (
                 <View className={`pt-3 ${THREAD_INSET}`}>
                   <RecapCard kind={recap.kind} since={recap.since}
@@ -629,6 +641,7 @@ export default function ChatScreen() {
             chat={chat}
             me={me}
             working={working}
+            isPending={pendingTask !== undefined}
             simpleSandboxControls={simpleSandboxControls}
             pending={pending}
             questions={questions}
@@ -689,6 +702,7 @@ function ChatDock({
   chat,
   me,
   working,
+  isPending,
   simpleSandboxControls,
   pending,
   questions,
@@ -707,6 +721,7 @@ function ChatDock({
   chat: Chat;
   me: Id<"users">;
   working: boolean;
+  isPending: boolean;
   simpleSandboxControls: boolean;
   pending: PendingQuestion | null | undefined;
   questions: ParsedQuestion[] | null;
@@ -776,7 +791,9 @@ function ChatDock({
   });
   const placeholder = working
     ? "Add a follow-up..."
-    : composerState.placeholder === SANDBOX_CHAT_COPY.activePlaceholder
+    : isPending && !modelPick.switching
+      ? PENDING_COMPOSER_PLACEHOLDER
+      : composerState.placeholder === SANDBOX_CHAT_COPY.activePlaceholder
       ? "Ask Eva anything..."
       : composerState.placeholder;
 
@@ -1018,7 +1035,6 @@ function ChatMessageRow({
     cards && cards.length > 0 ? (
       <InlineCards cards={cards} rowKey={message._id} onReply={onPanelReply} onOpenWebChat={onOpenWebChat} />
     ) : null;
-  const tabbed = !isUser && cardList !== null && live === undefined && message.content.trim() !== "";
   const outputList = outputs && outputs.length > 0 ? <TurnOutputs outputs={outputs} /> : null;
   const userBody = (
     <>
@@ -1062,7 +1078,6 @@ function ChatMessageRow({
       hideTrace={evaBubble || evaTeammate}
       hideOpenQuestion={hideOpenQuestion}
       media={message.media}
-      tabPanels={tabbed ? cardList : undefined}
       failure={failure ? { title: failure, onRetry: onRetryTurn } : undefined}
       stopped={message.stopped === true}
     />
@@ -1073,7 +1088,6 @@ function ChatMessageRow({
     !failure &&
     !message.replyQuote &&
     !message.media?.length &&
-    !tabbed &&
     !markdownFillsRow(message.content);
   const evaModel = message.role === "assistant" && turn?.model ? { ...turn, model: turn.model } : undefined;
   const threadControl =
@@ -1130,7 +1144,7 @@ function ChatMessageRow({
         )}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
-        {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}
+        {!isUser && cardList ? <View className="mt-2">{cardList}</View> : null}
         {changes ? <View className="mt-1 px-1">{changes}</View> : null}
         {threadControl ? (
           <View className={fromTeammate || evaTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>

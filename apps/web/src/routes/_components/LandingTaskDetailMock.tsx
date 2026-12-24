@@ -80,7 +80,7 @@ export function LandingTaskDetailMock() {
             <h2 className="text-balance text-base font-medium text-foreground sm:text-lg sm:tracking-tight">
               {LANDING_MOCK_TASK_TITLE}
             </h2>
-            <TaskStatusBadge status="code_review" />
+            <TaskStatusBadge status="in_review" />
           </div>
           <p className="text-pretty text-xs text-muted-foreground">
             Branch{" "}

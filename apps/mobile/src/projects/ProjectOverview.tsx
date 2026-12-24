@@ -19,6 +19,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { ProjectChatProvider, renderChatLink } from "@/chat/DocLinkText";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { ProjectProgress, ProjectStageCounts } from "@/projects/ProjectProgress";
@@ -88,7 +89,7 @@ export function ProjectOverview({
         {project.title}
       </Text>
       <View className="mt-4 gap-1">
-        <Text className="font-instrument-sans-medium text-xs uppercase" style={{ color: muted, fontWeight: "500" }}>
+        <Text className="font-instrument-sans-medium text-xs" style={{ color: muted, fontWeight: "500" }}>
           Project context
         </Text>
         {editingContext ? (
@@ -142,7 +143,9 @@ export function ProjectOverview({
               <IconArrowUpRight size={14} color={muted} />
             </Pressable>
           </View>
-          <Markdown>{summaryDoc.content}</Markdown>
+          <ProjectChatProvider value={{ projectId: project._id, repoId: repo._id }}>
+            <Markdown renderLink={renderChatLink}>{summaryDoc.content}</Markdown>
+          </ProjectChatProvider>
         </View>
       ) : null}
 

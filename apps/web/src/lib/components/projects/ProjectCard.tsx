@@ -2,10 +2,10 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { AppTag } from "@/lib/components/AppLogo";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { Id } from "@eva/backend";
-import type { MouseEvent } from "react";
+import type { MouseEvent, SyntheticEvent } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { IconDots } from "@tabler/icons-react";
+import { IconDots, IconFolder } from "@tabler/icons-react";
 import {
   cn,
   AvatarStack,
@@ -42,6 +42,14 @@ import { NeedsYouMark } from "@/lib/components/ui/NeedsYouMark";
 import { EntityNumLabel } from "@/lib/components/ui/EntityNumLabel";
 import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
 
+const stopPropagation = (event: SyntheticEvent) => event.stopPropagation();
+
+const KEEP_FROM_DRAG = {
+  onKeyDown: stopPropagation,
+  onMouseDown: stopPropagation,
+  onTouchStart: stopPropagation,
+};
+
 interface ProjectCardProps {
   projectId: Id<"projects">;
   userId: Id<"users">;
@@ -58,6 +66,7 @@ interface ProjectCardProps {
   sandboxStatus?: SandboxStatus;
   hasUnread?: boolean;
   isAwaitingAnswer?: boolean;
+  awaitingHint?: string;
   isActive?: boolean;
   isSelecting?: boolean;
   isSelected?: boolean;
@@ -88,6 +97,7 @@ export function ProjectCard({
   sandboxStatus,
   hasUnread = false,
   isAwaitingAnswer = false,
+  awaitingHint = "Eva asked you a question",
   isActive,
   isSelecting,
   isSelected,
@@ -176,6 +186,11 @@ export function ProjectCard({
             </div>
           ) : null}
           <div className="flex min-w-0 items-baseline gap-1.5">
+            <IconFolder
+              size={14}
+              aria-label="Project"
+              className="shrink-0 self-center text-muted-foreground"
+            />
             <EntityNumLabel numId={numId} />
             <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
               {title}
@@ -201,7 +216,7 @@ export function ProjectCard({
                 <AwaitingAnswerMark />
               </span>
             </TooltipTrigger>
-            <TooltipContent>Eva asked you a question</TooltipContent>
+            <TooltipContent>{awaitingHint}</TooltipContent>
           </Tooltip>
         ) : needsYouLabel !== undefined ? (
           <Tooltip>
@@ -265,6 +280,7 @@ export function ProjectCard({
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
+              {...KEEP_FROM_DRAG}
               onClick={(e) => e.stopPropagation()}
             >
               <ProjectCardMenuItems variant="dropdown" {...menuProps} />
@@ -274,14 +290,16 @@ export function ProjectCard({
         </div>
       </div>
 
-      {dialogs}
+      <div className="contents" {...KEEP_FROM_DRAG}>
+        {dialogs}
+      </div>
     </ListRow>
   );
 
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{cardContent}</ContextMenuTrigger>
-      <ContextMenuContent onClick={(e) => e.stopPropagation()}>
+      <ContextMenuContent {...KEEP_FROM_DRAG} onClick={(e) => e.stopPropagation()}>
         <ProjectCardMenuItems variant="context" {...menuProps} />
       </ContextMenuContent>
     </ContextMenu>

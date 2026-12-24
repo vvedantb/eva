@@ -1,6 +1,9 @@
 import { convexTest } from "convex-test";
 import { tempId } from "@vvedantb/server";
-import { describe, expect, test } from "bun:test";
+import { exportJWK, generateKeyPair } from "jose";
+import { z } from "zod";
+import { afterEach, beforeEach, describe, expect, spyOn, test, vi } from "bun:test";
+import { stubEnv, unstubAllEnvs } from "./_helpers/env";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { recordPullRequest } from "../convex/_pullRequests/store";
@@ -21,6 +24,9 @@ import { COORDINATOR_RULES } from "../convex/_sessions/coordinatorRules";
 
 const OWNER_CLERK_ID = "clerk|entity-tools-owner";
 const PROJECT_SESSION_PR_URL = "https://github.com/vvedantb/eva/pull/701";
+
+beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout"] }));
+afterEach(() => vi.useRealTimers());
 
 function insertSession(
   ctx: MutationCtx,
@@ -104,7 +110,7 @@ async function fixture() {
       userId: ownerUserId,
       title: "Bump the deps",
       status: "active",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       numId: 21,
       updatedAt: now - 2_000,
       projectId,
@@ -194,7 +200,7 @@ describe("list_entities returns what the caller can already open", () => {
     expect(byId.get(f.sessionId)?.sandboxStatus).toBe("active");
     expect(byId.get(f.sessionId)?.isExecuting).toBe(true);
 
-    expect(byId.get(f.projectSessionId)?.status).toBe("code_review");
+    expect(byId.get(f.projectSessionId)?.status).toBe("in_progress");
     expect(byId.get(f.projectSessionId)?.sandboxStatus).toBe("active");
     expect(byId.get(f.projectSessionId)?.isExecuting).toBe(false);
     expect(byId.get(f.projectSessionId)?.projectId).toBe(f.projectId);
@@ -206,9 +212,8 @@ describe("list_entities returns what the caller can already open", () => {
 
   test("a project session reports the PR its run opened", async () => {
     const f = await fixture();
-    const { entities } = await listFor(f, { status: "code_review" });
-    expect(entities).toHaveLength(1);
-    expect(entities[0]?.prUrl).toBe(PROJECT_SESSION_PR_URL);
+    const { entities } = await listFor(f, { status: "in_progress" });
+    expect(entities.find((entity) => entity.id === f.projectSessionId)?.prUrl).toBe(PROJECT_SESSION_PR_URL);
   });
 
   test("kind narrows to one surface", async () => {
@@ -227,8 +232,8 @@ describe("list_entities returns what the caller can already open", () => {
       (await listFor(f, { status: "closed" })).entities.map((e) => e.id),
     ).toEqual([f.closedSessionId]);
     expect(
-      (await listFor(f, { status: "code_review" })).entities.map((e) => e.id),
-    ).toEqual([f.projectSessionId]);
+      (await listFor(f, { status: "in_progress" })).entities.map((e) => e.id),
+    ).toEqual([f.sessionId, f.projectSessionId, f.projectId]);
     expect(
       (await listFor(f, { status: "in_progress", kind: "project" })).entities.map(
         (e) => e.id,
@@ -265,7 +270,7 @@ describe("list_entities returns what the caller can already open", () => {
 
     const ids = (await listFor(f)).entities.map((entity) => entity.id);
     expect(ids).toEqual([f.closedSessionId]);
-    expect((await listFor(f, { status: "code_review" })).entities).toEqual([]);
+    expect((await listFor(f, { status: "in_progress" })).entities).toEqual([]);
   });
 });
 
@@ -443,6 +448,47 @@ describe("cancel_queued_message only touches the queue", () => {
 
     const turn = await f.t.run(async (ctx) => findOpenTurn(ctx, f.sessionId));
     expect(turn?.workflowId).toBe("wf_session");
+  });
+
+  test("a message that started before the cancel landed is not reported as cancelled", async () => {
+    const f = await queueFixture();
+    const asOwner = f.t.withIdentity({ subject: OWNER_CLERK_ID });
+    const { privateKey } = await generateKeyPair("ES256", { extractable: true });
+    stubEnv("SANDBOX_JWT_PRIVATE_KEY", JSON.stringify(await exportJWK(privateKey)));
+    stubEnv("CONVEX_SITE_URL", "https://eva.test");
+    const removal = z.object({ args: z.object({ id: z.string() }) });
+    const convexApi = spyOn(globalThis, "fetch").mockImplementation(
+      Object.assign(
+        async (_url: RequestInfo | URL, init?: RequestInit) => {
+          const body = JSON.parse(String(init?.body));
+          if (body.path === "queuedMessages:listByParent") {
+            const value = await asOwner.query(api.queuedMessages.listByParent, {
+              parentId: f.sessionId,
+            });
+            return Response.json({ status: "success", value });
+          }
+          await f.t.run(async (ctx) => {
+            if (await ctx.db.get(f.queuedIds[0])) await ctx.db.delete(f.queuedIds[0]);
+          });
+          const id = f.queuedIds.find((queued) => queued === removal.parse(body).args.id);
+          if (!id) throw new Error("Unknown queued message");
+          const value = await asOwner.mutation(api.queuedMessages.remove, { id });
+          return Response.json({ status: "success", value });
+        },
+        { preconnect: fetch.preconnect },
+      ),
+    );
+    try {
+      const result = await f.t.action(internal.mcp.nodeActions.mcpCancelQueuedMessages, {
+        clerkUserId: OWNER_CLERK_ID,
+        id: f.sessionId,
+        all: true,
+      });
+      expect(result.cancelled.map((message) => message.id)).toEqual([f.queuedIds[1]]);
+    } finally {
+      convexApi.mockRestore();
+      unstubAllEnvs();
+    }
   });
 
   test("clearing every pending message empties the queue", async () => {

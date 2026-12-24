@@ -42,7 +42,7 @@ import { RenameDialog } from "@/lib/components/RenameDialog";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { entityPathSegment } from "@/lib/numId";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
@@ -222,7 +222,6 @@ function DocumentRows({
       setIsDeleting(false);
       return;
     }
-    mutationSuccess("Document deleted", "doc-delete");
     setIsDeleting(false);
     setDocToDelete(null);
     if (isViewing) {

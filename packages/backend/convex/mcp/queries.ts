@@ -1,9 +1,12 @@
+import { WORK_STATUSES, type TaskStatus } from "@eva/shared/taskMeta";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { gatherAccessibleRepos } from "../_githubRepos/helpers";
 import { hasRepoAccess } from "../functions";
 import type { ProjectStage } from "@eva/shared/projectStatus";
+import { PROJECT_STAGES } from "@eva/shared/projectView";
+import { projectStageValidator } from "../_validators/enums";
 import { derivedProjectStage } from "../_projects/taskTable";
 import { archivedProjectIds, isEntityDeleted } from "../numId";
 import { isSessionArchived } from "../_sessions/archive";
@@ -24,7 +27,6 @@ import {
 import { projectSandboxStatus } from "../_sessions/ownedSession";
 import { listSelectableAccountsFor } from "../_userProviderAccounts/listing";
 import {
-  ALL_TASK_STATUSES,
   SANDBOX_STATUSES,
   getAIModelProvider,
   prOriginValidator,
@@ -38,6 +40,7 @@ import {
   sessionRepoPullRequest,
   type PrOwnerRef,
 } from "../_pullRequests/store";
+import { findOpenTurn } from "../_chat/turnStore";
 import {
   hasOpenChatTurn,
   openChatEntityIdsFor,
@@ -53,6 +56,22 @@ export const checkRepoAccessForUser = internalQuery({
     const repoId = ctx.db.normalizeId("githubRepos", args.repoId);
     const userId = ctx.db.normalizeId("users", args.userId);
     return repoId && userId ? hasRepoAccess(ctx.db, repoId, userId) : false;
+  },
+});
+
+/** Who wrote in the chat's open turn: the person it answers, then anyone who steered it. */
+export const openTurnPeople = internalQuery({
+  args: { chatId: v.string() },
+  returns: v.union(
+    v.object({ askedBy: v.id("users"), steeredBy: v.array(v.id("users")) }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const chatId = ctx.db.normalizeId("sessionChats", args.chatId);
+    const turn = chatId ? await findOpenTurn(ctx, chatId) : null;
+    return turn?.askedBy === undefined
+      ? null
+      : { askedBy: turn.askedBy, steeredBy: turn.steeredBy ?? [] };
   },
 });
 
@@ -352,11 +371,9 @@ function asSessionStatus(
 
 function asWorkStatus(
   status: string,
-): (typeof ALL_TASK_STATUSES)[number] | undefined {
-  return ALL_TASK_STATUSES.find((candidate) => candidate === status);
+): TaskStatus | undefined {
+  return WORK_STATUSES.find((candidate) => candidate === status);
 }
-
-const PROJECT_STAGES: readonly ProjectStage[] = ["todo", "in_progress", "done"];
 
 function asProjectStage(status: string): ProjectStage | undefined {
   return PROJECT_STAGES.find((candidate) => candidate === status);
@@ -395,10 +412,7 @@ async function scanSessions(
     const rows = await ctx.db
       .query("sessions")
       .withIndex("by_repo_workStatus_deleted_creator", (q) =>
-        q
-          .eq("repoId", repoId)
-          .eq("workStatus", workStatus)
-          .eq("deletedAt", undefined),
+        q.eq("repoId", repoId).eq("workStatus", workStatus).eq("deletedAt", undefined),
       )
       .order("desc")
       .take(take);
@@ -663,12 +677,7 @@ export const listAgentSessions = internalQuery({
 
 export const projectStage = internalQuery({
   args: { projectId: v.string() },
-  returns: v.union(
-    v.literal("todo"),
-    v.literal("in_progress"),
-    v.literal("done"),
-    v.null(),
-  ),
+  returns: v.union(projectStageValidator, v.null()),
   handler: async (ctx, args) => {
     const projectId = ctx.db.normalizeId("projects", args.projectId);
     const project = projectId ? await ctx.db.get(projectId) : null;
@@ -704,14 +713,13 @@ export const entityIsExecuting = internalQuery({
   },
 });
 
-const POSTGRES_REPLICA_ENV_KEY = "POSTGRES_READ_REPLICA_URL";
-
-export const reposWithPostgresReplica = internalQuery({
-  args: { repoIds: v.array(v.string()) },
+/** The repos that hold `key` themselves or through their team, in order. */
+export const reposWithEnvVar = internalQuery({
+  args: { repoIds: v.array(v.string()), key: v.string() },
   returns: v.array(v.string()),
-  handler: async (ctx, { repoIds }): Promise<string[]> => {
+  handler: async (ctx, { repoIds, key }): Promise<string[]> => {
     const teamHasKey = new Map<string, Promise<boolean>>();
-    const teamHasReplica = (teamId: Id<"teams">): Promise<boolean> => {
+    const teamHoldsKey = (teamId: Id<"teams">): Promise<boolean> => {
       const cached = teamHasKey.get(teamId);
       if (cached) return cached;
       const pending = ctx.db
@@ -719,9 +727,7 @@ export const reposWithPostgresReplica = internalQuery({
         .withIndex("by_team", (q) => q.eq("teamId", teamId))
         .first()
         .then(
-          (teamVars) =>
-            teamVars?.vars.some((e) => e.key === POSTGRES_REPLICA_ENV_KEY) ??
-            false,
+          (teamVars) => teamVars?.vars.some((e) => e.key === key) ?? false,
         );
       teamHasKey.set(teamId, pending);
       return pending;
@@ -738,11 +744,11 @@ export const reposWithPostgresReplica = internalQuery({
             .first(),
           ctx.db.get(repoId),
         ]);
-        if (repoVars?.vars.some((e) => e.key === POSTGRES_REPLICA_ENV_KEY)) {
+        if (repoVars?.vars.some((e) => e.key === key)) {
           return true;
         }
         const teamId = repo?.teamId;
-        return teamId ? teamHasReplica(teamId) : false;
+        return teamId ? teamHoldsKey(teamId) : false;
       }),
     );
     return repoIds.filter((_, index) => hits[index]);

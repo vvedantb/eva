@@ -118,12 +118,15 @@ export const question = authQuery({
 /**
  * Replies in a thread on the chat's sticky model. A typed "@Eva" becomes the
  * token, so it wakes Eva. `attachments`: files from `messages.generateUploadUrl`.
+ * `steer`: when Eva is answering this thread now, the reply reaches her at once
+ * (`_chat/steer.ts`) instead of after she finishes.
  */
 export const reply = authMutation({
   args: {
     rootId: v.string(),
     content: v.string(),
     attachments: v.optional(v.array(v.id("_storage"))),
+    steer: v.optional(v.boolean()),
   },
   returns: v.id("messages"),
   handler: (ctx, args) =>
@@ -132,6 +135,7 @@ export const reply = authMutation({
       rootId: args.rootId,
       content: args.content,
       attachmentStorageIds: args.attachments ?? [],
+      steer: args.steer,
     }),
 });
 

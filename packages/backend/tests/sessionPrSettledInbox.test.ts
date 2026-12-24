@@ -168,7 +168,7 @@ describe("inbox notification when a session's PRs settle", () => {
           projectId,
           title: "Project task",
           status: "closed",
-          workStatus: "code_review",
+          workStatus: "in_progress",
           numId: 7,
           createdAt: 1,
           updatedAt: 1,

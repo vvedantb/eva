@@ -3,14 +3,11 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import type { QuickTaskPageRow as Task } from "@eva/shared/quickTaskColumns";
-import { runAllPlan, startAll } from "@eva/shared";
+import { runAllPlan, startAll, type PickableTaskStatus } from "@eva/shared";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
-export function useQuickTaskBoardActions(
-  tasks: readonly Task[],
-  archived: boolean,
-) {
+export function useQuickTaskBoardActions(tasks: readonly Task[]) {
   const currentUserId = useQuery(api.auth.me);
   const updateStatus = useMutation(
     api.sessions.updateStatus,
@@ -21,9 +18,6 @@ export function useQuickTaskBoardActions(
     });
   });
   const startExecution = useMutation(api.sessions.startExecution);
-  const errorTaskIds = tasks
-    .filter((task) => task.hasFailedRun)
-    .map((task) => task._id);
   const [isRunningAll, setIsRunningAll] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
@@ -33,8 +27,7 @@ export function useQuickTaskBoardActions(
     currentUserId ?? undefined,
   );
 
-  const changeStatus = async (id: Id<"sessions">, status: Task["workStatus"]) => {
-    if (archived) return;
+  const changeStatus = async (id: Id<"sessions">, status: PickableTaskStatus) => {
     try {
       await updateStatus({ id, status });
     } catch (err) {
@@ -61,10 +54,8 @@ export function useQuickTaskBoardActions(
   };
 
   return {
-    currentUserId,
-    errorTaskIdSet: new Set<string>(errorTaskIds),
     changeStatus,
-    showRunAll: !archived && tasks.some((task) => task.workStatus === "todo"),
+    showRunAll: tasks.some((task) => task.workStatus === "todo"),
     isRunningAll,
     requestRunAll: (event: MouseEvent) =>
       requestConfirm(

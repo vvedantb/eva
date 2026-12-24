@@ -118,6 +118,7 @@ import {
 import { deleteSandboxAndCredentials } from "./gitCredentials";
 import {
   ensurePreviewNavigationProxy,
+  stopPreviewNavigationProxy,
   verifyWarmPreview,
   PREVIEW_TAB_PREFIX,
   VERCEL_PREVIEW_PROXY_PORT,
@@ -1007,6 +1008,24 @@ export const getPreviewUrl = action({
   },
 });
 
+export const stopPreviewProxy = action({
+  args: {
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+    port: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args): Promise<null> => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    await assertActionSandboxAccess(ctx, args.repoId, args.sandboxId);
+    const handle = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
+    if (handle.state !== "running") return null;
+    await stopPreviewNavigationProxy(handle, previewProxyPort(args.port));
+    return null;
+  },
+});
+
 export const previewUrlForAuthorizedSandbox = internalAction({
   args: { ...previewUrlArgs, clerkUserId: v.string() },
   returns: previewUrlResult,
@@ -1033,6 +1052,7 @@ export const createOrResumeSandbox = internalAction({
     ephemeral: v.optional(v.boolean()),
     repoId: v.id("githubRepos"),
     streamingEntityId: v.optional(v.string()),
+    automationRunId: v.optional(v.id("automationRuns")),
   },
   returns: v.object({
     sandboxId: v.string(),
@@ -1149,6 +1169,17 @@ export const createOrResumeSandbox = internalAction({
 
     if (!sandbox) {
       throw new Error("Sandbox setup failed");
+    }
+
+    if (
+      args.automationRunId !== undefined &&
+      !(await ctx.runMutation(internal._automations.runs.claimRunSandbox, {
+        runId: args.automationRunId,
+        sandboxId: sandbox.id,
+      }))
+    ) {
+      await deleteSandboxAndCredentials(ctx, sandbox);
+      throw new Error("The automation run ended before its sandbox was ready");
     }
 
     const totalElapsed = Date.now() - setupStartedAt;

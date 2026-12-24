@@ -239,7 +239,7 @@ In a project coordinator chat, name the session by sessionNumber; only this proj
   tools.push(
     defineTool({
       name: "cancel_scheduled_session",
-      description: `Cancel a session's scheduled run before it starts. A session outside a project stays in todo; a project session is cancelled. To run it now instead, use start_session. Does not stop a run already in progress (use stop_agent). Rejected when the session is not scheduled.
+      description: `Cancel a session's scheduled run before it starts. A session outside a project stays in todo; a project session that has not started is deleted. To run it now instead, use start_session. Does not stop a run already in progress (use stop_agent). Rejected when the session is not scheduled.
 
 In a project coordinator chat, name the session by sessionNumber; only this project's sessions.`,
       mutating: true,

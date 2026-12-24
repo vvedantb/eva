@@ -10,7 +10,7 @@ import {
 } from "@/lib/components/attachments/attachmentMeta";
 import { TextAttachmentModal } from "@/lib/components/attachments/TextAttachmentModal";
 import type { TaskAttachment } from "../useTaskAttachments";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { QUICK_TASK_OPTION_BADGE_CLASS } from "../_utils/optionBadge";
 
 export function AttachFilesChip({ onAdd }: { onAdd: (files: File[]) => void }) {
@@ -97,12 +97,11 @@ export function TaskFilesSection({
     if (!draftTaskId) return;
     setIsRemoving(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         removeAttachment({
           sessionId: draftTaskId,
           storageId: file.storageId,
         }),
-        "File removed",
         "Couldn't remove file",
         "draft-file-remove",
       );

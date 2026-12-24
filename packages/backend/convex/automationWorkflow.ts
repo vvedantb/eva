@@ -92,6 +92,7 @@ export const automationExecutionWorkflow = workflow.define({
             args.prBranch ?? (isReadOnly ? undefined : args.branchName),
           createRetry: { maxAttempts: 1, initialBackoffMs: 2000, base: 2 },
           skipStartupCommands: true,
+          automationRunId: args.runId,
         },
         streamingEntityId: automationRunStreamingEntityId(args.runId),
         agent: {
@@ -107,13 +108,6 @@ export const automationExecutionWorkflow = workflow.define({
           fastMode: args.fastMode,
         },
         prompt,
-        onSandboxReady: async (sandboxId) => {
-          await step.runMutation(internal.automations.updateRunStatus, {
-            runId: args.runId,
-            status: "running",
-            sandboxId,
-          });
-        },
         onResult: async (result, sandboxId) => {
           let prUrl: string | null = null;
           if (result.success && !isReadOnly) {

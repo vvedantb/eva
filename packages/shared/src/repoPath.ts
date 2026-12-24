@@ -109,10 +109,6 @@ export function projectEvaHref(repo: RepoPathFields, projectNumId: number, panel
   return projectEvaPath(repoBasePath(repo), projectNumId, panel);
 }
 
-export function projectDetailsPath(basePath: string, projectNumId: number | string): string {
-  return `${basePath}/projects/${projectNumId}/details`;
-}
-
 export function projectTaskPath(
   basePath: string,
   projectNumId: number | string,

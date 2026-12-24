@@ -106,7 +106,7 @@ export function fleetTools(
           .enum(["project"])
           .optional()
           .describe(
-            'In a project chat (its coordinator or one of its sessions): "project" returns every session of this project with its state, phase, repo, PR state, needs-you reason and open question. Read-only.',
+            'In a project chat (its coordinator or one of its sessions): "project" returns every session of this project with its path (for links), state, phase, repo, PR state and link, needs-you reason and open question. Read-only.',
           ),
       },
       handler: async ({ repoName, app, includeIdle, scope }) => {

@@ -7,6 +7,7 @@ import { v, type Infer } from "convex/values";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { entityHref, projectEvaPath, projectTaskPath, repoBasePath } from "@eva/shared";
 import { asWorkSession } from "./_sessions/record";
+import { syncReviewsOf, withdrawAsks } from "./_sessions/review";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import {
@@ -53,6 +54,8 @@ export const EMAIL_SEND_DELAY_MS = 15 * 60 * 1000;
 export const HIGH_URGENCY_EMAIL_DELAY_MS = 60_000;
 
 const DIGEST_SCAN_LIMIT = 200;
+
+const RECENT_MENTIONS_LIMIT = 8;
 
 /**
  * Where a notification opens on the web: the page of its doc, project
@@ -113,6 +116,7 @@ export async function createNotification(
     routesUrgency?: boolean;
     urgency?: Infer<typeof notificationUrgencyValidator>;
     threadRootId?: Id<"messages">;
+    askedBy?: Id<"users">;
   },
 ): Promise<Id<"notifications">> {
   const type = params.type ?? "system";
@@ -164,6 +168,7 @@ export async function createNotification(
     repoId: params.repoId,
     contextLabel,
     chatTarget,
+    askedBy: params.askedBy,
     threadRootId: params.threadRootId,
     urgency: params.urgency,
     read: false,
@@ -333,12 +338,30 @@ export const routeMentionFallback = internalMutation({
   },
 });
 
+/**
+ * A mention that takes an earlier request back ("@Priya never mind"): it
+ * closes what its author asks of that person in the chat, and itself needs
+ * no reply.
+ *
+ * Internal use only (mentionRouting.routeMentions).
+ */
+export const withdrawMention = internalMutation({
+  args: { notificationId: v.id("notifications") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const notification = await ctx.db.get(args.notificationId);
+    if (notification) await withdrawAsks(ctx, notification);
+    return null;
+  },
+});
+
 async function deliverRoutedMention(
   ctx: MutationCtx,
   notification: Doc<"notifications">,
   urgency: Infer<typeof notificationUrgencyValidator>,
 ): Promise<void> {
   await ctx.db.patch(notification._id, { urgency });
+  await syncReviewsOf(ctx, [notification]);
   const routed = { ...notification, urgency };
   if (notificationPushes(routed)) {
     await pushNotification(ctx, notification._id);
@@ -354,7 +377,8 @@ async function deliverRoutedMention(
 
 const BULK_ID_LIMIT = 100;
 
-async function ownedNotifications(
+/** The notifications in `ids` that belong to `userId`. */
+export async function ownedNotifications(
   ctx: MutationCtx,
   userId: Id<"users">,
   ids: Id<"notifications">[],
@@ -393,6 +417,20 @@ export const list = authQuery({
       ? recent
       : recent.filter((n) => n.archivedAt === undefined);
   },
+});
+
+/** The current user's latest mentions, newest first, archived ones included. */
+export const listMentions = authQuery({
+  args: {},
+  returns: v.array(notificationValidator),
+  handler: async (ctx) =>
+    ctx.db
+      .query("notifications")
+      .withIndex("by_user_and_type", (q) =>
+        q.eq("userId", ctx.userId).eq("type", "mention"),
+      )
+      .order("desc")
+      .take(RECENT_MENTIONS_LIMIT),
 });
 
 /**
@@ -448,6 +486,7 @@ export const archiveMany = authMutation({
       if (n.archivedAt !== undefined) continue;
       await ctx.db.patch(n._id, { archivedAt: now, read: true });
     }
+    await syncReviewsOf(ctx, owned);
     return null;
   },
 });
@@ -602,13 +641,35 @@ export const getUnreadEmailableForUser = internalQuery({
   },
 });
 
-export const markEmailed = internalMutation({
+/**
+ * Takes the notifications one email will carry, before it is sent, and returns
+ * those no other email took first. Two sends that overlap never repeat one.
+ */
+export const claimForEmail = internalMutation({
+  args: { notificationIds: v.array(v.id("notifications")) },
+  returns: v.array(v.id("notifications")),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const claimed: Id<"notifications">[] = [];
+    for (const id of args.notificationIds) {
+      const notification = await ctx.db.get(id);
+      if (!notification || notification.emailedAt !== undefined) continue;
+      await ctx.db.patch(id, { emailedAt: now });
+      claimed.push(id);
+    }
+    return claimed;
+  },
+});
+
+/** Puts back what an email that failed had taken, so a later one carries it. */
+export const releaseFromEmail = internalMutation({
   args: { notificationIds: v.array(v.id("notifications")) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const now = Date.now();
     for (const id of args.notificationIds) {
-      await ctx.db.patch(id, { emailedAt: now });
+      if (await ctx.db.get(id)) {
+        await ctx.db.patch(id, { emailedAt: undefined });
+      }
     }
     return null;
   },
