@@ -115,6 +115,7 @@ export const revertSessionToTurn = action({
     }> = [];
     const held = await ctx.runMutation(internal.sessions.beginRestore, {
       sessionId: args.sessionId,
+      repoCount: resolved.length,
     });
     if (!held) return { status: "turn_open" };
     try {
