@@ -272,3 +272,29 @@ describe("while the workspace is restored", () => {
     TIMEOUT_MS,
   );
 });
+
+test(
+  "a recap whose writer died can be asked for again",
+  async () => {
+    vi.useFakeTimers();
+    const f = await fixture();
+    const ask = async () => {
+      await f.asUser.mutation(api.chatRecaps.requestFull, { parentId: f.chatId });
+      const row = await f.asUser.query(api.chatRecaps.forChat, {
+        parentId: f.chatId,
+      });
+      return row?._id;
+    };
+    const first = await ask();
+    expect(first).toBeDefined();
+    expect(await ask()).toBe(first);
+    await f.t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect()) {
+        if (job.name.includes("generateChatRecap")) await ctx.scheduler.cancel(job._id);
+      }
+    });
+    vi.advanceTimersByTime(11 * 60_000);
+    expect(await ask()).not.toBe(first);
+  },
+  TIMEOUT_MS,
+);
