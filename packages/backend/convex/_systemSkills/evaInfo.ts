@@ -141,6 +141,7 @@ To take back your own comment, open its menu and select Delete (on the phone, th
 ## Pull requests and reviews
 - Eva commits and pushes the chat's branch at the end of a turn, and opens a draft PR when there are commits.
 - Eva watches each PR of the chat. She wakes when checks fail, a reviewer comments, or the branch conflicts. Her reply is a few lines: what she changed and what you must decide.
+- Eva reviews each PR once, when its checks first pass (or 10 minutes after it opens, when the repo has no checks). A second model reads the requests and the diff in its own sandbox; it cannot run or change anything. It uses a connected Claude or Cursor account, a different one from the author's when possible, and counts towards that account's limits. Possible faults arrive in the chat, where Eva checks each one and fixes the real ones. Nothing shows when it finds nothing. It never blocks a merge, and "found nothing" does not mean "no faults".
 - "Mark PR ready" marks the PR ready for review.
 - Chips above the chat box: "Recap chat" summarises the chat. "Resolve conflicts" shows on a session or task while its open PR conflicts with the base branch.
 - [Reviews](${repoPath}/reviews) lists the pull requests, with the diff, the checks and an AI recap. The user can approve, request changes, comment and merge there.

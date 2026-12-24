@@ -835,6 +835,42 @@ The watch ends when the PR merges or closes, when you call unwatch_pull_request,
 
   tools.push(
     defineTool({
+      name: "settle_pr_review",
+      description: `Tell Eva what became of the findings of her automatic review of one of this chat's pull requests. Call it once, after you checked every finding against the code. The two numbers must add up to the number of findings. Eva uses them to judge whether the reviews help.`,
+      mutating: true,
+      input: {
+        prUrl: z.string().describe("The pull request the review names."),
+        confirmed: z
+          .number()
+          .int()
+          .min(0)
+          .describe("Findings that were real: you fixed them or told the person."),
+        rejected: z
+          .number()
+          .int()
+          .min(0)
+          .describe("Findings that were wrong, not new, or an agreed choice."),
+      },
+      handler: async ({ prUrl, confirmed, rejected }) => {
+        const url = canonicalPrUrl(prUrl);
+        if (url === null) return toolErrorResult(BAD_PR_URL);
+        const target = await ownChat();
+        if ("content" in target) return target;
+        const reply = await ctx.runMutation(internal._prReview.functions.settle, {
+          kind: target.kind,
+          id: target.targetId,
+          prUrl: url,
+          confirmed,
+          rejected,
+        });
+        if (!reply.ok) return toolErrorResult(reply.error);
+        return toolJsonResult({ settled: true });
+      },
+    }),
+  );
+
+  tools.push(
+    defineTool({
       name: "unwatch_pull_request",
       description: `Stop watching this chat's pull requests (see watch_pull_request).`,
       mutating: true,
