@@ -5,6 +5,7 @@ import type { ProjectStatus } from "@eva/shared/projectStatus";
 import { cn, Markdown } from "@vvedantb/ui";
 import { IconArrowUpRight } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
+import { CHAT_MARKDOWN_COMPONENTS } from "@/lib/components/chat/ChatMarkdownLink";
 import { sessionSourceViewAllClass } from "@/lib/components/sandbox/SessionSourcePane";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { ProjectProgressBar } from "./ProjectProgressBar";
@@ -40,7 +41,10 @@ export function ProjectSummarySection({
               </ProjectSummaryDocLink>
             ) : null}
           </div>
-          <Markdown className="prose prose-sm dark:prose-invert max-w-none">
+          <Markdown
+            className="prose prose-sm dark:prose-invert max-w-none"
+            components={CHAT_MARKDOWN_COMPONENTS}
+          >
             {summaryDoc.content}
           </Markdown>
         </div>

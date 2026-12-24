@@ -11,7 +11,8 @@ import type { SessionOwner } from "./owner";
 
 export const PROJECT_SUMMARY_FORMAT = `Write it for a person who is new to the project and reads nothing else: after one read they know what the project is for, what happened, why, and what is left.
 - Use these sections in this order: Goal, Status, In progress, Next, Decisions, Risks, Launched. Goal says what the project is for and why. Status is 2 to 4 sentences on what works now and what is left. Launched comes last because it grows.
-- Never use a number or a name as the explanation. Each time you mention a session, PR, project, report or commit, say in plain words what it is or did, then link it. Bad: "#23 merged". Good: "Checkout now keeps the basket after a failed payment; before, customers had to start again ([#23 Keep basket](/owner/repo/projects/3/23), [PR 88](https://github.com/owner/repo/pull/88))".
+- Never use a number or a name as the explanation. Each time you mention a session, PR, project, report or commit, say in plain words what it is or did. Bad: "#23 merged". Good: "Checkout now keeps the basket after a failed payment; before, customers had to start again ([#23 Keep basket](/owner/repo/projects/3/23), [PR 88](https://github.com/owner/repo/pull/88))".
+- Every session, PR, report and doc you mention is a link, never a bare "#23". Copy the addresses: list_agents with scope "project" gives each session's path and prUrl, finished ones included. Never build an address yourself.
 - Launched: one entry per result, with what changed for users or the team and the problem it solved. Group small related results. When a session ended with no change, say what it found.
 - In progress and Next: what each item will change, and what it waits for.
 - Decisions: the date, what was decided, the reason, and who decided. Risks: what can go wrong and what it affects.

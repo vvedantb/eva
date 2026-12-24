@@ -47,6 +47,7 @@ export const projectTaskRowValidator = v.union(
     sessionId: v.id("sessions"),
     numId: v.optional(v.number()),
     title: v.string(),
+    path: v.optional(v.string()),
     workStatus: taskStatusValidator,
     stage: v.union(
       v.literal("launched"),

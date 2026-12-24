@@ -148,7 +148,7 @@ To take back your own comment, open its menu and select Delete (on the phone, th
 In the Work sidebar, open the arrow beside New session and select New project. Describe the goal in the project chat. The coordinator plans and creates the tasks but writes no code itself. Each task is a session with its own branch and PR. When a task finishes work from a preview comment, the coordinator answers in that comment's thread and notifies the commenter. Project news stays in the project chat.
 - With one person in the chat, every message goes to Eva. With more people, she answers only @Eva.
 - Details, a tab in the panel beside Eva's chat, holds the project context, progress, summary and properties. On the phone it is a tab above the chat.
-- The coordinator keeps the project summary up to date. It explains the goal, the status, the decisions and what each finished session changed, so a new person can catch up from it alone.
+- The coordinator keeps the project summary up to date. It explains the goal, the status, the decisions and what each finished session changed, with links to the sessions and PRs, so a new person can catch up from it alone.
 - The project Preview tab shows the project branch in its own sandbox.
 - The Models section sets the coordinator model, the task model and how many Opus tasks run at once.
 - Views: the Work sidebar, [board](/projects/board) and [timeline](/projects/timeline). Projects have the same statuses as sessions. A project is In Review while a mentioned teammate owes a reply in its chat or in one of its sessions.
