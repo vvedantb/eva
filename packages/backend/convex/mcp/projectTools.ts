@@ -87,7 +87,7 @@ export function projectTools(
   tools.push(
     defineTool({
       name: "update_project_summary",
-      description: `Update what people read on this project's Details page. Coordinator only. Pass everything each time, not a diff. headline, now and upNext fill the ledger, a timeline of the project; markdown replaces the summary document below it. The ledger already lists finished and open tasks, logged decisions and the estimate, so do not repeat them.`,
+      description: `Update what people read on this project's Details page. Coordinator only. Pass everything each time, not a diff. headline, now and upNext fill the ledger, a timeline of the project; markdown replaces the summary document below it. The page already lists finished and open tasks and the estimate, so do not repeat them in either. The summary document is also the brief every session reads, so keep the settled decisions in it.`,
       mutating: true,
       alwaysLoad: true,
       input: {
