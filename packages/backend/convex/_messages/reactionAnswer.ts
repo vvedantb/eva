@@ -14,8 +14,7 @@ import { isTaskEvent } from "./taskEvents";
 
 const NEWER_ROW_SCAN = 50;
 
-/** Nothing the reader sees as an answer or a newer Eva reply came after it. */
-async function isLatestInConversation(
+async function nobodySpokeAfter(
   ctx: QueryCtx,
   message: Doc<"messages">,
 ): Promise<boolean> {
@@ -59,7 +58,7 @@ export async function answerByReaction(
     message.errorType !== undefined ||
     message.pendingQuestion !== undefined ||
     !endsWithYesNoQuestion(message.content) ||
-    !(await isLatestInConversation(ctx, message))
+    !(await nobodySpokeAfter(ctx, message))
   ) {
     return;
   }
