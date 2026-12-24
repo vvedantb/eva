@@ -40,8 +40,8 @@ test("project list matches full scheduler facts across task stages, asks and arc
     const project = await db.get(projectId);
     if (!project) throw new Error("Missing project");
     const { byId, coordinatorTurnOpen } = await loadProjectTaskFacts(db, project);
-    const status = projectStatus([...byId.values()], project.completedAt);
-    return { projectId, counts: status.counts, stage: status.stage, running: coordinatorTurnOpen, needsYouCount: status.needsYou.length };
+    const status = projectStatus([...byId.values()], project);
+    return { projectId, counts: status.counts, stage: status.stage, running: coordinatorTurnOpen, needsYouCount: status.needsYou.length, asksYou: false };
   });
   expect(await user.query(api.projects.listStatusesForRepo, { repoId })).toEqual([expected]);
   await t.run(ctx => ctx.db.patch(projectId, { archivedAt: 10 }));

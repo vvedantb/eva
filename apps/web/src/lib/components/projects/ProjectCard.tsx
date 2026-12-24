@@ -58,6 +58,7 @@ interface ProjectCardProps {
   sandboxStatus?: SandboxStatus;
   hasUnread?: boolean;
   isAwaitingAnswer?: boolean;
+  awaitingHint?: string;
   isActive?: boolean;
   isSelecting?: boolean;
   isSelected?: boolean;
@@ -88,6 +89,7 @@ export function ProjectCard({
   sandboxStatus,
   hasUnread = false,
   isAwaitingAnswer = false,
+  awaitingHint = "Eva asked you a question",
   isActive,
   isSelecting,
   isSelected,
@@ -201,7 +203,7 @@ export function ProjectCard({
                 <AwaitingAnswerMark />
               </span>
             </TooltipTrigger>
-            <TooltipContent>Eva asked you a question</TooltipContent>
+            <TooltipContent>{awaitingHint}</TooltipContent>
           </Tooltip>
         ) : needsYouLabel !== undefined ? (
           <Tooltip>

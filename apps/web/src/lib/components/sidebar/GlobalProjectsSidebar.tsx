@@ -88,9 +88,9 @@ interface SidebarNavProps {
  * projects in status sections (Needs you, Unread, Working, Awake, Asleep), or as
  * collapsible groups, one per app or one per stage (the options menu's Group by, sorted by its Sort
  * apps and Sort projects). Only the
- * person's own projects unless "Show all projects" is on. Only To Do
- * and In Progress projects (`PROJECT_LIST_STAGES`): Done ones stay on the
- * Board and the projects page.
+ * person's own projects unless "Show all projects" is on. Done
+ * projects are left out (`PROJECT_LIST_STAGES`): they stay on the Board and
+ * the projects page.
  */
 export function GlobalProjectsSidebar({
   pathname,

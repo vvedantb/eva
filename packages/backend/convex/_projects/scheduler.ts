@@ -8,6 +8,8 @@ import {
   type ProjectTaskFacts,
   type TaskStageFacts,
 } from "@eva/shared/projectStatus";
+import { reviewFromAsks } from "@eva/shared/taskMeta";
+import { projectChatReview } from "../_sessions/review";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ChatSettingsSource } from "../_sessionChats/helpers";
@@ -170,8 +172,9 @@ export async function projectTaskFacts(
 }
 
 export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"projects">) {
-  const [sessions, activity, asks] = await Promise.all([
+  const [sessions, chatReview, activity, asks] = await Promise.all([
     listProjectTasks(db, project._id),
+    projectChatReview({ db }, project._id),
     ownedSessionActivity(db, { kind: "project", projectId: project._id }),
     readAllPages(cursor => pagedReader(db).query("projectTaskReports")
       .withIndex("by_project_state_kind", q => q.eq("projectId", project._id).eq("state", "open").eq("kind", "ask"))
@@ -206,7 +209,16 @@ export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"proj
       opus: false,
     };
   }));
-  return { facts, coordinatorTurnOpen: activity.turnOpen };
+  const review =
+    project.completedAt === undefined
+      ? reviewFromAsks([
+          ...(chatReview?.waitingOn ?? []),
+          ...sessions.flatMap((session) =>
+            session.workStatus === "done" ? [] : (session.review?.waitingOn ?? []),
+          ),
+        ])
+      : undefined;
+  return { facts, review, coordinatorTurnOpen: activity.turnOpen };
 }
 
 export function settledTaskFacts(session: WorkSession, turnOpen: boolean): ProjectTaskFacts {

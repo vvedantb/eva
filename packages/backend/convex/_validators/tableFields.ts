@@ -544,6 +544,18 @@ export const taskRunValidator = v.object({
   jobId: v.id("_scheduled_functions"),
 });
 
+/** The people a piece of work waits on, oldest ask first. */
+export const workReviewValidator = v.object({
+  askedAt: v.number(),
+  waitingOn: v.array(
+    v.object({
+      userId: v.id("users"),
+      askedAt: v.number(),
+      askedBy: v.optional(v.id("users")),
+    }),
+  ),
+});
+
 /**
  * What a session is, and a work session's record (B14). Every work session
  * (standalone, project task, Draft) has `workStatus`; a project's coordinator
@@ -559,18 +571,7 @@ export const sessionWorkFields = {
   previewOf: v.optional(v.id("projects")),
   aveThreadOf: v.optional(v.id("aveThreads")),
   workStatus: v.optional(taskStatusValidator),
-  review: v.optional(
-    v.object({
-      askedAt: v.number(),
-      waitingOn: v.array(
-        v.object({
-          userId: v.id("users"),
-          askedAt: v.number(),
-          askedBy: v.optional(v.id("users")),
-        }),
-      ),
-    }),
-  ),
+  review: v.optional(workReviewValidator),
   description: v.optional(v.string()),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   tags: v.optional(v.array(v.string())),

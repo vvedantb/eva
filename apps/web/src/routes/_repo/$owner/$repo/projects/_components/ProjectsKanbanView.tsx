@@ -1,5 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
-import type { Id, api } from "@eva/backend";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { api, type Id } from "@eva/backend";
+import { firstNameByUserId, groupByReviewer, needsYouHint } from "@eva/shared";
 import { m, AnimatePresence } from "motion/react";
 import { Virtuoso } from "react-virtuoso";
 import { firstPaintItemCount } from "@/lib/components/virtualFirstPaint";
@@ -9,13 +11,18 @@ import {
 } from "@/lib/components/kanban/KanbanColumn";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import type { ProjectListStatus } from "@eva/shared/projectView";
-import { PROJECT_STAGES } from "@eva/shared/projectView";
+import {
+  PROJECT_STAGES,
+  projectListLeadingMark,
+} from "@eva/shared/projectView";
 import { projectStageConfig } from "@/lib/components/projects/ProjectPhaseBadge";
 import { ProjectCard } from "@/lib/components/projects/ProjectCard";
 import type { SelectionToggleOptions } from "@/lib/components/quick-tasks/selectionRange";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
 import { tokenTransition } from "@vvedantb/ui";
 import type { ProjectPlacement } from "@/lib/components/projects/projectPlacement";
+import { columnRows } from "@/lib/components/kanban/columnRows";
+import { ReviewGroupHeader } from "@/lib/components/kanban/ReviewGroupHeader";
 import { kanbanCardGlide } from "@/lib/components/kanban/kanbanCardGlide";
 
 type Project = FunctionReturnType<typeof api.projects.list>[number];
@@ -47,6 +54,11 @@ export function ProjectsKanbanView({
   selectedIds,
   onToggleSelect,
 }: ProjectsKanbanViewProps) {
+  const viewerId = useQuery(api.auth.me, {});
+  const users = useQuery(api.users.listAll);
+  const names = new Map<string, string>(firstNameByUserId(users ?? []));
+  const nameOf = (userId: string) => names.get(userId);
+
   return (
     <AnimatePresence initial={false}>
       {PROJECT_STAGES.flatMap((phase) =>
@@ -65,6 +77,8 @@ export function ProjectsKanbanView({
                   phase={phase}
                   projects={projectsByPhase[phase]}
                   statuses={statuses}
+                  viewerId={viewerId}
+                  nameOf={nameOf}
                   placement={placement}
                   onArchive={onArchive}
                   isSelecting={isSelecting}
@@ -83,6 +97,8 @@ function VirtualProjectColumn({
   phase,
   projects,
   statuses,
+  viewerId,
+  nameOf,
   placement,
   onArchive,
   isSelecting = false,
@@ -92,13 +108,38 @@ function VirtualProjectColumn({
   phase: ProjectStage;
   projects: Project[];
   statuses: ReadonlyMap<string, ProjectListStatus>;
+  viewerId: string | undefined;
+  nameOf: (userId: string) => string | undefined;
   placement: ProjectPlacement;
   onArchive: (id: Id<"projects">, title: string) => void;
 }) {
   const { scrollParent, scrollRef } = usePersistedScrollParent(
     `${placement.scrollKey}/projects/kanban/${phase}`,
   );
-  const columnIds = projects.map((p) => p._id);
+  const groups =
+    phase === "in_review"
+      ? groupByReviewer(
+          projects.map((project) => ({
+            project,
+            review: statuses.get(project._id)?.review,
+          })),
+          viewerId,
+        ).map((group) => ({
+          key: `waiting-on-${group.userId}`,
+          items: group.rows.map((row) => row.project),
+          header: (
+            <ReviewGroupHeader
+              group={group}
+              viewerId={viewerId}
+              nameOf={nameOf}
+            />
+          ),
+        }))
+      : undefined;
+  const rows = columnRows(projects, groups);
+  const columnIds = rows.flatMap((row) =>
+    row.kind === "item" ? [row.item._id] : [],
+  );
 
   return (
     <KanbanColumn
@@ -109,14 +150,18 @@ function VirtualProjectColumn({
       emptyLabel="No projects"
       scrollRef={scrollRef}
     >
-      {scrollParent && projects.length > 0 && (
+      {scrollParent && rows.length > 0 && (
         <Virtuoso
           customScrollParent={scrollParent}
-          totalCount={projects.length}
-          initialItemCount={firstPaintItemCount(projects.length)}
+          totalCount={rows.length}
+          initialItemCount={firstPaintItemCount(rows.length)}
+          computeItemKey={(index) => rows[index]?.key ?? index}
           overscan={200}
           itemContent={(index) => {
-            const project = projects[index];
+            const row = rows[index];
+            if (row.kind === "header") return row.node;
+            const project = row.item;
+            const status = statuses.get(project._id);
             return (
               <m.div className="pb-1.5" {...kanbanCardGlide(project._id)}>
                 <ProjectCard
@@ -132,10 +177,14 @@ function VirtualProjectColumn({
                   accentColor={projectStageConfig[phase].bar}
                   members={project.members}
                   projectLead={project.projectLead}
-                  status={statuses.get(project._id)}
+                  status={status}
                   sandboxStatus={project.sandboxStatus}
                   hasUnread={project.hasUnread}
-                  isAwaitingAnswer={project.isAwaitingAnswer}
+                  isAwaitingAnswer={
+                    projectListLeadingMark(project, status) ===
+                    "awaiting_answer"
+                  }
+                  awaitingHint={needsYouHint(status?.review, viewerId, nameOf)}
                   archived={project.archivedAt !== undefined}
                   completed={project.completedAt !== undefined}
                   href={placement.hrefFor(project)}

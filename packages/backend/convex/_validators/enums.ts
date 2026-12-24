@@ -1,6 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { PREVIEW_WAKE_KINDS } from "@eva/shared/previewWake";
-import { WORK_STATUSES } from "@eva/shared/taskMeta";
+import { BOARD_COLUMNS, WORK_STATUSES } from "@eva/shared/taskMeta";
 
 export function literalUnion<const Values extends readonly [string, ...string[]]>(
   values: Values,
@@ -10,6 +10,8 @@ export function literalUnion<const Values extends readonly [string, ...string[]]
 
 /** The statuses of a piece of work. The review and cancelled ones went after schema-narrowing-ok: b2Statuses. */
 export const taskStatusValidator = literalUnion(WORK_STATUSES);
+
+export const projectStageValidator = literalUnion(BOARD_COLUMNS);
 
 export const OPEN_TASK_STATUSES = ["todo", "in_progress"] as const;
 export const NON_DRAFT_TASK_STATUSES = [...OPEN_TASK_STATUSES, "done"] as const;
