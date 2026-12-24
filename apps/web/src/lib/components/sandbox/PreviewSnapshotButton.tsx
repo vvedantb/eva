@@ -1,3 +1,4 @@
+import { toastIfChatHidden } from "@/lib/components/chat/toastIfChatHidden";
 import { useState } from "react";
 import { Spinner, toast, WebPreviewNavigationButton } from "@vvedantb/ui";
 import { IconListTree } from "@tabler/icons-react";
@@ -81,7 +82,7 @@ export function usePreviewSnapshot({
         pending
           ? (next) => {
               pending.add(next);
-              toast.success("Snapshot added to chat");
+              toastIfChatHidden("Snapshot added to chat");
             }
           : undefined
       }

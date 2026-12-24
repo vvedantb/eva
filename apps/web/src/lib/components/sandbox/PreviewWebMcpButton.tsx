@@ -1,3 +1,4 @@
+import { toastIfChatHidden } from "@/lib/components/chat/toastIfChatHidden";
 import { useState } from "react";
 import { Spinner, toast, WebPreviewNavigationButton } from "@vvedantb/ui";
 import { IconPlug } from "@tabler/icons-react";
@@ -70,7 +71,7 @@ export function usePreviewWebMcp({
         pending
           ? (next) => {
               pending.add(next);
-              toast.success("Page tools added to chat");
+              toastIfChatHidden("Page tools added to chat");
             }
           : undefined
       }

@@ -1,7 +1,7 @@
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { toast } from "@vvedantb/ui";
+import { toastIfChatHidden } from "@/lib/components/chat/toastIfChatHidden";
 import type { ChatDraftTarget } from "@/lib/components/chat/useChatDraftSeed";
 
 export function useSeedChatDraft(
@@ -15,6 +15,6 @@ export function useSeedChatDraft(
     const content =
       current.trim().length === 0 ? text : `${current}\n\n${text}`;
     await setDraft({ target, content });
-    toast.success("Added to your chat draft");
+    toastIfChatHidden("Added to your chat draft");
   };
 }
