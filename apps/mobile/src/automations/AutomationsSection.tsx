@@ -4,7 +4,7 @@ import { usePerAppRows } from "@eva/shared/appFilter";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconChevronRight, IconRobot, IconSparkles } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
-import { EmptyState, ListDivider, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { EmptyState, ListDivider } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -29,7 +29,7 @@ export function AutomationsSection() {
   const automations = usePerAppRows<AutomationRow>(api.automations.list, "automations", repos?.map((repo) => repo._id));
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  if (repos === undefined || automations === undefined) return <Placeholders />;
+  if (repos === undefined || automations === undefined) return null;
   if (repos.length === 0) {
     return <EmptyState icon={IconRobot} title="No repos" description="Connect a repo on the web. It shows up here." />;
   }
@@ -101,8 +101,4 @@ function HubRow() {
       <IconChevronRight size={16} color={theme.mutedForeground} />
     </Pressable>
   );
-}
-
-function Placeholders() {
-  return <SkeletonList label="Loading automations" count={8} renderRow={(row) => <SkeletonRow index={row} />} />;
 }

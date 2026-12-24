@@ -2,6 +2,7 @@ import {
   onTaskRunTurnClosed,
   onTaskRunTurnOpened,
 } from "../_agentTasks/taskRunStatus";
+import { onCommentWorkStarted } from "../_projects/commentWork";
 import { settleTaskOnTurnClose } from "../_agentTasks/settle";
 import { TURN_BACKSTOP_ERROR } from "@eva/shared/agentTurnLimits";
 import { isSilentReply } from "@eva/shared";
@@ -100,6 +101,7 @@ type OpenTurnFields = {
   placeholderMessageId?: Id<"messages">;
   replyTo?: Id<"messages">;
   askedBy?: Id<"users">;
+  steeredBy?: Id<"users">[];
   taskRun?: Doc<"turns">["taskRun"];
   prompt?: string;
   attachmentStorageIds?: Id<"_storage">[];
@@ -137,7 +139,8 @@ export async function openTurn(
     leaseGeneration: 0,
     placeholderMessageId: params.placeholderMessageId,
     replyTo: params.replyTo,
-    askedBy: params.replyTo === undefined ? undefined : params.askedBy,
+    askedBy: params.askedBy,
+    steeredBy: params.steeredBy,
     prompt: params.prompt,
     attachmentStorageIds: params.attachmentStorageIds,
     model: params.model,
@@ -156,7 +159,10 @@ export async function openSessionChatTurn(
 ): Promise<Id<"turns">> {
   const { chatId, sessionId, ...turn } = params;
   const turnId = await openTurn(ctx, { ...turn, entityId: chatId, sessionId });
-  if (turn.taskRun !== undefined) await onTaskRunTurnOpened(ctx, sessionId);
+  if (turn.taskRun !== undefined) {
+    await onTaskRunTurnOpened(ctx, sessionId);
+    await onCommentWorkStarted(ctx, sessionId);
+  }
   await holdFinishedTaskSession(ctx, sessionId);
   return turnId;
 }

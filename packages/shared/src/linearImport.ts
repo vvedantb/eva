@@ -14,10 +14,6 @@ export function parseLinearIdentifiers(text: string): string[] {
   return Array.from(identifiers);
 }
 
-export function linearImportedMessage(count: number): string {
-  return `Imported ${count} task${count === 1 ? "" : "s"}`;
-}
-
 export function linearImportLabel(count: number): string {
   return `Import ${count} Issue${count === 1 ? "" : "s"}`;
 }

@@ -1,4 +1,3 @@
-import { api } from "@eva/backend";
 import { BUBBLE_CHAT_NAME, splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
 import { chatTypers, liveTurnShowsTypingBubble } from "@eva/shared/typingPresence";
 import { EVA_THEME } from "@eva/shared/evaTheme";
@@ -61,16 +60,15 @@ import { Markdown } from "@vvedantb/native-ui/markdown";
 import { renderChatLink } from "@/chat/DocLinkText";
 import { Button, Spinner, Text } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
-import { useQuery } from "convex/react";
 import type { ResolvedMediaEntry } from "@eva/shared";
 import { useDeferredValue, useState, type ComponentType, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { copyText } from "@/ui/copyText";
 import { textColor, useScheme } from "@/ui/theme";
-import { ChatUiPanelTabs } from "./cards/ChatUiPanelTabs";
 import { AgentMedia } from "./media/AgentMedia";
 import { StepDetail } from "./StepDetail";
 import { TypingBubble } from "./TypingIndicator";
+import { useStreamingActivity } from "./useStreamingActivity";
 
 const STEP_ICONS: Record<Exclude<ActivityLogStep["type"], "status">, ComponentType<IconProps>> = {
   read: IconFileSearch,
@@ -354,7 +352,6 @@ export function AssistantMessage({
   hideTrace = false,
   hideOpenQuestion = false,
   media,
-  tabPanels,
   live = false,
   failure,
   stopped = false,
@@ -366,7 +363,6 @@ export function AssistantMessage({
   hideTrace?: boolean;
   hideOpenQuestion?: boolean;
   media?: ResolvedMediaEntry[];
-  tabPanels?: ReactNode;
   live?: boolean;
   failure?: { title: string; onRetry?: () => void };
   stopped?: boolean;
@@ -394,11 +390,6 @@ export function AssistantMessage({
     );
   const traceShowsQuestions = !hideTrace && segments.length > 0 && (duration === undefined || foldOpen);
   const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
-  const prose = (
-    <Markdown onCopyCode={copyText} onCopyTable={copyText} renderLink={renderChatLink}>
-      {content}
-    </Markdown>
-  );
   return (
     <>
       {hideTrace ? null : segments.length === 0 ? (
@@ -420,11 +411,9 @@ export function AssistantMessage({
       {failure ? (
         <TurnErrorNotice title={failure.title} detail={stripErrorPrefix(content)} onRetry={failure.onRetry} />
       ) : content.trim() !== "" ? (
-        tabPanels ? (
-          <ChatUiPanelTabs panel={tabPanels} text={prose} />
-        ) : (
-          prose
-        )
+        <Markdown onCopyCode={copyText} onCopyTable={copyText} renderLink={renderChatLink}>
+          {content}
+        </Markdown>
       ) : null}
       {stopped ? <StoppedLine /> : null}
       {media ? <AgentMedia entries={media} /> : null}
@@ -445,7 +434,7 @@ function StoppedLine() {
 }
 
 export function LiveAssistantMessage({ streamingEntityId, messageId }: { streamingEntityId: string; messageId: string }) {
-  const streaming = useQuery(api.streaming.get, { entityId: streamingEntityId });
+  const streaming = useStreamingActivity(streamingEntityId);
   const activity = useDeferredValue(streaming?.currentActivity);
   if (liveTurnShowsTypingBubble({ bubbleChat: false, activity, text: streaming?.currentContent })) {
     return <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />;

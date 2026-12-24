@@ -1,5 +1,4 @@
 import { v } from "convex/values";
-import { quickTaskMatchesSearch } from "@eva/shared";
 import type { Infer } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -31,8 +30,13 @@ import {
 import { loadProjectTaskFacts } from "../_projects/taskTable";
 import { projectTaskFactsValidator } from "../_validators/projectTasks";
 import { isLiveSandboxStatus } from "../_sessions/ownedSession";
-import { loadWorkSession, type WorkSession } from "../_sessions/record";
-import { asWorkSession, asWorkSessions } from "./workSessions";
+import {
+  asWorkSession,
+  asWorkSessions,
+  loadWorkSession,
+  type WorkSession,
+} from "../_sessions/record";
+import { asksPerson } from "../_sessions/review";
 
 /** A work session as the Board and project lists show it. */
 export const workRowValidator = v.object({
@@ -158,7 +162,8 @@ export async function enrichTasksWithLastRun(
       lastRunStartedAt: lastRuns.get(String(session._id)),
       isExecuting: flags.openIds.has(String(session._id)),
       hasUnread: await hasUnread(session),
-      isAwaitingAnswer: flags.awaitingAnswerIds.has(String(session._id)),
+      isAwaitingAnswer:
+        flags.awaitingAnswerIds.has(String(session._id)) || asksPerson(session, userId),
     })),
   );
 }
@@ -294,14 +299,14 @@ async function listBoardSessions(
   return asWorkSessions(perStatus.flat());
 }
 
-export const listWork = authQuery({
+/** Every tag on the repo's quick tasks, sorted: the suggestions of the tag pickers. */
+export const listTags = authQuery({
   args: { repoId: v.id("githubRepos") },
-  returns: v.array(workRowValidator),
+  returns: v.array(v.string()),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
     const sessions = await listBoardSessions(ctx, args.repoId, false);
-    sessions.sort((a, b) => createdAtOf(a) - createdAtOf(b));
-    return enrichTasksWithLastRun(ctx.db, ctx.userId, sessions);
+    return [...new Set(sessions.flatMap((session) => session.tags ?? []))].sort();
   },
 });
 
@@ -324,48 +329,6 @@ export async function lastRunStarts(
   });
   return starts;
 }
-
-const navFields = workRowValidator.fields;
-
-const boardNavRowValidator = v.object({
-  _id: navFields._id,
-  numId: navFields.numId,
-  title: navFields.title,
-  workStatus: navFields.workStatus,
-  priority: navFields.priority,
-  tags: navFields.tags,
-  createdBy: navFields.createdBy,
-  createdAt: navFields.createdAt,
-  updatedAt: navFields.updatedAt,
-  lastRunStartedAt: navFields.lastRunStartedAt,
-  matchesSearch: v.boolean(),
-});
-
-export const listBoardNav = authQuery({
-  args: { repoId: v.id("githubRepos"), q: v.string(), withLastRun: v.boolean() },
-  returns: v.array(boardNavRowValidator),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = await listBoardSessions(ctx, args.repoId, false);
-    sessions.sort((a, b) => createdAtOf(a) - createdAtOf(b));
-    const starts = args.withLastRun
-      ? await lastRunStarts(ctx, sessions)
-      : new Map<string, number>();
-    return sessions.map((session) => ({
-      _id: session._id,
-      numId: session.numId,
-      title: session.title,
-      workStatus: session.workStatus,
-      priority: session.priority,
-      tags: session.tags,
-      createdBy: session.createdBy,
-      createdAt: session.createdAt,
-      updatedAt: session.updatedAt,
-      lastRunStartedAt: starts.get(String(session._id)),
-      matchesSearch: quickTaskMatchesSearch(session, args.q),
-    }));
-  },
-});
 
 export const listDeletedWork = authQuery({
   args: { repoId: v.id("githubRepos") },

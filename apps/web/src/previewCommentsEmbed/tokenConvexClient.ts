@@ -26,9 +26,9 @@ type Args = Record<string, ServerValue | boolean | number>;
 
 const QUERIES: Record<string, FunctionReference<"query">> = {
   "previewComments:list": api.previewComments.listByToken,
-  "previewComments:thread": api.previewComments.threadByToken,
+  "threads:posts": api.previewComments.threadPostsByToken,
   "previewComments:links": api.previewComments.linksByToken,
-  "previewComments:question": api.previewComments.questionByToken,
+  "threads:question": api.previewComments.threadQuestionByToken,
   "teamMembers:listForRepo": api.previewComments.peopleByToken,
   "threads:readState": api.previewComments.threadReadStateByToken,
   "mentions:listData": api.previewComments.mentionDataByToken,
@@ -37,8 +37,9 @@ const QUERIES: Record<string, FunctionReference<"query">> = {
 
 const MUTATIONS: Record<string, FunctionReference<"mutation">> = {
   "previewComments:setResolved": api.previewComments.setResolvedByToken,
-  "previewComments:reply": api.previewComments.replyByToken,
-  "previewComments:answerQuestion": api.previewComments.answerQuestionByToken,
+  "previewComments:remove": api.previewComments.removeByToken,
+  "threads:reply": api.previewComments.threadReplyByToken,
+  "threads:answerQuestion": api.previewComments.answerThreadQuestionByToken,
   "messages:generateUploadUrl": api.previewComments.generateUploadUrlByToken,
   "threads:markRead": api.previewComments.markThreadReadByToken,
 };

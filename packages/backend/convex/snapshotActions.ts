@@ -38,6 +38,7 @@ import {
   buildConvexPostSeedPushLines,
   isConvexBackendCommand,
   STOP_CONVEX_BACKEND_WATCHDOG_LINE,
+  CONVEX_AUTH_ENV_MISSING_LOG_LINE,
   CONVEX_FUNCTIONS_READY_ATTEMPTS,
   CONVEX_FUNCTIONS_READY_LOG_LINE,
   CONVEX_LOCAL_BACKEND_HEALTH_URL,
@@ -298,6 +299,7 @@ export const launchSeedRun = internalAction({
         `echo "SEEDRUN-STAGE:convex-functions-ready-${i}"`,
         `for s in $(seq 1 ${CONVEX_FUNCTIONS_READY_ATTEMPTS}); do`,
         `  grep -q "${CONVEX_FUNCTIONS_READY_LOG_LINE}" /tmp/bg-${i}.log 2>/dev/null && break`,
+        `  grep -q "${CONVEX_AUTH_ENV_MISSING_LOG_LINE}" /tmp/bg-${i}.log 2>/dev/null && break`,
         `  if [ -f /tmp/bg-${i}.pid ] && ! kill -0 "$(cat /tmp/bg-${i}.pid)" 2>/dev/null; then echo "convex-ready-${i}: daemon exited"; break; fi`,
         "  sleep 5",
         "done",
@@ -470,6 +472,7 @@ export const pollSeedRun = internalAction({
 export const createSeedPrepSandbox = internalAction({
   args: {
     repoId: v.id("githubRepos"),
+    buildId: v.id("snapshotBuilds"),
     imageSnapshot: v.optional(v.string()),
   },
   returns: v.union(
@@ -517,6 +520,14 @@ export const createSeedPrepSandbox = internalAction({
       undefined,
       DRIVE_CACHE_WRITER,
     );
+    const claimed = await ctx.runMutation(
+      internal.repoSnapshots.claimPrepSandbox,
+      { buildId: args.buildId, sandboxId: sandbox.id, repoId: args.repoId },
+    );
+    if (!claimed) {
+      await sandbox.delete();
+      return { ok: false, error: "The build ended before its VM was ready" };
+    }
     return { ok: true, sandboxId: sandbox.id };
   },
 });

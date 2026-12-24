@@ -23,6 +23,7 @@ import { TimeAgo } from "@/ui/TimeAgo";
 import { useScheme } from "@/ui/theme";
 import { RunEmail } from "@/automations/RunEmail";
 import { LiveActivityStatus } from "@/chat/AssistantMessage";
+import { useStreamingActivity } from "@/chat/useStreamingActivity";
 
 type Run = FunctionReturnType<typeof api.automations.listRuns>[number];
 type Tab = "runs" | "settings";
@@ -69,7 +70,6 @@ export default function AutomationScreen() {
   const start = () => {
     setStarting(true);
     runNow({ automationId: automation._id })
-      .then(() => toast.success("Run started"))
       .catch((cause: Error) => toast.error(cause.message || "Couldn't start the run"))
       .then(() => setStarting(false));
   };
@@ -140,7 +140,7 @@ export default function AutomationScreen() {
 }
 
 function RunLiveActivity({ runId }: { runId: Run["_id"] }) {
-  const streaming = useQuery(api.streaming.get, { entityId: `automation-run-${runId}` });
+  const streaming = useStreamingActivity(`automation-run-${runId}`);
   return <LiveActivityStatus activityLog={streaming?.currentActivity} />;
 }
 
@@ -167,7 +167,7 @@ function RunRow({ run, first, actionsEnabled }: { run: Run; first: boolean; acti
         className="min-h-12 flex-row items-center gap-2 px-3 py-2 active:opacity-70"
       >
         <Chevron size={14} color={theme.mutedForeground} />
-        <Badge variant={automationRunTone(run.status)}>{run.status}</Badge>
+        {run.status === "success" ? null : <Badge variant={automationRunTone(run.status)}>{run.status}</Badge>}
         {!run.acknowledged && !active ? <View className="size-1.5 rounded-full" style={{ backgroundColor: theme.primary }} /> : null}
         <TimeAgo at={run.startedAt} className="font-instrument-sans min-w-0 flex-1 text-xs" style={{ color: theme.mutedForeground }} />
         {run.finishedAt ? (

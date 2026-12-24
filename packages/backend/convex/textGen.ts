@@ -163,12 +163,14 @@ export const regenerateSessionTitle = action({
     } catch (error) {
       await ctx.runMutation(internal.sessions.applyRegeneratedTitle, {
         sessionId: args.sessionId,
+        previousTitle: context.title,
         title: undefined,
       });
       throw error;
     }
     await ctx.runMutation(internal.sessions.applyRegeneratedTitle, {
       sessionId: args.sessionId,
+      previousTitle: context.title,
       title,
     });
     if (!title) throw new Error("The model returned an empty title");
@@ -205,6 +207,7 @@ export const regenerateProjectTitle = action({
     if (!title) throw new Error("The model returned an empty title");
     await ctx.runMutation(internal._projects.title.applyRegeneratedTitle, {
       projectId: args.projectId,
+      previousTitle: context.title,
       title,
     });
     return { title };
@@ -559,6 +562,9 @@ Transcript, oldest first (the newest part when it is long):
 ${context.transcript || "(no messages)"}`,
     providerOptions: { ...FLEX_GATEWAY_PROVIDER_OPTIONS },
   });
+  if (result.finishReason !== "stop") {
+    throw new Error(`Recap did not finish: ${result.finishReason}`);
+  }
   return keepKnownMentions(stripWrappingQuotes(result.text), context.allowedIds);
 }
 

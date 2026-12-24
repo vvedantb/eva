@@ -1,5 +1,5 @@
 // oxlint-disable-next-line no-restricted-imports
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   previewPagePathname,
@@ -7,17 +7,24 @@ import {
 } from "@eva/shared/previewComments";
 import { previewThreadPopoverBox } from "@eva/shared/previewOverlay";
 import {
+  CopyCommentLinkButton,
+  previewCommentHref,
   usePreviewCommentLinks,
   type PreviewComment,
 } from "./PreviewCommentCard";
 import { isResolved } from "./PreviewCommentsDrawer";
-import { PreviewCommentThread } from "./PreviewCommentThread";
+import { ThreadView } from "@/lib/components/comments/ThreadView";
+import { useDeletePreviewComment } from "./useDeletePreviewComment";
 import type { PreviewBox } from "./useIframeBox";
 import type { Id } from "@eva/backend";
 import { usePortalTarget } from "@/lib/portalTarget";
 import type { PinPopover } from "./pinTargets";
 
 const pressesInsidePopoverTree = new WeakSet<Event>();
+
+function keepOpen(event: ReactPointerEvent) {
+  pressesInsidePopoverTree.add(event.nativeEvent);
+}
 
 function focusOnMount(node: HTMLDivElement | null) {
   node?.focus({ preventScroll: true });
@@ -50,6 +57,7 @@ export function PreviewCommentPopover({
 }) {
   const portalTarget = usePortalTarget();
   const links = usePreviewCommentLinks(chatId);
+  const { requestDelete, deleteDialog } = useDeletePreviewComment();
   const comment = comments.find(
     (entry): entry is Extract<PreviewComment, { kind: "message" }> =>
       entry.kind === "message" && entry.id === popover.id,
@@ -75,6 +83,7 @@ export function PreviewCommentPopover({
       : [],
   );
   return createPortal(
+    <>
     <div
       key={comment.id}
       ref={focusOnMount}
@@ -87,28 +96,31 @@ export function PreviewCommentPopover({
         width: place.width,
         height: place.height,
       }}
-      onPointerDown={(event) => {
-        pressesInsidePopoverTree.add(event.nativeEvent);
-      }}
+      onPointerDown={keepOpen}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape" && !event.defaultPrevented) onClose();
       }}
     >
-      <PreviewCommentThread
+      <ThreadView
         key={comment.id}
+        rootId={comment.id}
         repoId={repoId}
-        links={links}
-        comment={comment}
+        active
+        linkHref={(replyId) => previewCommentHref(links, comment.id, replyId)}
         detached={detached.has(comment.id)}
+        actions={<CopyCommentLinkButton linkHref={previewCommentHref(links, comment.id)} />}
         previous={previewThreadStep(ids, comment.id, -1)}
         next={previewThreadStep(ids, comment.id, 1)}
         onBack={onExpand}
+        onDelete={requestDelete}
         onStep={onStep}
-        onView={undefined}
-        onOpenPage={undefined}
         onClose={onClose}
       />
-    </div>,
+    </div>
+    <div role="presentation" className="contents" onPointerDown={keepOpen}>
+      {deleteDialog}
+    </div>
+    </>,
     portalTarget,
   );
 }
@@ -127,10 +139,10 @@ function usePopoverDismiss(
         if (frameElement && document.activeElement === frameElement) close();
       });
     }
-    document.addEventListener("pointerdown", onPress);
+    document.documentElement.addEventListener("pointerdown", onPress);
     window.addEventListener("blur", onBlur);
     return () => {
-      document.removeEventListener("pointerdown", onPress);
+      document.documentElement.removeEventListener("pointerdown", onPress);
       window.removeEventListener("blur", onBlur);
     };
   }, [frameElement]);

@@ -11,13 +11,11 @@ export function TaskHeader({
   numId,
   title,
   canEditTaskText,
-  hasActiveRun,
   taskId,
 }: {
   numId: number | undefined;
   title: string | undefined;
   canEditTaskText: boolean;
-  hasActiveRun: boolean;
   taskId: Id<"sessions">;
 }) {
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -94,7 +92,7 @@ export function TaskHeader({
         </button>
       ) : (
         <span
-          title={taskTextLockReason(hasActiveRun, "Title")}
+          title={taskTextLockReason("Title")}
           className="max-sm:min-w-0 text-xl font-medium max-sm:wrap-break-word"
         >
           {title}

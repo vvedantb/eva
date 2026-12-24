@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { OptimisticLocalStore } from "convex/browser";
-import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@eva/backend";
@@ -10,48 +9,34 @@ import { entityPathSegment } from "@/lib/numId";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { isDocViewerTab, type DocViewerTab } from "@/lib/search-params";
 import {
-  ActivityTasks,
   Button,
   CrossfadeIcon,
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  Spinner,
-  Surface,
   Tabs,
   TabsBar,
   TabsContent,
   TabsList,
   TabsTrigger,
   tokenTransition,
-  ConfirmSkipHint,
-  skipConfirmTitle,
-  useRequestConfirm,
   RelativeDateTime,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import {
   IconCheck,
   IconCopy,
-  IconMessageChatbot,
-  IconTestPipe,
-  IconExternalLink,
   IconSettings,
-  IconPlayerStop,
   IconHistory,
   IconPencilCheck,
 } from "@tabler/icons-react";
-import { DocInterviewDialog } from "../DocInterviewDialog";
 import { DocContentTab } from "./DocContentTab";
 import { toggleDocSidePanel, type DocSidePanel } from "./docSidePanel";
 import { HtmlPreviewFrame } from "./HtmlPreviewFrame";
 import { DocModeSwitcher } from "./DocModeSwitcher";
 import { DocPresenceFacepile } from "./DocPresenceFacepile";
-import { DocTestGenDialog } from "./DocTestGenDialog";
-import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { withMutationToast } from "@/lib/utils/mutationToast";
 
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
 
@@ -76,14 +61,6 @@ export function DocPrdViewer({
 }) {
   const navigate = useNavigate();
   const { basePath } = useRepo();
-  const streaming = useQuery(api.streaming.get, { entityId: doc._id });
-  const streamingSteps = parseActivitySteps(streaming?.currentActivity);
-  const [interviewOpen, setInterviewOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [testGenConfirmOpen, setTestGenConfirmOpen] = useState(false);
-  const { request: requestConfirm } = useRequestConfirm();
-  const [isTriggeringTestGen, setIsTriggeringTestGen] = useState(false);
-  const [isStopping, setIsStopping] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sidePanel, setSidePanel] = useState<DocSidePanel>(null);
   const [suggestionCount, setSuggestionCount] = useState(0);
@@ -104,8 +81,6 @@ export function DocPrdViewer({
     });
   };
 
-  const startTestGenMutation = useMutation(api.testGenWorkflow.startTestGen);
-  const cancelTestGenMutation = useMutation(api.testGenWorkflow.cancelTestGen);
   const updateDoc = useMutation(api.docs.update).withOptimisticUpdate(
     applyDocUpdateOptimistically,
   );
@@ -123,42 +98,6 @@ export function DocPrdViewer({
     };
   }, []);
 
-  const handleGenerateTests = async () => {
-    if (isTriggeringTestGen || doc.testGenStatus === "running") return;
-    setIsTriggeringTestGen(true);
-    try {
-      await withMutationToast(
-        startTestGenMutation({ docId: doc._id }),
-        "Test generation started",
-        "Couldn't start test generation",
-        "doc-test-gen-start",
-      );
-    } catch (error) {
-      setIsTriggeringTestGen(false);
-      throw error;
-    }
-    setIsTriggeringTestGen(false);
-  };
-
-  const handleStopTestGen = async () => {
-    setIsStopping(true);
-    try {
-      await withMutationToast(
-        cancelTestGenMutation({ docId: doc._id }),
-        "Test generation stopped",
-        "Couldn't stop test generation",
-        "doc-test-gen-stop",
-      );
-    } catch (error) {
-      setIsStopping(false);
-      throw error;
-    }
-    setIsStopping(false);
-  };
-
-  const isGeneratingTests =
-    doc.testGenStatus === "running" || isTriggeringTestGen;
-
   return (
     <div className="h-full flex flex-col overflow-hidden">
       <div className="flex max-sm:flex-wrap items-center gap-1.5 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
@@ -171,12 +110,6 @@ export function DocPrdViewer({
         />
         <div className="ml-auto flex items-center gap-2 shrink-0">
           <DocPresenceFacepile docId={doc._id} />
-          {isGeneratingTests && (
-            <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <Spinner size="sm" />
-              <span className="hidden sm:inline">Generating...</span>
-            </div>
-          )}
           <RelativeDateTime
             at={doc.updatedAt}
             className="text-xs text-muted-foreground whitespace-nowrap"
@@ -211,114 +144,14 @@ export function DocPrdViewer({
                 />
                 Copy PRD
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setInterviewOpen(true)}>
-                <IconMessageChatbot size={16} />
-                Interview Me
-              </DropdownMenuItem>
-              {doc.testGenStatus === "completed" && doc.testPrUrl ? (
-                <DropdownMenuItem asChild>
-                  <a
-                    href={doc.testPrUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <IconExternalLink size={16} />
-                    View Tests PR
-                  </a>
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem
-                  title={skipConfirmTitle("Generate Tests")}
-                  onClick={() =>
-                    requestConfirm(
-                      () => setTestGenConfirmOpen(true),
-                      () => {
-                        void handleGenerateTests();
-                      },
-                    )
-                  }
-                  disabled={isGeneratingTests}
-                >
-                  <IconTestPipe size={16} />
-                  Generate Tests
-                  <ConfirmSkipHint />
-                </DropdownMenuItem>
-              )}
               <DropdownMenuItem onClick={toggleHistory}>
                 <IconHistory size={16} />
                 Version History
               </DropdownMenuItem>
-              {(doc.interviewHistory ?? []).length > 0 && (
-                <DropdownMenuItem onClick={() => setHistoryOpen(true)}>
-                  <IconHistory size={16} />
-                  Interview History
-                </DropdownMenuItem>
-              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
-      <DocInterviewDialog
-        doc={doc}
-        open={interviewOpen}
-        onOpenChange={setInterviewOpen}
-      />
-      <DocInterviewDialog
-        doc={doc}
-        open={historyOpen}
-        onOpenChange={setHistoryOpen}
-        readOnly
-      />
-      <DocTestGenDialog
-        open={testGenConfirmOpen}
-        onOpenChange={setTestGenConfirmOpen}
-        onConfirm={handleGenerateTests}
-      />
-      <AnimatePresence>
-        {streaming ? (
-          <m.div
-            key="prd-activity"
-            className="px-4 pb-3"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={tokenTransition.fast}
-          >
-            <Surface density="tight" className="space-y-2">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <Spinner size="sm" />
-                <span className="flex-1">
-                  {isGeneratingTests
-                    ? "Generating tests..."
-                    : "Processing PRD..."}
-                </span>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  className="h-6 px-2 text-xs"
-                  onClick={handleStopTestGen}
-                  disabled={isStopping}
-                >
-                  <CrossfadeIcon
-                    show={isStopping}
-                    trueKey="loading"
-                    falseKey="idle"
-                    variant="soft"
-                    className="relative flex size-3.5 items-center justify-center"
-                    whenTrue={<Spinner size="sm" />}
-                    whenFalse={<IconPlayerStop size={14} />}
-                  />
-                  Stop
-                </Button>
-              </div>
-              {streamingSteps ? (
-                <ActivityTasks steps={streamingSteps} isStreaming />
-              ) : null}
-            </Surface>
-          </m.div>
-        ) : null}
-      </AnimatePresence>
-
       <Tabs
         value={activeTab}
         onValueChange={handleDocTabChange}

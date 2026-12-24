@@ -16,13 +16,14 @@ import {
   tokenizeMentionText,
   QUICK_TASK_LIST_DEFAULTS,
   applyQuickTaskFilters,
-  groupByTaskStatus,
+  groupByBoardColumn,
   runAllPlan,
   startAll,
 } from "@eva/shared";
 import { SKILL_TOKEN_REGEX } from "../convex/_mentions/skillToken";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { hasActiveTaskRun } from "../convex/_agentTasks/taskRunStatus";
+import { readBoard } from "./_helpers/board";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -82,7 +83,7 @@ async function fixture() {
       userId,
       title: "Bump the deps",
       status: "closed",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       numId: 7,
       createdAt: now,
       updatedAt: now,
@@ -628,7 +629,7 @@ describe("mobile api", () => {
       const { sessionId: created } = await asUser.mutation(api.sessions.submitNewWork, {
         ...input, submit: schedule(scheduledAt),
       });
-      const rows = await asUser.query(api.sessions.listWork, { repoId: ids.repoId });
+      const rows = await readBoard(asUser, ids.repoId);
       expect(rows.filter((task) => task.title === input.prompt)).toHaveLength(1);
       const draft = await asUser.mutation(api.sessions.saveDraft, { repoId: ids.repoId, description: input.prompt });
       const activation = { ...input, draftId: draft };
@@ -680,15 +681,13 @@ describe("mobile api", () => {
         prompt: "Billing step",
         projectId: ids.projectId,
       });
-      const listed = await asUser.query(api.sessions.listWork, { repoId: ids.repoId });
-      const sections = groupByTaskStatus(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()));
-      expect(sections.map((section) => [section.status, section.tasks.map((row) => row.title)])).toEqual([
+      const listed = await readBoard(asUser, ids.repoId);
+      const sections = groupByBoardColumn(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()));
+      expect(sections.map((section) => [section.column, section.rows.map((row) => row.title)])).toEqual([
         ["todo", ["Fix the footer"]],
-        ["in_progress", ["Fix the login bug"]],
-        ["business_review", []],
-        ["code_review", ["Bump the deps"]],
+        ["in_progress", ["Fix the login bug", "Bump the deps"]],
+        ["in_review", []],
         ["done", []],
-        ["cancelled", []],
       ]);
       expect(await asUser.query(api.chats.get, { target: taskId })).toMatchObject({ kind: "session", canReply: true });
     },
@@ -713,7 +712,7 @@ describe("mobile api", () => {
           createdBy: teammate,
         });
       });
-      const listed = await asUser.query(api.sessions.listWork, { repoId: ids.repoId });
+      const listed = await readBoard(asUser, ids.repoId);
       const plan = runAllPlan(listed, await asUser.query(api.auth.me, {}));
       expect(plan.owned.map((task) => task._id)).toEqual([mine]);
       expect(plan.skippedCount).toBe(1);
@@ -740,7 +739,7 @@ describe("mobile api", () => {
       await asUser.mutation(api.sessions.saveDraft, { id: draftId, repoId: ids.repoId, description: "Half an idea, v2\nMore later" });
       const drafts = await asUser.query(api.sessions.listDrafts, { repoId: ids.repoId });
       expect(drafts.map((draft) => draft.title)).toEqual(["Half an idea, v2"]);
-      const listed = await asUser.query(api.sessions.listWork, { repoId: ids.repoId });
+      const listed = await readBoard(asUser, ids.repoId);
       expect(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()).map((task) => task.title)).not.toContain(
         "Half an idea, v2",
       );
@@ -802,7 +801,7 @@ describe("mobile api", () => {
 
       await asUser.mutation(api.sessions.markDone, { id: ids.sessionId });
       const archived = await t.run((ctx) => ctx.db.get(ids.sessionId));
-      expect(archived).toMatchObject({ archive: { archivedAt: expect.any(Number) }, status: "closed" });
+      expect(archived).toMatchObject({ archive: { archivedAt: expect.any(Number) }, status: "stopping" });
       expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).not.toContain(ids.sessionId);
       expect((await asUser.query(api.mobile.listChats, { archived: true })).map((r) => r.sessionId)).toContain(
         ids.sessionId,

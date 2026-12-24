@@ -1,4 +1,5 @@
-export { userInitials, type UserInitialsFields } from "./components/userInitials";
+export { userDisplayName, userInitials } from "./components/userInitials";
+export type { UserInitialsFields } from "./components/userInitialsFields";
 export { FALLBACK_GIT_BASE_BRANCH } from "./gitDefaults";
 export {
   isThemeMode,
@@ -171,7 +172,6 @@ export {
 export { isChatTurnExecuting } from "./chatTurnExecuting";
 export {
   threadAnswerContent,
-  threadPendingQuestion,
   threadCardText,
   threadRootContent,
   threadRootPreview,
@@ -240,7 +240,7 @@ export {
 export { DONE_LABELS, sessionDoneCopy, settledPrLabel } from "./sessionDone";
 export {
   PROJECT_MENU_LABELS,
-  projectCompletedCopy,
+  projectCompletedFailure,
   projectCopyActions,
   projectMenuActions,
   type ProjectCopyAction,
@@ -307,11 +307,11 @@ export {
 export {
   ENTITY_SECTION,
   entityHref,
+  ownerPageTabHref,
   parseEvaDocLink,
   parseEvaEntityLink,
   parseEvaTaskLink,
   parseProjectTaskHref,
-  projectDetailsPath,
   projectEvaHref,
   projectEvaPath,
   projectTaskHref,
@@ -325,15 +325,28 @@ export {
 export {
   PRIORITY_LABELS,
   PRIORITY_ORDER,
+  BOARD_COLUMNS,
+  BOARD_COLUMN_LABELS,
+  DISPLAY_STATUS_LABELS,
   TASK_STATUSES,
   TASK_STATUS_LABELS,
+  boardColumn,
+  displayStatus,
   formatEntityNumLabel,
-  groupByTaskStatus,
+  groupByBoardColumn,
+  groupByReviewer,
+  needsYouHint,
   priorityCompare,
-  statusWorkflowOrder,
-  type DisplayTaskStatus,
+  reviewAskFor,
+  reviewGroupLabel,
+  statusForColumn,
+  type BoardColumn,
+  type DisplayStatus,
+  type PickableTaskStatus,
   type Priority,
+  type ReviewGroup,
   type TaskStatus,
+  type WorkReview,
   type WorkSession,
 } from "./taskMeta";
 export {

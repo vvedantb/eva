@@ -4,12 +4,15 @@ Run from the repository root with Node, Bun, pnpm and Chrome installed. Set CHRO
 
     pnpm bench:startup --output before.json
     pnpm bench:startup --baseline before.json --output after.json
+    pnpm bench:startup --suite interactions
+
+Without `--suite` both suites run. `startup` covers app start, previews, handoff, the dev server and bundle sizes. `interactions` covers route and chat interactions, memory and streaming. CI runs each suite, and the backend suite, on its own runner.
 
 Use the same machine and browser for comparisons. Negative median changes mean faster. CI compares the exact base commit when its artifact is available. The first run or an expired artifact uses the fixed limits alone. The table lists those limits in milliseconds, except the compressed proxy size in KiB. Repeated metrics also fail if the median rises by both more than 50 ms and more than 30%. Treat smaller differences as possible noise. Keep the JSON files outside commits.
 
 ## Backend builds and MCP
 
-Run `pnpm bench:backend --output backend.json` and pass `--baseline backend.json` on subsequent runs. CI keeps backend.json next to startup.json and compares the same base commit. Run `pnpm bench:scale` for Inbox, Needs You and the other query limits, including separate chats and alerts.
+Run `pnpm bench:backend --output backend.json` and pass `--baseline backend.json` on subsequent runs. CI keeps one result per suite and compares the same base commit. Run `pnpm bench:scale` for Inbox, Needs You and the other query limits, including separate chats and alerts. It also runs `payload.bench.ts`, which limits the size of what a query sends: one new step in a 100-step live turn (sent and written), the context meter and the tag picker. Sizes do not depend on the runner, so these limits are tight.
 
 The backend suite uses temporary outputs and fresh incremental TypeScript caches. Three forced comments builds include Node startup and the first build. Five repeats must hit the cache. The callback, annotation and benchmark runner scripts each build once to warm their typecheck cache, then run three times. For these small samples p95 is the maximum. Comments builds also have a 1,900-module limit.
 

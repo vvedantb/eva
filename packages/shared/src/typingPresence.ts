@@ -1,4 +1,5 @@
 import { collectQuestionSteps } from "./chatRows";
+import { isAccentColor, type AccentColor } from "./themeTokens";
 import { parseActivitySteps } from "./utils/parseActivitySteps";
 
 export const TYPING_TIMEOUT_MS = 3000;
@@ -10,18 +11,27 @@ export function chatTypingRoom(conversationId: string): string {
 export interface TypingUser {
   userId: string;
   firstName: string;
+  accentColor?: AccentColor;
 }
 
 type PresenceMember = { userId: string; online: boolean; data?: unknown };
 
 function typingData(
   data: unknown,
-): { isTyping: boolean; firstName: string } | null {
+): (Omit<TypingUser, "userId"> & { isTyping: boolean }) | null {
   if (typeof data !== "object" || data === null) return null;
   if (!("isTyping" in data) || !("firstName" in data)) return null;
   const { isTyping, firstName } = data;
   return typeof isTyping === "boolean" && typeof firstName === "string"
-    ? { isTyping, firstName }
+    ? {
+        isTyping,
+        firstName,
+        ...("accentColor" in data &&
+        typeof data.accentColor === "string" &&
+        isAccentColor(data.accentColor)
+          ? { accentColor: data.accentColor }
+          : {}),
+      }
     : null;
 }
 
@@ -33,8 +43,9 @@ export function typingUsersFrom(
   for (const member of members ?? []) {
     if (member.userId === selfId || !member.online) continue;
     const data = typingData(member.data);
-    if (data?.isTyping)
-      users.push({ userId: member.userId, firstName: data.firstName });
+    if (!data?.isTyping) continue;
+    const { isTyping: _, ...typer } = data;
+    users.push({ userId: member.userId, ...typer });
   }
   return users;
 }

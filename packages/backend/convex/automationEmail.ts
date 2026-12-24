@@ -5,6 +5,7 @@ import { getEvaBaseUrl } from "./_env/webAppUrl";
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { sendEmail } from "./email";
 import { renderAutomationEmail } from "./_automations/email";
 import {
@@ -31,13 +32,17 @@ async function changelogFeedbackUrlBuilder(
 }
 
 /**
- * Delivers a run's `sent` email to its recipients (`getRunForEmail`).
- * Scheduled once, by the mutation that marks the email sent (auto-send
- * or a reviewed draft). A failed send is logged and skipped so it does not
- * abort the batch.
+ * Delivers a run's `sending` email to its recipients (`getRunForEmail`) and
+ * records the outcome. Scheduled once per attempt, by the mutation that marks
+ * the email sending (auto-send, a reviewed draft or a resend). A failed send is logged and skipped
+ * so it does not abort the batch.
  */
 export const sendAutomationEmail = internalAction({
-  args: { runId: v.id("automationRuns") },
+  args: {
+    runId: v.id("automationRuns"),
+    attempt: v.number(),
+    reachedSomeone: v.boolean(),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const run = await ctx.runQuery(internal.automations.getRunForEmail, {
@@ -45,10 +50,8 @@ export const sendAutomationEmail = internalAction({
     });
     if (!run) return null;
 
-    const appUrl = getEvaBaseUrl();
     const { recipients } = run;
-
-    let sent = 0;
+    const undeliveredUserIds: Id<"users">[] = [];
     const failures: string[] = [];
     for (const recipient of recipients) {
       try {
@@ -56,7 +59,7 @@ export const sendAutomationEmail = internalAction({
           automationTitle: run.automationTitle,
           body: run.body,
           publishedAt: run.publishedAt,
-          appUrl,
+          appUrl: getEvaBaseUrl(),
           recipientName: recipient.name,
           feedbackUrl: await changelogFeedbackUrlBuilder(
             args.runId,
@@ -64,18 +67,31 @@ export const sendAutomationEmail = internalAction({
           ),
         });
         await sendEmail({ to: recipient.email, subject: run.subject, html });
-        sent += 1;
       } catch (error) {
+        undeliveredUserIds.push(recipient.userId);
         failures.push(`${recipient.email}: ${String(error)}`);
       }
     }
 
     console.log(
-      `Automation email (${run.automationTitle}): ${sent} sent, ${failures.length} failed of ${recipients.length} recipients.`,
+      `Automation email (${run.automationTitle}): ${recipients.length - failures.length} sent, ${failures.length} failed of ${recipients.length} recipients.`,
     );
     if (failures.length > 0) {
       console.error(`Automation email failures:\n${failures.join("\n")}`);
     }
+    const reachedNobody =
+      !args.reachedSomeone && undeliveredUserIds.length === recipients.length;
+    await ctx.runMutation(internal.automations.finishRunEmail, {
+      runId: args.runId,
+      attempt: args.attempt,
+      outcome:
+        failures.length === 0
+          ? { status: "sent" }
+          : {
+              status: reachedNobody ? "failed" : "sent",
+              undeliveredUserIds,
+            },
+    });
     return null;
   },
 });

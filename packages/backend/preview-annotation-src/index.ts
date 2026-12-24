@@ -1,6 +1,8 @@
 import { formatForDisplay, parseHotkey } from "@tanstack/hotkeys";
 import type { installPreviewHooks } from "./early";
+import { PREVIEW_COMMENTS_UI_ATTRIBUTE } from "@eva/shared/previewCommentsUi";
 import {
+  isolatePreviewOverlays,
   PREVIEW_OVERLAY_Z,
   PREVIEW_PIN_CURSOR,
   previewCommentsDrawerReserve,
@@ -110,7 +112,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     "visible",
     "start",
   ];
-  /** Computed styles sent with a comment; values that are browser defaults are left out. */
   const STYLE_PROPERTIES = [
     "color",
     "background-color",
@@ -617,10 +618,6 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     });
   }
 
-  /**
-   * The element under the pointer, read from the composed path so clicks inside open shadow roots reach the real
-   * element, not its host. Parts of an inline SVG resolve to the `<svg>` itself. Eva's own overlay UI is ignored.
-   */
   function pickTarget(event: MouseEvent): HTMLElement | SVGSVGElement | null {
     const path = event.composedPath();
     for (const node of path) {
@@ -752,6 +749,30 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       code === "key" + key ||
       code === "digit" + key
     );
+  }
+
+  function scopeEscape(event: KeyboardEvent): void {
+    const { target } = event;
+    if (event.key !== "Escape" || !(target instanceof Element)) return;
+    if (!target.hasAttribute(PREVIEW_COMMENTS_UI_ATTRIBUTE)) return;
+    event.stopImmediatePropagation();
+    onKeyDown(event);
+    if (event.defaultPrevented) return;
+    const delivered = event.composedPath()[0]?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: event.key,
+        code: event.code,
+        ctrlKey: event.ctrlKey,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        metaKey: event.metaKey,
+        repeat: event.repeat,
+        isComposing: event.isComposing,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    if (delivered === false) event.preventDefault();
   }
 
   function onKeyDown(event: KeyboardEvent): void {
@@ -1810,6 +1831,8 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     }
   });
 
+  isolatePreviewOverlays();
+  window.addEventListener("keydown", scopeEscape, true);
   document.addEventListener("mousemove", onMouseMove, true);
   document.addEventListener("click", onClick, true);
   document.addEventListener("keydown", onKeyDown, true);

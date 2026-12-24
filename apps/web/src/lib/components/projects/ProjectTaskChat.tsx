@@ -4,7 +4,6 @@ import { Spinner } from "@vvedantb/ui";
 import { TaskSandboxChatPanel } from "@/lib/components/tasks/TaskSandboxChatPanel";
 import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
-import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailControls";
 
 export function ProjectTaskChat({
   taskId,
@@ -31,7 +30,7 @@ export function ProjectTaskChat({
     sandboxStartupActivity,
     handleStartSandbox,
     handleStopSandbox,
-  } = useTaskDetail(taskId, PROJECT_TASK_ROUTING);
+  } = useTaskDetail(taskId);
 
   if (isLoading) {
     return (

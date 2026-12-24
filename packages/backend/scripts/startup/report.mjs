@@ -3,9 +3,7 @@ import { measureBundles, bundleLimits } from "./bundles.mjs";
 import { parseArgs } from "node:util";
 
 export const runs = 20;
-const budgets = {
-  "stream.frame": [50, 50],
-  "stream.heapKiB": [4096, 4096],
+const startup = {
   "route.navigation": [50, 100],
   "route.repository": [50, 100],
   "route.project": [50, 100],
@@ -44,18 +42,33 @@ const budgets = {
   "proxy.upstreamHeaders": [10, 35],
 };
 
-budgets.heapGrowthKiB = [2048, 2048];
+const interactions = {
+  "stream.frame": [50, 50],
+  "stream.heapKiB": [4096, 4096],
+  heapGrowthKiB: [2048, 2048],
+};
 for (const device of ["desktop", "mobile"]) {
   const multiplier = device === "mobile" ? 3 : 1;
   for (const [key, median] of Object.entries({
     query: 100, sidebar: 150, chatOpen: 100, palette: 100, typing: 50, largeDiff: 150, restore: 100, tabSwitch: 50, send: 50, stream: 25, search: 100,
   })) {
-    budgets[device + "." + key] = [median * multiplier, median * multiplier * 2];
+    interactions[device + "." + key] = [median * multiplier, median * multiplier * 2];
   }
-  budgets[device + ".reads"] = [1, 1];
-  budgets[device + ".bytes"] = [1500, 2000];
-  budgets[device + ".streamRows"] = [1, 2];
-  budgets[device + ".slowFrames"] = [1, 4];
+  interactions[device + ".reads"] = [1, 1];
+  interactions[device + ".bytes"] = [1500, 2000];
+  interactions[device + ".streamRows"] = [1, 2];
+  interactions[device + ".slowFrames"] = [1, 4];
+}
+
+const suites = { startup, interactions };
+
+export function benchOptions() {
+  const { values } = parseArgs({ options: {
+    baseline: { type: "string" }, output: { type: "string" }, suite: { type: "string" },
+  } });
+  if (values.suite !== undefined && !Object.hasOwn(suites, values.suite))
+    throw new Error("Unknown suite " + values.suite + ". Use " + Object.keys(suites).join(" or "));
+  return values;
 }
 
 const BASELINE_RUNS = 5;
@@ -87,7 +100,9 @@ export function checkMetric(samples, limits, base, name = "") {
 }
 
 export function report(data, browser) {
-  if (process.env.EVA_BUNDLE_DIR) {
+  const { suite } = benchOptions();
+  const budgets = suite ? { ...suites[suite] } : { ...startup, ...interactions };
+  if (process.env.EVA_BUNDLE_DIR && suite !== "interactions") {
     for (const [name, size] of Object.entries(measureBundles(process.env.EVA_BUNDLE_DIR))) {
       budgets[name] = [bundleLimits[name], bundleLimits[name]];
       data.set(name, [size]);
@@ -102,7 +117,7 @@ export function report(data, browser) {
     measured.set(name, samples);
   }
   writeReport(measured, budgets, [
-    "### Eva startup benchmarks",
+    "### Eva " + (suite ?? "startup") + " benchmarks",
     "",
     "Local Chromium " + browser + ", 20 measured navigations after one warmup. Fixed auth and app fixtures. Milliseconds except KiB, bytes and counts (reads, streamRows and slowFrames).",
     "",
@@ -110,9 +125,7 @@ export function report(data, browser) {
 }
 
 export function writeReport(data, limits, heading, browser) {
-  const { values } = parseArgs({ options: {
-    baseline: { type: "string" }, output: { type: "string" },
-  } });
+  const values = benchOptions();
   const previous = values.baseline && JSON.parse(readFileSync(values.baseline, "utf8"));
   const metrics = {};
   const rows = [

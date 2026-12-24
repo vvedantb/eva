@@ -71,7 +71,7 @@ export const arenaBrowserWorkflow = workflow.define({
       userId: args.userId,
       installationId: args.installationId,
       repo: { id: data.repoId, owner: data.repoOwner, name: data.repoName },
-      sandbox: { kind: "ephemeral", baseBranch: args.branchName },
+      sandbox: { baseBranch: args.branchName },
       agent: { model: "sonnet", allowedTools: "Bash,Read,Glob,Grep" },
       prompt: async (sandboxId) => {
         const { port } = await step.runAction(

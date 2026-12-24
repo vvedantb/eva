@@ -4,7 +4,6 @@ export {
   killSandboxProcess,
   stopSandbox,
   deleteSandbox,
-  archiveSandbox,
   verifySandboxLiveness,
   captureStalledTurnDiagnostics,
 } from "./_sandbox_runtime/lifecycle";
@@ -24,6 +23,7 @@ export {
   watchConvexReadiness,
   getPreviewUrl,
   openPreviewLink,
+  stopPreviewProxy,
   previewUrlForAuthorizedSandbox,
   createOrResumeSandbox,
   fetchBaseBranch,

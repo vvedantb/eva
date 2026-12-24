@@ -571,8 +571,8 @@ export function lookupAccent(accentColor: AccentColor) {
   return table[accentColor];
 }
 
-function isAccentColor(value: string): value is AccentColor {
-  return value in ACCENT_COLORS;
+export function isAccentColor(value: string): value is AccentColor {
+  return Object.hasOwn(ACCENT_COLORS, value);
 }
 
 export const ACCENT_COLOR_KEYS: AccentColor[] = Object.keys(ACCENT_COLORS).filter(isAccentColor);

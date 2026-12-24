@@ -33,6 +33,7 @@ export async function requestCoordinatorWake(
     sessionId?: Id<"sessions">;
     key: string;
     text: string;
+    replyId?: Id<"messages">;
     captureHold?: Doc<"projectCoordinatorWakes">["captureHold"];
   },
 ): Promise<void> {

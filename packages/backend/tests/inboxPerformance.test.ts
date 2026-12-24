@@ -27,8 +27,7 @@ test("project list matches full scheduler facts across task stages, asks and arc
   const expected = await t.run(async ({ db }) => {
     await db.insert("sessions", { coordinatorOf: projectId, userId, repoId,
       title: "Coordinator", status: "closed", lastTurnFinishedAt: 50 });
-    const statuses: Array<"todo" | "draft" | "in_progress" | "code_review" | "business_review" | "cancelled" | "done"> =
-      ["todo", "draft", "in_progress", "code_review", "business_review", "cancelled", "done"];
+    const statuses: Array<"todo" | "draft" | "in_progress" | "done"> = ["todo", "draft", "in_progress", "done"];
     for (const workStatus of statuses) {
       const fields = { repoId, projectId, workStatus, userId, createdBy: userId, status: "closed" as const,
         createdAt: 1, updatedAt: 1, title: workStatus };
@@ -152,7 +151,7 @@ test("independent Inbox sections reproduce the combined result for mixed convers
   await t.run(async ({ db }) => {
     await db.patch(projectId, { lastTurnFinishedAt: 50 });
     await db.insert("chatReads", { userId, repoId, parentId: projectId, lastReadAt: 1, inboxRank: -50 });
-    await db.insert("sessions", { repoId, status: "closed", workStatus: "code_review", prState: "open",
+    await db.insert("sessions", { repoId, status: "closed", workStatus: "in_progress", prState: "open",
       title: "Review", userId, createdBy: userId, createdAt: 10, updatedAt: 20 });
     await db.insert("notifications", { repoId, userId, type: "task_complete",
       title: "Complete", chatTarget: String(projectId), read: false, createdAt: 70 });

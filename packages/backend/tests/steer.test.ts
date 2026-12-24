@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { decideSteerDelivery } from "../convex/_chat/steer";
 import { steerPrompt } from "../convex/_chat/steerClaim";
@@ -219,6 +219,74 @@ describe("native steer through the daemon claim", () => {
       });
       const state = await readState(fixture);
       expect(state.queue).toEqual([
+        { id: steerId, steer: undefined },
+        { id: earlierId, steer: undefined },
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "Stop frees a steer the agent never picked up, so it can still be sent",
+    async () => {
+      const fixture = await createRunningChatFixture();
+      const { t, chatId, earlierId, steerId } = fixture;
+      const sessionId = await t.run(
+        async (ctx) => (await ctx.db.get(chatId))?.sessionId,
+      );
+      if (!sessionId) throw new Error("Session not found");
+
+      await t.mutation(api.queuedMessages.steer, { id: steerId });
+      await t.mutation(api._sessions.execution.cancelSessionExecution, {
+        sessionId,
+      });
+      const state = await readState(fixture);
+      expect(state.steerRequestedAt).toBeUndefined();
+      expect(state.queue).toEqual([
+        { id: steerId, steer: undefined },
+        { id: earlierId, steer: undefined },
+      ]);
+
+      await t.mutation(api.queuedMessages.steer, { id: steerId });
+      expect((await readState(fixture)).queue).toEqual([
+        { id: earlierId, steer: undefined },
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a closed sandbox frees a steer its agent took but never confirmed",
+    async () => {
+      const fixture = await createRunningChatFixture();
+      const { t, chatId, earlierId, steerId } = fixture;
+      const sessionId = await t.run(
+        async (ctx) => (await ctx.db.get(chatId))?.sessionId,
+      );
+      if (!sessionId) throw new Error("Session not found");
+
+      await t.mutation(api.queuedMessages.steer, { id: steerId });
+      await t.mutation(api._sessions.workflow.claimPendingTurn, {
+        chatId,
+        model: MODEL,
+        acceptTurn: false,
+        acceptSteer: true,
+      });
+      await t.mutation(api._sessions.execution.cancelSessionExecution, {
+        sessionId,
+      });
+      expect((await readState(fixture)).queue[0]).toEqual({
+        id: steerId,
+        steer: "delivering",
+      });
+
+      await t.run(async (ctx) => {
+        await ctx.db.patch(sessionId, { status: "stopping" });
+      });
+      await t.mutation(internal._sessions.sandbox.markSandboxClosed, {
+        sessionId,
+      });
+      expect((await readState(fixture)).queue).toEqual([
         { id: steerId, steer: undefined },
         { id: earlierId, steer: undefined },
       ]);

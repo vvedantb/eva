@@ -30,7 +30,7 @@ import {
   type ProjectTaskFacts,
   type ProjectTaskStage,
 } from "./projectStatus";
-import type { TaskStatus } from "./taskMeta";
+import type { TaskStatus, WorkReview } from "./taskMeta";
 import { workCreatedAt } from "./quickTaskFilters";
 
 export const PROJECT_FIXED_TAB_LABEL = {
@@ -48,8 +48,8 @@ export function projectLinkedTaskNumId(
   return tasks.find((row) => row._id === sessionId && row.locked !== true)?.numId;
 }
 
-export const PROJECT_ROUTINES_TAB = "routines";
-export const PROJECT_ROUTINES_TAB_LABEL = "Routines";
+export const ROUTINES_TAB = "routines";
+export const ROUTINES_TAB_LABEL = "Routines";
 export const ROUTINES_EMPTY_LABEL = "No routines";
 export const ROUTINE_LAST_RUN_FAILED_LABEL = "Last run failed";
 
@@ -128,6 +128,8 @@ export interface ProjectTaskRow {
   numId?: number;
   workStatus: TaskStatus;
   prState?: Doc<"sessions">["prState"];
+  review?: WorkReview;
+  isExecuting?: boolean;
   approvedAt?: number;
   handedToCoordinatorAt?: number;
   run?: Doc<"sessions">["run"];
@@ -147,13 +149,14 @@ export function projectTaskFactsFromRow(
     numId: row.numId,
     status: row.workStatus,
     prState: row.prState,
+    waitsOnPerson: row.review !== undefined,
     approved: row.locked === true || row.approvedAt !== undefined,
     withCoordinator:
       row.workStatus === "todo" && row.handedToCoordinatorAt !== undefined,
     halted: failed && !scheduled ? "failed" : undefined,
     usageLimited: false,
-    runPending: false,
-    turnOpen: false,
+    runPending: row.isExecuting === true,
+    turnOpen: row.isExecuting === true,
     scheduled,
     coordinatorRetries: row.coordinatorRetries,
     opus: false,
@@ -321,22 +324,18 @@ function projectTaskReason(
         ? "Run failed, Eva will retry"
         : PROJECT_TASK_DISPLAY_STATUS_LABELS.working;
     case "idle":
-      if (view.stage === "in_review") {
-        if (row.prState === "draft") return "Draft PR";
-        if (row.prState === "merged") return "PR merged";
-        return WITH_COORDINATOR_LABEL;
+      if (view.stage === "todo") {
+        return view.withCoordinator === true
+          ? WITH_COORDINATOR_LABEL
+          : "Waiting for a free slot";
       }
-      return view.withCoordinator === true
-        ? WITH_COORDINATOR_LABEL
-        : "Waiting for a free slot";
+      if (row.prState === "draft") return "Draft PR";
+      return row.prState === "merged" ? "PR merged" : WITH_COORDINATOR_LABEL;
     case "archived":
       if (row.deletedAt !== undefined) return archiveCopy("task").state;
-      if (row.workStatus === "cancelled") {
-        return facts.mergedIntoNumId !== undefined
-          ? `Added to #${facts.mergedIntoNumId}`
-          : "Cancelled";
-      }
-      return row.prState === "merged" ? "Merged" : "Done";
+      if (facts.mergedIntoNumId !== undefined) return `Added to #${facts.mergedIntoNumId}`;
+      if (row.prState === "merged") return "Merged";
+      return row.prState === "closed" ? "Closed" : "Done";
     case "blocked":
       break;
   }
@@ -448,8 +447,6 @@ export function projectTaskStageLabel(stage: ProjectTaskStage): string {
       return "In review";
     case "launched":
       return "Done";
-    case "cancelled":
-      return "Cancelled";
   }
 }
 

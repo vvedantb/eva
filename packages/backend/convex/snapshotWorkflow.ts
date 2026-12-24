@@ -111,7 +111,7 @@ export const snapshotBuildWorkflow = workflow.define({
       try {
         const created = await step.runAction(
           internal.snapshotActions.createSeedPrepSandbox,
-          { repoId: appRepoId },
+          { repoId: appRepoId, buildId: args.buildId },
           { retry: { maxAttempts: 4, initialBackoffMs: 15000, base: 2 } },
         );
         if (!created.ok) {
@@ -356,7 +356,11 @@ export const snapshotBuildWorkflow = workflow.define({
       const seedImageSnapshot = rebuiltBaseSnapshotId ?? config.baseSnapshotId;
       const created = await step.runAction(
         internal.snapshotActions.createSeedPrepSandbox,
-        { repoId: appRepoId, imageSnapshot: seedImageSnapshot },
+        {
+          repoId: appRepoId,
+          buildId: args.buildId,
+          imageSnapshot: seedImageSnapshot,
+        },
         { retry: { maxAttempts: 4, initialBackoffMs: 15000, base: 2 } },
       );
       if (!created.ok) {

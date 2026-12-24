@@ -18,7 +18,7 @@ import {
   ACCOUNT_PROVIDERS,
   PROVIDER_CREDENTIAL_FIELDS,
 } from "@eva/shared/providerCredentials";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 
 export interface EditingAccount {
@@ -107,18 +107,16 @@ function AddAccountForm({
       return value.length > 0 ? [{ key: field.key, value }] : [];
     });
     const accountId = editing?._id;
-    const successMessage = editing ? "Account updated" : "Account added";
     const errorMessage = editing
       ? "Couldn't update account"
       : "Couldn't add account";
     try {
-      await withMutationToast(
+      await catchMutationError(
         upsert({
           accountId,
           provider,
           credentials,
         }),
-        successMessage,
         errorMessage,
         "account-upsert",
       );

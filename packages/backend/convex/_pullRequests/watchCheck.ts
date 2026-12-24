@@ -266,7 +266,7 @@ export const check = internalAction({
     ): Promise<void> => {
       await ctx.runMutation(internal._pullRequests.watch.recordCheck, {
         pullRequestId,
-        startedAt: watch.startedAt,
+        claimed: watch,
         next,
         ...options,
       });
@@ -312,11 +312,10 @@ export const check = internalAction({
           systemSender: { kind: "prCheck" },
         });
       }
-      if (report.ended === null) {
-        await record(report.next);
-      } else {
-        await record(null, { ended: report.ended });
-      }
+      await record(
+        report.next,
+        report.ended === null ? {} : { ended: report.ended },
+      );
     } catch (error) {
       console.error(
         `[prWatch] check failed for ${claimed.prUrl}:`,

@@ -1,11 +1,13 @@
 import type { Doc } from "@eva/backend";
+import { isLivePrState } from "./prState";
+import type { TaskStatus } from "./taskMeta";
 
-type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
 type PrState = NonNullable<Doc<"sessions">["prState"]>;
 
 export interface TaskStageFacts {
   status: TaskStatus;
   prState?: PrState;
+  waitsOnPerson?: boolean;
 }
 
 export interface ProjectTaskFacts extends TaskStageFacts {
@@ -35,8 +37,7 @@ export type ProjectTaskStage =
   | "launched"
   | "in_review"
   | "in_progress"
-  | "todo"
-  | "cancelled";
+  | "todo";
 
 export type ProjectStage = "done" | "in_progress" | "todo";
 
@@ -48,19 +49,15 @@ export type NeedsYouReason =
   | "review"
   | "question";
 
+/** In review: started work with a live PR, or a mentioned person who owes a reply. */
 export function projectTaskStage(task: TaskStageFacts): ProjectTaskStage {
   switch (task.status) {
     case "done":
-      return task.prState === undefined || task.prState === "merged"
-        ? "launched"
-        : "in_review";
-    case "code_review":
-    case "business_review":
-      return "in_review";
+      return "launched";
     case "in_progress":
-      return "in_progress";
-    case "cancelled":
-      return "cancelled";
+      return isLivePrState(task.prState) || task.waitsOnPerson === true
+        ? "in_review"
+        : "in_progress";
     case "todo":
     case "draft":
       return "todo";
@@ -73,7 +70,7 @@ export function projectTaskNeedsYou(
   task: ProjectTaskFacts,
 ): NeedsYouReason | undefined {
   const stage = projectTaskStage(task);
-  if (stage === "launched" || stage === "cancelled") return undefined;
+  if (stage === "launched") return undefined;
   if (task.usageLimited) return "usage_limit";
   if (task.openAsk === "person") return "question";
   if (task.halted === "failed") {
@@ -92,7 +89,7 @@ export function projectTaskNeedsYou(
 }
 
 export function projectTaskWaitsForCoordinator(task: ProjectTaskFacts): boolean {
-  return task.status !== "cancelled" && task.openAsk === "coordinator";
+  return task.openAsk === "coordinator";
 }
 
 export type ProjectTaskDisplayStatus =
@@ -105,13 +102,13 @@ export function projectTaskDisplayStatus(
   task: ProjectTaskFacts,
 ): ProjectTaskDisplayStatus {
   const stage = projectTaskStage(task);
-  if (stage === "launched" || stage === "cancelled") return "archived";
+  if (stage === "launched") return "archived";
   if (projectTaskNeedsYou(task) !== undefined) return "blocked";
-  if (stage === "in_review") return task.runPending ? "working" : "idle";
-  return stage === "in_progress" ? "working" : "idle";
+  if (stage === "todo") return "idle";
+  return task.runPending || task.turnOpen || task.openAsk === "coordinator" ? "working" : "idle";
 }
 
-export type ProjectTone = "todo" | "in_progress" | "done" | "cancelled" | "warning";
+export type ProjectTone = "todo" | "in_progress" | "done" | "archived" | "warning";
 
 export const PROJECT_STAGE_TONE: Record<ProjectStage, ProjectTone> = {
   todo: "todo",
@@ -123,7 +120,7 @@ export const PROJECT_TASK_DISPLAY_STATUS_TONE: Record<ProjectTaskDisplayStatus, 
   working: "in_progress",
   blocked: "warning",
   idle: "todo",
-  archived: "cancelled",
+  archived: "archived",
 };
 
 export interface ProjectStatus {

@@ -5,7 +5,7 @@ import { useStandupStatuses, useStandupTimeline } from "@eva/shared/standupTimel
 import { IconBrandGithub, IconPlus, IconSunrise } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { Markdown } from "@vvedantb/native-ui/markdown";
-import { Button, EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { Button, EmptyState } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useMutation } from "convex/react";
@@ -37,7 +37,7 @@ export function useMarkStandupsRead(active: boolean) {
 
 export function TodaySection() {
   return (
-    <AppSection icon={IconSunrise} placeholder={<StandupPlaceholders />}>
+    <AppSection icon={IconSunrise}>
       {(filter) => (
         <StandupList repoIds={appIds(filter.apps)} selected={filter.selected} appOf={filter.showApp ? filter.appOf : undefined} />
       )}
@@ -63,7 +63,7 @@ function StandupList({
   const theme = EVA_THEME[useScheme()];
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  if (entries === undefined || !statusLoaded) return <StandupPlaceholders />;
+  if (entries === undefined || !statusLoaded) return null;
   if (entries.length === 0 && anyEnabled) {
     return (
       <EmptyState
@@ -90,10 +90,7 @@ function StandupList({
             fullWidth={false}
             leftIcon={<IconPlus size={16} color={theme.primaryForeground} />}
             onPress={() => {
-              install({ repoId: selected._id, key: DAILY_STANDUP_KEY }).then(
-                () => toast.success("Daily standup switched on", { id: "daily-standup-install" }),
-                () => toast.error("Couldn't switch on Daily standup", { id: "daily-standup-install" }),
-              );
+              install({ repoId: selected._id, key: DAILY_STANDUP_KEY }).catch(() => toast.error("Couldn't switch on Daily standup", { id: "daily-standup-install" }));
             }}
           >
             Turn on Daily standup
@@ -182,22 +179,5 @@ function StandupApp({ app }: { app: App | undefined }) {
         ·
       </Text>
     </>
-  );
-}
-
-function StandupPlaceholders() {
-  const card = EVA_THEME[useScheme()].card;
-  return (
-    <SkeletonList
-      label="Loading standups"
-      count={3}
-      divided={false}
-      className="pl-11 pr-4"
-      renderRow={(row) => (
-        <View className="mb-4 rounded-lg" style={{ backgroundColor: card }}>
-          <SkeletonRow index={row} lines={2} trailing={false} minHeight={160} className="px-4" />
-        </View>
-      )}
-    />
   );
 }

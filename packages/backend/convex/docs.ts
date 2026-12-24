@@ -28,7 +28,6 @@ import {
   prRecapStatusValidator,
   docKindValidator,
   docFields,
-  evaluationStatusValidator,
   messageFields,
 } from "./validators";
 import { chatEntityKindValidator } from "./_validators/enums";
@@ -91,8 +90,6 @@ const docListItemValidator = v.object({
   prRecapOrigin: v.optional(prRecapOriginValidator),
   prRecapError: v.optional(v.string()),
   description: v.optional(v.string()),
-  testGenStatus: v.optional(evaluationStatusValidator),
-  testPrUrl: v.optional(v.string()),
   createdBy: v.optional(v.id("users")),
   createdAt: v.number(),
   updatedAt: v.number(),
@@ -135,8 +132,6 @@ function toDocListItem(doc: Doc<"docs">) {
     prRecapOrigin: doc.prRecapOrigin,
     prRecapError: doc.prRecapError,
     description: doc.description,
-    testGenStatus: doc.testGenStatus,
-    testPrUrl: doc.testPrUrl,
     createdBy: doc.createdBy,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
@@ -577,43 +572,6 @@ export const remove = authMutation({
   handler: async (ctx, args) => {
     await getDocWithAccess(ctx.db, args.id, ctx.userId);
     await ctx.db.patch(args.id, { deletedAt: Date.now() });
-    return null;
-  },
-});
-
-/**
- * Appends the caller's own answer to the doc interview. Assistant turns are
- * written only by the interview workflow (internal mutations).
- */
-export const addInterviewMessage = authMutation({
-  args: {
-    id: v.id("docs"),
-    role: v.literal("user"),
-    content: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const doc = await getDocWithAccess(ctx.db, args.id, ctx.userId);
-    const history = doc.interviewHistory ?? [];
-    history.push({
-      role: args.role,
-      content: args.content,
-      userId: ctx.userId,
-    });
-    await ctx.db.patch(args.id, { interviewHistory: history });
-    return null;
-  },
-});
-
-export const clearInterview = authMutation({
-  args: { id: v.id("docs") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await getDocWithAccess(ctx.db, args.id, ctx.userId);
-    await ctx.db.patch(args.id, {
-      interviewHistory: undefined,
-      sandboxId: undefined,
-    });
     return null;
   },
 });

@@ -5,9 +5,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { PromptInputProvider, toast } from "@vvedantb/ui";
+import { IconArrowBackUp } from "@tabler/icons-react";
+import { Button, PromptInputProvider, chatInputContainerClass, cn, toast } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
 import { EVA_MENTION_ITEM } from "@eva/shared";
+import type { PreviewCommentRequest } from "@eva/shared/previewComments";
 import type { MentionEditorHandle } from "@/lib/components/mentions";
 import {
   PeopleMentionInput,
@@ -21,6 +23,8 @@ import {
   describeFailedAttachments,
   useUploadChatAttachments,
 } from "@/lib/components/chat/imageAttachments";
+
+const EVA_TOKEN = new Map([[`@${EVA_MENTION_ITEM.label}`, EVA_MENTION_ITEM.id]]);
 
 type RenderMentionInput = (props: MentionInputProps) => ReactNode;
 
@@ -49,6 +53,7 @@ interface ReplyComposerProps {
     attachmentStorageIds: Id<"_storage">[],
   ) => Promise<unknown>;
   placeholder?: string;
+  request?: PreviewCommentRequest | null;
 }
 
 export function ReplyComposer(props: ReplyComposerProps) {
@@ -63,6 +68,7 @@ function ReplyComposerBody({
   repoId,
   onSend,
   placeholder = "Reply…",
+  request = null,
 }: ReplyComposerProps) {
   const renderMentionInput = use(ReplyMentionInputContext);
   const mentionRef = useRef<MentionEditorHandle>(null);
@@ -100,9 +106,27 @@ function ReplyComposerBody({
     setPhase("editing");
   };
 
+  const fillRequest = (text: string) => {
+    mentionRef.current?.addTokenMap(EVA_TOKEN);
+    setText(`@${EVA_MENTION_ITEM.label} ${text}`);
+    mentionRef.current?.focus();
+  };
+
   return (
+    <>
+    {request && text === "" ? (
+      <Button
+        size="sm"
+        variant="secondary"
+        className="mb-2 h-7 px-2 text-xs"
+        onClick={() => fillRequest(request.text)}
+      >
+        <IconArrowBackUp className="size-3.5" aria-hidden />
+        {request.label}
+      </Button>
+    ) : null}
     <div
-      className="rounded-surface bg-card px-3 py-2"
+      className={cn("rounded-surface px-3 py-2", chatInputContainerClass)}
       {...files.dropProps}
       {...files.pasteProps}
     >
@@ -131,5 +155,6 @@ function ReplyComposerBody({
         />
       </div>
     </div>
+    </>
   );
 }

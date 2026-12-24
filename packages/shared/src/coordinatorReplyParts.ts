@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { CONVEX_ID_PATTERN } from "./mentionText";
 import { messageTextPreview } from "./replyThreads";
 
 export type ReplyBubble = { text: string; quotedMessageId?: string };
@@ -21,7 +20,7 @@ export function hasReplyParts(content: string): boolean {
   return HAS_REPLY_PART.test(content);
 }
 
-const messageIdSchema = z.string().trim().regex(CONVEX_ID_PATTERN);
+const messageIdSchema = z.string().trim().min(1);
 const partTextSchema = z.string().trim().min(1);
 
 function readPart(rawText: string, rawId?: string): ReplyBubble | null {

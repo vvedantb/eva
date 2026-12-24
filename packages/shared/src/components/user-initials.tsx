@@ -1,6 +1,5 @@
 import { api, PERSONALISATION_PRESETS } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
 import {
   HoverCard,
   HoverCardContent,
@@ -9,55 +8,29 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  UserAvatar,
   cn,
+  userAvatarTone,
 } from "@vvedantb/ui";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { CHAT_AVATAR_SIZE } from "../chatAvatar";
 import { compactRelativeTime } from "../utils/dates";
-import { userInitials, type UserInitialsFields } from "./userInitials";
-
-const ONLINE_THRESHOLD_MS = 120_000;
+import { PRESENCE_DOT_COLOR, presenceOf, type Presence } from "../userPresence";
+import { userDisplayName } from "./userInitials";
+import { UserCardFooterContext, type UserProfile } from "./userCardFooter";
+import type { UserInitialsFields } from "./userInitialsFields";
 
 type UserFields = UserInitialsFields & { lastSeenAt?: number | null };
 
-type AvatarSize = "sm" | "md" | "lg" | "xl" | "chat";
+type AvatarSize = "sm" | "md" | "lg" | "chat";
 
-const AVATAR_SIZE_CLASS: Record<AvatarSize, string> = {
-  sm: "size-5 text-[10px]",
-  md: "size-7 text-[11px]",
-  lg: "size-9 text-[13px]",
-  xl: "size-14 text-lg",
-  chat: "text-[11px]",
+const AVATAR_PX: Record<AvatarSize, number> = {
+  sm: 20,
+  md: 28,
+  lg: 36,
+  chat: CHAT_AVATAR_SIZE,
 };
-
-export function InitialsAvatar({
-  initials,
-  size = "sm",
-  className,
-}: {
-  initials: string;
-  size?: AvatarSize;
-  className?: string;
-}) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex shrink-0 select-none items-center justify-center rounded-full bg-accent-soft font-medium leading-none text-accent-soft-foreground",
-        AVATAR_SIZE_CLASS[size],
-        className,
-      )}
-      style={
-        size === "chat"
-          ? { width: CHAT_AVATAR_SIZE, height: CHAT_AVATAR_SIZE }
-          : undefined
-      }
-    >
-      {initials}
-    </span>
-  );
-}
 
 const USER_ID_PATTERN = /^[a-z0-9_]{16,40}$/;
 
@@ -65,19 +38,11 @@ function isUsersTableId(id: string): id is Id<"users"> {
   return USER_ID_PATTERN.test(id);
 }
 
-function getUserName(user: UserFields): string {
-  return (
-    `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() ||
-    user.fullName ||
-    ""
-  );
-}
-
 export function UserInitials({
   userId,
   user: preloadedUser,
   hideLastSeen,
-  size,
+  size = "sm",
   disableProfileCard,
 }: {
   userId?: Id<"users">;
@@ -93,36 +58,31 @@ export function UserInitials({
   const user = preloadedUser ?? fetchedUser;
   if (!user) return null;
 
-  const name = getUserName(user);
-  const online = !!user.lastSeenAt && Date.now() - user.lastSeenAt < 120_000;
-  const presenceSuffix = online
-    ? " · Online"
-    : user.lastSeenAt
-      ? ` · Active ${compactRelativeTime(user.lastSeenAt)}`
-      : "";
+  const name = userDisplayName(user);
+  const presence = presenceOf(user.lastSeenAt, Date.now());
   const tooltip = (
     <>
       <span data-pii>{name}</span>
-      {presenceSuffix}
+      {presence.kind === "offline" ? "" : ` · ${presenceLabel(presence)}`}
     </>
   );
   const dotSize =
-    size === "xl"
-      ? "h-4 w-4"
-      : size === "lg"
-        ? "h-3.5 w-3.5"
-        : size === "md"
-          ? "h-3 w-3"
-          : "h-2 w-2";
+    size === "lg"
+      ? "h-3.5 w-3.5"
+      : size === "md"
+        ? "h-3 w-3"
+        : "h-2 w-2";
 
   const avatar = (
-    <div className="relative flex items-center justify-center rounded-full">
-      <InitialsAvatar initials={userInitials(user)} size={size} />
-      {!hideLastSeen && user.lastSeenAt && (
+    <div className="relative flex w-fit shrink-0 items-center justify-center rounded-full">
+      <UserAvatar user={user} size={AVATAR_PX[size]} />
+      {!hideLastSeen && (
         <span
-          className={`absolute bottom-0 left-0 ${dotSize} block rounded-full border-2 border-background ${
-            online ? "bg-success" : "bg-warning"
-          }`}
+          className={cn(
+            "absolute bottom-0 right-0 block rounded-full border-2 border-background",
+            dotSize,
+          )}
+          style={{ backgroundColor: PRESENCE_DOT_COLOR[presence.kind] }}
         />
       )}
     </div>
@@ -153,8 +113,6 @@ export function UserInitials({
   );
 }
 
-type UserProfile = NonNullable<FunctionReturnType<typeof api.users.get>>;
-
 function getRoleLabel(role: UserProfile["role"]): string | null {
   if (role === "business") return PERSONALISATION_PRESETS.business.label;
   if (role === "dev") return PERSONALISATION_PRESETS.dev.label;
@@ -162,50 +120,36 @@ function getRoleLabel(role: UserProfile["role"]): string | null {
   return null;
 }
 
-function getDisplayName(user: UserProfile): string {
-  const fromParts = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
-  if (fromParts) return fromParts;
-  if (user.fullName?.trim()) return user.fullName.trim();
-  if (user.email?.trim()) return user.email.trim();
-  return "Unknown";
+function presenceLabel(presence: Presence): string {
+  if (presence.kind === "online") return "Online";
+  if (presence.kind === "away") {
+    return `Active ${compactRelativeTime(presence.lastSeenAt)}`;
+  }
+  return "Offline";
 }
 
-function getPresence(lastSeenAt?: number | null): {
-  label: string;
-  online: boolean;
-} {
-  if (!lastSeenAt) {
-    return { label: "Offline", online: false };
-  }
-  const online = Date.now() - lastSeenAt < ONLINE_THRESHOLD_MS;
-  if (online) {
-    return { label: "Online", online: true };
-  }
-  return { label: `Active ${compactRelativeTime(lastSeenAt)}`, online: false };
-}
-
-function MailIcon({ className }: { className?: string }) {
+function ProfileCardShell({
+  washColor,
+  footer,
+  children,
+}: {
+  washColor?: string;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.75}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
+    <div
+      className="rounded-surface bg-popover/95 p-3 text-popover-foreground smooth-shadow-ring-lg backdrop-blur-md"
+      style={
+        washColor
+          ? {
+              backgroundImage: `linear-gradient(color-mix(in oklch, ${washColor} 18%, transparent), transparent 4.5rem)`,
+            }
+          : undefined
+      }
     >
-      <rect x="3" y="5" width="18" height="14" rx="2.5" />
-      <path d="m3.5 7 8.5 6 8.5-6" />
-    </svg>
-  );
-}
-
-function ProfileCardShell({ children }: { children: ReactNode }) {
-  return (
-    <div className="overflow-hidden rounded-surface bg-popover/95 text-popover-foreground smooth-shadow-ring-lg backdrop-blur-md">
-      {children}
+      <div className="flex min-h-13 items-center gap-3">{children}</div>
+      {footer}
     </div>
   );
 }
@@ -215,13 +159,12 @@ export function UserProfileHoverCardBody({ userId }: { userId: string }) {
     api.users.get,
     isUsersTableId(userId) ? { id: userId } : "skip",
   );
+  const renderFooter = useContext(UserCardFooterContext);
 
   if (user === undefined) {
     return (
       <ProfileCardShell>
-        <div className="flex items-center justify-center py-10">
-          <Spinner size="sm" />
-        </div>
+        <Spinner size="sm" className="mx-auto" />
       </ProfileCardShell>
     );
   }
@@ -229,88 +172,52 @@ export function UserProfileHoverCardBody({ userId }: { userId: string }) {
   if (user === null) {
     return (
       <ProfileCardShell>
-        <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-          User not found
-        </p>
+        <p className="mx-auto text-sm text-muted-foreground">User not found</p>
       </ProfileCardShell>
     );
   }
 
-  const name = getDisplayName(user);
-  const roleLabel = getRoleLabel(user.role);
-  const presence = getPresence(user.lastSeenAt);
+  const name = userDisplayName(user);
+  const email = user.email?.trim();
+  const presence = presenceOf(user.lastSeenAt, Date.now());
+  const details = [getRoleLabel(user.role), presenceLabel(presence)]
+    .filter((detail) => detail !== null)
+    .join(" · ");
 
   return (
-    <ProfileCardShell>
-      <div
-        className="relative h-14"
-        style={{ backgroundColor: "color-mix(in oklch, var(--ambient-1) 8%, transparent)" }}
-      >
-        <div
-          className="pointer-events-none absolute -right-4 -top-8 size-20 rounded-full blur-2xl"
-          style={{ backgroundColor: "color-mix(in oklch, var(--ambient-1) 30%, transparent)" }}
-        />
-        <div
-          className="pointer-events-none absolute -bottom-7 -left-6 size-20 rounded-full blur-2xl"
-          style={{ backgroundColor: "color-mix(in oklch, var(--ambient-2) 22%, transparent)" }}
+    <ProfileCardShell
+      washColor={userAvatarTone(user).bottom}
+      footer={
+        renderFooter && isUsersTableId(userId)
+          ? renderFooter(userId, user)
+          : null
+      }
+    >
+      <div className="relative shrink-0">
+        <UserAvatar user={user} size={40} />
+        <span
+          className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-popover"
+          style={{ backgroundColor: PRESENCE_DOT_COLOR[presence.kind] }}
+          aria-hidden
         />
       </div>
-
-      <div className="px-4 pb-4">
-        {isUsersTableId(userId) ? (
-          <div className="-mt-8 mb-3 w-fit rounded-full ring-4 ring-popover">
-            <UserInitials
-              userId={userId}
-              user={user}
-              hideLastSeen
-              size="xl"
-              disableProfileCard
-            />
-          </div>
-        ) : null}
-
+      <div className="min-w-0 flex-1">
         <p
           data-pii
-          className="truncate text-[15px] font-medium leading-tight text-foreground"
+          className="truncate text-sm font-medium leading-snug text-foreground"
         >
-          {name}
+          {name || email || "Unknown"}
         </p>
-        {roleLabel ? (
-          <span className="mt-1.5 inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium leading-4 text-accent-soft-foreground">
-            {roleLabel}
-          </span>
+        <p className="truncate text-xs text-muted-foreground">{details}</p>
+        {name && email ? (
+          <p
+            data-pii
+            title={email}
+            className="truncate text-xs text-muted-foreground"
+          >
+            {email}
+          </p>
         ) : null}
-
-        <div className="mt-3.5 space-y-2">
-          {user.email ? (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <MailIcon className="size-3.5 shrink-0 text-muted-foreground/60" />
-              <span data-pii className="truncate">
-                {user.email}
-              </span>
-            </div>
-          ) : null}
-          <div className="flex items-center gap-2 text-xs">
-            <span
-              className="relative flex size-3.5 shrink-0 items-center justify-center"
-              aria-hidden
-            >
-              <span
-                className={
-                  "size-1.5 rounded-full " +
-                  (presence.online ? "bg-success" : "bg-muted-foreground/40")
-                }
-              />
-            </span>
-            <span
-              className={
-                presence.online ? "text-foreground" : "text-muted-foreground"
-              }
-            >
-              {presence.label}
-            </span>
-          </div>
-        </div>
       </div>
     </ProfileCardShell>
   );

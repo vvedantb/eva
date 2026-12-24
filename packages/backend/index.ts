@@ -20,6 +20,7 @@ export {
   parseUsageLimitResetTime,
 } from "./convex/_queues/usageLimitReset";
 export { DAILY_STANDUP_KEY } from "./convex/_automations/systemAutomations";
+export { canResendRunEmail, type RunEmail } from "./convex/_automations/emailStatus";
 export {
   canRunByHand,
   DEFAULT_ISSUE_LABEL,
@@ -45,7 +46,6 @@ export {
   DEFAULT_ACCENT_COLOR,
   FEEDBACK_AUTHORS,
   FEEDBACK_SENTIMENTS,
-  PROJECT_PHASES,
   DEFAULT_AI_MODEL,
   ARTIFACT_STATE_SCOPES,
   CLAUDE_AUTH_ENV_KEYS,

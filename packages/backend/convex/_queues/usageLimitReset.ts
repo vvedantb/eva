@@ -40,8 +40,6 @@ export function parseUsageLimitResetTime(errorMsg: string): number | null {
   if (passedMs >= JUST_PASSED_RESET_MS) {
     resetDate.setUTCDate(resetDate.getUTCDate() + 1);
   } else if (passedMs >= 0) {
-    // A retry right after the reset can still be refused with the old clock
-    // time; that means "any minute now", not this time tomorrow.
     return now.getTime() + RESET_MARGIN_MS;
   }
 
@@ -85,9 +83,8 @@ export function findUsageLimitHold(
   for (const message of messagesNewestFirst) {
     if (message.isSystemAlert === true) continue;
     if (resumeAt === undefined) {
-      // Messages sent since the failure (a project chat shows them at once)
-      // wait behind it; only the next reply ends the hold.
-      if (message.role === "user") continue;
+      const waitsBehindFailure = message.role === "user";
+      if (waitsBehindFailure) continue;
       if (
         message.role !== "assistant" ||
         message.errorType !== "rate_limit" ||

@@ -2,13 +2,12 @@ import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { getUserDisplayName, taskSubscriptionView } from "@eva/shared/taskDetail";
 import { IconBell, IconBellFilled } from "@tabler/icons-react-native";
-import { SheetRow } from "@vvedantb/native-ui/primitives";
+import { SheetRow, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
 export function TaskSubscribers({ sessionId }: { sessionId: Id<"sessions"> }) {
@@ -40,7 +39,7 @@ export function TaskSubscribers({ sessionId }: { sessionId: Id<"sessions"> }) {
       </Pressable>
       <FooterSheet open={open} onOpenChange={setOpen} title="Subscribe">
         <SheetRow
-          leading={you ? <InitialsAvatar user={you} size={20} /> : undefined}
+          leading={you ? <UserAvatar user={you} size={20} /> : undefined}
           title="You"
           active={isSubscribed}
           multiple
@@ -55,7 +54,7 @@ export function TaskSubscribers({ sessionId }: { sessionId: Id<"sessions"> }) {
             {others.map((user) => (
               <SheetRow
                 key={user._id}
-                leading={<InitialsAvatar user={user} size={20} />}
+                leading={<UserAvatar user={user} size={20} />}
                 title={getUserDisplayName(user)}
                 active={ids.has(user._id)}
                 multiple

@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  api,
+  type api,
   INCOMPLETE_PR_RECAP_MESSAGE,
   hasStoredRecap,
   isIncompleteReadyRecap,
@@ -61,9 +61,7 @@ export function DocRecapViewer({
 }) {
   const navigate = useNavigate();
   const { basePath, repoId } = useRepo();
-  const streaming = useQuery(api.streaming.get, {
-    entityId: `pr-recap:${doc._id}`,
-  });
+  const streaming = useStreamingActivity(`pr-recap:${doc._id}`);
   const streamingSteps = parseActivitySteps(streaming?.currentActivity);
   const [copied, setCopied] = useState(false);
   const [sidePanel, setSidePanel] = useState<DocSidePanel>(null);

@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  linearImportedMessage,
   linearImportLabel,
   linearIssueTask,
   parseLinearIdentifiers,
@@ -19,7 +18,7 @@ import { useMutation, useAction } from "convex/react";
 import { api } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { IconAlertCircle } from "@tabler/icons-react";
-import { mutationError, withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError, mutationError } from "@/lib/utils/mutationToast";
 
 interface ImportLinearModalProps {
   isOpen: boolean;
@@ -61,12 +60,11 @@ export function ImportLinearModal({ isOpen, onClose }: ImportLinearModalProps) {
 
       const tasks = issues.map(linearIssueTask);
 
-      await withMutationToast(
+      await catchMutationError(
         createQuickTasksBatch({
           repoId: repo._id,
           tasks,
         }),
-        linearImportedMessage(issues.length),
         "Couldn't import from Linear",
         "linear-import",
       );

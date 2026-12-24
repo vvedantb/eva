@@ -42,6 +42,7 @@ export function useSandboxFileContents({
     );
   });
   const loadedFor = useRef<string>("");
+  const shown = useRef({ key: "", read: 0 });
 
   useEffect(() => {
     if (!filePath) {
@@ -56,6 +57,8 @@ export function useSandboxFileContents({
     }
 
     const key = fileCacheKey(sandboxId, filePath);
+    const { read } = shown.current;
+    shown.current = { key, read };
     const attempt = `${key} ${refreshKey}`;
     if (attempt === loadedFor.current) return;
     loadedFor.current = attempt;
@@ -63,7 +66,7 @@ export function useSandboxFileContents({
     const cached = fileCache.get(key);
     setState(cached ?? { kind: "loading" });
 
-    let cancelled = false;
+    const replaced = () => shown.current.read !== read;
     void (async () => {
       try {
         const media = mediaFileForPath(filePath);
@@ -73,7 +76,7 @@ export function useSandboxFileContents({
             repoId,
             path: filePath,
           });
-          if (cancelled) return;
+          if (replaced()) return;
           if (res.status === "ok") {
             const payload: LoadedPayload = {
               kind: "media",
@@ -99,7 +102,7 @@ export function useSandboxFileContents({
           repoId,
           path: filePath,
         });
-        if (cancelled) return;
+        if (replaced()) return;
         if (res.status === "ok") {
           const payload: LoadedPayload = {
             kind: "loaded",
@@ -114,7 +117,7 @@ export function useSandboxFileContents({
           setState({ kind: res.status });
         }
       } catch (err) {
-        if (cancelled) return;
+        if (replaced()) return;
         loadedFor.current = "";
         setState({
           kind: "error",
@@ -124,7 +127,7 @@ export function useSandboxFileContents({
     })();
 
     return () => {
-      cancelled = true;
+      shown.current = { key: "", read: read + 1 };
       loadedFor.current = "";
     };
   }, [
@@ -148,7 +151,10 @@ export function useSandboxFileContents({
         content,
         truncated: false,
       };
-      fileCache.set(fileCacheKey(sandboxId, filePath), payload);
+      const key = fileCacheKey(sandboxId, filePath);
+      fileCache.set(key, payload);
+      if (shown.current.key !== key) return;
+      shown.current = { key, read: shown.current.read + 1 };
       setState(payload);
       setRevision((n) => n + 1);
     },

@@ -159,11 +159,21 @@ export const buildGroupSnapshot = internalAction({
       logBuild(`group ${args.groupId}: capturing snapshot ${label}`);
       const { snapshotId } = await sandbox.createSnapshot({ name: label });
 
-      await ctx.runMutation(internal.repoGroups.setGroupSeededSnapshot, {
-        groupId: args.groupId,
-        seededSnapshotName: snapshotId,
-        seededFingerprint: fingerprint,
-      });
+      const stored = await ctx.runMutation(
+        internal.repoGroups.setGroupSeededSnapshot,
+        {
+          groupId: args.groupId,
+          seededSnapshotName: snapshotId,
+          seededFingerprint: fingerprint,
+        },
+      );
+      if (!stored) {
+        await client.deleteSnapshot(snapshotId);
+        logBuild(
+          `group ${args.groupId}: changed during the build; discarded snapshot ${snapshotId}`,
+        );
+        return null;
+      }
       logBuild(
         `group ${args.groupId}: snapshot ${snapshotId} stored (fingerprint ${fingerprint})`,
       );

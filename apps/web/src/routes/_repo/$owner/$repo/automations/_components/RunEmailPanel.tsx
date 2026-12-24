@@ -4,6 +4,11 @@ import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
 import {
+  canResendRunEmail,
+  runEmailStatusLabel,
+  type RunEmail,
+} from "@eva/shared/automations";
+import {
   Button,
   Input,
   Spinner,
@@ -15,12 +20,8 @@ import {
 } from "@vvedantb/ui";
 import { IconMail, IconSend, IconTrash } from "@tabler/icons-react";
 import { HtmlPreviewFrame } from "@/lib/components/docs/_components/HtmlPreviewFrame";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError, withMutationToast } from "@/lib/utils/mutationToast";
 
-type RunEmail = NonNullable<Doc<"automationRuns">["email"]>;
 type Mode = "preview" | "edit";
 const EMAIL_MODES: ReadonlyArray<Mode> = ["preview", "edit"];
 
@@ -33,16 +34,38 @@ export function RunEmailPanel({
 }) {
   if (email.status !== "draft") {
     return (
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <IconMail size={12} className="shrink-0" />
         <span className="truncate">
-          {email.status === "sent" ? "Email sent" : "Email discarded"}:{" "}
-          {email.subject}
+          {runEmailStatusLabel(email)}: {email.subject}
         </span>
-      </p>
+        {canResendRunEmail(email) ? <ResendButton runId={runId} /> : null}
+      </div>
     );
   }
   return <EmailDraft runId={runId} email={email} />;
+}
+
+function ResendButton({ runId }: { runId: Doc<"automationRuns">["_id"] }) {
+  const resendEmail = useMutation(api.automations.resendRunEmail);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="shrink-0"
+      onClick={() =>
+        void withMutationToast(
+          resendEmail({ runId }),
+          "Sending email",
+          "Couldn't send the email",
+          "automation-email-send",
+        )
+      }
+    >
+      <IconSend size={14} />
+      Send again
+    </Button>
+  );
 }
 
 function EmailDraft({
@@ -134,9 +157,8 @@ function EmailDraft({
           size="sm"
           variant="ghost"
           onClick={() =>
-            void withMutationToast(
+            void catchMutationError(
               discardEmail({ runId }),
-              "Email discarded",
               "Couldn't discard the email",
               "automation-email-discard",
             )
@@ -151,7 +173,7 @@ function EmailDraft({
           onClick={() =>
             void withMutationToast(
               sendEmail({ runId }),
-              "Email sent",
+              "Sending email",
               "Couldn't send the email",
               "automation-email-send",
             )

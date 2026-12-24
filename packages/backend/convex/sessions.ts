@@ -67,14 +67,15 @@ export {
   markTitleRegenerating,
   applyRegeneratedTitle,
   getRevertContext,
+  beginRestore,
+  finishRestore,
 } from "./_sessions/internal";
 
 export {
   listByProject,
   getWork,
   legacyTaskPage,
-  listWork,
-  listBoardNav,
+  listTags,
   listDeletedWork,
   listAttachments,
 } from "./_agentTasks/queries";

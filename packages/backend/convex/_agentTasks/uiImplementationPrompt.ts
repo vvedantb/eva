@@ -19,15 +19,13 @@ export function buildImplementationSteps(
   commitMessage: string,
   uiTask: boolean,
 ): string {
-  const readStep = uiTask ? "2" : "1";
-  const implementStep = uiTask ? "3" : "2";
-  const typecheckStep = uiTask ? "4" : "3";
-  const commitStep = uiTask ? "5" : "4";
+  const implementStep = uiTask ? "2" : "1";
+  const typecheckStep = uiTask ? "3" : "2";
+  const commitStep = uiTask ? "4" : "3";
 
   const locateBlock = uiTask ? `${UI_LOCATE_STEP}\n` : "";
 
-  return `${locateBlock}${readStep}. Read the files you plan to modify before editing them — understand existing code first
-${implementStep}. Implement changes by editing source code files
+  return `${locateBlock}${implementStep}. Implement changes by editing source code files
 ${typecheckStep}. Run \`${typecheckCommand}\`. If it reports errors, fix every one and run it again, up to 3 attempts. If errors remain, commit anyway and list them in your summary.
 ${commitStep}. Commit with message "${commitMessage}"
 The task description wins over these steps (for example "no commits"): skip the matching step.`;

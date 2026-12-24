@@ -7,12 +7,6 @@ import { internal } from "./_generated/api";
 import type { DataModel, Id } from "./_generated/dataModel";
 import { getInstallationOctokit } from "./githubAuth";
 import { extractPrNumber } from "./_github/prUrl";
-import {
-  convertPullRequestToDraft,
-  markPullRequestReadyForReview,
-  removeLegacyDraftLabel,
-  syncPullRequestDraftState,
-} from "./_github/pullRequestDraftState";
 import { taskPullRequestLabels } from "./_github/prLabels";
 import { isBranchNotAheadError } from "./_github/prErrors";
 import {
@@ -139,26 +133,33 @@ async function openTaskPr(
     sessionId,
     prUrl,
     draft,
+    title: data.taskTitle,
   });
   return prUrl;
 }
 
+/**
+ * Opens the PR for the branch a finished turn pushed. The next turn can move
+ * the session to a new branch while this runs. That only happens once the
+ * pushed branch merged, so there is no PR left to open.
+ */
 export const ensureTaskChatPr = internalAction({
-  args: { sessionId: v.id("sessions") },
+  args: { sessionId: v.id("sessions"), branchName: v.string() },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
     const data = await ctx.runQuery(
       internal.taskWorkflow.getTaskPrCreationData,
       { sessionId: args.sessionId },
     );
-    if (data.taskStatus === "cancelled") return null;
+    if (data.taskStatus === "done") return null;
+    if (data.branchName !== args.branchName) return null;
     if (data.branchMerged && data.existingPrUrl === null) return null;
     try {
       await openTaskPr(
         ctx,
         args.sessionId,
         data,
-        data.taskStatus !== "code_review",
+        true,
       );
     } catch (error) {
       if (!isBranchNotAheadError(error)) throw error;
@@ -263,16 +264,19 @@ export const createPullRequest = internalAction({
   },
 });
 
+/**
+ * Gives a pull request its owner's current title, and reads it again after
+ * each write, so renames that overlap end on the last one.
+ */
 export const updatePrTitle = internalAction({
   args: {
     installationId: v.number(),
     repoOwner: v.string(),
     repoName: v.string(),
     prUrl: v.string(),
-    title: v.string(),
   },
   returns: v.null(),
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
     const prNumber = extractPrNumber(args.prUrl);
     if (prNumber === null) return null;
     try {
@@ -284,152 +288,25 @@ export const updatePrTitle = internalAction({
       };
       const pr = await getPullRequest(octokit, target);
       if (pr.merged) return null;
-      await patchPullRequest(octokit, target, { title: `Eva: ${args.title}` });
+      const readTitle = () =>
+        ctx.runQuery(internal._github.prTitleSync.getOwnerTitle, {
+          prUrl: args.prUrl,
+        });
+      let sent: string | null = null;
+      for (
+        let title = await readTitle();
+        title !== null && title !== sent;
+        title = await readTitle()
+      ) {
+        await patchPullRequest(octokit, target, { title: `Eva: ${title}` });
+        sent = title;
+      }
     } catch (error) {
       console.error(
         `[github] Failed to update PR title for ${args.prUrl}: ${errorMessage(error)}`,
       );
     }
     return null;
-  },
-});
-
-export const convertPrToDraft = internalAction({
-  args: {
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    prNumber: v.number(),
-  },
-  returns: v.boolean(),
-  handler: async (_ctx, args) => {
-    try {
-      const octokit = await getInstallationOctokit(args.installationId);
-      const pr = await getPullRequest(octokit, {
-        owner: args.repoOwner,
-        repo: args.repoName,
-        pull_number: args.prNumber,
-      });
-      if (pr.draft) return true;
-      await convertPullRequestToDraft(octokit, pr.node_id);
-      console.log(
-        `[github] Converted PR #${args.prNumber} back to draft (${args.repoOwner}/${args.repoName})`,
-      );
-      return true;
-    } catch (error) {
-      console.error(
-        `[github] Failed to convert PR to draft: ${errorMessage(error)}`,
-      );
-      return false;
-    }
-  },
-});
-
-export const reopenPullRequest = internalAction({
-  args: {
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    prNumber: v.number(),
-    asReady: v.boolean(),
-  },
-  returns: v.boolean(),
-  handler: async (_ctx, args) => {
-    try {
-      const octokit = await getInstallationOctokit(args.installationId);
-      const target = {
-        owner: args.repoOwner,
-        repo: args.repoName,
-        pull_number: args.prNumber,
-      };
-      const initial = await getPullRequest(octokit, target);
-      if (initial.merged) {
-        console.log(
-          `[github] PR #${args.prNumber} is merged — cannot reopen (${args.repoOwner}/${args.repoName})`,
-        );
-        return false;
-      }
-      let pr = initial;
-      if (pr.state === "closed") {
-        pr = await patchPullRequest(octokit, target, { state: "open" });
-        console.log(
-          `[github] Reopened PR #${args.prNumber} (${args.repoOwner}/${args.repoName})`,
-        );
-      }
-      await syncPullRequestDraftState(octokit, pr, args.asReady);
-      if (args.asReady) await removeLegacyDraftLabel(octokit, target, pr);
-      return true;
-    } catch (error) {
-      console.error(
-        `[github] Failed to reopen PR: ${errorMessage(error)}`,
-      );
-      return false;
-    }
-  },
-});
-
-export const closePullRequest = internalAction({
-  args: {
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    prNumber: v.number(),
-  },
-  returns: v.boolean(),
-  handler: async (_ctx, args) => {
-    try {
-      const octokit = await getInstallationOctokit(args.installationId);
-      const target = {
-        owner: args.repoOwner,
-        repo: args.repoName,
-        pull_number: args.prNumber,
-      };
-      const pr = await getPullRequest(octokit, target);
-      if (pr.state === "closed" || pr.merged) return true;
-      await patchPullRequest(octokit, target, { state: "closed" });
-      console.log(
-        `[github] Closed PR #${args.prNumber} (${args.repoOwner}/${args.repoName})`,
-      );
-      return true;
-    } catch (error) {
-      console.error(
-        `[github] Failed to close PR: ${errorMessage(error)}`,
-      );
-      return false;
-    }
-  },
-});
-
-export const markPrReadyForReview = internalAction({
-  args: {
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    prNumber: v.number(),
-  },
-  returns: v.boolean(),
-  handler: async (_ctx, args) => {
-    try {
-      const octokit = await getInstallationOctokit(args.installationId);
-      const target = {
-        owner: args.repoOwner,
-        repo: args.repoName,
-        pull_number: args.prNumber,
-      };
-      const pr = await getPullRequest(octokit, target);
-      await removeLegacyDraftLabel(octokit, target, pr);
-      if (!pr.draft) return true;
-      await markPullRequestReadyForReview(octokit, pr.node_id);
-      console.log(
-        `[github] Marked PR #${args.prNumber} as ready for review (${args.repoOwner}/${args.repoName})`,
-      );
-      return true;
-    } catch (error) {
-      console.error(
-        `[github] Failed to mark PR ready: ${errorMessage(error)}`,
-      );
-      return false;
-    }
   },
 });
 

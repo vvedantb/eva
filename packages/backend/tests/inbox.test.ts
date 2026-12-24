@@ -13,15 +13,15 @@ describe("mergeInboxRows", () => {
   test("one row for each chat, in its most urgent group, chats before alerts", () => {
     const merged = mergeInboxRows([
       { key: "task-a", group: "new" as const, kind: "chat" as const, at: 9 },
-      { key: "task-a", group: "holding" as const, kind: "chat" as const, at: 1 },
+      { key: "task-a", group: "needs_you" as const, kind: "chat" as const, at: 1 },
       { key: "task-b", group: "new" as const, kind: "alert" as const, at: 8 },
       { key: "task-b", group: "new" as const, kind: "chat" as const, at: 2 },
-      { key: "task-c", group: "waiting" as const, kind: "chat" as const, at: 5 },
+      { key: "task-c", group: "needs_you" as const, kind: "chat" as const, at: 5 },
       { key: "note-d", group: "new" as const, kind: "alert" as const, at: 7 },
     ]);
     expect(merged.map((row) => [row.key, row.group, row.kind])).toEqual([
-      ["task-a", "holding", "chat"],
-      ["task-c", "waiting", "chat"],
+      ["task-c", "needs_you", "chat"],
+      ["task-a", "needs_you", "chat"],
       ["note-d", "new", "alert"],
       ["task-b", "new", "chat"],
     ]);
@@ -110,7 +110,11 @@ describe("inbox.list", () => {
         chatId: ids.sessionId,
       });
       expect((await listed()).map(([title]) => title)).toEqual(["Checkout"]);
-      await asUser.mutation(api.inbox.undoDone, { chatId: ids.sessionId, previousDoneAt });
+      await asUser.mutation(api.inbox.undoDone, {
+        chatId: ids.sessionId,
+        previousDoneAt,
+        readNotificationIds: [],
+      });
       expect((await listed()).map(([title]) => title)).toContain("Fix login test");
       await asUser.mutation(api.inbox.markDone, { chatId: ids.sessionId });
       await t.run((ctx) =>

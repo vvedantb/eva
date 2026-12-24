@@ -31,23 +31,6 @@ export function needsYouGroupForProjectTask(
   }
 }
 
-const QUICK_TASK_REVIEW_STATUSES: ReadonlySet<string> = new Set([
-  "code_review",
-  "business_review",
-]);
-
-export function needsYouGroupForQuickTask(task: {
-  status: string;
-  prState?: string;
-  lastRunFailed: boolean;
-}): NeedsYouGroup | undefined {
-  if (task.prState === "open" && QUICK_TASK_REVIEW_STATUSES.has(task.status)) {
-    return "review";
-  }
-  if (task.status === "todo" && task.lastRunFailed) return "failed";
-  return undefined;
-}
-
 export function needsYouGroupForSession(session: {
   prState?: string;
 }): NeedsYouGroup | undefined {

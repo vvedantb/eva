@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, mock, test, vi } from "bun:tes
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { EVA_MENTION_ID } from "@eva/shared";
 import { modules } from "./_helpers/convexModules";
 
@@ -102,11 +101,7 @@ function postRoot(f: Fixture, name: Name, content: string) {
 }
 
 function reply(f: Fixture, name: Name, rootId: Id<"messages">, content: string) {
-  return f.as(name).mutation(api.sessionWorkflow.addReply, {
-    rootId,
-    content,
-    model: DEFAULT_AI_MODEL,
-  });
+  return f.as(name).mutation(api.threads.reply, { rootId, content });
 }
 
 function participants(f: Fixture, rootId: Id<"messages">) {

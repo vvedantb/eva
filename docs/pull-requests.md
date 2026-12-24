@@ -8,7 +8,7 @@ A session, quick task or project can hold several pull requests. Every one is a 
 |---|---|
 | `pullRequests` | One row per PR: `repoId`, `prUrl` (unique), `prNumber`, `headBranch`, `baseBranch`, `title`, `state`, `stateOnArchive`, `primary`, `origin`, `owner`. Indexes `by_pr_url`, `by_session` / `by_task` / `by_project` (on `owner.*`), `by_repo_and_head_branch`. |
 | `owner` | `{ kind: "session", sessionId, sessionRepoId? }` or `{ kind: "project", projectId }`. Every piece of work (standalone, project session, Draft) is a session, so its PRs are session-owned. A linked repo's PR names its `sessionRepos` row. `{ kind: "task", taskId }` is old data until `dataMigrations:tasksIntoSessions` runs. |
-| `primary` | The PR Eva's own flow opened for the owner's current branch. At most one per owner; a newer Eva PR demotes the old one. Drives Send for Review, title sync and draft/ready sync. |
+| `primary` | The PR Eva's own flow opened for the owner's current branch. At most one per owner; a newer Eva PR demotes the old one. Drives Mark PR ready and title sync. |
 | `origin` | `eva` when Eva's flow opened it, `agent` when it was attached from a webhook (the agent or a person opened it on an Eva branch). |
 | `sessions/projects.prUrl, prState, prCount` | Summary, written only by `syncOwnerPrSummary`, so list rows need no join. `prUrl` is the primary (else the newest). `prState` stays live while any PR is live, then reads merged if any merged, else closed. With one PR it is exactly that PR. |
 
@@ -23,7 +23,7 @@ All writes go through `_pullRequests/store.ts`. Nothing else patches a PR row or
 ## Lifecycle rules
 
 - **Session:** archives when every PR it holds is terminal; a reopened PR brings it back. Archive closes every live PR and remembers each state; unarchive reopens exactly those.
-- **Quick task:** moves to done when every PR is terminal and one merged, cancelled when all closed unmerged. Cancel closes every live PR; un-cancel reopens them.
+- **Work status:** a merge moves only project work to Done. Work outside a project waits for Mark as Done, and its card shows a Merged or Closed badge. Marking work Done never closes a PR.
 - **Project:** draft/ready events on the primary PR move the review phase. Merging the PR of the current branch starts a new branch version. The project completes (or cancels) once every PR is terminal.
 - Opening a PR or refreshing one is decided by `isFirstTaskOnBranch`: is there a live PR on the branch the run pushes to.
 

@@ -32,10 +32,7 @@ import { RebuildRequiredWarning } from "./_components/RebuildRequiredWarning";
 import { BuildRow } from "./_components/BuildRow";
 import { SnapshotStatusTab } from "./_components/SnapshotStatusTab";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 function NoSnapshotConfigured() {
   return (
@@ -99,9 +96,8 @@ export function SnapshotsClient({
   const handleDelete = async () => {
     if (!snapshot) return;
     try {
-      await withMutationToast(
+      await catchMutationError(
         deleteRepoSnapshot({ repoSnapshotId: snapshot._id }),
-        "Snapshot config deleted",
         "Couldn't delete snapshot config",
         "snapshot-config-delete",
       );

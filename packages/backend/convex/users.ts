@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalQuery, type DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { roleUserValidator } from "./validators";
+import { accentColorValidator, roleUserValidator } from "./validators";
 import { authQuery } from "./functions";
 import { getUserPresenceRow, mergeLastSeen } from "./_users/lastSeen";
 import { collectDirectoryUserIds, isDirectoryPeer } from "./_users/directory";
@@ -51,6 +51,7 @@ export const get = authQuery({
       firstName: v.optional(v.string()),
       lastName: v.optional(v.string()),
       fullName: v.optional(v.string()),
+      accentColor: v.optional(accentColorValidator),
       email: v.optional(v.string()),
       role: v.optional(roleUserValidator),
       lastSeenAt: v.optional(v.number()),
@@ -70,6 +71,7 @@ export const get = authQuery({
       firstName: user.firstName,
       lastName: user.lastName,
       fullName: user.fullName,
+      accentColor: user.customTheme?.accentColor,
       email: peer ? user.email : undefined,
       role: user.role,
       lastSeenAt: seen.lastSeenAt,
@@ -161,6 +163,7 @@ export const listTeamWithMembers = authQuery({
           firstName: v.optional(v.string()),
           lastName: v.optional(v.string()),
           fullName: v.optional(v.string()),
+          accentColor: v.optional(accentColorValidator),
           lastSeenAt: v.optional(v.number()),
           lastSeenPath: v.optional(v.string()),
         }),
@@ -214,6 +217,7 @@ export const listTeamWithMembers = authQuery({
                 firstName: user.firstName,
                 lastName: user.lastName,
                 fullName: user.fullName,
+                accentColor: user.customTheme?.accentColor,
                 lastSeenAt: seen.lastSeenAt,
                 lastSeenPath: seen.lastSeenPath,
               },
@@ -241,6 +245,7 @@ const publicProfileValidator = v.object({
   firstName: v.optional(v.string()),
   lastName: v.optional(v.string()),
   fullName: v.optional(v.string()),
+  accentColor: v.optional(accentColorValidator),
   role: v.optional(roleUserValidator),
 });
 
@@ -278,6 +283,7 @@ function toPublicProfiles(users: Array<Doc<"users"> | null>) {
             firstName: user.firstName,
             lastName: user.lastName,
             fullName: user.fullName,
+            accentColor: user.customTheme?.accentColor,
             role: user.role,
           },
         ]

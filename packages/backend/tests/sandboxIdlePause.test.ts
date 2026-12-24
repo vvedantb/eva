@@ -1,10 +1,11 @@
 import { convexTest } from "convex-test";
+import { Presence } from "@convex-dev/presence";
 import presenceTest from "@convex-dev/presence/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { internal } from "../convex/_generated/api";
+import { components, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import { sandboxPausedAlertText } from "@eva/shared";
+import { sandboxPausedAlertText, sandboxPresenceRoomId } from "@eva/shared";
 import { modules } from "./_helpers/convexModules";
 import { insertProjectSession, insertStandaloneSession } from "./_helpers/sessions";
 
@@ -42,7 +43,7 @@ async function fixture() {
       repoId,
       userId,
       title: "Idle task",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       status: "active",
       sandboxId: "sbx-task",
       createdAt: now - 3 * HOUR,
@@ -210,13 +211,53 @@ describe("idle pause sweep", () => {
       const paused = await t.mutation(internal.sandboxIdlePause.pause, {
         kind: "session",
         entityId: String(sessionId),
-        idleMinutes: 120,
       });
       expect(paused).toBe(false);
       expect(await sessionStatus(t, sessionId)).toBe("active");
     },
     TIMEOUT_MS,
   );
+
+  for (const [change, arrive] of [
+    [
+      "a person opens the tab",
+      (f: Fixture) =>
+        f.t.run(async (ctx) => {
+          await new Presence(components.presence).heartbeat(
+            ctx,
+            sandboxPresenceRoomId(String(f.sessionId)),
+            String(f.userId),
+            "tab",
+            10_000,
+          );
+        }),
+    ],
+    [
+      "a person uses the sandbox",
+      (f: Fixture) =>
+        f.t.mutation(internal._sandbox.activity.touchUser, {
+          kind: "session",
+          entityId: String(f.sessionId),
+          source: "terminal",
+        }),
+    ],
+    ["an admin switches the setting off", (f: Fixture) => setMode(f.t, "off")],
+  ] as const) {
+    test(
+      `the pause mutation refuses when ${change} after the sweep read it`,
+      async () => {
+        const f = await fixture();
+        await arrive(f);
+        const paused = await f.t.mutation(internal.sandboxIdlePause.pause, {
+          kind: "session",
+          entityId: String(f.sessionId),
+        });
+        expect(paused).toBe(false);
+        expect(await sessionStatus(f.t, f.sessionId)).toBe("active");
+      },
+      TIMEOUT_MS,
+    );
+  }
 
   test(
     "a paused stop settles with the idle divider, not the generic one",
@@ -226,7 +267,6 @@ describe("idle pause sweep", () => {
       const paused = await t.mutation(internal.sandboxIdlePause.pause, {
         kind: "session",
         entityId: String(taskSessionId),
-        idleMinutes: 42,
       });
       expect(paused).toBe(true);
       await t.mutation(internal._sessions.sandbox.markSandboxClosed, {
@@ -311,23 +351,33 @@ describe("sandbox owner state (leak sweep)", () => {
   );
 
   test(
-    "a doc interview VM is wanted only through its agent grace",
+    "an automation run VM is wanted only through its agent grace",
     async () => {
-      const { t, repoId } = await fixture();
+      const { t, repoId, userId } = await fixture();
       await setMode(t, "on");
       const now = Date.now();
-      const docId = await t.run(async (ctx) => {
-        const docId = await ctx.db.insert("docs", {
+      const runId = await t.run(async (ctx) => {
+        const automationId = await ctx.db.insert("automations", {
           repoId,
-          title: "Spec",
-          content: "",
-          sandboxId: "sbx-doc",
+          title: "Nightly audit",
+          description: "Audit the repo",
+          cronSchedule: "",
+          enabled: true,
+          createdBy: userId,
           createdAt: now - 3 * HOUR,
           updatedAt: now - 3 * HOUR,
         });
+        const runId = await ctx.db.insert("automationRuns", {
+          automationId,
+          repoId,
+          status: "running",
+          startedAt: now - 3 * HOUR,
+          acknowledged: false,
+          sandboxId: "sbx-run",
+        });
         await ctx.db.insert("turns", {
-          entityId: docId,
-          streamingEntityId: String(docId),
+          entityId: runId,
+          streamingEntityId: String(runId),
           state: "done",
           open: false,
           turnStartedAt: now - 2 * 60_000,
@@ -337,11 +387,11 @@ describe("sandbox owner state (leak sweep)", () => {
           model: "claude:sonnet",
           repoId,
         });
-        return docId;
+        return runId;
       });
       const state = () =>
         t.query(internal.sandboxIdlePause.getSandboxOwnerState, {
-          sandboxId: "sbx-doc",
+          sandboxId: "sbx-run",
         });
 
       expect(await state()).toBe("wanted");
@@ -350,14 +400,14 @@ describe("sandbox owner state (leak sweep)", () => {
         for (const turn of await ctx.db.query("turns").collect()) {
           await ctx.db.patch(turn._id, { finishedAt: now - HOUR });
         }
-        await ctx.db.patch(docId, { activeWorkflowId: "stale-workflow" });
+        await ctx.db.patch(runId, { activeWorkflowId: "stale-workflow" });
       });
       expect(await state()).toBe("closed");
       expect(
         await t.query(internal.sandboxIdlePause.listLeakedSandboxes, {
-          sandboxIds: ["sbx-doc"],
+          sandboxIds: ["sbx-run"],
         }),
-      ).toEqual([{ sandboxId: "sbx-doc", repoId }]);
+      ).toEqual([{ sandboxId: "sbx-run", repoId }]);
     },
     TIMEOUT_MS,
   );

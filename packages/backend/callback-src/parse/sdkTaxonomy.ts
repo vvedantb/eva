@@ -151,6 +151,15 @@ function parseModelReroute(event: JsonObject): CanonicalEvent[] | null {
       trimmedString(event.content);
     return pushNoticeStep("Model rerouted", reason);
   }
+  if (subtype === "model_refusal_fallback") {
+    return pushNoticeStep(
+      "Request declined, model changed",
+      trimmedString(event.content),
+    );
+  }
+  if (subtype === "model_refusal_no_fallback") {
+    return pushNoticeStep("Request declined", trimmedString(event.content));
+  }
   if (subtype === "informational") {
     const content = trimmedString(event.content);
     if (

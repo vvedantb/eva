@@ -3,7 +3,7 @@ import { patchLoadedQuery } from "@vvedantb/server";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { archiveCopy } from "@eva/shared";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 
 export function useProjectUnarchive(
   repoIdOf: (id: Id<"projects">) => Id<"githubRepos"> | undefined,
@@ -21,7 +21,7 @@ export function useProjectUnarchive(
   return (ids: ReadonlyArray<Id<"projects">>) => {
     const copy = archiveCopy("project", ids.length);
     return Promise.all(ids.map((id) => unarchiveProject({ id }))).then(
-      () => mutationSuccess(copy.unarchived, "project-unarchive"),
+      () => undefined,
       () => mutationError(copy.unarchiveFailed, "project-unarchive"),
     );
   };

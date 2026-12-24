@@ -9,7 +9,7 @@ import {
   requireTeamOwner,
 } from "./functions";
 import { getUserPresenceRow, mergeLastSeen } from "./_users/lastSeen";
-import { teamMemberRoleValidator } from "./validators";
+import { accentColorValidator, teamMemberRoleValidator } from "./validators";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
 import { LIST_LIMIT } from "./_shared/readLimits";
 
@@ -98,6 +98,7 @@ export const teammateValidator = v.object({
   _id: v.id("users"),
   fullName: v.optional(v.string()),
   email: v.optional(v.string()),
+  accentColor: v.optional(accentColorValidator),
 });
 
 export async function listRepoTeammates(
@@ -124,6 +125,7 @@ export async function listRepoTeammates(
             _id: user._id,
             fullName: user.fullName,
             email: callerOnTeam ? user.email : undefined,
+            accentColor: user.customTheme?.accentColor,
           },
         ]
       : [],

@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
   webhookEventStatusValidator,
+  commentWorkStageValidator,
   messageFields,
   aveThreadFields,
   automationFields,
@@ -66,7 +67,7 @@ import {
   projectTaskReportFields,
   projectTaskBatchFields,
   projectCoordinatorWakeFields,
-  projectRoutineFields,
+  projectRoutineValidator,
   notificationFields,
   repoEnvVarFields,
   repoSnapshotFields,
@@ -181,10 +182,9 @@ const schema = defineSchema({
   projectCoordinatorWakes: defineTable(projectCoordinatorWakeFields)
     .index("by_project_and_key", ["projectId", "key"])
     .index("by_project_and_sent", ["projectId", "sentAt"]),
-  projectRoutines: defineTable(projectRoutineFields).index(
-    "by_project_and_enabled",
-    ["projectId", "enabled"],
-  ),
+  projectRoutines: defineTable(projectRoutineValidator)
+    .index("by_project_and_enabled", ["projectId", "enabled"])
+    .index("by_session_and_enabled", ["sessionId", "enabled"]),
   messages: defineTable(messageFields)
     .index("by_parent", ["parentId"])
     .index("by_parent_and_role", ["parentId", "role"])
@@ -273,6 +273,12 @@ const schema = defineSchema({
       "deletedAt",
       "coordinatorRetries",
     ])
+    .index("by_repo_project_deleted_review", [
+      "repoId",
+      "projectId",
+      "deletedAt",
+      "review.askedAt",
+    ])
     .index("by_project_deleted_pr", ["projectId", "deletedAt", "prState"])
     .index("by_coordinator_of", ["coordinatorOf"])
     .index("by_preview_of", ["previewOf"])
@@ -318,7 +324,11 @@ const schema = defineSchema({
     commentId: v.id("messages"),
     sessionId: v.id("sessions"),
     linkedAt: v.number(),
-  }).index("by_session_and_comment", ["sessionId", "commentId"]),
+    stage: v.optional(commentWorkStageValidator),
+  })
+    .index("by_session_and_comment", ["sessionId", "commentId"])
+    .index("by_comment", ["commentId"])
+    .index("by_awaited_preview", ["stage.awaitingPreviewOf"]),
   previewOrigins: defineTable({
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
@@ -343,7 +353,16 @@ const schema = defineSchema({
     currentContent: v.optional(v.string()),
     pendingQuestion: v.optional(v.string()),
     lastUpdatedAt: v.optional(v.number()),
+    chunks: v.optional(
+      v.array(
+        v.object({ id: v.id("streamingActivityChunks"), hash: v.string() }),
+      ),
+    ),
   }).index("by_entity", ["entityId"]),
+  streamingActivityChunks: defineTable({
+    entityId: v.string(),
+    steps: v.string(),
+  }),
   daemonLaunchLeases: defineTable({
     entityId: v.string(),
     expiresAt: v.number(),
@@ -367,8 +386,7 @@ const schema = defineSchema({
     .index("by_source_project", ["sourceProjectId"])
     .index("by_chat_parent", ["chatParentId"])
     .index("by_repo_and_pr_url", ["repoId", "prUrl"])
-    .index("by_repo_and_numId", ["repoId", "numId"])
-    .index("by_sandbox", ["sandboxId"]),
+    .index("by_repo_and_numId", ["repoId", "numId"]),
 
   chatLogEntries: defineTable(chatLogEntryFields)
     .index("by_source_session", ["sourceSessionId"])
@@ -421,6 +439,7 @@ const schema = defineSchema({
       "read",
     ])
     .index("by_repo", ["repoId"])
+    .index("by_chat_target_type_read", ["chatTarget", "type", "read"])
     .index("by_type_and_read_and_createdAt", ["type", "read", "createdAt"]),
   pushTokens: defineTable({
     userId: v.id("users"),
@@ -466,6 +485,10 @@ const schema = defineSchema({
   routedMessages: defineTable(routedMessageFields)
     .index("by_thread", ["threadId"])
     .index("by_thread_and_created", ["threadId", "createdAt"]),
+  githubWebhookDeliveries: defineTable({ deliveryId: v.string() }).index(
+    "by_delivery_id",
+    ["deliveryId"],
+  ),
   githubWebhookEvents: defineTable({
     event: v.string(),
     action: v.string(),

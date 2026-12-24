@@ -21,6 +21,14 @@ mock.module("../config.js", () => {
     sandbox.root + "/persist/" + provider;
   return {
     ...original,
+    SYSTEM_PROMPT: "current instructions",
+    CLAUDE_BASE_CONFIG_DIR: sandbox.root + "/no-base-config",
+    CLAUDE_RUNTIME_CONFIG_DIR: runtime("claude"),
+    CLAUDE_LOCAL_PROJECT_DIR: runtime("claude") + "/projects",
+    CLAUDE_LOCAL_STATE_FILE: runtime("claude") + "/session-state.json",
+    CLAUDE_PERSIST_DIR: persist("claude"),
+    CLAUDE_PERSIST_PROJECT_DIR: persist("claude") + "/projects",
+    CLAUDE_PERSIST_STATE_FILE: persist("claude") + "/session-state.json",
     CODEX_RUNTIME_HOME_DIR: runtime("codex"),
     CODEX_PERSIST_DIR: persist("codex"),
     CODEX_LOCAL_STATE_FILE: runtime("codex") + "/session-state.json",
@@ -43,6 +51,11 @@ mock.module("../config.js", () => {
 
 const { callbackState: S, resetStateForTests } =
   await import("../runtime/state.js");
+const {
+  prepareClaudeSessionState,
+  syncClaudeStateToPersist,
+  takeInstructionUpdate,
+} = await import("../session/claudeSession.js");
 const { prepareCodexSessionState, syncCodexStateToPersist } =
   await import("../session/codexSession.js");
 const { prepareCursorSessionState, syncCursorStateToPersist } =
@@ -116,4 +129,47 @@ describe.each(providers)("$name session across a sandbox restart", (p) => {
 
     expect(p.prepare()).toEqual({ mode: "none", sessionId: null });
   });
+});
+
+describe("a saved Claude chat gets the current Eva instructions", () => {
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+  const claudeDir = sandbox.root + "/persist/claude";
+
+  function saveChat(state: { deliveredSystemPrompt?: string }): void {
+    mkdirSync(claudeDir + "/projects", { recursive: true });
+    writeFileSync(claudeDir + "/projects/" + sessionId + ".jsonl", "{}\n");
+    writeFileSync(
+      claudeDir + "/session-state.json",
+      JSON.stringify({ resumeSessionId: sessionId, ...state }),
+    );
+  }
+
+  beforeEach(() => {
+    process.env.CLAUDE_SESSION_ID = sessionId;
+  });
+
+  afterEach(() => {
+    delete process.env.CLAUDE_SESSION_ID;
+  });
+
+  test.each([
+    ["changed since its last turn", { deliveredSystemPrompt: "old" }],
+    ["were never recorded for it", {}],
+  ])("once, when they %s", (_, state) => {
+    saveChat(state);
+    expect(prepareClaudeSessionState().mode).toBe("resume");
+
+    expect(takeInstructionUpdate()).toContain("current instructions");
+    expect(takeInstructionUpdate()).toBeNull();
+
+    syncClaudeStateToPersist("test");
+    restartSandbox();
+    expect(prepareClaudeSessionState().mode).toBe("resume");
+    expect(takeInstructionUpdate()).toBeNull();
+  }, 30_000);
+
+  test("a fresh chat has them in its system prompt already", () => {
+    expect(prepareClaudeSessionState().mode).toBe("session");
+    expect(takeInstructionUpdate()).toBeNull();
+  }, 30_000);
 });

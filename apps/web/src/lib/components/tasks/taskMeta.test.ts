@@ -4,30 +4,55 @@ import {
   applyQuickTaskFilters,
   clearedQuickTaskFilters,
   formatEntityNumLabel,
-  groupByTaskStatus,
+  groupByBoardColumn,
+  groupByReviewer,
   priorityCompare,
   quickTaskFilterChips,
   runAllPlan,
   startAll,
-  statusWorkflowOrder,
   toggleQuickTaskStatus,
 } from "@eva/shared";
+import type { Id } from "@eva/backend";
+import { z } from "zod";
+
+const userId = (id: string) => z.custom<Id<"users">>().parse(id);
+const reviewBy = (...asks: [string, number][]) => ({
+  askedAt: asks[0]?.[1] ?? 0,
+  waitingOn: asks.map(([id, askedAt]) => ({ userId: userId(id), askedAt })),
+});
 
 describe("task meta", () => {
-  it("groups tasks into every status section in workflow order, keeping input order and dropping drafts", () => {
-    const sections = groupByTaskStatus([
-      { id: "a", workStatus: "done" as const },
+  it("files work into the four columns: an open ask puts it In Review, and Done beats the ask", () => {
+    const review = reviewBy(["sam", 5]);
+    const sections = groupByBoardColumn([
+      { id: "a", workStatus: "done" as const, review },
       { id: "b", workStatus: "todo" as const },
-      { id: "c", workStatus: "draft" as const },
-      { id: "d", workStatus: "done" as const },
+      { id: "c", workStatus: "in_progress" as const, review },
+      { id: "d", workStatus: "todo" as const, review },
+      { id: "e", workStatus: "in_progress" as const },
     ]);
-    expect(sections.map((section) => [section.status, section.tasks.map((task) => task.id)])).toEqual([
+    expect(sections.map((section) => [section.column, section.rows.map((row) => row.id)])).toEqual([
       ["todo", ["b"]],
-      ["in_progress", []],
-      ["business_review", []],
-      ["code_review", []],
-      ["done", ["a", "d"]],
-      ["cancelled", []],
+      ["in_progress", ["e"]],
+      ["in_review", ["c", "d"]],
+      ["done", ["a"]],
+    ]);
+  });
+
+  it("groups In Review by the person asked first, the viewer's group first and the longest wait on top", () => {
+    const groups = groupByReviewer(
+      [
+        { id: "a", review: reviewBy(["priya", 30]) },
+        { id: "b", review: reviewBy(["sam", 10], ["priya", 20]) },
+        { id: "c", review: reviewBy(["priya", 25]) },
+        { id: "d", review: reviewBy(["tom", 5]) },
+      ],
+      "priya",
+    );
+    expect(groups.map((group) => [group.userId, group.oldestAskedAt, group.rows.map((row) => row.id)])).toEqual([
+      ["priya", 25, ["c", "a"]],
+      ["tom", 5, ["d"]],
+      ["sam", 10, ["b"]],
     ]);
   });
 
@@ -65,7 +90,7 @@ describe("task meta", () => {
     const filters = { ...QUICK_TASK_LIST_DEFAULTS, user: "u1", statuses: toggleQuickTaskStatus(QUICK_TASK_LIST_DEFAULTS.statuses, "done") };
     expect(quickTaskFilterChips(filters, { user: () => "Ada" })).toEqual([
       { key: "user", text: "Created by: ", person: "Ada" },
-      { key: "statuses", text: "5 Statuses" },
+      { key: "statuses", text: "3 Statuses" },
     ]);
     expect(quickTaskFilterChips({ ...filters, ...clearedQuickTaskFilters() }, { user: () => undefined })).toEqual([]);
     expect(toggleQuickTaskStatus(["todo"], "todo")).toEqual(["todo"]);
@@ -87,11 +112,6 @@ describe("task meta", () => {
       if (task.id === "broken") throw new Error("already running");
     });
     expect(failed).toBe(1);
-  });
-
-  it("sorts drafts after every shown status", () => {
-    expect(statusWorkflowOrder("todo")).toBe(0);
-    expect(statusWorkflowOrder("draft")).toBe(6);
   });
 
   it("labels numbers, nested under a project when there is one", () => {

@@ -1,4 +1,4 @@
-import { useReducer, useState } from "react";
+import { useReducer, useRef, useState } from "react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { transitionReveal } from "./envReveal";
 
@@ -8,6 +8,7 @@ export function useEnvReveal(
 ) {
   const [reveals, dispatch] = useReducer(transitionReveal, new Map());
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const hide = (key: string) => dispatch({ type: "hide", key });
 
@@ -37,7 +38,8 @@ export function useEnvReveal(
     if (value === null) return;
     await navigator.clipboard.writeText(value);
     setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1500);
+    clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(() => setCopiedKey(null), 1500);
   };
 
   return {

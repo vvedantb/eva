@@ -12,6 +12,7 @@ import { sessionSandboxProfile } from "../convex/_sessions/owner";
 import { COORDINATOR_VCPUS } from "../convex/_sandbox/provider";
 import { modules } from "./_helpers/convexModules";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
+import { insertWorkSession } from "../convex/_sessions/work";
 import { ensureCoordinatorSession } from "../convex/_sessions/ownedSession";
 import { findMainChat } from "../convex/_sessionChats/helpers";
 import { createProjectSession, sessionAndChat } from "./_helpers/projectSessions";
@@ -315,7 +316,59 @@ describe("who starts project tasks", () => {
   );
 
   test(
-    "marking the project Done cancels its scheduled tasks",
+    "a scheduled run that cannot start says why",
+    async () => {
+      const f = await fixture(1);
+      const due = Date.now() - 1;
+      const [projectTask] = f.tasks;
+      const ownTask = await f.t.run(async (ctx) => {
+        const repo = await ctx.db.get(f.repoId);
+        if (!repo) throw new Error("repo missing");
+        const session = await insertWorkSession(ctx, {
+          repo,
+          createdBy: f.userId,
+          title: "Nightly",
+          workStatus: "todo",
+        });
+        return session._id;
+      });
+      for (const sessionId of [projectTask, ownTask]) {
+        await f.t.run(async (ctx) => {
+          const jobId = await ctx.scheduler.runAfter(
+            86_400_000,
+            internal.taskWorkflow.executeScheduledTask,
+            { sessionId },
+          );
+          await ctx.db.patch(sessionId, {
+            workStatus: "in_progress",
+            run: { state: "scheduled", at: due, jobId },
+          });
+        });
+        await f.t.mutation(internal.taskWorkflow.executeScheduledTask, {
+          sessionId,
+          scheduledAt: due,
+        });
+      }
+      const [notifications, wakes] = await f.t.run((ctx) =>
+        Promise.all([
+          ctx.db.query("notifications").collect(),
+          ctx.db.query("projectCoordinatorWakes").collect(),
+        ]),
+      );
+      expect(
+        notifications.map((row) => [row.userId, row.title, row.message]),
+      ).toEqual([
+        [f.userId, "Scheduled run skipped: Nightly", "It was no longer in To Do."],
+      ]);
+      expect(wakes.map((row) => row.text)).toEqual([
+        expect.stringContaining("did not start. It was no longer in To Do."),
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "marking the project Done deletes its scheduled tasks",
     async () => {
       const f = await fixture(0);
       const { sessionIds } = await f.t.mutation(
@@ -334,7 +387,7 @@ describe("who starts project tasks", () => {
         completed: true,
       });
       const task = await taskDoc(f, sessionIds[0]);
-      expect(task.workStatus).toBe("cancelled");
+      expect(task.deletedAt).toBeDefined();
       expect(task.run).toBeUndefined();
       expect(
         await f.asUser.query(api.projects.listScheduledTasks, { projectId: f.projectId }),
@@ -628,7 +681,7 @@ describe("archiving project work", () => {
       const [idle, running, withPr] = f.tasks;
       await f.t.run(async (ctx) => {
         await ctx.db.patch(idle, { workStatus: "in_progress" });
-        await ctx.db.patch(withPr, { workStatus: "code_review" });
+        await ctx.db.patch(withPr, { workStatus: "in_progress" });
       });
       const check = (sessionId: Id<"sessions">) =>
         f.t.query(internal.mcp.projectQueries.assertCoordinatorMayDeleteSession, {
@@ -837,7 +890,7 @@ describe("people's tasks go to the coordinator", () => {
 
       expect(await merge(item, open)).toEqual({ intoNumId: 1 });
       const merged = await taskDoc(f, item);
-      expect(merged.workStatus).toBe("cancelled");
+      expect(merged.workStatus).toBe("done");
       expect(merged.mergedIntoSessionId).toBe(open);
       expect(merged.handedToCoordinatorAt).toBeUndefined();
       await expect(merge(item, open)).rejects.toThrow("not started");

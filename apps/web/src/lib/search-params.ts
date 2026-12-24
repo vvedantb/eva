@@ -9,7 +9,7 @@ import {
   QUICK_TASK_FILTER_DEFAULTS,
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_TIME_RANGES,
-  TASK_STATUSES,
+  BOARD_COLUMNS,
 } from "@eva/shared";
 import { SANDBOX_TABS, type SandboxTab } from "@eva/shared/appTabSlug";
 import type { DocViewerTab } from "./docViewerTabs";
@@ -32,9 +32,9 @@ export const searchParser = parseAsString
   .withOptions(searchOptions);
 
 export const statusesParser = parseAsArrayOf(
-  parseAsStringLiteral(TASK_STATUSES),
+  parseAsStringLiteral(BOARD_COLUMNS),
 )
-  .withDefault([...TASK_STATUSES])
+  .withDefault([...BOARD_COLUMNS])
   .withOptions(searchOptions);
 
 const sortDirections = ["asc", "desc"] as const;
@@ -96,6 +96,7 @@ export function isSessionSandboxTab(s: string): s is SandboxTab {
 }
 
 const NON_VM_SANDBOX_TABS = new Set([
+  "properties",
   "tasks",
   "review",
   "prd",
@@ -104,6 +105,7 @@ const NON_VM_SANDBOX_TABS = new Set([
   "documents",
   "replies",
   "task-replies",
+  "routines",
 ]);
 
 export function isSandboxVmTab(tab: string): boolean {
@@ -113,6 +115,10 @@ export function isSandboxVmTab(tab: string): boolean {
 
 export function isLegacyDesktopSandboxTab(s: string): boolean {
   return s === "desktop";
+}
+
+export function isLegacyTaskSandboxTab(s: string): boolean {
+  return s === "task";
 }
 
 export function isLegacyDiffsSandboxTab(s: string): boolean {
@@ -313,6 +319,7 @@ export const inboxHistoryParser = parseAsBoolean
 
 export const messageLinkParser = parseAsString.withOptions(searchOptions);
 export const previewCommentLinkParser = parseAsString.withOptions(searchOptions);
+export const threadReplyLinkParser = parseAsString.withOptions(searchOptions);
 
 export type { PullRequestListState } from "@eva/shared";
 export const pullRequestListStateParser = parseAsStringLiteral(PR_LIST_STATES)

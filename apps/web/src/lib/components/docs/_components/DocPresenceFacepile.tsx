@@ -2,9 +2,8 @@ import usePresence from "@convex-dev/presence/react";
 import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { Id } from "@eva/backend";
-import { InitialsAvatar } from "@eva/shared/user-initials";
-import { userInitials } from "@eva/shared";
-import { tokenTransition } from "@vvedantb/ui";
+import type { UserInitialsFields } from "@eva/shared";
+import { UserAvatar, UserAvatarOverflow, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 
 export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
@@ -14,6 +13,8 @@ export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
     `doc:${docId}`,
     currentUserId ?? "",
   );
+
+  const users = useQuery(api.users.listAll);
 
   if (!currentUserId) return null;
 
@@ -34,12 +35,18 @@ export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
             transition={tokenTransition.fast}
           >
             {others.slice(0, 5).map((p) => (
-              <UserAvatar key={p.userId} name={p.name} />
+              <PresentUser
+                key={p.userId}
+                name={p.name}
+                user={users?.find((user) => user._id === p.userId)}
+              />
             ))}
             {others.length > 5 && (
-              <span className="ml-1.5 text-xs text-muted-foreground">
-                +{others.length - 5}
-              </span>
+              <UserAvatarOverflow
+                count={others.length - 5}
+                size={28}
+                className="border-2 border-background"
+              />
             )}
           </m.div>
         )}
@@ -48,12 +55,18 @@ export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
   );
 }
 
-function UserAvatar({ name }: { name?: string }) {
+function PresentUser({
+  name,
+  user,
+}: {
+  name?: string;
+  user: UserInitialsFields | undefined;
+}) {
   return (
     <span title={name ?? "User"} className="flex">
-      <InitialsAvatar
-        initials={userInitials({ fullName: name })}
-        size="md"
+      <UserAvatar
+        user={user ?? (name ? { fullName: name } : undefined)}
+        size={28}
         className="border-2 border-background"
       />
     </span>

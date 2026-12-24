@@ -1,10 +1,13 @@
 import { convexTest } from "convex-test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+import { coordinatorWakeMessage } from "@eva/shared";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
+import { commentHintLines } from "../convex/_projects/commentTasks";
 import { requestCoordinatorWake } from "../convex/_projects/coordinatorWake";
+import { splitCoordinatorTurnReply } from "../convex/_projects/replyParts";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { ensureOwnerChat } from "../convex/_sessions/ownedSession";
 import { createProjectSession } from "./_helpers/projectSessions";
@@ -90,6 +93,21 @@ async function coordinatorTurn(f: Fixture, reply: string, prompt?: string) {
 
 describe("a preview comment's work in a project", () => {
   test(
+    "a comment in the coordinator's chat links to the project's Preview tab",
+    async () => {
+      const f = await fixture();
+      await f.t.run((ctx) => ctx.db.patch(f.coordinatorId, { numId: 427 }));
+      expect(
+        await f.asUser.query(api.previewComments.links, { chatId: f.chatId }),
+      ).toMatchObject({
+        chatUrl: "https://eva.test/vvedantb/eva/projects/1",
+        previewUrl: "https://eva.test/vvedantb/eva/projects/1/preview",
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "the coordinator's result on a wake turn shows in the comment's thread, with its question",
     async () => {
       const f = await fixture();
@@ -123,14 +141,17 @@ describe("a preview comment's work in a project", () => {
 
       const wake = await coordinatorTurn(
         f,
-        "The four filters are back. Open [the task](/vvedantb/eva/projects/1/2).",
+        `<reply to="${f.commentId}">The four filters are back. Open [the task](/vvedantb/eva/projects/1/2).</reply>`,
         wakePrompt,
       );
       await f.t.run(async (ctx) => {
-        await ctx.db.patch(wake.placeholderMessageId, {
-          finishedAt: Date.now(),
-          replyQuote: { messageId: f.commentId, text: "Bring back the four filters" },
-        });
+        await ctx.db.patch(wake.placeholderMessageId, { finishedAt: Date.now() });
+        const [session, chat] = await Promise.all([
+          ctx.db.get(f.coordinatorId),
+          ctx.db.get(f.chatId),
+        ]);
+        if (!session || !chat) throw new Error("coordinator chat missing");
+        await splitCoordinatorTurnReply(ctx, { session, chat, turn: wake.turn });
         await ctx.db.patch(f.chatId, {
           pinnedQuestion: {
             payload: JSON.stringify({
@@ -152,26 +173,43 @@ describe("a preview comment's work in a project", () => {
         });
       });
 
-      const thread = await f.asUser.query(api.previewComments.thread, { id: f.commentId });
-      expect(thread.map((post) => post.text)).toEqual([
+      const thread = await f.asUser.query(api.threads.posts, { rootId: f.commentId });
+      const posts = thread?.posts ?? [];
+      expect(posts.map((post) => post.text)).toEqual([
         "I asked task #1 to do it.",
         expect.stringContaining("The four filters are back."),
       ]);
-      expect(thread[1]?.text).toContain("](https://eva.test/vvedantb/eva/projects/1/2)");
+      expect(posts[1]?.text).toContain("](https://eva.test/vvedantb/eva/projects/1/2)");
       const [listed] = await f.asUser.query(api.previewComments.list, { chatId: f.chatId });
       expect(listed?.kind === "message" ? listed.reply : undefined).toEqual({
         status: "done",
         excerpt: "The four filters are back. Open the task.",
       });
 
-      const question = await f.asUser.query(api.previewComments.question, { id: f.commentId });
+      expect(listed?.kind === "message" ? listed.replies : undefined).toBe(2);
+      const { mainChat, notified } = await f.t.run(async (ctx) => {
+        const [messages, notifications] = await Promise.all([
+          ctx.db.query("messages").collect(),
+          ctx.db.query("notifications").collect(),
+        ]);
+        return {
+          mainChat: messages.filter((row) => row.parentId === f.chatId && row.replyTo === undefined),
+          notified: notifications.filter((row) => row.threadRootId === f.commentId),
+        };
+      });
+      expect(mainChat.some((row) => row.content.includes("filters are back"))).toBe(false);
+      expect(mainChat.find((row) => row._id === f.commentId)?.replyCount).toBe(1);
+      expect(notified.map((row) => row.userId)).toEqual([f.userId]);
+
+      const question = await f.asUser.query(api.threads.question, { rootId: f.commentId });
+      expect(question?.kind).toBe("pinned");
       expect(question?.questions.map((entry) => entry.question)).toEqual(["Keep the warning icon?"]);
-      await f.asUser.mutation(api.previewComments.answerQuestion, {
-        id: f.commentId,
-        askedAt: 1,
+      await f.asUser.mutation(api.threads.answerQuestion, {
+        rootId: f.commentId,
+        target: { kind: "pinned", askedAt: 1 },
         answer: "Q: Keep the warning icon?\nA: Keep",
       });
-      expect(await f.asUser.query(api.previewComments.question, { id: f.commentId })).toBeNull();
+      expect(await f.asUser.query(api.threads.question, { rootId: f.commentId })).toBeNull();
       const sent = await f.t.run(async (ctx) => {
         const [messages, queued] = await Promise.all([
           ctx.db.query("messages").collect(),
@@ -180,6 +218,146 @@ describe("a preview comment's work in a project", () => {
         return [...messages, ...queued].some((row) => row.content.includes("A: Keep"));
       });
       expect(sent).toBe(true);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "project news in the same update stays in the main chat",
+    async () => {
+      const f = await fixture();
+      const wake = await coordinatorTurn(
+        f,
+        `<reply to="${f.commentId}">The filters are back.</reply>\nPR 7 is ready to merge.`,
+        coordinatorWakeMessage(["- Task #1 finished a turn."]),
+      );
+      const rows = await f.t.run(async (ctx) => {
+        const [session, chat] = await Promise.all([
+          ctx.db.get(f.coordinatorId),
+          ctx.db.get(f.chatId),
+        ]);
+        if (!session || !chat) throw new Error("coordinator chat missing");
+        await splitCoordinatorTurnReply(ctx, { session, chat, turn: wake.turn });
+        const messages = await ctx.db.query("messages").collect();
+        return messages
+          .filter((row) => row.role === "assistant")
+          .map((row) => ({ id: row._id, text: row.content, replyTo: row.replyTo }));
+      });
+      expect(rows).toEqual([
+        { id: wake.placeholderMessageId, text: "PR 7 is ready to merge.", replyTo: undefined },
+        { id: expect.any(String), text: "The filters are back.", replyTo: f.commentId },
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "the migration moves old follow-ups into the thread once and leaves the direct reply",
+    async () => {
+      const f = await fixture();
+      const ids = await f.t.run(async (ctx) => {
+        const reply = (timestamp: number, content: string) =>
+          ctx.db.insert("messages", {
+            parentId: f.chatId,
+            role: "assistant",
+            content,
+            timestamp,
+            finishedAt: timestamp + 50,
+            replyQuote: { messageId: f.commentId, text: "Bring back the four filters" },
+          });
+        const answerId = await reply(1_000, "Sent to a task.");
+        await ctx.db.patch(f.commentId, { answerId });
+        return { answerId, followUpId: await reply(2_000, "The filters are back.") };
+      });
+      const migrate = () =>
+        f.t.mutation(internal.dataMigrations.moveCommentFollowUpsToThreads, {
+          cursor: null,
+          dryRun: false,
+          oneBatchOnly: true,
+        });
+      await migrate();
+      await migrate();
+      const after = await f.t.run(async (ctx) => ({
+        answer: (await ctx.db.get(ids.answerId))?.replyTo,
+        followUp: (await ctx.db.get(ids.followUpId))?.replyTo,
+        comment: await ctx.db.get(f.commentId),
+        notifications: await ctx.db.query("notifications").collect(),
+      }));
+      expect(after.answer).toBeUndefined();
+      expect(after.followUp).toBe(f.commentId);
+      expect(after.comment).toMatchObject({ replyCount: 1, lastReplyAt: 2_050 });
+      expect(after.notifications).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an answered comment leaves the next updates until more work is sent for it",
+    async () => {
+      const f = await fixture();
+      const link = (linkedAt: number) =>
+        f.t.run(async (ctx) => {
+          const existing = await ctx.db.query("previewCommentTasks").first();
+          if (existing) await ctx.db.patch(existing._id, { linkedAt });
+          else {
+            await ctx.db.insert("previewCommentTasks", {
+              commentId: f.commentId,
+              sessionId: f.taskId,
+              linkedAt,
+            });
+          }
+        });
+      const reply = (timestamp: number) =>
+        f.t.run((ctx) =>
+          ctx.db.insert("messages", {
+            parentId: f.chatId,
+            role: "assistant",
+            content: "Reply",
+            timestamp,
+            finishedAt: timestamp + 50,
+            replyQuote: { messageId: f.commentId, text: "Bring back the four filters" },
+          }),
+        );
+      const hints = () => f.t.run((ctx) => commentHintLines(ctx.db, [f.taskId]));
+
+      await link(1_020);
+      await reply(1_000);
+      expect(await hints()).toHaveLength(1);
+      await reply(2_000);
+      expect(await hints()).toEqual([]);
+      await link(3_000);
+      expect(await hints()).toHaveLength(1);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "the Replies list shows a preview comment with its card and a chat thread as a thread",
+    async () => {
+      const f = await fixture();
+      const chatRootId = await f.t.run(async (ctx) => {
+        await ctx.db.patch(f.commentId, { replyCount: 2, lastReplyAt: 300 });
+        return ctx.db.insert("messages", {
+          parentId: f.chatId,
+          role: "user",
+          content: "Ship it?",
+          timestamp: 100,
+          userId: f.userId,
+          replyCount: 1,
+          lastReplyAt: 200,
+        });
+      });
+      const threads = await f.asUser.query(api.messages.listThreadSummaries, { parentId: f.chatId });
+      expect(
+        threads.map((thread) =>
+          thread.kind === "preview"
+            ? { kind: thread.kind, id: thread.rootId, page: thread.comment.pagePath, replies: thread.comment.replies }
+            : { kind: thread.kind, id: thread.rootId, lastReplyAt: thread.lastReplyAt },
+        ),
+      ).toEqual([
+        { kind: "preview", id: f.commentId, page: "/finder", replies: 2 },
+        { kind: "chat", id: chatRootId, lastReplyAt: 200 },
+      ]);
     },
     TIMEOUT_MS,
   );

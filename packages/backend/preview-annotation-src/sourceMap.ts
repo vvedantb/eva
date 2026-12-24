@@ -8,7 +8,6 @@ export interface StackFrame {
 
 type SourcePosition = Omit<PreviewSourceLocation, "component" | "kind">;
 
-/** [generated column, source index, original line, original column], all 0-based. */
 type Segment = [number, number, number, number];
 
 interface DecodedMap {
@@ -163,7 +162,6 @@ async function loadSourceMap(scriptUrl: string): Promise<SourceMap | null> {
   }
 }
 
-/** Turns a source map entry or a dev server URL into the path an agent can open, such as `src/App.tsx`. */
 function cleanSourcePath(raw: string, base: string): string {
   const bundlerPath = raw
     .replace(/^webpack(-internal)?:\/\/[^/]*\//, "")

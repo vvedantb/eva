@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import {
   internalMutation,
   internalQuery,
+  type MutationCtx,
 } from "../_generated/server";
 import { pendingTurnValidator } from "../_validators/tableFields";
 import { DAEMON_CLAIM_PAUSE_MS } from "../_chat/daemonClaimPause";
@@ -16,27 +17,37 @@ const emptyDaemonEntitySnapshot = {
 
 const DAEMON_LAUNCH_LEASE_MS = 30_000;
 
+/** Takes the lease on `entityId` unless someone holds it. */
+export async function claimLease(
+  ctx: MutationCtx,
+  args: { entityId: string; ttlMs: number },
+): Promise<boolean> {
+  const now = Date.now();
+  const expiresAt = now + args.ttlMs;
+  const existing = await ctx.db
+    .query("daemonLaunchLeases")
+    .withIndex("by_entity", (q) => q.eq("entityId", args.entityId))
+    .unique();
+  if (existing && existing.expiresAt > now) return false;
+  if (existing) {
+    await ctx.db.patch(existing._id, { expiresAt });
+  } else {
+    await ctx.db.insert("daemonLaunchLeases", {
+      entityId: args.entityId,
+      expiresAt,
+    });
+  }
+  return true;
+}
+
 export const claimDaemonLaunchLease = internalMutation({
   args: { entityId: v.string(), ttlMs: v.optional(v.number()) },
   returns: v.boolean(),
-  handler: async (ctx, args) => {
-    const now = Date.now();
-    const expiresAt = now + (args.ttlMs ?? DAEMON_LAUNCH_LEASE_MS);
-    const existing = await ctx.db
-      .query("daemonLaunchLeases")
-      .withIndex("by_entity", (q) => q.eq("entityId", args.entityId))
-      .unique();
-    if (existing && existing.expiresAt > now) return false;
-    if (existing) {
-      await ctx.db.patch(existing._id, { expiresAt });
-    } else {
-      await ctx.db.insert("daemonLaunchLeases", {
-        entityId: args.entityId,
-        expiresAt,
-      });
-    }
-    return true;
-  },
+  handler: async (ctx, args) =>
+    await claimLease(ctx, {
+      entityId: args.entityId,
+      ttlMs: args.ttlMs ?? DAEMON_LAUNCH_LEASE_MS,
+    }),
 });
 
 export const releaseDaemonLaunchLease = internalMutation({

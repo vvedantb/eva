@@ -185,7 +185,7 @@ async function linkedSessionRepo(
  *
  * The home repository is read from the credential row first (pinned when the
  * helper is installed), so sandboxes bound to no eva entity — snapshot
- * seed-prep, ephemeral automation / test-gen / evaluation runs — can fetch and
+ * seed-prep, ephemeral automation / evaluation runs — can fetch and
  * push their own repository. Only sibling reads need the entity's owner.
  */
 export const resolveCredentialRequest = internalQuery({

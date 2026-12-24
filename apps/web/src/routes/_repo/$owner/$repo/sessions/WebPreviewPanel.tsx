@@ -92,6 +92,7 @@ interface WebPreviewPanelProps {
   error: string | null;
   iframeKey: number;
   onRefresh: () => void;
+  onRestartProxy: () => void;
   port: number;
   onPortChange: (port: number) => void;
   portOptions?: readonly PreviewPortOption[];
@@ -117,6 +118,7 @@ export function WebPreviewPanel({
   error,
   iframeKey,
   onRefresh,
+  onRestartProxy,
   port,
   onPortChange,
   portOptions,
@@ -389,6 +391,7 @@ export function WebPreviewPanel({
         previewInfo={previewInfo}
         isLoading={isLoading}
         onRefresh={onRefresh}
+        onRestartProxy={onRestartProxy}
         containerRef={containerRef}
         iframeElement={iframeElement}
         onToggleFullscreen={toggleFullscreen}
@@ -507,7 +510,11 @@ export function WebPreviewPanel({
               onView={viewComment}
               onOpenPage={openPreviewPage}
               onSelectElement={() => changeSelect("drawer")}
-              initialThreadId={linkedComment.id ?? undefined}
+              linkedThread={
+                linkedComment.id === null
+                  ? undefined
+                  : { id: linkedComment.id, replyId: linkedComment.replyId ?? undefined }
+              }
               onClose={closeComments}
             />
           ) : null}

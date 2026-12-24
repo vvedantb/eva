@@ -8,6 +8,8 @@ import {
   type TranscriptMessage,
 } from "@/lib/hooks/useChatTranscript";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
+import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
+import { useHeldResult } from "@vvedantb/ui";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { ChatBody, type ChatBodyProps } from "./ChatBody";
 import { SandboxBranchChip } from "./SandboxBranchChip";
@@ -91,6 +93,7 @@ export function SandboxChatPanel({
   bubbleChat,
   onThreadOpen,
   emptyState,
+  placeholder,
   frame,
   beforeBanner,
   statusChips,
@@ -102,6 +105,7 @@ export function SandboxChatPanel({
     binding: SandboxChatBinding;
     bubbleChat?: BubbleChat;
     emptyState?: ReactNode;
+    placeholder?: string;
   }) {
   const { repo, basePath } = useRepo();
   const { entity, doc, model, ownerLabel, active } = binding;
@@ -117,9 +121,10 @@ export function SandboxChatPanel({
     api.queuedMessages.listByParent,
     liveParentId ? { parentId: liveParentId } : "skip",
   );
-  const chatStreaming = useHeldQuery(
-    api.streaming.get,
-    active && streamingEntityId ? { entityId: streamingEntityId } : "skip",
+  const liveStreamId = active && streamingEntityId ? streamingEntityId : undefined;
+  const chatStreaming = useHeldResult(
+    useStreamingActivity(liveStreamId),
+    liveStreamId ?? null,
   );
   const threadTurn = useHeldQuery(
     api.messages.openThreadTurn,
@@ -275,7 +280,11 @@ export function SandboxChatPanel({
         isExecuting={isExecuting}
         isInputDisabled={composer.isInputDisabled}
         isArchived={isArchived}
-        placeholder={composer.placeholder}
+        placeholder={
+          composer.isInputDisabled
+            ? composer.placeholder
+            : (placeholder ?? composer.placeholder)
+        }
         emptyStateTitle={empty.title}
         emptyStateDescription={empty.description}
         emptyState={emptyState}

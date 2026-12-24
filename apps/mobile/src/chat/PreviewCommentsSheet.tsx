@@ -1,44 +1,35 @@
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { EVA_MENTION_ITEM } from "@eva/shared";
 import { COMMENT_ORDER_KEYS, inCommentOrder } from "@eva/shared/commentOrder";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import {
   groupPreviewCommentsByPage,
   isPreviewCommentResolved,
+  PREVIEW_COMMENT_KEPT_TEXT,
   PREVIEW_COMMENTS_COPY,
-  previewCommentWaitingText,
+  previewCommentHeldText,
+  previewCommentStatus,
 } from "@eva/shared/previewComments";
-import { IconArrowBackUp, IconArrowDown, IconArrowUpRight, IconCheck, IconChevronLeft, IconMessageReply, IconMessages } from "@tabler/icons-react-native";
-import { PromptInput } from "@vvedantb/native-ui/ai";
-import { IconEva } from "@vvedantb/native-ui/brand";
-import { Button, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
+import { IconArrowBackUp, IconArrowDown, IconCheck, IconChevronLeft, IconTrash } from "@tabler/icons-react-native";
+import { Button, ConfirmDialog, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 // oxlint-disable-next-line no-restricted-imports -- CommentThread subscribes to Android back (BackHandler), an external event source.
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BackHandler, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, Text, useWindowDimensions, View } from "react-native";
-import { AttachButton } from "@/chat/AttachButton";
-import { AttachmentChips } from "@/chat/ComposerFooter";
-import { MentionMenu } from "@/chat/MentionMenu";
-import { useMentionComposer } from "@/chat/useMentionComposer";
 import { UserAttachments } from "@/chat/media/UserAttachments";
-import { useAttachments } from "@/chat/useAttachments";
-import { MessageMarkdown } from "@/chat/MentionChip";
-import { QuestionCard } from "@/chat/InlineQuestion";
-import { WorkingBubble } from "@/chat/TypingIndicator";
-import { PreviewCommentMeta } from "@/chat/PreviewCommentMeta";
+import { PreviewCommentContent } from "@/chat/PreviewCommentContent";
+import { ThreadCard } from "@/chat/ThreadCard";
+import { ThreadComposer, ThreadPosts, ViewCommentButton } from "@/chat/ThreadView";
 import { CommentOrderButton, useCommentOrder } from "@/ui/CommentOrderButton";
-import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { StepButton } from "@/ui/StepButton";
 import { useScheme } from "@/ui/theme";
 
 type PreviewComment = FunctionReturnType<typeof api.previewComments.list>[number];
 type PostedComment = Extract<PreviewComment, { kind: "message" }>;
-type ThreadReply = FunctionReturnType<typeof api.previewComments.thread>[number];
 
 type SheetScreen = { kind: "list"; restoreY: number } | { kind: "thread"; id: Id<"messages">; listY: number };
 
@@ -57,7 +48,6 @@ const THREAD_COPY = {
   back: "Back to comments",
   previous: "Previous thread",
   next: "Next thread",
-  viewReplies: (count: number) => `View replies (${count})`,
   replyFailed: "Couldn't post the reply",
   waitForUploads: "Wait for the attachments to upload",
 };
@@ -78,6 +68,14 @@ export function PreviewCommentsSheet({
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.previewComments);
   const [screen, setScreen] = useState<SheetScreen>({ kind: "list", restoreY: 0 });
+  const [deletingId, setDeletingId] = useState<PreviewComment["id"] | null>(null);
+  const removeComment = useMutation(api.previewComments.remove);
+  const deleteComment = (id: PreviewComment["id"]) =>
+    removeComment({ id })
+      .then((removal) => {
+        if (removal !== "deleted") toast.error(PREVIEW_COMMENT_KEPT_TEXT[removal], { id: "preview-comment-delete" });
+      })
+      .catch(() => toast.error(PREVIEW_COMMENTS_COPY.deleteFailed, { id: "preview-comment-delete" }));
   const listY = useRef(0);
   const listScroller = useRef<{ scrollTo: (options: { y: number; animated: boolean }) => void }>(null);
   const listBodyRefProp = { ref: listScroller };
@@ -163,7 +161,7 @@ export function PreviewCommentsSheet({
                     <View key={group.pagePath} className="gap-2">
                       <PagePath path={group.pagePath} />
                       {group.comments.map((comment) => (
-                        <CommentCard key={comment.id} comment={comment} onView={view} onOpenThread={openThread} />
+                        <CommentCard key={comment.id} comment={comment} onView={view} onDelete={setDeletingId} onOpenThread={openThread} />
                       ))}
                     </View>
                   ))}
@@ -172,6 +170,18 @@ export function PreviewCommentsSheet({
             </SheetBody>
           </>
         )}
+        <ConfirmDialog
+          open={deletingId !== null}
+          onOpenChange={(next) => {
+            if (!next) setDeletingId(null);
+          }}
+          title={PREVIEW_COMMENTS_COPY.deleteTitle}
+          confirmLabel={PREVIEW_COMMENTS_COPY.delete}
+          variant="destructive"
+          onConfirm={() => {
+            if (deletingId !== null) void deleteComment(deletingId);
+          }}
+        />
       </SheetContent>
     </Sheet>
   );
@@ -195,39 +205,70 @@ function PagePath({ path }: { path: string }) {
   );
 }
 
-function CommentCard({
+/** A preview comment's card, in the sheet and in the Replies list; `page` shows its page where the list is not grouped by page. */
+export function CommentCard({
   comment,
+  page,
   onView,
+  onDelete,
   onOpenThread,
 }: {
   comment: PreviewComment;
+  page?: ReactNode;
   onView: ((comment: PreviewComment) => void) | undefined;
+  onDelete?: (id: PreviewComment["id"]) => void;
   onOpenThread: (id: Id<"messages">) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
   const resolved = comment.kind === "message" ? comment.resolved : undefined;
-  const waiting = previewCommentWaitingText(comment);
+  const held = previewCommentHeldText(comment);
+  const deleteButton =
+    comment.canDelete && onDelete ? (
+      <HeaderIconButton label={PREVIEW_COMMENTS_COPY.delete} onPress={() => onDelete(comment.id)}>
+        <IconTrash size={16} color={theme.destructive} />
+      </HeaderIconButton>
+    ) : null;
   return (
-    <View className="gap-2 rounded-xl p-2.5" style={{ backgroundColor: theme.card, opacity: resolved ? 0.7 : 1 }}>
-      <View className="flex-row items-center gap-1.5">
-        <InitialsAvatar user={{ fullName: comment.author }} size={16} />
-        <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
-          {comment.author}
-        </Text>
-        <Text className="ml-auto text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
-          {compactRelativeTime(comment.timestamp)}
-        </Text>
-      </View>
-      <Text className="text-sm" style={{ color: theme.foreground }}>
-        {comment.feedback}
-      </Text>
-      <View className="-mb-2">
-        <UserAttachments attachments={previewCommentImages(comment.snapshotUrl, comment.attachments)} />
-      </View>
-      {waiting !== null ? (
+    <ThreadCard
+      avatar={<UserAvatar user={{ fullName: comment.author, accentColor: comment.authorAccent }} size={16} />}
+      author={comment.author}
+      at={comment.timestamp}
+      status={previewCommentStatus(comment)}
+      dimmed={resolved !== undefined}
+      thread={comment.kind === "message" ? { rootId: comment.id, replyCount: comment.replies, lastReplyAt: comment.lastReplyAt } : null}
+      onOpenThread={() => {
+        if (comment.kind === "message") onOpenThread(comment.id);
+      }}
+      actions={
+        comment.kind === "message" ? (
+          <>
+            <ResolveButton comment={comment} />
+            {deleteButton}
+            <View className="flex-1" />
+            {onView ? <ViewCommentButton onPress={() => onView(comment)} /> : null}
+          </>
+        ) : (
+          deleteButton
+        )
+      }
+    >
+      <PreviewCommentContent
+        page={page}
+        text={
+          <Text className="text-sm" style={{ color: theme.foreground }}>
+            {comment.feedback}
+          </Text>
+        }
+        attachments={
+          <View className="-mb-2">
+            <UserAttachments attachments={previewCommentImages(comment.snapshotUrl, comment.attachments)} />
+          </View>
+        }
+      />
+      {held !== null ? (
         <View className="rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
           <Text className="text-xs" style={{ color: theme.warning }}>
-            {waiting}
+            {held}
           </Text>
         </View>
       ) : null}
@@ -236,27 +277,7 @@ function CommentCard({
           Resolved by {resolved.byName} · {compactRelativeTime(resolved.at)}
         </Text>
       ) : null}
-      {comment.kind === "message" ? (
-        <View className="flex-row items-center gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            fullWidth={false}
-            leftIcon={
-              comment.replies > 0 ? <IconMessages size={14} color={theme.foreground} /> : <IconMessageReply size={14} color={theme.foreground} />
-            }
-            onPress={() => onOpenThread(comment.id)}
-          >
-            {comment.replies > 0 ? THREAD_COPY.viewReplies(comment.replies) : PREVIEW_COMMENTS_COPY.reply}
-          </Button>
-          <ResolveButton comment={comment} />
-          <View className="flex-1" />
-          {onView ? (
-            <ViewCommentButton comment={comment} onView={onView} />
-          ) : null}
-        </View>
-      ) : null}
-    </View>
+    </ThreadCard>
   );
 }
 
@@ -281,21 +302,6 @@ function ResolveButton({ comment }: { comment: PostedComment }) {
   );
 }
 
-function ViewCommentButton({ comment, onView }: { comment: PreviewComment; onView: (comment: PreviewComment) => void }) {
-  const theme = EVA_THEME[useScheme()];
-  return (
-    <Button
-      size="sm"
-      variant="secondary"
-      fullWidth={false}
-      leftIcon={<IconArrowUpRight size={14} color={theme.foreground} />}
-      onPress={() => onView(comment)}
-    >
-      {PREVIEW_COMMENTS_COPY.view}
-    </Button>
-  );
-}
-
 function CommentThread({
   comment,
   threads,
@@ -314,12 +320,6 @@ function CommentThread({
   onOpenPage: ((pagePath: string) => void) | undefined;
 }) {
   const theme = EVA_THEME[useScheme()];
-  const replies = useQuery(api.previewComments.thread, { id: comment.id });
-  const reply = useMutation(api.previewComments.reply);
-  const composer = useMentionComposer(repoId, undefined, undefined, [EVA_MENTION_ITEM]);
-  const [phase, setPhase] = useState<"editing" | "sending">("editing");
-  const sending = phase === "sending";
-  const attachments = useAttachments();
   const fillBody = useSheetBodyFillingTallSheet();
   const scroller = useRef<{ scrollToEnd: (options: { animated: boolean }) => void }>(null);
   const sheetBodyRefProp = { ref: scroller };
@@ -339,23 +339,6 @@ function CommentThread({
   const index = threads.findIndex((entry) => entry.id === comment.id);
   const previous = index > 0 ? threads[index - 1] : undefined;
   const next = index >= 0 ? threads[index + 1] : undefined;
-  const send = (text: string) => {
-    const content = composer.tokenize(text).trim();
-    if (!content || sending) return;
-    if (attachments.uploading) {
-      toast.error(THREAD_COPY.waitForUploads);
-      return;
-    }
-    setPhase("sending");
-    reply({ id: comment.id, content, attachments: attachments.storageIds })
-      .then(() => {
-        composer.setText("");
-        attachments.clear();
-      })
-      .catch(() => toast.error(THREAD_COPY.replyFailed, { id: "preview-comment-reply" }))
-      .finally(() => setPhase("editing"));
-  };
-
   return (
     <>
       <SheetHeader className="flex-row items-center gap-1">
@@ -375,26 +358,7 @@ function CommentThread({
         ) : null}
       </SheetHeader>
       <SheetBody {...fillBody} {...sheetBodyRefProp} onScroll={onScroll}>
-        <View className="gap-4 pb-2">
-          <View className="gap-2">
-            <PostHeader avatar={<InitialsAvatar user={{ fullName: comment.author }} size={24} />} author={comment.author} at={comment.timestamp} />
-            <MessageMarkdown content={comment.feedback} />
-            <PreviewCommentMeta
-              comment={comment}
-              images={previewCommentImages(comment.snapshotUrl, comment.attachments)}
-              onOpenPage={onOpenPage}
-            />
-            {onView ? (
-              <View className="flex-row justify-end">
-                <ViewCommentButton comment={comment} onView={onView} />
-              </View>
-            ) : null}
-          </View>
-          {(replies ?? []).map((entry) => (
-            <ThreadReplyRow key={entry.id} reply={entry} />
-          ))}
-          <ThreadQuestion commentId={comment.id} />
-        </View>
+        <ThreadPosts rootId={comment.id} active onOpenPage={onOpenPage} onView={onView} />
       </SheetBody>
       {scrolledUp ? (
         <View className="items-center py-1">
@@ -409,86 +373,7 @@ function CommentThread({
           </Pressable>
         </View>
       ) : null}
-      <PromptInput
-        layout="inline"
-        shape="pill"
-        disabled={sending}
-        status={sending ? "submitted" : "ready"}
-        value={composer.text}
-        onChangeText={composer.setText}
-        onSubmit={send}
-        menu={composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} onDismiss={composer.dismiss} /> : null}
-        placeholder={PREVIEW_COMMENTS_COPY.replyPlaceholder}
-        onPasteImages={attachments.pasteFiles}
-        leading={<AttachButton attachments={attachments} />}
-        header={attachments.items.length > 0 ? <AttachmentChips attachments={attachments} /> : undefined}
-      />
+      <ThreadComposer key={comment.id} rootId={comment.id} repoId={repoId} />
     </>
-  );
-}
-
-function PostHeader({ avatar, author, at }: { avatar: ReactNode; author: string; at: number }) {
-  const theme = EVA_THEME[useScheme()];
-  return (
-    <View className="flex-row items-center gap-2">
-      {avatar}
-      <Text numberOfLines={1} className="min-w-0 shrink font-instrument-sans-medium text-sm" style={{ color: theme.foreground }}>
-        {author}
-      </Text>
-      <Text className="text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
-        {compactRelativeTime(at)}
-      </Text>
-    </View>
-  );
-}
-
-function ThreadQuestion({ commentId }: { commentId: Id<"messages"> }) {
-  const pinned = useQuery(api.previewComments.question, { id: commentId });
-  const answerQuestion = useMutation(api.previewComments.answerQuestion);
-  if (!pinned) return null;
-  return (
-    <View className="pl-8">
-      <QuestionCard
-        key={pinned.askedAt}
-        questions={pinned.questions}
-        onAnswer={async (answer) => {
-          await answerQuestion({ id: commentId, askedAt: pinned.askedAt, answer });
-        }}
-      />
-    </View>
-  );
-}
-
-function ThreadReplyRow({ reply }: { reply: ThreadReply }) {
-  return (
-    <View className="gap-1">
-      <PostHeader
-        avatar={
-          reply.eva ? (
-            <View className="size-6 items-center justify-center">
-              <IconEva title="Eva" size={16} />
-            </View>
-          ) : (
-            <InitialsAvatar user={{ fullName: reply.author }} size={24} />
-          )
-        }
-        author={reply.author}
-        at={reply.timestamp}
-      />
-      <View className="pl-8">
-        {reply.working ? (
-          <WorkingBubble label={PREVIEW_COMMENTS_COPY.working} />
-        ) : (
-          <>
-            <MessageMarkdown content={reply.text} />
-            {reply.attachments.length > 0 ? (
-              <View className="mt-2 -mb-2">
-                <UserAttachments attachments={reply.attachments} />
-              </View>
-            ) : null}
-          </>
-        )}
-      </View>
-    </View>
   );
 }

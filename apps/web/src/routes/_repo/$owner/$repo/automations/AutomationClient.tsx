@@ -41,10 +41,7 @@ import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 import { entityPathSegment } from "@/lib/numId";
 import { isAutomationTab, type AutomationTab } from "@/lib/search-params";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 type Automation = Doc<"automations">;
 
@@ -103,9 +100,8 @@ export function AutomationClient({
             variant="outline"
             disabled={hasActiveRun === true || !automation.description}
             onClick={() =>
-              withMutationToast(
+              catchMutationError(
                 runNow({ automationId: automation._id }),
-                "Run started",
                 "Couldn't start run",
                 "automation-run-now",
               )
@@ -253,20 +249,18 @@ function SettingsForm({
   const commit = (
     fields: Omit<Parameters<typeof updateAutomation>[0], "id">,
   ) =>
-    updateAutomation({ id: automation._id, ...fields })
-      .then(() => {
-        toast.success("Saved", { id: "automation-saved" });
-      })
-      .catch(() => {
+    updateAutomation({ id: automation._id, ...fields }).then(
+      () => undefined,
+      () => {
         toast.error("Couldn't save changes", { id: "automation-saved" });
-      });
+      },
+    );
 
   const handleDelete = async () => {
     setIsDeleting(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         removeAutomation({ id: automation._id }),
-        "Automation deleted",
         "Couldn't delete automation",
         "automation-delete",
       );

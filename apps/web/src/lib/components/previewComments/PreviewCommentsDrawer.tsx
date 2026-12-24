@@ -17,7 +17,9 @@ import { IconClick, IconMessage, IconX } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
 import { usePortalTarget } from "@/lib/portalTarget";
 import {
+  CopyCommentLinkButton,
   PreviewCommentCard,
+  previewCommentHref,
   type PreviewComment,
   usePreviewCommentLinks,
 } from "./PreviewCommentCard";
@@ -55,7 +57,8 @@ import {
   CommentOrderButton,
   useCommentOrder,
 } from "@/lib/components/comments/CommentOrderButton";
-import { PreviewCommentThread } from "./PreviewCommentThread";
+import { ThreadView } from "@/lib/components/comments/ThreadView";
+import { useDeletePreviewComment } from "./useDeletePreviewComment";
 import type { PreviewBox } from "./useIframeBox";
 import type { PinFocus } from "./pinTargets";
 
@@ -128,7 +131,7 @@ export function PreviewCommentsDrawer({
   comments,
   detached,
   focus,
-  initialThreadId,
+  linkedThread,
   previewPath,
   selectShortcut,
   onView,
@@ -143,7 +146,7 @@ export function PreviewCommentsDrawer({
   comments: readonly PreviewComment[];
   detached: ReadonlySet<string>;
   focus: PinFocus | null;
-  initialThreadId?: string;
+  linkedThread?: { id: string; replyId?: string };
   previewPath: string;
   selectShortcut: ReactNode;
   onView: (comment: PreviewComment) => void;
@@ -153,11 +156,12 @@ export function PreviewCommentsDrawer({
 }) {
   const portalTarget = usePortalTarget();
   const links = usePreviewCommentLinks(chatId);
+  const { requestDelete, deleteDialog } = useDeletePreviewComment();
   const [scope, setScope] = useState<"page" | "all">("all");
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const [order, setOrder] = useCommentOrder(COMMENT_ORDER_KEYS.previewComments);
   const [view, setView] = useState<PreviewCommentsView>(
-    initialThreadId ? { kind: "thread", id: initialThreadId } : { kind: "list" },
+    linkedThread ? { kind: "thread", id: linkedThread.id } : { kind: "list" },
   );
   const resizedRef = useRef(false);
   const [shownFocus, setShownFocus] = useState(focus);
@@ -199,7 +203,12 @@ export function PreviewCommentsDrawer({
             comment.kind === "message" && comment.id === view.id,
         )
       : undefined;
-  const openThread = (id: string) => setView({ kind: "thread", id });
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const showView = (next: PreviewCommentsView) => {
+    drawerRef.current?.focus({ preventScroll: true });
+    setView(next);
+  };
+  const openThread = (id: string) => showView({ kind: "thread", id });
   const listScrollTop = useRef(0);
   const returnToThreadId = useRef<string | null>(null);
   const restoreListScroll = (node: HTMLDivElement | null) => {
@@ -336,41 +345,48 @@ export function PreviewCommentsDrawer({
         style={{ overflow: "visible" }}
       >
     <div
+      ref={drawerRef}
+      tabIndex={-1}
       data-testid="preview-comments-drawer"
       onPointerDown={onDragStart}
       onPointerMove={onDragMove}
       onPointerUp={onDragEnd}
       onPointerCancel={onDragEnd}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface bg-background smooth-shadow-ring-lg"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface bg-background smooth-shadow-ring-lg outline-none"
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        if (threadComment) setView({ kind: "list" });
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (threadComment) showView({ kind: "list" });
         else onClose();
       }}
     >
       {threadComment ? (
-        <PreviewCommentThread
+        <ThreadView
           key={threadComment.id}
+          rootId={threadComment.id}
           repoId={repoId}
-          comment={threadComment}
+          active
+          linkHref={(replyId) => previewCommentHref(links, threadComment.id, replyId)}
+          linkedReplyId={
+            linkedThread?.id === threadComment.id ? linkedThread.replyId : undefined
+          }
           detached={detached.has(threadComment.id)}
-          links={links}
+          dragHandle
+          actions={<CopyCommentLinkButton linkHref={previewCommentHref(links, threadComment.id)} />}
           previous={previewThreadStep(threadIds, threadComment.id, -1)}
           next={previewThreadStep(threadIds, threadComment.id, 1)}
           onBack={() => {
             returnToThreadId.current = threadComment.id;
-            setView({ kind: "list" });
+            showView({ kind: "list" });
           }}
           onView={viewComment}
+          onDelete={requestDelete}
           onStep={(id) => {
             const target = comments.find((comment) => comment.id === id);
             if (target?.kind === "message") openThread(target.id);
           }}
-          onOpenPage={
-            pagePathname(threadComment.pagePath) === currentPage
-              ? undefined
-              : (comment) => onOpenPage(comment.pagePath)
-          }
+          {...(pagePathname(threadComment.pagePath) === currentPage
+            ? {}
+            : { onOpenPage })}
           onClose={onClose}
         />
       ) : (
@@ -503,8 +519,9 @@ export function PreviewCommentsDrawer({
                       <PreviewCommentCard
                         comment={comment}
                         detached={detached.has(comment.id)}
-                        links={links}
+                        linkHref={previewCommentHref(links, comment.id)}
                         onView={viewComment}
+                        onDelete={requestDelete}
                         onOpenThread={openThread}
                       />
                     </ListEnter>
@@ -517,6 +534,7 @@ export function PreviewCommentsDrawer({
         </>
       )}
     </div>
+    {deleteDialog}
     <ImageLightbox
       images={screenshot ? [{ url: screenshot, alt: "Comment screenshot" }] : []}
       index={screenshot ? 0 : null}

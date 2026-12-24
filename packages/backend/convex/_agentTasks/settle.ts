@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import {
   internalMutation,
   type DatabaseReader,
@@ -17,7 +17,7 @@ import { onProjectTasksChanged } from "../functions";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import { cancelTaskRunSchedule } from "./runState";
 import { isTrackedWorkflowRunning } from "../workflowManager";
-import { isProjectSession, loadWorkSession } from "../_sessions/record";
+import { asWorkSession, isProjectSession, loadWorkSession } from "../_sessions/record";
 
 export async function branchMerged(
   db: DatabaseReader,
@@ -26,6 +26,16 @@ export async function branchMerged(
 ): Promise<boolean> {
   const rows = await listOwnerPullRequests(db, { kind: "session", sessionId });
   return rows.some((row) => row.state === "merged" && row.headBranch === branch);
+}
+
+/** The session's branch is already merged, so its next turn starts on a new one. */
+export async function needsFreshBranch(
+  db: DatabaseReader,
+  session: Doc<"sessions">,
+): Promise<boolean> {
+  const work = asWorkSession(session);
+  if (!work || work.deletedAt !== undefined) return false;
+  return await branchMerged(db, work._id, taskBranchName(work));
 }
 
 /** A turn is open in the session's chat, or a message waits in its queue. */
@@ -89,7 +99,7 @@ export async function settleSessionPrs(
   if (!session) return false;
   const projectId = session.projectId;
   if (projectId === undefined) return false;
-  if (session.workStatus === "done" || session.workStatus === "cancelled") return false;
+  if (session.workStatus === "done") return false;
   const { prState, prUrl } = await taskPrSummary(ctx.db, sessionId);
   if (prState !== "merged") return false;
   if (await taskRunPending(ctx, sessionId, ownWorkflowId)) return false;

@@ -25,6 +25,7 @@ import {
 import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 import { useRecapChat } from "@/lib/components/chat/useRecapChat";
 import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
+import { useSessionWorkMenu } from "./useSessionWorkMenu";
 
 interface SessionHeaderMenuProps {
   session: Doc<"sessions">;
@@ -57,6 +58,7 @@ export function SessionHeaderMenu({
   const isArchived = session.archive !== undefined;
   const pathSegment = entityPathSegment(session);
   const groupDialog = useGroupIntoProjectDialog(session);
+  const work = useSessionWorkMenu(session._id);
 
   return (
     <>
@@ -67,6 +69,7 @@ export function SessionHeaderMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {work.items}
           <SessionMenuItems
             variant="dropdown"
             session={{ ...session, isExecuting }}
@@ -106,6 +109,7 @@ export function SessionHeaderMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       {groupDialog.dialog}
+      {work.dialog}
       <SessionDialogs
         pathname={pathname}
         renameTarget={renameTarget}

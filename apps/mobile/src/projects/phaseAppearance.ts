@@ -6,7 +6,7 @@ import {
   type ProjectTone,
 } from "@eva/shared/projectStatus";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconAlertTriangle } from "@tabler/icons-react-native";
+import { IconAlertTriangle, IconCircleX } from "@tabler/icons-react-native";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import type { Scheme } from "@/ui/theme";
 
@@ -14,6 +14,10 @@ function toneAppearance(tone: ProjectTone, scheme: Scheme) {
   if (tone === "warning") {
     const warning = EVA_THEME[scheme].warning;
     return { icon: IconAlertTriangle, text: warning, bar: warning, bg: EVA_THEME[scheme].warningBg };
+  }
+  if (tone === "archived") {
+    const { statusCancelled: text, statusCancelledBar: bar, statusCancelledBg: bg } = EVA_THEME[scheme];
+    return { icon: IconCircleX, text, bar, bg };
   }
   return statusAppearance(tone, scheme);
 }

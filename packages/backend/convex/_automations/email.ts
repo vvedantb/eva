@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { marked } from "marked";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
+  internalMutation,
   internalQuery,
   type DatabaseReader,
   type MutationCtx,
@@ -27,11 +28,12 @@ import {
   collectProductUpdateRecipients,
 } from "../users";
 import { loadRunWithAccess } from "./helpers";
+import { canResendRunEmail, type RunEmail } from "./emailStatus";
 import { resolveAutomationDoc } from "./systemAutomations";
 
-type RunEmail = NonNullable<Doc<"automationRuns">["email"]>;
-
 const MAX_SUBJECT_CHARS = 200;
+const CONVEX_ACTION_LIMIT_MS = 10 * 60_000;
+const DELIVERY_TIMEOUT_MS = CONVEX_ACTION_LIMIT_MS + 5 * 60_000;
 
 export function renderAutomationEmail(opts: {
   automationTitle: string;
@@ -113,13 +115,47 @@ async function sendEmail(
   runId: Id<"automationRuns">,
   email: RunEmail,
 ): Promise<void> {
-  await ctx.db.patch(runId, { email: { ...email, status: "sent" } });
+  const attempt = (email.attempt ?? 0) + 1;
+  const reachedSomeone = email.status === "sent";
+  await ctx.db.patch(runId, { email: { ...email, status: "sending", attempt } });
   await ctx.scheduler.runAfter(
     0,
     internal.automationEmail.sendAutomationEmail,
-    { runId },
+    { runId, attempt, reachedSomeone },
+  );
+  await ctx.scheduler.runAfter(
+    DELIVERY_TIMEOUT_MS,
+    internal.automations.finishRunEmail,
+    { runId, attempt, outcome: { status: "failed" } },
   );
 }
+
+/**
+ * Records how one attempt at a `sending` email ended. The first outcome wins,
+ * so the timeout that `sendEmail` schedules only settles an attempt that never
+ * reported, and never a later attempt.
+ */
+export const finishRunEmail = internalMutation({
+  args: {
+    runId: v.id("automationRuns"),
+    attempt: v.number(),
+    outcome: v.object({
+      status: v.union(v.literal("sent"), v.literal("failed")),
+      undeliveredUserIds: v.optional(v.array(v.id("users"))),
+    }),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const run = await ctx.db.get(args.runId);
+    if (run?.email?.status !== "sending" || run.email.attempt !== args.attempt) {
+      return null;
+    }
+    await ctx.db.patch(args.runId, {
+      email: { ...run.email, undeliveredUserIds: undefined, ...args.outcome },
+    });
+    return null;
+  },
+});
 
 export async function queueRunEmail(
   ctx: MutationCtx,
@@ -198,6 +234,20 @@ export const sendRunEmail = authMutation({
   },
 });
 
+/** Sends an email again, only to the people its last attempt did not reach. */
+export const resendRunEmail = authMutation({
+  args: { runId: v.id("automationRuns") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { run } = await loadRunWithAccess(ctx.db, ctx.userId, args.runId);
+    if (!run.email || !canResendRunEmail(run.email)) {
+      throw new Error("This email has nobody left to send to");
+    }
+    await sendEmail(ctx, args.runId, run.email);
+    return null;
+  },
+});
+
 export const discardRunEmail = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
@@ -261,15 +311,20 @@ export const getRunForEmail = internalQuery({
   ),
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
-    if (!run || run.email?.status !== "sent") return null;
+    if (!run || run.email?.status !== "sending") return null;
     const automation = await ctx.db.get(run.automationId);
     if (!automation) return null;
+    const { undeliveredUserIds } = run.email;
+    const recipients = await collectRunEmailRecipients(ctx.db, automation);
     return {
       subject: run.email.subject,
       body: run.email.body,
       publishedAt: run.finishedAt ?? run.startedAt,
       automationTitle: resolveAutomationDoc(automation).title,
-      recipients: await collectRunEmailRecipients(ctx.db, automation),
+      recipients:
+        undeliveredUserIds === undefined
+          ? recipients
+          : recipients.filter((person) => undeliveredUserIds.includes(person.userId)),
     };
   },
 });

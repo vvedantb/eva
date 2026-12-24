@@ -40,7 +40,7 @@ test("Eva task mutations and queries with 10k tasks and 100k messages", async ()
       for (let i = start; i < start + 1000; i++) {
         if (i < 10000) await db.insert("sessions", {
           repoId, projectId, userId, status: "closed", createdBy: userId, createdAt: i, updatedAt: i, title: "Task " + i,
-          workStatus: i === 9999 ? "code_review" : "done", prState: i === 9999 ? "open" : undefined,
+          workStatus: i === 9999 ? "in_progress" : "done", prState: i === 9999 ? "open" : undefined,
         });
         await db.insert("messages", { parentId, role: i % 2 ? "assistant" : "user", timestamp: i, content: "Message " + i });
       }

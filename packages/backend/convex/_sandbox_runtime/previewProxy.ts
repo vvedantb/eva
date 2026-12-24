@@ -1870,6 +1870,21 @@ async function proxyAlreadyRunning(
   }
 }
 
+function stopProxyCommand(proxyPort: number): string {
+  return [
+    `if command -v fuser >/dev/null 2>&1; then fuser -k ${proxyPort}/tcp >/dev/null 2>&1 || true; fi`,
+    `if command -v lsof >/dev/null 2>&1; then for p in $(lsof -tiTCP:${proxyPort} -sTCP:LISTEN 2>/dev/null || true); do kill "$p" 2>/dev/null || true; done; fi`,
+  ].join("\n");
+}
+
+/** The next preview load finds no proxy and launches the current one. */
+export async function stopPreviewNavigationProxy(
+  sandbox: SandboxHandle,
+  proxyPort: number,
+): Promise<void> {
+  await execHandle(sandbox, stopProxyCommand(proxyPort), 15, "/tmp");
+}
+
 async function launchProxy(
   sandbox: SandboxHandle,
   targetPort: number,
@@ -1877,15 +1892,12 @@ async function launchProxy(
   authParams: PreviewProxyAuthParams,
 ): Promise<void> {
   const scriptPath = `/tmp/eva-preview-proxy-${targetPort}.mjs`;
-  const pidPath = `/tmp/eva-preview-proxy-${targetPort}.pid`;
   const logPath = `/tmp/eva-preview-proxy-${targetPort}.log`;
   const script = buildPreviewProxyScript(authParams);
   await writeSandboxFile(sandbox, scriptPath + ".gz", gzipSync(script, { level: 3 }));
   const command = [
     `gzip -dc '${scriptPath}.gz' > '${scriptPath}.new' && mv '${scriptPath}.new' '${scriptPath}' && rm -f '${scriptPath}.gz' || exit 1`,
-    `if [ -f '${pidPath}' ] && kill -0 "$(cat '${pidPath}')" 2>/dev/null; then kill "$(cat '${pidPath}')" 2>/dev/null || true; sleep 0.2; fi`,
-    `if command -v fuser >/dev/null 2>&1; then fuser -k ${proxyPort}/tcp >/dev/null 2>&1 || true; fi`,
-    `if command -v lsof >/dev/null 2>&1; then for p in $(lsof -ti :${proxyPort} 2>/dev/null || true); do kill "$p" 2>/dev/null || true; done; fi`,
+    stopProxyCommand(proxyPort),
   ].join("\n");
 
   await execHandle(sandbox, command, 15, "/tmp");

@@ -1,0 +1,90 @@
+// oxlint-disable-next-line vvedantb/no-manual-memo -- The compiler skips a hook made in a factory, and useQueries loops on an unstable argument.
+import { useMemo, useState } from "react";
+import { api, type Id } from "@eva/backend";
+import type {
+  RequestForQueries,
+  useQueries as convexUseQueries,
+  useQuery as convexUseQuery,
+} from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { joinActivity } from "./liveActivity";
+
+type LiveRow = Omit<
+  NonNullable<FunctionReturnType<typeof api.streaming.live>>,
+  "chunkIds"
+> & { chunkIds: readonly string[] };
+type ChunkResults = ReturnType<typeof convexUseQueries>;
+type StreamingActivity = FunctionReturnType<typeof api.streaming.get>;
+
+function chunkQueries(
+  chunkIds: ReadonlyArray<Id<"streamingActivityChunks">> | undefined,
+): RequestForQueries {
+  return Object.fromEntries(
+    (chunkIds ?? []).map((chunkId) => [
+      chunkId,
+      { query: api.streaming.steps, args: { chunkId } },
+    ]),
+  );
+}
+
+/** The whole live output, or undefined until every chunk in it has loaded. */
+export function assembleActivity(
+  live: LiveRow | null | undefined,
+  results: ChunkResults,
+): StreamingActivity | undefined {
+  if (!live) return live;
+  const chunks: string[] = [];
+  for (const chunkId of live.chunkIds) {
+    const chunk = results[chunkId];
+    if (chunk instanceof Error) throw chunk;
+    if (typeof chunk !== "string") return undefined;
+    chunks.push(chunk);
+  }
+  return {
+    currentActivity: joinActivity(chunks, live.tail),
+    currentContent: live.currentContent,
+    pendingQuestion: live.pendingQuestion,
+  };
+}
+
+/**
+ * Builds the hook that subscribes to an entity's live output. Each finished
+ * chunk has its own subscription, so a new step sends only the end of the turn.
+ * A new chunk id arrives before its text, so the last whole value shows until
+ * both are in.
+ */
+export function streamingActivityHooks({
+  useQuery,
+  useQueries,
+}: {
+  useQuery: typeof convexUseQuery;
+  useQueries: typeof convexUseQueries;
+}) {
+  return function useStreamingActivity(
+    entityId: string | undefined,
+  ): StreamingActivity | undefined {
+    const live = useQuery(api.streaming.live, entityId ? { entityId } : "skip");
+    const chunkIds = live?.chunkIds;
+    const queries = useMemo(() => chunkQueries(chunkIds), [chunkIds]);
+    const results = useQueries(queries);
+    const [shown, setShown] = useState(() => ({
+      entityId,
+      live,
+      results,
+      activity: assembleActivity(live, results),
+    }));
+    if (
+      shown.entityId === entityId &&
+      shown.live === live &&
+      shown.results === results
+    ) {
+      return shown.activity;
+    }
+    const assembled = assembleActivity(live, results);
+    const waitsForChunk = live && assembled === undefined;
+    const activity =
+      waitsForChunk && shown.entityId === entityId ? shown.activity : assembled;
+    setShown({ entityId, live, results, activity });
+    return activity;
+  };
+}

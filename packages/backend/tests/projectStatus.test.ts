@@ -74,15 +74,15 @@ describe("tasksToStart", () => {
 });
 
 describe("project status", () => {
-  test("a task is launched only once done and merged", () => {
+  test("a done task is launched; a started one is in review with a live PR or an open ask", () => {
     expect(projectTaskStage({ status: "done", prState: "merged" })).toBe(
       "launched",
     );
     expect(projectTaskStage({ status: "done" })).toBe("launched");
-    expect(projectTaskStage({ status: "done", prState: "open" })).toBe(
-      "in_review",
-    );
-    expect(projectTaskStage({ status: "business_review" })).toBe("in_review");
+    expect(projectTaskStage({ status: "done", prState: "open" })).toBe("launched");
+    expect(projectTaskStage({ status: "in_progress" })).toBe("in_progress");
+    expect(projectTaskStage({ status: "in_progress", prState: "draft" })).toBe("in_review");
+    expect(projectTaskStage({ status: "in_progress", waitsOnPerson: true })).toBe("in_review");
     expect(projectTaskStage({ status: "draft" })).toBe("todo");
   });
 
@@ -94,7 +94,7 @@ describe("project status", () => {
     ).toBe("todo");
     const finished = [
       task("a", 1, { status: "done", prState: "merged" }),
-      task("b", 2, { status: "cancelled" }),
+      task("b", 2, { status: "done" }),
     ];
     expect(projectStatus(finished, undefined).stage).toBe("in_progress");
     expect(projectStatus(finished, 1).stage).toBe("done");
@@ -124,7 +124,7 @@ describe("project status", () => {
       ).stage,
     ).toBe("in_progress");
     const reviewing = projectStatus(
-      [task("a", 1, { status: "code_review" }), task("b", 2)],
+      [task("a", 1, { status: "in_progress" }), task("b", 2)],
       undefined,
     );
     expect(reviewing.stage).toBe("in_progress");
@@ -155,15 +155,15 @@ describe("project status", () => {
   test("review needs the task's own open PR", () => {
     expect(
       projectTaskNeedsYou(
-        task("a", 1, { status: "code_review", prState: "open" }),
+        task("a", 1, { status: "in_progress", prState: "open" }),
       ),
     ).toBe("review");
     expect(
-      projectTaskNeedsYou(task("a", 1, { status: "code_review" })),
+      projectTaskNeedsYou(task("a", 1, { status: "in_progress" })),
     ).toBeUndefined();
     expect(
       projectTaskNeedsYou(
-        task("a", 1, { status: "code_review", prState: "open", runPending: true }),
+        task("a", 1, { status: "in_progress", prState: "open", runPending: true }),
       ),
     ).toBeUndefined();
   });
@@ -189,12 +189,12 @@ describe("project status", () => {
   test("says why a task needs a person", () => {
     expect(
       projectTaskNeedsYou(
-        task("a", 1, { status: "business_review", prState: "closed" }),
+        task("a", 1, { status: "in_progress", prState: "closed" }),
       ),
     ).toBe("pr_closed");
     expect(
       projectTaskNeedsYou(
-        task("a", 1, { status: "code_review", prState: "open" }),
+        task("a", 1, { status: "in_progress", prState: "open" }),
       ),
     ).toBe("review");
     expect(projectTaskNeedsYou(task("a", 1, { usageLimited: true }))).toBe(
@@ -210,24 +210,24 @@ describe("projectTaskDisplayStatus", () => {
     ["unapproved todo", { approved: false }, "idle"],
     ["unapproved draft", { status: "draft", approved: false }, "idle"],
     ["handed to the coordinator", { withCoordinator: true }, "idle"],
-    ["PR open", { status: "done", prState: "open" }, "blocked"],
+    ["done with an open PR", { status: "done", prState: "open" }, "archived"],
     [
       "PR open, agent still running",
-      { status: "code_review", prState: "open", runPending: true },
+      { status: "in_progress", prState: "open", runPending: true },
       "working",
     ],
-    ["code review, no PR", { status: "code_review" }, "idle"],
-    ["business review, no PR", { status: "business_review" }, "idle"],
-    ["review, draft PR", { status: "business_review", prState: "draft" }, "idle"],
-    ["review, PR merged", { status: "business_review", prState: "merged" }, "idle"],
-    ["review, PR open", { status: "business_review", prState: "open" }, "blocked"],
+    ["run ended, no PR", { status: "in_progress" }, "idle"],
+    ["Eva replies in its chat", { status: "in_progress", turnOpen: true }, "working"],
+    ["review, draft PR", { status: "in_progress", prState: "draft" }, "idle"],
+    ["review, PR merged", { status: "in_progress", prState: "merged" }, "idle"],
+    ["review, PR open", { status: "in_progress", prState: "open" }, "blocked"],
     [
       "ask for the coordinator",
       { status: "in_progress", openAsk: "coordinator" },
       "working",
     ],
     ["ask for a person", { status: "in_progress", openAsk: "person" }, "blocked"],
-    ["first failure", { status: "in_progress", halted: "failed" }, "working"],
+    ["first failure", { halted: "failed" }, "idle"],
     [
       "failure after the retry",
       { status: "in_progress", halted: "failed", coordinatorRetries: 1 },
@@ -239,7 +239,6 @@ describe("projectTaskDisplayStatus", () => {
     ["approved, waits for a slot", {}, "idle"],
     ["done and merged", { status: "done", prState: "merged" }, "archived"],
     ["done with no PR", { status: "done" }, "archived"],
-    ["cancelled", { status: "cancelled", approved: false }, "archived"],
   ];
   test.each(cases)("%s", (_name, facts, expected) => {
     expect(projectTaskDisplayStatus(task("a", 1, facts))).toBe(expected);

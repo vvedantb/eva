@@ -213,3 +213,36 @@ export function ensurePreviewFontFace(): void {
   style.textContent = PREVIEW_FONT_FACE_CSS;
   (document.head ?? document.documentElement).append(style);
 }
+
+function isPreviewOverlay(target: EventTarget | null): boolean {
+  return target instanceof Element && target.hasAttribute("data-eva-annotate-overlay");
+}
+
+/**
+ * Keeps a modal on the page from reacting to Eva's overlays: closing on a press
+ * in them, pulling focus back out of them, or cancelling their scrolls. Modals
+ * listen on `document`, so overlay events stop one step below, at `<html>`.
+ * Eva's own outside-press listeners must sit on `<html>` to still hear them.
+ * A focus trap also reads where focus went, so the page sees no destination when
+ * focus moves into an overlay, and leaves it there.
+ */
+export function isolatePreviewOverlays(): void {
+  for (const type of ["pointerdown", "focusin", "focusout", "wheel", "touchmove"]) {
+    document.documentElement.addEventListener(
+      type,
+      (event) => {
+        if (isPreviewOverlay(event.target)) event.stopPropagation();
+      },
+      { passive: true },
+    );
+  }
+  window.addEventListener(
+    "focusout",
+    (event) => {
+      if (isPreviewOverlay(event.relatedTarget)) {
+        Object.defineProperty(event, "relatedTarget", { value: null });
+      }
+    },
+    true,
+  );
+}

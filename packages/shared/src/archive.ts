@@ -9,8 +9,8 @@ function capitalise(text: string): string {
 }
 
 const VERBS = {
-  task: { act: "delete", done: "deleted", undo: "restore", undone: "restored" },
-  project: { act: "delete", done: "deleted", undo: "restore", undone: "restored" },
+  task: { act: "delete", done: "deleted", undo: "restore" },
+  project: { act: "delete", done: "deleted", undo: "restore" },
 } as const satisfies Record<ArchivableKind, Record<string, string>>;
 
 export function archiveCopy(kind: ArchivableKind, count = 1) {
@@ -22,7 +22,6 @@ export function archiveCopy(kind: ArchivableKind, count = 1) {
     state: capitalise(verb.done),
     confirmTitle: `${capitalise(verb.act)} ${countedNoun(kind, count)}?`,
     archived: `${subject} ${verb.done}`,
-    unarchived: `${subject} ${verb.undone}`,
     archiveFailed: `Couldn't ${verb.act} ${plural}`,
     unarchiveFailed: `Couldn't ${verb.undo} ${plural}`,
     readOnly: `This ${kind} is ${verb.done} and read-only`,

@@ -8,9 +8,9 @@ import { projectTaskModel } from "../_projects/modelBudget";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
 import { insertSessionRepos } from "./insertRepos";
 import { resolveSessionBaseBranch } from "./baseBranch";
+import type { TaskStatus } from "@eva/shared/taskMeta";
 import type { WorkSession } from "./record";
 
-type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
 
 /** What a new piece of work starts with; everything else stays unset. */
 export type NewWork = {

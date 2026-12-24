@@ -6,12 +6,12 @@ export type BenchModel = z.infer<typeof benchModelSchema>;
 export const BENCH_MODELS = {
   opus: {
     cli: "claude:opus",
-    id: "claude-opus-5-5",
+    id: "claude-opus-5-6",
     usdPerToken: { input: 4e-6, output: 20e-6, cacheRead: 0.2e-6, cacheWrite1h: 8e-6 },
   },
   sonnet: {
     cli: "claude:sonnet",
-    id: "claude-sonnet-5-5",
+    id: "claude-sonnet-5-6",
     usdPerToken: { input: 2e-6, output: 10e-6, cacheRead: 0.1e-6, cacheWrite1h: 4e-6 },
   },
 } as const satisfies Record<

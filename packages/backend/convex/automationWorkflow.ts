@@ -53,7 +53,6 @@ export const automationExecutionWorkflow = workflow.define({
     });
 
     const data = await step.runQuery(internal.automations.getAutomationData, {
-      automationId: args.automationId,
       repoId: args.repoId,
     });
     if (!data) {
@@ -88,12 +87,12 @@ export const automationExecutionWorkflow = workflow.define({
           name: data.repoName,
         },
         sandbox: {
-          kind: "ephemeral",
           baseBranch: data.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
           branchName:
             args.prBranch ?? (isReadOnly ? undefined : args.branchName),
           createRetry: { maxAttempts: 1, initialBackoffMs: 2000, base: 2 },
           skipStartupCommands: true,
+          automationRunId: args.runId,
         },
         streamingEntityId: automationRunStreamingEntityId(args.runId),
         agent: {
@@ -102,7 +101,6 @@ export const automationExecutionWorkflow = workflow.define({
             ? "Read,Bash,Glob,Grep"
             : "Read,Write,Edit,Bash,Glob,Grep",
           runId: String(args.runId),
-          requireTaskCommit: !isReadOnly && !data.commitOptional,
           providerAccountId: args.providerAccountId,
           reasoningLevel: args.reasoningLevel,
           thinkingEnabled: args.thinkingEnabled,
@@ -110,13 +108,6 @@ export const automationExecutionWorkflow = workflow.define({
           fastMode: args.fastMode,
         },
         prompt,
-        onSandboxReady: async (sandboxId) => {
-          await step.runMutation(internal.automations.updateRunStatus, {
-            runId: args.runId,
-            status: "running",
-            sandboxId,
-          });
-        },
         onResult: async (result, sandboxId) => {
           let prUrl: string | null = null;
           if (result.success && !isReadOnly) {

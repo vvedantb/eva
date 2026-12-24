@@ -20,7 +20,7 @@
     "bench:backend": "node packages/backend/scripts/startup/backend.mjs",
     "bench:agents": "node packages/backend/scripts/startup/agents.mjs",
     "bench:soak": "node packages/backend/scripts/startup/soak.mjs",
-    "bench:scale": "cd packages/backend && bun test ./loadtest/scale.bench.ts && bun test ./loadtest/inbox.bench.ts",
+    "bench:scale": "cd packages/backend && bun test ./loadtest/scale.bench.ts && bun test ./loadtest/inbox.bench.ts && bun test ./loadtest/payload.bench.ts",
     "bench:database": "node packages/backend/scripts/startup/database.mjs",
     "bench:sessions": "node packages/backend/scripts/startup/sessions.mjs",
     "bench:remote": "node packages/backend/scripts/startup/remote.mjs",
@@ -99,7 +99,7 @@
     "husky": "^9.1.7",
     "knip": "6.27.0",
     "lint-staged": "^16.2.7",
-    "oxlint": "1.79.0",
+    "oxlint": "1.99.0",
     "tsrs": "7.1.0-beta.tsrs2",
     "typescript": "^5.9.0"
   },

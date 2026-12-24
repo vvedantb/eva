@@ -1,5 +1,5 @@
 import { PROJECT_PREVIEW_TAB } from "@eva/shared/projectPreview";
-import { PROJECT_ROUTINES_TAB } from "@eva/shared/projectView";
+import { ROUTINES_TAB } from "@eva/shared/projectView";
 import {
   isTaskRouteSandboxTab,
   type TaskRouteSandboxTab,
@@ -46,12 +46,9 @@ export function closeProjectTaskTab(
   return { tabs: rest, selected: rest.at(Math.max(0, index - 1)) ?? null };
 }
 
-export type ProjectView = "overview" | "coordinator";
-
 export interface ProjectTaskTabsState {
   tabs: ReadonlyArray<number>;
   selected: number | null;
-  view: ProjectView;
   panelTab: ProjectSandboxTab;
 }
 
@@ -108,7 +105,7 @@ export function projectTaskTabsTransition(
         state.panelTab,
       );
     case "select":
-      if (state.view === "coordinator" && action.numId === state.selected) {
+      if (action.numId === state.selected) {
         return { kind: "none" };
       }
       return showChat([...state.tabs], action.numId, false);
@@ -146,6 +143,7 @@ export type ProjectPanelTask<Task> =
 
 export type ProjectPanelLeadingTab =
   | "tasks"
+  | typeof PROJECT_DETAILS_TAB
   | "replies"
   | typeof PROJECT_PREVIEW_PANEL_TAB
   | ProjectTaskTab;
@@ -163,7 +161,12 @@ export function projectPanelTabs<
           isCoordinatorHiddenTab(panelTab) || isProjectTaskTab(panelTab)
             ? "tasks"
             : panelTab,
-        leading: ["tasks", PROJECT_PREVIEW_PANEL_TAB, "replies"],
+        leading: [
+          "tasks",
+          PROJECT_DETAILS_TAB,
+          PROJECT_PREVIEW_PANEL_TAB,
+          "replies",
+        ],
       };
     case "loading":
       return { active: "tasks", leading: ["tasks"] };
@@ -195,6 +198,7 @@ function visibleProjectTaskTabs(
 
 export const PROJECT_TASK_OPEN_TAB = "task-review" satisfies ProjectTaskTab;
 
+export const PROJECT_DETAILS_TAB = "details";
 export const PROJECT_PREVIEW_PANEL_TAB = "project-preview";
 
 export function projectEvaPanel(tab: ProjectSandboxTab): string {
@@ -242,8 +246,9 @@ export function defaultProjectTaskTab(task: {
 
 export type ProjectSandboxTab =
   | "tasks"
+  | typeof PROJECT_DETAILS_TAB
   | "replies"
-  | typeof PROJECT_ROUTINES_TAB
+  | typeof ROUTINES_TAB
   | typeof PROJECT_PREVIEW_PANEL_TAB
   | ProjectTaskTab
   | TaskRouteSandboxTab;
@@ -253,8 +258,9 @@ export const PROJECT_DEFAULT_SANDBOX_TAB = "tasks" satisfies ProjectSandboxTab;
 export function isProjectSandboxTab(value: string): value is ProjectSandboxTab {
   return (
     value === "tasks" ||
+    value === PROJECT_DETAILS_TAB ||
     value === "replies" ||
-    value === PROJECT_ROUTINES_TAB ||
+    value === ROUTINES_TAB ||
     value === PROJECT_PREVIEW_PANEL_TAB ||
     isProjectTaskTab(value) ||
     isTaskRouteSandboxTab(value)

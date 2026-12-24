@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import { sessionDoneCopy } from "@eva/shared";
 import { useState } from "react";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 import { undoToast } from "@/lib/utils/undoToast";
 import {
   sessionMatchesPath,
@@ -26,7 +26,6 @@ export function useMarkSessionDone() {
     const copy = sessionDoneCopy(false);
     try {
       await reopenSession({ id: sessionId });
-      mutationSuccess(copy.success, "session-reopen");
     } catch {
       mutationError(copy.failure, "session-reopen");
     }

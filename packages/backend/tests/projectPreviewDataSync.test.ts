@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { convexTest } from "convex-test";
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test, vi } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { buildProjectBranchName } from "../convex/_git/branchNames";
@@ -15,6 +15,8 @@ const REPO = "preview-data-sync";
 const SANDBOX_ID = "sbx-project-preview";
 const STARTUP_COMMAND = "echo startup >> /tmp/startup-runs";
 const SYNC_COMMAND = "git rev-parse HEAD >> /tmp/sync-runs";
+const SYNC_END_COMMAND = "echo end >> /tmp/sync-runs";
+const duringSync = new Array<() => Promise<void>>();
 
 let root = "";
 const paths = () => ({
@@ -27,15 +29,27 @@ const paths = () => ({
 const actualHelpers = { ...Helpers };
 mock.module("../convex/_sandbox_runtime/helpers", () => ({
   ...actualHelpers,
-  getSandboxHandle: async () =>
-    localGitSandboxHandle({
+  getSandboxHandle: async () => {
+    const handle = localGitSandboxHandle({
       workspace: paths().workspace,
       remote: { url: `https://github.com/${OWNER}/${REPO}.git`, path: paths().origin },
       tmpDir: paths().sandboxTmp,
-    }),
+    });
+    const run = handle.exec.bind(handle);
+    handle.exec = async (command, options) => {
+      if (command.includes(SYNC_END_COMMAND)) await duringSync.splice(0)[0]?.();
+      return await run(command, options);
+    };
+    return handle;
+  },
 }));
 
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout"] }));
+afterEach(() => {
+  vi.useRealTimers();
+  duringSync.length = 0;
+  rmSync(root, { recursive: true, force: true });
+});
 
 function evaConfig(sync: string[] | undefined): string {
   return JSON.stringify({
@@ -127,7 +141,31 @@ async function setUpPreview(sync: string[] | undefined) {
     });
     return (await t.run((ctx) => ctx.db.get(projectId)))?.preview;
   };
-  return { started, branch, sync: runSync };
+  const runWaiting = async () => {
+    const waiting = await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect())
+        .filter((job) => job.name.includes("syncProjectPreview"))
+        .map((job) => job.args[0]),
+    );
+    for (const args of waiting) {
+      await t.action(internal._projects.previewSync.syncProjectPreview, args);
+    }
+    return (await t.run((ctx) => ctx.db.get(projectId)))?.preview;
+  };
+  const restartThenPush = async () => {
+    await t.mutation(internal._projects.preview.restartPreviewForCoordinator, { projectId });
+    await t.mutation(internal.githubWebhook.handlePushToProjectBranch, {
+      owner: OWNER,
+      name: REPO,
+      branch,
+    });
+    return await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect())
+        .filter((job) => job.name.includes("syncProjectPreview"))
+        .map((job) => job.args[0].mode),
+    );
+  };
+  return { started, branch, sync: runSync, runWaiting, restartThenPush };
 }
 
 test("a sync that moves the commit runs the sync commands and never the startup commands", async () => {
@@ -172,4 +210,24 @@ test("a failing sync command fails the preview with its output", async () => {
     logTail: expect.stringContaining("migration broke"),
   });
   expect(runs("sync-runs")).toEqual([]);
+}, 60_000);
+
+test("a second merge waits until the sync commands of the first one end", async () => {
+  const preview = await setUpPreview([SYNC_COMMAND, SYNC_END_COMMAND]);
+  await preview.sync();
+
+  const first = commit("first merge", { "db/1.sql": "x\n" });
+  let second = "";
+  duringSync.push(async () => {
+    second = commit("second merge", { "db/2.sql": "x\n" });
+    await preview.sync();
+  });
+  await preview.sync();
+  expect(await preview.runWaiting()).toMatchObject({ kind: "ready", commit: second });
+  expect(runs("sync-runs")).toEqual([first, "end", second, "end"]);
+}, 60_000);
+
+test("a push that replaces a restart still restarts", async () => {
+  const preview = await setUpPreview(undefined);
+  expect(await preview.restartThenPush()).toEqual(["restart", "restart"]);
 }, 60_000);

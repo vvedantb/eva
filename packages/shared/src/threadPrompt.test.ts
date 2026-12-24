@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
-  SHORT_REPLY_RULE,
   THREAD_PROMPT_MAX_REPLIES,
   threadPrompt,
   type ThreadPost,
 } from "./threadPrompt";
+import { SHORT_REPLY_RULE } from "./shortReplyRule";
 
 const at = Date.UTC(2026, 11, 16, 9, 0);
 

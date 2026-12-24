@@ -20,6 +20,7 @@ export {
   startBuildForRepo,
   completeBuild,
   cancelBuild,
+  claimPrepSandbox,
   appendLogs,
   recordSeededApp,
   listReferencedSandboxIds,

@@ -74,7 +74,7 @@ export const SESSION_ACTION_ITEMS: Record<
   copyLink: { label: "Copy link", icon: IconLink },
   copyBranchName: { label: "Copy branch name", icon: IconGitBranch },
   openPr: { label: "Open PR", icon: IconGitPullRequest },
-  sendForReview: { label: "Send for Review", icon: IconEye },
+  sendForReview: { label: "Mark PR ready", icon: IconEye },
   commitPush: { label: "Commit & push", icon: IconCloudUpload },
   addToProject: { label: "Add to project", icon: IconFolderPlus },
   groupIntoProject: { label: "Group into project", icon: IconFolders },
@@ -132,10 +132,7 @@ export function useSessionActions({
 
   const reopen = (sessionId: Id<"sessions">) => {
     const copy = sessionDoneCopy(false);
-    reopenSession({ id: sessionId }).then(
-      () => toast.success(copy.success, { id: "session-reopen" }),
-      () => toast.error(copy.failure, { id: "session-reopen" }),
-    );
+    reopenSession({ id: sessionId }).catch(() => toast.error(copy.failure, { id: "session-reopen" }));
   };
 
   const run = (action: SessionMenuAction, target: SessionActionTarget) => {
@@ -145,10 +142,7 @@ export function useSessionActions({
         setRenameTarget(target);
         return;
       case "regenerateTitle":
-        regenerateTitle({ sessionId: target.sessionId }).then(
-          () => toast.success("Title updated", { id: "session-regenerate-title" }),
-          () => toast.error("Couldn't regenerate title", { id: "session-regenerate-title" }),
-        );
+        regenerateTitle({ sessionId: target.sessionId }).catch(() => toast.error("Couldn't regenerate title", { id: "session-regenerate-title" }));
         return;
       case "fork": {
         const blocked = sessionForkBlockedReason(target);
@@ -160,8 +154,12 @@ export function useSessionActions({
         forkSession({ sessionId: target.sessionId })
           .then(async ({ numId }) => {
             const forked = target.repoId ? await convex.query(api.sessions.getByNumId, { repoId: target.repoId, numId }) : null;
-            toast.success("Session forked", { id: "session-fork" });
-            if (forked) router.push({ pathname: "/chat/[target]", params: { target: forked._id } });
+            if (!forked) {
+              toast.success("Session forked", { id: "session-fork" });
+              return;
+            }
+            toast.dismiss("session-fork");
+            router.push({ pathname: "/chat/[target]", params: { target: forked._id } });
           })
           .catch((error: Error) => toast.error(error.message || "Couldn't fork session", { id: "session-fork" }));
         return;
@@ -219,7 +217,6 @@ export function useSessionActions({
     setIsRenaming(true);
     try {
       await updateSession({ id: renameTarget.sessionId, title: renameValue.trim() });
-      toast.success("Session renamed", { id: "session-rename" });
       setRenameTarget(null);
     } catch {
       toast.error("Couldn't rename session", { id: "session-rename" });
@@ -299,7 +296,7 @@ export function useSessionActions({
                 toast.loading("Adding to project…", { id: "session-add-to-project" });
                 addToProject({ sessionId: target.sessionId, projectId: project._id }).then(
                   (added) => {
-                    toast.success(`Added to ${project.title}`, { id: "session-add-to-project" });
+                    toast.dismiss("session-add-to-project");
                     router.push({ pathname: "/chat/[target]", params: { target: added.sessionId } });
                   },
                   () => toast.error("Couldn't add the session", { id: "session-add-to-project" }),
@@ -345,7 +342,7 @@ export function useSessionActions({
             toast.loading("Creating project…", { id: "session-group-into-project" });
             groupIntoProject({ sessionIds: [target.sessionId, ...picked] }).then(
               ({ projectId }) => {
-                toast.success("Project created", { id: "session-group-into-project" });
+                toast.dismiss("session-group-into-project");
                 router.push({ pathname: "/project/[projectId]", params: { projectId } });
               },
               () => toast.error("Couldn't create the project", { id: "session-group-into-project" }),
@@ -387,14 +384,14 @@ export function useSessionActions({
         onOpenChange={(open) => {
           if (!open) setReviewTarget(null);
         }}
-        title="Send for Code Review"
-        description="Marks your PR ready for review. The session stays open."
+        title="Mark PR ready"
+        description="Takes the PR out of draft on GitHub."
         confirmLabel="Confirm"
         onConfirm={() => {
           const target = reviewTarget;
           if (!target) return;
           createSessionPr({ sessionId: target.sessionId }).then(
-            () => toast.success("Review sent", { id: "session-review" }),
+            () => toast.success("The PR is ready for review.", { id: "session-review" }),
             () => toast.error("Couldn't create pull request", { id: "session-review" }),
           );
         }}

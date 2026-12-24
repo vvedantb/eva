@@ -1,6 +1,4 @@
-export const IMPROVE_CODE_STRUCTURE_PROMPT = `Apply this skill to the entire codebase but with a focus on commits made in the past week (if any).
-
-This skill is for when multiple workflows duplicate the same operational logic, when deciding what belongs in actions vs shared services, or when refactoring repeated operational blocks across domain flows. Use when adding new features that share mechanics with existing ones.
+export const IMPROVE_CODE_STRUCTURE_PROMPT = `Apply this guide to the entire codebase but with a focus on commits made in the past week (if any). If nothing is worth restructuring, make no commit and say so in your summary.
 
 # Service Layer Architecture
 
@@ -105,13 +103,4 @@ if (user.marketingOptIn) {
 
 // adminInvite.ts — orchestration (different business rule, same mechanic)
 await sendWelcomeEmail({ to: invitee.email, name: invitee.name });
-\`\`\`
-
-## Mental Model
-
-\`\`\`
-New feature? → Write in action first → See repeated ops? → Extract to service
-                                      → No repetition?  → Keep in action
-\`\`\`
-
-Your architecture in one sentence: **Actions orchestrate domain rules, while the service layer centralizes reusable operational mechanics with a composable, explicit-input API.**`;
+\`\`\``;

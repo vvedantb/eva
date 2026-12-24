@@ -42,6 +42,8 @@ export {
   updateRunEmail,
   sendRunEmail,
   discardRunEmail,
+  finishRunEmail,
+  resendRunEmail,
 } from "./_automations/email";
 
 export {

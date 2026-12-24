@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { archiveCopy, type DisplayTaskStatus } from "@eva/shared";
+import { archiveCopy, type PickableTaskStatus } from "@eva/shared";
 import { scheduleTaskRuns, scheduleTasksError, scheduleTasksLabel } from "@eva/shared/scheduleTasks";
 import {
   IconCalendarClock,
@@ -19,7 +19,7 @@ import { GroupTasksSheet } from "@/quickTasks/GroupTasksSheet";
 import { TagsSheet, TaskStatusRows } from "@/quickTasks/OptionChips";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 
-type QuickTask = FunctionReturnType<typeof api.sessions.listWork>[number];
+type QuickTask = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 type Sheet = "status" | "labels" | "project" | "schedule" | "run" | "archive";
 
@@ -60,12 +60,10 @@ export function QuickTaskBulkBar({
   const ids = [...selected];
   const count = ids.length;
 
-  const each = (write: (id: Id<"sessions">) => Promise<unknown>, done: string, failure: string) => {
+  const each = (write: (id: Id<"sessions">) => Promise<unknown>, failure: string) => {
     setSheet(null);
     onExitSelect();
-    Promise.all(ids.map((id) => write(id)))
-      .then(() => toast.success(done))
-      .catch(() => toast.error(failure));
+    Promise.all(ids.map((id) => write(id))).catch(() => toast.error(failure));
   };
 
   const run = async () => {
@@ -109,7 +107,6 @@ export function QuickTaskBulkBar({
             label: "Undo",
             onPress: () => {
               Promise.all(ids.map((id) => unarchiveTask({ id })))
-                .then(() => toast.success(copy.unarchived, { id: "tasks-bulk-unarchive" }))
                 .catch(() => toast.error(copy.unarchiveFailed, { id: "tasks-bulk-unarchive" }));
             },
           },
@@ -128,7 +125,6 @@ export function QuickTaskBulkBar({
     const byId = new Map(tasks.map((task) => [task._id, task]));
     each(
       (id) => updateTask({ id, tags: [...new Set([...(byId.get(id)?.tags ?? []), ...tags])] }),
-      `Added labels to ${plural(count)}`,
       "Couldn't add labels",
     );
   };
@@ -159,8 +155,8 @@ export function QuickTaskBulkBar({
       <FooterSheet open={sheet === "status"} onOpenChange={(open) => setSheet(open ? "status" : null)} title={`Status for ${plural(count)}`}>
         <TaskStatusRows
           value="draft"
-          onPick={(status: DisplayTaskStatus) =>
-            each((id) => updateStatus({ id, status }), `Moved ${plural(count)}`, "Couldn't change the status")
+          onPick={(status: PickableTaskStatus) =>
+            each((id) => updateStatus({ id, status }), "Couldn't change the status")
           }
         />
       </FooterSheet>

@@ -62,7 +62,11 @@ export const run = internalAction({
         `[sandboxLeakSweep] ${verb} sandbox=${sandboxId} repo=${repoId}`,
       );
       if (mode !== "on") continue;
-      await ctx.runAction(internal.sandbox.stopSandbox, { sandboxId, repoId });
+      await ctx.runAction(internal.sandbox.stopSandbox, {
+        sandboxId,
+        repoId,
+        guard: { kind: "unwanted" },
+      });
     }
     console.log(
       `[sandboxLeakSweep] sweep mode=${mode} projects=${projectsSeen.size} running=${running.size} ${mode === "on" ? "stopped" : "would-stop"}=${leaked.length}`,

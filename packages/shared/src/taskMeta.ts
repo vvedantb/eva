@@ -1,41 +1,113 @@
 import type { api, Doc } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 
-export type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
+const DAY_MS = 86_400_000;
 
-export type DisplayTaskStatus = Exclude<TaskStatus, "draft">;
+export const WORK_STATUSES = ["draft", "todo", "in_progress", "done"] as const;
 
-export const TASK_STATUSES: DisplayTaskStatus[] = [
-  "todo",
-  "in_progress",
-  "business_review",
-  "code_review",
-  "done",
-  "cancelled",
-];
+/** The stored status of a piece of work. */
+export type TaskStatus = (typeof WORK_STATUSES)[number];
+
+/** The statuses a person can pick. */
+export const TASK_STATUSES = ["todo", "in_progress", "done"] as const satisfies readonly TaskStatus[];
+export type PickableTaskStatus = (typeof TASK_STATUSES)[number];
+
+/** The Board's columns. In Review is worked out, never stored (`boardColumn`). */
+export const BOARD_COLUMNS = ["todo", "in_progress", "in_review", "done"] as const;
+export type BoardColumn = (typeof BOARD_COLUMNS)[number];
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   draft: "Draft",
   todo: "To Do",
   in_progress: "In Progress",
-  code_review: "Code Review",
-  business_review: "Business Review",
-  done: "Merged",
-  cancelled: "Cancelled",
+  done: "Done",
 };
 
-export function statusWorkflowOrder(status: TaskStatus): number {
-  const index = TASK_STATUSES.findIndex((s) => s === status);
-  return index === -1 ? TASK_STATUSES.length : index;
+export const BOARD_COLUMN_LABELS: Record<BoardColumn, string> = {
+  todo: TASK_STATUS_LABELS.todo,
+  in_progress: TASK_STATUS_LABELS.in_progress,
+  in_review: "In Review",
+  done: TASK_STATUS_LABELS.done,
+};
+
+/** The people a piece of work waits on, oldest ask first. */
+export type WorkReview = NonNullable<Doc<"sessions">["review"]>;
+
+type BoardColumnFacts = { workStatus: TaskStatus; review?: WorkReview };
+
+/** The one rule for a piece of work's column: Done, else In Review while a mentioned person owes a reply, else its status. */
+export function boardColumn(work: BoardColumnFacts): BoardColumn {
+  if (work.workStatus === "done") return "done";
+  if (work.review !== undefined) return "in_review";
+  return work.workStatus === "draft" ? "todo" : work.workStatus;
 }
 
-export function groupByTaskStatus<T extends { workStatus: TaskStatus }>(
-  tasks: readonly T[],
-): Array<{ status: DisplayTaskStatus; tasks: T[] }> {
-  return TASK_STATUSES.map((status) => ({
-    status,
-    tasks: tasks.filter((task) => task.workStatus === status),
+/** What a status control or badge shows: the Board column, with drafts kept apart from To do. */
+export type DisplayStatus = TaskStatus | "in_review";
+
+export const DISPLAY_STATUS_LABELS: Record<DisplayStatus, string> = {
+  ...TASK_STATUS_LABELS,
+  in_review: BOARD_COLUMN_LABELS.in_review,
+};
+
+export function displayStatus(work: BoardColumnFacts): DisplayStatus {
+  return work.workStatus === "draft" ? "draft" : boardColumn(work);
+}
+
+/** The status a card gets when it is dropped on a column, or null for In Review: only a mention puts work there. */
+export function statusForColumn(column: BoardColumn): PickableTaskStatus | null {
+  return column === "in_review" ? null : column;
+}
+
+export function columnOrder(work: BoardColumnFacts): number {
+  return BOARD_COLUMNS.indexOf(boardColumn(work));
+}
+
+/** Rows by Board column, in Board order; every column is present. */
+export function groupByBoardColumn<T extends BoardColumnFacts>(
+  rows: readonly T[],
+): Array<{ column: BoardColumn; rows: T[] }> {
+  return BOARD_COLUMNS.map((column) => ({
+    column,
+    rows: rows.filter((row) => boardColumn(row) === column),
   }));
+}
+
+export type ReviewGroup<T> = {
+  userId: string;
+  oldestAskedAt: number;
+  rows: T[];
+};
+
+/**
+ * In Review rows by the person each waits on. A row that waits on several
+ * people shows once, under the person asked first. `viewerId`'s group leads;
+ * then, and inside a group, the longest wait comes first.
+ */
+export function groupByReviewer<T extends { review?: WorkReview }>(
+  rows: readonly T[],
+  viewerId: string | undefined,
+): ReviewGroup<T>[] {
+  const waiting = rows
+    .flatMap((row) => {
+      const holder = row.review?.waitingOn[0];
+      return holder === undefined ? [] : [{ row, holder }];
+    })
+    .sort((a, b) => a.holder.askedAt - b.holder.askedAt);
+  const groups = new Map<string, ReviewGroup<T>>();
+  for (const { row, holder } of waiting) {
+    const group = groups.get(holder.userId);
+    if (group) group.rows.push(row);
+    else groups.set(holder.userId, { userId: holder.userId, oldestAskedAt: holder.askedAt, rows: [row] });
+  }
+  return [...groups.values()].sort(
+    (a, b) => Number(b.userId === viewerId) - Number(a.userId === viewerId),
+  );
+}
+
+/** The ask a piece of work holds for `userId`, or undefined. */
+export function reviewAskFor(review: WorkReview | undefined, userId: string | undefined) {
+  return review?.waitingOn.find((ask) => ask.userId === userId);
 }
 
 export function formatEntityNumLabel(options: {
@@ -72,6 +144,35 @@ export function priorityCompare(
   const ra = a === undefined ? 0 : PRIORITY_RANK[a];
   const rb = b === undefined ? 0 : PRIORITY_RANK[b];
   return ra - rb;
+}
+
+/** What the "needs you" mark on a row means: a person's open ask to the viewer, else Eva's question. */
+export function needsYouHint(
+  review: WorkReview | undefined,
+  viewerId: string | undefined,
+  nameOf: (userId: string) => string | undefined,
+): string {
+  const ask = reviewAskFor(review, viewerId);
+  if (ask === undefined) return "Eva asked you a question";
+  const name = ask.askedBy === undefined ? undefined : nameOf(ask.askedBy);
+  return name === undefined ? "A teammate asked you" : `${name} asked you`;
+}
+
+/** An In Review group's title, and how long its oldest ask has waited. */
+export function reviewGroupLabel(
+  group: ReviewGroup<unknown>,
+  viewerId: string | undefined,
+  nameOf: (userId: string) => string | undefined,
+  now: number,
+): { title: string; oldest: string } {
+  const days = Math.floor((now - group.oldestAskedAt) / DAY_MS);
+  return {
+    title:
+      group.userId === viewerId
+        ? "Waiting on you"
+        : `Waiting on ${nameOf(group.userId) ?? "a teammate"}`,
+    oldest: days < 1 ? "today" : `oldest ${days}d`,
+  };
 }
 
 /** A piece of work as `sessions.getWork` returns it: a session row with its work record. */

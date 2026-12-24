@@ -24,47 +24,4 @@ describe("buildStaleDocPatch", () => {
       activeWorkflowId: undefined,
     });
   });
-
-  test("flips a running test-gen job to error independently of the recap", () => {
-    const patch = buildStaleDocPatch(
-      { testGenStatus: "running", prRecapStatus: "pending" },
-      NOW,
-    );
-
-    expect(patch.testGenStatus).toBe("error");
-    expect(patch.prRecapStatus).toBe("error");
-  });
-
-  test("leaves a completed test-gen job untouched", () => {
-    expect(
-      buildStaleDocPatch({ testGenStatus: "completed" }, NOW).testGenStatus,
-    ).toBeUndefined();
-  });
-
-  test("marks a dangling empty assistant turn so the chat stops hanging", () => {
-    const patch = buildStaleDocPatch(
-      {
-        interviewHistory: [
-          { role: "user", content: "write the spec" },
-          { role: "assistant", content: "" },
-        ],
-      },
-      NOW,
-    );
-
-    expect(patch.interviewHistory?.[1]?.content).toBe(
-      JSON.stringify({ error: true }),
-    );
-  });
-
-  test("does not overwrite an assistant turn that already produced content", () => {
-    const patch = buildStaleDocPatch(
-      {
-        interviewHistory: [{ role: "assistant", content: "already answered" }],
-      },
-      NOW,
-    );
-
-    expect(patch.interviewHistory?.[0]?.content).toBe("already answered");
-  });
 });

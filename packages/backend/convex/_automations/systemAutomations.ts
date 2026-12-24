@@ -25,7 +25,6 @@ export interface SystemAutomationDefinition {
   action: AutomationAction;
   readOnly: boolean;
   actionsEnabled: boolean;
-  commitOptional?: true;
 }
 
 export type AutomationAction = "run" | "route_to_pr_chat" | "create_task";
@@ -162,7 +161,6 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: MENTION_RESPONDER_PROMPT,
     defaultCronSchedule: "",
     readOnly: false,
-    commitOptional: true,
     actionsEnabled: false,
     trigger: { kind: "event", events: ["mentioned"] },
     action: "run",
@@ -175,7 +173,6 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     description: MEMORY_DREAMING_PROMPT,
     defaultCronSchedule: "30 5 * * 0",
     readOnly: false,
-    commitOptional: true,
     actionsEnabled: false,
     trigger: CRON,
     action: "run",

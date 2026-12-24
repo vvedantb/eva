@@ -94,7 +94,7 @@ function NewWorkForm({
   const [picked, setPicked] = useState<Id<"githubRepos">>(initialRepo._id);
   const repo = repos.find((candidate) => candidate._id === picked) ?? initialRepo;
   const repoArgs = { repoId: repo._id };
-  const tasks = useQuery(api.sessions.listWork, repoArgs);
+  const repoTags = useQuery(api.sessions.listTags, repoArgs);
   const projects = useQuery(api.projects.list, repoArgs);
   const submitNewWork = useMutation(api.sessions.submitNewWork);
   const saveDraft = useMutation(api.sessions.saveDraft);
@@ -116,7 +116,8 @@ function NewWorkForm({
     seededBranch ? { repoId: initialRepo._id, branch: seededBranch } : null,
   );
   const [saving, setSaving] = useState<NewWorkSubmit["kind"] | null>(null);
-  const [activeDraftId, setActiveDraftId] = useState<Id<"sessions"> | null>(initialDraft?._id ?? null);
+  const [activeDraft, setActiveDraft] = useState<QuickTaskDraft | null>(initialDraft ?? null);
+  const activeDraftId = activeDraft?._id ?? null;
 
   const project = useQuery(api.projects.get, projectId ? { id: projectId } : "skip");
   const model = pickedModel ?? normalizeAIModel(repo.defaultModel);
@@ -143,6 +144,8 @@ function NewWorkForm({
     },
   });
 
+  const fileIds = [...(activeDraft?.attachmentStorageIds ?? []), ...attachments.storageIds];
+  const attachmentStorageIds = fileIds.length > 0 ? fileIds : undefined;
   const draftToSave =
     saving === null && prompt.trim()
       ? {
@@ -151,6 +154,7 @@ function NewWorkForm({
           description,
           baseBranch: branchLocked ? undefined : baseBranch,
           projectId,
+          attachmentStorageIds,
         }
       : null;
   useEffect(() => {
@@ -160,21 +164,21 @@ function NewWorkForm({
     return () => queueMicrotask(unsubscribe);
   }, [navigation, draftToSave, saveDraft]);
 
-  const allTags = [...new Set([...TASK_TAGS, ...(tasks ?? []).flatMap((task) => task.tags ?? [])])].sort();
+  const allTags = [...new Set([...TASK_TAGS, ...(repoTags ?? [])])].sort();
   const canSubmit = saving === null && prompt.trim().length > 0 && displayBranch.length > 0;
 
   const changeRepo = (repoId: Id<"githubRepos">) => {
     setPicked(repoId);
     rememberRepo(repoId);
     setProjectId(undefined);
-    setActiveDraftId(null);
+    setActiveDraft(null);
     codebases.clear();
   };
 
   const loadDraft = (draft: QuickTaskDraft) => {
     composer.load(draftPrompt(draft));
     setPickedBranch(draft.baseBranch ? { repoId: repo._id, branch: draft.baseBranch } : null);
-    setActiveDraftId(draft._id);
+    setActiveDraft(draft);
     setProjectId(draft.projectId);
     setTags(draft.tags ?? []);
     setPriority(draft.priority);
@@ -188,7 +192,7 @@ function NewWorkForm({
     setPickedTraits({});
     account.reset();
     setPickedBranch(null);
-    setActiveDraftId(null);
+    setActiveDraft(null);
     setScheduledAt(null);
     setMoreExpanded(false);
     attachments.clear();
@@ -216,7 +220,7 @@ function NewWorkForm({
         projectId,
         priority,
         tags: tags.length > 0 ? tags : undefined,
-        attachmentStorageIds: attachments.storageIds.length > 0 ? attachments.storageIds : undefined,
+        attachmentStorageIds,
         ...codebases.startArgs(),
         ...(stackOnPrNumber === null ? {} : { stackOnPrNumber }),
         submit: choice,

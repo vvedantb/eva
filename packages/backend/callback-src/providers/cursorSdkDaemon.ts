@@ -41,6 +41,7 @@ import {
 } from "../session/cursorSession.js";
 import type { ProviderAttemptResult } from "../types.js";
 import { log } from "../utils.js";
+import { openClaimGate } from "../runtime/claimGate.js";
 import {
   DAEMON_CLAIM_POLL_TIMING,
   bootWarmDaemon,
@@ -251,7 +252,33 @@ function startTurnWatchdog(): void {
   timer.unref?.();
 }
 
+async function claimAndRoute(): Promise<void> {
+  const claimed = await callConvexWithRetry(
+    "mutation",
+    CLAIM_MUTATION ?? "",
+    entityMutationArgs({
+      model: MODEL,
+      acceptTurn:
+        supervisor.phase === "idle" && supervisor.pendingClaim === null,
+    }),
+  );
+  if (readCancelRequested(claimed)) handleCancelRequested();
+  const turn = readClaimedTurn(claimed);
+  if (turn !== null) {
+    await materializeTurnAttachments(turn);
+    lastIdleActivityAtMs = Date.now();
+    routeClaimedTurn({
+      turn,
+      hasActiveRealTurn: supervisor.currentTurn !== null,
+      isCancellationInFlight: supervisor.isCancellationInFlight,
+      park: () => supervisor.parkClaim(turn),
+      logPrefix: "cursor daemon",
+    });
+  }
+}
+
 function startClaimWatcher(): void {
+  const claimGate = openClaimGate();
   void (async () => {
     while (!supervisor.isStopping) {
       if (callbackScriptWentStale()) supervisor.noticeRefresh();
@@ -279,32 +306,15 @@ function startClaimWatcher(): void {
         supervisor.stop();
         return;
       }
+      const claimIsDue = claimGate.takeClaimSlot({
+        busy: supervisor.hasWork,
+        hasSteerAcks: false,
+      });
       try {
-        const claimed = await callConvexWithRetry(
-          "mutation",
-          CLAIM_MUTATION ?? "",
-          entityMutationArgs({
-            model: MODEL,
-            acceptTurn:
-              supervisor.phase === "idle" && supervisor.pendingClaim === null,
-          }),
-        );
-        if (readCancelRequested(claimed)) handleCancelRequested();
-        const turn = readClaimedTurn(claimed);
-        if (turn !== null) {
-          await materializeTurnAttachments(turn);
-          lastIdleActivityAtMs = Date.now();
-          routeClaimedTurn({
-            turn,
-            hasActiveRealTurn: supervisor.currentTurn !== null,
-            isCancellationInFlight: supervisor.isCancellationInFlight,
-            park: () => supervisor.parkClaim(turn),
-            logPrefix: "cursor daemon",
-          });
-        }
+        if (claimIsDue) await claimAndRoute();
       } catch {
       }
-      await sleep(
+      await claimGate.sleep(
         selectClaimPollIntervalMs({
           busy: supervisor.hasWork,
           lastIdleActivityAtMs,
