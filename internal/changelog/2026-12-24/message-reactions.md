@@ -4,4 +4,5 @@
 - Reactions show as chips under the message. Click a chip to add or remove your own; on web, its tooltip names who reacted.
 - Eva reacts to people's messages with the new MCP tool `react_to_message`. With no `messageId` it picks the message she is answering, in the chat or in a thread.
 - Phone: Good reply and Bad reply moved from the quick row of the hold menu to its list, because the row fits six items.
-- Reactions are stored on the message (`messages.reactions`). They do not start Eva or notify anyone.
+- Reactions are stored on the message (`messages.reactions`). They notify no one.
+- ✅ or ❌ on Eva's latest message answers it when it ends with a yes/no question: it sends "✅ Yes" or "❌ No" as the person's message, in the chat or the thread, and Eva starts. Question cards, older messages and archived or closed chats only take the reaction.

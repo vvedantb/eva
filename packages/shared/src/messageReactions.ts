@@ -58,3 +58,26 @@ export function groupReactions<TUserId extends string>(
       : [{ key, ...MESSAGE_REACTIONS[key], by, mine: by.some((id) => id === viewerId) }];
   });
 }
+
+const ANSWER_TEXT: Partial<Record<MessageReactionKey, string>> = { check: "Yes", cross: "No" };
+
+/** The message a reaction sends when it answers Eva's question: "✅ Yes" or "❌ No". */
+export function reactionAnswer(key: MessageReactionKey): string | undefined {
+  const text = ANSWER_TEXT[key];
+  return text === undefined ? undefined : `${MESSAGE_REACTIONS[key].emoji} ${text}`;
+}
+
+const OPEN_QUESTION = /^(?:who|whom|whose|what|which|when|where|why|how)\b/i;
+
+/** Whether a reply's last paragraph asks something that "yes" or "no" answers. */
+export function endsWithYesNoQuestion(content: string): boolean {
+  const prose = content
+    .replace(/(```|~~~)[\s\S]*?(?:\1|$)/g, "")
+    .replace(/`[^`\n]*`/g, "code")
+    .replace(/\]\([^)\s]*\)/g, "]")
+    .replace(/https?:\/\/\S+/g, "link")
+    .trim();
+  const last = prose.split(/\n\s*\n/).at(-1) ?? "";
+  const questions = last.match(/[^.?!\n]+\?(?![\w=&])/g) ?? [];
+  return questions.some((question) => !OPEN_QUESTION.test(question.replace(/^[^\p{L}]+/u, "")));
+}

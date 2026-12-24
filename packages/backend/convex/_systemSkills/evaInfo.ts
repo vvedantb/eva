@@ -110,7 +110,7 @@ A merged PR does not close a session. Select "Mark as Done" when finished. A new
 - Attach up to ${MAX_CHAT_ATTACHMENTS} files per message, ${MAX_CHAT_ATTACHMENT_BYTES / BYTES_PER_MB} MB each.
 - A message sent while Eva works waits in the queue. From the queue, the user can edit it or send it at once to redirect the running turn.
 - The message menu (right-click, or long press on the phone) has Reply, Reply in thread, Copy link and Fork from here. Reply quotes the message above the message box and the answer stays in the main chat. A message replies to one message: a second Reply replaces the first. To quote several passages, select text in Eva's messages and press Cite. Fork starts a new chat with the transcript up to that message.
-- The top row of the message menu adds a reaction: 👍 ✅ ❌ ❤️ 🎉 👀. Reactions show under the message; click one to add or remove your own. Eva can react to people's messages too. A reaction does not start Eva or notify anyone.
+- The top row of the message menu adds a reaction: 👍 ✅ ❌ ❤️ 🎉 👀. Reactions show under the message; click one to add or remove your own. Eva can react to people's messages too. When Eva's latest message ends with a yes/no question, ✅ or ❌ on it answers "Yes" or "No" and starts her. No other reaction starts Eva, and none notifies anyone.
 - \`/goal <text>\` makes Claude keep working until the goal is met. \`/goal clear\` removes it. \`/compact\` summarises a long chat to free up context.
 - Stash saves the current draft for later.
 - The Log in the Documents tab lists the decisions, findings and changes of the chat. Use it to catch up.

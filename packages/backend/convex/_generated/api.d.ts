@@ -233,6 +233,7 @@ import type * as _messages_chatPost from "../_messages/chatPost.js";
 import type * as _messages_commentAnswers from "../_messages/commentAnswers.js";
 import type * as _messages_media from "../_messages/media.js";
 import type * as _messages_preview from "../_messages/preview.js";
+import type * as _messages_reactionAnswer from "../_messages/reactionAnswer.js";
 import type * as _messages_reactions from "../_messages/reactions.js";
 import type * as _messages_replies from "../_messages/replies.js";
 import type * as _messages_taskEvents from "../_messages/taskEvents.js";
@@ -903,6 +904,7 @@ declare const fullApi: ApiFromModules<{
   "_messages/commentAnswers": typeof _messages_commentAnswers;
   "_messages/media": typeof _messages_media;
   "_messages/preview": typeof _messages_preview;
+  "_messages/reactionAnswer": typeof _messages_reactionAnswer;
   "_messages/reactions": typeof _messages_reactions;
   "_messages/replies": typeof _messages_replies;
   "_messages/taskEvents": typeof _messages_taskEvents;

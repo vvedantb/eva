@@ -28,6 +28,7 @@ import {
   messageEvaAnswers,
   saveReaction,
 } from "./_messages/reactions";
+import { answerByReaction } from "./_messages/reactionAnswer";
 import { canReactTo, EVA_REACTOR } from "@eva/shared/messageReactions";
 import { resolveChatParent } from "./_chat/chatParent";
 import {
@@ -308,7 +309,10 @@ export const listThreadRoots = authQuery({
   },
 });
 
-/** Puts one of the caller's reactions on a message, or takes it off. */
+/**
+ * Puts one of the caller's reactions on a message, or takes it off. A new ✅
+ * or ❌ on Eva's open yes/no question also answers it (`answerByReaction`).
+ */
 export const setReaction = authMutation({
   args: {
     messageId: v.string(),
@@ -321,7 +325,11 @@ export const setReaction = authMutation({
     const message = messageId ? await ctx.db.get(messageId) : null;
     if (!message) throw new Error("Message not found");
     await assertMessageParentAccess(ctx.db, message.parentId, ctx.userId);
+    const alreadyOn = (message.reactions ?? []).some(
+      (row) => row.key === args.key && row.by === ctx.userId,
+    );
     await saveReaction(ctx, message, { key: args.key, by: ctx.userId }, args.on);
+    if (args.on && !alreadyOn) await answerByReaction(ctx, message, args.key);
     return null;
   },
 });
