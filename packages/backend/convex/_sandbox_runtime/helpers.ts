@@ -54,7 +54,7 @@ export const PREFER_OOM_KILL_LINE =
 
 export function backgroundLaunchLine(i: number): string {
   const run = `bash -l /tmp/bg-cmd-${i}.sh; echo $? > /tmp/bg-${i}.exit`;
-  return `rm -f /tmp/bg-${i}.exit; setsid nohup bash -c '${run}' </dev/null > /tmp/bg-${i}.log 2>&1 & echo $! > /tmp/bg-${i}.pid`;
+  return `rm -f /tmp/bg-${i}.exit; setsid nohup bash -c '${run}' </dev/null > /tmp/bg-${i}.log 2>&1 9>&- & echo $! > /tmp/bg-${i}.pid`;
 }
 
 export const DEFAULT_SANDBOX_READY_TIMEOUT_SECONDS = 60;

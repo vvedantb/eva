@@ -128,7 +128,7 @@ import { vercelAppListenPort } from "./vercelAppPorts";
 import { previewSessionSecret, signUserPreviewGrant } from "../previewGrant";
 import { getPreviewGrantPublicJwk } from "../_auth/previewCommentsToken";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { sessionSystemPrompt } from "../_sessions/coordinatorRules";
 import { sessionOwner, sessionSandboxProfile, type SessionOwner } from "../_sessions/owner";
 import { chatDaemonPrewarmArgsFields } from "../_sessions/daemonPrewarmArgs";
@@ -373,6 +373,9 @@ async function classifyBackgroundLaunchFailure(
   }
 }
 
+const BG_ALIVE = "still-alive";
+const BG_LOCK_WAIT_SECONDS = 15;
+
 const ownedBgPidLines = (i: number): string[] => [
   `pid=$(cat /tmp/bg-${i}.pid 2>/dev/null || true)`,
   `if [ -n "$pid" ] && ! tr '\\0' ' ' < /proc/"$pid"/cmdline 2>/dev/null | grep -qF "/tmp/bg-cmd-${i}.sh"; then pid=; fi`,
@@ -426,57 +429,55 @@ export const runBackgroundCommands = internalAction({
       const shown = redactSecrets(command);
       const isConvexCommand = isConvexBackendCommand(command);
       try {
-        if (args.onlyRestartDead) {
-          const alive = (
-            await execHandle(
-              sandbox,
-              [
-                ...ownedBgPidLines(i),
-                `if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then echo dead; exit 0; fi`,
-                `state=$(awk '{print $3}' /proc/"$pid"/stat 2>/dev/null || echo Z)`,
-                `if [ "$state" = "Z" ]; then echo dead; else echo alive; fi`,
-              ].join("; "),
-              5,
-            )
-          ).trim();
-          if (alive === "alive") {
-            console.log(
-              `[sandbox] runBackgroundCommands: still alive, skip: ${shown}`,
-            );
-            continue;
-          }
-        }
-        const cleanup = [
+        const logPath = `/tmp/bg-${i}.log`;
+        const scriptPath = `/tmp/bg-cmd-${i}.sh`;
+        const nextScriptPath = `${scriptPath}.${randomUUID()}`;
+        await writeSandboxFile(
+          sandbox,
+          nextScriptPath,
+          `${PREFER_OOM_KILL_LINE}\n${
+            isConvexCommand ? buildConvexBackgroundScriptBody(command) : command
+          }`,
+        );
+        const relaunch = [
           ...ownedBgPidLines(i),
+          ...(args.onlyRestartDead
+            ? [
+                `state=$(awk '{print $3}' /proc/"$pid"/stat 2>/dev/null || echo Z)`,
+                `if [ -n "$pid" ] && [ "$state" != Z ]; then rm -f ${nextScriptPath}; echo ${BG_ALIVE}; exit 0; fi`,
+              ]
+            : []),
           `if [ -n "$pid" ]; then kill -TERM -- -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true`,
           `for _ in 1 2 3 4; do kill -0 -- -"$pid" 2>/dev/null || kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done`,
           `kill -KILL -- -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true; fi`,
           `rm -f /tmp/bg-${i}.pid`,
-        ];
-        if (isConvexCommand) {
-          cleanup.push(
-            `stopping=0`,
-            `pkill -TERM -f '[c]onvex-local-backend' 2>/dev/null && stopping=1 || true`,
-            `pkill -TERM -f '[c]onvex dev' 2>/dev/null && stopping=1 || true`,
-            `if [ "$stopping" = 1 ]; then sleep 1; fi`,
-            `pkill -KILL -f '[c]onvex-local-backend' 2>/dev/null || true`,
-            `pkill -KILL -f '[c]onvex dev' 2>/dev/null || true`,
-          );
-        }
-        cleanup.push("true");
-        await execHandle(sandbox, cleanup.join("; "), 15);
-        const logPath = `/tmp/bg-${i}.log`;
-        const scriptPath = `/tmp/bg-cmd-${i}.sh`;
-        const scriptBody = `${PREFER_OOM_KILL_LINE}\n${
-          isConvexCommand ? buildConvexBackgroundScriptBody(command) : command
-        }`;
-        console.log(
-          `[sandbox] runBackgroundCommands: launching: ${shown} (log: ${logPath})`,
+          ...(isConvexCommand
+            ? [
+                `stopping=0`,
+                `pkill -TERM -f '[c]onvex-local-backend' 2>/dev/null && stopping=1 || true`,
+                `pkill -TERM -f '[c]onvex dev' 2>/dev/null && stopping=1 || true`,
+                `if [ "$stopping" = 1 ]; then sleep 1; fi`,
+                `pkill -KILL -f '[c]onvex-local-backend' 2>/dev/null || true`,
+                `pkill -KILL -f '[c]onvex dev' 2>/dev/null || true`,
+              ]
+            : []),
+          `mv -f ${nextScriptPath} ${scriptPath}`,
+          backgroundLaunchLine(i),
+        ].join("\n");
+        const outcome = await execHandle(
+          sandbox,
+          `(\nflock -w ${BG_LOCK_WAIT_SECONDS} 9 || { echo "another launch of this command still runs"; exit 1; }\n${relaunch}\n) 9>/tmp/bg-${i}.lock`,
+          BG_LOCK_WAIT_SECONDS + 15,
         );
-        await writeSandboxFile(sandbox, scriptPath, scriptBody, {
-          executable: true,
-        });
-        await execHandle(sandbox, `(${backgroundLaunchLine(i)}) && echo LAUNCHED`, 10);
+        if (outcome.trim() === BG_ALIVE) {
+          console.log(
+            `[sandbox] runBackgroundCommands: still alive, skip: ${shown}`,
+          );
+          continue;
+        }
+        console.log(
+          `[sandbox] runBackgroundCommands: launched: ${shown} (log: ${logPath})`,
+        );
         launched += 1;
         if (isConvexCommand) launchedConvex = true;
       } catch (e) {

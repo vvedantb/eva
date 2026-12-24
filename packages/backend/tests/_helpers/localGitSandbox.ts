@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { quote } from "shell-quote";
 import type {
   SandboxExecResult,
@@ -95,7 +96,16 @@ export function localGitSandboxHandle(opts: {
     refresh: () => outOfScope("refresh"),
     stop: () => outOfScope("stop"),
     start: () => outOfScope("start"),
-    writeFile: () => outOfScope("writeFile"),
+    writeFile: (path, content) => {
+      if (!opts.tmpDir) return outOfScope("writeFile");
+      const local = (text: string) =>
+        text.replaceAll("/tmp/", `${opts.tmpDir}/`);
+      writeFileSync(
+        local(path),
+        typeof content === "string" ? local(content) : content,
+      );
+      return Promise.resolve();
+    },
     execDetached: () => outOfScope("execDetached"),
     archive: () => outOfScope("archive"),
     extendTimeout: () => outOfScope("extendTimeout"),
