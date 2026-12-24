@@ -129,13 +129,8 @@ export function waitsForReply(notification: RoutableNotification): boolean {
   return isAsk(notification) || isAwaitingRouting(notification);
 }
 
-/** The types that can be in Needs you. An agent's `system` note counts only when it names a chat. */
-export const NEEDS_YOU_TYPES = [
-  "mention",
-  "routed_question",
-  "thread_answer",
-  "system",
-] as const satisfies readonly NotificationType[];
+/** The types that can be in the Inbox: a teammate's request, or a question Eva sent to this person. */
+export const NEEDS_YOU_TYPES = ["mention", "routed_question"] as const satisfies readonly NotificationType[];
 
 export function isNeedsYouNotification(
   notification: RoutableNotification,

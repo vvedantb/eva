@@ -2,10 +2,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import {
-  needsYouGroupForProjectTask,
-  needsYouGroupForSession,
-} from "@eva/shared/needsYou";
+import { needsYouGroupForProjectTask } from "@eva/shared/needsYou";
 import { modules } from "./_helpers/convexModules";
 
 const CLERK_ID = "clerk|needs-you";
@@ -14,15 +11,10 @@ const OTHER_CLERK_ID = "clerk|needs-you-other";
 describe("Needs you rules", () => {
   test("a project task lands in its group; the rest stay on the project", () => {
     expect(needsYouGroupForProjectTask("question")).toBe("question");
-    expect(needsYouGroupForProjectTask("review")).toBe("review");
+    expect(needsYouGroupForProjectTask("review")).toBeUndefined();
     expect(needsYouGroupForProjectTask("failed")).toBe("failed");
     expect(needsYouGroupForProjectTask("stopped")).toBeUndefined();
     expect(needsYouGroupForProjectTask(undefined)).toBeUndefined();
-  });
-
-  test("a session waits for review while its PR is open", () => {
-    expect(needsYouGroupForSession({ prState: "open" })).toBe("review");
-    expect(needsYouGroupForSession({ prState: "merged" })).toBeUndefined();
   });
 });
 
@@ -110,8 +102,7 @@ describe("needsYou.list", () => {
       .query(api.needsYou.list, {});
     const byTitle = new Map(rows.map((row) => [row.title, row]));
     expect(byTitle.has("Promo code box")).toBe(false);
-    expect(byTitle.get("Fix login test")?.group).toBe("review");
-    expect(byTitle.get("Fix login test")?.detail).toBe("PR #1466");
+    expect(byTitle.has("Fix login test")).toBe(false);
     expect(byTitle.get("Seed script")?.group).toBe("failed");
     expect(byTitle.has("Someone else's PR")).toBe(false);
 
@@ -122,7 +113,7 @@ describe("needsYou.list", () => {
   });
 });
 
-test("large projects keep open reviews, escalated asks and retry failures without private drafts or archived rows", async () => {
+test("large projects list a teammate's escalated asks and retry failures, without open PRs, private drafts or archived rows", async () => {
   const t = convexTest(schema, modules);
   await t.run(async ({ db }) => {
     const userId = await db.insert("users", { clerkId: CLERK_ID });
@@ -158,6 +149,6 @@ test("large projects keep open reviews, escalated asks and retry failures withou
   const user = t.withIdentity({ subject: CLERK_ID });
   const rows = await user.query(api.needsYou.list, {});
   expect(rows.map(row => [row.title, row.group])).toEqual([
-    ["Asks", "question"], ["Asks with a PR", "question"], ["Review", "review"], ["Failed", "failed"],
+    ["Asks", "question"], ["Asks with a PR", "question"], ["Failed", "failed"],
   ]);
 });

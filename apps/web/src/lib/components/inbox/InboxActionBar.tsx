@@ -18,7 +18,7 @@ export function InboxActionBar({
   onDismiss: (() => void) | undefined;
 }) {
   const retry = useMutation(api.sessions.startExecution);
-  const { sessionId, prUrl } = row;
+  const { sessionId } = row;
   const buttonClass = "h-7 gap-1.5 text-xs";
   return (
     <div className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-2">
@@ -33,13 +33,6 @@ export function InboxActionBar({
         <Button size="sm" className={buttonClass} onClick={onAnswer}>
           Answer
           <Kbd hotkey="Q" />
-        </Button>
-      ) : null}
-      {row.action === "review" && prUrl ? (
-        <Button size="sm" className={buttonClass} asChild>
-          <a href={prUrl} target="_blank" rel="noreferrer">
-            Review PR
-          </a>
         </Button>
       ) : null}
       {row.action === "retry" && sessionId ? (

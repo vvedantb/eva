@@ -61,11 +61,6 @@ export function InboxRowItem({
               Question
             </Badge>
           ) : null}
-          {row.action === "review" ? (
-            <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-3xs">
-              PR
-            </Badge>
-          ) : null}
         </span>
         {row.detail ? (
           <span className="truncate text-xs leading-relaxed text-muted-foreground">

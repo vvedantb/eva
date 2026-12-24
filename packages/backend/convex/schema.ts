@@ -222,13 +222,6 @@ const schema = defineSchema({
       "deletedAt",
       "archive.archivedAt",
     ])
-    .index("by_user_project_pr_deleted_archived", [
-      "userId",
-      "projectId",
-      "prState",
-      "deletedAt",
-      "archive.archivedAt",
-    ])
     .index("by_repo_workStatus_deleted_creator", [
       "repoId",
       "workStatus",
