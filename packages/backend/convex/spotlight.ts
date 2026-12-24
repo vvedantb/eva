@@ -14,6 +14,7 @@ import {
 } from "./numId";
 import { isSessionArchived } from "./_sessions/archive";
 import { isStandaloneSession } from "./_sessions/owner";
+import { isSomeoneElsesOffBoard } from "@eva/shared/sessionBoard";
 import { isSomeoneElsesPersonal } from "./_sessions/personal";
 import { pagedReader, SMALL_SET_LIMIT } from "./_shared/readLimits";
 import { entityHref } from "@eva/shared";
@@ -354,6 +355,7 @@ export const search = authQuery({
 
           for (const project of filterUnarchived(projects)) {
             if (project.numId === undefined) continue;
+            if (isSomeoneElsesOffBoard(project, ctx.userId)) continue;
             if (!matchesQuery(project.title, query)) continue;
             pushHit(
               hits,
