@@ -6,3 +6,4 @@
 - Phone: Good reply and Bad reply moved from the quick row of the hold menu to its list, because the row fits six items.
 - Reactions are stored on the message (`messages.reactions`). They notify no one.
 - ✅ or ❌ on Eva's latest message answers it when it ends with a yes/no question: it sends "✅ Yes" or "❌ No" as the person's message, in the chat or the thread, and Eva starts. Question cards, older messages and archived or closed chats only take the reaction.
+- Web: Good reply and Bad reply are labelled rows in the message menu, as on the phone. They replace the row of thumb icons.

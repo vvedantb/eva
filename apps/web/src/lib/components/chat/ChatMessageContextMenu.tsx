@@ -57,6 +57,7 @@ export interface ChatMessageActionItem {
   onIntent?: () => void;
   disabled?: boolean;
   movesFocus?: boolean;
+  checked?: boolean;
 }
 
 interface ChatMessageRating {
@@ -79,10 +80,8 @@ type MenuVariant = "context" | "dropdown";
 
 interface MessageMenu {
   items: ChatMessageActionItem[];
-  rating: ChatMessageRating | undefined;
   reactions: MessageReactionControl | undefined;
   meta: ReactNode;
-  rate: (sentiment: FeedbackSentiment) => void;
   queueUntilMenuCloses: (run: () => void) => void;
   runQueued: (event: Event) => void;
   anchorAt: (rect: DOMRect) => void;
@@ -158,12 +157,24 @@ export function ChatMessageContextMenu({
         },
       ]
     : [];
+  const ratingItems = rating
+    ? MESSAGE_RATINGS.map(({ sentiment, action, label }): ChatMessageActionItem => {
+        const checked = rating.sentiment === sentiment;
+        const Icon = thumbIcon(sentiment, checked);
+        return {
+          key: action,
+          label,
+          icon: <Icon />,
+          onClick: () => draft.onThumb(sentiment),
+          movesFocus: true,
+          checked,
+        };
+      })
+    : [];
   const menu: MessageMenu = {
-    items: sortMessageMenuActions([...copyItems, ...extraItems]),
-    rating,
+    items: sortMessageMenuActions([...copyItems, ...ratingItems, ...extraItems]),
     reactions,
     meta,
-    rate: draft.onThumb,
     queueUntilMenuCloses: (run) => {
       queued.current = run;
     },
@@ -265,7 +276,7 @@ function MessageMenuItems({
   const Separator =
     variant === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
   const Label = variant === "context" ? ContextMenuLabel : DropdownMenuLabel;
-  const { items, rating, reactions, meta } = menu;
+  const { items, reactions, meta } = menu;
   return (
     <>
       {reactions ? (
@@ -297,44 +308,14 @@ function MessageMenuItems({
           })}
         </div>
       ) : null}
-      {reactions && (rating || items.length > 0) ? <Separator /> : null}
-      {rating ? (
-        <div className="flex items-center gap-0.5">
-          {MESSAGE_RATINGS.map(({ sentiment, label }) => {
-            const active = rating.sentiment === sentiment;
-            const Icon = thumbIcon(sentiment, active);
-            return (
-              <Item
-                key={sentiment}
-                role="menuitemcheckbox"
-                aria-checked={active}
-                aria-label={label}
-                className="p-0"
-                onSelect={() => menu.queueUntilMenuCloses(() => menu.rate(sentiment))}
-              >
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="flex px-2 py-1.5">
-                      <Icon
-                        className={cn(
-                          "size-4",
-                          active ? "text-foreground" : "text-muted-foreground",
-                        )}
-                      />
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>{label}</TooltipContent>
-                </Tooltip>
-              </Item>
-            );
-          })}
-        </div>
-      ) : null}
-      {rating && items.length > 0 ? <Separator /> : null}
+      {reactions && items.length > 0 ? <Separator /> : null}
       {items.map((item) => (
         <Item
           key={item.key}
           disabled={item.disabled}
+          {...(item.checked === undefined
+            ? {}
+            : { role: "menuitemcheckbox", "aria-checked": item.checked })}
           className={item.key === "delete" ? "text-destructive" : undefined}
           onSelect={() => {
             if (item.movesFocus) menu.queueUntilMenuCloses(item.onClick);
