@@ -19,9 +19,9 @@ import {
 } from "@/lib/components/sidebar/SessionMenuItems";
 import {
   SessionDialogs,
-  type SessionMarkDoneTarget,
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
+import type { SessionMarkDoneTarget } from "@/lib/components/sidebar/MarkDoneDialog";
 import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
 import { useSessionWorkMenu } from "./useSessionWorkMenu";

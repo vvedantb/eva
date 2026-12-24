@@ -20,9 +20,9 @@ import {
 } from "@/lib/components/sidebar/session-tabs/SessionTabsArchivedMenu";
 import {
   SessionDialogs,
-  type SessionMarkDoneTarget,
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
+import type { SessionMarkDoneTarget } from "@/lib/components/sidebar/MarkDoneDialog";
 import { SessionTabsNewMenu } from "@/lib/components/sidebar/session-tabs/SessionTabsNewMenu";
 import {
   SessionTabsOverflowMenu,

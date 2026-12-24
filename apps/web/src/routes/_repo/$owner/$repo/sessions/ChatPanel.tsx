@@ -11,7 +11,7 @@ import { TaskPromptCard } from "@/lib/components/tasks/TaskPromptCard";
 import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
 import { AddToBoardChip } from "@/lib/components/chat/AddToBoardChip";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
-import { SettledPrChip } from "./_components/SettledPrChip";
+import { MarkDoneChip } from "./_components/MarkDoneChip";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
 import { SessionChatFrame } from "./_components/SessionChatFrame";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
@@ -116,10 +116,10 @@ export function ChatPanel({
           isSandboxActive={isSandboxActive}
         />
       )}
-      statusChips={
+      statusChips={(state) => (
         <>
           <AddToBoardChip owner={{ kind: "session", id: sessionId }} work={session} />
-          <SettledPrChip session={session} />
+          <MarkDoneChip session={session} isExecuting={state.isExecuting} />
           {hideBackgroundChips ? null : (
             <BackgroundProcessesChip
               sessionId={sessionId}
@@ -127,7 +127,7 @@ export function ChatPanel({
             />
           )}
         </>
-      }
+      )}
     />
   );
 }

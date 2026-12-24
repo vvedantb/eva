@@ -68,7 +68,7 @@ export interface SandboxChatState {
 interface SandboxChatSlots {
   frame?: (chat: ReactNode, state: SandboxChatState) => ReactNode;
   beforeBanner?: (state: SandboxChatState) => ReactNode;
-  statusChips?: ReactNode;
+  statusChips?: (state: SandboxChatState) => ReactNode;
   transcriptTail?: (state: SandboxChatState) => ReactNode;
   onForkTranscript?: ChatBodyProps["onForkTranscript"];
   turnCheckpoint?: ChatBodyProps["turnCheckpoint"];
@@ -346,7 +346,7 @@ export function SandboxChatPanel({
             {parentId && messages && messages.length > 0 ? (
               <RecapChatChip parentId={parentId} />
             ) : null}
-            {statusChips}
+            {statusChips?.(state)}
           </SandboxChatStatusChips>
         }
         usageMeter={

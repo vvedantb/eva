@@ -25,7 +25,7 @@ export function ProjectSandboxChatPanel({
       binding={binding}
       {...panel}
       bubbleChat="coordinator"
-      statusChips={
+      statusChips={() =>
         project ? (
           <AddToBoardChip owner={{ kind: "project", id: projectId }} work={project} />
         ) : null

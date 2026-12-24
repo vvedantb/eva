@@ -120,7 +120,7 @@ import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
 import { AddToBoardChip, ProjectAddToBoardChip } from "@/chat/AddToBoardChip";
-import { SettledPrChip } from "@/chat/SettledPrChip";
+import { MarkDoneChip } from "@/chat/MarkDoneChip";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
 import { useMessageMenu } from "@/chat/MessageHoldMenu";
@@ -659,13 +659,14 @@ export default function ChatScreen() {
                   {sessionRow ? (
                     <AddToBoardChip owner={{ kind: "session", id: ownSession.id }} work={sessionRow} />
                   ) : null}
-                  <SettledPrChip
-                    archived={ownSession.archived}
-                    prState={sessionRow?.prState}
-                    onMarkDone={() => {
-                      void sessionActions.markDone(ownSession.id);
-                    }}
-                  />
+                  {sessionTarget && !sessionTarget.archived ? (
+                    <MarkDoneChip
+                      onMarkDone={() => {
+                        if (working) void sessionActions.run("markDone", sessionTarget);
+                        else void sessionActions.markDone(sessionTarget.sessionId);
+                      }}
+                    />
+                  ) : null}
                 </>
               ) : chat.project ? (
                 <ProjectAddToBoardChip projectId={chat.project.id} />
