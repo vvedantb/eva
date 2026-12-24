@@ -4,23 +4,31 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
-import { Button, HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
+import { IconAt } from "@tabler/icons-react";
+import {
+  Button,
+  CenteredSpinner,
+  EmptyState,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@vvedantb/ui";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
-
-const MENTION_LIMIT = 8;
 
 function MentionsList({ onNavigate }: { onNavigate: () => void }) {
   const navigate = useNavigate();
-  const feed = useQuery(api.notifications.list, { history: true });
-  const mentions = feed
-    ?.filter((n) => n.type === "mention")
-    .slice(0, MENTION_LIMIT);
+  const mentions = useQuery(api.notifications.listMentions, {});
 
   if (mentions === undefined) {
-    return <p className="text-xs text-muted-foreground">Loading…</p>;
+    return <CenteredSpinner label="Loading mentions" className="min-h-40" />;
   }
   if (mentions.length === 0) {
-    return <p className="text-xs text-muted-foreground">No mentions yet</p>;
+    return (
+      <EmptyState.Root enter={false} className="min-h-40 py-4">
+        <EmptyState.Icon icon={IconAt} size={24} />
+        <EmptyState.Title className="text-xs">No mentions yet</EmptyState.Title>
+      </EmptyState.Root>
+    );
   }
   return (
     <ul className="flex flex-col gap-0.5">
