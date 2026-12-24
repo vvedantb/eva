@@ -92,11 +92,11 @@ export function buildDaemonAliveCheckCmd(
 /**
  * Stops the callback runner of ONE entity, warm daemon or one-shot, and waits
  * until its whole process tree is gone: any survivor keeps the inherited spawn
- * lock and fails the next launch. Never match by process name here, because
- * every chat of a sandbox runs its own agent process.
+ * lock and fails the next launch. Never match by process name here, because a
+ * person can run their own agent CLI in the sandbox terminal.
  *
- * `opencode serve` is left alone. All chats share it, and the callback asks it
- * to stop the turn on SIGTERM.
+ * `opencode serve` is left alone. It stays warm across turns, and the callback
+ * asks it to stop the turn on SIGTERM.
  *
  * `launchedBefore` (epoch ms) spares a runner launched after the stop that
  * scheduled this command, so a late kill cannot hit the next turn.

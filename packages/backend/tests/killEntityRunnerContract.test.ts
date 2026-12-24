@@ -263,7 +263,7 @@ setInterval(() => {}, 1000);
     }
   };
 
-  test("the next launch can take the lock, and other chats keep their agent", async () => {
+  test("the next launch can take the lock, and unrelated processes survive", async () => {
     const [stopped, other] = await Promise.all([startRunner(), startRunner()]);
     try {
       expect(lockIsFree(stopped.lock)).toBe(false);
@@ -272,7 +272,7 @@ setInterval(() => {}, 1000);
       expect(processGone(stopped.childPid)).toBe(true);
       expect(
         processGone(stopped.serverPid),
-        "the OpenCode server that all chats share was killed",
+        "the OpenCode server that stays warm across turns was killed",
       ).toBe(false);
       expect(lockIsFree(other.lock)).toBe(false);
       expect(processGone(other.childPid)).toBe(false);

@@ -1,8 +1,8 @@
 # Ten more races found with TLA-ts model checking, round 9
 
 - A stopped OpenCode turn now stops. Before, the OpenCode server kept working on it, and its text showed up in the answer to your next message.
-- Stop frees the chat at once for OpenCode. Before, the old runner kept its lock for some seconds and the next message could fail to start (`buildKillEntityRunnerCmd`).
-- Starting or stopping an OpenCode chat no longer kills the agents of other chats in the same sandbox. A late stop no longer hits the turn after it.
+- Stop frees an OpenCode chat at once. Before, the old runner kept its lock for some seconds and the next message could fail to start (`buildKillEntityRunnerCmd`).
+- A late stop no longer hits the turn after it. Starting or stopping OpenCode no longer kills a `claude` or `codex` you run yourself in the sandbox terminal.
 - OpenCode no longer shows your own prompt as agent text while it works.
 - An agent process no longer shuts down for being idle while it is picking up a message.
 - A message, a Stop or a "stop this agent" is no longer lost when the reply to the agent's pick-up request is lost: the same request gets the same answer (`claimId`, `lastClaim`).
