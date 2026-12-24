@@ -1,10 +1,7 @@
 import { REPO_SECTIONS } from "@eva/shared";
 import { decodeRepoParam } from "@/lib/utils/repoUrl";
 import { railSectionLabel } from "@/lib/components/sidebar/railSections";
-import {
-  SESSIONS_BOARD_PATH,
-  workViewAt,
-} from "@/lib/components/sidebar/workViewPaths";
+import { workViewAt } from "@/lib/components/sidebar/workViewPaths";
 import {
   isGlobalSettingsPath,
   isHomePath,
@@ -144,17 +141,14 @@ function getGlobalPanelFlags({
   const pathParts = pathname.split("/").filter(Boolean);
   const isGlobalSessionsLanding = isLandingPath(pathname, "/sessions");
   const isRepoSessionsPath = isRepoRoute && pathParts.includes("sessions");
-  const workView = workViewAt(pathname);
-  const isSessionsPath =
-    isGlobalSessionsLanding ||
-    workView === SESSIONS_BOARD_PATH ||
-    isRepoSessionsPath;
+  const isSessionsPath = isGlobalSessionsLanding || isRepoSessionsPath;
   const isProjectsPath =
     isLandingPath(pathname, "/projects") ||
-    (workView !== null && workView !== SESSIONS_BOARD_PATH) ||
     (isRepoRoute && repoSectionSegment(pathname) === "projects");
   const showWorkPanel =
-    isProjectsPath || (isSessionsPath && !useChromeSessionTabs);
+    workViewAt(pathname) !== null ||
+    isProjectsPath ||
+    (isSessionsPath && !useChromeSessionTabs);
   const isRepoAutomationsPath =
     isRepoRoute && pathParts.includes("automations");
   const showGlobalAutomationsPanel =

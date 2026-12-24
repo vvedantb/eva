@@ -433,6 +433,7 @@ const schema = defineSchema({
   notifications: defineTable(notificationFields)
     .index("by_user", ["userId"])
     .index("by_user_and_read", ["userId", "read"])
+    .index("by_user_and_type", ["userId", "type"])
     .index("by_user_and_thread_root_and_read", [
       "userId",
       "threadRootId",

@@ -55,6 +55,8 @@ export const HIGH_URGENCY_EMAIL_DELAY_MS = 60_000;
 
 const DIGEST_SCAN_LIMIT = 200;
 
+const RECENT_MENTIONS_LIMIT = 8;
+
 /**
  * Where a notification opens on the web: the page of its doc, project
  * session, project or session. With `threadRootId`, the chat's Replies pane opens on that
@@ -415,6 +417,20 @@ export const list = authQuery({
       ? recent
       : recent.filter((n) => n.archivedAt === undefined);
   },
+});
+
+/** The current user's latest mentions, newest first, archived ones included. */
+export const listMentions = authQuery({
+  args: {},
+  returns: v.array(notificationValidator),
+  handler: async (ctx) =>
+    ctx.db
+      .query("notifications")
+      .withIndex("by_user_and_type", (q) =>
+        q.eq("userId", ctx.userId).eq("type", "mention"),
+      )
+      .order("desc")
+      .take(RECENT_MENTIONS_LIMIT),
 });
 
 /**

@@ -6,16 +6,21 @@ import {
   TASK_TAGS,
   clearedQuickTaskFilters,
   firstNameByUserId,
-  groupByReviewer,
+  boardCards,
+  boardProjects,
+  boardReviewGroups,
   hasActiveQuickTaskFilters,
   needsYouHint,
   quickTaskTodoDrafts,
   runAllPlan,
   startAll,
+  type BoardCard,
+  type BoardShow,
   type QuickTaskListFilters,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { usePerAppRows } from "@eva/shared/appFilter";
+import { useAppProjectRows, type AppProjectRow } from "@eva/shared/workRows";
 import {
   quickTaskColumnSize,
   quickTaskCountLabel,
@@ -24,7 +29,7 @@ import {
   type QuickTaskPageRow,
 } from "@eva/shared/quickTaskColumns";
 import type { PagedColumn } from "@eva/shared/pagedColumns";
-import { IconChecklist, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
+import { IconLayoutKanban, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { impactHaptic } from "@vvedantb/native-ui/haptics";
 import { Button, ConfirmDialog, EmptyState } from "@vvedantb/native-ui/primitives";
@@ -32,7 +37,6 @@ import { useLargerText, withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useRouter } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useEffect, useState, type ReactNode } from "react";
 import { BackHandler, FlatList, Text, View } from "react-native";
@@ -42,6 +46,8 @@ import { ActiveFiltersBar, QuickTaskOptionsButton } from "@/quickTasks/QuickTask
 import { QuickTaskBulkBar } from "@/quickTasks/QuickTaskBulk";
 import type { QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { META_TEXT, QuickTaskDraftRow, QuickTaskRow } from "@/quickTasks/QuickTaskRow";
+import { ProjectBoardCard } from "@/projects/ProjectBoardCard";
+import { useProjectActions } from "@/projects/useProjectActions";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
@@ -51,45 +57,49 @@ import { appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { HeaderSearchButton, HeaderSearchField } from "@/ui/HeaderSearch";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
+import { useOpenNewWork } from "@/work/useOpenNewWork";
 import type { WorkView } from "@/work/workViews";
 
 type QuickTask = QuickTaskPageRow;
-type Project = FunctionReturnType<typeof api.projects.list>[number];
+type Card = BoardCard<QuickTask, AppProjectRow>;
 
 type ListItem =
   | { kind: "draft"; draft: QuickTaskDraft }
   | ReviewerItem
-  | { kind: "task"; task: QuickTask };
+  | { kind: "card"; card: Card };
 
-export function useOpenNewWork() {
-  const router = useRouter();
-  const { selected } = useAppFilter();
-  return () =>
-    router.push(selected ? { pathname: "/session/new", params: { repoId: selected._id } } : "/session/new");
-}
-
-export function SessionsBoard({
+/** The Work tab's board, as the web Board: projects and standalone sessions by status, projects first. */
+export function WorkBoard({
+  initialShow,
   header,
   onViewChange,
 }: {
+  initialShow: BoardShow;
   header: (options: ReactNode) => ReactNode;
   onViewChange: (view: WorkView) => void;
 }) {
   const appFilter = useAppFilter();
   const { repos, apps, selected: oneApp } = appFilter;
-  const [filters, setFilters] = useState<QuickTaskListFilters>(QUICK_TASK_LIST_DEFAULTS);
+  const [filters, setFilters] = useState<QuickTaskListFilters>({ ...QUICK_TASK_LIST_DEFAULTS, show: initialShow });
   const [importing, setImporting] = useState(false);
   const [searching, setSearching] = useState(false);
   const columns = useQuickTaskColumns(apps ? appIds(apps) : undefined, filters);
+  const projects = useAppProjectRows(apps ? appIds(apps) : undefined);
   const users = useQuery(api.users.listAll, {});
-  const allTags = [...new Set([...TASK_TAGS, ...(columns.tasks ?? []).flatMap((task) => task.tags ?? [])])].sort();
+  const allTags = [
+    ...new Set([
+      ...TASK_TAGS,
+      ...(columns.tasks ?? []).flatMap((task) => task.tags ?? []),
+      ...(projects ?? []).flatMap(({ project }) => project.tags ?? []),
+    ]),
+  ].sort();
   const changeFilters = (patch: Partial<QuickTaskListFilters>) => setFilters({ ...filters, ...patch });
 
   return (
     <>
       {header(
         <>
-          <HeaderSearchButton label="Search tasks" onPress={() => setSearching(true)} />
+          <HeaderSearchButton label="Search board" onPress={() => setSearching(true)} />
           <QuickTaskOptionsButton
             filters={filters}
             onChange={changeFilters}
@@ -103,7 +113,7 @@ export function SessionsBoard({
       )}
       {oneApp ? <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={oneApp._id} /> : null}
       {repos === undefined || apps === undefined ? null : repos.length === 0 ? (
-        <EmptyState icon={IconChecklist} title="No repos" description="Connect a repo on the web. It shows up here." />
+        <EmptyState icon={IconLayoutKanban} title="No repos" description="Connect a repo on the web. It shows up here." />
       ) : (
         <View key={appFilter.value} className="flex-1">
           <BoardColumns
@@ -112,6 +122,7 @@ export function SessionsBoard({
             oneApp={oneApp}
             appOf={appFilter.showApp ? appFilter.appOf : undefined}
             columns={columns}
+            projects={projects}
             filters={filters}
             onFiltersChange={changeFilters}
             searching={searching}
@@ -131,6 +142,7 @@ function BoardColumns({
   oneApp,
   appOf,
   columns,
+  projects,
   filters,
   onFiltersChange: changeFilters,
   searching,
@@ -143,6 +155,7 @@ function BoardColumns({
   oneApp: App | undefined;
   appOf?: (repoId: string | undefined) => App | undefined;
   columns: QuickTaskColumns;
+  projects: AppProjectRow[] | undefined;
   filters: QuickTaskListFilters;
   onFiltersChange: (patch: Partial<QuickTaskListFilters>) => void;
   searching: boolean;
@@ -153,7 +166,8 @@ function BoardColumns({
   const openNew = useOpenNewWork();
   const tasks = columns.tasks;
   const drafts = usePerAppRows<QuickTaskDraft>(api.sessions.listDrafts, "session-drafts", repoIds);
-  const projects = usePerAppRows<Project>(api.projects.list, "projects", repoIds);
+  const allProjects = projects?.map(({ project }) => project);
+  const shownProjects = boardProjects(projects ?? [], filters);
   const currentUserId = useQuery(api.auth.me, {});
   const startExecution = useMutation(api.sessions.startExecution);
   const [runAllOpen, setRunAllOpen] = useState(false);
@@ -166,7 +180,7 @@ function BoardColumns({
   };
   const actions = useQuickTaskActions({
     repos,
-    projects,
+    projects: allProjects,
     onSelect: oneApp
       ? (task) => {
           impactHaptic("light");
@@ -175,6 +189,7 @@ function BoardColumns({
         }
       : undefined,
   });
+  const projectActions = useProjectActions({ repos, users });
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
   const scheme = useScheme();
@@ -199,10 +214,11 @@ function BoardColumns({
   const nameOf = (userId: string) => names.get(userId);
   const shown = tasks ?? [];
   const liveDrafts = drafts ?? [];
+  const cards: Card[] = boardCards(shownProjects, shown);
   const shownDrafts = quickTaskTodoDrafts(liveDrafts, filters);
   const shownStatuses = BOARD_COLUMNS.filter((status) => filters.statuses.includes(status));
   const hasAnyTasks =
-    shown.length > 0 ||
+    cards.length > 0 ||
     columns.total > 0 ||
     liveDrafts.length > 0 ||
     filters.q.trim() !== "" ||
@@ -219,11 +235,12 @@ function BoardColumns({
     setRunningAll(false);
   };
 
-  if (tasks !== undefined && !hasAnyTasks) {
+  const loaded = tasks !== undefined && projects !== undefined;
+  if (loaded && !hasAnyTasks) {
     return (
       <EmptyState
-        icon={IconChecklist}
-        title="No sessions yet"
+        icon={IconLayoutKanban}
+        title="No work yet"
         action={
           <Button
             size="sm"
@@ -245,19 +262,19 @@ function BoardColumns({
         onChange={(q) => changeFilters({ q })}
         searching={searching}
         onSearchingChange={onSearchingChange}
-        label="Search tasks"
+        label="Search board"
       />
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
-      {tasks === undefined ? null : shown.length === 0 && shownDrafts.length === 0 ? (
+      {!loaded ? null : cards.length === 0 && shownDrafts.length === 0 ? (
         <EmptyState
-          icon={IconChecklist}
-          title="No matching sessions"
+          icon={IconLayoutKanban}
+          title="No matching work"
           action={
             <Button
               size="sm"
               fullWidth={false}
               leftIcon={<IconPlus size={16} color={EVA_THEME[scheme].primaryForeground} />}
-              onPress={() => changeFilters(clearedQuickTaskFilters())}
+              onPress={() => changeFilters({ ...clearedQuickTaskFilters(), q: "" })}
             >
               Clear filters
             </Button>
@@ -267,13 +284,18 @@ function BoardColumns({
         <BoardScroller>
           {shownStatuses.map((status) => {
             const column = columns.column(status);
-            const rows: ListItem[] = [
-              ...(status === "todo" ? shownDrafts.map((draft): ListItem => ({ kind: "draft", draft })) : []),
-              ...(status === "in_review"
-                ? reviewItems(column.rows, currentUserId, nameOf)
-                : column.rows.map((task): ListItem => ({ kind: "task", task }))),
-            ];
-            const size = quickTaskColumnSize(columns.count(status), column.rows.length, status === "todo" ? shownDrafts.length : 0);
+            const inColumn = cards.filter((card) => card.column === status);
+            const projectCards = inColumn.filter((card) => card.kind === "project");
+            const draftRows = status === "todo" ? shownDrafts : [];
+            const rows: ListItem[] =
+              status === "in_review"
+                ? reviewItems(cards, currentUserId, nameOf)
+                : [
+                    ...projectCards.map(cardItem),
+                    ...draftRows.map((draft): ListItem => ({ kind: "draft", draft })),
+                    ...inColumn.filter((card) => card.kind === "session").map(cardItem),
+                  ];
+            const size = quickTaskColumnSize(columns.count(status), column.rows.length, projectCards.length + draftRows.length);
             const label = BOARD_COLUMN_LABELS[status];
             return (
               <BoardColumn
@@ -281,7 +303,7 @@ function BoardColumns({
                 label={label}
                 appearance={statusAppearance(status, scheme)}
                 count={quickTaskCountLabel(size)}
-                accessibilityLabel={`${label}, ${quickTaskCountLabel(size)} ${size.count === 1 && !size.capped ? "task" : "tasks"}`}
+                accessibilityLabel={`${label}, ${quickTaskCountLabel(size)} ${size.count === 1 && !size.capped ? "item" : "items"}`}
                 trailing={
                   status === "todo" && todoCount > 0 ? (
                     <Button
@@ -306,15 +328,30 @@ function BoardColumns({
                   onEndReached={() => {
                     if (column.status === "canLoadMore") column.loadMore();
                   }}
-                  keyExtractor={(item) => (item.kind === "draft" ? item.draft._id : item.kind === "reviewer" ? item.key : item.task._id)}
+                  keyExtractor={(item) => (item.kind === "draft" ? item.draft._id : item.kind === "reviewer" ? item.key : item.card._id)}
                   keyboardShouldPersistTaps="handled"
-                  ListEmptyComponent={<FoldFooter open count={0} empty="No tasks" />}
+                  ListEmptyComponent={<FoldFooter open count={0} empty="No items" />}
                   ListFooterComponent={<LoadMoreTasks column={column} />}
                   ItemSeparatorComponent={CardGap}
                   renderItem={({ item }) => {
                     if (item.kind === "draft") return <QuickTaskDraftRow draft={item.draft} app={appOf?.(item.draft.repoId)} />;
                     if (item.kind === "reviewer") return <ReviewerHeader item={item} />;
-                    const { task } = item;
+                    const { card } = item;
+                    if (card.kind === "project") {
+                      const { project } = card.row;
+                      return (
+                        <View pointerEvents={selecting ? "none" : "auto"} style={{ opacity: selecting ? 0.5 : 1 }}>
+                          <ProjectBoardCard
+                            row={card.row}
+                            stage={status}
+                            awaitingHint={needsYouHint(card.review, currentUserId, nameOf)}
+                            app={appOf?.(project.repoId)}
+                            onLongPress={() => projectActions.openSheet(project)}
+                          />
+                        </View>
+                      );
+                    }
+                    const task = card.session;
                     return (
                       <QuickTaskRow
                         task={task}
@@ -336,6 +373,7 @@ function BoardColumns({
         </BoardScroller>
       )}
       {actions.dialogs}
+      {projectActions.dialogs}
       <Tabs.Screen options={{ tabBarStyle: selecting ? { display: "none" } : undefined }} />
       {oneApp ? (
         <QuickTaskBulkBar
@@ -344,7 +382,7 @@ function BoardColumns({
           selected={selected}
           tasks={shown}
           totalCount={shown.length}
-          projects={projects}
+          projects={allProjects}
           allTags={allTags}
           onExitSelect={exitSelect}
           onSelectAll={() => setSelected(new Set(shown.map((task) => task._id)))}
@@ -362,14 +400,16 @@ function BoardColumns({
   );
 }
 
+const cardItem = (card: Card): ListItem => ({ kind: "card", card });
+
 function reviewItems(
-  rows: QuickTask[],
+  cards: Card[],
   viewerId: string | undefined,
   nameOf: (userId: string) => string | undefined,
 ): ListItem[] {
-  return groupByReviewer(rows, viewerId).flatMap((group): ListItem[] => [
+  return boardReviewGroups(cards, viewerId).flatMap((group): ListItem[] => [
     reviewerItem(group, viewerId, nameOf),
-    ...group.rows.map((task): ListItem => ({ kind: "task", task })),
+    ...group.rows.map(cardItem),
   ]);
 }
 

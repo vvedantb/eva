@@ -14,9 +14,13 @@ const QUICK_TASK_PAGE_SIZE = 30;
 const lastPages = lastResultStore<PaginationResult<QuickTaskPageRow>>();
 const lastCounts = lastResultStore<QuickTaskColumnCount>();
 
+function shownColumns(filters: QuickTaskListFilters): ReadonlySet<BoardColumn> {
+  return new Set<BoardColumn>(filters.show === "projects" ? [] : filters.statuses);
+}
+
 function quickTaskColumnArgs(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
   const queryFilters = { ...quickTaskQueryFilters(filters), now: quickTaskQueryNow(filters.timeRange) };
-  const shown = new Set<BoardColumn>(filters.statuses);
+  const shown = shownColumns(filters);
   return (status: BoardColumn) =>
     repoIds === undefined || !shown.has(status) ? null : { ...queryFilters, repoIds: [...repoIds], column: status };
 }
@@ -30,7 +34,7 @@ export function quickTaskFirstQueries(repoIds: readonly Id<"githubRepos">[], fil
 }
 
 export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
-  const shown = new Set<BoardColumn>(filters.statuses);
+  const shown = shownColumns(filters);
   const argsFor = quickTaskColumnArgs(repoIds, filters);
   const column = usePagedColumns(api.sessions.listBoardPage, BOARD_COLUMNS, argsFor, QUICK_TASK_PAGE_SIZE, lastPages);
   const countQuery = api.sessions.countBoard;

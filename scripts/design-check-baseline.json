@@ -26,7 +26,6 @@
   "apps/web/src/lib/components/attachments/AttachmentCard.tsx :: raw-radius",
   "apps/web/src/lib/components/ave/AveLauncherButton.tsx :: raw-button",
   "apps/web/src/lib/components/ave/AvePanel.tsx :: raw-button",
-  "apps/web/src/lib/components/chat/BackgroundAgentsChip.tsx :: raw-button",
   "apps/web/src/lib/components/chat/ChatMessage.tsx :: raw-radius",
   "apps/web/src/lib/components/chat/MarkdownMentionText.tsx :: raw-button",
   "apps/web/src/lib/components/chat/MessageForkDialog.tsx :: raw-radius",

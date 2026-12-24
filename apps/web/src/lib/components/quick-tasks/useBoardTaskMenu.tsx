@@ -38,11 +38,9 @@ function taskIdAt(target: EventTarget): string | null {
 export function useBoardTaskMenu({
   tasks,
   placement,
-  archived,
 }: {
   tasks: readonly Task[];
   placement: TaskPlacement;
-  archived: boolean;
 }) {
   const [active, setActive] = useState<ActiveMenu | null>(null);
   const taskById = (id: string) => tasks.find((task) => task._id === id);
@@ -74,7 +72,6 @@ export function useBoardTaskMenu({
         task={activeTask}
         active={active}
         placement={placement}
-        archived={archived}
         onKebabOpenChange={(open) =>
           setActive((prev) => (prev?.via === "kebab" ? { ...prev, open } : prev))
         }
@@ -115,13 +112,11 @@ function ActiveTaskMenu({
   task,
   active,
   placement,
-  archived,
   onKebabOpenChange,
 }: {
   task: Task;
   active: ActiveMenu;
   placement: TaskPlacement;
-  archived: boolean;
   onKebabOpenChange: (open: boolean) => void;
 }) {
   const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
@@ -140,7 +135,6 @@ function ActiveTaskMenu({
     repoId: task.repoId,
     groupedCodebases: groupedCodebases ?? undefined,
     projects: projects ?? undefined,
-    archived,
   });
 
   return (

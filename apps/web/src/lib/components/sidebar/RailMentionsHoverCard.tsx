@@ -1,26 +1,47 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
-import { Button, HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
+import { UserInitials } from "@eva/shared/user-initials";
+import { IconAt } from "@tabler/icons-react";
+import {
+  Button,
+  CenteredSpinner,
+  EmptyState,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@vvedantb/ui";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 
-const MENTION_LIMIT = 8;
+function MentionAvatar({ userId }: { userId: Id<"users"> | undefined }) {
+  return (
+    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-secondary">
+      {userId ? (
+        <UserInitials userId={userId} size="md" hideLastSeen disableProfileCard />
+      ) : (
+        <IconAt size={16} className="text-muted-foreground" />
+      )}
+    </span>
+  );
+}
 
 function MentionsList({ onNavigate }: { onNavigate: () => void }) {
   const navigate = useNavigate();
-  const feed = useQuery(api.notifications.list, { history: true });
-  const mentions = feed
-    ?.filter((n) => n.type === "mention")
-    .slice(0, MENTION_LIMIT);
+  const mentions = useQuery(api.notifications.listMentions, {});
 
   if (mentions === undefined) {
-    return <p className="text-xs text-muted-foreground">Loading…</p>;
+    return <CenteredSpinner label="Loading mentions" className="min-h-40" />;
   }
   if (mentions.length === 0) {
-    return <p className="text-xs text-muted-foreground">No mentions yet</p>;
+    return (
+      <EmptyState.Root enter={false} className="min-h-40 py-4">
+        <EmptyState.Icon icon={IconAt} size={24} />
+        <EmptyState.Title className="text-xs">No mentions yet</EmptyState.Title>
+      </EmptyState.Root>
+    );
   }
   return (
     <ul className="flex flex-col gap-0.5">
@@ -36,21 +57,24 @@ function MentionsList({ onNavigate }: { onNavigate: () => void }) {
                 onNavigate();
                 navigate(hrefToNavigateOptions(href));
               }}
-              className="flex h-auto w-full min-w-0 flex-col items-stretch justify-start gap-0.5 rounded-control px-2 py-1.5 text-left font-normal whitespace-normal hover:bg-segment disabled:cursor-default"
+              className="flex h-auto w-full min-w-0 items-start justify-start gap-2 rounded-control px-2 py-1.5 text-left font-normal whitespace-normal hover:bg-segment disabled:cursor-default"
             >
-              <span className="flex min-w-0 items-baseline justify-between gap-2">
-                <span data-pii className="truncate text-xs font-medium text-foreground">
-                  {mention.title}
+              <MentionAvatar userId={mention.askedBy} />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex min-w-0 items-baseline justify-between gap-2">
+                  <span data-pii className="truncate text-xs font-medium text-foreground">
+                    {mention.title}
+                  </span>
+                  <span className="shrink-0 text-3xs text-muted-foreground">
+                    {compactRelativeTime(mention.createdAt)}
+                  </span>
                 </span>
-                <span className="shrink-0 text-3xs text-muted-foreground">
-                  {compactRelativeTime(mention.createdAt)}
-                </span>
+                {mention.message ?? mention.contextLabel ? (
+                  <span data-pii className="line-clamp-2 text-xs text-muted-foreground">
+                    {mention.message ?? mention.contextLabel}
+                  </span>
+                ) : null}
               </span>
-              {mention.message ?? mention.contextLabel ? (
-                <span data-pii className="line-clamp-2 text-xs text-muted-foreground">
-                  {mention.message ?? mention.contextLabel}
-                </span>
-              ) : null}
             </Button>
           </li>
         );
