@@ -48,15 +48,11 @@ export function ProjectModelBudgetFields({
       { id: projectId },
       (current) =>
         current && {
-          coordinatorModel: normalizeAIModel(
-            fields.coordinatorModel ?? current.coordinatorModel,
-          ),
           taskModel: normalizeAIModel(fields.taskModel ?? current.taskModel),
           maxOpusTasks: fields.maxOpusTasks ?? current.maxOpusTasks,
         },
     );
   });
-  const coordinator = useAvailableAiModels(repoId, budget?.coordinatorModel);
   const task = useAvailableAiModels(repoId, budget?.taskModel);
   if (!budget) return null;
 
@@ -70,13 +66,6 @@ export function ProjectModelBudgetFields({
 
   return (
     <FieldsSection title={MODEL_BUDGET_LABELS.section}>
-      <ModelField
-        label={MODEL_BUDGET_LABELS.coordinatorModel}
-        value={coordinator.model}
-        options={coordinator.options}
-        disabled={readOnly}
-        onChange={(coordinatorModel) => save({ coordinatorModel })}
-      />
       <ModelField
         label={MODEL_BUDGET_LABELS.taskModel}
         value={task.model}

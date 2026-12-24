@@ -638,7 +638,6 @@ export function canSwitchToProjectBranch(project: {
 
 export const MODEL_BUDGET_LABELS = {
   section: "Models",
-  coordinatorModel: "Eva",
   taskModel: "Tasks",
   maxOpusTasks: "Opus tasks at once",
 } as const;

@@ -6,7 +6,6 @@ import { boardAction } from "@eva/shared/boardAction";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { sendOwnerChatMessage } from "../_sessions/execution";
 import { aiModelValidator, priorityValidator } from "../validators";
-import { setWorkChatModel } from "../_agentTasks/taskChatSeed";
 import { assertMaxOpusTasks } from "./modelBudget";
 import {
   assertProjectNotArchived,
@@ -138,7 +137,6 @@ export const update = authMutation({
 export const setModelBudget = authMutation({
   args: {
     id: v.id("projects"),
-    coordinatorModel: v.optional(aiModelValidator),
     taskModel: v.optional(aiModelValidator),
     maxOpusTasks: v.optional(v.number()),
   },
@@ -147,13 +145,6 @@ export const setModelBudget = authMutation({
     const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
     assertProjectNotArchived(project);
     if (args.maxOpusTasks !== undefined) assertMaxOpusTasks(args.maxOpusTasks);
-    if (args.coordinatorModel !== undefined) {
-      await setWorkChatModel(
-        ctx,
-        { kind: "project", project },
-        args.coordinatorModel,
-      );
-    }
     if (args.taskModel === undefined && args.maxOpusTasks === undefined) {
       return null;
     }

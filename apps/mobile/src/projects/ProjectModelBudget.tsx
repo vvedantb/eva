@@ -12,7 +12,7 @@ import { FooterSheet } from "@/chat/ComposerFooter";
 import { FieldGroup, FieldRow } from "@/ui/FieldRows";
 import { useScheme } from "@/ui/theme";
 
-type Sheet = "coordinatorModel" | "taskModel" | "maxOpusTasks";
+type Sheet = "taskModel" | "maxOpusTasks";
 
 export function ProjectModelBudget({
   projectId,
@@ -29,7 +29,6 @@ export function ProjectModelBudget({
   const [sheet, setSheet] = useState<Sheet | null>(null);
   if (!budget) return null;
 
-  const coordinator = findAIModelOption(budget.coordinatorModel);
   const task = findAIModelOption(budget.taskModel);
   const openSheet = (next: Sheet) => (readOnly ? undefined : () => setSheet(next));
   const save = (fields: Omit<Parameters<typeof setBudget>[0], "id">) => {
@@ -41,12 +40,6 @@ export function ProjectModelBudget({
   return (
     <>
       <FieldGroup title={MODEL_BUDGET_LABELS.section}>
-        <FieldRow
-          label={MODEL_BUDGET_LABELS.coordinatorModel}
-          icon={<ProviderIcon provider={coordinator.provider} size={16} />}
-          value={`${MODEL_BUDGET_LABELS.coordinatorModel} · ${coordinator.label}`}
-          onPress={openSheet("coordinatorModel")}
-        />
         <FieldRow
           label={MODEL_BUDGET_LABELS.taskModel}
           icon={<ProviderIcon provider={task.provider} size={16} />}
@@ -60,14 +53,6 @@ export function ProjectModelBudget({
           onPress={openSheet("maxOpusTasks")}
         />
       </FieldGroup>
-      <ModelSheet
-        open={sheet === "coordinatorModel"}
-        onOpenChange={sheetOpener("coordinatorModel")}
-        title={MODEL_BUDGET_LABELS.coordinatorModel}
-        repoId={repoId}
-        current={coordinator.id}
-        onPick={(coordinatorModel) => save({ coordinatorModel })}
-      />
       <ModelSheet
         open={sheet === "taskModel"}
         onOpenChange={sheetOpener("taskModel")}
