@@ -10,7 +10,7 @@ import { PENDING_COMPOSER_PLACEHOLDER } from "@eva/shared/quickTaskSessionPage";
 import { TaskPromptCard } from "@/lib/components/tasks/TaskPromptCard";
 import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
-import { SettledPrChip } from "./_components/SettledPrChip";
+import { MarkDoneChip } from "./_components/MarkDoneChip";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
 import { SessionChatFrame } from "./_components/SessionChatFrame";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
@@ -118,7 +118,7 @@ export function ChatPanel({
       )}
       statusChips={
         <>
-          <SettledPrChip session={session} />
+          <MarkDoneChip session={session} />
           {hideBackgroundChips ? null : (
             <BackgroundProcessesChip
               sessionId={sessionId}

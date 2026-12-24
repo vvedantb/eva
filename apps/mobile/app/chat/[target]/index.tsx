@@ -118,7 +118,7 @@ import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
-import { SettledPrChip } from "@/chat/SettledPrChip";
+import { MarkDoneChip } from "@/chat/MarkDoneChip";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
 import { useMessageMenu } from "@/chat/MessageHoldMenu";
@@ -650,11 +650,9 @@ export default function ChatScreen() {
             canReply={canReply}
             closedReason={closedReason}
             onStop={stopTurn}
-            settledPrChip={
-              ownSession ? (
-                <SettledPrChip
-                  archived={ownSession.archived}
-                  prState={sessionRow?.prState}
+            markDoneChip={
+              ownSession && !ownSession.archived ? (
+                <MarkDoneChip
                   onMarkDone={() => {
                     void sessionActions.markDone(ownSession.id);
                   }}
@@ -712,7 +710,7 @@ function ChatDock({
   closedReason,
   onStop,
   banners,
-  settledPrChip,
+  markDoneChip,
   panels,
   usageLimitFailure,
   quotes,
@@ -731,7 +729,7 @@ function ChatDock({
   closedReason: string | undefined;
   onStop: (() => void) | undefined;
   banners: ReactNode;
-  settledPrChip: ReactNode;
+  markDoneChip: ReactNode;
   panels: ReactNode;
   usageLimitFailure: string | undefined;
   quotes: Pick<Quotes, "items" | "remove" | "drop">;
@@ -924,7 +922,7 @@ function ChatDock({
                   readOnly={!canReply}
                 />
                 <BackgroundProcessesChip sessionId={ownSession?.id} />
-                {settledPrChip}
+                {markDoneChip}
               </>
             }
             model={queueGuard.pick ? <ModelChip repoId={chat.repoId} {...queueGuard.pick} /> : undefined}
