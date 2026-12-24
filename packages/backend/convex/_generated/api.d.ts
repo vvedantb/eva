@@ -271,7 +271,6 @@ import type * as _projects_coordinatorWakeDelivery from "../_projects/coordinato
 import type * as _projects_development from "../_projects/development.js";
 import type * as _projects_exchange from "../_projects/exchange.js";
 import type * as _projects_helpers from "../_projects/helpers.js";
-import type * as _projects_internal from "../_projects/internal.js";
 import type * as _projects_modelBudget from "../_projects/modelBudget.js";
 import type * as _projects_mutations from "../_projects/mutations.js";
 import type * as _projects_preview from "../_projects/preview.js";
@@ -377,7 +376,6 @@ import type * as _sandbox_runtime_previewPoll from "../_sandbox_runtime/previewP
 import type * as _sandbox_runtime_previewProxy from "../_sandbox_runtime/previewProxy.js";
 import type * as _sandbox_runtime_previewRecovery from "../_sandbox_runtime/previewRecovery.js";
 import type * as _sandbox_runtime_resumeSandboxSteps from "../_sandbox_runtime/resumeSandboxSteps.js";
-import type * as _sandbox_runtime_runDevServer from "../_sandbox_runtime/runDevServer.js";
 import type * as _sandbox_runtime_sandboxErrors from "../_sandbox_runtime/sandboxErrors.js";
 import type * as _sandbox_runtime_sandboxFiles from "../_sandbox_runtime/sandboxFiles.js";
 import type * as _sandbox_runtime_services from "../_sandbox_runtime/services.js";
@@ -943,7 +941,6 @@ declare const fullApi: ApiFromModules<{
   "_projects/development": typeof _projects_development;
   "_projects/exchange": typeof _projects_exchange;
   "_projects/helpers": typeof _projects_helpers;
-  "_projects/internal": typeof _projects_internal;
   "_projects/modelBudget": typeof _projects_modelBudget;
   "_projects/mutations": typeof _projects_mutations;
   "_projects/preview": typeof _projects_preview;
@@ -1049,7 +1046,6 @@ declare const fullApi: ApiFromModules<{
   "_sandbox_runtime/previewProxy": typeof _sandbox_runtime_previewProxy;
   "_sandbox_runtime/previewRecovery": typeof _sandbox_runtime_previewRecovery;
   "_sandbox_runtime/resumeSandboxSteps": typeof _sandbox_runtime_resumeSandboxSteps;
-  "_sandbox_runtime/runDevServer": typeof _sandbox_runtime_runDevServer;
   "_sandbox_runtime/sandboxErrors": typeof _sandbox_runtime_sandboxErrors;
   "_sandbox_runtime/sandboxFiles": typeof _sandbox_runtime_sandboxFiles;
   "_sandbox_runtime/services": typeof _sandbox_runtime_services;
