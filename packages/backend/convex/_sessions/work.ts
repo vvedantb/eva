@@ -27,6 +27,7 @@ export type NewWork = {
   phaseLabel?: string;
   approvedAt?: number;
   origin?: Doc<"sessions">["origin"];
+  personal?: true;
   linkedRepos?: readonly Doc<"githubRepos">[];
   installDependencies?: boolean;
   chat?: ChatSettingsSource;
@@ -84,6 +85,7 @@ export async function insertWorkSession(
     phaseLabel: work.phaseLabel,
     approvedAt: work.approvedAt,
     origin: work.origin,
+    personal: work.personal,
   });
   const branchName = buildSessionBranchName(sessionId);
   await ctx.db.patch(sessionId, { branchName });

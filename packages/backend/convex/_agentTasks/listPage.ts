@@ -108,8 +108,8 @@ function columnStream(
 ) {
   const index =
     sort.field === "updatedAt"
-      ? "by_repo_project_workStatus_deleted_updatedAt"
-      : "by_repo_project_workStatus_deleted_createdAt";
+      ? "by_repo_project_workStatus_deleted_personal_updatedAt"
+      : "by_repo_project_workStatus_deleted_personal_createdAt";
   const streams = repoIds.map((repoId) =>
     stream(ctx.db, schema)
       .query("sessions")
@@ -118,7 +118,8 @@ function columnStream(
           .eq("repoId", repoId)
           .eq("projectId", undefined)
           .eq("workStatus", column)
-          .eq("deletedAt", undefined),
+          .eq("deletedAt", undefined)
+          .eq("personal", undefined),
       )
       .order(sort.order),
   );
@@ -137,12 +138,13 @@ async function readColumn(
     repoIds.map((repoId) =>
       ctx.db
         .query("sessions")
-        .withIndex("by_repo_project_workStatus_deleted_updatedAt", (q) =>
+        .withIndex("by_repo_project_workStatus_deleted_personal_updatedAt", (q) =>
           q
             .eq("repoId", repoId)
             .eq("projectId", undefined)
             .eq("workStatus", column)
-            .eq("deletedAt", undefined),
+            .eq("deletedAt", undefined)
+            .eq("personal", undefined),
         )
         .order("desc")
         .take(LIST_LIMIT),
@@ -231,8 +233,8 @@ async function readBoardPage(
 }
 
 /**
- * One page of a Board column: work sessions outside any project, searched and
- * filtered. In Review comes as one large page, longest wait first, so its
+ * One page of a Board column: the team's work sessions outside any project,
+ * searched and filtered. Personal sessions (`isSomeoneElsesPersonal`) stay out. In Review comes as one large page, longest wait first, so its
  * per-person groups are whole.
  */
 export const listBoardPage = authQuery({

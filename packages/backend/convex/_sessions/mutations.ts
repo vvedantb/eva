@@ -151,6 +151,7 @@ export async function createSession(
     title,
     workStatus: "in_progress",
     origin: "session",
+    personal: true,
     priority: args.priority,
     tags: normalizeTaskTags(args.tags),
     status: "starting",

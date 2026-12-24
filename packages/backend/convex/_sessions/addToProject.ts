@@ -107,6 +107,7 @@ export async function moveSessionIntoProject(
     branchName: session.branchName ?? buildSessionBranchName(session._id),
     approvedAt: now,
     origin: undefined,
+    personal: undefined,
     updatedAt: now,
     ...(session.groupingProjectId !== undefined
       ? { groupingProjectId: undefined }

@@ -61,6 +61,7 @@ export const listChats = authQuery({
         const sessions = await listRepoSessionsByArchive(
           ctx.db,
           repo._id,
+          ctx.userId,
           args.archived === true,
           SESSIONS_PER_REPO,
         );

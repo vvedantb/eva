@@ -318,7 +318,8 @@ async function loadLinkedRepos(
 /**
  * Files a new piece of work as a session in Todo: status closed and no
  * sandbox until it runs. A project session goes to the coordinator, or, with
- * `start`, is approved to start now.
+ * `start`, is approved to start now. A standalone one that starts now is
+ * personal; one filed for later is the team's.
  */
 export async function createTodoTask(
   ctx: AuthMutationCtx,
@@ -348,6 +349,7 @@ export async function createTodoTask(
     phaseLabel:
       args.projectId !== undefined ? args.phaseLabel?.trim() || undefined : undefined,
     approvedAt: args.projectId !== undefined && options.start ? now : undefined,
+    personal: args.projectId === undefined && options.start ? true : undefined,
     linkedRepos: await loadLinkedRepos(ctx, args.linkedRepoIds),
     chat: await newWorkChatSeed(ctx, repo, args),
   });

@@ -1,0 +1,166 @@
+import { convexTest } from "convex-test";
+import workflow from "@convex-dev/workflow/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+import { api, internal } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
+import { createNotification } from "../convex/notifications";
+import { recordPullRequest } from "../convex/_pullRequests/store";
+import schema from "../convex/schema";
+import { readBoard } from "./_helpers/board";
+import { modules } from "./_helpers/convexModules";
+
+const TIMEOUT_MS = 30_000;
+const STARTER = "clerk|personal-starter";
+const TEAMMATE = "clerk|personal-teammate";
+const PROMPT = "Research competitor pricing";
+
+async function fixture() {
+  const t = convexTest(schema, modules);
+  workflow.register(t);
+  const ids = await t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId: STARTER });
+    const teammateId = await ctx.db.insert("users", { clerkId: TEAMMATE });
+    const teamId = await ctx.db.insert("teams", {
+      name: "business",
+      createdBy: userId,
+      createdAt: 0,
+    });
+    for (const memberId of [userId, teammateId]) {
+      await ctx.db.insert("teamMembers", {
+        teamId,
+        userId: memberId,
+        role: "member",
+        joinedAt: 0,
+      });
+    }
+    const repoId = await ctx.db.insert("githubRepos", {
+      owner: "vvedantb",
+      name: "eva",
+      installationId: 1,
+      connectedBy: userId,
+      teamId,
+    });
+    return { userId, teammateId, repoId };
+  });
+  const starter = t.withIdentity({ subject: STARTER });
+  const teammate = t.withIdentity({ subject: TEAMMATE });
+  const submit = async (kind: "run" | "save") =>
+    (
+      await starter.mutation(api.sessions.submitNewWork, {
+        repoId: ids.repoId,
+        prompt: PROMPT,
+        submit: { kind },
+      })
+    ).sessionId;
+  const boardIds = async () =>
+    (await readBoard(teammate, ids.repoId)).map((row) => row._id);
+  return { t, starter, teammate, submit, boardIds, ...ids };
+}
+
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+async function seenBy(user: Fixture["starter"], repoId: Id<"githubRepos">) {
+  const [listed, picker, spotlight] = await Promise.all([
+    user.query(api.sessions.list, { repoId }),
+    user.query(api.mentions.listData, { repoId }),
+    user.query(api.spotlight.search, { query: "research competitor" }),
+  ]);
+  return {
+    listed: listed.length,
+    picker: picker.filter((item) => item.kind === "session").length,
+    spotlight: spotlight.filter((hit) => hit.type === "session").length,
+  };
+}
+
+describe("personal sessions", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test(
+    "a session that runs at once shows only to its starter, and opens by link for a teammate",
+    async () => {
+      const f = await fixture();
+      const sessionId = await f.submit("run");
+      await f.t.run((ctx) => ctx.db.patch(sessionId, { title: PROMPT }));
+
+      expect(await f.boardIds()).toEqual([]);
+      expect(await seenBy(f.starter, f.repoId)).toEqual({ listed: 1, picker: 1, spotlight: 1 });
+      expect(await seenBy(f.teammate, f.repoId)).toEqual({ listed: 0, picker: 0, spotlight: 0 });
+      expect((await f.teammate.query(api.sessions.getWork, { id: sessionId }))?._id).toBe(sessionId);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "work filed for later is on the Board at once; an agent's run-now session is not",
+    async () => {
+      const f = await fixture();
+      const savedId = await f.submit("save");
+      const create = async (run: boolean) =>
+        (
+          await f.t.mutation(internal._agentTasks.mutations.createAgentTask, {
+            userId: f.userId,
+            run,
+            repoId: f.repoId,
+            description: PROMPT,
+          })
+        ).sessionId;
+      const queuedId = await create(false);
+      await create(true);
+
+      expect(new Set(await f.boardIds())).toEqual(new Set([savedId, queuedId]));
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a draft PR puts it on the Board, and it stays when the PR closes",
+    async () => {
+      const f = await fixture();
+      const sessionId = await f.submit("run");
+      const record = (state: "draft" | "closed", pr: number) =>
+        f.t.run(async (ctx) => {
+          await recordPullRequest(ctx, {
+            owner: { kind: "session", sessionId },
+            repoId: f.repoId,
+            prUrl: `https://github.com/vvedantb/eva/pull/${pr}`,
+            state,
+            primary: true,
+            origin: "eva",
+          });
+        });
+      await record("draft", 1);
+      expect(await f.boardIds()).toEqual([sessionId]);
+      await record("closed", 2);
+      expect(await f.boardIds()).toEqual([sessionId]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a mention shares it; other notifications do not",
+    async () => {
+      const f = await fixture();
+      const sessionId = await f.submit("run");
+      const notify = (type: "mention" | "system") =>
+        f.t.run(async (ctx) => {
+          await createNotification(ctx, {
+            userId: f.teammateId,
+            type,
+            title: "Look at this",
+            repoId: f.repoId,
+            sessionId,
+          });
+        });
+      await notify("system");
+      expect(await f.boardIds()).toEqual([]);
+      await notify("mention");
+      expect(await f.boardIds()).toEqual([sessionId]);
+    },
+    TIMEOUT_MS,
+  );
+});
