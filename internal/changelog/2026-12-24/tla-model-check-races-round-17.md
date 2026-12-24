@@ -1,0 +1,4 @@
+# Two more faults found with TLA-ts model checking, round 17
+
+- A sandbox start that dies after the session opened no longer builds a second sandbox when it runs again. The automatic retry did not know about the first one, so it replaced it under a running agent and the uncommitted work was lost (`prepareSessionSandboxInternal`).
+- A snapshot build whose seed script is killed, for example when memory runs out, now fails at the next check. It used to show as running for up to 50 minutes, because the check found its own command and took it for the script (`pollSeedRun`).
