@@ -108,7 +108,7 @@ A merged PR does not close a session. Select "Mark as Done" when finished. A new
 - A message that mentions only teammates is a note between people. Eva does not run, but reads it on her next turn. Add @Eva to get an answer.
 - Attach up to ${MAX_CHAT_ATTACHMENTS} files per message, ${MAX_CHAT_ATTACHMENT_BYTES / BYTES_PER_MB} MB each.
 - A message sent while Eva works waits in the queue. From the queue, the user can edit it or send it at once to redirect the running turn.
-- The message menu has Reply in thread, Copy link and Fork from here. Fork starts a new chat with the transcript up to that message.
+- The message menu (right-click, or long press on the phone) has Reply, Reply in thread, Copy link and Fork from here. Reply quotes the message above the message box and the answer stays in the main chat. Fork starts a new chat with the transcript up to that message.
 - \`/goal <text>\` makes Claude keep working until the goal is met. \`/goal clear\` removes it. \`/compact\` summarises a long chat to free up context.
 - Stash saves the current draft for later.
 - The Log in the Documents tab lists the decisions, findings and changes of the chat. Use it to catch up.

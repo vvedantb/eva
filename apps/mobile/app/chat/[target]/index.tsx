@@ -42,7 +42,7 @@ import { isUsageLimitFailure } from "@eva/shared/usageLimitRecovery";
 import { messageLinkHref } from "@eva/shared/messageLink";
 import { ROUTINES_TAB, ROUTINES_TAB_LABEL, showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { isPendingSession, PENDING_COMPOSER_PLACEHOLDER, SESSION_PROPERTIES_TAB, sessionAwaitsStart } from "@eva/shared/quickTaskSessionPage";
-import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
+import { appendCitationsToPrompt, canQuoteMessage, citeMessage } from "@eva/shared/assistantCitation";
 import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { formatQuestionAnswers, type ParsedQuestion } from "@eva/shared/questionAnswers";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
@@ -381,6 +381,7 @@ export default function ChatScreen() {
   const menuFor = (messageId: string) => {
     const message = visible.find((entry) => entry._id === messageId);
     if (!message) return { actions: [] };
+    const composerShown = canReply && !pending && !savedQuestion;
     return messageMenu({
       text: message.content,
       link: webUrl(messageLinkHref(chat.webPath, message._id)),
@@ -392,8 +393,15 @@ export default function ChatScreen() {
       onRetry: hasInlineRetry(message.errorType) ? retryFor(message._id) : undefined,
       turn: turnFor(message),
       onSelectText:
-        message.role === "assistant" && canReply && !pending && !savedQuestion && message.content.trim() !== ""
+        message.role === "assistant" && composerShown && message.content.trim() !== ""
           ? () => quotes.select(message._id, message.content)
+          : undefined,
+      onQuoteReply:
+        composerShown && canQuoteMessage(message)
+          ? () => {
+              const citation = citeMessage(message);
+              if (citation) quotes.add(citation);
+            }
           : undefined,
       onReply: canOpenThread(message) ? () => openThread(message._id) : undefined,
     });

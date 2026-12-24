@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  addCitation,
   appendCitationsToPrompt,
   citationPreview,
+  citeMessage,
   createCitation,
   formatCitationBlock,
   parseCitationSegments,
@@ -75,6 +77,39 @@ describe("assistant citations", () => {
       comment: "Do this\nnow",
     });
     expect(segments[3]).toMatchObject({ comment: "" });
+  });
+
+  test("quotes a person's message as theirs, without the quote it carries", () => {
+    const first = citeMessage({
+      _id: "m1",
+      role: "assistant",
+      content: "**Done.** The [`filters`](/acme/web/sessions/4) are back",
+    });
+    expect(first).toMatchObject({
+      author: "assistant",
+      text: "Done. The filters are back",
+    });
+    if (!first) return;
+    const reply = citeMessage({
+      _id: "m2",
+      role: "user",
+      content: appendCitationsToPrompt("Looks good", [first]),
+    });
+    expect(reply).toMatchObject({ author: "user", text: "Looks good" });
+    if (!reply) return;
+    expect(parseCitationSegments(formatCitationBlock(reply))).toMatchObject([
+      { kind: "citation", messageId: "m2", text: "Looks good" },
+    ]);
+    expect(addCitation([reply], { ...reply, id: "again" })).toEqual([reply]);
+  });
+
+  test("cuts a long message to the quote limit", () => {
+    const citation = citeMessage({
+      _id: "m",
+      role: "assistant",
+      content: "word ".repeat(ASSISTANT_CITATION_MAX_CHARS),
+    });
+    expect(citation?.text.length).toBe(ASSISTANT_CITATION_MAX_CHARS);
   });
 
   test("escapes a quote that could close the block", () => {

@@ -59,7 +59,12 @@ import {
   SANDBOX_CHAT_COPY,
 } from "@eva/shared";
 import { tokenizedToDisplayText } from "@/lib/components/mentions";
-import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
+import {
+  appendCitationsToPrompt,
+  canQuoteMessage,
+  citeMessage,
+} from "@eva/shared/assistantCitation";
+import { requestComposerFocus } from "@/lib/components/chat/composerFocusRequest";
 import { appendSnapshotsToPrompt } from "@/lib/components/sandbox/previewSnapshot";
 import { appendWebMcpToPrompt } from "@/lib/components/sandbox/previewWebMcp";
 import {
@@ -916,6 +921,14 @@ function ChatBodyInner({
 
   const precedingUserTurns = buildPrecedingUserTurns(displayMessages);
 
+  const quoteReply = (message: ChatBodyMessage) => {
+    const citation = citeMessage(message);
+    if (!citation) return;
+    citations?.add(citation);
+    requestComposerFocus();
+  };
+  const composerShown = !isArchived && !dockedQuestions;
+
   const renderMessage = (message: ChatBodyMessage, isBacklog = false) => {
     if (message._id === typingBubbleTurnId) return null;
     if (updateFolds.hidden.has(message._id)) return null;
@@ -990,6 +1003,9 @@ function ChatBodyInner({
             onForkTranscript && canForkMessage(message)
               ? setForkThroughId
               : undefined
+          }
+          onQuoteReply={
+            composerShown && canQuoteMessage(message) ? quoteReply : undefined
           }
           onReply={
             onOpenThread && canForkMessage(message) ? onOpenThread : undefined

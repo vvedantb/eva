@@ -132,7 +132,7 @@ export function commentMenuItems({
       label: messageMenuLabel("delete"),
       icon: <IconTrash />,
       onClick: onDelete,
-      opensDialog: true,
+      movesFocus: true,
     });
   }
   return items;

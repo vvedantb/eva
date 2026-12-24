@@ -8,6 +8,7 @@ import {
   IconGitFork,
   IconLink,
   IconMessages,
+  IconQuote,
   IconRefresh,
   IconThumbDown,
   IconThumbDownFilled,
@@ -30,6 +31,7 @@ export type HeldMessage = {
   onRetry?: () => void;
   turn?: TurnChangesTarget;
   onSelectText?: () => void;
+  onQuoteReply?: () => void;
   onReply?: () => void;
 };
 
@@ -47,10 +49,11 @@ export function useMessageMenu(onRestore: (turn: TurnChangesTarget) => void): (m
   };
 
   return (message) => {
-    const { rating, onFork, onRetry, turn, onSelectText, onReply } = message;
+    const { rating, onFork, onRetry, turn, onSelectText, onQuoteReply, onReply } = message;
     const actions: Array<MessageSheetAction & { key: MessageMenuActionKey }> = [];
     const add = (key: MessageMenuActionKey, icon: MessageSheetAction["icon"], onPress: () => void, disabled?: boolean) =>
       actions.push({ key, label: messageMenuLabel(key), icon, onPress, ...(disabled ? { disabled } : {}) });
+    if (onQuoteReply) add("quote-reply", IconQuote, onQuoteReply);
     if (onReply) add("reply", IconMessages, onReply);
     add("copy", IconClipboard, () => copy(message.text, "Copied"));
     if (onSelectText) add("select", IconCursorText, onSelectText);

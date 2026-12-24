@@ -51,7 +51,7 @@ export interface ChatMessageActionItem {
   onClick: () => void;
   onIntent?: () => void;
   disabled?: boolean;
-  opensDialog?: boolean;
+  movesFocus?: boolean;
 }
 
 interface ChatMessageRating {
@@ -296,7 +296,7 @@ function MessageMenuItems({
           disabled={item.disabled}
           className={item.key === "delete" ? "text-destructive" : undefined}
           onSelect={() => {
-            if (item.opensDialog) menu.queueUntilMenuCloses(item.onClick);
+            if (item.movesFocus) menu.queueUntilMenuCloses(item.onClick);
             else item.onClick();
           }}
           onPointerEnter={item.onIntent}

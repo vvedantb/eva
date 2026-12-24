@@ -1,4 +1,5 @@
 import {
+  addCitation,
   ASSISTANT_CITATION_MAX_CHARS,
   citationPreview,
   createCitation,
@@ -26,9 +27,10 @@ import { useScheme } from "@/ui/theme";
 export function useQuotes() {
   const [items, setItems] = useState<AssistantCitation[]>([]);
   const [selecting, setSelecting] = useState<{ messageId: string; text: string } | null>(null);
-  const add = (citation: AssistantCitation) => setItems((current) => [...current, citation]);
+  const add = (citation: AssistantCitation) => setItems((current) => addCitation(current, citation));
   return {
     items,
+    add,
     remove: (id: string) => setItems((current) => current.filter((item) => item.id !== id)),
     drop: (sent: readonly AssistantCitation[]) => setItems((current) => current.filter((item) => !sent.includes(item))),
     select: (messageId: string, text: string) => setSelecting({ messageId, text }),
