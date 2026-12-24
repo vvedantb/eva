@@ -124,6 +124,7 @@ async function syncPreview(
   ]);
   if (!repo) return { kind: "failed", commit: head, logTail: "Repository not found." };
   const synced = syncedMarker ?? head;
+  if (syncedMarker === null) await writeSyncedCommit(handle, head);
   let commit = head;
 
   const fetched = await fetchBranchRefs(handle, repo.owner, repo.name, [args.branch], {

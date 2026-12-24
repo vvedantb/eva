@@ -265,16 +265,26 @@ export async function runStartupCommandsDirect(
   args: { sandboxId: string; repoId: Id<"githubRepos">; rerun?: StartupRerun },
 ): Promise<{ ran: boolean; commandCount: number; errors: string[] }> {
   const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-  const commands = await resolveStartupCommands(ctx, sandbox, args.repoId);
+  const rerun = args.rerun ?? "whenChanged";
+  let commands: string[];
+  let marker: string | null;
+  try {
+    [commands, marker] = await Promise.all([
+      resolveStartupCommands(ctx, sandbox, args.repoId),
+      rerun === "always" ? null : readStartupMarker(sandbox),
+    ]);
+  } catch (error) {
+    const message = `Startup commands did not run, because Eva could not check if they ran before: ${errorMessage(error, "read failed")}`;
+    console.error(`[sandbox] runStartupCommands: ${message}`);
+    return { ran: false, commandCount: 0, errors: [message] };
+  }
 
   if (commands.length === 0) {
     return { ran: false, commandCount: 0, errors: [] };
   }
 
   const fingerprint = computeStartupFingerprint(commands);
-  const rerun = args.rerun ?? "whenChanged";
   if (rerun !== "always") {
-    const marker = await readStartupMarker(sandbox);
     const done =
       rerun === "never" ? marker !== null : startupMarkerMatches(marker, fingerprint);
     if (done) {
@@ -391,7 +401,10 @@ export const runBackgroundCommands = internalAction({
     if (!cached) return { ran: false, commandCount: 0, errors: [] };
 
     const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-    const branch = await readBranchAppCommands(sandbox, cached.rootDirectory);
+    const branch = await readBranchAppCommands(
+      sandbox,
+      cached.rootDirectory,
+    ).catch(() => null);
     const commands = branch?.background ?? cached.backgroundCommands;
 
     if (commands.length === 0) {
