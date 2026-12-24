@@ -254,6 +254,7 @@ function ReviewTabs({
         onModeChange={setComposerMode}
         repoId={repoId}
         prNumber={overview.number}
+        headSha={diff.state.status === "ready" ? diff.state.headSha : overview.headSha}
         isOpen={isOpen}
         onPosted={onRefresh}
       />

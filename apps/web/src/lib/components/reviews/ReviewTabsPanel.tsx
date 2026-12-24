@@ -173,6 +173,7 @@ export function ReviewTabsPanel({
           <PrComposer
             repoId={repoId}
             prNumber={overview.number}
+            headSha={overview.headSha}
             isOpen={overview.status === "open"}
             onPosted={reload}
           />

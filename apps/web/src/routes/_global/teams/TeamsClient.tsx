@@ -96,6 +96,7 @@ export function TeamsClient() {
   };
 
   const handleOpenChange = (open: boolean) => {
+    if (createDialog.isSubmitting) return;
     if (!open) {
       setCreateDialog({
         open: false,

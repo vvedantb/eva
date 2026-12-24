@@ -409,6 +409,23 @@ export const pendingTurnFields = {
 
 export const pendingTurnValidator = v.optional(v.object(pendingTurnFields));
 
+/** What the last claim took from the chat, kept until the next claim shows the reply arrived. */
+export const lastClaimValidator = v.object({
+  claimId: v.string(),
+  stopTaskToolUseIds: v.array(v.string()),
+  cancelRequested: v.boolean(),
+  turn: v.optional(
+    v.object({
+      prompt: v.string(),
+      attachmentUrls: v.array(v.string()),
+      turnId: v.id("turns"),
+      leaseGeneration: v.number(),
+    }),
+  ),
+});
+
+export type LastClaim = Infer<typeof lastClaimValidator>;
+
 export const chatDaemonEntityFields = {
   pendingTurn: pendingTurnValidator,
   syntheticTurnMessageId: v.optional(v.id("messages")),
@@ -531,6 +548,7 @@ export const sessionChatFields = {
   lastFastMode: v.optional(v.boolean()),
   claudePersistenceSeed: v.optional(v.string()),
   pinnedQuestion: v.optional(pinnedQuestionValidator),
+  lastClaim: v.optional(lastClaimValidator),
   posterIds: v.optional(v.array(v.id("users"))),
   coordinatorContext: v.optional(
     v.object({ ...coordinatorContextValidator.fields, fromTime: v.number() }),

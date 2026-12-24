@@ -10,11 +10,11 @@ import { internal } from "../_generated/api";
 import {
   getAIModelProvider,
   normalizeAIModel,
-  usesChatDaemon,
 } from "../validators";
 import type { WorkflowId } from "@convex-dev/workflow";
 import { STALL_ALERT_TEXT } from "./stallRetry";
 import { agentJobOwner, type AgentJobOwner } from "../_agentJobs/owner";
+import { scheduleChatRunnerKill } from "../_sessions/daemonTurn";
 import { markAllRunningExited } from "../backgroundProcesses";
 import {
   loadSessionChat,
@@ -105,18 +105,8 @@ const sessionChatAdapter: ChatSurfaceAdapter<
     const model = normalizeAIModel(chat.lastModel);
     if (getAIModelProvider(model) === "claude") {
       await ctx.db.patch(chat._id, { cancelRequestedAt: Date.now() });
-    } else if (session.sandboxId && usesChatDaemon(model)) {
-      await ctx.scheduler.runAfter(0, internal.sandbox.killEntityDaemon, {
-        sandboxId: session.sandboxId,
-        repoId: session.repoId,
-        entityIdField: "chatId",
-        entityId: String(chat._id),
-      });
-    } else if (session.sandboxId) {
-      await ctx.scheduler.runAfter(0, internal.sandbox.killSandboxProcess, {
-        sandboxId: session.sandboxId,
-        repoId: session.repoId,
-      });
+    } else {
+      await scheduleChatRunnerKill(ctx, { chat, session });
     }
   },
   release: async (ctx, id, opts) => {

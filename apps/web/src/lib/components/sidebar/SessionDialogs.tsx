@@ -26,7 +26,6 @@ export interface SessionMarkDoneTarget extends MarkDoneTarget {
 }
 
 interface SessionDialogsProps {
-  pathname: string;
   renameTarget: SessionRenameTarget | null;
   renameValue: string;
   onRenameValueChange: (value: string) => void;
@@ -37,7 +36,6 @@ interface SessionDialogsProps {
 }
 
 export function SessionDialogs({
-  pathname,
   renameTarget,
   renameValue,
   onRenameValueChange,
@@ -139,7 +137,7 @@ export function SessionDialogs({
               disabled={isMarkingDone}
               onClick={() => {
                 if (!markDoneTarget) return;
-                void markDone(markDoneTarget, pathname, () => {
+                void markDone(markDoneTarget, () => {
                   onCloseMarkDone();
                   if (onMarkedDone) onMarkedDone();
                 });

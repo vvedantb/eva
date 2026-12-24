@@ -29,7 +29,6 @@ import {
   ARCHIVED_SANDBOX_READY_TIMEOUT_SECONDS,
   errorMessage,
   signAndLaunchScript,
-  KILL_PRIOR_AGENT_PROCESSES_CMD,
   PREFER_OOM_KILL_LINE,
   backgroundLaunchLine,
   sessionClaudeUuid,
@@ -47,7 +46,7 @@ import { pollPreviewReadiness } from "./previewPoll";
 import { CALLBACK_SCRIPT_FINGERPRINT } from "./callbackScriptFingerprint";
 import {
   buildDaemonAliveCheckCmd,
-  buildKillEntityDaemonCmd,
+  buildKillEntityRunnerCmd,
   entityDaemonPaths,
   SESSION_DAEMON_MUTATIONS,
 } from "./daemonPaths";
@@ -1679,7 +1678,7 @@ async function runPrewarmEntityDaemon(
     const killDaemon = () =>
       execHandle(
         sandbox,
-        buildKillEntityDaemonCmd(args.entityIdField, entityIdStr),
+        buildKillEntityRunnerCmd(args.entityIdField, entityIdStr),
         10,
       );
 
@@ -1949,12 +1948,13 @@ export const reconcileStaleActiveSandboxes = internalAction({
   },
 });
 
-export const killEntityDaemon = internalAction({
+export const killEntityRunner = internalAction({
   args: {
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
     entityIdField: v.string(),
     entityId: v.string(),
+    launchedBefore: v.number(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1967,7 +1967,11 @@ export const killEntityDaemon = internalAction({
       if (!sandbox) return null;
       await execHandle(
         sandbox,
-        buildKillEntityDaemonCmd(args.entityIdField, args.entityId),
+        buildKillEntityRunnerCmd(
+          args.entityIdField,
+          args.entityId,
+          args.launchedBefore,
+        ),
         10,
       );
     } catch {
@@ -2071,7 +2075,11 @@ async function launchAgentOnSandbox(
     prompt += buildAttachmentPromptNote(paths);
   }
 
-  await execHandle(sandbox, KILL_PRIOR_AGENT_PROCESSES_CMD, 10);
+  await execHandle(
+    sandbox,
+    buildKillEntityRunnerCmd(args.entityIdField, args.entityId),
+    10,
+  );
   console.log(
     `[sandbox][execution] cleaned prior runner in ${Date.now() - launchStartedAt}ms entityId=${args.entityId}`,
   );

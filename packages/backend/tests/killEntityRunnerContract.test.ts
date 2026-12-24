@@ -5,13 +5,15 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import {
-  buildKillEntityDaemonCmd,
+  buildKillEntityRunnerCmd,
   entityDaemonPaths,
+  runnerLockPath,
+  runnerPidPath,
 } from "../convex/_sandbox_runtime/daemonPaths";
 import { killTree } from "./_helpers/killTree";
 
-describe("buildKillEntityDaemonCmd reaps the daemon's process tree", () => {
-  const cmd = buildKillEntityDaemonCmd("chatId", "chat123");
+describe("buildKillEntityRunnerCmd reaps the daemon's process tree", () => {
+  const cmd = buildKillEntityRunnerCmd("chatId", "chat123");
 
   test("walks the tree by parent pid, never by command line", () => {
     expect(cmd).toContain('pgrep -P "$1"');
@@ -20,10 +22,9 @@ describe("buildKillEntityDaemonCmd reaps the daemon's process tree", () => {
     expect(cmd).not.toContain("pkill");
   });
 
-  test("escalates SIGTERM to SIGKILL after waiting for the root to exit", () => {
+  test("escalates SIGTERM to SIGKILL after waiting for the whole tree to exit", () => {
     expect(cmd).toContain("TERM");
     expect(cmd).toContain("KILL");
-    expect(cmd).toContain('kill -0 "$pid"');
     expect(cmd).toContain("seq 1 15");
     expect(cmd).toContain("sleep 0.2");
   });
@@ -31,7 +32,10 @@ describe("buildKillEntityDaemonCmd reaps the daemon's process tree", () => {
   test("reaps the entity's pidfile and removes its markers", () => {
     const scoped = entityDaemonPaths("chatId", "chat123");
     expect(cmd).toContain(`reap ${JSON.stringify(scoped.pid)}`);
-    expect(cmd).toContain(`rm -f ${JSON.stringify(scoped.pid)}`);
+    const cleanup = cmd.slice(cmd.lastIndexOf("rm -f "));
+    for (const marker of [scoped.pid, scoped.opts, scoped.entity]) {
+      expect(cleanup).toContain(JSON.stringify(marker));
+    }
   });
 
   test("ends with `true` so a missing daemon is not an exec failure", () => {
@@ -120,7 +124,7 @@ bashDescribe("the generated command kills a real process tree", () => {
       writeFileSync(paths.pid, String(parentPid));
       execFileSync(
         "bash",
-        ["-c", buildKillEntityDaemonCmd("testEntityId", entityId)],
+        ["-c", buildKillEntityRunnerCmd("testEntityId", entityId)],
         { stdio: "ignore", timeout: 10_000 },
       );
 
@@ -161,7 +165,7 @@ bashDescribe("the generated command kills a real process tree", () => {
       writeFileSync(paths.pid, String(bystanderPid));
       execFileSync(
         "bash",
-        ["-c", buildKillEntityDaemonCmd("testEntityId", entityId)],
+        ["-c", buildKillEntityRunnerCmd("testEntityId", entityId)],
         { stdio: "ignore", timeout: 10_000 },
       );
 
@@ -173,6 +177,120 @@ bashDescribe("the generated command kills a real process tree", () => {
       killTree(bystanderPid);
       rmSync(dir, { recursive: true, force: true });
       rmSync(paths.pid, { force: true });
+    }
+  }, 20_000);
+});
+
+bashDescribe("a one-shot runner behind its spawn lock", () => {
+  type Runner = {
+    dir: string;
+    entityId: string;
+    lock: string;
+    wrapperPid: number;
+    childPid: number;
+    serverPid: number;
+  };
+
+  const startRunner = async (): Promise<Runner> => {
+    const entityId = randomUUID();
+    const lock = runnerLockPath("testEntityId", entityId);
+    const dir = mkdtempSync(join(tmpdir(), "eva-kill-runner-"));
+    const script = join(dir, "run-design.mjs");
+    const child = join(dir, "claude");
+    const server = join(dir, "opencode");
+    writeFileSync(
+      child,
+      `#!/bin/bash\necho $$ > ${join(dir, "child.pid")}\nsleep 300 & wait\n`,
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      server,
+      `#!/bin/bash\necho $$ > ${join(dir, "server.pid")}\nsleep 300 & wait\n`,
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      script,
+      `import { spawn } from "node:child_process";
+spawn(${JSON.stringify(child)}, { stdio: "ignore" });
+spawn(${JSON.stringify(server)}, ["serve", "--port=1"], { stdio: "ignore", detached: true });
+process.on("SIGTERM", () => setTimeout(() => process.exit(143), 600));
+setInterval(() => {}, 1000);
+`,
+    );
+    const wrapper = spawn(
+      "flock",
+      ["-n", "-E", "217", lock, "node", script],
+      { detached: true, stdio: "ignore" },
+    );
+    wrapper.unref();
+    writeFileSync(
+      runnerPidPath("testEntityId", entityId),
+      String(wrapper.pid),
+    );
+    return {
+      dir,
+      entityId,
+      lock,
+      wrapperPid: wrapper.pid ?? 0,
+      childPid: await readPid(join(dir, "child.pid")),
+      serverPid: await readPid(join(dir, "server.pid")),
+    };
+  };
+
+  const stopRunner = (runner: Runner): void => {
+    killTree(runner.wrapperPid);
+    killTree(runner.childPid);
+    killTree(runner.serverPid);
+    rmSync(runner.dir, { recursive: true, force: true });
+    rmSync(runner.lock, { force: true });
+    rmSync(runnerPidPath("testEntityId", runner.entityId), { force: true });
+  };
+
+  const kill = (entityId: string, launchedBefore?: number): void => {
+    execFileSync(
+      "bash",
+      ["-c", buildKillEntityRunnerCmd("testEntityId", entityId, launchedBefore)],
+      { stdio: "ignore", timeout: 10_000 },
+    );
+  };
+
+  const lockIsFree = (lock: string): boolean => {
+    try {
+      execFileSync("flock", ["-n", lock, "true"], { stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  test("the next launch can take the lock, and other chats keep their agent", async () => {
+    const [stopped, other] = await Promise.all([startRunner(), startRunner()]);
+    try {
+      expect(lockIsFree(stopped.lock)).toBe(false);
+      kill(stopped.entityId);
+      expect(lockIsFree(stopped.lock)).toBe(true);
+      expect(processGone(stopped.childPid)).toBe(true);
+      expect(
+        processGone(stopped.serverPid),
+        "the OpenCode server that all chats share was killed",
+      ).toBe(false);
+      expect(lockIsFree(other.lock)).toBe(false);
+      expect(processGone(other.childPid)).toBe(false);
+    } finally {
+      stopRunner(stopped);
+      stopRunner(other);
+    }
+  }, 20_000);
+
+  test("a late kill spares a runner launched after the stop", async () => {
+    const runner = await startRunner();
+    try {
+      kill(runner.entityId, Date.now() - 5_000);
+      expect(lockIsFree(runner.lock)).toBe(false);
+      kill(runner.entityId, Date.now() + 1_000);
+      expect(lockIsFree(runner.lock)).toBe(true);
+    } finally {
+      stopRunner(runner);
     }
   }, 20_000);
 });

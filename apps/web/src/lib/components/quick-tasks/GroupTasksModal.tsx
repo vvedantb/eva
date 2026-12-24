@@ -195,7 +195,7 @@ export function GroupTasksModal({
     <Dialog
       open={isOpen}
       onOpenChange={(v) => {
-        if (!v) onClose();
+        if (!v && !isLoading) onClose();
       }}
     >
       <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-xl">
@@ -291,7 +291,7 @@ export function GroupTasksModal({
           </TabsTransition>
         </Tabs>
         <DialogFooter>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
           {activeTab === "new" ? (

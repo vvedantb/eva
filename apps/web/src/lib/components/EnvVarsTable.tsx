@@ -237,7 +237,7 @@ export function EnvVarsTable({
       <Dialog
         open={showBulkPaste}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !bulkSaving) {
             setShowBulkPaste(false);
             setBulkText("");
           }
@@ -272,6 +272,7 @@ export function EnvVarsTable({
             <Button
               variant="outline"
               size="sm"
+              disabled={bulkSaving}
               onClick={() => {
                 setShowBulkPaste(false);
                 setBulkText("");

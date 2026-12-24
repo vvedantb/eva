@@ -90,7 +90,7 @@ export function RunTasksModal({
     <Dialog
       open={isOpen}
       onOpenChange={(v) => {
-        if (!v) {
+        if (!v && !isLoading) {
           setRunError(null);
           onClose();
         }

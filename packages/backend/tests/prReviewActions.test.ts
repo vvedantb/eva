@@ -78,6 +78,8 @@ async function fixture() {
   return { ids, asUser: t.withIdentity({ subject: CLERK_ID }) };
 }
 
+const SEEN_SHA = "a".repeat(40);
+
 describe("pull request review actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -195,6 +197,7 @@ describe("pull request review actions", () => {
       const result = await asUser.action(api.github.submitPrReview, {
         repoId: ids.repoId,
         prNumber: 12,
+        headSha: SEEN_SHA,
         event: "APPROVE",
         body: "  ",
         comments: [],
@@ -204,6 +207,7 @@ describe("pull request review actions", () => {
         owner: "acme",
         repo: "widgets",
         pull_number: 12,
+        commit_id: SEEN_SHA,
         event: "APPROVE",
         body: undefined,
         comments: undefined,
@@ -226,6 +230,7 @@ describe("pull request review actions", () => {
       await asUser.action(api.github.submitPrReview, {
         repoId: ids.repoId,
         prNumber: 12,
+        headSha: SEEN_SHA,
         event: "REQUEST_CHANGES",
         body: "  Rename the helper.\n",
         comments: [],
@@ -263,9 +268,9 @@ describe("pull request review actions", () => {
       const { ids, asUser } = await fixture();
       github.merge.mockResolvedValue({ data: { merged: true, sha: "abc123", message: "Pull Request successfully merged" } });
 
-      const result = await asUser.action(api.github.mergePullRequest, { repoId: ids.repoId, prNumber: 12, method: "rebase" });
+      const result = await asUser.action(api.github.mergePullRequest, { repoId: ids.repoId, prNumber: 12, headSha: SEEN_SHA, method: "rebase" });
 
-      expect(github.merge).toHaveBeenCalledWith({ owner: "acme", repo: "widgets", pull_number: 12, merge_method: "rebase" });
+      expect(github.merge).toHaveBeenCalledWith({ owner: "acme", repo: "widgets", pull_number: 12, sha: SEEN_SHA, merge_method: "rebase" });
       expect(result).toEqual({ merged: true, sha: "abc123", message: "Pull Request successfully merged" });
     },
     TIMEOUT_MS,
@@ -280,6 +285,7 @@ describe("pull request review actions", () => {
       await asUser.action(api.github.submitPrReview, {
         repoId: ids.repoId,
         prNumber: 12,
+        headSha: SEEN_SHA,
         event: "COMMENT",
         body: "",
         comments: [
@@ -373,10 +379,10 @@ describe("pull request review actions", () => {
       const repoId = ids.strangerRepoId;
 
       await expect(
-        asUser.action(api.github.submitPrReview, { repoId, prNumber: 1, event: "APPROVE", body: "", comments: [] }),
+        asUser.action(api.github.submitPrReview, { repoId, prNumber: 1, headSha: SEEN_SHA, event: "APPROVE", body: "", comments: [] }),
       ).rejects.toThrow("Not authorized");
       await expect(asUser.action(api.github.addPrComment, { repoId, prNumber: 1, body: "Hi" })).rejects.toThrow("Not authorized");
-      await expect(asUser.action(api.github.mergePullRequest, { repoId, prNumber: 1, method: "squash" })).rejects.toThrow(
+      await expect(asUser.action(api.github.mergePullRequest, { repoId, prNumber: 1, headSha: SEEN_SHA, method: "squash" })).rejects.toThrow(
         "Not authorized",
       );
       await expect(asUser.action(api.github.updatePullRequest, { repoId, prNumber: 1, state: "closed" })).rejects.toThrow(
@@ -393,4 +399,19 @@ describe("pull request review actions", () => {
     },
     TIMEOUT_MS,
   );
+
+  test("a merge and a review act on the commit the person saw, not on a later push", async () => {
+    const { ids, asUser } = await fixture();
+    const pushedSha = "b".repeat(40);
+    github.merge.mockImplementation(async (params: { sha?: string }) => {
+      if (params.sha !== undefined && params.sha !== pushedSha) throw new Error("Head branch was modified.");
+      return { data: { merged: true, sha: pushedSha, message: "Merged" } };
+    });
+    github.createReview.mockResolvedValue({ data: { id: 9, html_url: "https://example.test/r/9", state: "APPROVED" } });
+    const target = { repoId: ids.repoId, prNumber: 12, headSha: SEEN_SHA };
+
+    await expect(asUser.action(api.github.mergePullRequest, { ...target, method: "squash" })).rejects.toThrow("Head branch was modified.");
+    await asUser.action(api.github.submitPrReview, { ...target, event: "APPROVE", body: "", comments: [] });
+    expect(github.createReview).toHaveBeenCalledWith(expect.objectContaining({ commit_id: SEEN_SHA }));
+  }, TIMEOUT_MS);
 });

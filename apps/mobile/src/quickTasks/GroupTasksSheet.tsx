@@ -47,7 +47,7 @@ export function GroupTasksSheet({
 
   const create = () => {
     const trimmed = title.trim();
-    if (!trimmed || count === 0) return;
+    if (!trimmed || busy || count === 0) return;
     setBusy(true);
     createFromTasks({ repoId, title: trimmed, sessionIds })
       .then((projectId) => {
@@ -70,7 +70,9 @@ export function GroupTasksSheet({
   return (
     <FooterSheet
       open={open}
-      onOpenChange={close}
+      onOpenChange={(next) => {
+        if (!busy) close(next);
+      }}
       title={`Group ${count} task${count === 1 ? "" : "s"} into project`}
       header={
         <View className="px-2">

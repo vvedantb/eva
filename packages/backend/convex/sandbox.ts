@@ -1,7 +1,6 @@
 "use node";
 
 export {
-  killSandboxProcess,
   stopSandbox,
   deleteSandbox,
   verifySandboxLiveness,
@@ -37,7 +36,7 @@ export {
   launchOnExistingSandbox,
   launchAgentTurn,
   prewarmSessionDaemon,
-  killEntityDaemon,
+  killEntityRunner,
   extendSandboxDeadline,
   reconcileStaleActiveSandboxes,
   validateSandbox,

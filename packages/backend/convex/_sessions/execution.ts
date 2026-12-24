@@ -35,6 +35,7 @@ import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import {
   buildDaemonPendingTurn,
   scheduleChatDaemonPrewarm,
+  scheduleChatRunnerKill,
 } from "./daemonTurn";
 import { resolveTurnProviderAccountId } from "../_userProviderAccounts/defaults";
 import { resolveMessageCredential } from "../_userProviderAccounts/credentialSource";
@@ -936,11 +937,8 @@ export async function cancelChatExecution(
     interrupt: async () => {
       if (usesChatDaemon(normalizeAIModel(chat.lastModel))) {
         await ctx.db.patch(chat._id, { cancelRequestedAt: Date.now() });
-      } else if (session.sandboxId) {
-        await ctx.scheduler.runAfter(0, internal.sandbox.killSandboxProcess, {
-          sandboxId: session.sandboxId,
-          repoId: session.repoId,
-        });
+      } else {
+        await scheduleChatRunnerKill(ctx, context);
       }
     },
     getLatest: () => ctx.db.get(chat._id),

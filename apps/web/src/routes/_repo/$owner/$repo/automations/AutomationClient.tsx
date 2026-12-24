@@ -27,7 +27,7 @@ import {
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { m } from "motion/react";
 import { IconPlayerPlay, IconTrash } from "@tabler/icons-react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { AutomationDeleteDialog } from "./_components/AutomationDeleteDialog";
 import { SystemAutomationSettings } from "./_components/SystemAutomationSettings";
 import { AutomationModelSection } from "./_components/AutomationModelSection";
@@ -243,6 +243,7 @@ function SettingsForm({
     );
   });
   const [isDeleting, setIsDeleting] = useState(false);
+  const router = useRouter();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
   const titleFieldId = useId();
@@ -270,16 +271,19 @@ function SettingsForm({
 
   const handleDelete = async () => {
     setIsDeleting(true);
+    const { pathname } = router.state.location;
     try {
       await catchMutationError(
         removeAutomation({ id: automation._id }),
         "Couldn't delete automation",
         "automation-delete",
       );
-      navigate({
-        to: "/$owner/$repo/automations",
-        params: { owner: repoOwner, repo: repoName },
-      });
+      if (router.state.location.pathname === pathname) {
+        navigate({
+          to: "/$owner/$repo/automations",
+          params: { owner: repoOwner, repo: repoName },
+        });
+      }
     } catch {
       setIsDeleting(false);
       return;

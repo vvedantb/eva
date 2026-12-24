@@ -21,9 +21,11 @@ export type SupervisorRefreshDecision =
   | { action: "defer"; blocker: string }
   | { action: "exit" };
 
+/** A claim in flight may already hold a turn, so it counts as work: the daemon must not exit under it. */
 export class DaemonSupervisor<TClaim, TTurn> {
   private active: ActiveState<TTurn> = { phase: "idle" };
   private pendingClaimValue: TClaim | null = null;
+  private claimInFlight = false;
   private shutdown: ShutdownState = "active";
 
   get phase(): DaemonSupervisorPhase {
@@ -56,7 +58,20 @@ export class DaemonSupervisor<TClaim, TTurn> {
   }
 
   get hasWork(): boolean {
-    return this.active.phase !== "idle" || this.pendingClaimValue !== null;
+    return (
+      this.active.phase !== "idle" ||
+      this.pendingClaimValue !== null ||
+      this.claimInFlight
+    );
+  }
+
+  async whileClaiming(claim: () => Promise<void>): Promise<void> {
+    this.claimInFlight = true;
+    try {
+      await claim();
+    } finally {
+      this.claimInFlight = false;
+    }
   }
 
   beginSyntheticOpen(): boolean {

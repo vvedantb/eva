@@ -61,21 +61,25 @@ function AddTab({ repoId, takenSlugs }: { repoId: Id<"githubRepos">; takenSlugs:
   const [icon, setIcon] = useState("");
   const [port, setPort] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
   const parsedPort = parseAppTabPort(port);
   const validationError = appTabNameError(name, takenSlugs);
   const slug = slugifyAppTabName(name);
-  const canAdd = name.trim() !== "" && icon.trim() !== "" && parsedPort !== null && validationError === null;
+  const canAdd = !isAdding && name.trim() !== "" && icon.trim() !== "" && parsedPort !== null && validationError === null;
   const formError = validationError ?? submitError;
   const add = () => {
     if (!canAdd || parsedPort === null) return;
     setSubmitError(null);
+    setIsAdding(true);
     create({ repoId, name: name.trim(), icon: icon.trim(), port: parsedPort, enabled: true }).then(
       () => {
+        setIsAdding(false);
         setName("");
         setIcon("");
         setPort("");
       },
       (error: Error) => {
+        setIsAdding(false);
         setSubmitError(error.message || "Failed to add tab");
         toast.error("Couldn't add tab", { id: "app-tab-create" });
       },
@@ -97,6 +101,7 @@ function AddTab({ repoId, takenSlugs }: { repoId: Id<"githubRepos">; takenSlugs:
           <Input
             accessibilityLabel="Name"
             placeholder="Supabase"
+            editable={!isAdding}
             value={name}
             onChangeText={(next) => {
               setName(next);
@@ -112,6 +117,7 @@ function AddTab({ repoId, takenSlugs }: { repoId: Id<"githubRepos">; takenSlugs:
                 placeholder="IconBolt"
                 autoCapitalize="none"
                 autoCorrect={false}
+                editable={!isAdding}
                 value={icon}
                 onChangeText={setIcon}
                 className="font-mono text-xs"
@@ -120,7 +126,7 @@ function AddTab({ repoId, takenSlugs }: { repoId: Id<"githubRepos">; takenSlugs:
           </View>
           <View className="w-28">
             <SettingsField label="Port">
-              <Input accessibilityLabel="Port" placeholder="53432" keyboardType="number-pad" value={port} onChangeText={setPort} />
+              <Input accessibilityLabel="Port" placeholder="53432" keyboardType="number-pad" editable={!isAdding} value={port} onChangeText={setPort} />
             </SettingsField>
           </View>
         </View>

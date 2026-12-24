@@ -5,7 +5,7 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import { isListedDoc } from "@eva/shared/docList";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Button,
   ContextMenu,
@@ -189,6 +189,7 @@ function DocumentRows({
 }) {
   const navigate = useNavigate();
   const { request: requestConfirm } = useRequestConfirm();
+  const router = useRouter();
   const [docToDelete, setDocToDelete] = useState<DeleteTarget | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [docToRename, setDocToRename] = useState<DocRow | null>(null);
@@ -209,11 +210,6 @@ function DocumentRows({
   );
 
   const handleDelete = async (target: DeleteTarget) => {
-    const isViewing = repoSubPathMatches(
-      target.repo,
-      pathname,
-      `/documents/${target.segment}`,
-    );
     setIsDeleting(true);
     try {
       await removeDoc({ id: target.id });
@@ -224,6 +220,11 @@ function DocumentRows({
     }
     setIsDeleting(false);
     setDocToDelete(null);
+    const isViewing = repoSubPathMatches(
+      target.repo,
+      router.state.location.pathname,
+      `/documents/${target.segment}`,
+    );
     if (isViewing) {
       void navigate({
         to: toInternalRepoHref(`${repoBasePaths(target.repo)[0]}/documents`),
@@ -292,7 +293,7 @@ function DocumentRows({
       <Dialog
         open={docToDelete !== null}
         onOpenChange={(open) => {
-          if (!open) setDocToDelete(null);
+          if (!open && !isDeleting) setDocToDelete(null);
         }}
       >
         <DialogContent>
@@ -308,7 +309,11 @@ function DocumentRows({
             deleted.
           </p>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDocToDelete(null)}>
+            <Button
+              variant="ghost"
+              onClick={() => setDocToDelete(null)}
+              disabled={isDeleting}
+            >
               Cancel
             </Button>
             <Button

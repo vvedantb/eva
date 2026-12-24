@@ -88,6 +88,7 @@ function MergeAction({
       await mergePr({
         repoId,
         prNumber: overview.number,
+        headSha: overview.headSha,
         method,
       });
       setConfirming(false);
@@ -96,6 +97,7 @@ function MergeAction({
       toast.error(
         error instanceof Error ? error.message : "Could not merge the branch",
       );
+      onDone();
     }
     setMerging(false);
   };

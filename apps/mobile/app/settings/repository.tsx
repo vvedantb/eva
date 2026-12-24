@@ -20,6 +20,7 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import type { FunctionArgs } from "convex/server";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { BaseBranchChip } from "@/chat/BranchChips";
@@ -224,13 +225,14 @@ function RenameApp({ repo, onDone }: { repo: Repo; onDone: () => void }) {
   const update = useUpdateRepoConfig();
   const muted = EVA_THEME[useScheme()].mutedForeground;
   const [value, setValue] = useState(repo.label ?? "");
+  const finish = useWhileMounted(onDone);
   const [saving, setSaving] = useState(false);
   const fallbackName = appLeafName(repo);
   const save = () => {
     setSaving(true);
     update({ repoId: repo._id, label: value }).then(
       () => {
-        onDone();
+        finish();
       },
       () => {
         toast.error("Couldn't save display name", { id: "repo-label-save" });
