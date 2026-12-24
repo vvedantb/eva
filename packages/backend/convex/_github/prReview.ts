@@ -22,11 +22,15 @@ const reviewCommentInputValidator = v.object({
  * eva GitHub App. GitHub validates the anchors and the event (it refuses to
  * approve a PR the app itself opened, for instance), so failures are thrown
  * with GitHub's own message rather than being second-guessed here.
+ *
+ * `headSha` is the commit the reviewer read. It pins the verdict and the line
+ * anchors, so a push that lands meanwhile is not approved unseen.
  */
 export const submitPrReview = action({
   args: {
     repoId: v.id("githubRepos"),
     prNumber: v.number(),
+    headSha: v.string(),
     event: v.union(
       v.literal("COMMENT"),
       v.literal("APPROVE"),
@@ -53,6 +57,7 @@ export const submitPrReview = action({
       owner: repo.owner,
       repo: repo.name,
       pull_number: args.prNumber,
+      commit_id: args.headSha,
       event: args.event,
       body: body.length > 0 ? body : undefined,
       comments:

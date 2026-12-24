@@ -66,7 +66,7 @@ function MergeAction({
   const runMerge = () => {
     if (merging) return;
     setMerging(true);
-    mergePr({ repoId, prNumber: overview.number, method }).then(
+    mergePr({ repoId, prNumber: overview.number, headSha: overview.headSha, method }).then(
       () => {
         setMerging(false);
         setConfirming(false);
@@ -75,6 +75,7 @@ function MergeAction({
       (cause: Error) => {
         setMerging(false);
         toast.error(cause.message || "Could not merge the branch");
+        onDone();
       },
     );
   };

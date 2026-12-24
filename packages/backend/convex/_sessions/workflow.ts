@@ -73,6 +73,7 @@ import {
 import {
   backgroundAgentEntryValidator,
   coordinatorContextValidator,
+  type LastClaim,
 } from "../_validators/tableFields";
 import { mergeBackgroundAgents } from "./backgroundAgents";
 import { deliveredContext } from "./coordinatorContext";
@@ -85,6 +86,7 @@ import {
   closeTurn,
   findLatestTurn,
   findOpenTurn,
+  holdsRunningLease,
   isSupersededChatResult,
   leaseSyntheticTurn,
   openSessionChatTurn,
@@ -1090,6 +1092,9 @@ export const hasPendingClaim = authQuery({
  * daemon calls it over `/api/mutation`, and internal mutations are not
  * reachable there.
  *
+ * A daemon that never got the reply sends the same `claimId` again and gets
+ * what that claim took, because the claim has already cleared it from the chat.
+ *
  * The chat row is small (no plan, terminal tail or panes), so the poll reads
  * it directly; the session is only read once a turn is actually pending, for
  * the setup gate.
@@ -1099,6 +1104,7 @@ export const claimPendingTurn = authMutation({
     ...daemonChatTargetArgs,
     model: v.optional(aiModelValidator),
     acceptTurn: v.optional(v.boolean()),
+    claimId: v.optional(v.string()),
     ...steerClaimArgs,
   },
   returns: daemonClaimResultValidator,
@@ -1134,15 +1140,42 @@ export const claimPendingTurn = authMutation({
 
     const usageRefreshRequested = chat.usageRefreshRequestedAt !== undefined;
 
-    const stopTaskToolUseIds = chat.pendingTaskStops ?? [];
-    if (stopTaskToolUseIds.length > 0) {
+    const lostClaim =
+      args.claimId !== undefined && chat.lastClaim?.claimId === args.claimId
+        ? chat.lastClaim
+        : undefined;
+    if (lostClaim === undefined && chat.lastClaim !== undefined) {
+      await ctx.db.patch(chat._id, { lastClaim: undefined });
+    }
+
+    const stopTaskToolUseIds = [
+      ...new Set([
+        ...(lostClaim?.stopTaskToolUseIds ?? []),
+        ...(chat.pendingTaskStops ?? []),
+      ]),
+    ];
+    if (chat.pendingTaskStops !== undefined) {
       await ctx.db.patch(chat._id, { pendingTaskStops: undefined });
     }
 
-    const cancelRequested = chat.cancelRequestedAt !== undefined;
-    if (cancelRequested) {
+    const cancelRequested =
+      lostClaim?.cancelRequested === true ||
+      chat.cancelRequestedAt !== undefined;
+    if (chat.cancelRequestedAt !== undefined) {
       await ctx.db.patch(chat._id, { cancelRequestedAt: undefined });
     }
+    const rememberClaim = async (turn: LastClaim["turn"]) => {
+      if (args.claimId === undefined) return;
+      if (!turn && !cancelRequested && stopTaskToolUseIds.length === 0) return;
+      await ctx.db.patch(chat._id, {
+        lastClaim: {
+          claimId: args.claimId,
+          stopTaskToolUseIds,
+          cancelRequested,
+          ...(turn ? { turn } : {}),
+        },
+      });
+    };
 
     const steers = await drainSteers(ctx, chat, args);
 
@@ -1153,6 +1186,21 @@ export const claimPendingTurn = authMutation({
       usageRefreshRequested,
       steers,
     };
+
+    const lostTurn = lostClaim?.turn;
+    if (
+      lostTurn !== undefined &&
+      (await holdsRunningLease(ctx, lostTurn))
+    ) {
+      await rememberClaim(lostTurn);
+      return {
+        ...drained,
+        ...lostTurn,
+        interactionMode: "default" as const,
+        turnLifecycle: "durable" as const,
+      };
+    }
+    await rememberClaim(undefined);
 
     if (
       isDaemonClaimPaused({
@@ -1200,6 +1248,7 @@ export const claimPendingTurn = authMutation({
     }
     if (claim.status !== "leased") return drained;
     const turnLease = claim.lease;
+    await rememberClaim({ prompt, attachmentUrls, ...turnLease });
     await ctx.db.patch(chat._id, {
       pendingTurn: undefined,
       ...(chat.coordinatorContext !== undefined ||

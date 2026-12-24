@@ -81,7 +81,7 @@ export function ChangeStatusModal({
     <Dialog
       open={isOpen}
       onOpenChange={(v) => {
-        if (!v) handleClose();
+        if (!v && !isLoading) handleClose();
       }}
     >
       <DialogContent className="max-w-sm">

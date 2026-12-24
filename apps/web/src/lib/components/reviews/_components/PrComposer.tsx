@@ -22,11 +22,13 @@ const PR_COMPOSER_MODES: ReadonlyArray<ComposerMode> = ["comment", "review"];
 export function PrComposer({
   repoId,
   prNumber,
+  headSha,
   isOpen,
   onPosted,
 }: {
   repoId: Id<"githubRepos">;
   prNumber: number;
+  headSha: string;
   isOpen: boolean;
   onPosted: () => void;
 }) {
@@ -140,6 +142,7 @@ export function PrComposer({
             <PrReviewForm
               repoId={repoId}
               prNumber={prNumber}
+              headSha={headSha}
               body={reviewBody}
               onBodyChange={setReviewBody}
               event={reviewEvent}

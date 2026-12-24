@@ -45,15 +45,6 @@ import { isReadOnlySandboxOwner, sessionOwner } from "../_sessions/owner";
 export const WORKSPACE_DIR = "/tmp/repo";
 export const LEGACY_WORKSPACE_DIR = "/workspace/repo";
 
-export const KILL_PRIOR_AGENT_PROCESSES_CMD =
-  'pid=$(cat /tmp/run-design.pid 2>/dev/null || true); if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then comm=$(cat "/proc/$pid/comm" 2>/dev/null || true); cmdline=$(tr "\\0" " " < "/proc/$pid/cmdline" 2>/dev/null || true); if [ "$comm" = "node" ]; then case "$cmdline" in *"/tmp/run-design.mjs"*) kill "$pid" 2>/dev/null || true;; esac; fi; fi; ' +
-  "pkill -x claude 2>/dev/null || true; " +
-  "pkill -x claude-code 2>/dev/null || true; " +
-  "pkill -x codex 2>/dev/null || true; " +
-  "pkill -f '[o]pencode run' 2>/dev/null || true; " +
-  "pkill -x cursor-agent 2>/dev/null || true; " +
-  "true";
-
 export function workspaceDirShell(): string {
   return `$(if [ -d ${WORKSPACE_DIR} ]; then printf %s ${WORKSPACE_DIR}; elif [ -d ${LEGACY_WORKSPACE_DIR} ]; then printf %s ${LEGACY_WORKSPACE_DIR}; else printf %s ${WORKSPACE_DIR}; fi)`;
 }

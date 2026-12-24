@@ -14,7 +14,6 @@ import {
   codexReasoningEffort,
   normalizedCodexModel,
 } from "../config.js";
-import { callConvexWithRetry } from "../http/convexClient.js";
 import { emitParsedStreamLine } from "../parse/streamRouter.js";
 import { serializeFinalSteps } from "../parse/stepBudget.js";
 import { getCodexAgentMessageText } from "../parse/toolSteps.js";
@@ -35,6 +34,7 @@ import {
 } from "../runtime/state.js";
 import { materializeTurnAttachments } from "../runtime/turnAttachments.js";
 import { DaemonSupervisor } from "../runtime/daemonSupervisor.js";
+import { requestTurnClaim } from "../runtime/turnClaim.js";
 import {
   prepareCodexSessionState,
   syncCodexStateToPersist,
@@ -52,7 +52,6 @@ import {
   bootWarmDaemon,
   callbackScriptWentStale,
   cleanOwnedMarkers,
-  entityMutationArgs,
   selectClaimPollIntervalMs,
 } from "../runtime/daemonProcess.js";
 import { readCancelRequested } from "./claimPendingTurnParse.js";
@@ -367,52 +366,54 @@ export async function runCodexAppServerDaemon(): Promise<void> {
         })
       ) {
         lastClaimAt = claimNow;
-        const acceptTurn =
-          supervisor.phase === "idle" && supervisor.pendingClaim === null;
-        const claimed = await callConvexWithRetry(
-          "mutation",
-          CLAIM_MUTATION,
-          entityMutationArgs({ model: MODEL, acceptTurn, ...steerArgs }),
-        );
-        confirmSteerAcks(steerArgs);
-        const providerTurnId = supervisor.currentTurn?.providerTurnId ?? "";
-        if (
-          readCancelRequested(claimed) &&
-          providerTurnId &&
-          supervisor.beginCancellation()
-        ) {
-          void client
-            .request("turn/interrupt", {
+        await supervisor.whileClaiming(async () => {
+          const acceptTurn =
+            supervisor.phase === "idle" && supervisor.pendingClaim === null;
+          const claimed = await requestTurnClaim({
+            model: MODEL,
+            acceptTurn,
+            ...steerArgs,
+          });
+          confirmSteerAcks(steerArgs);
+          const providerTurnId = supervisor.currentTurn?.providerTurnId ?? "";
+          if (
+            readCancelRequested(claimed) &&
+            providerTurnId &&
+            supervisor.beginCancellation()
+          ) {
+            void client
+              .request("turn/interrupt", {
+                threadId: S.activeCodexThreadId,
+                turnId: providerTurnId,
+              })
+              .catch((error) => {
+                const message =
+                  error instanceof Error ? error.message : String(error);
+                log("codex daemon: interrupt failed — " + message);
+              });
+          }
+          await deliverSteers(readSteers(claimed), async (text) => {
+            const turnId = liveProviderTurnId();
+            if (!turnId) return false;
+            await client.request("turn/steer", {
               threadId: S.activeCodexThreadId,
-              turnId: providerTurnId,
-            })
-            .catch((error) => {
-              const message =
-                error instanceof Error ? error.message : String(error);
-              log("codex daemon: interrupt failed — " + message);
+              expectedTurnId: turnId,
+              input: [{ type: "text", text }],
             });
-        }
-        await deliverSteers(readSteers(claimed), async (text) => {
-          const turnId = liveProviderTurnId();
-          if (!turnId) return false;
-          await client.request("turn/steer", {
-            threadId: S.activeCodexThreadId,
-            expectedTurnId: turnId,
-            input: [{ type: "text", text }],
+            lastEventAt = Date.now();
+            return true;
           });
-          lastEventAt = Date.now();
-          return true;
+          const claimedTurn = readClaimedTurn(claimed);
+          if (claimedTurn) {
+            routeClaimedTurn({
+              turn: claimedTurn,
+              hasActiveRealTurn: supervisor.currentTurn !== null,
+              isCancellationInFlight: supervisor.isCancellationInFlight,
+              park: () => supervisor.parkClaim(claimedTurn),
+              logPrefix: "codex daemon",
+            });
+          }
         });
-        const claimedTurn = readClaimedTurn(claimed);
-        if (claimedTurn) {
-          routeClaimedTurn({
-            turn: claimedTurn,
-            hasActiveRealTurn: supervisor.currentTurn !== null,
-            isCancellationInFlight: supervisor.isCancellationInFlight,
-            park: () => supervisor.parkClaim(claimedTurn),
-            logPrefix: "codex daemon",
-          });
-        }
       }
       if (supervisor.currentTurn === null && supervisor.pendingClaim !== null) {
         const next = supervisor.takeClaim();

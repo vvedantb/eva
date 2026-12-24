@@ -30,7 +30,12 @@ export function MessageForkDialog({
   if (!prefix) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!submitting) onOpenChange(next);
+      }}
+    >
       <DialogContent className="max-w-lg" data-testid="message-fork-dialog">
         <DialogHeader className="pr-8">
           <DialogTitle className="text-base">Fork from here</DialogTitle>
@@ -60,6 +65,7 @@ export function MessageForkDialog({
             type="button"
             variant="ghost"
             onClick={() => onOpenChange(false)}
+            disabled={submitting}
           >
             Cancel
           </Button>

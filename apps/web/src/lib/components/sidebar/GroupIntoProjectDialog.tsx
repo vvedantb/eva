@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";
@@ -44,6 +45,7 @@ function GroupIntoProjectDialog({
   const navigate = useNavigate();
   const [picked, setPicked] = useState<ReadonlySet<Id<"sessions">>>(new Set());
   const [isSaving, setIsSaving] = useState(false);
+  const closeAfterSave = useWhileMounted(onClose);
 
   const toggle = (id: Id<"sessions">) => {
     setPicked((prev) => {
@@ -59,7 +61,7 @@ function GroupIntoProjectDialog({
     const toastId = "session-group-into-project";
     groupIntoProject({ sessionIds: [session._id, ...picked] }).then(
       ({ href }) => {
-        onClose();
+        closeAfterSave();
         if (href && isInternalAppHref(href)) {
           void navigate(hrefToNavigateOptions(href));
         }

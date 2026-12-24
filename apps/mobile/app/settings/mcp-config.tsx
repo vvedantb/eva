@@ -18,6 +18,7 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { RepoConnectionsSection } from "@/settings/RepoConnectionsSection";
@@ -112,11 +113,12 @@ function EditRootPrompt({ repo, onDone }: { repo: Repo; onDone: () => void }) {
   const saved = repo.mcpRootPrompt ?? "";
   const [draft, setDraft] = useState(saved);
   const [saving, setSaving] = useState(false);
+  const finish = useWhileMounted(onDone);
   const save = () => {
     setSaving(true);
     updateMcpRootPrompt({ repoId: repo._id, mcpRootPrompt: draft.trim() || undefined }).then(
       () => {
-        onDone();
+        finish();
       },
       () => {
         toast.error("Couldn't save root prompt", { id: "mcp-root-prompt-save" });

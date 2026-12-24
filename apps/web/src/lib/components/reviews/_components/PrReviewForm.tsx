@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAction } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import {
@@ -15,11 +16,13 @@ import {
   verdictSuccessTitle,
   type ReviewEvent,
 } from "@eva/shared";
+import { prDiffQuery } from "@/lib/prReviewQueries";
 import { usePendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
 
 export function PrReviewForm({
   repoId,
   prNumber,
+  headSha,
   body,
   onBodyChange,
   event,
@@ -30,6 +33,7 @@ export function PrReviewForm({
 }: {
   repoId: Id<"githubRepos">;
   prNumber: number;
+  headSha: string;
   body: string;
   onBodyChange: (body: string) => void;
   event: ReviewEvent;
@@ -40,6 +44,8 @@ export function PrReviewForm({
 }) {
   const review = usePendingReviewComments();
   const submitPrReview = useAction(api.github.submitPrReview);
+  const getDiff = useAction(api.github.getPrDiff);
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const pending = review?.comments ?? [];
   const comments = pending.flatMap((comment) =>
@@ -63,7 +69,17 @@ export function PrReviewForm({
   const submit = () => {
     onSubmittingChange(true);
     setError(null);
-    submitPrReview({ repoId, prNumber, event, body: trimmed, comments })
+    const readDiff = queryClient.getQueryData(
+      prDiffQuery(getDiff, repoId, prNumber).queryKey,
+    );
+    submitPrReview({
+      repoId,
+      prNumber,
+      headSha: readDiff?.headSha ?? headSha,
+      event,
+      body: trimmed,
+      comments,
+    })
       .then((result) => {
         for (const comment of pending) review?.remove(comment.id);
         toast.success(verdictSuccessTitle(result.state), {

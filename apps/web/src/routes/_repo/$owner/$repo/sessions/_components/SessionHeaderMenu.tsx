@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import type { Doc, Id } from "@eva/backend";
 import {
   Button,
@@ -45,7 +45,6 @@ export function SessionHeaderMenu({
   const recapChat = useRecapChat(chatId);
   const { repo, basePath } = useRepo();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const { request: requestConfirm } = useRequestConfirm();
   const { markDone, reopen } = useMarkSessionDone();
   const isRegeneratingTitle = useIsRegeneratingTitle(session);
@@ -95,7 +94,7 @@ export function SessionHeaderMenu({
                     requestConfirm(
                       () => setMarkDoneTarget(target),
                       () => {
-                        void markDone(target, pathname);
+                        void markDone(target);
                       },
                     );
                   }
@@ -111,7 +110,6 @@ export function SessionHeaderMenu({
       {groupDialog.dialog}
       {work.dialog}
       <SessionDialogs
-        pathname={pathname}
         renameTarget={renameTarget}
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}

@@ -303,7 +303,7 @@ export function useProjectActions({
       <Dialog
         open={renameTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setRenameTarget(null);
+          if (!open && !isRenaming) setRenameTarget(null);
         }}
       >
         <DialogContent onShow={() => renameInput.current?.focus()}>

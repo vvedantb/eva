@@ -194,6 +194,19 @@ export async function claimStagedTurn(
   return lease === null ? { status: "busy" } : { status: "leased", lease };
 }
 
+/** True while this lease is the one running its turn. */
+export async function holdsRunningLease(
+  ctx: MutationCtx,
+  lease: TurnLeaseIdentity,
+): Promise<boolean> {
+  const turn = await ctx.db.get(lease.turnId);
+  return (
+    turn?.open === true &&
+    turn.state === "running" &&
+    turn.leaseGeneration === lease.leaseGeneration
+  );
+}
+
 export async function bindTurnWorkflow(
   ctx: MutationCtx,
   turnId: Id<"turns">,
