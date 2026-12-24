@@ -23,7 +23,6 @@ import { ProjectChatProvider, renderChatLink } from "@/chat/DocLinkText";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { ProjectProgress, ProjectStageCounts } from "@/projects/ProjectProgress";
-import { ProjectModelBudget } from "@/projects/ProjectModelBudget";
 import { ProjectProgressChart } from "@/projects/ProjectProgressChart";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
@@ -185,7 +184,6 @@ export function ProjectOverview({
           />
         ) : null}
       </FieldGroup>
-      <ProjectModelBudget projectId={project._id} repoId={project.repoId} readOnly={readOnly} />
       <FieldGroup title="Dates">
         <FieldRow label="Dates" icon={<IconCalendar size={16} color={muted} />} value={dateRange || "No dates"} color={dateRange ? undefined : muted} />
       </FieldGroup>

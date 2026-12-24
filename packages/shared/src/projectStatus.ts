@@ -22,15 +22,6 @@ export interface ProjectTaskFacts extends TaskStageFacts {
   scheduled?: boolean;
   coordinatorRetries?: number;
   openAsk?: "coordinator" | "person";
-  opus: boolean;
-}
-
-export const DEFAULT_MAX_OPUS_TASKS = 2;
-
-export const MAX_OPUS_TASK_CHOICES = [1, 2, 3, 4, 5] as const;
-
-export function maxOpusTasksLabel(maxOpusTasks: number): string {
-  return `At most ${maxOpusTasks} Opus task${maxOpusTasks === 1 ? "" : "s"} at once`;
 }
 
 export type ProjectTaskStage =
@@ -179,12 +170,9 @@ export function projectStatus(
   return { stage: projectStage(tasks, project), counts, needsYou };
 }
 
-export function tasksToStart(
-  tasks: readonly ProjectTaskFacts[],
-  maxOpusTasks: number,
-): string[] {
+export function tasksToStart(tasks: readonly ProjectTaskFacts[]): string[] {
   if (tasks.some((task) => task.usageLimited)) return [];
-  const ready = tasks
+  return tasks
     .filter(
       (task) =>
         task.status === "todo" &&
@@ -194,17 +182,6 @@ export function tasksToStart(
         !task.runPending &&
         task.scheduled !== true,
     )
-    .sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0));
-  let opusSlots =
-    maxOpusTasks -
-    tasks.filter((task) => task.opus && task.runPending).length;
-  const start: string[] = [];
-  for (const task of ready) {
-    if (task.opus) {
-      if (opusSlots <= 0) continue;
-      opusSlots -= 1;
-    }
-    start.push(task.id);
-  }
-  return start;
+    .sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0))
+    .map((task) => task.id);
 }

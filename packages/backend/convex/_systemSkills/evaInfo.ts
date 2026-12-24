@@ -151,7 +151,7 @@ In the Work sidebar, open the arrow beside New session and select New project. D
 - Details, a tab in the panel beside Eva's chat, holds the project context, progress, summary and properties. On the phone it is a tab above the chat.
 - The coordinator keeps the project summary up to date. It explains the goal, the status, the decisions and what each finished session changed, with links to the sessions and PRs, so a new person can catch up from it alone.
 - The project Preview tab shows the project branch in its own sandbox.
-- Pick the coordinator's model in the project chat. The Models section in Details sets the task model and how many Opus tasks run at once.
+- Pick the coordinator's model in the project chat. The coordinator picks the model of each task it creates by how hard the work is: Sonnet for most work, Opus for hard work, Haiku for small mechanical work. Name a model in the project chat to choose it yourself, or change it in the task's chat.
 - Views: the Work sidebar, the [board](/board) and [timeline](/projects/timeline). Projects have the same statuses as sessions. A project card on the board has a bar that shows how many of its tasks are working, need you, idle or archived. A project is In Review while a mentioned teammate owes a reply in its chat or in one of its sessions.
 
 ## Manager Ave

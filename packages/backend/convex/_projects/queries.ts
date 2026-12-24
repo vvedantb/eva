@@ -29,8 +29,6 @@ import {
   liveOwnedSessionStatuses,
   projectSandboxStatus,
 } from "../_sessions/ownedSession";
-import { aiModelValidator } from "../validators";
-import { projectMaxOpusTasks, projectTaskModel } from "./modelBudget";
 
 function projectsForRepo(
   db: GenericDatabaseReader<DataModel>,
@@ -185,30 +183,6 @@ export const waitsOnPerson = authQuery({
     const project = await ctx.db.get(args.id);
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) return false;
     return (await projectChatReview(ctx, args.id)) !== undefined;
-  },
-});
-
-/**
- * The project's model budget as its fields show it: the default task model and
- * the Opus cap, each with its default applied. Null without access.
- */
-export const getModelBudget = authQuery({
-  args: { id: v.id("projects") },
-  returns: v.union(
-    v.object({
-      taskModel: aiModelValidator,
-      maxOpusTasks: v.number(),
-    }),
-    v.null(),
-  ),
-  handler: async (ctx, args) => {
-    const project = await ctx.db.get(args.id);
-    if (!project) return null;
-    if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) return null;
-    return {
-      taskModel: projectTaskModel(project),
-      maxOpusTasks: projectMaxOpusTasks(project),
-    };
   },
 });
 
