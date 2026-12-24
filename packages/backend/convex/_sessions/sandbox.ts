@@ -233,22 +233,6 @@ export const forcePushBranch = authMutation({
   },
 });
 
-export const patchSessionDevServer = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    devPort: v.number(),
-    devCommand: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.sessionId, {
-      devPort: args.devPort,
-      devCommand: args.devCommand,
-    });
-    return null;
-  },
-});
-
 export async function requestSessionSandboxStop(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,

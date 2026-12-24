@@ -32,7 +32,6 @@ export {
   stopSandbox,
   parkForkSource,
 
-  patchSessionDevServer,
   sandboxReady,
   clearSandboxSetupPending,
   stagedChatDaemonPrewarms,
