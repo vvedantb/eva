@@ -24,22 +24,18 @@ export function SidebarPanel({
   scrollRef,
   onNavigate,
 }: SidebarPanelProps) {
-  const { showGlobalSessionsPanel, showGlobalAutomationsPanel, railSection } =
+  const { showWorkPanel, showGlobalAutomationsPanel, railSection } =
     flags;
   const pinned = pinnedSection(flags);
   const isGroupedPanel =
-    showGlobalSessionsPanel ||
+    showWorkPanel ||
     showGlobalAutomationsPanel ||
     railSection !== null;
   return (
     <Sidebar.Panel className="vt-panel max-md:bg-sidebar [&_[data-dock-arrow]]:bg-sidebar [&_[data-sidebar-card]]:bg-sidebar">
       <SidebarPanelHeader panelKey={panelKey} flags={flags} onClose={onNavigate} />
       {pinned !== null ? (
-        <SidebarPanelPinned
-          section={pinned}
-          pathname={pathname}
-          onNavigate={onNavigate}
-        />
+        <SidebarPanelPinned section={pinned} onNavigate={onNavigate} />
       ) : null}
 
       <nav

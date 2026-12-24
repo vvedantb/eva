@@ -9,7 +9,7 @@ import {
   PROJECTS_BOARD_PATH,
   PROJECTS_TIMELINE_PATH,
   SESSIONS_BOARD_PATH,
-} from "@/lib/components/sidebar/railViewPaths";
+} from "@/lib/components/sidebar/workViewPaths";
 
 const HOTKEY_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 

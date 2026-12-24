@@ -35,7 +35,7 @@ import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { repoHref } from "@/lib/utils/repoUrl";
 import { sessionRowHref } from "@/lib/utils/sessionRowHref";
-import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/railViewPaths";
+import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/workViewPaths";
 import { BoardToolbar } from "./_components/BoardToolbar";
 import { BoardBulkBar, type BulkAction } from "./_components/BoardBulkBar";
 import { BoardBulkModals } from "./_components/BoardBulkModals";

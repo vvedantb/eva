@@ -9,6 +9,7 @@ import {
   projectListLeadingMark,
   projectListStage,
 } from "@eva/shared/projectView";
+import type { WorkProject, WorkProjectStatus } from "@eva/shared/workRows";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { SurfaceRow } from "@vvedantb/native-ui/primitives";
 import { useLargerText, withAlpha } from "@vvedantb/native-ui/theme";
@@ -17,7 +18,6 @@ import { useRouter } from "expo-router";
 import { FlatList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
-import type { ProjectListRow, ProjectStatusRow } from "@/projects/ProjectsAppList";
 import { META_TEXT } from "@/quickTasks/QuickTaskRow";
 import { AppTag, type App } from "@/ui/AppFilter";
 import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
@@ -28,9 +28,9 @@ import { ReviewerHeader, reviewerItem, type ReviewerItem } from "@/ui/ReviewerHe
 import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
 import { useScheme } from "@/ui/theme";
 
-type BoardItem = ReviewerItem | { kind: "project"; key: string; project: ProjectListRow };
+type BoardItem = ReviewerItem | { kind: "project"; key: string; project: WorkProject };
 
-const projectItem = (project: ProjectListRow): BoardItem => ({ kind: "project", key: project._id, project });
+const projectItem = (project: WorkProject): BoardItem => ({ kind: "project", key: project._id, project });
 
 export function ProjectsBoard({
   apps,
@@ -40,10 +40,10 @@ export function ProjectsBoard({
   onLongPress,
 }: {
   apps: App[];
-  projects: ProjectListRow[];
-  statuses: ReadonlyMap<string, ProjectStatusRow>;
+  projects: WorkProject[];
+  statuses: ReadonlyMap<string, WorkProjectStatus>;
   hiddenStages: readonly ProjectStage[];
-  onLongPress: (project: ProjectListRow) => void;
+  onLongPress: (project: WorkProject) => void;
 }) {
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
@@ -116,7 +116,7 @@ function ProjectBoardCard({
   app,
   onLongPress,
 }: {
-  project: ProjectListRow;
+  project: WorkProject;
   stage: ProjectStage;
   mark: ReturnType<typeof projectListLeadingMark>;
   awaitingHint: string;

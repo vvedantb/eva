@@ -31,7 +31,7 @@ type Tab = "overview" | "coordinator" | "preview" | "documents" | "replies" | "r
 export default function ProjectScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ projectId: string; repo?: string; tab?: string; doc?: string }>();
-  const leave = () => goBackOrReplace(router, "/projects");
+  const leave = () => goBackOrReplace(router, "/sessions");
   const repos = useQuery(api.githubRepos.list, {});
   const repo = repos?.find((candidate) => candidate._id === params.repo);
   const projects = useQuery(api.projects.list, repo ? { repoId: repo._id } : "skip");

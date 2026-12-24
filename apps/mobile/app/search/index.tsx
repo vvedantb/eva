@@ -59,7 +59,7 @@ function tabForPage(path: string): Href | null {
     case "home":
       return "/";
     case "sessions":
-      return "/sessions";
+      return { pathname: "/sessions", params: { section: "list" } };
     case "quick-tasks":
       return { pathname: "/sessions", params: { section: "board" } };
     case "today":
@@ -67,7 +67,7 @@ function tabForPage(path: string): Href | null {
     case "reviews":
       return "/reviews";
     case "projects":
-      return "/projects";
+      return { pathname: "/sessions", params: { section: "projects" } };
     case "settings":
       return "/settings";
     default:

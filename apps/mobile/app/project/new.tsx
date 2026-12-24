@@ -27,7 +27,7 @@ type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 export default function NewProjectScreen() {
   const router = useRouter();
   const { repoId: repoParam } = useLocalSearchParams<{ repoId?: string }>();
-  const leave = () => goBackOrReplace(router, "/projects");
+  const leave = () => goBackOrReplace(router, "/sessions");
   const repos = useQuery(api.githubRepos.list, {});
   const lastRepoId = useLastRepoId();
   const first =

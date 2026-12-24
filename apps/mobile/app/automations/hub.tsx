@@ -68,7 +68,7 @@ export default function AutomationsHubScreen() {
     <View className="flex-1">
       <RouterStackPageHeader
         title="Automations Hub"
-        fallbackHref={{ pathname: "/projects", params: { section: "automations" } }}
+        fallbackHref={{ pathname: "/more", params: { section: "automations" } }}
         headerRight={
           <HeaderIconButton label="New automation" onPress={newAutomation.open}>
             <IconPlus size={18} color={theme.foreground} />

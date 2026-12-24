@@ -5,50 +5,36 @@ import { IconPlus } from "@tabler/icons-react-native";
 import { PageHeader } from "@vvedantb/native-ui/layout";
 import { HeaderIconButton, Pager, PillTabs } from "@vvedantb/native-ui/primitives";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
 import { View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { DocsOptionsButton, DocsSection } from "@/docs/DocsSection";
 import { AutomationsSection } from "@/automations/AutomationsSection";
-import {
-  ProjectsOptionsButton,
-  ProjectsSection,
-  STAGE_LIST_DEFAULTS,
-  useProjectRepo,
-  type StageListFilters,
-} from "@/projects/ProjectsSection";
-import { HeaderSearchButton } from "@/ui/HeaderSearch";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { useNewAutomation } from "@/automations/useNewAutomation";
 import { StatsSection } from "@/stats/StatsSection";
 
-type Section = "projects" | "docs" | "automations" | "stats";
+type Section = "docs" | "automations" | "stats";
 
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
-  { id: "projects", label: "Projects" },
   { id: "docs", label: "Documents" },
   { id: "automations", label: "Automations" },
   { id: "stats", label: "Stats" },
 ];
 
-export default function ProjectsScreen() {
+export default function MoreScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
-  const { openNew } = useProjectRepo();
-  const [filters, setFilters] = useState<StageListFilters>(STAGE_LIST_DEFAULTS);
-  const [searching, setSearching] = useState(false);
-  const changeFilters = (patch: Partial<StageListFilters>) => setFilters({ ...filters, ...patch });
   const newAutomation = useNewAutomation();
   const sections = SECTIONS;
-  const lastSection = lastTabSection.useValue("projects");
+  const lastSection = lastTabSection.useValue("more");
   const index = sectionIndex(sections, sectionParam ?? lastSection ?? undefined);
   const showSection = (next: string | undefined) => {
-    if (next) lastTabSection.set("projects", next);
+    if (next) lastTabSection.set("more", next);
     router.setParams({ section: next });
   };
-  const section = sections[index] ?? { id: "projects", label: "Projects" };
+  const section = sections[index] ?? { id: "docs", label: "Documents" };
   const progress = useSharedValue(index);
   const foreground = EVA_THEME[useScheme()].foreground;
   const unreadAutomations = useQuery(api.automations.countUnreadAll, {}) ?? 0;
@@ -61,15 +47,7 @@ export default function ProjectsScreen() {
         title={section.label}
         action={
           <View className="flex-row items-center gap-2">
-            {section.id === "projects" ? (
-              <>
-                <HeaderSearchButton label="Search projects" onPress={() => setSearching(true)} />
-                <ProjectsOptionsButton filters={filters} onChange={changeFilters} />
-                <HeaderIconButton label="New project" onPress={openNew}>
-                  <IconPlus size={18} color={foreground} />
-                </HeaderIconButton>
-              </>
-            ) : section.id === "docs" ? (
+            {section.id === "docs" ? (
               <>
                 <DocsOptionsButton />
                 <HeaderIconButton
@@ -102,21 +80,12 @@ export default function ProjectsScreen() {
         onIndexChange={(next) => showSection(sections[next]?.id)}
         renderPage={(page) => {
           switch (sections[page]?.id) {
-            case "docs":
-              return <DocsSection />;
             case "automations":
               return <AutomationsSection />;
             case "stats":
               return <StatsSection />;
             default:
-              return (
-                <ProjectsSection
-                  filters={filters}
-                  onFiltersChange={changeFilters}
-                  searching={searching}
-                  onSearchingChange={setSearching}
-                />
-              );
+              return <DocsSection />;
           }
         }}
       />

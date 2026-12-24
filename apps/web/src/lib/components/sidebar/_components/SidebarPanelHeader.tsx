@@ -3,9 +3,8 @@ import { IconX } from "@tabler/icons-react";
 import { cn, Button, tokenTransition } from "@vvedantb/ui";
 import { DocsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/DocsSidebarOptionsMenu";
 import { AutomationsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/AutomationsSidebarOptionsMenu";
-import { ProjectsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/ProjectsSidebarOptionsMenu";
 import { SidebarPinButton } from "@/lib/components/sidebar/_components/SidebarPinButton";
-import { SessionsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/SessionsSidebarOptionsMenu";
+import { WorkSidebarOptionsMenu } from "@/lib/components/sidebar/_components/WorkSidebarOptionsMenu";
 import {
   getFlatPanelTitle,
   pinnedSection,
@@ -56,8 +55,7 @@ function FlatPanelHeaderContent({
         {getFlatPanelTitle(flags)}
       </span>
       <div className="flex shrink-0 items-center gap-0.5">
-        {flags.showGlobalSessionsPanel ? <SessionsSidebarOptionsMenu /> : null}
-        {flags.showGlobalProjectsPanel ? <ProjectsSidebarOptionsMenu /> : null}
+        {flags.showWorkPanel ? <WorkSidebarOptionsMenu /> : null}
         {flags.railSection === "documents" ||
         flags.railSection === "testing-arena" ? (
           <DocsSidebarOptionsMenu section={flags.railSection} />

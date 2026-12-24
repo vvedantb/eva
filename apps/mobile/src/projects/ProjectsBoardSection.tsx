@@ -1,7 +1,6 @@
 import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import {
-  APP_SORT_ORDERS,
   PROJECT_LIST_DEFAULTS,
   projectFilterChips,
   sameHiddenPhases,
@@ -9,14 +8,10 @@ import {
   toggleHiddenProjectPhase,
 } from "@eva/shared";
 import type { ProjectStage } from "@eva/shared/projectStatus";
-import { RAIL_SECTION_VIEWS, type RailView } from "@eva/shared/railView";
+import type { WorkProject, WorkProjectStatus } from "@eva/shared/workRows";
 import {
   DEFAULT_PROJECT_LIST_SETTINGS,
   filterProjectsOwnedBy,
-  PROJECT_APP_SORT_LABELS,
-  DEFAULT_PROJECT_LIST_GROUPING,
-  PROJECT_LIST_GROUPINGS,
-  PROJECT_LIST_GROUPING_LABELS,
   PROJECT_LIST_HIDDEN_STAGES,
   PROJECT_LIST_SORT_LABELS,
   PROJECT_LIST_SORT_ORDERS,
@@ -24,89 +19,79 @@ import {
   PROJECT_STAGE_LABELS,
   projectListStage,
   SHOW_ALL_PROJECTS_LABEL,
-  sortProjectAppsForList,
   sortProjectsForList,
-  type ProjectListGrouping,
   type ProjectListSettings,
 } from "@eva/shared/projectView";
 import { z } from "zod";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconCategory, IconFilter, IconLayoutKanban, IconList, IconPlus, IconSortDescending, IconUser, IconX } from "@tabler/icons-react-native";
+import { IconFilter, IconLayoutKanban, IconList, IconPlus, IconUser, IconX } from "@tabler/icons-react-native";
 import { Button, EmptyState, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { ProjectsBoard } from "@/projects/ProjectsBoard";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { useProjectActions } from "@/projects/useProjectActions";
 import { FilterChipsBar } from "@/ui/FilterChipsBar";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
-import { ProjectsAppList, type ProjectListRow, type ProjectStatusRow } from "@/projects/ProjectsAppList";
 import { appIds, useAppFilter, type App } from "@/ui/AppFilter";
-import { HeaderSearchField } from "@/ui/HeaderSearch";
-import { SessionsOptionsTrigger, SessionViewChoices, SessionViewRow } from "@/sessions/SessionListOptions";
+import { HeaderSearchButton, HeaderSearchField } from "@/ui/HeaderSearch";
 import { useScheme } from "@/ui/theme";
+import { OptionsTrigger, WorkViewChoices, WorkViewRow } from "@/work/WorkListOptions";
+import type { WorkView } from "@/work/workViews";
 
-export type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
+type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
 
-export const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [...PROJECT_LIST_HIDDEN_STAGES] };
-
-const projectsGrouping = persistedStore<ProjectListGrouping>(
-  "projectsGroupByV2",
-  DEFAULT_PROJECT_LIST_GROUPING,
-  jsonParser(z.enum(PROJECT_LIST_GROUPINGS)),
-);
-
-const PROJECT_VIEWS: readonly RailView[] = RAIL_SECTION_VIEWS.projects.filter((view) => view !== "timeline");
-
-const projectsView = persistedStore<RailView>("projectsView", "list", jsonParser(z.enum(["list", "board"])));
+const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [...PROJECT_LIST_HIDDEN_STAGES] };
 
 const projectsSort = persistedStore<ProjectListSettings>(
   "projectsSort",
   DEFAULT_PROJECT_LIST_SETTINGS,
   jsonParser(
     z.object({
-      appSortOrder: z.enum(APP_SORT_ORDERS).catch(DEFAULT_PROJECT_LIST_SETTINGS.appSortOrder),
       projectSortOrder: z.enum(PROJECT_LIST_SORT_ORDERS).catch(DEFAULT_PROJECT_LIST_SETTINGS.projectSortOrder),
       showAll: z.boolean().catch(DEFAULT_PROJECT_LIST_SETTINGS.showAll),
     }),
   ),
 );
 
-export function useProjectRepo() {
-  const router = useRouter();
-  return { openNew: () => router.push("/project/new") };
-}
-
-export function ProjectsSection({
-  filters,
-  onFiltersChange,
-  searching,
-  onSearchingChange,
+/** The projects board of the Work tab, with its search and filters. */
+export function ProjectsBoardSection({
+  header,
+  onViewChange,
 }: {
-  filters: StageListFilters;
-  onFiltersChange: (patch: Partial<StageListFilters>) => void;
-  searching: boolean;
-  onSearchingChange: (searching: boolean) => void;
+  header: (options: ReactNode) => ReactNode;
+  onViewChange: (view: WorkView) => void;
 }) {
   const { repos } = useAppFilter();
-  if (repos === undefined) return null;
-  if (repos.length === 0) {
-    return <EmptyState icon={IconLayoutKanban} title="No repos" description="Connect a repo on the web. It shows up here." />;
-  }
+  const [filters, setFilters] = useState<StageListFilters>(STAGE_LIST_DEFAULTS);
+  const [searching, setSearching] = useState(false);
+  const changeFilters = (patch: Partial<StageListFilters>) => setFilters({ ...filters, ...patch });
   return (
-    <ProjectsList
-      apps={repos}
-      filters={filters}
-      onFiltersChange={onFiltersChange}
-      searching={searching}
-      onSearchingChange={onSearchingChange}
-    />
+    <>
+      {header(
+        <>
+          <HeaderSearchButton label="Search projects" onPress={() => setSearching(true)} />
+          <ProjectsOptionsButton filters={filters} onChange={changeFilters} onViewChange={onViewChange} />
+        </>,
+      )}
+      {repos === undefined ? null : repos.length === 0 ? (
+        <EmptyState icon={IconLayoutKanban} title="No repos" description="Connect a repo on the web. It shows up here." />
+      ) : (
+        <ProjectsColumns
+          apps={repos}
+          filters={filters}
+          onFiltersChange={changeFilters}
+          searching={searching}
+          onSearchingChange={setSearching}
+        />
+      )}
+    </>
   );
 }
 
-function ProjectsList({
+function ProjectsColumns({
   apps,
   filters,
   onFiltersChange: changeFilters,
@@ -119,18 +104,16 @@ function ProjectsList({
   searching: boolean;
   onSearchingChange: (searching: boolean) => void;
 }) {
-  const { openNew } = useProjectRepo();
+  const router = useRouter();
   const scheme = useScheme();
   const repoIds = appIds(apps);
-  const allProjects = usePerAppRows<ProjectListRow>(api.projects.list, "projects", repoIds);
-  const statusRows = usePerAppRows<ProjectStatusRow>(api.projects.listStatusesForRepo, "project-statuses", repoIds);
+  const allProjects = usePerAppRows<WorkProject>(api.projects.list, "projects", repoIds);
+  const statusRows = usePerAppRows<WorkProjectStatus>(api.projects.listStatusesForRepo, "project-statuses", repoIds);
   const statuses = new Map((statusRows ?? []).map((row) => [String(row.projectId), row]));
   const users = useQuery(api.users.listAll, {});
-  const grouping = projectsGrouping.useValue("projects");
   const sort = projectsSort.useValue("projects");
   const me = useQuery(api.auth.me, sort.showAll ? "skip" : {});
   const projects = sort.showAll ? allProjects : filterProjectsOwnedBy(allProjects, me);
-  const view = projectsView.useValue("projects");
   const actions = useProjectActions({ repos: apps, users });
 
   if (projects === undefined) return null;
@@ -153,7 +136,7 @@ function ProjectsList({
             size="sm"
             fullWidth={false}
             leftIcon={<IconPlus size={16} color={EVA_THEME[scheme].primaryForeground} />}
-            onPress={openNew}
+            onPress={() => router.push("/project/new")}
           >
             Create Project
           </Button>
@@ -187,20 +170,11 @@ function ProjectsList({
             </Button>
           }
         />
-      ) : view === "board" ? (
+      ) : (
         <ProjectsBoard
           apps={apps}
           projects={shown}
           statuses={statuses}
-          hiddenStages={filters.hiddenPhases}
-          onLongPress={actions.openSheet}
-        />
-      ) : (
-        <ProjectsAppList
-          apps={sortProjectAppsForList(apps, projects, sort.appSortOrder)}
-          projects={shown}
-          statuses={statuses}
-          grouping={grouping}
           hiddenStages={filters.hiddenPhases}
           onLongPress={actions.openSheet}
         />
@@ -210,18 +184,18 @@ function ProjectsList({
   );
 }
 
-type Page = "root" | "view" | "apps" | "projects" | "group" | "phases";
+type Page = "root" | "view" | "projects" | "phases";
 
-export function ProjectsOptionsButton({
+function ProjectsOptionsButton({
   filters,
   onChange,
+  onViewChange,
 }: {
   filters: StageListFilters;
   onChange: (patch: Partial<StageListFilters>) => void;
+  onViewChange: (view: WorkView) => void;
 }) {
-  const grouping = projectsGrouping.useValue("projects");
   const sort = projectsSort.useValue("projects");
-  const view = projectsView.useValue("projects");
   const scheme = useScheme();
   const [page, setPage] = useState<Page | null>(null);
   const pick = (patch: Partial<StageListFilters>) => {
@@ -234,11 +208,9 @@ export function ProjectsOptionsButton({
     projectsSort.set("projects", { ...sort, ...patch });
     setPage(null);
   };
-  const appsLabel = `Sort apps: ${PROJECT_APP_SORT_LABELS[sort.appSortOrder]}`;
   const projectsLabel = `Sort projects: ${PROJECT_LIST_SORT_LABELS[sort.projectSortOrder]}`;
   const hasActiveFilters = !sameHiddenPhases(filters.hiddenPhases, STAGE_LIST_DEFAULTS.hiddenPhases);
-  const groupLabel = `Group by: ${PROJECT_LIST_GROUPING_LABELS[grouping]}`;
-  const titles: Record<Page, string> = { root: "Options", view: "View", apps: appsLabel, projects: projectsLabel, group: groupLabel, phases: phasesLabel };
+  const titles: Record<Page, string> = { root: "Projects options", view: "View", projects: projectsLabel, phases: phasesLabel };
 
   const body = (() => {
     switch (page) {
@@ -246,15 +218,8 @@ export function ProjectsOptionsButton({
       case "root":
         return (
           <>
-            <SessionViewRow view={view} onPress={() => setPage("view")} />
+            <WorkViewRow view="projects" onPress={() => setPage("view")} />
             <MenuDivider />
-            {view === "list" ? (
-              <>
-                <SubmenuRow icon={IconCategory} title={groupLabel} onPress={() => setPage("group")} />
-                <MenuDivider />
-              </>
-            ) : null}
-            {view === "list" && grouping === "app" ? <SubmenuRow icon={IconSortDescending} title={appsLabel} onPress={() => setPage("apps")} /> : null}
             <SubmenuRow icon={IconList} title={projectsLabel} onPress={() => setPage("projects")} />
             <SheetRow
               icon={IconUser}
@@ -275,24 +240,14 @@ export function ProjectsOptionsButton({
         );
       case "view":
         return (
-          <SessionViewChoices
-            view={view}
-            views={PROJECT_VIEWS}
-            onPick={(picked) => {
-              projectsView.set("projects", picked);
+          <WorkViewChoices
+            view="projects"
+            onPick={(view) => {
               setPage(null);
+              onViewChange(view);
             }}
           />
         );
-      case "apps":
-        return APP_SORT_ORDERS.map((order) => (
-          <SheetRow
-            key={order}
-            title={PROJECT_APP_SORT_LABELS[order]}
-            active={sort.appSortOrder === order}
-            onPress={() => pickSort({ appSortOrder: order })}
-          />
-        ));
       case "projects":
         return PROJECT_LIST_SORT_ORDERS.map((order) => (
           <SheetRow
@@ -300,18 +255,6 @@ export function ProjectsOptionsButton({
             title={PROJECT_LIST_SORT_LABELS[order]}
             active={sort.projectSortOrder === order}
             onPress={() => pickSort({ projectSortOrder: order })}
-          />
-        ));
-      case "group":
-        return PROJECT_LIST_GROUPINGS.map((option) => (
-          <SheetRow
-            key={option}
-            title={PROJECT_LIST_GROUPING_LABELS[option]}
-            active={grouping === option}
-            onPress={() => {
-              projectsGrouping.set("projects", option);
-              setPage(null);
-            }}
           />
         ));
       case "phases":
@@ -333,7 +276,7 @@ export function ProjectsOptionsButton({
 
   return (
     <>
-      <SessionsOptionsTrigger onPress={() => setPage("root")} label="Projects options" />
+      <OptionsTrigger onPress={() => setPage("root")} label="Projects options" />
       <MenuSheet
         open={page !== null}
         onOpenChange={(open) => {
