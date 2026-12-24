@@ -83,9 +83,20 @@ export const repoEventValidator = v.union(
     headBranch: v.optional(v.string()),
   }),
   v.object({ ...alertFields, ...repoRef }),
+  v.object({
+    kind: v.literal("deploy_failed"),
+    ...repoRef,
+    branch: v.string(),
+    headSha: v.string(),
+    vercelTeam: v.string(),
+    vercelProject: v.string(),
+    deploymentId: v.string(),
+    deploymentUrl: v.string(),
+  }),
 );
 
 export type RepoEvent = Infer<typeof repoEventValidator>;
+export type DeployFailedEvent = Extract<RepoEvent, { kind: "deploy_failed" }>;
 export type AlertEvent = Infer<typeof alertValidator>;
 
 export const ciPassedValidator = v.object({
@@ -106,9 +117,13 @@ export const EVENT_DEBOUNCE_MS: Record<RepoEvent["kind"], number> = {
   pr_updated: 60_000,
   mentioned: 0,
   production_alert: 30_000,
+  deploy_failed: 120_000,
 };
 
 export const ALERT_DEDUPE_WINDOW_MS = 60 * 60_000;
+
+/** How long an unfinished fix session holds back another for the same project. */
+export const DEPLOY_FIX_HOLD_MS = 24 * 60 * 60_000;
 
 export const STALE_EVENT_RUN_MS = 15 * 60_000;
 export const EVENT_RUN_RETRY_MS = 2 * 60_000;
@@ -130,6 +145,8 @@ export function repoEventKey(event: RepoEvent): string {
       return event.commentUrl;
     case "production_alert":
       return `${event.source}:${event.monitorId}`;
+    case "deploy_failed":
+      return `vercel:${event.vercelTeam}/${event.vercelProject}`;
   }
 }
 
@@ -141,6 +158,8 @@ export function repoEventTargetUrl(event: RepoEvent): string | undefined {
       return event.targetUrl;
     case "production_alert":
       return undefined;
+    case "deploy_failed":
+      return event.deploymentUrl;
     default:
       return event.prUrl;
   }
@@ -209,7 +228,18 @@ export function describeRepoEvent(event: RepoEvent): string {
       return describeMention(event);
     case "production_alert":
       return describeAlert(event);
+    case "deploy_failed":
+      return describeFailedDeploy(event);
   }
+}
+
+export function describeFailedDeploy(event: DeployFailedEvent): string {
+  return [
+    `A production deploy of ${event.owner}/${event.name} failed on Vercel.`,
+    `Vercel project: ${event.vercelTeam}/${event.vercelProject}`,
+    `Deployment: ${event.deploymentId} (${event.deploymentUrl})`,
+    `Commit: ${event.headSha} on ${event.branch}`,
+  ].join("\n");
 }
 
 function describeMention(
@@ -428,13 +458,86 @@ export function parseCiPassed(githubEvent: string, body: string): CiPassed[] {
   }
 }
 
+const VERCEL_BOT_LOGIN = "vercel[bot]";
+const VERCEL_DEPLOYMENT_URL =
+  /^https:\/\/vercel\.com\/([\w.-]+)\/([\w.-]+)\/(\w+)$/;
+
+/** The parts of a GitHub commit status that say how a Vercel deploy went. */
+export interface DeployStatus {
+  state: string;
+  targetUrl: string | null;
+  description: string | null;
+  creator: string | null;
+}
+
+interface VercelDeploy {
+  state: "failed" | "pending" | "ok";
+  vercelTeam: string;
+  vercelProject: string;
+  deploymentId: string;
+  deploymentUrl: string;
+}
+
+function vercelDeploy(status: DeployStatus): VercelDeploy | null {
+  if (status.creator !== VERCEL_BOT_LOGIN || status.targetUrl === null) {
+    return null;
+  }
+  const match = VERCEL_DEPLOYMENT_URL.exec(status.targetUrl);
+  if (match === null) return null;
+  const failed = status.state === "failure" || status.state === "error";
+  const cancelled = /cancell?ed/i.test(status.description ?? "");
+  return {
+    state:
+      status.state === "pending"
+        ? "pending"
+        : failed && !cancelled
+          ? "failed"
+          : "ok",
+    vercelTeam: match[1],
+    vercelProject: match[2],
+    deploymentId: `dpl_${match[3]}`,
+    deploymentUrl: status.targetUrl,
+  };
+}
+
+/**
+ * The event brought up to date with the branch head, or null when the project's
+ * newest deploy did not fail. Two Vercel projects can share one status name, so
+ * the project comes from the deployment URL. `statuses` is newest first.
+ */
+export function stillFailedDeploy(
+  event: DeployFailedEvent,
+  headSha: string,
+  statuses: ReadonlyArray<DeployStatus>,
+): DeployFailedEvent | null {
+  const newest = statuses
+    .map(vercelDeploy)
+    .find(
+      (deploy) =>
+        deploy?.vercelTeam === event.vercelTeam &&
+        deploy.vercelProject === event.vercelProject,
+    );
+  if (!newest || newest.state !== "failed") return null;
+  return {
+    ...event,
+    headSha,
+    deploymentId: newest.deploymentId,
+    deploymentUrl: newest.deploymentUrl,
+  };
+}
+
 const commitStatusSchema = z.object({
   sha: z.string(),
   state: z.string(),
+  target_url: z.string().nullable().catch(null),
+  description: z.string().nullable().catch(null),
+  sender: senderSchema,
   branches: z
     .array(z.object({ name: z.string(), commit: z.object({ sha: z.string() }) }))
     .catch([]),
-  repository: repositorySchema,
+  repository: repositorySchema.extend({
+    default_branch: z.string().nullable().catch(null),
+  }),
 });
 
 export type CiCompleted =
@@ -694,6 +797,37 @@ function parseRepoEventsOrThrow(
         return [{ kind: "pr_merged", ...base }];
       }
       return [];
+    }
+    case "status": {
+      const parsed = commitStatusSchema.safeParse(JSON.parse(body));
+      if (!parsed.success) return [];
+      const { sha, state, target_url, description, sender, branches, repository } =
+        parsed.data;
+      const branch = repository.default_branch;
+      const isHead = branches.some(
+        ({ name, commit }) => name === branch && commit.sha === sha,
+      );
+      if (branch === null || !isHead) return [];
+      const deploy = vercelDeploy({
+        state,
+        targetUrl: target_url,
+        description,
+        creator: sender?.login ?? null,
+      });
+      if (deploy?.state !== "failed") return [];
+      return [
+        {
+          kind: "deploy_failed",
+          owner: repository.owner.login,
+          name: repository.name,
+          branch,
+          headSha: sha,
+          vercelTeam: deploy.vercelTeam,
+          vercelProject: deploy.vercelProject,
+          deploymentId: deploy.deploymentId,
+          deploymentUrl: deploy.deploymentUrl,
+        },
+      ];
     }
     default:
       return [];
