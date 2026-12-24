@@ -46,7 +46,7 @@ import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
 import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { formatQuestionAnswers, type ParsedQuestion } from "@eva/shared/questionAnswers";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
-import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
+import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconWorld, IconMessages } from "@tabler/icons-react-native";
 import {
   ChoiceQuestion,
   Conversation,
@@ -105,6 +105,7 @@ import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutpu
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
 import { useChatSend } from "@/chat/useChatSend";
+import { useResolveConflicts } from "@/chat/useResolveConflicts";
 import { SandboxBranchChip } from "@/chat/BranchChips";
 import { ComposerFooter, composerHeader, FloatingAttachmentChips } from "@/chat/ComposerFooter";
 import { ModelChip } from "@/chat/ModelChip";
@@ -235,7 +236,6 @@ export default function ChatScreen() {
     setShownQuoteId(messageId);
     setTimeout(() => setShownQuoteId((current) => (current === messageId ? null : current)), 1600);
   };
-  const requestRecap = useMutation(api.chatRecaps.requestFull);
   const projectTask = useProjectTaskRow(chat);
   const sessionTask = useSessionTask(chat ?? undefined);
   const awaitsStart = sessionTask.kind === "task" && sessionAwaitsStart(sessionTask.task);
@@ -426,15 +426,6 @@ export default function ChatScreen() {
       label: `Preview comments (${previewComments.length})`,
       icon: IconMessages,
       onSelect: () => setPreviewCommentsOpen(true),
-    });
-  }
-  if (parentId && visible.length > 0) {
-    leadingMenu.push({
-      label: "Recap chat",
-      icon: IconSparkles,
-      onSelect: () => {
-        requestRecap({ parentId }).catch(() => toast.error("Couldn't recap this chat"));
-      },
     });
   }
   const panelReply =
@@ -650,6 +641,7 @@ export default function ChatScreen() {
             savedQuestion={savedQuestion}
             messagesNewestFirst={newestFirst}
             canReply={canReply}
+            canRecap={visible.length > 0}
             closedReason={closedReason}
             onStop={stopTurn}
             sessionChips={
@@ -718,6 +710,7 @@ function ChatDock({
   savedQuestion,
   messagesNewestFirst,
   canReply,
+  canRecap,
   closedReason,
   onStop,
   banners,
@@ -737,6 +730,7 @@ function ChatDock({
   savedQuestion: { raw: string; questions: ParsedQuestion[] } | null;
   messagesNewestFirst: ChatMessage[];
   canReply: boolean;
+  canRecap: boolean;
   closedReason: string | undefined;
   onStop: (() => void) | undefined;
   banners: ReactNode;
@@ -749,6 +743,9 @@ function ChatDock({
   const insets = useSafeAreaInsets();
   const send = useChatSend();
   const answer = useMutation(api.pendingQuestions.answer);
+  const requestRecap = useMutation(api.chatRecaps.requestFull);
+  const conflicts = useResolveConflicts(chat.session?.id);
+  const recapParentId = canRecap ? chat.parentId : undefined;
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
   const ownSession = standaloneSession(chat);
@@ -885,6 +882,14 @@ function ChatDock({
         }}
         prediction={prediction}
         onUsePrediction={composer.setText}
+        onResolveConflicts={conflicts.onResolveConflicts}
+        onRecap={
+          recapParentId
+            ? () => {
+                requestRecap({ parentId: recapParentId }).catch(() => toast.error("Couldn't recap this chat"));
+              }
+            : undefined
+        }
         completion={completion.suggestion}
         onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
       />
@@ -941,6 +946,7 @@ function ChatDock({
         }
       />
       {queueGuard.dialog}
+      {conflicts.dialog}
     </View>
   ) : (
     <View>

@@ -140,6 +140,7 @@ To take back your own comment, open its menu and select Delete (on the phone, th
 - Eva commits and pushes the chat's branch at the end of a turn, and opens a draft PR when there are commits.
 - Eva watches each PR of the chat. She wakes when checks fail, a reviewer comments, or the branch conflicts. Her reply is a few lines: what she changed and what you must decide.
 - "Mark PR ready" marks the PR ready for review.
+- Chips above the chat box: "Recap chat" summarises the chat. "Resolve conflicts" shows on a session or task while its open PR conflicts with the base branch.
 - [Reviews](${repoPath}/reviews) lists the pull requests, with the diff, the checks and an AI recap. The user can approve, request changes, comment and merge there.
 - To ship part of a chat as its own PR, use \`/eva-extract-pr\`. To fix conflicts, use \`/eva-resolve-conflicts\`.
 - This repo's base branch is \`${hydration.baseBranch}\`. Change it in [Repository](${appSettings}/config).

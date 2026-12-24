@@ -100,7 +100,6 @@ export function ChatPanel({
       frame={(body, state) => (
         <SessionChatFrame
           session={session}
-          chatId={chat._id}
           state={state}
           isSandboxActive={isSandboxActive}
           isSandboxToggling={isSandboxToggling}
