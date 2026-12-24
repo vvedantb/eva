@@ -294,6 +294,39 @@ test(
 );
 
 test(
+  "a start that dies after it is ready does not hold back the session for ever",
+  async () => {
+    const f = await fixture("closed");
+    await f.pressStart();
+    await f.t.mutation(internal.sessions.sandboxReady, {
+      sessionId: f.sessionId,
+      startAttempt: 1,
+      sandboxId: "sbx_1",
+      branchName: "eva/session-1",
+      isNew: false,
+      markSetupPending: true,
+      markServicesPending: true,
+    });
+    const expiry = await f.t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).find(
+        (job) => job.name.includes("sandboxError"),
+      ),
+    );
+    expect(expiry?.args[0]).toMatchObject({ startAttempt: 1 });
+    await f.t.mutation(internal.sessions.sandboxError, {
+      sessionId: f.sessionId,
+      startAttempt: 1,
+      error: "Sandbox start timed out. Press Start to retry.",
+    });
+    const session = await f.session();
+    expect(session?.status).toBe("active");
+    expect(session?.sandboxSetupPending).toBeUndefined();
+    expect(session?.sandboxServicesPending).toBeUndefined();
+  },
+  TIMEOUT_MS,
+);
+
+test(
   "only the current start clears the setup flag",
   async () => {
     const f = await fixture("active");

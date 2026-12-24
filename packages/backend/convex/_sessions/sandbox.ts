@@ -660,6 +660,11 @@ export const clearSandboxServicesPending = internalMutation({
   },
 });
 
+/**
+ * Ends a start that failed or ran out of time. A session that is already up
+ * stays up, but the setup it still waits for is over: the pending flags would
+ * otherwise hold back its turns and preview repairs until the next start.
+ */
 export const sandboxError = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -685,6 +690,12 @@ export const sandboxError = internalMutation({
       console.log(
         `[sessions] sandboxError ignored sessionId=${args.sessionId} status=${session.status}: ${args.error}`,
       );
+      if (session.sandboxSetupPending || session.sandboxServicesPending) {
+        await ctx.db.patch(args.sessionId, {
+          sandboxSetupPending: undefined,
+          sandboxServicesPending: undefined,
+        });
+      }
       return null;
     }
     await markAllRunningExited(ctx.db, args.sessionId);
