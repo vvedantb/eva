@@ -1,9 +1,9 @@
 import { api, type Id } from "@eva/backend";
-import { liveUnread, perRepoQueryCache, repoDisplayLabel, workAppGroups, workItemSandbox, workSections, type WorkSection } from "@eva/shared";
+import { liveUnread, perRepoQueryCache, repoDisplayLabel, WORK_SECTION_LABELS, workAppGroups, workItemSandbox, workSections, type WorkSection } from "@eva/shared";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useWorkRows, type WorkApp, type WorkRow, type WorkSessionRow } from "@eva/shared/workRows";
-import { IconDots, IconTerminal2 } from "@tabler/icons-react-native";
+import { IconDots, IconLayoutKanban, IconTerminal2 } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { closeSwipeRows, EmptyState, ListDivider } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
@@ -22,7 +22,6 @@ import { AppGroupHeader } from "@/ui/AppGroupHeader";
 import { LIST_WINDOW } from "@/ui/listWindow";
 import { useScheme } from "@/ui/theme";
 import { useWorkListSettings } from "@/work/WorkListOptions";
-import { WorkSectionHeader } from "@/work/WorkSectionHeader";
 import type { WorkView } from "@/work/workViews";
 
 const closedAppGroups = persistedIdSet("sessionGroupsClosed");
@@ -72,15 +71,10 @@ export function WorkList({ onViewChange }: { onViewChange: (view: WorkView) => v
         stickySectionHeadersEnabled={false}
         {...LIST_WINDOW}
         ListHeaderComponent={
-          settings.groupBy === "app" ? (
-            <>
-              <WorkSectionHeader section="projects" onViewChange={onViewChange} />
-              <WorkSectionHeader section="sessions" onViewChange={onViewChange} />
-            </>
-          ) : undefined
+          <BoardButton onPress={() => onViewChange("board")} />
         }
         renderSectionHeader={({ section }) => {
-          if (section.kind === "status") return <WorkSectionHeader section={section.key} onViewChange={onViewChange} />;
+          if (section.kind === "status") return <SectionLabel section={section.key} />;
           const label = repoDisplayLabel(section.repo);
           return (
             <AppGroupHeader
@@ -124,6 +118,34 @@ export function WorkList({ onViewChange }: { onViewChange: (view: WorkView) => v
       {sessionActions.dialogs}
       {projectActions.dialogs}
     </>
+  );
+}
+
+function BoardButton({ onPress }: { onPress: () => void }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      hitSlop={6}
+      className="mx-4 mt-2 h-9 flex-row items-center gap-1.5 self-start rounded-full px-3.5 active:opacity-70"
+      style={{ backgroundColor: theme.muted }}
+    >
+      <IconLayoutKanban size={16} color={theme.foreground} />
+      <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
+        Board
+      </Text>
+    </Pressable>
+  );
+}
+
+function SectionLabel({ section }: { section: WorkSection }) {
+  return (
+    <View className="min-h-11 justify-center px-4 pt-2">
+      <Text accessibilityRole="header" className="font-instrument-sans text-xs" style={{ color: EVA_THEME[useScheme()].mutedForeground }}>
+        {WORK_SECTION_LABELS[section]}
+      </Text>
+    </View>
   );
 }
 

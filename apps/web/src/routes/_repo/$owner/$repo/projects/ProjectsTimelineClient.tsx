@@ -4,7 +4,6 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { AppFilter } from "@/lib/components/AppFilter";
-import type { ProjectPlacement } from "@/lib/components/projects/projectPlacement";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import { entityPathSegment } from "@/lib/numId";
@@ -54,26 +53,16 @@ import {
   type ProjectListStatus,
 } from "@eva/shared/projectView";
 import { ProjectsTimeline } from "@/lib/components/projects/ProjectsTimeline";
-import { ProjectsKanbanView } from "./_components/ProjectsKanbanView";
-import { ProjectArchiveDialog } from "./_components/ProjectArchiveDialog";
-import { ProjectsSelectButton } from "./_components/ProjectsSelectButton";
-import { ProjectsBulkBar } from "./_components/ProjectsBulkBar";
-import { useListSelection } from "@/lib/components/quick-tasks/useListSelection";
-import { useProjectArchive } from "./_components/useProjectArchive";
 import { ActiveFiltersBar } from "@/lib/components/ActiveFiltersBar";
-import { useProjectFilters, type ProjectView } from "./_utils";
-
-const PROJECT_VIEW_PANEL_CLASS: Record<ProjectView, string> = {
-  kanban: "flex min-h-0 min-w-0 flex-1 flex-col",
-  timeline: "flex flex-1 min-h-0 min-w-0",
-};
+import { useProjectFilters } from "./_utils";
 
 type ProjectRow = FunctionReturnType<typeof api.projects.list>[number];
 type ProjectStatusRow = FunctionReturnType<
   typeof api.projects.listStatusesForRepo
 >[number];
 
-export function ProjectsClient({ view }: { view: ProjectView }) {
+/** Every app's projects on a timeline. */
+export function ProjectsTimelineClient() {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
   const repoIds = appFilter.apps?.map((app) => app._id);
@@ -96,19 +85,12 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
   const appById = new Map<string, RepoWithLogo>(
     (repos ?? []).map((repo) => [repo._id, repo]),
   );
-  const placement: ProjectPlacement = {
-    hrefFor: (project) => {
-      const app = appById.get(project.repoId);
-      if (!app) return "/projects";
-      const segment = entityPathSegment(project);
-      const base = `${repoHref(app.owner, app.name, app.rootDirectory)}/projects`;
-      return segment ? `${base}/${segment}` : base;
-    },
-    appFor:
-      appFilter.selected === undefined && (repos?.length ?? 0) > 1
-        ? (project) => appById.get(project.repoId)
-        : undefined,
-    scrollKey: `projects/${appFilter.value}`,
+  const hrefFor = (project: ProjectRow) => {
+    const app = appById.get(project.repoId);
+    if (!app) return "/projects";
+    const segment = entityPathSegment(project);
+    const base = `${repoHref(app.owner, app.name, app.rootDirectory)}/projects`;
+    return segment ? `${base}/${segment}` : base;
   };
   const stageOf = (projectId: string): ProjectStage =>
     statuses?.get(projectId)?.stage ?? "todo";
@@ -129,16 +111,6 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
   const visiblePhases = new Set<ProjectStage>(
     PROJECT_STAGES.filter((c) => !hiddenPhaseSet.has(c)),
   );
-  const selection = useListSelection(
-    (projects ?? []).map((project) => project._id),
-  );
-  const exitSelectMode = () => {
-    selection.exit();
-  };
-  const projectArchive = useProjectArchive(
-    (id) => projects?.find((project) => project._id === id)?.repoId,
-    exitSelectMode,
-  );
   const hasProjects = projects !== undefined && projects.length > 0;
 
   const filteredSorted = searchAndSortProjects(
@@ -147,17 +119,6 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
     ),
     { q: searchQuery, sortField, sortDir },
   );
-
-  const projectsByPhaseInitial: Record<ProjectStage, typeof filteredSorted> = {
-    todo: [],
-    in_progress: [],
-    in_review: [],
-    done: [],
-  };
-  const projectsByPhase = PROJECT_STAGES.reduce((acc, stage) => {
-    acc[stage] = filteredSorted.filter((p) => stageOf(p._id) === stage);
-    return acc;
-  }, projectsByPhaseInitial);
 
   const handlePhaseToggle = (stage: ProjectStage) => {
     setParams({
@@ -203,12 +164,6 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
         placeholder="Search projects..."
         visible={hasProjects}
         variant="large"
-      />
-      <ProjectsSelectButton
-        visible={
-          hasProjects && view !== "timeline" && !selection.isSelecting
-        }
-        onClick={selection.enter}
       />
       {hasProjects && (
         <DropdownMenu>
@@ -306,7 +261,7 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
   return (
     <>
       <PageWrapper
-        title="Projects"
+        title="Timeline"
         fillHeight
         layout="flush"
         headerRight={toolbarContent}
@@ -360,61 +315,23 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
             </div>
           ) : (
             <div className="flex min-h-0 min-w-0 flex-1">
-              <div className={PROJECT_VIEW_PANEL_CLASS[view]}>
-              {view === "kanban" ? (
-                <div className="flex h-full min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overflow-y-hidden scrollbar scroll-fade-x snap-x snap-mandatory sm:gap-3 sm:snap-none">
-                  <ProjectsKanbanView
-                    projectsByPhase={projectsByPhase}
-                    visiblePhases={visiblePhases}
-                    statuses={statuses}
-                    placement={placement}
-                    onArchive={projectArchive.requestSingle}
-                    isSelecting={selection.isSelecting}
-                    selectedIds={selection.selectedIds}
-                    onToggleSelect={selection.toggle}
-                  />
-                </div>
-              ) : (
-                <ProjectsTimeline
-                  projects={filteredSorted}
-                  stageOf={stageOf}
-                  statuses={statuses}
-                  hrefFor={placement.hrefFor}
-                  range={timelineRange}
-                  zoom={timelineZoom}
-                  onRangeChange={(r) => setParams({ timelineRange: r })}
-                  onZoomChange={(z) => setParams({ timelineZoom: z })}
-                />
-              )}
-              </div>
+              <ProjectsTimeline
+                projects={filteredSorted}
+                stageOf={stageOf}
+                statuses={statuses}
+                hrefFor={hrefFor}
+                range={timelineRange}
+                zoom={timelineZoom}
+                onRangeChange={(r) => setParams({ timelineRange: r })}
+                onZoomChange={(z) => setParams({ timelineZoom: z })}
+              />
             </div>
-          )}
-          {hasProjects && (
-            <ProjectsBulkBar
-              isSelecting={selection.isSelecting}
-              selectedCount={selection.selectedIds.size}
-              totalCount={filteredSorted.length}
-              onExitSelect={exitSelectMode}
-              onSelectAll={() =>
-                selection.selectAll(filteredSorted.map((p) => p._id))
-              }
-              onClearSelection={selection.clear}
-              onArchive={() =>
-                projectArchive.requestBulk([...selection.selectedIds])
-              }
-            />
           )}
         </div>
       </PageWrapper>
       {isCreating ? (
         <NewProjectDialog onClose={() => setIsCreating(false)} />
       ) : null}
-      <ProjectArchiveDialog
-        target={projectArchive.target}
-        onClose={projectArchive.close}
-        onConfirm={projectArchive.confirm}
-        isArchiving={projectArchive.isArchiving}
-      />
     </>
   );
 }

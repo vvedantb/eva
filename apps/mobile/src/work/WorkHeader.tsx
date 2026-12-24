@@ -5,17 +5,16 @@ import { HeaderIconButton, MenuSheet, SheetRow } from "@vvedantb/native-ui/primi
 import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
-import { useOpenNewWork } from "@/sessions/SessionsBoard";
 import { useScheme } from "@/ui/theme";
+import { useOpenNewWork } from "@/work/useOpenNewWork";
 import type { WorkView } from "@/work/workViews";
 
 const TITLES: Record<WorkView, string> = {
   list: "Work",
-  board: "Sessions",
-  projects: "Projects",
+  board: "Board",
 };
 
-/** The Work tab's header: a board has a way back to the list; New starts a session, or a project on the projects board. */
+/** The Work tab's header: the board has a way back to the list; New starts a session, and its arrow a project. */
 export function WorkHeader({
   view,
   options,
@@ -27,7 +26,6 @@ export function WorkHeader({
 }) {
   const router = useRouter();
   const openNewSession = useOpenNewWork();
-  const openNewProject = () => router.push("/project/new");
   const foreground = EVA_THEME[useScheme()].foreground;
   return (
     <PageHeader
@@ -42,13 +40,10 @@ export function WorkHeader({
       action={
         <View className="flex-row items-center gap-2">
           {options}
-          <HeaderIconButton
-            label={view === "projects" ? "New project" : "New session"}
-            onPress={view === "projects" ? openNewProject : openNewSession}
-          >
+          <HeaderIconButton label="New session" onPress={openNewSession}>
             <IconPlus size={18} color={foreground} />
           </HeaderIconButton>
-          {view === "list" ? <MoreWaysToStart onNewProject={openNewProject} /> : null}
+          <MoreWaysToStart onNewProject={() => router.push("/project/new")} />
         </View>
       }
     />

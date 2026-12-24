@@ -71,7 +71,7 @@ export function routineTitle(row: { numId?: number; title: string }): string {
 
 export const PROJECT_STAGES: readonly ProjectStage[] = BOARD_COLUMNS;
 
-export const PROJECT_LIST_HIDDEN_STAGES = [
+const PROJECT_LIST_HIDDEN_STAGES = [
   "done",
 ] as const satisfies readonly ProjectStage[];
 
@@ -603,31 +603,6 @@ export function projectTaskStatusSections<
   });
 }
 
-export const PROJECT_LIST_SORT_ORDERS = [
-  "updated_at",
-  "created_at",
-  "title",
-] as const;
-export type ProjectListSortOrder = (typeof PROJECT_LIST_SORT_ORDERS)[number];
-
-export const PROJECT_LIST_SORT_LABELS: Record<ProjectListSortOrder, string> = {
-  updated_at: "Recently updated",
-  created_at: "Recently created",
-  title: "Name",
-};
-
-export interface ProjectListSettings {
-  projectSortOrder: ProjectListSortOrder;
-  showAll: boolean;
-}
-
-export const DEFAULT_PROJECT_LIST_SETTINGS: ProjectListSettings = {
-  projectSortOrder: "updated_at",
-  showAll: false,
-};
-
-export const SHOW_ALL_PROJECTS_LABEL = "Show all projects";
-
 export function filterProjectsOwnedBy<
   T extends { userId: string; projectLead?: string },
 >(projects: T[] | undefined, userId: string | undefined): T[] | undefined {
@@ -650,18 +625,6 @@ export function projectActivityAt(project: ProjectActivity): number {
     project.updatedAt ?? 0,
     project.lastPersonMessageAt ?? 0,
     project.lastTurnFinishedAt ?? 0,
-  );
-}
-
-export function sortProjectsForList<
-  T extends ProjectActivity & { title: string },
->(projects: readonly T[], order: ProjectListSortOrder): T[] {
-  return [...projects].sort((a, b) =>
-    order === "title"
-      ? a.title.localeCompare(b.title)
-      : order === "updated_at"
-        ? projectActivityAt(b) - projectActivityAt(a)
-        : b._creationTime - a._creationTime,
   );
 }
 

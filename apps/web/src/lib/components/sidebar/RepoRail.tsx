@@ -1,6 +1,4 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
-import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/workViewPaths";
 import { useWorkView } from "@/lib/components/sidebar/useWorkView";
 import { Fragment, useEffect, useRef } from "react";
 import { useAction } from "convex/react";
@@ -155,7 +153,6 @@ function RepoRailView({
   awakeWorkCount,
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
-  const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
   const [workView] = useWorkView();
   const { openSearch } = useSearch();
   const { theme, appearance, setTheme } = useThemeMode();
@@ -170,7 +167,7 @@ function RepoRailView({
     appSection === section ||
     pathname === `/${section}` ||
     pathname.startsWith(`/${section}/`);
-  const workActive = isTileActive("sessions") || isTileActive("projects");
+  const workActive = ["board", "sessions", "projects"].some(isTileActive);
   const appFilter = useAppFilter(repos);
   const settingsApp =
     repos.find((row) =>
@@ -248,7 +245,6 @@ function RepoRailView({
       label={workLabel ? `Work, ${workLabel} active` : "Work"}
       tooltip={workLabel ? `Work (${workLabel})` : "Work"}
       active={workActive}
-      peek={!sessionsUseTabs || workView !== SESSIONS_BOARD_PATH}
     >
       <Link
         to={workView}

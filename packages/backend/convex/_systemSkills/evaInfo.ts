@@ -99,7 +99,7 @@ Select New (or press the New shortcut), pick the app, write the prompt, then cho
 
 Link more codebases in the app picker when one change must land in several repos. Each repo gets its own PR.
 
-The Work sidebar lists sessions and projects together. Needs you, Unread and Active (Eva works, or the sandbox is awake) mix both. The rest sit under Projects and Sessions, whose headings open the boards and the timeline. A folder marks a project. Sessions in a project show only in that project. The options menu can group by app. On the phone this is the Work tab. The sessions [board](/sessions/board) shows them by status: To Do, In Progress, In Review and Done. A session is In Review while a mentioned teammate owes a reply; that column groups cards by who they wait on.
+The Work sidebar lists sessions and projects together. Needs you, Unread and Active (Eva works, or the sandbox is awake) mix both. The rest sit under Projects and Sessions. A folder marks a project. Sessions in a project show only in that project. The options menu can group by app. On the phone this is the Work tab. Board and Timeline are at the top. The [board](/board) shows projects and sessions together by status: To Do, In Progress, In Review and Done. Projects come first in each column. In Options, Show limits the board to projects or sessions. Drag a session to change its status. A project's status follows its sessions, so drag it only into Done, or out of Done to reopen it. A session is In Review while a mentioned teammate owes a reply; that column groups cards by who they wait on.
 
 A merged PR does not close a session. Select "Mark as Done" when finished. A new message to Eva reopens a Done session. After a PR merges, the next turn starts a fresh branch and a new PR.
 
@@ -150,7 +150,7 @@ In the Work sidebar, open the arrow beside New session and select New project. D
 - Details, a tab in the panel beside Eva's chat, holds the project context, progress, summary and properties. On the phone it is a tab above the chat.
 - The project Preview tab shows the project branch in its own sandbox.
 - The Models section sets the coordinator model, the task model and how many Opus tasks run at once.
-- Views: the Work sidebar, [board](/projects/board) and [timeline](/projects/timeline). Projects have the same statuses as sessions. A project is In Review while a mentioned teammate owes a reply in its chat or in one of its sessions.
+- Views: the Work sidebar, the [board](/board) and [timeline](/projects/timeline). Projects have the same statuses as sessions. A project is In Review while a mentioned teammate owes a reply in its chat or in one of its sessions.
 
 ## Manager Ave
 [Manager Ave](/ave) is the user's own orchestrator. Ave starts sessions and projects in any codebase the user can access, watches them and reports back. Ave writes no code. If the chat says that Ave is not set up, an admin must turn on "Use for Manager Ave" in one repo's Repository settings.

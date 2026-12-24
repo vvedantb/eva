@@ -1,4 +1,4 @@
-import { api } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionReturnType } from "convex/server";
 import { usePerAppLists, usePerAppRows } from "./appFilter";
@@ -15,6 +15,17 @@ export type WorkRow = WorkItem<WorkSession, WorkProject, WorkProjectStatus, Work
 export type WorkSessionRow = Extract<WorkRow, { kind: "session" }>;
 export type WorkProjectRow = Extract<WorkRow, { kind: "project" }>;
 
+export type AppProjectRow = { project: WorkProject; status: WorkProjectStatus | undefined };
+
+/** Every unarchived project of `repoIds` with its status. `undefined` until every app has loaded both. */
+export function useAppProjectRows(repoIds: readonly Id<"githubRepos">[] | undefined): AppProjectRow[] | undefined {
+  const projects = usePerAppRows<WorkProject>(api.projects.list, "projects", repoIds);
+  const statuses = usePerAppRows<WorkProjectStatus>(api.projects.listStatusesForRepo, "project-statuses", repoIds);
+  if (projects === undefined || statuses === undefined) return undefined;
+  const statusById = new Map<string, WorkProjectStatus>(statuses.map((status) => [status.projectId, status]));
+  return projects.map((project) => ({ project, status: statusById.get(project._id) }));
+}
+
 /**
  * Every open project and standalone session of `repos`, for the Work list:
  * only the viewer's own unless `showAll`. Done work is left out, and a
@@ -24,18 +35,18 @@ export type WorkProjectRow = Extract<WorkRow, { kind: "project" }>;
 export function useWorkRows(repos: readonly WorkApp[] | undefined, showAll: boolean): WorkRow[] | undefined {
   const repoIds = repos?.map((repo) => repo._id);
   const sessionLists = usePerAppLists<WorkSession>(api.sessions.list, "sessions", repoIds);
-  const projects = usePerAppRows<WorkProject>(api.projects.list, "projects", repoIds);
-  const statuses = usePerAppRows<WorkProjectStatus>(api.projects.listStatusesForRepo, "project-statuses", repoIds);
+  const projects = useAppProjectRows(repoIds);
   const viewerId = useQuery(api.auth.me, showAll ? "skip" : {});
-  if (repos === undefined || sessionLists === undefined || projects === undefined || statuses === undefined) {
+  if (repos === undefined || sessionLists === undefined || projects === undefined) {
     return undefined;
   }
   if (!showAll && viewerId === undefined) return undefined;
-  const shownProjects = showAll ? projects : (filterProjectsOwnedBy(projects, viewerId ?? undefined) ?? []);
-  const statusById = new Map<string, WorkProjectStatus>(statuses.map((status) => [status.projectId, status]));
-  const projectRows = shownProjects.flatMap((project): WorkRow[] => {
+  const ownIds = showAll
+    ? undefined
+    : new Set<string>(filterProjectsOwnedBy(projects.map((row) => row.project), viewerId ?? undefined)?.map((project) => project._id));
+  const projectRows = projects.flatMap(({ project, status }): WorkRow[] => {
+    if (ownIds !== undefined && !ownIds.has(project._id)) return [];
     const repo = repos.find((app) => app._id === project.repoId);
-    const status = statusById.get(project._id);
     if (repo === undefined || !PROJECT_LIST_STAGES.includes(projectListStage(project, status))) return [];
     return [{ kind: "project", _id: project._id, project, status, repo }];
   });
