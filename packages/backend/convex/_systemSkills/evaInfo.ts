@@ -151,7 +151,7 @@ In the Work sidebar, open the arrow beside New session and select New project. D
 - The coordinator keeps the project summary up to date. It explains the goal, the status, the decisions and what each finished session changed, with links to the sessions and PRs, so a new person can catch up from it alone.
 - The project Preview tab shows the project branch in its own sandbox.
 - The Models section sets the coordinator model, the task model and how many Opus tasks run at once.
-- Views: the Work sidebar, the [board](/board) and [timeline](/projects/timeline). Projects have the same statuses as sessions. A project is In Review while a mentioned teammate owes a reply in its chat or in one of its sessions.
+- Views: the Work sidebar, the [board](/board) and [timeline](/projects/timeline). Projects have the same statuses as sessions. A project card on the board has a bar that shows how many of its tasks are working, need you, idle or archived. A project is In Review while a mentioned teammate owes a reply in its chat or in one of its sessions.
 
 ## Manager Ave
 [Manager Ave](/ave) is the user's own orchestrator. Ave starts sessions and projects in any codebase the user can access, watches them and reports back. Ave writes no code. If the chat says that Ave is not set up, an admin must turn on "Use for Manager Ave" in one repo's Repository settings.

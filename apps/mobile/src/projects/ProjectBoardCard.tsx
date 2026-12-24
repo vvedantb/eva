@@ -10,6 +10,7 @@ import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useRouter } from "expo-router";
 import { Text, View } from "react-native";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
+import { ProjectProgress } from "@/projects/ProjectProgress";
 import { META_TEXT } from "@/quickTasks/QuickTaskRow";
 import { AppTag, type App } from "@/ui/AppFilter";
 import { displayTitle, timeAgo } from "@/ui/format";
@@ -79,6 +80,7 @@ export function ProjectBoardCard({
           {project.description}
         </Text>
       ) : null}
+      {status ? <ProjectProgress status={status} thin /> : null}
       <Text className="font-instrument-sans" style={{ ...META_TEXT, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>
         {timeAgo(project._creationTime)}
       </Text>

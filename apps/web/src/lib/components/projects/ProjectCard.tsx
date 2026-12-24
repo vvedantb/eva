@@ -30,6 +30,7 @@ import {
   projectListNeedsYouLabel,
   type ProjectListStatus,
 } from "@eva/shared/projectView";
+import { ProjectProgressBar } from "./ProjectProgressBar";
 import { ProjectCardMenuItems } from "./_components/ProjectCardMenuItems";
 import { useProjectMenu } from "./_components/useProjectMenu";
 import {
@@ -245,6 +246,11 @@ export function ProjectCard({
         ) : null}
         <UnreadDot show={hasUnread} className="mt-[7px]" />
       </div>
+
+      <ProjectProgressBar
+        status={status}
+        className={cn("h-1", LIST_ROW_CONTROL_CLASS)}
+      />
 
       <div className="mt-0.5 pt-0.5">
         <div className="flex items-center justify-between gap-2">
