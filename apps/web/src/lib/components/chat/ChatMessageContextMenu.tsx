@@ -27,7 +27,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { IconCopy, IconDots, IconMarkdown } from "@tabler/icons-react";
+import { IconArrowBackUp, IconCopy, IconDots, IconMarkdown } from "@tabler/icons-react";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import {
   MESSAGE_MENU_BUTTON_LABEL,
@@ -41,6 +41,7 @@ import {
   MESSAGE_REACTION_KEYS,
   MESSAGE_REACTIONS,
 } from "@eva/shared/messageReactions";
+import { ReactionPicker } from "@/lib/components/chat/ReactionPicker";
 import { tokenizedToDisplayText } from "@/lib/components/mentions";
 import {
   RatingCommentPopover,
@@ -91,8 +92,11 @@ const NO_ITEMS: ChatMessageActionItem[] = [];
 
 const MessageMenuContext = createContext<MessageMenu | null>(null);
 
-const MENU_BUTTON_CLASS =
-  "size-6 rounded-control text-muted-foreground opacity-0 transition-opacity hover:bg-surface-secondary hover:text-foreground focus-visible:opacity-100 group-hover/message:opacity-100 group-focus-within/message:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden";
+const TOOLBAR_CLASS =
+  "flex items-center rounded-control opacity-0 transition-opacity focus-within:opacity-100 group-hover/message:opacity-100 group-focus-within/message:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:hidden";
+
+const TOOLBAR_BUTTON_CLASS =
+  "size-6 rounded-control text-muted-foreground hover:bg-surface-secondary hover:text-foreground aria-expanded:bg-surface-secondary aria-expanded:text-foreground";
 
 function copyText(value: string) {
   if (value) void navigator.clipboard.writeText(value);
@@ -214,7 +218,7 @@ export function ChatMessageContextMenu({
               {children}
               {menuButton === "floating" ? (
                 <div className="absolute top-0 right-1 z-2 -translate-y-1/2">
-                  <ChatMessageMenuButton className="bg-card smooth-shadow-ring" />
+                  <ChatMessageToolbar className="bg-card smooth-shadow-ring" />
                 </div>
               ) : null}
             </div>
@@ -232,36 +236,71 @@ export function ChatMessageContextMenu({
 }
 
 /**
- * The dots button that opens the message's menu as a dropdown. It shows on
- * hover or focus; touch screens open the same menu with a long press.
+ * A message's buttons: react, reply, and the dots for the other actions. They
+ * show on hover or focus. Right-click opens every action in one menu, and
+ * touch screens open it with a long press.
  */
-export function ChatMessageMenuButton({ className }: { className?: string }) {
+export function ChatMessageToolbar({
+  className,
+  buttonClassName,
+}: {
+  className?: string;
+  buttonClassName?: string;
+}) {
   const menu = use(MessageMenuContext);
   if (!menu) return null;
+  const buttonClass = cn(TOOLBAR_BUTTON_CLASS, buttonClassName);
+  const reply = menu.items.find((item) => item.key === "quote-reply");
+  const rest = {
+    ...menu,
+    reactions: undefined,
+    items: menu.items.filter((item) => item !== reply),
+  };
   const anchorAtButton = (event: SyntheticEvent<HTMLElement>) =>
     menu.anchorAt(event.currentTarget.getBoundingClientRect());
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={MESSAGE_MENU_BUTTON_LABEL}
-          className={cn(MENU_BUTTON_CLASS, className)}
-          onPointerDownCapture={anchorAtButton}
-          onKeyDownCapture={anchorAtButton}
+    <div className={cn(TOOLBAR_CLASS, className)}>
+      {menu.reactions ? (
+        <ReactionPicker reactions={menu.reactions} buttonClassName={buttonClass} />
+      ) : null}
+      {reply ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={reply.label}
+              className={buttonClass}
+              onClick={reply.onClick}
+            >
+              <IconArrowBackUp className="size-3.5" aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{reply.label}</TooltipContent>
+        </Tooltip>
+      ) : null}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={MESSAGE_MENU_BUTTON_LABEL}
+            className={buttonClass}
+            onPointerDownCapture={anchorAtButton}
+            onKeyDownCapture={anchorAtButton}
+          >
+            <IconDots className="size-3.5" aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-56"
+          onCloseAutoFocus={menu.runQueued}
         >
-          <IconDots className="size-3.5" aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="w-56"
-        onCloseAutoFocus={menu.runQueued}
-      >
-        <MessageMenuItems variant="dropdown" menu={menu} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <MessageMenuItems variant="dropdown" menu={rest} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 

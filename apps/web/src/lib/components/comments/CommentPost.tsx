@@ -9,7 +9,7 @@ import type { PreviewCommentStatus } from "@eva/shared/previewComments";
 import type { AccentColor } from "@eva/shared/themeTokens";
 import {
   ChatMessageContextMenu,
-  ChatMessageMenuButton,
+  ChatMessageToolbar,
   type ChatMessageActionItem,
 } from "@/lib/components/chat/ChatMessageContextMenu";
 import { copyLink } from "@/lib/utils/copyLink";
@@ -95,7 +95,7 @@ export function CommentPost({
             ) : null}
             {compactRelativeTime(at)}
           </span>
-          <ChatMessageMenuButton className="-my-1 size-5" />
+          <ChatMessageToolbar className="-my-1" buttonClassName="size-5" />
         </div>
         {children}
       </div>

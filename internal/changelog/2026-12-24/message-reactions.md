@@ -1,6 +1,6 @@
 # Message reactions
 
-- The message menu (right-click or the dots button on web, long press on the phone) has a reaction row: 👍 ✅ ❌ ❤️ 🎉 👀. It works in sessions, tasks, projects and threads.
+- Hover a message on web for three buttons: react, reply, and the dots for the other actions. The smiley opens the reactions: 👍 ✅ ❌ ❤️ 🎉 👀. Right-click on web and long press on the phone show the reactions above the full menu. It works in sessions, tasks, projects and threads.
 - Reactions show as chips under the message. Click a chip to add or remove your own; on web, its tooltip names who reacted.
 - Eva reacts to people's messages with the new MCP tool `react_to_message`. With no `messageId` it picks the message she is answering, in the chat or in a thread.
 - Phone: Good reply and Bad reply moved from the quick row of the hold menu to its list, because the row fits six items.
