@@ -17,7 +17,6 @@ export {
   getBuild,
   triggerScheduledBuild,
   startBuild,
-  startBuildForRepo,
   completeBuild,
   cancelBuild,
   claimPrepSandbox,

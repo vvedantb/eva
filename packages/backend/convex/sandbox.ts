@@ -42,7 +42,6 @@ export {
   validateSandbox,
 } from "./_sandbox_runtime/execution";
 
-export { runDevServerInSandbox } from "./_sandbox_runtime/runDevServer";
 
 export { ensureSessionPreviewServices } from "./_sandbox_runtime/previewRecovery";
 
