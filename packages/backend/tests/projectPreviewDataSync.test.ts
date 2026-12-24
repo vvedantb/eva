@@ -306,14 +306,21 @@ test("a repair that overlaps a relaunch leaves one copy of each background comma
         return false;
       }
     });
+  const waitForStarts = (count: number) => {
+    for (let tries = 0; tries < 100; tries += 1) {
+      if (runs("started").length >= count && alive().length > 0) break;
+      execFileSync("sleep", ["0.1"]);
+    }
+    execFileSync("sleep", ["1"]);
+  };
   try {
     await preview.launchBackground(false);
-    execFileSync("sleep", ["0.3"]);
+    waitForStarts(1);
     expect(alive()).toHaveLength(1);
 
     duringScriptWrite.push(() => preview.launchBackground(true));
     await preview.launchBackground(false);
-    execFileSync("sleep", ["0.3"]);
+    waitForStarts(2);
     expect(alive()).toHaveLength(1);
   } finally {
     for (const pid of alive()) process.kill(Number(pid));
