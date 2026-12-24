@@ -99,7 +99,7 @@ Select New (or press the New shortcut), pick the app, write the prompt, then cho
 
 Link more codebases in the app picker when one change must land in several repos. Each repo gets its own PR.
 
-The sidebar groups sessions as Needs you, Unread, Working, Awake and Asleep. The [board](/sessions/board) shows them by status: To Do, In Progress, Business Review, Code Review, Merged and Cancelled.
+The sidebar groups sessions as Needs you, Unread, Working, Awake and Asleep. The [board](/sessions/board) shows them by status: To Do, In Progress, In Review and Done. A session is In Review while a mentioned teammate owes a reply; that column groups cards by who they wait on.
 
 A merged PR does not close a session. Select "Mark as Done" when finished. A new message to Eva reopens a Done session. After a PR merges, the next turn starts a fresh branch and a new PR.
 
@@ -150,7 +150,7 @@ Open [Projects](/projects/board) and select New. Describe the goal in the projec
 - Details, a tab in the panel beside Eva's chat, holds the project context, progress, summary and properties. On the phone it is a tab above the chat.
 - The project Preview tab shows the project branch in its own sandbox.
 - The Models section sets the coordinator model, the task model and how many Opus tasks run at once.
-- Views: list in the sidebar, [board](/projects/board) and [timeline](/projects/timeline).
+- Views: list in the sidebar, [board](/projects/board) and [timeline](/projects/timeline). Projects have the same statuses as sessions. A project is In Review while a mentioned teammate owes a reply in its chat or in one of its sessions.
 
 ## Manager Ave
 [Manager Ave](/ave) is the user's own orchestrator. Ave starts sessions and projects in any codebase the user can access, watches them and reports back. Ave writes no code. If the chat says that Ave is not set up, an admin must turn on "Use for Manager Ave" in one repo's Repository settings.

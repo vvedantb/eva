@@ -21,6 +21,7 @@ import {
   syncProjectSession,
   syncProjectSessionBranch,
 } from "../_sessions/ownedSession";
+import { closeProjectChatAsks } from "../_sessions/review";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { cancelProjectSchedules } from "./scheduledTasks";
 import { ensureProjectBranchLater, startProjectBranch } from "./projectBranch";
@@ -211,6 +212,7 @@ export const setCompleted = authMutation({
     } else if (project.completedAt === undefined) {
       await cancelProjectSchedules(ctx, args.id);
       await ctx.db.patch(args.id, { completedAt: Date.now() });
+      await closeProjectChatAsks(ctx, args.id);
       await syncProjectSession(ctx, args.id);
     }
     return null;

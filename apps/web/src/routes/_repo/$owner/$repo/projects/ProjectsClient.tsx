@@ -151,6 +151,7 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
   const projectsByPhaseInitial: Record<ProjectStage, typeof filteredSorted> = {
     todo: [],
     in_progress: [],
+    in_review: [],
     done: [],
   };
   const projectsByPhase = PROJECT_STAGES.reduce((acc, stage) => {

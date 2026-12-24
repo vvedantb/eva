@@ -5,6 +5,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { gatherAccessibleRepos } from "../_githubRepos/helpers";
 import { hasRepoAccess } from "../functions";
 import type { ProjectStage } from "@eva/shared/projectStatus";
+import { PROJECT_STAGES } from "@eva/shared/projectView";
+import { projectStageValidator } from "../_validators/enums";
 import { derivedProjectStage } from "../_projects/taskTable";
 import { archivedProjectIds, isEntityDeleted } from "../numId";
 import { isSessionArchived } from "../_sessions/archive";
@@ -373,8 +375,6 @@ function asWorkStatus(
   return WORK_STATUSES.find((candidate) => candidate === status);
 }
 
-const PROJECT_STAGES: readonly ProjectStage[] = ["todo", "in_progress", "done"];
-
 function asProjectStage(status: string): ProjectStage | undefined {
   return PROJECT_STAGES.find((candidate) => candidate === status);
 }
@@ -677,12 +677,7 @@ export const listAgentSessions = internalQuery({
 
 export const projectStage = internalQuery({
   args: { projectId: v.string() },
-  returns: v.union(
-    v.literal("todo"),
-    v.literal("in_progress"),
-    v.literal("done"),
-    v.null(),
-  ),
+  returns: v.union(projectStageValidator, v.null()),
   handler: async (ctx, args) => {
     const projectId = ctx.db.normalizeId("projects", args.projectId);
     const project = projectId ? await ctx.db.get(projectId) : null;

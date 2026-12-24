@@ -24,13 +24,19 @@ import {
   projectTaskStage,
   projectTaskWaitsForCoordinator,
   type NeedsYouReason,
+  type ProjectOwnFacts,
   type ProjectStage,
   type ProjectStatus,
   type ProjectTaskDisplayStatus,
   type ProjectTaskFacts,
   type ProjectTaskStage,
 } from "./projectStatus";
-import type { TaskStatus, WorkReview } from "./taskMeta";
+import {
+  BOARD_COLUMNS,
+  BOARD_COLUMN_LABELS,
+  type TaskStatus,
+  type WorkReview,
+} from "./taskMeta";
 import { workCreatedAt } from "./quickTaskFilters";
 
 export const PROJECT_FIXED_TAB_LABEL = {
@@ -73,11 +79,7 @@ export function routineTitle(row: { numId?: number; title: string }): string {
   return row.numId !== undefined ? `#${row.numId} ${row.title}` : row.title;
 }
 
-export const PROJECT_STAGES = [
-  "todo",
-  "in_progress",
-  "done",
-] as const satisfies readonly ProjectStage[];
+export const PROJECT_STAGES: readonly ProjectStage[] = BOARD_COLUMNS;
 
 export const PROJECT_LIST_HIDDEN_STAGES = [
   "done",
@@ -87,11 +89,8 @@ export const PROJECT_LIST_STAGES = PROJECT_STAGES.filter(
   (stage) => !PROJECT_LIST_HIDDEN_STAGES.some((hidden) => hidden === stage),
 );
 
-export const PROJECT_STAGE_LABELS: Record<ProjectStage, string> = {
-  todo: "To Do",
-  in_progress: "In Progress",
-  done: "Done",
-};
+export const PROJECT_STAGE_LABELS: Record<ProjectStage, string> =
+  BOARD_COLUMN_LABELS;
 
 export const PROJECT_TASK_DISPLAY_STATUSES = [
   "blocked",
@@ -166,11 +165,11 @@ export function projectTaskFactsFromRow(
 export function projectStatusFromRows(
   rows: readonly ProjectTaskRow[],
   failedTaskIds: ReadonlySet<string>,
-  completedAt: number | undefined,
+  project: ProjectOwnFacts,
 ): ProjectStatus {
   return projectStatus(
     rows.map((row) => projectTaskFactsFromRow(row, failedTaskIds.has(row._id))),
-    completedAt,
+    project,
   );
 }
 
@@ -231,20 +230,23 @@ export interface ProjectListStatus {
   counts: ProjectStatus["counts"];
   needsYouCount: number;
   running: boolean;
+  review?: WorkReview;
+  asksYou: boolean;
 }
 
 export function projectListStage(
   project: { completedAt?: number },
   status: Pick<ProjectListStatus, "stage"> | undefined,
 ): ProjectStage {
-  return status?.stage ?? projectStage([], project.completedAt);
+  return status?.stage ?? projectStage([], project);
 }
 
+/** The mark for Eva's question or a teammate's open ask to the viewer, then for Eva's turn. */
 export function projectListLeadingMark(
   project: { isAwaitingAnswer: boolean },
-  status: Pick<ProjectListStatus, "running"> | undefined,
+  status: Pick<ProjectListStatus, "running" | "asksYou"> | undefined,
 ): "awaiting_answer" | "running" | undefined {
-  if (project.isAwaitingAnswer) return "awaiting_answer";
+  if (project.isAwaitingAnswer || status?.asksYou === true) return "awaiting_answer";
   return status?.running === true ? "running" : undefined;
 }
 
@@ -628,7 +630,7 @@ export const PROJECT_LIST_GROUPING_LABELS: Record<ProjectListGrouping, string> =
  */
 export function projectListSection(
   project: { isAwaitingAnswer: boolean; sandboxStatus?: SandboxStatus },
-  status: Pick<ProjectListStatus, "running"> | undefined,
+  status: Pick<ProjectListStatus, "running" | "asksYou"> | undefined,
   unread: boolean,
 ): ListSection {
   const mark = projectListLeadingMark(project, status);

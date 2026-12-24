@@ -2,16 +2,16 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, taskScheduledAt } from "@eva/backend";
 import {
   boardColumn,
-  firstNameFromUser,
+  firstNameByUserId,
   groupByReviewer,
   needsYouHint,
-  reviewGroupLabel,
   workCreatedAt,
   type BoardColumn,
   type PickableTaskStatus,
 } from "@eva/shared";
 import type { Id } from "@eva/backend";
 import { KanbanBoard } from "@/lib/components/kanban/KanbanBoard";
+import { ReviewGroupHeader } from "@/lib/components/kanban/ReviewGroupHeader";
 import { QuickTaskCard } from "./QuickTaskCard";
 import type { SelectionToggleOptions } from "./selectionRange";
 import { RunAllDialog } from "./RunAllDialog";
@@ -23,7 +23,6 @@ import {
   useQuickTaskTodoDrafts,
   type QuickTaskColumns,
 } from "./boardFilters";
-import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 import { ColumnLoadingMore } from "./ColumnLoadingMore";
 import { QuickTaskDraftRow } from "./QuickTaskDraftRow";
 import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";
@@ -49,17 +48,14 @@ export function QuickTasksKanbanBoard({
   archived = false,
   placement,
 }: QuickTasksKanbanBoardProps) {
-  const now = useQuantizedNow(60 * 60_000);
   const { repoIds } = placement;
   const users = useQuery(api.users.listAll);
   const [{ statuses }] = useQuickTaskFilters();
   const liveTodoDrafts = useQuickTaskTodoDrafts(repoIds);
   const todoDrafts = archived ? [] : liveTodoDrafts;
   const visibleColumns = new Set<BoardColumn>(statuses);
-  const nameOf = (userId: string) => {
-    const user = users?.find((u) => u._id === userId);
-    return user ? (firstNameFromUser(user) ?? undefined) : undefined;
-  };
+  const names = new Map<string, string>(firstNameByUserId(users ?? []));
+  const nameOf = (userId: string) => names.get(userId);
 
   const tasks = columns.tasks ?? [];
   const taskMenu = useBoardTaskMenu({ tasks, placement, archived });
@@ -107,29 +103,11 @@ export function QuickTasksKanbanBoard({
         visibleColumns={visibleColumns}
         columnGroups={(column) =>
           column === "in_review"
-            ? reviewGroups.map((group) => {
-                const { title, oldest } = reviewGroupLabel(group, viewerId, nameOf, now);
-                return {
-                  key: `waiting-on-${group.userId}`,
-                  items: group.rows,
-                  header: (
-                    <p className="flex items-baseline justify-between gap-2 px-1 py-1.5 text-xs font-medium text-muted-foreground">
-                      <span
-                        data-pii={group.userId === viewerId ? undefined : true}
-                        className="min-w-0 truncate"
-                      >
-                        {title}
-                        <span className="ml-1.5 tabular-nums text-foreground/50">
-                          {group.rows.length}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-2xs tabular-nums text-muted-foreground/70">
-                        {oldest}
-                      </span>
-                    </p>
-                  ),
-                };
-              })
+            ? reviewGroups.map((group) => ({
+                key: `waiting-on-${group.userId}`,
+                items: group.rows,
+                header: <ReviewGroupHeader group={group} viewerId={viewerId} nameOf={nameOf} />,
+              }))
             : undefined
         }
         onStatusChange={handleStatusChange}

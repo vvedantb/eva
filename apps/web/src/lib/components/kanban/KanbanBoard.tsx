@@ -34,6 +34,7 @@ import {
 } from "@eva/shared";
 import { statusConfig } from "@/lib/components/tasks/TaskStatusBadge";
 import { kanbanCardGlide } from "./kanbanCardGlide";
+import { columnRows, type KanbanGroup } from "./columnRows";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
 
 interface BaseTask {
@@ -43,8 +44,6 @@ interface BaseTask {
   workStatus: TaskStatus;
   review?: WorkReview;
 }
-
-type KanbanGroup<T> = { key: string; header: ReactNode; items: T[] };
 
 interface KanbanBoardProps<T extends BaseTask> {
   scrollKey: string;
@@ -329,22 +328,6 @@ function VirtualKanbanColumn<T extends BaseTask>({
       {footer}
     </KanbanColumn>
   );
-}
-
-type ColumnRow<T> =
-  | { kind: "header"; key: string; node: ReactNode }
-  | { kind: "item"; key: string; item: T };
-
-function columnRows<T extends BaseTask>(
-  items: readonly T[],
-  groups: readonly KanbanGroup<T>[] | undefined,
-): ColumnRow<T>[] {
-  const itemRow = (item: T): ColumnRow<T> => ({ kind: "item", key: item._id, item });
-  if (!groups) return items.map(itemRow);
-  return groups.flatMap((group): ColumnRow<T>[] => [
-    { kind: "header", key: group.key, node: group.header },
-    ...group.items.map(itemRow),
-  ]);
 }
 
 const NEAR_VIEW_PX = 64;

@@ -99,8 +99,8 @@ async function actAsJev(f: Fixture, name: Name, choice: "reply" | "fyi" | "withd
   return newest._id;
 }
 
-const say = (f: Fixture, name: Name, message: string) =>
-  f.as(name).mutation(api.chats.send, { timeZone: "UTC", target: f.chatId, message });
+const say = (f: Fixture, name: Name, message: string, target: Id<"sessionChats"> = f.chatId) =>
+  f.as(name).mutation(api.chats.send, { timeZone: "UTC", target, message });
 
 async function ask(f: Fixture, from: Name, to: Name, choice: "reply" | "fyi" | "withdraw" = "reply") {
   await say(f, from, `${at(f, to)} can you check this?`);
@@ -217,6 +217,81 @@ describe("In Review follows who was asked", () => {
       expect((await f.t.run((ctx) => ctx.db.get(askId)))?.read).toBe(true);
       await f.as("Ana").mutation(api.sessions.updateStatus, { id: f.sessionId, status: "in_progress" });
       expect(await waitingOn(f)).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+});
+
+async function projectFixture() {
+  const f = await fixture();
+  const { projectId, projectChatId } = await f.t.run(async (ctx) => {
+    const { repoId, users } = f;
+    const projectId = await ctx.db.insert("projects", {
+      userId: users.Ana,
+      repoId,
+      title: "Sign-in",
+      rawInput: "Sign-in",
+    });
+    const coordinatorId = await ctx.db.insert("sessions", {
+      coordinatorOf: projectId,
+      userId: users.Ana,
+      repoId,
+      title: "Sign-in",
+      status: "active",
+    });
+    const projectChatId = await ctx.db.insert("sessionChats", {
+      sessionId: coordinatorId,
+      repoId,
+      userId: users.Ana,
+    });
+    await ctx.db.patch(f.sessionId, { projectId });
+    return { projectId, projectChatId };
+  });
+  const row = async (name: Name) => {
+    const [status] = await f.as(name).query(api.projects.listStatusesForRepo, { repoId: f.repoId });
+    return {
+      stage: status?.stage,
+      asksYou: status?.asksYou,
+      waitingOn: status?.review?.waitingOn.map((ask) => NAMES.find((n) => f.users[n] === ask.userId)),
+    };
+  };
+  return { ...f, projectId, projectChatId, row };
+}
+
+describe("a project is In Review like a session", () => {
+  test(
+    "an ask in its chat or in one of its sessions puts it In Review; the last reply takes it back",
+    async () => {
+      const f = await projectFixture();
+      expect(await f.row("Ben")).toEqual({ stage: "in_progress", asksYou: false, waitingOn: undefined });
+
+      await say(f, "Ana", `${at(f, "Ben")} is the plan right?`, f.projectChatId);
+      await actAsJev(f, "Ben", "reply");
+      expect(await f.row("Ben")).toEqual({ stage: "in_review", asksYou: true, waitingOn: ["Ben"] });
+      expect(await f.as("Ana").query(api.projects.waitsOnPerson, { id: f.projectId })).toBe(true);
+
+      await ask(f, "Ana", "Cat");
+      expect(await f.row("Ana")).toEqual({ stage: "in_review", asksYou: false, waitingOn: ["Ben", "Cat"] });
+
+      await say(f, "Ben", `${at(f, "Ana")} yes`, f.projectChatId);
+      expect(await f.row("Ben")).toEqual({ stage: "in_review", asksYou: false, waitingOn: ["Cat"] });
+      await say(f, "Cat", `${at(f, "Ana")} yes`);
+      expect((await f.row("Cat")).stage).toBe("in_progress");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "Done closes the asks in its chat, so a reopened project is not In Review",
+    async () => {
+      const f = await projectFixture();
+      await say(f, "Ana", `${at(f, "Ben")} is the plan right?`, f.projectChatId);
+      const askId = await actAsJev(f, "Ben", "reply");
+      await f.as("Ana").mutation(api.projects.setCompleted, { id: f.projectId, completed: true });
+      expect((await f.row("Ana")).stage).toBe("done");
+      expect((await f.t.run((ctx) => ctx.db.get(askId)))?.read).toBe(true);
+      await f.as("Ana").mutation(api.projects.setCompleted, { id: f.projectId, completed: false });
+      expect((await f.row("Ana")).stage).toBe("in_progress");
     },
     TIMEOUT_MS,
   );

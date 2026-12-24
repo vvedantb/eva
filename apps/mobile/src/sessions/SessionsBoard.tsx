@@ -5,12 +5,11 @@ import {
   BOARD_COLUMN_LABELS,
   TASK_TAGS,
   clearedQuickTaskFilters,
-  firstNameFromUser,
+  firstNameByUserId,
   groupByReviewer,
   hasActiveQuickTaskFilters,
   needsYouHint,
   quickTaskTodoDrafts,
-  reviewGroupLabel,
   runAllPlan,
   startAll,
   type QuickTaskListFilters,
@@ -48,6 +47,7 @@ import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
 import { CardGap, FoldFooter } from "@/ui/FoldHeader";
+import { ReviewerHeader, reviewerItem, type ReviewerItem } from "@/ui/ReviewerHeader";
 import { appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { HeaderSearchButton, HeaderSearchField } from "@/ui/HeaderSearch";
 import { useScheme } from "@/ui/theme";
@@ -59,7 +59,7 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 type ListItem =
   | { kind: "draft"; draft: QuickTaskDraft }
-  | { kind: "reviewer"; key: string; title: string; count: number; oldest: string }
+  | ReviewerItem
   | { kind: "task"; task: QuickTask };
 
 export function useOpenNewWork() {
@@ -196,10 +196,8 @@ function BoardColumns({
     else next.add(id);
     setSelected(next);
   };
-  const nameOf = (userId: string) => {
-    const user = users?.find((entry) => entry._id === userId);
-    return user ? (firstNameFromUser(user) ?? undefined) : undefined;
-  };
+  const names = new Map<string, string>(firstNameByUserId(users ?? []));
+  const nameOf = (userId: string) => names.get(userId);
   const shown = tasks ?? [];
   const liveDrafts = drafts ?? [];
   const shownDrafts = quickTaskTodoDrafts(liveDrafts, filters);
@@ -316,7 +314,7 @@ function BoardColumns({
                   ItemSeparatorComponent={CardGap}
                   renderItem={({ item }) => {
                     if (item.kind === "draft") return <QuickTaskDraftRow draft={item.draft} app={appOf?.(item.draft.repoId)} />;
-                    if (item.kind === "reviewer") return <ReviewerHeader title={item.title} count={item.count} oldest={item.oldest} />;
+                    if (item.kind === "reviewer") return <ReviewerHeader item={item} />;
                     const { task } = item;
                     return (
                       <QuickTaskRow
@@ -371,29 +369,9 @@ function reviewItems(
   nameOf: (userId: string) => string | undefined,
 ): ListItem[] {
   return groupByReviewer(rows, viewerId).flatMap((group): ListItem[] => [
-    {
-      kind: "reviewer",
-      key: `waiting-on-${group.userId}`,
-      count: group.rows.length,
-      ...reviewGroupLabel(group, viewerId, nameOf, Date.now()),
-    },
+    reviewerItem(group, viewerId, nameOf),
     ...group.rows.map((task): ListItem => ({ kind: "task", task })),
   ]);
-}
-
-function ReviewerHeader({ title, count, oldest }: { title: string; count: number; oldest: string }) {
-  const muted = EVA_THEME[useScheme()].mutedForeground;
-  return (
-    <View className="flex-row items-baseline justify-between gap-2 px-1 pt-1.5">
-      <Text numberOfLines={1} className="font-instrument-sans-medium min-w-0 flex-1" style={{ ...META_TEXT, fontWeight: "500", color: muted }}>
-        {`${title}  `}
-        <Text style={{ color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>{count}</Text>
-      </Text>
-      <Text className="font-instrument-sans" style={{ ...META_TEXT, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>
-        {oldest}
-      </Text>
-    </View>
-  );
 }
 
 function LoadMoreTasks({ column }: { column: PagedColumn<QuickTask> }) {

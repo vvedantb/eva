@@ -17,6 +17,7 @@ import { hasTaskAccess } from "../functions";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findCoordinatorSession } from "../_sessions/owner";
 import type { WorkSession } from "../_sessions/record";
+import { projectChatReview } from "../_sessions/review";
 import {
   projectTaskFactsValidator,
   projectTaskRowValidator,
@@ -62,8 +63,14 @@ export async function derivedProjectStage(
   db: DatabaseReader,
   project: Doc<"projects">,
 ): Promise<ProjectStage> {
-  const sessions = await listProjectTasks(db, project._id);
-  return projectStage(sessions.map(sessionStageFacts), project.completedAt);
+  const [sessions, review] = await Promise.all([
+    listProjectTasks(db, project._id),
+    projectChatReview({ db }, project._id),
+  ]);
+  return projectStage(sessions.map(sessionStageFacts), {
+    completedAt: project.completedAt,
+    waitsOnPerson: review !== undefined,
+  });
 }
 
 export const PROJECT_TASK_TABLE_PROMPT_LIMIT = 60;

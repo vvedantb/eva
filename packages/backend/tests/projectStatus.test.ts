@@ -87,27 +87,27 @@ describe("project status", () => {
   });
 
   test("a project is done only once a person marks it; else todo until a task starts, then in progress", () => {
-    expect(projectStatus([], undefined).stage).toBe("todo");
+    expect(projectStatus([], {}).stage).toBe("todo");
     expect(
-      projectStatus([task("a", 1), task("b", 2, { status: "draft" })], undefined)
+      projectStatus([task("a", 1), task("b", 2, { status: "draft" })], {})
         .stage,
     ).toBe("todo");
     const finished = [
       task("a", 1, { status: "done", prState: "merged" }),
       task("b", 2, { status: "done" }),
     ];
-    expect(projectStatus(finished, undefined).stage).toBe("in_progress");
-    expect(projectStatus(finished, 1).stage).toBe("done");
-    expect(projectStatus([], 1).stage).toBe("done");
+    expect(projectStatus(finished, {}).stage).toBe("in_progress");
+    expect(projectStatus(finished, { completedAt: 1 }).stage).toBe("done");
+    expect(projectStatus([], { completedAt: 1 }).stage).toBe("done");
     expect(
-      projectStatus([task("a", 1, { status: "in_progress" })], 1).stage,
+      projectStatus([task("a", 1, { status: "in_progress" })], { completedAt: 1 }).stage,
     ).toBe("done");
     const reopened = projectStatus(
       [
         task("a", 1, { status: "done", prState: "merged" }),
         task("c", 3, { approved: false }),
       ],
-      undefined,
+      {},
     );
     expect(reopened.stage).toBe("in_progress");
     expect(reopened.needsYou).toEqual([]);
@@ -120,12 +120,12 @@ describe("project status", () => {
     expect(
       projectStatus(
         [task("a", 1, { status: "in_progress" }), task("b", 2)],
-        undefined,
+        {},
       ).stage,
     ).toBe("in_progress");
     const reviewing = projectStatus(
       [task("a", 1, { status: "in_progress" }), task("b", 2)],
-      undefined,
+      {},
     );
     expect(reviewing.stage).toBe("in_progress");
     expect(reviewing.counts).toEqual({
@@ -134,6 +134,20 @@ describe("project status", () => {
       idle: 2,
       archived: 0,
     });
+  });
+
+  test("a project is In Review while its chat or an open session waits on a person", () => {
+    const running = task("a", 1, { status: "in_progress" });
+    const asked = task("b", 2, { status: "in_progress", waitsOnPerson: true });
+    expect(projectStatus([running, asked], {}).stage).toBe("in_review");
+    expect(projectStatus([running], { waitsOnPerson: true }).stage).toBe("in_review");
+    expect(projectStatus([], { waitsOnPerson: true }).stage).toBe("in_review");
+    expect(
+      projectStatus([running, { ...asked, status: "done" }], {}).stage,
+    ).toBe("in_progress");
+    expect(
+      projectStatus([asked], { completedAt: 1, waitsOnPerson: true }).stage,
+    ).toBe("done");
   });
 
   test("a first failure is the coordinator's; a failure after its retry needs a person", () => {
@@ -176,7 +190,7 @@ describe("project status", () => {
     expect(projectTaskWaitsForCoordinator(waiting)).toBe(true);
     expect(projectTaskNeedsYou(waiting)).toBeUndefined();
     expect(projectTaskStage(waiting)).toBe("in_progress");
-    expect(projectStatus([waiting], undefined).stage).toBe("in_progress");
+    expect(projectStatus([waiting], {}).stage).toBe("in_progress");
 
     const passed = task("a", 1, { status: "in_progress", openAsk: "person" });
     expect(projectTaskWaitsForCoordinator(passed)).toBe(false);

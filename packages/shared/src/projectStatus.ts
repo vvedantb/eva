@@ -1,6 +1,6 @@
 import type { Doc } from "@eva/backend";
 import { isLivePrState } from "./prState";
-import type { TaskStatus } from "./taskMeta";
+import type { BoardColumn, TaskStatus } from "./taskMeta";
 
 type PrState = NonNullable<Doc<"sessions">["prState"]>;
 
@@ -39,7 +39,14 @@ export type ProjectTaskStage =
   | "in_progress"
   | "todo";
 
-export type ProjectStage = "done" | "in_progress" | "todo";
+/** A project has the same statuses as a session on the Board. */
+export type ProjectStage = BoardColumn;
+
+/** What the project itself adds to its stage, next to its sessions. */
+export interface ProjectOwnFacts {
+  completedAt?: number;
+  waitsOnPerson?: boolean;
+}
 
 export type NeedsYouReason =
   | "usage_limit"
@@ -108,11 +115,12 @@ export function projectTaskDisplayStatus(
   return task.runPending || task.turnOpen || task.openAsk === "coordinator" ? "working" : "idle";
 }
 
-export type ProjectTone = "todo" | "in_progress" | "done" | "archived" | "warning";
+export type ProjectTone = "todo" | "in_progress" | "in_review" | "done" | "archived" | "warning";
 
 export const PROJECT_STAGE_TONE: Record<ProjectStage, ProjectTone> = {
   todo: "todo",
   in_progress: "in_progress",
+  in_review: "in_review",
   done: "done",
 };
 
@@ -137,11 +145,16 @@ export function projectRunning(coordinatorTurnOpen: boolean): boolean {
   return coordinatorTurnOpen;
 }
 
+/** Done once a person marks it; else In Review while a mentioned person owes a reply in its chat or in an open session. */
 export function projectStage(
   tasks: readonly TaskStageFacts[],
-  completedAt: number | undefined,
+  project: ProjectOwnFacts,
 ): ProjectStage {
-  if (completedAt !== undefined) return "done";
+  if (project.completedAt !== undefined) return "done";
+  const waits =
+    project.waitsOnPerson === true ||
+    tasks.some((task) => task.waitsOnPerson === true && task.status !== "done");
+  if (waits) return "in_review";
   return tasks.every((task) => projectTaskStage(task) === "todo")
     ? "todo"
     : "in_progress";
@@ -149,7 +162,7 @@ export function projectStage(
 
 export function projectStatus(
   tasks: readonly ProjectTaskFacts[],
-  completedAt: number | undefined,
+  project: ProjectOwnFacts,
 ): ProjectStatus {
   const counts: Record<ProjectTaskDisplayStatus, number> = {
     working: 0,
@@ -163,7 +176,7 @@ export function projectStatus(
     const reason = projectTaskNeedsYou(task);
     if (reason !== undefined) needsYou.push({ id: task.id, reason });
   }
-  return { stage: projectStage(tasks, completedAt), counts, needsYou };
+  return { stage: projectStage(tasks, project), counts, needsYou };
 }
 
 export function tasksToStart(
