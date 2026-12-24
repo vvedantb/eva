@@ -25,23 +25,6 @@ export const dataMigrations = new Migrations<DataModel, typeof schema>(
 /** Generic runner: `npx convex run dataMigrations:run '{fn:"dataMigrations:…"}'`. */
 export const run = dataMigrations.runner();
 
-/**
- * Clears the read-row fields only the old Inbox chat list used. Safe to
- * re-run. Run once after the deploy, then remove the fields:
- *
- *   npx convex run dataMigrations:run '{fn: "dataMigrations:dropInboxReadFields"}' --prod
- */
-export const dropInboxReadFields = dataMigrations.define({
-  table: "chatReads",
-  migrateOne: () => ({
-    inboxNested: undefined,
-    inboxRank: undefined,
-    doneAt: undefined,
-    seenNewAt: undefined,
-    joinedAt: undefined,
-  }),
-});
-
 export const splitRepoSkillContent = dataMigrations.define({
   table: "repoSkills",
   migrateOne: async (ctx, skill) => {

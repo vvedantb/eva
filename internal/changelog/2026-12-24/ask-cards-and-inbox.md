@@ -21,4 +21,4 @@
 
 ## After the deploy
 
-- Run `dataMigrations:dropInboxReadFields`, then remove the retired `chatReads` fields.
+- Done: `dropInboxReadFields` ran on prod, and the retired `chatReads` fields and the migration are removed.

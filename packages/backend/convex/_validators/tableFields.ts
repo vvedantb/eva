@@ -1193,11 +1193,6 @@ export const chatReadFields = {
   repoId: v.id("githubRepos"),
   lastReadAt: v.number(),
   lastVisitedAt: v.optional(v.number()),
-  inboxNested: v.optional(v.literal(true)),
-  inboxRank: v.optional(v.number()),
-  doneAt: v.optional(v.number()),
-  seenNewAt: v.optional(v.number()),
-  joinedAt: v.optional(v.number()),
 };
 
 export const standupReadFields = {
