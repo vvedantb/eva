@@ -11,7 +11,6 @@ import {
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   SESSION_BOARD_COPY,
-  sessionBoardAction,
   type SessionBoardAction,
   type SessionBoardShape,
 } from "@eva/shared/sessionBoard";
@@ -54,6 +53,7 @@ import { Fragment, useRef, useState, type ComponentType, type ComponentRef } fro
 import { Text, type TextInput } from "react-native";
 import { WEB_URL } from "@/config";
 import { prRowLabel, useOpenPr, useOwnerPullRequests, usePullRequestsSheet } from "@/reviews/PullRequestsSheet";
+import { useSessionBoardAction } from "@/sessions/useSessionBoardAction";
 import { useScheme } from "@/ui/theme";
 
 export type SessionActionTarget = {
@@ -101,8 +101,7 @@ export function useSessionActions({
   const updateSession = useMutation(api.sessions.update);
   const markSessionDone = useMutation(api.sessions.markDone);
   const reopenSession = useMutation(api.sessions.reopen);
-  const setOnBoard = useMutation(api.sessions.setOnBoard);
-  const viewerId = useQuery(api.auth.me, {});
+  const { boardActionOf, runBoardAction } = useSessionBoardAction();
   const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
   const convex = useConvex();
@@ -139,21 +138,7 @@ export function useSessionActions({
   };
 
   const boardActionFor = (target: SessionActionTarget): SessionBoardAction | null =>
-    target.board ? sessionBoardAction(target.board, viewerId) : null;
-
-  const runBoardAction = async (action: SessionBoardAction, id: Id<"sessions">): Promise<void> => {
-    const copy = SESSION_BOARD_COPY[action];
-    try {
-      await setOnBoard({ id, onBoard: action === "add" });
-    } catch {
-      toast.error(copy.failure, { id: "session-board" });
-      return;
-    }
-    toast.success(copy.success, {
-      id: "session-board",
-      action: action === "remove" ? { label: "Undo", onPress: () => void runBoardAction("add", id) } : undefined,
-    });
-  };
+    target.board ? boardActionOf(target.board) : null;
 
   const actionsFor = (target: SessionActionTarget) =>
     sessionMenuActions({ ...target, boardAction: boardActionFor(target), prUrl: target.prUrl ?? prsOf(target)[0]?.prUrl, hideGit: hideGitDetails });
