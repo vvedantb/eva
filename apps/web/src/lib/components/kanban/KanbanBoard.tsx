@@ -7,10 +7,7 @@ import {
   pointerWithin,
 } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
-import {
-  quickTaskColumnSize,
-  quickTaskCountLabel,
-} from "@eva/shared/quickTaskColumns";
+import { quickTaskCountLabel } from "@eva/shared/quickTaskColumns";
 import { m, AnimatePresence } from "motion/react";
 import { Virtuoso } from "react-virtuoso";
 import { firstPaintItemCount } from "@/lib/components/virtualFirstPaint";
@@ -23,40 +20,29 @@ import {
 } from "@vvedantb/ui";
 import type { KanbanColumnDef, KanbanItem } from "@vvedantb/ui";
 import { KanbanColumn, KANBAN_COLUMN_WIDTH_CLASS } from "./KanbanColumn";
-import {
-  BOARD_COLUMNS,
-  boardColumn,
-  statusForColumn,
-  type BoardColumn,
-  type PickableTaskStatus,
-  type TaskStatus,
-  type WorkReview,
-} from "@eva/shared";
+import { BOARD_COLUMNS, type BoardColumn } from "@eva/shared";
 import { statusConfig } from "@/lib/components/tasks/TaskStatusBadge";
 import { kanbanCardGlide } from "./kanbanCardGlide";
 import { columnRows, type KanbanGroup } from "./columnRows";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
 
-interface BaseTask {
+interface BoardItem {
   _id: string;
   title: string;
-  description?: string;
-  workStatus: TaskStatus;
-  review?: WorkReview;
+  column: BoardColumn;
 }
 
-interface KanbanBoardProps<T extends BaseTask> {
+interface KanbanBoardProps<T extends BoardItem> {
   scrollKey: string;
   items: T[];
   visibleColumns: Set<BoardColumn>;
-  onStatusChange: (id: string, status: PickableTaskStatus) => Promise<void>;
-  columnGroups?: (column: BoardColumn, items: T[]) => KanbanGroup<T>[] | undefined;
+  onMove: (item: T, target: BoardColumn) => Promise<void>;
+  columnGroups: (column: BoardColumn) => KanbanGroup<T>[];
   renderCard: (item: T) => ReactNode;
   renderOverlay: (item: T) => ReactNode;
   fillHeight?: boolean;
   columnExtra?: (status: BoardColumn) => ReactNode;
-  columnLead?: (status: BoardColumn) => ReactNode[];
-  columnCount?: (status: BoardColumn) => ColumnCount | undefined;
+  columnCount: (status: BoardColumn) => ColumnCount;
   onColumnEndReached?: (status: BoardColumn) => void;
   columnFooter?: (status: BoardColumn) => ReactNode;
 }
@@ -68,17 +54,16 @@ const COLUMNS: KanbanColumnDef[] = BOARD_COLUMNS.map((status) => ({
   name: statusConfig[status].label,
 }));
 
-export function KanbanBoard<T extends BaseTask>({
+export function KanbanBoard<T extends BoardItem>({
   scrollKey,
   items,
   visibleColumns,
-  onStatusChange,
+  onMove,
   renderCard,
   renderOverlay,
   fillHeight = false,
   columnGroups,
   columnExtra,
-  columnLead,
   columnCount,
   onColumnEndReached,
   columnFooter,
@@ -94,21 +79,8 @@ export function KanbanBoard<T extends BaseTask>({
   const kanbanData: KanbanItem[] = items.map((item) => ({
     id: item._id,
     name: item.title,
-    column: boardColumn(item),
+    column: item.column,
   }));
-
-  const itemsByStatus = new Map<string, T[]>();
-  for (const status of BOARD_COLUMNS) {
-    itemsByStatus.set(status, []);
-  }
-  for (const item of items) {
-    itemsByStatus.get(boardColumn(item))?.push(item);
-  }
-
-  const countByStatus: Record<string, number> = {};
-  for (const status of BOARD_COLUMNS) {
-    countByStatus[status] = itemsByStatus.get(status)?.length ?? 0;
-  }
 
   const handleDragStart = (event: DragStartEvent) => {
     const item = itemsById.get(String(event.active.id));
@@ -132,26 +104,15 @@ export function KanbanBoard<T extends BaseTask>({
     const activeItemData = itemsById.get(activeId);
     if (!activeItemData) return;
 
-    const overItem = itemsById.get(overId);
-    const from = boardColumn(activeItemData);
     const target =
       BOARD_COLUMNS.find((column) => column === overId) ??
-      (overItem ? boardColumn(overItem) : undefined);
-    if (target === undefined || target === from) return;
-    const status = statusForColumn(target);
-    if (status === null) {
-      toast.info("To send a session for review, @mention someone in its chat.");
-      return;
-    }
-    if (from === "in_review" && target !== "done") {
-      toast.info("This session waits for a reply. It moves back when they answer.");
-      return;
-    }
+      itemsById.get(overId)?.column;
+    if (target === undefined) return;
     setDroppedId(activeId);
     try {
-      await onStatusChange(activeId, status);
+      await onMove(activeItemData, target);
     } catch (err) {
-      console.error("Failed to update status:", err);
+      console.error("Failed to move card:", err);
       toast.error("Could not move the card.");
     }
     setDroppedId(null);
@@ -216,22 +177,15 @@ export function KanbanBoard<T extends BaseTask>({
                       <VirtualKanbanColumn
                         scrollKey={scrollKey}
                         status={status}
-                        items={itemsByStatus.get(status) ?? []}
-                        count={
-                          columnCount?.(status) ?? {
-                            count: countByStatus[status] ?? 0,
-                            capped: false,
-                          }
-                        }
+                        count={columnCount(status)}
                         onEndReached={
                           onColumnEndReached
                             ? () => onColumnEndReached(status)
                             : undefined
                         }
                         footer={columnFooter?.(status)}
-                        groups={columnGroups?.(status, itemsByStatus.get(status) ?? [])}
+                        groups={columnGroups(status)}
                         headerExtra={columnExtra?.(status)}
-                        lead={columnLead?.(status) ?? []}
                         renderCard={renderCard}
                         droppedId={droppedId}
                       />
@@ -246,14 +200,12 @@ export function KanbanBoard<T extends BaseTask>({
   );
 }
 
-function VirtualKanbanColumn<T extends BaseTask>({
+function VirtualKanbanColumn<T extends BoardItem>({
   scrollKey,
   status,
-  items: allItems,
   groups,
   count,
   headerExtra,
-  lead,
   renderCard,
   droppedId,
   onEndReached,
@@ -261,31 +213,28 @@ function VirtualKanbanColumn<T extends BaseTask>({
 }: {
   scrollKey: string;
   status: BoardColumn;
-  items: T[];
-  groups?: KanbanGroup<T>[];
+  groups: KanbanGroup<T>[];
   count: ColumnCount;
   onEndReached?: () => void;
   footer?: ReactNode;
   headerExtra?: ReactNode;
-  lead: ReactNode[];
   renderCard: (item: T) => ReactNode;
   droppedId: string | null;
 }) {
   const { scrollParent, scrollRef } = usePersistedScrollParent(
-    `${scrollKey}/quick-tasks/kanban/${status}`,
+    `${scrollKey}/kanban/${status}`,
   );
 
   const [seen, setSeen] = useState(false);
-  const rows = columnRows(allItems, groups);
+  const rows = columnRows(groups);
   const itemIds = rows.flatMap((row) => (row.kind === "item" ? [row.item._id] : []));
-  const size = quickTaskColumnSize(count, allItems.length, lead.length);
 
   return (
     <KanbanColumn
       id={status}
       config={statusConfig[status]}
-      count={size.count}
-      countLabel={quickTaskCountLabel(size)}
+      count={count.count}
+      countLabel={quickTaskCountLabel(count)}
       headerExtra={headerExtra}
       scrollRef={(node) => {
         scrollRef(node);
@@ -297,7 +246,6 @@ function VirtualKanbanColumn<T extends BaseTask>({
         return watchUntilNearView(node, () => setSeen(true));
       }}
     >
-      {lead}
       <SortableContext items={itemIds}>
         {scrollParent && seen && (
           <Virtuoso
@@ -310,15 +258,15 @@ function VirtualKanbanColumn<T extends BaseTask>({
             itemContent={(index) => {
               const row = rows[index];
               if (row.kind === "header") return row.node;
-              const task = row.item;
+              const { item } = row;
               return (
                 <m.div
                   className="pb-1.5"
                   {...kanbanCardGlide(
-                    task._id === droppedId ? null : task._id,
+                    item._id === droppedId ? null : item._id,
                   )}
                 >
-                  <KanbanCard id={task._id}>{renderCard(task)}</KanbanCard>
+                  <KanbanCard id={item._id}>{renderCard(item)}</KanbanCard>
                 </m.div>
               );
             }}

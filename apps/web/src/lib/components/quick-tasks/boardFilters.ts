@@ -2,7 +2,6 @@ import { usePerAppRows } from "@eva/shared/appFilter";
 import {
   useQuickTaskColumns as useSharedQuickTaskColumns,
   type QuickTaskColumns,
-  type QuickTaskPageRow,
 } from "@eva/shared/quickTaskColumns";
 import { useQueryStates } from "nuqs";
 import type { FunctionReturnType } from "convex/server";
@@ -13,6 +12,7 @@ import {
   type QuickTaskListFilters,
 } from "@eva/shared";
 import {
+  boardShowParser,
   searchParser,
   statusesParser,
   quickTaskSortDirParser,
@@ -27,6 +27,7 @@ export function useQuickTaskFilters(): [
   (patch: Partial<QuickTaskListFilters>) => void,
 ] {
   const [urlFilters, setUrlFilters] = useQueryStates({
+    show: boardShowParser,
     q: searchParser,
     user: quickTaskUserParser,
     tags: quickTaskTagsParser,
@@ -50,7 +51,6 @@ export function useQuickTaskFilters(): [
   return [filters, setParams];
 }
 
-export type QuickTask = QuickTaskPageRow;
 export type { QuickTaskColumns };
 
 export function useQuickTaskColumns(

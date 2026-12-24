@@ -9,14 +9,14 @@ import {
   type WorkSession,
 } from "@eva/shared/workRows";
 import { useState } from "react";
-import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
+import { CenteredSpinner, cn, useRequestConfirm } from "@vvedantb/ui";
 import { WorkAppGroup } from "@/lib/components/sidebar/_components/WorkAppGroup";
 import {
   isWorkRowOpen,
   WorkRows,
   type WorkRowActions,
 } from "@/lib/components/sidebar/_components/WorkRows";
-import { WorkSectionHeader } from "@/lib/components/sidebar/_components/WorkSectionHeader";
+import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { SESSIONS_APP_GROUPS_OPEN_KEY } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import { useOpenChatUnread } from "@/lib/components/sidebar/_utils/useOpenChatUnread";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
@@ -124,11 +124,14 @@ function StatusList({
     <div className="space-y-2">
       {sections.map((section) => (
         <div key={section.key}>
-          <WorkSectionHeader
-            section={section.key}
-            pathname={actions.pathname}
-            onNavigate={actions.onNavigate}
-          />
+          <p
+            className={cn(
+              "flex min-h-8 items-center text-xs font-medium text-muted-foreground",
+              SESSIONS_ROW_X,
+            )}
+          >
+            {section.label}
+          </p>
           <WorkRows
             {...actions}
             layoutId={`work-${section.key}`}
@@ -161,18 +164,6 @@ function AppList({
   });
   return (
     <div className="space-y-2">
-      <div>
-        <WorkSectionHeader
-          section="projects"
-          pathname={actions.pathname}
-          onNavigate={actions.onNavigate}
-        />
-        <WorkSectionHeader
-          section="sessions"
-          pathname={actions.pathname}
-          onNavigate={actions.onNavigate}
-        />
-      </div>
       {groups.map((group) => (
         <WorkAppGroup
           key={group.repo._id}

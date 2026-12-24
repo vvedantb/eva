@@ -15,6 +15,7 @@ import { Route as RepoRouteImport } from './routes/_repo'
 import { Route as AgentCallbackRouteImport } from './routes/agent-callback'
 import { Route as GlobalAutomationsRouteImport } from './routes/_global/automations'
 import { Route as GlobalAveRouteImport } from './routes/_global/ave'
+import { Route as GlobalBoardRouteImport } from './routes/_global/board'
 import { Route as GlobalChangelogRouteImport } from './routes/_global/changelog'
 import { Route as GlobalDocsRouteImport } from './routes/_global/docs'
 import { Route as GlobalDocumentsRouteImport } from './routes/_global/documents'
@@ -171,6 +172,11 @@ const GlobalAutomationsRoute = GlobalAutomationsRouteImport.update({
 const GlobalAveRoute = GlobalAveRouteImport.update({
   id: '/ave',
   path: '/ave',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalBoardRoute = GlobalBoardRouteImport.update({
+  id: '/board',
+  path: '/board',
   getParentRoute: () => GlobalRoute,
 } as any)
 const GlobalChangelogRoute = GlobalChangelogRouteImport.update({
@@ -914,6 +920,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof GlobalSettingsRouteRouteWithChildren
   '/automations': typeof GlobalAutomationsRoute
   '/ave': typeof GlobalAveRoute
+  '/board': typeof GlobalBoardRoute
   '/changelog': typeof GlobalChangelogRoute
   '/docs': typeof GlobalDocsRoute
   '/documents': typeof GlobalDocumentsRoute
@@ -1048,6 +1055,7 @@ export interface FileRoutesByTo {
   '/agent-callback': typeof AgentCallbackRoute
   '/automations': typeof GlobalAutomationsRoute
   '/ave': typeof GlobalAveRoute
+  '/board': typeof GlobalBoardRoute
   '/changelog': typeof GlobalChangelogRoute
   '/docs': typeof GlobalDocsRoute
   '/documents': typeof GlobalDocumentsRoute
@@ -1166,6 +1174,7 @@ export interface FileRoutesById {
   '/_global/settings': typeof GlobalSettingsRouteRouteWithChildren
   '/_global/automations': typeof GlobalAutomationsRoute
   '/_global/ave': typeof GlobalAveRoute
+  '/_global/board': typeof GlobalBoardRoute
   '/_global/changelog': typeof GlobalChangelogRoute
   '/_global/docs': typeof GlobalDocsRoute
   '/_global/documents': typeof GlobalDocumentsRoute
@@ -1303,6 +1312,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/automations'
     | '/ave'
+    | '/board'
     | '/changelog'
     | '/docs'
     | '/documents'
@@ -1437,6 +1447,7 @@ export interface FileRouteTypes {
     | '/agent-callback'
     | '/automations'
     | '/ave'
+    | '/board'
     | '/changelog'
     | '/docs'
     | '/documents'
@@ -1554,6 +1565,7 @@ export interface FileRouteTypes {
     | '/_global/settings'
     | '/_global/automations'
     | '/_global/ave'
+    | '/_global/board'
     | '/_global/changelog'
     | '/_global/docs'
     | '/_global/documents'
@@ -1737,6 +1749,13 @@ declare module '@tanstack/react-router' {
       path: '/ave'
       fullPath: '/ave'
       preLoaderRoute: typeof GlobalAveRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/board': {
+      id: '/_global/board'
+      path: '/board'
+      fullPath: '/board'
+      preLoaderRoute: typeof GlobalBoardRouteImport
       parentRoute: typeof GlobalRoute
     }
     '/_global/changelog': {
@@ -2694,6 +2713,7 @@ interface GlobalRouteChildren {
   GlobalSettingsRouteRoute: typeof GlobalSettingsRouteRouteWithChildren
   GlobalAutomationsRoute: typeof GlobalAutomationsRoute
   GlobalAveRoute: typeof GlobalAveRoute
+  GlobalBoardRoute: typeof GlobalBoardRoute
   GlobalChangelogRoute: typeof GlobalChangelogRoute
   GlobalDocsRoute: typeof GlobalDocsRoute
   GlobalDocumentsRoute: typeof GlobalDocumentsRoute
@@ -2723,6 +2743,7 @@ const GlobalRouteChildren: GlobalRouteChildren = {
   GlobalSettingsRouteRoute: GlobalSettingsRouteRouteWithChildren,
   GlobalAutomationsRoute: GlobalAutomationsRoute,
   GlobalAveRoute: GlobalAveRoute,
+  GlobalBoardRoute: GlobalBoardRoute,
   GlobalChangelogRoute: GlobalChangelogRoute,
   GlobalDocsRoute: GlobalDocsRoute,
   GlobalDocumentsRoute: GlobalDocumentsRoute,

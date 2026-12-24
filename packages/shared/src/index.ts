@@ -270,6 +270,8 @@ export {
   standupEntryTime,
 } from "./standup";
 export {
+  BOARD_SHOWS,
+  BOARD_SHOW_LABELS,
   QUICK_TASK_FILTER_DEFAULTS,
   QUICK_TASK_LIST_DEFAULTS,
   QUICK_TASK_SORT_DEFAULTS,
@@ -303,7 +305,15 @@ export {
   type QuickTaskSortDir,
   type QuickTaskSortField,
   type QuickTaskTimeRange,
+  type BoardShow,
 } from "./quickTaskFilters";
+export {
+  boardCards,
+  boardMove,
+  boardProjects,
+  boardReviewGroups,
+  type BoardCard,
+} from "./workBoard";
 export {
   ENTITY_SECTION,
   entityHref,
@@ -463,10 +473,8 @@ export {
   clearedProjectFilter,
   clearedProjectFilters,
   searchAndSortProjects,
-  searchProjects,
   newProjectSubmitBlocker,
   projectFilterChips,
-  sameHiddenPhases,
   projectProgressSegments,
   toggleHiddenProjectPhase,
   type ProjectFilterKey,

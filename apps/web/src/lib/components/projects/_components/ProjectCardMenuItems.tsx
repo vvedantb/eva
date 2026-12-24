@@ -22,13 +22,12 @@ import {
 import { api, type Id } from "@eva/backend";
 import {
   PROJECT_MENU_LABELS,
-  projectCompletedFailure,
   projectCopyActions,
   projectMenuActions,
   type ProjectCopyAction,
   type ProjectMenuAction,
 } from "@eva/shared";
-import { useAction, useMutation } from "convex/react";
+import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
   IconArrowBackUp,
@@ -44,6 +43,7 @@ import {
   IconUserPlus,
 } from "@tabler/icons-react";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
+import { useSetProjectCompleted } from "@/lib/components/projects/useSetProjectCompleted";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -89,7 +89,7 @@ export function ProjectCardMenuItems({
 }: ProjectCardMenuItemsProps) {
   const prs = useOwnerPullRequests({ kind: "project", projectId });
   const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
-  const setCompleted = useMutation(api.projects.setCompleted);
+  const setCompleted = useSetProjectCompleted();
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Sub = variant === "context" ? ContextMenuSub : DropdownMenuSub;
   const SubTrigger =
@@ -106,14 +106,6 @@ export function ProjectCardMenuItems({
   const labels = PROJECT_MENU_LABELS;
   const groups = projectMenuActions({ archived, completed });
 
-  const setDone = (next: boolean) => {
-    const failure = projectCompletedFailure(next);
-    setCompleted({ id: projectId, completed: next }).catch((error) =>
-      toast.error(convexErrorMessage(error, failure), {
-        id: "project-completed",
-      }),
-    );
-  };
   const hasPrGroup = showPrActions && prs.length > 0;
 
   const copyItem = (action: ProjectCopyAction) => {
@@ -234,14 +226,14 @@ export function ProjectCardMenuItems({
         );
       case "markDone":
         return (
-          <Item key={action} onSelect={() => setDone(true)}>
+          <Item key={action} onSelect={() => void setCompleted(projectId, true)}>
             <IconCheck size={iconSize} />
             {labels.markDone}
           </Item>
         );
       case "reopen":
         return (
-          <Item key={action} onSelect={() => setDone(false)}>
+          <Item key={action} onSelect={() => void setCompleted(projectId, false)}>
             <IconArrowBackUp size={iconSize} />
             {labels.reopen}
           </Item>

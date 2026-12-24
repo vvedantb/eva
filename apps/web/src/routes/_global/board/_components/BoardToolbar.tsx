@@ -24,6 +24,7 @@ import {
   IconCheckbox,
   IconFileImport,
   IconSettings,
+  IconStack2,
   IconFilter,
   IconUser,
   IconTag,
@@ -37,6 +38,8 @@ import type { api } from "@eva/backend";
 import { useQuickTaskFilters } from "@/lib/components/quick-tasks/boardFilters";
 import {
   BOARD_COLUMNS,
+  BOARD_SHOWS,
+  BOARD_SHOW_LABELS,
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_SORT_FIELD_LABELS,
   QUICK_TASK_TIME_RANGES,
@@ -45,6 +48,7 @@ import {
   hasActiveQuickTaskFilters,
   toggleQuickTaskStatus,
   type BoardColumn,
+  type BoardShow,
   type QuickTaskSortDir,
   type QuickTaskSortField,
   type QuickTaskTimeRange,
@@ -59,13 +63,16 @@ const SORT_DIRS = ["asc", "desc"] as const;
 const isSortDir = (v: string): v is QuickTaskSortDir =>
   SORT_DIRS.some((dir) => dir === v);
 
+const isShow = (v: string): v is BoardShow =>
+  BOARD_SHOWS.some((show) => show === v);
+
 const isTimeRange = (v: string): v is QuickTaskTimeRange =>
   QUICK_TASK_TIME_RANGES.some((range) => range === v);
 
 interface BoardToolbarProps {
   searchQuery: string;
   onSearchChange: (v: string | null) => void;
-  hasQuickTasks: boolean;
+  hasWork: boolean;
   pending: boolean;
   isSelecting: boolean;
   onStartSelecting?: () => void;
@@ -80,7 +87,7 @@ interface BoardToolbarProps {
 export function BoardToolbar({
   searchQuery,
   onSearchChange,
-  hasQuickTasks,
+  hasWork,
   pending,
   isSelecting,
   onStartSelecting,
@@ -103,7 +110,7 @@ export function BoardToolbar({
     );
 
   const [filters, setParams] = useQuickTaskFilters();
-  const { statuses, tags, sortField, sortDir, timeRange } = filters;
+  const { show, statuses, tags, sortField, sortDir, timeRange } = filters;
   const visibleStatuses = new Set(statuses);
   const selectedTags = new Set(tags);
 
@@ -138,14 +145,14 @@ export function BoardToolbar({
       <ToggleSearch
         value={searchQuery}
         onChange={onSearchChange}
-        placeholder="Search tasks..."
-        visible={hasQuickTasks}
+        placeholder="Search board..."
+        visible={hasWork}
         variant="large"
       />
       <AnimatePresence initial={false} mode="popLayout">
-        {hasQuickTasks && !isSelecting && onStartSelecting ? (
+        {hasWork && !isSelecting && onStartSelecting ? (
           <m.div
-            key="quick-task-select-action"
+            key="board-select-action"
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
@@ -168,7 +175,7 @@ export function BoardToolbar({
           </m.div>
         ) : null}
       </AnimatePresence>
-      {hasQuickTasks && (
+      {hasWork && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -190,6 +197,26 @@ export function BoardToolbar({
                 <DropdownMenuSeparator />
               </>
             ) : null}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <IconStack2 size={16} className="mr-2" />
+                Show: {BOARD_SHOW_LABELS[show]}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup
+                  value={show}
+                  onValueChange={(v) => {
+                    if (isShow(v)) setParams({ show: v });
+                  }}
+                >
+                  {BOARD_SHOWS.map((option) => (
+                    <DropdownMenuRadioItem key={option} value={option}>
+                      {BOARD_SHOW_LABELS[option]}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <IconSortDescending size={16} className="mr-2" />
