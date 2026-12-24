@@ -22,6 +22,7 @@ import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { resolveProjectBranchName } from "../convex/_git/branchNames";
 import { modules } from "./_helpers/convexModules";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
+import { insertStandaloneSession } from "./_helpers/sessions";
 import { createProjectSession, sessionAndChat } from "./_helpers/projectSessions";
 
 const TIMEOUT_MS = 30_000;
@@ -48,6 +49,11 @@ const vm = (id: string) => ({
   id,
   state: "running",
   createSnapshot: async () => ({ snapshotId: `snap-of-${id}` }),
+  writeFile: nothing,
+  exec: async (command: string) => ({
+    exitCode: 0,
+    output: await vercel.exec(command),
+  }),
   delete: async () => {
     vercel.live.delete(id);
   },
@@ -232,6 +238,55 @@ async function fixture() {
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+test(
+  "a linked repo whose first setup died still gets its dev server",
+  async () => {
+    const f = await fixture();
+    const { sessionId, sessionRepoId } = await f.t.run(async (ctx) => {
+      const sessionId = await insertStandaloneSession(ctx.db, {
+        repoId: f.repoId,
+        userId: f.userId,
+        title: "Two repos",
+        status: "active",
+        sandboxId: "sbx_1",
+      });
+      const sessionRepoId = await ctx.db.insert("sessionRepos", {
+        sessionId,
+        repoId: f.linkedId,
+        installationId: 1,
+        owner: "vvedantb",
+        name: "docs",
+        path: "/tmp/workspace/docs",
+        branchName: "eva/session-1",
+        baseBranch: "main",
+        installDependencies: false,
+        devCommand: "pnpm dev",
+        devPort: 4000,
+      });
+      return { sessionId, sessionRepoId };
+    });
+    let launches = 0;
+    vercel.exec = async (command) => {
+      if (command.includes("tmux send-keys")) launches += 1;
+      return command.includes("/.git ") || command.includes("show-ref")
+        ? "yes"
+        : "free";
+    };
+    const prepare = () =>
+      f.t.action(internal.sandbox.prepareLinkedRepo, {
+        sessionId,
+        sessionRepoId,
+        sandboxId: "sbx_1",
+        repoId: f.repoId,
+      });
+    await prepare();
+    expect(launches).toBe(1);
+    await prepare();
+    expect(launches).toBe(1);
+  },
+  TIMEOUT_MS,
+);
 
 describe("a poll of the seed run", () => {
   const poll = async (files: Record<string, string>) => {
