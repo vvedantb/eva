@@ -255,7 +255,7 @@ export const updateConfig = authMutation({
 
     if (args.deploymentProjectName !== undefined) {
       await ctx.db.patch(args.repoId, {
-        deploymentProjectName: args.deploymentProjectName,
+        deploymentProjectName: args.deploymentProjectName.trim() || undefined,
       });
     }
 

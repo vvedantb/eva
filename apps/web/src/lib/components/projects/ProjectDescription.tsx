@@ -22,9 +22,9 @@ export function ProjectDescription({
 
   const desc = description ?? "";
 
-  const handleSave = (markdown: string) => {
+  const handleSave = (markdown: string, edited: boolean) => {
     const trimmed = markdown.trim();
-    if (trimmed !== desc) {
+    if (edited && trimmed !== desc) {
       updateProject({ id: projectId, description: trimmed });
     }
     setIsEditing(false);

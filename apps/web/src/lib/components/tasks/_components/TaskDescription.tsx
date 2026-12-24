@@ -33,7 +33,8 @@ export function TaskDescription({
   taskId: Id<"sessions">;
 }) {
   const { basePath } = useRepo();
-  const [isEditing, setIsEditing] = useState(false);
+  const [edit, setEdit] = useState<{ from: string; text: string } | null>(null);
+  const isEditing = edit !== null;
   const mentionRef = useRef<DescriptionMentionEditorHandle>(null);
   const addFiles = useAddTaskFiles(taskId);
 
@@ -65,25 +66,20 @@ export function TaskDescription({
   );
 
   const desc = stripHtml(description ?? "");
-  const [editValue, setEditValue] = useState(desc);
-
-  if (!isEditing && editValue !== desc) {
-    setEditValue(desc);
-  }
 
   const handleSave = () => {
-    const tokenized = mentionRef.current?.tokenize(editValue) ?? editValue;
+    if (!edit) return;
+    const tokenized = mentionRef.current?.tokenize(edit.text) ?? edit.text;
     const trimmed = tokenized.trim();
-    if (canEditTaskText && trimmed !== desc) {
+    if (canEditTaskText && edit.text !== edit.from && trimmed !== desc) {
       updateTask({ id: taskId, description: trimmed });
     }
-    setIsEditing(false);
+    setEdit(null);
   };
 
   const handleClick = () => {
     if (!isEditing && canEditTaskText) {
-      setEditValue(desc);
-      setIsEditing(true);
+      setEdit({ from: desc, text: desc });
       requestAnimationFrame(() => {
         const element = mentionRef.current?.getElement();
         if (!element) return;
@@ -114,19 +110,19 @@ export function TaskDescription({
             "cursor-pointer hover:bg-surface-secondary/50",
         )}
       >
-        {isEditing ? (
+        {edit ? (
           <div
             onKeyDown={(event) => {
               if (event.key !== "Escape" || event.defaultPrevented) return;
               event.preventDefault();
               event.stopPropagation();
-              setIsEditing(false);
+              setEdit(null);
             }}
           >
             <DescriptionMentionEditor
               ref={mentionRef}
-              value={editValue}
-              onValueChange={setEditValue}
+              value={edit.text}
+              onValueChange={(text) => setEdit({ ...edit, text })}
               onBlur={handleSave}
               onImageFiles={(files) => void addFiles.add(files)}
               placeholder="Add description..."

@@ -187,6 +187,7 @@ function QuestionCard({ thread }: { thread: RoutedThread }) {
         <TextInput
           value={draft}
           onChangeText={setDraft}
+          editable={!sending}
           multiline
           accessibilityLabel="Your answer"
           placeholder={ROUTED_COPY.answerPlaceholder}

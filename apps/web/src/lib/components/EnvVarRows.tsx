@@ -69,8 +69,8 @@ export function EnvVarRows({
         "env-var-delete",
       );
       reveal.hide(key);
-      setDeleteKey(null);
-      setOpenKey(null);
+      setDeleteKey((current) => (current === key ? null : current));
+      setOpenKey((current) => (current === key ? null : current));
     } catch {
       return;
     }
@@ -182,7 +182,7 @@ function VarDialog({
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
-    if (!editValue.trim() || !onUpsert) return;
+    if (saving || !editValue.trim() || !onUpsert) return;
     setSaving(true);
     try {
       await catchMutationError(
@@ -228,6 +228,7 @@ function VarDialog({
         <div className="space-y-2">
           <Input
             value={editValue}
+            readOnly={saving}
             onChange={(e) => setEditValue(e.target.value)}
             placeholder="Enter new value"
             className="font-mono text-xs"

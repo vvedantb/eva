@@ -52,14 +52,14 @@ export function ProjectOverview({
   const currentUserId = useQuery(api.auth.me, {});
   const updateProject = useMutation(api.projects.update);
   const switchToProjectBranch = useMutation(api.projects.switchToProjectBranch);
-  const [editingContext, setEditingContext] = useState(false);
+  const [contextFrom, setContextFrom] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"priority" | "lead" | null>(null);
   const readOnly = project.archivedAt !== undefined;
   const openSheet = (next: "priority" | "lead") => (readOnly ? undefined : () => setSheet(next));
   const saveContext = (value: string) => {
-    setEditingContext(false);
+    setContextFrom(null);
     const description = value.trim();
-    if (description === (project.description ?? "")) return;
+    if (value === contextFrom || description === (project.description ?? "")) return;
     updateProject({ id: project._id, description }).catch(() => toast.error("Couldn't save project context"));
   };
   const update = (fields: Omit<Parameters<typeof updateProject>[0], "id">, failure: string) => {
@@ -92,10 +92,10 @@ export function ProjectOverview({
         <Text className="font-instrument-sans-medium text-xs" style={{ color: muted, fontWeight: "500" }}>
           Project context
         </Text>
-        {editingContext ? (
+        {contextFrom !== null ? (
           <Textarea
             autoFocus
-            defaultValue={project.description ?? ""}
+            defaultValue={contextFrom}
             accessibilityLabel="Project context"
             onEndEditing={(event) => saveContext(event.nativeEvent.text)}
           />
@@ -104,7 +104,7 @@ export function ProjectOverview({
             accessibilityRole={readOnly ? "text" : "button"}
             accessibilityLabel={readOnly ? "Project context" : "Edit project context"}
             disabled={readOnly}
-            onPress={() => setEditingContext(true)}
+            onPress={() => setContextFrom(project.description ?? "")}
             className="active:opacity-70"
           >
             {project.description ? (

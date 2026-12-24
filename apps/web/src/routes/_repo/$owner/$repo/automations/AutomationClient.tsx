@@ -33,6 +33,7 @@ import { SystemAutomationSettings } from "./_components/SystemAutomationSettings
 import { AutomationModelSection } from "./_components/AutomationModelSection";
 import { EmailSettingsRows } from "./_components/EmailSettingsRows";
 import { TriggerSection } from "./_components/TriggerSection";
+import { useDraftField } from "@eva/shared/draftField";
 import { canRunByHand } from "@eva/shared/automations";
 import { automationTriggerOf } from "./_components/trigger";
 import { LatestRun, RunHistory } from "./_components/RunAccordion";
@@ -173,6 +174,7 @@ export function AutomationClient({
         >
           {automation.systemKey === undefined ? (
             <SettingsForm
+              key={automation._id}
               automation={automation}
               repoOwner={repoOwner}
               repoName={repoName}
@@ -246,15 +248,25 @@ function SettingsForm({
   const titleFieldId = useId();
   const promptFieldId = useId();
 
-  const commit = (
+  const save = (
     fields: Omit<Parameters<typeof updateAutomation>[0], "id">,
   ) =>
     updateAutomation({ id: automation._id, ...fields }).then(
       () => undefined,
-      () => {
+      (error) => {
         toast.error("Couldn't save changes", { id: "automation-saved" });
+        throw error;
       },
     );
+  const commit = (fields: Parameters<typeof save>[0]) =>
+    save(fields).catch(() => undefined);
+  const titleField = useDraftField(automation.title, (title) =>
+    save({ title }),
+  );
+  const promptField = useDraftField(
+    automation.description ?? "",
+    (description) => save({ description }),
+  );
 
   const handleDelete = async () => {
     setIsDeleting(true);
@@ -293,11 +305,9 @@ function SettingsForm({
           <Input
             id={titleFieldId}
             placeholder="Automation title"
-            defaultValue={automation.title}
-            onBlur={(e) => {
-              const val = e.target.value;
-              if (val !== automation.title) commit({ title: val });
-            }}
+            value={titleField.value}
+            onChange={(e) => titleField.setDraft(e.target.value)}
+            onBlur={titleField.commit}
           />
         </SettingsField>
         <SettingsField
@@ -308,11 +318,9 @@ function SettingsForm({
             id={promptFieldId}
             className="min-h-[120px]"
             placeholder="Describe what this automation should do..."
-            defaultValue={automation.description}
-            onBlur={(e) => {
-              const val = e.target.value;
-              if (val !== automation.description) commit({ description: val });
-            }}
+            value={promptField.value}
+            onChange={(e) => promptField.setDraft(e.target.value)}
+            onBlur={promptField.commit}
           />
         </SettingsField>
       </SettingsSection>
