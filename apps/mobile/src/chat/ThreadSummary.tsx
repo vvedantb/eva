@@ -19,7 +19,6 @@ export function ThreadSummary({
   replyCount: number;
   lastReplyAt?: number;
   className?: string;
-  /** Adds Eva's newest answer in one line, for a preview comment in the chat. */
   showAnswer?: boolean;
   onPress: () => void;
 }) {

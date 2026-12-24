@@ -16,7 +16,6 @@ export function ThreadSummary({
   replyCount: number;
   replierIds: readonly Id<"users">[];
   lastReplyAt?: number;
-  /** Adds Eva's newest answer in one line, for a preview comment in the chat. */
   showAnswer?: boolean;
   onOpen: () => void;
 }) {
