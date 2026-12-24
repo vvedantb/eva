@@ -8,7 +8,7 @@ import { modules } from "./_helpers/convexModules";
 const CLERK_ID = "clerk|list-mentions";
 
 test(
-  "a mention stays listed behind 100 newer notifications of other types",
+  "mentions page newest first, behind 100 newer notifications of other types",
   async () => {
     const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
@@ -31,13 +31,25 @@ test(
       for (let i = 0; i < 100; i++) await notify(me, "system", "Noise");
     });
 
-    const mentions = await t
-      .withIdentity({ subject: CLERK_ID })
-      .query(api.notifications.listMentions, {});
+    const page = (cursor: string | null) =>
+      t
+        .withIdentity({ subject: CLERK_ID })
+        .query(api.notifications.listMentions, {
+          paginationOpts: { numItems: 5, cursor },
+        });
+    const titles = (rows: { title: string }[]) => rows.map((n) => n.title);
 
-    expect(mentions.map((n) => n.title)).toEqual(
-      [9, 8, 7, 6, 5, 4, 3, 2].map((i) => `Mention ${i}`),
+    const first = await page(null);
+    expect(titles(first.page)).toEqual(
+      [9, 8, 7, 6, 5].map((i) => `Mention ${i}`),
     );
+    expect(first.isDone).toBe(false);
+
+    const second = await page(first.continueCursor);
+    expect(titles(second.page)).toEqual(
+      [4, 3, 2, 1].map((i) => `Mention ${i}`),
+    );
+    expect(second.isDone).toBe(true);
   },
   30_000,
 );
