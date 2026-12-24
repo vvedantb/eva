@@ -190,7 +190,7 @@ When an account hits its usage limit, Eva continues by herself after the reset. 
 - In a chat, Eva can read the data of any codebase that the person who sent the message can access, not only the chat's own. An automation run reads its own codebase only.
 
 ## Snapshots
-A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild it in [Snapshots](${appSettings}/snapshots), by hand or on a schedule. Rebuild after a change to the build commands or seed data. A seeded snapshot also holds the running database and needs stop commands in the app's config.
+A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild it in [Snapshots](${appSettings}/snapshots), by hand or on a schedule. Rebuild after a change to the build commands or seed data. Each rebuild also updates Chrome, agent-browser, code-server and the command-line tools to their latest versions. A seeded snapshot also holds the running database and needs stop commands in the app's config.
 
 ## Teams, inbox and stats
 - [Teams](/teams): members, codebases, secrets, connections and artifacts. Roles are owner and member. Only owners add members, remove them or change roles.

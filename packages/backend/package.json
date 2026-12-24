@@ -26,7 +26,7 @@
   "description": "",
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.132",
-    "@anthropic-ai/claude-agent-sdk": "0.3.282",
+    "@anthropic-ai/claude-agent-sdk": "0.3.357",
     "@clerk/backend": "^2.33.3",
     "@convex-dev/action-cache": "^0.3.1",
     "@convex-dev/crons": "^0.2.0",
@@ -34,7 +34,7 @@
     "@convex-dev/presence": "^0.3.0",
     "@convex-dev/prosemirror-sync": "^0.2.1",
     "@convex-dev/workflow": "^0.3.4",
-    "@cursor/sdk": "1.0.28",
+    "@cursor/sdk": "1.6.0",
     "@eva/shared": "workspace:*",
     "@jitl/quickjs-singlefile-cjs-release-sync": "^0.32.0",
     "@json-render/core": "0.21.0",

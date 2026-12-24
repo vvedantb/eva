@@ -61,7 +61,7 @@ import { beginSdkAttempt, finishSdkAttempt } from "./attemptResult.js";
 import { resolvePinnedSdkEntry, type JsonLike } from "./claudeSdk.js";
 
 const SDK_PACKAGE = "@cursor/sdk";
-const SDK_VERSION = "1.0.28";
+const SDK_VERSION = "1.6.0";
 const SDK_ENTRY_RELPATH = "/dist/esm/index.js";
 const SDK_SQLITE_ENTRY_RELPATH = "/dist/esm/sqlite.js";
 

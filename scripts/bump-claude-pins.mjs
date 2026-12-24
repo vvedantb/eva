@@ -111,11 +111,6 @@ replaceOnce(
   `const CLAUDE_AGENT_SDK_VERSION = "${latest.sdkVersion}"`,
 );
 replaceOnce(
-  "packages/backend/tests/providerSdkDependenciesContract.test.ts",
-  `const CLAUDE_AGENT_SDK_PIN = "${current.sdkVersion}"`,
-  `const CLAUDE_AGENT_SDK_PIN = "${latest.sdkVersion}"`,
-);
-replaceOnce(
   "packages/backend/package.json",
   `"${SDK_PACKAGE}": "${current.sdkVersion}"`,
   `"${SDK_PACKAGE}": "${latest.sdkVersion}"`,
