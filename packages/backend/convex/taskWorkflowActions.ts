@@ -14,7 +14,6 @@ import {
   findMergedPullRequestUrlForBranch,
   getPullRequest,
   patchPullRequest,
-  refreshPullRequestBodyWithGitHub,
 } from "./_github/pullRequestWrite";
 import { getActionRepoWithAccess } from "./functions";
 import {
@@ -307,20 +306,6 @@ export const updatePrTitle = internalAction({
       );
     }
     return null;
-  },
-});
-
-export const refreshPullRequestBody = internalAction({
-  args: {
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    branchName: v.string(),
-    body: v.string(),
-  },
-  returns: v.string(),
-  handler: async (_ctx, args) => {
-    return await refreshPullRequestBodyWithGitHub(args);
   },
 });
 

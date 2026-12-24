@@ -25,10 +25,6 @@ export type PullRequestCreateParams = PullRequestWriteTarget & {
   draft?: boolean;
 };
 
-export type PullRequestRefreshParams = PullRequestWriteTarget & {
-  body: string;
-};
-
 export type OpenPullRequestRef = {
   url: string;
   number: number;
@@ -175,26 +171,6 @@ export async function createPullRequestWithGitHub(
   }
 
   return prUrl;
-}
-
-export async function refreshPullRequestBodyWithGitHub(
-  args: PullRequestRefreshParams,
-): Promise<string> {
-  const octokit = await getInstallationOctokit(args.installationId);
-  const pr = await findOpenPullRequestForBranch(args);
-  if (!pr) {
-    throw new Error(
-      `No open pull request found for ${args.repoOwner}/${args.repoName}:${args.branchName}`,
-    );
-  }
-
-  await octokit.rest.pulls.update({
-    owner: args.repoOwner,
-    repo: args.repoName,
-    pull_number: pr.number,
-    body: args.body,
-  });
-  return pr.url;
 }
 
 export async function getPullRequest(
