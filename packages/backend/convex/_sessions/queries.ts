@@ -1,4 +1,4 @@
-import { isSomeoneElsesPersonal } from "./personal";
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";

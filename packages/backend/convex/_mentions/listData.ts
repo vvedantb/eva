@@ -1,5 +1,4 @@
-import { isSomeoneElsesOffBoard } from "@eva/shared/sessionBoard";
-import { isSomeoneElsesPersonal } from "../_sessions/personal";
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { v } from "convex/values";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -220,7 +219,7 @@ async function repoMentionItems(
     ...docs.map(docItem),
     ...sessions.map(sessionItem),
     ...projects
-      .filter((project) => !isSomeoneElsesOffBoard(project, viewerId))
+      .filter((project) => !isSomeoneElsesPersonal(project, viewerId))
       .map(projectItem),
     ...filterLiveTasks(taskArrays.flat(), archivedProjects).map(projectSessionItem),
   ];
@@ -268,7 +267,7 @@ async function searchRepoItems(
     ...projects
       .filter(
         (project) =>
-          project.archivedAt === undefined && !isSomeoneElsesOffBoard(project, viewerId),
+          project.archivedAt === undefined && !isSomeoneElsesPersonal(project, viewerId),
       )
       .slice(0, SEARCH_PER_KIND)
       .map(projectItem),

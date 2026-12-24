@@ -31,6 +31,7 @@ export async function createProjectForSessions(
     sessions: readonly Doc<"sessions">[];
     userId: Id<"users">;
     name?: string;
+    personal: true | undefined;
   },
 ): Promise<Doc<"projects">> {
   const [home] = oldestFirst(params.sessions);
@@ -41,6 +42,7 @@ export async function createProjectForSessions(
   const projectId = await ctx.db.insert("projects", {
     repoId: home.repoId,
     userId: params.userId,
+    personal: params.personal,
     title,
     rawInput,
     description: rawInput,
@@ -84,6 +86,7 @@ export const groupIntoProject = authMutation({
     const project = await createProjectForSessions(ctx, {
       sessions,
       userId: ctx.userId,
+      personal: sessions.every((session) => session.personal) ? true : undefined,
     });
     movable.sort((a, b) => a.session._creationTime - b.session._creationTime);
     for (const { session, creator } of movable) {
@@ -151,6 +154,7 @@ export async function groupSpawnedSession(
   const project = await createProjectForSessions(ctx, {
     sessions: [params.source, spawned],
     userId: params.userId,
+    personal: params.source.personal,
   });
   await reserveProjectForLaterSpawns(ctx, params.source, project);
   await moveSessionIntoProject(ctx, {

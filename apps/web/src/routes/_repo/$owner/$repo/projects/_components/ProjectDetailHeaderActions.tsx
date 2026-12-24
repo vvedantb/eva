@@ -68,7 +68,7 @@ export function ProjectDetailHeaderActions({
     title: project.title,
     description: project.description,
     creatorId: project.userId,
-    offBoard: project.offBoard,
+    personal: project.personal,
     projectLead: project.projectLead,
     href: segment ? `${projectsPath}/${segment}` : undefined,
     branchName: project.branchName,

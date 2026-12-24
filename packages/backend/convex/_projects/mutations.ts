@@ -2,7 +2,7 @@ import { reopenProject } from "./completion";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import { ConvexError, v } from "convex/values";
 import { tokenizedToDisplayText } from "@eva/shared";
-import { projectBoardAction } from "@eva/shared/sessionBoard";
+import { boardAction } from "@eva/shared/boardAction";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { sendOwnerChatMessage } from "../_sessions/execution";
 import { aiModelValidator, priorityValidator } from "../validators";
@@ -46,6 +46,7 @@ export const create = authMutation({
     const projectId = await ctx.db.insert("projects", {
       repoId: args.repoId,
       userId: ctx.userId,
+      personal: true,
       title,
       rawInput: prompt,
       description: tokenizedToDisplayText(prompt),
@@ -220,19 +221,19 @@ export const setCompleted = authMutation({
   },
 });
 
-/** Puts a project on the Board or takes it off (`projectBoardAction` says who may). */
+/** Puts a project on the Board or takes it off (`boardAction` says who may). */
 export const setOnBoard = authMutation({
   args: { id: v.id("projects"), onBoard: v.boolean() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
     assertProjectNotArchived(project);
-    const action = projectBoardAction(project, ctx.userId);
+    const action = boardAction(project, ctx.userId);
     if (action === null) {
       throw new ConvexError("Only the project's creator or lead can change this.");
     }
     if (action === (args.onBoard ? "add" : "remove")) {
-      await ctx.db.patch(args.id, { offBoard: args.onBoard ? undefined : true });
+      await ctx.db.patch(args.id, { personal: args.onBoard ? undefined : true });
     }
     return null;
   },

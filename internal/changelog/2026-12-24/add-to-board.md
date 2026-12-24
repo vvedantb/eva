@@ -1,6 +1,6 @@
-# Add a session to the Board, or take it off
+# One Board rule for sessions and projects
 
-- A personal session has an Add to Board chip above the message box, so you can share it before it has a PR or a mention.
-- Remove from Board, in the session menu and the menu of its Board card, takes your own session off the Board. A later PR does not put it back; mentioning a teammate does.
-- Only the person who started the session sees these. Web and phone.
-- A project's menu and its Board card have Remove from Board too, for its creator and its lead. The project stays in their own sidebar and leaves teammates' lists, Timeline and search. Add to Board in the same menu, or a mention, brings it back.
+- New work starts off the Board and shows in your own sidebar. Mention a teammate in it, or select Add to Board, and it joins the Board. A PR no longer adds it.
+- Add to Board is a chip above the message box and an item in the right-click menu. Remove from Board is in the menu of the Board card and the sidebar row.
+- A project follows the same rule, for its creator and its lead. A project's sessions follow the project.
+- Save to board and Schedule still put a session on the Board at once. Work already on the Board stays there. Web and phone.

@@ -118,25 +118,21 @@ describe("personal sessions", () => {
   );
 
   test(
-    "a draft PR puts it on the Board, and it stays when the PR closes",
+    "a PR does not put it on the Board",
     async () => {
       const f = await fixture();
       const sessionId = await f.submit("run");
-      const record = (state: "draft" | "closed", pr: number) =>
-        f.t.run(async (ctx) => {
-          await recordPullRequest(ctx, {
-            owner: { kind: "session", sessionId },
-            repoId: f.repoId,
-            prUrl: `https://github.com/vvedantb/eva/pull/${pr}`,
-            state,
-            primary: true,
-            origin: "eva",
-          });
+      await f.t.run(async (ctx) => {
+        await recordPullRequest(ctx, {
+          owner: { kind: "session", sessionId },
+          repoId: f.repoId,
+          prUrl: "https://github.com/vvedantb/eva/pull/1",
+          state: "open",
+          primary: true,
+          origin: "eva",
         });
-      await record("draft", 1);
-      expect(await f.boardIds()).toEqual([sessionId]);
-      await record("closed", 2);
-      expect(await f.boardIds()).toEqual([sessionId]);
+      });
+      expect(await f.boardIds()).toEqual([]);
     },
     TIMEOUT_MS,
   );
@@ -165,7 +161,7 @@ describe("personal sessions", () => {
   );
 
   test(
-    "the starter adds and removes it; a later PR leaves a removed one off, a mention brings it back",
+    "the starter adds and removes it, and a mention brings it back",
     async () => {
       const f = await fixture();
       const sessionId = await f.submit("run");
@@ -177,16 +173,6 @@ describe("personal sessions", () => {
       await expect(setOnBoard(f.teammate, false)).rejects.toThrow("Only the person who started");
 
       await setOnBoard(f.starter, false);
-      await f.t.run(async (ctx) => {
-        await recordPullRequest(ctx, {
-          owner: { kind: "session", sessionId },
-          repoId: f.repoId,
-          prUrl: "https://github.com/vvedantb/eva/pull/3",
-          state: "open",
-          primary: true,
-          origin: "eva",
-        });
-      });
       expect(await f.boardIds()).toEqual([]);
       expect((await seenBy(f.teammate, f.repoId)).listed).toBe(0);
 
@@ -223,20 +209,16 @@ describe("personal sessions", () => {
   );
 
   test(
-    "a project's creator takes it off the Board and out of a teammate's search; a mention brings it back",
+    "a new project starts off the Board, hidden from a teammate's search, until it is added or someone is mentioned",
     async () => {
       const f = await fixture();
-      const id = await f.t.run((ctx) =>
-        ctx.db.insert("projects", {
-          repoId: f.repoId,
-          userId: f.userId,
-          title: PROMPT,
-          rawInput: PROMPT,
-          numId: 7,
-        }),
-      );
-      const offBoard = async () =>
-        (await f.teammate.query(api.projects.get, { id }))?.offBoard;
+      const id = await f.starter.mutation(api.projects.create, {
+        repoId: f.repoId,
+        rawInput: PROMPT,
+      });
+      await f.t.run((ctx) => ctx.db.patch(id, { title: PROMPT }));
+      const personal = async () =>
+        (await f.teammate.query(api.projects.get, { id }))?.personal;
       const finds = async (user: Fixture["starter"]) => {
         const [picker, spotlight] = await Promise.all([
           user.query(api.mentions.listData, { repoId: f.repoId }),
@@ -248,15 +230,17 @@ describe("personal sessions", () => {
         ];
       };
 
+      expect(await personal()).toBe(true);
+      expect(await finds(f.starter)).toEqual([1, 1]);
+      expect(await finds(f.teammate)).toEqual([0, 0]);
+
+      await f.starter.mutation(api.projects.setOnBoard, { id, onBoard: true });
+      expect(await finds(f.teammate)).toEqual([1, 1]);
       await expect(
         f.teammate.mutation(api.projects.setOnBoard, { id, onBoard: false }),
       ).rejects.toThrow("creator or lead");
-      expect(await finds(f.teammate)).toEqual([1, 1]);
-
       await f.starter.mutation(api.projects.setOnBoard, { id, onBoard: false });
-      expect(await offBoard()).toBe(true);
-      expect(await finds(f.starter)).toEqual([1, 1]);
-      expect(await finds(f.teammate)).toEqual([0, 0]);
+      expect(await personal()).toBe(true);
 
       await f.t.run(async (ctx) => {
         await createNotification(ctx, {
@@ -267,7 +251,26 @@ describe("personal sessions", () => {
           projectId: id,
         });
       });
-      expect(await offBoard()).toBeUndefined();
+      expect(await personal()).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a project grouped from sessions is personal only when all of them are",
+    async () => {
+      const f = await fixture();
+      const [first, second, shared] = [await f.submit("run"), await f.submit("run"), await f.submit("save")];
+      const group = async (sessionIds: Id<"sessions">[]) => {
+        const id = await f.starter.mutation(api.projects.createFromTasks, {
+          repoId: f.repoId,
+          title: PROMPT,
+          sessionIds,
+        });
+        return (await f.starter.query(api.projects.get, { id }))?.personal;
+      };
+      expect(await group([first])).toBe(true);
+      expect(await group([second, shared])).toBeUndefined();
     },
     TIMEOUT_MS,
   );
