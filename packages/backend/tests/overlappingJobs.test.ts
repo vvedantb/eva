@@ -415,7 +415,7 @@ describe("a snapshot build's prep VM", () => {
   );
 
   test(
-    "is deleted when a new build replaces a timed-out one",
+    "is deleted when a new build replaces one that stopped without a result",
     async () => {
       vi.useFakeTimers({ toFake: ["setTimeout"] });
       const f = await fixture();
@@ -427,6 +427,33 @@ describe("a snapshot build's prep VM", () => {
       await f.asUser.mutation(api.repoSnapshots.startBuild, { repoSnapshotId });
       await settle(f);
       expect(vercel.live.has("sbx_1")).toBe(false);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "is kept while its build still works, however long that takes",
+    async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout"] });
+      const f = await fixture();
+      const { repoSnapshotId } = await f.t.run(async (ctx) => ({
+        repoSnapshotId: await ctx.db.insert("repoSnapshots", {
+          repoId: f.repoId,
+          schedule: "manual",
+          createdAt: 0,
+          updatedAt: 0,
+        }),
+      }));
+      const buildId = await f.asUser.mutation(api.repoSnapshots.startBuild, {
+        repoSnapshotId,
+      });
+      await f.t.run((ctx) =>
+        ctx.db.patch(buildId, { startedAt: Date.now() - 52 * 60_000 }),
+      );
+      await f.t.mutation(internal.repoSnapshots.triggerScheduledBuild, {
+        repoSnapshotId,
+      });
+      expect((await f.t.run((ctx) => ctx.db.get(buildId)))?.status).toBe("running");
     },
     TIMEOUT_MS,
   );

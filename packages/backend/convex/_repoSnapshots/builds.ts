@@ -11,7 +11,7 @@ import {
   snapshotBuildFields,
 } from "../validators";
 import { authQuery, authMutation, getRepoWithAccess } from "../functions";
-import { workflow, cancelTrackedWorkflow } from "../workflowManager";
+import { workflow, cancelTrackedWorkflow, isTrackedWorkflowRunning } from "../workflowManager";
 import { sanitizeSeededApps } from "./sanitizeSeededApps";
 import { listSandboxOwnerRows } from "../_sandbox/owner";
 
@@ -21,7 +21,6 @@ const snapshotBuildReturnValidator = v.object({
   ...snapshotBuildFields,
 });
 
-const STALE_BUILD_MS = 30 * 60 * 1000;
 const MAX_CRON_RETRIES = 2;
 
 async function resolveBuildKind(
@@ -73,20 +72,14 @@ export const claimPrepSandbox = internalMutation({
   },
 });
 
-async function expireStaleBuild(
+async function isBuildWorking(
   ctx: MutationCtx,
-  runningBuild: Doc<"snapshotBuilds"> | null,
+  latest: Doc<"snapshotBuilds"> | null,
 ): Promise<boolean> {
-  if (!runningBuild || runningBuild.status !== "running") return false;
-  if (Date.now() - runningBuild.startedAt > STALE_BUILD_MS) {
-    await abandonBuild(
-      ctx,
-      runningBuild,
-      `Build timed out (exceeded ${STALE_BUILD_MS / 60_000} minutes)`,
-    );
-    return false;
-  }
-  return true;
+  if (latest?.status !== "running") return false;
+  if (await isTrackedWorkflowRunning(ctx, latest.workflowId)) return true;
+  await abandonBuild(ctx, latest, "The build stopped without a result");
+  return false;
 }
 
 function sanitizeBuildForReturn(build: Doc<"snapshotBuilds">) {
@@ -151,7 +144,7 @@ export const triggerScheduledBuild = internalMutation({
       .order("desc")
       .first();
 
-    if (await expireStaleBuild(ctx, runningBuild)) return null;
+    if (await isBuildWorking(ctx, runningBuild)) return null;
 
     const now = Date.now();
     const kind = await resolveBuildKind(ctx, config.repoId);
@@ -240,7 +233,7 @@ export const startBuild = authMutation({
       .order("desc")
       .first();
 
-    if (await expireStaleBuild(ctx, runningBuild)) {
+    if (await isBuildWorking(ctx, runningBuild)) {
       throw new Error("A build is already running for this snapshot");
     }
 
