@@ -25,9 +25,9 @@ import { entityPathSegment } from "@/lib/numId";
 import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 import {
   SessionDialogs,
-  type SessionMarkDoneTarget,
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
+import type { SessionMarkDoneTarget } from "@/lib/components/sidebar/MarkDoneDialog";
 
 /**
  * Every app's open projects and standalone sessions in one list: status

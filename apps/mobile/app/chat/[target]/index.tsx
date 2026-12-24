@@ -651,10 +651,11 @@ export default function ChatScreen() {
             closedReason={closedReason}
             onStop={stopTurn}
             markDoneChip={
-              ownSession && !ownSession.archived ? (
+              sessionTarget && !sessionTarget.archived ? (
                 <MarkDoneChip
                   onMarkDone={() => {
-                    void sessionActions.markDone(ownSession.id);
+                    if (working) void sessionActions.run("markDone", sessionTarget);
+                    else void sessionActions.markDone(sessionTarget.sessionId);
                   }}
                 />
               ) : null

@@ -116,9 +116,9 @@ export function ChatPanel({
           isSandboxActive={isSandboxActive}
         />
       )}
-      statusChips={
+      statusChips={(state) => (
         <>
-          <MarkDoneChip session={session} />
+          <MarkDoneChip session={session} isExecuting={state.isExecuting} />
           {hideBackgroundChips ? null : (
             <BackgroundProcessesChip
               sessionId={sessionId}
@@ -126,7 +126,7 @@ export function ChatPanel({
             />
           )}
         </>
-      }
+      )}
     />
   );
 }
