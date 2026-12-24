@@ -93,8 +93,10 @@ import {
 import { userAuth } from "../_auth/currentUser";
 import { isTaskEvent, newestChatRows } from "../_messages/taskEvents";
 import {
+  answerThreadOf,
   claimUsageLimitedComments,
   moveCommentAnswers,
+  returnAnswerToThread,
 } from "../_messages/commentAnswers";
 
 export type TurnSettings = {
@@ -258,6 +260,7 @@ async function threadTurnMessage(
 ): Promise<{ message: string; replyTo?: Id<"messages"> }> {
   const root = replyTo === undefined ? null : await ctx.db.get(replyTo);
   if (!root) return { message: content };
+  if (root.content === content) return { message: content, replyTo: root._id };
   return {
     message: await buildThreadPrompt(ctx.db, { root, ask: content, session }),
     replyTo: root._id,
@@ -426,6 +429,7 @@ export const retryLastTurnWithAccount = authMutation({
       )),
     });
 
+    const thread = failed && (await answerThreadOf(ctx, chat._id, failed));
     const answerId = await stageAndStartChatTurn(ctx, {
       context,
       repo,
@@ -434,7 +438,7 @@ export const retryLastTurnWithAccount = authMutation({
       ...(await threadTurnMessage(
         ctx,
         session,
-        failed?.replyTo,
+        thread,
         userMessage.content,
       )),
       settings: {
@@ -449,6 +453,7 @@ export const retryLastTurnWithAccount = authMutation({
     });
     if (failed?.replyTo === undefined) {
       await claimUsageLimitedComments(ctx, chat._id, answerId);
+      if (failed && thread) await returnAnswerToThread(ctx, failed, thread);
     } else {
       await moveCommentAnswers(ctx, failed._id, answerId);
     }

@@ -252,6 +252,44 @@ describe("a preview comment's work in a project", () => {
   );
 
   test(
+    "a chat message steered into a comment's turn is answered in the chat",
+    async () => {
+      const f = await fixture();
+      const askId = await f.t.run((ctx) =>
+        ctx.db.insert("messages", {
+          parentId: f.chatId,
+          role: "user",
+          content: "When do we ship?",
+          timestamp: Date.now(),
+          userId: f.userId,
+        }),
+      );
+      const { turn, placeholderMessageId } = await coordinatorTurn(
+        f,
+        `<reply to="${f.commentId}">I sent it to task 1.</reply><reply to="${askId}">On Friday.</reply>`,
+      );
+      const rows = await f.t.run(async (ctx) => {
+        await ctx.db.patch(placeholderMessageId, { replyTo: f.commentId });
+        const [session, chat] = await Promise.all([
+          ctx.db.get(f.coordinatorId),
+          ctx.db.get(f.chatId),
+        ]);
+        if (!session || !chat) throw new Error("coordinator chat missing");
+        await splitCoordinatorTurnReply(ctx, { session, chat, turn: { ...turn, replyTo: f.commentId } });
+        const messages = await ctx.db.query("messages").collect();
+        return messages
+          .filter((row) => row.role === "assistant")
+          .map((row) => ({ text: row.content, replyTo: row.replyTo }));
+      });
+      expect(rows).toEqual([
+        { text: "I sent it to task 1.", replyTo: f.commentId },
+        { text: "On Friday.", replyTo: undefined },
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "the migration moves old follow-ups into the thread once and leaves the direct reply",
     async () => {
       const f = await fixture();

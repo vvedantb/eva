@@ -28,19 +28,28 @@ function isQuotablePersonMessage(
   );
 }
 
+function threadOfPart(
+  quoted: Doc<"messages"> | undefined,
+  turnThread: Id<"messages"> | undefined,
+): Id<"messages"> | undefined {
+  if (quoted === undefined) return turnThread;
+  return quoted.annotation === undefined ? undefined : quoted._id;
+}
+
 /**
  * Splits a finished coordinator reply by topic (`splitCoordinatorReply`):
  * the turn's bubble keeps the first part, and each next part becomes its own
  * assistant row, each with a quote of the person's message it answers. A
- * thread turn or a failed turn posts one bubble with no quote; only the
- * `<reply>` tags come out. Runs in the
- * same mutation that writes the reply, so no client sees the tags.
+ * failed turn posts one bubble with no quote; only the `<reply>` tags come
+ * out. Runs in the same mutation that writes the reply, so no client sees the
+ * tags.
  *
- * On an automatic wake turn only preview comments are quoted, even a single
- * one, and those parts leave the main chat: each posts in its comment's
- * thread and notifies the commenter. The turn's own row takes the first part
- * that stays in the chat, and moves to a thread only when none does. The
- * quote stays on thread parts: `unansweredComment` and `evaPostsOf` read it.
+ * A part that answers a preview comment posts in that comment's thread and
+ * notifies the commenter, and a part that answers a chat message posts in the
+ * main chat. Any other part stays where the turn answers. On an automatic wake
+ * turn only preview comments are quoted, even a single one. The turn's own row
+ * takes the first part that stays, and moves only when none does. The quote
+ * stays on thread parts: `unansweredComment` and `evaPostsOf` read it.
  */
 export async function splitCoordinatorTurnReply(
   ctx: MutationCtx,
@@ -59,7 +68,7 @@ export async function splitCoordinatorTurnReply(
   }
 
   const wake = isCoordinatorWakePrompt(turn.prompt);
-  const quotable = turn.replyTo === undefined && reply.errorType === undefined;
+  const quotable = reply.errorType === undefined;
   const quotedIds = quotable
     ? new Set(
         parseReplyParts(reply.content).flatMap((part) =>
@@ -86,19 +95,19 @@ export async function splitCoordinatorTurnReply(
   const bubbles = parts.map((part) => {
     const quoted =
       part.quotedMessageId === undefined ? undefined : rows.get(part.quotedMessageId);
-    return { text: part.text, quoted, thread: wake ? quoted : undefined };
+    return { text: part.text, quoted, threadId: threadOfPart(quoted, turn.replyTo) };
   });
-  const own = bubbles.find((bubble) => bubble.thread === undefined) ?? bubbles[0];
+  const own = bubbles.find((bubble) => bubble.threadId === turn.replyTo) ?? bubbles[0];
   if (!own) return;
   const finishedAt = reply.finishedAt ?? Date.now();
   for (const bubble of bubbles) {
-    const { quoted, thread } = bubble;
+    const { quoted, threadId } = bubble;
     const placed = {
       content: bubble.text,
       replyQuote: quoted
         ? { messageId: quoted._id, text: replyQuoteText(quoted.content) }
         : undefined,
-      replyTo: thread?._id,
+      replyTo: threadId,
     };
     if (bubble === own) {
       await ctx.db.patch(reply._id, placed);
@@ -112,12 +121,12 @@ export async function splitCoordinatorTurnReply(
         ...placed,
       });
     }
-    if (thread === undefined) continue;
-    await bumpThreadRoot(ctx, thread._id, undefined, finishedAt);
-    if (thread.userId === undefined) continue;
+    if (threadId === undefined || (bubble === own && threadId === turn.replyTo)) continue;
+    await bumpThreadRoot(ctx, threadId, undefined, finishedAt);
+    if (threadId === turn.replyTo || quoted?.userId === undefined) continue;
     await notifyThreadAnswer(ctx, {
-      askerId: thread.userId,
-      rootId: thread._id,
+      askerId: quoted.userId,
+      rootId: threadId,
       content: bubble.text,
       surface: { kind: "session", session, chat },
     });

@@ -98,6 +98,7 @@ import {
 import { errorMessage } from "@vvedantb/server";
 import { settleSessionPrs } from "../_agentTasks/settle";
 import { insertTurnFollowUp } from "../_messages/replies";
+import { showLimitedAnswerInChat } from "../_messages/commentAnswers";
 import {
   isReadOnlySandboxOwner,
   isStandaloneSession,
@@ -897,6 +898,7 @@ async function notifyAnswerInThread(
     turn.placeholderMessageId === undefined
       ? null
       : await ctx.db.get(turn.placeholderMessageId);
+  if (answer !== null && answer.replyTo !== turn.replyTo) return;
   await notifyThreadAnswer(ctx, {
     askerId: turn.askedBy,
     rootId: turn.replyTo,
@@ -974,6 +976,9 @@ export const saveResult = internalMutation({
     if (outcome === "publish-failure" || outcome === "no-target") return null;
     if (turn) {
       await splitCoordinatorTurnReply(ctx, { session, chat, turn });
+      if (turn.placeholderMessageId !== undefined) {
+        await showLimitedAnswerInChat(ctx, turn.placeholderMessageId);
+      }
     }
 
     const now = Date.now();

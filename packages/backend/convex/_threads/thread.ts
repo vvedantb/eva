@@ -7,6 +7,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { getSessionChatWithAccess } from "../_sessionChats/helpers";
 import { isTaskEvent } from "../_messages/taskEvents";
+import { messageMediaStorageIds } from "../_messages/media";
 import { MAX_THREAD_REPLIES } from "../_messages/replies";
 import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 import { findOpenTurn } from "../_chat/turnStore";
@@ -22,6 +23,8 @@ import {
   authorFields,
   authorOf,
   peopleOf,
+  replyOf,
+  replyValidator,
   postedCommentValidator,
   postedComments,
   usageLimitWait,
@@ -162,7 +165,10 @@ export async function threadOf(
       text: eva
         ? withAbsoluteEvaLinks(tokenizedToDisplayText(content))
         : tokenizedToDisplayText(content),
-      attachments: await attachmentsOf(ctx, row.attachmentStorageIds),
+      attachments: await attachmentsOf(ctx, [
+        ...(row.attachmentStorageIds ?? []),
+        ...messageMediaStorageIds(row),
+      ]),
       timestamp: row.timestamp,
       working: rowWorking,
     };
@@ -176,6 +182,34 @@ export async function threadOf(
     Promise.all(rows.map(postOf)),
   ]);
   return rootView ? { root: rootView, posts } : null;
+}
+
+export const latestAnswerValidator = v.union(
+  v.null(),
+  v.object({ status: v.literal("question") }),
+  replyValidator,
+);
+
+/** Eva's newest reply in a thread, for the line under its root in the chat. */
+export async function latestAnswerIn(
+  ctx: QueryCtx,
+  rootId: Id<"messages">,
+): Promise<Infer<typeof latestAnswerValidator>> {
+  let repliedSince = false;
+  for await (const row of ctx.db
+    .query("messages")
+    .withIndex("by_reply_to", (q) => q.eq("replyTo", rootId))
+    .order("desc")) {
+    if (row.isSystemAlert === true || isTaskEvent(row)) continue;
+    if (row.role !== "assistant") {
+      repliedSince = true;
+      continue;
+    }
+    return !repliedSince && row.pendingQuestion !== undefined
+      ? { status: "question" }
+      : replyOf(row);
+  }
+  return null;
 }
 
 export async function threadQuestionOf(
