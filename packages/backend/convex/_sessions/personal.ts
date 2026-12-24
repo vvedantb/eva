@@ -1,5 +1,6 @@
 import { boardAction } from "@eva/shared/boardAction";
 import { ConvexError, v } from "convex/values";
+import { LIST_LIMIT } from "../_shared/readLimits";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
@@ -30,7 +31,7 @@ export const listManagedBoardRepoIds = authQuery({
       ctx.db
         .query("teamMembers")
         .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-        .collect(),
+        .take(LIST_LIMIT),
     ]);
     const managed = memberships.filter(
       (membership) => user?.isAdmin === true || membership.role === "owner",
@@ -40,7 +41,7 @@ export const listManagedBoardRepoIds = authQuery({
         ctx.db
           .query("githubRepos")
           .withIndex("by_team", (q) => q.eq("teamId", teamId))
-          .collect(),
+          .take(LIST_LIMIT),
       ),
     );
     return repos.flat().map((repo) => repo._id);

@@ -29,6 +29,7 @@ import type { TabGroupColor } from "@/lib/components/sidebar/session-tabs/tabGro
 export const TAB_PREFERRED_WIDTH_REM = 14;
 
 interface ChromeTabSession extends SessionMenuSession {
+  userId: Id<"users">;
   _creationTime: number;
   updatedAt?: number;
   numId?: number;
