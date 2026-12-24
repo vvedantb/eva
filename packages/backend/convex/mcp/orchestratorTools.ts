@@ -433,7 +433,7 @@ export function fleetTools(
           },
           z.string(),
         );
-        await ctx.runAction(internal.mcp.nodeActions.orchestratorSetWatch, {
+        await ctx.runAction(internal.mcp.nodeActions.watchCreatedWork, {
           clerkUserId,
           kind: "project",
           id: projectId,

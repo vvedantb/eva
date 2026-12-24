@@ -17,6 +17,12 @@ export const updateTaskArgs = {
   tags: v.optional(v.array(v.string())),
   baseBranch: v.optional(v.string()),
   priority: v.optional(v.union(priorityValidator, v.null())),
+  coordinator: v.optional(
+    v.object({
+      projectId: v.id("projects"),
+      phaseLabel: v.optional(v.string()),
+    }),
+  ),
 };
 
 type UpdateTaskArgs = ObjectType<typeof updateTaskArgs>;
@@ -32,6 +38,8 @@ export function buildTaskUpdates(args: UpdateTaskArgs): TaskUpdates {
   if (args.baseBranch !== undefined) updates.baseBranch = args.baseBranch;
   if (args.priority !== undefined)
     updates.priority = args.priority ?? undefined;
+  if (args.coordinator?.phaseLabel !== undefined)
+    updates.phaseLabel = args.coordinator.phaseLabel.trim() || undefined;
   return updates;
 }
 

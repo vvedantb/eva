@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import {
   notePreviewStartupFailure,
@@ -47,6 +47,7 @@ import {
   stopReasonValidator,
   type StopReason,
 } from "../_sandbox/stopReason";
+import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { touchUserActivity } from "../_sandbox/activity";
 import { sandboxStartupEntityId } from "@eva/shared";
 import {
@@ -335,10 +336,14 @@ export const stopSandbox = authMutation({
   },
 });
 
-export const requestStopSandbox = internalMutation({
+/** Parks a fork's source. Refused while a turn is open, so a fork never stops a running agent. */
+export const parkForkSource = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
+    if (await hasOpenChatTurn(ctx.db, args.sessionId)) {
+      throw new ConvexError("Wait for the current turn to finish, then fork.");
+    }
     await requestSessionSandboxStop(ctx, args.sessionId);
     return null;
   },

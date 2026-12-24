@@ -13,6 +13,7 @@ import {
   type EntityRef,
 } from "./entityRef";
 import {
+  guarded,
   mcpCallAsUser,
   mcpGetContext,
   type McpCredentials,
@@ -403,26 +404,28 @@ ${DECISION_RULE}`,
         const built = buildAnswerMap(questions, answers);
         if ("error" in built) return toolErrorResult(built.error);
 
-        await mcpCallAsUser(
-          ctx,
-          clerkUserId,
-          {
-            type: "mutation",
-            path: "pendingQuestions:answer",
-            args: {
-              entityId: row.entityId,
-              toolUseId: row.toolUseId,
-              answer: JSON.stringify(built.answers),
+        return await guarded(async () => {
+          await mcpCallAsUser(
+            ctx,
+            clerkUserId,
+            {
+              type: "mutation",
+              path: "pendingQuestions:answer",
+              args: {
+                entityId: row.entityId,
+                toolUseId: row.toolUseId,
+                answer: JSON.stringify(built.answers),
+              },
             },
-          },
-          z.null(),
-        );
+            z.null(),
+          );
 
-        return toolJsonResult({
-          questionId: row.questionId,
-          chat: describePendingRow(row).chat,
-          answers: built.answers,
-          status: "answered",
+          return toolJsonResult({
+            questionId: row.questionId,
+            chat: describePendingRow(row).chat,
+            answers: built.answers,
+            status: "answered",
+          });
         });
       },
     }),

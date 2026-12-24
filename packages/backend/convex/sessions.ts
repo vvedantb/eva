@@ -30,7 +30,7 @@ export {
   startSandbox,
   forcePushBranch,
   stopSandbox,
-  requestStopSandbox,
+  parkForkSource,
 
   patchSessionDevServer,
   sandboxReady,

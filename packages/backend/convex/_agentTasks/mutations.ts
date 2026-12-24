@@ -50,6 +50,10 @@ import {
   logTaskUpdateActivity,
   updateTaskArgs,
 } from "./updateTask";
+import {
+  assertCoordinatorMayDelete,
+  assertCoordinatorMayEdit,
+} from "../_projects/coordinatorGuards";
 import { closeTaskReports } from "../_projects/reports";
 import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
@@ -107,6 +111,13 @@ export const update = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await editableWork(ctx, args.id);
+    if (args.coordinator) {
+      await assertCoordinatorMayEdit(
+        ctx.db,
+        args.coordinator.projectId,
+        session,
+      );
+    }
     if (args.repoId !== undefined && args.repoId !== session.repoId) {
       await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
       await moveWorkToRepo(ctx, session, args.repoId);
@@ -237,11 +248,17 @@ export const removeAttachment = authMutation({
 
 /** Deletes a piece of work (soft): its sandbox stops and it leaves every list; `restoreWork` brings it back. */
 export const archive = authMutation({
-  args: { id: v.id("sessions") },
+  args: {
+    id: v.id("sessions"),
+    coordinatorOf: v.optional(v.id("projects")),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getTaskWithAccess(ctx.db, args.id, ctx.userId);
     if (session.workStatus === "draft") throw new ConvexError("Delete the draft instead");
+    if (args.coordinatorOf) {
+      await assertCoordinatorMayDelete(ctx.db, args.coordinatorOf, session);
+    }
     await archiveAgentTask(ctx, args.id);
     await retireOwnedSession(ctx, { kind: "work", sessionId: args.id });
     if (session.projectId) await onProjectTasksChanged(ctx, session.projectId);
