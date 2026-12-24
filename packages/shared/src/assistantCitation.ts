@@ -6,6 +6,7 @@ export const ASSISTANT_CITATION_MAX_CHARS = 2_000;
 
 export interface AssistantCitation {
   readonly id: string;
+  readonly kind: "reply" | "cite";
   readonly author: "assistant" | "user";
   readonly messageId: string;
   readonly text: string;
@@ -100,6 +101,7 @@ export function appendCitationsToPrompt(
 export function createCitation(input: {
   messageId: string;
   text: string;
+  kind?: AssistantCitation["kind"];
   author?: AssistantCitation["author"];
 }): AssistantCitation | null {
   const text = input.text.replace(/\s+/g, " ").trim();
@@ -110,6 +112,7 @@ export function createCitation(input: {
   if (messageId.length === 0) return null;
   return {
     id: `cite:${messageId}:${text.slice(0, 24)}:${Date.now()}`,
+    kind: input.kind ?? "cite",
     author: input.author ?? "assistant",
     messageId,
     text,
@@ -144,6 +147,7 @@ export function citeMessage(
     messageTextPreview(ownWords, Infinity) || message.content.trim();
   return createCitation({
     messageId: message._id,
+    kind: "reply",
     author: message.role === "assistant" ? "assistant" : "user",
     text:
       text.length > ASSISTANT_CITATION_MAX_CHARS
@@ -152,19 +156,25 @@ export function citeMessage(
   });
 }
 
+/** A message answers one message, so a new reply replaces the last one. Cited passages add up. */
 export function addCitation(
   citations: ReadonlyArray<AssistantCitation>,
   citation: AssistantCitation,
 ): AssistantCitation[] {
-  const alreadyQuoted = citations.some(
+  if (citation.kind === "reply") {
+    return [citation, ...citations.filter((item) => item.kind !== "reply")];
+  }
+  const alreadyCited = citations.some(
     (item) =>
+      item.kind === "cite" &&
       item.messageId === citation.messageId && item.text === citation.text,
   );
-  return alreadyQuoted ? [...citations] : [...citations, citation];
+  return alreadyCited ? [...citations] : [...citations, citation];
 }
 
 export const DEMO_ASSISTANT_CITATION: AssistantCitation = {
   id: "cite-demo-1",
+  kind: "cite",
   author: "assistant",
   messageId: "msg_demo_assistant",
   text: "The billing empty state should list the last four invoices, not a generic placeholder.",
