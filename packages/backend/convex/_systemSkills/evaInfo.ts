@@ -162,7 +162,7 @@ Routines run inside one chat. Ask in the chat ("every weekday at 9, check the er
 
 [Automations](${repoPath}/automations) run for a codebase, on a schedule or on a GitHub event. Each run has its own history. Options: Report only (no code changes), Actions (turn findings into sessions), Send email, Share across apps. Run Now works for scheduled automations, not for event ones.
 
-The Automations Hub installs built-in ones:
+The Automations Hub, first in the Automations sidebar, installs built-in ones. Pick the app at the top of the page:
 ${systemAutomationLines()}
 
 ## Documents, Testing Arena and artifacts
