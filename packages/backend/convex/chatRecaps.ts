@@ -31,6 +31,7 @@ import { isTaskEvent } from "./_messages/taskEvents";
 export const RECAP_AWAY_MS = 30 * 60 * 1000;
 export const RECAP_REVISIT_MS = 4 * 60 * 60 * 1000;
 
+const RECAP_WRITER_LIMIT_MS = 11 * 60 * 1000;
 const MESSAGES_PER_CHAT = 60;
 const TASK_CHATS_MAX = 20;
 const MESSAGES_PER_TASK_CHAT = 10;
@@ -132,7 +133,8 @@ async function startRecap(
 
 /**
  * "Recap chat" in the chat menu: a recap of the whole chat. A second click
- * while one is still being written does nothing.
+ * while one is still being written does nothing; a writer past the action time
+ * limit is dead, so the click starts a new one.
  */
 export const requestFull = authMutation({
   args: { parentId: chatParentIdValidator },
@@ -140,13 +142,20 @@ export const requestFull = authMutation({
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
     const existing = await getRecapRow(ctx.db, ctx.userId, args.parentId);
-    if (existing?.kind === "full" && existing.text === undefined) return null;
+    const now = Date.now();
+    if (
+      existing?.kind === "full" &&
+      existing.text === undefined &&
+      now - existing.createdAt < RECAP_WRITER_LIMIT_MS
+    ) {
+      return null;
+    }
     await startRecap(ctx, {
       userId: ctx.userId,
       parentId: args.parentId,
       kind: "full",
       since: 0,
-      now: Date.now(),
+      now,
     });
     return null;
   },

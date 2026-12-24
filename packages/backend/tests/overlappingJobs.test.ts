@@ -2,6 +2,9 @@ import { convexTest } from "convex-test";
 import presenceTest from "@convex-dev/presence/test";
 import workflowTest from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as Octokit from "octokit";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -31,6 +34,7 @@ const vercel = {
   deletedSnapshots: new Array<string>(),
   duringCreate: nothing,
   credentialsRevoked: false,
+  exec: async (_command: string) => "",
 };
 const github = {
   liveGrant: "grant-1",
@@ -160,7 +164,9 @@ mock.module("../convex/envVarResolver", () => ({
 const realHelpers = { ...RuntimeHelpers };
 mock.module("../convex/_sandbox_runtime/helpers", () => ({
   ...realHelpers,
-  execHandle: async () => "",
+  getSandboxHandle: async (_ctx: object, _repoId: string, id: string) => vm(id),
+  execHandle: async (_handle: object, command: string) =>
+    await vercel.exec(command),
   resolveSandboxContext: async () => ({
     client,
     sandboxEnvVars: {},
@@ -192,6 +198,7 @@ beforeEach(() => {
     deletedSnapshots: [],
     duringCreate: nothing,
     credentialsRevoked: false,
+    exec: async () => "",
   });
   Object.assign(github, {
     liveGrant: "grant-1",
@@ -225,6 +232,56 @@ async function fixture() {
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+describe("a poll of the seed run", () => {
+  const poll = async (files: Record<string, string>) => {
+    const f = await fixture();
+    const dir = mkdtempSync(join(tmpdir(), "seed-poll-"));
+    for (const [name, text] of Object.entries(files)) {
+      writeFileSync(join(dir, name), text);
+    }
+    vercel.exec = async (command) => {
+      const shell = Bun.spawn(
+        ["bash", "-lc", command.replaceAll("/tmp/", `${dir}/`)],
+        { stdout: "pipe", stderr: "ignore" },
+      );
+      return await new Response(shell.stdout).text();
+    };
+    return await f.t.action(internal.snapshotActions.pollSeedRun, {
+      repoId: f.repoId,
+      sandboxId: "sbx_1",
+    });
+  };
+  const log = "SEEDRUN-STAGE:install\n";
+
+  test(
+    "says the run failed when its script was killed",
+    async () => {
+      expect(
+        await poll({ "seedrun.sh": "#!/bin/bash", "seedrun.log": log }),
+      ).toEqual({ state: "failed:exited", stage: "install" });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "keeps the end the script reported",
+    async () => {
+      const script = { "seedrun.sh": "#!/bin/bash" };
+      expect(
+        await poll({ ...script, "seedrun.log": log, ".seedrun-done": "" }),
+      ).toEqual({ state: "done", stage: "install" });
+      expect(
+        await poll({ ...script, "seedrun.log": `${log}SEEDRUN-FAILED:seed-0\n` }),
+      ).toEqual({ state: "failed:seed-0", stage: "install" });
+      expect(await poll(script)).toEqual({
+        state: "failed:exited-no-log",
+        stage: null,
+      });
+    },
+    TIMEOUT_MS,
+  );
+});
 
 describe("a snapshot build's prep VM", () => {
   async function runningBuild(f: Fixture, startedAt: number) {
