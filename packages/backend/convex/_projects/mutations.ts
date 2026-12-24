@@ -2,6 +2,7 @@ import { reopenProject } from "./completion";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import { ConvexError, v } from "convex/values";
 import { tokenizedToDisplayText } from "@eva/shared";
+import { projectBoardAction } from "@eva/shared/sessionBoard";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { sendOwnerChatMessage } from "../_sessions/execution";
 import { aiModelValidator, priorityValidator } from "../validators";
@@ -214,6 +215,24 @@ export const setCompleted = authMutation({
       await ctx.db.patch(args.id, { completedAt: Date.now() });
       await closeProjectChatAsks(ctx, args.id);
       await syncProjectSession(ctx, args.id);
+    }
+    return null;
+  },
+});
+
+/** Puts a project on the Board or takes it off (`projectBoardAction` says who may). */
+export const setOnBoard = authMutation({
+  args: { id: v.id("projects"), onBoard: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
+    assertProjectNotArchived(project);
+    const action = projectBoardAction(project, ctx.userId);
+    if (action === null) {
+      throw new ConvexError("Only the project's creator or lead can change this.");
+    }
+    if (action === (args.onBoard ? "add" : "remove")) {
+      await ctx.db.patch(args.id, { offBoard: args.onBoard ? undefined : true });
     }
     return null;
   },

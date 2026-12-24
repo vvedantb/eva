@@ -116,6 +116,7 @@ export function ProjectCard({
     projectId,
     title,
     description,
+    creatorId: userId,
     projectLead,
     href,
     showOpenInNewTab: true,

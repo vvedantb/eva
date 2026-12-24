@@ -223,6 +223,56 @@ describe("personal sessions", () => {
   );
 
   test(
+    "a project's creator takes it off the Board and out of a teammate's search; a mention brings it back",
+    async () => {
+      const f = await fixture();
+      const id = await f.t.run((ctx) =>
+        ctx.db.insert("projects", {
+          repoId: f.repoId,
+          userId: f.userId,
+          title: PROMPT,
+          rawInput: PROMPT,
+          numId: 7,
+        }),
+      );
+      const offBoard = async () =>
+        (await f.teammate.query(api.projects.get, { id }))?.offBoard;
+      const finds = async (user: Fixture["starter"]) => {
+        const [picker, spotlight] = await Promise.all([
+          user.query(api.mentions.listData, { repoId: f.repoId }),
+          user.query(api.spotlight.search, { query: "research competitor" }),
+        ]);
+        return [
+          picker.filter((item) => item.kind === "project").length,
+          spotlight.filter((hit) => hit.type === "project").length,
+        ];
+      };
+
+      await expect(
+        f.teammate.mutation(api.projects.setOnBoard, { id, onBoard: false }),
+      ).rejects.toThrow("creator or lead");
+      expect(await finds(f.teammate)).toEqual([1, 1]);
+
+      await f.starter.mutation(api.projects.setOnBoard, { id, onBoard: false });
+      expect(await offBoard()).toBe(true);
+      expect(await finds(f.starter)).toEqual([1, 1]);
+      expect(await finds(f.teammate)).toEqual([0, 0]);
+
+      await f.t.run(async (ctx) => {
+        await createNotification(ctx, {
+          userId: f.teammateId,
+          type: "mention",
+          title: "Look at this",
+          repoId: f.repoId,
+          projectId: id,
+        });
+      });
+      expect(await offBoard()).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "work saved for later cannot leave the Board, where it lives",
     async () => {
       const f = await fixture();

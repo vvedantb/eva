@@ -886,6 +886,7 @@ export const projectPreviewSyncModeValidator = v.union(
 
 export const projectFields = {
   ...entityNumIdFields,
+  offBoard: v.optional(v.literal(true)),
   archivedAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
   repoId: v.id("githubRepos"),
