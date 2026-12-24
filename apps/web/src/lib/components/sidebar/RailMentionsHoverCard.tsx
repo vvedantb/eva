@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { usePaginatedQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
@@ -13,8 +13,32 @@ import {
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
+  Spinner,
 } from "@vvedantb/ui";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
+
+const PAGE_SIZE = 20;
+const LOAD_AHEAD_PX = 120;
+
+function LoadMoreOnView({ onView }: { onView: () => void }) {
+  return (
+    <li
+      aria-hidden
+      className="h-px"
+      ref={(node) => {
+        if (!node) return;
+        const observer = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) onView();
+          },
+          { root: node.parentElement, rootMargin: `${LOAD_AHEAD_PX}px` },
+        );
+        observer.observe(node);
+        return () => observer.disconnect();
+      }}
+    />
+  );
+}
 
 function MentionAvatar({ userId }: { userId: Id<"users"> | undefined }) {
   return (
@@ -30,9 +54,17 @@ function MentionAvatar({ userId }: { userId: Id<"users"> | undefined }) {
 
 function MentionsList({ onNavigate }: { onNavigate: () => void }) {
   const navigate = useNavigate();
-  const mentions = useQuery(api.notifications.listMentions, {});
+  const {
+    results: mentions,
+    status,
+    loadMore,
+  } = usePaginatedQuery(
+    api.notifications.listMentions,
+    {},
+    { initialNumItems: PAGE_SIZE },
+  );
 
-  if (mentions === undefined) {
+  if (status === "LoadingFirstPage") {
     return <CenteredSpinner label="Loading mentions" className="min-h-40" />;
   }
   if (mentions.length === 0) {
@@ -44,7 +76,7 @@ function MentionsList({ onNavigate }: { onNavigate: () => void }) {
     );
   }
   return (
-    <ul className="flex flex-col gap-0.5">
+    <ul className="scrollbar scroll-fade flex max-h-80 flex-col gap-0.5 overflow-y-auto overscroll-contain">
       {mentions.map((mention) => {
         const href = mention.href;
         return (
@@ -79,6 +111,14 @@ function MentionsList({ onNavigate }: { onNavigate: () => void }) {
           </li>
         );
       })}
+      {status === "CanLoadMore" ? (
+        <LoadMoreOnView onView={() => loadMore(PAGE_SIZE)} />
+      ) : null}
+      {status === "LoadingMore" ? (
+        <li className="flex justify-center py-2">
+          <Spinner size="sm" aria-label="Loading more mentions" />
+        </li>
+      ) : null}
     </ul>
   );
 }

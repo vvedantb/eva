@@ -3,6 +3,7 @@ import {
   internalQuery,
   internalMutation,
 } from "./_generated/server";
+import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v, type Infer } from "convex/values";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { entityHref, projectEvaPath, projectTaskPath, repoBasePath } from "@eva/shared";
@@ -54,8 +55,6 @@ export const EMAIL_SEND_DELAY_MS = 15 * 60 * 1000;
 export const HIGH_URGENCY_EMAIL_DELAY_MS = 60_000;
 
 const DIGEST_SCAN_LIMIT = 200;
-
-const RECENT_MENTIONS_LIMIT = 8;
 
 /**
  * Where a notification opens on the web: the page of its doc, project
@@ -419,18 +418,18 @@ export const list = authQuery({
   },
 });
 
-/** The current user's latest mentions, newest first, archived ones included. */
+/** The current user's mentions, newest first, a page at a time, archived ones included. */
 export const listMentions = authQuery({
-  args: {},
-  returns: v.array(notificationValidator),
-  handler: async (ctx) =>
+  args: { paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(notificationValidator),
+  handler: async (ctx, args) =>
     ctx.db
       .query("notifications")
       .withIndex("by_user_and_type", (q) =>
         q.eq("userId", ctx.userId).eq("type", "mention"),
       )
       .order("desc")
-      .take(RECENT_MENTIONS_LIMIT),
+      .paginate(args.paginationOpts),
 });
 
 /**
