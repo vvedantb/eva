@@ -6,8 +6,9 @@ import {
   needsYouGroupForSession,
 } from "@eva/shared/needsYou";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
-import { isNeedsYouNotification } from "@eva/shared/notificationRouting";
+import { isNeedsYouNotification, NEEDS_YOU_TYPES } from "@eva/shared/notificationRouting";
 import { authQuery, hasRepoAccess, hasTaskAccess, isTaskVisibleTo } from "./functions";
+import { askerName, askText } from "./_mentions/asks";
 import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { gatherAccessibleRepos } from "./_githubRepos/helpers";
@@ -35,6 +36,8 @@ const needsYouRowValidator = v.object({
     v.literal("question"),
     v.literal("review"),
     v.literal("failed"),
+    v.literal("ask"),
+    v.literal("update"),
   ),
   title: v.string(),
   detail: v.optional(v.string()),
@@ -50,9 +53,9 @@ const needsYouRowValidator = v.object({
   href: v.optional(v.string()),
   chatTarget: v.optional(v.string()),
   threadRootId: v.optional(v.id("messages")),
-  chatKey: v.string(),
   numId: v.optional(v.number()),
   notificationId: v.optional(v.id("notifications")),
+  askedBy: v.optional(v.id("users")),
   repoId: v.id("githubRepos"),
   at: v.number(),
 });
@@ -66,13 +69,20 @@ export const list = authQuery({
   returns: v.array(needsYouRowValidator),
   handler: async (ctx, args) => {
     const repos = await inboxRepos(ctx.db, ctx.userId, args.repoId);
-    const { live, asks } = await collectNeedsYou(ctx.db, ctx.userId, repos);
-    return [...live, ...asks];
+    const [perRepo, sessions, notifications] = await Promise.all([
+      Promise.all(repos.map((repo) => repoRows(ctx.db, repo, ctx.userId))),
+      sessionRows(ctx.db, repos, ctx.userId),
+      notificationRows(ctx.db, new Set(repos.map((repo) => repo._id)), ctx.userId),
+    ]);
+    const byKey = new Map<string, NeedsYouRow>();
+    for (const row of [...perRepo.flat(), ...sessions, ...notifications]) {
+      if (!byKey.has(row.key)) byKey.set(row.key, row);
+    }
+    return [...byKey.values()];
   },
 });
 
-/** The repos the Inbox reads: every repo the caller can open, or the one asked for. */
-export async function inboxRepos(
+async function inboxRepos(
   db: DatabaseReader,
   userId: Id<"users">,
   repoId: Id<"githubRepos"> | undefined,
@@ -81,29 +91,6 @@ export async function inboxRepos(
   if (!(await hasRepoAccess(db, repoId, userId))) return [];
   const repo = await db.get(repoId);
   return repo ? [repo] : [];
-}
-
-/**
- * The Needs you rows, split by where they come from: `live` from the state of
- * tasks, sessions and turns, `asks` from unread notifications that ask for
- * the caller in a chat. The Inbox files the two in different groups.
- */
-export async function collectNeedsYou(
-  db: DatabaseReader,
-  userId: Id<"users">,
-  repos: readonly Doc<"githubRepos">[],
-  unread = unreadNotifications(db, userId),
-): Promise<{ live: NeedsYouRow[]; asks: NeedsYouRow[] }> {
-  const [perRepo, sessions, asks] = await Promise.all([
-    Promise.all(repos.map((repo) => repoRows(db, repo, userId))),
-    sessionRows(db, repos, userId),
-    notificationRows(db, new Set(repos.map((repo) => repo._id)), unread),
-  ]);
-  const live = new Map<string, NeedsYouRow>();
-  for (const row of [...perRepo.flat(), ...sessions]) {
-    if (!live.has(row.key)) live.set(row.key, row);
-  }
-  return { live: [...live.values()], asks };
 }
 
 async function repoRows(
@@ -121,19 +108,35 @@ async function repoRows(
 
 const NOTIFICATION_SCAN_LIMIT = 100;
 
-export function unreadNotifications(db: DatabaseReader, userId: Id<"users">) {
-  return db.query("notifications")
-    .withIndex("by_user_and_read", q => q.eq("userId", userId).eq("read", false))
-    .order("desc")
-    .take(NOTIFICATION_SCAN_LIMIT);
+async function unreadNotifications(
+  db: DatabaseReader,
+  userId: Id<"users">,
+): Promise<Doc<"notifications">[]> {
+  const perType = await Promise.all(
+    NEEDS_YOU_TYPES.map((type) =>
+      db
+        .query("notifications")
+        .withIndex("by_user_type_read_urgency", (q) => {
+          const unread = q.eq("userId", userId).eq("type", type).eq("read", false);
+          return type === "mention" ? unread.eq("urgency", "high") : unread;
+        })
+        .order("desc")
+        .take(NOTIFICATION_SCAN_LIMIT),
+    ),
+  );
+  return perType.flat();
 }
 
 async function notificationRows(
   db: DatabaseReader,
   repoIds: ReadonlySet<Id<"githubRepos">>,
-  notifications: Promise<Doc<"notifications">[]>,
+  userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
-  const unread = (await notifications).filter(
+  const [person, notifications] = await Promise.all([
+    db.get(userId),
+    unreadNotifications(db, userId),
+  ]);
+  const unread = notifications.filter(
     (row) =>
       isNeedsYouNotification(row) &&
       row.archivedAt === undefined &&
@@ -149,19 +152,20 @@ async function notificationRows(
       sources.set(chatTarget, pending);
       const source = await pending;
       if (!source) return null;
+      const asker = row.type === "mention" ? await askerName(db, row) : undefined;
       return {
         key: `notification:${row._id}`,
-        group: "question",
-        title: row.title,
-        detail: row.message,
+        ...(asker !== undefined
+          ? { group: "ask", title: `${asker} asked you`, detail: askText(row, person) }
+          : { group: "update", title: row.title, detail: row.message }),
         source: source.kind,
         projectTitle: source.projectTitle,
         projectId: source.projectId,
         href: row.href,
         chatTarget,
         threadRootId: row.threadRootId,
-        chatKey: chatTarget,
         notificationId: row._id,
+        askedBy: asker !== undefined ? row.askedBy : undefined,
         repoId,
         at: row.remindedAt ?? row.createdAt,
       };
@@ -281,7 +285,6 @@ async function projectRows(
                 ? projectTaskPath(base, project.numId, session.numId)
                 : undefined,
             chatTarget: String(session._id),
-            chatKey: String(session._id),
             numId: session.numId,
             repoId: repo._id,
             at: session.updatedAt ?? session._creationTime,
@@ -324,7 +327,6 @@ async function failedRunRows(
         sessionId: session._id,
         href: entityHref("session", repo, session.numId),
         chatTarget: String(session._id),
-        chatKey: String(session._id),
         numId: session.numId,
         repoId: repo._id,
         at: failure.at,
@@ -371,7 +373,6 @@ async function sessionRows(
         prUrl: session.prUrl,
         href: entityHref("session", repo, session.numId),
         chatTarget: String(session._id),
-        chatKey: String(session._id),
         numId: session.numId,
         repoId: repo._id,
         at: session.updatedAt ?? session._creationTime,
@@ -425,7 +426,6 @@ async function questionRows(
           source: "project",
           projectTitle: project.title,
           projectId: project._id,
-          chatKey: String(project._id),
           href: entityHref("project", repo, project.numId),
         };
       }
@@ -437,7 +437,6 @@ async function questionRows(
           ...common,
           title: work.title,
           source: "session",
-          chatKey: String(work._id),
           numId: work.numId,
           href: entityHref("session", repo, work.numId),
         };
@@ -451,7 +450,6 @@ async function questionRows(
         projectTitle: project.title,
         projectId: project._id,
         sessionId: work._id,
-        chatKey: String(work._id),
         numId: work.numId,
         href:
           project.numId !== undefined && work.numId !== undefined

@@ -1,20 +1,7 @@
 import type { NeedsYouReason } from "./projectStatus";
-import { ownerLabel } from "./chatSourceLabel";
 
-export const NEEDS_YOU_GROUPS = [
-  "question",
-  "review",
-  "failed",
-] as const;
-export type NeedsYouGroup = (typeof NEEDS_YOU_GROUPS)[number];
-
-export const NEEDS_YOU_GROUP_LABELS: Record<NeedsYouGroup, string> = {
-  question: "Questions",
-  review: "To review",
-  failed: "Failed",
-};
-
-export type NeedsYouSource = "project" | "quick_task" | "session";
+/** Why work itself waits on the user. */
+export type NeedsYouGroup = "question" | "review" | "failed";
 
 export function needsYouGroupForProjectTask(
   reason: NeedsYouReason | undefined,
@@ -35,27 +22,4 @@ export function needsYouGroupForSession(session: {
   prState?: string;
 }): NeedsYouGroup | undefined {
   return session.prState === "open" ? "review" : undefined;
-}
-
-export function needsYouSourceLabel(row: {
-  source: NeedsYouSource;
-  projectTitle?: string;
-}): string {
-  if (row.source === "project") {
-    return row.projectTitle ? `Project · ${row.projectTitle}` : "Project";
-  }
-  return ownerLabel(row.source);
-}
-
-export function groupNeedsYou<Row extends { group: NeedsYouGroup; at: number }>(
-  rows: readonly Row[],
-): Array<{ group: NeedsYouGroup; label: string; rows: Row[] }> {
-  return NEEDS_YOU_GROUPS.flatMap((group) => {
-    const inGroup = rows
-      .filter((row) => row.group === group)
-      .sort((a, b) => b.at - a.at);
-    return inGroup.length > 0
-      ? [{ group, label: NEEDS_YOU_GROUP_LABELS[group], rows: inGroup }]
-      : [];
-  });
 }

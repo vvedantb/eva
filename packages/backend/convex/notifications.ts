@@ -435,28 +435,9 @@ export const listMentions = authQuery({
 });
 
 /**
- * Returns the number of unread notifications for the current user (capped at
- * 100). Archived rows are excluded — archiving marks a notification read, so
- * they should never sit behind the inbox badge.
- */
-export const countUnread = authQuery({
-  args: {},
-  returns: v.number(),
-  handler: async (ctx) => {
-    const unread = await ctx.db
-      .query("notifications")
-      .withIndex("by_user_and_read", (q) =>
-        q.eq("userId", ctx.userId).eq("read", false),
-      )
-      .take(100);
-    return unread.filter((n) => n.archivedAt === undefined).length;
-  },
-});
-
-/**
- * Marks a single notification as read (its toast was opened). A mention stays
- * unread: it waits until the person posts where they were mentioned, or
- * presses Done (`waitsForReply`).
+ * Marks a single notification as read (its toast was opened). An ask stays
+ * unread: it waits until the person answers the asker or dismisses it
+ * (`waitsForReply`).
  */
 export const markAsRead = authMutation({
   args: { id: v.id("notifications") },
@@ -493,9 +474,8 @@ export const archiveMany = authMutation({
 });
 
 /**
- * Puts archived notifications back in the inbox. Read state is left as it is —
- * archiving marked them read, and undoing the archive should not resurface
- * them as unread.
+ * Undoes `archiveMany`: the notifications go back in the inbox, unread, and an
+ * ask among them waits on its person again. Only unread ones can be dismissed.
  */
 export const unarchiveMany = authMutation({
   args: { ids: v.array(v.id("notifications")) },
@@ -504,8 +484,9 @@ export const unarchiveMany = authMutation({
     const owned = await ownedNotifications(ctx, ctx.userId, args.ids);
     for (const n of owned) {
       if (n.archivedAt === undefined) continue;
-      await ctx.db.patch(n._id, { archivedAt: undefined });
+      await ctx.db.patch(n._id, { archivedAt: undefined, read: false });
     }
+    await syncReviewsOf(ctx, owned);
     return null;
   },
 });

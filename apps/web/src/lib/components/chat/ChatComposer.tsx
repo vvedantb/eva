@@ -60,6 +60,7 @@ import type {
 } from "@/lib/components/chat/chatBodyUtils";
 import type { ComposerPredictionTarget } from "@/lib/hooks/useComposerPrediction";
 import { useQueuedMessageMutations } from "@eva/shared/queuedMessageMutations";
+import { ChatAsksPanel, type ChatAsks } from "@/lib/components/chat/ChatAsksPanel";
 import { PendingQuotesPanel } from "@/lib/components/chat/PendingQuotesPanel";
 import { PendingSketchDrain } from "@/lib/components/chat/_components/PendingSketchDrain";
 
@@ -117,6 +118,7 @@ interface ChatComposerProps {
   hasPendingContext?: boolean;
   allowEmptySubmit?: boolean;
   predictionTarget?: ComposerPredictionTarget;
+  asks?: ChatAsks;
   typing?: Pick<TypingPresence, "onActivity" | "stopTyping">;
 }
 
@@ -148,6 +150,7 @@ export function ChatComposer({
   hasPendingContext = false,
   allowEmptySubmit = false,
   predictionTarget,
+  asks,
   typing,
 }: ChatComposerProps) {
   const simpleModelPicker = useSimpleViewPart("modelPicker");
@@ -321,6 +324,7 @@ export function ChatComposer({
         renderContent={renderQueuedContent}
       />
       {judgesDraft && <ComposerReadinessBanner readiness={readiness} />}
+      {asks ? <ChatAsksPanel key={asks.chatId} {...asks} mentionRef={mentionRef} /> : null}
       <PendingQuotesPanel />
     </>
   );

@@ -371,6 +371,7 @@ export function SandboxChatPanel({
         onOpenDocument={onOpenDocument}
         bubbleChat={bubbleChat}
         onOpenThread={onThreadOpen}
+        asksChatId={entity?.chatId}
         sandboxRunning={isSandboxActive}
         transcriptTail={
           transcriptTail?.(state) ??

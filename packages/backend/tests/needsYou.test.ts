@@ -3,10 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import {
-  groupNeedsYou,
   needsYouGroupForProjectTask,
   needsYouGroupForSession,
-  needsYouSourceLabel,
 } from "@eva/shared/needsYou";
 import { modules } from "./_helpers/convexModules";
 
@@ -25,20 +23,6 @@ describe("Needs you rules", () => {
   test("a session waits for review while its PR is open", () => {
     expect(needsYouGroupForSession({ prState: "open" })).toBe("review");
     expect(needsYouGroupForSession({ prState: "merged" })).toBeUndefined();
-  });
-
-  test("groups keep their order, newest first, and drop empty groups", () => {
-    const groups = groupNeedsYou([
-      { group: "failed" as const, at: 1 },
-      { group: "question" as const, at: 1 },
-      { group: "question" as const, at: 5 },
-    ]);
-    expect(groups.map((group) => group.label)).toEqual(["Questions", "Failed"]);
-    expect(groups[0]?.rows.map((row) => row.at)).toEqual([5, 1]);
-    expect(needsYouSourceLabel({ source: "project", projectTitle: "Checkout" })).toBe(
-      "Project · Checkout",
-    );
-    expect(needsYouSourceLabel({ source: "quick_task" })).toBe("Quick task");
   });
 });
 

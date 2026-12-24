@@ -1,4 +1,3 @@
-import { inboxHooks } from "@eva/shared/inboxHooks";
 import { useEffect, useRef } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
@@ -7,8 +6,9 @@ import { useQueryState } from "nuqs";
 import { IconInbox } from "@tabler/icons-react";
 import {
   inboxChatRefFromHref,
-  inboxDoneTarget,
   inboxHistoryRow,
+  inboxRows,
+  type InboxRow,
 } from "@eva/shared/inbox";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { usePageTitleSync } from "@/lib/contexts/PageTitleContext";
@@ -18,13 +18,10 @@ import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import { InboxList } from "@/lib/components/inbox/InboxList";
 import { InboxActionBar } from "@/lib/components/inbox/InboxActionBar";
 import {
-  focusInboxFrame,
+  answerInInboxFrame,
   InboxPagePreview,
 } from "@/lib/components/inbox/InboxPagePreview";
-import {
-  useInboxDone,
-  type InboxRow,
-} from "@/lib/components/inbox/useInboxDone";
+import { useDismissNotification } from "@/lib/components/notifications/useDismissNotification";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
@@ -35,22 +32,24 @@ export function InboxClient({
 } = {}) {
   const navigate = useNavigate();
   usePageTitleSync("Inbox");
-  const listArgs = repoId === undefined ? {} : { repoId };
   const [history, setHistory] = useQueryState("history", inboxHistoryParser);
-  const inboxRows = useInboxRows(history ? "skip" : listArgs);
+  const waiting = useQuery(
+    api.needsYou.list,
+    history ? "skip" : repoId === undefined ? {} : { repoId },
+  );
   const feed = useQuery(api.notifications.list, history ? { history: true } : "skip");
   const rows: InboxRow[] | undefined = history
     ? feed
         ?.filter((n) => repoId === undefined || n.repoId === repoId)
         .map(inboxHistoryRow)
-    : inboxRows;
+    : waiting && inboxRows(waiting);
   const repos = useQuery(api.githubRepos.list, {});
   const repoById = new Map<Id<"githubRepos">, RepoWithLogo>(
     (repos ?? []).map((repo) => [repo._id, repo]),
   );
   const [selectedKey, setSelectedKey] = useQueryState("item", inboxSelectedParser);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const markDone = useInboxDone(listArgs);
+  const dismissNotification = useDismissNotification();
 
   const selected =
     rows?.find((row) => row.key === selectedKey) ?? rows?.[0];
@@ -63,13 +62,15 @@ export function InboxClient({
     }
   };
 
-  const done = (row: InboxRow) => {
-    if (!inboxDoneTarget(row) || !rows) return;
+  const dismiss = (row: InboxRow) => {
+    if (!row.dismissId || !rows) return;
     const index = rows.findIndex((r) => r.key === row.key);
     const next = rows[index + 1] ?? rows[index - 1];
-    markDone(row);
+    dismissNotification(row.dismissId);
     if (row.key === selected?.key) select(next);
   };
+
+  const answer = (row: InboxRow) => answerInInboxFrame(frameRef.current, row);
 
   const runCommand = (command: InboxKeyCommand, list: InboxRow[]) => {
     const index = selected ? list.findIndex((r) => r.key === selected.key) : -1;
@@ -80,12 +81,8 @@ export function InboxClient({
       setSelectedKey(null);
     } else if (selected) {
       if (command === "open") open(selected);
-      else if (command === "done") done(selected);
-      else if (command === "reply" && selected.kind === "chat") {
-        focusInboxFrame(frameRef.current, "composer");
-      } else if (command === "answer" && selected.action === "answer") {
-        focusInboxFrame(frameRef.current, "question");
-      }
+      else if (command === "dismiss") dismiss(selected);
+      else if (command === selected.action) answer(selected);
     }
   };
 
@@ -139,9 +136,9 @@ export function InboxClient({
                   <h2 className="text-lg font-medium tracking-tight text-balance text-foreground">
                     {selected.title}
                   </h2>
-                  {selected.preview ? (
+                  {selected.detail ? (
                     <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-                      {selected.preview}
+                      {selected.detail}
                     </p>
                   ) : null}
                 </div>
@@ -149,20 +146,19 @@ export function InboxClient({
             ) : (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-4 text-center">
                 <IconInbox className="size-8 text-muted-foreground" />
-                <p className="text-sm text-muted-foreground">Nothing new since you looked</p>
+                <p className="text-sm text-muted-foreground">Nothing waiting on you</p>
               </div>
             )}
             {selected ? (
               <InboxActionBar
                 row={selected}
-                onAnswer={() => focusInboxFrame(frameRef.current, "question")}
-                onReply={() => focusInboxFrame(frameRef.current, "composer")}
+                onAnswer={() => answer(selected)}
                 onOpen={
                   selected.href && isInternalAppHref(selected.href)
                     ? () => open(selected)
                     : undefined
                 }
-                onDone={inboxDoneTarget(selected) ? () => done(selected) : undefined}
+                onDismiss={selected.dismissId ? () => dismiss(selected) : undefined}
               />
             ) : null}
           </div>
@@ -173,8 +169,8 @@ export function InboxClient({
 }
 
 function inboxShowsChatOnly(row: InboxRow): boolean {
-  if (row.threadRootId !== undefined || row.href?.includes("thread=")) return false;
-  return row.kind === "chat" || (row.href !== undefined && inboxChatRefFromHref(row.href) !== undefined);
+  if (row.href === undefined || row.threadRootId !== undefined || row.href.includes("thread=")) return false;
+  return inboxChatRefFromHref(row.href) !== undefined;
 }
 
 type InboxKeyCommand =
@@ -183,7 +179,7 @@ type InboxKeyCommand =
   | "open"
   | "reply"
   | "answer"
-  | "done"
+  | "dismiss"
   | "clear";
 
 const INBOX_KEYS: Record<string, InboxKeyCommand> = {
@@ -192,7 +188,7 @@ const INBOX_KEYS: Record<string, InboxKeyCommand> = {
   Enter: "open",
   r: "reply",
   q: "answer",
-  e: "done",
+  e: "dismiss",
   Escape: "clear",
 };
 
@@ -206,5 +202,3 @@ function inboxKeyCommand(e: KeyboardEvent): InboxKeyCommand | undefined {
   }
   return INBOX_KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 }
-
-const useInboxRows = inboxHooks(useQuery);

@@ -221,6 +221,7 @@ export interface ChatBodyProps {
   bubbleChat?: BubbleChat;
   sendsInstantly?: boolean;
   onOpenThread?: (messageId: string) => void;
+  asksChatId?: Id<"sessionChats">;
 }
 
 export function ChatBody(props: ChatBodyProps) {
@@ -294,6 +295,7 @@ function ChatBodyInner({
   bubbleChat,
   sendsInstantly = false,
   onOpenThread,
+  asksChatId,
 }: ChatBodyProps) {
   const citations = usePendingCitations();
   const snapshots = usePendingPreviewSnapshots();
@@ -926,6 +928,10 @@ function ChatBodyInner({
     citations?.add(citation);
     requestComposerFocus();
   };
+  const showMessage = (messageId: string) => {
+    revealMessage(messageId);
+    citations?.reveal(messageId);
+  };
   const composerShown = !isArchived && !dockedQuestions;
 
   const renderMessage = (message: ChatBodyMessage, isBacklog = false) => {
@@ -1228,6 +1234,11 @@ function ChatBodyInner({
                 hasPendingContext={hasComposerContext}
                 allowEmptySubmit={allowEmptySubmit}
                 predictionTarget={predictionTarget}
+                asks={
+                  asksChatId
+                    ? { chatId: asksChatId, onShow: showMessage, onOpenThread }
+                    : undefined
+                }
               />
             </m.div>
           )}

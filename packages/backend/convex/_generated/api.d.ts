@@ -214,6 +214,7 @@ import type * as _mcp_reportBrokenEnvironmentTool from "../_mcp/reportBrokenEnvi
 import type * as _mcp_sendEmailTool from "../_mcp/sendEmailTool.js";
 import type * as _mcp_submitFeedbackTool from "../_mcp/submitFeedbackTool.js";
 import type * as _measure from "../_measure.js";
+import type * as _mentions_asks from "../_mentions/asks.js";
 import type * as _mentions_bareHarnessCommand from "../_mentions/bareHarnessCommand.js";
 import type * as _mentions_dataKinds from "../_mentions/dataKinds.js";
 import type * as _mentions_extractMentionedUserIds from "../_mentions/extractMentionedUserIds.js";
@@ -489,6 +490,7 @@ import type * as arenaBrowserWorkflow from "../arenaBrowserWorkflow.js";
 import type * as arenaScenarios from "../arenaScenarios.js";
 import type * as artifactState from "../artifactState.js";
 import type * as artifacts from "../artifacts.js";
+import type * as asks from "../asks.js";
 import type * as auth from "../auth.js";
 import type * as automationEmail from "../automationEmail.js";
 import type * as automationTriage from "../automationTriage.js";
@@ -537,7 +539,6 @@ import type * as grokBot from "../grokBot.js";
 import type * as grokBotActions from "../grokBotActions.js";
 import type * as harnessSkills from "../harnessSkills.js";
 import type * as http from "../http.js";
-import type * as inbox from "../inbox.js";
 import type * as legacyIds from "../legacyIds.js";
 import type * as linearActions from "../linearActions.js";
 import type * as logs from "../logs.js";
@@ -884,6 +885,7 @@ declare const fullApi: ApiFromModules<{
   "_mcp/sendEmailTool": typeof _mcp_sendEmailTool;
   "_mcp/submitFeedbackTool": typeof _mcp_submitFeedbackTool;
   _measure: typeof _measure;
+  "_mentions/asks": typeof _mentions_asks;
   "_mentions/bareHarnessCommand": typeof _mentions_bareHarnessCommand;
   "_mentions/dataKinds": typeof _mentions_dataKinds;
   "_mentions/extractMentionedUserIds": typeof _mentions_extractMentionedUserIds;
@@ -1159,6 +1161,7 @@ declare const fullApi: ApiFromModules<{
   arenaScenarios: typeof arenaScenarios;
   artifactState: typeof artifactState;
   artifacts: typeof artifacts;
+  asks: typeof asks;
   auth: typeof auth;
   automationEmail: typeof automationEmail;
   automationTriage: typeof automationTriage;
@@ -1207,7 +1210,6 @@ declare const fullApi: ApiFromModules<{
   grokBotActions: typeof grokBotActions;
   harnessSkills: typeof harnessSkills;
   http: typeof http;
-  inbox: typeof inbox;
   legacyIds: typeof legacyIds;
   linearActions: typeof linearActions;
   logs: typeof logs;
