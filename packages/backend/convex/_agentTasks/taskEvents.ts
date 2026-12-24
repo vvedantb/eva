@@ -10,7 +10,6 @@ type TaskEvent = Infer<typeof taskEventValidator>;
 export type TaskEventSource =
   | { kind: "person"; userId: Id<"users"> }
   | { kind: "pr" }
-  | { kind: "migration" }
   | { kind: "auto" };
 
 export type TaskFieldChange = {

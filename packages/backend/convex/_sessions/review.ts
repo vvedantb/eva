@@ -70,7 +70,7 @@ export async function syncSessionReview(
   ]);
   if (!session) return;
   const asks = mentions.filter(isOpenAsk);
-  const finished = session.workStatus === "done" || session.workStatus === "cancelled";
+  const finished = session.workStatus === "done";
   if (finished) {
     await Promise.all(asks.map((ask) => ctx.db.patch(ask._id, { read: true })));
   }

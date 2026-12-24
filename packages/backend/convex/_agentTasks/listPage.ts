@@ -17,7 +17,7 @@ import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
 import { authQuery, hasRepoAccess } from "../functions";
-import { STORED_TASK_STATUSES, literalUnion } from "../_validators/enums";
+import { literalUnion } from "../_validators/enums";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { POINT_READ_LIMIT } from "../chatReads";
 import {
@@ -110,19 +110,17 @@ function columnStream(
     sort.field === "updatedAt"
       ? "by_repo_project_workStatus_deleted_updatedAt"
       : "by_repo_project_workStatus_deleted_createdAt";
-  const streams = repoIds.flatMap((repoId) =>
-    STORED_TASK_STATUSES[column].map((status) =>
-      stream(ctx.db, schema)
-        .query("sessions")
-        .withIndex(index, (q) =>
-          q
-            .eq("repoId", repoId)
-            .eq("projectId", undefined)
-            .eq("workStatus", status)
-            .eq("deletedAt", undefined),
-        )
-        .order(sort.order),
-    ),
+  const streams = repoIds.map((repoId) =>
+    stream(ctx.db, schema)
+      .query("sessions")
+      .withIndex(index, (q) =>
+        q
+          .eq("repoId", repoId)
+          .eq("projectId", undefined)
+          .eq("workStatus", column)
+          .eq("deletedAt", undefined),
+      )
+      .order(sort.order),
   );
   return mergedStream(streams, [sort.field]).filterWith(async (session) => {
     const work = asWorkSession(session);
@@ -135,24 +133,22 @@ async function readColumn(
   repoIds: Id<"githubRepos">[],
   column: StoredColumn,
 ): Promise<Task[]> {
-  const perIndexRange = await Promise.all(
-    repoIds.flatMap((repoId) =>
-      STORED_TASK_STATUSES[column].map((status) =>
-        ctx.db
-          .query("sessions")
-          .withIndex("by_repo_project_workStatus_deleted_updatedAt", (q) =>
-            q
-              .eq("repoId", repoId)
-              .eq("projectId", undefined)
-              .eq("workStatus", status)
-              .eq("deletedAt", undefined),
-          )
-          .order("desc")
-          .take(LIST_LIMIT),
-      ),
+  const perRepo = await Promise.all(
+    repoIds.map((repoId) =>
+      ctx.db
+        .query("sessions")
+        .withIndex("by_repo_project_workStatus_deleted_updatedAt", (q) =>
+          q
+            .eq("repoId", repoId)
+            .eq("projectId", undefined)
+            .eq("workStatus", column)
+            .eq("deletedAt", undefined),
+        )
+        .order("desc")
+        .take(LIST_LIMIT),
     ),
   );
-  return asWorkSessions(perIndexRange.flat());
+  return asWorkSessions(perRepo.flat());
 }
 
 async function readInReview(

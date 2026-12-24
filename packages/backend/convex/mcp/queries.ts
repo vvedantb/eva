@@ -25,7 +25,6 @@ import {
 import { projectSandboxStatus } from "../_sessions/ownedSession";
 import { listSelectableAccountsFor } from "../_userProviderAccounts/listing";
 import {
-  STORED_TASK_STATUSES,
   SANDBOX_STATUSES,
   getAIModelProvider,
   prOriginValidator,
@@ -410,21 +409,14 @@ async function scanSessions(
   const archivedProjects = await archivedProjectIds(ctx.db, repoId);
   const workStatus = status === undefined ? undefined : asWorkStatus(status);
   if (workStatus !== undefined) {
-    const perStatus = await Promise.all(
-      STORED_TASK_STATUSES[workStatus].map((stored) =>
-        ctx.db
-          .query("sessions")
-          .withIndex("by_repo_workStatus_deleted_creator", (q) =>
-            q
-              .eq("repoId", repoId)
-              .eq("workStatus", stored)
-              .eq("deletedAt", undefined),
-          )
-          .order("desc")
-          .take(take),
-      ),
-    );
-    return liveWorkSessions(perStatus.flat(), archivedProjects).slice(0, take);
+    const rows = await ctx.db
+      .query("sessions")
+      .withIndex("by_repo_workStatus_deleted_creator", (q) =>
+        q.eq("repoId", repoId).eq("workStatus", workStatus).eq("deletedAt", undefined),
+      )
+      .order("desc")
+      .take(take);
+    return liveWorkSessions(rows, archivedProjects);
   }
   if (status !== undefined) {
     const narrowed = asSessionStatus(status);

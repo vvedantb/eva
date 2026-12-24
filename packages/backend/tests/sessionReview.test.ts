@@ -2,10 +2,8 @@ import { convexTest } from "convex-test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from "bun:test";
 import type { BoardColumn } from "@eva/shared";
-import { describeTaskEvent } from "@eva/shared/taskEvents";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import { moveToBoardStatus } from "../convex/_migrations/boardStatuses";
 import schema from "../convex/schema";
 import { readBoard } from "./_helpers/board";
 import { modules } from "./_helpers/convexModules";
@@ -219,62 +217,6 @@ describe("In Review follows who was asked", () => {
       expect((await f.t.run((ctx) => ctx.db.get(askId)))?.read).toBe(true);
       await f.as("Ana").mutation(api.sessions.updateStatus, { id: f.sessionId, status: "in_progress" });
       expect(await waitingOn(f)).toBeUndefined();
-    },
-    TIMEOUT_MS,
-  );
-});
-
-describe("b2Statuses", () => {
-  test(
-    "maps the retired statuses, leaves one line in each chat, and keeps the Board the same",
-    async () => {
-      const f = await fixture();
-      const stored = await f.t.run(async (ctx) => {
-        const base = await ctx.db.get(f.sessionId);
-        if (!base) throw new Error("session missing");
-        const { _id, _creationTime, ...row } = base;
-        const old = [];
-        for (const workStatus of ["code_review", "business_review", "cancelled"] as const) {
-          const sessionId = await ctx.db.insert("sessions", { ...row, workStatus });
-          const chatId = await ctx.db.insert("sessionChats", {
-            sessionId,
-            repoId: f.repoId,
-            userId: f.users.Ana,
-          });
-          old.push({ sessionId, chatId });
-        }
-        return old;
-      });
-      const counts = async () => [
-        await boardCount(f, "todo"),
-        await boardCount(f, "in_progress"),
-        await boardCount(f, "in_review"),
-        await boardCount(f, "done"),
-      ];
-      expect(await counts()).toEqual([0, 3, 0, 1]);
-      const pass = () =>
-        f.t.run(async (ctx) => {
-          for (const row of await ctx.db.query("sessions").collect()) await moveToBoardStatus(ctx, row);
-        });
-      await pass();
-      await pass();
-      expect(await counts()).toEqual([0, 3, 0, 1]);
-      const statuses = await f.t.run((ctx) => Promise.all(stored.map(({ sessionId }) => ctx.db.get(sessionId))));
-      expect(statuses.map((row) => row?.workStatus)).toEqual(["in_progress", "in_progress", "done"]);
-      const lines = await Promise.all(
-        [...stored.map(({ chatId }) => chatId), f.chatId].map(async (parentId) =>
-          (await f.as("Ana").query(api.messages.listTaskEvents, { parentId })).map((event) => {
-            const { actor, action, from, to } = describeTaskEvent(event);
-            return [actor, action, from, to];
-          }),
-        ),
-      );
-      expect(lines).toEqual([
-        [[undefined, "Session moved from", "Code Review (legacy)", "In Progress"]],
-        [[undefined, "Session moved from", "Business Review (legacy)", "In Progress"]],
-        [[undefined, "Session moved from", "Cancelled (legacy)", "Done"]],
-        [],
-      ]);
     },
     TIMEOUT_MS,
   );
