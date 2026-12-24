@@ -9,7 +9,7 @@ import { IconEye, IconGitPullRequest } from "@tabler/icons-react";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 import { useViewPrsChip } from "@/lib/hooks/useViewPrsChip";
-import { COMPOSER_CHIP_CLASS } from "./composerChip";
+import { ComposerChip } from "./ComposerChip";
 
 const CLOSE_DELAY_MS = 150;
 
@@ -34,10 +34,7 @@ export function ViewPrsChip({ owner }: { owner: PrOwnerRef }) {
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        {/* design-check-ignore-next-line — a composer-edge pill (COMPOSER_CHIP_CLASS), as BackgroundProcessesChip; Button would force control height and padding */}
-        <button
-          type="button"
-          className={COMPOSER_CHIP_CLASS}
+        <ComposerChip
           onPointerEnter={(event) => {
             if (event.pointerType === "mouse") openNow();
           }}
@@ -60,7 +57,7 @@ export function ViewPrsChip({ owner }: { owner: PrOwnerRef }) {
               }
             />
           ) : null}
-        </button>
+        </ComposerChip>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
