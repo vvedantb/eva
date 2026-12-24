@@ -622,9 +622,6 @@ importers:
       '@json-render/core':
         specifier: 0.21.0
         version: 0.21.0(zod@4.6.7)
-      '@json-render/react':
-        specifier: 0.21.0
-        version: 0.21.0(react@19.3.0)(zod@4.6.7)
       '@modelcontextprotocol/sdk':
         specifier: ^1.26.0
         version: 1.29.0(zod@4.6.7)

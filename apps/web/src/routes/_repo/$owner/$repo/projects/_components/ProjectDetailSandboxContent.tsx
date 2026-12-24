@@ -170,7 +170,6 @@ export function ProjectDetailSandboxContent({
       isSandboxStopping={isSandboxStopping}
       sandboxStartupActivity={sandboxStartupActivity}
       onOpenFile={openFile}
-      onViewDiff={openDiffs}
       onOpenDocument={openDocument}
       onThreadOpen={taskTabs.openThread}
       isArchived={isArchived}

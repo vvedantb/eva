@@ -34,6 +34,7 @@ import { routineTools } from "./routineTools";
 import { jsonValue } from "../_jev/jsonValue";
 import { evaluateTool } from "../_mcp/evaluateTool";
 import { previewTools } from "../_mcp/previewTools";
+import { composeChatUiPanel } from "../_generativeUi/compose";
 import { renderUiTool } from "../_mcp/renderUiTool";
 import { renderHtmlTool } from "../_mcp/renderHtmlTool";
 import { sendEmailTool } from "../_mcp/sendEmailTool";
@@ -513,40 +514,22 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
   if (entityKind !== undefined && chatContentId !== undefined) {
     tools.push(
       renderUiTool(async (input) => {
-        const outcome = await ctx.runAction(
-          internal.mcp.renderUi.composePanel,
-          {
-            prompt: input.prompt,
-            ...(input.title !== undefined ? { title: input.title } : {}),
-            blocks: input.blocks,
-          },
-        );
-        if (!outcome.ok) return { ok: false, outcome };
-
+        const spec = composeChatUiPanel(input);
+        const elementCount = Object.keys(spec.elements).length;
         const panelId = await ctx.runMutation(internal.chatUi.create, {
           entityKind,
           entityId: chatContentId,
-          prompt: input.prompt,
           ...(input.title !== undefined ? { title: input.title } : {}),
-          spec: outcome.spec,
-          elementCount: outcome.elementCount,
+          spec: JSON.stringify(spec),
+          elementCount,
         });
         if (panelId === null) {
           return {
             ok: false,
-            outcome: {
-              ok: false,
-              errorCode: "invalid_request",
-              error: "This sandbox is not attached to a chat any more.",
-            },
+            error: "This sandbox is not attached to a chat any more.",
           };
         }
-        return {
-          ok: true,
-          panelId,
-          elementCount: outcome.elementCount,
-          elapsedMs: outcome.elapsedMs,
-        };
+        return { ok: true, panelId, elementCount };
       }),
     );
   }

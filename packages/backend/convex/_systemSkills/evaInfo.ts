@@ -203,7 +203,7 @@ A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild 
 Open them from the avatar menu. App settings are behind the gear in the left rail.
 - [Personalisation](/settings/personalisation): a role preset (Business, Developer or Designer) that sets how Eva writes, and custom instructions for every chat. Replies stay short with any role; ask for longer ones in custom instructions.
 - [Theme](/settings/theme) and [Shortcuts](/settings/shortcuts).
-- [Experimental](/settings/experimental): optional features, such as Simple view (hides developer tools), voice dictation, scope check, skill suggestions and reply chime.
+- [Experimental](/settings/experimental): optional features, such as Simple view (hides developer tools), voice dictation, skill suggestions and reply chime.
 - Instructions for one app's agents: [App](${appSettings}/app). It also shows the app's commands.
 - Agent memory (per repo, in [Repository](${appSettings}/config)): agents keep notes in \`.eva/memory\`.
 

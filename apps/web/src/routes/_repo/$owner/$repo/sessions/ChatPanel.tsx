@@ -24,7 +24,6 @@ interface ChatPanelProps {
   isSandboxStopping: boolean;
   onSandboxToggle: (action: "start" | "stop") => void;
   onOpenFile?: (path: string) => void;
-  onViewDiff?: (repoRelativePath?: string) => void;
   onOpenDocument?: (docId: string) => void;
   onThreadOpen: (rootId: string) => void;
   isRouteActive: boolean;
@@ -40,7 +39,6 @@ export function ChatPanel({
   isSandboxStopping,
   onSandboxToggle,
   onOpenFile,
-  onViewDiff,
   onOpenDocument,
   onThreadOpen,
   isRouteActive,
@@ -86,7 +84,6 @@ export function ChatPanel({
       sandboxStartupActivity={sandboxStartupActivity}
       onSandboxToggle={onSandboxToggle}
       onOpenFile={onOpenFile}
-      onViewDiff={onViewDiff}
       onOpenDocument={onOpenDocument}
       onThreadOpen={onThreadOpen}
       onForkTranscript={handleForkTranscript}
