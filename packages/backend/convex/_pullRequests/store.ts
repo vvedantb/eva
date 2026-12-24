@@ -240,7 +240,8 @@ export function allPullRequestsTerminal(
 
 /**
  * Writes an owner's PR summary (`prUrl`, `prState`, `prCount`) onto the
- * session or project row. A PR makes a personal session the team's.
+ * session or project row. A PR makes a personal session the team's,
+ * unless its starter removed it from the Board.
  */
 export async function syncOwnerPrSummary(
   ctx: MutationCtx,
@@ -260,9 +261,11 @@ export async function syncOwnerPrSummary(
     return summary;
   }
   if (owner.kind === "session") {
+    const joinsBoard =
+      summary.prUrl !== undefined && "personal" in doc && doc.personal === true;
     await ctx.db.patch(owner.sessionId, {
       ...summary,
-      ...(summary.prUrl !== undefined ? { personal: undefined } : {}),
+      ...(joinsBoard ? { personal: undefined } : {}),
     });
     await reconcileTaskCloseTimes(ctx, owner.sessionId);
   } else {

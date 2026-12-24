@@ -25,6 +25,7 @@ export function sessionActionTarget({ session, repo }: WorkSessionRow): SessionA
     repoId: repo._id,
     sandboxId: session.sandboxId,
     isExecuting: session.isExecuting,
+    board: session,
   };
 }
 

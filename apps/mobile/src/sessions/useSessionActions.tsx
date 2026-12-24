@@ -10,6 +10,12 @@ import {
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
+  SESSION_BOARD_COPY,
+  sessionBoardAction,
+  type SessionBoardAction,
+  type SessionBoardShape,
+} from "@eva/shared/sessionBoard";
+import {
   IconArrowBackUp,
   IconCheck,
   IconClipboard,
@@ -21,6 +27,7 @@ import {
   IconGitBranch,
   IconGitFork,
   IconGitPullRequest,
+  IconLayoutKanban,
   IconLink,
   IconPencil,
   IconSparkles,
@@ -61,6 +68,7 @@ export type SessionActionTarget = {
   hasUnpushedWork?: boolean;
   sandboxId?: string;
   isExecuting?: boolean;
+  board?: SessionBoardShape;
 };
 
 export const SESSION_ACTION_ITEMS: Record<
@@ -78,6 +86,7 @@ export const SESSION_ACTION_ITEMS: Record<
   commitPush: { label: "Commit & push", icon: IconCloudUpload },
   addToProject: { label: "Add to project", icon: IconFolderPlus },
   groupIntoProject: { label: "Group into project", icon: IconFolders },
+  removeFromBoard: { label: SESSION_BOARD_COPY.remove.label, icon: IconLayoutKanban },
   reopen: { label: DONE_LABELS.reopen, icon: IconArrowBackUp },
   markDone: { label: DONE_LABELS.markDone, icon: IconCheck },
 };
@@ -92,6 +101,8 @@ export function useSessionActions({
   const updateSession = useMutation(api.sessions.update);
   const markSessionDone = useMutation(api.sessions.markDone);
   const reopenSession = useMutation(api.sessions.reopen);
+  const setOnBoard = useMutation(api.sessions.setOnBoard);
+  const viewerId = useQuery(api.auth.me, {});
   const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
   const convex = useConvex();
@@ -127,8 +138,25 @@ export function useSessionActions({
     return SESSION_ACTION_ITEMS[action];
   };
 
+  const boardActionFor = (target: SessionActionTarget): SessionBoardAction | null =>
+    target.board ? sessionBoardAction(target.board, viewerId) : null;
+
+  const runBoardAction = async (action: SessionBoardAction, id: Id<"sessions">): Promise<void> => {
+    const copy = SESSION_BOARD_COPY[action];
+    try {
+      await setOnBoard({ id, onBoard: action === "add" });
+    } catch {
+      toast.error(copy.failure, { id: "session-board" });
+      return;
+    }
+    toast.success(copy.success, {
+      id: "session-board",
+      action: action === "remove" ? { label: "Undo", onPress: () => void runBoardAction("add", id) } : undefined,
+    });
+  };
+
   const actionsFor = (target: SessionActionTarget) =>
-    sessionMenuActions({ ...target, prUrl: target.prUrl ?? prsOf(target)[0]?.prUrl, hideGit: hideGitDetails });
+    sessionMenuActions({ ...target, boardAction: boardActionFor(target), prUrl: target.prUrl ?? prsOf(target)[0]?.prUrl, hideGit: hideGitDetails });
 
   const reopen = (sessionId: Id<"sessions">) => {
     const copy = sessionDoneCopy(false);
@@ -200,6 +228,9 @@ export function useSessionActions({
       case "groupIntoProject":
         setPicked(new Set());
         setGroupTarget(target);
+        return;
+      case "removeFromBoard":
+        void runBoardAction("remove", target.sessionId);
         return;
       case "reopen":
         reopen(target.sessionId);
@@ -428,6 +459,8 @@ export function useSessionActions({
     itemFor,
     run,
     markDone,
+    boardActionFor,
+    runBoardAction,
     dialogs,
   };
 }

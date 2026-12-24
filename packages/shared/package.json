@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./performanceMetrics": "./src/performanceMetrics.ts",
+    "./sessionBoard": "./src/sessionBoard.ts",
     "./sandboxPorts": "./src/sandboxPorts.ts",
     "./chatAvatar": "./src/chatAvatar.ts",
     "./activityTrace": "./src/activityTrace.ts",
