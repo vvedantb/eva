@@ -9,7 +9,6 @@ import {
   aiModelValidator,
   priorityValidator,
 } from "../validators";
-import { ensureSubscribed } from "../taskSubscribers";
 import {
   assertProjectNotArchived,
   authMutation,
@@ -93,11 +92,7 @@ async function joinProject(
   project: Doc<"projects">,
 ): Promise<boolean> {
   if (session.workStatus !== "draft") {
-    await moveSessionIntoProject(ctx, {
-      session,
-      project,
-      creator: session.createdBy ?? session.userId,
-    });
+    await moveSessionIntoProject(ctx, { session, project });
     return false;
   }
   await ctx.db.patch(session._id, { projectId: project._id, updatedAt: Date.now() });
@@ -345,7 +340,6 @@ export async function createTodoTask(
   });
   const sessionId = session._id;
   if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
-  await ensureSubscribed(ctx, sessionId, ctx.userId);
   if (generate) {
     await scheduleGeneratedTitle(
       ctx,
@@ -461,7 +455,6 @@ export const createQuickTasksBatch = authMutation({
         workStatus: "todo",
         description: task.description,
       });
-      await ensureSubscribed(ctx, session._id, ctx.userId);
       sessionIds.push(session._id);
     }
     return sessionIds;
@@ -554,7 +547,6 @@ export const createTasksBatch = authMutation({
         attachmentStorageIds: task.attachmentStorageIds,
         chat,
       });
-      await ensureSubscribed(ctx, session._id, ctx.userId);
       if (generate) {
         await scheduleGeneratedTitle(
           ctx,

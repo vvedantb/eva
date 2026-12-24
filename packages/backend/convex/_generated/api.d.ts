@@ -647,7 +647,6 @@ import type * as snapshotActions from "../snapshotActions.js";
 import type * as snapshotWorkflow from "../snapshotWorkflow.js";
 import type * as spotlight from "../spotlight.js";
 import type * as streaming from "../streaming.js";
-import type * as taskSubscribers from "../taskSubscribers.js";
 import type * as taskWorkflow from "../taskWorkflow.js";
 import type * as taskWorkflowActions from "../taskWorkflowActions.js";
 import type * as teamEnvVars from "../teamEnvVars.js";
@@ -1316,7 +1315,6 @@ declare const fullApi: ApiFromModules<{
   snapshotWorkflow: typeof snapshotWorkflow;
   spotlight: typeof spotlight;
   streaming: typeof streaming;
-  taskSubscribers: typeof taskSubscribers;
   taskWorkflow: typeof taskWorkflow;
   taskWorkflowActions: typeof taskWorkflowActions;
   teamEnvVars: typeof teamEnvVars;

@@ -50,7 +50,6 @@ export function ChatHeader({
   sessionMenu,
   leadingItems = NO_ITEMS,
   usage,
-  subscribe,
   sandbox,
   subtitle,
 }: {
@@ -68,7 +67,6 @@ export function ChatHeader({
   };
   leadingItems?: MenuEntry[];
   usage?: ReactNode;
-  subscribe?: ReactNode;
   sandbox?: ReactNode;
   subtitle?: ReactNode;
 }) {
@@ -132,7 +130,6 @@ export function ChatHeader({
       <HeaderRail>
         {sandbox}
         {usage}
-        {subscribe}
         <DropdownMenu>
           <DropdownMenuTrigger accessibilityLabel="Chat options" hitSlop={4} className="h-11 w-11 items-center justify-center rounded-full active:opacity-70">
             <IconDots size={18} color={foreground} />

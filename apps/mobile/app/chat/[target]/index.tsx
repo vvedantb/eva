@@ -145,7 +145,6 @@ import { useTypingPresence } from "@/chat/useTypingPresence";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { WEB_URL } from "@/config";
 import { useSessionActions } from "@/sessions/useSessionActions";
-import { TaskSubscribers } from "@/quickTasks/TaskSubscribers";
 import { Routines } from "@/routines/Routines";
 import { SessionPromptCard } from "@/sessions/SessionPromptCard";
 import { SessionProperties, standaloneSession, useSessionTask } from "@/sessions/SessionProperties";
@@ -457,7 +456,6 @@ export default function ChatScreen() {
         onStop={stopTurn}
         leadingItems={leadingMenu}
         usage={<UsageButton chat={chat} />}
-        subscribe={sessionTask.kind === "task" ? <TaskSubscribers sessionId={sessionTask.task._id} /> : undefined}
         sandbox={pendingTask ? undefined : <SandboxControl sandbox={sandbox} working={working} />}
         subtitle={projectTask ? <ProjectTaskFacts task={projectTask} /> : undefined}
         sessionMenu={

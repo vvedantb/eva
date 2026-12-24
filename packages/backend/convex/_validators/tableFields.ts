@@ -1172,14 +1172,6 @@ export const queuedMessageFields = {
   taskRun: v.optional(taskRunMarkerValidator),
 };
 
-export const taskSubscriberFields = {
-  sessionId: v.optional(v.id("sessions")),
-  userId: v.id("users"),
-  subscribed: v.boolean(),
-  createdAt: v.number(),
-  updatedAt: v.number(),
-};
-
 export const threadParticipantFields = {
   rootId: v.id("messages"),
   userId: v.id("users"),
