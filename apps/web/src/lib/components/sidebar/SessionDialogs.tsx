@@ -21,7 +21,6 @@ export interface SessionRenameTarget {
 }
 
 interface SessionDialogsProps {
-  pathname: string;
   renameTarget: SessionRenameTarget | null;
   renameValue: string;
   onRenameValueChange: (value: string) => void;
@@ -32,7 +31,6 @@ interface SessionDialogsProps {
 }
 
 export function SessionDialogs({
-  pathname,
   renameTarget,
   renameValue,
   onRenameValueChange,
@@ -105,7 +103,6 @@ export function SessionDialogs({
       </Dialog>
 
       <MarkDoneDialog
-        pathname={pathname}
         target={markDoneTarget}
         onClose={onCloseMarkDone}
         onMarkedDone={onMarkedDone}

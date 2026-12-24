@@ -35,7 +35,6 @@ import { ChatMessage } from "@/lib/components/chat/ChatMessage";
 import { TaskEventLines } from "@/lib/components/chat/TaskEventLines";
 import { placeTaskEvents, useTaskEvents } from "@eva/shared/taskEvents";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
-import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips";
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
 import { PendingWebMcpChips } from "@/lib/components/chat/PendingWebMcpChips";
 import { PendingPullRequestChips } from "@/lib/components/chat/PendingPullRequestChips";
@@ -59,7 +58,12 @@ import {
   SANDBOX_CHAT_COPY,
 } from "@eva/shared";
 import { tokenizedToDisplayText } from "@/lib/components/mentions";
-import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
+import {
+  appendCitationsToPrompt,
+  canQuoteMessage,
+  citeMessage,
+} from "@eva/shared/assistantCitation";
+import { requestComposerFocus } from "@/lib/components/chat/composerFocusRequest";
 import { appendSnapshotsToPrompt } from "@/lib/components/sandbox/previewSnapshot";
 import { appendWebMcpToPrompt } from "@/lib/components/sandbox/previewWebMcp";
 import {
@@ -217,6 +221,7 @@ export interface ChatBodyProps {
   bubbleChat?: BubbleChat;
   sendsInstantly?: boolean;
   onOpenThread?: (messageId: string) => void;
+  asksChatId?: Id<"sessionChats">;
 }
 
 export function ChatBody(props: ChatBodyProps) {
@@ -290,6 +295,7 @@ function ChatBodyInner({
   bubbleChat,
   sendsInstantly = false,
   onOpenThread,
+  asksChatId,
 }: ChatBodyProps) {
   const citations = usePendingCitations();
   const snapshots = usePendingPreviewSnapshots();
@@ -916,6 +922,21 @@ function ChatBodyInner({
 
   const precedingUserTurns = buildPrecedingUserTurns(displayMessages);
 
+  const quoteReply = (message: ChatBodyMessage) => {
+    const citation = citeMessage(message, {
+      currentUserId,
+      teammates: teammates.byId,
+    });
+    if (!citation) return;
+    citations?.add(citation);
+    requestComposerFocus();
+  };
+  const showMessage = (messageId: string) => {
+    revealMessage(messageId);
+    citations?.reveal(messageId);
+  };
+  const composerShown = !isArchived && !dockedQuestions;
+
   const renderMessage = (message: ChatBodyMessage, isBacklog = false) => {
     if (message._id === typingBubbleTurnId) return null;
     if (updateFolds.hidden.has(message._id)) return null;
@@ -990,6 +1011,9 @@ function ChatBodyInner({
             onForkTranscript && canForkMessage(message)
               ? setForkThroughId
               : undefined
+          }
+          onQuoteReply={
+            composerShown && canQuoteMessage(message) ? quoteReply : undefined
           }
           onReply={
             onOpenThread && canForkMessage(message) ? onOpenThread : undefined
@@ -1196,7 +1220,6 @@ function ChatBodyInner({
                 sendsInstantly={sendsInstantly}
                 preInputContent={
                   <>
-                    <PendingCitationChips />
                     <PendingSnapshotChips />
                     <PendingWebMcpChips />
                     <PendingPullRequestChips />
@@ -1214,6 +1237,11 @@ function ChatBodyInner({
                 hasPendingContext={hasComposerContext}
                 allowEmptySubmit={allowEmptySubmit}
                 predictionTarget={predictionTarget}
+                asks={
+                  asksChatId
+                    ? { chatId: asksChatId, onShow: showMessage, onOpenThread }
+                    : undefined
+                }
               />
             </m.div>
           )}

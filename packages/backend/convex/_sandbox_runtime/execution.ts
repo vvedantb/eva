@@ -29,7 +29,6 @@ import {
   ARCHIVED_SANDBOX_READY_TIMEOUT_SECONDS,
   errorMessage,
   signAndLaunchScript,
-  KILL_PRIOR_AGENT_PROCESSES_CMD,
   PREFER_OOM_KILL_LINE,
   backgroundLaunchLine,
   sessionClaudeUuid,
@@ -47,7 +46,7 @@ import { pollPreviewReadiness } from "./previewPoll";
 import { CALLBACK_SCRIPT_FINGERPRINT } from "./callbackScriptFingerprint";
 import {
   buildDaemonAliveCheckCmd,
-  buildKillEntityDaemonCmd,
+  buildKillEntityRunnerCmd,
   entityDaemonPaths,
   SESSION_DAEMON_MUTATIONS,
 } from "./daemonPaths";
@@ -129,7 +128,7 @@ import { vercelAppListenPort } from "./vercelAppPorts";
 import { previewSessionSecret, signUserPreviewGrant } from "../previewGrant";
 import { getPreviewGrantPublicJwk } from "../_auth/previewCommentsToken";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { sessionSystemPrompt } from "../_sessions/coordinatorRules";
 import { sessionOwner, sessionSandboxProfile, type SessionOwner } from "../_sessions/owner";
 import { chatDaemonPrewarmArgsFields } from "../_sessions/daemonPrewarmArgs";
@@ -266,16 +265,26 @@ export async function runStartupCommandsDirect(
   args: { sandboxId: string; repoId: Id<"githubRepos">; rerun?: StartupRerun },
 ): Promise<{ ran: boolean; commandCount: number; errors: string[] }> {
   const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-  const commands = await resolveStartupCommands(ctx, sandbox, args.repoId);
+  const rerun = args.rerun ?? "whenChanged";
+  let commands: string[];
+  let marker: string | null;
+  try {
+    [commands, marker] = await Promise.all([
+      resolveStartupCommands(ctx, sandbox, args.repoId),
+      rerun === "always" ? null : readStartupMarker(sandbox),
+    ]);
+  } catch (error) {
+    const message = `Startup commands did not run, because Eva could not check if they ran before: ${errorMessage(error, "read failed")}`;
+    console.error(`[sandbox] runStartupCommands: ${message}`);
+    return { ran: false, commandCount: 0, errors: [message] };
+  }
 
   if (commands.length === 0) {
     return { ran: false, commandCount: 0, errors: [] };
   }
 
   const fingerprint = computeStartupFingerprint(commands);
-  const rerun = args.rerun ?? "whenChanged";
   if (rerun !== "always") {
-    const marker = await readStartupMarker(sandbox);
     const done =
       rerun === "never" ? marker !== null : startupMarkerMatches(marker, fingerprint);
     if (done) {
@@ -364,6 +373,9 @@ async function classifyBackgroundLaunchFailure(
   }
 }
 
+const BG_ALIVE = "still-alive";
+const BG_LOCK_WAIT_SECONDS = 15;
+
 const ownedBgPidLines = (i: number): string[] => [
   `pid=$(cat /tmp/bg-${i}.pid 2>/dev/null || true)`,
   `if [ -n "$pid" ] && ! tr '\\0' ' ' < /proc/"$pid"/cmdline 2>/dev/null | grep -qF "/tmp/bg-cmd-${i}.sh"; then pid=; fi`,
@@ -392,7 +404,10 @@ export const runBackgroundCommands = internalAction({
     if (!cached) return { ran: false, commandCount: 0, errors: [] };
 
     const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-    const branch = await readBranchAppCommands(sandbox, cached.rootDirectory);
+    const branch = await readBranchAppCommands(
+      sandbox,
+      cached.rootDirectory,
+    ).catch(() => null);
     const commands = branch?.background ?? cached.backgroundCommands;
 
     if (commands.length === 0) {
@@ -414,57 +429,55 @@ export const runBackgroundCommands = internalAction({
       const shown = redactSecrets(command);
       const isConvexCommand = isConvexBackendCommand(command);
       try {
-        if (args.onlyRestartDead) {
-          const alive = (
-            await execHandle(
-              sandbox,
-              [
-                ...ownedBgPidLines(i),
-                `if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then echo dead; exit 0; fi`,
-                `state=$(awk '{print $3}' /proc/"$pid"/stat 2>/dev/null || echo Z)`,
-                `if [ "$state" = "Z" ]; then echo dead; else echo alive; fi`,
-              ].join("; "),
-              5,
-            )
-          ).trim();
-          if (alive === "alive") {
-            console.log(
-              `[sandbox] runBackgroundCommands: still alive, skip: ${shown}`,
-            );
-            continue;
-          }
-        }
-        const cleanup = [
+        const logPath = `/tmp/bg-${i}.log`;
+        const scriptPath = `/tmp/bg-cmd-${i}.sh`;
+        const nextScriptPath = `${scriptPath}.${randomUUID()}`;
+        await writeSandboxFile(
+          sandbox,
+          nextScriptPath,
+          `${PREFER_OOM_KILL_LINE}\n${
+            isConvexCommand ? buildConvexBackgroundScriptBody(command) : command
+          }`,
+        );
+        const relaunch = [
           ...ownedBgPidLines(i),
+          ...(args.onlyRestartDead
+            ? [
+                `state=$(awk '{print $3}' /proc/"$pid"/stat 2>/dev/null || echo Z)`,
+                `if [ -n "$pid" ] && [ "$state" != Z ]; then rm -f ${nextScriptPath}; echo ${BG_ALIVE}; exit 0; fi`,
+              ]
+            : []),
           `if [ -n "$pid" ]; then kill -TERM -- -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true`,
           `for _ in 1 2 3 4; do kill -0 -- -"$pid" 2>/dev/null || kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done`,
           `kill -KILL -- -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true; fi`,
           `rm -f /tmp/bg-${i}.pid`,
-        ];
-        if (isConvexCommand) {
-          cleanup.push(
-            `stopping=0`,
-            `pkill -TERM -f '[c]onvex-local-backend' 2>/dev/null && stopping=1 || true`,
-            `pkill -TERM -f '[c]onvex dev' 2>/dev/null && stopping=1 || true`,
-            `if [ "$stopping" = 1 ]; then sleep 1; fi`,
-            `pkill -KILL -f '[c]onvex-local-backend' 2>/dev/null || true`,
-            `pkill -KILL -f '[c]onvex dev' 2>/dev/null || true`,
-          );
-        }
-        cleanup.push("true");
-        await execHandle(sandbox, cleanup.join("; "), 15);
-        const logPath = `/tmp/bg-${i}.log`;
-        const scriptPath = `/tmp/bg-cmd-${i}.sh`;
-        const scriptBody = `${PREFER_OOM_KILL_LINE}\n${
-          isConvexCommand ? buildConvexBackgroundScriptBody(command) : command
-        }`;
-        console.log(
-          `[sandbox] runBackgroundCommands: launching: ${shown} (log: ${logPath})`,
+          ...(isConvexCommand
+            ? [
+                `stopping=0`,
+                `pkill -TERM -f '[c]onvex-local-backend' 2>/dev/null && stopping=1 || true`,
+                `pkill -TERM -f '[c]onvex dev' 2>/dev/null && stopping=1 || true`,
+                `if [ "$stopping" = 1 ]; then sleep 1; fi`,
+                `pkill -KILL -f '[c]onvex-local-backend' 2>/dev/null || true`,
+                `pkill -KILL -f '[c]onvex dev' 2>/dev/null || true`,
+              ]
+            : []),
+          `mv -f ${nextScriptPath} ${scriptPath}`,
+          backgroundLaunchLine(i),
+        ].join("\n");
+        const outcome = await execHandle(
+          sandbox,
+          `(\nflock -w ${BG_LOCK_WAIT_SECONDS} 9 || { echo "another launch of this command still runs"; exit 1; }\n${relaunch}\n) 9>/tmp/bg-${i}.lock`,
+          BG_LOCK_WAIT_SECONDS + 15,
         );
-        await writeSandboxFile(sandbox, scriptPath, scriptBody, {
-          executable: true,
-        });
-        await execHandle(sandbox, `(${backgroundLaunchLine(i)}) && echo LAUNCHED`, 10);
+        if (outcome.trim() === BG_ALIVE) {
+          console.log(
+            `[sandbox] runBackgroundCommands: still alive, skip: ${shown}`,
+          );
+          continue;
+        }
+        console.log(
+          `[sandbox] runBackgroundCommands: launched: ${shown} (log: ${logPath})`,
+        );
         launched += 1;
         if (isConvexCommand) launchedConvex = true;
       } catch (e) {
@@ -1679,19 +1692,22 @@ async function runPrewarmEntityDaemon(
     const killDaemon = () =>
       execHandle(
         sandbox,
-        buildKillEntityDaemonCmd(args.entityIdField, entityIdStr),
+        buildKillEntityRunnerCmd(args.entityIdField, entityIdStr),
         10,
       );
+
+    const isWarm = (aliveState: string): boolean => {
+      if (aliveState !== "alive") return false;
+      console.log(
+        `[sandbox][execution] prewarmEntityDaemon: already warm entityId=${entityIdStr}`,
+      );
+      return true;
+    };
 
     const settleIfReady = async (
       aliveState: string,
     ): Promise<{ prewarmed: boolean } | null> => {
-      if (aliveState === "alive") {
-        console.log(
-          `[sandbox][execution] prewarmEntityDaemon: already warm entityId=${entityIdStr}`,
-        );
-        return { prewarmed: false };
-      }
+      if (isWarm(aliveState)) return { prewarmed: false };
       if (aliveState === "stale") {
         console.log(
           `[sandbox][execution] prewarmEntityDaemon: stale callback script — uploading bundle entityId=${entityIdStr}`,
@@ -1725,27 +1741,25 @@ async function runPrewarmEntityDaemon(
       return true;
     };
 
-    const initialReady = await settleIfReady(await probeAliveState());
-    if (initialReady !== null) return initialReady;
+    if (isWarm(await probeAliveState())) return { prewarmed: false };
 
     const claimLease = () =>
       ctx.runMutation(internal.sandboxDaemon.claimDaemonLaunchLease, {
         entityId: entityIdStr,
       });
-    let leased = await claimLease();
-    if (!leased) {
+    let leaseId = await claimLease();
+    if (leaseId === null) {
       console.log(
         `[sandbox][execution] prewarmEntityDaemon: launch lease held — waiting for in-flight launch entityId=${entityIdStr}`,
       );
       const waitDeadline = Date.now() + PREWARM_LAUNCH_LEASE_WAIT_MS;
-      while (!leased && Date.now() < waitDeadline) {
+      while (leaseId === null && Date.now() < waitDeadline) {
         await sleep(PREWARM_LAUNCH_LEASE_POLL_MS);
         if (await skipIfStopped()) return { prewarmed: false };
-        const waitedReady = await settleIfReady(await probeAliveState());
-        if (waitedReady !== null) return waitedReady;
-        leased = await claimLease();
+        if (isWarm(await probeAliveState())) return { prewarmed: false };
+        leaseId = await claimLease();
       }
-      if (!leased) {
+      if (leaseId === null) {
         console.log(
           `[sandbox][execution] prewarmEntityDaemon: launch lease held — giving up after ${Date.now() - startedAt}ms entityId=${entityIdStr}`,
         );
@@ -1842,7 +1856,7 @@ async function runPrewarmEntityDaemon(
       return { prewarmed: true };
     } finally {
       await ctx.runMutation(internal.sandboxDaemon.releaseDaemonLaunchLease, {
-        entityId: entityIdStr,
+        leaseId,
       });
     }
   } catch (error) {
@@ -1948,12 +1962,13 @@ export const reconcileStaleActiveSandboxes = internalAction({
   },
 });
 
-export const killEntityDaemon = internalAction({
+export const killEntityRunner = internalAction({
   args: {
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
     entityIdField: v.string(),
     entityId: v.string(),
+    launchedBefore: v.number(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1966,7 +1981,11 @@ export const killEntityDaemon = internalAction({
       if (!sandbox) return null;
       await execHandle(
         sandbox,
-        buildKillEntityDaemonCmd(args.entityIdField, args.entityId),
+        buildKillEntityRunnerCmd(
+          args.entityIdField,
+          args.entityId,
+          args.launchedBefore,
+        ),
         10,
       );
     } catch {
@@ -2064,12 +2083,17 @@ async function launchAgentOnSandbox(
     const paths = await materializeAttachmentsToSandbox(
       ctx,
       sandbox,
+      args.turnId ?? args.entityId,
       args.attachmentStorageIds,
     );
     prompt += buildAttachmentPromptNote(paths);
   }
 
-  await execHandle(sandbox, KILL_PRIOR_AGENT_PROCESSES_CMD, 10);
+  await execHandle(
+    sandbox,
+    buildKillEntityRunnerCmd(args.entityIdField, args.entityId),
+    10,
+  );
   console.log(
     `[sandbox][execution] cleaned prior runner in ${Date.now() - launchStartedAt}ms entityId=${args.entityId}`,
   );

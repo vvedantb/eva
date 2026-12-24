@@ -31,7 +31,7 @@ export function WelcomeSetupThemeStep({
         />
       </section>
       <section>
-        <SectionLabel>Accent Color</SectionLabel>
+        <SectionLabel>Accent color</SectionLabel>
         <AccentColorSection
           accentColor={accentColor}
           onAccentChange={onAccentChange}

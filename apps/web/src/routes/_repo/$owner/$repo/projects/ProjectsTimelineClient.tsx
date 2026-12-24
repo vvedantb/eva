@@ -52,6 +52,7 @@ import {
   PROJECT_STAGES,
   type ProjectListStatus,
 } from "@eva/shared/projectView";
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { ProjectsTimeline } from "@/lib/components/projects/ProjectsTimeline";
 import { ActiveFiltersBar } from "@/lib/components/ActiveFiltersBar";
 import { useProjectFilters } from "./_utils";
@@ -66,11 +67,18 @@ export function ProjectsTimelineClient() {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
   const repoIds = appFilter.apps?.map((app) => app._id);
-  const projects = usePerAppRows<ProjectRow>(
+  const viewerId = useQuery(api.auth.me, {});
+  const loadedProjects = usePerAppRows<ProjectRow>(
     api.projects.list,
     "projects",
     repoIds,
   );
+  const projects =
+    viewerId === undefined
+      ? undefined
+      : loadedProjects?.filter(
+          (project) => !isSomeoneElsesPersonal(project, viewerId ?? undefined),
+        );
   const statusRows = usePerAppRows<ProjectStatusRow>(
     api.projects.listStatusesForRepo,
     "project-statuses",

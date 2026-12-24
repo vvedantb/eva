@@ -5,6 +5,7 @@ import {
   type AutomationTrigger,
   type RepoEventKind,
 } from "@eva/backend";
+import { useDraftField } from "@eva/shared/draftField";
 import {
   repoEventTitle,
   triggerForKind,
@@ -30,7 +31,7 @@ export function TriggerSection({
   schedule,
 }: {
   trigger: AutomationTrigger;
-  onChange: (next: AutomationTrigger) => void;
+  onChange: (next: AutomationTrigger) => Promise<void>;
   schedule: React.ReactNode;
 }) {
   return (
@@ -111,10 +112,14 @@ export function IssueLabelField({
   onChange,
 }: {
   trigger: Extract<AutomationTrigger, { kind: "event" }>;
-  onChange: (next: AutomationTrigger) => void;
+  onChange: (next: AutomationTrigger) => Promise<void> | void;
 }) {
   const labelFieldId = useId();
   const current = trigger.label ?? DEFAULT_ISSUE_LABEL;
+  const field = useDraftField(current, (text) => {
+    const label = text.trim() || DEFAULT_ISSUE_LABEL;
+    if (label !== current) return onChange({ ...trigger, label });
+  });
   return (
     <SettingsField
       label="Issue label"
@@ -124,11 +129,9 @@ export function IssueLabelField({
       <Input
         id={labelFieldId}
         placeholder={DEFAULT_ISSUE_LABEL}
-        defaultValue={current}
-        onBlur={(e) => {
-          const next = e.target.value.trim() || DEFAULT_ISSUE_LABEL;
-          if (next !== current) onChange({ ...trigger, label: next });
-        }}
+        value={field.value}
+        onChange={(e) => field.setDraft(e.target.value)}
+        onBlur={field.commit}
       />
     </SettingsField>
   );

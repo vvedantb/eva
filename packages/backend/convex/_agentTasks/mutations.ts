@@ -50,6 +50,10 @@ import {
   logTaskUpdateActivity,
   updateTaskArgs,
 } from "./updateTask";
+import {
+  assertCoordinatorMayDelete,
+  assertCoordinatorMayEdit,
+} from "../_projects/coordinatorGuards";
 import { closeTaskReports } from "../_projects/reports";
 import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
@@ -107,6 +111,13 @@ export const update = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await editableWork(ctx, args.id);
+    if (args.coordinator) {
+      await assertCoordinatorMayEdit(
+        ctx.db,
+        args.coordinator.projectId,
+        session,
+      );
+    }
     if (args.repoId !== undefined && args.repoId !== session.repoId) {
       await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
       await moveWorkToRepo(ctx, session, args.repoId);
@@ -120,7 +131,7 @@ export const update = authMutation({
     if (args.projectId === null && session.projectId !== undefined) {
       await ctx.db.patch(args.id, { projectId: undefined });
       await retagTaskLogs(ctx.db, session, undefined);
-      await taskLeavesProject(ctx, args.id);
+      await taskLeavesProject(ctx, args.id, session.projectId);
       await onProjectTasksChanged(ctx, session.projectId);
     }
     if (targetProject) {
@@ -237,11 +248,17 @@ export const removeAttachment = authMutation({
 
 /** Deletes a piece of work (soft): its sandbox stops and it leaves every list; `restoreWork` brings it back. */
 export const archive = authMutation({
-  args: { id: v.id("sessions") },
+  args: {
+    id: v.id("sessions"),
+    coordinatorOf: v.optional(v.id("projects")),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getTaskWithAccess(ctx.db, args.id, ctx.userId);
     if (session.workStatus === "draft") throw new ConvexError("Delete the draft instead");
+    if (args.coordinatorOf) {
+      await assertCoordinatorMayDelete(ctx.db, args.coordinatorOf, session);
+    }
     await archiveAgentTask(ctx, args.id);
     await retireOwnedSession(ctx, { kind: "work", sessionId: args.id });
     if (session.projectId) await onProjectTasksChanged(ctx, session.projectId);
@@ -301,7 +318,8 @@ async function loadLinkedRepos(
 /**
  * Files a new piece of work as a session in Todo: status closed and no
  * sandbox until it runs. A project session goes to the coordinator, or, with
- * `start`, is approved to start now.
+ * `start`, is approved to start now. A standalone one that starts now is
+ * personal; one filed for later is the team's.
  */
 export async function createTodoTask(
   ctx: AuthMutationCtx,
@@ -331,6 +349,7 @@ export async function createTodoTask(
     phaseLabel:
       args.projectId !== undefined ? args.phaseLabel?.trim() || undefined : undefined,
     approvedAt: args.projectId !== undefined && options.start ? now : undefined,
+    personal: args.projectId === undefined && options.start ? true : undefined,
     linkedRepos: await loadLinkedRepos(ctx, args.linkedRepoIds),
     chat: await newWorkChatSeed(ctx, repo, args),
   });
@@ -518,6 +537,7 @@ export const createTasksBatch = authMutation({
       ? await ctx.db.insert("projects", {
           repoId: args.repoId,
           userId: ctx.userId,
+          personal: true,
           title: args.projectTitle,
           rawInput: args.projectTitle,
           baseBranch,

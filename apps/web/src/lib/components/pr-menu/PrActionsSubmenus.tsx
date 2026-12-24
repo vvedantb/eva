@@ -46,6 +46,7 @@ export interface PrMenuPullRequest {
   title?: string;
   repoId: Id<"githubRepos">;
   watching: boolean;
+  primary: boolean;
 }
 
 const INLINE_PR_LIMIT = 2;

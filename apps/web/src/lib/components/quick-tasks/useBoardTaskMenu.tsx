@@ -141,7 +141,7 @@ function ActiveTaskMenu({
     <>
       {active.via === "context" ? (
         <ContextMenuContent onClick={(e) => e.stopPropagation()}>
-          <TaskCardMenuItems variant="context" {...menuProps} />
+          <TaskCardMenuItems variant="context" {...menuProps} boardSession={task} />
         </ContextMenuContent>
       ) : (
         <DropdownMenu open={active.open} onOpenChange={onKebabOpenChange}>
@@ -165,7 +165,7 @@ function ActiveTaskMenu({
               active.button.focus();
             }}
           >
-            <TaskCardMenuItems variant="dropdown" {...menuProps} />
+            <TaskCardMenuItems variant="dropdown" {...menuProps} boardSession={task} />
           </DropdownMenuContent>
         </DropdownMenu>
       )}

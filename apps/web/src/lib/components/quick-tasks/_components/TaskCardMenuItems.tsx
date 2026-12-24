@@ -22,6 +22,7 @@ import {
 } from "@vvedantb/ui";
 import { type Id, api } from "@eva/backend";
 import { archiveCopy } from "@eva/shared";
+import { BOARD_COPY, type BoardWork } from "@eva/shared/boardAction";
 import type { FunctionReturnType } from "convex/server";
 import {
   IconTrash,
@@ -31,6 +32,7 @@ import {
   IconExternalLink,
   IconGitBranch,
   IconGitPullRequest,
+  IconLayoutKanban,
   IconLink,
   IconPlayerPlay,
 } from "@tabler/icons-react";
@@ -44,6 +46,7 @@ import {
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
+import { useBoardAction } from "@/lib/hooks/useBoardAction";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 export type GroupedCodebase = FunctionReturnType<
@@ -65,6 +68,7 @@ export interface TaskCardMenuItemsProps {
   groupedCodebases?: GroupedCodebase[];
   projects?: Project[];
   archived?: boolean;
+  boardSession?: BoardWork;
   onArchive: () => void;
   onMove: (targetId: Id<"githubRepos">) => void;
 }
@@ -83,6 +87,7 @@ export function TaskCardMenuItems({
   groupedCodebases,
   projects,
   archived = false,
+  boardSession,
   onArchive,
   onMove,
 }: TaskCardMenuItemsProps) {
@@ -317,6 +322,14 @@ export function TaskCardMenuItems({
           </SubContent>
         </Sub>
       )}
+      {boardSession ? (
+        <RemoveFromBoardItem
+          Item={Item}
+          iconSize={iconSize}
+          sessionId={id}
+          session={boardSession}
+        />
+      ) : null}
       {archived ? null : (
         <Item
           title={skipConfirmTitle(archiveCopy("task").label)}
@@ -330,5 +343,26 @@ export function TaskCardMenuItems({
         </Item>
       )}
     </>
+  );
+}
+
+function RemoveFromBoardItem({
+  Item,
+  iconSize,
+  sessionId,
+  session,
+}: {
+  Item: typeof ContextMenuItem | typeof DropdownMenuItem;
+  iconSize: number;
+  sessionId: Id<"sessions">;
+  session: BoardWork;
+}) {
+  const { boardAction, run } = useBoardAction({ kind: "session", id: sessionId }, session);
+  if (boardAction !== "remove") return null;
+  return (
+    <Item onSelect={() => void run("remove")}>
+      <IconLayoutKanban size={iconSize} />
+      {BOARD_COPY.remove.label}
+    </Item>
   );
 }

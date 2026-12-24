@@ -14,6 +14,7 @@ import {
   IconMoon,
   IconPlus,
   IconRadioactive,
+  IconRocket,
   IconSitemap,
   IconSparkles,
   IconTestPipe,
@@ -47,6 +48,7 @@ const ENTRY_ICONS: Record<string, ComponentType<IconProps>> = {
   "ci-autofix": IconTool,
   "review-responder": IconMessageCircle,
   "mention-responder": IconAt,
+  "deploy-failure-fix": IconRocket,
   "issue-to-task": IconTicket,
   "memory-dreaming": IconMoon,
 };

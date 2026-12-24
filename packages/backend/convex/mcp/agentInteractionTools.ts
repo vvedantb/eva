@@ -13,6 +13,7 @@ import {
   type EntityRef,
 } from "./entityRef";
 import {
+  guarded,
   mcpCallAsUser,
   mcpGetContext,
   type McpCredentials,
@@ -188,11 +189,11 @@ export function agentInteractionTools(
   tools.push(
     defineTool({
       name: "notify_user",
-      description: `Put a notification in your user's Eva inbox (the bell), linked to a chat so one click opens it. The recipient is always the user this token belongs to.
+      description: `Send your user a notification, linked to a chat so one click opens it. It is kept in the Inbox's History, not in the Inbox itself. The recipient is always the user this token belongs to.
 
 This is the default way to get the user's attention: something finished, something needs their decision, or you are blocked. Use send_email instead only to hand over a finished result by mail, or when the user asked for email.
 
-urgency "normal" (default) also lands in the user's daily email digest if they have email notifications on; "low" stays in the inbox only, with no digest, toast or chime — use it for FYIs. Keep title and body short; the inbox shows a one-line card.`,
+urgency "normal" (default) also lands in the user's daily email digest if they have email notifications on; "low" is in History only, with no digest, toast or chime — use it for FYIs. Keep title and body short; History shows one line.`,
       mutating: true,
       input: {
         title: z
@@ -403,26 +404,28 @@ ${DECISION_RULE}`,
         const built = buildAnswerMap(questions, answers);
         if ("error" in built) return toolErrorResult(built.error);
 
-        await mcpCallAsUser(
-          ctx,
-          clerkUserId,
-          {
-            type: "mutation",
-            path: "pendingQuestions:answer",
-            args: {
-              entityId: row.entityId,
-              toolUseId: row.toolUseId,
-              answer: JSON.stringify(built.answers),
+        return await guarded(async () => {
+          await mcpCallAsUser(
+            ctx,
+            clerkUserId,
+            {
+              type: "mutation",
+              path: "pendingQuestions:answer",
+              args: {
+                entityId: row.entityId,
+                toolUseId: row.toolUseId,
+                answer: JSON.stringify(built.answers),
+              },
             },
-          },
-          z.null(),
-        );
+            z.null(),
+          );
 
-        return toolJsonResult({
-          questionId: row.questionId,
-          chat: describePendingRow(row).chat,
-          answers: built.answers,
-          status: "answered",
+          return toolJsonResult({
+            questionId: row.questionId,
+            chat: describePendingRow(row).chat,
+            answers: built.answers,
+            status: "answered",
+          });
         });
       },
     }),

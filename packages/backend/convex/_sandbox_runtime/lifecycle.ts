@@ -10,7 +10,6 @@ import {
   execHandle,
   getRunningSandboxHandle,
   getSandboxHandle,
-  KILL_PRIOR_AGENT_PROCESSES_CMD,
   withTimeout,
 } from "./helpers";
 import { releaseSwapFile } from "./swap";
@@ -131,26 +130,6 @@ async function probeSandbox(
       : "unknown";
   }
 }
-
-export const killSandboxProcess = internalAction({
-  args: {
-    sandboxId: v.string(),
-    repoId: v.id("githubRepos"),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    try {
-      const sandbox = await getRunningSandboxHandle(
-        ctx,
-        args.repoId,
-        args.sandboxId,
-      );
-      if (sandbox) await execHandle(sandbox, KILL_PRIOR_AGENT_PROCESSES_CMD, 10);
-    } catch {
-    }
-    return null;
-  },
-});
 
 export const stopSandbox = internalAction({
   args: {

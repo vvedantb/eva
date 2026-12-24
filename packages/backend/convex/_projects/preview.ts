@@ -45,7 +45,7 @@ export const previewSyncArgs = {
   branch: v.string(),
 };
 
-export function previewSyncLeaseKey(sandboxId: string): string {
+function previewSyncLeaseKey(sandboxId: string): string {
   return `preview-sync:${sandboxId}`;
 }
 
@@ -221,28 +221,28 @@ async function scheduleSyncExpiry(
  */
 export const beginPreviewSync = internalMutation({
   args: previewSyncArgs,
-  returns: v.boolean(),
+  returns: v.union(v.id("daemonLaunchLeases"), v.null()),
   handler: async (ctx, args) => {
     const { projectId, attempt } = args;
     const preview = (await ctx.db.get(projectId))?.preview;
-    if (preview?.kind !== "syncing" || preview.attempt !== attempt) return false;
-    const claimed = await claimLease(ctx, {
+    if (preview?.kind !== "syncing" || preview.attempt !== attempt) return null;
+    const leaseId = await claimLease(ctx, {
       entityId: previewSyncLeaseKey(args.sandboxId),
       ttlMs: SYNC_LEASE_PAST_ACTION_LIMIT_MS,
     });
-    if (!claimed) {
+    if (leaseId === null) {
       await ctx.scheduler.runAfter(
         SYNC_WAIT_MS,
         internal._projects.previewSync.syncProjectPreview,
         args,
       );
-      return false;
+      return null;
     }
     await ctx.db.patch(projectId, {
       preview: { ...preview, startedAt: Date.now() },
     });
     await scheduleSyncExpiry(ctx, { projectId, attempt });
-    return true;
+    return leaseId;
   },
 });
 

@@ -684,9 +684,9 @@ describe("archiving project work", () => {
         await ctx.db.patch(withPr, { workStatus: "in_progress" });
       });
       const check = (sessionId: Id<"sessions">) =>
-        f.t.query(internal.mcp.projectQueries.assertCoordinatorMayDeleteSession, {
-          projectId: f.projectId,
-          sessionId,
+        f.asUser.mutation(api.sessions.deleteWork, {
+          id: sessionId,
+          coordinatorOf: f.projectId,
         });
       await expect(check(idle)).resolves.toBeNull();
 

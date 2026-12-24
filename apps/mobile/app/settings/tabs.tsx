@@ -1,5 +1,6 @@
 import { api, type Doc, type Id } from "@eva/backend";
 import { appTabNameError, parseAppTabPort, slugifyAppTabName } from "@eva/shared/appTabSlug";
+import { useDraftField } from "@eva/shared/draftField";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconLayoutNavbar, IconTrash } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/button";
@@ -60,21 +61,25 @@ function AddTab({ repoId, takenSlugs }: { repoId: Id<"githubRepos">; takenSlugs:
   const [icon, setIcon] = useState("");
   const [port, setPort] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
   const parsedPort = parseAppTabPort(port);
   const validationError = appTabNameError(name, takenSlugs);
   const slug = slugifyAppTabName(name);
-  const canAdd = name.trim() !== "" && icon.trim() !== "" && parsedPort !== null && validationError === null;
+  const canAdd = !isAdding && name.trim() !== "" && icon.trim() !== "" && parsedPort !== null && validationError === null;
   const formError = validationError ?? submitError;
   const add = () => {
     if (!canAdd || parsedPort === null) return;
     setSubmitError(null);
+    setIsAdding(true);
     create({ repoId, name: name.trim(), icon: icon.trim(), port: parsedPort, enabled: true }).then(
       () => {
+        setIsAdding(false);
         setName("");
         setIcon("");
         setPort("");
       },
       (error: Error) => {
+        setIsAdding(false);
         setSubmitError(error.message || "Failed to add tab");
         toast.error("Couldn't add tab", { id: "app-tab-create" });
       },
@@ -96,6 +101,7 @@ function AddTab({ repoId, takenSlugs }: { repoId: Id<"githubRepos">; takenSlugs:
           <Input
             accessibilityLabel="Name"
             placeholder="Supabase"
+            editable={!isAdding}
             value={name}
             onChangeText={(next) => {
               setName(next);
@@ -111,6 +117,7 @@ function AddTab({ repoId, takenSlugs }: { repoId: Id<"githubRepos">; takenSlugs:
                 placeholder="IconBolt"
                 autoCapitalize="none"
                 autoCorrect={false}
+                editable={!isAdding}
                 value={icon}
                 onChangeText={setIcon}
                 className="font-mono text-xs"
@@ -119,7 +126,7 @@ function AddTab({ repoId, takenSlugs }: { repoId: Id<"githubRepos">; takenSlugs:
           </View>
           <View className="w-28">
             <SettingsField label="Port">
-              <Input accessibilityLabel="Port" placeholder="53432" keyboardType="number-pad" value={port} onChangeText={setPort} />
+              <Input accessibilityLabel="Port" placeholder="53432" keyboardType="number-pad" editable={!isAdding} value={port} onChangeText={setPort} />
             </SettingsField>
           </View>
         </View>
@@ -148,45 +155,40 @@ function CustomTabRow({ tab, takenSlugs }: { tab: Doc<"appTabs">; takenSlugs: Re
   const toggleEnabled = useMutation(api.appTabs.toggleEnabled);
   const remove = useMutation(api.appTabs.remove);
   const [nameError, setNameError] = useState<string | null>(null);
-  const [nameKey, setNameKey] = useState(0);
   const ownSlug = slugifyAppTabName(tab.name);
 
-  const saveName = (raw: string) => {
-    const name = raw.trim();
+  const nameField = useDraftField(tab.name, (text) => {
+    const name = text.trim();
     const error = name && name !== tab.name ? appTabNameError(name, takenSlugs, ownSlug) : null;
-    if (!name || name === tab.name || error) {
-      setNameError(error);
-      setNameKey(nameKey + 1);
-      return;
-    }
-    update({ id: tab._id, name, icon: tab.icon, port: tab.port }).then(
-      () => setNameError(null),
-      (failure: Error) => {
-        failed();
-        setNameError(failure.message || "Failed to update name");
-        setNameKey(nameKey + 1);
-      },
-    );
-  };
-  const saveIcon = (raw: string) => {
-    const icon = raw.trim();
-    if (!icon || icon === tab.icon) return;
-    update({ id: tab._id, name: tab.name, icon, port: tab.port }).catch(failed);
-  };
-  const savePort = (raw: string) => {
-    const port = parseAppTabPort(raw);
-    if (port === null || port === tab.port) return;
-    update({ id: tab._id, name: tab.name, icon: tab.icon, port }).catch(failed);
-  };
+    setNameError(error);
+    if (!name || name === tab.name || error) return;
+    return update({ id: tab._id, name }).catch((failure: Error) => {
+      failed();
+      setNameError(failure.message || "Failed to update name");
+    });
+  });
+  const save = (fields: { icon: string } | { port: number }) =>
+    update({ id: tab._id, ...fields }).catch((failure: Error) => {
+      failed();
+      throw failure;
+    });
+  const iconField = useDraftField(tab.icon, (text) => {
+    const icon = text.trim();
+    if (icon && icon !== tab.icon) return save({ icon });
+  });
+  const portField = useDraftField(String(tab.port), (text) => {
+    const port = parseAppTabPort(text);
+    if (port !== null && port !== tab.port) return save({ port });
+  });
 
   return (
     <View className="gap-2 px-4 py-3">
       <Input
-        key={`name-${nameKey}-${tab.name}`}
         accessibilityLabel="Tab name"
         placeholder="Name"
-        defaultValue={tab.name}
-        onEndEditing={(event) => saveName(event.nativeEvent.text)}
+        value={nameField.value}
+        onChangeText={nameField.setDraft}
+        onEndEditing={nameField.commit}
       />
       <View className="flex-row items-center gap-2">
         <View className="flex-1">
@@ -195,8 +197,9 @@ function CustomTabRow({ tab, takenSlugs }: { tab: Doc<"appTabs">; takenSlugs: Re
             placeholder="IconBolt"
             autoCapitalize="none"
             autoCorrect={false}
-            defaultValue={tab.icon}
-            onEndEditing={(event) => saveIcon(event.nativeEvent.text)}
+            value={iconField.value}
+            onChangeText={iconField.setDraft}
+            onEndEditing={iconField.commit}
             className="font-mono text-xs"
           />
         </View>
@@ -205,8 +208,9 @@ function CustomTabRow({ tab, takenSlugs }: { tab: Doc<"appTabs">; takenSlugs: Re
             accessibilityLabel="Tab port"
             placeholder="Port"
             keyboardType="number-pad"
-            defaultValue={String(tab.port)}
-            onEndEditing={(event) => savePort(event.nativeEvent.text)}
+            value={portField.value}
+            onChangeText={portField.setDraft}
+            onEndEditing={portField.commit}
           />
         </View>
       </View>

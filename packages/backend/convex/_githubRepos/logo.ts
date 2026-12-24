@@ -6,7 +6,6 @@ import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { authMutation, getRepoWithAccess } from "../functions";
-import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
 const ICON_PATHS = [
   "public/favicon.svg",
@@ -188,32 +187,5 @@ export const refreshLogo = authMutation({
     await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
     await scheduleLogoSync(ctx, [args.repoId]);
     return null;
-  },
-});
-
-/** Re-sync every connected app's logo; run once after deploy to replace old uploads. */
-export const syncAllLogos = internalMutation({
-  args: {},
-  returns: v.object({ scheduled: v.number() }),
-  handler: async (ctx) => {
-    const repos = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("githubRepos")
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    const targets = repos.filter((repo) => repo.connected !== false);
-    for (const repo of repos) {
-      if (repo.connected !== false || !repo.logoStorageId) continue;
-      await ctx.db.patch(repo._id, { logoStorageId: undefined });
-      await ctx.storage.delete(repo.logoStorageId);
-    }
-    for (const [index, repo] of targets.entries()) {
-      await ctx.scheduler.runAfter(
-        index * 500,
-        internal._githubRepos.logoSync.syncLogo,
-        { repoId: repo._id },
-      );
-    }
-    return { scheduled: targets.length };
   },
 });

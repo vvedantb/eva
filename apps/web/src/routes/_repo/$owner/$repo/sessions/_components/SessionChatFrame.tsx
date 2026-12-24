@@ -1,4 +1,4 @@
-import type { Doc, Id } from "@eva/backend";
+import type { Doc } from "@eva/backend";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
@@ -14,7 +14,6 @@ import {
 
 export function SessionChatFrame({
   session,
-  chatId,
   state,
   isSandboxActive,
   isSandboxToggling,
@@ -23,7 +22,6 @@ export function SessionChatFrame({
   children,
 }: {
   session: Doc<"sessions">;
-  chatId: Id<"sessionChats">;
   state: SandboxChatState;
   isSandboxActive: boolean;
   isSandboxToggling: boolean;
@@ -38,9 +36,7 @@ export function SessionChatFrame({
   const actionsElement = useHeaderActionsElement();
   const headerRight = useSessionChatHeader({
     session,
-    chatId,
     isExecuting: state.isExecuting,
-    messageCount: state.messages?.length ?? 0,
     isSandboxActive,
     isSandboxToggling,
     sandboxGitSync: session.sandboxGitSync,

@@ -1,20 +1,32 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Spinner } from "@vvedantb/ui";
+import type { InboxRow } from "@eva/shared/inbox";
 import {
   EMBED_CHAT_ONLY_NAME,
+  embedAskReply,
   embedFocus,
   embedNavigate,
   embedReadyMessage,
 } from "@/lib/embed/embedded";
 
-export function focusInboxFrame(
+/** Presses Reply for the row in the previewed page, or moves to its question. */
+export function answerInInboxFrame(
   frame: HTMLIFrameElement | null,
-  target: "composer" | "question",
+  row: InboxRow,
 ): void {
   const window_ = frame?.contentWindow;
   if (!frame || !window_) return;
+  const message =
+    row.action === "answer"
+      ? embedFocus("question")
+      : row.threadRootId !== undefined
+        ? embedFocus("thread")
+        : row.dismissId !== undefined
+          ? embedAskReply(row.dismissId)
+          : undefined;
+  if (!message) return;
   frame.focus();
-  window_.postMessage(embedFocus(target), window.location.origin);
+  window_.postMessage(message, window.location.origin);
 }
 
 export function InboxPagePreview({

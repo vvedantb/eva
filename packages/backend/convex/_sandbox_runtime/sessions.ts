@@ -677,7 +677,12 @@ async function prepareSessionSandboxInternal(
     label: "Loading repository config...",
     status: "complete",
   });
-  const reuseId = args.existingSandboxId;
+  const reuseId = isSupersededStart(
+    launchSession?.sandboxStartAttempt,
+    args.startAttempt,
+  )
+    ? args.existingSandboxId
+    : (launchSession?.sandboxId ?? args.existingSandboxId);
   logSession(
     `prepareSessionSandbox client resolved (${actionDetails}, rootDir=${rootDir || "."})`,
   );
@@ -868,6 +873,12 @@ async function prepareSessionSandboxInternal(
       ),
   ).finally(() => stagedDaemonLaunch);
   if (reusedHandle && reusedResult) {
+    if (launchSession?.forkRestartsSource) {
+      await ctx.runMutation(internal.sessions.settleForkSource, {
+        sessionId: args.sessionId,
+        sourceGone: false,
+      });
+    }
     await completeSessionProgress(ctx, args.sessionId);
     logSession(
       `prepareSessionSandboxInternal summary: elapsed=${formatDurationMsShort(Date.now() - startedAt)}, path=vercel-reuse, isNew=false, usedSnapshot=false (${actionDetails})`,

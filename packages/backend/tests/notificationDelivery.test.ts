@@ -201,7 +201,7 @@ describe("notification delivery", () => {
   );
 
   test(
-    "a routed question is a Needs you question until it is read",
+    "a routed question is in the Inbox until it is read; notes and answers never are",
     async () => {
       const { t, ids } = await fixture();
       const notificationId = await t.run((ctx) =>
@@ -215,8 +215,22 @@ describe("notification delivery", () => {
           chatTarget: ids.sessionId,
         }),
       );
+      await t.run(async (ctx) => {
+        for (const type of ["system", "thread_answer"] as const) {
+          await ctx.db.insert("notifications", {
+            userId: ids.authorId,
+            type,
+            title: type,
+            read: false,
+            createdAt: Date.now(),
+            repoId: ids.repoId,
+            chatTarget: ids.sessionId,
+          });
+        }
+      });
       const asAuthor = t.withIdentity({ subject: AUTHOR_CLERK });
       const rows = await asAuthor.query(api.needsYou.list, {});
+      expect(rows.filter((row) => row.notificationId !== undefined)).toHaveLength(1);
       expect(rows).toContainEqual(
         expect.objectContaining({
           key: `notification:${notificationId}`,

@@ -83,8 +83,8 @@ export function useMentionComposer(
     edit(editMentionDraft(draft, text));
   };
 
-  const insertSkill = (item: MentionItem) => {
-    const token = `${MENTION_TRIGGERS.slash.char}${item.label}`;
+  const insert = (kind: "at" | "slash", item: MentionItem) => {
+    const token = `${MENTION_TRIGGERS[kind].char}${item.label}`;
     const needsSpace = draft.text.length > 0 && !/\s$/.test(draft.text);
     edit({
       ...draft,
@@ -138,7 +138,10 @@ export function useMentionComposer(
     dismiss,
     restore,
     skills,
-    insertSkill,
+    insertSkill: (item: MentionItem) => insert("slash", item),
+    insertPerson: (item: MentionItem) => {
+      if (!draft.text.includes(`${MENTION_TRIGGERS.at.char}${item.label}`)) insert("at", item);
+    },
     load,
     tokenize: (text: string) => tokenizeMentionText(text, draft.tokenMap),
   };

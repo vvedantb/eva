@@ -202,23 +202,25 @@ async function loadDraft(
   return run.email;
 }
 
+/** Changes only the fields it is given: subject and body save on their own. */
 export const updateRunEmail = authMutation({
   args: {
     runId: v.id("automationRuns"),
-    subject: v.string(),
-    body: v.string(),
+    subject: v.optional(v.string()),
+    body: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const draft = await loadDraft(ctx.db, ctx.userId, args.runId);
-    const subject = args.subject.trim();
+    const subject = args.subject?.trim() ?? draft.subject;
+    const body = args.body ?? draft.body;
     if (subject.length === 0) throw new Error("The subject is empty");
     if (subject.length > MAX_SUBJECT_CHARS) {
       throw new Error(`The subject is over ${MAX_SUBJECT_CHARS} characters`);
     }
-    if (args.body.trim().length === 0) throw new Error("The body is empty");
+    if (body.trim().length === 0) throw new Error("The body is empty");
     await ctx.db.patch(args.runId, {
-      email: { ...draft, subject, body: args.body },
+      email: { ...draft, subject, body },
     });
     return null;
   },

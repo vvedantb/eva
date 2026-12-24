@@ -399,7 +399,9 @@ export function QueuedMessagesPanel<TId extends string>({
                 setIsSaving(true);
                 try {
                   await onEdit(editingItem.id, draftContent);
-                  setEditingItem(null);
+                  setEditingItem((open) =>
+                    open?.id === editingItem.id ? null : open,
+                  );
                 } catch (error) {
                   setIsSaving(false);
                   throw error;

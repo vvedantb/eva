@@ -149,6 +149,7 @@ const convexSuccessResponse = z.object({
 const convexErrorResponse = z.object({
   status: z.literal("error"),
   errorMessage: z.string(),
+  errorData: jsonValue.optional(),
 });
 
 const convexResponse = z.union([convexSuccessResponse, convexErrorResponse]);
@@ -163,7 +164,11 @@ function authHeaders(deployKey: string): Record<string, string> {
 function parseConvexResponse(json: JsonValue) {
   const result = convexResponse.parse(json);
   if (result.status === "error") {
-    throw new Error(result.errorMessage);
+    throw new Error(
+      typeof result.errorData === "string"
+        ? result.errorData
+        : result.errorMessage,
+    );
   }
   return result;
 }
@@ -700,7 +705,11 @@ async function registerWatchIfAve(
   aveThreadId: string | undefined,
 ): Promise<void> {
   if (aveThreadId === undefined) return;
-  await setWatchedByAve(clerkUserId, kind, id, aveThreadId);
+  try {
+    await setWatchedByAve(clerkUserId, kind, id, aveThreadId);
+  } catch (error) {
+    console.error(`[mcp] ${kind} ${id} is started, but its watch failed:`, error);
+  }
 }
 
 const orchestratorAgentStateValidator = v.object({
@@ -1012,7 +1021,11 @@ export const orchestratorSendMessage = internalAction({
       },
     );
 
-    await registerWatchIfAve(clerkUserId, kind, id, aveThreadId);
+    try {
+      await registerWatchIfAve(clerkUserId, kind, id, aveThreadId);
+    } catch (error) {
+      console.error("[mcp] message sent, but the watch failed:", error);
+    }
     return { delivered, model: sendModel };
   },
 });
@@ -1235,6 +1248,24 @@ export const orchestratorCreateSession = internalAction({
         path: link.path,
       })),
     };
+  },
+});
+
+/**
+ * Watches work that was just created. A failure is only logged: the work
+ * exists, and an agent that is told it failed creates it again.
+ */
+export const watchCreatedWork = internalAction({
+  args: {
+    clerkUserId: v.string(),
+    kind: mcpEntityKindValidator,
+    id: v.string(),
+    aveThreadId: v.string(),
+  },
+  returns: v.null(),
+  handler: async (_ctx, { clerkUserId, kind, id, aveThreadId }) => {
+    await registerWatchIfAve(clerkUserId, kind, id, aveThreadId);
+    return null;
   },
 });
 

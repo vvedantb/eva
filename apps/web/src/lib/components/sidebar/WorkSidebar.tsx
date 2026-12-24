@@ -63,7 +63,7 @@ export function WorkSidebar({
     requestConfirm(
       () => setSessionToMarkDone(target),
       () => {
-        void markDone(target, pathname, () => {
+        void markDone(target, () => {
           setSessionToMarkDone(null);
           if (onNavigate) onNavigate();
         });
@@ -92,7 +92,6 @@ export function WorkSidebar({
       </div>
 
       <SessionDialogs
-        pathname={pathname}
         renameTarget={sessionToRename}
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}

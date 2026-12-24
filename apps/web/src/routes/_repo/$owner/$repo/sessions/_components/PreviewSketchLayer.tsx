@@ -1,3 +1,4 @@
+import { toastIfChatHidden } from "@/lib/components/chat/toastIfChatHidden";
 import {
   useEffect,
   useLayoutEffect,
@@ -90,7 +91,7 @@ export function PreviewSketchLayer({
       .then(
         (file) => {
           pending.addSketch(file);
-          toast.success("Sketch attached to your message");
+          toastIfChatHidden("Sketch attached to your message");
           onClose();
         },
         (error: Error) => {

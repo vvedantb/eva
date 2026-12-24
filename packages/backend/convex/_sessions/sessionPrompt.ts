@@ -1,5 +1,4 @@
 import { buildAveTurnPrompt } from "../_ave/prompt";
-import { modelBudgetLine } from "../_projects/modelBudget";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
@@ -239,7 +238,6 @@ async function ownerPromptContext(
       message: joinBlocks(
         `In the sandbox for project "${project.title}".`,
         rulesInTurn ? COORDINATOR_RULES : "",
-        modelBudgetLine(project),
         project.usesProjectBranch === true
           ? coordinatorBranchRules(
               resolveProjectBranchName(project._id, project),

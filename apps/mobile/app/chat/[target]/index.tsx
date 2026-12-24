@@ -42,11 +42,11 @@ import { isUsageLimitFailure } from "@eva/shared/usageLimitRecovery";
 import { messageLinkHref } from "@eva/shared/messageLink";
 import { ROUTINES_TAB, ROUTINES_TAB_LABEL, showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { isPendingSession, PENDING_COMPOSER_PLACEHOLDER, SESSION_PROPERTIES_TAB, sessionAwaitsStart } from "@eva/shared/quickTaskSessionPage";
-import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
+import { appendCitationsToPrompt, canQuoteMessage, citeMessage } from "@eva/shared/assistantCitation";
 import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { formatQuestionAnswers, type ParsedQuestion } from "@eva/shared/questionAnswers";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
-import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
+import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconWorld, IconMessages } from "@tabler/icons-react-native";
 import {
   ChoiceQuestion,
   Conversation,
@@ -105,6 +105,7 @@ import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutpu
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
 import { useChatSend } from "@/chat/useChatSend";
+import { useResolveConflicts } from "@/chat/useResolveConflicts";
 import { SandboxBranchChip } from "@/chat/BranchChips";
 import { ComposerFooter, composerHeader, FloatingAttachmentChips } from "@/chat/ComposerFooter";
 import { ModelChip } from "@/chat/ModelChip";
@@ -118,6 +119,7 @@ import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
+import { AddToBoardChip, ProjectAddToBoardChip } from "@/chat/AddToBoardChip";
 import { MarkDoneChip } from "@/chat/MarkDoneChip";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
@@ -127,7 +129,8 @@ import { UsageLimitRecoveryCard } from "@/chat/UsageLimitRecovery";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { MessageDetails, type Sentiment } from "@/chat/MessageDetails";
 import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
-import { type Quotes, ReplyQuote, useQuotes } from "@/chat/Quotes";
+import { ChatAsksPanel } from "@/chat/ChatAsksPanel";
+import { PendingQuotesPanel, type Quotes, ReplyQuote, useQuotes } from "@/chat/Quotes";
 import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
 import { PendingReviewCommentChips } from "@/chat/PendingReviewCommentChips";
 import { BackgroundProcessesChip } from "@/chat/BackgroundProcessesChip";
@@ -234,7 +237,6 @@ export default function ChatScreen() {
     setShownQuoteId(messageId);
     setTimeout(() => setShownQuoteId((current) => (current === messageId ? null : current)), 1600);
   };
-  const requestRecap = useMutation(api.chatRecaps.requestFull);
   const projectTask = useProjectTaskRow(chat);
   const sessionTask = useSessionTask(chat ?? undefined);
   const awaitsStart = sessionTask.kind === "task" && sessionAwaitsStart(sessionTask.task);
@@ -319,6 +321,7 @@ export default function ChatScreen() {
         repoId: chat.repoId,
         sandboxId: sessionRow?.sandboxId,
         isExecuting: working,
+        board: sessionRow ?? undefined,
         hasUnpushedWork:
           sessionRow?.status === "active" &&
           ((sessionRow.sandboxGitSync?.uncommittedFiles ?? 0) > 0 || (sessionRow.sandboxGitSync?.unpushedCommits ?? 0) > 0),
@@ -381,6 +384,7 @@ export default function ChatScreen() {
   const menuFor = (messageId: string) => {
     const message = visible.find((entry) => entry._id === messageId);
     if (!message) return { actions: [] };
+    const composerShown = canReply && !pending && !savedQuestion;
     return messageMenu({
       text: message.content,
       link: webUrl(messageLinkHref(chat.webPath, message._id)),
@@ -392,8 +396,15 @@ export default function ChatScreen() {
       onRetry: hasInlineRetry(message.errorType) ? retryFor(message._id) : undefined,
       turn: turnFor(message),
       onSelectText:
-        message.role === "assistant" && canReply && !pending && !savedQuestion && message.content.trim() !== ""
+        message.role === "assistant" && composerShown && message.content.trim() !== ""
           ? () => quotes.select(message._id, message.content)
+          : undefined,
+      onQuoteReply:
+        composerShown && canQuoteMessage(message)
+          ? () => {
+              const citation = citeMessage(message, { currentUserId: me, teammates: teammates.byId });
+              if (citation) quotes.add(citation);
+            }
           : undefined,
       onReply: canOpenThread(message) ? () => openThread(message._id) : undefined,
     });
@@ -424,15 +435,6 @@ export default function ChatScreen() {
       label: `Preview comments (${previewComments.length})`,
       icon: IconMessages,
       onSelect: () => setPreviewCommentsOpen(true),
-    });
-  }
-  if (parentId && visible.length > 0) {
-    leadingMenu.push({
-      label: "Recap chat",
-      icon: IconSparkles,
-      onSelect: () => {
-        requestRecap({ parentId }).catch(() => toast.error("Couldn't recap this chat"));
-      },
     });
   }
   const panelReply =
@@ -648,16 +650,26 @@ export default function ChatScreen() {
             savedQuestion={savedQuestion}
             messagesNewestFirst={newestFirst}
             canReply={canReply}
+            canRecap={visible.length > 0}
             closedReason={closedReason}
             onStop={stopTurn}
-            markDoneChip={
-              sessionTarget && !sessionTarget.archived ? (
-                <MarkDoneChip
-                  onMarkDone={() => {
-                    if (working) void sessionActions.run("markDone", sessionTarget);
-                    else void sessionActions.markDone(sessionTarget.sessionId);
-                  }}
-                />
+            sessionChips={
+              ownSession ? (
+                <>
+                  {sessionRow ? (
+                    <AddToBoardChip owner={{ kind: "session", id: ownSession.id }} work={sessionRow} />
+                  ) : null}
+                  {sessionTarget && !sessionTarget.archived ? (
+                    <MarkDoneChip
+                      onMarkDone={() => {
+                        if (working) void sessionActions.run("markDone", sessionTarget);
+                        else void sessionActions.markDone(sessionTarget.sessionId);
+                      }}
+                    />
+                  ) : null}
+                </>
+              ) : chat.project ? (
+                <ProjectAddToBoardChip projectId={chat.project.id} />
               ) : null
             }
             banners={
@@ -685,6 +697,7 @@ export default function ChatScreen() {
             }
             usageLimitFailure={isUsageLimitFailure(newestMessage) ? newestMessage.content : undefined}
             quotes={quotes}
+            onOpenThread={openThread}
           />
           ) : null}
         </ConversationDock>
@@ -708,13 +721,15 @@ function ChatDock({
   savedQuestion,
   messagesNewestFirst,
   canReply,
+  canRecap,
   closedReason,
   onStop,
   banners,
-  markDoneChip,
+  sessionChips,
   panels,
   usageLimitFailure,
   quotes,
+  onOpenThread,
 }: {
   target: string;
   chat: Chat;
@@ -727,18 +742,23 @@ function ChatDock({
   savedQuestion: { raw: string; questions: ParsedQuestion[] } | null;
   messagesNewestFirst: ChatMessage[];
   canReply: boolean;
+  canRecap: boolean;
   closedReason: string | undefined;
   onStop: (() => void) | undefined;
   banners: ReactNode;
-  markDoneChip: ReactNode;
+  sessionChips: ReactNode;
   panels: ReactNode;
   usageLimitFailure: string | undefined;
-  quotes: Pick<Quotes, "items" | "remove" | "drop">;
+  quotes: Pick<Quotes, "items" | "add" | "remove" | "drop">;
+  onOpenThread: (rootId: string) => void;
 }) {
   const scheme = useScheme();
   const insets = useSafeAreaInsets();
   const send = useChatSend();
   const answer = useMutation(api.pendingQuestions.answer);
+  const requestRecap = useMutation(api.chatRecaps.requestFull);
+  const conflicts = useResolveConflicts(chat.session?.id);
+  const recapParentId = canRecap ? chat.parentId : undefined;
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
   const ownSession = standaloneSession(chat);
@@ -875,10 +895,25 @@ function ChatDock({
         }}
         prediction={prediction}
         onUsePrediction={composer.setText}
+        onResolveConflicts={conflicts.onResolveConflicts}
+        onRecap={
+          recapParentId
+            ? () => {
+                requestRecap({ parentId: recapParentId }).catch(() => toast.error("Couldn't recap this chat"));
+              }
+            : undefined
+        }
         completion={completion.suggestion}
         onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
       />
       <FloatingAttachmentChips attachments={attachments} />
+      <ChatAsksPanel
+        chatId={chat.session?.chatId ?? chat.project?.sessionChatId}
+        quotes={quotes}
+        composer={composer}
+        onOpenThread={onOpenThread}
+      />
+      <PendingQuotesPanel quotes={quotes} />
       <PromptInput
         layout="inline"
         shape="pill"
@@ -896,7 +931,6 @@ function ChatDock({
         }
         header={composerHeader(
           composer,
-          quotes,
           review.comments.length > 0 ? (
             <PendingReviewCommentChips
               comments={review.comments}
@@ -923,7 +957,7 @@ function ChatDock({
                   readOnly={!canReply}
                 />
                 <BackgroundProcessesChip sessionId={ownSession?.id} />
-                {markDoneChip}
+                {sessionChips}
               </>
             }
             model={queueGuard.pick ? <ModelChip repoId={chat.repoId} {...queueGuard.pick} /> : undefined}
@@ -931,6 +965,7 @@ function ChatDock({
         }
       />
       {queueGuard.dialog}
+      {conflicts.dialog}
     </View>
   ) : (
     <View>

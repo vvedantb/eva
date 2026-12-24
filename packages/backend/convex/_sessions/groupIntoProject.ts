@@ -18,7 +18,8 @@ import { coordinatorProjectId, asWorkSession } from "./record";
 
 const MAX_GROUP_SESSIONS = 20;
 const IDLE_RETRY_MS = 30_000;
-const IDLE_RETRY_LIMIT = 120;
+const IDLE_QUICK_RETRIES = 120;
+const IDLE_SLOW_RETRY_MS = 5 * 60_000;
 
 function oldestFirst(sessions: readonly Doc<"sessions">[]): Doc<"sessions">[] {
   return [...sessions].sort((a, b) => a._creationTime - b._creationTime);
@@ -30,6 +31,7 @@ export async function createProjectForSessions(
     sessions: readonly Doc<"sessions">[];
     userId: Id<"users">;
     name?: string;
+    personal: true | undefined;
   },
 ): Promise<Doc<"projects">> {
   const [home] = oldestFirst(params.sessions);
@@ -40,6 +42,7 @@ export async function createProjectForSessions(
   const projectId = await ctx.db.insert("projects", {
     repoId: home.repoId,
     userId: params.userId,
+    personal: params.personal,
     title,
     rawInput,
     description: rawInput,
@@ -83,6 +86,7 @@ export const groupIntoProject = authMutation({
     const project = await createProjectForSessions(ctx, {
       sessions,
       userId: ctx.userId,
+      personal: sessions.every((session) => session.personal) ? true : undefined,
     });
     movable.sort((a, b) => a.session._creationTime - b.session._creationTime);
     for (const { session, creator } of movable) {
@@ -150,6 +154,7 @@ export async function groupSpawnedSession(
   const project = await createProjectForSessions(ctx, {
     sessions: [params.source, spawned],
     userId: params.userId,
+    personal: params.source.personal,
   });
   await reserveProjectForLaterSpawns(ctx, params.source, project);
   await moveSessionIntoProject(ctx, {
@@ -185,9 +190,8 @@ export const addSessionWhenIdle = internalMutation({
     }
     if (isEntityDeleted(session) || session.archive !== undefined) return null;
     if (await sessionHasOpenTurn(ctx, session._id)) {
-      if (args.attempt >= IDLE_RETRY_LIMIT) return null;
       await ctx.scheduler.runAfter(
-        IDLE_RETRY_MS,
+        args.attempt < IDLE_QUICK_RETRIES ? IDLE_RETRY_MS : IDLE_SLOW_RETRY_MS,
         internal._sessions.groupIntoProject.addSessionWhenIdle,
         { ...args, attempt: args.attempt + 1 },
       );

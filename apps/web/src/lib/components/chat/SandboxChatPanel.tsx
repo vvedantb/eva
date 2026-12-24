@@ -31,6 +31,8 @@ import type { BubbleChat } from "./chatBodyUtils";
 import { SubagentThreadLayer } from "./SubagentThreadLayer";
 import { OwnerContextUsage } from "@/lib/components/context-usage";
 import { ViewPrsChip } from "./ViewPrsChip";
+import { RecapChatChip } from "./RecapChatChip";
+import { ResolveConflictsChip } from "./ResolveConflictsChip";
 import type { ReactNode } from "react";
 import { ThreadTurnStatus } from "@/lib/components/chat/replies/ThreadTurnStatus";
 import { useChatQueueGate } from "./useChatQueueGate";
@@ -335,6 +337,15 @@ export function SandboxChatPanel({
             {binding.prOwner.kind === "project" ? null : (
               <ViewPrsChip owner={binding.prOwner} />
             )}
+            {binding.prOwner.kind === "session" ? (
+              <ResolveConflictsChip
+                key={binding.prOwner.sessionId}
+                sessionId={binding.prOwner.sessionId}
+              />
+            ) : null}
+            {parentId && messages && messages.length > 0 ? (
+              <RecapChatChip parentId={parentId} />
+            ) : null}
             {statusChips?.(state)}
           </SandboxChatStatusChips>
         }
@@ -360,6 +371,7 @@ export function SandboxChatPanel({
         onOpenDocument={onOpenDocument}
         bubbleChat={bubbleChat}
         onOpenThread={onThreadOpen}
+        asksChatId={entity?.chatId}
         sandboxRunning={isSandboxActive}
         transcriptTail={
           transcriptTail?.(state) ??

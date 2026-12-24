@@ -11,7 +11,6 @@ import {
   MODEL,
 } from "../config.js";
 import { evaMcpWorkerHandoffEnv } from "../evaMcp.js";
-import { callConvexWithRetry } from "../http/convexClient.js";
 import { refreshDaemonGithubTokenFromEnv } from "./githubToken.js";
 import { serializeFinalSteps, serializeSteps } from "../parse/stepBudget.js";
 import {
@@ -47,12 +46,12 @@ import {
   bootWarmDaemon,
   callbackScriptWentStale,
   cleanOwnedMarkers,
-  entityMutationArgs,
   selectClaimPollIntervalMs,
   sleep,
   writeOomScoreAdj,
 } from "../runtime/daemonProcess.js";
 import { DaemonSupervisor } from "../runtime/daemonSupervisor.js";
+import { requestTurnClaim } from "../runtime/turnClaim.js";
 import { readCancelRequested } from "./claimPendingTurnParse.js";
 import {
   appendClaimedTurnCompletion,
@@ -253,15 +252,10 @@ function startTurnWatchdog(): void {
 }
 
 async function claimAndRoute(): Promise<void> {
-  const claimed = await callConvexWithRetry(
-    "mutation",
-    CLAIM_MUTATION ?? "",
-    entityMutationArgs({
-      model: MODEL,
-      acceptTurn:
-        supervisor.phase === "idle" && supervisor.pendingClaim === null,
-    }),
-  );
+  const claimed = await requestTurnClaim({
+    model: MODEL,
+    acceptTurn: supervisor.phase === "idle" && supervisor.pendingClaim === null,
+  });
   if (readCancelRequested(claimed)) handleCancelRequested();
   const turn = readClaimedTurn(claimed);
   if (turn !== null) {
@@ -311,7 +305,7 @@ function startClaimWatcher(): void {
         hasSteerAcks: false,
       });
       try {
-        if (claimIsDue) await claimAndRoute();
+        if (claimIsDue) await supervisor.whileClaiming(claimAndRoute);
       } catch {
       }
       await claimGate.sleep(
@@ -485,7 +479,10 @@ export async function runCursorDaemon(): Promise<void> {
         await runClaimedTurn(turn);
         continue;
       }
-      if (Date.now() - lastIdleActivityAtMs > IDLE_EXIT_MS) {
+      if (
+        !supervisor.hasWork &&
+        Date.now() - lastIdleActivityAtMs > IDLE_EXIT_MS
+      ) {
         log("cursor daemon: idle timeout — exiting");
         break;
       }

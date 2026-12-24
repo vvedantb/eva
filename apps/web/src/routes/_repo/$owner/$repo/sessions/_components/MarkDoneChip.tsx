@@ -1,7 +1,6 @@
 import type { Doc } from "@eva/backend";
 import { DONE_LABELS } from "@eva/shared";
 import { isStandaloneWorkSession } from "@eva/shared/quickTaskSessionPage";
-import { useLocation } from "@tanstack/react-router";
 import { useState } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { ComposerChip } from "@/lib/components/chat/ComposerChip";
@@ -21,7 +20,6 @@ export function MarkDoneChip({
   isExecuting: boolean;
 }) {
   const { repo } = useRepo();
-  const { pathname } = useLocation();
   const { markDone, isMarkingDone } = useMarkSessionDone();
   const [confirmTarget, setConfirmTarget] =
     useState<SessionMarkDoneTarget | null>(null);
@@ -41,14 +39,13 @@ export function MarkDoneChip({
         onClick={() => {
           const target = { session, repo, pathSegment };
           if (isExecuting) setConfirmTarget(target);
-          else void markDone(target, pathname);
+          else void markDone(target);
         }}
       >
         <IconCheck className="size-3.5 shrink-0 text-muted-foreground" />
         {DONE_LABELS.markDone}
       </ComposerChip>
       <MarkDoneDialog
-        pathname={pathname}
         target={confirmTarget}
         onClose={() => setConfirmTarget(null)}
       />

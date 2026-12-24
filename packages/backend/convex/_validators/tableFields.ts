@@ -409,6 +409,23 @@ export const pendingTurnFields = {
 
 export const pendingTurnValidator = v.optional(v.object(pendingTurnFields));
 
+/** What the last claim took from the chat, kept until the next claim shows the reply arrived. */
+export const lastClaimValidator = v.object({
+  claimId: v.string(),
+  stopTaskToolUseIds: v.array(v.string()),
+  cancelRequested: v.boolean(),
+  turn: v.optional(
+    v.object({
+      prompt: v.string(),
+      attachmentUrls: v.array(v.string()),
+      turnId: v.id("turns"),
+      leaseGeneration: v.number(),
+    }),
+  ),
+});
+
+export type LastClaim = Infer<typeof lastClaimValidator>;
+
 export const chatDaemonEntityFields = {
   pendingTurn: pendingTurnValidator,
   syntheticTurnMessageId: v.optional(v.id("messages")),
@@ -531,6 +548,7 @@ export const sessionChatFields = {
   lastFastMode: v.optional(v.boolean()),
   claudePersistenceSeed: v.optional(v.string()),
   pinnedQuestion: v.optional(pinnedQuestionValidator),
+  lastClaim: v.optional(lastClaimValidator),
   posterIds: v.optional(v.array(v.id("users"))),
   coordinatorContext: v.optional(
     v.object({ ...coordinatorContextValidator.fields, fromTime: v.number() }),
@@ -560,7 +578,9 @@ export const workReviewValidator = v.object({
  * What a session is, and a work session's record (B14). Every work session
  * (standalone, project task, Draft) has `workStatus`; a project's coordinator
  * chat has `coordinatorOf`, its preview `previewOf`, and a Manager Ave chat
- * `aveThreadOf`. `legacyTaskNumber` is the old task `numId`, kept so old
+ * `aveThreadOf`. `personal`, on a session or a project, keeps it off the
+ * team's Board until someone is mentioned in it or its owner adds it.
+ * `legacyTaskNumber` is the old task `numId`, kept so old
  * `/projects/P/<task number>` links redirect. The old `owner` field went
  * after schema-narrowing-ok: sessionOwnerMarkers, and the leftover task ids
  * across tables after schema-narrowing-ok: clearTaskIdFields.
@@ -572,6 +592,7 @@ export const sessionWorkFields = {
   aveThreadOf: v.optional(v.id("aveThreads")),
   workStatus: v.optional(taskStatusValidator),
   review: v.optional(workReviewValidator),
+  personal: v.optional(v.literal(true)),
   description: v.optional(v.string()),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   tags: v.optional(v.array(v.string())),
@@ -865,6 +886,7 @@ export const projectPreviewSyncModeValidator = v.union(
 
 export const projectFields = {
   ...entityNumIdFields,
+  personal: v.optional(v.literal(true)),
   archivedAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
   repoId: v.id("githubRepos"),
@@ -892,8 +914,6 @@ export const projectFields = {
   watchedByAve: v.optional(v.id("aveThreads")),
   preview: v.optional(projectPreviewSyncValidator),
   previewStopped: v.optional(v.boolean()),
-  taskModel: v.optional(aiModelValidator),
-  maxOpusTasks: v.optional(v.number()),
 };
 
 /**
@@ -909,6 +929,7 @@ export const repoEventKindValidator = v.union(
   v.literal("pr_updated"),
   v.literal("mentioned"),
   v.literal("production_alert"),
+  v.literal("deploy_failed"),
 );
 
 export const automationTriggerValidator = v.union(
@@ -1076,6 +1097,7 @@ export const messageFields = {
   stopped: v.optional(v.literal(true)),
   errorType: v.optional(errorTypeValidator),
   limitResetAt: v.optional(v.number()),
+  continueQueued: v.optional(v.literal(true)),
   variations: v.optional(v.array(variationValidator)),
   imageStorageId: v.optional(v.id("_storage")),
   videoStorageId: v.optional(v.id("_storage")),
@@ -1166,16 +1188,11 @@ export const threadParticipantFields = {
 };
 
 export const chatReadFields = {
-  inboxNested: v.optional(v.literal(true)),
-  inboxRank: v.optional(v.number()),
   userId: v.id("users"),
   parentId: chatReadParentIdValidator,
   repoId: v.id("githubRepos"),
   lastReadAt: v.number(),
   lastVisitedAt: v.optional(v.number()),
-  doneAt: v.optional(v.number()),
-  seenNewAt: v.optional(v.number()),
-  joinedAt: v.optional(v.number()),
 };
 
 export const standupReadFields = {
@@ -1636,6 +1653,7 @@ const routineFields = {
   gate: v.optional(projectRoutineGateValidator),
   lastRunAt: v.optional(v.number()),
   lastOutcome: v.optional(projectRoutineOutcomeValidator),
+  remarksReported: v.optional(v.record(v.id("pullRequests"), v.number())),
   nextRunAt: v.optional(v.number()),
   failureCount: v.number(),
   cronJobId: v.optional(v.string()),

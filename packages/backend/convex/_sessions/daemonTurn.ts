@@ -90,3 +90,18 @@ export function chatDaemonPrewarmArgs(
     sessionPersistenceId: sessionChatPersistenceId(chat),
   };
 }
+
+/** Stops the chat's callback runner. A runner launched after this call is spared. */
+export async function scheduleChatRunnerKill(
+  ctx: MutationCtx,
+  { chat, session }: { chat: Doc<"sessionChats">; session: Doc<"sessions"> },
+): Promise<void> {
+  if (!session.sandboxId) return;
+  await ctx.scheduler.runAfter(0, internal.sandbox.killEntityRunner, {
+    sandboxId: session.sandboxId,
+    repoId: session.repoId,
+    entityIdField: "chatId",
+    entityId: String(chat._id),
+    launchedBefore: Date.now(),
+  });
+}

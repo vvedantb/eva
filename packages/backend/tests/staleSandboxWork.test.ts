@@ -24,6 +24,8 @@ const vercel = {
   duringStop: nothing,
   duringPrepare: nothing,
   duringCreate: nothing,
+  reachable: false,
+  opened: new Array<string>(),
 };
 
 const handle = (id: string) => ({
@@ -47,7 +49,13 @@ mock.module("../convex/_sandbox_runtime/helpers", () => ({
     handle(id),
   resolveSandboxClientOnly: async () => {
     await vercel.duringPrepare();
-    throw new Error("exec failed: the VM is gone");
+    if (!vercel.reachable) throw new Error("exec failed: the VM is gone");
+    return {
+      get: async (id: string) => {
+        vercel.opened.push(id);
+        throw new Error("exec failed: the VM is busy");
+      },
+    };
   },
   resolveSandboxContext: async () => ({ client: {}, sandboxEnvVars: {} }),
 }));
@@ -81,6 +89,8 @@ beforeEach(() => {
   vercel.duringStop = nothing;
   vercel.duringPrepare = nothing;
   vercel.duringCreate = nothing;
+  vercel.reachable = false;
+  vercel.opened = [];
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -289,6 +299,62 @@ test(
     expect(session?.status).toBe("active");
     expect(session?.sandboxSetupPending).toBeUndefined();
     expect(await f.warnings()).toHaveLength(1);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  "a start that dies after it is ready does not hold back the session for ever",
+  async () => {
+    const f = await fixture("closed");
+    await f.pressStart();
+    await f.t.mutation(internal.sessions.sandboxReady, {
+      sessionId: f.sessionId,
+      startAttempt: 1,
+      sandboxId: "sbx_1",
+      branchName: "eva/session-1",
+      isNew: false,
+      markSetupPending: true,
+      markServicesPending: true,
+    });
+    const expiry = await f.t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).find(
+        (job) => job.name.includes("sandboxError"),
+      ),
+    );
+    expect(expiry?.args[0]).toMatchObject({ startAttempt: 1 });
+    await f.t.mutation(internal.sessions.sandboxError, {
+      sessionId: f.sessionId,
+      startAttempt: 1,
+      error: "Sandbox start timed out. Press Start to retry.",
+    });
+    const session = await f.session();
+    expect(session?.status).toBe("active");
+    expect(session?.sandboxSetupPending).toBeUndefined();
+    expect(session?.sandboxServicesPending).toBeUndefined();
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  "a start that runs again after it died keeps the sandbox it already opened",
+  async () => {
+    const f = await fixture("closed");
+    await f.t.run((ctx) => ctx.db.patch(f.sessionId, { sandboxId: undefined }));
+    await f.pressStart();
+    await f.earlyReady(1);
+    vercel.reachable = true;
+    let created = 0;
+    vercel.duringCreate = async () => {
+      created += 1;
+    };
+    await f.t.action(internal.sandbox.startSessionSandbox, {
+      ...f.start(1),
+      existingSandboxId: undefined,
+    });
+    expect(created).toBe(0);
+    expect(vercel.opened).toEqual(["sbx_1"]);
+    expect((await f.session())?.sandboxId).toBe("sbx_1");
   },
   TIMEOUT_MS,
 );

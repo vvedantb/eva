@@ -30,6 +30,7 @@ export const createFromTasks = authMutation({
     const projectId = await ctx.db.insert("projects", {
       repoId: args.repoId,
       userId: ctx.userId,
+      personal: sessions.every((session) => session?.personal !== undefined) ? true : undefined,
       title: args.title,
       rawInput: args.title,
       baseBranch: repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,

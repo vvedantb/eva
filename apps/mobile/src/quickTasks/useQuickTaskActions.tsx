@@ -1,10 +1,12 @@
 import { api, type Id } from "@eva/backend";
 import { archiveCopy, entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { BOARD_COPY } from "@eva/shared/boardAction";
 import {
   IconArrowMoveRight,
   IconClipboard,
   IconFolder,
+  IconLayoutKanban,
   IconLink,
   IconPlayerPlay,
   IconSquareCheck,
@@ -20,11 +22,12 @@ import { Text, type TextStyle } from "react-native";
 import { WEB_URL } from "@/config";
 import { TaskStatusRows } from "@/quickTasks/OptionChips";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
+import { useBoardAction } from "@/work/useBoardAction";
 import { useScheme } from "@/ui/theme";
 
 type QuickTask = Pick<
   FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number],
-  "_id" | "deletedAt" | "numId" | "projectId" | "repoId" | "workStatus" | "title"
+  "_id" | "deletedAt" | "numId" | "projectId" | "repoId" | "workStatus" | "title" | "userId" | "createdBy" | "personal"
 >;
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
@@ -58,6 +61,7 @@ export function useQuickTaskActions({
   const startExecution = useMutation(api.sessions.startExecution);
   const archiveTask = useMutation(api.sessions.deleteWork);
   const unarchiveTask = useMutation(api.sessions.restoreWork);
+  const { boardActionOf, runBoardAction } = useBoardAction();
   const copy = archiveCopy("task");
 
   const close = () => {
@@ -174,6 +178,16 @@ export function useQuickTaskActions({
             <MenuDivider />
             {copyRows(task)}
             <MenuDivider />
+            {boardActionOf(task) === "remove" ? (
+              <SheetRow
+                icon={IconLayoutKanban}
+                title={BOARD_COPY.remove.label}
+                onPress={() => {
+                  close();
+                  void runBoardAction("remove", { kind: "session", id: task._id });
+                }}
+              />
+            ) : null}
             <SheetRow
               icon={IconTrash}
               title={copy.label}

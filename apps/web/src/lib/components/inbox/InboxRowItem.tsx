@@ -1,14 +1,13 @@
 import { useEffect, useRef } from "react";
 import { cn, Badge, RelativeDateTime } from "@vvedantb/ui";
-import { IconMessage } from "@tabler/icons-react";
-import { inboxNewCountLabel, joinInboxLine } from "@eva/shared/inbox";
+import type { InboxRow } from "@eva/shared/inbox";
 import { RepoLogo } from "@/lib/components/RepoLogo";
+import { MentionAvatar } from "@/lib/components/notifications/MentionAvatar";
 import {
   NotificationIcon,
   NotificationStatusIcon,
 } from "@/lib/components/notifications/notification-config";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
-import type { InboxRow } from "@/lib/components/inbox/useInboxDone";
 
 export function InboxRowItem({
   row,
@@ -28,7 +27,6 @@ export function InboxRowItem({
   }, [selected]);
   /* eslint-enable no-effect/no-event-handler */
 
-  const detail = joinInboxLine(row.contextLabel, row.preview, " · ");
   return (
     // design-check-ignore-next-line — a full-width two-line row; Button would force control height and padding
     <button
@@ -43,7 +41,11 @@ export function InboxRowItem({
       <span className="flex w-1.5 shrink-0 justify-center" aria-hidden>
         {row.unread ? <span className="size-1.5 rounded-full bg-primary" /> : null}
       </span>
-      <InboxSourceAvatar repo={repo} notice={row.notice} />
+      {row.action === "reply" ? (
+        <MentionAvatar userId={row.askedBy} />
+      ) : (
+        <InboxSourceAvatar repo={repo} notice={row.notice} />
+      )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1.5">
           <span
@@ -59,20 +61,10 @@ export function InboxRowItem({
               Question
             </Badge>
           ) : null}
-          {row.action === "review" ? (
-            <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-3xs">
-              PR
-            </Badge>
-          ) : null}
-          {row.newCount !== undefined ? (
-            <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-3xs">
-              {inboxNewCountLabel(row.newCount)}
-            </Badge>
-          ) : null}
         </span>
-        {detail ? (
+        {row.detail ? (
           <span className="truncate text-xs leading-relaxed text-muted-foreground">
-            {detail}
+            {row.detail}
           </span>
         ) : null}
       </span>
@@ -80,13 +72,7 @@ export function InboxRowItem({
         at={row.at}
         className="shrink-0 text-xs tabular-nums text-muted-foreground"
       />
-      {row.notice ? (
-        <NotificationStatusIcon notification={row.notice} />
-      ) : (
-        <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
-          <IconMessage size={16} className="text-muted-foreground" />
-        </span>
-      )}
+      {row.notice ? <NotificationStatusIcon notification={row.notice} /> : null}
     </button>
   );
 }

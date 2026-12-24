@@ -158,9 +158,6 @@ const schema = defineSchema({
     .index("by_user_and_root", ["userId", "rootId"]),
 
   chatReads: defineTable(chatReadFields)
-    .index("by_user_inbox_rank", ["userId", "inboxNested", "inboxRank"])
-    .index("by_user_repo_inbox_rank", ["userId", "repoId", "inboxNested", "inboxRank"])
-    .index("by_parent", ["parentId"])
     .index("by_user_parent", ["userId", "parentId"])
     .index("by_user_repo", ["userId", "repoId"]),
   standupReads: defineTable(standupReadFields).index("by_user_repo", [
@@ -225,13 +222,6 @@ const schema = defineSchema({
       "deletedAt",
       "archive.archivedAt",
     ])
-    .index("by_user_project_pr_deleted_archived", [
-      "userId",
-      "projectId",
-      "prState",
-      "deletedAt",
-      "archive.archivedAt",
-    ])
     .index("by_repo_workStatus_deleted_creator", [
       "repoId",
       "workStatus",
@@ -253,18 +243,20 @@ const schema = defineSchema({
       "prState",
     ])
     .index("by_repo_and_updatedAt", ["repoId", "updatedAt"])
-    .index("by_repo_project_workStatus_deleted_updatedAt", [
+    .index("by_repo_project_workStatus_deleted_personal_updatedAt", [
       "repoId",
       "projectId",
       "workStatus",
       "deletedAt",
+      "personal",
       "updatedAt",
     ])
-    .index("by_repo_project_workStatus_deleted_createdAt", [
+    .index("by_repo_project_workStatus_deleted_personal_createdAt", [
       "repoId",
       "projectId",
       "workStatus",
       "deletedAt",
+      "personal",
       "createdAt",
     ])
     .index("by_project_workStatus_deleted_retries", [
@@ -373,6 +365,7 @@ const schema = defineSchema({
     payload: v.string(),
     answer: v.optional(v.string()),
     answeredAt: v.optional(v.number()),
+    claimedAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_entity", ["entityId"])
@@ -434,6 +427,7 @@ const schema = defineSchema({
     .index("by_user", ["userId"])
     .index("by_user_and_read", ["userId", "read"])
     .index("by_user_and_type", ["userId", "type"])
+    .index("by_user_type_read_urgency", ["userId", "type", "read", "urgency"])
     .index("by_user_and_thread_root_and_read", [
       "userId",
       "threadRootId",

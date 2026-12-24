@@ -154,7 +154,7 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
                   requestConfirm(
                     () => setSessionToMarkDone(target),
                     () => {
-                      void markDone(target, pathname, () =>
+                      void markDone(target, () =>
                         setSessionToMarkDone(null),
                       );
                     },
@@ -183,7 +183,6 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
       </div>
 
       <SessionDialogs
-        pathname={pathname}
         renameTarget={sessionToRename}
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}

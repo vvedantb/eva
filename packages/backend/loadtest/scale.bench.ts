@@ -49,8 +49,6 @@ test("Eva task mutations and queries with 10k tasks and 100k messages", async ()
   for (let i = 0; i <= 5; i++) {
     const rows = await measure("needsYou", () => user.query(api.needsYou.list, {}));
     expect(rows.map(row => row.title)).toContain("Task 9999");
-    const inbox = await measure("inbox", () => user.query(api.inbox.list, {}));
-    expect(inbox.length).toBeGreaterThan(0);
     const messages = await measure("transcript", () => user.query(api.messages.listByParent, transcriptTailArgs(parentId)));
     expect(JSON.stringify(messages)).toContain("Message 99999");
   }

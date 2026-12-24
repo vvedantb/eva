@@ -86,6 +86,7 @@ import {
 } from "../runtime/daemonProcess.js";
 import type { JsonValue } from "../types.js";
 import { DaemonSupervisor } from "../runtime/daemonSupervisor.js";
+import { requestTurnClaim } from "../runtime/turnClaim.js";
 import {
   readCancelRequested,
   readStopTaskToolUseIds,
@@ -828,11 +829,11 @@ async function claimAndRoute(
 ): Promise<void> {
   const acceptTurn =
     supervisor.phase === "idle" && supervisor.pendingClaim === null;
-  const claimed = await callConvexWithRetry(
-    "mutation",
-    CLAIM_MUTATION ?? "",
-    entityMutationArgs({ model: MODEL, acceptTurn, ...steerArgs }),
-  );
+  const claimed = await requestTurnClaim({
+    model: MODEL,
+    acceptTurn,
+    ...steerArgs,
+  });
   confirmSteerAcks(steerArgs);
   const stopIds = readStopTaskToolUseIds(claimed);
   for (const toolUseId of stopIds) {
@@ -907,7 +908,11 @@ function startClaimWatcher(agentRunner: WarmRunner): void {
         hasSteerAcks: steerArgs.steerAcks !== undefined,
       });
       try {
-        if (claimIsDue) await claimAndRoute(agentRunner, steerArgs);
+        if (claimIsDue) {
+          await supervisor.whileClaiming(() =>
+            claimAndRoute(agentRunner, steerArgs),
+          );
+        }
         await dispatchPendingAgentStops(agentRunner);
       } catch {
       }
@@ -1256,6 +1261,7 @@ export async function runSdkDaemon(): Promise<void> {
     } catch {
     }
   } finally {
+    supervisor.stop();
     cleanOwnedMarkers(daemonPaths);
     await stopStreamingLoops();
   }

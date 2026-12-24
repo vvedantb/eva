@@ -174,16 +174,6 @@ async function applyFencedHeartbeat(
   return lease;
 }
 
-export const renew = internalMutation({
-  args: {
-    turnId: v.string(),
-    leaseGeneration: v.number(),
-    streamingEntityId: v.optional(v.string()),
-  },
-  returns: leaseVerdictValidator,
-  handler: async (ctx, args) => await renewTurnLease(ctx, args),
-});
-
 export const heartbeat = internalMutation({
   args: heartbeatArgs,
   returns: leaseVerdictValidator,

@@ -1,3 +1,4 @@
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -13,6 +14,7 @@ import {
   entityNumIdFields,
   softDeleteFields,
   prStateValidator,
+  sessionFields,
   sessionStatusValidator,
 } from "../validators";
 import { sessionValidator } from "./helpers";
@@ -78,6 +80,8 @@ const sessionListItemValidator = v.object({
   linkedFrom: v.optional(linkedFromValidator),
   linkedRepoCount: v.optional(v.number()),
   forkedFromSessionId: v.optional(v.id("sessions")),
+  personal: sessionFields.personal,
+  workStatus: sessionFields.workStatus,
 });
 
 function toSessionListItem(
@@ -91,6 +95,8 @@ function toSessionListItem(
     linkedFrom,
     linkedRepoCount: session.linkedRepoCount,
     forkedFromSessionId: session.forkedFromSessionId,
+    personal: session.personal,
+    workStatus: session.workStatus,
     _id: session._id,
     _creationTime: session._creationTime,
     numId: session.numId,
@@ -129,6 +135,7 @@ type LinkedSession = {
 async function gatherLinkedSessions(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
+  viewerId: Id<"users">,
   archived: boolean,
   alreadyListed: ReadonlySet<string>,
 ): Promise<LinkedSession[]> {
@@ -152,6 +159,7 @@ async function gatherLinkedSessions(
       session !== null &&
       isStandaloneSession(session) &&
       session.deletedAt === undefined &&
+      !isSomeoneElsesPersonal(session, viewerId) &&
       isSessionArchived(session) === archived,
   );
   const primaryRepoIds = [...new Set(sessions.map((s) => s.repoId))];
@@ -201,6 +209,7 @@ async function toSessionListItems(
     gatherLinkedSessions(
       db,
       repoId,
+      userId,
       archived,
       new Set(sessions.map((session) => String(session._id))),
     ),
@@ -233,7 +242,7 @@ export const list = authQuery({
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
     const sessions = filterStartedSessions(
-      await listRepoSessionsByArchive(ctx.db, args.repoId, false),
+      await listRepoSessionsByArchive(ctx.db, args.repoId, ctx.userId, false),
     );
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
   },
@@ -244,7 +253,7 @@ export const listArchived = authQuery({
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = await listRepoSessionsByArchive(ctx.db, args.repoId, true);
+    const sessions = await listRepoSessionsByArchive(ctx.db, args.repoId, ctx.userId, true);
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, true);
   },
 });

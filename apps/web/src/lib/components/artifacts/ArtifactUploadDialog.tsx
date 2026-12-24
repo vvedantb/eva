@@ -55,9 +55,11 @@ export function ArtifactUploadDialog({
   };
 
   const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
     const text = await file.text();
+    if (!input.isConnected || input.files?.[0] !== file) return;
     const meta = parseArtifactMeta(text, artifactNameFromFile(file.name));
     setFileName(file.name);
     setHtml(text);
@@ -128,6 +130,7 @@ export function ArtifactUploadDialog({
     <Dialog
       open={open}
       onOpenChange={(v) => {
+        if (uploading) return;
         setOpen(v);
         if (!v) reset();
       }}

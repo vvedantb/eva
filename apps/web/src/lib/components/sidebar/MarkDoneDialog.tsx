@@ -17,12 +17,10 @@ export interface SessionMarkDoneTarget extends MarkDoneTarget {
 }
 
 export function MarkDoneDialog({
-  pathname,
   target,
   onClose,
   onMarkedDone,
 }: {
-  pathname: string;
   target: SessionMarkDoneTarget | null;
   onClose: () => void;
   onMarkedDone?: () => void;
@@ -55,7 +53,7 @@ export function MarkDoneDialog({
             disabled={isMarkingDone}
             onClick={() => {
               if (!target) return;
-              void markDone(target, pathname, () => {
+              void markDone(target, () => {
                 onClose();
                 if (onMarkedDone) onMarkedDone();
               });

@@ -23,7 +23,7 @@ import {
 } from "../_sandbox_runtime/sessions";
 import { previewConsoleSessionName } from "../_pty/consoleSessionName";
 import { sleep } from "../_shared/async";
-import { previewSyncArgs, previewSyncLeaseKey } from "./preview";
+import { previewSyncArgs } from "./preview";
 
 const DAEMON_FAIL_FAST_WAIT_MS = 30_000;
 
@@ -124,6 +124,7 @@ async function syncPreview(
   ]);
   if (!repo) return { kind: "failed", commit: head, logTail: "Repository not found." };
   const synced = syncedMarker ?? head;
+  if (syncedMarker === null) await writeSyncedCommit(handle, head);
   let commit = head;
 
   const fetched = await fetchBranchRefs(handle, repo.owner, repo.name, [args.branch], {
@@ -219,11 +220,11 @@ export const syncProjectPreview = internalAction({
   args: previewSyncArgs,
   returns: v.null(),
   handler: async (ctx, args) => {
-    const begun: boolean = await ctx.runMutation(
+    const leaseId: Id<"daemonLaunchLeases"> | null = await ctx.runMutation(
       internal._projects.preview.beginPreviewSync,
       args,
     );
-    if (!begun) return null;
+    if (leaseId === null) return null;
     let outcome: SyncOutcome | null;
     try {
       outcome = await syncPreview(ctx, args);
@@ -234,7 +235,7 @@ export const syncProjectPreview = internalAction({
       };
     } finally {
       await ctx.runMutation(internal.sandboxDaemon.releaseDaemonLaunchLease, {
-        entityId: previewSyncLeaseKey(args.sandboxId),
+        leaseId,
       });
     }
     if (outcome === null) return null;

@@ -31,7 +31,7 @@ export function RemoveMemberDialog({
     <Dialog
       open={target !== null}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !isRemoving) onClose();
       }}
     >
       <DialogContent>

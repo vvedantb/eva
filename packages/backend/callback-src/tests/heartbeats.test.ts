@@ -18,6 +18,22 @@ afterEach(() => {
   freshModules();
 });
 
+test("a turn on another server is stopped there before the exit", async () => {
+  freshModules();
+  const { abortRemoteTurn, holdRemoteTurn } =
+    await import("../runtime/remoteTurn.js");
+  const abort = mock(async () => {});
+  const release = holdRemoteTurn(abort);
+  await abortRemoteTurn();
+  await abortRemoteTurn();
+  expect(abort).toHaveBeenCalledTimes(1);
+  release();
+
+  holdRemoteTurn(abort)();
+  await abortRemoteTurn();
+  expect(abort).toHaveBeenCalledTimes(1);
+});
+
 describe("a terminal lease at finalize", () => {
   async function finalizeUnder(reason: LeaseTerminalReason) {
     freshModules();
@@ -28,12 +44,15 @@ describe("a terminal lease at finalize", () => {
     const lease = { turnId: "turn-1", leaseGeneration: 1 };
     beginTurnOwnership("claim", lease);
     noteHeartbeatResponse({ lease: { status: "terminal", reason } }, lease);
-    const exit = spyOn(process, "exit").mockImplementation((code) => {
-      throw new Error("process.exit(" + String(code) + ")");
-    });
+    const exit = spyOn(process, "exit").mockImplementation(
+      mock<typeof process.exit>(),
+    );
     expect(await setFinalizingState()).toBe(true);
     expect(exit).not.toHaveBeenCalled();
-    expect(() => vi.runAllTimers()).toThrow("process.exit(0)");
+    vi.runAllTimers();
+    vi.useRealTimers();
+    await Bun.sleep(0);
+    expect(exit).toHaveBeenCalledWith(0);
     return { persistTurnWork };
   }
 

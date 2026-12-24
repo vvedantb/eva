@@ -6,6 +6,7 @@ import {
   isTitleRegenerating,
   sessionForkBlockedReason,
 } from "@eva/shared";
+import { BOARD_COPY, type BoardWork } from "@eva/shared/boardAction";
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -31,6 +32,7 @@ import {
   IconEye,
   IconGitBranch,
   IconGitFork,
+  IconLayoutKanban,
   IconLink,
   IconFolder,
   IconFolderPlus,
@@ -47,8 +49,9 @@ import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
+import { useBoardAction } from "@/lib/hooks/useBoardAction";
 
-export interface SessionMenuSession {
+export interface SessionMenuSession extends BoardWork {
   _id: Id<"sessions">;
   title: string;
   branchName?: string;
@@ -74,7 +77,6 @@ interface SessionMenuItemsProps {
   onSendForReview?: () => void;
   onMarkDoneRequest?: () => void;
   onReopen?: () => Promise<void>;
-  onRecapRequest?: () => void;
   onGroupIntoProject?: () => void;
 }
 
@@ -89,7 +91,6 @@ export function SessionMenuItems({
   onSendForReview,
   onMarkDoneRequest,
   onReopen,
-  onRecapRequest,
   onGroupIntoProject,
 }: SessionMenuItemsProps) {
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
@@ -107,6 +108,10 @@ export function SessionMenuItems({
   const branchName = hideGitDetails ? undefined : session.branchName;
   const prUrl = hideGitDetails ? undefined : session.prUrl;
   const prs = useOwnerPullRequests({ kind: "session", sessionId: session._id });
+  const { boardAction, run: runBoardAction } = useBoardAction(
+    { kind: "session", id: session._id },
+    session,
+  );
   const forkBlockedReason = sessionForkBlockedReason(session);
 
   const showOpenPr = prs.length === 0 && prUrl !== undefined;
@@ -115,15 +120,6 @@ export function SessionMenuItems({
 
   return (
     <>
-      {onRecapRequest ? (
-        <>
-          <Item onSelect={onRecapRequest}>
-            <IconSparkles size={iconSize} />
-            Recap chat
-          </Item>
-          <Separator />
-        </>
-      ) : null}
       {showOpenInNewTab ? (
         <Item
           onSelect={() => {
@@ -261,6 +257,15 @@ export function SessionMenuItems({
           <Item onSelect={onGroupIntoProject}>
             <IconFolders size={iconSize} />
             Group into project
+          </Item>
+        </>
+      ) : null}
+      {boardAction !== null ? (
+        <>
+          {onGroupIntoProject ? null : <Separator />}
+          <Item onSelect={() => void runBoardAction(boardAction)}>
+            <IconLayoutKanban size={iconSize} />
+            {BOARD_COPY[boardAction].label}
           </Item>
         </>
       ) : null}

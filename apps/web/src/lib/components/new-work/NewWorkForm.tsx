@@ -801,16 +801,14 @@ export function NewWorkForm({
   };
 
   const handleDeleteDraft = async (draftId: Id<"sessions">) => {
+    setConfirmDeleteId(null);
+    if (activeDraftId === draftId) resetForm();
     try {
       await catchMutationError(
         removeDraft({ id: draftId }),
         "Couldn't delete draft",
         "draft-delete",
       );
-      setConfirmDeleteId(null);
-      if (activeDraftId === draftId) {
-        resetForm();
-      }
     } catch {
       return;
     }

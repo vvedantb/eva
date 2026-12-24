@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import type { Id } from "@eva/backend";
 import {
   Button,
@@ -35,7 +36,7 @@ export function RepoLabelDialog({
       <DialogContent className="max-w-md">
         {open ? (
           <RepoLabelForm
-            key={`${repoId}:${label ?? ""}`}
+            key={repoId}
             repoId={repoId}
             label={label}
             fallbackName={fallbackName}
@@ -65,6 +66,7 @@ function RepoLabelForm({
   const [value, setValue] = useState(label ?? "");
   const [saving, setSaving] = useState(false);
   const fieldId = useId();
+  const closeAfterSave = useWhileMounted(() => onOpenChange(false));
 
   const save = async () => {
     setSaving(true);
@@ -74,7 +76,7 @@ function RepoLabelForm({
         "Couldn't save display name",
         "repo-label-save",
       );
-      onOpenChange(false);
+      closeAfterSave();
     } catch {
       setSaving(false);
       return;

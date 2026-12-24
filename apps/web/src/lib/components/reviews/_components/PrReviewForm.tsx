@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAction } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import {
@@ -15,28 +16,36 @@ import {
   verdictSuccessTitle,
   type ReviewEvent,
 } from "@eva/shared";
+import { prDiffQuery } from "@/lib/prReviewQueries";
 import { usePendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
 
 export function PrReviewForm({
   repoId,
   prNumber,
+  headSha,
   body,
   onBodyChange,
   event,
   onEventChange,
+  submitting,
+  onSubmittingChange,
   onSubmitted,
 }: {
   repoId: Id<"githubRepos">;
   prNumber: number;
+  headSha: string;
   body: string;
   onBodyChange: (body: string) => void;
   event: ReviewEvent;
   onEventChange: (event: ReviewEvent) => void;
+  submitting: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
   onSubmitted: () => void;
 }) {
   const review = usePendingReviewComments();
   const submitPrReview = useAction(api.github.submitPrReview);
-  const [submitting, setSubmitting] = useState(false);
+  const getDiff = useAction(api.github.getPrDiff);
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const pending = review?.comments ?? [];
   const comments = pending.flatMap((comment) =>
@@ -58,11 +67,21 @@ export function PrReviewForm({
   const canSubmit = canSubmitReview(event, trimmed, comments.length);
 
   const submit = () => {
-    setSubmitting(true);
+    onSubmittingChange(true);
     setError(null);
-    submitPrReview({ repoId, prNumber, event, body: trimmed, comments })
+    const readDiff = queryClient.getQueryData(
+      prDiffQuery(getDiff, repoId, prNumber).queryKey,
+    );
+    submitPrReview({
+      repoId,
+      prNumber,
+      headSha: readDiff?.headSha ?? headSha,
+      event,
+      body: trimmed,
+      comments,
+    })
       .then((result) => {
-        review?.clear();
+        for (const comment of pending) review?.remove(comment.id);
         toast.success(verdictSuccessTitle(result.state), {
           description:
             comments.length > 0
@@ -74,7 +93,7 @@ export function PrReviewForm({
       .catch((cause: Error) => {
         setError(cause.message || "GitHub rejected the review.");
       })
-      .finally(() => setSubmitting(false));
+      .finally(() => onSubmittingChange(false));
   };
 
   return (
@@ -97,6 +116,7 @@ export function PrReviewForm({
             : "Leave a summary…"
         }
         aria-label="Review summary"
+        disabled={submitting}
         className="min-h-20 text-sm"
       />
       <div

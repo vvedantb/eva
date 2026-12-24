@@ -12,7 +12,9 @@ import {
   type WorkSession,
 } from "../_sessions/record";
 import { syncReviewsOf } from "../_sessions/review";
-import { isNeedsYouNotification } from "@eva/shared/notificationRouting";
+import { NEEDS_YOU_TYPES, waitsForReply } from "@eva/shared/notificationRouting";
+import { parseCitationSegments } from "@eva/shared/assistantCitation";
+import { extractMentionedUserIds } from "./extractMentionedUserIds";
 import {
   followingParticipantIds,
   joinThread,
@@ -78,30 +80,59 @@ async function ownerSurface(
   return work?.projectId !== undefined ? { kind: "task", session: work } : surface;
 }
 
-const OWN_MENTIONS_SCAN = 100;
+const OWN_NOTIFICATIONS_SCAN = 200;
 
-async function answerOwnChatMentions(
+async function answeredPeople(
   ctx: MutationCtx,
-  userId: Id<"users">,
-  surface: ChatMentionSurface,
+  content: string,
+): Promise<ReadonlySet<Id<"users">>> {
+  const quotedIds = parseCitationSegments(content).flatMap((segment) => {
+    const id =
+      segment.kind === "citation"
+        ? ctx.db.normalizeId("messages", segment.messageId)
+        : null;
+    return id ? [id] : [];
+  });
+  const quoted = await Promise.all(quotedIds.map((id) => ctx.db.get(id)));
+  return new Set([
+    ...extractMentionedUserIds(ctx, content),
+    ...quoted.flatMap((message) => (message?.userId ? [message.userId] : [])),
+  ]);
+}
+
+const SETTLED_BY_POSTING = [...NEEDS_YOU_TYPES, "thread_answer", "system"] as const;
+
+async function settleOwnNotifications(
+  ctx: MutationCtx,
+  args: {
+    content: string;
+    authorUserId: Id<"users">;
+    surface: ChatMentionSurface;
+    threadRoot?: Doc<"messages">;
+  },
 ): Promise<void> {
-  const unread = (
-    await ctx.db
-      .query("notifications")
-      .withIndex("by_user_and_read", (q) =>
-        q.eq("userId", userId).eq("read", false),
-      )
-      .order("desc")
-      .take(OWN_MENTIONS_SCAN)
-  ).filter(isNeedsYouNotification);
-  if (unread.length === 0) return;
-  const target = notificationTarget(await ownerSurface(ctx, surface));
+  const target = notificationTarget(await ownerSurface(ctx, args.surface));
   const chatTarget = target.sessionId ?? target.projectId;
-  const answered = unread.filter(
-    (row) => row.chatTarget === chatTarget && row.threadRootId === undefined,
+  const perType = await Promise.all(
+    SETTLED_BY_POSTING.map((type) =>
+      ctx.db
+        .query("notifications")
+        .withIndex("by_chat_target_type_read", (q) =>
+          q.eq("chatTarget", chatTarget).eq("type", type).eq("read", false),
+        )
+        .take(OWN_NOTIFICATIONS_SCAN),
+    ),
   );
-  for (const row of answered) await ctx.db.patch(row._id, { read: true });
-  await syncReviewsOf(ctx, answered);
+  const own = perType.flat().filter((row) => row.userId === args.authorUserId);
+  if (own.length === 0) return;
+  const answered = await answeredPeople(ctx, args.content);
+  const settled = own.filter((row) =>
+    waitsForReply(row)
+      ? row.askedBy !== undefined && answered.has(row.askedBy)
+      : args.threadRoot === undefined && row.threadRootId === undefined,
+  );
+  await Promise.all(settled.map((row) => ctx.db.patch(row._id, { read: true })));
+  await syncReviewsOf(ctx, settled);
 }
 
 const ROUTING_MESSAGE_LIMIT = 4000;
@@ -115,9 +146,8 @@ export async function notifyChatMentions(
     threadRoot?: Doc<"messages">;
   },
 ): Promise<Id<"users">[]> {
-  if (args.threadRoot === undefined) {
-    await answerOwnChatMentions(ctx, args.authorUserId, args.surface);
-  } else {
+  await settleOwnNotifications(ctx, args);
+  if (args.threadRoot !== undefined) {
     await markThreadRead(ctx, args.authorUserId, args.threadRoot, true);
   }
   const recipients = await teamMentionRecipients(

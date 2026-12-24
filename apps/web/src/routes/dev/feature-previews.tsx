@@ -7,7 +7,7 @@ import type { ActivityStep } from "@vvedantb/ui";
 import { IconFileText, IconGitFork } from "@tabler/icons-react";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
 import { DEMO_ASSISTANT_CITATION } from "@eva/shared/assistantCitation";
-import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips";
+import { PendingQuotesPanel } from "@/lib/components/chat/PendingQuotesPanel";
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
 import { PendingWebMcpChips } from "@/lib/components/chat/PendingWebMcpChips";
 import {
@@ -243,7 +243,7 @@ function CitePreview() {
     <PendingCitationsProvider initialItems={[DEMO_ASSISTANT_CITATION]}>
       <div className="min-h-dvh bg-background px-10 py-12 text-foreground">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Cite-selection chips
+          Quotes above the composer
         </p>
         <h1 className="mt-1 text-xl font-medium">Quote Eva, then send</h1>
         <div
@@ -264,7 +264,7 @@ function CitePreview() {
         </div>
         <div className="mt-10 max-w-xl rounded-lg border border-border bg-card p-3">
           <p className="mb-2 text-xs text-muted-foreground">Attached to send</p>
-          <PendingCitationChips />
+          <PendingQuotesPanel />
           <div className="rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">
             Ask Eva to revise this copy…
           </div>

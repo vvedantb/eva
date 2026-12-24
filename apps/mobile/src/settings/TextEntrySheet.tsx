@@ -1,5 +1,6 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { Button, Input, Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useState } from "react";
 import { Text, type TextInputProps } from "react-native";
 import { useScheme } from "@/ui/theme";
@@ -68,6 +69,7 @@ function EntryForm({
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const finish = useWhileMounted(onDone);
   const submit = () => {
     if (!value.trim()) {
       setError(emptyError);
@@ -77,7 +79,7 @@ function EntryForm({
     setSubmitting(true);
     onSubmit(value.trim()).then((failure) => {
       if (failure === null) {
-        onDone();
+        finish();
         return;
       }
       setError(failure);

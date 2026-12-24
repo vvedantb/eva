@@ -223,6 +223,72 @@ describe("a preview comment's work in a project", () => {
   );
 
   test(
+    "the captures a comment's answer names move to its thread and the others stay on the report",
+    async () => {
+      const f = await fixture();
+      const { iconId, footerId, reportId } = await f.t.run(async (ctx) => {
+        await ctx.db.insert("previewCommentTasks", {
+          commentId: f.commentId,
+          sessionId: f.taskId,
+          linkedAt: Date.now() - 1_000,
+        });
+        const [iconId, footerId] = await Promise.all(
+          ["icon", "footer"].map((name) =>
+            ctx.storage.store(new Blob([name], { type: "image/png" })),
+          ),
+        );
+        if (!iconId || !footerId) throw new Error("capture missing");
+        const reportId = await ctx.db.insert("messages", {
+          parentId: f.chatId,
+          role: "user",
+          content: "Icon and footer done.",
+          timestamp: Date.now(),
+          userId: f.userId,
+          coordinatorLink: {
+            projectId: f.projectId,
+            sessionId: f.taskId,
+            direction: "to_coordinator",
+          },
+          mediaStorageIds: [iconId, footerId],
+          mediaNames: { [iconId]: "icon.png", [footerId]: "footer.png" },
+        });
+        return { iconId, footerId, reportId };
+      });
+      const [hint] = await f.t.run((ctx) => commentHintLines(ctx.db, [f.taskId]));
+      expect(hint).toContain(`<reply to="${f.commentId}" captures="icon.png, footer.png">`);
+
+      const wake = await coordinatorTurn(
+        f,
+        `<reply to="${f.commentId}" captures="icon.png, missing.png">The icon is in.</reply>\nThe footer is done too.`,
+        coordinatorWakeMessage(["- Task #1 finished a turn."]),
+      );
+      const report = await f.t.run(async (ctx) => {
+        const [session, chat] = await Promise.all([
+          ctx.db.get(f.coordinatorId),
+          ctx.db.get(f.chatId),
+        ]);
+        if (!session || !chat) throw new Error("coordinator chat missing");
+        await splitCoordinatorTurnReply(ctx, { session, chat, turn: wake.turn });
+        return await ctx.db.get(reportId);
+      });
+      expect(report).toMatchObject({
+        content: "Icon and footer done.",
+        mediaStorageIds: [footerId],
+        mediaNames: { [footerId]: "footer.png" },
+      });
+      const answer = await f.t.run(async (ctx) =>
+        (await ctx.db.query("messages").collect()).find((row) => row.replyTo === f.commentId),
+      );
+      expect(answer).toMatchObject({
+        content: "The icon is in.",
+        mediaStorageIds: [iconId],
+        mediaNames: { [iconId]: "icon.png" },
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "project news in the same update stays in the main chat",
     async () => {
       const f = await fixture();

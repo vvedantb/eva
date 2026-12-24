@@ -952,6 +952,20 @@ export function dependencyInstallCommand(pm: string, dir: string): string {
   return `cd ${dir} && npm install`;
 }
 
+/**
+ * Prints yes when `dir` has a finished install. Each package manager writes its
+ * own state file last, so a `node_modules` folder without one was cut off.
+ */
+export function dependenciesInstalledCommand(dir: string): string {
+  const finished = [
+    ".modules.yaml",
+    ".package-lock.json",
+    ".yarn-integrity",
+    ".yarn-state.yml",
+  ].map((file) => `[ -e ${quote([`${dir}/node_modules/${file}`])} ]`);
+  return `{ ${finished.join(" || ")}; } && echo yes || echo no`;
+}
+
 export async function installDependencies(
   sandbox: SandboxHandle,
   pm: string,

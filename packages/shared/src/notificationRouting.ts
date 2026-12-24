@@ -6,7 +6,6 @@ type Urgency = NonNullable<Doc<"notifications">["urgency"]>;
 export type NotificationEmail = "instant" | "digest" | "none";
 
 export type NotificationRoute = {
-  inbox: "needs_you" | "updates";
   toast: boolean;
   push: boolean;
   email: NotificationEmail;
@@ -14,56 +13,48 @@ export type NotificationRoute = {
 
 export const NOTIFICATION_ROUTES: Record<NotificationType, NotificationRoute> =
   {
-    mention: { inbox: "needs_you", toast: true, push: true, email: "instant" },
+    mention: { toast: true, push: true, email: "instant" },
     routed_question: {
-      inbox: "needs_you",
       toast: true,
       push: true,
       email: "instant",
     },
     thread_answer: {
-      inbox: "needs_you",
       toast: true,
       push: true,
       email: "digest",
     },
     thread_reply: {
-      inbox: "updates",
       toast: true,
       push: true,
       email: "digest",
     },
     task_assigned: {
-      inbox: "updates",
       toast: true,
       push: true,
       email: "instant",
     },
     changes_requested: {
-      inbox: "updates",
       toast: true,
       push: false,
       email: "none",
     },
     task_complete: {
-      inbox: "updates",
       toast: false,
       push: false,
       email: "digest",
     },
     status_changed: {
-      inbox: "updates",
       toast: false,
       push: false,
       email: "digest",
     },
     session_archived: {
-      inbox: "updates",
       toast: false,
       push: false,
       email: "none",
     },
-    system: { inbox: "updates", toast: true, push: false, email: "digest" },
+    system: { toast: true, push: false, email: "digest" },
   };
 
 export type RoutableNotification = {
@@ -128,14 +119,23 @@ export function notificationEmailFor(
   return emailOn ? notificationEmail(notification) : "none";
 }
 
-export function waitsForReply(notification: { type: NotificationType }): boolean {
-  return notification.type === "mention";
+/** A mention that requests something: it waits for its person until they answer the asker or dismiss it. */
+export function isAsk(notification: RoutableNotification): boolean {
+  return isChatMention(notification) && notification.urgency === "high";
 }
+
+/** An ask, or a mention not judged yet that may turn out to be one. */
+export function waitsForReply(notification: RoutableNotification): boolean {
+  return isAsk(notification) || isAwaitingRouting(notification);
+}
+
+/** The types that can be in the Inbox: a teammate's request, or a question Eva sent to this person. */
+export const NEEDS_YOU_TYPES = ["mention", "routed_question"] as const satisfies readonly NotificationType[];
 
 export function isNeedsYouNotification(
   notification: RoutableNotification,
 ): boolean {
   if (notification.chatTarget === undefined) return false;
-  if (notification.type === "system") return true;
-  return NOTIFICATION_ROUTES[notification.type].inbox === "needs_you";
+  if (isChatMention(notification)) return isAsk(notification);
+  return NEEDS_YOU_TYPES.some((type) => type === notification.type);
 }

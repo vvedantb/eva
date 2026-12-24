@@ -17,6 +17,7 @@ import {
   IconClipboard,
   IconCopy,
   IconGitBranch,
+  IconLayoutKanban,
   IconLink,
   IconPencil,
   IconSparkles,
@@ -46,12 +47,15 @@ import { Text, type TextInput } from "react-native";
 import { WEB_URL } from "@/config";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
 import { useScheme } from "@/ui/theme";
+import { useBoardAction } from "@/work/useBoardAction";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
 export interface ProjectMenuTarget {
   _id: Id<"projects">;
   repoId: Id<"githubRepos">;
+  userId: Id<"users">;
+  personal?: true;
   title: string;
   numId?: number;
   projectLead?: Id<"users">;
@@ -83,6 +87,7 @@ export function useProjectActions({
   const archiveProject = useMutation(api.projects.archive);
   const unarchiveProject = useMutation(api.projects.unarchive);
   const setCompleted = useMutation(api.projects.setCompleted);
+  const { boardActionOf, runBoardAction } = useBoardAction();
   const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
   const [renameTarget, setRenameTarget] = useState<ProjectMenuTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -125,6 +130,11 @@ export function useProjectActions({
     close();
     const failure = projectCompletedFailure(completed);
     setCompleted({ id: projectId, completed }).catch((error: Error) => toast.error(readableServerError(error, failure), { id: "project-completed" }));
+  };
+
+  const moveProject = (action: "add" | "remove", id: Id<"projects">) => {
+    close();
+    void runBoardAction(action, { kind: "project", id });
   };
 
   const repoOf = (project: ProjectMenuTarget) => repos.find((repo) => repo._id === project.repoId);
@@ -183,6 +193,10 @@ export function useProjectActions({
         return <SheetRow key={action} icon={IconArrowBackUp} title={labels.reopen} onPress={() => setDone(project._id, false)} />;
       case "copy":
         return <SubmenuRow key={action} icon={IconCopy} title={labels.copy} onPress={() => setPage("copy")} />;
+      case "addToBoard":
+        return <SheetRow key={action} icon={IconLayoutKanban} title={labels.addToBoard} onPress={() => moveProject("add", project._id)} />;
+      case "removeFromBoard":
+        return <SheetRow key={action} icon={IconLayoutKanban} title={labels.removeFromBoard} onPress={() => moveProject("remove", project._id)} />;
       case "archive":
         return (
           <SheetRow
@@ -235,6 +249,7 @@ export function useProjectActions({
             {projectMenuActions({
               archived: project.archivedAt !== undefined,
               completed: project.completedAt !== undefined,
+              boardAction: boardActionOf(project),
             }).map((group, index) => (
               <Fragment key={group.join()}>
                 {index > 0 ? <MenuDivider /> : null}
@@ -303,7 +318,7 @@ export function useProjectActions({
       <Dialog
         open={renameTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setRenameTarget(null);
+          if (!open && !isRenaming) setRenameTarget(null);
         }}
       >
         <DialogContent onShow={() => renameInput.current?.focus()}>

@@ -1,5 +1,6 @@
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { v } from "convex/values";
+import { waitsForReply } from "@eva/shared/notificationRouting";
 import { remindNotification } from "../notifications";
 
 export const REMIND_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
@@ -36,7 +37,8 @@ async function remindMentions(ctx: MutationCtx, now: number): Promise<number> {
     )
     .take(MENTION_SCAN);
   const due = waiting.filter(
-    (row) => row.archivedAt === undefined && reminderDue(row, now),
+    (row) =>
+      waitsForReply(row) && row.archivedAt === undefined && reminderDue(row, now),
   );
   await Promise.all(due.map((row) => remindNotification(ctx, row, now)));
   return due.length;

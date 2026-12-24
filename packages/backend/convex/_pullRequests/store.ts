@@ -238,7 +238,10 @@ export function allPullRequestsTerminal(
   return rows.length > 0 && rows.every((row) => !isLivePrState(row.state));
 }
 
-/** Writes an owner's PR summary (`prUrl`, `prState`, `prCount`) onto the session or project row. */
+/**
+ * Writes an owner's PR summary (`prUrl`, `prState`, `prCount`) onto the
+ * session or project row.
+ */
 export async function syncOwnerPrSummary(
   ctx: MutationCtx,
   owner: PrOwnerRef,

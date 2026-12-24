@@ -14,8 +14,19 @@ export const embedNavigateMessage = z.object({
 
 export const embedFocusMessage = z.object({
   type: z.literal("eva:embed-focus"),
-  target: z.enum(["composer", "question"]),
+  target: z.enum(["question", "thread"]),
 });
+
+export const embedAskReplyMessage = z.object({
+  type: z.literal("eva:embed-ask-reply"),
+  askId: z.string(),
+});
+
+export function embedAskReply(
+  askId: string,
+): z.input<typeof embedAskReplyMessage> {
+  return { type: embedAskReplyMessage.shape.type.value, askId };
+}
 
 export const EMBED_READY_MESSAGE: z.infer<typeof embedReadyMessage> = {
   type: embedReadyMessage.shape.type.value,

@@ -65,13 +65,16 @@ import {
   mcpAccountArg,
   mcpCallerSender,
   mcpModelArg,
-  mcpSessionModelArg,
+  mcpNewSessionModelArg,
   type McpCredentials,
   type RepoInfo,
 } from "./toolShared";
 
 const MODEL_COORDINATOR_ONLY =
   "model works only in a project coordinator chat. Drop it to use the default.";
+
+const MODEL_REQUIRED =
+  'Pass "model" for every session: choose the one that fits how hard the work is.';
 
 const START_AT_COORDINATOR_ONLY =
   "startAt works only in a project coordinator chat. To start a session later, create it, then call schedule_session.";
@@ -669,7 +672,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
 
   async function watchSessionAsAve(sessionId: string): Promise<void> {
     if (aveThreadId === undefined) return;
-    await ctx.runAction(internal.mcp.nodeActions.orchestratorSetWatch, {
+    await ctx.runAction(internal.mcp.nodeActions.watchCreatedWork, {
       clerkUserId,
       kind: "session",
       id: sessionId,
@@ -807,7 +810,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       repoId?: string;
       linkedRepoIds?: string[];
       phaseLabel?: string;
-      model?: AIModel;
+      model: AIModel;
       startAt?: string;
       attachmentStorageIds?: Id<"_storage">[];
     }>,
@@ -847,6 +850,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     run: boolean,
     project: Exclude<NewSessionProject, { kind: "refused" }>,
     attachmentStorageIds: Id<"_storage">[],
+    onSaved: () => void,
   ): Promise<
     | {
         sessionId: string;
@@ -879,6 +883,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         attachmentStorageIds,
       },
     );
+    onSaved();
 
     const [numId] = await Promise.all([
       ctx.runQuery(internal.mcp.projectQueries.sessionNumber, { sessionId }),
@@ -924,13 +929,14 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
           ctx,
           userId,
           [input.attachments],
-          async ([attachmentStorageIds = []]) => {
+          async ([attachmentStorageIds = []], onSaved) => {
             const result = await createSessionForRepo(
               input,
               userId,
               true,
               project,
               attachmentStorageIds,
+              onSaved,
             );
             if ("content" in result) return result;
 
@@ -967,9 +973,9 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     defineTool({
       name: "create_session",
       description:
-        "Create a session on the Eva platform without starting it. Use this to queue work for later review or a later run. In a project coordinator chat the session joins this project and starts as soon as a slot is free, or at startAt, with an optional phaseLabel. From a project session's chat the session joins that project by default and goes to the coordinator (a session in a repo other than the project's home repo stays standalone); pass standalone: true for clearly unrelated work. To start an interactive session with a first message now, use launch_session.",
+        "Create a session on the Eva platform without starting it. Use this to queue work for later review or a later run. In a project coordinator chat the session joins this project and starts at once, or at startAt, with an optional phaseLabel. From a project session's chat the session joins that project by default and goes to the coordinator (a session in a repo other than the project's home repo stays standalone); pass standalone: true for clearly unrelated work. To start an interactive session with a first message now, use launch_session.",
       mutating: true,
-      input: { ...sessionArgs, model: mcpSessionModelArg, startAt: startAtArg },
+      input: { ...sessionArgs, model: mcpNewSessionModelArg, startAt: startAtArg },
       handler: async (input) => {
         const { userId } = await getContext();
         const project = newSessionProject(input);
@@ -994,8 +1000,9 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
           ctx,
           userId,
           [input.attachments],
-          async ([attachmentStorageIds = []]) => {
+          async ([attachmentStorageIds = []], onSaved) => {
             if (repo !== null && project.kind === "project") {
+              if (input.model === undefined) return toolErrorResult(MODEL_REQUIRED);
               return createProjectSessions(project.projectId, userId, [
                 {
                   title: input.title,
@@ -1015,6 +1022,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
               false,
               project,
               attachmentStorageIds,
+              onSaved,
             );
             if ("content" in result) return result;
 
@@ -1037,7 +1045,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       name: "create_sessions_batch",
       description: `Create multiple sessions at once, and optionally group them into a project. Each session in the array has a title and a description.
 
-In a project coordinator chat the batch joins this project (do not pass projectTitle): the scheduler starts the sessions in the order given as slots free up, so list them in the order they should run. Each session may name its own repoName (any repo you can access; default the home repo), linkedRepoNames (other repos the same change must land in), a phaseLabel, a startAt (a session with one starts then, in a batch of its own) and attachments.`,
+In a project coordinator chat the batch joins this project (do not pass projectTitle): the scheduler starts the sessions at once, in the order given. Each session needs a model that fits how hard it is. Each session may name its own repoName (any repo you can access; default the home repo), linkedRepoNames (other repos the same change must land in), a phaseLabel, a startAt (a session with one starts then, in a batch of its own) and attachments.`,
       mutating: true,
       input: {
         repoName: z
@@ -1072,7 +1080,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
                 .optional()
                 .describe("Project coordinator only: this session's phase label."),
               linkedRepoNames: linkedRepoNamesArg,
-              model: mcpSessionModelArg,
+              model: mcpNewSessionModelArg,
               startAt: startAtArg,
               attachments: forwardAttachmentsArg,
             }),
@@ -1106,6 +1114,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
           }
           const sessions: Parameters<typeof createProjectSessions>[2] = [];
           for (const session of input.sessions) {
+            if (session.model === undefined) return toolErrorResult(MODEL_REQUIRED);
             const repo = await coordinatorRepoId(
               session.repoName ?? input.repoName,
               input.app,
@@ -1168,7 +1177,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
           ctx,
           userId,
           attachmentGroups,
-          async (storageIds) => {
+          async (storageIds, onSaved) => {
             const result = await mcpCallAsUser(
               ctx,
               clerkUserId,
@@ -1195,6 +1204,8 @@ In a project coordinator chat the batch joins this project (do not pass projectT
                 projectId: z.string().optional(),
               }),
             );
+
+            onSaved();
 
             for (const sessionId of result.sessionIds) {
               await watchSessionAsAve(sessionId);
@@ -1281,7 +1292,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
           ctx,
           userId,
           [attachments],
-          async ([attachmentStorageIds = []]) => {
+          async ([attachmentStorageIds = []], onSaved) => {
             const files =
               attachmentStorageIds.length > 0 ? { attachmentStorageIds } : {};
             if (coordinatorToSession && caller?.role === "coordinator") {
@@ -1302,6 +1313,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
                     "A person already answered this session's question, and the session went on with that answer. Your message was not sent. Send it again only if it adds something.",
                   );
                 }
+                onSaved();
                 await recordCoordinatorSend(caller.projectId, target.targetId);
                 return toolJsonResult({
                   ...entitySummary(target),
@@ -1340,6 +1352,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
                   : {}),
               },
             );
+            onSaved();
             if (coordinatorToSession && caller?.role === "coordinator") {
               await recordCoordinatorSend(caller.projectId, target.targetId);
             }

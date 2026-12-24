@@ -13,6 +13,7 @@ interface BoardProjectRow {
     tags?: string[];
     priority?: Priority;
     completedAt?: number;
+    personal?: true;
     updatedAt?: number;
     lastPersonMessageAt?: number;
     lastTurnFinishedAt?: number;
@@ -51,11 +52,11 @@ function projectAsWork({ project, status }: BoardProjectRow): FilterableQuickTas
   };
 }
 
-/** The projects that match the Board's filters, in its sort order. Sessions are filtered and paged by the server. */
+/** The projects on the Board that match its filters, in its sort order. Sessions are filtered and paged by the server. */
 export function boardProjects<P extends BoardProjectRow>(rows: readonly P[], filters: QuickTaskListFilters, now = Date.now()): P[] {
   if (filters.show === "sessions") return [];
   return applyQuickTaskFilters(
-    rows.map((row) => ({ ...projectAsWork(row), row })),
+    rows.flatMap((row) => (row.project.personal ? [] : [{ ...projectAsWork(row), row }])),
     filters,
     now,
   ).map(({ row }) => row);

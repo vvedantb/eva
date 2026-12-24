@@ -15,7 +15,12 @@ import {
 import { prepareRuntimeDirectory } from "./gitCredentials";
 import { writeSandboxFile } from "./sandboxFiles";
 import { streamingHeartbeatHmacMessage } from "./callbackAuth";
-import { DAEMON_PID_LIVE_FN, entityDaemonPaths } from "./daemonPaths";
+import {
+  DAEMON_PID_LIVE_FN,
+  entityDaemonPaths,
+  runnerLockPath,
+  runnerPidPath,
+} from "./daemonPaths";
 import { CLAUDE_CODE_VERSION } from "./claudeCliVersion";
 import { CODEX_CLI_VERSION } from "./codexCliVersion";
 import type { SandboxHandle } from "../_sandbox/provider";
@@ -282,10 +287,6 @@ function ensureSharedPnpmStore(sandbox: SandboxHandle): Promise<void> {
   return execHandle(sandbox, `${perHome.join("; ")}; true`, 30).then(() => {});
 }
 
-function runnerFlockPath(entityIdField: string, entityId: string): string {
-  return `/tmp/eva-runner.${entityIdField}-${entityId}.lock`;
-}
-
 export async function uploadCallbackScriptBundle(
   sandbox: SandboxHandle,
 ): Promise<void> {
@@ -474,7 +475,7 @@ export async function launchScript(
   }
   envParts.push(`CALLBACK_SCRIPT_FP=${quote([CALLBACK_SCRIPT_FINGERPRINT])}`);
   const exportLines = envParts.map((part) => `export ${part}`);
-  const runnerLockPath = runnerFlockPath(entityIdField, entityId);
+  const lockPath = runnerLockPath(entityIdField, entityId);
   const runnerLaunchScript = [
     "#!/usr/bin/env bash",
     "set -euo pipefail",
@@ -483,11 +484,11 @@ export async function launchScript(
     ...exportLines,
     'rm -f "$0"',
     "if command -v flock >/dev/null 2>&1; then",
-    `  nohup flock -n -E 217 ${runnerLockPath} node /tmp/run-design.mjs >> /tmp/design.log 2>&1 &`,
+    `  nohup flock -n -E 217 ${lockPath} node /tmp/run-design.mjs >> /tmp/design.log 2>&1 &`,
     "else",
     "  nohup node /tmp/run-design.mjs >> /tmp/design.log 2>&1 &",
     "fi",
-    "echo $! > /tmp/run-design.pid",
+    `echo $! | tee ${runnerPidPath(entityIdField, entityId)} > /tmp/run-design.pid`,
     'echo -600 | sudo -n tee "/proc/$(cat /tmp/run-design.pid)/oom_score_adj" >/dev/null 2>&1 || true',
   ].join("\n");
   const launchPath = `${RUNTIME_DIR}/launch-${randomUUID()}.sh`;
@@ -510,7 +511,7 @@ export async function launchScript(
     },
   );
   await waitForRunnerReady(sandbox, entityId, {
-    runnerLockPath,
+    lockPath,
     daemonPaths: entityDaemonPaths(entityIdField, entityId),
     expectedDaemonOptsSig: opts.extraEnvVars?.EVA_DAEMON_OPTS,
   });
@@ -523,7 +524,7 @@ async function waitForRunnerReady(
   sandbox: SandboxHandle,
   entityId: string,
   fence: {
-    runnerLockPath: string;
+    lockPath: string;
     daemonPaths: { pid: string; opts: string };
     expectedDaemonOptsSig: string | undefined;
   },
@@ -551,7 +552,7 @@ async function waitForRunnerReady(
       const lock = (
         await execHandle(
           sandbox,
-          `if ! command -v flock >/dev/null 2>&1; then echo nolock; elif flock -n ${quote([fence.runnerLockPath])} true 2>/dev/null; then echo free; else echo held; fi`,
+          `if ! command -v flock >/dev/null 2>&1; then echo nolock; elif flock -n ${quote([fence.lockPath])} true 2>/dev/null; then echo free; else echo held; fi`,
           5,
         )
       ).trim();
