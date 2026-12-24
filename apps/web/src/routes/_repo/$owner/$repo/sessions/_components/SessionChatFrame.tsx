@@ -51,7 +51,7 @@ export function SessionChatFrame({
         () => setShowReviewModal(true),
         () => {
           void sendForReview().then((ok) => {
-            if (ok) toast.success("Sent to the team for review.");
+            if (ok) toast.success("The PR is ready for review.");
           });
         },
       ),

@@ -1,9 +1,9 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useAuth } from "@clerk/expo";
 import {
+  IconDots,
   IconGitPullRequest,
   IconInbox,
-  IconLayoutKanban,
   IconTerminal2,
 } from "@tabler/icons-react-native";
 import { GlassBlurProvider } from "@vvedantb/native-ui/floating";
@@ -30,11 +30,11 @@ const renderTabBar = (props: FloatingTabBarProps) => (
 const inboxIcon = ({ color, size }: TabIconProps) => (
   <IconInbox color={iconColor(color)} size={size} />
 );
-const sessionsIcon = ({ color, size }: TabIconProps) => (
+const workIcon = ({ color, size }: TabIconProps) => (
   <IconTerminal2 color={iconColor(color)} size={size} />
 );
-const projectsIcon = ({ color, size }: TabIconProps) => (
-  <IconLayoutKanban color={iconColor(color)} size={size} />
+const moreIcon = ({ color, size }: TabIconProps) => (
+  <IconDots color={iconColor(color)} size={size} />
 );
 const reviewsIcon = ({ color, size }: TabIconProps) => (
   <IconGitPullRequest color={iconColor(color)} size={size} />
@@ -63,15 +63,15 @@ export default function TabsLayout() {
           />
           <Tabs.Screen
             name="sessions"
-            options={{ title: "Sessions", tabBarIcon: sessionsIcon }}
-          />
-          <Tabs.Screen
-            name="projects"
-            options={{ title: "Projects", tabBarIcon: projectsIcon }}
+            options={{ title: "Work", tabBarIcon: workIcon }}
           />
           <Tabs.Screen
             name="reviews"
             options={{ title: "Reviews", tabBarIcon: reviewsIcon, href: simpleNavigation ? null : undefined }}
+          />
+          <Tabs.Screen
+            name="more"
+            options={{ title: "More", tabBarIcon: moreIcon }}
           />
         </Tabs>
       </GlassBlurProvider>

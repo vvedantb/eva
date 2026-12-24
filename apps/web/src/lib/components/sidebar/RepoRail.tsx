@@ -1,7 +1,7 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
-import { railViewHref } from "@/lib/components/sidebar/railViewPaths";
-import { useRailView } from "@/lib/components/sidebar/useRailView";
+import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/workViewPaths";
+import { useWorkView } from "@/lib/components/sidebar/useWorkView";
 import { Fragment, useEffect, useRef } from "react";
 import { useAction } from "convex/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -36,7 +36,6 @@ import { RailAccountMenu } from "@/lib/components/sidebar/RailAccountMenu";
 import { RailMentionsHoverCard } from "@/lib/components/sidebar/RailMentionsHoverCard";
 import { RailSettingsMenu } from "@/lib/components/sidebar/RailSettingsMenu";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
-import { useProjectsSidebarSettings } from "@/lib/components/sidebar/useProjectsSidebarSettings";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSearch } from "@/lib/contexts/SearchContext";
@@ -100,29 +99,26 @@ type AwakeProjectOwner = FunctionReturnType<
   typeof api.projects.listAwakeProjectOwners
 >[number];
 
-function useAwakeProjectCount(): number | undefined {
+function useAwakeWorkCount(): number | undefined {
+  const { settings } = useSessionsSidebarSettings();
   const repos = useQuery(api.githubRepos.list, {});
-  const awake = usePerAppRows<AwakeProjectOwner>(
+  const sessions = useQuery(api.githubRepos.listActiveSessionStarters);
+  const projects = usePerAppRows<AwakeProjectOwner>(
     api.projects.listAwakeProjectOwners,
     "awake-project-owners",
     repos?.map((repo) => repo._id),
   );
-  const [settings] = useProjectsSidebarSettings();
-  const currentUserId = useQuery(api.auth.me, settings.showAll ? "skip" : {});
-  const listed = settings.showAll
-    ? awake
-    : filterProjectsOwnedBy(awake, currentUserId);
-  return listed?.length;
-}
-
-function useActiveSessionCount(): number | undefined {
-  const active = useQuery(api.githubRepos.listActiveSessionStarters);
-  const { settings } = useSessionsSidebarSettings();
-  const currentUserId = useQuery(api.auth.me, settings.showAll ? "skip" : {});
-  const listed = settings.showAll
-    ? active
-    : filterSessionsStartedBy(active, currentUserId);
-  return listed?.length;
+  const viewerId = useQuery(api.auth.me, settings.showAll ? "skip" : {});
+  const listedSessions = settings.showAll
+    ? sessions
+    : filterSessionsStartedBy(sessions, viewerId);
+  const listedProjects = settings.showAll
+    ? projects
+    : filterProjectsOwnedBy(projects, viewerId);
+  if (listedSessions === undefined || listedProjects === undefined) {
+    return undefined;
+  }
+  return listedSessions.length + listedProjects.length;
 }
 
 function AutomationsUnreadBadge() {
@@ -130,26 +126,12 @@ function AutomationsUnreadBadge() {
 }
 
 function RepoRailLiveData(props: RepoRailProps) {
-  const activeSessionCount = useActiveSessionCount();
-  const activeProjectCount = useAwakeProjectCount();
-  return (
-    <RepoRailView
-      {...props}
-      activeSessionCount={activeSessionCount}
-      activeProjectCount={activeProjectCount}
-    />
-  );
+  return <RepoRailView {...props} awakeWorkCount={useAwakeWorkCount()} />;
 }
 
 export function RepoRail(props: RepoRailProps) {
   const simpleNavigation = useSimpleViewPart("navigation");
-  const withoutCounts = (
-    <RepoRailView
-      {...props}
-      activeSessionCount={undefined}
-      activeProjectCount={undefined}
-    />
-  );
+  const withoutCounts = <RepoRailView {...props} awakeWorkCount={undefined} />;
   if (simpleNavigation) return withoutCounts;
   return (
     <ErrorBoundary fallback={withoutCounts}>
@@ -159,8 +141,7 @@ export function RepoRail(props: RepoRailProps) {
 }
 
 interface RepoRailViewProps extends RepoRailProps {
-  activeSessionCount: number | undefined;
-  activeProjectCount: number | undefined;
+  awakeWorkCount: number | undefined;
 }
 
 function RepoRailView({
@@ -171,26 +152,17 @@ function RepoRailView({
   pathname,
   onNavigate,
   showSearch,
-  activeSessionCount,
-  activeProjectCount,
+  awakeWorkCount,
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
   const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
-  const [sessionsRailView] = useRailView("sessions");
-  const [projectsRailView] = useRailView("projects");
+  const [workView] = useWorkView();
   const { openSearch } = useSearch();
   const { theme, appearance, setTheme } = useThemeMode();
   const simpleNavigation = useSimpleViewPart("navigation");
   const homeActive =
     pathname === "/" || pathname.startsWith("/setup") || isHomePath(pathname);
   const inboxActive = pathname === "/inbox" || pathname.startsWith("/inbox/");
-  const pathParts = pathname.split("/").filter(Boolean);
-  const onRepoSessionsPath =
-    pathParts.includes("sessions") && pathParts[0] !== "sessions";
-  const sessionsActive =
-    pathname === "/sessions" ||
-    pathname.startsWith("/sessions/") ||
-    onRepoSessionsPath;
   const railSection = railSectionFromPath(pathname);
   const appSection = repoSectionSegment(pathname);
   const isTileActive = (section: string) =>
@@ -198,6 +170,7 @@ function RepoRailView({
     appSection === section ||
     pathname === `/${section}` ||
     pathname.startsWith(`/${section}/`);
+  const workActive = isTileActive("sessions") || isTileActive("projects");
   const appFilter = useAppFilter(repos);
   const settingsApp =
     repos.find((row) =>
@@ -221,8 +194,7 @@ function RepoRailView({
       void queryClient.prefetchQuery(prListQuery(listReviews, primary._id, "open"));
     }
   };
-  const sessionsLabel = countLabel(activeSessionCount);
-  const projectsLabel = countLabel(activeProjectCount);
+  const workLabel = countLabel(awakeWorkCount);
 
   const visibleTiles = RAIL_SECTION_TILES.filter(
     (tile) => tile.inSimpleView || !simpleNavigation,
@@ -230,31 +202,17 @@ function RepoRailView({
   const renderTile = (tile: (typeof RAIL_SECTION_TILES)[number]) => {
     const active = isTileActive(tile.section);
     const reviews = tile.section === "reviews" && !active;
-    const isProjects = tile.section === "projects";
     const isAutomations = tile.section === "automations";
     return (
       <Sidebar.RailItem
         key={tile.section}
         asChild
-        label={
-          isProjects && projectsLabel
-            ? `${tile.label}, ${projectsLabel} active`
-            : tile.label
-        }
-        tooltip={
-          isProjects && projectsLabel
-            ? `${tile.label} (${projectsLabel})`
-            : undefined
-        }
+        label={tile.label}
         active={active}
-        peek={tile.section === "projects"}
+        peek={false}
       >
         <Link
-          to={
-            tile.section === "projects"
-              ? railViewHref("projects", projectsRailView)
-              : `/${tile.section}`
-          }
+          to={`/${tile.section}`}
           onPointerEnter={reviews ? (event) => {
             if (event.pointerType !== "mouse") return;
             cancelReviewIntent();
@@ -279,25 +237,21 @@ function RepoRailView({
             <ErrorBoundary>
               <AutomationsUnreadBadge />
             </ErrorBoundary>
-          ) : isProjects ? (
-            <CountPop label={projectsLabel} className={RAIL_BADGE_LIVE_CLASS} />
           ) : null}
         </Link>
       </Sidebar.RailItem>
     );
   };
-  const sessionsItem = (
+  const workItem = (
     <Sidebar.RailItem
       asChild
-      label={
-        sessionsLabel ? `Sessions, ${sessionsLabel} active` : "Sessions"
-      }
-      tooltip={sessionsLabel ? `Sessions (${sessionsLabel})` : "Sessions"}
-      active={sessionsActive}
-      peek={!sessionsUseTabs}
+      label={workLabel ? `Work, ${workLabel} active` : "Work"}
+      tooltip={workLabel ? `Work (${workLabel})` : "Work"}
+      active={workActive}
+      peek={!sessionsUseTabs || workView !== SESSIONS_BOARD_PATH}
     >
       <Link
-        to={railViewHref("sessions", sessionsRailView)}
+        to={workView}
         onClick={() => {
           setSessionsNavMode("global");
           onNavigate();
@@ -305,14 +259,11 @@ function RepoRailView({
       >
         <TerminalIcon
           size={22}
-          active={sessionsActive}
+          active={workActive}
           cutoutColor={CUTOUT_COLOR}
           className="shrink-0"
         />
-        <CountPop
-          label={sessionsLabel}
-          className={RAIL_BADGE_LIVE_CLASS}
-        />
+        <CountPop label={workLabel} className={RAIL_BADGE_LIVE_CLASS} />
       </Link>
     </Sidebar.RailItem>
   );
@@ -367,13 +318,11 @@ function RepoRailView({
       </Sidebar.RailHeader>
       <Sidebar.RailBody className="scrollbar scroll-fade justify-center-safe max-md:overscroll-y-contain">
         <Sidebar.RailGroup>
+          {workItem}
           {visibleTiles
             .filter((tile) => tile.group === "main")
             .map((tile) => (
-              <Fragment key={tile.section}>
-                {renderTile(tile)}
-                {tile.section === "projects" ? sessionsItem : null}
-              </Fragment>
+              <Fragment key={tile.section}>{renderTile(tile)}</Fragment>
             ))}
         </Sidebar.RailGroup>
       </Sidebar.RailBody>

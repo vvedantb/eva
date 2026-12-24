@@ -1,3 +1,4 @@
+import { boardColumn, reviewAskFor, type BoardColumn } from "@eva/shared/taskMeta";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { findLivePullRequestOnBranch } from "../_pullRequests/store";
@@ -21,6 +22,9 @@ import { awaitingAnswerEntityIdsForRepo } from "../_chat/turnProjection";
 import { projectRunning, projectStatus } from "@eva/shared/projectStatus";
 import { listProjectTasks, projectDisplayFacts } from "./scheduler";
 import type { WorkSession } from "../_sessions/record";
+import { projectChatReview } from "../_sessions/review";
+import { projectStageValidator } from "../_validators/enums";
+import { workReviewValidator } from "../_validators/tableFields";
 import {
   chatSeedSettings,
   liveOwnedSessionStatuses,
@@ -131,14 +135,12 @@ export const listStatusesForRepo = authQuery({
   returns: v.array(
     v.object({
       projectId: v.id("projects"),
-      stage: v.union(
-        v.literal("done"),
-        v.literal("in_progress"),
-        v.literal("todo"),
-      ),
+      stage: projectStageValidator,
       counts: displayStatusCountsValidator,
       needsYouCount: v.number(),
       running: v.boolean(),
+      review: v.optional(workReviewValidator),
+      asksYou: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
@@ -146,14 +148,19 @@ export const listStatusesForRepo = authQuery({
     const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const { facts, coordinatorTurnOpen } = await projectDisplayFacts(ctx.db, project);
-        const status = projectStatus(facts, project.completedAt);
+        const { facts, review, coordinatorTurnOpen } = await projectDisplayFacts(ctx.db, project);
+        const status = projectStatus(facts, {
+          completedAt: project.completedAt,
+          waitsOnPerson: review !== undefined,
+        });
         return {
           projectId: project._id,
           stage: status.stage,
           counts: status.counts,
           needsYouCount: status.needsYou.length,
           running: projectRunning(coordinatorTurnOpen),
+          ...(review !== undefined ? { review } : {}),
+          asksYou: reviewAskFor(review, ctx.userId) !== undefined,
         };
       }),
     );
@@ -170,6 +177,17 @@ export const get = authQuery({
     }
     if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) return null;
     return project;
+  },
+});
+
+/** True while a mentioned person owes a reply in the project's own chat. */
+export const waitsOnPerson = authQuery({
+  args: { id: v.id("projects") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.id);
+    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) return false;
+    return (await projectChatReview(ctx, args.id)) !== undefined;
   },
 });
 
@@ -269,9 +287,8 @@ export const getProjectPrCreationData = internalQuery({
     const completedTasks = sessions
       .filter(
         (t) =>
-          t.workStatus === "code_review" ||
-          t.workStatus === "business_review" ||
-          t.workStatus === "done",
+          t.workStatus === "done" ||
+          (t.workStatus === "in_progress" && t.prState !== undefined),
       )
       .sort((a, b) => (a.createdAt ?? a._creationTime) - (b.createdAt ?? b._creationTime))
       .map((t) => ({ title: t.title, description: t.description }));
@@ -295,16 +312,14 @@ export const getProjectPrCreationData = internalQuery({
 });
 
 function computeTaskProgress(sessions: readonly WorkSession[]) {
-  const count = (status: WorkSession["workStatus"]) =>
-    sessions.filter((t) => t.workStatus === status).length;
+  const count = (column: BoardColumn) =>
+    sessions.filter((session) => boardColumn(session) === column).length;
   return {
     total: sessions.length,
     todo: count("todo"),
     in_progress: count("in_progress"),
-    code_review: count("code_review"),
-    business_review: count("business_review"),
+    in_review: count("in_review"),
     done: count("done"),
-    cancelled: count("cancelled"),
   };
 }
 

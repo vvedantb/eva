@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import type { WorkSession } from "@eva/shared";
+import { displayStatus, type WorkSession } from "@eva/shared";
 import { patchLoadedQuery } from "@vvedantb/server";
 import type { FunctionReturnType } from "convex/server";
 import type { TaskStatus } from "../TaskStatusBadge";
@@ -69,6 +69,7 @@ export function StatusFieldsSection({
         <StatusSelectField
           taskId={taskId}
           status={status}
+          shownStatus={task ? displayStatus(task) : status}
           updateStatus={updateStatus}
           disabled={readOnly}
         />

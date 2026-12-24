@@ -1,11 +1,14 @@
 import { api, type Id } from "@eva/backend";
 import {
   QUICK_TASK_LIST_DEFAULTS,
-  TASK_STATUS_LABELS,
-  TASK_STATUSES,
+  BOARD_COLUMNS,
+  BOARD_COLUMN_LABELS,
   TASK_TAGS,
   clearedQuickTaskFilters,
+  firstNameByUserId,
+  groupByReviewer,
   hasActiveQuickTaskFilters,
+  needsYouHint,
   quickTaskTodoDrafts,
   runAllPlan,
   startAll,
@@ -20,13 +23,12 @@ import {
   type QuickTaskColumns,
   type QuickTaskPageRow,
 } from "@eva/shared/quickTaskColumns";
-import type { RailView } from "@eva/shared/railView";
 import type { PagedColumn } from "@eva/shared/pagedColumns";
 import { IconChecklist, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { impactHaptic } from "@vvedantb/native-ui/haptics";
 import { Button, ConfirmDialog, EmptyState } from "@vvedantb/native-ui/primitives";
-import { useLargerText } from "@vvedantb/native-ui/theme";
+import { useLargerText, withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -39,21 +41,25 @@ import { LinearImportSheet } from "@/quickTasks/LinearImportSheet";
 import { ActiveFiltersBar, QuickTaskOptionsButton } from "@/quickTasks/QuickTaskListOptions";
 import { QuickTaskBulkBar } from "@/quickTasks/QuickTaskBulk";
 import type { QuickTaskDraft } from "@/quickTasks/DraftsMenu";
-import { QuickTaskDraftRow, QuickTaskRow } from "@/quickTasks/QuickTaskRow";
+import { META_TEXT, QuickTaskDraftRow, QuickTaskRow } from "@/quickTasks/QuickTaskRow";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
 import { CardGap, FoldFooter } from "@/ui/FoldHeader";
+import { ReviewerHeader, reviewerItem, type ReviewerItem } from "@/ui/ReviewerHeader";
 import { appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { HeaderSearchButton, HeaderSearchField } from "@/ui/HeaderSearch";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
-
+import type { WorkView } from "@/work/workViews";
 
 type QuickTask = QuickTaskPageRow;
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 
-type ListItem = { kind: "draft"; draft: QuickTaskDraft } | { kind: "task"; task: QuickTask };
+type ListItem =
+  | { kind: "draft"; draft: QuickTaskDraft }
+  | ReviewerItem
+  | { kind: "task"; task: QuickTask };
 
 export function useOpenNewWork() {
   const router = useRouter();
@@ -67,7 +73,7 @@ export function SessionsBoard({
   onViewChange,
 }: {
   header: (options: ReactNode) => ReactNode;
-  onViewChange: (view: RailView) => void;
+  onViewChange: (view: WorkView) => void;
 }) {
   const appFilter = useAppFilter();
   const { repos, apps, selected: oneApp } = appFilter;
@@ -189,10 +195,12 @@ function BoardColumns({
     else next.add(id);
     setSelected(next);
   };
+  const names = new Map<string, string>(firstNameByUserId(users ?? []));
+  const nameOf = (userId: string) => names.get(userId);
   const shown = tasks ?? [];
   const liveDrafts = drafts ?? [];
   const shownDrafts = quickTaskTodoDrafts(liveDrafts, filters);
-  const shownStatuses = TASK_STATUSES.filter((status) => filters.statuses.includes(status));
+  const shownStatuses = BOARD_COLUMNS.filter((status) => filters.statuses.includes(status));
   const hasAnyTasks =
     shown.length > 0 ||
     columns.total > 0 ||
@@ -261,10 +269,12 @@ function BoardColumns({
             const column = columns.column(status);
             const rows: ListItem[] = [
               ...(status === "todo" ? shownDrafts.map((draft): ListItem => ({ kind: "draft", draft })) : []),
-              ...column.rows.map((task): ListItem => ({ kind: "task", task })),
+              ...(status === "in_review"
+                ? reviewItems(column.rows, currentUserId, nameOf)
+                : column.rows.map((task): ListItem => ({ kind: "task", task }))),
             ];
             const size = quickTaskColumnSize(columns.count(status), column.rows.length, status === "todo" ? shownDrafts.length : 0);
-            const label = TASK_STATUS_LABELS[status];
+            const label = BOARD_COLUMN_LABELS[status];
             return (
               <BoardColumn
                 key={status}
@@ -296,18 +306,20 @@ function BoardColumns({
                   onEndReached={() => {
                     if (column.status === "canLoadMore") column.loadMore();
                   }}
-                  keyExtractor={(item) => (item.kind === "draft" ? item.draft._id : item.task._id)}
+                  keyExtractor={(item) => (item.kind === "draft" ? item.draft._id : item.kind === "reviewer" ? item.key : item.task._id)}
                   keyboardShouldPersistTaps="handled"
                   ListEmptyComponent={<FoldFooter open count={0} empty="No tasks" />}
                   ListFooterComponent={<LoadMoreTasks column={column} />}
                   ItemSeparatorComponent={CardGap}
                   renderItem={({ item }) => {
                     if (item.kind === "draft") return <QuickTaskDraftRow draft={item.draft} app={appOf?.(item.draft.repoId)} />;
+                    if (item.kind === "reviewer") return <ReviewerHeader item={item} />;
                     const { task } = item;
                     return (
                       <QuickTaskRow
                         task={task}
                         status={status}
+                        awaitingHint={needsYouHint(task.review, currentUserId, nameOf)}
                         hasError={errors.has(task._id)}
                         creator={users?.find((user) => user._id === task.createdBy)}
                         app={appOf?.(task.repoId)}
@@ -348,6 +360,17 @@ function BoardColumns({
       />
     </View>
   );
+}
+
+function reviewItems(
+  rows: QuickTask[],
+  viewerId: string | undefined,
+  nameOf: (userId: string) => string | undefined,
+): ListItem[] {
+  return groupByReviewer(rows, viewerId).flatMap((group): ListItem[] => [
+    reviewerItem(group, viewerId, nameOf),
+    ...group.rows.map((task): ListItem => ({ kind: "task", task })),
+  ]);
 }
 
 function LoadMoreTasks({ column }: { column: PagedColumn<QuickTask> }) {
@@ -396,7 +419,7 @@ function RunAllDialog({
                 {`\n\n${skippedCount} task${plural(skippedCount)} created by others will be skipped. Only the task owner can run Eva.`}
               </Text>
             ) : null}
-            {"\n\nIf there is an issue, Eva will return the task to To Do with a red border.\n\nIf successful, she will move it to Code Review."}
+            {"\n\nA task whose run fails gets a red border."}
           </>
         ) : (
           "Only the task owner can run Eva. None of the todo tasks were created by you."

@@ -3,7 +3,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import type { QuickTaskPageRow as Task } from "@eva/shared/quickTaskColumns";
-import { runAllPlan, startAll } from "@eva/shared";
+import { runAllPlan, startAll, type PickableTaskStatus } from "@eva/shared";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
@@ -33,7 +33,7 @@ export function useQuickTaskBoardActions(
     currentUserId ?? undefined,
   );
 
-  const changeStatus = async (id: Id<"sessions">, status: Task["workStatus"]) => {
+  const changeStatus = async (id: Id<"sessions">, status: PickableTaskStatus) => {
     if (archived) return;
     try {
       await updateStatus({ id, status });

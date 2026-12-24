@@ -2,8 +2,7 @@ import type { SandboxStatus } from "./sandboxStatus";
 import type { TaskStatus } from "./taskMeta";
 
 export const PREVIEW_SANDBOX_ALLOWED_STATUSES: TaskStatus[] = [
-  "code_review",
-  "business_review",
+  "in_progress",
   "done",
 ];
 
@@ -22,9 +21,7 @@ export function taskCanResolveConflicts(
   status: TaskStatus | undefined,
   hasActiveRun: boolean,
 ): boolean {
-  return (
-    !hasActiveRun && (status === "code_review" || status === "business_review")
-  );
+  return !hasActiveRun && status === "in_progress";
 }
 
 export function taskCanCreatePr({

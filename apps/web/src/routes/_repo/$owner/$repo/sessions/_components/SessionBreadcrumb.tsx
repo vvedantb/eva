@@ -4,7 +4,7 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import type { BreadcrumbSwitcherItem } from "@/lib/components/BreadcrumbSwitcher";
 import { RepoSectionBreadcrumb } from "@/lib/components/RepoSectionBreadcrumb";
-import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/railViewPaths";
+import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/workViewPaths";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { sortSessionsForSidebar } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import { useRepo } from "@/lib/contexts/RepoContext";

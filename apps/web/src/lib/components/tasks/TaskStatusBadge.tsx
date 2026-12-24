@@ -3,26 +3,20 @@ import { Badge, motionEase } from "@vvedantb/ui";
 import {
   IconCircle,
   IconClock,
-  IconClipboardCheck,
   IconEye,
   IconCircleCheck,
-  IconCircleX,
   IconPencil,
 } from "@tabler/icons-react";
-import { TASK_STATUS_LABELS, type TaskStatus } from "@eva/shared";
+import { DISPLAY_STATUS_LABELS, type DisplayStatus } from "@eva/shared";
 
-export {
-  TASK_STATUSES,
-  type DisplayTaskStatus,
-  type TaskStatus,
-} from "@eva/shared";
+export { TASK_STATUSES, type DisplayStatus, type TaskStatus } from "@eva/shared";
 
 interface TaskStatusBadgeProps {
-  status: TaskStatus;
+  status: DisplayStatus;
 }
 
 export const statusConfig: Record<
-  TaskStatus,
+  DisplayStatus,
   {
     bg: string;
     cardBg: string;
@@ -37,7 +31,7 @@ export const statusConfig: Record<
     cardBg: "bg-secondary/40",
     bar: "bg-muted-foreground/50",
     text: "text-muted-foreground",
-    label: TASK_STATUS_LABELS.draft,
+    label: DISPLAY_STATUS_LABELS.draft,
     icon: IconPencil,
   },
   todo: {
@@ -45,7 +39,7 @@ export const statusConfig: Record<
     cardBg: "bg-secondary/40",
     bar: "bg-foreground/50",
     text: "text-muted-foreground",
-    label: TASK_STATUS_LABELS.todo,
+    label: DISPLAY_STATUS_LABELS.todo,
     icon: IconCircle,
   },
   in_progress: {
@@ -53,40 +47,24 @@ export const statusConfig: Record<
     cardBg: "bg-status-progress-subtle/40",
     bar: "bg-status-progress-bar",
     text: "text-status-progress",
-    label: TASK_STATUS_LABELS.in_progress,
+    label: DISPLAY_STATUS_LABELS.in_progress,
     icon: IconClock,
   },
-  code_review: {
+  in_review: {
     bg: "bg-status-code-review-bg",
     cardBg: "bg-status-code-review-subtle/40",
     bar: "bg-status-code-review-bar",
     text: "text-status-code-review",
-    label: TASK_STATUS_LABELS.code_review,
+    label: DISPLAY_STATUS_LABELS.in_review,
     icon: IconEye,
-  },
-  business_review: {
-    bg: "bg-status-business-review-bg",
-    cardBg: "bg-status-business-review-subtle/40",
-    bar: "bg-status-business-review-bar",
-    text: "text-status-business-review",
-    label: TASK_STATUS_LABELS.business_review,
-    icon: IconClipboardCheck,
   },
   done: {
     bg: "bg-status-done-bg",
     cardBg: "bg-status-done-subtle/40",
     bar: "bg-status-done-bar",
     text: "text-status-done",
-    label: TASK_STATUS_LABELS.done,
+    label: DISPLAY_STATUS_LABELS.done,
     icon: IconCircleCheck,
-  },
-  cancelled: {
-    bg: "bg-status-cancelled-bg",
-    cardBg: "bg-status-cancelled-subtle/40",
-    bar: "bg-status-cancelled-bar",
-    text: "text-status-cancelled",
-    label: TASK_STATUS_LABELS.cancelled,
-    icon: IconCircleX,
   },
 };
 

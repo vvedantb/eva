@@ -34,9 +34,7 @@ export async function needsFreshBranch(
   session: Doc<"sessions">,
 ): Promise<boolean> {
   const work = asWorkSession(session);
-  if (!work || work.deletedAt !== undefined || work.workStatus === "cancelled") {
-    return false;
-  }
+  if (!work || work.deletedAt !== undefined) return false;
   return await branchMerged(db, work._id, taskBranchName(work));
 }
 
@@ -101,7 +99,7 @@ export async function settleSessionPrs(
   if (!session) return false;
   const projectId = session.projectId;
   if (projectId === undefined) return false;
-  if (session.workStatus === "done" || session.workStatus === "cancelled") return false;
+  if (session.workStatus === "done") return false;
   const { prState, prUrl } = await taskPrSummary(ctx.db, sessionId);
   if (prState !== "merged") return false;
   if (await taskRunPending(ctx, sessionId, ownWorkflowId)) return false;

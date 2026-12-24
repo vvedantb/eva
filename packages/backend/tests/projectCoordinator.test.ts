@@ -217,7 +217,7 @@ describe("a child task's ask", () => {
   );
 
   test(
-    "cancelling the task closes its open ask; a report does not wake the coordinator",
+    "marking the task Done closes its open ask; a report does not wake the coordinator",
     async () => {
       const f = await fixture();
       await f.t.run(async (ctx) => {
@@ -229,7 +229,7 @@ describe("a child task's ask", () => {
       await ask(f, f.a, "Blocked on auth");
       await f.asUser.mutation(api.sessions.updateStatus, {
         id: f.a,
-        status: "cancelled",
+        status: "done",
       });
       const rows = await reports(f);
       expect(rows.find((row) => row.sessionId === f.a)?.state).toBe("closed");
@@ -721,12 +721,12 @@ describe("project tool rules", () => {
 
 describe("a message to a launched task", () => {
   test(
-    "reopens a merged task on a new branch and runs it; a cancelled task stays closed",
+    "reopens a merged task on a new branch and runs it; a deleted task stays closed",
     async () => {
       const f = await fixture();
       await f.t.run(async (ctx) => {
         await ctx.db.patch(f.a, { workStatus: "done", prState: "merged" });
-        await ctx.db.patch(f.b, { workStatus: "cancelled", prState: "merged" });
+        await ctx.db.patch(f.b, { workStatus: "done", prState: "merged", deletedAt: 1 });
         await insertMergedPr(ctx, f, f.a, 1);
         await insertMergedPr(ctx, f, f.b, 2);
       });
@@ -750,9 +750,9 @@ describe("a message to a launched task", () => {
       ]);
 
       expect(await send(f.b)).toBe("none");
-      const cancelled = await f.t.run((ctx) => ctx.db.get(f.b));
-      expect(cancelled?.workStatus).toBe("cancelled");
-      expect(cancelled?.branchName).toBe(`eva/session-${f.b}`);
+      const deleted = await f.t.run((ctx) => ctx.db.get(f.b));
+      expect(deleted?.workStatus).toBe("done");
+      expect(deleted?.branchName).toBe(`eva/session-${f.b}`);
     },
     TIMEOUT_MS,
   );
@@ -762,7 +762,7 @@ describe("a message to a launched task", () => {
     async () => {
       const f = await fixture();
       const chatId = await f.t.run(async (ctx) => {
-        await ctx.db.patch(f.a, { workStatus: "business_review" });
+        await ctx.db.patch(f.a, { workStatus: "in_progress" });
         await insertMergedPr(ctx, f, f.a, 3);
         const { mainChat } = await sessionAndChat(ctx, f.a);
         await ctx.db.insert("queuedMessages", {
@@ -781,7 +781,7 @@ describe("a message to a launched task", () => {
         });
       await settle();
       expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.workStatus).toBe(
-        "business_review",
+        "in_progress",
       );
       await f.t.run(async (ctx) => {
         for (const row of await ctx.db

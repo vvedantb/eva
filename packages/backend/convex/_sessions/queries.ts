@@ -32,6 +32,8 @@ import {
   ownedSessionOwnerValidator,
   type OwnedSessionOwner,
 } from "./owner";
+import { displayStatus } from "@eva/shared/taskMeta";
+import { asksPerson } from "./review";
 import { asWorkSession } from "./record";
 import { taskStatusValidator } from "../_validators/enums";
 import {
@@ -81,7 +83,7 @@ const sessionListItemValidator = v.object({
 function toSessionListItem(
   session: Doc<"sessions">,
   openSessionIds: ReadonlySet<string>,
-  awaitingAnswerIds: ReadonlySet<string>,
+  isAwaitingAnswer: boolean,
   hasUnread: boolean,
   linkedFrom: { owner: string; name: string; rootDirectory?: string } | undefined,
 ) {
@@ -111,7 +113,7 @@ function toSessionListItem(
     deploymentUrl: session.deploymentUrl,
     isExecuting: sessionIsExecuting(session, openSessionIds),
     hasUnread,
-    isAwaitingAnswer: awaitingAnswerIds.has(String(session._id)),
+    isAwaitingAnswer,
   };
 }
 
@@ -217,7 +219,7 @@ async function toSessionListItems(
         toSessionListItem(
           session,
           openSessionIds,
-          awaitingAnswerIds,
+          awaitingAnswerIds.has(String(session._id)) || asksPerson(session, userId),
           await hasUnread(session),
           linkedFromBySession.get(String(session._id)),
         ),
@@ -266,12 +268,13 @@ export const getFirstMessagePreview = authQuery({
  */
 export const recordStatus = authQuery({
   args: { id: v.id("sessions") },
-  returns: v.union(taskStatusValidator, v.null()),
+  returns: v.union(taskStatusValidator, v.literal("in_review"), v.null()),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.id);
     if (!session) return null;
     if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
-    return asWorkSession(session)?.workStatus ?? null;
+    const work = asWorkSession(session);
+    return work ? displayStatus(work) : null;
   },
 });
 

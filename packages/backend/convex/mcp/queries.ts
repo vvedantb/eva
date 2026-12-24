@@ -1,9 +1,12 @@
+import { WORK_STATUSES, type TaskStatus } from "@eva/shared/taskMeta";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { gatherAccessibleRepos } from "../_githubRepos/helpers";
 import { hasRepoAccess } from "../functions";
 import type { ProjectStage } from "@eva/shared/projectStatus";
+import { PROJECT_STAGES } from "@eva/shared/projectView";
+import { projectStageValidator } from "../_validators/enums";
 import { derivedProjectStage } from "../_projects/taskTable";
 import { archivedProjectIds, isEntityDeleted } from "../numId";
 import { isSessionArchived } from "../_sessions/archive";
@@ -24,7 +27,6 @@ import {
 import { projectSandboxStatus } from "../_sessions/ownedSession";
 import { listSelectableAccountsFor } from "../_userProviderAccounts/listing";
 import {
-  ALL_TASK_STATUSES,
   SANDBOX_STATUSES,
   getAIModelProvider,
   prOriginValidator,
@@ -369,11 +371,9 @@ function asSessionStatus(
 
 function asWorkStatus(
   status: string,
-): (typeof ALL_TASK_STATUSES)[number] | undefined {
-  return ALL_TASK_STATUSES.find((candidate) => candidate === status);
+): TaskStatus | undefined {
+  return WORK_STATUSES.find((candidate) => candidate === status);
 }
-
-const PROJECT_STAGES: readonly ProjectStage[] = ["todo", "in_progress", "done"];
 
 function asProjectStage(status: string): ProjectStage | undefined {
   return PROJECT_STAGES.find((candidate) => candidate === status);
@@ -412,10 +412,7 @@ async function scanSessions(
     const rows = await ctx.db
       .query("sessions")
       .withIndex("by_repo_workStatus_deleted_creator", (q) =>
-        q
-          .eq("repoId", repoId)
-          .eq("workStatus", workStatus)
-          .eq("deletedAt", undefined),
+        q.eq("repoId", repoId).eq("workStatus", workStatus).eq("deletedAt", undefined),
       )
       .order("desc")
       .take(take);
@@ -680,12 +677,7 @@ export const listAgentSessions = internalQuery({
 
 export const projectStage = internalQuery({
   args: { projectId: v.string() },
-  returns: v.union(
-    v.literal("todo"),
-    v.literal("in_progress"),
-    v.literal("done"),
-    v.null(),
-  ),
+  returns: v.union(projectStageValidator, v.null()),
   handler: async (ctx, args) => {
     const projectId = ctx.db.normalizeId("projects", args.projectId);
     const project = projectId ? await ctx.db.get(projectId) : null;

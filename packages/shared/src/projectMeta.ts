@@ -1,8 +1,8 @@
 import type { ProjectStage } from "./projectStatus";
 import {
-  TASK_STATUSES,
+  BOARD_COLUMNS,
   priorityCompare,
-  type DisplayTaskStatus,
+  type BoardColumn,
   type Priority,
 } from "./taskMeta";
 
@@ -141,21 +141,21 @@ export function clearedProjectFilters(): ClearedProjectFilters {
   return { hiddenPhases: [], sortField: "created", sortDir: "desc" };
 }
 
-export type ProjectTaskProgress = Record<DisplayTaskStatus, number> & {
+export type ProjectTaskProgress = Record<BoardColumn, number> & {
   total: number;
 };
 
 export function projectProgressSegments(
   progress: ProjectTaskProgress,
-): Array<{ status: DisplayTaskStatus; ratio: number; offset: number }> {
+): Array<{ status: BoardColumn; ratio: number; offset: number }> {
   if (progress.total === 0) return [];
   const segments: Array<{
-    status: DisplayTaskStatus;
+    status: BoardColumn;
     ratio: number;
     offset: number;
   }> = [];
   let offset = 0;
-  for (const status of TASK_STATUSES) {
+  for (const status of BOARD_COLUMNS) {
     const count = progress[status];
     if (count === 0) continue;
     const ratio = count / progress.total;

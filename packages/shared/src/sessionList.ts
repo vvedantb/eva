@@ -1,11 +1,3 @@
-import {
-  sectionRows,
-  sessionListSection,
-  type ListSectionGroup,
-  type UnreadOf,
-} from "./listSections";
-import type { SandboxStatus } from "./sandboxStatus";
-
 export const APP_SORT_ORDERS = ["updated_at", "created_at", "manual"] as const;
 export type AppSortOrder = (typeof APP_SORT_ORDERS)[number];
 
@@ -20,14 +12,14 @@ export function sessionActivityAt(session: {
 }
 
 export const APP_SORT_LABELS: Record<AppSortOrder, string> = {
-  updated_at: "Last user message",
-  created_at: "Created at",
-  manual: "Manual",
+  updated_at: "Recently updated",
+  created_at: "Recently created",
+  manual: "App order",
 };
 
 export const SESSION_SORT_LABELS: Record<SessionSortOrder, string> = {
-  updated_at: "Last user message",
-  created_at: "Created at",
+  updated_at: "Recently updated",
+  created_at: "Recently created",
 };
 
 export const MIN_SESSION_PREVIEW_COUNT = 2;
@@ -80,42 +72,6 @@ export function sortAppsForSidebar<
   });
 }
 
-interface ListedSession {
-  _creationTime: number;
-  updatedAt?: number;
-}
-
-export interface SessionListEntry<S, R> {
-  _id: string;
-  _creationTime: number;
-  repo: R;
-  sessions: S[] | undefined;
-}
-
-export function sessionListEntries<
-  S extends ListedSession,
-  R extends { _id: string; _creationTime: number },
->(
-  lists: ReadonlyArray<{ repo: R; sessions: readonly S[] | undefined }>,
-  order: AppSortOrder,
-): Array<SessionListEntry<S, R>> {
-  const latestActivityById = new Map<string, number>();
-  const entries = lists.map(({ repo, sessions }): SessionListEntry<S, R> => {
-    let latest = 0;
-    for (const session of sessions ?? []) {
-      latest = Math.max(latest, sessionActivityAt(session));
-    }
-    if (latest > 0) latestActivityById.set(repo._id, latest);
-    return {
-      _id: repo._id,
-      _creationTime: repo._creationTime,
-      repo,
-      sessions: sessions ? [...sessions] : undefined,
-    };
-  });
-  return sortAppsForSidebar(entries, order, latestActivityById);
-}
-
 /**
  * A cache of `useQueries` request maps: one `query` per repo, keyed by
  * `{ repoId }`. `useQueries` resubscribes, and sets state in render, whenever
@@ -145,59 +101,20 @@ export function perRepoQueryCache<Q, RepoId extends string>() {
 }
 
 /**
- * How the Sessions list (web sidebar, phone) groups its active rows: by
- * status (`sessionListSections`, the default) or by app (each app a group).
- * Saved per device.
+ * How the Work list (web sidebar, phone) groups its rows: by status
+ * (`workSections`, the default) or by app (`workAppGroups`). Saved per device.
  */
-export const SESSION_LIST_GROUPINGS = ["status", "app"] as const;
-export type SessionListGrouping = (typeof SESSION_LIST_GROUPINGS)[number];
+export const WORK_LIST_GROUPINGS = ["status", "app"] as const;
+export type WorkListGrouping = (typeof WORK_LIST_GROUPINGS)[number];
 
-export const SESSION_LIST_GROUPING_LABELS: Record<SessionListGrouping, string> =
+export const WORK_LIST_GROUPING_LABELS: Record<WorkListGrouping, string> =
   {
     status: "Status",
     app: "App",
   };
 
-export function isSessionListGrouping(
+export function isWorkListGrouping(
   value: string,
-): value is SessionListGrouping {
-  return SESSION_LIST_GROUPINGS.some((grouping) => grouping === value);
-}
-
-/**
- * The Sessions list grouped by status: every app's rows, each session once (a
- * linked-in row shows under the first app that lists it), sorted by `order`,
- * then split by `sectionRows` (`unreadOf` decides the Unread section). A
- * session leaves only when someone marks it done.
- */
-export function sessionListSections<
-  S extends ListedSession & {
-    _id: string;
-    isAwaitingAnswer?: boolean;
-    isExecuting?: boolean;
-    status: SandboxStatus;
-    sandboxError?: string;
-    hasUnread: boolean;
-  },
-  R,
->(
-  entries: ReadonlyArray<{ repo: R; sessions: readonly S[] | undefined }>,
-  order: SessionSortOrder,
-  sandboxHidden: boolean,
-  unreadOf: UnreadOf,
-): Array<ListSectionGroup<{ session: S; repo: R }>> {
-  const repoOf = new Map<string, R>();
-  const sessions: S[] = [];
-  for (const entry of entries) {
-    for (const session of entry.sessions ?? []) {
-      if (repoOf.has(session._id)) continue;
-      repoOf.set(session._id, entry.repo);
-      sessions.push(session);
-    }
-  }
-  const rows = sortSessionsForSidebar(sessions, order).flatMap((session) => {
-    const repo = repoOf.get(session._id);
-    return repo === undefined ? [] : [{ session, repo }];
-  });
-  return sectionRows(rows, (row) => sessionListSection(row.session, unreadOf(row.session)), sandboxHidden);
+): value is WorkListGrouping {
+  return WORK_LIST_GROUPINGS.some((grouping) => grouping === value);
 }

@@ -1,194 +1,37 @@
-import { api, type Id } from "@eva/backend";
-import { filterSessionsStartedBy, perRepoQueryCache, sessionListEntries } from "@eva/shared";
-import { EVA_THEME } from "@eva/shared/evaTheme";
-import type { RailView } from "@eva/shared/railView";
-import { IconPlus, IconTerminal2 } from "@tabler/icons-react-native";
-import { tabBarReserve } from "@vvedantb/native-ui/floating";
-import { PageHeader } from "@vvedantb/native-ui/layout";
-import {
-  closeSwipeRows,
-  EmptyState,
-  HeaderIconButton,
-  ListDivider,
-  type SwipeAction,
-} from "@vvedantb/native-ui/primitives";
-import { useLargerText } from "@vvedantb/native-ui/theme";
-import { useQueries, useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, SectionList, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SessionsBoard, useOpenNewWork } from "@/sessions/SessionsBoard";
-import {
-  SessionGroupFooter,
-  SessionListRow,
-  sessionActionTarget,
-  useSessionGroups,
-  type SessionGroupSection,
-  type SessionListItem,
-  type SessionRow,
-} from "@/sessions/SessionGroup";
-import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/SessionListOptions";
-import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
-import { AppGroupHeader } from "@/ui/AppGroupHeader";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
-import { SectionLabel } from "@/ui/SectionLabel";
-import { useScheme } from "@/ui/theme";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import type { ReactNode } from "react";
+import { ProjectsBoardSection } from "@/projects/ProjectsBoardSection";
+import { SessionsBoard } from "@/sessions/SessionsBoard";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
-import { LIST_WINDOW } from "@/ui/listWindow";
+import { WorkHeader } from "@/work/WorkHeader";
+import { WorkList } from "@/work/WorkList";
+import { WorkListOptionsButton } from "@/work/WorkListOptions";
+import { WORK_VIEWS, type WorkView } from "@/work/workViews";
 
-const SECTIONS: ReadonlyArray<{ id: string; view: RailView }> = [
-  { id: "sessions", view: "list" },
-  { id: "board", view: "board" },
-];
-
-export default function SessionsScreen() {
+export default function WorkScreen() {
   const router = useRouter();
-  const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
-  const lastSection = lastTabSection.useValue("sessions");
-  const view = SECTIONS[sectionIndex(SECTIONS, sectionParam ?? lastSection ?? undefined)]?.view ?? "list";
-  const showView = (picked: RailView) => {
-    const next = SECTIONS.find((option) => option.view === picked)?.id;
-    if (!next) return;
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const lastView = lastTabSection.useValue("sessions");
+  const view = WORK_VIEWS[sectionIndex(WORK_VIEWS, section ?? lastView ?? undefined)]?.id ?? "list";
+  const showView = (next: WorkView) => {
     lastTabSection.set("sessions", next);
     router.setParams({ section: next });
   };
+  const header = (options: ReactNode) => <WorkHeader view={view} options={options} onViewChange={showView} />;
 
   return (
     <TabScreen>
       {view === "board" ? (
-        <SessionsBoard header={(options) => <SessionsHeader options={options} />} onViewChange={showView} />
+        <SessionsBoard header={header} onViewChange={showView} />
+      ) : view === "projects" ? (
+        <ProjectsBoardSection header={header} onViewChange={showView} />
       ) : (
         <>
-          <SessionsHeader options={<SessionListOptionsButton onViewChange={showView} />} />
-          <SessionsSection />
+          {header(<WorkListOptionsButton onViewChange={showView} />)}
+          <WorkList onViewChange={showView} />
         </>
       )}
     </TabScreen>
   );
-}
-
-function SessionsHeader({ options }: { options: ReactNode }) {
-  const openNew = useOpenNewWork();
-  const foreground = EVA_THEME[useScheme()].foreground;
-  return (
-    <PageHeader
-      title="Sessions"
-      action={
-        <View className="flex-row items-center gap-2">
-          {options}
-          <HeaderIconButton label="New" onPress={openNew}>
-            <IconPlus size={18} color={foreground} />
-          </HeaderIconButton>
-        </View>
-      }
-    />
-  );
-}
-
-const sessionListQueries = perRepoQueryCache<typeof api.sessions.list, Id<"githubRepos">>();
-
-const draftMarkQueries = perRepoQueryCache<typeof api.drafts.listMarks, Id<"githubRepos">>();
-
-function SessionsSection() {
-  const router = useRouter();
-  const sessionActions = useSessionActions();
-  const swipeKindOf = (row: SessionRow) => (row.session.archived ? "reopen" : "markDone");
-  const swipeOf = (row: SessionRow): Omit<SwipeAction, "onPress"> => {
-    const kind = swipeKindOf(row);
-    const item = SESSION_ACTION_ITEMS[kind];
-    return { key: kind, label: item.label, icon: item.icon, tone: "default" };
-  };
-  const openRowMenu = (row: SessionRow) => sessionActions.openSheet(sessionActionTarget(row));
-  const runSwipe = (row: SessionRow) => sessionActions.run(swipeKindOf(row), sessionActionTarget(row));
-  const repos = useQuery(api.githubRepos.list, {});
-  const [settings] = useSessionListSettings();
-  const me = useQuery(api.auth.me, settings.showAll ? "skip" : {});
-  const results = useQueries(
-    sessionListQueries(
-      api.sessions.list,
-      "active",
-      (repos ?? []).map((repo) => repo._id),
-    ),
-  );
-  const draftMarks = useQueries(
-    draftMarkQueries(
-      api.drafts.listMarks,
-      "drafts",
-      (repos ?? []).map((repo) => repo._id),
-    ),
-  );
-  const draftSessionIds = new Set<string>(Object.values(draftMarks).flatMap(markedSessionIds));
-  const visibleSessions = (rows: SessionListItem[] | undefined) =>
-    settings.showAll ? rows : filterSessionsStartedBy(rows, me ?? undefined);
-  const entries =
-    repos === undefined || repos.some((repo) => results[repo._id] === undefined) || (!settings.showAll && me === undefined)
-      ? undefined
-      : sessionListEntries(
-          repos.map((repo) => ({ repo, sessions: visibleSessions(listedSessions(results[repo._id])) })),
-          settings.appSortOrder,
-        );
-  const largerText = useLargerText();
-  const insets = useSafeAreaInsets();
-  const { sections, toggleOpen, toggleExpanded } = useSessionGroups(entries, settings);
-
-  return (
-    <>
-      {entries === undefined ? null : sections.every((section) => section.rows.length === 0) ? (
-        <EmptyState icon={IconTerminal2} title="No sessions yet" description="Press + to start one." />
-      ) : (
-        <SectionList
-          sections={sections}
-          keyExtractor={(row) => row.session._id}
-          stickySectionHeadersEnabled={false}
-          {...LIST_WINDOW}
-          renderSectionHeader={({ section }) => {
-            if (section.kind === "status") {
-              return section.label === undefined ? null : <SectionLabel label={section.label} />;
-            }
-            const { entry } = section;
-            return (
-              <AppGroupHeader
-                repo={entry.repo}
-                label={section.label}
-                open={section.open}
-                live={section.rows.filter((row) => row.session.status === "active").length}
-                onToggle={() => toggleOpen(section.key)}
-                newLabel={`New session in ${section.label}`}
-                onNew={() => router.push({ pathname: "/session/new", params: { repoId: entry.repo._id } })}
-              />
-            );
-          }}
-          ItemSeparatorComponent={ListDivider}
-          renderItem={({ item: row }) => (
-            <SessionListRow
-              row={row}
-              hasDraft={draftSessionIds.has(row.session._id)}
-              showApp={settings.groupBy === "status" || row.session.archived}
-              onOpenMenu={openRowMenu}
-              swipe={swipeOf(row)}
-              onSwipe={runSwipe}
-            />
-          )}
-          renderSectionFooter={({ section }) =>
-            section.kind === "app" ? (
-              <SessionGroupFooter section={section} onToggleExpanded={() => toggleExpanded(section.key)} />
-            ) : null
-          }
-          onScrollBeginDrag={closeSwipeRows}
-          contentContainerStyle={{ paddingBottom: tabBarReserve(largerText, insets.bottom) }}
-        />
-      )}
-      {sessionActions.dialogs}
-    </>
-  );
-}
-
-function listedSessions(result: SessionListItem[] | Error | undefined): SessionListItem[] | undefined {
-  return result === undefined || result instanceof Error ? undefined : result;
-}
-
-function markedSessionIds(result: FunctionReturnType<typeof api.drafts.listMarks> | Error | undefined): Id<"sessions">[] {
-  return result === undefined || result instanceof Error ? [] : result.sessionIds;
 }

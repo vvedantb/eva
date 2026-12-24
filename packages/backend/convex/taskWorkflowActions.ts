@@ -151,7 +151,7 @@ export const ensureTaskChatPr = internalAction({
       internal.taskWorkflow.getTaskPrCreationData,
       { sessionId: args.sessionId },
     );
-    if (data.taskStatus === "cancelled") return null;
+    if (data.taskStatus === "done") return null;
     if (data.branchName !== args.branchName) return null;
     if (data.branchMerged && data.existingPrUrl === null) return null;
     try {
@@ -159,7 +159,7 @@ export const ensureTaskChatPr = internalAction({
         ctx,
         args.sessionId,
         data,
-        data.taskStatus !== "code_review",
+        true,
       );
     } catch (error) {
       if (!isBranchNotAheadError(error)) throw error;

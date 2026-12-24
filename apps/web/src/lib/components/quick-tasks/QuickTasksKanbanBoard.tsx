@@ -1,8 +1,17 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, taskScheduledAt } from "@eva/backend";
-import { workCreatedAt } from "@eva/shared";
+import {
+  boardColumn,
+  firstNameByUserId,
+  groupByReviewer,
+  needsYouHint,
+  workCreatedAt,
+  type BoardColumn,
+  type PickableTaskStatus,
+} from "@eva/shared";
 import type { Id } from "@eva/backend";
 import { KanbanBoard } from "@/lib/components/kanban/KanbanBoard";
+import { ReviewGroupHeader } from "@/lib/components/kanban/ReviewGroupHeader";
 import { QuickTaskCard } from "./QuickTaskCard";
 import type { SelectionToggleOptions } from "./selectionRange";
 import { RunAllDialog } from "./RunAllDialog";
@@ -12,16 +21,12 @@ import type { TaskPlacement } from "@/lib/components/quick-tasks/taskPlacement";
 import {
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
-  type QuickTask as Task,
   type QuickTaskColumns,
 } from "./boardFilters";
 import { ColumnLoadingMore } from "./ColumnLoadingMore";
 import { QuickTaskDraftRow } from "./QuickTaskDraftRow";
 import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";
 import { useBoardTaskMenu } from "./useBoardTaskMenu";
-import type { DisplayTaskStatus } from "@/lib/components/tasks/TaskStatusBadge";
-
-type TaskStatus = Task["workStatus"];
 
 interface QuickTasksKanbanBoardProps {
   columns: QuickTaskColumns;
@@ -48,11 +53,14 @@ export function QuickTasksKanbanBoard({
   const [{ statuses }] = useQuickTaskFilters();
   const liveTodoDrafts = useQuickTaskTodoDrafts(repoIds);
   const todoDrafts = archived ? [] : liveTodoDrafts;
-  const visibleStatuses = new Set<DisplayTaskStatus>(statuses);
+  const visibleColumns = new Set<BoardColumn>(statuses);
+  const names = new Map<string, string>(firstNameByUserId(users ?? []));
+  const nameOf = (userId: string) => names.get(userId);
 
   const tasks = columns.tasks ?? [];
   const taskMenu = useBoardTaskMenu({ tasks, placement, archived });
   const {
+    currentUserId,
     errorTaskIdSet,
     changeStatus,
     showRunAll,
@@ -61,21 +69,27 @@ export function QuickTasksKanbanBoard({
     runAllDialog,
   } = useQuickTaskBoardActions(tasks, archived);
 
-  const idsByStatus = new Map<TaskStatus, Id<"sessions">[]>();
+  const viewerId = currentUserId ?? undefined;
+  const reviewGroups = groupByReviewer(
+    tasks.filter((task) => boardColumn(task) === "in_review"),
+    viewerId,
+  );
+  const idsByColumn = new Map<BoardColumn, Id<"sessions">[]>([
+    ["in_review", reviewGroups.flatMap((group) => group.rows.map((task) => task._id))],
+  ]);
   for (const task of tasks) {
-    const column = idsByStatus.get(task.workStatus);
-    if (column) {
-      column.push(task._id);
-    } else {
-      idsByStatus.set(task.workStatus, [task._id]);
-    }
+    const column = boardColumn(task);
+    if (column === "in_review") continue;
+    const ids = idsByColumn.get(column);
+    if (ids) ids.push(task._id);
+    else idsByColumn.set(column, [task._id]);
   }
 
   if (tasks.length === 0 && todoDrafts.length === 0) {
     return null;
   }
 
-  const handleStatusChange = async (id: string, status: TaskStatus) => {
+  const handleStatusChange = async (id: string, status: PickableTaskStatus) => {
     const task = tasks.find((t) => t._id === id);
     if (task) await changeStatus(task._id, status);
   };
@@ -86,7 +100,16 @@ export function QuickTasksKanbanBoard({
       <KanbanBoard
         scrollKey={placement.scrollKey}
         items={tasks}
-        visibleStatuses={visibleStatuses}
+        visibleColumns={visibleColumns}
+        columnGroups={(column) =>
+          column === "in_review"
+            ? reviewGroups.map((group) => ({
+                key: `waiting-on-${group.userId}`,
+                items: group.rows,
+                header: <ReviewGroupHeader group={group} viewerId={viewerId} nameOf={nameOf} />,
+              }))
+            : undefined
+        }
         onStatusChange={handleStatusChange}
         fillHeight
         columnCount={columns.count}
@@ -133,10 +156,12 @@ export function QuickTasksKanbanBoard({
             id={task._id}
             title={task.title}
             description={task.descriptionPreview}
-            status={task.workStatus}
+            status={boardColumn(task)}
+            prState={task.prState}
             isAgentActive={task.isExecuting}
             hasUnread={task.hasUnread}
             isAwaitingAnswer={task.isAwaitingAnswer}
+            awaitingHint={needsYouHint(task.review, viewerId, nameOf)}
             priority={task.priority}
             numId={task.numId}
             hasError={errorTaskIdSet.has(task._id)}
@@ -153,7 +178,7 @@ export function QuickTasksKanbanBoard({
                     event.preventDefault();
                     onToggleSelect(task._id, {
                       range: event.shiftKey,
-                      orderedIds: idsByStatus.get(task.workStatus),
+                      orderedIds: idsByColumn.get(boardColumn(task)),
                     });
                   }
                 : undefined
@@ -163,7 +188,7 @@ export function QuickTasksKanbanBoard({
             onToggleSelect={(event) =>
               onToggleSelect(task._id, {
                 range: event.shiftKey,
-                orderedIds: idsByStatus.get(task.workStatus),
+                orderedIds: idsByColumn.get(boardColumn(task)),
               })
             }
           />
@@ -176,7 +201,8 @@ export function QuickTasksKanbanBoard({
               id={task._id}
               title={task.title}
               description={task.descriptionPreview}
-              status={task.workStatus}
+              status={boardColumn(task)}
+              prState={task.prState}
               isAgentActive={task.isExecuting}
               hasUnread={task.hasUnread}
               isAwaitingAnswer={task.isAwaitingAnswer}

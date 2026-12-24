@@ -48,7 +48,7 @@ export default function AutomationScreen() {
   const runNow = useMutation(api.automations.runNow);
   const [starting, setStarting] = useState(false);
 
-  const listHref: Href = { pathname: "/projects", params: { section: "automations" } };
+  const listHref: Href = { pathname: "/more", params: { section: "automations" } };
   const header = <RouterStackPageHeader title={automation?.title ?? "Automation"} fallbackHref={listHref} />;
   if (!automation || !repo) {
     const missing = repos !== undefined && (!repo || automations !== undefined);

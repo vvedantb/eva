@@ -170,7 +170,7 @@ describe("add a session to a project", () => {
       expect(sessionId).toBe(f.sessionId);
       expect(state.session?.projectId).toBe(f.projectId);
       expect(state.session?.branchName).toBe(f.branch);
-      expect(state.session?.workStatus).toBe("code_review");
+      expect(state.session?.workStatus).toBe("in_progress");
       expect(state.session?.description).toBe(
         "Move the promo box above the total.",
       );
@@ -237,7 +237,7 @@ describe("add a session to a project", () => {
   test("a session's work maps to a status that the scheduler never restarts", () => {
     expect(addedTaskStatus(undefined)).toBe("in_progress");
     expect(addedTaskStatus("draft")).toBe("in_progress");
-    expect(addedTaskStatus("open")).toBe("code_review");
+    expect(addedTaskStatus("open")).toBe("in_progress");
     expect(addedTaskStatus("merged")).toBe("done");
   });
 });

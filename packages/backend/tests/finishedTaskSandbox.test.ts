@@ -35,7 +35,7 @@ async function fixture() {
       projectId,
       title: "Project task",
       status: "closed",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       numId: 1,
       createdAt: now,
       updatedAt: now,
@@ -97,7 +97,7 @@ describe("a finished task's sandbox", () => {
       const f = await fixture();
       await f.asUser.mutation(api.sessions.updateStatus, {
         id: f.sessionId,
-        status: "cancelled",
+        status: "done",
       });
       jest.setSystemTime(Date.now() + SANDBOX_DELETE_GRACE_MS + 1);
       await f.t.mutation(internal.sandboxCleanup.maybeDeleteSessionSandbox, {
@@ -106,7 +106,7 @@ describe("a finished task's sandbox", () => {
       const session = await f.t.run((ctx) => ctx.db.get(f.sessionId));
       expect(session?.sandboxId).toBeUndefined();
       const task = await f.t.run((ctx) => ctx.db.get(f.sessionId));
-      expect(task?.workStatus).toBe("cancelled");
+      expect(task?.workStatus).toBe("done");
     },
     TIMEOUT_MS,
   );

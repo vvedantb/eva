@@ -5,19 +5,17 @@ import {
   isSessionArchived,
   unarchiveSession,
 } from "./archive";
-import { isProjectSession } from "./record";
+import { asWorkSession, isProjectSession } from "./record";
+import type { TaskStatus } from "@eva/shared/taskMeta";
 
-/** True for Done and Cancelled. */
-export function isTerminalTaskStatus(status: NonNullable<Doc<"sessions">["workStatus"]>) {
-  return status === "done" || status === "cancelled";
+/** True for Done, which archives the session. */
+export function isTerminalTaskStatus(status: TaskStatus): boolean {
+  return status === "done";
 }
 
 function isFinishedProjectSession(session: Doc<"sessions">): boolean {
-  return (
-    isProjectSession(session) &&
-    session.workStatus !== undefined &&
-    isTerminalTaskStatus(session.workStatus)
-  );
+  const work = asWorkSession(session);
+  return work !== null && isProjectSession(work) && isTerminalTaskStatus(work.workStatus);
 }
 
 /** Unarchives a finished project session while a turn runs in it. */

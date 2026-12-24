@@ -1,4 +1,5 @@
-import { projectSandboxDisplayStatus, showsSandboxStatusDot } from "@eva/shared";
+import { api } from "@eva/backend";
+import { firstNameByUserId, groupByReviewer, needsYouHint, projectSandboxDisplayStatus, showsSandboxStatusDot } from "@eva/shared";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ProjectStage } from "@eva/shared/projectStatus";
@@ -8,22 +9,28 @@ import {
   projectListLeadingMark,
   projectListStage,
 } from "@eva/shared/projectView";
+import type { WorkProject, WorkProjectStatus } from "@eva/shared/workRows";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { SurfaceRow } from "@vvedantb/native-ui/primitives";
 import { useLargerText, withAlpha } from "@vvedantb/native-ui/theme";
+import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { FlatList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
-import type { ProjectListRow, ProjectStatusRow } from "@/projects/ProjectsAppList";
 import { META_TEXT } from "@/quickTasks/QuickTaskRow";
 import { AppTag, type App } from "@/ui/AppFilter";
 import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
 import { CardGap, FoldFooter } from "@/ui/FoldHeader";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { LIST_WINDOW } from "@/ui/listWindow";
+import { ReviewerHeader, reviewerItem, type ReviewerItem } from "@/ui/ReviewerHeader";
 import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
 import { useScheme } from "@/ui/theme";
+
+type BoardItem = ReviewerItem | { kind: "project"; key: string; project: WorkProject };
+
+const projectItem = (project: WorkProject): BoardItem => ({ kind: "project", key: project._id, project });
 
 export function ProjectsBoard({
   apps,
@@ -33,20 +40,34 @@ export function ProjectsBoard({
   onLongPress,
 }: {
   apps: App[];
-  projects: ProjectListRow[];
-  statuses: ReadonlyMap<string, ProjectStatusRow>;
+  projects: WorkProject[];
+  statuses: ReadonlyMap<string, WorkProjectStatus>;
   hiddenStages: readonly ProjectStage[];
-  onLongPress: (project: ProjectListRow) => void;
+  onLongPress: (project: WorkProject) => void;
 }) {
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
   const scheme = useScheme();
+  const viewerId = useQuery(api.auth.me, {});
+  const users = useQuery(api.users.listAll, {});
+  const names = new Map<string, string>(firstNameByUserId(users ?? []));
+  const nameOf = (userId: string) => names.get(userId);
   const appById = new Map<string, App>(apps.map((app) => [app._id, app]));
   return (
     <BoardScroller>
       {PROJECT_STAGES.filter((stage) => !hiddenStages.includes(stage)).map((stage) => {
         const items = projects.filter((project) => projectListStage(project, statuses.get(project._id)) === stage);
         const label = PROJECT_STAGE_LABELS[stage];
+        const rows: BoardItem[] =
+          stage === "in_review"
+            ? groupByReviewer(
+                items.map((project) => ({ project, review: statuses.get(project._id)?.review })),
+                viewerId,
+              ).flatMap((group) => [
+                reviewerItem(group, viewerId, nameOf),
+                ...group.rows.map((row) => projectItem(row.project)),
+              ])
+            : items.map(projectItem);
         return (
           <BoardColumn
             key={stage}
@@ -58,20 +79,26 @@ export function ProjectsBoard({
             <FlatList
               {...LIST_WINDOW}
               nestedScrollEnabled
-              data={items}
-              keyExtractor={(project) => project._id}
+              data={rows}
+              keyExtractor={(item) => item.key}
               keyboardShouldPersistTaps="handled"
               ListEmptyComponent={<FoldFooter open count={0} empty="No projects" />}
               ItemSeparatorComponent={CardGap}
-              renderItem={({ item }) => (
-                <ProjectBoardCard
-                  project={item}
-                  stage={stage}
-                  mark={projectListLeadingMark(item, statuses.get(item._id))}
-                  app={apps.length > 1 ? appById.get(item.repoId) : undefined}
-                  onLongPress={() => onLongPress(item)}
-                />
-              )}
+              renderItem={({ item }) => {
+                if (item.kind === "reviewer") return <ReviewerHeader item={item} />;
+                const { project } = item;
+                const status = statuses.get(project._id);
+                return (
+                  <ProjectBoardCard
+                    project={project}
+                    stage={stage}
+                    mark={projectListLeadingMark(project, status)}
+                    awaitingHint={needsYouHint(status?.review, viewerId, nameOf)}
+                    app={apps.length > 1 ? appById.get(project.repoId) : undefined}
+                    onLongPress={() => onLongPress(project)}
+                  />
+                );
+              }}
               contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: tabBarReserve(largerText, insets.bottom) }}
             />
           </BoardColumn>
@@ -85,12 +112,14 @@ function ProjectBoardCard({
   project,
   stage,
   mark,
+  awaitingHint,
   app,
   onLongPress,
 }: {
-  project: ProjectListRow;
+  project: WorkProject;
   stage: ProjectStage;
   mark: ReturnType<typeof projectListLeadingMark>;
+  awaitingHint: string;
   app: App | undefined;
   onLongPress: () => void;
 }) {
@@ -103,7 +132,7 @@ function ProjectBoardCard({
   const muted = theme.mutedForeground;
   return (
     <SurfaceRow
-      accessibilityLabel={[displayTitle(project.title), project.hasUnread ? "Unread" : undefined].filter(Boolean).join(", ")}
+      accessibilityLabel={[displayTitle(project.title), mark === "awaiting_answer" ? awaitingHint : undefined, project.hasUnread ? "Unread" : undefined].filter(Boolean).join(", ")}
       accentColor={projectStageAppearance(stage, scheme).bar}
       backgroundColor={theme.card}
       className="min-h-[72px] gap-1.5 px-3 py-3 pl-3.5"

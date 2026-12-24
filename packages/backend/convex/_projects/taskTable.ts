@@ -17,6 +17,7 @@ import { hasTaskAccess } from "../functions";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findCoordinatorSession } from "../_sessions/owner";
 import type { WorkSession } from "../_sessions/record";
+import { projectChatReview } from "../_sessions/review";
 import {
   projectTaskFactsValidator,
   projectTaskRowValidator,
@@ -46,7 +47,7 @@ export async function loadProjectTaskFacts(
   const facts = await Promise.all(
     sessions.map(async session => {
       const stage = projectTaskStage(sessionStageFacts(session));
-      if (openIds && session.repoId === project.repoId && (stage === "launched" || stage === "cancelled")) {
+      if (openIds && session.repoId === project.repoId && stage === "launched") {
         return settledTaskFacts(session, (await openIds).has(session._id));
       }
       return await projectTaskFacts(db, context, session);
@@ -62,8 +63,14 @@ export async function derivedProjectStage(
   db: DatabaseReader,
   project: Doc<"projects">,
 ): Promise<ProjectStage> {
-  const sessions = await listProjectTasks(db, project._id);
-  return projectStage(sessions.map(sessionStageFacts), project.completedAt);
+  const [sessions, review] = await Promise.all([
+    listProjectTasks(db, project._id),
+    projectChatReview({ db }, project._id),
+  ]);
+  return projectStage(sessions.map(sessionStageFacts), {
+    completedAt: project.completedAt,
+    waitsOnPerson: review !== undefined,
+  });
 }
 
 export const PROJECT_TASK_TABLE_PROMPT_LIMIT = 60;
@@ -118,8 +125,7 @@ async function taskRow(
   const showLatestReply =
     !ask &&
     newReports.length === 0 &&
-    stage !== "launched" &&
-    stage !== "cancelled";
+    stage !== "launched";
   const latestReply = showLatestReply
     ? await latestRealAssistantReply(db, session)
     : undefined;
@@ -195,7 +201,7 @@ function formatRow(row: ProjectTaskRow, timeZone: string): string {
 function isFinished(row: ProjectTaskRow): boolean {
   return (
     !row.locked &&
-    (row.stage === "launched" || row.stage === "cancelled") &&
+    row.stage === "launched" &&
     row.openAsk === undefined &&
     row.newReports.length === 0
   );
@@ -214,7 +220,7 @@ export function formatProjectTaskTable(
       ? `[${open.length - shown.length} more open tasks not shown. Call list_agents with scope "project" for all.]`
       : "",
     finished > 0
-      ? `[${finished} finished tasks (launched or cancelled, nothing open) not shown. Call list_agents with scope "project" for them.]`
+      ? `[${finished} finished tasks (launched, nothing open) not shown. Call list_agents with scope "project" for them.]`
       : "",
   ].filter((note) => note !== "");
   const table =

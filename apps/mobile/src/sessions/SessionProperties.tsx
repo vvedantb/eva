@@ -1,12 +1,15 @@
 import { api, type Id } from "@eva/backend";
-import { PRIORITY_LABELS, TASK_STATUS_LABELS } from "@eva/shared";
+import { BOARD_COLUMN_LABELS, PRIORITY_LABELS, boardColumn } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { isPendingSession } from "@eva/shared/quickTaskSessionPage";
+import { canEditTaskText } from "@eva/shared/taskDetail";
 import { IconFolder, IconTag } from "@tabler/icons-react-native";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import {
@@ -18,6 +21,8 @@ import {
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { TaskModelRow } from "@/quickTasks/TaskModelRow";
+import { TaskDescription } from "@/quickTasks/TaskText";
+import { useTaskChatModel } from "@/quickTasks/useTaskChatModel";
 import { ArchivedBar } from "@/ui/ArchivedBar";
 import { FieldGroup, FieldRow } from "@/ui/FieldRows";
 import { useScheme } from "@/ui/theme";
@@ -57,6 +62,8 @@ export function SessionProperties({
   const projects = useQuery(api.projects.list, { repoId });
   const allTags = useQuery(api.sessions.listTags, { repoId }) ?? [];
   const readOnly = task.deletedAt !== undefined;
+  const runFacts = useQuery(api.sessions.getRunFacts, { sessionId: task._id });
+  const model = useTaskChatModel(task._id);
   const updateTask = useMutation(api.sessions.updateWork);
   const update: UpdateTask = (fields, failure) => {
     updateTask({ id: task._id, ...fields }).catch(() => toast.error(failure));
@@ -65,13 +72,28 @@ export function SessionProperties({
   return (
     <View className="flex-1">
       {readOnly ? <ArchivedBar kind="task" /> : null}
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={16}
         style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingBottom: insets.bottom + 24,
         }}
       >
+        {!runFacts || isPendingSession(task, runFacts.hasRuns) ? null : (
+          <FieldGroup title="Description">
+            <View className="px-2">
+              <TaskDescription
+                description={task.description}
+                repoId={repoId}
+                model={model}
+                editable={!readOnly && canEditTaskText(task.workStatus, runFacts.hasActiveRun)}
+                onSave={(description) => update({ description }, "Couldn't save the description")}
+              />
+            </View>
+          </FieldGroup>
+        )}
         <TaskProperties
           task={task}
           projects={projects}
@@ -79,7 +101,7 @@ export function SessionProperties({
           update={update}
           readOnly={readOnly}
         />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }
@@ -110,8 +132,8 @@ function TaskProperties({
   const project = task.projectId
     ? projects?.find((entry) => entry._id === task.projectId)
     : undefined;
-  const status =
-    task.workStatus === "draft" ? undefined : statusAppearance(task.workStatus, scheme);
+  const column = boardColumn(task);
+  const status = task.workStatus === "draft" ? undefined : statusAppearance(column, scheme);
   return (
     <>
       <FieldGroup title="Properties">
@@ -119,7 +141,7 @@ function TaskProperties({
           <FieldRow
             label="Status"
             icon={<status.icon size={16} color={status.text} />}
-            value={TASK_STATUS_LABELS[task.workStatus]}
+            value={BOARD_COLUMN_LABELS[column]}
             color={status.text}
             onPress={openField("status")}
           />

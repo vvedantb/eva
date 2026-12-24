@@ -8,7 +8,6 @@ import {
   filterSessionsStartedBy,
   isAppSortOrder,
   isSessionLayout,
-  isSessionListMode,
   isSessionSortOrder,
   parseSessionsSidebarSettings,
   sessionActivityAt,
@@ -27,10 +26,6 @@ describe("sessions sidebar settings parsing", () => {
     expect(isSessionSortOrder(value)).toBe(true),
   );
 
-  test.each(["active", "archived"])("accepts list mode %s", (value) => {
-    expect(isSessionListMode(value)).toBe(true);
-  });
-
   test.each(["list", "folder"])("accepts layout %s", (value) => {
     expect(isSessionLayout(value)).toBe(true);
   });
@@ -40,7 +35,6 @@ describe("sessions sidebar settings parsing", () => {
     (value) => {
       expect(isAppSortOrder(value)).toBe(false);
       expect(isSessionSortOrder(value)).toBe(false);
-      expect(isSessionListMode(value)).toBe(false);
       expect(isSessionLayout(value)).toBe(false);
     },
   );
