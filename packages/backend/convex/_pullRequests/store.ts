@@ -238,7 +238,10 @@ export function allPullRequestsTerminal(
   return rows.length > 0 && rows.every((row) => !isLivePrState(row.state));
 }
 
-/** Writes an owner's PR summary (`prUrl`, `prState`, `prCount`) onto the session or project row. */
+/**
+ * Writes an owner's PR summary (`prUrl`, `prState`, `prCount`) onto the
+ * session or project row. A PR makes a personal session the team's.
+ */
 export async function syncOwnerPrSummary(
   ctx: MutationCtx,
   owner: PrOwnerRef,
@@ -257,7 +260,10 @@ export async function syncOwnerPrSummary(
     return summary;
   }
   if (owner.kind === "session") {
-    await ctx.db.patch(owner.sessionId, summary);
+    await ctx.db.patch(owner.sessionId, {
+      ...summary,
+      ...(summary.prUrl !== undefined ? { personal: undefined } : {}),
+    });
     await reconcileTaskCloseTimes(ctx, owner.sessionId);
   } else {
     await ctx.db.patch(owner.projectId, summary);

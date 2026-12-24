@@ -253,18 +253,20 @@ const schema = defineSchema({
       "prState",
     ])
     .index("by_repo_and_updatedAt", ["repoId", "updatedAt"])
-    .index("by_repo_project_workStatus_deleted_updatedAt", [
+    .index("by_repo_project_workStatus_deleted_personal_updatedAt", [
       "repoId",
       "projectId",
       "workStatus",
       "deletedAt",
+      "personal",
       "updatedAt",
     ])
-    .index("by_repo_project_workStatus_deleted_createdAt", [
+    .index("by_repo_project_workStatus_deleted_personal_createdAt", [
       "repoId",
       "projectId",
       "workStatus",
       "deletedAt",
+      "personal",
       "createdAt",
     ])
     .index("by_project_workStatus_deleted_retries", [
