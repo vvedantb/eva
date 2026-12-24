@@ -9,6 +9,7 @@ import { execHandle, getSandboxHandle } from "./helpers";
 import { sandboxStillWanted } from "./execution";
 import {
   cloneRepoInto,
+  dependenciesInstalledCommand,
   installDependencies,
   installPythonDependencies,
   runLoggedGitStep,
@@ -18,11 +19,7 @@ import { ensureGitCredentialHelper } from "./gitCredentials";
 import { writeSandboxFile } from "./sandboxFiles";
 import { linkedRepoDir, primaryLinkPath } from "./workspaceLayout";
 import { formatEnvFile } from "./envFile";
-import {
-  branchExistsRemoteCommand,
-  freshCloneCheckoutCommand,
-  resumeCheckoutCommand,
-} from "./linkedRepoBranch";
+import { checkoutLinkedRepoBranch } from "./linkedRepoBranch";
 import { launchLinkedRepoDevServerInVercelConsole } from "../_pty/launchDevServerInVercelConsole";
 import { resolveEnvVars } from "../envVarResolver";
 import { type ProgressStep, startupProgress } from "./startupProgress";
@@ -127,26 +124,6 @@ export const prepareLinkedRepo = internalAction({
           row.name,
           row.path,
         );
-        const branchExistsRemotely =
-          (
-            await execHandle(
-              sandbox,
-              branchExistsRemoteCommand(row.path, row.branchName),
-              30,
-              "/",
-            )
-          ).trim().length > 0;
-        await execHandle(
-          sandbox,
-          freshCloneCheckoutCommand(
-            row.path,
-            row.branchName,
-            row.baseBranch,
-            branchExistsRemotely,
-          ),
-          30,
-          "/",
-        );
       } else {
         await execHandle(
           sandbox,
@@ -154,40 +131,21 @@ export const prepareLinkedRepo = internalAction({
           120,
           "/",
         );
-        const branchExistsLocally =
-          (
-            await execHandle(
-              sandbox,
-              `cd ${row.path} && git show-ref --verify --quiet refs/heads/${row.branchName} && echo yes || echo no`,
-              10,
-              "/",
-            )
-          ).trim() === "yes";
-        await execHandle(
-          sandbox,
-          resumeCheckoutCommand(
-            row.path,
-            row.branchName,
-            row.baseBranch,
-            branchExistsLocally,
-          ),
-          30,
-          "/",
-        );
       }
+      await checkoutLinkedRepoBranch(sandbox, row);
       completed.push({ type: "tool", label: cloneLabel, status: "complete" });
 
       if (row.installDependencies) {
-        const hasNodeModules =
+        const installed =
           (
             await execHandle(
               sandbox,
-              `test -d ${row.path}/node_modules && echo yes || echo no`,
+              dependenciesInstalledCommand(row.path),
               10,
               "/",
             )
           ).trim() === "yes";
-        if (!hasNodeModules) {
+        if (!installed) {
           await setLinkedRepoProgress(
             ctx,
             args.sessionId,
@@ -221,7 +179,12 @@ export const prepareLinkedRepo = internalAction({
         clonedAt: Date.now(),
       });
 
-      if (freshlyCloned && row.devCommand && row.devPort !== undefined) {
+      const setupNeverFinished = row.clonedAt === undefined;
+      if (
+        (freshlyCloned || setupNeverFinished) &&
+        row.devCommand &&
+        row.devPort !== undefined
+      ) {
         await launchLinkedRepoDevServerInVercelConsole(
           sandbox,
           `${sandboxOwnerKey({ kind: "session", sessionId: args.sessionId })}-${row.name}`,
