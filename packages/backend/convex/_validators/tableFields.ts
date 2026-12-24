@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { EVA_REACTOR } from "@eva/shared/messageReactions";
 import { deploymentPoll } from "../_deployment/poll";
 import {
   aiModelValidator,
@@ -14,6 +15,7 @@ import {
   chatLogAuthorValidator,
   feedbackAuthorValidator,
   feedbackSentimentValidator,
+  messageReactionKeyValidator,
   docVersionSourceValidator,
   errorTypeValidator,
   evaluationStatusValidator,
@@ -1132,6 +1134,14 @@ export const messageFields = {
   taskEvent: v.optional(taskEventValidator),
   replyQuote: v.optional(
     v.object({ messageId: v.id("messages"), text: v.string() }),
+  ),
+  reactions: v.optional(
+    v.array(
+      v.object({
+        key: messageReactionKeyValidator,
+        by: v.union(v.literal(EVA_REACTOR), v.id("users")),
+      }),
+    ),
   ),
 };
 

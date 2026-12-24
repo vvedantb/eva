@@ -24,6 +24,17 @@ import {
 } from "@eva/shared";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
 import {
+  evaReactionResultValidator,
+  messageEvaAnswers,
+  saveReaction,
+} from "./_messages/reactions";
+import { canReactTo, EVA_REACTOR } from "@eva/shared/messageReactions";
+import { resolveChatParent } from "./_chat/chatParent";
+import {
+  chatEntityKindValidator,
+  messageReactionKeyValidator,
+} from "./_validators/enums";
+import {
   isPreviewCommentRoot,
   authorFields,
   authorOf,
@@ -294,6 +305,76 @@ export const listThreadRoots = authQuery({
     return roots
       .sort((a, b) => a._creationTime - b._creationTime)
       .map((root) => root._id);
+  },
+});
+
+/** Puts one of the caller's reactions on a message, or takes it off. */
+export const setReaction = authMutation({
+  args: {
+    messageId: v.string(),
+    key: messageReactionKeyValidator,
+    on: v.boolean(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const messageId = ctx.db.normalizeId("messages", args.messageId);
+    const message = messageId ? await ctx.db.get(messageId) : null;
+    if (!message) throw new Error("Message not found");
+    await assertMessageParentAccess(ctx.db, message.parentId, ctx.userId);
+    await saveReaction(ctx, message, { key: args.key, by: ctx.userId }, args.on);
+    return null;
+  },
+});
+
+/**
+ * Eva's own reaction, from the `react_to_message` MCP tool, which has already
+ * checked the sandbox token. Only people's messages in her own chat; without
+ * `messageId`, the message she answers now.
+ */
+export const setEvaReaction = internalMutation({
+  args: {
+    entityKind: chatEntityKindValidator,
+    entityId: v.string(),
+    messageId: v.optional(v.string()),
+    key: messageReactionKeyValidator,
+    on: v.boolean(),
+  },
+  returns: evaReactionResultValidator,
+  handler: async (
+    ctx,
+    args,
+  ): Promise<Infer<typeof evaReactionResultValidator>> => {
+    const refused = (reason: string) => ({ status: "refused" as const, reason });
+    const parentId = await resolveChatParent(
+      ctx.db,
+      args.entityKind,
+      args.entityId,
+    );
+    if (!parentId) {
+      return refused("This sandbox is not attached to a chat any more.");
+    }
+    if (args.messageId === undefined) {
+      const asked = await messageEvaAnswers(ctx, parentId);
+      if (!asked) {
+        return refused(
+          "No person's message started this turn. Pass messageId to react to another one.",
+        );
+      }
+      await saveReaction(ctx, asked, { key: args.key, by: EVA_REACTOR }, args.on);
+      return { status: "saved", messageId: asked._id };
+    }
+    const messageId = ctx.db.normalizeId("messages", args.messageId);
+    const message = messageId ? await ctx.db.get(messageId) : null;
+    if (
+      message?.parentId !== parentId ||
+      message.role !== "user" ||
+      isTaskEvent(message) ||
+      !canReactTo(message)
+    ) {
+      return refused("messageId must name a person's message in this chat.");
+    }
+    await saveReaction(ctx, message, { key: args.key, by: EVA_REACTOR }, args.on);
+    return { status: "saved", messageId: message._id };
   },
 });
 

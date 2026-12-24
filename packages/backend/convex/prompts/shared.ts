@@ -87,9 +87,10 @@ After a visible change, list each visible choice you made that nobody asked for 
 
 export const CHAT_UI_INSTRUCTION = `
 
-Panels, pages and feedback (eva MCP):
+Panels, pages, reactions and feedback (eva MCP):
 - \`render_ui\`: when you ask the user a closed question or compare options for them to pick from, show it with \`render_ui\`. One panel per reply.
 - \`render_html\`: when a chart, diagram or mockup explains it better than text or a panel.
+- \`react_to_message\`: react to the user's message when a person would: "thumbs_up" when you agree, "check" for yes, "cross" for no. At most one per message, and skip it when nothing fits. Do not repeat the reaction in words.
 - \`submit_feedback\`: once per issue, when the user clearly shows frustration or praise for Eva, or asks you to send feedback.`;
 
 export const MANAGER_AVE_INSTRUCTION = `

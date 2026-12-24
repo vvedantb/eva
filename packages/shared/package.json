@@ -95,6 +95,8 @@
     "./evaMention": "./src/evaMention.ts",
     "./messageLink": "./src/messageLink.ts",
     "./messageMenu": "./src/messageMenu.ts",
+    "./messageReactions": "./src/messageReactions.ts",
+    "./messageReactionMutations": "./src/messageReactionMutations.ts",
     "./modelPricing": "./src/modelPricing.ts",
     "./asks": "./src/asks.ts",
     "./inbox": "./src/inbox.ts",

@@ -3,6 +3,7 @@ import { IconLink, IconMessages, IconTrash } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipTrigger, UserAvatar, cn } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import { compactRelativeTime } from "@eva/shared/dates";
+import type { MessageReactionControl } from "@eva/shared/messageReactionMutations";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
 import type { PreviewCommentStatus } from "@eva/shared/previewComments";
 import type { AccentColor } from "@eva/shared/themeTokens";
@@ -37,6 +38,7 @@ export function CommentPost({
   status,
   content,
   menuItems,
+  reactions,
   card = false,
   className,
   children,
@@ -47,6 +49,7 @@ export function CommentPost({
   status?: PreviewCommentStatus;
   content: string;
   menuItems: ChatMessageActionItem[];
+  reactions?: MessageReactionControl;
   card?: boolean;
   className?: string;
   children: ReactNode;
@@ -56,6 +59,7 @@ export function CommentPost({
       menuButton="inChild"
       content={content}
       extraItems={menuItems}
+      reactions={reactions}
     >
       <div
         data-comment-id={commentId}

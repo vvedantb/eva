@@ -36,6 +36,11 @@ import {
   sortMessageMenuActions,
   type MessageMenuActionKey,
 } from "@eva/shared/messageMenu";
+import type { MessageReactionControl } from "@eva/shared/messageReactionMutations";
+import {
+  MESSAGE_REACTION_KEYS,
+  MESSAGE_REACTIONS,
+} from "@eva/shared/messageReactions";
 import { tokenizedToDisplayText } from "@/lib/components/mentions";
 import {
   RatingCommentPopover,
@@ -64,6 +69,7 @@ interface ChatMessageContextMenuProps {
   content: string;
   extraItems?: ChatMessageActionItem[];
   rating?: ChatMessageRating;
+  reactions?: MessageReactionControl;
   meta?: ReactNode;
   menuButton?: "floating" | "inChild";
   children: ReactElement;
@@ -74,6 +80,7 @@ type MenuVariant = "context" | "dropdown";
 interface MessageMenu {
   items: ChatMessageActionItem[];
   rating: ChatMessageRating | undefined;
+  reactions: MessageReactionControl | undefined;
   meta: ReactNode;
   rate: (sentiment: FeedbackSentiment) => void;
   queueUntilMenuCloses: (run: () => void) => void;
@@ -116,6 +123,7 @@ export function ChatMessageContextMenu({
   content,
   extraItems = NO_ITEMS,
   rating,
+  reactions,
   meta,
   menuButton = "floating",
   children,
@@ -129,7 +137,9 @@ export function ChatMessageContextMenu({
     comment: rating?.comment,
   });
   const trimmed = content.trim();
-  if (!trimmed && extraItems.length === 0 && !rating) return children;
+  if (!trimmed && extraItems.length === 0 && !rating && !reactions) {
+    return children;
+  }
 
   const plain = tokenizedToDisplayText(content);
   const copyItems: ChatMessageActionItem[] = trimmed
@@ -151,6 +161,7 @@ export function ChatMessageContextMenu({
   const menu: MessageMenu = {
     items: sortMessageMenuActions([...copyItems, ...extraItems]),
     rating,
+    reactions,
     meta,
     rate: draft.onThumb,
     queueUntilMenuCloses: (run) => {
@@ -254,9 +265,39 @@ function MessageMenuItems({
   const Separator =
     variant === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
   const Label = variant === "context" ? ContextMenuLabel : DropdownMenuLabel;
-  const { items, rating, meta } = menu;
+  const { items, rating, reactions, meta } = menu;
   return (
     <>
+      {reactions ? (
+        <div className="flex items-center justify-between">
+          {MESSAGE_REACTION_KEYS.map((key) => {
+            const { emoji, label } = MESSAGE_REACTIONS[key];
+            const mine = reactions.groups.some(
+              (group) => group.key === key && group.mine,
+            );
+            return (
+              <Item
+                key={key}
+                role="menuitemcheckbox"
+                aria-checked={mine}
+                aria-label={label}
+                className={cn("p-0", mine && "bg-accent-soft")}
+                onSelect={() => reactions.onToggle(key)}
+              >
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="flex px-2 py-1.5 text-base leading-none">
+                      {emoji}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>{label}</TooltipContent>
+                </Tooltip>
+              </Item>
+            );
+          })}
+        </div>
+      ) : null}
+      {reactions && (rating || items.length > 0) ? <Separator /> : null}
       {rating ? (
         <div className="flex items-center gap-0.5">
           {MESSAGE_RATINGS.map(({ sentiment, label }) => {
