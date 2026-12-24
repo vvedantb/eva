@@ -7,7 +7,7 @@ import {
 import { IconSparkles } from "@tabler/icons-react";
 import { AnimatePresence, m } from "motion/react";
 import type { SlashItem } from "@/lib/components/mentions";
-import { COMPOSER_CHIP_CLASS } from "../composerChip";
+import { ComposerChip } from "../ComposerChip";
 
 export function SkillSuggestionChips({
   chips,
@@ -19,28 +19,32 @@ export function SkillSuggestionChips({
   return (
     <AnimatePresence initial={false}>
       {chips.map((chip) => (
-        <Tooltip key={chip.id}>
-          <TooltipTrigger asChild>
-            <m.button
-              type="button"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
-              transition={tokenTransition.fast}
-              onClick={() => onPick(chip)}
-              aria-label={`Add /${chip.label} to your message`}
-              className={COMPOSER_CHIP_CLASS}
-            >
-              <IconSparkles size={14} className="shrink-0 text-primary" />
-              <span className="truncate">{chip.label}</span>
-            </m.button>
-          </TooltipTrigger>
-          {chip.description ? (
-            <TooltipContent className="max-w-64">
-              {chip.description}
-            </TooltipContent>
-          ) : null}
-        </Tooltip>
+        <m.div
+          key={chip.id}
+          className="min-w-0"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 8 }}
+          transition={tokenTransition.fast}
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <ComposerChip
+                className="max-w-full"
+                onClick={() => onPick(chip)}
+                aria-label={`Add /${chip.label} to your message`}
+              >
+                <IconSparkles className="size-3.5 text-primary" />
+                <span className="truncate">{chip.label}</span>
+              </ComposerChip>
+            </TooltipTrigger>
+            {chip.description ? (
+              <TooltipContent className="max-w-64">
+                {chip.description}
+              </TooltipContent>
+            ) : null}
+          </Tooltip>
+        </m.div>
       ))}
     </AnimatePresence>
   );
