@@ -265,6 +265,7 @@ export function ChatMessage({
         replyCount={message.replyCount ?? 0}
         replierIds={message.replierIds ?? []}
         lastReplyAt={message.lastReplyAt}
+        showAnswer={message.annotation !== undefined}
         onOpen={() => onReply(message._id)}
       />
     ) : null;

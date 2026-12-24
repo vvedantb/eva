@@ -17,7 +17,7 @@ import { findThreadParticipant } from "../_messages/threadParticipants";
 export const MAX_COMMENTS = 200;
 const EXCERPT_LENGTH = 280;
 
-const replyValidator = v.union(
+export const replyValidator = v.union(
   v.object({ status: v.literal("working") }),
   v.object({ status: v.literal("done"), excerpt: v.string() }),
   v.object({ status: v.literal("stopped") }),
@@ -100,7 +100,7 @@ function plainExcerpt(markdown: string): string {
     : text;
 }
 
-function replyOf(row: Doc<"messages">) {
+export function replyOf(row: Doc<"messages">) {
   if (row.finishedAt === undefined) return { status: "working" as const };
   if (row.stopped === true) return { status: "stopped" as const };
   if (row.errorDetail !== undefined || row.errorType !== undefined) {

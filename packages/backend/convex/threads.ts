@@ -4,6 +4,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { assertMessageParentAccess, authMutation, authQuery } from "./functions";
 import {
   answerQuestionIn,
+  latestAnswerIn,
+  latestAnswerValidator,
   questionAnswerTargetValidator,
   replyIn,
   threadChat,
@@ -90,6 +92,16 @@ export const posts = authQuery({
   handler: async (ctx, args) => {
     const thread = await threadChat(ctx, args.rootId, ctx.userId);
     return thread ? await threadOf(ctx, thread, ctx.userId) : null;
+  },
+});
+
+/** Eva's newest reply in the thread, or null before her first. */
+export const latestAnswer = authQuery({
+  args: { rootId: v.string() },
+  returns: latestAnswerValidator,
+  handler: async (ctx, args) => {
+    const root = await readableRoot(ctx.db, args.rootId, ctx.userId);
+    return root ? await latestAnswerIn(ctx, root._id) : null;
   },
 });
 

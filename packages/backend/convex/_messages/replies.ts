@@ -154,6 +154,20 @@ export async function bumpThreadRoot(
   });
 }
 
+/** Undoes one `bumpThreadRoot` for a reply that leaves its thread. */
+export async function dropFromThreadCount(
+  ctx: MutationCtx,
+  rootId: Id<"messages">,
+): Promise<void> {
+  const root = await ctx.db.get(rootId);
+  if (!root) return;
+  const left = (root.replyCount ?? 0) - 1;
+  await ctx.db.patch(
+    rootId,
+    left > 0 ? { replyCount: left } : { replyCount: undefined, lastReplyAt: undefined },
+  );
+}
+
 export async function insertTurnFollowUp(
   ctx: MutationCtx,
   row: Omit<WithoutSystemFields<Doc<"messages">>, "replyTo">,

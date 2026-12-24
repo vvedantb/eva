@@ -60,16 +60,15 @@ export async function queueAutomaticContinue(
     .find((message) => message.role === "user");
   if (prompt?.userId === undefined) return;
 
+  const turn = await lastClosedTurn(ctx, parentId);
   let resume: AutomaticContinue;
   if (reply.errorType === "rate_limit") {
-    const [queued, turn] = await Promise.all([
-      isUsageLimitResumeQueued(ctx, parentId),
-      lastClosedTurn(ctx, parentId),
-    ]);
-    if (queued) return;
+    if (await isUsageLimitResumeQueued(ctx, parentId)) return;
     resume = { kind: "usage_limit", taskRun: turn?.taskRun };
   } else if (isTurnMaxRuntimeError(reply.content)) {
-    if (prompt.content === TURN_CONTINUE_DISPLAY) return;
+    const continued =
+      prompt.content === TURN_CONTINUE_DISPLAY || turn?.prompt === TURN_CONTINUE_PROMPT;
+    if (continued) return;
     resume = { kind: "runtime" };
   } else {
     return;

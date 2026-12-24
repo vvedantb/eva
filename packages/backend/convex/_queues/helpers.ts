@@ -1,8 +1,13 @@
 import { bumpThreadRoot } from "../_messages/replies";
 import { needsFreshBranch } from "../_agentTasks/settle";
 import {
+  answerThreadOf,
   claimUsageLimitedComments,
+  commentThreadOf,
+  cutOffAnswer,
+  isAutomaticContinue,
   linkCommentAnswers,
+  returnAnswerToThread,
 } from "../_messages/commentAnswers";
 import { recordChatPoster } from "../_sessionChats/posters";
 import { v } from "convex/values";
@@ -322,8 +327,14 @@ async function startNextQueuedChatMessage<
     if (sandbox !== "awake") return false;
   }
 
-  const nextMessage = await takeWaitingBriefs(ctx, queuedNext);
-  await ctx.db.delete(nextMessage._id);
+  const joined = await takeWaitingBriefs(ctx, queuedNext);
+  await ctx.db.delete(joined._id);
+  const cutOff =
+    joined.replyTo === undefined && isAutomaticContinue(joined.content)
+      ? await cutOffAnswer(ctx, id)
+      : null;
+  const resumedThread = cutOff ? await answerThreadOf(ctx, id, cutOff) : undefined;
+  const nextMessage = { ...joined, replyTo: joined.replyTo ?? resumedThread };
 
   const guard = await config.prepareGuard(
     ctx,
@@ -355,6 +366,7 @@ async function startNextQueuedChatMessage<
     guard.data,
     now,
   );
+  const replyTo = nextMessage.replyTo ?? (await commentThreadOf(ctx, promptIds));
   const activityRef = activityRefForParentId(
     ctx.db,
     config.activityParentId(entity, id),
@@ -380,10 +392,13 @@ async function startNextQueuedChatMessage<
       ctx,
       id,
       entity,
-      nextMessage,
+      { ...nextMessage, replyTo },
       guard.data,
       promptIds,
     );
+    if (cutOff && resumedThread) {
+      await returnAnswerToThread(ctx, cutOff, resumedThread);
+    }
     await config.onStarted(ctx, id, workflowId, now);
     return true;
   } catch (error) {
@@ -393,7 +408,7 @@ async function startNextQueuedChatMessage<
       ctx,
       id,
       `Error: ${errorMessage}`,
-      nextMessage.replyTo,
+      replyTo,
       promptIds,
     );
     await notifyWatchingOrchestrator("error");
@@ -543,7 +558,8 @@ const sessionChatQueueConfig: ChatQueueConfig<
       await bumpThreadRoot(ctx, next.replyTo, undefined);
     }
     await linkCommentAnswers(ctx, promptIds, placeholderMessageId);
-    if (next.replyTo === undefined) {
+    const isThreadReply = promptIds.length === 0 && !isAutomaticContinue(next.content);
+    if (!isThreadReply) {
       await claimUsageLimitedComments(ctx, id, placeholderMessageId);
     }
     const turnId = await openSessionChatTurn(ctx, {

@@ -35,7 +35,7 @@ export async function recordDelayedPublishFailure(
 ): Promise<boolean> {
   const publishError = delayedPublishFailureError(args.result, args.error);
   if (publishError === undefined) return false;
-  await insertTurnFollowUp(ctx, {
+  await ctx.db.insert("messages", {
     parentId: args.parentId,
     role: "assistant",
     content: args.alertTitle,

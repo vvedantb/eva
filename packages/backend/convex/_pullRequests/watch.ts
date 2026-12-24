@@ -20,7 +20,6 @@ import {
   type PrWatchEnd,
 } from "./watchEvaluate";
 import { resolveChatParent } from "../_chat/chatParent";
-import { insertTurnFollowUp } from "../_messages/replies";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator, type ChatEntityKind } from "../_validators/enums";
 
@@ -224,7 +223,7 @@ async function postWatchEndedAlert(
   if (chat === null) return;
   const parentId = await resolveChatParent(ctx.db, chat.kind, chat.id);
   if (parentId === null) return;
-  await insertTurnFollowUp(ctx, {
+  await ctx.db.insert("messages", {
     parentId,
     role: "assistant",
     content: prWatchEndedAlert(row.prNumber, ended),
