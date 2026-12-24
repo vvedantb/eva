@@ -540,9 +540,9 @@ export const deleteSeedPrepSandbox = internalAction({
   },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
-    const client = getSandboxClient(credentials);
     try {
+      const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
+      const client = getSandboxClient(credentials);
       const handle = await client.get(args.sandboxId);
       await handle.delete({
         preserveSnapshotIds:

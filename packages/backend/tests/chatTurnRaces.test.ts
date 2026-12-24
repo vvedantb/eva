@@ -227,7 +227,10 @@ describe("while the workspace is restored", () => {
       vi.useRealTimers();
       const f = await fixture();
       const args = { sessionId: f.sessionId };
-      await f.t.mutation(internal.sessions.beginRestore, args);
+      await f.t.mutation(internal.sessions.beginRestore, {
+        ...args,
+        repoCount: 1,
+      });
       let waiting = true;
       const wait = f.t
         .action(internal.sessionWorkflow.waitForSessionSetup, args)
@@ -244,10 +247,25 @@ describe("while the workspace is restored", () => {
   );
 
   test(
+    "a restore of several repos keeps its hold until the last one can finish",
+    async () => {
+      vi.useFakeTimers();
+      const f = await fixture();
+      const args = { sessionId: f.sessionId, repoCount: 4 };
+      expect(await f.t.mutation(internal.sessions.beginRestore, args)).toBe(true);
+      vi.advanceTimersByTime(4 * 2 * 60_000);
+      expect(await f.t.mutation(internal.sessions.beginRestore, args)).toBe(false);
+      vi.advanceTimersByTime(2 * 60_000);
+      expect(await f.t.mutation(internal.sessions.beginRestore, args)).toBe(true);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a second restore does not start",
     async () => {
       const f = await fixture();
-      const args = { sessionId: f.sessionId };
+      const args = { sessionId: f.sessionId, repoCount: 1 };
       expect(await f.t.mutation(internal.sessions.beginRestore, args)).toBe(true);
       expect(await f.t.mutation(internal.sessions.beginRestore, args)).toBe(false);
     },

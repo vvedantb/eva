@@ -30,6 +30,7 @@ const vercel = {
   live: new Set<string>(),
   deletedSnapshots: new Array<string>(),
   duringCreate: nothing,
+  credentialsRevoked: false,
 };
 const github = {
   liveGrant: "grant-1",
@@ -146,7 +147,10 @@ mock.module("../convex/_sandbox/factory", () => ({
 const realResolver = { ...EnvVarResolver };
 mock.module("../convex/envVarResolver", () => ({
   ...realResolver,
-  resolveSandboxCredentials: async () => ({ credentials, sandboxEnvVars: {} }),
+  resolveSandboxCredentials: async () => {
+    if (vercel.credentialsRevoked) throw new Error("Vercel token revoked");
+    return { credentials, sandboxEnvVars: {} };
+  },
   tryResolveSandboxCredentials: async () => ({
     ok: true,
     credentials,
@@ -187,6 +191,7 @@ beforeEach(() => {
     live: new Set(),
     deletedSnapshots: [],
     duringCreate: nothing,
+    credentialsRevoked: false,
   });
   Object.assign(github, {
     liveGrant: "grant-1",
@@ -244,6 +249,20 @@ describe("a snapshot build's prep VM", () => {
     vi.advanceTimersByTime(1);
     await f.t.finishInProgressScheduledFunctions();
   };
+
+  test(
+    "clean-up that loses the credentials still lets the build record its error",
+    async () => {
+      const f = await fixture();
+      vercel.credentialsRevoked = true;
+      const cleanUp = f.t.action(internal.snapshotActions.deleteSeedPrepSandbox, {
+        repoId: f.repoId,
+        sandboxId: "sbx_1",
+      });
+      expect(await cleanUp).toBeNull();
+    },
+    TIMEOUT_MS,
+  );
 
   test(
     "is deleted when the build is cancelled while it runs",
