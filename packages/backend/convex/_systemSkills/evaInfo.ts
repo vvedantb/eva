@@ -109,7 +109,7 @@ A merged PR does not close a session. Select "Mark as Done" when finished. A new
 - When a teammate mentions you to ask for something, a card shows above the message box with Reply and Dismiss, and the request is in your Inbox. It stays until you send a reply to it, mention the person who asked, or dismiss it. A mention that asks for nothing shows no card.
 - Attach up to ${MAX_CHAT_ATTACHMENTS} files per message, ${MAX_CHAT_ATTACHMENT_BYTES / BYTES_PER_MB} MB each.
 - A message sent while Eva works waits in the queue. From the queue, the user can edit it or send it at once to redirect the running turn.
-- The message menu (right-click, or long press on the phone) has Reply, Reply in thread, Copy link and Fork from here. Reply quotes the message above the message box and the answer stays in the main chat. Fork starts a new chat with the transcript up to that message.
+- The message menu (right-click, or long press on the phone) has Reply, Reply in thread, Copy link and Fork from here. Reply quotes the message above the message box and the answer stays in the main chat. A message replies to one message: a second Reply replaces the first. To quote several passages, select text in Eva's messages and press Cite. Fork starts a new chat with the transcript up to that message.
 - \`/goal <text>\` makes Claude keep working until the goal is met. \`/goal clear\` removes it. \`/compact\` summarises a long chat to free up context.
 - Stash saves the current draft for later.
 - The Log in the Documents tab lists the decisions, findings and changes of the chat. Use it to catch up.
@@ -124,7 +124,7 @@ The sandbox is the cloud machine behind a chat. Eva calls it awake or asleep.
 - Sizes: ${sandboxSizes}. Change the size in [Repository](${appSettings}/config). It applies to new sandboxes.
 
 Tabs beside the chat:
-- Properties: the session's status, priority, model, base branch, labels and project. On the phone it is a tab above the chat.
+- Properties: the session's status, priority, base branch, labels and project. On the phone it is a tab above the chat.
 - Preview: the running app, with device sizes, Select element and comments. The link needs an Eva login and works only for this sandbox.
 - Browser: the browser the agent drives, live.
 - Review: the PRs, with summary, timeline, checks, commits and diff.
@@ -152,7 +152,7 @@ In the Work sidebar, open the arrow beside New session and select New project. D
 - Details, a tab in the panel beside Eva's chat, holds the project context, progress, summary and properties. On the phone it is a tab above the chat.
 - The coordinator keeps the project summary up to date. It explains the goal, the status, the decisions and what each finished session changed, with links to the sessions and PRs, so a new person can catch up from it alone.
 - The project Preview tab shows the project branch in its own sandbox.
-- The Models section sets the coordinator model, the task model and how many Opus tasks run at once.
+- Pick the coordinator's model in the project chat. The coordinator picks the model of each task it creates by how hard the work is: Sonnet for most work, Opus for hard work, Haiku for small mechanical work. Name a model in the project chat to choose it yourself, or change it in the task's chat.
 - Views: the Work sidebar, the [board](/board) and [timeline](/projects/timeline). Projects have the same statuses as sessions. A project card on the board has a bar that shows how many of its tasks are working, need you, idle or archived. A project is In Review while a mentioned teammate owes a reply in its chat or in one of its sessions.
 
 ## Manager Ave

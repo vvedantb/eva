@@ -3,8 +3,11 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { allocateNumId } from "../numId";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { ensureMainChat, type ChatSettingsSource } from "../_sessionChats/helpers";
-import { getAIModelProvider, normalizeAIModel } from "../validators";
-import { projectTaskModel } from "../_projects/modelBudget";
+import {
+  getAIModelProvider,
+  normalizeAIModel,
+  PROJECT_TASK_DEFAULT_MODEL,
+} from "../validators";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
 import { insertSessionRepos } from "./insertRepos";
 import { resolveSessionBaseBranch } from "./baseBranch";
@@ -33,17 +36,16 @@ export type NewWork = {
   chat?: ChatSettingsSource;
 };
 
-/** The model and traits a new work chat starts on: the project's model budget, else the repo's defaults. */
+/** The model and traits a new work chat starts on: the project task default, else the repo's defaults. */
 export async function workChatSeed(
   db: DatabaseReader,
   work: { repoId: Id<"githubRepos">; projectId?: Id<"projects">; userId: Id<"users"> },
 ): Promise<ChatSettingsSource> {
-  const [repo, project] = await Promise.all([
-    db.get(work.repoId),
-    work.projectId === undefined ? null : db.get(work.projectId),
-  ]);
+  const repo = await db.get(work.repoId);
   const model =
-    work.projectId !== undefined ? projectTaskModel(project) : normalizeAIModel(repo?.defaultModel);
+    work.projectId !== undefined
+      ? PROJECT_TASK_DEFAULT_MODEL
+      : normalizeAIModel(repo?.defaultModel);
   const providerAccountId = await resolveDefaultProviderAccountId(db, work.userId, model);
   return {
     lastModel: model,

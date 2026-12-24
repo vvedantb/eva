@@ -148,7 +148,6 @@ export function projectTaskFactsFromRow(
     turnOpen: row.isExecuting === true,
     scheduled,
     coordinatorRetries: row.coordinatorRetries,
-    opus: false,
   };
 }
 
@@ -635,10 +634,3 @@ export function canSwitchToProjectBranch(project: {
 }): boolean {
   return project.usesProjectBranch !== true && project.archivedAt === undefined;
 }
-
-export const MODEL_BUDGET_LABELS = {
-  section: "Models",
-  coordinatorModel: "Eva",
-  taskModel: "Tasks",
-  maxOpusTasks: "Opus tasks at once",
-} as const;

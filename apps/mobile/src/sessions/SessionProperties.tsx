@@ -20,7 +20,6 @@ import {
 } from "@/quickTasks/OptionChips";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
-import { TaskModelRow } from "@/quickTasks/TaskModelRow";
 import { TaskDescription } from "@/quickTasks/TaskText";
 import { useTaskChatModel } from "@/quickTasks/useTaskChatModel";
 import { ArchivedBar } from "@/ui/ArchivedBar";
@@ -153,7 +152,6 @@ function TaskProperties({
           color={task.priority ? undefined : muted}
           onPress={openField("priority")}
         />
-        {task.repoId ? <TaskModelRow sessionId={task._id} repoId={task.repoId} readOnly={readOnly} /> : null}
         <FieldRow
           label="Labels"
           icon={<IconTag size={16} color={muted} />}

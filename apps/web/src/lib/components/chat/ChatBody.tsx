@@ -923,7 +923,10 @@ function ChatBodyInner({
   const precedingUserTurns = buildPrecedingUserTurns(displayMessages);
 
   const quoteReply = (message: ChatBodyMessage) => {
-    const citation = citeMessage(message);
+    const citation = citeMessage(message, {
+      currentUserId,
+      teammates: teammates.byId,
+    });
     if (!citation) return;
     citations?.add(citation);
     requestComposerFocus();

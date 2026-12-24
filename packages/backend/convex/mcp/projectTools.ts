@@ -5,7 +5,7 @@ import { internal } from "../_generated/api";
 import {
   guarded,
   mcpGetContext,
-  mcpSessionModelArg,
+  mcpStartSessionModelArg,
   type McpCredentials,
 } from "./toolShared";
 import { defineTool, type EvaTool } from "./registry";
@@ -121,7 +121,7 @@ ${PROJECT_SUMMARY_FORMAT}`,
           .string()
           .min(1)
           .describe("What went wrong and what the retry should do differently."),
-        model: mcpSessionModelArg,
+        model: mcpStartSessionModelArg,
       },
       handler: async ({ note, model, ...ref }) =>
         guarded(async () => {
@@ -147,7 +147,7 @@ ${PROJECT_SUMMARY_FORMAT}`,
       name: "start_session",
       description: `Start one session that was handed to you, or a scheduled session now (coordinator only). It runs on its own, with its own branch and PR. Use it for an item no open session covers; to add an item to an open session instead, use merge_session_into.`,
       mutating: true,
-      input: { ...projectSessionRefArgs, model: mcpSessionModelArg },
+      input: { ...projectSessionRefArgs, model: mcpStartSessionModelArg },
       handler: async ({ model, ...ref }) =>
         guarded(async () => {
           if (caller.role !== "coordinator") {

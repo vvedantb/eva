@@ -10,6 +10,12 @@ import {
   ASSISTANT_CITATION_MAX_CHARS,
 } from "@eva/shared/assistantCitation";
 
+const SENT_AT = Date.UTC(2026, 11, 24, 15, 24);
+const CHAT = {
+  currentUserId: "me1",
+  teammates: new Map([["sam1", { fullName: 'Sam "S" <Lee>' }]]),
+};
+
 describe("assistant citations", () => {
   test("rejects empty and oversized quotes", () => {
     expect(createCitation({ messageId: "m1", text: "   " })).toBeNull();
@@ -81,8 +87,9 @@ describe("assistant citations", () => {
     const first = citeMessage({
       _id: "m1",
       role: "assistant",
+      timestamp: SENT_AT,
       content: "**Done.** The [`filters`](/acme/web/sessions/4) are back",
-    });
+    }, CHAT);
     expect(first).toMatchObject({
       author: "assistant",
       text: "Done. The filters are back",
@@ -91,22 +98,44 @@ describe("assistant citations", () => {
     const reply = citeMessage({
       _id: "m2",
       role: "user",
+      userId: "sam1",
+      timestamp: SENT_AT,
       content: appendCitationsToPrompt("Looks good", [first]),
-    });
+    }, CHAT);
     expect(reply).toMatchObject({ author: "user", text: "Looks good" });
     if (!reply) return;
+    expect(formatCitationBlock(first)).toStartWith(
+      '<cited_assistant messageId="m1" at="2026-12-24 15:24 UTC">',
+    );
+    expect(formatCitationBlock(reply)).toStartWith(
+      '<cited_user messageId="m2" from="Sam S Lee" at="2026-12-24 15:24 UTC">',
+    );
     expect(parseCitationSegments(formatCitationBlock(reply))).toMatchObject([
       { kind: "citation", messageId: "m2", text: "Looks good" },
     ]);
-    expect(addCitation([reply], { ...reply, id: "again" })).toEqual([reply]);
+  });
+
+  test("keeps one reply and every cited passage", () => {
+    const first = citeMessage({ _id: "m1", role: "user", userId: "me1", timestamp: SENT_AT, content: "First" }, CHAT);
+    const second = citeMessage({ _id: "m2", role: "user", userId: "me1", timestamp: SENT_AT, content: "Second" }, CHAT);
+    const passage = createCitation({ messageId: "m3", text: "A passage" });
+    const other = createCitation({ messageId: "m3", text: "Another" });
+    if (!first || !second || !passage || !other) throw new Error("no quote");
+    const pending = [first, passage, other, passage, second].reduce(
+      addCitation,
+      [],
+    );
+    expect(pending).toEqual([second, passage, other]);
+    expect(second.from).toBe("me");
   });
 
   test("cuts a long message to the quote limit", () => {
     const citation = citeMessage({
       _id: "m",
       role: "assistant",
+      timestamp: SENT_AT,
       content: "word ".repeat(ASSISTANT_CITATION_MAX_CHARS),
-    });
+    }, CHAT);
     expect(citation?.text.length).toBe(ASSISTANT_CITATION_MAX_CHARS);
   });
 

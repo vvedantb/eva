@@ -5,9 +5,7 @@ import { tokenizedToDisplayText } from "@eva/shared";
 import { boardAction } from "@eva/shared/boardAction";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { sendOwnerChatMessage } from "../_sessions/execution";
-import { aiModelValidator, priorityValidator } from "../validators";
-import { setWorkChatModel } from "../_agentTasks/taskChatSeed";
-import { assertMaxOpusTasks } from "./modelBudget";
+import { priorityValidator } from "../validators";
 import {
   assertProjectNotArchived,
   authMutation,
@@ -131,39 +129,6 @@ export const update = authMutation({
         });
       }
     }
-    return null;
-  },
-});
-
-export const setModelBudget = authMutation({
-  args: {
-    id: v.id("projects"),
-    coordinatorModel: v.optional(aiModelValidator),
-    taskModel: v.optional(aiModelValidator),
-    maxOpusTasks: v.optional(v.number()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
-    assertProjectNotArchived(project);
-    if (args.maxOpusTasks !== undefined) assertMaxOpusTasks(args.maxOpusTasks);
-    if (args.coordinatorModel !== undefined) {
-      await setWorkChatModel(
-        ctx,
-        { kind: "project", project },
-        args.coordinatorModel,
-      );
-    }
-    if (args.taskModel === undefined && args.maxOpusTasks === undefined) {
-      return null;
-    }
-    await ctx.db.patch(args.id, {
-      ...(args.taskModel !== undefined ? { taskModel: args.taskModel } : {}),
-      ...(args.maxOpusTasks !== undefined
-        ? { maxOpusTasks: args.maxOpusTasks }
-        : {}),
-    });
-    await onProjectTasksChanged(ctx, args.id);
     return null;
   },
 });
