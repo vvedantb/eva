@@ -22,6 +22,7 @@ import {
   syncProjectSession,
   syncProjectSessionBranch,
 } from "../_sessions/ownedSession";
+import { boardViewer } from "../_sessions/personal";
 import { closeProjectChatAsks } from "../_sessions/review";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { cancelProjectSchedules } from "./scheduledTasks";
@@ -228,9 +229,9 @@ export const setOnBoard = authMutation({
   handler: async (ctx, args) => {
     const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
     assertProjectNotArchived(project);
-    const action = boardAction(project, ctx.userId);
+    const action = boardAction(project, await boardViewer(ctx.db, project.repoId, ctx.userId));
     if (action === null) {
-      throw new ConvexError("Only the project's creator or lead can change this.");
+      throw new ConvexError("Only the project's creator or lead, or a team owner, can change this.");
     }
     if (action === (args.onBoard ? "add" : "remove")) {
       await ctx.db.patch(args.id, { personal: args.onBoard ? undefined : true });

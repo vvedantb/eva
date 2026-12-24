@@ -20,6 +20,7 @@ export type BoardOwner =
 /** What the viewer may do about a session's or project's place on the Board, and the call that does it. */
 export function useBoardAction(owner: BoardOwner, work: BoardWork) {
   const viewerId = useQuery(api.auth.me);
+  const managedRepoIds = useQuery(api.sessions.listManagedBoardRepoIds);
   const setSession = useMutation(api.sessions.setOnBoard);
   const setProject = useMutation(api.projects.setOnBoard);
 
@@ -37,5 +38,6 @@ export function useBoardAction(owner: BoardOwner, work: BoardWork) {
     else undoToast(success, () => void run("add"), { id: TOAST_ID });
   };
 
-  return { boardAction: boardAction(work, viewerId), run };
+  const managesBoard = (managedRepoIds ?? []).some((repoId) => repoId === work.repoId);
+  return { boardAction: boardAction(work, { id: viewerId, managesBoard }), run };
 }

@@ -1,6 +1,7 @@
 /** The `sessions` or `projects` row fields that decide its place on the Board. */
 export interface BoardWork {
   personal?: true;
+  repoId: string;
   userId: string;
   createdBy?: string;
   projectLead?: string;
@@ -17,13 +18,17 @@ function ownsWork(work: BoardWork, viewerId: string | undefined): boolean {
 }
 
 /**
- * How the viewer may change where a session or project shows: only the person
- * who started it, or a project's lead. A To Do session or a Draft lives on the
- * Board alone, a project's session follows its project, and an archived
- * project stays as it is.
+ * How the viewer may change where a session or project shows: the person who
+ * started it, a project's lead, or whoever manages its app's Board (a team
+ * owner or an Eva admin). A To Do session or a Draft lives on the Board alone,
+ * a project's session follows its project, and an archived project stays as
+ * it is.
  */
-export function boardAction(work: BoardWork, viewerId: string | undefined): BoardAction | null {
-  if (!ownsWork(work, viewerId)) return null;
+export function boardAction(
+  work: BoardWork,
+  viewer: { id: string | undefined; managesBoard: boolean },
+): BoardAction | null {
+  if (!viewer.managesBoard && !ownsWork(work, viewer.id)) return null;
   if (work.projectId !== undefined || work.archivedAt !== undefined) return null;
   if (work.workStatus === "todo" || work.workStatus === "draft") return null;
   return work.personal ? "add" : "remove";
