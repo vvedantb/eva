@@ -119,7 +119,7 @@ import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
-import { AddToBoardChip } from "@/chat/AddToBoardChip";
+import { AddToBoardChip, ProjectAddToBoardChip } from "@/chat/AddToBoardChip";
 import { SettledPrChip } from "@/chat/SettledPrChip";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
@@ -655,10 +655,8 @@ export default function ChatScreen() {
             sessionChips={
               ownSession ? (
                 <>
-                  {sessionTarget && sessionActions.boardActionFor(sessionTarget) === "add" ? (
-                    <AddToBoardChip
-                      onPress={() => void sessionActions.runBoardAction("add", ownSession.id)}
-                    />
+                  {sessionRow ? (
+                    <AddToBoardChip owner={{ kind: "session", id: ownSession.id }} work={sessionRow} />
                   ) : null}
                   <SettledPrChip
                     archived={ownSession.archived}
@@ -668,6 +666,8 @@ export default function ChatScreen() {
                     }}
                   />
                 </>
+              ) : chat.project ? (
+                <ProjectAddToBoardChip projectId={chat.project.id} />
               ) : null
             }
             banners={

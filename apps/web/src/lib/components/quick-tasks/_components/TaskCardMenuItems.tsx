@@ -22,7 +22,7 @@ import {
 } from "@vvedantb/ui";
 import { type Id, api } from "@eva/backend";
 import { archiveCopy } from "@eva/shared";
-import { SESSION_BOARD_COPY, type SessionBoardShape } from "@eva/shared/sessionBoard";
+import { BOARD_COPY, type BoardWork } from "@eva/shared/boardAction";
 import type { FunctionReturnType } from "convex/server";
 import {
   IconTrash,
@@ -46,7 +46,7 @@ import {
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
-import { useSessionBoardAction } from "@/lib/components/sidebar/useSessionBoardAction";
+import { useBoardAction } from "@/lib/hooks/useBoardAction";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 export type GroupedCodebase = FunctionReturnType<
@@ -68,7 +68,7 @@ export interface TaskCardMenuItemsProps {
   groupedCodebases?: GroupedCodebase[];
   projects?: Project[];
   archived?: boolean;
-  boardSession?: SessionBoardShape;
+  boardSession?: BoardWork;
   onArchive: () => void;
   onMove: (targetId: Id<"githubRepos">) => void;
 }
@@ -326,7 +326,8 @@ export function TaskCardMenuItems({
         <RemoveFromBoardItem
           Item={Item}
           iconSize={iconSize}
-          session={{ ...boardSession, _id: id }}
+          sessionId={id}
+          session={boardSession}
         />
       ) : null}
       {archived ? null : (
@@ -348,18 +349,20 @@ export function TaskCardMenuItems({
 function RemoveFromBoardItem({
   Item,
   iconSize,
+  sessionId,
   session,
 }: {
   Item: typeof ContextMenuItem | typeof DropdownMenuItem;
   iconSize: number;
-  session: SessionBoardShape & { _id: Id<"sessions"> };
+  sessionId: Id<"sessions">;
+  session: BoardWork;
 }) {
-  const { boardAction, run } = useSessionBoardAction(session);
+  const { boardAction, run } = useBoardAction({ kind: "session", id: sessionId }, session);
   if (boardAction !== "remove") return null;
   return (
     <Item onSelect={() => void run("remove")}>
       <IconLayoutKanban size={iconSize} />
-      {SESSION_BOARD_COPY.remove.label}
+      {BOARD_COPY.remove.label}
     </Item>
   );
 }

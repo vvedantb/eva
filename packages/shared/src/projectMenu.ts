@@ -1,5 +1,5 @@
 import { archiveCopy } from "./archive";
-import { PROJECT_BOARD_COPY, type SessionBoardAction } from "./sessionBoard";
+import { BOARD_COPY, type BoardAction } from "./boardAction";
 import { DONE_LABELS } from "./sessionDone";
 
 export type ProjectMenuAction =
@@ -25,15 +25,15 @@ export const PROJECT_MENU_LABELS: Record<ProjectMenuAction | ProjectCopyAction, 
   copyTitle: "Title",
   copyLink: "Link",
   copyBranchName: "Branch name",
-  addToBoard: PROJECT_BOARD_COPY.add.label,
-  removeFromBoard: PROJECT_BOARD_COPY.remove.label,
+  addToBoard: BOARD_COPY.add.label,
+  removeFromBoard: BOARD_COPY.remove.label,
   archive: archiveCopy("project").label,
 };
 
 export function projectMenuActions(project: {
   archived: boolean;
   completed: boolean;
-  boardAction: SessionBoardAction | null;
+  boardAction: BoardAction | null;
 }): ProjectMenuAction[][] {
   if (project.archived) return [["copy"]];
   const last: ProjectMenuAction[] = ["archive"];

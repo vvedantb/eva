@@ -44,7 +44,7 @@ import {
   IconUserPlus,
 } from "@tabler/icons-react";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
-import { useProjectBoardAction } from "@/lib/components/projects/useProjectBoardAction";
+import { useBoardAction } from "@/lib/hooks/useBoardAction";
 import { useSetProjectCompleted } from "@/lib/components/projects/useSetProjectCompleted";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 
@@ -55,7 +55,7 @@ export interface ProjectCardMenuItemsProps {
   projectId: Id<"projects">;
   title: string;
   creatorId: Id<"users">;
-  offBoard?: true;
+  personal?: true;
   projectLead?: Id<"users">;
   currentUserId?: Id<"users">;
   users?: User[];
@@ -76,7 +76,7 @@ export function ProjectCardMenuItems({
   projectId,
   title,
   creatorId,
-  offBoard,
+  personal,
   projectLead,
   currentUserId,
   users,
@@ -94,12 +94,10 @@ export function ProjectCardMenuItems({
   const prs = useOwnerPullRequests({ kind: "project", projectId });
   const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
   const setCompleted = useSetProjectCompleted();
-  const { boardAction, run: runBoardAction } = useProjectBoardAction({
-    _id: projectId,
-    userId: creatorId,
-    projectLead,
-    offBoard,
-  });
+  const { boardAction, run: runBoardAction } = useBoardAction(
+    { kind: "project", id: projectId },
+    { userId: creatorId, projectLead, personal },
+  );
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Sub = variant === "context" ? ContextMenuSub : DropdownMenuSub;
   const SubTrigger =

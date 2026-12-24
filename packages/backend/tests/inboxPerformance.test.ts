@@ -67,7 +67,7 @@ test("a session stays in the inbox, with its project, when it joins and leaves a
   });
   expect((await t.run(ctx => ctx.db.get(readId)))?.inboxNested).toBeUndefined();
   expect((await row())?.sessionId).toBe(sessionId);
-  await t.run(ctx => taskLeavesProject(ctx, sessionId));
+  await t.run(ctx => taskLeavesProject(ctx, sessionId, projectId));
   expect(await row()).toMatchObject({ doneChatId: sessionId });
   expect((await row())?.sessionId).toBeUndefined();
 }, 30000);

@@ -10,10 +10,10 @@ import {
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
-  SESSION_BOARD_COPY,
-  type SessionBoardAction,
-  type SessionBoardShape,
-} from "@eva/shared/sessionBoard";
+  BOARD_COPY,
+  type BoardAction,
+  type BoardWork,
+} from "@eva/shared/boardAction";
 import {
   IconArrowBackUp,
   IconCheck,
@@ -53,7 +53,7 @@ import { Fragment, useRef, useState, type ComponentType, type ComponentRef } fro
 import { Text, type TextInput } from "react-native";
 import { WEB_URL } from "@/config";
 import { prRowLabel, useOpenPr, useOwnerPullRequests, usePullRequestsSheet } from "@/reviews/PullRequestsSheet";
-import { useSessionBoardAction } from "@/sessions/useSessionBoardAction";
+import { useBoardAction } from "@/work/useBoardAction";
 import { useScheme } from "@/ui/theme";
 
 export type SessionActionTarget = {
@@ -68,7 +68,7 @@ export type SessionActionTarget = {
   hasUnpushedWork?: boolean;
   sandboxId?: string;
   isExecuting?: boolean;
-  board?: SessionBoardShape;
+  board?: BoardWork;
 };
 
 export const SESSION_ACTION_ITEMS: Record<
@@ -86,7 +86,8 @@ export const SESSION_ACTION_ITEMS: Record<
   commitPush: { label: "Commit & push", icon: IconCloudUpload },
   addToProject: { label: "Add to project", icon: IconFolderPlus },
   groupIntoProject: { label: "Group into project", icon: IconFolders },
-  removeFromBoard: { label: SESSION_BOARD_COPY.remove.label, icon: IconLayoutKanban },
+  addToBoard: { label: BOARD_COPY.add.label, icon: IconLayoutKanban },
+  removeFromBoard: { label: BOARD_COPY.remove.label, icon: IconLayoutKanban },
   reopen: { label: DONE_LABELS.reopen, icon: IconArrowBackUp },
   markDone: { label: DONE_LABELS.markDone, icon: IconCheck },
 };
@@ -101,7 +102,7 @@ export function useSessionActions({
   const updateSession = useMutation(api.sessions.update);
   const markSessionDone = useMutation(api.sessions.markDone);
   const reopenSession = useMutation(api.sessions.reopen);
-  const { boardActionOf, runBoardAction } = useSessionBoardAction();
+  const { boardActionOf, runBoardAction } = useBoardAction();
   const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
   const convex = useConvex();
@@ -137,7 +138,7 @@ export function useSessionActions({
     return SESSION_ACTION_ITEMS[action];
   };
 
-  const boardActionFor = (target: SessionActionTarget): SessionBoardAction | null =>
+  const boardActionFor = (target: SessionActionTarget): BoardAction | null =>
     target.board ? boardActionOf(target.board) : null;
 
   const actionsFor = (target: SessionActionTarget) =>
@@ -214,8 +215,11 @@ export function useSessionActions({
         setPicked(new Set());
         setGroupTarget(target);
         return;
+      case "addToBoard":
+        void runBoardAction("add", { kind: "session", id: target.sessionId });
+        return;
       case "removeFromBoard":
-        void runBoardAction("remove", target.sessionId);
+        void runBoardAction("remove", { kind: "session", id: target.sessionId });
         return;
       case "reopen":
         reopen(target.sessionId);
@@ -444,8 +448,6 @@ export function useSessionActions({
     itemFor,
     run,
     markDone,
-    boardActionFor,
-    runBoardAction,
     dialogs,
   };
 }

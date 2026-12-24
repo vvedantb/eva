@@ -10,9 +10,9 @@ function review(userId: string, askedAt: number) {
   return { askedAt, waitingOn: [{ userId, askedAt }] };
 }
 
-function project(id: string, stage: ProjectListStatus["stage"], extra: { tags?: string[]; userId?: string; rawInput?: string; offBoard?: true; at?: number; askedAt?: number } = {}) {
+function project(id: string, stage: ProjectListStatus["stage"], extra: { tags?: string[]; userId?: string; rawInput?: string; personal?: true; at?: number; askedAt?: number } = {}) {
   return {
-    project: { _id: id, _creationTime: extra.at ?? NOW - DAY, title: id, rawInput: extra.rawInput ?? "", userId: extra.userId ?? "ana", tags: extra.tags, offBoard: extra.offBoard },
+    project: { _id: id, _creationTime: extra.at ?? NOW - DAY, title: id, rawInput: extra.rawInput ?? "", userId: extra.userId ?? "ana", tags: extra.tags, personal: extra.personal },
     status: { stage, review: stage === "in_review" ? review("ana", extra.askedAt ?? 1) : undefined },
   };
 }
@@ -24,7 +24,7 @@ describe("boardProjects", () => {
     project("old", "todo", { at: NOW - 40 * DAY, tags: ["bug"] }),
     project("new", "in_progress", { userId: "bo", rawInput: "Rebuild the network page" }),
     project("review", "in_review", { at: NOW - 2 * DAY }),
-    project("removed", "in_progress", { offBoard: true }),
+    project("personal", "in_progress", { personal: true }),
   ];
   const shown = (patch: Partial<typeof QUICK_TASK_LIST_DEFAULTS>) => ids(boardProjects(rows, { ...QUICK_TASK_LIST_DEFAULTS, ...patch }, NOW));
 

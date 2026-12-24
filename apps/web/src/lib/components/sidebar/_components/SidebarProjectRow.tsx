@@ -90,7 +90,7 @@ export function SidebarProjectRow({
     title: project.title,
     description: project.description,
     creatorId: project.userId,
-    offBoard: project.offBoard,
+    personal: project.personal,
     projectLead: project.projectLead,
     href: href ?? undefined,
     showOpenInNewTab: true,

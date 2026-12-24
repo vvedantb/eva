@@ -1,4 +1,4 @@
-import { isSomeoneElsesPersonal } from "../_sessions/personal";
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import type { Id } from "../_generated/dataModel";

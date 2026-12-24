@@ -131,7 +131,7 @@ export const update = authMutation({
     if (args.projectId === null && session.projectId !== undefined) {
       await ctx.db.patch(args.id, { projectId: undefined });
       await retagTaskLogs(ctx.db, session, undefined);
-      await taskLeavesProject(ctx, args.id);
+      await taskLeavesProject(ctx, args.id, session.projectId);
       await onProjectTasksChanged(ctx, session.projectId);
     }
     if (targetProject) {
@@ -537,6 +537,7 @@ export const createTasksBatch = authMutation({
       ? await ctx.db.insert("projects", {
           repoId: args.repoId,
           userId: ctx.userId,
+          personal: true,
           title: args.projectTitle,
           rawInput: args.projectTitle,
           baseBranch,
