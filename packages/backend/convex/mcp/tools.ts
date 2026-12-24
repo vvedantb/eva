@@ -669,7 +669,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
 
   async function watchSessionAsAve(sessionId: string): Promise<void> {
     if (aveThreadId === undefined) return;
-    await ctx.runAction(internal.mcp.nodeActions.orchestratorSetWatch, {
+    await ctx.runAction(internal.mcp.nodeActions.watchCreatedWork, {
       clerkUserId,
       kind: "session",
       id: sessionId,

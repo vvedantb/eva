@@ -162,3 +162,78 @@ describe("a blocking question outlives its turn", () => {
     TIMEOUT_MS,
   );
 });
+
+describe("an answer is taken once and never lost", () => {
+  async function asked() {
+    const f = await fixture();
+    const args = { entityId: String(f.chatId), toolUseId: "tool-1" };
+    const post = () =>
+      f.asUser.mutation(api.pendingQuestions.post, { ...args, payload: PAYLOAD });
+    const answer = (choice: string) =>
+      f.asUser.mutation(api.pendingQuestions.answer, {
+        ...args,
+        answer: JSON.stringify({ "Which?": choice }),
+      });
+    const claim = () => f.asUser.mutation(api.pendingQuestions.claimAnswer, args);
+    await post();
+    return { ...f, args, post, answer, claim };
+  }
+
+  test(
+    "a claim repeated after its reply was lost gets the same answer",
+    async () => {
+      const f = await asked();
+      await f.answer("A");
+      const first = await f.claim();
+      expect(await f.claim()).toEqual(first);
+      const log = await f.t.run((ctx) => ctx.db.query("chatLogEntries").collect());
+      expect(log.filter((entry) => entry.kind === "question")).toHaveLength(1);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a post repeated after its reply was lost keeps the answer",
+    async () => {
+      const f = await asked();
+      await f.answer("A");
+      await f.post();
+      expect(await f.claim()).toEqual({ answer: '{"Which?":"A"}' });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a second answer is refused and the first one stands",
+    async () => {
+      const f = await asked();
+      await f.answer("A");
+      await expect(f.answer("B")).rejects.toThrow("already answered");
+      expect(await f.claim()).toEqual({ answer: '{"Which?":"A"}' });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an answer to a question that has closed is refused",
+    async () => {
+      const f = await asked();
+      await f.asUser.mutation(api.pendingQuestions.release, f.args);
+      await expect(f.answer("A")).rejects.toThrow("no longer open");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a stop after the claim does not ask the question again",
+    async () => {
+      const f = await asked();
+      await f.answer("A");
+      await f.claim();
+      await f.t.run((ctx) => detachPendingQuestions(ctx.db, f.args.entityId));
+      const message = await f.t.run((ctx) => ctx.db.get(f.messageId));
+      expect(message?.pendingQuestion).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+});

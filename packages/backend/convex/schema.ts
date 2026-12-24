@@ -373,6 +373,7 @@ const schema = defineSchema({
     payload: v.string(),
     answer: v.optional(v.string()),
     answeredAt: v.optional(v.number()),
+    claimedAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_entity", ["entityId"])

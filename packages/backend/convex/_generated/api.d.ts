@@ -265,6 +265,7 @@ import type * as _projects_commentTasks from "../_projects/commentTasks.js";
 import type * as _projects_commentWork from "../_projects/commentWork.js";
 import type * as _projects_completion from "../_projects/completion.js";
 import type * as _projects_conflicts from "../_projects/conflicts.js";
+import type * as _projects_coordinatorGuards from "../_projects/coordinatorGuards.js";
 import type * as _projects_coordinatorWake from "../_projects/coordinatorWake.js";
 import type * as _projects_coordinatorWakeDelivery from "../_projects/coordinatorWakeDelivery.js";
 import type * as _projects_development from "../_projects/development.js";
@@ -935,6 +936,7 @@ declare const fullApi: ApiFromModules<{
   "_projects/commentWork": typeof _projects_commentWork;
   "_projects/completion": typeof _projects_completion;
   "_projects/conflicts": typeof _projects_conflicts;
+  "_projects/coordinatorGuards": typeof _projects_coordinatorGuards;
   "_projects/coordinatorWake": typeof _projects_coordinatorWake;
   "_projects/coordinatorWakeDelivery": typeof _projects_coordinatorWakeDelivery;
   "_projects/development": typeof _projects_development;
