@@ -52,7 +52,6 @@ export function TaskPromptCard({ taskId }: { taskId: Id<"sessions"> }) {
           description={task.description}
           canEditTaskText={canEditTaskText}
           taskId={taskId}
-          inline={true}
         />
         <TaskAttachments taskId={taskId} readOnly={isArchived} />
         {executionError !== null ? (

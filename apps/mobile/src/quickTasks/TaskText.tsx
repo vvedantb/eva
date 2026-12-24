@@ -88,7 +88,7 @@ export function TaskDescription({
   model: AIModel | undefined;
   editable: boolean;
   onSave: (description: string) => void;
-  onEditingChange: (editing: boolean) => void;
+  onEditingChange?: (editing: boolean) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
   const composer = useMentionComposer(
@@ -98,7 +98,7 @@ export function TaskDescription({
   const [editing, setEditingState] = useState(false);
   const setEditing = (next: boolean) => {
     setEditingState(next);
-    onEditingChange(next);
+    onEditingChange?.(next);
   };
   const text = description?.trim() ?? "";
   if (editing) {

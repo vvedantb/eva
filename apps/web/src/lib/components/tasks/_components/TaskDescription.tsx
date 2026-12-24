@@ -27,12 +27,10 @@ export function TaskDescription({
   description,
   canEditTaskText,
   taskId,
-  inline: _inline,
 }: {
   description: string | undefined;
   canEditTaskText: boolean;
   taskId: Id<"sessions">;
-  inline: boolean;
 }) {
   const { basePath } = useRepo();
   const [isEditing, setIsEditing] = useState(false);
