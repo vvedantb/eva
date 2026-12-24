@@ -53,6 +53,7 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
 export interface ProjectCardMenuItemsProps {
   variant: "context" | "dropdown";
   projectId: Id<"projects">;
+  repoId: Id<"githubRepos">;
   title: string;
   creatorId: Id<"users">;
   personal?: true;
@@ -74,6 +75,7 @@ export interface ProjectCardMenuItemsProps {
 export function ProjectCardMenuItems({
   variant,
   projectId,
+  repoId,
   title,
   creatorId,
   personal,
@@ -96,7 +98,7 @@ export function ProjectCardMenuItems({
   const setCompleted = useSetProjectCompleted();
   const { boardAction, run: runBoardAction } = useBoardAction(
     { kind: "project", id: projectId },
-    { userId: creatorId, projectLead, personal },
+    { repoId, userId: creatorId, projectLead, personal },
   );
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Sub = variant === "context" ? ContextMenuSub : DropdownMenuSub;

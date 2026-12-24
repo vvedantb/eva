@@ -42,7 +42,7 @@ export {
 
 export { stopWorkSandbox } from "./_sessions/stop";
 
-export { setOnBoard } from "./_sessions/personal";
+export { listManagedBoardRepoIds, setOnBoard } from "./_sessions/personal";
 
 export { addToProject, ownerPageHref } from "./_sessions/addToProject";
 
