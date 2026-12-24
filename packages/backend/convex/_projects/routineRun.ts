@@ -146,19 +146,24 @@ async function openPullRequests(
   return rows;
 }
 
-export async function routineGateFindings(
+type GateFindings = {
+  lines: string[];
+  remarksReported?: Doc<"projectRoutines">["remarksReported"];
+};
+
+async function routineGateFindings(
   db: DatabaseReader,
   owner: OwnerEntity,
   routine: Doc<"projectRoutines">,
-): Promise<string[]> {
-  if (routine.gate === undefined) return [];
+): Promise<GateFindings> {
+  if (routine.gate === undefined) return { lines: [] };
   const sessions =
     owner.kind === "project"
       ? await listProjectTasks(db, owner.project._id)
       : [owner.session];
   switch (routine.gate) {
     case "task_failed_or_stuck": {
-      if (owner.kind !== "project") return [];
+      if (owner.kind !== "project") return { lines: [] };
       const context = await loadProjectFactsContext(
         db,
         owner.project,
@@ -171,10 +176,10 @@ export async function routineGateFindings(
         );
         if (reason !== undefined) found.push(`${taskLabel(session)} ${reason}.`);
       }
-      return found;
+      return { lines: found };
     }
-    case "pr_ci_failing":
-      return (await openPullRequests(db, sessions))
+    case "pr_ci_failing": {
+      const lines = (await openPullRequests(db, sessions))
         .filter(
           ({ pr }) =>
             pr.watch?.ciState === "red" ||
@@ -184,18 +189,24 @@ export async function routineGateFindings(
           const checks = pr.watch?.failedChecks ?? [];
           return `${taskLabel(session)} PR ${pr.prUrl} has failing CI${checks.length > 0 ? ` (${checks.join(", ")})` : ""}.`;
         });
+      return { lines };
+    }
     case "pr_new_review_comments": {
-      const since = routine.lastRunAt ?? routine.createdAt;
-      return (await openPullRequests(db, sessions))
-        .filter(
-          ({ pr }) =>
-            pr.watch !== undefined &&
-            pr.watch.remarksThrough > Math.max(since, pr.watch.startedAt),
-        )
-        .map(
-          ({ session, pr }) =>
+      const lines: string[] = [];
+      const remarksReported: NonNullable<GateFindings["remarksReported"]> = {};
+      for (const { session, pr } of await openPullRequests(db, sessions)) {
+        if (pr.watch === undefined) continue;
+        const { remarksThrough, startedAt } = pr.watch;
+        remarksReported[pr._id] = remarksThrough;
+        const reported =
+          routine.remarksReported?.[pr._id] ?? routine.createdAt;
+        if (remarksThrough > Math.max(reported, startedAt)) {
+          lines.push(
             `${taskLabel(session)} PR ${pr.prUrl} has new review comments.`,
-        );
+          );
+        }
+      }
+      return { lines, remarksReported };
     }
   }
 }
@@ -244,7 +255,7 @@ export async function runRoutine(
   const now = Date.now();
   const record = async (
     outcome: "woke" | "skipped" | "failed",
-    patch: Partial<Pick<Doc<"projectRoutines">, "failureCount" | "nextRunAt">>,
+    patch: Partial<Pick<Doc<"projectRoutines">, "failureCount" | "nextRunAt" | "remarksReported">>,
   ) => {
     await ctx.db.patch(routine._id, {
       lastRunAt: now,
@@ -271,7 +282,7 @@ export async function runRoutine(
       return "skipped";
     }
     const found = await routineGateFindings(ctx.db, owner, routine);
-    if (routine.gate !== undefined && found.length === 0) {
+    if (routine.gate !== undefined && found.lines.length === 0) {
       await record("skipped", { nextRunAt });
       return "skipped";
     }
@@ -279,10 +290,16 @@ export async function runRoutine(
       ctx,
       owner,
       routine,
-      routineWakeText(routine, cause, found),
+      routineWakeText(routine, cause, found.lines),
       now,
     );
-    await record("woke", { nextRunAt, failureCount: 0 });
+    await record("woke", {
+      nextRunAt,
+      failureCount: 0,
+      ...(found.remarksReported === undefined
+        ? {}
+        : { remarksReported: found.remarksReported }),
+    });
     return "woke";
   } catch (error) {
     const failureCount = routine.failureCount + 1;

@@ -61,7 +61,7 @@ export function toPrDiffData(payload: PrDiffPayload): PrDiffData {
  */
 export async function putNewerResult<TData>(
   client: QueryClient,
-  queryKey: DataTag<QueryKey, TData>,
+  queryKey: DataTag<QueryKey, TData, Error>,
   update: (previous: TData | undefined) => TData | undefined,
 ): Promise<void> {
   if (client.getQueryData(queryKey) !== undefined) {
