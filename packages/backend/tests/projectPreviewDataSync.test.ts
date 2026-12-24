@@ -22,6 +22,7 @@ const SYNC_END_COMMAND = "echo end >> /tmp/sync-runs";
 const duringSync = new Array<() => Promise<void>>();
 const duringScriptWrite = new Array<() => Promise<unknown>>();
 let failingRead: string | null = null;
+let convexLaunch: { log: string; exit?: string } | null = null;
 
 let root = "";
 const paths = () => ({
@@ -45,6 +46,13 @@ mock.module("../convex/_sandbox_runtime/helpers", () => ({
       if (failingRead !== null && command.startsWith(`cat ${failingRead}`)) {
         throw new Error("exec timed out");
       }
+      if (convexLaunch !== null && command.includes("9>/tmp/bg-0.lock")) {
+        writeFileSync(join(paths().sandboxTmp, "bg-0.log"), convexLaunch.log);
+        if (convexLaunch.exit !== undefined) {
+          writeFileSync(join(paths().sandboxTmp, "bg-0.exit"), convexLaunch.exit);
+        }
+        return { exitCode: 0, output: "" };
+      }
       if (command.includes(SYNC_END_COMMAND)) await duringSync.splice(0)[0]?.();
       return await run(command, options);
     };
@@ -63,6 +71,7 @@ afterEach(() => {
   duringSync.length = 0;
   duringScriptWrite.length = 0;
   failingRead = null;
+  convexLaunch = null;
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -326,4 +335,74 @@ test("a repair that overlaps a relaunch leaves one copy of each background comma
     for (const pid of alive()) process.kill(Number(pid));
     delete process.env.SANDBOX_SWAP_DISABLED;
   }
+}, 60_000);
+
+async function runTimersUntil<T>(work: Promise<T>, onTick: () => void): Promise<T> {
+  let done = false;
+  const settled = work.finally(() => {
+    done = true;
+  });
+  while (!done) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    onTick();
+    vi.advanceTimersByTime(1_000);
+  }
+  return await settled;
+}
+
+const CONVEX_COMMAND = "npx convex dev";
+const RECORD_READY_COMMAND =
+  "grep -c 'Convex functions ready' /tmp/bg-0.log >> /tmp/sync-runs";
+
+test("the sync commands wait until the relaunched Convex backend has its functions", async () => {
+  process.env.SANDBOX_SWAP_DISABLED = "1";
+  try {
+    const preview = await setUpPreview([RECORD_READY_COMMAND], [CONVEX_COMMAND]);
+    await preview.sync();
+    const merged = commit("new functions", { "convex/seed.ts": "x\n" });
+    convexLaunch = { log: "Preparing Convex functions...\n" };
+    let ticks = 0;
+    const synced = await runTimersUntil(preview.sync(), () => {
+      ticks += 1;
+      if (ticks !== 200) return;
+      expect(runs("sync-runs")).toEqual([]);
+      writeFileSync(join(paths().sandboxTmp, "bg-0.log"), "Convex functions ready! (3s)\n");
+    });
+    expect(synced).toMatchObject({ kind: "ready", commit: merged });
+    expect(runs("sync-runs")).toEqual(["1"]);
+  } finally {
+    delete process.env.SANDBOX_SWAP_DISABLED;
+  }
+}, 60_000);
+
+test("a Convex backend that stops early fails the sync with its log and runs no sync command", async () => {
+  process.env.SANDBOX_SWAP_DISABLED = "1";
+  try {
+    const preview = await setUpPreview([RECORD_READY_COMMAND], [CONVEX_COMMAND]);
+    await preview.sync();
+    commit("broken functions", { "convex/seed.ts": "x\n" });
+    convexLaunch = { log: "Unable to push: schema is broken\n", exit: "1" };
+    expect(await runTimersUntil(preview.sync(), () => {})).toMatchObject({
+      kind: "failed",
+      logTail: expect.stringContaining("schema is broken"),
+    });
+    expect(runs("sync-runs")).toEqual([]);
+  } finally {
+    delete process.env.SANDBOX_SWAP_DISABLED;
+  }
+}, 60_000);
+
+test("a config that does not parse fails the sync, and the fix runs the sync commands", async () => {
+  const preview = await setUpPreview([SYNC_COMMAND]);
+  await preview.sync();
+  commit("broken config", { [EVA_CONFIG_PATH]: '{ "version": 1, "apps": [' });
+  expect(await preview.sync()).toMatchObject({
+    kind: "failed",
+    logTail: expect.stringContaining(EVA_CONFIG_PATH),
+  });
+  expect(runs("sync-runs")).toEqual([]);
+
+  const fixed = commit("fixed config", { [EVA_CONFIG_PATH]: evaConfig([SYNC_COMMAND], []) });
+  expect(await preview.sync()).toMatchObject({ kind: "ready", commit: fixed });
+  expect(runs("sync-runs")).toEqual([fixed]);
 }, 60_000);

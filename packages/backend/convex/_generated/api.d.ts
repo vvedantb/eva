@@ -351,6 +351,7 @@ import type * as _sandbox_runtime_callbackScriptFingerprint from "../_sandbox_ru
 import type * as _sandbox_runtime_claudeCliVersion from "../_sandbox_runtime/claudeCliVersion.js";
 import type * as _sandbox_runtime_codexCliVersion from "../_sandbox_runtime/codexCliVersion.js";
 import type * as _sandbox_runtime_convexLocalBackend from "../_sandbox_runtime/convexLocalBackend.js";
+import type * as _sandbox_runtime_convexReadiness from "../_sandbox_runtime/convexReadiness.js";
 import type * as _sandbox_runtime_daemonEntitySnapshot from "../_sandbox_runtime/daemonEntitySnapshot.js";
 import type * as _sandbox_runtime_daemonPaths from "../_sandbox_runtime/daemonPaths.js";
 import type * as _sandbox_runtime_desktop from "../_sandbox_runtime/desktop.js";
@@ -1019,6 +1020,7 @@ declare const fullApi: ApiFromModules<{
   "_sandbox_runtime/claudeCliVersion": typeof _sandbox_runtime_claudeCliVersion;
   "_sandbox_runtime/codexCliVersion": typeof _sandbox_runtime_codexCliVersion;
   "_sandbox_runtime/convexLocalBackend": typeof _sandbox_runtime_convexLocalBackend;
+  "_sandbox_runtime/convexReadiness": typeof _sandbox_runtime_convexReadiness;
   "_sandbox_runtime/daemonEntitySnapshot": typeof _sandbox_runtime_daemonEntitySnapshot;
   "_sandbox_runtime/daemonPaths": typeof _sandbox_runtime_daemonPaths;
   "_sandbox_runtime/desktop": typeof _sandbox_runtime_desktop;

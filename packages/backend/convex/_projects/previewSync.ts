@@ -14,6 +14,8 @@ import {
   WORKSPACE_DIR,
   workspaceDirShell,
 } from "../_sandbox_runtime/helpers";
+import { waitForConvexReady } from "../_sandbox_runtime/convexReadiness";
+import { sandboxStillWanted } from "../_sandbox_runtime/execution";
 import { fetchBranchRefs } from "../_sandbox_runtime/git";
 import { readBranchAppCommands } from "../_sandbox_runtime/startupMarker";
 import { installPythonDependenciesBestEffort } from "../_sandbox_runtime/devServer";
@@ -62,9 +64,8 @@ const SYNC_COMMAND_TIMEOUT_SECONDS = 600;
 
 async function runSyncCommands(
   handle: SandboxHandle,
-  rootDirectory: string | undefined,
+  commands: string[],
 ): Promise<{ ran: number } | { failed: string }> {
-  const commands = (await readBranchAppCommands(handle, rootDirectory))?.sync ?? [];
   for (const [index, command] of commands.entries()) {
     const shown = redactSecrets(command);
     console.log(`[projectPreview] sync command: ${shown}`);
@@ -170,6 +171,17 @@ async function syncPreview(
       { projectId: args.projectId, attempt: args.attempt },
     );
     if (!current) return null;
+    const config = moved
+      ? await readBranchAppCommands(handle, repo.rootDirectory)
+      : null;
+    if (config?.kind === "invalid") {
+      return {
+        kind: "failed",
+        commit,
+        logTail: `The sync commands did not run, because the config is not valid. ${config.error}`,
+      };
+    }
+    const syncCommands = config?.kind === "commands" ? config.sync : [];
     const launched = await ctx.runAction(internal.sandbox.runBackgroundCommands, {
       sandboxId: args.sandboxId,
       repoId: args.repoId,
@@ -182,8 +194,24 @@ async function syncPreview(
         logTail: `Background commands failed to launch:\n${launched.errors.join("\n")}`,
       };
     }
-    if (moved) {
-      const dataSync = await runSyncCommands(handle, repo.rootDirectory);
+    if (syncCommands.length > 0) {
+      if (launched.convexIndexes.length > 0) {
+        const convex = await waitForConvexReady(handle, launched.convexIndexes, () =>
+          sandboxStillWanted(ctx, args.sandboxId, args.sessionId),
+        );
+        if (convex.kind !== "ready") {
+          const reason =
+            convex.kind === "sandboxStopped"
+              ? "The preview VM stopped during the sync. Start it with start_project_preview."
+              : convex.detail;
+          return {
+            kind: "failed",
+            commit,
+            logTail: `The sync commands did not run.\n${reason}`,
+          };
+        }
+      }
+      const dataSync = await runSyncCommands(handle, syncCommands);
       if ("failed" in dataSync) {
         return { kind: "failed", commit, logTail: dataSync.failed };
       }
@@ -207,9 +235,11 @@ async function syncPreview(
  * runs). When the commit differs from the last healthy sync
  * (`SYNCED_COMMIT_PATH`, which survives a pause, so a preview that wakes on a
  * newer commit or follows a superseded or failed sync still catches up),
- * install changed dependencies, relaunch the background commands, then run
+ * install changed dependencies, relaunch the background commands, wait until
+ * a relaunched Convex backend has its new functions, then run
  * the app's `sync` commands from the branch's `.eva/config.json` (migrations
- * and upsert seeds, safe to run again; a failure fails the sync). It never
+ * and upsert seeds, safe to run again; a failure, or a config
+ * that does not parse, fails the sync). It never
  * runs the startup commands: they may reset the preview's data (a SQL seed).
  * `restart` relaunches even when nothing changed. After a launch it waits
  * `DAEMON_FAIL_FAST_WAIT_MS` and checks none stopped with a failure (a

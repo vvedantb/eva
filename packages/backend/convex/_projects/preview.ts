@@ -266,7 +266,7 @@ async function failPreview(
     projectId: project._id,
     reason: "preview_failed",
     key: `preview:${failure.attempt}`,
-    text: `The project preview failed on ${commit}. Last log lines:\n${logTail}\nRead more with get_project_preview_logs. Fix it with run_project_preview_command (for example a migration) or restart_project_preview, or start a task for a code fix.`,
+    text: `The project preview failed on ${commit}. Last log lines:\n${logTail}\nRead more with get_project_preview_logs. Start a task for a code or config fix: its merge syncs the preview again. When no code change is needed, use restart_project_preview to try again; it also repeats the sync commands that did not finish.`,
   });
 }
 
