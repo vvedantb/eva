@@ -159,6 +159,9 @@ export async function createNotification(
     }
   }
   if (type === "mention" && session) await shareSession(ctx, session);
+  if (type === "mention" && project?.offBoard) {
+    await ctx.db.patch(project._id, { offBoard: undefined });
+  }
   const chatTarget = session?._id ?? project?._id;
   const notificationId = await ctx.db.insert("notifications", {
     userId: params.userId,

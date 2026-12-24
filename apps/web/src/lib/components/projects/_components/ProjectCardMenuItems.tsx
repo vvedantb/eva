@@ -36,6 +36,7 @@ import {
   IconCopy,
   IconExternalLink,
   IconGitBranch,
+  IconLayoutKanban,
   IconLink,
   IconPencil,
   IconSparkles,
@@ -43,6 +44,7 @@ import {
   IconUserPlus,
 } from "@tabler/icons-react";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
+import { useProjectBoardAction } from "@/lib/components/projects/useProjectBoardAction";
 import { useSetProjectCompleted } from "@/lib/components/projects/useSetProjectCompleted";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 
@@ -52,6 +54,8 @@ export interface ProjectCardMenuItemsProps {
   variant: "context" | "dropdown";
   projectId: Id<"projects">;
   title: string;
+  creatorId: Id<"users">;
+  offBoard?: true;
   projectLead?: Id<"users">;
   currentUserId?: Id<"users">;
   users?: User[];
@@ -71,6 +75,8 @@ export function ProjectCardMenuItems({
   variant,
   projectId,
   title,
+  creatorId,
+  offBoard,
   projectLead,
   currentUserId,
   users,
@@ -88,6 +94,12 @@ export function ProjectCardMenuItems({
   const prs = useOwnerPullRequests({ kind: "project", projectId });
   const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
   const setCompleted = useSetProjectCompleted();
+  const { boardAction, run: runBoardAction } = useProjectBoardAction({
+    _id: projectId,
+    userId: creatorId,
+    projectLead,
+    offBoard,
+  });
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Sub = variant === "context" ? ContextMenuSub : DropdownMenuSub;
   const SubTrigger =
@@ -102,7 +114,7 @@ export function ProjectCardMenuItems({
     variant === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
   const iconSize = variant === "context" ? 16 : 14;
   const labels = PROJECT_MENU_LABELS;
-  const groups = projectMenuActions({ archived, completed });
+  const groups = projectMenuActions({ archived, completed, boardAction });
 
   const hasPrGroup = showPrActions && prs.length > 0;
 
@@ -262,6 +274,20 @@ export function ProjectCardMenuItems({
               </SubContent>
             </Sub>
           </Fragment>
+        );
+      case "addToBoard":
+        return (
+          <Item key={action} onSelect={() => void runBoardAction("add")}>
+            <IconLayoutKanban size={iconSize} />
+            {labels.addToBoard}
+          </Item>
+        );
+      case "removeFromBoard":
+        return (
+          <Item key={action} onSelect={() => void runBoardAction("remove")}>
+            <IconLayoutKanban size={iconSize} />
+            {labels.removeFromBoard}
+          </Item>
         );
       case "archive":
         return (

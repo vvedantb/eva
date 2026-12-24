@@ -19,6 +19,7 @@ export {
   archive,
   unarchive,
   setCompleted,
+  setOnBoard,
   setModelBudget,
   switchToProjectBranch,
 } from "./_projects/mutations";
