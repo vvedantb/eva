@@ -18,4 +18,4 @@
 ## Decisions
 
 - The old notification types stay in the schema, because old rows use them.
-- Task subscribers are still stored, but nothing notifies them now.
+- Task subscribers are removed on web and phone: they existed only to be told when a task was done. The old `taskSubscribers` rows stay in the database, unused.

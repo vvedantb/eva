@@ -14,7 +14,6 @@ import {
 import { isEntityArchived, isEntityDeleted } from "../numId";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
-import { ensureSubscribed } from "../taskSubscribers";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findOpenTurn } from "../_chat/turnStore";
 import { requestCoordinatorWake } from "../_projects/coordinatorWake";
@@ -58,7 +57,7 @@ export async function assertSessionMovable(
   ctx: MutationCtx,
   session: Doc<"sessions">,
   userId: Id<"users">,
-): Promise<Id<"users">> {
+): Promise<void> {
   assertStandaloneSession(session, "be added to a project");
   const creator = session.createdBy ?? session.userId;
   const user = await ctx.db.get(userId);
@@ -68,7 +67,6 @@ export async function assertSessionMovable(
   if (isEntityDeleted(session) || session.archive !== undefined) {
     throw new Error("Unarchive the session first.");
   }
-  return creator;
 }
 
 export async function sessionHasOpenTurn(
@@ -92,10 +90,9 @@ export async function moveSessionIntoProject(
   params: {
     session: Doc<"sessions">;
     project: Doc<"projects">;
-    creator: Id<"users">;
   },
 ): Promise<Id<"sessions">> {
-  const { session, project, creator } = params;
+  const { session, project } = params;
   const chat = await findMainChat(ctx.db, session._id);
   const description = chat ? await firstPersonMessage(ctx, chat._id) : undefined;
   const now = Date.now();
@@ -115,7 +112,6 @@ export async function moveSessionIntoProject(
   });
   await reconcileTaskCloseTimes(ctx, session._id);
   await reopenProject(ctx, project._id);
-  await ensureSubscribed(ctx, session._id, creator);
   await retagTaskLogs(ctx.db, session, project._id);
   await requestCoordinatorWake(ctx, {
     projectId: project._id,
@@ -141,14 +137,14 @@ export const addToProject = authMutation({
       getSessionWithAccess(ctx.db, args.sessionId, ctx.userId),
       getProjectWithAccess(ctx.db, args.projectId, ctx.userId),
     ]);
-    const creator = await assertSessionMovable(ctx, session, ctx.userId);
+    await assertSessionMovable(ctx, session, ctx.userId);
     if (isEntityArchived(project)) {
       throw new Error("That project is archived.");
     }
     if (await sessionHasOpenTurn(ctx, session._id)) {
       throw new Error("Stop the running reply first, then add the session.");
     }
-    const sessionId = await moveSessionIntoProject(ctx, { session, project, creator });
+    const sessionId = await moveSessionIntoProject(ctx, { session, project });
     const moved = await ctx.db.get(sessionId);
     return {
       sessionId,

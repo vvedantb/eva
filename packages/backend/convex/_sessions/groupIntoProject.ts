@@ -69,12 +69,11 @@ export const groupIntoProject = authMutation({
     const sessions = await Promise.all(
       ids.map((id) => getSessionWithAccess(ctx.db, id, ctx.userId)),
     );
-    const [movable, running] = await Promise.all([
+    const [, running] = await Promise.all([
       Promise.all(
-        sessions.map(async (session) => ({
-          session,
-          creator: await assertSessionMovable(ctx, session, ctx.userId),
-        })),
+        sessions.map((session) =>
+          assertSessionMovable(ctx, session, ctx.userId),
+        ),
       ),
       Promise.all(
         sessions.map((session) => sessionHasOpenTurn(ctx, session._id)),
@@ -88,9 +87,11 @@ export const groupIntoProject = authMutation({
       userId: ctx.userId,
       personal: sessions.every((session) => session.personal) ? true : undefined,
     });
-    movable.sort((a, b) => a.session._creationTime - b.session._creationTime);
-    for (const { session, creator } of movable) {
-      await moveSessionIntoProject(ctx, { session, project, creator });
+    const oldestFirst = sessions.toSorted(
+      (a, b) => a._creationTime - b._creationTime,
+    );
+    for (const session of oldestFirst) {
+      await moveSessionIntoProject(ctx, { session, project });
     }
     return {
       projectId: project._id,
@@ -143,7 +144,6 @@ export async function groupSpawnedSession(
     await moveSessionIntoProject(ctx, {
       session: spawned,
       project: sourceProject,
-      creator: params.userId,
     });
     return;
   }
@@ -160,7 +160,6 @@ export async function groupSpawnedSession(
   await moveSessionIntoProject(ctx, {
     session: spawned,
     project,
-    creator: params.userId,
   });
   await ctx.scheduler.runAfter(
     0,
@@ -197,11 +196,7 @@ export const addSessionWhenIdle = internalMutation({
       );
       return null;
     }
-    await moveSessionIntoProject(ctx, {
-      session,
-      project,
-      creator: session.createdBy ?? session.userId,
-    });
+    await moveSessionIntoProject(ctx, { session, project });
     await ctx.db.patch(args.sessionId, { groupingProjectId: undefined });
     return null;
   },

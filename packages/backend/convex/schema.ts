@@ -16,7 +16,6 @@ import {
   teamFields,
   projectFields,
   queuedMessageFields,
-  taskSubscriberFields,
   threadParticipantFields,
   chatReadFields,
   standupReadFields,
@@ -148,10 +147,6 @@ const schema = defineSchema({
     .index("by_owner_and_name", ["owner", "name"])
     .index("by_team", ["teamId"])
     .index("by_connected_by", ["connectedBy"]),
-
-  taskSubscribers: defineTable(taskSubscriberFields)
-    .index("by_session", ["sessionId"])
-    .index("by_session_and_user", ["sessionId", "userId"]),
 
   threadParticipants: defineTable(threadParticipantFields)
     .index("by_root", ["rootId"])
