@@ -1,4 +1,4 @@
-import { isSomeoneElsesPersonal } from "./personal";
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { reopenProject } from "../_projects/completion";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";

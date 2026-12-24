@@ -1,5 +1,6 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
+import { AddToBoardChip } from "@/lib/components/chat/AddToBoardChip";
 import {
   SandboxChatPanel,
   type SandboxChatPanelProps,
@@ -18,8 +19,18 @@ export function ProjectSandboxChatPanel({
   projectSession: OwnedSession;
 }) {
   const binding = useProjectChatBinding(projectId, projectSession);
+  const project = useQuery(api.projects.get, { id: projectId });
   return (
-    <SandboxChatPanel binding={binding} {...panel} bubbleChat="coordinator" />
+    <SandboxChatPanel
+      binding={binding}
+      {...panel}
+      bubbleChat="coordinator"
+      statusChips={
+        project ? (
+          <AddToBoardChip owner={{ kind: "project", id: projectId }} work={project} />
+        ) : null
+      }
+    />
   );
 }
 

@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { archiveCopy, entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { SESSION_BOARD_COPY } from "@eva/shared/sessionBoard";
+import { BOARD_COPY } from "@eva/shared/boardAction";
 import {
   IconArrowMoveRight,
   IconClipboard,
@@ -22,7 +22,7 @@ import { Text, type TextStyle } from "react-native";
 import { WEB_URL } from "@/config";
 import { TaskStatusRows } from "@/quickTasks/OptionChips";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
-import { useSessionBoardAction } from "@/sessions/useSessionBoardAction";
+import { useBoardAction } from "@/work/useBoardAction";
 import { useScheme } from "@/ui/theme";
 
 type QuickTask = Pick<
@@ -61,7 +61,7 @@ export function useQuickTaskActions({
   const startExecution = useMutation(api.sessions.startExecution);
   const archiveTask = useMutation(api.sessions.deleteWork);
   const unarchiveTask = useMutation(api.sessions.restoreWork);
-  const { boardActionOf, runBoardAction } = useSessionBoardAction();
+  const { boardActionOf, runBoardAction } = useBoardAction();
   const copy = archiveCopy("task");
 
   const close = () => {
@@ -181,10 +181,10 @@ export function useQuickTaskActions({
             {boardActionOf(task) === "remove" ? (
               <SheetRow
                 icon={IconLayoutKanban}
-                title={SESSION_BOARD_COPY.remove.label}
+                title={BOARD_COPY.remove.label}
                 onPress={() => {
                   close();
-                  void runBoardAction("remove", task._id);
+                  void runBoardAction("remove", { kind: "session", id: task._id });
                 }}
               />
             ) : null}

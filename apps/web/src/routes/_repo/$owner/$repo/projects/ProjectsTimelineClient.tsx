@@ -52,7 +52,7 @@ import {
   PROJECT_STAGES,
   type ProjectListStatus,
 } from "@eva/shared/projectView";
-import { isSomeoneElsesOffBoard } from "@eva/shared/sessionBoard";
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { ProjectsTimeline } from "@/lib/components/projects/ProjectsTimeline";
 import { ActiveFiltersBar } from "@/lib/components/ActiveFiltersBar";
 import { useProjectFilters } from "./_utils";
@@ -77,7 +77,7 @@ export function ProjectsTimelineClient() {
     viewerId === undefined
       ? undefined
       : loadedProjects?.filter(
-          (project) => !isSomeoneElsesOffBoard(project, viewerId ?? undefined),
+          (project) => !isSomeoneElsesPersonal(project, viewerId ?? undefined),
         );
   const statusRows = usePerAppRows<ProjectStatusRow>(
     api.projects.listStatusesForRepo,

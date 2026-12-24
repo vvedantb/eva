@@ -8,7 +8,7 @@ import { v, type Infer } from "convex/values";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { entityHref, projectEvaPath, projectTaskPath, repoBasePath } from "@eva/shared";
 import { asWorkSession } from "./_sessions/record";
-import { shareSession } from "./_sessions/personal";
+import { shareWork } from "./_sessions/personal";
 import { syncReviewsOf, withdrawAsks } from "./_sessions/review";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -158,10 +158,7 @@ export async function createNotification(
       contextLabel = session.title;
     }
   }
-  if (type === "mention" && session) await shareSession(ctx, session);
-  if (type === "mention" && project?.offBoard) {
-    await ctx.db.patch(project._id, { offBoard: undefined });
-  }
+  if (type === "mention") await shareWork(ctx, session, project);
   const chatTarget = session?._id ?? project?._id;
   const notificationId = await ctx.db.insert("notifications", {
     userId: params.userId,

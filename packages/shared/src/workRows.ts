@@ -2,8 +2,8 @@ import { api, type Id } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionReturnType } from "convex/server";
 import { usePerAppLists, usePerAppRows } from "./appFilter";
+import { isSomeoneElsesPersonal } from "./boardAction";
 import { filterProjectsOwnedBy, PROJECT_LIST_STAGES, projectListStage } from "./projectView";
-import { isSomeoneElsesOffBoard } from "./sessionBoard";
 import { filterSessionsStartedBy } from "./sessionList";
 import type { WorkItem } from "./workList";
 
@@ -47,7 +47,7 @@ export function useWorkRows(repos: readonly WorkApp[] | undefined, showAll: bool
     : new Set<string>(filterProjectsOwnedBy(projects.map((row) => row.project), viewerId ?? undefined)?.map((project) => project._id));
   const projectRows = projects.flatMap(({ project, status }): WorkRow[] => {
     if (ownIds !== undefined && !ownIds.has(project._id)) return [];
-    if (isSomeoneElsesOffBoard(project, viewerId ?? undefined)) return [];
+    if (isSomeoneElsesPersonal(project, viewerId ?? undefined)) return [];
     const repo = repos.find((app) => app._id === project.repoId);
     if (repo === undefined || !PROJECT_LIST_STAGES.includes(projectListStage(project, status))) return [];
     return [{ kind: "project", _id: project._id, project, status, repo }];

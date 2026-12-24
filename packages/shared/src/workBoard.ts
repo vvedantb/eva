@@ -13,7 +13,7 @@ interface BoardProjectRow {
     tags?: string[];
     priority?: Priority;
     completedAt?: number;
-    offBoard?: true;
+    personal?: true;
     updatedAt?: number;
     lastPersonMessageAt?: number;
     lastTurnFinishedAt?: number;
@@ -56,7 +56,7 @@ function projectAsWork({ project, status }: BoardProjectRow): FilterableQuickTas
 export function boardProjects<P extends BoardProjectRow>(rows: readonly P[], filters: QuickTaskListFilters, now = Date.now()): P[] {
   if (filters.show === "sessions") return [];
   return applyQuickTaskFilters(
-    rows.flatMap((row) => (row.project.offBoard ? [] : [{ ...projectAsWork(row), row }])),
+    rows.flatMap((row) => (row.project.personal ? [] : [{ ...projectAsWork(row), row }])),
     filters,
     now,
   ).map(({ row }) => row);

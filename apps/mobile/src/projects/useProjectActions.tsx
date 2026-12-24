@@ -11,7 +11,6 @@ import {
   type ProjectMenuAction,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { PROJECT_BOARD_COPY, projectBoardAction, type SessionBoardAction } from "@eva/shared/sessionBoard";
 import {
   IconArrowBackUp,
   IconCheck,
@@ -48,7 +47,7 @@ import { Text, type TextInput } from "react-native";
 import { WEB_URL } from "@/config";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
 import { useScheme } from "@/ui/theme";
-import { moveOnBoard } from "@/work/moveOnBoard";
+import { useBoardAction } from "@/work/useBoardAction";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
@@ -56,7 +55,7 @@ export interface ProjectMenuTarget {
   _id: Id<"projects">;
   repoId: Id<"githubRepos">;
   userId: Id<"users">;
-  offBoard?: true;
+  personal?: true;
   title: string;
   numId?: number;
   projectLead?: Id<"users">;
@@ -88,7 +87,7 @@ export function useProjectActions({
   const archiveProject = useMutation(api.projects.archive);
   const unarchiveProject = useMutation(api.projects.unarchive);
   const setCompleted = useMutation(api.projects.setCompleted);
-  const setOnBoard = useMutation(api.projects.setOnBoard);
+  const { boardActionOf, runBoardAction } = useBoardAction();
   const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
   const [renameTarget, setRenameTarget] = useState<ProjectMenuTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -133,9 +132,9 @@ export function useProjectActions({
     setCompleted({ id: projectId, completed }).catch((error: Error) => toast.error(readableServerError(error, failure), { id: "project-completed" }));
   };
 
-  const moveProject = (action: SessionBoardAction, id: Id<"projects">) => {
+  const moveProject = (action: "add" | "remove", id: Id<"projects">) => {
     close();
-    void moveOnBoard(action, PROJECT_BOARD_COPY, (onBoard) => setOnBoard({ id, onBoard }));
+    void runBoardAction(action, { kind: "project", id });
   };
 
   const repoOf = (project: ProjectMenuTarget) => repos.find((repo) => repo._id === project.repoId);
@@ -250,7 +249,7 @@ export function useProjectActions({
             {projectMenuActions({
               archived: project.archivedAt !== undefined,
               completed: project.completedAt !== undefined,
-              boardAction: projectBoardAction(project, currentUserId ?? undefined),
+              boardAction: boardActionOf(project),
             }).map((group, index) => (
               <Fragment key={group.join()}>
                 {index > 0 ? <MenuDivider /> : null}

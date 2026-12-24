@@ -578,9 +578,9 @@ export const workReviewValidator = v.object({
  * What a session is, and a work session's record (B14). Every work session
  * (standalone, project task, Draft) has `workStatus`; a project's coordinator
  * chat has `coordinatorOf`, its preview `previewOf`, and a Manager Ave chat
- * `aveThreadOf`. `personal` keeps a session off the team's Board: `true`
- * until its first PR, a mention or its starter shares it; `removed` when the
- * starter took it off, which a PR does not undo. `legacyTaskNumber` is the old task `numId`, kept so old
+ * `aveThreadOf`. `personal`, on a session or a project, keeps it off the
+ * team's Board until someone is mentioned in it or its owner adds it.
+ * `legacyTaskNumber` is the old task `numId`, kept so old
  * `/projects/P/<task number>` links redirect. The old `owner` field went
  * after schema-narrowing-ok: sessionOwnerMarkers, and the leftover task ids
  * across tables after schema-narrowing-ok: clearTaskIdFields.
@@ -592,7 +592,7 @@ export const sessionWorkFields = {
   aveThreadOf: v.optional(v.id("aveThreads")),
   workStatus: v.optional(taskStatusValidator),
   review: v.optional(workReviewValidator),
-  personal: v.optional(v.union(v.literal(true), v.literal("removed"))),
+  personal: v.optional(v.literal(true)),
   description: v.optional(v.string()),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   tags: v.optional(v.array(v.string())),
@@ -886,7 +886,7 @@ export const projectPreviewSyncModeValidator = v.union(
 
 export const projectFields = {
   ...entityNumIdFields,
-  offBoard: v.optional(v.literal(true)),
+  personal: v.optional(v.literal(true)),
   archivedAt: v.optional(v.number()),
   completedAt: v.optional(v.number()),
   repoId: v.id("githubRepos"),
