@@ -14,6 +14,7 @@ import {
   entityNumIdFields,
   softDeleteFields,
   prStateValidator,
+  sessionFields,
   sessionStatusValidator,
 } from "../validators";
 import { sessionValidator } from "./helpers";
@@ -79,6 +80,8 @@ const sessionListItemValidator = v.object({
   linkedFrom: v.optional(linkedFromValidator),
   linkedRepoCount: v.optional(v.number()),
   forkedFromSessionId: v.optional(v.id("sessions")),
+  personal: sessionFields.personal,
+  workStatus: sessionFields.workStatus,
 });
 
 function toSessionListItem(
@@ -92,6 +95,8 @@ function toSessionListItem(
     linkedFrom,
     linkedRepoCount: session.linkedRepoCount,
     forkedFromSessionId: session.forkedFromSessionId,
+    personal: session.personal,
+    workStatus: session.workStatus,
     _id: session._id,
     _creationTime: session._creationTime,
     numId: session.numId,

@@ -118,6 +118,7 @@ import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
+import { AddToBoardChip } from "@/chat/AddToBoardChip";
 import { SettledPrChip } from "@/chat/SettledPrChip";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
@@ -319,6 +320,7 @@ export default function ChatScreen() {
         repoId: chat.repoId,
         sandboxId: sessionRow?.sandboxId,
         isExecuting: working,
+        board: sessionRow ?? undefined,
         hasUnpushedWork:
           sessionRow?.status === "active" &&
           ((sessionRow.sandboxGitSync?.uncommittedFiles ?? 0) > 0 || (sessionRow.sandboxGitSync?.unpushedCommits ?? 0) > 0),
@@ -650,15 +652,22 @@ export default function ChatScreen() {
             canReply={canReply}
             closedReason={closedReason}
             onStop={stopTurn}
-            settledPrChip={
+            sessionChips={
               ownSession ? (
-                <SettledPrChip
-                  archived={ownSession.archived}
-                  prState={sessionRow?.prState}
-                  onMarkDone={() => {
-                    void sessionActions.markDone(ownSession.id);
-                  }}
-                />
+                <>
+                  {sessionTarget && sessionActions.boardActionFor(sessionTarget) === "add" ? (
+                    <AddToBoardChip
+                      onPress={() => void sessionActions.runBoardAction("add", ownSession.id)}
+                    />
+                  ) : null}
+                  <SettledPrChip
+                    archived={ownSession.archived}
+                    prState={sessionRow?.prState}
+                    onMarkDone={() => {
+                      void sessionActions.markDone(ownSession.id);
+                    }}
+                  />
+                </>
               ) : null
             }
             banners={
@@ -712,7 +721,7 @@ function ChatDock({
   closedReason,
   onStop,
   banners,
-  settledPrChip,
+  sessionChips,
   panels,
   usageLimitFailure,
   quotes,
@@ -731,7 +740,7 @@ function ChatDock({
   closedReason: string | undefined;
   onStop: (() => void) | undefined;
   banners: ReactNode;
-  settledPrChip: ReactNode;
+  sessionChips: ReactNode;
   panels: ReactNode;
   usageLimitFailure: string | undefined;
   quotes: Pick<Quotes, "items" | "remove" | "drop">;
@@ -924,7 +933,7 @@ function ChatDock({
                   readOnly={!canReply}
                 />
                 <BackgroundProcessesChip sessionId={ownSession?.id} />
-                {settledPrChip}
+                {sessionChips}
               </>
             }
             model={queueGuard.pick ? <ModelChip repoId={chat.repoId} {...queueGuard.pick} /> : undefined}

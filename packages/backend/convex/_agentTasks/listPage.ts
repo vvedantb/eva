@@ -173,7 +173,7 @@ async function readInReview(
     ),
   );
   return asWorkSessions(perRepo.flat())
-    .filter((session) => shows(session, args, args.now))
+    .filter((session) => session.personal === undefined && shows(session, args, args.now))
     .sort((a, b) => (a.review?.askedAt ?? 0) - (b.review?.askedAt ?? 0));
 }
 

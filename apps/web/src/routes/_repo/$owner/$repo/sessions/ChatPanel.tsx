@@ -9,6 +9,7 @@ import { SandboxChatPanel } from "@/lib/components/chat/SandboxChatPanel";
 import { PENDING_COMPOSER_PLACEHOLDER } from "@eva/shared/quickTaskSessionPage";
 import { TaskPromptCard } from "@/lib/components/tasks/TaskPromptCard";
 import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
+import { AddToBoardChip } from "./_components/AddToBoardChip";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
 import { SettledPrChip } from "./_components/SettledPrChip";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
@@ -118,6 +119,7 @@ export function ChatPanel({
       )}
       statusChips={
         <>
+          <AddToBoardChip session={session} />
           <SettledPrChip session={session} />
           {hideBackgroundChips ? null : (
             <BackgroundProcessesChip

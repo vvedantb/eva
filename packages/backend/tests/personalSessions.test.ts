@@ -163,4 +163,74 @@ describe("personal sessions", () => {
     },
     TIMEOUT_MS,
   );
+
+  test(
+    "the starter adds and removes it; a later PR leaves a removed one off, a mention brings it back",
+    async () => {
+      const f = await fixture();
+      const sessionId = await f.submit("run");
+      const setOnBoard = (user: Fixture["starter"], onBoard: boolean) =>
+        user.mutation(api.sessions.setOnBoard, { id: sessionId, onBoard });
+
+      await setOnBoard(f.starter, true);
+      expect(await f.boardIds()).toEqual([sessionId]);
+      await expect(setOnBoard(f.teammate, false)).rejects.toThrow("Only the person who started");
+
+      await setOnBoard(f.starter, false);
+      await f.t.run(async (ctx) => {
+        await recordPullRequest(ctx, {
+          owner: { kind: "session", sessionId },
+          repoId: f.repoId,
+          prUrl: "https://github.com/vvedantb/eva/pull/3",
+          state: "open",
+          primary: true,
+          origin: "eva",
+        });
+      });
+      expect(await f.boardIds()).toEqual([]);
+      expect((await seenBy(f.teammate, f.repoId)).listed).toBe(0);
+
+      await f.t.run(async (ctx) => {
+        await createNotification(ctx, {
+          userId: f.teammateId,
+          type: "mention",
+          title: "Look at this",
+          repoId: f.repoId,
+          sessionId,
+        });
+      });
+      expect(await f.boardIds()).toEqual([sessionId]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a session removed while a teammate owes a reply leaves In Review",
+    async () => {
+      const f = await fixture();
+      const sessionId = await f.submit("run");
+      await f.t.run((ctx) =>
+        ctx.db.patch(sessionId, {
+          personal: undefined,
+          review: { askedAt: 1, waitingOn: [{ userId: f.teammateId, askedAt: 1 }] },
+        }),
+      );
+      expect(await f.boardIds()).toContain(sessionId);
+      await f.starter.mutation(api.sessions.setOnBoard, { id: sessionId, onBoard: false });
+      expect(await f.boardIds()).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "work saved for later cannot leave the Board, where it lives",
+    async () => {
+      const f = await fixture();
+      const sessionId = await f.submit("save");
+      await expect(
+        f.starter.mutation(api.sessions.setOnBoard, { id: sessionId, onBoard: false }),
+      ).rejects.toThrow("running session");
+    },
+    TIMEOUT_MS,
+  );
 });
