@@ -1,5 +1,6 @@
 import { messageTextPreview, threadRootContent } from "./replyThreads";
 import { stripReviewCommentBlocks } from "./reviewCommentBlocks";
+import { postTime } from "./threadPrompt";
 import { isSystemSentMessage, type ChatUserAttribution } from "./teammateMessages";
 
 export const ASSISTANT_CITATION_MAX_CHARS = 2_000;
@@ -10,6 +11,8 @@ export interface AssistantCitation {
   readonly author: "assistant" | "user";
   readonly messageId: string;
   readonly text: string;
+  readonly from?: string;
+  readonly sentAt?: number;
 }
 
 export type CitationMessageSegment =
@@ -23,7 +26,7 @@ export type CitationMessageSegment =
     };
 
 const CITATION_BLOCK_PATTERN =
-  /<cited_(assistant|user) messageId="([^"]*)">\n?([\s\S]*?)\n?<\/cited_\1>/g;
+  /<cited_(assistant|user) messageId="([^"]*)"[^>]*>\n?([\s\S]*?)\n?<\/cited_\1>/g;
 const MARKDOWN_LINK_PATTERN = /!?\[([^\]]+)\]\((?:https?:|\/)[^)\s]*\)/g;
 const CITATION_COMMENT_SEPARATOR = "\n\nComment: ";
 
@@ -33,6 +36,10 @@ function escapeCitationText(value: string): string {
 
 function unescapeCitationText(value: string): string {
   return value.replaceAll("\\u003c", "<");
+}
+
+function citationAttribute(name: string, value: string | undefined): string {
+  return value ? ` ${name}="${value.replace(/["<>]/g, "")}"` : "";
 }
 
 export function parseCitationSegments(
@@ -81,8 +88,13 @@ export function citationPreview(citation: AssistantCitation): string {
 }
 
 export function formatCitationBlock(citation: AssistantCitation): string {
+  const from = citationAttribute("from", citation.from);
+  const at = citationAttribute(
+    "at",
+    citation.sentAt === undefined ? undefined : postTime(citation.sentAt),
+  );
   return [
-    `<cited_${citation.author} messageId="${escapeCitationText(citation.messageId)}">`,
+    `<cited_${citation.author} messageId="${escapeCitationText(citation.messageId)}"${from}${at}>`,
     escapeCitationText(citation.text.trim()),
     `</cited_${citation.author}>`,
   ].join("\n");
@@ -133,9 +145,32 @@ export function canQuoteMessage(message: QuotableMessage): boolean {
   );
 }
 
+interface ChatPeople {
+  readonly currentUserId: string | null | undefined;
+  readonly teammates: ReadonlyMap<
+    string,
+    { readonly fullName?: string; readonly firstName?: string }
+  >;
+}
+
+function quotedSender(
+  message: Pick<QuotableMessage, "role" | "userId">,
+  { currentUserId, teammates }: ChatPeople,
+): string | undefined {
+  if (message.role === "assistant" || message.userId === undefined) {
+    return undefined;
+  }
+  if (message.userId === currentUserId) return "me";
+  const sender = teammates.get(message.userId);
+  return sender?.fullName?.trim() || sender?.firstName?.trim() || undefined;
+}
+
 /** Quotes a whole message by its own words: earlier quotes and attached context stay out, and long text is cut. */
 export function citeMessage(
-  message: Pick<QuotableMessage, "_id" | "role" | "content">,
+  message: Pick<QuotableMessage, "_id" | "role" | "content" | "userId"> & {
+    readonly timestamp: number;
+  },
+  chat: ChatPeople,
 ): AssistantCitation | null {
   const ownWords = parseCitationSegments(
     stripReviewCommentBlocks(threadRootContent(message.content)).text,
@@ -145,7 +180,7 @@ export function citeMessage(
     .replace(MARKDOWN_LINK_PATTERN, "$1");
   const text =
     messageTextPreview(ownWords, Infinity) || message.content.trim();
-  return createCitation({
+  const citation = createCitation({
     messageId: message._id,
     kind: "reply",
     author: message.role === "assistant" ? "assistant" : "user",
@@ -154,6 +189,13 @@ export function citeMessage(
         ? `${text.slice(0, ASSISTANT_CITATION_MAX_CHARS - 1)}…`
         : text,
   });
+  return (
+    citation && {
+      ...citation,
+      from: quotedSender(message, chat),
+      sentAt: message.timestamp,
+    }
+  );
 }
 
 /** A message answers one message, so a new reply replaces the last one. Cited passages add up. */

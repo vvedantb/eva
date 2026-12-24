@@ -401,7 +401,7 @@ export default function ChatScreen() {
       onQuoteReply:
         composerShown && canQuoteMessage(message)
           ? () => {
-              const citation = citeMessage(message);
+              const citation = citeMessage(message, { currentUserId: me, teammates: teammates.byId });
               if (citation) quotes.add(citation);
             }
           : undefined,
