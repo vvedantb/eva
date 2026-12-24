@@ -6,6 +6,7 @@ import { createClerkClient } from "@clerk/backend";
 import { jwtVerify } from "jose";
 import { z } from "zod";
 import { agentTranscriptTail } from "@eva/shared";
+import { recentActivity } from "@eva/shared/liveActivity";
 import { internal } from "../_generated/api";
 import {
   errorMessage,
@@ -725,7 +726,19 @@ const orchestratorAgentStateValidator = v.object({
   projectId: v.optional(v.string()),
   deploymentUrl: v.optional(v.string()),
   deploymentStatus: v.optional(v.string()),
-  currentActivity: v.optional(v.string()),
+  currentActivity: v.optional(
+    v.object({
+      stepCount: v.number(),
+      recentSteps: v.array(
+        v.object({
+          label: v.string(),
+          detail: v.optional(v.string()),
+          status: v.optional(v.string()),
+          isError: v.optional(v.boolean()),
+        }),
+      ),
+    }),
+  ),
   currentContent: v.optional(v.string()),
   pendingQuestion: v.optional(v.string()),
   queuedMessageCount: v.number(),
@@ -809,8 +822,8 @@ export const orchestratorGetAgentState = internalAction({
       pullRequests,
       queuedMessageCount,
       transcript,
-      currentActivity: streaming?.currentActivity,
-      currentContent: streaming?.currentContent,
+      currentActivity: streaming ? recentActivity(streaming.currentActivity) : undefined,
+      currentContent: streaming?.currentContent.slice(-TRANSCRIPT_CHAR_LIMIT),
       pendingQuestion: streaming?.pendingQuestion,
       isExecuting,
     };
