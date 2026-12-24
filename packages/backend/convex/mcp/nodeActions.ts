@@ -1012,7 +1012,11 @@ export const orchestratorSendMessage = internalAction({
       },
     );
 
-    await registerWatchIfAve(clerkUserId, kind, id, aveThreadId);
+    try {
+      await registerWatchIfAve(clerkUserId, kind, id, aveThreadId);
+    } catch (error) {
+      console.error("[mcp] message sent, but the watch failed:", error);
+    }
     return { delivered, model: sendModel };
   },
 });

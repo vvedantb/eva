@@ -1655,6 +1655,7 @@ const routineFields = {
   gate: v.optional(projectRoutineGateValidator),
   lastRunAt: v.optional(v.number()),
   lastOutcome: v.optional(projectRoutineOutcomeValidator),
+  remarksReported: v.optional(v.record(v.id("pullRequests"), v.number())),
   nextRunAt: v.optional(v.number()),
   failureCount: v.number(),
   cronJobId: v.optional(v.string()),

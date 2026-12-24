@@ -67,10 +67,10 @@ export function markLastComplete(): void {
   markStepComplete(S.accumulatedSteps[S.accumulatedSteps.length - 1]);
 }
 
-function completeToolStep(
-  trackingId?: string,
-  result?: ToolCompleteResult,
-): void {
+function completeTool(trackingId?: string, result?: ToolCompleteResult): void {
+  const wasInFlight =
+    trackingId === undefined || S.inFlightToolIds.delete(trackingId);
+  if (wasInFlight && S.inFlightToolUses > 0) S.inFlightToolUses--;
   if (trackingId) {
     for (let i = S.accumulatedSteps.length - 1; i >= 0; i--) {
       const step = S.accumulatedSteps[i];
@@ -81,6 +81,7 @@ function completeToolStep(
       }
     }
   }
+  if (!wasInFlight) return;
   for (let i = S.accumulatedSteps.length - 1; i >= 0; i--) {
     const step = S.accumulatedSteps[i];
     if (step.type === "response") continue;
@@ -252,19 +253,13 @@ export function applyCanonicalEvents(events: CanonicalEvent[]): boolean {
         clearThinkingStep();
         pushProgressStep(ev.step);
         if (shouldRecordProgressStep(ev.step)) {
-          if (ev.trackingId) S.codexToolItemIds.add(ev.trackingId);
+          if (ev.trackingId) S.inFlightToolIds.add(ev.trackingId);
           S.inFlightToolUses++;
         }
         break;
       case "complete_tool":
         clearThinkingStep();
-        completeToolStep(ev.trackingId, ev.result);
-        if (ev.trackingId !== undefined) {
-          S.codexToolItemIds.delete(ev.trackingId);
-        }
-        if (S.inFlightToolUses > 0) {
-          S.inFlightToolUses--;
-        }
+        completeTool(ev.trackingId, ev.result);
         break;
       case "mark_last_complete":
         clearThinkingStep();

@@ -6,7 +6,7 @@ import {
 } from "../parse/canonical.js";
 import { serializeFinalSteps } from "../parse/stepBudget.js";
 import { toolCallToStep } from "../parse/toolSteps.js";
-import type { ProgressStep } from "../types.js";
+import type { JsonObject, ProgressStep } from "../types.js";
 import { buildStreamingPayload } from "../runtime/heartbeats.js";
 import {
   callbackState as S,
@@ -491,5 +491,33 @@ test("first runtime text distinguishes a delta from a block and resets on retry"
   applyCanonicalEvents([{ kind: "append_text", text: "three" }]);
   expect(S.firstRuntimeText?.name).toBe("agentFirstBlock");
   S.activeAttemptStartedAt = 0;
+  resetStateForTests();
+});
+
+test("a result without a step of its own leaves a parallel command running and unchanged", () => {
+  resetStateForTests();
+  const lines: JsonObject[] = [
+    {
+      type: "assistant",
+      message: {
+        content: [
+          { type: "tool_use", id: "bash", name: "Bash", input: { command: "sleep 900" } },
+          { type: "tool_use", id: "plan", name: "ExitPlanMode", input: { plan: "p" } },
+        ],
+      },
+    },
+    {
+      type: "user",
+      message: {
+        content: [{ type: "tool_result", tool_use_id: "plan", content: "approved" }],
+      },
+    },
+  ];
+  for (const line of lines) applyCanonicalEvents(parseToCanonical(line, "claude"));
+
+  expect(S.inFlightToolUses).toBe(1);
+  expect(S.accumulatedSteps.map((step) => [step.type, step.status, step.output])).toEqual([
+    ["bash", "active", undefined],
+  ]);
   resetStateForTests();
 });

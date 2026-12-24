@@ -847,6 +847,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     run: boolean,
     project: Exclude<NewSessionProject, { kind: "refused" }>,
     attachmentStorageIds: Id<"_storage">[],
+    onSaved: () => void,
   ): Promise<
     | {
         sessionId: string;
@@ -879,6 +880,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         attachmentStorageIds,
       },
     );
+    onSaved();
 
     const [numId] = await Promise.all([
       ctx.runQuery(internal.mcp.projectQueries.sessionNumber, { sessionId }),
@@ -924,13 +926,14 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
           ctx,
           userId,
           [input.attachments],
-          async ([attachmentStorageIds = []]) => {
+          async ([attachmentStorageIds = []], onSaved) => {
             const result = await createSessionForRepo(
               input,
               userId,
               true,
               project,
               attachmentStorageIds,
+              onSaved,
             );
             if ("content" in result) return result;
 
@@ -994,7 +997,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
           ctx,
           userId,
           [input.attachments],
-          async ([attachmentStorageIds = []]) => {
+          async ([attachmentStorageIds = []], onSaved) => {
             if (repo !== null && project.kind === "project") {
               return createProjectSessions(project.projectId, userId, [
                 {
@@ -1015,6 +1018,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
               false,
               project,
               attachmentStorageIds,
+              onSaved,
             );
             if ("content" in result) return result;
 
@@ -1168,7 +1172,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
           ctx,
           userId,
           attachmentGroups,
-          async (storageIds) => {
+          async (storageIds, onSaved) => {
             const result = await mcpCallAsUser(
               ctx,
               clerkUserId,
@@ -1195,6 +1199,8 @@ In a project coordinator chat the batch joins this project (do not pass projectT
                 projectId: z.string().optional(),
               }),
             );
+
+            onSaved();
 
             for (const sessionId of result.sessionIds) {
               await watchSessionAsAve(sessionId);
@@ -1281,7 +1287,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
           ctx,
           userId,
           [attachments],
-          async ([attachmentStorageIds = []]) => {
+          async ([attachmentStorageIds = []], onSaved) => {
             const files =
               attachmentStorageIds.length > 0 ? { attachmentStorageIds } : {};
             if (coordinatorToSession && caller?.role === "coordinator") {
@@ -1302,6 +1308,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
                     "A person already answered this session's question, and the session went on with that answer. Your message was not sent. Send it again only if it adds something.",
                   );
                 }
+                onSaved();
                 await recordCoordinatorSend(caller.projectId, target.targetId);
                 return toolJsonResult({
                   ...entitySummary(target),
@@ -1340,6 +1347,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
                   : {}),
               },
             );
+            onSaved();
             if (coordinatorToSession && caller?.role === "coordinator") {
               await recordCoordinatorSend(caller.projectId, target.targetId);
             }

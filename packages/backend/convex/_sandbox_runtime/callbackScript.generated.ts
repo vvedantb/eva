@@ -635,7 +635,7 @@ var callbackState = {
   consecutiveHeartbeatFailures: 0,
   heartbeatFailureStreakStartedAt: 0,
   inFlightToolUses: 0,
-  codexToolItemIds: /* @__PURE__ */ new Set(),
+  inFlightToolIds: /* @__PURE__ */ new Set(),
   cursorKnownToolIds: /* @__PURE__ */ new Set(),
   cursorTerminalToolIds: /* @__PURE__ */ new Set(),
   todoState: [],
@@ -703,6 +703,7 @@ function resetDaemonTurnStreamingState() {
   callbackState.lastProcessed = 0;
   callbackState.realtimeOutputBuffer = "";
   callbackState.inFlightToolUses = 0;
+  callbackState.inFlightToolIds.clear();
   callbackState.pendingQuestionData = "";
   callbackState.todoState.length = 0;
   callbackState.lastStepType = "thinking";
@@ -723,7 +724,7 @@ function resetAttemptState() {
   callbackState.fatalHeartbeatErrorMessage = "";
   callbackState.heartbeatFailureStreakStartedAt = 0;
   callbackState.inFlightToolUses = 0;
-  callbackState.codexToolItemIds.clear();
+  callbackState.inFlightToolIds.clear();
   callbackState.cursorKnownToolIds.clear();
   callbackState.cursorTerminalToolIds.clear();
   callbackState.questionAnswers.clear();
@@ -4447,7 +4448,9 @@ function markLastComplete() {
   if (callbackState.accumulatedSteps.length === 0) return;
   markStepComplete(callbackState.accumulatedSteps[callbackState.accumulatedSteps.length - 1]);
 }
-function completeToolStep(trackingId, result) {
+function completeTool(trackingId, result) {
+  const wasInFlight = trackingId === void 0 || callbackState.inFlightToolIds.delete(trackingId);
+  if (wasInFlight && callbackState.inFlightToolUses > 0) callbackState.inFlightToolUses--;
   if (trackingId) {
     for (let i = callbackState.accumulatedSteps.length - 1; i >= 0; i--) {
       const step = callbackState.accumulatedSteps[i];
@@ -4458,6 +4461,7 @@ function completeToolStep(trackingId, result) {
       }
     }
   }
+  if (!wasInFlight) return;
   for (let i = callbackState.accumulatedSteps.length - 1; i >= 0; i--) {
     const step = callbackState.accumulatedSteps[i];
     if (step.type === "response") continue;
@@ -4606,19 +4610,13 @@ function applyCanonicalEvents(events) {
         clearThinkingStep();
         pushProgressStep(ev.step);
         if (shouldRecordProgressStep(ev.step)) {
-          if (ev.trackingId) callbackState.codexToolItemIds.add(ev.trackingId);
+          if (ev.trackingId) callbackState.inFlightToolIds.add(ev.trackingId);
           callbackState.inFlightToolUses++;
         }
         break;
       case "complete_tool":
         clearThinkingStep();
-        completeToolStep(ev.trackingId, ev.result);
-        if (ev.trackingId !== void 0) {
-          callbackState.codexToolItemIds.delete(ev.trackingId);
-        }
-        if (callbackState.inFlightToolUses > 0) {
-          callbackState.inFlightToolUses--;
-        }
+        completeTool(ev.trackingId, ev.result);
         break;
       case "mark_last_complete":
         clearThinkingStep();
@@ -12320,7 +12318,7 @@ function nestedId(value, field) {
 }
 function resetTurnState2() {
   resetDaemonTurnStreamingState();
-  callbackState.codexToolItemIds.clear();
+  callbackState.inFlightToolIds.clear();
   activeTurnStartedAt = 0;
   finalText = "";
 }
