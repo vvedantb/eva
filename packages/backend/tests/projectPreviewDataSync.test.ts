@@ -7,6 +7,8 @@ import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { buildProjectBranchName } from "../convex/_git/branchNames";
 import * as Helpers from "../convex/_sandbox_runtime/helpers";
+import { EVA_CONFIG_PATH } from "../convex/_evaConfig/config";
+import { STARTUP_MARKER_PATH } from "../convex/_sandbox_runtime/startupMarker";
 import { modules } from "./_helpers/convexModules";
 import { git, localGitSandboxHandle } from "./_helpers/localGitSandbox";
 
@@ -17,6 +19,7 @@ const STARTUP_COMMAND = "echo startup >> /tmp/startup-runs";
 const SYNC_COMMAND = "git rev-parse HEAD >> /tmp/sync-runs";
 const SYNC_END_COMMAND = "echo end >> /tmp/sync-runs";
 const duringSync = new Array<() => Promise<void>>();
+let failingRead: string | null = null;
 
 let root = "";
 const paths = () => ({
@@ -37,6 +40,9 @@ mock.module("../convex/_sandbox_runtime/helpers", () => ({
     });
     const run = handle.exec.bind(handle);
     handle.exec = async (command, options) => {
+      if (failingRead !== null && command.startsWith(`cat ${failingRead}`)) {
+        throw new Error("exec timed out");
+      }
       if (command.includes(SYNC_END_COMMAND)) await duringSync.splice(0)[0]?.();
       return await run(command, options);
     };
@@ -48,6 +54,7 @@ beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout"] }));
 afterEach(() => {
   vi.useRealTimers();
   duringSync.length = 0;
+  failingRead = null;
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -165,7 +172,9 @@ async function setUpPreview(sync: string[] | undefined) {
         .map((job) => job.args[0].mode),
     );
   };
-  return { started, branch, sync: runSync, runWaiting, restartThenPush };
+  const runStartup = () =>
+    t.action(internal.sandbox.runStartupCommands, { sandboxId: SANDBOX_ID, repoId });
+  return { started, branch, sync: runSync, runWaiting, restartThenPush, runStartup };
 }
 
 test("a sync that moves the commit runs the sync commands and never the startup commands", async () => {
@@ -230,4 +239,42 @@ test("a second merge waits until the sync commands of the first one end", async 
 test("a push that replaces a restart still restarts", async () => {
   const preview = await setUpPreview(undefined);
   expect(await preview.restartThenPush()).toEqual(["restart", "restart"]);
+}, 60_000);
+
+test("a retry after the first ever sync failed still runs the sync commands", async () => {
+  const preview = await setUpPreview([
+    "test -e /tmp/database-up || (touch /tmp/database-up; exit 3)",
+    SYNC_COMMAND,
+  ]);
+  const merged = commit("merged before the first sync", { "db/seed.sql": "x\n" });
+  expect(await preview.sync()).toMatchObject({ kind: "failed", commit: merged });
+  expect(await preview.sync()).toMatchObject({ kind: "ready", commit: merged });
+  expect(runs("sync-runs")).toEqual([merged]);
+}, 60_000);
+
+test("startup commands that ran do not run again when the marker cannot be read", async () => {
+  const preview = await setUpPreview(undefined);
+  await preview.runStartup();
+  expect(runs("startup-runs")).toEqual(["startup"]);
+
+  failingRead = STARTUP_MARKER_PATH;
+  expect(await preview.runStartup()).toMatchObject({
+    ran: false,
+    errors: [expect.stringContaining("exec timed out")],
+  });
+  expect(runs("startup-runs")).toEqual(["startup"]);
+}, 60_000);
+
+test("a sync that cannot read the config fails, and the retry runs the sync commands", async () => {
+  const preview = await setUpPreview([SYNC_COMMAND]);
+  await preview.sync();
+  const merged = commit("merged task", { "db/seed.sql": "x\n" });
+  failingRead = EVA_CONFIG_PATH;
+  expect(await preview.sync()).toMatchObject({
+    kind: "failed",
+    logTail: expect.stringContaining("exec timed out"),
+  });
+  failingRead = null;
+  expect(await preview.sync()).toMatchObject({ kind: "ready", commit: merged });
+  expect(runs("sync-runs")).toEqual([merged]);
 }, 60_000);
