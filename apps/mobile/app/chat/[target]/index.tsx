@@ -39,6 +39,8 @@ import { placeTaskEvents, useTaskEvents } from "@eva/shared/taskEvents";
 import { turnCheckpoint } from "@eva/shared/turnCheckpoint";
 import { chatTypers, chatTypingRoom } from "@eva/shared/typingPresence";
 import { isUsageLimitFailure } from "@eva/shared/usageLimitRecovery";
+import { type MessageReactionControl, useMessageReactions } from "@eva/shared/messageReactionMutations";
+import { canReactTo } from "@eva/shared/messageReactions";
 import { messageLinkHref } from "@eva/shared/messageLink";
 import { ROUTINES_TAB, ROUTINES_TAB_LABEL, showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { isPendingSession, PENDING_COMPOSER_PLACEHOLDER, SESSION_PROPERTIES_TAB, sessionAwaitsStart } from "@eva/shared/quickTaskSessionPage";
@@ -80,6 +82,7 @@ import { formatDuration } from "@eva/shared/duration";
 import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
+import { MessageReactions } from "@/chat/MessageReactions";
 import { ThreadSummary } from "@/chat/ThreadSummary";
 import { ForwardedAttachments, ForwardedTaskMedia, SystemLines, TaskThreadLine } from "@/chat/UpdateFold";
 import { TaskEventLines } from "@/chat/TaskEventLines";
@@ -224,6 +227,7 @@ export default function ChatScreen() {
   const [seenRows] = useState(createSeenRows);
   const restore = useTurnRestore();
   const messageMenu = useMessageMenu(restore.request);
+  const messageReactions = useMessageReactions(me ?? undefined, () => toast.error("Couldn't save the reaction"));
   const quotes = useQuotes();
   const [find, setFind] = useState<{ target: string; activeId: string | null } | null>(null);
   const previewChatId = chat?.session?.chatId ?? chat?.project?.sessionChatId;
@@ -380,6 +384,8 @@ export default function ChatScreen() {
     message.isSystemAlert !== true && message.content.trim() !== "";
   const openThread = (rootId: string) =>
     router.push({ pathname: "/chat/[target]/thread/[rootId]", params: { target, rootId } });
+  const reactionsFor = (message: ChatMessage) =>
+    canReactTo(message) && message._id !== liveReplyId ? messageReactions(message._id, message.reactions) : undefined;
   const menuFor = (messageId: string) => {
     const message = visible.find((entry) => entry._id === messageId);
     if (!message) return { actions: [] };
@@ -387,6 +393,7 @@ export default function ChatScreen() {
     return messageMenu({
       text: message.content,
       link: webUrl(messageLinkHref(chat.webPath, message._id)),
+      reactions: reactionsFor(message),
       rating:
         message.role === "assistant"
           ? { sentiment: mine.get(message._id)?.sentiment, onRate: (next) => rateReply(message._id, next) }
@@ -598,6 +605,7 @@ export default function ChatScreen() {
                 live={message._id === liveReplyId ? streamingEntityId : undefined}
                 turn={message.role === "assistant" ? precedingUserTurns.get(message._id) : undefined}
                 menuFor={menuFor}
+                reactions={reactionsFor(message)}
                 cards={cards.byMessageId.get(message._id)}
                 outputs={outputs.byMessageId.get(message._id)}
                 changes={changesFor(message)}
@@ -997,6 +1005,7 @@ function ChatMessageRow({
   live,
   turn,
   menuFor,
+  reactions,
   cards,
   outputs,
   onPanelReply,
@@ -1024,6 +1033,7 @@ function ChatMessageRow({
   onRetryTurn?: () => void;
   turn: ComponentProps<typeof MessageDetails>["turn"];
   menuFor: (messageId: string) => MessageMenu;
+  reactions: MessageReactionControl | undefined;
   cards: readonly InlineCard[] | undefined;
   outputs: readonly TurnOutput[] | undefined;
   onPanelReply: ((message: string) => void) | undefined;
@@ -1178,6 +1188,12 @@ function ChatMessageRow({
         {outputList}
         {!isUser && cardList ? <View className="mt-2">{cardList}</View> : null}
         {changes ? <View className="mt-1 px-1">{changes}</View> : null}
+        {reactions ? (
+          <MessageReactions
+            reactions={reactions}
+            className={`mt-1 ${fromTeammate || evaTeammate ? TEAMMATE_FOOTER_INSET : isUser ? "self-end" : "pl-1"}`}
+          />
+        ) : null}
         {threadControl ? (
           <View className={fromTeammate || evaTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
         ) : null}

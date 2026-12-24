@@ -12,6 +12,7 @@ import { MAX_THREAD_REPLIES } from "../_messages/replies";
 import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 import { findOpenTurn } from "../_chat/turnStore";
 import { tryGetEvaBaseUrl } from "../_env/webAppUrl";
+import { messageFields } from "../_validators/tableFields";
 import { normalizeAIModel } from "../_validators/aiModels";
 import { sendChatMessage } from "../chats";
 import { addThreadReply, stickyTurnSettings } from "../_sessions/execution";
@@ -39,6 +40,7 @@ const postValidator = v.object({
   attachments: v.array(attachmentValidator),
   timestamp: v.number(),
   working: v.boolean(),
+  reactions: messageFields.reactions,
 });
 
 /**
@@ -171,6 +173,7 @@ export async function threadOf(
       ]),
       timestamp: row.timestamp,
       working: rowWorking,
+      ...(row.reactions ? { reactions: row.reactions } : {}),
     };
   };
   const [rootView, posts] = await Promise.all([

@@ -2,6 +2,7 @@ import { api, type Id } from "@eva/backend";
 import { EVA_MENTION_ITEM } from "@eva/shared";
 import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import { useThreadReadState } from "@eva/shared/chatReadState";
+import { useMessageReactions } from "@eva/shared/messageReactionMutations";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
@@ -26,6 +27,7 @@ import { NewDivider } from "@/chat/DayDivider";
 import { QuestionCard } from "@/chat/InlineQuestion";
 import { MessageMarkdown } from "@/chat/MentionChip";
 import { MentionMenu } from "@/chat/MentionMenu";
+import { MessageReactions } from "@/chat/MessageReactions";
 import { PreviewCommentContent } from "@/chat/PreviewCommentContent";
 import { CommentStatusLabel, PreviewCommentPage } from "@/chat/PreviewCommentMeta";
 import { WorkingBubble } from "@/chat/TypingIndicator";
@@ -41,6 +43,7 @@ type AnswerTarget = FunctionArgs<typeof api.threads.answerQuestion>["target"];
 
 const COPY = {
   gone: "This message is gone.",
+  reactionFailed: "Couldn't save the reaction",
   replyFailed: "Couldn't post the reply",
   waitForUploads: "Wait for the attachments to upload",
 };
@@ -110,6 +113,12 @@ function Avatar({ post }: { post: Pick<Post, "eva" | "author" | "authorAccent"> 
   );
 }
 
+function PostReactions({ post }: { post: Post }) {
+  const me = useQuery(api.auth.me, {}) ?? undefined;
+  const reactionsFor = useMessageReactions(me, () => toast.error(COPY.reactionFailed));
+  return <MessageReactions reactions={reactionsFor(post.id, post.reactions)} className="mt-1" />;
+}
+
 function Attachments({ attachments }: { attachments: Post["attachments"] }) {
   if (attachments.length === 0) return null;
   return (
@@ -136,6 +145,7 @@ function RootPost({
         <PostHeader avatar={<Avatar post={post} />} author={post.author} at={post.timestamp} />
         <MessageMarkdown content={post.text} />
         <Attachments attachments={post.attachments} />
+        <PostReactions post={post} />
       </View>
     );
   }
@@ -183,6 +193,7 @@ function ReplyPost({ post }: { post: Post }) {
           <>
             <MessageMarkdown content={post.text} />
             <Attachments attachments={post.attachments} />
+            <PostReactions post={post} />
           </>
         )}
       </View>

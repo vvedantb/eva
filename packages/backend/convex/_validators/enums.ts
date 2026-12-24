@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { MESSAGE_REACTION_KEYS } from "@eva/shared/messageReactions";
 import { PREVIEW_WAKE_KINDS } from "@eva/shared/previewWake";
 import { BOARD_COLUMNS, WORK_STATUSES } from "@eva/shared/taskMeta";
 
@@ -76,6 +77,8 @@ export type ChatLogEntryKind = Infer<typeof chatLogEntryKindValidator>;
 export const FEEDBACK_SENTIMENTS = ["positive", "negative"] as const;
 export const feedbackSentimentValidator = literalUnion(FEEDBACK_SENTIMENTS);
 export type FeedbackSentiment = Infer<typeof feedbackSentimentValidator>;
+
+export const messageReactionKeyValidator = literalUnion(MESSAGE_REACTION_KEYS);
 
 export const FEEDBACK_AUTHORS = ["user", "agent"] as const;
 export const feedbackAuthorValidator = literalUnion(FEEDBACK_AUTHORS);
