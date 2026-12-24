@@ -79,12 +79,13 @@ export const create = authMutation({
   },
 });
 
+/** Changes only the fields it is given, so two edits of one tab cannot undo each other. */
 export const update = authMutation({
   args: {
     id: v.id("appTabs"),
-    name: v.string(),
-    icon: v.string(),
-    port: v.number(),
+    name: v.optional(v.string()),
+    icon: v.optional(v.string()),
+    port: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -92,15 +93,17 @@ export const update = authMutation({
     if (!tab) throw new Error("Tab not found");
     if (!(await hasRepoAccess(ctx.db, tab.repoId, ctx.userId)))
       throw new Error("Not authorized");
-    const existing = await ctx.db
-      .query("appTabs")
-      .withIndex("by_repo", (q) => q.eq("repoId", tab.repoId))
-      .take(SMALL_SET_LIMIT);
-    assertUniqueAppTabSlug(args.name, existing, args.id);
+    if (args.name !== undefined) {
+      const existing = await ctx.db
+        .query("appTabs")
+        .withIndex("by_repo", (q) => q.eq("repoId", tab.repoId))
+        .take(SMALL_SET_LIMIT);
+      assertUniqueAppTabSlug(args.name, existing, args.id);
+    }
     await ctx.db.patch(args.id, {
-      name: args.name.trim(),
-      icon: args.icon,
-      port: args.port,
+      ...(args.name !== undefined ? { name: args.name.trim() } : {}),
+      ...(args.icon !== undefined ? { icon: args.icon } : {}),
+      ...(args.port !== undefined ? { port: args.port } : {}),
     });
     return null;
   },

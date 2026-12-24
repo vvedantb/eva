@@ -99,7 +99,7 @@ export function SessionPlanCard({
     if (markdown === null) return;
     try {
       await onSave(markdown);
-      setEditing(false);
+      if (getMarkdownRef.current() === markdown) setEditing(false);
     } catch {
       return;
     }
