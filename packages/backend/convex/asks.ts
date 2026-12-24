@@ -16,7 +16,11 @@ export const listForChat = authQuery({
       text: v.string(),
       threadRootId: v.optional(v.id("messages")),
       message: v.optional(
-        v.object({ messageId: v.id("messages"), text: v.string() }),
+        v.object({
+          messageId: v.id("messages"),
+          text: v.string(),
+          sentAt: v.number(),
+        }),
       ),
     }),
   ),

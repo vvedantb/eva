@@ -24,8 +24,11 @@ export function askReply(ask: ChatAsk): {
   quote: AssistantCitation | null;
   mention: MentionItem<Id<"users">> | null;
 } {
+  const quote = ask.message
+    ? createCitation({ ...ask.message, author: "user", kind: "reply" })
+    : null;
   return {
-    quote: ask.message ? createCitation({ ...ask.message, author: "user" }) : null,
+    quote: quote && { ...quote, from: ask.name, sentAt: ask.message?.sentAt },
     mention: ask.askedBy
       ? { id: ask.askedBy, label: ask.name, badge: "Person", personUserId: ask.askedBy }
       : null,

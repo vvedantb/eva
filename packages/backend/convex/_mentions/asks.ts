@@ -42,7 +42,7 @@ export async function askedMessage(
   db: DatabaseReader,
   chatId: Id<"sessionChats">,
   ask: Ask,
-): Promise<{ messageId: Id<"messages">; text: string } | undefined> {
+): Promise<{ messageId: Id<"messages">; text: string; sentAt: number } | undefined> {
   if (ask.askedBy === undefined || ask.message === undefined) return undefined;
   const after = await db
     .query("messages")
@@ -59,6 +59,10 @@ export async function askedMessage(
       row.replyTo === undefined &&
       formatMessagePreview(row.content) === ask.message,
   );
-  const cited = message ? citeMessage(message) : null;
-  return message && cited ? { messageId: message._id, text: cited.text } : undefined;
+  const cited = message
+    ? citeMessage(message, { currentUserId: undefined, teammates: new Map() })
+    : null;
+  return message && cited
+    ? { messageId: message._id, text: cited.text, sentAt: message.timestamp }
+    : undefined;
 }
