@@ -100,27 +100,6 @@ async function refreshRow(
   await ctx.db.patch(existing._id, updates);
 }
 
-export const syncConnectedStatus = internalMutation({
-  args: { connectedIds: v.array(v.id("githubRepos")) },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const connectedSet = new Set(args.connectedIds);
-    const all = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("githubRepos")
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-
-    for (const repo of all) {
-      const shouldBeConnected = connectedSet.has(repo._id);
-      if (repo.connected !== shouldBeConnected) {
-        await ctx.db.patch(repo._id, { connected: shouldBeConnected });
-      }
-    }
-    return null;
-  },
-});
-
 export const cleanupStaleSubApps = internalMutation({
   args: {
     detectedApps: v.array(
