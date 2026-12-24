@@ -414,4 +414,24 @@ describe("pull request review actions", () => {
     await asUser.action(api.github.submitPrReview, { ...target, event: "APPROVE", body: "", comments: [] });
     expect(github.createReview).toHaveBeenCalledWith(expect.objectContaining({ commit_id: SEEN_SHA }));
   }, TIMEOUT_MS);
+
+  test("a merged pull request does not read as open from the cache", async () => {
+    const { ids, asUser } = await fixture();
+    let merged = false;
+    github.get.mockImplementation(async () => ({
+      data: {
+        number: 12, title: "Fix", merged, state: merged ? "closed" : "open", draft: false, user: null,
+        html_url: "https://example.test/pull/12", updated_at: "2026-12-24T00:00:00Z", additions: 1, deletions: 0, changed_files: 1,
+      },
+    }));
+    github.merge.mockImplementation(async () => {
+      merged = true;
+      return { data: { merged: true, sha: SEEN_SHA, message: "Merged" } };
+    });
+    const target = { repoId: ids.repoId, prNumber: 12 };
+
+    expect((await asUser.action(api.github.getPullRequestHeader, target)).status).toBe("open");
+    await asUser.action(api.github.mergePullRequest, { ...target, headSha: SEEN_SHA, method: "squash" });
+    expect((await asUser.action(api.github.getPullRequestHeader, target)).status).toBe("merged");
+  }, TIMEOUT_MS);
 });

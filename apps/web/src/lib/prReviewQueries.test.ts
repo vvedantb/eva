@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import type { Id, api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
-import { prefetchPrReview, prListQuery, prOverviewQuery, prErrorMessage, toPrDiffData } from "./prReviewQueries";
+import { prefetchPrReview, prListQuery, prOverviewQuery, prErrorMessage, putNewerResult, toPrDiffData } from "./prReviewQueries";
 
 const DIFF = `diff --git a/src/one.ts b/src/one.ts
 index 1111111..2222222 100644
@@ -118,5 +118,20 @@ test("Reviews keeps the prior list on refresh and deduplicates a moving page bou
     return { rows: [row(2), row(1)], next: null };
   }, repoId, "open");
   expect(await client.fetchQuery(options)).toEqual([row(3), row(2), row(1)]);
+  client.clear();
+});
+
+test("a fetch that started before a merge does not land on top of the reloaded pull request", async () => {
+  const repoId = z.custom<Id<"githubRepos">>().parse("repo");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const row = (title: string) => z.custom<FunctionReturnType<typeof api.github.getPullRequestOverview>>().parse({ title });
+  const slow = Promise.withResolvers<ReturnType<typeof row>>();
+  const query = prOverviewQuery(() => slow.promise, repoId, 4);
+  client.setQueryData(query.queryKey, row("cached"));
+  const refetch = client.fetchQuery(query).catch(() => undefined);
+  await putNewerResult(client, query.queryKey, () => row("merged"));
+  slow.resolve(row("open"));
+  await refetch;
+  expect(client.getQueryData(query.queryKey)?.title).toBe("merged");
   client.clear();
 });

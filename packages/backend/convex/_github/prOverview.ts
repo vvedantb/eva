@@ -795,6 +795,10 @@ export const mergePullRequest = action({
       sha: args.headSha,
       merge_method: args.method,
     });
+    await invalidatePrOverviewCache(ctx, {
+      repoId: args.repoId,
+      prNumber: args.prNumber,
+    });
 
     return {
       merged: data.merged,

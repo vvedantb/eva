@@ -2,7 +2,9 @@ import {
   experimental_streamedQuery as streamedQuery,
   queryOptions,
   skipToken,
+  type DataTag,
   type QueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api, Id } from "@eva/backend";
@@ -51,6 +53,21 @@ export function toPrDiffData(payload: PrDiffPayload): PrDiffData {
     repoUrl: payload.repoUrl,
     workBranch: payload.workBranch,
   };
+}
+
+/**
+ * Stores a newer result than the one the query is still fetching. The running
+ * fetch is dropped first, or its older answer would land on top.
+ */
+export async function putNewerResult<TData>(
+  client: QueryClient,
+  queryKey: DataTag<QueryKey, TData>,
+  update: (previous: TData | undefined) => TData | undefined,
+): Promise<void> {
+  if (client.getQueryData(queryKey) !== undefined) {
+    await client.cancelQueries({ queryKey, exact: true });
+  }
+  client.setQueryData<TData>(queryKey, update);
 }
 
 type ReviewBatch = FunctionReturnType<typeof api.github.listReviewBatch>;

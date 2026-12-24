@@ -96,7 +96,7 @@ function nestedId(value: JsonValue, field: string): string {
 
 function resetTurnState(): void {
   resetDaemonTurnStreamingState();
-  S.codexToolItemIds.clear();
+  S.inFlightToolIds.clear();
   activeTurnStartedAt = 0;
   finalText = "";
 }
