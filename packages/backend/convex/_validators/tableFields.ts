@@ -929,6 +929,7 @@ export const repoEventKindValidator = v.union(
   v.literal("pr_updated"),
   v.literal("mentioned"),
   v.literal("production_alert"),
+  v.literal("deploy_failed"),
 );
 
 export const automationTriggerValidator = v.union(

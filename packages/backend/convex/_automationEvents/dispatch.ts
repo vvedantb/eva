@@ -19,6 +19,7 @@ import { insertAutomationTask } from "../_automations/findings";
 import {
   ALERT_DEDUPE_WINDOW_MS,
   ciPassedValidator,
+  DEPLOY_FIX_HOLD_MS,
   EVENT_DEBOUNCE_MS,
   repoEventKey,
   repoEventTargetUrl,
@@ -67,6 +68,46 @@ function countCiAttempts(runs: ReadonlyArray<Doc<"automationRuns">>): number {
   ).length;
 }
 
+async function runsForKey(
+  db: DatabaseReader,
+  automationId: Id<"automations">,
+  eventKey: string,
+): Promise<Array<Doc<"automationRuns">>> {
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("automationRuns")
+      .withIndex("by_automation_and_eventKey", (q) =>
+        q.eq("automationId", automationId).eq("eventKey", eventKey),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
+async function hasOpenDeployFix(
+  db: DatabaseReader,
+  run: Doc<"automationRuns">,
+): Promise<boolean> {
+  if (run.eventKind !== "deploy_failed" || run.eventKey === undefined) {
+    return false;
+  }
+  const since = Date.now() - DEPLOY_FIX_HOLD_MS;
+  const runs = await runsForKey(db, run.automationId, run.eventKey);
+  const sessions = await Promise.all(
+    runs.flatMap(({ createdSessionId, startedAt }) =>
+      createdSessionId === undefined || startedAt < since
+        ? []
+        : [db.get(createdSessionId)],
+    ),
+  );
+  return sessions.some(
+    (session) =>
+      session !== null &&
+      session.deletedAt === undefined &&
+      session.archive === undefined &&
+      session.workStatus !== "done",
+  );
+}
+
 async function shouldQueue(
   ctx: MutationCtx,
   automation: Doc<"automations">,
@@ -74,14 +115,7 @@ async function shouldQueue(
   eventKey: string,
   chat: PrChat | null,
 ): Promise<boolean> {
-  const sameKey = await readAllPages((cursor) =>
-    pagedReader(ctx.db)
-      .query("automationRuns")
-      .withIndex("by_automation_and_eventKey", (q) =>
-        q.eq("automationId", automation._id).eq("eventKey", eventKey),
-      )
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-  );
+  const sameKey = await runsForKey(ctx.db, automation._id, eventKey);
   const waiting = sameKey.find((run) => run.status === "queued");
   if (waiting !== undefined) {
     const headSha = prEventHeadSha(event);
@@ -431,6 +465,7 @@ export const createTaskForEvent = internalMutation({
     const automation = await ctx.db.get(run.automationId);
     const repo = automation ? await ctx.db.get(automation.repoId) : null;
     if (!automation || !repo) return null;
+    if (await hasOpenDeployFix(ctx.db, run)) return null;
 
     const { sessionId, numId } = await insertAutomationTask(ctx, {
       automation,

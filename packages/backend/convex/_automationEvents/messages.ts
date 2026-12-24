@@ -1,4 +1,10 @@
-import { describeAlert, TRUSTED_ASSOCIATIONS, type RepoEvent } from "./events";
+import {
+  describeAlert,
+  describeFailedDeploy,
+  TRUSTED_ASSOCIATIONS,
+  type DeployFailedEvent,
+  type RepoEvent,
+} from "./events";
 import { AUTOMATION_COMMENT_MARKER } from "../_github/prComments";
 import { isDeployPreviewBot } from "@eva/shared/deployBots";
 
@@ -225,5 +231,14 @@ export function buildAlertTaskDescription(params: {
 }): string {
   return capLength(
     [describeAlert(params.event), params.instructions].join("\n\n"),
+  );
+}
+
+export function buildDeployTaskDescription(params: {
+  event: DeployFailedEvent;
+  instructions: string;
+}): string {
+  return capLength(
+    [describeFailedDeploy(params.event), params.instructions].join("\n\n"),
   );
 }
