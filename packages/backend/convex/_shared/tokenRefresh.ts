@@ -26,11 +26,11 @@ export async function refreshOnce<T>(
   while (Date.now() < deadline) {
     const stored = await read();
     if (stored.kind === "settled") return stored.value;
-    const claimed = await ctx.runMutation(
+    const leaseId = await ctx.runMutation(
       internal.sandboxDaemon.claimDaemonLaunchLease,
       { entityId, ttlMs: REFRESH_LEASE_MS },
     );
-    if (!claimed) {
+    if (leaseId === null) {
       await sleep(REFRESH_POLL_MS);
       continue;
     }
@@ -41,7 +41,7 @@ export async function refreshOnce<T>(
         : await current.refresh();
     } finally {
       await ctx.runMutation(internal.sandboxDaemon.releaseDaemonLaunchLease, {
-        entityId,
+        leaseId,
       });
     }
   }

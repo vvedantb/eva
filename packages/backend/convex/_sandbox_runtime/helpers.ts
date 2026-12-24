@@ -497,13 +497,13 @@ async function withSandboxLaunchLock<T>(
       ttlMs: SANDBOX_LAUNCH_LOCK_TTL_MS,
     });
   const waitStartedAt = Date.now();
-  let held = await claim();
-  while (!held && Date.now() - waitStartedAt < SANDBOX_LAUNCH_LOCK_WAIT_MS) {
+  let leaseId = await claim();
+  while (leaseId === null && Date.now() - waitStartedAt < SANDBOX_LAUNCH_LOCK_WAIT_MS) {
     await sleep(SANDBOX_LAUNCH_LOCK_POLL_MS);
-    held = await claim();
+    leaseId = await claim();
   }
   const waitedMs = Date.now() - waitStartedAt;
-  if (!held) {
+  if (leaseId === null) {
     console.warn(
       `[sandbox][launch] launch lock still held after ${waitedMs}ms — launching anyway entityId=${entityId} sandboxId=${sandboxId}`,
     );
@@ -515,9 +515,9 @@ async function withSandboxLaunchLock<T>(
   try {
     return await launch();
   } finally {
-    if (held) {
+    if (leaseId !== null) {
       await ctx.runMutation(internal.sandboxDaemon.releaseDaemonLaunchLease, {
-        entityId: key,
+        leaseId,
       });
     }
   }

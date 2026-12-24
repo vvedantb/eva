@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { IconArrowBackUp } from "@tabler/icons-react";
 import { Button, PromptInputProvider, chatInputContainerClass, cn, toast } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
@@ -98,12 +99,12 @@ function ReplyComposerBody({
       if (mention) mention.reset();
       setText("");
       files.clear();
-      if (mention) mention.focus();
     } catch (err) {
       console.error("Failed to post reply:", err);
       toast.error("Could not post the reply. Your text has been kept.");
     }
-    setPhase("editing");
+    flushSync(() => setPhase("editing"));
+    mention?.focus();
   };
 
   const fillRequest = (text: string) => {
@@ -141,6 +142,7 @@ function ReplyComposerBody({
           value: text,
           onValueChange: setText,
           onEnterSubmit: handleSubmit,
+          disabled: phase === "sending",
           placeholder,
           extraPeopleItems: [EVA_MENTION_ITEM],
           className:

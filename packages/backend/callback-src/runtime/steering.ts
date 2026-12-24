@@ -1,7 +1,12 @@
-import { unwrapConvexMutationPayload } from "../http/convexClient.js";
+import { CLAIM_MUTATION } from "../config.js";
+import {
+  callConvexWithRetry,
+  unwrapConvexMutationPayload,
+} from "../http/convexClient.js";
 import { pushSteerStep } from "../parse/canonical.js";
 import type { JsonValue } from "../types.js";
-import { isJsonObject } from "../utils.js";
+import { isJsonObject, log } from "../utils.js";
+import { entityMutationArgs } from "./daemonProcess.js";
 
 export type SteerHandoff = { id: string; text: string; prompt: string };
 type SteerAck = { id: string; delivered: boolean };
@@ -37,7 +42,31 @@ export function steerClaimArgs(acceptSteer: boolean): {
 export function confirmSteerAcks(
   sent: ReturnType<typeof steerClaimArgs>,
 ): void {
-  pendingAcks.splice(0, sent.steerAcks?.length ?? 0);
+  const confirmed = new Set(sent.steerAcks);
+  const waiting = pendingAcks.filter((ack) => !confirmed.has(ack));
+  pendingAcks.splice(0, pendingAcks.length, ...waiting);
+}
+
+/**
+ * Confirms taken steers before a turn reports its end: the end puts every
+ * unconfirmed steer back in the queue, and the agent would then run it twice.
+ */
+export async function flushSteerAcks(): Promise<void> {
+  const sent = steerClaimArgs(false);
+  if (sent.steerAcks === undefined || !CLAIM_MUTATION) return;
+  try {
+    await callConvexWithRetry(
+      "mutation",
+      CLAIM_MUTATION,
+      entityMutationArgs({ ...sent, acksOnly: true }),
+    );
+    confirmSteerAcks(sent);
+  } catch (error) {
+    log(
+      "daemon: steer confirmation failed — " +
+        (error instanceof Error ? error.message : String(error)),
+    );
+  }
 }
 
 export async function deliverSteers(

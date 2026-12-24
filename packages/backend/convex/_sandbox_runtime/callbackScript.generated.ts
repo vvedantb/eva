@@ -5543,6 +5543,56 @@ async function bootWarmDaemon(params) {
   }
 }
 
+// packages/backend/callback-src/runtime/steering.ts
+var pendingAcks = [];
+function readSteers(result) {
+  const payload = unwrapConvexMutationPayload(result);
+  const field = payload?.steers;
+  if (!Array.isArray(field)) return [];
+  const steers = [];
+  for (const item of field) {
+    if (!isJsonObject(item)) {
+      continue;
+    }
+    const { id, text, prompt } = item;
+    if (typeof id === "string" && typeof text === "string") {
+      steers.push({ id, text, prompt: typeof prompt === "string" ? prompt : text });
+    }
+  }
+  return steers;
+}
+function steerClaimArgs(acceptSteer) {
+  return pendingAcks.length > 0 ? { acceptSteer, steerAcks: [...pendingAcks] } : { acceptSteer };
+}
+function confirmSteerAcks(sent) {
+  const confirmed = new Set(sent.steerAcks);
+  const waiting = pendingAcks.filter((ack) => !confirmed.has(ack));
+  pendingAcks.splice(0, pendingAcks.length, ...waiting);
+}
+async function flushSteerAcks() {
+  const sent = steerClaimArgs(false);
+  if (sent.steerAcks === void 0 || !CLAIM_MUTATION) return;
+  try {
+    await callConvexWithRetry(
+      "mutation",
+      CLAIM_MUTATION,
+      entityMutationArgs({ ...sent, acksOnly: true })
+    );
+    confirmSteerAcks(sent);
+  } catch (error) {
+    log(
+      "daemon: steer confirmation failed \\u2014 " + (error instanceof Error ? error.message : String(error))
+    );
+  }
+}
+async function deliverSteers(steers, inject) {
+  for (const steer of steers) {
+    const delivered = await inject(steer.prompt).catch(() => false);
+    if (delivered) pushSteerStep(steer.text);
+    pendingAcks.push({ id: steer.id, delivered });
+  }
+}
+
 // packages/backend/callback-src/runtime/completion.ts
 import {
   existsSync as existsSync6,
@@ -5932,6 +5982,7 @@ async function sendTurnCompletion(mutation, args) {
     const value = args[field];
     if (typeof value === "string") args[field] = redactSecrets(value);
   }
+  await flushSteerAcks();
   appendTurnCheckpoint(args);
   releaseTurnLeaseForCompletion();
   await callConvexWithRetry("mutation", mutation, args);
@@ -6648,8 +6699,8 @@ function attachmentExtensionForMimeType(mimeType) {
   if (known) return known;
   return type.startsWith("image/") ? ".png" : ".bin";
 }
-function attachmentSandboxPath(index, extension) {
-  return \`/tmp/eva-attachment-\${index}\${extension}\`;
+function attachmentSandboxPath(turnId, index, extension) {
+  return \`/tmp/eva-attachment-\${turnId}-\${index}\${extension}\`;
 }
 function buildAttachmentPromptNote(paths2) {
   if (paths2.length === 0) return "";
@@ -6675,6 +6726,7 @@ async function materializeTurnAttachments(turn) {
         continue;
       }
       const path3 = attachmentSandboxPath(
+        turn.turnLease.turnId,
         index,
         attachmentExtensionForMimeType(
           response.headers.get("content-type") ?? ""
@@ -6690,38 +6742,6 @@ async function materializeTurnAttachments(turn) {
   }
   if (paths2.length === 0) return;
   turn.prompt += buildAttachmentPromptNote(paths2);
-}
-
-// packages/backend/callback-src/runtime/steering.ts
-var pendingAcks = [];
-function readSteers(result) {
-  const payload = unwrapConvexMutationPayload(result);
-  const field = payload?.steers;
-  if (!Array.isArray(field)) return [];
-  const steers = [];
-  for (const item of field) {
-    if (!isJsonObject(item)) {
-      continue;
-    }
-    const { id, text, prompt } = item;
-    if (typeof id === "string" && typeof text === "string") {
-      steers.push({ id, text, prompt: typeof prompt === "string" ? prompt : text });
-    }
-  }
-  return steers;
-}
-function steerClaimArgs(acceptSteer) {
-  return pendingAcks.length > 0 ? { acceptSteer, steerAcks: [...pendingAcks] } : { acceptSteer };
-}
-function confirmSteerAcks(sent) {
-  pendingAcks.splice(0, sent.steerAcks?.length ?? 0);
-}
-async function deliverSteers(steers, inject) {
-  for (const steer of steers) {
-    const delivered = await inject(steer.prompt).catch(() => false);
-    if (delivered) pushSteerStep(steer.text);
-    pendingAcks.push({ id: steer.id, delivered });
-  }
 }
 
 // node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/index.js

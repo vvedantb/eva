@@ -139,6 +139,7 @@ export function ReviewComposer({
             ref={field}
             accessibilityLabel={activeMode === "comment" ? "Comment on this pull request" : "Review summary"}
             value={body}
+            editable={!posting}
             onChangeText={activeMode === "comment" ? setCommentBody : setReviewBody}
             placeholder={
               activeMode === "comment" ? "Leave a comment" : event === "REQUEST_CHANGES" ? "What has to change?" : "Leave a summary…"

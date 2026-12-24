@@ -16,11 +16,13 @@ import {
   recordPullRequest,
   setPullRequestState,
 } from "../_pullRequests/store";
+import { isLivePrState } from "@eva/shared";
 import { notifyIfSessionPrsSettled } from "./prSettled";
 import {
   schedulePrTitleSync,
   syncPrTitleIfRenamed,
 } from "../_github/prTitleSync";
+import { isRestoring } from "./setupGate";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findEntitySession, isStandaloneSession } from "./owner";
@@ -137,7 +139,7 @@ export const setSessionPrState = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const row = await findPullRequestByUrl(ctx.db, args.prUrl);
-    if (!row) return null;
+    if (!row || !isLivePrState(row.state)) return null;
     await setPullRequestState(ctx, row, { state: args.prState });
     await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
     await notifyIfSessionPrsSettled(ctx, args.sessionId, row.state);
@@ -344,12 +346,14 @@ const RESTORE_HOLD_MS = 3 * 60_000;
 
 /**
  * Holds the session for a workspace restore: until `finishRestore`, no agent
- * takes a turn. False when a turn is already open.
+ * takes a turn. False when a turn is already open or another restore runs.
  */
 export const beginRestore = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.boolean(),
   handler: async (ctx, { sessionId }) => {
+    const session = await ctx.db.get(sessionId);
+    if (!session || isRestoring(session)) return false;
     if (await hasOpenChatTurn(ctx.db, sessionId)) return false;
     await ctx.db.patch(sessionId, {
       restoringUntil: Date.now() + RESTORE_HOLD_MS,
