@@ -17,7 +17,6 @@ import {
   setPullRequestState,
 } from "../_pullRequests/store";
 import { isLivePrState } from "@eva/shared";
-import { notifyIfSessionPrsSettled } from "./prSettled";
 import {
   schedulePrTitleSync,
   syncPrTitleIfRenamed,
@@ -142,7 +141,6 @@ export const setSessionPrState = internalMutation({
     if (!row || !isLivePrState(row.state)) return null;
     await setPullRequestState(ctx, row, { state: args.prState });
     await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
-    await notifyIfSessionPrsSettled(ctx, args.sessionId, row.state);
     return null;
   },
 });

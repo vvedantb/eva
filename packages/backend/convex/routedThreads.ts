@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { DatabaseReader, MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   authMutation,
@@ -88,7 +88,7 @@ const messageSummary = v.object({
   createdAt: v.number(),
 });
 
-const AVE_HREF = "/ave";
+export const AVE_HREF = "/ave";
 
 function normalizeTopicKey(raw: string): string {
   const slug = raw
@@ -624,33 +624,36 @@ export const listMessages = authQuery({
   },
 });
 
+/** The open questions Eva sent to this person that they have not answered. */
+export async function questionsWaitingFor(
+  db: DatabaseReader,
+  userId: Id<"users">,
+): Promise<Doc<"routedThreads">[]> {
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("routedParticipants")
+      .withIndex("by_user_and_needsReply_and_lastMessage", (q) =>
+        q.eq("userId", userId).eq("needsReply", true),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  const threads = await Promise.all(rows.map((row) => db.get(row.threadId)));
+  const openThreads = threads.filter(
+    (thread): thread is Doc<"routedThreads"> =>
+      thread !== null && OPEN_STATUSES.has(thread.status),
+  );
+  const teamIds = [...new Set(openThreads.map((thread) => thread.teamId))];
+  const access = await Promise.all(
+    teamIds.map((teamId) => hasTeamAccess(db, teamId, userId)),
+  );
+  const accessibleTeams = new Set(teamIds.filter((_, i) => access[i]));
+  return openThreads.filter((thread) => accessibleTeams.has(thread.teamId));
+}
+
 export const countWaitingForMe = authQuery({
   args: {},
   returns: v.number(),
-  handler: async (ctx) => {
-    const rows = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("routedParticipants")
-        .withIndex("by_user_and_needsReply_and_lastMessage", (q) =>
-          q.eq("userId", ctx.userId).eq("needsReply", true),
-        )
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    const threads = await Promise.all(
-      rows.map((row) => ctx.db.get(row.threadId)),
-    );
-    const openThreads = threads.filter(
-      (thread): thread is Doc<"routedThreads"> =>
-        thread !== null && OPEN_STATUSES.has(thread.status),
-    );
-    const teamIds = [...new Set(openThreads.map((thread) => thread.teamId))];
-    const access = await Promise.all(
-      teamIds.map((teamId) => hasTeamAccess(ctx.db, teamId, ctx.userId)),
-    );
-    const accessibleTeams = new Set(teamIds.filter((_, i) => access[i]));
-    return openThreads.filter((thread) => accessibleTeams.has(thread.teamId))
-      .length;
-  },
+  handler: async (ctx) => (await questionsWaitingFor(ctx.db, ctx.userId)).length,
 });
 
 export const reply = authMutation({

@@ -178,6 +178,7 @@ export const notifyUserFromAgent = internalMutation({
     title: v.string(),
     message: v.optional(v.string()),
     urgency: notificationUrgencyValidator,
+    needsDecision: v.boolean(),
     chat: v.optional(notifiedChatValidator),
   },
   returns: v.id("notifications"),
@@ -185,12 +186,15 @@ export const notifyUserFromAgent = internalMutation({
     const userId = ctx.db.normalizeId("users", args.userId);
     if (!userId) throw new Error("Unknown user.");
     const hit = args.chat ? await notifiedChat(ctx, args.chat) : null;
+    if (args.needsDecision && !hit) {
+      throw new Error("Name the chat where the user can give their decision.");
+    }
     return await createNotification(ctx, {
       userId,
-      type: "system",
+      type: args.needsDecision ? "decision" : "system",
       title: args.title,
       message: args.message,
-      urgency: args.urgency,
+      urgency: args.needsDecision ? undefined : args.urgency,
       ...(hit ? chatLink(hit) : {}),
     });
   },

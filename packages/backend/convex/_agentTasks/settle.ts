@@ -11,7 +11,6 @@ import { findMainChat } from "../_sessionChats/helpers";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
 import { listOwnerPullRequests, taskPrSummary } from "../_pullRequests/store";
 import { taskBranchName } from "../_git/branchNames";
-import { notifySubscribers } from "../taskSubscribers";
 import { logTaskEvent } from "./taskEvents";
 import { onProjectTasksChanged } from "../functions";
 import { reconcileTaskCloseTimes } from "./closeTimes";
@@ -87,8 +86,7 @@ export async function taskRunPending(
  * (`settleTaskOnTurnClose`, and the end of the turn's workflow), so a PR
  * merged mid-turn settles once the turn's workflow has published its branch
  * (`taskRunPending`). A standalone session never settles here (#1967): its
- * owner is told (`notifyIfSessionPrsSettled`) and presses Mark as Done. True
- * when the status moved.
+ * owner presses Mark as Done. True when the status moved.
  */
 export async function settleSessionPrs(
   ctx: MutationCtx,
@@ -100,19 +98,12 @@ export async function settleSessionPrs(
   const projectId = session.projectId;
   if (projectId === undefined) return false;
   if (session.workStatus === "done") return false;
-  const { prState, prUrl } = await taskPrSummary(ctx.db, sessionId);
+  const { prState } = await taskPrSummary(ctx.db, sessionId);
   if (prState !== "merged") return false;
   if (await taskRunPending(ctx, sessionId, ownWorkflowId)) return false;
 
   await ctx.db.patch(sessionId, { workStatus: "done", updatedAt: Date.now() });
   await cancelTaskRunSchedule(ctx, sessionId);
-  await notifySubscribers(ctx, {
-    sessionId,
-    type: "task_complete",
-    title: `PR merged — "${session.title}" moved to done`,
-    message: `GitHub merged ${prUrl ?? "the PR"}. Task moved to done.`,
-    repoId: session.repoId,
-  });
   await logTaskEvent(
     ctx,
     sessionId,

@@ -25,7 +25,7 @@ import {
   notificationEmailFor,
   notificationPushes,
   resolveNotificationPrefs,
-  waitsForReply,
+  outlastsReading,
   type RoutableNotification,
 } from "@eva/shared/notificationRouting";
 
@@ -34,6 +34,7 @@ const DIGEST_NOTIFICATION_LIMIT = 50;
 const CONTEXT_LABEL_TYPES: ReadonlySet<string> = new Set([
   "mention",
   "routed_question",
+  "decision",
   "thread_reply",
   "thread_answer",
 ]);
@@ -264,27 +265,6 @@ export async function remindNotification(
   }
 }
 
-/**
- * Fans one notification out to `userIds`, skipping the actor and anyone in
- * `alreadyNotified` (e.g. reached by a higher-signal mention). Returns the
- * running set of notified ids so callers can chain their own dedup set.
- */
-export async function notifyUsers(
-  ctx: MutationCtx,
-  userIds: Iterable<Id<"users">>,
-  notification: Omit<Parameters<typeof createNotification>[1], "userId">,
-  opts: { actorId?: Id<"users">; alreadyNotified?: Set<string> } = {},
-): Promise<Set<string>> {
-  const notified = opts.alreadyNotified ?? new Set<string>();
-  for (const userId of userIds) {
-    if (opts.actorId && userId === opts.actorId) continue;
-    if (notified.has(userId)) continue;
-    await createNotification(ctx, { ...notification, userId });
-    notified.add(userId);
-  }
-  return notified;
-}
-
 export function truncateNotificationText(content: string): string | null {
   const trimmed = content.trim();
   if (!trimmed) return null;
@@ -404,19 +384,15 @@ export async function ownedNotifications(
  * filter, so a run of archived rows shortens it rather than paging past them.
  */
 export const list = authQuery({
-  args: {
-    history: v.optional(v.boolean()),
-  },
+  args: {},
   returns: v.array(notificationValidator),
-  handler: async (ctx, args) => {
+  handler: async (ctx) => {
     const recent = await ctx.db
       .query("notifications")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
       .order("desc")
       .take(100);
-    return args.history === true
-      ? recent
-      : recent.filter((n) => n.archivedAt === undefined);
+    return recent.filter((n) => n.archivedAt === undefined);
   },
 });
 
@@ -437,7 +413,7 @@ export const listMentions = authQuery({
 /**
  * Marks a single notification as read (its toast was opened). An ask stays
  * unread: it waits until the person answers the asker or dismisses it
- * (`waitsForReply`).
+ * (`outlastsReading`).
  */
 export const markAsRead = authMutation({
   args: { id: v.id("notifications") },
@@ -446,7 +422,7 @@ export const markAsRead = authMutation({
     const notification = await ctx.db.get(args.id);
     if (!notification || notification.userId !== ctx.userId)
       throw new Error("Not found");
-    if (!notification.read && !waitsForReply(notification)) {
+    if (!notification.read && !outlastsReading(notification)) {
       await ctx.db.patch(args.id, { read: true });
     }
     return null;

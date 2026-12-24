@@ -100,7 +100,7 @@ async function answeredPeople(
   ]);
 }
 
-const SETTLED_BY_POSTING = [...NEEDS_YOU_TYPES, "thread_answer", "system"] as const;
+const SETTLED_BY_POSTING = [...NEEDS_YOU_TYPES, "routed_question", "thread_answer", "system"] as const;
 
 async function settleOwnNotifications(
   ctx: MutationCtx,

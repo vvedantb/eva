@@ -1,19 +1,10 @@
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { loadWorkSession } from "./_sessions/record";
-import { notifyUsers } from "./notifications";
 import { authQuery, authMutation, getTaskWithAccess, hasTaskAccess } from "./functions";
-import {
-  LIST_LIMIT,
-  READ_PAGE_SIZE,
-  pagedReader,
-  readAllPages,
-} from "./_shared/readLimits";
-import {
-  taskSubscriberFields,
-  type notificationTypeValidator,
-} from "./validators";
+import { LIST_LIMIT } from "./_shared/readLimits";
+import { taskSubscriberFields } from "./validators";
 
 const taskSubscriberDocValidator = v.object({
   _id: v.id("taskSubscribers"),
@@ -47,46 +38,6 @@ export async function ensureSubscribed(
     createdAt: now,
     updatedAt: now,
   });
-}
-
-/**
- * Fans a notification out to every active subscriber of a work session, skipping the
- * actor who triggered the event and anyone already notified by a higher-signal
- * path (e.g. a mention). Returns the running set of notified user IDs so callers
- * can chain it with their own dedup set.
- */
-export async function notifySubscribers(
-  ctx: MutationCtx,
-  params: {
-    sessionId: Id<"sessions">;
-    type: Infer<typeof notificationTypeValidator>;
-    title: string;
-    message?: string;
-    repoId?: Id<"githubRepos">;
-    projectId?: Id<"projects">;
-    actorId?: Id<"users">;
-    alreadyNotified?: Set<string>;
-  },
-): Promise<Set<string>> {
-  const subscribers = await readAllPages((cursor) =>
-    pagedReader(ctx.db)
-      .query("taskSubscribers")
-      .withIndex("by_session", (q) => q.eq("sessionId", params.sessionId))
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-  );
-  return notifyUsers(
-    ctx,
-    subscribers.filter((sub) => sub.subscribed).map((sub) => sub.userId),
-    {
-      type: params.type,
-      title: params.title,
-      message: params.message,
-      repoId: params.repoId,
-      projectId: params.projectId,
-      sessionId: params.sessionId,
-    },
-    { actorId: params.actorId, alreadyNotified: params.alreadyNotified },
-  );
 }
 
 export const listByTask = authQuery({

@@ -1,11 +1,8 @@
 import { api, type Id } from "@eva/backend";
-import { getNotificationAppearance } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { InboxRow } from "@eva/shared/inbox";
 import { IconX } from "@tabler/icons-react-native";
 import {
-  Avatar,
-  AvatarFallback,
   Button,
   SwipeableRow,
   swipeActionsAccessibility,
@@ -18,7 +15,6 @@ import { openAppLink } from "@/push/openLink";
 import { timeAgo } from "@/ui/format";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
-import { NOTIFICATION_ICONS, toneColors } from "./notificationAppearance";
 
 export type InboxRepo = { label: string; logoUrl?: string | null };
 
@@ -39,9 +35,6 @@ export function InboxRowItem({
   const actions: SwipeAction[] = dismissId
     ? [{ key: "dismiss", label: "Dismiss", icon: IconX, onPress: () => onDismiss(dismissId), exits: true }]
     : [];
-  const appearance = row.notice ? getNotificationAppearance(row.notice) : undefined;
-  const Glyph = appearance ? NOTIFICATION_ICONS[appearance.icon] : undefined;
-  const tone = appearance ? toneColors(appearance.tone, scheme) : undefined;
   return (
     <SwipeableRow trailingActions={actions} enabled={actions.length > 0}>
       <View className="flex-row items-center gap-3 px-4">
@@ -52,26 +45,15 @@ export function InboxRowItem({
           onPress={open}
           className="min-w-0 flex-1 flex-row items-center gap-3 py-3 active:opacity-70"
         >
-          <View className="w-1.5 items-center">
-            {row.unread ? (
-              <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: EVA_THEME[scheme].primary }} />
-            ) : null}
-          </View>
           {repo ? (
             <RepoMark repo={repo} />
-          ) : Glyph && tone ? (
-            <Avatar size={32} style={{ backgroundColor: EVA_THEME[scheme].muted }}>
-              <AvatarFallback style={{ backgroundColor: tone.tint }}>
-                <Glyph size={16} color={tone.glyph} />
-              </AvatarFallback>
-            </Avatar>
           ) : null}
           <View className="min-w-0 flex-1">
             <View className="min-w-0 flex-row items-center gap-1.5">
               <Text
                 numberOfLines={1}
-                className={row.unread ? "min-w-0 flex-1 font-instrument-sans-medium text-sm" : "min-w-0 flex-1 font-instrument-sans text-sm"}
-                style={row.unread ? { color: EVA_THEME[scheme].foreground, fontWeight: "500" } : { color: muted }}
+                className="min-w-0 flex-1 font-instrument-sans-medium text-sm"
+                style={{ color: EVA_THEME[scheme].foreground, fontWeight: "500" }}
               >
                 {row.title}
               </Text>
@@ -94,9 +76,6 @@ export function InboxRowItem({
         >
           {timeAgo(row.at)}
         </Text>
-        {Glyph && tone && appearance ? (
-          <Glyph size={16} color={tone.glyph} accessibilityLabel={appearance.label} />
-        ) : null}
       </View>
     </SwipeableRow>
   );

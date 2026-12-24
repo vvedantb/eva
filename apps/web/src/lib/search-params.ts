@@ -18,7 +18,6 @@ import {
   PROJECT_STAGES,
 } from "@eva/shared/projectView";
 import {
-  parseAsBoolean,
   parseAsString,
   parseAsStringLiteral,
   parseAsArrayOf,
@@ -317,10 +316,6 @@ export function isAutomationTab(s: string): s is AutomationTab {
 export const AUTOMATION_DEFAULT_TAB: AutomationTab = "latest";
 
 export const inboxSelectedParser = parseAsString.withOptions(searchOptions);
-
-export const inboxHistoryParser = parseAsBoolean
-  .withDefault(false)
-  .withOptions(searchOptions);
 
 export const messageLinkParser = parseAsString.withOptions(searchOptions);
 export const previewCommentLinkParser = parseAsString.withOptions(searchOptions);

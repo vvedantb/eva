@@ -426,7 +426,6 @@ import type * as _sessions_owner from "../_sessions/owner.js";
 import type * as _sessions_ownerState from "../_sessions/ownerState.js";
 import type * as _sessions_pendingTurnRecovery from "../_sessions/pendingTurnRecovery.js";
 import type * as _sessions_personal from "../_sessions/personal.js";
-import type * as _sessions_prSettled from "../_sessions/prSettled.js";
 import type * as _sessions_prompts from "../_sessions/prompts.js";
 import type * as _sessions_queries from "../_sessions/queries.js";
 import type * as _sessions_quietMessages from "../_sessions/quietMessages.js";
@@ -1096,7 +1095,6 @@ declare const fullApi: ApiFromModules<{
   "_sessions/ownerState": typeof _sessions_ownerState;
   "_sessions/pendingTurnRecovery": typeof _sessions_pendingTurnRecovery;
   "_sessions/personal": typeof _sessions_personal;
-  "_sessions/prSettled": typeof _sessions_prSettled;
   "_sessions/prompts": typeof _sessions_prompts;
   "_sessions/queries": typeof _sessions_queries;
   "_sessions/quietMessages": typeof _sessions_quietMessages;

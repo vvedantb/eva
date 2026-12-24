@@ -23,8 +23,7 @@ export function answerInInboxFrame(
         ? embedFocus("thread")
         : row.dismissId !== undefined
           ? embedAskReply(row.dismissId)
-          : undefined;
-  if (!message) return;
+          : embedFocus("composer");
   frame.focus();
   window_.postMessage(message, window.location.origin);
 }

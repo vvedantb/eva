@@ -6,13 +6,12 @@ import { useQueryState } from "nuqs";
 import { IconInbox } from "@tabler/icons-react";
 import {
   inboxChatRefFromHref,
-  inboxHistoryRow,
   inboxRows,
   type InboxRow,
 } from "@eva/shared/inbox";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { usePageTitleSync } from "@/lib/contexts/PageTitleContext";
-import { inboxHistoryParser, inboxSelectedParser } from "@/lib/search-params";
+import { inboxSelectedParser } from "@/lib/search-params";
 import { PageHeader } from "@/lib/components/PageHeader";
 import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import { InboxList } from "@/lib/components/inbox/InboxList";
@@ -32,17 +31,11 @@ export function InboxClient({
 } = {}) {
   const navigate = useNavigate();
   usePageTitleSync("Inbox");
-  const [history, setHistory] = useQueryState("history", inboxHistoryParser);
   const waiting = useQuery(
     api.needsYou.list,
-    history ? "skip" : repoId === undefined ? {} : { repoId },
+    repoId === undefined ? {} : { repoId },
   );
-  const feed = useQuery(api.notifications.list, history ? { history: true } : "skip");
-  const rows: InboxRow[] | undefined = history
-    ? feed
-        ?.filter((n) => repoId === undefined || n.repoId === repoId)
-        .map(inboxHistoryRow)
-    : waiting && inboxRows(waiting);
+  const rows: InboxRow[] | undefined = waiting && inboxRows(waiting);
   const repos = useQuery(api.githubRepos.list, {});
   const repoById = new Map<Id<"githubRepos">, RepoWithLogo>(
     (repos ?? []).map((repo) => [repo._id, repo]),
@@ -111,14 +104,9 @@ export function InboxClient({
             <PageHeader title="Inbox" layout="wide" />
             <InboxList
               rows={rows}
-              history={history}
               repoById={repoById}
               selectedKey={selected?.key ?? null}
               onSelect={select}
-              onHistoryChange={(next) => {
-                setSelectedKey(null);
-                void setHistory(next ? true : null);
-              }}
             />
           </div>
         )}
