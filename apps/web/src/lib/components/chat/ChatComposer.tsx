@@ -60,6 +60,7 @@ import type {
 } from "@/lib/components/chat/chatBodyUtils";
 import type { ComposerPredictionTarget } from "@/lib/hooks/useComposerPrediction";
 import { useQueuedMessageMutations } from "@eva/shared/queuedMessageMutations";
+import { PendingQuotesPanel } from "@/lib/components/chat/PendingQuotesPanel";
 import { PendingSketchDrain } from "@/lib/components/chat/_components/PendingSketchDrain";
 
 export type LocalChatDraft = {
@@ -320,6 +321,7 @@ export function ChatComposer({
         renderContent={renderQueuedContent}
       />
       {judgesDraft && <ComposerReadinessBanner readiness={readiness} />}
+      <PendingQuotesPanel />
     </>
   );
 

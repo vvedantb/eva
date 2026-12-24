@@ -1,5 +1,8 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import type { AssistantCitation } from "@eva/shared/assistantCitation";
+import {
+  addCitation,
+  type AssistantCitation,
+} from "@eva/shared/assistantCitation";
 
 interface PendingCitationsValue {
   readonly items: ReadonlyArray<AssistantCitation>;
@@ -33,7 +36,7 @@ export function PendingCitationsProvider({
     items,
     highlightedMessageId,
     add: (citation) => {
-      setItems((current) => [...current, citation]);
+      setItems((current) => addCitation(current, citation));
     },
     remove: (citationId) => {
       setItems((current) =>

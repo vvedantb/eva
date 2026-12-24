@@ -54,6 +54,7 @@ import {
   IconGitFork,
   IconMessages,
   IconLink,
+  IconQuote,
   IconPlayerStop,
 } from "@tabler/icons-react";
 import {
@@ -164,6 +165,7 @@ interface ChatMessageProps {
   citeHighlight?: boolean;
   linkHighlight?: boolean;
   onFork?: (messageId: string) => void;
+  onQuoteReply?: (message: ChatBodyMessage) => void;
   onReply?: (messageId: string) => void;
   onRetryTurn?: (
     content: string,
@@ -206,6 +208,7 @@ export function ChatMessage({
   citeHighlight = false,
   linkHighlight = false,
   onFork,
+  onQuoteReply,
   onReply,
   onRetryTurn,
   precedingUser,
@@ -238,6 +241,7 @@ export function ChatMessage({
   const rowActions = [
     streaming ? undefined : buildLinkAction(message._id),
     buildForkAction(onFork, message._id),
+    streaming ? undefined : buildQuoteReplyAction(onQuoteReply, message),
     streaming ? undefined : buildReplyAction(onReply, message._id),
     ...checkpoint.items,
   ].filter((action): action is ChatMessageActionItem => action !== undefined);
@@ -414,6 +418,21 @@ function buildForkAction(
         label: messageMenuLabel("fork"),
         icon: <IconGitFork className="size-4" />,
         onClick: () => onFork(messageId),
+      }
+    : undefined;
+}
+
+function buildQuoteReplyAction(
+  onQuoteReply: ChatMessageProps["onQuoteReply"],
+  message: ChatBodyMessage,
+): ChatMessageActionItem | undefined {
+  return onQuoteReply
+    ? {
+        key: "quote-reply",
+        label: messageMenuLabel("quote-reply"),
+        icon: <IconQuote className="size-4" />,
+        onClick: () => onQuoteReply(message),
+        movesFocus: true,
       }
     : undefined;
 }

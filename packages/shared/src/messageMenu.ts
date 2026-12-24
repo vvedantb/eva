@@ -2,6 +2,7 @@ import type { FeedbackSentiment } from "./chatFeedback";
 import { DIFF_TURN_LABEL, restoreTurnLabel } from "./turnCheckpoint";
 
 export const MESSAGE_MENU_ACTIONS = [
+  "quote-reply",
   "reply",
   "copy",
   "copy-markdown",
@@ -19,6 +20,7 @@ export const MESSAGE_MENU_BUTTON_LABEL = "Message actions";
 export type MessageMenuActionKey = (typeof MESSAGE_MENU_ACTIONS)[number];
 
 const LABELS: Record<Exclude<MessageMenuActionKey, "turn-restore">, string> = {
+  "quote-reply": "Reply",
   reply: "Reply in thread",
   copy: "Copy message",
   "copy-markdown": "Copy as markdown",
