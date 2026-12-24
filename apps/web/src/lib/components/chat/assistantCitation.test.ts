@@ -98,7 +98,19 @@ describe("assistant citations", () => {
     expect(parseCitationSegments(formatCitationBlock(reply))).toMatchObject([
       { kind: "citation", messageId: "m2", text: "Looks good" },
     ]);
-    expect(addCitation([reply], { ...reply, id: "again" })).toEqual([reply]);
+  });
+
+  test("keeps one reply and every cited passage", () => {
+    const first = citeMessage({ _id: "m1", role: "user", content: "First" });
+    const second = citeMessage({ _id: "m2", role: "user", content: "Second" });
+    const passage = createCitation({ messageId: "m3", text: "A passage" });
+    const other = createCitation({ messageId: "m3", text: "Another" });
+    if (!first || !second || !passage || !other) throw new Error("no quote");
+    const pending = [first, passage, other, passage, second].reduce(
+      addCitation,
+      [],
+    );
+    expect(pending).toEqual([second, passage, other]);
   });
 
   test("cuts a long message to the quote limit", () => {
