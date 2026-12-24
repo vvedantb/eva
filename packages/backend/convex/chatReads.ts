@@ -171,20 +171,10 @@ export const isUnread = authQuery({
 
 const VISIT_WRITE_INTERVAL_MS = 60_000;
 
-export function inboxRank(entity: Parameters<typeof lastChatActivityAt>[0]): number {
-  return -(lastChatActivityAt(entity) ?? 0);
-}
-
-function nestedRead(db: DatabaseReader, entity: ChatEntity): true | undefined {
-  if (db.normalizeId("sessionChats", entity._id)) return true;
-  return "status" in entity && coordinatorProjectId(entity) !== undefined ? true : undefined;
-}
-
 async function upsertReadRow(
   ctx: MutationCtx,
   userId: Id<"users">,
   entity: ChatEntity,
-  seen: boolean,
 ): Promise<void> {
   if (entity.repoId === undefined) return;
   const row = await getReadRow(ctx.db, userId, entity._id);
@@ -194,11 +184,8 @@ async function upsertReadRow(
     await ctx.db.insert("chatReads", {
       userId,
       parentId: entity._id,
-      inboxNested: nestedRead(ctx.db, entity),
-      inboxRank: inboxRank(entity),
       repoId: entity.repoId,
       lastReadAt,
-      ...(seen && activityAt !== undefined ? { seenNewAt: lastReadAt } : {}),
     });
     return;
   }
@@ -206,7 +193,6 @@ async function upsertReadRow(
   await ctx.db.patch(row._id, {
     lastReadAt,
     repoId: entity.repoId,
-    ...(seen ? { seenNewAt: lastReadAt } : {}),
   });
 }
 
@@ -243,16 +229,7 @@ export async function stampChatActivity(
 ): Promise<ChatEntity[]> {
   const chain = await loadChatChain(ctx.db, parentId);
   const updated = chain.map(entity => ({ ...entity, ...activity }));
-  await Promise.all(updated.map(async entity => {
-    await ctx.db.patch(entity._id, activity);
-    if (nestedRead(ctx.db, entity)) return;
-    const rank = inboxRank(entity);
-    const reads = await readAllPages(cursor => pagedReader(ctx.db).query("chatReads")
-      .withIndex("by_parent", q => q.eq("parentId", entity._id))
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }));
-    await Promise.all(reads.filter(row => row.inboxRank !== rank)
-      .map(row => ctx.db.patch(row._id, { inboxRank: rank })));
-  }));
+  await Promise.all(chain.map((entity) => ctx.db.patch(entity._id, activity)));
   return updated;
 }
 
@@ -282,39 +259,20 @@ export async function recordPersonChatPost(
     const { repoId } = entity;
     if (repoId === undefined) return;
     const row = await getReadRow(ctx.db, userId, entity._id);
-    if (row) {
-      await markJoined(ctx, row, now);
-      return;
-    }
+    if (row) return;
     await ctx.db.insert("chatReads", {
       userId,
       parentId: entity._id,
-      inboxNested: nestedRead(ctx.db, entity),
-      inboxRank: inboxRank(entity),
       repoId,
       lastReadAt: now - 1,
-      joinedAt: now,
     });
-  };
-  const authorReads = async (entity: ChatEntity) => {
-    await upsertReadRow(ctx, params.authorId, entity, false);
-    const row = await getReadRow(ctx.db, params.authorId, entity._id);
-    if (row) await markJoined(ctx, row, now);
   };
   await Promise.all(
     chain.flatMap((entity) => [
-      authorReads(entity),
+      upsertReadRow(ctx, params.authorId, entity),
       ...mentioned.map((userId) => joinAsReader(userId, entity)),
     ]),
   );
-}
-
-async function markJoined(
-  ctx: MutationCtx,
-  row: Doc<"chatReads">,
-  now: number,
-): Promise<void> {
-  if (row.joinedAt === undefined) await ctx.db.patch(row._id, { joinedAt: now });
 }
 
 /**
@@ -351,7 +309,7 @@ export const markRead = authMutation({
     const now = Date.now();
     const row = await getReadRow(ctx.db, ctx.userId, args.parentId);
     await Promise.all(
-      chain.map((link) => upsertReadRow(ctx, ctx.userId, link, true)),
+      chain.map((link) => upsertReadRow(ctx, ctx.userId, link)),
     );
     if (args.opened === true) await expireRecap(ctx, ctx.userId, args.parentId, now);
     if (row && args.opened === true) {

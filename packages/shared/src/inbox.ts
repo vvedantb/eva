@@ -1,4 +1,3 @@
-import type { NeedsYouGroup } from "./needsYou";
 import { ownerLabel } from "./chatSourceLabel";
 import { parseEvaEntityLink, parseProjectTaskHref } from "./repoPath";
 import type { api, Doc, Id } from "@eva/backend";
@@ -6,103 +5,71 @@ import type { FunctionReturnType } from "convex/server";
 import { getNotificationAppearance } from "./notificationAppearance";
 import { splitNotificationTitle } from "./notificationTitle";
 
-export const INBOX_GROUPS = ["needs_you", "new"] as const;
-export type InboxGroup = (typeof INBOX_GROUPS)[number];
-
 type NeedsYouRow = FunctionReturnType<typeof api.needsYou.list>[number];
 
-export function needsYouInboxRow(row: NeedsYouRow) {
-  const fromNotification = row.notificationId !== undefined;
-  return {
-    key: row.chatKey,
-    group: "needs_you" as const,
-    kind: "chat" as const,
-    contextLabel: inboxContextLabel(row),
-    title: row.title,
-    preview: row.detail ? inboxPreview(row.detail) : undefined,
-    at: row.at,
-    unread: fromNotification,
-    action: inboxActionForNeedsYou(row),
-    notificationId: row.notificationId,
-    sessionId: row.sessionId,
-    prUrl: row.prUrl,
-    href: row.href,
-    chatTarget: row.chatTarget,
-    threadRootId: row.threadRootId,
-    repoId: row.repoId,
-  };
-}
+/** What the row asks of the user. A row with no action only opens. */
+export type InboxAction = "reply" | "answer" | "review" | "retry";
 
-export const INBOX_GROUP_LABELS: Record<InboxGroup, string> = {
-  needs_you: "Needs you",
-  new: "New since you looked",
-};
-
-export type InboxRowKind = "chat" | "alert";
-
-export type InboxAction = "answer" | "review" | "retry";
-
-export function inboxActionForNeedsYou(row: {
-  group: NeedsYouGroup;
-  prUrl?: string;
-  sessionId?: string;
-}): InboxAction | undefined {
-  if (row.group === "question") return "answer";
-  if (row.group === "review") return row.prUrl ? "review" : undefined;
-  return row.sessionId !== undefined ? "retry" : undefined;
-}
-
-export type MergeableInboxRow = {
+/** One Inbox line. `dismissId` is the unread notification Dismiss closes; a row without one clears when its work moves on. */
+export type InboxRow = {
   key: string;
-  group: InboxGroup;
-  kind: InboxRowKind;
+  title: string;
+  detail: string | undefined;
   at: number;
-  preview?: string;
+  unread: boolean;
+  action?: InboxAction;
+  dismissId: Id<"notifications"> | undefined;
+  askedBy?: Id<"users">;
+  sessionId?: Id<"sessions">;
+  prUrl?: string;
+  href: string | undefined;
+  chatTarget: string | undefined;
+  threadRootId: Id<"messages"> | undefined;
+  repoId: Id<"githubRepos"> | undefined;
+  notice?: { type: Doc<"notifications">["type"]; title: string; message: string | undefined };
 };
 
-export function mergeInboxRows<Row extends MergeableInboxRow>(
-  rows: readonly Row[],
-): Row[] {
-  const byKey = new Map<string, Row>();
-  for (const row of rows) {
-    const kept = byKey.get(row.key);
-    if (!kept) {
-      byKey.set(row.key, row);
-      continue;
-    }
-    const [winner, other] = ranksBefore(row, kept) ? [row, kept] : [kept, row];
-    byKey.set(
-      row.key,
-      other.at > winner.at && other.preview !== undefined
-        ? { ...winner, at: other.at, preview: other.preview }
-        : winner,
-    );
+function inboxAction(row: NeedsYouRow): InboxAction | undefined {
+  switch (row.group) {
+    case "ask":
+      return "reply";
+    case "question":
+      return "answer";
+    case "review":
+      return row.prUrl ? "review" : undefined;
+    case "failed":
+      return row.sessionId ? "retry" : undefined;
+    case "update":
+      return undefined;
   }
-  return [...byKey.values()].sort(
-    (a, b) => groupRank(a.group) - groupRank(b.group) || b.at - a.at,
-  );
 }
 
-function groupRank(group: InboxGroup): number {
-  return INBOX_GROUPS.indexOf(group);
-}
-
-function ranksBefore(a: MergeableInboxRow, b: MergeableInboxRow): boolean {
-  const byGroup = groupRank(a.group) - groupRank(b.group);
-  if (byGroup !== 0) return byGroup < 0;
-  if (a.kind !== b.kind) return a.kind === "chat";
-  return a.at > b.at;
-}
-
-export function groupInboxRows<Row extends { group: InboxGroup }>(
-  rows: readonly Row[],
-): Array<{ group: InboxGroup; label: string; rows: Row[] }> {
-  return INBOX_GROUPS.flatMap((group) => {
-    const inGroup = rows.filter((row) => row.group === group);
-    return inGroup.length > 0
-      ? [{ group, label: INBOX_GROUP_LABELS[group], rows: inGroup }]
-      : [];
-  });
+/** The Inbox: everything that waits on the user, newest first. */
+export function inboxRows(rows: readonly NeedsYouRow[]): InboxRow[] {
+  return rows
+    .map((row): InboxRow => {
+      const preview = row.detail ? inboxPreview(row.detail) : undefined;
+      return {
+        key: row.key,
+        title: row.title,
+        detail:
+          row.group === "ask"
+            ? preview
+            : joinInboxLine(inboxContextLabel(row), preview, " · "),
+        at: row.at,
+        unread: row.notificationId !== undefined,
+        action: inboxAction(row),
+        dismissId: row.notificationId,
+        askedBy: row.askedBy,
+        sessionId: row.sessionId,
+        prUrl: row.prUrl,
+        href: row.href,
+        chatTarget: row.chatTarget,
+        threadRootId: row.threadRootId,
+        repoId: row.repoId,
+      };
+    })
+    .sort((a, b) => b.at - a.at);
 }
 
 export const INBOX_PREVIEW_LENGTH = 140;
@@ -121,41 +88,16 @@ export function inboxPreview(text: string): string {
     : plain;
 }
 
-export const INBOX_NEW_COUNT_CAP = 9;
-
-export function inboxNewCountLabel(count: number): string {
-  return count > INBOX_NEW_COUNT_CAP ? `${INBOX_NEW_COUNT_CAP}+ new` : `${count} new`;
-}
-
-export function inboxContextLabel(row: {
-  source: "project" | "quick_task" | "session" | "alert";
+function inboxContextLabel(row: {
+  source: "project" | "quick_task" | "session";
   projectTitle?: string;
   numId?: number;
-  contextLabel?: string;
 }): string {
   const number = row.numId !== undefined ? `#${row.numId}` : undefined;
   if (row.source === "project") {
     return `${row.projectTitle ?? "Project"} · ${number ?? "Eva"}`;
   }
-  if (row.source === "alert") return row.contextLabel ?? "Notification";
   return ownerLabel(row.source, row.numId);
-}
-
-export type InboxDoneTarget<ChatId, NotificationId> =
-  | { kind: "chat"; chatId: ChatId; notificationId?: NotificationId }
-  | { kind: "notification"; notificationId: NotificationId };
-
-export function inboxDoneTarget<ChatId, NotificationId>(row: {
-  doneChatId?: ChatId;
-  notificationId?: NotificationId;
-}): InboxDoneTarget<ChatId, NotificationId> | undefined {
-  if (row.doneChatId !== undefined) {
-    return { kind: "chat", chatId: row.doneChatId, notificationId: row.notificationId };
-  }
-  if (row.notificationId !== undefined) {
-    return { kind: "notification", notificationId: row.notificationId };
-  }
-  return undefined;
 }
 
 export type InboxChatRef =
@@ -173,33 +115,16 @@ export function inboxChatRefFromHref(href: string): InboxChatRef | undefined {
   return task !== null ? { kind: "task", numId: task.taskNumId } : { kind: "project", numId: link.numId };
 }
 
-export function inboxHistoryRow(n: Doc<"notifications">): {
-  key: string;
-  group: "new";
-  kind: "alert";
-  contextLabel: string;
-  title: string;
-  preview: string | undefined;
-  at: number;
-  unread: boolean;
-  notificationId: Id<"notifications"> | undefined;
-  href: string | undefined;
-  chatTarget: string | undefined;
-  threadRootId: Id<"messages"> | undefined;
-  repoId: Id<"githubRepos"> | undefined;
-  notice: { type: Doc<"notifications">["type"]; title: string; message: string | undefined };
-} {
+export function inboxHistoryRow(n: Doc<"notifications">): InboxRow {
   const { subject, event } = splitNotificationTitle(n);
+  const preview = n.message ? inboxPreview(n.message) : event;
   return {
     key: `notification:${n._id}`,
-    group: "new",
-    kind: "alert",
-    contextLabel: getNotificationAppearance(n).label,
     title: subject || n.title,
-    preview: n.message ? inboxPreview(n.message) : event,
+    detail: joinInboxLine(getNotificationAppearance(n).label, preview, " · "),
     at: n.createdAt,
     unread: !n.read,
-    notificationId: n.archivedAt === undefined ? n._id : undefined,
+    dismissId: n.read ? undefined : n._id,
     href: n.href,
     chatTarget: n.chatTarget,
     threadRootId: n.threadRootId,
@@ -212,7 +137,7 @@ function opensWith(text: string, lead: string): boolean {
   return text.toLowerCase().startsWith(lead.toLowerCase());
 }
 
-export function joinInboxLine(
+function joinInboxLine(
   first: string | undefined,
   second: string | undefined,
   separator: string,

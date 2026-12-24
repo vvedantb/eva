@@ -54,9 +54,6 @@ export function NotificationToastStream() {
     patchLoadedQuery(localStore, api.notifications.list, {}, (current) =>
       current.map((n) => (n._id === args.id ? { ...n, read: true } : n)),
     );
-    patchLoadedQuery(localStore, api.notifications.countUnread, {}, (count) =>
-      Math.max(0, count - 1),
-    );
   });
   const navigate = useNavigate();
   const seenNotificationIdsRef = useRef<Set<Id<"notifications">> | null>(null);

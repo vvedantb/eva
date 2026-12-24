@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import { isAsk } from "@eva/shared/notificationRouting";
 import { reviewAskFor, reviewFromAsks } from "@eva/shared/taskMeta";
 
 type Review = NonNullable<Doc<"sessions">["review"]>;
@@ -11,7 +12,7 @@ export function asksPerson(session: Pick<Doc<"sessions">, "review">, userId: Id<
 
 const OPEN_ASKS_LIMIT = 200;
 
-/** Unread mentions in a chat, oldest first. A mention stays unread until the person posts there or presses Done. */
+/** Unread mentions in a chat, oldest first. An ask stays unread until its person answers the asker or dismisses it. */
 export async function unreadMentions(ctx: { db: DatabaseReader }, chatTarget: string): Promise<Doc<"notifications">[]> {
   return await ctx.db
     .query("notifications")
@@ -21,8 +22,8 @@ export async function unreadMentions(ctx: { db: DatabaseReader }, chatTarget: st
     .take(OPEN_ASKS_LIMIT);
 }
 
-function isOpenAsk(mention: Doc<"notifications">): boolean {
-  return mention.urgency === "high" && mention.archivedAt === undefined;
+export function isOpenAsk(mention: Doc<"notifications">): boolean {
+  return isAsk(mention) && mention.archivedAt === undefined;
 }
 
 function reviewOf(asks: readonly Doc<"notifications">[]): Review | undefined {

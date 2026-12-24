@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { usePaginatedQuery } from "convex-helpers/react/cache/hooks";
-import { api, type Id } from "@eva/backend";
+import { api } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
-import { UserInitials } from "@eva/shared/user-initials";
 import { IconAt } from "@tabler/icons-react";
 import {
   Button,
@@ -15,6 +14,7 @@ import {
   HoverCardTrigger,
   Spinner,
 } from "@vvedantb/ui";
+import { MentionAvatar } from "@/lib/components/notifications/MentionAvatar";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 
 const PAGE_SIZE = 20;
@@ -37,18 +37,6 @@ function LoadMoreOnView({ onView }: { onView: () => void }) {
         return () => observer.disconnect();
       }}
     />
-  );
-}
-
-function MentionAvatar({ userId }: { userId: Id<"users"> | undefined }) {
-  return (
-    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-secondary">
-      {userId ? (
-        <UserInitials userId={userId} size="md" hideLastSeen disableProfileCard />
-      ) : (
-        <IconAt size={16} className="text-muted-foreground" />
-      )}
-    </span>
   );
 }
 

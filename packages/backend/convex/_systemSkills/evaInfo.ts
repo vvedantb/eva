@@ -106,6 +106,7 @@ A merged PR does not close a session. Select "Mark as Done" when finished. A new
 ## Chat
 - \`/\` picks a skill, \`@\` picks a teammate or Eva, \`#\` picks data: documents, sessions and projects.
 - A message that mentions only teammates is a note between people. Eva does not run, but reads it on her next turn. Add @Eva to get an answer.
+- When a teammate mentions you to ask for something, a card shows above the message box with Reply and Dismiss, and the request is in your Inbox. It stays until you send a reply to it, mention the person who asked, or dismiss it. A mention that asks for nothing shows no card.
 - Attach up to ${MAX_CHAT_ATTACHMENTS} files per message, ${MAX_CHAT_ATTACHMENT_BYTES / BYTES_PER_MB} MB each.
 - A message sent while Eva works waits in the queue. From the queue, the user can edit it or send it at once to redirect the running turn.
 - The message menu (right-click, or long press on the phone) has Reply, Reply in thread, Copy link and Fork from here. Reply quotes the message above the message box and the answer stays in the main chat. A message replies to one message: a second Reply replaces the first. To quote several passages, select text in Eva's messages and press Cite. Fork starts a new chat with the transcript up to that message.
@@ -196,7 +197,7 @@ A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild 
 
 ## Teams, inbox and stats
 - [Teams](/teams): members, codebases, secrets, connections and artifacts. Roles are owner and member. Only owners add members, remove them or change roles.
-- [Inbox](/inbox): mentions, questions and updates. Email and desktop pop-ups are in [Notifications](/settings/notifications).
+- [Inbox](/inbox): what waits on you, newest first: requests from teammates, Eva's questions, PRs to review and failed runs. Everything else is in History, at the bottom of the list. Email and desktop pop-ups are in [Notifications](/settings/notifications).
 - To notify a teammate, pick their name from the \`@\` list in a chat, or ask Eva to notify them ("ask Kezia to review this session"). A name typed as plain text notifies nobody.
 - [Today](/today): the daily standup. It needs the Daily standup automation.
 - [Stats](/stats): Impact (PRs), Usage (tokens and API-equivalent cost) and Runs.

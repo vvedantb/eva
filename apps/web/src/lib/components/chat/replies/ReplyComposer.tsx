@@ -127,6 +127,7 @@ function ReplyComposerBody({
       </Button>
     ) : null}
     <div
+      data-thread-composer
       className={cn("rounded-surface px-3 py-2", chatInputContainerClass)}
       {...files.dropProps}
       {...files.pasteProps}

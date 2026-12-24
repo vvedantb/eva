@@ -201,7 +201,7 @@ describe("notification delivery", () => {
   );
 
   test(
-    "a routed question is a Needs you question until it is read",
+    "a routed question is in Needs you until it is read",
     async () => {
       const { t, ids } = await fixture();
       const notificationId = await t.run((ctx) =>
@@ -220,7 +220,7 @@ describe("notification delivery", () => {
       expect(rows).toContainEqual(
         expect.objectContaining({
           key: `notification:${notificationId}`,
-          group: "question",
+          group: "update",
           source: "session",
           chatTarget: ids.sessionId,
         }),

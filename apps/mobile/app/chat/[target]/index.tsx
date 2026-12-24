@@ -129,6 +129,7 @@ import { UsageLimitRecoveryCard } from "@/chat/UsageLimitRecovery";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { MessageDetails, type Sentiment } from "@/chat/MessageDetails";
 import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
+import { ChatAsksPanel } from "@/chat/ChatAsksPanel";
 import { PendingQuotesPanel, type Quotes, ReplyQuote, useQuotes } from "@/chat/Quotes";
 import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
 import { PendingReviewCommentChips } from "@/chat/PendingReviewCommentChips";
@@ -695,6 +696,7 @@ export default function ChatScreen() {
             }
             usageLimitFailure={isUsageLimitFailure(newestMessage) ? newestMessage.content : undefined}
             quotes={quotes}
+            onOpenThread={openThread}
           />
           ) : null}
         </ConversationDock>
@@ -726,6 +728,7 @@ function ChatDock({
   panels,
   usageLimitFailure,
   quotes,
+  onOpenThread,
 }: {
   target: string;
   chat: Chat;
@@ -745,7 +748,8 @@ function ChatDock({
   sessionChips: ReactNode;
   panels: ReactNode;
   usageLimitFailure: string | undefined;
-  quotes: Pick<Quotes, "items" | "remove" | "drop">;
+  quotes: Pick<Quotes, "items" | "add" | "remove" | "drop">;
+  onOpenThread: (rootId: string) => void;
 }) {
   const scheme = useScheme();
   const insets = useSafeAreaInsets();
@@ -902,6 +906,12 @@ function ChatDock({
         onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
       />
       <FloatingAttachmentChips attachments={attachments} />
+      <ChatAsksPanel
+        chatId={chat.session?.chatId ?? chat.project?.sessionChatId}
+        quotes={quotes}
+        composer={composer}
+        onOpenThread={onOpenThread}
+      />
       <PendingQuotesPanel quotes={quotes} />
       <PromptInput
         layout="inline"

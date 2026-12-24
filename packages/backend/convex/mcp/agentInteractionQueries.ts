@@ -8,6 +8,7 @@ import {
 import type { Doc, Id } from "../_generated/dataModel";
 import { hasRepoAccess } from "../functions";
 import { authorDisplayName } from "../_mentions/mentionRecipients";
+import { ASKS_VIA_EVA } from "../_mentions/asks";
 import { matchTeammates } from "../_mentions/matchTeammates";
 import { listRepoTeammates } from "../teamMembers";
 import { findMainChat } from "../_sessionChats/helpers";
@@ -198,7 +199,7 @@ export const notifyUserFromAgent = internalMutation({
 /**
  * Notifies teammates about a chat for the person who asked the agent to. It is
  * a `high` mention: it pushes, emails within a minute, and waits in the inbox
- * until the teammate posts in that chat or presses Done.
+ * until the teammate answers the requester in that chat or dismisses it.
  */
 export const notifyTeammatesFromAgent = internalMutation({
   args: {
@@ -237,7 +238,7 @@ export const notifyTeammatesFromAgent = internalMutation({
         createNotification(ctx, {
           userId,
           type: "mention",
-          title: `${requester} asks via Eva: ${args.title}`,
+          title: `${requester}${ASKS_VIA_EVA}${args.title}`,
           message: args.message,
           urgency: "high",
           askedBy: requesterId,
