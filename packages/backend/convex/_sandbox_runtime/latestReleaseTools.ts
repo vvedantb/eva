@@ -1,11 +1,3 @@
-/**
- * Bash helpers that keep a snapshot's GitHub-released tools on the latest
- * release. A build compares versions instead of asking "is it there?", because
- * a build starts from the previous image and would keep an old copy forever.
- *
- * An install that fails keeps the copy the image already has. The step fails
- * only when the tool is missing altogether.
- */
 const GITHUB_RELEASE_CURL =
   "curl -fSL --http1.1 --retry 5 --retry-delay 5 --retry-all-errors";
 
@@ -18,11 +10,6 @@ const GITHUB_RELEASE_DOWNLOAD_FUNCTION = `github_release_download() {
   ${GITHUB_RELEASE_CURL} -H "Accept: application/octet-stream" -H "X-GitHub-Api-Version: 2022-11-28" -o "$output" "$asset_url"
 }`;
 
-/**
- * `releases/latest` redirects to the tag, which avoids the API rate limit.
- * code-server reads its package.json because `code-server --version` writes a
- * config file on first run.
- */
 const LATEST_RELEASE_FUNCTIONS = `github_latest_tag() {
   curl -fsS --http1.1 --max-time 20 --retry 3 --retry-all-errors -o /dev/null -w '%{redirect_url}' "https://github.com/$1/releases/latest" | sed -n 's|.*/releases/tag/||p'
 }
@@ -69,6 +56,18 @@ eva_ensure_latest_release() {
   command -v "$tool" >/dev/null 2>&1
 }`;
 
+/**
+ * Bash helpers that keep a snapshot's GitHub-released tools on the latest
+ * release. A build compares versions instead of asking "is it there?", because
+ * a build starts from the previous image and would keep an old copy forever.
+ *
+ * An install that fails keeps the copy the image already has. The step fails
+ * only when the tool is missing altogether.
+ *
+ * `releases/latest` redirects to the tag, which avoids the API rate limit.
+ * code-server reads its package.json because `code-server --version` writes a
+ * config file on first run.
+ */
 export const LATEST_RELEASE_TOOLS_SCRIPT = [
   GITHUB_RELEASE_DOWNLOAD_FUNCTION,
   LATEST_RELEASE_FUNCTIONS,
