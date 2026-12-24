@@ -240,6 +240,7 @@ export const notifyTeammatesFromAgent = internalMutation({
           title: `${requester} asks via Eva: ${args.title}`,
           message: args.message,
           urgency: "high",
+          askedBy: requesterId,
           ...chatLink(hit),
         }),
       ),
