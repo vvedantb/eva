@@ -10,7 +10,7 @@ import {
 } from "@vvedantb/ui";
 import { IconDots } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
-import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/railViewPaths";
+import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/workViewPaths";
 import { TaskCardMenuItems } from "@/lib/components/quick-tasks/_components/TaskCardMenuItems";
 import { useTaskMenu } from "@/lib/components/quick-tasks/_components/useTaskMenu";
 

@@ -34,13 +34,13 @@ import {
 } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import { SidebarOptionsTrigger } from "@/lib/components/sidebar/_components/SidebarOptionsTrigger";
 import {
-  isSessionListGrouping,
-  SESSION_LIST_GROUPING_LABELS,
-  SESSION_LIST_GROUPINGS,
+  isWorkListGrouping,
+  WORK_LIST_GROUPING_LABELS,
+  WORK_LIST_GROUPINGS,
 } from "@eva/shared";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 
-export function SessionsSidebarOptionsMenu() {
+export function WorkSidebarOptionsMenu() {
   const {
     settings,
     setAppSortOrder,
@@ -85,12 +85,12 @@ export function SessionsSidebarOptionsMenu() {
             <DropdownMenuRadioGroup
               value={settings.groupBy}
               onValueChange={(value) => {
-                if (isSessionListGrouping(value)) setGroupBy(value);
+                if (isWorkListGrouping(value)) setGroupBy(value);
               }}
             >
-              {SESSION_LIST_GROUPINGS.map((grouping) => (
+              {WORK_LIST_GROUPINGS.map((grouping) => (
                 <DropdownMenuRadioItem key={grouping} value={grouping}>
-                  {SESSION_LIST_GROUPING_LABELS[grouping]}
+                  {WORK_LIST_GROUPING_LABELS[grouping]}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
@@ -101,7 +101,7 @@ export function SessionsSidebarOptionsMenu() {
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <IconSortDescending size={16} />
-              Sort projects
+              Sort apps
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               <DropdownMenuRadioGroup
@@ -123,7 +123,7 @@ export function SessionsSidebarOptionsMenu() {
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <IconList size={16} />
-            Sort threads
+            Sort
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuRadioGroup
@@ -146,14 +146,14 @@ export function SessionsSidebarOptionsMenu() {
           onCheckedChange={(checked) => setShowAll(checked === true)}
           onSelect={(e) => e.preventDefault()}
         >
-          Show all sessions
+          Show everyone's work
         </DropdownMenuCheckboxItem>
 
         {settings.groupBy === "app" ? (
           <>
             <DropdownMenuSeparator />
 
-            <DropdownMenuLabel>Visible threads</DropdownMenuLabel>
+            <DropdownMenuLabel>Visible rows</DropdownMenuLabel>
             <div className="flex items-center gap-1 px-2.5 pb-2">
               <Button
                 shape="rounded"
@@ -161,7 +161,7 @@ export function SessionsSidebarOptionsMenu() {
                 size="icon-sm"
                 variant="ghost"
                 className="h-8 w-8"
-                aria-label="Decrease visible thread count"
+                aria-label="Decrease visible row count"
                 disabled={settings.sessionPreviewCount <= MIN_SESSION_PREVIEW_COUNT}
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={(e) => {
@@ -180,7 +180,7 @@ export function SessionsSidebarOptionsMenu() {
                 size="icon-sm"
                 variant="ghost"
                 className="h-8 w-8"
-                aria-label="Increase visible thread count"
+                aria-label="Increase visible row count"
                 disabled={settings.sessionPreviewCount >= MAX_SESSION_PREVIEW_COUNT}
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={(e) => {

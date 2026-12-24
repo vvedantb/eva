@@ -1,70 +1,78 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Button } from "@vvedantb/ui";
-import { IconPlus } from "@tabler/icons-react";
+import {
+  Button,
+  ButtonGroup,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@vvedantb/ui";
+import { IconChevronDown, IconFolder, IconPlus } from "@tabler/icons-react";
 import { NewAutomationPopover } from "@/lib/components/automations/NewAutomationPopover";
 import { NewDocumentPopover } from "@/lib/components/docs/NewDocumentPopover";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { NewProjectDialog } from "@/lib/components/projects/NewProjectDialog";
-import { RailViewNav } from "@/lib/components/sidebar/_components/RailViewNav";
 import type { PinnedSection } from "@/lib/components/sidebar/sidebarPanelState";
 
 /**
- * The top of the Sessions, Projects, Documents and Automations panels ("New", and Board and
- * Timeline where the section has them), kept outside the scroll area so they
- * stay in view while the list scrolls.
+ * The New button of the Work, Documents and Automations panels, kept outside
+ * the scroll area so it stays in view while the list scrolls.
  */
 export function SidebarPanelPinned({
   section,
-  pathname,
   onNavigate,
 }: {
   section: PinnedSection;
-  pathname: string;
   onNavigate: () => void;
 }) {
   return (
     <div className="space-y-1 px-2 pb-1 pt-2.5">
-      {section === "sessions" ? (
-        <NewSessionButton onNavigate={onNavigate} />
-      ) : section === "projects" ? (
-        <NewProjectButton />
+      {section === "work" ? (
+        <NewWorkButton onNavigate={onNavigate} />
       ) : section === "documents" ? (
         <NewDocumentButton onNavigate={onNavigate} />
       ) : (
         <NewAutomationButton onNavigate={onNavigate} />
       )}
-      {section === "documents" || section === "automations" ? null : (
-        <RailViewNav
-          section={section}
-          pathname={pathname}
-          onNavigate={onNavigate}
-        />
-      )}
     </div>
   );
 }
 
-function NewSessionButton({ onNavigate }: { onNavigate: () => void }) {
+function NewWorkButton({ onNavigate }: { onNavigate: () => void }) {
   const newWork = useNewWork();
+  const [isCreatingProject, setIsCreatingProject] = useState(false);
   return (
-    <SidebarNewButton
-      onClick={() => {
-        newWork.open();
-        onNavigate();
-      }}
-    />
-  );
-}
-
-function NewProjectButton() {
-  const [isCreating, setIsCreating] = useState(false);
-  return (
-    <>
-      <SidebarNewButton onClick={() => setIsCreating(true)} />
-      {isCreating ? (
-        <NewProjectDialog onClose={() => setIsCreating(false)} />
+    <SidebarNewButtonSlot>
+      <ButtonGroup className="w-full">
+        <Button
+          size="sm"
+          className="min-w-0 flex-1"
+          onClick={() => {
+            newWork.open();
+            onNavigate();
+          }}
+        >
+          <IconPlus size={16} />
+          New session
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" className="px-2.5" aria-label="More ways to start">
+              <IconChevronDown size={14} aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setIsCreatingProject(true)}>
+              <IconFolder size={16} />
+              New project
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ButtonGroup>
+      {isCreatingProject ? (
+        <NewProjectDialog onClose={() => setIsCreatingProject(false)} />
       ) : null}
-    </>
+    </SidebarNewButtonSlot>
   );
 }
 
@@ -84,14 +92,6 @@ function NewAutomationButton({ onNavigate }: { onNavigate: () => void }) {
       <NewAutomationPopover onNavigate={onNavigate}>
         <NewButton />
       </NewAutomationPopover>
-    </SidebarNewButtonSlot>
-  );
-}
-
-function SidebarNewButton({ onClick }: { onClick: () => void }) {
-  return (
-    <SidebarNewButtonSlot>
-      <NewButton onClick={onClick} />
     </SidebarNewButtonSlot>
   );
 }

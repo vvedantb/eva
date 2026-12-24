@@ -16,7 +16,7 @@ import {
   PROJECTS_BOARD_PATH,
   PROJECTS_TIMELINE_PATH,
   SESSIONS_BOARD_PATH,
-} from "@/lib/components/sidebar/railViewPaths";
+} from "@/lib/components/sidebar/workViewPaths";
 
 export const Route = createFileRoute("/_global")({
   beforeLoad: ({ context }) => {

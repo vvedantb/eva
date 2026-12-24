@@ -13,7 +13,6 @@ import {
   toggleQuickTaskStatus,
   type QuickTaskListFilters,
 } from "@eva/shared";
-import type { RailView } from "@eva/shared/railView";
 import {
   IconApps,
   IconClock,
@@ -27,7 +26,8 @@ import {
 import { SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { SessionsOptionsTrigger, SessionViewChoices, SessionViewRow } from "@/sessions/SessionListOptions";
+import { OptionsTrigger, WorkViewChoices, WorkViewRow } from "@/work/WorkListOptions";
+import type { WorkView } from "@/work/workViews";
 import { AppChoices, type App } from "@/ui/AppFilter";
 import { FilterChipsBar } from "@/ui/FilterChipsBar";
 import { repoName } from "@/ui/RepoPicker";
@@ -57,7 +57,7 @@ export function QuickTaskOptionsButton({
   allTags: string[];
   apps: { repos: App[]; selected: App | undefined; onChange: (value: string) => void } | undefined;
   onImport?: () => void;
-  onViewChange: (view: RailView) => void;
+  onViewChange: (view: WorkView) => void;
 }) {
   const scheme = useScheme();
   const [page, setPage] = useState<Page | null>(null);
@@ -92,7 +92,7 @@ export function QuickTaskOptionsButton({
       case "root":
         return (
           <>
-            <SessionViewRow view="board" onPress={() => setPage("view")} />
+            <WorkViewRow view="board" onPress={() => setPage("view")} />
             {apps ? <SubmenuRow icon={IconApps} title="App" detail={appLabel} onPress={() => setPage("app")} /> : null}
             <MenuDivider />
             {onImport ? (
@@ -128,7 +128,7 @@ export function QuickTaskOptionsButton({
         );
       case "view":
         return (
-          <SessionViewChoices
+          <WorkViewChoices
             view="board"
             onPick={(view) => {
               setPage(null);
@@ -218,7 +218,7 @@ export function QuickTaskOptionsButton({
 
   return (
     <>
-      <SessionsOptionsTrigger onPress={() => setPage("root")} />
+      <OptionsTrigger label="Sessions options" onPress={() => setPage("root")} />
       <MenuSheet
         open={page !== null}
         onOpenChange={(open) => {

@@ -55,7 +55,7 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
   const repos = useQuery(api.githubRepos.list, {});
   const { isGroupOpen, setGroupOpen } = useSidebarAppGroupOpen(pathname, {
     storageKey: SESSIONS_APP_GROUPS_OPEN_KEY,
-    sectionSegment: "/sessions",
+    sectionSegments: ["/sessions"],
     repos,
   });
   const [sessionToRename, setSessionToRename] =

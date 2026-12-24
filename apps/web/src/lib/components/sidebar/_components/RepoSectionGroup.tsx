@@ -1,4 +1,4 @@
-import { useState, type ComponentType, type ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import {
   cn,
   Button,
@@ -8,9 +8,6 @@ import {
 } from "@vvedantb/ui";
 import { IconChevronDown } from "@tabler/icons-react";
 import { AppLogo } from "@/lib/components/AppLogo";
-import { SessionListShowMore } from "@/lib/components/sidebar/_components/SessionListShowMore";
-import { previewSessions } from "@/lib/components/sidebar/_utils/sessionListPreview";
-import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
@@ -110,27 +107,4 @@ export function RepoSectionGroupAction({
       <Icon size={14} />
     </Button>
   );
-}
-
-export function useRepoGroupPreview<T extends { _id: string }>(
-  rows: T[],
-  selectedId: string | null,
-): { visible: T[]; showMore: ReactNode } {
-  const { settings } = useSessionsSidebarSettings();
-  const [expanded, setExpanded] = useState(false);
-  const { visible, hasOverflow, hiddenCount } = previewSessions(rows, {
-    expanded,
-    selectedId,
-    limit: settings.sessionPreviewCount,
-  });
-  return {
-    visible,
-    showMore: hasOverflow ? (
-      <SessionListShowMore
-        expanded={expanded}
-        hiddenCount={hiddenCount}
-        onToggle={() => setExpanded((prev) => !prev)}
-      />
-    ) : null,
-  };
 }

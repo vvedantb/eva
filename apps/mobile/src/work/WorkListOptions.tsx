@@ -5,16 +5,15 @@ import {
   DEFAULT_SESSION_PREVIEW_COUNT,
   MAX_SESSION_PREVIEW_COUNT,
   MIN_SESSION_PREVIEW_COUNT,
-  SESSION_LIST_GROUPING_LABELS,
-  SESSION_LIST_GROUPINGS,
+  WORK_LIST_GROUPING_LABELS,
+  WORK_LIST_GROUPINGS,
   SESSION_SORT_LABELS,
   SESSION_SORT_ORDERS,
   type AppSortOrder,
-  type SessionListGrouping,
+  type WorkListGrouping,
   type SessionSortOrder,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { RAIL_SECTION_VIEWS, RAIL_VIEW_LABELS, type RailView } from "@eva/shared/railView";
 import { IconAdjustmentsHorizontal, IconCategory, IconLayoutList, IconList, IconMinus, IconPlus, IconSortDescending, IconUser } from "@tabler/icons-react-native";
 import { HeaderIconButton, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { useState } from "react";
@@ -22,16 +21,17 @@ import { Pressable, Text, View } from "react-native";
 import { z } from "zod";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { useScheme } from "@/ui/theme";
+import { WORK_VIEWS, type WorkView } from "@/work/workViews";
 
-export type SessionListSettings = {
+export type WorkListSettings = {
   appSortOrder: AppSortOrder;
   sessionSortOrder: SessionSortOrder;
   showAll: boolean;
   sessionPreviewCount: number;
-  groupBy: SessionListGrouping;
+  groupBy: WorkListGrouping;
 };
 
-const DEFAULTS: SessionListSettings = {
+const DEFAULTS: WorkListSettings = {
   appSortOrder: "updated_at",
   sessionSortOrder: "updated_at",
   showAll: false,
@@ -44,18 +44,18 @@ const settingsSchema = z.object({
   sessionSortOrder: z.enum(SESSION_SORT_ORDERS).catch(DEFAULTS.sessionSortOrder),
   showAll: z.boolean().catch(DEFAULTS.showAll),
   sessionPreviewCount: z.number().transform(clampSessionPreviewCount).catch(DEFAULTS.sessionPreviewCount),
-  groupBy: z.enum(SESSION_LIST_GROUPINGS).catch(DEFAULTS.groupBy),
+  groupBy: z.enum(WORK_LIST_GROUPINGS).catch(DEFAULTS.groupBy),
 });
 
-const settingsStore = persistedStore<SessionListSettings>("sessionListSettings", DEFAULTS, jsonParser(settingsSchema));
+const settingsStore = persistedStore<WorkListSettings>("sessionListSettings", DEFAULTS, jsonParser(settingsSchema));
 
-export function useSessionListSettings(): [SessionListSettings, (patch: Partial<SessionListSettings>) => void] {
+export function useWorkListSettings(): [WorkListSettings, (patch: Partial<WorkListSettings>) => void] {
   return [settingsStore.useValue("all"), (patch) => settingsStore.set("all", { ...settingsStore.get("all"), ...patch })];
 }
 
-type Page = "root" | "view" | "group" | "projects" | "threads";
+type Page = "root" | "view" | "group" | "apps" | "sort";
 
-export function SessionsOptionsTrigger({ onPress, label = "Sessions options" }: { onPress: () => void; label?: string }) {
+export function OptionsTrigger({ onPress, label }: { onPress: () => void; label: string }) {
   const foreground = EVA_THEME[useScheme()].foreground;
   return (
     <HeaderIconButton label={label} onPress={onPress}>
@@ -64,35 +64,24 @@ export function SessionsOptionsTrigger({ onPress, label = "Sessions options" }: 
   );
 }
 
-export function SessionViewRow({ view, onPress }: { view: RailView; onPress: () => void }) {
-  return <SubmenuRow icon={IconLayoutList} title="View" detail={RAIL_VIEW_LABELS[view]} onPress={onPress} />;
+export function WorkViewRow({ view, onPress }: { view: WorkView; onPress: () => void }) {
+  return <SubmenuRow icon={IconLayoutList} title="View" detail={WORK_VIEWS.find((option) => option.id === view)?.label} onPress={onPress} />;
 }
 
-export function SessionViewChoices({
-  view,
-  onPick,
-  views = RAIL_SECTION_VIEWS.sessions,
-}: {
-  view: RailView;
-  onPick: (view: RailView) => void;
-  views?: readonly RailView[];
-}) {
-  return views.map((option) => (
-    <SheetRow key={option} title={RAIL_VIEW_LABELS[option]} active={view === option} onPress={() => onPick(option)} />
+export function WorkViewChoices({ view, onPick }: { view: WorkView; onPick: (view: WorkView) => void }) {
+  return WORK_VIEWS.map((option) => (
+    <SheetRow key={option.id} title={option.label} active={view === option.id} onPress={() => onPick(option.id)} />
   ));
 }
 
 /**
- * The web Sessions sidebar's options menu (`SessionsSidebarOptionsMenu`) for
- * the List view, as a header button and a sheet: View, Group by (Status or
- * App), Sort projects and Sort threads (each a page of choices), Only my
- * sessions, and Visible threads (2 to 10 rows per section before "Show
- * more"); Sort projects and Visible threads show only when grouped by App.
- * In the web's words. A choice applies at once.
+ * The web `WorkSidebarOptionsMenu` as a header button and a sheet, plus the
+ * view picker. Sort apps and Visible rows show only when grouped by app. A
+ * choice applies at once.
  */
-export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view: RailView) => void }) {
+export function WorkListOptionsButton({ onViewChange }: { onViewChange: (view: WorkView) => void }) {
   const theme = EVA_THEME[useScheme()];
-  const [settings, update] = useSessionListSettings();
+  const [settings, update] = useWorkListSettings();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<Page>("root");
   const title =
@@ -100,15 +89,16 @@ export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view
       ? "View"
       : page === "group"
         ? "Group by"
-        : page === "projects"
-          ? "Sort projects"
-          : page === "threads"
-            ? "Sort threads"
-            : "Sessions options";
+        : page === "apps"
+          ? "Sort apps"
+          : page === "sort"
+            ? "Sort"
+            : "Work options";
 
   return (
     <>
-      <SessionsOptionsTrigger
+      <OptionsTrigger
+        label="Work options"
         onPress={() => {
           setPage("root");
           setOpen(true);
@@ -116,7 +106,7 @@ export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view
       />
       <MenuSheet open={open} onOpenChange={setOpen} title={title} onBack={page === "root" ? undefined : () => setPage("root")}>
         {page === "view" ? (
-          <SessionViewChoices
+          <WorkViewChoices
             view="list"
             onPick={(view) => {
               setOpen(false);
@@ -124,15 +114,15 @@ export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view
             }}
           />
         ) : page === "group" ? (
-          SESSION_LIST_GROUPINGS.map((grouping) => (
+          WORK_LIST_GROUPINGS.map((grouping) => (
             <SheetRow
               key={grouping}
-              title={SESSION_LIST_GROUPING_LABELS[grouping]}
+              title={WORK_LIST_GROUPING_LABELS[grouping]}
               active={settings.groupBy === grouping}
               onPress={() => update({ groupBy: grouping })}
             />
           ))
-        ) : page === "projects" ? (
+        ) : page === "apps" ? (
           APP_SORT_ORDERS.map((order) => (
             <SheetRow
               key={order}
@@ -141,7 +131,7 @@ export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view
               onPress={() => update({ appSortOrder: order })}
             />
           ))
-        ) : page === "threads" ? (
+        ) : page === "sort" ? (
           SESSION_SORT_ORDERS.map((order) => (
             <SheetRow
               key={order}
@@ -152,30 +142,30 @@ export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view
           ))
         ) : (
           <>
-            <SessionViewRow view="list" onPress={() => setPage("view")} />
+            <WorkViewRow view="list" onPress={() => setPage("view")} />
             <SubmenuRow
               icon={IconCategory}
               title="Group by"
-              detail={SESSION_LIST_GROUPING_LABELS[settings.groupBy]}
+              detail={WORK_LIST_GROUPING_LABELS[settings.groupBy]}
               onPress={() => setPage("group")}
             />
             {settings.groupBy === "app" ? (
               <SubmenuRow
                 icon={IconSortDescending}
-                title="Sort projects"
+                title="Sort apps"
                 detail={APP_SORT_LABELS[settings.appSortOrder]}
-                onPress={() => setPage("projects")}
+                onPress={() => setPage("apps")}
               />
             ) : null}
             <SubmenuRow
               icon={IconList}
-              title="Sort threads"
+              title="Sort"
               detail={SESSION_SORT_LABELS[settings.sessionSortOrder]}
-              onPress={() => setPage("threads")}
+              onPress={() => setPage("sort")}
             />
             <SheetRow
               icon={IconUser}
-              title="Show all sessions"
+              title="Show everyone's work"
               multiple
               active={settings.showAll}
               onPress={() => update({ showAll: !settings.showAll })}
@@ -185,23 +175,23 @@ export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view
                 <MenuDivider />
                 <View className="min-h-14 flex-row items-center gap-3 px-4">
                   <Text className="font-instrument-sans min-w-0 flex-1 text-base" style={{ color: theme.foreground }}>
-                    Visible threads
+                    Visible rows
                   </Text>
                   <StepButton
-                    label="Fewer visible threads"
+                    label="Fewer visible rows"
                     icon={IconMinus}
                     disabled={settings.sessionPreviewCount <= MIN_SESSION_PREVIEW_COUNT}
                     onPress={() => update({ sessionPreviewCount: clampSessionPreviewCount(settings.sessionPreviewCount - 1) })}
                   />
                   <Text
-                    accessibilityLabel={`${settings.sessionPreviewCount} visible threads`}
+                    accessibilityLabel={`${settings.sessionPreviewCount} visible rows`}
                     className="font-instrument-sans-medium w-6 text-center text-base"
                     style={{ color: theme.foreground, fontVariant: ["tabular-nums"] }}
                   >
                     {settings.sessionPreviewCount}
                   </Text>
                   <StepButton
-                    label="More visible threads"
+                    label="More visible rows"
                     icon={IconPlus}
                     disabled={settings.sessionPreviewCount >= MAX_SESSION_PREVIEW_COUNT}
                     onPress={() => update({ sessionPreviewCount: clampSessionPreviewCount(settings.sessionPreviewCount + 1) })}

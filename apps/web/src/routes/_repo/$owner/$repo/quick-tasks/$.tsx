@@ -4,7 +4,7 @@ import { api } from "@eva/backend";
 import { legacyTaskPageHref } from "@eva/shared/workRoute";
 import { Spinner } from "@vvedantb/ui";
 import { RedirectToCrossAppPage } from "@/lib/components/RedirectToCrossAppPage";
-import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/railViewPaths";
+import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/workViewPaths";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { parseRouteNumId } from "@/lib/numId";
 import { sandboxTabIdFromParam } from "@/lib/search-params";

@@ -23,7 +23,6 @@ import {
   type QuickTaskColumns,
   type QuickTaskPageRow,
 } from "@eva/shared/quickTaskColumns";
-import type { RailView } from "@eva/shared/railView";
 import type { PagedColumn } from "@eva/shared/pagedColumns";
 import { IconChecklist, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
@@ -52,7 +51,7 @@ import { appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { HeaderSearchButton, HeaderSearchField } from "@/ui/HeaderSearch";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
-
+import type { WorkView } from "@/work/workViews";
 
 type QuickTask = QuickTaskPageRow;
 type Project = FunctionReturnType<typeof api.projects.list>[number];
@@ -74,7 +73,7 @@ export function SessionsBoard({
   onViewChange,
 }: {
   header: (options: ReactNode) => ReactNode;
-  onViewChange: (view: RailView) => void;
+  onViewChange: (view: WorkView) => void;
 }) {
   const appFilter = useAppFilter();
   const { repos, apps, selected: oneApp } = appFilter;
