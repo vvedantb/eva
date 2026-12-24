@@ -42,7 +42,7 @@ export const NOTIFICATION_ROUTES: Record<NotificationType, NotificationRoute> =
     task_complete: {
       toast: false,
       push: false,
-      email: "digest",
+      email: "none",
     },
     status_changed: {
       toast: false,
@@ -54,6 +54,7 @@ export const NOTIFICATION_ROUTES: Record<NotificationType, NotificationRoute> =
       push: false,
       email: "none",
     },
+    decision: { toast: true, push: true, email: "digest" },
     system: { toast: true, push: false, email: "digest" },
   };
 
@@ -129,8 +130,13 @@ export function waitsForReply(notification: RoutableNotification): boolean {
   return isAsk(notification) || isAwaitingRouting(notification);
 }
 
-/** The types that can be in the Inbox: a teammate's request, or a question Eva sent to this person. */
-export const NEEDS_YOU_TYPES = ["mention", "routed_question"] as const satisfies readonly NotificationType[];
+/** Reading it settles nothing: a mention waits for a reply, a decision for the person's next post in its chat. */
+export function outlastsReading(notification: RoutableNotification): boolean {
+  return waitsForReply(notification) || notification.type === "decision";
+}
+
+/** The types that can be in the Inbox: a teammate's request, or a decision an agent needs. */
+export const NEEDS_YOU_TYPES = ["mention", "decision"] as const satisfies readonly NotificationType[];
 
 export function isNeedsYouNotification(
   notification: RoutableNotification,

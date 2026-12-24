@@ -13,6 +13,10 @@ export function openAppLink(link: { chatTarget?: string; threadRootId?: string; 
     return;
   }
   if (!link.href) return;
+  if (link.href === "/ave") {
+    router.push("/ave");
+    return;
+  }
   const target = parseAppHref(link.href);
   if (target && link.repoId) {
     if (target.kind === "review") {

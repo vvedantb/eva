@@ -242,6 +242,27 @@ describe("In Review follows who was asked", () => {
   );
 
   test(
+    "a decision an agent needs closes when its person posts in the chat, not when a teammate does",
+    async () => {
+      const f = await fixture();
+      await f.t.mutation(internal.mcp.agentInteractionQueries.notifyUserFromAgent, {
+        userId: f.users.Ben,
+        title: "Which rollout date?",
+        urgency: "normal",
+        needsDecision: true,
+        chat: { kind: "session", id: f.sessionId },
+      });
+      const waiting = async () =>
+        (await f.as("Ben").query(api.needsYou.list, {})).map((row) => row.group);
+      await say(f, "Ana", `${at(f, "Cat")} let us wait for Ben`);
+      expect(await waiting()).toEqual(["decision"]);
+      await say(f, "Ben", `${at(f, "Ana")} 12 January`);
+      expect(await waiting()).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a withdrawal closes only its author's asks of that person",
     async () => {
       const f = await fixture();

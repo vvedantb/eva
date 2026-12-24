@@ -14,7 +14,7 @@ export const embedNavigateMessage = z.object({
 
 export const embedFocusMessage = z.object({
   type: z.literal("eva:embed-focus"),
-  target: z.enum(["question", "thread"]),
+  target: z.enum(["question", "thread", "composer"]),
 });
 
 export const embedAskReplyMessage = z.object({

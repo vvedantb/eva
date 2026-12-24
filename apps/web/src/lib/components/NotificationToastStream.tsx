@@ -31,7 +31,7 @@ import {
 import {
   isAwaitingRouting,
   notificationToasts,
-  waitsForReply,
+  outlastsReading,
 } from "@eva/shared/notificationRouting";
 
 const TOAST_LIMIT = 4;
@@ -66,7 +66,7 @@ export function NotificationToastStream() {
   };
 
   const openNotification = (notification: Notification) => {
-    if (!notification.read && !waitsForReply(notification)) {
+    if (!notification.read && !outlastsReading(notification)) {
       markAsRead({ id: notification._id }).catch(() => undefined);
     }
     dismissToast(notification._id);

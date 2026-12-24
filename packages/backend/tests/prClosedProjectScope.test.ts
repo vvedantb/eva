@@ -182,9 +182,7 @@ describe("another project's session's pull request", () => {
       expect(
         await statuses(t, [ids.shipped, ids.building, ids.queued]),
       ).toEqual(["done", "in_progress", "todo"]);
-      const notifications = await notificationsFor(t, ids.ada);
-      expect(notifications).toHaveLength(1);
-      expect(notifications[0].title).toContain('"Standalone" moved to done');
+      expect(await notificationsFor(t, ids.ada)).toEqual([]);
     },
     TIMEOUT_MS,
   );

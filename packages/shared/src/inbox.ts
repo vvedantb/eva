@@ -1,22 +1,19 @@
 import { ownerLabel } from "./chatSourceLabel";
 import { parseEvaEntityLink, parseProjectTaskHref } from "./repoPath";
-import type { api, Doc, Id } from "@eva/backend";
+import type { api, Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { getNotificationAppearance } from "./notificationAppearance";
-import { splitNotificationTitle } from "./notificationTitle";
 
 type NeedsYouRow = FunctionReturnType<typeof api.needsYou.list>[number];
 
 /** What the row asks of the user. A row with no action only opens. */
 export type InboxAction = "reply" | "answer" | "retry";
 
-/** One Inbox line. `dismissId` is the unread notification Dismiss closes; a row without one clears when its work moves on. */
+/** One Inbox line. It stays, read or not, until it is resolved. Only a teammate's request has a `dismissId`. */
 export type InboxRow = {
   key: string;
   title: string;
   detail: string | undefined;
   at: number;
-  unread: boolean;
   action?: InboxAction;
   dismissId: Id<"notifications"> | undefined;
   askedBy?: Id<"users">;
@@ -25,15 +22,17 @@ export type InboxRow = {
   chatTarget: string | undefined;
   threadRootId: Id<"messages"> | undefined;
   repoId: Id<"githubRepos"> | undefined;
-  notice?: { type: Doc<"notifications">["type"]; title: string; message: string | undefined };
 };
 
 function inboxAction(row: NeedsYouRow): InboxAction | undefined {
   switch (row.group) {
     case "ask":
+    case "decision":
       return "reply";
     case "question":
-      return row.notificationId ? undefined : "answer";
+      return row.chatTarget ? "answer" : undefined;
+    case "email":
+      return undefined;
     case "failed":
       return row.sessionId ? "retry" : undefined;
   }
@@ -48,13 +47,12 @@ export function inboxRows(rows: readonly NeedsYouRow[]): InboxRow[] {
         key: row.key,
         title: row.title,
         detail:
-          row.group === "ask"
+          row.group === "ask" || row.source === "automation"
             ? preview
-            : joinInboxLine(inboxContextLabel(row), preview, " · "),
+            : joinInboxLine(inboxContextLabel(row.source, row), preview, " · "),
         at: row.at,
-        unread: row.notificationId !== undefined,
         action: inboxAction(row),
-        dismissId: row.notificationId,
+        dismissId: row.group === "ask" ? row.notificationId : undefined,
         askedBy: row.askedBy,
         sessionId: row.sessionId,
         href: row.href,
@@ -82,16 +80,15 @@ export function inboxPreview(text: string): string {
     : plain;
 }
 
-function inboxContextLabel(row: {
-  source: "project" | "quick_task" | "session";
-  projectTitle?: string;
-  numId?: number;
-}): string {
+function inboxContextLabel(
+  source: "project" | "quick_task" | "session",
+  row: { projectTitle?: string; numId?: number },
+): string {
   const number = row.numId !== undefined ? `#${row.numId}` : undefined;
-  if (row.source === "project") {
+  if (source === "project") {
     return `${row.projectTitle ?? "Project"} · ${number ?? "Eva"}`;
   }
-  return ownerLabel(row.source, row.numId);
+  return ownerLabel(source, row.numId);
 }
 
 export type InboxChatRef =
@@ -107,24 +104,6 @@ export function inboxChatRefFromHref(href: string): InboxChatRef | undefined {
   if (link.section !== "projects") return undefined;
   const task = parseProjectTaskHref(href);
   return task !== null ? { kind: "task", numId: task.taskNumId } : { kind: "project", numId: link.numId };
-}
-
-export function inboxHistoryRow(n: Doc<"notifications">): InboxRow {
-  const { subject, event } = splitNotificationTitle(n);
-  const preview = n.message ? inboxPreview(n.message) : event;
-  return {
-    key: `notification:${n._id}`,
-    title: subject || n.title,
-    detail: joinInboxLine(getNotificationAppearance(n).label, preview, " · "),
-    at: n.createdAt,
-    unread: !n.read,
-    dismissId: n.read ? undefined : n._id,
-    href: n.href,
-    chatTarget: n.chatTarget,
-    threadRootId: n.threadRootId,
-    repoId: n.repoId,
-    notice: { type: n.type, title: n.title, message: n.message },
-  };
 }
 
 function opensWith(text: string, lead: string): boolean {

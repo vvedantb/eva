@@ -10,6 +10,7 @@ import {
 import {
   QUESTION_DOCK_SELECTOR,
   requestAskReply,
+  requestComposerFocus,
   THREAD_COMPOSER_SELECTOR,
 } from "@/lib/components/chat/composerFocusRequest";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
@@ -23,7 +24,8 @@ export function EmbedNavigationBridge() {
       if (event.source !== window.parent) return;
       const focus = embedFocusMessage.safeParse(event.data);
       if (focus.success) {
-        focusFirst(FOCUS_SELECTORS[focus.data.target]);
+        if (focus.data.target === "composer") requestComposerFocus();
+        else focusFirst(FOCUS_SELECTORS[focus.data.target]);
         return;
       }
       const askReply = embedAskReplyMessage.safeParse(event.data);

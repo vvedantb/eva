@@ -9,7 +9,7 @@ import {
   aiModelValidator,
   priorityValidator,
 } from "../validators";
-import { ensureSubscribed, notifySubscribers } from "../taskSubscribers";
+import { ensureSubscribed } from "../taskSubscribers";
 import {
   assertProjectNotArchived,
   authMutation,
@@ -24,7 +24,6 @@ import { allocateNumId } from "../numId";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   normalizeTaskTags,
-  buildTaskNotificationMessage,
   runTraitFields,
 } from "./helpers";
 import { startProjectBranch } from "../_projects/projectBranch";
@@ -177,15 +176,6 @@ export const updateStatus = authMutation({
 
     if (previousStatus !== "done" && args.status === "done") {
       await closeTaskReports(ctx, args.id);
-      await notifySubscribers(ctx, {
-        sessionId: args.id,
-        type: "task_complete",
-        title: `Completed: "${session.title}"`,
-        message: buildTaskNotificationMessage(session),
-        repoId: session.repoId,
-        projectId: session.projectId,
-        actorId: ctx.userId,
-      });
     }
     if (session.projectId) {
       await onProjectTasksChanged(ctx, session.projectId);

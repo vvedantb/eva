@@ -146,6 +146,7 @@ export const notificationTypeValidator = v.union(
   v.literal("changes_requested"),
   v.literal("mention"),
   v.literal("system"),
+  v.literal("decision"),
   v.literal("session_archived"),
   v.literal("routed_question"),
   v.literal("thread_reply"),

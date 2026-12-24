@@ -223,6 +223,17 @@ describe("ask_teammate", () => {
       const notes = await f.asDesigner.query(api.notifications.list, {});
       const question = notes.find((row) => row.type === "routed_question");
       expect(question?.href).toBe("/ave");
+      if (!question) return;
+
+      const waiting = async () =>
+        (await f.asDesigner.query(api.needsYou.list, {})).map((row) => [row.group, row.href]);
+      await f.asDesigner.mutation(api.notifications.markAsRead, { id: question._id });
+      expect(await waiting()).toEqual([["question", "/ave"]]);
+      await f.asDesigner.mutation(api.routedThreads.reply, {
+        threadId: result.threadId,
+        body: "Use the grey illustration.",
+      });
+      expect(await waiting()).toEqual([]);
     },
     TIMEOUT_MS,
   );

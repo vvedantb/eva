@@ -6,6 +6,10 @@ import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { isNeedsYouNotification, NEEDS_YOU_TYPES } from "@eva/shared/notificationRouting";
 import { authQuery, hasRepoAccess, hasTaskAccess, isTaskVisibleTo } from "./functions";
 import { askerName, askText } from "./_mentions/asks";
+import { waitingRunEmail } from "./_automations/email";
+import { resolveAutomationDoc } from "./_automations/systemAutomations";
+import { AVE_HREF, questionsWaitingFor } from "./routedThreads";
+import { isSessionArchived } from "./_sessions/archive";
 import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { gatherAccessibleRepos } from "./_githubRepos/helpers";
@@ -31,6 +35,8 @@ const needsYouRowValidator = v.object({
     v.literal("question"),
     v.literal("failed"),
     v.literal("ask"),
+    v.literal("decision"),
+    v.literal("email"),
   ),
   title: v.string(),
   detail: v.optional(v.string()),
@@ -38,6 +44,7 @@ const needsYouRowValidator = v.object({
     v.literal("project"),
     v.literal("quick_task"),
     v.literal("session"),
+    v.literal("automation"),
   ),
   projectTitle: v.optional(v.string()),
   projectId: v.optional(v.id("projects")),
@@ -61,12 +68,13 @@ export const list = authQuery({
   returns: v.array(needsYouRowValidator),
   handler: async (ctx, args) => {
     const repos = await inboxRepos(ctx.db, ctx.userId, args.repoId);
-    const [perRepo, notifications] = await Promise.all([
+    const [perRepo, notifications, routed] = await Promise.all([
       Promise.all(repos.map((repo) => repoRows(ctx.db, repo, ctx.userId))),
       notificationRows(ctx.db, new Set(repos.map((repo) => repo._id)), ctx.userId),
+      routedQuestionRows(ctx.db, new Set(repos.map((repo) => repo._id)), ctx.userId),
     ]);
     const byKey = new Map<string, NeedsYouRow>();
-    for (const row of [...perRepo.flat(), ...notifications]) {
+    for (const row of [...perRepo.flat(), ...notifications, ...routed]) {
       if (!byKey.has(row.key)) byKey.set(row.key, row);
     }
     return [...byKey.values()];
@@ -89,12 +97,72 @@ async function repoRows(
   repo: Doc<"githubRepos">,
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
-  const [projects, failures, questions] = await Promise.all([
+  const [projects, failures, questions, emails] = await Promise.all([
     projectRows(db, repo, userId),
     failedRunRows(db, repo, userId),
     questionRows(db, repo, userId),
+    emailRows(db, repo, userId),
   ]);
-  return [...projects, ...failures, ...questions];
+  return [...projects, ...failures, ...questions, ...emails];
+}
+
+async function emailRows(
+  db: DatabaseReader,
+  repo: Doc<"githubRepos">,
+  userId: Id<"users">,
+): Promise<NeedsYouRow[]> {
+  const automations = await db
+    .query("automations")
+    .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
+    .take(LIST_LIMIT);
+  const mine = automations.filter(
+    (automation) =>
+      automation.createdBy === userId &&
+      automation.sendEmail === true &&
+      automation.deletedAt === undefined,
+  );
+  const rows = await Promise.all(
+    mine.map(async (automation): Promise<NeedsYouRow | null> => {
+      const email = await waitingRunEmail(db, automation._id);
+      if (!email) return null;
+      return {
+        key: `email:${automation._id}`,
+        group: "email",
+        title: resolveAutomationDoc(automation).title,
+        detail: email.status === "draft" ? "Email draft ready to send" : "Email failed to send",
+        source: "automation",
+        href:
+          automation.numId !== undefined
+            ? `${repoBasePath(repo)}/automations/${automation.numId}/latest`
+            : undefined,
+        repoId: repo._id,
+        at: email.at,
+      };
+    }),
+  );
+  return rows.filter((row) => row !== null);
+}
+
+async function routedQuestionRows(
+  db: DatabaseReader,
+  repoIds: ReadonlySet<Id<"githubRepos">>,
+  userId: Id<"users">,
+): Promise<NeedsYouRow[]> {
+  const threads = await questionsWaitingFor(db, userId);
+  return threads
+    .filter((thread) => repoIds.has(thread.repoId))
+    .map((thread) => ({
+      key: `routed:${thread._id}`,
+      group: "question",
+      title: thread.sourceTitle,
+      detail: thread.title,
+      source: thread.sourceKind,
+      projectTitle: thread.sourceKind === "project" ? thread.sourceTitle : undefined,
+      href: AVE_HREF,
+      numId: thread.sourceNumId,
+      repoId: thread.repoId,
+      at: thread.lastMessageAt,
+    }));
 }
 
 const NOTIFICATION_SCAN_LIMIT = 100;
@@ -142,13 +210,13 @@ async function notificationRows(
       const pending = sources.get(chatTarget) ?? chatSource(db, chatTarget);
       sources.set(chatTarget, pending);
       const source = await pending;
-      if (!source) return null;
+      if (!source || (row.type === "decision" && source.closed)) return null;
       const asker = row.type === "mention" ? await askerName(db, row) : undefined;
       return {
         key: `notification:${row._id}`,
         ...(asker !== undefined
           ? { group: "ask", title: `${asker} asked you`, detail: askText(row, person) }
-          : { group: "question", title: row.title, detail: row.message }),
+          : { group: "decision", title: row.title, detail: row.message }),
         source: source.kind,
         projectTitle: source.projectTitle,
         projectId: source.projectId,
@@ -169,7 +237,8 @@ async function chatSource(
   db: DatabaseReader,
   chatTarget: string,
 ): Promise<{
-  kind: NeedsYouRow["source"];
+  kind: "session" | "project";
+  closed: boolean;
   projectId?: Id<"projects">;
   projectTitle?: string;
 } | null> {
@@ -177,16 +246,19 @@ async function chatSource(
   if (projectId) {
     const project = await db.get(projectId);
     return project
-      ? { kind: "project", projectId, projectTitle: project.title }
+      ? { kind: "project", closed: project.archivedAt !== undefined, projectId, projectTitle: project.title }
       : null;
   }
   const sessionId = db.normalizeId("sessions", chatTarget);
   if (!sessionId) return null;
   const session = await loadWorkSession(db, sessionId);
-  if (session?.projectId === undefined) return { kind: "session" };
+  const closed =
+    !session || session.deletedAt !== undefined || session.workStatus === "done" || isSessionArchived(session);
+  if (session?.projectId === undefined) return { kind: "session", closed };
   const project = await db.get(session.projectId);
   return {
     kind: "project",
+    closed,
     projectId: session.projectId,
     projectTitle: project?.title,
   };

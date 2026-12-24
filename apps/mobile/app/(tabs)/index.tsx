@@ -1,11 +1,9 @@
 import { api } from "@eva/backend";
-import { EVA_THEME } from "@eva/shared/evaTheme";
-import { inboxHistoryRow, inboxRows, type InboxRow } from "@eva/shared/inbox";
-import { IconArrowLeft, IconHistory, IconInbox } from "@tabler/icons-react-native";
+import { inboxRows, type InboxRow } from "@eva/shared/inbox";
+import { IconInbox } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
-import { PageHeader, SectionLabel } from "@vvedantb/native-ui/layout";
+import { PageHeader } from "@vvedantb/native-ui/layout";
 import {
-  Button,
   closeSwipeRows,
   EmptyState,
   ListDivider,
@@ -15,8 +13,7 @@ import {
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
-import { SectionList, View } from "react-native";
+import { FlatList, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDismissNotification } from "@/inbox/useDismissNotification";
@@ -27,7 +24,6 @@ import { SearchButton } from "@/ui/SearchButton";
 import { SettingsButton } from "@/ui/SettingsButton";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
-import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
 type Section = "inbox" | "today";
@@ -74,45 +70,15 @@ export default function InboxScreen() {
 }
 
 function InboxSection() {
-  const [history, setHistory] = useState(false);
-  const waiting = useQuery(api.needsYou.list, history ? "skip" : {});
-  const feed = useQuery(api.notifications.list, history ? { history: true } : "skip");
-  const rows: InboxRow[] | undefined = history ? feed?.map(inboxHistoryRow) : waiting && inboxRows(waiting);
+  const waiting = useQuery(api.needsYou.list, {});
+  const rows: InboxRow[] | undefined = waiting && inboxRows(waiting);
   const repos = useQuery(api.githubRepos.list, {});
   const repoById = new Map<string, InboxRepo>(
     (repos ?? []).map((repo) => [String(repo._id), { label: repo.label ?? repo.name, logoUrl: repo.logoUrl }]),
   );
   const dismiss = useDismissNotification();
-  const scheme = useScheme();
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-
-  const historyToggle = (
-    <View
-      className="items-start px-2 pt-2"
-      style={{
-        paddingBottom: tabBarReserve(largerText, insets.bottom),
-        borderTopWidth: 1,
-        borderColor: EVA_THEME[scheme].border,
-      }}
-    >
-      <Button
-        size="sm"
-        variant="ghost"
-        fullWidth={false}
-        leftIcon={
-          history ? (
-            <IconArrowLeft size={14} color={EVA_THEME[scheme].mutedForeground} />
-          ) : (
-            <IconHistory size={14} color={EVA_THEME[scheme].mutedForeground} />
-          )
-        }
-        onPress={() => setHistory(!history)}
-      >
-        {history ? "Back to Inbox" : "History"}
-      </Button>
-    </View>
-  );
 
   return (
     <View className="flex-1">
@@ -120,20 +86,14 @@ function InboxSection() {
         <View className="flex-1" />
       ) : rows.length === 0 ? (
         <View className="flex-1">
-          <EmptyState icon={IconInbox} title={history ? "No notifications yet" : "Nothing waiting on you"} />
+          <EmptyState icon={IconInbox} title="Nothing waiting on you" />
         </View>
       ) : (
-        <SectionList
-          sections={[{ label: history ? `History ${rows.length}` : undefined, data: rows }]}
+        <FlatList
+          data={rows}
           keyExtractor={(row) => row.key}
-          stickySectionHeadersEnabled
+          contentContainerStyle={{ paddingBottom: tabBarReserve(largerText, insets.bottom) }}
           {...LIST_WINDOW}
-          renderSectionHeader={({ section }) =>
-            section.label === undefined ? null : (
-            <View className="px-4 py-1.5" style={{ backgroundColor: EVA_THEME[scheme].background }}>
-              <SectionLabel style={{ letterSpacing: XS_TRACKING, lineHeight: 24 }}>{section.label}</SectionLabel>
-            </View>
-          )}
           ItemSeparatorComponent={ListDivider}
           renderItem={({ item }) => (
             <InboxRowItem
@@ -145,7 +105,6 @@ function InboxSection() {
           onScrollBeginDrag={closeSwipeRows}
         />
       )}
-      {rows === undefined ? null : historyToggle}
     </View>
   );
 }

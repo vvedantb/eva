@@ -3,10 +3,6 @@ import { cn, Badge, RelativeDateTime } from "@vvedantb/ui";
 import type { InboxRow } from "@eva/shared/inbox";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { MentionAvatar } from "@/lib/components/notifications/MentionAvatar";
-import {
-  NotificationIcon,
-  NotificationStatusIcon,
-} from "@/lib/components/notifications/notification-config";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 export function InboxRowItem({
@@ -38,24 +34,14 @@ export function InboxRowItem({
         selected ? "bg-surface-secondary" : "hover:bg-surface-secondary/40",
       )}
     >
-      <span className="flex w-1.5 shrink-0 justify-center" aria-hidden>
-        {row.unread ? <span className="size-1.5 rounded-full bg-primary" /> : null}
-      </span>
-      {row.action === "reply" ? (
+      {row.askedBy ? (
         <MentionAvatar userId={row.askedBy} />
       ) : (
-        <InboxSourceAvatar repo={repo} notice={row.notice} />
+        <InboxSourceAvatar repo={repo} />
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span
-            className={cn(
-              "truncate text-sm",
-              row.unread ? "font-medium text-foreground" : "font-normal text-muted-foreground",
-            )}
-          >
-            {row.title}
-          </span>
+          <span className="truncate text-sm font-medium text-foreground">{row.title}</span>
           {row.action === "answer" ? (
             <Badge variant="warning" className="h-4 shrink-0 px-1.5 text-3xs">
               Question
@@ -72,24 +58,13 @@ export function InboxRowItem({
         at={row.at}
         className="shrink-0 text-xs tabular-nums text-muted-foreground"
       />
-      {row.notice ? <NotificationStatusIcon notification={row.notice} /> : null}
     </button>
   );
 }
 
-function InboxSourceAvatar({
-  repo,
-  notice,
-}: {
-  repo: RepoWithLogo | undefined;
-  notice: InboxRow["notice"];
-}) {
+function InboxSourceAvatar({ repo }: { repo: RepoWithLogo | undefined }) {
   if (!repo) {
-    return notice ? (
-      <NotificationIcon notification={notice} size="sm" />
-    ) : (
-      <span className="size-7 shrink-0 rounded-full bg-surface-secondary" aria-hidden />
-    );
+    return <span className="size-7 shrink-0 rounded-full bg-surface-secondary" aria-hidden />;
   }
   return (
     <span className="size-7 shrink-0">
