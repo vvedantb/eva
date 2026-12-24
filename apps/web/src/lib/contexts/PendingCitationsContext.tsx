@@ -9,7 +9,6 @@ interface PendingCitationsValue {
   readonly highlightedMessageId: string | null;
   add: (citation: AssistantCitation) => void;
   remove: (citationId: string) => void;
-  updateComment: (citationId: string, comment: string) => void;
   clear: () => void;
   reveal: (messageId: string) => void;
 }
@@ -41,15 +40,6 @@ export function PendingCitationsProvider({
     remove: (citationId) => {
       setItems((current) =>
         current.filter((citation) => citation.id !== citationId),
-      );
-    },
-    updateComment: (citationId, comment) => {
-      setItems((current) =>
-        current.map((citation) =>
-          citation.id === citationId
-            ? { ...citation, comment: comment.trim() }
-            : citation,
-        ),
       );
     },
     clear: () => {

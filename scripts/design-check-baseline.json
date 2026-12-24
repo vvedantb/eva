@@ -30,8 +30,6 @@
   "apps/web/src/lib/components/chat/MarkdownMentionText.tsx :: raw-button",
   "apps/web/src/lib/components/chat/MessageForkDialog.tsx :: raw-radius",
   "apps/web/src/lib/components/chat/MessageMentionText.tsx :: raw-button",
-  "apps/web/src/lib/components/chat/PendingCitationChips.tsx :: raw-button",
-  "apps/web/src/lib/components/chat/PendingCitationChips.tsx :: raw-radius",
   "apps/web/src/lib/components/chat/PendingContextChip.tsx :: raw-button",
   "apps/web/src/lib/components/chat/PendingContextChip.tsx :: raw-radius",
   "apps/web/src/lib/components/chat/PendingReviewCommentChips.tsx :: raw-button",

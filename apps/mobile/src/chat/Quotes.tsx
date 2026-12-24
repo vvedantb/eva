@@ -121,7 +121,7 @@ export function PendingQuotesPanel({ quotes }: { quotes: Pick<Quotes, "items" | 
       {quotes.items.map((quote) => (
         <View key={quote.id} className="flex-row items-center gap-1">
           <View className="min-w-0 flex-1 py-2">
-            <QuoteCard text={quote.text} lines={2} />
+            <QuoteCard text={quote.text} lines={1} />
           </View>
           <Pressable
             accessibilityRole="button"

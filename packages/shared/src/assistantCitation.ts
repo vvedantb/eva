@@ -9,7 +9,6 @@ export interface AssistantCitation {
   readonly author: "assistant" | "user";
   readonly messageId: string;
   readonly text: string;
-  readonly comment: string;
 }
 
 export type CitationMessageSegment =
@@ -76,22 +75,16 @@ export function parseCitationSegments(
 }
 
 export function citationPreview(citation: AssistantCitation): string {
-  const source = citation.comment.trim() || citation.text;
-  const collapsed = source.replace(/\s+/g, " ").trim();
+  const collapsed = citation.text.replace(/\s+/g, " ").trim();
   return collapsed.length > 64 ? `${collapsed.slice(0, 64)}…` : collapsed;
 }
 
 export function formatCitationBlock(citation: AssistantCitation): string {
-  const lines = [
+  return [
     `<cited_${citation.author} messageId="${escapeCitationText(citation.messageId)}">`,
     escapeCitationText(citation.text.trim()),
-  ];
-  const comment = citation.comment.trim();
-  if (comment.length > 0) {
-    lines.push("", `Comment: ${escapeCitationText(comment)}`);
-  }
-  lines.push(`</cited_${citation.author}>`);
-  return lines.join("\n");
+    `</cited_${citation.author}>`,
+  ].join("\n");
 }
 
 export function appendCitationsToPrompt(
@@ -107,7 +100,6 @@ export function appendCitationsToPrompt(
 export function createCitation(input: {
   messageId: string;
   text: string;
-  comment?: string;
   author?: AssistantCitation["author"];
 }): AssistantCitation | null {
   const text = input.text.replace(/\s+/g, " ").trim();
@@ -121,7 +113,6 @@ export function createCitation(input: {
     author: input.author ?? "assistant",
     messageId,
     text,
-    comment: input.comment?.trim() ?? "",
   };
 }
 
@@ -177,5 +168,4 @@ export const DEMO_ASSISTANT_CITATION: AssistantCitation = {
   author: "assistant",
   messageId: "msg_demo_assistant",
   text: "The billing empty state should list the last four invoices, not a generic placeholder.",
-  comment: "Match the Figma empty-state copy.",
 };

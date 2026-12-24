@@ -26,7 +26,6 @@ describe("assistant citations", () => {
     const citation = createCitation({
       messageId: "msg_1",
       text: "  Fix the empty state  ",
-      comment: "Use the invoices list",
     });
     expect(citation).not.toBeNull();
     if (!citation) return;
@@ -34,36 +33,31 @@ describe("assistant citations", () => {
       '<cited_assistant messageId="msg_1">',
     );
     expect(formatCitationBlock(citation)).toContain("Fix the empty state");
-    expect(formatCitationBlock(citation)).toContain(
-      "Comment: Use the invoices list",
-    );
     expect(appendCitationsToPrompt("Please revisit", [citation])).toBe(
       `Please revisit\n\n${formatCitationBlock(citation)}`,
     );
   });
 
-  test("chip preview prefers the comment, then truncates", () => {
+  test("preview truncates a long quote", () => {
     const citation = createCitation({
       messageId: "m",
-      text: "short quote",
-      comment: "a".repeat(80),
+      text: "a".repeat(80),
     });
     expect(citation).not.toBeNull();
     if (!citation) return;
     expect(citationPreview(citation).endsWith("…")).toBe(true);
-    expect(citationPreview({ ...citation, comment: "" })).toBe("short quote");
+    expect(citationPreview({ ...citation, text: "short quote" })).toBe("short quote");
   });
 
-  test("parses sent blocks back into quote segments", () => {
+  test("parses sent blocks, including older ones that carry a comment", () => {
     const citation = createCitation({
       messageId: "msg_1",
       text: "see </cited_assistant> here",
-      comment: "Do this\nnow",
     });
     expect(citation).not.toBeNull();
     if (!citation) return;
     const segments = parseCitationSegments(
-      appendCitationsToPrompt("ok", [citation, { ...citation, comment: "" }]),
+      `${appendCitationsToPrompt("ok", [citation])}\n\n<cited_assistant messageId="msg_2">\nold quote\n\nComment: Do this\nnow\n</cited_assistant>`,
     );
     expect(segments.map((segment) => segment.kind)).toEqual([
       "text",
@@ -74,9 +68,13 @@ describe("assistant citations", () => {
     expect(segments[1]).toMatchObject({
       messageId: "msg_1",
       text: "see </cited_assistant> here",
+      comment: "",
+    });
+    expect(segments[3]).toMatchObject({
+      messageId: "msg_2",
+      text: "old quote",
       comment: "Do this\nnow",
     });
-    expect(segments[3]).toMatchObject({ comment: "" });
   });
 
   test("quotes a person's message as theirs, without the quote it carries", () => {
