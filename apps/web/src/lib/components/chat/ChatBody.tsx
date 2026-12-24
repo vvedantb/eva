@@ -35,7 +35,6 @@ import { ChatMessage } from "@/lib/components/chat/ChatMessage";
 import { TaskEventLines } from "@/lib/components/chat/TaskEventLines";
 import { placeTaskEvents, useTaskEvents } from "@eva/shared/taskEvents";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
-import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips";
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
 import { PendingWebMcpChips } from "@/lib/components/chat/PendingWebMcpChips";
 import { PendingPullRequestChips } from "@/lib/components/chat/PendingPullRequestChips";
@@ -1212,7 +1211,6 @@ function ChatBodyInner({
                 sendsInstantly={sendsInstantly}
                 preInputContent={
                   <>
-                    <PendingCitationChips />
                     <PendingSnapshotChips />
                     <PendingWebMcpChips />
                     <PendingPullRequestChips />

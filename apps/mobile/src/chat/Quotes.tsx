@@ -18,6 +18,7 @@ import {
   SheetTitle,
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
+import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useConversation } from "@vvedantb/native-ui/ai";
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -106,28 +107,34 @@ function SelectTextSheet({
   );
 }
 
-export function QuoteChips({ quotes }: { quotes: Pick<Quotes, "items" | "remove"> }) {
+export function PendingQuotesPanel({ quotes }: { quotes: Pick<Quotes, "items" | "remove"> }) {
   const theme = EVA_THEME[useScheme()];
-  return quotes.items.map((quote) => {
-    const label = citationPreview(quote);
-    return (
-      <Pressable
-        key={quote.id}
-        accessibilityRole="button"
-        accessibilityLabel={`Remove citation: ${label}`}
-        hitSlop={{ top: 6, bottom: 6 }}
-        onPress={() => quotes.remove(quote.id)}
-        className="h-8 max-w-full flex-row items-center gap-1 rounded-lg pl-1.5 pr-1.5 active:opacity-70"
-        style={{ backgroundColor: `${theme.foreground}0f` }}
-      >
-        <IconQuote size={14} color={theme.mutedForeground} />
-        <Text numberOfLines={1} className="shrink font-instrument-sans text-sm" style={{ color: theme.foreground }}>
-          {label}
-        </Text>
-        <IconX size={12} color={theme.foreground} />
-      </Pressable>
-    );
-  });
+  if (quotes.items.length === 0) return null;
+  return (
+    <View
+      className="-mb-2 mx-6 rounded-t-2xl border border-b-0 pb-2 pl-2.5"
+      style={{
+        backgroundColor: withAlpha(theme.muted, 0.5),
+        borderColor: theme.border,
+      }}
+    >
+      {quotes.items.map((quote) => (
+        <View key={quote.id} className="flex-row items-center gap-1">
+          <View className="min-w-0 flex-1 py-2">
+            <QuoteCard text={quote.text} lines={2} />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Remove quote: ${citationPreview(quote)}`}
+            onPress={() => quotes.remove(quote.id)}
+            className="size-11 items-center justify-center active:opacity-70"
+          >
+            <IconX size={16} color={theme.mutedForeground} />
+          </Pressable>
+        </View>
+      ))}
+    </View>
+  );
 }
 
 export function QuoteCard({

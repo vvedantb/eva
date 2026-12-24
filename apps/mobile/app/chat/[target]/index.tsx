@@ -127,7 +127,7 @@ import { UsageLimitRecoveryCard } from "@/chat/UsageLimitRecovery";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { MessageDetails, type Sentiment } from "@/chat/MessageDetails";
 import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
-import { type Quotes, ReplyQuote, useQuotes } from "@/chat/Quotes";
+import { PendingQuotesPanel, type Quotes, ReplyQuote, useQuotes } from "@/chat/Quotes";
 import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
 import { PendingReviewCommentChips } from "@/chat/PendingReviewCommentChips";
 import { BackgroundProcessesChip } from "@/chat/BackgroundProcessesChip";
@@ -888,6 +888,7 @@ function ChatDock({
         onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
       />
       <FloatingAttachmentChips attachments={attachments} />
+      <PendingQuotesPanel quotes={quotes} />
       <PromptInput
         layout="inline"
         shape="pill"
@@ -905,7 +906,6 @@ function ChatDock({
         }
         header={composerHeader(
           composer,
-          quotes,
           review.comments.length > 0 ? (
             <PendingReviewCommentChips
               comments={review.comments}
