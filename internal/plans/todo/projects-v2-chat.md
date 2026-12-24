@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-25
 **Status:** TODO. Built in four PRs, in this order.
-**Depends on:** v1 (`projects-as-orchestrator.md`), the Inbox (#1484).
+**Depends on:** v1 (`../implemented/projects-as-orchestrator.md`), the Inbox (#1484).
 
 ## Decisions (user, 25 November 2026)
 

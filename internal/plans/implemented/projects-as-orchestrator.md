@@ -1,7 +1,7 @@
 # Projects as orchestrator (coordinator chat + parallel child tasks)
 
 **Date:** 2026-11-19
-**Status:** IN PROGRESS. Steps 0–2 in progress. Decisions below are agreed with the user (session 405 chat log).
+**Status (24 December 2026):** Built. Later work is in `sessions-and-projects.md`. Kept as history. Decisions below are agreed with the user (session 405 chat log).
 **Related:** session 422 "Convert sessions to projects with feedback tasks" (this plan replaces its build change and keeps its promote + feedback ideas). `internal/sessions-vs-projects.md`, `internal/conductor.md`.
 **Supersedes:** root `chat-in-sandbox-for-projects-and-tasks.md` (delete it in step 0).
 
@@ -59,7 +59,7 @@ The business team opens the project and sees what is launched, what is in progre
 11. Cross-repo projects: one repo for each child task (decision 13).
 12. Hub awareness between the coordinator and child tasks (decision 14).
 
-**After v1:** see `../implemented/sessions-and-projects.md` (the combined plan).
+**After v1:** see `sessions-and-projects.md` (the combined plan).
 
 ## Current state (main at `03eb256a1`, verified 2026-11-19)
 
@@ -251,7 +251,7 @@ This is the core change. Do it alone, with no UI change.
 
 ### Step 8 — (moved to v2) Adopt a session into a project
 
-Not in v1 (decision 21). See `../implemented/sessions-and-projects.md` (phase 8). In v1, a person brings earlier work into a project by giving the coordinator the session's PR link or summary.
+Not in v1 (decision 21). See `sessions-and-projects.md` (phase 8). In v1, a person brings earlier work into a project by giving the coordinator the session's PR link or summary.
 
 ### Step 9 — Convert old projects and narrow the schema
 
