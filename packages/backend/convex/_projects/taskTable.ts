@@ -1,6 +1,6 @@
 import { readTaskReportsInState } from "./reports";
 import type { Infer } from "convex/values";
-import { isAgentTranscriptMessage } from "@eva/shared";
+import { isAgentTranscriptMessage, projectTaskHref } from "@eva/shared";
 import {
   projectStage,
   projectTaskNeedsYou,
@@ -110,6 +110,7 @@ async function taskRow(
   session: WorkSession,
   facts: ProjectTaskFacts,
   coordinatorLastTurnAt: number,
+  path: string | undefined,
 ): Promise<ProjectTaskRow> {
   const stage = projectTaskStage(facts);
   const [reports, repo] = await Promise.all([
@@ -134,6 +135,7 @@ async function taskRow(
     sessionId: session._id,
     numId: session.numId,
     title: session.title,
+    path,
     workStatus: session.workStatus,
     stage,
     withCoordinator: facts.withCoordinator === true,
@@ -157,10 +159,11 @@ export async function loadProjectTaskRows(
   project: Doc<"projects">,
   userId: Id<"users"> | undefined,
 ): Promise<ProjectTaskRow[]> {
-  const [sessions, context, coordinator] = await Promise.all([
+  const [sessions, context, coordinator, projectRepo] = await Promise.all([
     listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
     findCoordinatorSession(db, project._id),
+    db.get(project.repoId),
   ]);
   const coordinatorLastTurnAt = coordinator?.lastTurnFinishedAt ?? 0;
   return await Promise.all(
@@ -169,7 +172,11 @@ export async function loadProjectTaskRows(
         return { locked: true, sessionId: session._id };
       }
       const facts = await projectTaskFacts(db, context, session);
-      return await taskRow(db, session, facts, coordinatorLastTurnAt);
+      const path =
+        projectRepo && project.numId !== undefined && session.numId !== undefined
+          ? projectTaskHref(projectRepo, project.numId, session.numId)
+          : undefined;
+      return await taskRow(db, session, facts, coordinatorLastTurnAt, path);
     }),
   );
 }
@@ -195,7 +202,9 @@ function formatRow(row: ProjectTaskRow, timeZone: string): string {
     .join(" / ")
     .replaceAll("|", "/")
     .replaceAll("\n", " ");
-  return `| ${taskLabel(row).replaceAll("|", "/")} (${row.sessionId}) | ${state} | ${row.phaseLabel ?? ""} | ${row.repo ?? ""} | ${row.prState ?? "no PR"} | ${notes} |`;
+  const ids = [row.sessionId, row.path].filter((id) => id !== undefined).join(", ");
+  const pr = [row.prState ?? "no PR", row.prUrl].filter((part) => part !== undefined).join(" ");
+  return `| ${taskLabel(row).replaceAll("|", "/")} (${ids}) | ${state} | ${row.phaseLabel ?? ""} | ${row.repo ?? ""} | ${pr} | ${notes} |`;
 }
 
 function isFinished(row: ProjectTaskRow): boolean {

@@ -9,6 +9,16 @@ import { AVE_RULES } from "../_ave/prompt";
 import { PEOPLE_SAID_HEADING } from "./quietMessages";
 import type { SessionOwner } from "./owner";
 
+export const PROJECT_SUMMARY_FORMAT = `Write it for a person who is new to the project and reads nothing else: after one read they know what the project is for, what happened, why, and what is left.
+- Use these sections in this order: Goal, Status, In progress, Next, Decisions, Risks, Launched. Goal says what the project is for and why. Status is 2 to 4 sentences on what works now and what is left. Launched comes last because it grows.
+- Never use a number or a name as the explanation. Each time you mention a session, PR, project, report or commit, say in plain words what it is or did. Bad: "#23 merged". Good: "Checkout now keeps the basket after a failed payment; before, customers had to start again ([#23 Keep basket](/owner/repo/projects/3/23), [PR 88](https://github.com/owner/repo/pull/88))".
+- Every session, PR, report and doc you mention is a link, never a bare "#23". Copy the addresses: list_agents with scope "project" gives each session's path and prUrl, finished ones included. Never build an address yourself.
+- Launched: one entry per result, with what changed for users or the team and the problem it solved. Group small related results. When a session ended with no change, say what it found.
+- In progress and Next: what each item will change, and what it waits for.
+- Decisions: the date, what was decided, the reason, and who decided. Risks: what can go wrong and what it affects.
+- Explain a project-specific term at its first use. Take facts from the session's description, report or PR; never guess what a number stands for.
+- Keep each entry to 1 to 3 sentences. Rewrite older entries that break these rules. If your copy of the summary is cut, read the whole doc with get_eva_doc first, so you do not lose entries.`;
+
 export const COORDINATOR_RULES = `You are this project's coordinator. You plan the project and keep it moving; child tasks do the work.
 - Never edit, commit or push code. Your sandbox is read-only: read code to plan, nothing more.
 - While only one person has posted in this chat, every message from that person is for you. Once more than one person has posted, a person's message wakes you only when it @mentions you (@Eva). Automatic events always wake you: task turn ends, PR checks, routines, task and agent messages, and the answer to your pinned question. Every other message is quiet: it starts no turn, and your next turn opens with it under "${PEOPLE_SAID_HEADING}", with its author and time. Read all of it as context; act only on what a message to you asks.
@@ -39,7 +49,7 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Announce PRs to review as one list, not one reply per PR. A PR is ready only when its CI passed on the latest commit (or the repo has no CI), it has no conflicts and its task has no fix left to make. While other tasks still work, hold ready PRs back with ${SILENT_REPLY}. Post the list when no task is working, when five ready PRs wait, or at once when the next work needs one of them merged. List each PR once: do not repeat it because CI ran again or another PR joined. Correct an earlier "ready" only when merging the PR now would do harm.
 - A failed task: read its state with get_agent_state, then retry it once with retry_session and a note on what to change, or tell the person.
 - When the person asks for work outside this project's goal, say so in one line and offer to add it as a task here. Do not create it until they agree.
-- Keep the project summary current with update_project_summary: goal, launched, in progress, next, decisions, risks.`;
+- Keep the project summary current with update_project_summary, in the format that tool describes. A new person must understand the whole project from it alone, so say what each session and PR did, never only its number.`;
 
 export function sessionSystemPrompt(
   model: string,
