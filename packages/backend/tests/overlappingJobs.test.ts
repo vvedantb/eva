@@ -2,7 +2,7 @@ import { convexTest } from "convex-test";
 import presenceTest from "@convex-dev/presence/test";
 import workflowTest from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Octokit from "octokit";
@@ -35,6 +35,7 @@ const vercel = {
   deletedSnapshots: new Array<string>(),
   duringCreate: nothing,
   credentialsRevoked: false,
+  installs: 0,
   exec: async (_command: string) => "",
 };
 const github = {
@@ -183,7 +184,9 @@ const realGit = { ...RuntimeGit };
 mock.module("../convex/_sandbox_runtime/git", () => ({
   ...realGit,
   cloneRepoInto: nothing,
-  installDependencies: nothing,
+  installDependencies: async () => {
+    vercel.installs += 1;
+  },
   createSandboxAndPrepareRepo: async () => {
     vercel.created += 1;
     const id = `sbx_${vercel.created}`;
@@ -204,6 +207,7 @@ beforeEach(() => {
     deletedSnapshots: [],
     duringCreate: nothing,
     credentialsRevoked: false,
+    installs: 0,
     exec: async () => "",
   });
   Object.assign(github, {
@@ -239,19 +243,41 @@ async function fixture() {
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-test(
-  "a linked repo whose first setup died still gets its dev server",
-  async () => {
+async function runInShell(command: string) {
+  const shell = Bun.spawn(["bash", "-lc", command], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [output, errors, exitCode] = await Promise.all([
+    new Response(shell.stdout).text(),
+    new Response(shell.stderr).text(),
+    shell.exited,
+  ]);
+  if (exitCode !== 0) throw new Error(`exit ${exitCode}: ${errors}`);
+  return output;
+}
+
+const sessionWithSandbox = (f: Fixture) =>
+  f.t.run((ctx) =>
+    insertStandaloneSession(ctx.db, {
+      repoId: f.repoId,
+      userId: f.userId,
+      title: "Two repos",
+      status: "active",
+      sandboxId: "sbx_1",
+    }),
+  );
+
+describe("a linked repo", () => {
+  const linkDocs = async (setup: {
+    installDependencies: boolean;
+    devCommand?: string;
+    devPort?: number;
+  }) => {
     const f = await fixture();
-    const { sessionId, sessionRepoId } = await f.t.run(async (ctx) => {
-      const sessionId = await insertStandaloneSession(ctx.db, {
-        repoId: f.repoId,
-        userId: f.userId,
-        title: "Two repos",
-        status: "active",
-        sandboxId: "sbx_1",
-      });
-      const sessionRepoId = await ctx.db.insert("sessionRepos", {
+    const sessionId = await sessionWithSandbox(f);
+    const sessionRepoId = await f.t.run((ctx) =>
+      ctx.db.insert("sessionRepos", {
         sessionId,
         repoId: f.linkedId,
         installationId: 1,
@@ -260,30 +286,105 @@ test(
         path: "/tmp/workspace/docs",
         branchName: "eva/session-1",
         baseBranch: "main",
-        installDependencies: false,
-        devCommand: "pnpm dev",
-        devPort: 4000,
-      });
-      return { sessionId, sessionRepoId };
-    });
-    let launches = 0;
-    vercel.exec = async (command) => {
-      if (command.includes("tmux send-keys")) launches += 1;
-      return command.includes("/.git ") || command.includes("show-ref")
-        ? "yes"
-        : "free";
-    };
-    const prepare = () =>
+        ...setup,
+      }),
+    );
+    return () =>
       f.t.action(internal.sandbox.prepareLinkedRepo, {
         sessionId,
         sessionRepoId,
         sandboxId: "sbx_1",
         repoId: f.repoId,
       });
-    await prepare();
-    expect(launches).toBe(1);
-    await prepare();
-    expect(launches).toBe(1);
+  };
+
+  test(
+    "whose first setup died still gets its dev server",
+    async () => {
+      const prepare = await linkDocs({
+        installDependencies: false,
+        devCommand: "pnpm dev",
+        devPort: 4000,
+      });
+      let launches = 0;
+      vercel.exec = async (command) => {
+        if (command.includes("tmux send-keys")) launches += 1;
+        return command.includes("/.git ") || command.includes("show-ref")
+          ? "yes"
+          : "free";
+      };
+      await prepare();
+      expect(launches).toBe(1);
+      await prepare();
+      expect(launches).toBe(1);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "whose first setup died keeps its pushed work and finishes its install",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "linked-repo-"));
+      const docs = `${dir}/workspace/docs`;
+      const commit =
+        "git -c user.name=Ada -c user.email=ada@example.test commit -q --allow-empty -m";
+      await runInShell(
+        [
+          `git init -q --bare -b main ${dir}/origin.git`,
+          `git clone -q ${dir}/origin.git ${dir}/earlier`,
+          `cd ${dir}/earlier`,
+          "git checkout -q -B main",
+          `${commit} base`,
+          "git push -q origin main",
+          "git checkout -q -b eva/session-1",
+          `${commit} "earlier work"`,
+          "git push -q origin eva/session-1",
+          `git clone -q ${dir}/origin.git ${docs}`,
+          `mkdir -p ${docs}/node_modules/half-written`,
+        ].join(" && "),
+      );
+      vercel.exec = async (command) =>
+        command.includes("/tmp/workspace/docs")
+          ? await runInShell(command.replaceAll("/tmp/", `${dir}/`))
+          : "";
+      const prepare = await linkDocs({ installDependencies: true });
+      await prepare();
+      const head = await runInShell(
+        `cd ${docs} && git branch --show-current && git log -1 --format=%s`,
+      );
+      rmSync(dir, { recursive: true, force: true });
+      expect({ head: head.trim(), installs: vercel.installs }).toEqual({
+        head: "eva/session-1\nearlier work",
+        installs: 1,
+      });
+    },
+    TIMEOUT_MS,
+  );
+});
+
+test(
+  "stopping the editor ends it and reports success",
+  async () => {
+    const f = await fixture();
+    await sessionWithSandbox(f);
+    const uniqueName = `ode-server-${crypto.randomUUID()}`;
+    const editor = Bun.spawn(["bash", "-c", `exec -a c${uniqueName} sleep 60`]);
+    const isListed = `pgrep -f '[c]${uniqueName}' || true`;
+    while ((await runInShell(isListed)).trim() !== `${editor.pid}`) {
+      await Bun.sleep(20);
+    }
+    vercel.exec = async (command) =>
+      await runInShell(command.replaceAll("ode-server", uniqueName));
+    const result = await f.asUser.action(api.sandbox.toggleCodeServer, {
+      sandboxId: "sbx_1",
+      repoId: f.repoId,
+      action: "stop",
+    });
+    await editor.exited;
+    expect({ result, endedBy: editor.signalCode }).toEqual({
+      result: { success: true, message: "Stopped" },
+      endedBy: "SIGTERM",
+    });
   },
   TIMEOUT_MS,
 );
