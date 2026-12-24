@@ -1,6 +1,7 @@
 "use node";
 
 import { v } from "convex/values";
+import { RequestError } from "octokit";
 import { action } from "../_generated/server";
 import { getInstallationOctokit } from "../githubAuth";
 import { getActionRepoWithAccess } from "../functions";
@@ -73,96 +74,47 @@ export const listPullRequestCandidates = action({
 });
 
 /**
- * Replaces the requested reviewers with `logins`. GitHub has no "set" call for
- * these, so the removal has to run first — and it has to be skipped when there is
- * nothing to remove, because the endpoint rejects an empty list.
+ * Adds or removes one reviewer, assignee or label. One value per call: a call
+ * that replaced the whole list would drop what someone else just picked.
  */
-export const setPullRequestReviewers = action({
+export const setPullRequestMeta = action({
   args: {
     repoId: v.id("githubRepos"),
     prNumber: v.number(),
-    logins: v.array(v.string()),
+    field: v.union(
+      v.literal("reviewers"),
+      v.literal("assignees"),
+      v.literal("labels"),
+    ),
+    value: v.string(),
+    selected: v.boolean(),
   },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
     const repo = await getActionRepoWithAccess(ctx, args.repoId);
+    const { rest } = await getInstallationOctokit(repo.installationId);
+    const { value, selected } = args;
+    const target = { owner: repo.owner, repo: repo.name };
+    const pull = { ...target, pull_number: args.prNumber };
+    const issue = { ...target, issue_number: args.prNumber };
 
-    const octokit = await getInstallationOctokit(repo.installationId);
-    const target = { owner: repo.owner, repo: repo.name, pull_number: args.prNumber };
-
-    const current = await octokit.rest.pulls.get(target);
-    const existing = (current.data.requested_reviewers ?? []).map(
-      (reviewer) => reviewer.login,
-    );
-    const removed = existing.filter((login) => !args.logins.includes(login));
-    const added = args.logins.filter((login) => !existing.includes(login));
-
-    if (removed.length > 0) {
-      await octokit.rest.pulls.removeRequestedReviewers({
-        ...target,
-        reviewers: removed,
-      });
+    if (args.field === "reviewers") {
+      await (selected
+        ? rest.pulls.requestReviewers({ ...pull, reviewers: [value] })
+        : rest.pulls.removeRequestedReviewers({ ...pull, reviewers: [value] }));
+    } else if (args.field === "assignees") {
+      await (selected
+        ? rest.issues.addAssignees({ ...issue, assignees: [value] })
+        : rest.issues.removeAssignees({ ...issue, assignees: [value] }));
+    } else {
+      await (selected
+        ? rest.issues.addLabels({ ...issue, labels: [value] })
+        : rest.issues.removeLabel({ ...issue, name: value }).catch((error) => {
+            if (!(error instanceof RequestError && error.status === 404)) {
+              throw error;
+            }
+          }));
     }
-    if (added.length > 0) {
-      await octokit.rest.pulls.requestReviewers({
-        ...target,
-        reviewers: added,
-      });
-    }
-
-    await invalidatePrOverviewCache(ctx, {
-      repoId: args.repoId,
-      prNumber: args.prNumber,
-    });
-    return null;
-  },
-});
-
-/** Replaces the assignees with `logins`. Pull requests are issues, here. */
-export const setPullRequestAssignees = action({
-  args: {
-    repoId: v.id("githubRepos"),
-    prNumber: v.number(),
-    logins: v.array(v.string()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args): Promise<null> => {
-    const repo = await getActionRepoWithAccess(ctx, args.repoId);
-
-    const octokit = await getInstallationOctokit(repo.installationId);
-    await octokit.rest.issues.update({
-      owner: repo.owner,
-      repo: repo.name,
-      issue_number: args.prNumber,
-      assignees: args.logins,
-    });
-
-    await invalidatePrOverviewCache(ctx, {
-      repoId: args.repoId,
-      prNumber: args.prNumber,
-    });
-    return null;
-  },
-});
-
-/** Replaces the labels with `names`. An empty array clears them. */
-export const setPullRequestLabels = action({
-  args: {
-    repoId: v.id("githubRepos"),
-    prNumber: v.number(),
-    names: v.array(v.string()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args): Promise<null> => {
-    const repo = await getActionRepoWithAccess(ctx, args.repoId);
-
-    const octokit = await getInstallationOctokit(repo.installationId);
-    await octokit.rest.issues.setLabels({
-      owner: repo.owner,
-      repo: repo.name,
-      issue_number: args.prNumber,
-      labels: args.names,
-    });
 
     await invalidatePrOverviewCache(ctx, {
       repoId: args.repoId,

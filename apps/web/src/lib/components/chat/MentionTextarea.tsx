@@ -44,6 +44,7 @@ interface MentionTextareaProps {
   onBlockedSubmit?: () => void;
   onDraftChange?: (value: string) => void;
   mentionEva?: boolean;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -63,6 +64,7 @@ export const MentionTextarea = forwardRef<
     predictionTarget,
     onBlockedSubmit,
     onDraftChange,
+    disabled,
     className,
   },
   ref,
@@ -144,6 +146,7 @@ export const MentionTextarea = forwardRef<
   return (
     <MentionEditor
       ref={ref}
+      disabled={disabled}
       value={value}
       onValueChange={handleValueChange}
       onHistoryNavigate={

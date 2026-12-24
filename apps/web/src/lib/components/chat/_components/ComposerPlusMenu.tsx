@@ -88,18 +88,21 @@ interface ComposerPlusMenuProps {
   inserts?: ComposerInserts;
   onAttachFiles?: (files: File[]) => void;
   compact?: boolean;
+  disabled?: boolean;
 }
 
 export function ComposerPlusMenu({
   inserts,
   onAttachFiles,
   compact = false,
+  disabled = false,
 }: ComposerPlusMenuProps) {
   const attachments = usePromptInputAttachments();
   return (
     <PromptInputActionMenu>
       <PromptInputActionMenuTrigger
         aria-label={COMPOSER_PLUS_MENU_COPY.trigger}
+        disabled={disabled}
         className={
           compact
             ? "size-8 shrink-0 rounded-full bg-surface-secondary text-foreground hover:bg-surface-secondary/80 hover:text-foreground"

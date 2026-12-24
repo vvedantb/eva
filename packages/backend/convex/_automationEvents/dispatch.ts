@@ -311,6 +311,23 @@ export const settleEventRun = internalMutation({
   },
 });
 
+/** Ends a waiting run whose automation was switched off or removed. */
+export const dropUnrunnableRun = internalMutation({
+  args: { runId: v.id("automationRuns") },
+  returns: v.null(),
+  handler: async (ctx, { runId }) => {
+    const run = await ctx.db.get(runId);
+    if (!run || run.status !== "queued") return null;
+    await ctx.db.patch(runId, {
+      status: "cancelled",
+      finishedAt: Date.now(),
+      resultSummary: "Automation is disabled or its repo is gone",
+    });
+    await syncCheckRunLater(ctx, run);
+    return null;
+  },
+});
+
 const prChatValidator = v.object({
   kind: chatEntityKindValidator,
   id: v.string(),
@@ -365,7 +382,7 @@ export const getFlushContext = internalQuery({
         : [];
     const feedbackCursor = siblings.reduce<number | null>(
       (newest, other) =>
-        other.status === "success" && other.eventCursor !== undefined
+        other.eventCursor !== undefined
           ? Math.max(newest ?? 0, other.eventCursor)
           : newest,
       null,

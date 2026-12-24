@@ -37,6 +37,7 @@ export function PrComposer({
   const [commentBody, setCommentBody] = useState("");
   const [reviewBody, setReviewBody] = useState("");
   const [reviewEvent, setReviewEvent] = useState<ReviewEvent>("COMMENT");
+  const [sending, setSending] = useState(false);
   const canReview = review !== null && isOpen;
   const activeMode: ComposerMode = canReview ? mode : "comment";
 
@@ -44,6 +45,7 @@ export function PrComposer({
     <Popover
       open={open}
       onOpenChange={(next) => {
+        if (sending) return;
         if (next) setMode(pending > 0 ? "review" : "comment");
         setOpen(next);
       }}
@@ -82,6 +84,7 @@ export function PrComposer({
             <Tabs
               value={activeMode}
               onValueChange={(value) => {
+                if (sending) return;
                 if (value === "comment" || value === "review") setMode(value);
               }}
             >
@@ -111,6 +114,7 @@ export function PrComposer({
               size="icon-xs"
               variant="ghost"
               aria-label="Close composer"
+              disabled={sending}
               onClick={() => setOpen(false)}
             >
               <IconX aria-hidden />
@@ -124,6 +128,8 @@ export function PrComposer({
               prNumber={prNumber}
               body={commentBody}
               onBodyChange={setCommentBody}
+              posting={sending}
+              onPostingChange={setSending}
               onPosted={() => {
                 setCommentBody("");
                 setOpen(false);
@@ -138,6 +144,8 @@ export function PrComposer({
               onBodyChange={setReviewBody}
               event={reviewEvent}
               onEventChange={setReviewEvent}
+              submitting={sending}
+              onSubmittingChange={setSending}
               onSubmitted={() => {
                 setReviewBody("");
                 setOpen(false);

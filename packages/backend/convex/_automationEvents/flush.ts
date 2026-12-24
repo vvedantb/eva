@@ -163,7 +163,13 @@ export const flush = internalAction({
       internal._automationEvents.dispatch.getFlushContext,
       { runId },
     );
-    if (context === null) return null;
+    if (context === null) {
+      await ctx.runMutation(
+        internal._automationEvents.dispatch.dropUnrunnableRun,
+        { runId },
+      );
+      return null;
+    }
 
     if (context.action === "run") {
       await ctx.runMutation(internal.automations.startEventRun, {
