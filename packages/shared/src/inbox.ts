@@ -8,7 +8,7 @@ import { splitNotificationTitle } from "./notificationTitle";
 type NeedsYouRow = FunctionReturnType<typeof api.needsYou.list>[number];
 
 /** What the row asks of the user. A row with no action only opens. */
-export type InboxAction = "reply" | "answer" | "review" | "retry";
+export type InboxAction = "reply" | "answer" | "retry";
 
 /** One Inbox line. `dismissId` is the unread notification Dismiss closes; a row without one clears when its work moves on. */
 export type InboxRow = {
@@ -21,7 +21,6 @@ export type InboxRow = {
   dismissId: Id<"notifications"> | undefined;
   askedBy?: Id<"users">;
   sessionId?: Id<"sessions">;
-  prUrl?: string;
   href: string | undefined;
   chatTarget: string | undefined;
   threadRootId: Id<"messages"> | undefined;
@@ -34,13 +33,9 @@ function inboxAction(row: NeedsYouRow): InboxAction | undefined {
     case "ask":
       return "reply";
     case "question":
-      return "answer";
-    case "review":
-      return row.prUrl ? "review" : undefined;
+      return row.notificationId ? undefined : "answer";
     case "failed":
       return row.sessionId ? "retry" : undefined;
-    case "update":
-      return undefined;
   }
 }
 
@@ -62,7 +57,6 @@ export function inboxRows(rows: readonly NeedsYouRow[]): InboxRow[] {
         dismissId: row.notificationId,
         askedBy: row.askedBy,
         sessionId: row.sessionId,
-        prUrl: row.prUrl,
         href: row.href,
         chatTarget: row.chatTarget,
         threadRootId: row.threadRootId,

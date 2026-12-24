@@ -1,10 +1,7 @@
-import { hasActiveTaskRun, taskRunFailure } from "./_agentTasks/taskRunStatus";
+import { taskRunFailure } from "./_agentTasks/taskRunStatus";
 import { v } from "convex/values";
 import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
-import {
-  needsYouGroupForProjectTask,
-  needsYouGroupForSession,
-} from "@eva/shared/needsYou";
+import { needsYouGroupForProjectTask } from "@eva/shared/needsYou";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { isNeedsYouNotification, NEEDS_YOU_TYPES } from "@eva/shared/notificationRouting";
 import { authQuery, hasRepoAccess, hasTaskAccess, isTaskVisibleTo } from "./functions";
@@ -19,10 +16,8 @@ import {
 } from "./_projects/scheduler";
 import { clip } from "./_projects/taskTable";
 import { MAX_COORDINATOR_RETRIES, projectTaskNeedsYou, projectTaskStage } from "@eva/shared/projectStatus";
-import { isSessionArchived } from "./_sessions/archive";
 import {
   coordinatorProjectId,
-  isStandaloneWork,
   loadWorkSession,
   asWorkSession,
   asWorkSessions,
@@ -34,10 +29,8 @@ const needsYouRowValidator = v.object({
   key: v.string(),
   group: v.union(
     v.literal("question"),
-    v.literal("review"),
     v.literal("failed"),
     v.literal("ask"),
-    v.literal("update"),
   ),
   title: v.string(),
   detail: v.optional(v.string()),
@@ -49,7 +42,6 @@ const needsYouRowValidator = v.object({
   projectTitle: v.optional(v.string()),
   projectId: v.optional(v.id("projects")),
   sessionId: v.optional(v.id("sessions")),
-  prUrl: v.optional(v.string()),
   href: v.optional(v.string()),
   chatTarget: v.optional(v.string()),
   threadRootId: v.optional(v.id("messages")),
@@ -69,13 +61,12 @@ export const list = authQuery({
   returns: v.array(needsYouRowValidator),
   handler: async (ctx, args) => {
     const repos = await inboxRepos(ctx.db, ctx.userId, args.repoId);
-    const [perRepo, sessions, notifications] = await Promise.all([
+    const [perRepo, notifications] = await Promise.all([
       Promise.all(repos.map((repo) => repoRows(ctx.db, repo, ctx.userId))),
-      sessionRows(ctx.db, repos, ctx.userId),
       notificationRows(ctx.db, new Set(repos.map((repo) => repo._id)), ctx.userId),
     ]);
     const byKey = new Map<string, NeedsYouRow>();
-    for (const row of [...perRepo.flat(), ...sessions, ...notifications]) {
+    for (const row of [...perRepo.flat(), ...notifications]) {
       if (!byKey.has(row.key)) byKey.set(row.key, row);
     }
     return [...byKey.values()];
@@ -157,7 +148,7 @@ async function notificationRows(
         key: `notification:${row._id}`,
         ...(asker !== undefined
           ? { group: "ask", title: `${asker} asked you`, detail: askText(row, person) }
-          : { group: "update", title: row.title, detail: row.message }),
+          : { group: "question", title: row.title, detail: row.message }),
         source: source.kind,
         projectTitle: source.projectTitle,
         projectId: source.projectId,
@@ -202,11 +193,7 @@ async function chatSource(
 }
 
 async function projectCandidates(db: DatabaseReader, projectId: Id<"projects">) {
-  const [reviews, retries, reports] = await Promise.all([
-    readAllPages(cursor => pagedReader(db).query("sessions")
-      .withIndex("by_project_deleted_pr", q =>
-        q.eq("projectId", projectId).eq("deletedAt", undefined).eq("prState", "open"))
-      .paginate({ cursor, numItems: READ_PAGE_SIZE })),
+  const [retries, reports] = await Promise.all([
     readAllPages(cursor => pagedReader(db).query("sessions")
       .withIndex("by_project_workStatus_deleted_retries", q =>
         q.eq("projectId", projectId).eq("workStatus", "todo").eq("deletedAt", undefined)
@@ -218,7 +205,7 @@ async function projectCandidates(db: DatabaseReader, projectId: Id<"projects">) 
       .paginate({ cursor, numItems: READ_PAGE_SIZE })),
   ]);
   const sessions = new Map(
-    asWorkSessions([...reviews, ...retries]).map(session => [session._id, session]),
+    asWorkSessions(retries).map(session => [session._id, session]),
   );
   const asks = new Map<Id<"sessions">, Doc<"projectTaskReports">>();
   for (const report of reports) {
@@ -249,27 +236,19 @@ async function projectRows(
       let context: ReturnType<typeof loadProjectFactsContext> | undefined;
       const rows = await Promise.all(
         sessions.map(async (session): Promise<NeedsYouRow | null> => {
-          const stage = projectTaskStage(sessionStageFacts(session));
-          if (stage === "launched") return null;
+          if (projectTaskStage(sessionStageFacts(session)) === "launched") return null;
           if (!isTaskVisibleTo(session, userId)) return null;
           if (session.repoId !== repo._id && !(await hasTaskAccess(db, session, userId))) return null;
           const ask = asks.get(session._id);
-          let group: NeedsYouRow["group"] | undefined;
-          if (ask || session.workStatus === "todo") {
-            context ??= loadProjectFactsContext(db, project, Date.now());
-            const facts = await projectTaskFacts(db, await context, session, ask ?? null);
-            group = needsYouGroupForProjectTask(projectTaskNeedsYou(facts));
-          } else if (stage === "in_review" && session.prState === "open" && !(await hasActiveTaskRun(db, session))) {
-            group = "review";
-          }
+          context ??= loadProjectFactsContext(db, project, Date.now());
+          const facts = await projectTaskFacts(db, await context, session, ask ?? null);
+          const group = needsYouGroupForProjectTask(projectTaskNeedsYou(facts));
           if (!group) return null;
           const number = session.numId !== undefined ? `#${session.numId}` : undefined;
           const detail =
             group === "question" && ask
               ? clip(ask.text)
-              : group === "review" && session.prUrl
-                ? `PR ${prLabel(session.prUrl)}`
-                : number;
+              : number;
           return {
             key: `${group}:${session._id}`,
             group,
@@ -279,7 +258,6 @@ async function projectRows(
             projectTitle: project.title,
             projectId: project._id,
             sessionId: session._id,
-            prUrl: group === "review" ? session.prUrl : undefined,
             href:
               project.numId !== undefined && session.numId !== undefined
                 ? projectTaskPath(base, project.numId, session.numId)
@@ -334,51 +312,6 @@ async function failedRunRows(
     }),
   );
   return rows.filter((row) => row !== null);
-}
-
-async function sessionRows(
-  db: DatabaseReader,
-  repos: readonly Doc<"githubRepos">[],
-  userId: Id<"users">,
-): Promise<NeedsYouRow[]> {
-  const repoById = new Map(repos.map((repo) => [repo._id, repo]));
-  const sessions = await db
-    .query("sessions")
-    .withIndex("by_user_project_pr_deleted_archived", (q) =>
-      q.eq("userId", userId).eq("projectId", undefined).eq("prState", "open")
-        .eq("deletedAt", undefined).eq("archive.archivedAt", undefined),
-    )
-    .order("desc")
-    .take(LIST_LIMIT);
-  return sessions.flatMap((session): NeedsYouRow[] => {
-    const repo = repoById.get(session.repoId);
-    if (
-      !repo ||
-      !isStandaloneWork(session) ||
-      session.deletedAt !== undefined ||
-      session.workStatus === "done" ||
-      isSessionArchived(session)
-    ) {
-      return [];
-    }
-    const group = needsYouGroupForSession(session);
-    if (!group) return [];
-    return [
-      {
-        key: `${group}:${session._id}`,
-        group,
-        title: session.title,
-        detail: session.prUrl ? `PR ${prLabel(session.prUrl)}` : undefined,
-        source: "session",
-        prUrl: session.prUrl,
-        href: entityHref("session", repo, session.numId),
-        chatTarget: String(session._id),
-        numId: session.numId,
-        repoId: repo._id,
-        at: session.updatedAt ?? session._creationTime,
-      },
-    ];
-  });
 }
 
 async function questionRows(
@@ -459,9 +392,4 @@ async function questionRows(
     }),
   );
   return perTurn.filter((row) => row !== null);
-}
-
-function prLabel(prUrl: string): string {
-  const number = prUrl.split("/").pop();
-  return number ? `#${number}` : prUrl;
 }

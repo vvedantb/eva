@@ -100,6 +100,8 @@ async function answeredPeople(
   ]);
 }
 
+const SETTLED_BY_POSTING = [...NEEDS_YOU_TYPES, "thread_answer", "system"] as const;
+
 async function settleOwnNotifications(
   ctx: MutationCtx,
   args: {
@@ -112,7 +114,7 @@ async function settleOwnNotifications(
   const target = notificationTarget(await ownerSurface(ctx, args.surface));
   const chatTarget = target.sessionId ?? target.projectId;
   const perType = await Promise.all(
-    NEEDS_YOU_TYPES.map((type) =>
+    SETTLED_BY_POSTING.map((type) =>
       ctx.db
         .query("notifications")
         .withIndex("by_chat_target_type_read", (q) =>

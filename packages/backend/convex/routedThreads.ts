@@ -722,7 +722,7 @@ export const reply = authMutation({
         const repo = await ctx.db.get(thread.repoId);
         await createNotification(ctx, {
           userId: source.ownerUserId,
-          type: "routed_question",
+          type: "thread_answer",
           title: `${name} replied about "${thread.title}"`,
           message: previewOf(body),
           href:

@@ -13,7 +13,6 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
-import * as WebBrowser from "expo-web-browser";
 import { Pressable, Text, View } from "react-native";
 import { openAppLink } from "@/push/openLink";
 import { timeAgo } from "@/ui/format";
@@ -122,18 +121,11 @@ function RepoMark({ repo }: { repo: InboxRepo }) {
 
 function InboxRowAction({ row, onOpen }: { row: InboxRow; onOpen: () => void }) {
   const retry = useMutation(api.sessions.startExecution);
-  const { prUrl, sessionId } = row;
+  const { sessionId } = row;
   if (row.action === "reply" || row.action === "answer") {
     return (
       <Button size="sm" variant="outline" fullWidth={false} onPress={onOpen}>
         {row.action === "reply" ? "Reply" : "Answer"}
-      </Button>
-    );
-  }
-  if (row.action === "review" && prUrl) {
-    return (
-      <Button size="sm" fullWidth={false} onPress={() => void WebBrowser.openBrowserAsync(prUrl)}>
-        Open PR
       </Button>
     );
   }
