@@ -253,7 +253,7 @@ async function projectRows(
           let group: NeedsYouRow["group"] | undefined;
           if (ask || session.workStatus === "todo") {
             context ??= loadProjectFactsContext(db, project, Date.now());
-            const facts = await projectTaskFacts(db, await context, session, ask ?? null, true);
+            const facts = await projectTaskFacts(db, await context, session, ask ?? null);
             group = needsYouGroupForProjectTask(projectTaskNeedsYou(facts));
           } else if (stage === "in_review" && session.prState === "open" && !(await hasActiveTaskRun(db, session))) {
             group = "review";

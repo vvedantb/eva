@@ -914,8 +914,6 @@ export const projectFields = {
   watchedByAve: v.optional(v.id("aveThreads")),
   preview: v.optional(projectPreviewSyncValidator),
   previewStopped: v.optional(v.boolean()),
-  taskModel: v.optional(aiModelValidator),
-  maxOpusTasks: v.optional(v.number()),
 };
 
 /**
