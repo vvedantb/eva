@@ -24,7 +24,7 @@ function LoadMoreOnView({ onView }: { onView: () => void }) {
   return (
     <li
       aria-hidden
-      className="h-px"
+      className="h-px shrink-0"
       ref={(node) => {
         if (!node) return;
         const observer = new IntersectionObserver(
