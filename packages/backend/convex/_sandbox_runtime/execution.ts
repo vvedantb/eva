@@ -57,8 +57,8 @@ import { codexLaunchEnv } from "../_envVars/codexRefresh";
 import { resolveProviderAccountCredentialRevision } from "../envVarResolver";
 import {
   buildConvexBackgroundScriptBody,
+  buildConvexReadinessProbe,
   isConvexBackendCommand,
-  CONVEX_FUNCTIONS_READY_LOG_LINE,
 } from "./convexLocalBackend";
 import { ensureSwapFile } from "./swap";
 import { restoreSeededRuntimeState as restoreSeededRuntimeStateInSandbox } from "./devServer";
@@ -579,6 +579,21 @@ export async function sandboxStillWanted(
   );
 }
 
+async function startupMayStillFixPush(
+  ctx: ActionCtx,
+  sessionId: Id<"sessions"> | undefined,
+): Promise<boolean> {
+  if (sessionId === undefined) return true;
+  const session = await ctx.runQuery(internal.sessions.getInternal, {
+    id: sessionId,
+  });
+  return (
+    session === null ||
+    session.previewOf !== undefined ||
+    session.sandboxServicesPending === true
+  );
+}
+
 export const watchConvexReadiness = internalAction({
   args: {
     sandboxId: v.string(),
@@ -617,18 +632,16 @@ export const watchConvexReadiness = internalAction({
       throw e;
     }
     const logPaths = convexIndexes.map((i) => `/tmp/bg-${i}.log`);
-    const probeCmd = [
-      "ok=yes",
-      ...logPaths.map(
-        (p) =>
-          `grep -q "${CONVEX_FUNCTIONS_READY_LOG_LINE}" ${p} 2>/dev/null || ok=no`,
-      ),
-      "echo $ok",
-    ].join("; ");
+    const probeCmd = buildConvexReadinessProbe(logPaths);
 
     const startedAt = Date.now();
+    let pushFailed = false;
     while (Date.now() - startedAt < CONVEX_READY_TIMEOUT_MS) {
-      if (!(await sandboxStillWanted(ctx, args.sandboxId, sessionId))) {
+      const [stillWanted, mayStillFixPush] = await Promise.all([
+        sandboxStillWanted(ctx, args.sandboxId, sessionId),
+        startupMayStillFixPush(ctx, sessionId),
+      ]);
+      if (!stillWanted) {
         console.log(
           `[sandbox] watchConvexReadiness: aborted, sandbox stopped ${args.sandboxId}`,
         );
@@ -636,11 +649,15 @@ export const watchConvexReadiness = internalAction({
       }
       try {
         const result = (await execHandle(sandbox, probeCmd, 10)).trim();
-        if (result === "yes") {
+        if (result === "ready") {
           console.log(
             `[sandbox] watchConvexReadiness: ready after ${Math.round((Date.now() - startedAt) / 1000)}s (${args.sandboxId})`,
           );
           return null;
+        }
+        if (result === "failed" && !mayStillFixPush) {
+          pushFailed = true;
+          break;
         }
       } catch (e) {
         if (isSandboxGoneError(e)) {
@@ -658,7 +675,7 @@ export const watchConvexReadiness = internalAction({
 
     if (!(await sandboxStillWanted(ctx, args.sandboxId, sessionId))) {
       console.log(
-        `[sandbox] watchConvexReadiness: timed out after stop, not warning (${args.sandboxId})`,
+        `[sandbox] watchConvexReadiness: ${pushFailed ? "push failed" : "timed out"} after stop, not warning (${args.sandboxId})`,
       );
       return null;
     }
@@ -674,13 +691,12 @@ export const watchConvexReadiness = internalAction({
       );
     } catch {
     }
-    const detail =
-      `Convex dev was not ready after ${Math.round(CONVEX_READY_TIMEOUT_MS / 60000)} minutes.\n${redactSecrets(logTail)}`.slice(
-        0,
-        4000,
-      );
+    const reason = pushFailed
+      ? "Convex functions failed to push. A later push can still succeed."
+      : `Convex dev was not ready after ${Math.round(CONVEX_READY_TIMEOUT_MS / 60000)} minutes.`;
+    const detail = `${reason}\n${redactSecrets(logTail)}`.slice(0, 4000);
     console.error(
-      `[sandbox] watchConvexReadiness: timed out (${args.sandboxId}): ${detail}`,
+      `[sandbox] watchConvexReadiness: ${pushFailed ? `push failed after ${Math.round((Date.now() - startedAt) / 1000)}s` : "timed out"} (${args.sandboxId}): ${detail}`,
     );
     if (sessionId !== undefined) {
       await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
