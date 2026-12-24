@@ -12,6 +12,7 @@ import { notifyThreadAnswer } from "../_mentions/notifyChatMentions";
 import { bumpThreadRoot } from "../_messages/replies";
 import { isTaskEvent } from "../_messages/taskEvents";
 import { isCoordinatorWakePrompt } from "./coordinatorWakeDelivery";
+import { findCommentCaptures, removeFromReports, withCaptures } from "./reportCaptures";
 
 function isQuotablePersonMessage(
   row: Doc<"messages"> | null,
@@ -50,6 +51,9 @@ function threadOfPart(
  * turn only preview comments are quoted, even a single one. The turn's own row
  * takes the first part that stays, and moves only when none does. The quote
  * stays on thread parts: `unansweredComment` and `evaPostsOf` read it.
+ *
+ * The captures a preview comment's part names move with it, from the task's
+ * report in the main chat to the thread. All others stay on the report.
  */
 export async function splitCoordinatorTurnReply(
   ctx: MutationCtx,
@@ -92,22 +96,33 @@ export async function splitCoordinatorTurnReply(
   const parts = splitCoordinatorReply(reply.content, (id) => rows.has(id), {
     quoteSinglePart: wake,
   });
-  const bubbles = parts.map((part) => {
-    const quoted =
-      part.quotedMessageId === undefined ? undefined : rows.get(part.quotedMessageId);
-    return { text: part.text, quoted, threadId: threadOfPart(quoted, turn.replyTo) };
-  });
+  const bubbles = await Promise.all(
+    parts.map(async (part) => {
+      const quoted =
+        part.quotedMessageId === undefined ? undefined : rows.get(part.quotedMessageId);
+      const captures =
+        quoted?.annotation === undefined
+          ? []
+          : await findCommentCaptures(ctx.db, {
+              commentId: quoted._id,
+              names: part.captures ?? [],
+              before: turn.turnStartedAt,
+            });
+      return { text: part.text, quoted, threadId: threadOfPart(quoted, turn.replyTo), captures };
+    }),
+  );
   const own = bubbles.find((bubble) => bubble.threadId === turn.replyTo) ?? bubbles[0];
   if (!own) return;
   const finishedAt = reply.finishedAt ?? Date.now();
   for (const bubble of bubbles) {
-    const { quoted, threadId } = bubble;
+    const { quoted, threadId, captures } = bubble;
     const placed = {
       content: bubble.text,
       replyQuote: quoted
         ? { messageId: quoted._id, text: replyQuoteText(quoted.content) }
         : undefined,
       replyTo: threadId,
+      ...withCaptures(bubble === own ? reply : {}, captures),
     };
     if (bubble === own) {
       await ctx.db.patch(reply._id, placed);
@@ -131,4 +146,5 @@ export async function splitCoordinatorTurnReply(
       surface: { kind: "session", session, chat },
     });
   }
+  await removeFromReports(ctx, bubbles.flatMap((bubble) => bubble.captures));
 }

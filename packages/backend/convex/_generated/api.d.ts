@@ -282,6 +282,7 @@ import type * as _projects_projectBranch from "../_projects/projectBranch.js";
 import type * as _projects_projectBranchActions from "../_projects/projectBranchActions.js";
 import type * as _projects_queries from "../_projects/queries.js";
 import type * as _projects_replyParts from "../_projects/replyParts.js";
+import type * as _projects_reportCaptures from "../_projects/reportCaptures.js";
 import type * as _projects_reports from "../_projects/reports.js";
 import type * as _projects_routineRun from "../_projects/routineRun.js";
 import type * as _projects_routines from "../_projects/routines.js";
@@ -953,6 +954,7 @@ declare const fullApi: ApiFromModules<{
   "_projects/projectBranchActions": typeof _projects_projectBranchActions;
   "_projects/queries": typeof _projects_queries;
   "_projects/replyParts": typeof _projects_replyParts;
+  "_projects/reportCaptures": typeof _projects_reportCaptures;
   "_projects/reports": typeof _projects_reports;
   "_projects/routineRun": typeof _projects_routineRun;
   "_projects/routines": typeof _projects_routines;
