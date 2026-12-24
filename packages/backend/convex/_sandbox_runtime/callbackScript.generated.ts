@@ -148,6 +148,7 @@ var UPDATE_GOAL_MUTATION = process.env.UPDATE_GOAL_MUTATION;
 var PROVIDER = process.env.AI_PROVIDER || "claude";
 var MODEL = process.env.AI_MODEL || process.env.CLAUDE_MODEL || "claude:sonnet";
 var ALLOWED_TOOLS = process.env.ALLOWED_TOOLS || "Read,Glob,Grep";
+var READ_ONLY_AGENT = process.env.EVA_READ_ONLY_AGENT === "1";
 var BLOCKING_QUESTIONS_ENABLED = RUN_ID === null && ENTITY_ID_FIELD === "chatId";
 var CALLBACK_SCRIPT_FP = process.env.CALLBACK_SCRIPT_FP || "";
 var DAEMON_OPTS_SIG = process.env.EVA_DAEMON_OPTS || "";
@@ -1078,7 +1079,7 @@ function loadRepoMcpServers(evaServers) {
   return merged.servers;
 }
 var consumed = consumeEvaMcpEnvironment(process.env);
-var evaMcpServers = loadRepoMcpServers(consumed.servers);
+var evaMcpServers = READ_ONLY_AGENT ? {} : loadRepoMcpServers(consumed.servers);
 var evaMcpWorkerHandoffEnv = consumed.workerHandoffEnv;
 var hasEvaMcpConfig = Object.keys(evaMcpServers).length > 0;
 
@@ -6469,10 +6470,12 @@ var UNSUPPORTED_TOOLS = [
   "ScheduleWakeup",
   "ListAgents"
 ];
+var READ_ONLY_DENIED_TOOLS = ["Agent", "Task", "WebFetch", "WebSearch", "Skill"];
 function deniedTools() {
   const allowed = new Set(ALLOWED_TOOLS.split(","));
   return [
     ...UNSUPPORTED_TOOLS,
+    ...READ_ONLY_AGENT ? READ_ONLY_DENIED_TOOLS : [],
     ...["Bash", "Write", "Edit"].filter((tool) => !allowed.has(tool)),
     ...allowed.has("Edit") ? [] : ["NotebookEdit"]
   ];
@@ -6529,7 +6532,7 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
     extraArgs,
-    ...hasRepoMcpFile ? { strictMcpConfig: true } : {},
+    ...hasRepoMcpFile || READ_ONLY_AGENT ? { strictMcpConfig: true } : {},
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {},
     ...effortOption,
     ...thinkingOption,
@@ -13065,6 +13068,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
     apiKey: (process.env.CURSOR_API_KEY || "").trim(),
     model: await resolveCursorModelSelection(sdk),
     local: { cwd: AGENT_CWD, store: store4 },
+    ...READ_ONLY_AGENT ? { tools: ["read", "grep", "glob", "ls"] } : {},
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {}
   };
   const persistAgentId = (agentId) => {

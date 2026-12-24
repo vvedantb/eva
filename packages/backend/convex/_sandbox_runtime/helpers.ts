@@ -530,6 +530,7 @@ export async function signAndLaunchScript(
     extraEnvVars?: Record<string, string>;
     claudeSessionId?: string;
     enableMcp?: boolean;
+    readOnlyGit?: boolean;
     providerAccountId?: Id<"userProviderAccounts">;
     credentialOwnerUserId?: Id<"users">;
     claimMutation?: string;
@@ -593,7 +594,8 @@ export async function signAndLaunchScript(
       entityId: launchSession ? String(launchSession._id) : entityId,
       ...(launchChat ? { chatId: entityId } : {}),
       readOnlyGit:
-        launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession)),
+        opts.readOnlyGit === true ||
+        (launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession))),
       ...(launchSession ? { entityKind: "session" as const } : {}),
     },
   );

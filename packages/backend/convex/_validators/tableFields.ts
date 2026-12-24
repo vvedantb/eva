@@ -297,7 +297,46 @@ export const turnEntityIdValidator = v.union(
   v.id("automationRuns"),
   v.id("docs"),
   v.id("evaluationReports"),
+  v.id("prReviews"),
 );
+
+export const prReviewFindingValidator = v.object({
+  title: v.string(),
+  severity: v.union(v.literal("high"), v.literal("medium"), v.literal("low")),
+  file: v.string(),
+  line: v.union(v.number(), v.null()),
+  failure: v.string(),
+  evidence: v.string(),
+});
+
+/** Eva's one automatic review of a PR. `settled` holds what the author made of the findings. */
+export const prReviewFields = {
+  repoId: v.id("githubRepos"),
+  pullRequestId: v.id("pullRequests"),
+  prUrl: v.string(),
+  headSha: v.string(),
+  model: v.optional(aiModelValidator),
+  state: v.union(
+    v.object({ kind: v.literal("running") }),
+    v.object({ kind: v.literal("skipped"), reason: v.string(), at: v.number() }),
+    v.object({ kind: v.literal("failed"), error: v.string(), at: v.number() }),
+    v.object({ kind: v.literal("clean"), at: v.number() }),
+    v.object({
+      kind: v.literal("reported"),
+      findings: v.array(prReviewFindingValidator),
+      at: v.number(),
+    }),
+    v.object({
+      kind: v.literal("settled"),
+      findings: v.array(prReviewFindingValidator),
+      confirmed: v.number(),
+      rejected: v.number(),
+      at: v.number(),
+    }),
+  ),
+  activeWorkflowId: v.optional(v.string()),
+  createdAt: v.number(),
+};
 
 export const taskRunMarkerValidator = v.object({ mode: runModeValidator });
 

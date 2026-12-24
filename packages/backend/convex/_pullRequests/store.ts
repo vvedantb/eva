@@ -357,7 +357,7 @@ export async function startPullRequestWatch(
 }
 
 export async function activePrChat(
-  ctx: MutationCtx,
+  ctx: { db: DatabaseReader },
   owner: PrOwner,
 ): Promise<{ kind: "session" | "project"; id: string; user: Doc<"users"> } | null> {
   if (owner.kind === "session") {

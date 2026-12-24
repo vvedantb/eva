@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
-import { WORK_DIR } from "./config.js";
+import { READ_ONLY_AGENT, WORK_DIR } from "./config.js";
 import type { JsonObject, JsonValue } from "./types.js";
 import { log, tryParseJson } from "./utils.js";
 
@@ -240,6 +240,8 @@ function loadRepoMcpServers(evaServers: McpServers): McpServers {
 }
 
 const consumed = consumeEvaMcpEnvironment(process.env);
-export const evaMcpServers = loadRepoMcpServers(consumed.servers);
+export const evaMcpServers = READ_ONLY_AGENT
+  ? {}
+  : loadRepoMcpServers(consumed.servers);
 export const evaMcpWorkerHandoffEnv = consumed.workerHandoffEnv;
 export const hasEvaMcpConfig = Object.keys(evaMcpServers).length > 0;

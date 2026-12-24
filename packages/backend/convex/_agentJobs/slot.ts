@@ -66,6 +66,7 @@ async function ephemeralJobSandbox(
   switch (owner.kind) {
     case "doc":
     case "evaluation":
+    case "prReview":
       return fromTurn;
     case "automation": {
       if (fromTurn) return fromTurn;
@@ -147,6 +148,12 @@ export async function tearDownStaleAgentJob(
         status: "error",
         error,
         finishedAt: now,
+        activeWorkflowId: undefined,
+      });
+      return;
+    case "prReview":
+      await ctx.db.patch(owner.id, {
+        state: { kind: "failed", error, at: now },
         activeWorkflowId: undefined,
       });
       return;

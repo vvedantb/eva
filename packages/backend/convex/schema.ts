@@ -9,6 +9,7 @@ import {
   automationRunFields,
   changelogVoteFields,
   pullRequestFields,
+  prReviewFields,
   sessionFields,
   sessionRepoFields,
   repoGroupFields,
@@ -119,6 +120,10 @@ const schema = defineSchema({
       "watch.startedAt",
     ])
     .index("by_head_and_watch", ["headBranch", "watch.startedAt"]),
+
+  prReviews: defineTable(prReviewFields)
+    .index("by_pr_url", ["prUrl"])
+    .index("by_repo", ["repoId"]),
 
   agentTaskRunSummaries: defineTable({
     sessionId: v.optional(v.id("sessions")),
