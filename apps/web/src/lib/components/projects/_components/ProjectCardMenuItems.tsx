@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
 import {
   ContextMenuItem,
   ContextMenuRadioGroup,
@@ -59,7 +59,6 @@ export interface ProjectCardMenuItemsProps {
   showOpenInNewTab?: boolean;
   showPrActions?: boolean;
   branchName?: string;
-  leading?: ReactNode;
   onLeadChange: (value: string) => void;
   onEdit?: () => void;
   onRenameRequest?: () => void;
@@ -79,7 +78,6 @@ export function ProjectCardMenuItems({
   showOpenInNewTab = false,
   showPrActions = true,
   branchName,
-  leading,
   onLeadChange,
   onEdit,
   onRenameRequest,
@@ -282,12 +280,6 @@ export function ProjectCardMenuItems({
 
   return (
     <>
-      {leading ? (
-        <>
-          {leading}
-          <MenuSeparator />
-        </>
-      ) : null}
       {groups.map((group, index) => (
         <Fragment key={group.join()}>
           {index === groups.length - 1 && hasPrGroup ? (

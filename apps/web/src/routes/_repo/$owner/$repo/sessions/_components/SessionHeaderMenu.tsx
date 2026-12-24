@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { Doc, Id } from "@eva/backend";
+import type { Doc } from "@eva/backend";
 import {
   Button,
   DropdownMenu,
@@ -23,26 +23,20 @@ import {
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
 import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
-import { useRecapChat } from "@/lib/components/chat/useRecapChat";
 import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
 import { useSessionWorkMenu } from "./useSessionWorkMenu";
 
 interface SessionHeaderMenuProps {
   session: Doc<"sessions">;
   isExecuting: boolean;
-  chatId: Id<"sessionChats">;
-  canRecap: boolean;
   onOpenReviewModal?: () => void;
 }
 
 export function SessionHeaderMenu({
   session,
   isExecuting,
-  chatId,
-  canRecap,
   onOpenReviewModal,
 }: SessionHeaderMenuProps) {
-  const recapChat = useRecapChat(chatId);
   const { repo, basePath } = useRepo();
   const navigate = useNavigate();
   const { request: requestConfirm } = useRequestConfirm();
@@ -57,7 +51,7 @@ export function SessionHeaderMenu({
   const isArchived = session.archive !== undefined;
   const pathSegment = entityPathSegment(session);
   const groupDialog = useGroupIntoProjectDialog(session);
-  const work = useSessionWorkMenu(session._id);
+  const workItems = useSessionWorkMenu(session._id);
 
   return (
     <>
@@ -68,13 +62,12 @@ export function SessionHeaderMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {work.items}
+          {workItems}
           <SessionMenuItems
             variant="dropdown"
             session={{ ...session, isExecuting }}
             href={sessionHrefForRow(repo, session)}
             isRegeneratingTitle={isRegeneratingTitle}
-            onRecapRequest={canRecap ? recapChat : undefined}
             onRenameRequest={() => {
               setRenameTarget({ session });
               setRenameValue(session.title);
@@ -108,7 +101,6 @@ export function SessionHeaderMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       {groupDialog.dialog}
-      {work.dialog}
       <SessionDialogs
         renameTarget={renameTarget}
         renameValue={renameValue}

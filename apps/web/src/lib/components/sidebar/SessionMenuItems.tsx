@@ -74,7 +74,6 @@ interface SessionMenuItemsProps {
   onSendForReview?: () => void;
   onMarkDoneRequest?: () => void;
   onReopen?: () => Promise<void>;
-  onRecapRequest?: () => void;
   onGroupIntoProject?: () => void;
 }
 
@@ -89,7 +88,6 @@ export function SessionMenuItems({
   onSendForReview,
   onMarkDoneRequest,
   onReopen,
-  onRecapRequest,
   onGroupIntoProject,
 }: SessionMenuItemsProps) {
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
@@ -115,15 +113,6 @@ export function SessionMenuItems({
 
   return (
     <>
-      {onRecapRequest ? (
-        <>
-          <Item onSelect={onRecapRequest}>
-            <IconSparkles size={iconSize} />
-            Recap chat
-          </Item>
-          <Separator />
-        </>
-      ) : null}
       {showOpenInNewTab ? (
         <Item
           onSelect={() => {

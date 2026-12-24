@@ -101,6 +101,24 @@ export interface PrBlocker {
   remedy: PrRemedy | null;
 }
 
+/** GitHub says the branch conflicts with its base; `mergeable: null` is still being worked out. */
+export function prHasConflicts(overview: {
+  mergeable: boolean | null;
+  mergeableState: string;
+}): boolean {
+  return overview.mergeable === false && overview.mergeableState === "dirty";
+}
+
+export const RESOLVE_CONFLICTS_CONFIRM = {
+  title: "Resolve Conflicts",
+  description:
+    "This will start the agent to merge the latest base branch changes and resolve any conflicts. The task will remain in code review after completion.",
+  confirmLabel: "Resolve Conflicts",
+} as const;
+
+/** GitHub sends no event when a PR starts to conflict, so the chip polls. */
+export const CONFLICT_POLL_MS = 60_000;
+
 export function mergeBlocker(overview: PrOverview): PrBlocker | null {
   if (overview.status !== "open") return null;
 
@@ -140,7 +158,7 @@ export function mergeBlocker(overview: PrOverview): PrBlocker | null {
   }
 
   if (overview.mergeable === false) {
-    if (overview.mergeableState === "dirty") {
+    if (prHasConflicts(overview)) {
       return {
         kind: "conflicts",
         tone: "failure",

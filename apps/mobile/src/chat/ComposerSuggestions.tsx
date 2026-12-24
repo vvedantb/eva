@@ -22,6 +22,8 @@ export function ComposerSuggestions({
   onUsePrediction,
   completion,
   onUseCompletion,
+  onResolveConflicts,
+  onRecap,
 }: {
   onPaste: () => void;
   skills?: readonly MentionItem[];
@@ -30,12 +32,25 @@ export function ComposerSuggestions({
   onUsePrediction?: (text: string) => void;
   completion?: string;
   onUseCompletion?: (text: string) => void;
+  onResolveConflicts?: () => void;
+  onRecap?: () => void;
 }) {
   const hasImage = useClipboardHasImage();
-  if (!hasImage && skills.length === 0 && prediction === null && completion === undefined) return null;
+  const hasActions = onResolveConflicts !== undefined || onRecap !== undefined;
+  if (!hasActions && !hasImage && skills.length === 0 && prediction === null && completion === undefined) return null;
   return (
     <Animated.View entering={CHIP_ENTER}>
       <Suggestions className="pb-2" contentContainerClassName="px-3">
+        {onResolveConflicts ? (
+          <Suggestion suggestion="Resolve conflicts" onPress={onResolveConflicts} testID="resolve-conflicts-chip">
+            Resolve conflicts
+          </Suggestion>
+        ) : null}
+        {onRecap ? (
+          <Suggestion suggestion="Recap chat" onPress={onRecap} testID="recap-chip">
+            Recap chat
+          </Suggestion>
+        ) : null}
         {prediction !== null ? (
           <Suggestion suggestion={prediction} onPress={() => onUsePrediction?.(prediction)} testID="prediction-chip">
             {clipChip(prediction)}
