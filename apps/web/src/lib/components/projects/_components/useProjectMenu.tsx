@@ -24,12 +24,10 @@ type ProjectMenuArgs = Omit<
   | "onEdit"
 > & {
   description?: string;
-  repoId: Id<"githubRepos">;
 };
 
 export function useProjectMenu({
   description,
-  repoId,
   ...args
 }: ProjectMenuArgs) {
   const { projectId, title } = args;

@@ -191,6 +191,48 @@ describe("personal sessions", () => {
   );
 
   test(
+    "a team owner and an Eva admin add and remove a teammate's work; a plain member cannot",
+    async () => {
+      const f = await fixture();
+      const id = await f.submit("run");
+      const projectId = await f.starter.mutation(api.projects.create, {
+        repoId: f.repoId,
+        rawInput: PROMPT,
+      });
+      const setBoth = async (onBoard: boolean) => {
+        await f.teammate.mutation(api.sessions.setOnBoard, { id, onBoard });
+        await f.teammate.mutation(api.projects.setOnBoard, { id: projectId, onBoard });
+      };
+      const managed = () => f.teammate.query(api.sessions.listManagedBoardRepoIds, {});
+      const setRole = (role: "owner" | "member", isAdmin: boolean) =>
+        f.t.run(async (ctx) => {
+          const membership = await ctx.db
+            .query("teamMembers")
+            .withIndex("by_user", (q) => q.eq("userId", f.teammateId))
+            .unique();
+          if (!membership) throw new Error("Missing membership");
+          await ctx.db.patch(membership._id, { role });
+          await ctx.db.patch(f.teammateId, { isAdmin });
+        });
+
+      await expect(setBoth(true)).rejects.toThrow("Only the person who started");
+      expect(await managed()).toEqual([]);
+
+      await setRole("owner", false);
+      expect(await managed()).toEqual([f.repoId]);
+      await setBoth(true);
+      expect(await f.boardIds()).toEqual([id]);
+
+      await setRole("member", true);
+      expect(await managed()).toEqual([f.repoId]);
+      await setBoth(false);
+      expect(await f.boardIds()).toEqual([]);
+      expect((await f.starter.query(api.projects.get, { id: projectId }))?.personal).toBe(true);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a session removed while a teammate owes a reply leaves In Review",
     async () => {
       const f = await fixture();

@@ -22,26 +22,19 @@ import { TitleRegeneratingHint } from "@/lib/components/sidebar/SidebarSessionIt
 import {
   SessionMenuItems,
   useIsRegeneratingTitle,
+  type SessionMenuSession,
 } from "@/lib/components/sidebar/SessionMenuItems";
 import type { TabGroupColor } from "@/lib/components/sidebar/session-tabs/tabGroupColors";
 
 export const TAB_PREFERRED_WIDTH_REM = 14;
 
-interface ChromeTabSession {
-  _id: Id<"sessions">;
+interface ChromeTabSession extends SessionMenuSession {
   _creationTime: number;
   updatedAt?: number;
   numId?: number;
-  title: string;
-  titleRegeneration?: { startedAt: number };
   status: SandboxStatus;
-  isExecuting?: boolean;
-  userId: Id<"users">;
-  branchName?: string;
   baseBranch?: string;
-  prUrl?: string;
   prState?: PrState;
-  sandboxId?: string;
 }
 
 export interface SessionChromeTabProps {
