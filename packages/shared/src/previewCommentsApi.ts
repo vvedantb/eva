@@ -78,7 +78,7 @@ export async function loadEvaSession(): Promise<EvaSession | null> {
   }
 }
 
-export type PreviewCommentsOp = "list" | "send" | "upload" | "resolve";
+export type PreviewCommentsOp = "list" | "send" | "upload" | "resolve" | "viewers";
 
 export async function callPreviewCommentsApi(
   session: EvaSession,
@@ -152,6 +152,28 @@ export async function listComments(session: EvaSession): Promise<EvaCommentList>
       })
     : [];
   return { comments, selectShortcut: str(data, "selectShortcut") };
+}
+
+/** Someone else with this chat's preview open in a tab. */
+export interface EvaViewer {
+  id: string;
+  name: string;
+  color: string;
+}
+
+/** Reports this tab as open and returns the other people here. */
+export async function reportViewer(
+  session: EvaSession,
+  sessionId: string,
+): Promise<EvaViewer[]> {
+  const data = await callPreviewCommentsApi(session, "viewers", { sessionId });
+  const raw = typeof data === "object" && data ? Reflect.get(data, "viewers") : null;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item: unknown) => ({
+    id: str(item, "id"),
+    name: str(item, "name"),
+    color: str(item, "color"),
+  }));
 }
 
 export async function sendComment(

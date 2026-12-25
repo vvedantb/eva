@@ -7,12 +7,12 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { basename, resolve } from "node:path";
-import { benchOptions, report, runs } from "./startup/report.mjs";
+import { benchOptions, report, runs, suiteNames } from "./startup/report.mjs";
 import { gzipSync } from "node:zlib";
 
 const dir = fileURLToPath(new URL("./startup/", import.meta.url));
 const web = resolve(dir, "../../../../apps/web");
-const { suite } = benchOptions();
+const { suite } = benchOptions(suiteNames);
 const data = new Map();
 function sample(name, value) {
   if (!Number.isFinite(value) || value < 0) throw new Error("Invalid measurement " + name);
@@ -169,6 +169,9 @@ try {
       await page.goto(origin + "/iframe?" + preview);
       await timings("eva-preview-refresh-to-paint", ["eva-preview-open-to-paint", "eva-preview-refresh-to-paint"]);
     }
+  }
+
+  async function measureHandoff() {
     for (const mode of ["standalone", "connected"]) {
       if (mode === "connected") {
         connectedScenario = true;
@@ -210,9 +213,18 @@ try {
     }
   }
 
+  async function measurePreviews() {
+    await previewBench(browser, preview, origin, sample);
+    await sandboxBench(server, preview, browser, sample);
+  }
+
   async function measureInteractions() {
     await page.goto(origin + "/interactions");
     const cdp = await context.newCDPSession(page);
+    const heap = async () => {
+      await cdp.send("HeapProfiler.collectGarbage");
+      return (await cdp.send("Runtime.getHeapUsage")).usedSize;
+    };
     for (const device of ["desktop", "mobile"]) {
       if (device === "mobile") {
         await page.setViewportSize({ width: 390, height: 844 });
@@ -234,18 +246,6 @@ try {
     await cdp.send("Network.emulateNetworkConditions", {
       offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
     });
-  }
-
-  async function measureRuntime() {
-    await previewBench(browser, preview, origin, sample);
-    await sandboxBench(server, preview, browser, sample);
-    await page.goto(origin + "/interactions");
-    const cdp = await context.newCDPSession(page);
-    const heap = async () => {
-      await cdp.send("HeapProfiler.collectGarbage");
-      return (await cdp.send("Runtime.getHeapUsage")).usedSize;
-    };
-    await page.evaluate(() => window.interact(0));
     await page.evaluate(() => window.cycle(3));
     const before = await heap();
     await page.evaluate(() => window.cycle(50));
@@ -265,9 +265,11 @@ try {
     sample("stream.heapKiB", Math.max(0, (await heap() - streamingHeap) / 1024));
   }
 
-  if (!suite || suite === "startup") await measureStartup();
-  if (!suite || suite === "interactions") await measureInteractions();
-  if (!suite || suite === "runtime") await measureRuntime();
+  const measures = {
+    startup: measureStartup, handoff: measureHandoff,
+    previews: measurePreviews, interactions: measureInteractions,
+  };
+  for (const measure of suite ? [measures[suite]] : Object.values(measures)) await measure();
   if (errors.length) throw new Error(errors[0]);
   report(data, browser.version());
 } finally {

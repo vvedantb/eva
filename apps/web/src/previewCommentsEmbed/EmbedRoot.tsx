@@ -23,6 +23,7 @@ import {
   describeFailedAttachments,
   useUploadChatAttachments,
 } from "@/lib/components/chat/imageAttachments";
+import { EmbedCursors } from "./EmbedCursors";
 import type { EmbedCard, EmbedStore } from "./embedStore";
 import { TOKEN_CHAT_ID as TOKEN_CHAT, TOKEN_REPO_ID as TOKEN_REPO } from "./tokenConvexClient";
 
@@ -90,6 +91,7 @@ export function EmbedRoot({
 
   return (
     <>
+      {hasSession && state.liveCursors ? <EmbedCursors /> : null}
       {overlay.kind === "drawer" ? (
         <PreviewCommentsDrawer
           box={box}

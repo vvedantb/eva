@@ -16,10 +16,11 @@ function serverResult<T>(value: ServerValue): T {
 }
 
 /**
- * The token names its one chat and repo itself, so the typed Convex calls the
+ * The token names its user, chat and repo itself, so the typed Convex calls the
  * comment UI makes carry these stand-in ids, which the token client drops.
  */
 export const TOKEN_CHAT_ID: Id<"sessionChats"> = serverResult("token");
+export const TOKEN_USER_ID: Id<"users"> = serverResult("token");
 export const TOKEN_REPO_ID: Id<"githubRepos"> = serverResult("token");
 
 type Args = Record<string, ServerValue | boolean | number>;
@@ -33,6 +34,7 @@ const QUERIES: Record<string, FunctionReference<"query">> = {
   "threads:readState": api.previewComments.threadReadStateByToken,
   "mentions:listData": api.previewComments.mentionDataByToken,
   "mentions:getEntity": api.previewComments.mentionEntityByToken,
+  "presence:list": api.previewPresence.listByToken,
 };
 
 const MUTATIONS: Record<string, FunctionReference<"mutation">> = {
@@ -44,7 +46,13 @@ const MUTATIONS: Record<string, FunctionReference<"mutation">> = {
   "threads:markRead": api.previewComments.markThreadReadByToken,
 };
 
-const STAND_IN_ARGS = new Set(["chatId", "repoId"]);
+const PRESENCE_MUTATIONS: Record<string, FunctionReference<"mutation">> = {
+  "presence:heartbeat": api.previewPresence.heartbeatByToken,
+  "presence:disconnect": api.previewPresence.disconnectByToken,
+  "presence:updateCursor": api.previewPresence.updateCursorByToken,
+};
+
+const STAND_IN_ARGS = new Set(["chatId", "repoId", "userId", "interval"]);
 
 const LOADING: Watch<undefined> = {
   onUpdate: () => () => {},
@@ -111,7 +119,14 @@ export class TokenConvexClient extends ConvexReactClient {
     mutation: Mutation,
     ...argsAndOptions: ArgsAndOptions<Mutation, object>
   ): Promise<FunctionReturnType<Mutation>> {
-    const twin = MUTATIONS[getFunctionName(mutation)];
+    const name = getFunctionName(mutation);
+    const presenceTwin = PRESENCE_MUTATIONS[name];
+    if (presenceTwin) {
+      return serverResult(
+        await super.mutation(presenceTwin, this.tokenArgs(argsAndOptions[0])),
+      );
+    }
+    const twin = MUTATIONS[name];
     if (!twin) return serverResult(null);
     const result: ServerValue = await super.mutation(twin, this.tokenArgs(argsAndOptions[0]));
     this.onChange();

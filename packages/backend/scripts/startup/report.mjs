@@ -10,8 +10,6 @@ const startup = {
   "route.session": [50, 100],
   "route.inbox": [50, 100],
   "route.pull": [50, 100],
-  "preview.grant": [100, 250],
-  "preview.auth": [160, 350],
   "proxy.start": [1000, 1000],
   "proxy.uploadKiB": [95, 95],
   "eva-clerk-ready": [200, 400],
@@ -20,6 +18,11 @@ const startup = {
   "eva-shell-frame": [275, 500],
   "eva-preview-open-to-paint": [150, 300],
   "eva-preview-refresh-to-paint": [125, 275],
+};
+
+const handoff = {
+  "preview.grant": [100, 250],
+  "preview.auth": [160, 350],
   "eva-preview-navigation-to-paint": [160, 325],
   "standalone.handoff": [200, 400],
   "standalone.linkToPaint": [350, 650],
@@ -30,7 +33,7 @@ const startup = {
   "proxy.upstreamHeaders": [10, 35],
 };
 
-const runtime = {
+const previews = {
   "preview.cold": [350, 800],
   "preview.warm": [150, 300],
   "preview.parallel": [700, 1800],
@@ -39,12 +42,13 @@ const runtime = {
   "devServer.graphReload": [350, 700],
   "devServer.firstRender": [3500, 3500],
   "devServer.hotReload": [300, 700],
+};
+
+const interactions = {
   "stream.frame": [50, 50],
   "stream.heapKiB": [4096, 4096],
   heapGrowthKiB: [2048, 2048],
 };
-
-const interactions = {};
 for (const device of ["desktop", "mobile"]) {
   const multiplier = device === "mobile" ? 3 : 1;
   for (const [key, median] of Object.entries({
@@ -53,19 +57,20 @@ for (const device of ["desktop", "mobile"]) {
     interactions[device + "." + key] = [median * multiplier, median * multiplier * 2];
   }
   interactions[device + ".reads"] = [1, 1];
-  interactions[device + ".bytes"] = [1500, 2000];
+  interactions[device + ".bytes"] = [870, 870];
   interactions[device + ".streamRows"] = [1, 2];
   interactions[device + ".slowFrames"] = [1, 4];
 }
 
-const suites = { startup, interactions, runtime };
+const suites = { startup, handoff, previews, interactions };
+export const suiteNames = Object.keys(suites);
 
-export function benchOptions() {
+export function benchOptions(names) {
   const { values } = parseArgs({ options: {
     baseline: { type: "string" }, output: { type: "string" }, suite: { type: "string" },
   } });
-  if (values.suite !== undefined && !Object.hasOwn(suites, values.suite))
-    throw new Error("Unknown suite " + values.suite + ". Use " + Object.keys(suites).join(" or "));
+  if (names && values.suite !== undefined && !names.includes(values.suite))
+    throw new Error("Unknown suite " + values.suite + ". Use " + names.join(" or "));
   return values;
 }
 
@@ -75,24 +80,37 @@ function medianOf(values) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+function tolerance(name) {
+  if (name.startsWith("bundle.") || name === "mcp.catalogKiB") return { kind: "size" };
+  if (name.endsWith(".bytes")) return { kind: "fixed" };
+  return { kind: "time", floor: name.startsWith("mcp.") || name.startsWith("reviews.") ? 3 : 50 };
+}
+
+export function isRegression(name, { median, p95 }, base) {
+  const { kind, floor } = tolerance(name);
+  if (kind === "size") return median > base * 1.05;
+  return kind === "time" && p95 !== null && median - base > Math.max(floor, base * 0.3);
+}
+
+export function needsBase(metrics) {
+  const fastestBase = 0;
+  return Object.entries(metrics).some(([name, metric]) => isRegression(name, metric, fastestBase));
+}
+
 export function checkMetric(samples, limits, base, name = "") {
   if (!samples.length || samples.some(value => !Number.isFinite(value) || value < 0))
     throw new Error("Invalid benchmark data");
   const sorted = [...samples].sort((a, b) => a - b);
   const median = medianOf(sorted);
   const p95 = sorted.length === 1 ? null : sorted[Math.ceil(0.95 * sorted.length) - 1];
-  const size = name.startsWith("bundle.") || name === "mcp.catalogKiB";
-  const floor = name.startsWith("mcp.") || name.startsWith("reviews.") ? 3 : 50;
-  const regression = base != null && (size
-    ? median > base * 1.05
-    : p95 !== null && median - base > Math.max(floor, base * 0.3));
+  const regression = base != null && isRegression(name, { median, p95 }, base);
   const fail = regression || median > limits[0] || (p95 !== null && p95 > limits[1]);
   return { median, p95, fail };
 }
 
 export function report(data, browser) {
   const { suite } = benchOptions();
-  const budgets = suite ? { ...suites[suite] } : { ...startup, ...interactions, ...runtime };
+  const budgets = suite ? { ...suites[suite] } : { ...startup, ...handoff, ...previews, ...interactions };
   if (process.env.EVA_BUNDLE_DIR && (!suite || suite === "startup")) {
     for (const [name, size] of Object.entries(measureBundles(process.env.EVA_BUNDLE_DIR))) {
       budgets[name] = [bundleLimits[name], bundleLimits[name]];

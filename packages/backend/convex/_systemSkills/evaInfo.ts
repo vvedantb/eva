@@ -128,7 +128,7 @@ The sandbox is the cloud machine behind a chat. Eva calls it awake or asleep.
 
 Tabs beside the chat:
 - Properties: the session's status, priority, base branch, labels and project. On the phone it is a tab above the chat.
-- Preview: the running app, with device sizes, Select element and comments. The link needs an Eva login and works only for this sandbox.
+- Preview: the running app, with device sizes, Select element and comments. The link needs an Eva login and works only for this sandbox. In a new tab, the toolbar shows who else has this chat's preview open, and you see their cursors on the same page. People in Eva's own Preview tab do not show there.
 - Browser: the browser the agent drives, live.
 - Review: the PRs, with summary, timeline, checks, commits and diff.
 - Documents, Artifacts, Replies and Routines for this chat. Plan and Designs belong to \`/eva-plan\` and \`/eva-design\`.
