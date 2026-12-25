@@ -55,7 +55,7 @@ for (const device of ["desktop", "mobile"]) {
     interactions[device + "." + key] = [median * multiplier, median * multiplier * 2];
   }
   interactions[device + ".reads"] = [1, 1];
-  interactions[device + ".bytes"] = [1500, 2000];
+  interactions[device + ".bytes"] = [870, 870];
   interactions[device + ".streamRows"] = [1, 2];
   interactions[device + ".slowFrames"] = [1, 4];
 }
@@ -77,17 +77,30 @@ function medianOf(values) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+function tolerance(name) {
+  if (name.startsWith("bundle.") || name === "mcp.catalogKiB") return { kind: "size" };
+  if (name.endsWith(".bytes")) return { kind: "fixed" };
+  return { kind: "time", floor: name.startsWith("mcp.") || name.startsWith("reviews.") ? 3 : 50 };
+}
+
+export function isRegression(name, { median, p95 }, base) {
+  const { kind, floor } = tolerance(name);
+  if (kind === "size") return median > base * 1.05;
+  return kind === "time" && p95 !== null && median - base > Math.max(floor, base * 0.3);
+}
+
+export function needsBase(metrics) {
+  const fastestBase = 0;
+  return Object.entries(metrics).some(([name, metric]) => isRegression(name, metric, fastestBase));
+}
+
 export function checkMetric(samples, limits, base, name = "") {
   if (!samples.length || samples.some(value => !Number.isFinite(value) || value < 0))
     throw new Error("Invalid benchmark data");
   const sorted = [...samples].sort((a, b) => a - b);
   const median = medianOf(sorted);
   const p95 = sorted.length === 1 ? null : sorted[Math.ceil(0.95 * sorted.length) - 1];
-  const size = name.startsWith("bundle.") || name === "mcp.catalogKiB";
-  const floor = name.startsWith("mcp.") || name.startsWith("reviews.") ? 3 : 50;
-  const regression = base != null && (size
-    ? median > base * 1.05
-    : p95 !== null && median - base > Math.max(floor, base * 0.3));
+  const regression = base != null && isRegression(name, { median, p95 }, base);
   const fail = regression || median > limits[0] || (p95 !== null && p95 > limits[1]);
   return { median, p95, fail };
 }
