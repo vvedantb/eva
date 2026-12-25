@@ -104,8 +104,7 @@ svg.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-w
 .badge { position: absolute; top: -2px; right: -2px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--badge-bg); color: var(--badge-text); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--surface); }
 .viewers { display: flex; align-items: center; padding: 0 6px 0 4px; }
 .viewers[hidden] { display: none; }
-.viewer { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: -6px; border-radius: 999px; background: var(--badge-bg); color: #fff; font-size: 10px; font-weight: 500; box-shadow: 0 0 0 2px var(--surface); cursor: default; user-select: none; }
-.viewer:first-child { margin-left: 0; }
+.viewer { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 999px; background: var(--badge-bg); color: #fff; font-size: 10px; font-weight: 500; box-shadow: 0 0 0 2px var(--surface); cursor: default; user-select: none; }
 .viewer.more { color: var(--badge-text); }
 .tip { position: absolute; bottom: calc(100% + 6px); left: 0; padding: 6px 10px; border-radius: var(--tip-radius); background: var(--surface); color: var(--surface-text); box-shadow: var(--tip-shadow); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: 13px; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
 `;
