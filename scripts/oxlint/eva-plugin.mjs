@@ -45,9 +45,33 @@ function isChildBoundary(node) {
   return node.type === "JSXAttribute" || node.type === "FunctionDeclaration";
 }
 
+const livePickerMessage =
+  "Do not subscribe to this picker list with `useQuery`. It re-runs on every session or skill change while a page is open. Use `useRepoTags` or `useMentionData` (@eva/shared/pointInTimeQuery), or `useRepoSkillPicker` (@eva/shared/repoSkillPicker).";
+
+const PICKER_QUERIES = new Set(["sessions.listTags", "mentions.listData", "repoSkills.listForPicker"]);
+
+function apiPath(node) {
+  if (node?.type !== "MemberExpression" || node.object.type !== "MemberExpression") return null;
+  const { object, property } = node.object;
+  return object.type === "Identifier" && object.name === "api" ? `${property.name}.${node.property.name}` : null;
+}
+
 export default {
   meta: { name: "eva" },
   rules: {
+    "no-live-picker-query": {
+      meta: { type: "problem", docs: { description: livePickerMessage } },
+      create(context) {
+        return {
+          CallExpression(node) {
+            if (node.callee.type !== "Identifier" || node.callee.name !== "useQuery") return;
+            if (PICKER_QUERIES.has(apiPath(node.arguments[0]))) {
+              context.report({ node, message: livePickerMessage });
+            }
+          },
+        };
+      },
+    },
     "no-view-in-text": {
       meta: { type: "problem", docs: { description: viewInTextMessage } },
       create(context) {
