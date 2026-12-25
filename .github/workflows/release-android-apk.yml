@@ -21,7 +21,7 @@ name: Release Android APK (reusable)
 # release is caught up by the next one. No match is a soft skip. No release
 # yet, or a release commit that is not an ancestor of github.sha, releases.
 # Tag pushes, workflow_dispatch and an empty input skip this check. wait_for_check_job (opt-in): after the APK is built and checked,
-# and before publish, wait for the named job in the caller's run to succeed.
+# and before publish, wait for every job of that name in the caller's run to succeed.
 # That lets the caller start this job in parallel with its Check job.
 #
 # Ported from vmem .github/workflows/release-android.yml. This file only
@@ -150,7 +150,7 @@ on:
         type: string
         default: ""
       wait_for_check_job:
-        description: "Name of a job in the caller's run, like Check. After the APK is built and checked, and before publish, the workflow waits (up to 45 minutes) until that job succeeds, and fails if it fails or is cancelled. Matches the job name, or a name ending in ' / <input>' (reusable workflow jobs). Applies on dry_run too. Empty (default) does not wait."
+        description: "Name of a job in the caller's run, like Check. After the APK is built and checked, and before publish, the workflow waits (up to 45 minutes) until every matching job succeeds, and fails if one fails, is skipped or is cancelled. Matches the job name, or a name ending in ' / <input>' (reusable workflow jobs). Applies on dry_run too. Empty (default) does not wait."
         required: false
         type: string
         default: ""
@@ -1013,33 +1013,30 @@ jobs:
               exit 1
             fi
             rm -f "$err_file"
-            conclusion=""
-            matched=""
+            # Every matching job must succeed: a caller can split its checks.
+            matched=0
+            waiting=""
             while IFS=$'\t' read -r name result; do
-              if [ "$name" = "$CHECK_JOB" ] || [[ "$name" == *" / $CHECK_JOB" ]]; then
-                matched="$name"
-                conclusion="$result"
-                break
+              if [ "$name" != "$CHECK_JOB" ] && [[ "$name" != *" / $CHECK_JOB" ]]; then
+                continue
               fi
+              matched=$((matched + 1))
+              case "$result" in
+                success) ;;
+                "") waiting="$waiting '$name'" ;;
+                *)
+                  echo "::error::Job '$name' concluded $result. Not publishing."
+                  exit 1
+                  ;;
+              esac
             done <<<"$jobs"
-
-            case "$conclusion" in
-              success)
-                echo "Job '$matched' succeeded."
-                exit 0
-                ;;
-              failure|cancelled|timed_out|startup_failure)
-                echo "::error::Job '$matched' concluded $conclusion. Not publishing."
-                exit 1
-                ;;
-              skipped)
-                echo "::error::Job '$matched' was skipped, so it never succeeded. Not publishing."
-                exit 1
-                ;;
-            esac
+            if [ "$matched" -gt 0 ] && [ -z "$waiting" ]; then
+              echo "All $matched '$CHECK_JOB' jobs succeeded."
+              exit 0
+            fi
 
             state="no matching job found yet"
-            [ -z "$matched" ] || state="job '$matched' not finished"
+            [ "$matched" -eq 0 ] || state="not finished:$waiting"
             if [ "$SECONDS" -ge "$deadline" ]; then
               echo "::error::Timed out after 45 minutes waiting for job '$CHECK_JOB' to succeed ($state)."
               exit 1
