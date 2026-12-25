@@ -29,16 +29,18 @@ export function useAppProjectRows(repoIds: readonly Id<"githubRepos">[] | undefi
 
 /**
  * Every open project and standalone session of `repos`, for the Work list:
- * only the viewer's own unless `showAll`. Done work is left out, and a
+ * only the viewer's own unless `showAll`, plus the viewer's personal To Do
+ * sessions. Done work is left out, and a
  * project's sessions are not listed. `undefined` until every app has loaded,
  * so rows do not jump between sections while the project statuses arrive.
  */
 export function useWorkRows(repos: readonly WorkApp[] | undefined, showAll: boolean): WorkRow[] | undefined {
   const repoIds = repos?.map((repo) => repo._id);
   const sessionLists = usePerAppLists<WorkSession>(api.sessions.list, "sessions", repoIds);
+  const todoLists = usePerAppLists<WorkSession>(api.sessions.listTodo, "todo-sessions", repoIds);
   const projects = useAppProjectRows(repoIds);
   const viewerId = useQuery(api.auth.me, {});
-  if (repos === undefined || sessionLists === undefined || projects === undefined) {
+  if (repos === undefined || sessionLists === undefined || todoLists === undefined || projects === undefined) {
     return undefined;
   }
   if (viewerId === undefined) return undefined;
@@ -55,7 +57,7 @@ export function useWorkRows(repos: readonly WorkApp[] | undefined, showAll: bool
   const sessionRows = repos.flatMap((repo): WorkRow[] => {
     const listed = sessionLists.get(repo._id) ?? [];
     const shown = showAll ? listed : (filterSessionsStartedBy(listed, viewerId ?? undefined) ?? []);
-    return shown.map((session) => ({ kind: "session", _id: session._id, session, repo }));
+    return [...(todoLists.get(repo._id) ?? []), ...shown].map((session) => ({ kind: "session", _id: session._id, session, repo }));
   });
   return [...projectRows, ...sessionRows];
 }

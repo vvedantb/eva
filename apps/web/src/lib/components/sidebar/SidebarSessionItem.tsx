@@ -32,7 +32,10 @@ import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessions
 import type { RepoPathParts } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { AppLogo } from "@/lib/components/AppLogo";
-import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
+import {
+  SidebarRowTime,
+  SidebarScheduledTime,
+} from "@/lib/components/sidebar/_components/SidebarRowTime";
 import {
   SESSIONS_LEADING_SLOT,
   SESSIONS_ROW_X,
@@ -64,6 +67,7 @@ interface SidebarSessionItemProps {
   linkedFrom?: SessionLinkedFrom;
   forkedFromSessionId?: Id<"sessions">;
   app?: RepoWithLogo;
+  scheduledAt?: number;
 }
 
 function ForkedGlyph({ show }: { show: boolean }) {
@@ -186,6 +190,7 @@ export function SidebarSessionItem({
   linkedFrom,
   forkedFromSessionId,
   app,
+  scheduledAt,
 }: SidebarSessionItemProps) {
   const isFork = forkedFromSessionId !== undefined;
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
@@ -271,7 +276,11 @@ export function SidebarSessionItem({
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <SessionPrIcon prUrl={prUrl} prState={prState} />
-              <SidebarRowTime at={activityAt} />
+              {scheduledAt === undefined ? (
+                <SidebarRowTime at={activityAt} />
+              ) : (
+                <SidebarScheduledTime at={scheduledAt} />
+              )}
             </div>
           </div>
         </div>
@@ -284,6 +293,9 @@ export function SidebarSessionItem({
           <LinkedRepoCountBadge count={linkedRepoCount} />
           <LinkedFromHint linkedFrom={linkedFrom} />
           <SessionPrIcon prUrl={prUrl} prState={prState} />
+          {scheduledAt === undefined ? null : (
+            <SidebarScheduledTime at={scheduledAt} />
+          )}
           {trailingMark}
         </div>
       )}

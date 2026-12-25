@@ -1,6 +1,7 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import {
+  archiveCopy,
   DONE_LABELS,
   sessionDoneCopy,
   sessionForkBlockedReason,
@@ -31,6 +32,7 @@ import {
   IconLink,
   IconPencil,
   IconSparkles,
+  IconTrash,
   type IconProps,
 } from "@tabler/icons-react-native";
 import {
@@ -91,6 +93,7 @@ export const SESSION_ACTION_ITEMS: Record<
   removeFromBoard: { label: BOARD_COPY.remove.label, icon: IconLayoutKanban },
   reopen: { label: DONE_LABELS.reopen, icon: IconArrowBackUp },
   markDone: { label: DONE_LABELS.markDone, icon: IconCheck },
+  delete: { label: archiveCopy("task").label, icon: IconTrash },
 };
 
 export function useSessionActions({
@@ -103,6 +106,8 @@ export function useSessionActions({
   const updateSession = useMutation(api.sessions.update);
   const markSessionDone = useMutation(api.sessions.markDone);
   const reopenSession = useMutation(api.sessions.reopen);
+  const deleteSession = useMutation(api.sessions.deleteWork);
+  const restoreSession = useMutation(api.sessions.restoreWork);
   const { boardActionOf, runBoardAction } = useBoardAction();
   const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
@@ -115,6 +120,7 @@ export function useSessionActions({
   const [renameValue, setRenameValue] = useState("");
   const [isRenaming, setIsRenaming] = useState(false);
   const [markDoneTarget, setMarkDoneTarget] = useState<SessionActionTarget | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SessionActionTarget | null>(null);
   const [reviewTarget, setReviewTarget] = useState<SessionActionTarget | null>(null);
   const [projectTarget, setProjectTarget] = useState<SessionActionTarget | null>(null);
   const addToProject = useMutation(api.sessions.addToProject);
@@ -143,7 +149,7 @@ export function useSessionActions({
     target.board ? boardActionOf(target.board) : null;
 
   const actionsFor = (target: SessionActionTarget) =>
-    sessionMenuActions({ ...target, boardAction: boardActionFor(target), prUrl: target.prUrl ?? prsOf(target)[0]?.prUrl, hideGit: hideGitDetails });
+    sessionMenuActions({ ...target, workStatus: target.board?.workStatus, boardAction: boardActionFor(target), prUrl: target.prUrl ?? prsOf(target)[0]?.prUrl, hideGit: hideGitDetails });
 
   const reopen = (sessionId: Id<"sessions">) => {
     const copy = sessionDoneCopy(false);
@@ -228,6 +234,9 @@ export function useSessionActions({
       case "markDone":
         setMarkDoneTarget(target);
         return;
+      case "delete":
+        setDeleteTarget(target);
+        return;
     }
   };
 
@@ -258,6 +267,25 @@ export function useSessionActions({
       action: { label: "Undo", onPress: () => reopen(sessionId) },
     });
     onMarkedDone?.();
+  };
+
+  const deleteTodo = async (sessionId: Id<"sessions">) => {
+    const copy = archiveCopy("task");
+    try {
+      await deleteSession({ id: sessionId });
+    } catch {
+      toast.error(copy.archiveFailed, { id: "task-archive" });
+      return;
+    }
+    toast.success(copy.archived, {
+      id: "task-archive",
+      action: {
+        label: "Undo",
+        onPress: () => {
+          restoreSession({ id: sessionId }).catch(() => toast.error(copy.unarchiveFailed, { id: "task-unarchive" }));
+        },
+      },
+    });
   };
 
   const dialogs = (
@@ -438,6 +466,18 @@ export function useSessionActions({
         confirmLabel={DONE_LABELS.markDone}
         onConfirm={() => {
           if (markDoneTarget) void markDone(markDoneTarget.sessionId);
+        }}
+      />
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title={archiveCopy("task").confirmTitle}
+        description={deleteTarget?.title}
+        confirmLabel={archiveCopy("task").label}
+        onConfirm={() => {
+          if (deleteTarget) void deleteTodo(deleteTarget.sessionId);
         }}
       />
     </>

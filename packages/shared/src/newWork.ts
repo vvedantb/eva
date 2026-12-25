@@ -4,7 +4,7 @@ export type NewWorkSubmit =
   | { kind: "schedule"; at: number };
 
 export interface NewWorkButtons {
-  save: { label: "Save to board"; submit: NewWorkSubmit } | null;
+  save: { label: "Save for later"; submit: NewWorkSubmit } | null;
   primary: { label: "Run now" | "Schedule"; submit: NewWorkSubmit };
 }
 
@@ -19,7 +19,7 @@ export function newWorkButtons(p: {
     };
   }
   return {
-    save: p.stacksOnPr ? null : { label: "Save to board", submit: { kind: "save" } },
+    save: p.stacksOnPr ? null : { label: "Save for later", submit: { kind: "save" } },
     primary: { label: "Run now", submit: { kind: "run" } },
   };
 }

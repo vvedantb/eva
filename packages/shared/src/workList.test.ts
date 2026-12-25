@@ -4,7 +4,7 @@ import { liveUnread, workAppGroups, workSections, type UnreadOf } from "./workLi
 const web = { _id: "web", _creationTime: 1 };
 const phone = { _id: "phone", _creationTime: 2 };
 
-function session(_id: string, at: number, fields: { isExecuting?: boolean; isAwaitingAnswer?: boolean; hasUnread?: boolean; awake?: boolean } = {}, repo = web) {
+function session(_id: string, at: number, fields: { isExecuting?: boolean; isAwaitingAnswer?: boolean; hasUnread?: boolean; awake?: boolean; workStatus?: string } = {}, repo = web) {
   const { awake = false, hasUnread = false, ...marks } = fields;
   const status: "active" | "closed" = awake ? "active" : "closed";
   return { kind: "session" as const, _id, session: { _creationTime: at, status, hasUnread, ...marks }, repo };
@@ -61,6 +61,14 @@ describe("Work list by status", () => {
       ["awake", ["s-awake", "p-awake"]],
       ["projects", []],
       ["sessions", []],
+    ]);
+  });
+
+  test("a session that has not started shows under To Do, above sleeping work", () => {
+    expect(sectionIds([session("s-asleep", 2, { workStatus: "in_progress" }), session("s-todo", 1, { workStatus: "todo" })])).toEqual([
+      ["todo", ["s-todo"]],
+      ["projects", []],
+      ["sessions", ["s-asleep"]],
     ]);
   });
 

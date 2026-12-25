@@ -558,7 +558,7 @@ function DraftsMenu({
 
 /**
  * The New dialog's form, web: one prompt and one chip row for every new piece
- * of work. "Run now" starts a session and opens its chat; "Save to board"
+ * of work. "Run now" starts a session and opens its chat; "Save for later"
  * files a task; a schedule runs it later (`sessions.submitNewWork`).
  * Closing with text keeps it as a draft.
  */

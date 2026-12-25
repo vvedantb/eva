@@ -162,6 +162,7 @@ export async function activateDraftTask(
     description: args.description,
     baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo),
     workStatus: "todo",
+    personal: draft.projectId === undefined ? true : undefined,
     approvedAt: approved ? Date.now() : undefined,
     updatedAt: Date.now(),
     tags,

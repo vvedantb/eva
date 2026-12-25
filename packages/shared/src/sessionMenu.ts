@@ -16,7 +16,8 @@ export type SessionMenuAction =
   | "addToBoard"
   | "removeFromBoard"
   | "reopen"
-  | "markDone";
+  | "markDone"
+  | "delete";
 
 export function sessionMenuActions(session: {
   archived: boolean;
@@ -26,6 +27,7 @@ export function sessionMenuActions(session: {
   prState?: PrState;
   hasUnpushedWork?: boolean;
   boardAction?: BoardAction | null;
+  workStatus?: string;
 }): SessionMenuAction[][] {
   const showGit = !session.hideGit;
   const main: SessionMenuAction[] = ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"];
@@ -34,11 +36,12 @@ export function sessionMenuActions(session: {
   if (session.hasUnpushedWork) pr.push("commitPush");
   if (showGit && session.prUrl) pr.push("openPr");
   if (showGit && canSendSessionForReview(session)) pr.push("sendForReview");
-  const lastAction = session.archived ? "reopen" : "markDone";
+  const last: SessionMenuAction[] = [session.archived ? "reopen" : "markDone"];
+  if (session.workStatus === "todo") last.push("delete");
   const move: SessionMenuAction[] = session.archived ? [] : ["addToProject", "groupIntoProject"];
   if (session.boardAction === "add") move.push("addToBoard");
   if (session.boardAction === "remove") move.push("removeFromBoard");
-  const groups: SessionMenuAction[][] = [main, pr, move, [lastAction]];
+  const groups: SessionMenuAction[][] = [main, pr, move, last];
   return groups.filter((group) => group.length > 0);
 }
 
