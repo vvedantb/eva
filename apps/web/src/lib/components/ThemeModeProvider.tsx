@@ -91,14 +91,13 @@ function ThemeModeBridge({
   const savedTheme: ThemeMode =
     kit.theme && isThemeMode(kit.theme) ? kit.theme : "light";
   const theme = previewTheme ?? savedTheme;
-  const appearance = themeAppearance(
-    theme,
-    kit.systemTheme === "dark" ? "dark" : "light",
-  );
+  const systemTheme = kit.systemTheme === "dark" ? "dark" : "light";
+  const appearance = themeAppearance(theme, systemTheme);
+  const savedAppearance = themeAppearance(savedTheme, systemTheme);
 
   useEffect(() => {
-    writeThemeAppearanceHint(appearance, theme);
-  }, [appearance, theme]);
+    writeThemeAppearanceHint(savedAppearance, savedTheme);
+  }, [savedAppearance, savedTheme]);
 
   return (
     <ThemeModeContext.Provider

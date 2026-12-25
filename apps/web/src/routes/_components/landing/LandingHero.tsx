@@ -16,13 +16,8 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
 
   return (
     // design-check-ignore-next-line — Lutz Ultra Silk hero base matches reference fade to #060606
-    <section className="relative -mt-[4.25rem] overflow-x-clip pb-16 sm:-mt-[4.5rem] sm:pb-24 dark:bg-[#060606]">
+    <section className="relative -mt-[4.25rem] overflow-x-clip pb-16 sm:-mt-[4.5rem] sm:pb-24 bg-[#060606]">
       <LandingUltraSilkBackdrop />
-
-      <div
-        aria-hidden
-        className="landing-atmosphere landing-grain pointer-events-none absolute inset-0 z-0 dark:hidden"
-      />
 
       <div className="relative z-10 flex flex-col items-center px-5 pt-[calc(7rem+4.25rem)] text-center sm:px-8 sm:pt-[calc(8rem+4.5rem)] lg:px-10">
         <h1 className="landing-hero-headline max-w-4xl text-balance text-4xl text-foreground [text-shadow:0_2px_30px_rgba(0,0,0,0.4)] sm:text-5xl md:text-6xl lg:text-[4.5rem]">

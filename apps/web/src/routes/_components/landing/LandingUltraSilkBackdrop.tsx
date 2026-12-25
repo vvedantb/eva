@@ -1,12 +1,12 @@
 /**
- * Dark-mode Ultra Silk hero backdrop — violet/magenta silk ribbons, blur
+ * Ultra Silk hero backdrop — violet/magenta silk ribbons, blur
  * filters, film grain, fade-to-#060606, topDark + vignette (Lutz reference).
  */
 export function LandingUltraSilkBackdrop() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 z-0 hidden overflow-hidden dark:block"
+      className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
     >
       <svg
         className="absolute inset-0 h-full w-full"
