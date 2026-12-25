@@ -21,6 +21,7 @@ function ownsWork(work: BoardWork, viewerId: string | undefined): boolean {
  * How the viewer may change where a session or project shows: the person who
  * started it, a project's lead, or whoever manages its app's Board (a team
  * owner or an Eva admin). A To Do session or a Draft lives on the Board alone,
+ * a Done session always shows there,
  * a project's session follows its project, and an archived project stays as
  * it is.
  */
@@ -30,7 +31,7 @@ export function boardAction(
 ): BoardAction | null {
   if (!viewer.managesBoard && !ownsWork(work, viewer.id)) return null;
   if (work.projectId !== undefined || work.archivedAt !== undefined) return null;
-  if (work.workStatus === "todo" || work.workStatus === "draft") return null;
+  if (work.workStatus !== undefined && work.workStatus !== "in_progress") return null;
   return work.personal ? "add" : "remove";
 }
 

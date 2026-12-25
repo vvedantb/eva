@@ -360,3 +360,15 @@ export const moveCommentFollowUpsToThreads = dataMigrations.define({
     );
   },
 });
+
+/**
+ * Puts sessions that were Done before Done work always showed on the Board
+ * onto it. Safe to re-run. Run once after the deploy:
+ *
+ *   npx convex run dataMigrations:showDoneSessionsOnBoard --prod
+ */
+export const showDoneSessionsOnBoard = dataMigrations.define({
+  table: "sessions",
+  migrateOne: (_ctx, session) =>
+    session.workStatus === "done" && session.personal ? { personal: undefined } : undefined,
+});
