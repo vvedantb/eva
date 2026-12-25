@@ -80,7 +80,7 @@ jobs:
       - name: Measure the base commit on this runner
         continue-on-error: true
         run: |
-          git checkout --quiet --detach HEAD
+          git checkout --quiet --detach HEAD^1
           pnpm install --frozen-lockfile --prefer-offline
           unset GITHUB_STEP_SUMMARY
           output="$RUNNER_TEMP/base.json"
