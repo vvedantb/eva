@@ -30,7 +30,7 @@ function sectionIds(items: Parameters<typeof workSections>[0], { sandboxHidden =
 }
 
 describe("Work list by status", () => {
-  test("needs you, unread and active mix projects and sessions; sleeping work splits by kind", () => {
+  test("needs you and unread mix projects and sessions; sleeping work splits by kind", () => {
     expect(
       sectionIds([
         session("s-asks", 1, { isAwaitingAnswer: true, isExecuting: true }),
@@ -48,27 +48,33 @@ describe("Work list by status", () => {
     ]);
   });
 
-  test("active lists running work before work that is only awake, however recent", () => {
+  test("working holds running work, even when unread or awake; awake holds work whose sandbox is only on", () => {
     expect(
       sectionIds([
         session("s-awake", 9, { awake: true }),
         project("p-running", 1, { running: true, hasUnread: true }),
         session("s-running", 2, { isExecuting: true, awake: true }),
-      ])[0],
-    ).toEqual(["active", ["s-running", "p-running", "s-awake"]]);
+        project("p-awake", 8, { awake: true }),
+      ]),
+    ).toEqual([
+      ["working", ["s-running", "p-running"]],
+      ["awake", ["s-awake", "p-awake"]],
+      ["projects", []],
+      ["sessions", []],
+    ]);
   });
 
   test("Projects and Sessions show even with no rows", () => {
     expect(sectionIds([])).toEqual([["projects", []], ["sessions", []]]);
   });
 
-  test("with the sandbox hidden, awake work stays under its kind and running work stays active", () => {
+  test("with the sandbox hidden, awake work stays under its kind and running work stays in Working", () => {
     expect(
       sectionIds([project("p-awake", 1, { awake: true }), session("s-awake", 2, { awake: true }), session("s-running", 3, { isExecuting: true })], {
         sandboxHidden: true,
       }),
     ).toEqual([
-      ["active", ["s-running"]],
+      ["working", ["s-running"]],
       ["projects", ["p-awake"]],
       ["sessions", ["s-awake"]],
     ]);
