@@ -12,7 +12,6 @@ import {
   SkillMentionHoverCardBody,
   isSkillTokenId,
 } from "@/lib/components/mentions";
-import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
 import { useSkillSlashItems } from "@/lib/hooks/useSkillSlashItems";
 import { useDataMentionNavigate } from "@/lib/useDataMentionNavigate";
 import { useInlineSuggestion } from "@/lib/hooks/useInlineSuggestion";
@@ -64,7 +63,6 @@ export const DescriptionMentionEditor = forwardRef<
       : undefined,
   );
   const navigate = useNavigate();
-  const items = useDataMentionItems(repo._id);
   const navigateToData = useDataMentionNavigate();
 
   const handleMentionChipClick = (id: string) => {
@@ -81,8 +79,8 @@ export const DescriptionMentionEditor = forwardRef<
       ref={ref}
       value={value}
       onValueChange={onValueChange}
-      items={items}
-      otherReposFrom={repo._id}
+      items={[]}
+      dataRepoId={repo._id}
       slashItems={slashItems}
       onMentionChipClick={handleMentionChipClick}
       onSkillChipClick={handleSkillChipClick}

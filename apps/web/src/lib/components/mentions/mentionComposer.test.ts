@@ -118,10 +118,10 @@ describe("picker lists", () => {
     });
   });
 
-  it("opens # with no rows of its own when other repos are searched", () => {
+  it("opens # before its rows are loaded", () => {
     const empty = { mentions: [], skills: [] };
     expect(enabledTriggers(empty).hash).toBe(false);
-    expect(enabledTriggers(empty, { searchesOtherRepos: true }).hash).toBe(true);
+    expect(enabledTriggers(empty, { loadsData: true }).hash).toBe(true);
   });
 
   it("puts the task with an exact #number first", () => {

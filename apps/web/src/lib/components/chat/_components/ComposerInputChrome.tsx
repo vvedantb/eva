@@ -36,7 +36,6 @@ import {
 import { IconPlayerStop } from "@tabler/icons-react";
 import { composerBeamActive } from "@eva/shared/instantSend";
 import { useId, type RefObject } from "react";
-import type { Id } from "@eva/backend";
 import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";
 import { type SlashItem } from "@/lib/components/mentions";
 import { useComposerCompact } from "@/lib/components/chat/_components/useComposerCompact";
@@ -55,22 +54,11 @@ const COMPACT_EDITOR =
 const EXPANDED_EDITOR =
   "min-h-16 max-h-50 w-full self-stretch overflow-y-auto rounded-none px-4 pt-3.5 pb-1 text-left transition-[min-height,padding] duration-[var(--motion-base)] focus-visible:outline-hidden";
 
-interface DataMenuItem {
-  id: string;
-  label: string;
-  badge?: string;
-  provider?: SlashItem["provider"];
-  kind?: SlashItem["kind"];
-  description?: string;
-  personUserId?: Id<"users">;
-}
-
 export function ComposerInputChrome({
   repo,
   mentionEva,
   mentionRef,
   skillItems,
-  plusDataItems,
   placeholder,
   isExecuting,
   isInputDisabled,
@@ -92,7 +80,6 @@ export function ComposerInputChrome({
   mentionEva?: boolean;
   mentionRef: RefObject<MentionTextareaHandle | null>;
   skillItems: SlashItem[];
-  plusDataItems: DataMenuItem[];
   placeholder: string;
   isExecuting: boolean;
   isInputDisabled: boolean;
@@ -152,7 +139,7 @@ export function ComposerInputChrome({
       className="flex items-center gap-1"
     >
       <ComposerPlusMenu
-        inserts={{ dataItems: plusDataItems, skillItems, mentionRef }}
+        inserts={{ repoId: repo?.id, skillItems, mentionRef }}
         compact={compact}
         disabled={isUploading}
       />

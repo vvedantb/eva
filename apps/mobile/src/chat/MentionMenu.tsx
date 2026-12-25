@@ -3,8 +3,9 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconChecklist, IconFileText, IconLayoutKanban, IconTerminal2, type IconProps } from "@tabler/icons-react-native";
 import { PromptInputMenu, PromptInputMenuItem } from "@vvedantb/native-ui/ai";
 import { ProviderIcon } from "@vvedantb/native-ui/brand";
-import { UserAvatar } from "@vvedantb/native-ui/primitives";
+import { Spinner, UserAvatar } from "@vvedantb/native-ui/primitives";
 import type { ComponentType } from "react";
+import { View } from "react-native";
 import type { MentionMenuState } from "@/chat/useMentionComposer";
 import { useScheme } from "@/ui/theme";
 
@@ -63,7 +64,13 @@ export function MentionMenu({
       empty={slash && !menu.hasAny ? "No available skills." : undefined}
       onDismiss={onDismiss}
     >
-      {menu.rows.map(row)}
+      {menu.loading && menu.rows.length === 0 ? (
+        <View className="px-3 py-2.5">
+          <Spinner size="sm" />
+        </View>
+      ) : (
+        menu.rows.map(row)
+      )}
     </PromptInputMenu>
   );
 }
