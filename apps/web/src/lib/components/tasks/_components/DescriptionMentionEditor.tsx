@@ -72,7 +72,7 @@ export const DescriptionMentionEditor = forwardRef<
   };
 
   const handleSkillChipClick = (_skillId: string) => {
-    navigate({ to: toInternalRepoHref(`${basePath}/settings/skills`) });
+    void navigate({ to: toInternalRepoHref(`${basePath}/settings/skills`) });
   };
   const slashItems = useSkillSlashItems(repo._id);
 

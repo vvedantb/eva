@@ -46,6 +46,7 @@ import {
   NEW_PROJECT_VALUE,
   NO_PRIORITY_VALUE,
 } from "./task-detail-constants";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 export type TaskDeploymentStatus = NonNullable<
   FunctionReturnType<typeof api.sessions.getRunFacts>
@@ -96,7 +97,11 @@ export function StatusSelectField({
       onValueChange={(val) => {
         const matched = TASK_STATUSES.find((s) => s === val);
         if (matched) {
-          updateStatus({ id: taskId, status: matched });
+          void catchMutationError(
+            updateStatus({ id: taskId, status: matched }),
+            "Couldn't change the status",
+            "task-status",
+          );
         }
       }}
     >
@@ -143,12 +148,20 @@ export function PrioritySelectField({
       value={priority ?? NO_PRIORITY_VALUE}
       onValueChange={(val) => {
         if (val === NO_PRIORITY_VALUE) {
-          updateTask({ id: taskId, priority: null });
+          void catchMutationError(
+            updateTask({ id: taskId, priority: null }),
+            "Couldn't change the priority",
+            "task-priority",
+          );
           return;
         }
         const matched = PRIORITY_ORDER.find((p) => p === val);
         if (matched) {
-          updateTask({ id: taskId, priority: matched });
+          void catchMutationError(
+            updateTask({ id: taskId, priority: matched }),
+            "Couldn't change the priority",
+            "task-priority",
+          );
         }
       }}
     >
@@ -216,7 +229,11 @@ export function BaseBranchRow({
               disabled={disabled}
               value={baseBranch}
               onValueChange={(val) => {
-                updateTask({ id: taskId, baseBranch: val });
+                void catchMutationError(
+                  updateTask({ id: taskId, baseBranch: val }),
+                  "Couldn't change the base branch",
+                  "task-base-branch",
+                );
               }}
               className={`h-7 border-0 shadow-none bg-transparent px-0 hover:bg-transparent [&>svg:last-child]:hidden ${FIELD_TEXT_CLASS}`}
             />
@@ -313,11 +330,19 @@ export function ProjectSelectField({
           return;
         }
         if (val === NO_PROJECT_VALUE) {
-          updateTask({ id: taskId, projectId: null });
+          void catchMutationError(
+            updateTask({ id: taskId, projectId: null }),
+            "Couldn't change the project",
+            "task-project",
+          );
         } else {
           const project = projectOptions.find((p) => p._id === val);
           if (project) {
-            updateTask({ id: taskId, projectId: project._id });
+            void catchMutationError(
+              updateTask({ id: taskId, projectId: project._id }),
+              "Couldn't change the project",
+              "task-project",
+            );
           }
         }
       }}

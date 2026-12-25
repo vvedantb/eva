@@ -142,9 +142,9 @@ export function CustomTabPanel({
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
     if (document.fullscreenElement) {
-      document.exitFullscreen();
+      void document.exitFullscreen();
     } else {
-      containerRef.current.requestFullscreen();
+      void containerRef.current.requestFullscreen();
     }
   };
 

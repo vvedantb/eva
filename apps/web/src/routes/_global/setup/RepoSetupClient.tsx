@@ -135,14 +135,14 @@ export function RepoSetupClient({
       );
       return;
     }
-    navigate({ to: "/home" });
+    void navigate({ to: "/home" });
   };
 
   /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change, no-effect/no-derived-state */
   useEffect(() => {
     if (!loading && repos.length > 0 && autoSync && !syncedRef.current) {
       syncedRef.current = true;
-      handleAddAll();
+      void handleAddAll();
     }
   }, [loading, repos, autoSync]);
   /* eslint-enable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change, no-effect/no-derived-state */

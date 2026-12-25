@@ -69,7 +69,7 @@ export default function AutomationScreen() {
   };
   const start = () => {
     setStarting(true);
-    runNow({ automationId: automation._id })
+    void runNow({ automationId: automation._id })
       .catch((cause: Error) => toast.error(cause.message || "Couldn't start the run"))
       .then(() => setStarting(false));
   };

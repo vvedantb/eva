@@ -107,7 +107,7 @@ export function NewProjectModal({
       if (onCreated) {
         onCreated(projectId);
       } else {
-        navigate({
+        void navigate({
           to: toInternalRepoHref(
             projectEvaPath(basePath, projectId, "documents"),
           ),

@@ -218,7 +218,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      HUSKY: "0"
       BASE_REF: ${{ github.event_name == 'push' && github.event.before || format('origin/{0}', github.base_ref) }}
     steps:
       - name: "Linux CI: sysctl"

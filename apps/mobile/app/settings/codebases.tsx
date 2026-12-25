@@ -29,7 +29,7 @@ export default function CodebasesSettingsScreen() {
 
   const sync = () => {
     setSyncing(true);
-    syncRepos({})
+    void syncRepos({})
       .then(
         ({ newApps: found }) => {
           if (found.length > 0) setNewApps(found);
