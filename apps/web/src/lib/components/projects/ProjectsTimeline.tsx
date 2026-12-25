@@ -17,6 +17,7 @@ import {
   GanttToday,
   useGanttContext,
   ListEnter,
+  cn,
 } from "@vvedantb/ui";
 import type { GanttFeature, GanttStatus, GanttRange } from "@vvedantb/ui";
 import type { ProjectStage } from "@eva/shared/projectStatus";
@@ -27,6 +28,7 @@ import { TimelineSidebarMeta } from "./_components/TimelineSidebarMeta";
 import { TimelineToolbar } from "./_components/TimelineToolbar";
 import { UnscheduledProjectsSection } from "./_components/UnscheduledProjectsSection";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
+import { usePageEntrance } from "@/lib/firstLoad";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
 type Project = FunctionReturnType<typeof api.projects.list>[number];
@@ -72,6 +74,7 @@ export function ProjectsTimeline({
   onRangeChange,
   onZoomChange,
 }: ProjectsTimelineProps) {
+  const animated = usePageEntrance();
   const navigate = useNavigate();
   const updateProject = useMutation(api.projects.update).withOptimisticUpdate(
     (localStore, args) => {
@@ -161,7 +164,12 @@ export function ProjectsTimeline({
   if (projects.length === 0) return null;
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 animate-in fade-in duration-300">
+    <div
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col gap-3",
+        animated && "animate-in fade-in duration-300",
+      )}
+    >
       <TimelineToolbar
         range={range}
         zoom={zoom}
