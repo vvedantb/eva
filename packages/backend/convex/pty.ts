@@ -19,6 +19,7 @@ export const connectPty = action({
     cols: v.number(),
     rows: v.number(),
     ptyInstanceId: v.optional(v.string()),
+    isRetry: v.optional(v.boolean()),
   },
   returns: v.object({
     wsUrl: v.string(),
@@ -49,11 +50,13 @@ export const connectPty = action({
     if (resolved.isStoppingOrClosed) {
       throw new Error("Sandbox is not running. Start the sandbox first.");
     }
-    await ctx.runMutation(internal._sandbox.activity.touchBySandbox, {
-      sandboxId: resolved.sandboxId,
-      source: "terminal",
-      clerkUserId: identity.subject,
-    });
+    if (!args.isRetry) {
+      await ctx.runMutation(internal._sandbox.activity.touchBySandbox, {
+        sandboxId: resolved.sandboxId,
+        source: "terminal",
+        clerkUserId: identity.subject,
+      });
+    }
     await resolveSandboxCredentials(ctx, resolved.repoId);
 
     const handle = await getSandboxHandle(
