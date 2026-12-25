@@ -2,7 +2,7 @@ import "../global.css";
 import { installUnhandledRejectionLogging } from "@/logging/unhandledRejections";
 import { loadLastCrash, saveLastCrash } from "@/logging/lastCrash";
 
-import { useAuth } from "@clerk/expo";
+import { isClerkAPIResponseError, useAuth, useClerk } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { InstrumentSans_400Regular } from "@expo-google-fonts/instrument-sans/400Regular";
 import { InstrumentSans_500Medium } from "@expo-google-fonts/instrument-sans/500Medium";
@@ -16,6 +16,7 @@ import { NativeUiProvider } from "@vvedantb/native-ui/theme";
 import { Toaster } from "@vvedantb/native-ui/toast";
 import { isMaintenanceError } from "@eva/shared";
 import { QueryCacheProvider } from "@eva/shared/queryCache";
+import { getTokenThroughOutage } from "@eva/shared/tokenThroughOutage";
 import { ConvexProvider } from "convex/react";
 import { useFonts } from "expo-font";
 import { type ErrorBoundaryProps, Stack, ThemeProvider } from "expo-router";
@@ -46,6 +47,15 @@ void loadLastCrash();
 void restoreThemeMode();
 
 const accentRepaintLayout = ({ children }: { children: ReactNode }) => <AccentRepaint>{children}</AccentRepaint>;
+
+function useConvexClerkAuth(): ReturnType<typeof useAuth> {
+  const auth = useAuth();
+  const clerk = useClerk();
+  return {
+    ...auth,
+    getToken: (options = {}) => getTokenThroughOutage(clerk, options, isClerkAPIResponseError),
+  };
+}
 
 const FONT_TIMEOUT_MS = 3_000;
 const CLERK_TIMEOUT_MS = 15_000;
@@ -124,7 +134,7 @@ export default function RootLayout() {
           <KeyboardControllerProvider>
             <PasteInputProvider>
             <GestureHandlerProvider>
-              <AuthProviders loaded={false} publishableKey={PUBLISHABLE_KEY} tokenCache={tokenCache} convex={convex}>
+              <AuthProviders loaded={false} publishableKey={PUBLISHABLE_KEY} tokenCache={tokenCache} convex={convex} useAuth={useConvexClerkAuth}>
                 <QueryCacheProvider>
                 <ThemeProvider value={navigationTheme(scheme)}>
                   <NativeUiProvider>
