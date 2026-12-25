@@ -158,7 +158,7 @@ import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { textColor, useScheme } from "@/ui/theme";
 import { useChatTranscript } from "@/chat/useChatTranscript";
 import { ProjectTaskFacts, useProjectTaskRow } from "@/projects/ProjectTaskFacts";
-import { useComposerPrediction } from "@/chat/useComposerPrediction";
+import { acceptPredictionOnSpace, useComposerPrediction } from "@/chat/useComposerPrediction";
 import { useQueueSwitchGuard } from "@/chat/useQueueSwitchGuard";
 import { PreviewCommentsSheet } from "@/chat/PreviewCommentsSheet";
 import { RoutedThreadsBanner } from "@/routed/RoutedThreadsBanner";
@@ -917,8 +917,7 @@ function ChatDock({
         shape="pill"
         value={composer.text}
         onChangeText={(next) => {
-          // A lone space (half or full width) in the empty box takes the suggestion.
-          const draftText = prediction !== null && (next === " " || next === "\u3000") ? prediction : next;
+          const draftText = acceptPredictionOnSpace(next, prediction);
           composer.setText(draftText);
           suggestions.noteDraft(draftText);
         }}
