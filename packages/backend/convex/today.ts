@@ -6,7 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { DatabaseReader } from "./_generated/server";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import { filterActiveEntities } from "./numId";
-import { DAILY_STANDUP_KEY } from "./_automations/systemAutomations";
+import { DAILY_STANDUP_KEY } from "./_automationEvents/labels";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
 const ENTRY_LIMIT = 31;

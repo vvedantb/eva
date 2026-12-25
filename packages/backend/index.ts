@@ -19,10 +19,10 @@ export {
   isHeldByUsageLimit,
   parseUsageLimitResetTime,
 } from "./convex/_queues/usageLimitReset";
-export { DAILY_STANDUP_KEY } from "./convex/_automations/systemAutomations";
 export { canResendRunEmail, type RunEmail } from "./convex/_automations/emailStatus";
 export {
   canRunByHand,
+  DAILY_STANDUP_KEY,
   DEFAULT_ISSUE_LABEL,
   REPO_EVENT_LABELS,
   triggerHasEvent,
@@ -42,12 +42,14 @@ export {
   CONNECTOR_PROVIDERS,
 } from "./convex/_connectors/providers";
 export {
+  ARTIFACT_STATE_SCOPES,
   CHAT_LOG_ENTRY_KINDS,
   DEFAULT_ACCENT_COLOR,
   FEEDBACK_AUTHORS,
   FEEDBACK_SENTIMENTS,
+} from "./convex/_validators/enums";
+export {
   DEFAULT_AI_MODEL,
-  ARTIFACT_STATE_SCOPES,
   CLAUDE_AUTH_ENV_KEYS,
   CODEX_AUTH_ENV_KEYS,
   OPENCODE_AUTH_ENV_KEYS,
@@ -74,11 +76,13 @@ export {
   type ReasoningLevel,
   type StoredModelTraits,
   type ModelTraitsExecutionArgs,
-  PERSONALISATION_PRESETS,
+} from "./convex/_validators/aiModels";
+export { PERSONALISATION_PRESETS } from "./convex/_validators/personalisation";
+export {
   SHORTCUT_DEFS,
   SHORTCUT_IDS,
   SHORTCUT_SECTIONS,
   shortcutDef,
   type ShortcutDef,
   type ShortcutId,
-} from "./convex/validators";
+} from "./convex/_validators/shortcuts";

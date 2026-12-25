@@ -1,3 +1,4 @@
+import { DAILY_STANDUP_KEY } from "../_automationEvents/labels";
 import type { Doc } from "../_generated/dataModel";
 import type { AutomationTrigger } from "../_automationEvents/events";
 import {
@@ -32,8 +33,6 @@ export interface SystemAutomationDefinition {
 export type AutomationAction = "run" | "route_to_pr_chat" | "create_task";
 
 const CRON: AutomationTrigger = { kind: "cron" };
-
-export const DAILY_STANDUP_KEY = "daily-standup";
 
 export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
   {
