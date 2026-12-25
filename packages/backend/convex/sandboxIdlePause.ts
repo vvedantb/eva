@@ -316,6 +316,10 @@ function decidePause(
   });
 }
 
+/**
+ * A queue behind an open question counts as work: the pause alert would close
+ * the question, and the drain after the stop would wake the sandbox again.
+ */
 async function hasPendingWork(ctx: QueryCtx, entityId: string): Promise<boolean> {
   const streaming = await ctx.db
     .query("streamingActivity")
@@ -325,8 +329,6 @@ async function hasPendingWork(ctx: QueryCtx, entityId: string): Promise<boolean>
   const parentId = ctx.db.normalizeId("sessionChats", entityId);
   if (!parentId) return false;
   const chat = await ctx.db.get(parentId);
-  // A queue behind an open question counts as work: the pause alert would close
-  // the question, and the drain after the stop would wake the sandbox again.
   const queued = await nextRunnableQueuedMessage(ctx, parentId, {
     stoppedAt: chat?.queueHeldAt,
     askedAt: undefined,
