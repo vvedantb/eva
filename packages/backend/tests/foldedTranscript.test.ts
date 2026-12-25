@@ -2,9 +2,11 @@ import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { isPlainTextReply } from "@eva/shared/evaReply";
-import { transcriptOpenArgs } from "@eva/shared/chatTranscript";
+import { nextTranscriptFeed, transcriptOpenArgs, type TranscriptFeed } from "@eva/shared/chatTranscript";
 import { logWithRowAnswers } from "@eva/shared/pendingQuestion";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { transcriptLogFields } from "../convex/_messages/activityLog";
 import { modules } from "./_helpers/convexModules";
@@ -65,7 +67,7 @@ test("an opened log keeps the answer that came as a chat message", () => {
   expect(JSON.parse(opened)).toEqual([run, ask, run, { ...ask, answers: { "Which?": "The second" } }]);
 });
 
-test("an open chat keeps its first rows and gains every later one", async () => {
+async function chatWithMessages(count: number) {
   const t = convexTest(schema, modules);
   const subject = "clerk|folded-transcript";
   const parentId = await t.run(async ({ db }) => {
@@ -80,12 +82,38 @@ test("an open chat keeps its first rows and gains every later one", async () => 
         await db.insert("messages", { parentId, role: "user", content: `m${n}`, timestamp: n });
       }
     });
-  await add(0, 25);
-  const user = t.withIdentity({ subject });
+  await add(0, count);
+  return { t, parentId, add, user: t.withIdentity({ subject }) };
+}
+
+test("an open chat keeps its first rows and gains every later one", async () => {
+  const { t, parentId, add, user } = await chatWithMessages(25);
   const newest = await t.run(({ db }) => db.query("messages").order("desc").first());
   const args = { ...transcriptOpenArgs(parentId, 0), openedAt: (newest?._creationTime ?? 0) + 0.0005 };
   const contents = async () => (await user.query(api.messages.listByParent, args)).map((row) => row.content);
   expect(await contents()).toEqual(Array.from({ length: 10 }, (_, n) => `m${n + 15}`));
   await add(25, 14);
   expect(await contents()).toEqual(Array.from({ length: 24 }, (_, n) => `m${n + 15}`));
+});
+
+test("a device clock an hour fast loses no row that was on screen", async () => {
+  const { parentId, add, user } = await chatWithMessages(25);
+  type Row = FunctionReturnType<typeof api.messages.listByParent>[number];
+  let feed: TranscriptFeed<Id<"sessionChats">, Row> = {
+    args: transcriptOpenArgs(parentId, Date.now() + 3_600_000),
+    rows: undefined,
+  };
+  const receive = async () => {
+    feed = nextTranscriptFeed(feed, await user.query(api.messages.listByParent, feed.args));
+    return (feed.rows ?? []).map((row) => row.content);
+  };
+  const messages = (from: number, to: number) => Array.from({ length: to - from }, (_, n) => `m${n + from}`);
+  expect(await receive()).toEqual(messages(15, 25));
+  await add(25, 3);
+  expect(await receive()).toEqual(messages(15, 25));
+  expect(await receive()).toEqual(messages(5, 28));
+  const { args } = feed;
+  await add(28, 12);
+  expect(await receive()).toEqual(messages(5, 40));
+  expect(feed.args).toBe(args);
 });

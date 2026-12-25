@@ -521,8 +521,10 @@ export {
   OLDER_TRANSCRIPT_FIRST_PAGE,
   OLDER_TRANSCRIPT_PAGED_STEPS,
   TRANSCRIPT_TAIL_MESSAGES,
+  nextTranscriptFeed,
   olderTranscriptArgs,
   transcriptOpenArgs,
+  type TranscriptFeed,
 } from "./chatTranscript";
 export {
   placeChatUiPanels,

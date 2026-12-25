@@ -4,8 +4,10 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useHeldResult } from "@vvedantb/ui";
 import {
+  nextTranscriptFeed,
   olderTranscriptArgs,
   transcriptOpenArgs,
+  type TranscriptFeed,
 } from "@eva/shared";
 import { convex } from "@/lib/convex";
 import { useLinkedMessageId } from "@/lib/components/chat/messageLink";
@@ -19,7 +21,8 @@ export type TranscriptMessage = FunctionReturnType<
   typeof api.messages.listByParent
 >[number];
 
-type OpenArgs = ReturnType<typeof transcriptOpenArgs<TranscriptParentId>>;
+type Feed = TranscriptFeed<TranscriptParentId, TranscriptMessage>;
+type OpenArgs = Feed["args"];
 
 const OPENING_MS = 60_000;
 const opened = new Map<TranscriptParentId, { args: OpenArgs; at: number }>();
@@ -47,24 +50,37 @@ export function openTranscript(parentId: TranscriptParentId): OpenArgs {
   if (last && (now - last.at < OPENING_MS || isLoaded(last.args))) {
     return last.args;
   }
-  const args = transcriptOpenArgs(parentId, now);
-  opened.set(parentId, { args, at: now });
+  return shareOpening(transcriptOpenArgs(parentId, now));
+}
+
+function shareOpening(args: OpenArgs): OpenArgs {
+  opened.set(args.parentId, { args, at: Date.now() });
   return args;
+}
+
+function openFeed(parentId: TranscriptParentId): Feed {
+  return { args: openTranscript(parentId), rows: undefined };
 }
 
 export function useChatTranscript(parentId: TranscriptParentId | "skip") {
   const skipped = parentId === "skip";
-  const [args, setArgs] = useState(() =>
-    skipped ? undefined : openTranscript(parentId),
+  const [feed, setFeed] = useState(() =>
+    skipped ? undefined : openFeed(parentId),
   );
-  if (!skipped && args?.parentId !== parentId) {
-    setArgs(openTranscript(parentId));
+  if (!skipped && feed?.args.parentId !== parentId) {
+    setFeed(openFeed(parentId));
   }
+  const own = skipped || feed?.args.parentId === parentId ? feed : undefined;
   const rows = useQuery(
     api.messages.listByParent,
-    !skipped && args?.parentId === parentId ? args : "skip",
+    !skipped && own ? own.args : "skip",
   );
-  return useHeldResult(rows, skipped ? null : parentId);
+  if (own && rows !== undefined && rows !== own.rows) {
+    const next = nextTranscriptFeed(own, rows);
+    if (next.args !== own.args) shareOpening(next.args);
+    setFeed(next);
+  }
+  return own?.rows;
 }
 
 export type TranscriptReach = { messageId: string } | { search: string };

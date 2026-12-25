@@ -15,6 +15,32 @@ export function transcriptOpenArgs<P>(parentId: P, now: number) {
   };
 }
 
+export interface TranscriptFeed<P, R> {
+  args: ReturnType<typeof transcriptOpenArgs<P>>;
+  rows: R[] | undefined;
+}
+
+/**
+ * Takes in a new result. On a device clock over a minute fast, `openedAt` lies
+ * in the server's future, so each new message pushes the oldest row out. The
+ * feed then moves `openedAt` back to that row and keeps its rows until the
+ * wider result arrives.
+ */
+export function nextTranscriptFeed<P, R extends { _creationTime: number }>(
+  feed: TranscriptFeed<P, R>,
+  rows: R[],
+): TranscriptFeed<P, R> {
+  const oldest = feed.rows?.[0]?._creationTime;
+  const lostOldest =
+    oldest !== undefined &&
+    feed.args.openedAt > oldest &&
+    rows[0] !== undefined &&
+    rows[0]._creationTime > oldest;
+  return lostOldest
+    ? { args: { ...feed.args, openedAt: oldest }, rows: feed.rows }
+    : { args: feed.args, rows };
+}
+
 export const OLDER_TRANSCRIPT_FIRST_PAGE = 50;
 export const OLDER_TRANSCRIPT_PAGED_STEPS = 4;
 
