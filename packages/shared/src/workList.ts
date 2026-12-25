@@ -12,8 +12,7 @@ const WORK_SECTIONS = ["needs_you", "unread", "working", "awake", "todo", "proje
  * The sections of the Work list (web sidebar, phone) when grouped by status,
  * in display order. The first four mix projects and sessions; To Do holds
  * the viewer's personal sessions that have not started; work whose
- * sandbox is asleep splits into Projects and Sessions, which always show
- * because their headings hold the Board and Timeline buttons.
+ * sandbox is asleep splits into Projects and Sessions, which always show.
  */
 export type WorkSection = (typeof WORK_SECTIONS)[number];
 

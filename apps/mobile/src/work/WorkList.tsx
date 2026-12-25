@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import { liveUnread, perRepoQueryCache, repoDisplayLabel, WORK_SECTION_LABELS, workAppGroups, workItemSandbox, workSections, type WorkSection } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useWorkRows, type WorkApp, type WorkRow, type WorkSessionRow } from "@eva/shared/workRows";
-import { IconDots, IconLayoutKanban, IconTerminal2 } from "@tabler/icons-react-native";
+import { IconChevronDown, IconDots, IconLayoutKanban, IconTerminal2 } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { closeSwipeRows, EmptyState, ListDivider } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
@@ -24,17 +24,18 @@ import { useWorkListSettings } from "@/work/WorkListOptions";
 import type { WorkView } from "@/work/workViews";
 
 const closedAppGroups = persistedIdSet("sessionGroupsClosed");
+const closedStatusSections = persistedIdSet("workSectionsClosed");
 
 const draftMarkQueries = perRepoQueryCache<typeof api.drafts.listMarks, Id<"githubRepos">>();
 
 type ListSection =
-  | { kind: "status"; key: WorkSection; data: WorkRow[] }
+  | { kind: "status"; key: WorkSection; data: WorkRow[]; open: boolean; count: number }
   | { kind: "app"; key: string; repo: WorkApp; rows: WorkRow[]; data: WorkRow[]; open: boolean; expanded: boolean };
 
 /**
  * Every app's open projects and standalone sessions in one list, as the web
- * `WorkSidebar`: status sections, or one foldable group per app. Apps start
- * open, and an app with no work is left out.
+ * `WorkSidebar`: foldable status sections, or one foldable group per app. All
+ * start open, and an app with no work is left out.
  */
 export function WorkList({ onViewChange }: { onViewChange: (view: WorkView) => void }) {
   const repos = useQuery(api.githubRepos.list, {});
@@ -54,7 +55,7 @@ export function WorkList({ onViewChange }: { onViewChange: (view: WorkView) => v
   const projectActions = useProjectActions({ repos: repos ?? [], users });
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  const { sections, toggleOpen, toggleExpanded } = useListSections(repos ?? [], rows ?? []);
+  const { sections, toggleSection, toggleOpen, toggleExpanded } = useListSections(repos ?? [], rows ?? []);
   const showApp = settings.groupBy === "status";
   const markDone = SESSION_ACTION_ITEMS.markDone;
 
@@ -73,7 +74,11 @@ export function WorkList({ onViewChange }: { onViewChange: (view: WorkView) => v
           <BoardButton onPress={() => onViewChange("board")} />
         }
         renderSectionHeader={({ section }) => {
-          if (section.kind === "status") return <SectionLabel section={section.key} />;
+          if (section.kind === "status") {
+            return (
+              <SectionHeader section={section.key} open={section.open} count={section.count} onToggle={() => toggleSection(section.key)} />
+            );
+          }
           const label = repoDisplayLabel(section.repo);
           return (
             <AppGroupHeader
@@ -138,28 +143,42 @@ function BoardButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-function SectionLabel({ section }: { section: WorkSection }) {
+function SectionHeader({ section, open, count, onToggle }: { section: WorkSection; open: boolean; count: number; onToggle: () => void }) {
+  const muted = EVA_THEME[useScheme()].mutedForeground;
   return (
-    <View className="min-h-11 justify-center px-4 pt-2">
-      <Text accessibilityRole="header" className="font-instrument-sans text-xs" style={{ color: EVA_THEME[useScheme()].mutedForeground }}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      onPress={onToggle}
+      className="min-h-11 flex-row items-center gap-1.5 px-4 pt-2 active:opacity-70"
+    >
+      <Text className="font-instrument-sans text-xs" style={{ color: muted }}>
         {WORK_SECTION_LABELS[section]}
       </Text>
-    </View>
+      {open ? null : (
+        <Text className="font-instrument-sans text-xs" style={{ color: muted, fontVariant: ["tabular-nums"] }}>
+          {count}
+        </Text>
+      )}
+      <View style={open ? undefined : { transform: [{ rotate: "-90deg" }] }}>
+        <IconChevronDown size={14} color={muted} />
+      </View>
+    </Pressable>
   );
 }
 
 function useListSections(repos: WorkApp[], rows: WorkRow[]) {
   const [settings] = useWorkListSettings();
   const [closed, toggleOpen] = closedAppGroups.useSet("all");
+  const [closedSections, toggleSection] = closedStatusSections.useSet("all");
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
   const order = settings.sessionSortOrder;
   const sections: ListSection[] =
     settings.groupBy === "status"
-      ? workSections(rows, { order, unreadOf: liveUnread }).map((section) => ({
-          kind: "status",
-          key: section.key,
-          data: section.rows,
-        }))
+      ? workSections(rows, { order, unreadOf: liveUnread }).map((section) => {
+          const open = !closedSections.has(section.key);
+          return { kind: "status", key: section.key, data: open ? section.rows : [], open, count: section.rows.length };
+        })
       : workAppGroups(repos, rows, { appOrder: settings.appSortOrder, order }).flatMap(({ repo, projects, sessions }) => {
           const all = [...projects, ...sessions];
           if (all.length === 0) return [];
@@ -171,6 +190,7 @@ function useListSections(repos: WorkApp[], rows: WorkRow[]) {
         });
   return {
     sections,
+    toggleSection,
     toggleOpen,
     toggleExpanded: (key: string) =>
       setExpandedKeys((previous) => {
