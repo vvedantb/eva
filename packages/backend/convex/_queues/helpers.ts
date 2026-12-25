@@ -228,22 +228,26 @@ export async function usageLimitHoldFor(
     : null;
 }
 
-async function nextRunnableQueuedMessage(
-  ctx: MutationCtx,
+/**
+ * The first queued message no hold covers. A Stop holds the rows queued before
+ * it, except those already shown as sent; an open question holds every row
+ * queued before it was asked. The idle pause passes no `askedAt`: its alert
+ * would close the question, and the next drain would wake the sandbox again.
+ */
+export async function nextRunnableQueuedMessage(
+  ctx: QueryCtx,
   id: ChatQueueId,
-  queueHeldAt: number | undefined,
+  holds: { stoppedAt: number | undefined; askedAt: number | undefined },
 ): Promise<Doc<"queuedMessages"> | null> {
-  const queue = ctx.db
+  const { stoppedAt = 0, askedAt = 0 } = holds;
+  for await (const message of ctx.db
     .query("queuedMessages")
     .withIndex("by_parent_and_order", (q) => q.eq("parentId", id))
-    .order("asc");
-  const askedAt = (await findOpenChatQuestion(ctx.db, id))?.finishedAt;
-  const heldBefore = Math.max(askedAt ?? 0, queueHeldAt ?? 0);
-  if (heldBefore === 0) return await queue.first();
-  for await (const message of queue) {
-    if (message.createdAt > heldBefore) return message;
-    const stopHoldOnly = askedAt === undefined || message.createdAt > askedAt;
-    if (message.shownAsSent === true && stopHoldOnly) return message;
+    .order("asc")) {
+    if (message.createdAt <= askedAt) continue;
+    if (message.createdAt > stoppedAt || message.shownAsSent === true) {
+      return message;
+    }
   }
   return null;
 }
@@ -281,11 +285,11 @@ async function startNextQueuedChatMessage<
     );
   }
 
-  const queuedNext = await nextRunnableQueuedMessage(
-    ctx,
-    id,
-    config.queueHeldAt(entity),
-  );
+  const question = await findOpenChatQuestion(ctx.db, id);
+  const queuedNext = await nextRunnableQueuedMessage(ctx, id, {
+    stoppedAt: config.queueHeldAt(entity),
+    askedAt: question?.finishedAt,
+  });
   if (!queuedNext) {
     await notifyWatchingOrchestrator("completed");
     return false;
