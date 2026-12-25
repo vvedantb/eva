@@ -50,6 +50,7 @@ const repo = (id: string) => z.custom<Id<"githubRepos">>().parse(id);
 class StubClient extends ConvexReactClient {
   readonly calls: string[] = [];
   answer: (rows: Row[]) => Promise<void> = async () => {};
+  fail: () => Promise<void> = async () => {};
 
   constructor() {
     super("https://stub.invalid");
@@ -72,8 +73,9 @@ class StubClient extends ConvexReactClient {
     ..._args: OptionalRestArgs<Query>
   ): Promise<FunctionReturnType<Query>> {
     this.calls.push(getFunctionName(query));
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       this.answer = (rows) => act(async () => resolve(served(rows)));
+      this.fail = () => act(async () => reject(new Error("refused")));
     });
   }
 }
@@ -190,4 +192,22 @@ test("the phone composer loads # rows on the first #", async () => {
   await client.answer([row("Zebra"), row("Apple")]);
   expect(composer?.menu?.loading).toBe(false);
   expect(composer?.menu?.rows.map((item) => item.label)).toEqual(["Apple", "Zebra"]);
+});
+
+test("a failed load says No matches, and the next # tries again", async () => {
+  const box = (value: string) =>
+    renderEmbedMentionInput({ repoId: repo("failing"), value, onValueChange: () => {} });
+  await show(box("#"));
+  expect(spinner()).not.toBeNull();
+  await client.fail();
+  expect(spinner()).toBeNull();
+  expect(text()).toContain("No matches.");
+  await show(box(""));
+  await client.fail();
+  const tried = client.calls.length;
+  expect(tried).toBeLessThanOrEqual(2);
+  await show(box("#"));
+  expect(client.calls.length).toBe(tried + 1);
+  await client.answer([row("Apple")]);
+  expect(options()[0]).toContain("Apple");
 });

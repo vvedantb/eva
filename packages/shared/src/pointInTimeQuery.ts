@@ -13,6 +13,7 @@ type Entry<Result> = {
 export function pointInTimeQuery<Args, Result>(
   fetch: (client: ConvexReactClient, args: Args) => Promise<Result>,
   maxAgeMs: number,
+  failedResult?: Result,
 ) {
   const entries = new Map<string, Entry<Result>>();
 
@@ -42,7 +43,9 @@ export function pointInTimeQuery<Args, Result>(
       },
       (error: Error) => {
         entry.loading = false;
+        entry.result ??= failedResult;
         console.error("pointInTimeQuery fetch failed", error);
+        for (const listener of entry.listeners) listener();
       },
     );
   };
@@ -69,6 +72,7 @@ export const useMentionData = pointInTimeQuery(
   (client, args: { repoId: Id<"githubRepos"> }) =>
     client.query(api.mentions.listData, args),
   60_000,
+  [],
 );
 
 const useOtherRepoMentionSearch = pointInTimeQuery(

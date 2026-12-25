@@ -6,6 +6,7 @@
 ## After
 - The list loads on the first `#`, or when the plus menu opens, on web and phone. It is then reused, and refreshed after a minute.
 - Until it arrives, the menu shows a spinner instead of "No matches." or "No data to mention". People show at once in the plus menu.
+- If the load fails, the spinner ends and the usual empty text shows. The next `#` or menu open tries again.
 - In the web boxes that send on Enter, Enter waits for the list while the spinner shows, so a half-typed `#` is not sent. Escape closes the menu.
 
 ## Decisions
