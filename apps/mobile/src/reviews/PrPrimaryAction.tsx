@@ -5,6 +5,7 @@ import {
   mergeButtonLabel,
   revertSessionRequest,
   type PrOverview,
+  readableServerError,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconArrowBackUp, IconGitMerge, IconGitPullRequest } from "@tabler/icons-react-native";
@@ -80,7 +81,7 @@ function ReopenAction({ repoId, overview, onDone }: { repoId: Id<"githubRepos">;
       },
       (cause: Error) => {
         setWorking(false);
-        toast.error(cause.message || "Could not reopen the branch");
+        toast.error(readableServerError(cause, "Could not reopen the branch"));
       },
     );
   };

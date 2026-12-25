@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import { errorMessage } from "@vvedantb/server";
 import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { getInstallationOctokit } from "../githubAuth";
+import { getInstallationOctokit, GitHubLimitError } from "../githubAuth";
 import { markPrReady } from "../_github/pullRequestDraftState";
 import type { RepoRef } from "../_automationEvents/flush";
 import { autoMergeBlocker } from "./autoMergeSafety";
@@ -62,7 +62,7 @@ async function mergeIfSafe(
     });
     return { kind: "merged" };
   } catch (error) {
-    if (pr.draft) return { kind: "retry" };
+    if (pr.draft || error instanceof GitHubLimitError) return { kind: "retry" };
     return { kind: "held", reason: `GitHub refused the merge: ${errorMessage(error)}` };
   }
 }

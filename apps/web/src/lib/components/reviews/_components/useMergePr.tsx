@@ -19,6 +19,7 @@ import {
   MERGE_METHODS,
   stackMergeTargets,
   type MergeMethod,
+  readableServerError,
 } from "@eva/shared";
 import type { PrOverview } from "./prOverviewMeta";
 
@@ -56,7 +57,9 @@ export function useMergePr({
       onDone();
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Could not merge the branch",
+        error instanceof Error
+          ? readableServerError(error, "Could not merge the branch")
+          : "Could not merge the branch",
       );
       onDone();
     }

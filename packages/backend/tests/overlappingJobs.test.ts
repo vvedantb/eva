@@ -97,6 +97,7 @@ mock.module("octokit", () => ({
     };
   },
   Octokit: class {
+    hook = { error: () => {} };
     rest = { apps: {} };
     paginate = async () => [];
   },

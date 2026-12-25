@@ -6,7 +6,7 @@ import { requiredEnv } from "@vvedantb/server";
 import { internalAction } from "../_generated/server";
 import { sleep } from "../_shared/async";
 import { internal } from "../_generated/api";
-import { getInstallationOctokit } from "../githubAuth";
+import { getInstallationOctokit, GitHubLimitError } from "../githubAuth";
 import { fetchFeedback, type RepoRef } from "../_automationEvents/flush";
 import type { FeedbackItem } from "../_automationEvents/messages";
 import { readBoolean } from "../_jev/answers";
@@ -321,6 +321,13 @@ export const check = internalAction({
         `[prWatch] check failed for ${claimed.prUrl}:`,
         error instanceof Error ? error.message : error,
       );
+      if (error instanceof GitHubLimitError) {
+        await record(
+          { ...watch, unreadableSince: undefined },
+          { retryInMs: Math.max(error.resetsInMs, PR_WATCH_RETRY_MS) },
+        );
+        return null;
+      }
       const now = Date.now();
       const since = watch.unreadableSince ?? now;
       if (now - since >= PR_WATCH_UNREADABLE_MS) {

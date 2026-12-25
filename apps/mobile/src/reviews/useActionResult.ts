@@ -1,3 +1,4 @@
+import { readableServerError } from "@eva/shared";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useEffect, useRef, useState } from "react";
 
@@ -22,7 +23,7 @@ export function useActionResult<T>(
     setSettled((previous) => (previous !== null && previous.key !== next.key ? previous : next));
   const failure = (keyed: string, cause: Error): Settled<T> => ({
     key: keyed,
-    result: { status: "error", message: cause.message || fallback },
+    result: { status: "error", message: readableServerError(cause, fallback) },
   });
 
   useEffect(() => {
@@ -60,7 +61,7 @@ export function useActionResult<T>(
       (cause: Error) => {
         if (reloadId !== newestReload.current) return;
         setRefreshingKey(null);
-        if (hadData) toast.error(cause.message || fallback);
+        if (hadData) toast.error(readableServerError(cause, fallback));
         else settle(failure(key, cause));
       },
     );

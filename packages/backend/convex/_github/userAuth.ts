@@ -1,14 +1,14 @@
 "use node";
 
 import { v } from "convex/values";
-import { App, Octokit } from "octokit";
+import { App } from "octokit";
 import { z } from "zod";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { decryptValue, encryptValue } from "../encryption";
-import { getGitHubCredentials } from "../githubAuth";
+import { createOctokit, getGitHubCredentials } from "../githubAuth";
 import { refreshOnce } from "../_shared/tokenRefresh";
 import { GITHUB_AUTH_REQUIRED } from "./authErrors";
 
@@ -159,7 +159,7 @@ export async function listInstallationReposForUser(
   if (!accessToken) {
     throw new Error(GITHUB_AUTH_REQUIRED);
   }
-  const octokit = new Octokit({ auth: accessToken });
+  const octokit = createOctokit({ auth: accessToken });
   const repos = await octokit
     .paginate(octokit.rest.apps.listInstallationReposForAuthenticatedUser, {
       installation_id: installationId,
