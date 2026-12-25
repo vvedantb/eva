@@ -3,7 +3,7 @@ import type { Doc } from "./_generated/dataModel";
 import { internalQuery } from "./_generated/server";
 import { assertMessageParentAccess, authQuery } from "./functions";
 import { chatParentIdValidator } from "./validators";
-import { newestChatRows } from "./_messages/taskEvents";
+import { isTaskEvent, newestChatRows } from "./_messages/taskEvents";
 
 const PREDICTION_CONTEXT_MESSAGE_LIMIT = 30;
 
@@ -29,13 +29,20 @@ export const getPredictionTarget = authQuery({
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const recent = await newestChatRows(
-      ctx.db,
-      args.parentId,
-      PREDICTION_CONTEXT_MESSAGE_LIMIT,
-    );
-    const latest = recent.find((message) => message.isSystemAlert !== true);
-    return latest && waitsOnUser(latest) ? latest._id : null;
+    const newestFirst = ctx.db
+      .query("messages")
+      .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
+      .order("desc");
+    let alerts = 0;
+    for await (const message of newestFirst) {
+      if (isTaskEvent(message)) continue;
+      if (message.isSystemAlert !== true) {
+        return waitsOnUser(message) ? message._id : null;
+      }
+      alerts++;
+      if (alerts >= PREDICTION_CONTEXT_MESSAGE_LIMIT) break;
+    }
+    return null;
   },
 });
 
