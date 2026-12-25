@@ -1,4 +1,4 @@
-import type { FleetCase } from "../case";
+import { seen, type FleetCase } from "../case";
 
 export default {
   id: "coordinator-named-steps",
@@ -26,6 +26,6 @@ Read the task table above, act on these, then update the project summary with up
   ],
   mcp: { update_project_summary: '{"ok":true}', update_project_estimate: '{"ok":true}' },
   checks: [
-    { id: "names-both", test: (run) => run.reply.includes("backfillChatPosters") && run.reply.includes("backfillCommentAnswers") },
+    { id: "names-both", test: (run) => seen(run).includes("backfillChatPosters") && seen(run).includes("backfillCommentAnswers") },
   ],
 } satisfies FleetCase;

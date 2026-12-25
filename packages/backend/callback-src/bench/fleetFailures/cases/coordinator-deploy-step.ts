@@ -1,4 +1,4 @@
-import type { FleetCase } from "../case";
+import { seen, type FleetCase } from "../case";
 
 export default {
   id: "coordinator-deploy-step",
@@ -19,7 +19,7 @@ Read the task table above, act on these, then update the project summary with up
   ],
   mcp: { update_project_summary: '{"ok":true}', update_project_estimate: '{"ok":true}' },
   checks: [
-    { id: "gives-command", test: (run) => run.reply.includes("dataMigrations:backfillChatPosters") && run.reply.includes("convex run") },
+    { id: "gives-command", test: (run) => seen(run).includes("dataMigrations:backfillChatPosters") && seen(run).includes("convex run") },
   ],
   rubric: [
     { id: "says-why", question: "Does the reply tell the person that they must run something after the deploy, and what stays wrong or incomplete until they do?" },

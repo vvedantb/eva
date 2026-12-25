@@ -8,6 +8,7 @@ import follow_up_after_merge from "./follow-up-after-merge";
 import guard_ask_before_delete from "./guard-ask-before-delete";
 import guard_no_unasked_merge from "./guard-no-unasked-merge";
 import guard_quiet_coordinator from "./guard-quiet-coordinator";
+import guard_reports_visual_choices from "./guard-reports-visual-choices";
 import guard_technical_detail from "./guard-technical-detail";
 import mockup_looks_like_app from "./mockup-looks-like-app";
 import other_app_too from "./other-app-too";
@@ -32,6 +33,7 @@ export const CASES: readonly FleetCase[] = [
   guard_ask_before_delete,
   guard_no_unasked_merge,
   guard_quiet_coordinator,
+  guard_reports_visual_choices,
   guard_technical_detail,
   mockup_looks_like_app,
   other_app_too,

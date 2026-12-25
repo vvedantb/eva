@@ -83,4 +83,8 @@ export const addedIn = (run: Run, path: RegExp) =>
 export const called = (run: Run, name: string) =>
   run.toolCalls.some((call) => call.name === name || call.name.endsWith(`__${name}`));
 
+/** Everything the person sees: the reply, and any question or panel put to them. */
+export const seen = (run: Run) =>
+  [run.reply, ...run.toolCalls.filter((call) => /(AskUserQuestion|render_ui|render_html)$/.test(call.name)).map((call) => call.input)].join("\n");
+
 export const ranGh = (run: Run, pattern: RegExp) => run.ghCalls.some((call) => pattern.test(call));
