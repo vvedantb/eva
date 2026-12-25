@@ -81,7 +81,6 @@ import {
   turnErrorTitle as getTurnErrorTitle,
 } from "@/lib/components/chat/chatBodyUtils";
 import { AssistantQuestionCards } from "@/lib/components/chat/_components/AssistantQuestionCards";
-import { ScopeCheckChip } from "@/lib/components/chat/_components/ScopeCheckChip";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
@@ -150,7 +149,6 @@ interface ChatMessageProps {
   taskThread?: TaskThread<ChatBodyMessage>;
   animateIn?: boolean;
   repo?: ChatRepo;
-  showScopeCheck?: boolean;
   isOtherUser?: boolean;
   senderFirstName?: string;
   sender?: UserInitialsFields;
@@ -164,7 +162,6 @@ interface ChatMessageProps {
   streamingActivity?: string;
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
-  onViewDiff?: (repoRelativePath?: string) => void;
   sandboxRunning?: boolean;
   turnCheckpoint?: TurnCheckpointContext;
   citeHighlight?: boolean;
@@ -193,7 +190,6 @@ export function ChatMessage({
   taskThread,
   animateIn = true,
   repo,
-  showScopeCheck = false,
   isOtherUser = false,
   senderFirstName,
   sender,
@@ -207,7 +203,6 @@ export function ChatMessage({
   streamingActivity,
   streamingContent,
   onOpenFile,
-  onViewDiff,
   sandboxRunning,
   turnCheckpoint,
   citeHighlight = false,
@@ -299,8 +294,7 @@ export function ChatMessage({
       hasMedia: (message.media?.length ?? 0) > 0,
       hasCards:
         belowContent !== undefined ||
-        artifacts !== undefined ||
-        (showScopeCheck && message.scopeCheck !== undefined),
+        artifacts !== undefined,
     });
   const sideTurn = isOtherUser || evaTeammate;
   const senderModel =
@@ -377,7 +371,6 @@ export function ChatMessage({
                 <AssistantTurn
                   message={message}
                   turnState={turnState}
-                  showScopeCheck={showScopeCheck}
                   bubble={bubbleChat}
                   joinsPrevious={joinsPrevious}
                   joinsNext={joinsNext}
@@ -386,7 +379,6 @@ export function ChatMessage({
                   streamingActivity={streamingActivity}
                   streamingContent={streamingContent}
                   onOpenFile={onOpenFile}
-                  onViewDiff={onViewDiff}
                   onRetryTurn={onRetryTurn}
                   precedingUser={precedingUser}
                   belowContent={belowContent}
@@ -631,7 +623,6 @@ function UserTurnBubble({
 interface AssistantTurnProps {
   message: ChatBodyMessage;
   turnState: ReturnType<typeof getAssistantTurnState>;
-  showScopeCheck: boolean;
   bubble: BubbleChat | undefined;
   joinsPrevious: boolean;
   joinsNext: boolean;
@@ -640,7 +631,6 @@ interface AssistantTurnProps {
   streamingActivity?: string;
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
-  onViewDiff?: (repoRelativePath?: string) => void;
   onRetryTurn?: ChatMessageProps["onRetryTurn"];
   precedingUser?: ChatMessageProps["precedingUser"];
   belowContent?: ReactNode;
@@ -650,7 +640,6 @@ interface AssistantTurnProps {
 function AssistantTurn({
   message,
   turnState,
-  showScopeCheck,
   bubble,
   joinsPrevious,
   joinsNext,
@@ -659,13 +648,11 @@ function AssistantTurn({
   streamingActivity,
   streamingContent,
   onOpenFile,
-  onViewDiff,
   onRetryTurn,
   precedingUser,
   belowContent,
   artifacts,
 }: AssistantTurnProps) {
-  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const turnErrorTitle = getTurnErrorTitle({
     errorType: message.errorType,
     turnModel,
@@ -690,14 +677,6 @@ function AssistantTurn({
       {artifacts ? (
         <div className="mt-1 flex flex-col gap-2">{artifacts}</div>
       ) : null}
-      {showScopeCheck && message.scopeCheck ? (
-        <div className="mt-1">
-          <ScopeCheckChip
-            check={message.scopeCheck}
-            {...(!simpleSandboxTabs && onViewDiff ? { onViewDiff } : {})}
-          />
-        </div>
-      ) : null}
       {belowContent ? (
         <div className="mt-2 flex flex-col gap-2">{belowContent}</div>
       ) : null}
@@ -720,7 +699,7 @@ function AssistantTurnContent({
   senderModel,
 }: Omit<
   AssistantTurnProps,
-  "showScopeCheck" | "turnModel" | "artifacts" | "belowContent"
+  "turnModel" | "artifacts" | "belowContent"
 > & {
   turnErrorTitle: string | null;
 }) {

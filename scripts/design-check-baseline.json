@@ -47,8 +47,6 @@
   "apps/web/src/lib/components/chat/_components/ComposerStashItem.tsx :: raw-button",
   "apps/web/src/lib/components/chat/_components/ComposerStashItem.tsx :: raw-radius",
   "apps/web/src/lib/components/chat/_components/ComposerTasksPanel.tsx :: raw-button",
-  "apps/web/src/lib/components/chat/_components/ScopeCheckChip.tsx :: raw-button",
-  "apps/web/src/lib/components/chat/_components/ScopeCheckChip.tsx :: raw-radius",
   "apps/web/src/lib/components/chat/imageAttachments.tsx :: raw-button",
   "apps/web/src/lib/components/context-usage/EntityContextUsage.tsx :: raw-button",
   "apps/web/src/lib/components/context-usage/EntityContextUsage.tsx :: raw-radius",

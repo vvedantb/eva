@@ -14,7 +14,6 @@ async function fixture() {
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert("users", {
       clerkId: CLERK_ID,
-      experimentalFlags: { scopeCheck: true },
     });
     const repoId = await ctx.db.insert("githubRepos", {
       owner: "vvedantb",
@@ -194,25 +193,6 @@ describe("session reads go through its chats", () => {
       );
       expect(alerts).toHaveLength(1);
       expect(alerts[0]?.errorDetail).toBe("pg_restore failed");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "the scope check resolves a session chat's repo",
-    async () => {
-      const f = await fixture();
-      const context = await f.t.query(
-        internal._scopeCheck.queries.getTurnContext,
-        { messageId: f.mainReplyId },
-      );
-      expect(context).toEqual({
-        repoId: f.repoId,
-        beforeSha: "aaa",
-        afterSha: "bbb",
-        prompt: "Seed the invoices table",
-        reply: "Seeded 12 invoices.",
-      });
     },
     TIMEOUT_MS,
   );

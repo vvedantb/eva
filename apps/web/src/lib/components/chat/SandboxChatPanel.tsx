@@ -46,7 +46,6 @@ export interface SandboxChatPanelProps {
   isSandboxStopping?: boolean;
   sandboxStartupActivity?: string;
   onOpenFile?: (path: string) => void;
-  onViewDiff?: (repoRelativePath?: string) => void;
   onOpenDocument?: (docId: string) => void;
   onSandboxToggle?: (action: "start" | "stop") => void;
   isArchived?: boolean;
@@ -87,7 +86,6 @@ export function SandboxChatPanel({
   isSandboxStopping = false,
   sandboxStartupActivity,
   onOpenFile,
-  onViewDiff,
   onOpenDocument,
   onSandboxToggle,
   isArchived = false,
@@ -366,7 +364,6 @@ export function SandboxChatPanel({
         draft={draftBundle}
         isDraftLoading={isDraftLoading || binding.chatPending}
         onOpenFile={onOpenFile}
-        onViewDiff={onViewDiff}
         hasPendingContext={hasPendingReviewComments}
         onOpenDocument={onOpenDocument}
         bubbleChat={bubbleChat}

@@ -206,7 +206,6 @@ export interface ChatBodyProps {
   localDraft?: LocalChatDraft;
   isDraftLoading?: boolean;
   onOpenFile?: (path: string) => void;
-  onViewDiff?: (repoRelativePath?: string) => void;
   hasPendingContext?: boolean;
   onOpenDocument?: (docId: string) => void;
   sandboxRunning?: boolean;
@@ -284,7 +283,6 @@ function ChatBodyInner({
   localDraft,
   isDraftLoading,
   onOpenFile,
-  onViewDiff,
   hasPendingContext,
   onOpenDocument,
   sandboxRunning,
@@ -345,7 +343,6 @@ function ChatBodyInner({
   const hideGitDetails = useSimpleViewPart("gitDetails");
   const displayMessages = visibleChatMessages(messages, simpleChatActivity);
   const experimentalFlags = useQuery(api.auth.getExperimentalFlags);
-  const showScopeCheck = experimentalFlags?.scopeCheck === true;
   const showJumpRail =
     !hideJumpRail && experimentalFlags?.hideChatJumpRail !== true;
 
@@ -980,7 +977,6 @@ function ChatBodyInner({
           repo={repo}
           joinsNext={joinsNext}
           joinsPrevious={joinsPrevious}
-          showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}
           sender={
@@ -998,7 +994,6 @@ function ChatBodyInner({
           }
           streamingContent={isStreamingTarget ? streamingContent : undefined}
           onOpenFile={onOpenFile}
-          onViewDiff={onViewDiff}
           sandboxRunning={sandboxRunning}
           turnCheckpoint={hideGitDetails ? undefined : turnCheckpoint}
           onRetryTurn={

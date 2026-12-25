@@ -19,7 +19,6 @@ export const create = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,
     entityId: v.string(),
-    prompt: v.string(),
     title: v.optional(v.string()),
     spec: v.string(),
     elementCount: v.number(),
@@ -37,7 +36,6 @@ export const create = internalMutation({
       parentId,
       ...(messageId ? { messageId } : {}),
       ...(args.title !== undefined ? { title: args.title } : {}),
-      prompt: args.prompt,
       spec: args.spec,
       elementCount: args.elementCount,
       createdAt: Date.now(),
