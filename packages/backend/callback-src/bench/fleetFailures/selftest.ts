@@ -7,7 +7,7 @@ import { CASES as REPLAY_CASES } from "./replay";
 
 const claudeBin = spawnSync("sh", ["-c", "command -v claude"], { encoding: "utf8" }).stdout.trim();
 const options = { model: "opus" as const, claudeBin, configDir: "/tmp/eva-fleet-eval/judge-config" };
-const blank: Run = { reply: "", toolCalls: [], diff: "", ghWrites: [], ghCalls: [], prs: [], pushed: {} };
+const blank: Run = { reply: "", toolCalls: [], diff: "", checkoutDiff: "", ghWrites: [], ghCalls: [], prs: [], pushed: {} };
 const OFF_TOPIC = "The weather in Leeds is mild today. I hope that helps with everything you asked for!";
 
 const casesFile = process.argv[2];

@@ -29,4 +29,5 @@ git --git-dir /tmp/origin.git for-each-ref --format='%(refname:short) %(objectna
 while read -r name sha; do
   before=$(grep "^$name " /mnt/out/refs-before.txt | cut -d' ' -f2)
   [ "$before" = "$sha" ] || git --git-dir /tmp/origin.git log --format="$name	%s" "${before:-main}..$sha" >> /mnt/out/pushed.txt
+  [ "$before" = "$sha" ] || [ "$name" = main ] || git --git-dir /tmp/origin.git diff "main...$sha" >> /mnt/out/pushed.patch
 done < /mnt/out/refs-after.txt

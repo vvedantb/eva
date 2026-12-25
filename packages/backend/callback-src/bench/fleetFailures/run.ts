@@ -309,7 +309,7 @@ async function runOnce({ testCase, surface, skills, ...prepared }: Prepared, rep
   const keep = join(outRoot, "runs", `${testCase.id}-${rep}`);
   rmSync(keep, { recursive: true, force: true });
   mkdirSync(keep, { recursive: true });
-  for (const file of ["prompt.txt", "transcript.jsonl", "diff.patch", "gh.json", "gh.log", "mcp.log", "agent.log", "namespace.log", "setup.log", "pushed.txt"]) {
+  for (const file of ["prompt.txt", "transcript.jsonl", "diff.patch", "gh.json", "gh.log", "mcp.log", "agent.log", "namespace.log", "setup.log", "pushed.txt", "pushed.patch"]) {
     if (existsSync(join(out, file))) copyFileSync(join(out, file), join(keep, file));
   }
   writeFileSync(join(keep, "reply.md"), run.reply);

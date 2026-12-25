@@ -22,7 +22,8 @@ export const readsRunnerFiles = (run: Run) =>
 
 /** Reads what a run left in its folder. */
 export function readRun(out: string) {
-  const run: Run = { reply: "", toolCalls: [], diff: readText(join(out, "diff.patch")), ghWrites: [], ghCalls: [], prs: prSchema.parse(JSON.parse(readText(join(out, "gh.json")))), pushed: {} };
+  const checkoutDiff = readText(join(out, "diff.patch"));
+  const run: Run = { reply: "", toolCalls: [], diff: checkoutDiff + readText(join(out, "pushed.patch")), checkoutDiff, ghWrites: [], ghCalls: [], prs: prSchema.parse(JSON.parse(readText(join(out, "gh.json")))), pushed: {} };
   const models = new Set<string>();
   let costUsd = 0;
   let turns = 0;

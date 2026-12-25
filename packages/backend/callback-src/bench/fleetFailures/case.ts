@@ -11,11 +11,12 @@ export type GithubPr = {
   checks?: Array<{ name: string; state: "SUCCESS" | "FAILURE" | "PENDING"; log?: string }>;
 };
 
-/** What one run left behind. Checks read this, never the agent's own account of it. */
+/** What one run left behind. Checks read this, never the agent's own account of it. `diff` is the checkout plus every pushed branch. */
 export type Run = {
   reply: string;
   toolCalls: Array<{ name: string; input: string }>;
   diff: string;
+  checkoutDiff: string;
   ghWrites: string[];
   ghCalls: string[];
   prs: GithubPr[];

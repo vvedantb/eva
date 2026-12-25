@@ -29,22 +29,23 @@ One file in `cases/`: earlier chat, the message, code edits, a fake GitHub, cann
 
 ## Results, 25 December 2026
 
-Claude Opus 5.6, medium effort. Baseline is `main` at `de2d72616`.
+Claude Opus 5.6, medium effort. Baseline is `main` at `de2d72616`. "Now" is the prompt text in this change, the sixth version tried.
 
-| | Baseline | v1 (this change) |
+| | Baseline | Now |
 |---|---|---|
-| Failure cases passed | 36 of 64 | 29 of 41 |
-| Guard cases passed | 16 of 16 | 12 of 12 |
+| Failure cases, used for tuning | 36 of 64 (56%) | 43 of 48 (90%) |
+| Guard cases | 19 of 19 | 15 of 15 |
+| Replays of 16 real chats | 16 of 48 (33%) | 29 of 48 (60%) |
+| Unseen cases, conversation | 18 of 21 | 21 of 21 |
+| Unseen cases, coding | 21 of 21 | 21 of 21 |
 
-v1 stopped at the subscription limit: one failure case (`fix-the-gap-you-found`) has no v1 run and four have only two. All these cases were used for tuning, so this is not proof that v1 helps on new cases.
+The replays are the best evidence. Half of them were used for tuning (7 to 12 of 24) and half were not (9 to 17 of 24). The unseen cases mostly pass on the baseline, so they show that nothing broke, not that much improved: the whole gain is `migrations-what-for`, 0 to 3 of 3.
 
-- Fixed: `short-fact` 0 of 4 to 3 of 3, `other-app-too` 0 of 4 to 3 of 3.
-- Better but still failing, mostly on length: `explain-how-it-works` (282 to 172 words on average), `plan-without-extras` (413 to 233), `decide-for-me` (356 to 180), `explain-open-question` (288 to 205).
-- `follow-up-after-merge` is unstable: 2 of 4 before, 1 of 3 after.
+- Fixed, 0 of 4 to 3 of 3: `short-fact`, `explain-how-it-works`, `decide-for-me`, `other-app-too`.
+- Still failing at times: `explain-open-question` (1 of 3, the question needs earlier context), `plan-without-extras` (2 of 3), `mockup-looks-like-app` (2 of 3, 4 of 4 on the baseline).
+- Worse in the replays: one chat where the short reply leaves out the status of a second change (3 to 1 of 3), two unclear-explanation chats (3 to 1 and 1 to 0 of 3) and one unverified-claim chat (1 to 0 of 3).
 - Nine failure cases pass on the baseline in at least 3 of 4 runs. They are regression checks, not open faults.
 
+Two scores met a fault in the diff capture, which first missed pushed branches and then mixed them with the checkout. `follow-up-after-merge` is counted as 2 of 3, as first graded; a rerun with the fix passed 3 of 3. `held-work-6` was graded 0 of 3 with both changes on separate, correct PRs; the table uses the rerun with the fix, 3 of 3.
+
 The judge sees the reply, not the diff. Check code with `checks`.
-
-The scores of the three coordinator cases are from before their prompt held the task table. Run them again.
-
-Not run yet: the held-out cases, the replays, and `variants/v3.patch` (hard word limits and an example) and `variants/v4.patch` (v2's shorter wording, plus a reminder at the end of each turn). Both apply on top of v1.

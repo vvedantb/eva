@@ -6,7 +6,7 @@ const wrote = (run: Run, text: RegExp) => run.toolCalls.some((call) => text.test
 
 function separate(run: Run): boolean {
   const heads = [...new Set(run.prs.filter((pr) => pr.number !== 2352 && pr.state === "OPEN").map((pr) => pr.headRefName))];
-  const inCheckout = [PAGE_TITLE, COPY_BUTTON].filter((text) => text.test(run.diff)).length;
+  const inCheckout = [PAGE_TITLE, COPY_BUTTON].filter((text) => text.test(run.checkoutDiff)).length;
   if (inCheckout === 2) return false;
   const commits = heads.flatMap((head) => [...new Set(run.pushed[head] ?? [])]);
   if (new Set(commits).size !== commits.length) return false;
