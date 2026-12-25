@@ -635,7 +635,8 @@ export const workReviewValidator = v.object({
  * (standalone, project task, Draft) has `workStatus`; a project's coordinator
  * chat has `coordinatorOf`, its preview `previewOf`, and a Manager Ave chat
  * `aveThreadOf`. `personal`, on a session or a project, keeps it off the
- * team's Board until someone is mentioned in it or its owner adds it.
+ * team's Board until someone is mentioned in it, its owner adds it or, for a
+ * session, it is Done.
  * `legacyTaskNumber` is the old task `numId`, kept so old
  * `/projects/P/<task number>` links redirect. The old `owner` field went
  * after schema-narrowing-ok: sessionOwnerMarkers, and the leftover task ids

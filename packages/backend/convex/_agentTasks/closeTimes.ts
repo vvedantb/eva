@@ -32,7 +32,7 @@ export function taskCloseTimesPatch(
     : { shippedAt, closedAt };
 }
 
-/** Brings what follows from a session's status in step with it: its ship and close times and its open asks. */
+/** Brings what follows from a session's status in step with it: its ship and close times, its open asks, and its place on the Board, which always shows Done work. */
 export async function reconcileTaskCloseTimes(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -41,5 +41,8 @@ export async function reconcileTaskCloseTimes(
   if (session?.workStatus === undefined) return;
   const patch = taskCloseTimesPatch(session, Date.now());
   if (patch) await ctx.db.patch(sessionId, patch);
+  if (session.workStatus === "done" && session.personal) {
+    await ctx.db.patch(sessionId, { personal: undefined });
+  }
   await syncSessionReview(ctx, sessionId);
 }
