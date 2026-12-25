@@ -25,6 +25,7 @@ export interface EmbedState {
   card: EmbedCard | null;
   detached: ReadonlySet<string>;
   selectShortcut: Hotkey;
+  liveCursors: boolean;
 }
 
 export function createEmbedStore() {
@@ -33,6 +34,7 @@ export function createEmbedStore() {
     card: null,
     detached: new Set(),
     selectShortcut: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+    liveCursors: false,
   };
   const listeners = new Set<() => void>();
   return {

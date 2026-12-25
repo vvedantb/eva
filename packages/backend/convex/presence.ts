@@ -1,9 +1,9 @@
 import { components } from "./_generated/api";
 import { v } from "convex/values";
-import { DEFAULT_ACCENT_COLOR } from "./validators";
 import { mutation, type QueryCtx } from "./_generated/server";
 import { Presence } from "@convex-dev/presence";
 import { authQuery, authMutation } from "./functions";
+import { cursorData, cursorFields } from "./_presence/cursor";
 import { getCurrentUserId } from "./_auth/currentUser";
 import {
   getUserPresenceRow,
@@ -99,34 +99,18 @@ export const disconnect = mutation({
   },
 });
 
-/**
- * Updates the current user's cursor in a room. `x`/`y` are viewport percent
- * (fallback); `anchor` is the DOM path under the cursor with `ax`/`ay` inside
- * it, `hover` the interactive element under it, `scrollPath`/`scrollRatio` the
- * last scrolled container, and `click` marks a click for the ripple.
- */
+/** Updates the current user's cursor in a room. */
 export const updateCursor = authMutation({
-  args: {
-    roomId: v.string(),
-    x: v.number(),
-    y: v.number(),
-    anchor: v.optional(v.string()),
-    ax: v.optional(v.number()),
-    ay: v.optional(v.number()),
-    hover: v.optional(v.string()),
-    scrollPath: v.optional(v.string()),
-    scrollRatio: v.optional(v.number()),
-    click: v.optional(v.boolean()),
-  },
+  args: { roomId: v.string(), ...cursorFields },
   handler: async (ctx, { roomId, ...cursor }) => {
     const user = await ctx.db.get(ctx.userId);
     if (!user) return;
-    await presence.updateRoomUser(ctx, roomId, ctx.userId, {
-      ...cursor,
-      firstName: user.firstName ?? user.fullName ?? "User",
-      accentColor: user.customTheme?.accentColor ?? DEFAULT_ACCENT_COLOR,
-      updatedAt: Date.now(),
-    });
+    await presence.updateRoomUser(
+      ctx,
+      roomId,
+      ctx.userId,
+      cursorData(user, cursor),
+    );
   },
 });
 
