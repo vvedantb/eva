@@ -10,6 +10,7 @@ import {
   type InboxRow,
 } from "@eva/shared/inbox";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
+import { cn } from "@vvedantb/ui";
 import { usePageTitleSync } from "@/lib/contexts/PageTitleContext";
 import { inboxSelectedParser } from "@/lib/search-params";
 import { PageHeader } from "@/lib/components/PageHeader";
@@ -21,6 +22,7 @@ import {
   InboxPagePreview,
 } from "@/lib/components/inbox/InboxPagePreview";
 import { useDismissNotification } from "@/lib/components/notifications/useDismissNotification";
+import { usePageEntrance } from "@/lib/firstLoad";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
@@ -29,6 +31,7 @@ export function InboxClient({
 }: {
   repoId?: Id<"githubRepos">;
 } = {}) {
+  const animated = usePageEntrance();
   const navigate = useNavigate();
   usePageTitleSync("Inbox");
   const waiting = useQuery(
@@ -91,7 +94,12 @@ export function InboxClient({
   });
 
   return (
-    <div className="flex-1 h-full min-h-0 overflow-hidden animate-in fade-in duration-300">
+    <div
+      className={cn(
+        "flex-1 h-full min-h-0 overflow-hidden",
+        animated && "animate-in fade-in duration-300",
+      )}
+    >
       <ResizablePanelLayout
         storageKey="inbox-split"
         leftDefaultSize="36%"

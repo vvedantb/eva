@@ -1,4 +1,5 @@
 import { PageHeaderBar, type PageLayout } from "@vvedantb/ui";
+import { usePageEntrance } from "@/lib/firstLoad";
 
 export interface PageHeaderProps {
   title?: React.ReactNode;
@@ -13,10 +14,11 @@ export interface PageHeaderProps {
 }
 
 export function PageHeader(props: PageHeaderProps) {
+  const animated = usePageEntrance();
   return (
     <PageHeaderBar
       {...props}
-      animated
+      animated={animated}
       titleLayout="inline"
       headerColumns="three-at-md"
     />
