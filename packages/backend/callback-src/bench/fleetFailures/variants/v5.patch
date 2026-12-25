@@ -1,53 +1,6 @@
---- a/packages/backend/convex/_sessions/prompts.ts
-+++ b/packages/backend/convex/_sessions/prompts.ts
-@@ -64,7 +64,7 @@
- ): string {
-   const consoleSession = previewConsoleSessionName(runtime.ownerKey);
-   const prLine = runtime.prUrl
--    ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it.`
-+    ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR.`
-     : `- Pull request: none yet. Eva pushes "${branchName}" after your turn and opens the PR through its own flow.`;
-   const standaloneControls =
-     runtime.inProject === true
-@@ -189,6 +189,11 @@
-   return fingerprint(`${appSections}\n${sessionRules}\n${reference}`);
- }
- 
-+/** Last line of every turn: the model overshoots a length rule that sits only in the system prompt. */
-+const REPLY_SIZE_REMINDER = `
-+
-+Your reply, unless the user asks for detail: the answer first, in plain words, then stop. At most 40 words for a quick question, 100 for an explanation, opinion or finished change, 150 for a plan. Leave out edge cases, internals and what you checked: the user can ask.`;
-+
- export function buildEditPrompt({
-   repo,
-   branchName,
-@@ -244,10 +249,10 @@
-     return `${message}${platformHeld ? "" : appSections}
- 
- ${guardRails}${platformHeld ? "" : sessionRules}
--- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. ${heldLine}${platformHeld ? "" : reference}${instructionsHeld ? linkedReposSection : ownedInstructions("")}`;
-+- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR. ${heldLine}${platformHeld ? "" : reference}${instructionsHeld ? linkedReposSection : ownedInstructions("")}${REPLY_SIZE_REMINDER}`;
-   }
-   return `${message}${appSections}
- 
- ${guardRails}${sessionRules}
--- Never commit images/video or \`plan.md\`.${reference}${ownedInstructions(buildReadableReposBlock(readableRepos))}`;
-+- Never commit images/video or \`plan.md\`.${reference}${ownedInstructions(buildReadableReposBlock(readableRepos))}${REPLY_SIZE_REMINDER}`;
- }
---- a/packages/backend/convex/_systemSkills/evaInfo.ts
-+++ b/packages/backend/convex/_systemSkills/evaInfo.ts
-@@ -210,7 +210,7 @@
- 
- ## Personal settings
- Open them from the avatar menu. App settings are behind the gear in the left rail.
--- [Personalisation](/settings/personalisation): a role preset (Business, Developer or Designer) that sets how Eva writes, and custom instructions for every chat. Replies stay short with any role; ask for longer ones in custom instructions.
-+- [Personalisation](/settings/personalisation): a role preset (Business, Developer or Designer) that sets how Eva writes, and custom instructions for every chat. Replies stay short and in plain words with any role. Developer also names the main files when Eva reports a code change. Ask for longer replies in custom instructions.
- - [Theme](/settings/theme) and [Shortcuts](/settings/shortcuts).
- - [Experimental](/settings/experimental): optional features, such as Simple view (hides developer tools), voice dictation, skill suggestions and reply chime.
- - Instructions for one app's agents: [App](${appSettings}/app). It also shows the app's commands.
 --- a/packages/backend/convex/prompts/shared.ts
 +++ b/packages/backend/convex/prompts/shared.ts
-@@ -68,17 +68,12 @@
+@@ -68,17 +68,12 @@ export function buildReadOnlyRootDirectoryInstruction(
  
  export const REPLY_STYLE_INSTRUCTION = `
  
@@ -71,3 +24,39 @@
  - Writing, only when no Role style is set: ASD-STE100 Simplified Technical English, about 80%. One idea per sentence, about 20 words or fewer. Active voice, simple tenses, literal verbs, no idioms, one word per meaning. Numbered steps for sequences, bullets for conditions. Keep technical names, domain terms and the reason behind each decision.`;
  
  export const VISUAL_CHANGE_INSTRUCTION = `
+--- a/packages/backend/convex/_sessions/prompts.ts
++++ b/packages/backend/convex/_sessions/prompts.ts
+@@ -64,7 +64,7 @@ function buildChatRuntimeSection(
+ ): string {
+   const consoleSession = previewConsoleSessionName(runtime.ownerKey);
+   const prLine = runtime.prUrl
+-    ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it.`
++    ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR.`
+     : `- Pull request: none yet. Eva pushes "${branchName}" after your turn and opens the PR through its own flow.`;
+   const standaloneControls =
+     runtime.inProject === true
+@@ -189,6 +189,11 @@ export function platformInstructionsHash(args: PlatformInstructionArgs): string
+   return fingerprint(`${appSections}\n${sessionRules}\n${reference}`);
+ }
+ 
++/** Last line of every turn: the model overshoots a length rule that sits only in the system prompt. */
++const REPLY_SIZE_REMINDER = `
++
++Your reply, unless the user asks for detail: the answer first, in plain words, then stop. At most 40 words for a quick question, 100 for an explanation, opinion or finished change, 150 for a plan. Leave out edge cases, internals and what you checked: the user can ask.`;
++
+ export function buildEditPrompt({
+   repo,
+   branchName,
+@@ -244,10 +249,10 @@ export function buildEditPrompt({
+     return `${message}${platformHeld ? "" : appSections}
+ 
+ ${guardRails}${platformHeld ? "" : sessionRules}
+-- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. ${heldLine}${platformHeld ? "" : reference}${instructionsHeld ? linkedReposSection : ownedInstructions("")}`;
++- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR. ${heldLine}${platformHeld ? "" : reference}${instructionsHeld ? linkedReposSection : ownedInstructions("")}${REPLY_SIZE_REMINDER}`;
+   }
+   return `${message}${appSections}
+ 
+ ${guardRails}${sessionRules}
+-- Never commit images/video or \`plan.md\`.${reference}${ownedInstructions(buildReadableReposBlock(readableRepos))}`;
++- Never commit images/video or \`plan.md\`.${reference}${ownedInstructions(buildReadableReposBlock(readableRepos))}${REPLY_SIZE_REMINDER}`;
+ }
