@@ -67,36 +67,6 @@ jobs:
           key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile --prefer-offline
-      # GitHub's runners differ in speed by up to 50%, so the base commit is
-      # measured here, in this job, and never read from another run. The first
-      # parent is main for a pull request's merge commit and for a push. A base
-      # that cannot be measured leaves the fixed limits alone.
-      - name: Measure the base commit on this runner
-        continue-on-error: true
-        env:
-          SUITE: ${{ matrix.suite }}
-          VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
-          VITE_CONVEX_URL: https://sample.convex.cloud
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
-          cd "$RUNNER_TEMP/base"
-          pnpm install --frozen-lockfile --prefer-offline
-          unset GITHUB_STEP_SUMMARY
-          output="$RUNNER_TEMP/base.json"
-          case "$SUITE" in
-            startup)
-              pnpm --filter @eva/web build
-              EVA_BUNDLE_DIR=apps/web/dist pnpm bench:startup --suite startup --output "$output" ;;
-            interactions) pnpm bench:startup --suite interactions --output "$output" ;;
-            backend) pnpm bench:backend --output "$output" ;;
-          esac
-      - name: Compare with the base when it has a result
-        run: |
-          if [ -s "$RUNNER_TEMP/base.json" ]; then
-            echo "BENCH_ARGS=--baseline $RUNNER_TEMP/base.json" >> "$GITHUB_ENV"
-          else
-            echo "::warning::No base result. Only the fixed limits apply."
-          fi
       - name: Build web assets for size budgets
         if: matrix.suite == 'startup'
         env:
@@ -107,10 +77,10 @@ jobs:
         if: matrix.suite == 'startup'
         env:
           EVA_BUNDLE_DIR: apps/web/dist
-        run: pnpm bench:startup --suite startup $BENCH_ARGS
+        run: pnpm bench:startup --suite startup --output "$RUNNER_TEMP/head.json"
       - name: Measure interactions, memory and streaming
         if: matrix.suite == 'interactions'
-        run: pnpm bench:startup --suite interactions $BENCH_ARGS
+        run: pnpm bench:startup --suite interactions --output "$RUNNER_TEMP/head.json"
       - name: Test Android release budgets
         if: matrix.suite == 'backend'
         run: python3 scripts/test-apk-budgets.py
@@ -125,14 +95,56 @@ jobs:
         run: pnpm bench:agents
       - name: Measure Reviews, MCP requests and backend builds
         if: ${{ !cancelled() && matrix.suite == 'backend' }}
-        run: pnpm bench:backend $BENCH_ARGS
+        run: pnpm bench:backend --output "$RUNNER_TEMP/head.json"
+      # A result can be too small to regress against any base: a timing must rise
+      # by more than 50 ms (3 ms for MCP and Reviews). compare.mjs decides, and
+      # the base is measured only when it can change the outcome.
+      - name: Check whether the base can matter
+        id: base
+        run: node packages/backend/scripts/startup/compare.mjs "$RUNNER_TEMP/head.json"
+      # GitHub's runners differ in speed by up to 50%, so the base commit is
+      # measured here, in this job, and never read from another run. The first
+      # parent is main for a pull request's merge commit and for a push. A base
+      # that cannot be measured leaves the fixed limits alone. It is checked out
+      # in place: with an unchanged lockfile the install takes about 2 s.
+      - name: Measure the base commit on this runner
+        if: steps.base.outputs.needed == 'true'
+        continue-on-error: true
+        env:
+          SUITE: ${{ matrix.suite }}
+          VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
+          VITE_CONVEX_URL: https://sample.convex.cloud
+        run: |
+          git checkout --quiet --force --detach HEAD^1
+          pnpm install --frozen-lockfile --prefer-offline
+          unset GITHUB_STEP_SUMMARY
+          output="$RUNNER_TEMP/base.json"
+          case "$SUITE" in
+            startup)
+              pnpm --filter @eva/web build
+              EVA_BUNDLE_DIR=apps/web/dist pnpm bench:startup --suite startup --output "$output" ;;
+            interactions) pnpm bench:startup --suite interactions --output "$output" ;;
+            backend) pnpm bench:backend --output "$output" ;;
+          esac
+      - name: Compare with the base
+        if: steps.base.outputs.needed == 'true'
+        run: |
+          git checkout --quiet --force --detach "$GITHUB_SHA"
+          if [ -s "$RUNNER_TEMP/base.json" ]; then
+            node packages/backend/scripts/startup/compare.mjs "$RUNNER_TEMP/head.json" "$RUNNER_TEMP/base.json"
+          else
+            echo "::warning::No base result. Only the fixed limits apply."
+          fi
       - name: Check live sandbox budgets
         if: matrix.suite == 'backend' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EVA_REMOTE_BENCH == '1'
         env:
           VERCEL_TOKEN: ${{ secrets.EVA_BENCH_VERCEL_TOKEN }}
           VERCEL_TEAM_ID: ${{ vars.EVA_BENCH_TEAM_ID }}
           VERCEL_PROJECT_ID: ${{ vars.EVA_BENCH_PROJECT_ID }}
-        run: pnpm bench:remote
+        # Measuring the base left its packages installed. Restore this commit's.
+        run: |
+          pnpm install --frozen-lockfile --prefer-offline
+          pnpm bench:remote
 
   check:
     uses: ./.github/workflows/ci-app.yml
