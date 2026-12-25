@@ -36,7 +36,7 @@ export function EmbedNavigationBridge() {
       const parsed = embedNavigateMessage.safeParse(event.data);
       if (!parsed.success) return;
       setEmbedChatOnly(parsed.data.chatOnly);
-      navigate(hrefToNavigateOptions(parsed.data.href));
+      void navigate(hrefToNavigateOptions(parsed.data.href));
     };
     window.addEventListener("message", onMessage);
     window.parent.postMessage(EMBED_READY_MESSAGE, window.location.origin);

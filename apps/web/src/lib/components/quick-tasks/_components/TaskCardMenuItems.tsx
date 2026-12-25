@@ -175,7 +175,11 @@ export function TaskCardMenuItems({
                 onValueChange={(value) => {
                   const matched = TASK_STATUSES.find((s) => s === value);
                   if (!matched) return;
-                  updateStatus({ id, status: matched });
+                  void catchMutationError(
+                    updateStatus({ id, status: matched }),
+                    "Couldn't change the status",
+                    "task-status",
+                  );
                 }}
               >
                 {TASK_STATUSES.map((s) => {

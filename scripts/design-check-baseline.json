@@ -3,7 +3,7 @@
   "apps/web/src/lib/components/BreadcrumbSwitcher.tsx :: raw-radius",
   "apps/web/src/lib/components/ChangelogDialog.tsx :: raw-radius",
   "apps/web/src/lib/components/DeploymentErrorFallback.tsx :: raw-radius",
-  "apps/web/src/lib/components/LiveCursors.tsx :: text-white-black",
+  "apps/web/src/lib/components/RemoteCursors.tsx :: text-white-black",
   "apps/web/src/lib/components/MobilePaneSwitcher.tsx :: raw-button",
   "apps/web/src/lib/components/PreviewPathHistoryList.tsx :: raw-button",
   "apps/web/src/lib/components/PreviewPathHistoryList.tsx :: raw-radius",

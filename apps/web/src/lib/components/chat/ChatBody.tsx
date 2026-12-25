@@ -1102,18 +1102,16 @@ function ChatBodyInner({
                   }
                 />
               ) : null}
-              {backlogReady
-                ? displayMessages
-                    .slice(windowStart, lastUserMessageIndex)
-                    .map((message) => renderMessage(message, true))
-                : null}
-              <div className={cn("flex flex-col", messageGap)}>
-                {displayMessages
-                  .slice(lastUserMessageIndex)
-                  .map((message) => renderMessage(message))}
-                {recapCard}
-                {typingRow}
-              </div>
+              {displayMessages
+                .slice(renderedFrom)
+                .map((message, index) =>
+                  renderMessage(
+                    message,
+                    renderedFrom + index < lastUserMessageIndex,
+                  ),
+                )}
+              {recapCard}
+              {typingRow}
             </>
           )}
           {showTranscript ? (

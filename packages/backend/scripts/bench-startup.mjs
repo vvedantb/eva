@@ -7,12 +7,12 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { basename, resolve } from "node:path";
-import { benchOptions, report, runs } from "./startup/report.mjs";
+import { benchOptions, report, runs, suiteNames } from "./startup/report.mjs";
 import { gzipSync } from "node:zlib";
 
 const dir = fileURLToPath(new URL("./startup/", import.meta.url));
 const web = resolve(dir, "../../../../apps/web");
-const { suite } = benchOptions();
+const { suite } = benchOptions(suiteNames);
 const data = new Map();
 function sample(name, value) {
   if (!Number.isFinite(value) || value < 0) throw new Error("Invalid measurement " + name);
@@ -169,6 +169,9 @@ try {
       await page.goto(origin + "/iframe?" + preview);
       await timings("eva-preview-refresh-to-paint", ["eva-preview-open-to-paint", "eva-preview-refresh-to-paint"]);
     }
+  }
+
+  async function measureHandoff() {
     for (const mode of ["standalone", "connected"]) {
       if (mode === "connected") {
         connectedScenario = true;
@@ -208,6 +211,9 @@ try {
         throw new Error("Proxy did not serve the Brotli fixture");
       sample("proxy.assetRoundTrip", performance.now() - started);
     }
+  }
+
+  async function measurePreviews() {
     await previewBench(browser, preview, origin, sample);
     await sandboxBench(server, preview, browser, sample);
   }
@@ -259,8 +265,11 @@ try {
     sample("stream.heapKiB", Math.max(0, (await heap() - streamingHeap) / 1024));
   }
 
-  if (suite !== "interactions") await measureStartup();
-  if (suite !== "startup") await measureInteractions();
+  const measures = {
+    startup: measureStartup, handoff: measureHandoff,
+    previews: measurePreviews, interactions: measureInteractions,
+  };
+  for (const measure of suite ? [measures[suite]] : Object.values(measures)) await measure();
   if (errors.length) throw new Error(errors[0]);
   report(data, browser.version());
 } finally {

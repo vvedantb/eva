@@ -98,7 +98,7 @@ function TeamMedia({ team }: { team: Team }) {
   const upload = (kind: "logo" | "background") => {
     setUploading(kind);
     const url = () => (kind === "logo" ? generateLogoUploadUrl({ teamId: team._id }) : generateBackgroundUploadUrl({ teamId: team._id }));
-    pickAndUploadImage(url)
+    void pickAndUploadImage(url)
       .then(async (storageId) => {
         if (!storageId) return;
         await (kind === "logo" ? setLogo({ teamId: team._id, storageId }) : setBackground({ teamId: team._id, storageId }));

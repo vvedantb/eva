@@ -31,10 +31,12 @@ import {
 import {
   listComments,
   loadEvaSession,
+  reportViewer,
   sendComment,
   setCommentResolved,
   type EvaComment,
   type EvaSession,
+  type EvaViewer,
 } from "@eva/shared/previewCommentsApi";
 import type {
   PreviewCommentsUi,
@@ -163,7 +165,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   let evaSession: EvaSession | null = null;
   let detachedIds: string[] = [];
   let commentsUi: Promise<PreviewCommentsUi> | null = null;
-  function commentsUiReady(): Promise<PreviewCommentsUi> {
+  function commentsUiReady(quiet = false): Promise<PreviewCommentsUi> {
     commentsUi ??= loadCommentsUi({
       session: evaSession,
       host: {
@@ -185,7 +187,7 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     });
     commentsUi.catch(() => {
       commentsUi = null;
-      notify("Couldn't load Eva's comments", "error");
+      if (!quiet) notify("Couldn't load Eva's comments", "error");
     });
     return commentsUi;
   }
@@ -1941,6 +1943,25 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
     );
   }
 
+  const VIEWERS_POLL_MS = 10_000;
+
+  function showViewers(viewers: EvaViewer[]): void {
+    toolbar?.update({ viewers });
+    const live = viewers.length > 0;
+    if (!live && !commentsUi) return;
+    void commentsUiReady(true).then(
+      (ui) => ui.setLiveCursors(live),
+      () => {},
+    );
+  }
+
+  function pollViewers(session: EvaSession, sessionId: string): void {
+    if (document.hidden) return;
+    void reportViewer(session, sessionId).then(showViewers, () =>
+      showViewers([]),
+    );
+  }
+
   if (ownsToolbar && !embedded) {
     void loadEvaSession().then((session) => {
       if (!session) return;
@@ -1951,6 +1972,11 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
       if (reopen) openDrawer();
       pollComments(session);
       window.setInterval(() => pollComments(session), PINS_POLL_MS);
+      const sessionId = crypto.randomUUID();
+      const reportPresence = () => pollViewers(session, sessionId);
+      reportPresence();
+      window.setInterval(reportPresence, VIEWERS_POLL_MS);
+      document.addEventListener("visibilitychange", reportPresence);
     });
   }
 

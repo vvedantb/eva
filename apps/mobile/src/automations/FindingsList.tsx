@@ -47,7 +47,7 @@ export function FindingsList({ run }: { run: Doc<"automationRuns"> }) {
     const plural = count === 1 ? "" : "s";
     const id = autoRun ? "findings-create-run" : "findings-create-tasks";
     setCreating(true);
-    createTasks({ runId: run._id, findingIds: selectedIds, autoRun })
+    void createTasks({ runId: run._id, findingIds: selectedIds, autoRun })
       .then(() => {
         toast.success(autoRun ? `Created and started ${count} task${plural}` : `Created ${count} task${plural}`, { id });
         setOverrides(new Set());

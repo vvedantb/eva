@@ -158,7 +158,7 @@ export function TeamDetailClient({
           value={tab}
           onValueChange={(v) => {
             if (isTeamDetailTab(v)) {
-              navigate({
+              void navigate({
                 to: `/teams/${teamId}/${v}`,
               });
             }
