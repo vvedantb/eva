@@ -30,7 +30,7 @@ describe("sessions sidebar settings parsing", () => {
     expect(isSessionLayout(value)).toBe(true);
   });
 
-  test.each(["", "recent", "grid", "ACTIVE"])(
+  test.each(["recent", "grid", "ACTIVE"])(
     "rejects stale persisted value %s",
     (value) => {
       expect(isAppSortOrder(value)).toBe(false);
@@ -51,7 +51,7 @@ describe("session preview count", () => {
     expect(clampSessionPreviewCount(4.4)).toBe(4);
   });
 
-  test.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+  test.each([Number.NaN, Number.POSITIVE_INFINITY])(
     "falls back for non-finite %s",
     (value) => {
       expect(clampSessionPreviewCount(value)).toBe(

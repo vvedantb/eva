@@ -1,8 +1,18 @@
 import { Glob, plugin } from "bun";
+import { beforeEach } from "bun:test";
 import path from "node:path";
 
 const GLOB_CALL = /import\.meta\.glob\(\s*"([^"]+)"\s*\)/g;
 const SCHEDULER_DELAY = "}), tsInSecs * 1000 - Date.now());";
+
+const firstFile = Bun.main;
+beforeEach(() => {
+  if (Bun.main === firstFile) return;
+  process.stderr.write(
+    "\nThese test files share one process, so their module mocks leak into each other and the results are wrong.\nRun `pnpm test`, or `bun test --isolate <paths>` for some files.\n",
+  );
+  process.exit(1);
+});
 
 plugin({
   name: "convex-test-bun",

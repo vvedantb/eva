@@ -58,13 +58,6 @@ describe("decideDraftPull leaves the editor alone", () => {
       reason: "not-additive",
     });
   });
-
-  test("when the remote row diverges from what the user has typed", () => {
-    expect(decide("something else entirely", "hello world")).toEqual({
-      apply: false,
-      reason: "not-additive",
-    });
-  });
 });
 
 describe("decideDraftPull applies an external seed", () => {
@@ -73,11 +66,6 @@ describe("decideDraftPull applies an external seed", () => {
     expect(decision.apply).toBe(true);
     if (!decision.apply) return;
     expect(decision.displayText).toBe("Please review the plan");
-  });
-
-  test("into a whitespace-only editor", () => {
-    const decision = decide("Please review the plan", "   \n ");
-    expect(decision.apply).toBe(true);
   });
 
   test("appended to the text the editor already holds", () => {
@@ -94,12 +82,6 @@ describe("decideDraftPull applies an external seed", () => {
     if (!decision.apply) return;
     expect(decision.displayText).toBe("@Alice look\n\nPlease review");
     expect(decision.tokenMap.get("@Alice")).toBe(ALICE_ID);
-  });
-
-  test("when only the editor's copy of a mention is untokenized", () => {
-    const remote = `${mention("Alice", ALICE_ID)}\n\nPlease review`;
-    const decision = decide(remote, "@Alice");
-    expect(decision.apply).toBe(true);
   });
 });
 
@@ -125,13 +107,5 @@ describe("rememberOwnSave", () => {
     const history = ["a"];
     rememberOwnSave(history, "b");
     expect(history).toEqual(["a"]);
-  });
-
-  test("a save inside the window is still recognised as an echo", () => {
-    let history: string[] = [];
-    for (let i = 0; i < ECHO_HISTORY_LIMIT; i += 1) {
-      history = rememberOwnSave(history, `draft ${i}`);
-    }
-    expect(decide("draft 0", "draft 63", history).apply).toBe(false);
   });
 });

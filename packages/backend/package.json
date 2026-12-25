@@ -17,7 +17,7 @@
     "sync:prod-to-dev": "node scripts/sync-prod-to-dev.mjs",
     "sync:prod-to-local": "node scripts/sync-to-local.mjs",
     "test": "bun test --parallel=4 --timings=test-timings.json",
-    "test:watch": "bun test --watch",
+    "test:watch": "bun test --isolate --watch",
     "predeploy": "pnpm run build:callback && pnpm run build:annotation",
     "deploy": "convex deploy"
   },

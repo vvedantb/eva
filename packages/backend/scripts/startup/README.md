@@ -6,7 +6,7 @@ Run from the repository root with Node, Bun, pnpm and Chrome installed. Set CHRO
     pnpm bench:startup --baseline before.json --output after.json
     pnpm bench:startup --suite interactions
 
-Without `--suite` both suites run. `startup` covers app start, previews, handoff, the dev server and bundle sizes. `interactions` covers route and chat interactions, memory and streaming. CI runs each suite, and the backend suite, on its own runner.
+Without `--suite` every suite runs. `startup` covers app start, handoff and bundle sizes. `interactions` covers route and chat interactions on desktop and mobile. `runtime` covers previews, the dev server, memory and streaming. The browser suites take about the same time, because a pull request waits for the slowest one. CI runs each suite, and the backend suite, on its own runner.
 
 Use the same machine and browser for comparisons. Negative median changes mean faster. CI measures the base commit first, in the same job, because its runners differ in speed by up to 50%. If the base cannot be measured, the fixed limits apply alone. The table lists those limits in milliseconds, except the compressed proxy size in KiB. Repeated metrics also fail if the median rises by both more than 50 ms and more than 30%. Treat smaller differences as possible noise. Keep the JSON files outside commits.
 
@@ -42,7 +42,7 @@ The interaction fixture runs real Eva chat filtering, turn windowing and thread 
 
 The mobile pass uses a 390 by 844 Chrome viewport, 4x CPU slowdown and constrained networking. The fixture WebSocket is intercepted locally and does not experience cellular latency. reads counts Convex wire subscriptions for two identical observers. bytes counts UTF-8 protocol traffic in that fixture. These are not billed database row reads or a native phone benchmark.
 
-Local workspace setup uses a temporary Git repository and clone. The file and Git timers cover local disk operations. The dev-server benchmark starts Vite middleware, serves it through the generated proxy, edits a module and requires the page to update without navigating. CI measures the freshly built web app and preview entry assets plus their modulepreloads, compressed individually with gzip, and all emitted JavaScript uncompressed. Set EVA_BUNDLE_DIR to a web dist directory to include sizes locally.
+The dev-server benchmark starts Vite middleware, serves it through the generated proxy, edits a module and requires the page to update without navigating. CI measures the freshly built web app and preview entry assets plus their modulepreloads, compressed individually with gzip, and all emitted JavaScript uncompressed. Set EVA_BUNDLE_DIR to a web dist directory to include sizes locally.
 
 ## Production metrics
 

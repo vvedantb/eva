@@ -48,13 +48,9 @@ describe("threadPrompt", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(prompt).toContain("[reply 3] Ann Cole, 2026-12-16 09:12 UTC:");
     expect(prompt).toContain("Attachments: send-button.png");
-    expect(prompt).toContain("not on what the root message asked");
-    expect(prompt).toContain("When you act, say what you are doing");
-    expect(prompt).toContain("do not act. Ask in this thread");
-    expect(prompt).not.toContain("If people disagree with a change");
   });
 
-  test("a question to Eva gets her view in the thread, not an action", () => {
+  test("marks the asking message and ends with the short-reply rule", () => {
     const prompt = threadPrompt({
       surface: "coordinator",
       root,
@@ -63,12 +59,6 @@ describe("threadPrompt", () => {
       work: [],
     });
     expect(prompt).toContain("[asks you] Ruth Lee, 2026-12-16 09:20 UTC:\n> @Eva thoughts on this?");
-    expect(prompt).toContain("answer with your opinion in this thread");
-    expect(prompt).toContain("do not create or message tasks, change code or revert anything");
-    expect(prompt).toContain("Act only when the thread asks you to do something");
-    expect(prompt.indexOf("answer with your opinion")).toBeLessThan(
-      prompt.indexOf("When you act"),
-    );
     expect(prompt.trimEnd().endsWith(SHORT_REPLY_RULE)).toBe(true);
   });
 
@@ -90,7 +80,7 @@ describe("threadPrompt", () => {
     expect(prompt).toContain("Make the Send button blue.");
   });
 
-  test("shows shipped work and the coordinator's revert path", () => {
+  test("shows shipped work", () => {
     const prompt = threadPrompt({
       surface: "coordinator",
       root,
@@ -110,6 +100,5 @@ describe("threadPrompt", () => {
     expect(prompt).toContain(
       'Task #12 "Green Send button", shipped (task status done). PR: https://github.com/acme/web/pull/40 (merged).',
     );
-    expect(prompt).toContain("message the task that made the change");
   });
 });

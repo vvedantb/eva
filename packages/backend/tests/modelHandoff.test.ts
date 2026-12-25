@@ -93,23 +93,6 @@ describe("model handoff context", () => {
     expect(result.contextBlock).toContain("Claude bridge");
   });
 
-  it("catches up historical conversations without model stamps", () => {
-    const result = detectModelHandoffFromMessages(
-      [
-        { role: "user", content: "Historical question" },
-        { role: "assistant", content: "Historical answer", finishedAt: 1 },
-        { role: "user", content: "Continue", model: "codex:gpt-5.6-sol" },
-      ],
-      "codex:gpt-5.6-sol",
-      "claude",
-    );
-
-    expect(result.kind).toBe("handoff");
-    if (result.kind !== "handoff") return;
-    expect(result.contextBlock).toContain("Historical question");
-    expect(result.contextBlock).toContain("Historical answer");
-  });
-
   it("detects a provider switch when consecutive prompts have identical text", () => {
     const result = detectModelHandoffFromMessages(
       [

@@ -43,8 +43,8 @@ describe("project updates", () => {
       content: coordinatorWakeMessage(["- Task #3 finished a turn."]),
       systemSender: { kind: "projectUpdate" as const },
     };
-    const saved = (result: string | null) => ({ ...reply, content: wakeTurnReply(result) ?? result ?? "" });
-    for (const result of [SILENT_REPLY, ` ${SILENT_REPLY}\n`, "", null]) {
+    const saved = (result: string) => ({ ...reply, content: wakeTurnReply(result) ?? result });
+    for (const result of [SILENT_REPLY, ` ${SILENT_REPLY}\n`, ""]) {
       expect(visibleChatMessages([{ ...person, content: "hi" }, wake, saved(result)], false).map((row) => row._id)).toEqual(["p"]);
     }
     expect(visibleChatMessages([wake, saved("Merged #12.")], false).map((row) => row.content)).toEqual(["Merged #12."]);

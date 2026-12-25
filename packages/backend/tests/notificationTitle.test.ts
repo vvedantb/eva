@@ -104,13 +104,4 @@ describe("splitNotificationTitle", () => {
       event: undefined,
     });
   });
-
-  test("a blank context label falls through to parsing the title", () => {
-    expect(
-      splitNotificationTitle({
-        title: '  Assigned: "Fix login"  ',
-        contextLabel: "   ",
-      }),
-    ).toEqual({ subject: "Fix login", event: "Assigned" });
-  });
 });

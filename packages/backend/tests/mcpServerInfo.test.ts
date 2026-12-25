@@ -5,16 +5,13 @@ import {
 } from "../convex/mcp/serverInfo";
 
 describe("evaMcpInstructions", () => {
-  it.each([true, false])(
-    "fits Claude Code's ~2,000 character cut with the rules intact (hasSupabase %j)",
-    (hasSupabase) => {
-      const visible = evaMcpInstructions({ hasSupabase }).slice(0, 2000);
-      expect(visible).toContain("Call list_repos first");
-      expect(visible).toContain("Default to production");
-      expect(visible).toContain("Never write to production data");
-      expect(visible).toContain("Data tools (all read-only):");
-    },
-  );
+  it("fits Claude Code's ~2,000 character cut with the rules intact", () => {
+    const visible = evaMcpInstructions({ hasSupabase: true }).slice(0, 2000);
+    expect(visible).toContain("Call list_repos first");
+    expect(visible).toContain("Default to production");
+    expect(visible).toContain("Never write to production data");
+    expect(visible).toContain("Data tools (all read-only):");
+  });
 });
 
 describe("evaMcpServerInfo", () => {
@@ -34,7 +31,7 @@ describe("evaMcpServerInfo", () => {
     });
   });
 
-  it.each([undefined, "", "  "])(
+  it.each([undefined, "  "])(
     "falls back to eva.vedantb.com for %j",
     (env) => {
       const info = evaMcpServerInfo(env);

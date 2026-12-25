@@ -10,20 +10,8 @@ const startup = {
   "route.session": [50, 100],
   "route.inbox": [50, 100],
   "route.pull": [50, 100],
-  "preview.cold": [350, 800],
-  "preview.warm": [150, 300],
-  "preview.parallel": [700, 1800],
-  "preview.heapKiB": [8192, 8192],
   "preview.grant": [100, 250],
   "preview.auth": [160, 350],
-  "proxy.largeAsset": [300, 750],
-  "devServer.graphReload": [350, 700],
-  "workspace.localSetup": [3000, 3000],
-  "devServer.firstRender": [3500, 3500],
-  "devServer.hotReload": [300, 700],
-  "file.read": [10, 30],
-  "file.write": [10, 30],
-  "git.status": [200, 400],
   "proxy.start": [1000, 1000],
   "proxy.uploadKiB": [95, 95],
   "eva-clerk-ready": [200, 400],
@@ -42,11 +30,21 @@ const startup = {
   "proxy.upstreamHeaders": [10, 35],
 };
 
-const interactions = {
+const runtime = {
+  "preview.cold": [350, 800],
+  "preview.warm": [150, 300],
+  "preview.parallel": [700, 1800],
+  "preview.heapKiB": [8192, 8192],
+  "proxy.largeAsset": [300, 750],
+  "devServer.graphReload": [350, 700],
+  "devServer.firstRender": [3500, 3500],
+  "devServer.hotReload": [300, 700],
   "stream.frame": [50, 50],
   "stream.heapKiB": [4096, 4096],
   heapGrowthKiB: [2048, 2048],
 };
+
+const interactions = {};
 for (const device of ["desktop", "mobile"]) {
   const multiplier = device === "mobile" ? 3 : 1;
   for (const [key, median] of Object.entries({
@@ -60,7 +58,7 @@ for (const device of ["desktop", "mobile"]) {
   interactions[device + ".slowFrames"] = [1, 4];
 }
 
-const suites = { startup, interactions };
+const suites = { startup, interactions, runtime };
 
 export function benchOptions() {
   const { values } = parseArgs({ options: {
@@ -94,8 +92,8 @@ export function checkMetric(samples, limits, base, name = "") {
 
 export function report(data, browser) {
   const { suite } = benchOptions();
-  const budgets = suite ? { ...suites[suite] } : { ...startup, ...interactions };
-  if (process.env.EVA_BUNDLE_DIR && suite !== "interactions") {
+  const budgets = suite ? { ...suites[suite] } : { ...startup, ...interactions, ...runtime };
+  if (process.env.EVA_BUNDLE_DIR && (!suite || suite === "startup")) {
     for (const [name, size] of Object.entries(measureBundles(process.env.EVA_BUNDLE_DIR))) {
       budgets[name] = [bundleLimits[name], bundleLimits[name]];
       data.set(name, [size]);
@@ -104,7 +102,7 @@ export function report(data, browser) {
   const measured = new Map();
   for (const name of Object.keys(budgets)) {
     const all = data.get(name);
-    const single = name.startsWith("bundle.") || ["stream.frame", "stream.heapKiB", "preview.heapKiB", "heapGrowthKiB", "proxy.start", "proxy.uploadKiB", "workspace.localSetup", "devServer.firstRender"].includes(name);
+    const single = name.startsWith("bundle.") || ["stream.frame", "stream.heapKiB", "preview.heapKiB", "heapGrowthKiB", "proxy.start", "proxy.uploadKiB", "devServer.firstRender"].includes(name);
     if (all?.length !== (single ? 1 : runs + 1)) throw new Error("Missing samples for " + name);
     const samples = single ? all : all.slice(1);
     measured.set(name, samples);

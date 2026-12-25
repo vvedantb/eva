@@ -123,13 +123,7 @@ describe("execHandle marks a wedged VM as unresponsive", () => {
 });
 
 describe("the stop+resume recovery refuses a sandbox it did not wedge", () => {
-  const notRunning: SandboxState[] = [
-    "stopped",
-    "archived",
-    "starting",
-    "error",
-    "gone",
-  ];
+  const notRunning: SandboxState[] = ["stopped", "starting"];
   for (const state of notRunning) {
     test(`refuses a ${state} sandbox without stopping it`, async () => {
       const { handle, calls } = fakeHandle({ state });

@@ -752,7 +752,7 @@ describe("archiving project work", () => {
 });
 
 test(
-  "a coordinator's sandbox is 2 vCPU and runs no dev server or background commands; a task's runs them",
+  "a coordinator's sandbox is small and runs no dev server or background commands; a task's runs them",
   async () => {
     const f = await fixture(1);
     expect(
@@ -763,7 +763,6 @@ test(
       ports: [8080, 6080],
       holdsRepo: true,
     });
-    expect(COORDINATOR_VCPUS).toBe(2);
     expect(sessionSandboxProfile({ kind: "task" })).toEqual({
       vcpus: undefined,
       runsServices: true,

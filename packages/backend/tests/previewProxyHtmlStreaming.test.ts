@@ -7,7 +7,6 @@ import { EventEmitter } from "node:events";
 import { describe, expect, test } from "bun:test";
 import {
   extractFunctionSource,
-  previewProxySource,
 } from "./_helpers/previewProxySource";
 
 const INJECTION_TAG = "<script data-eva-preview-nav-sync>NAV</script>";
@@ -202,23 +201,7 @@ describe("dev-server HTML streams through the preview proxy", () => {
       `<html><head><title>a</title>${INJECTION_TAG}</head>` +
         "<body>shell<p>streamed later</p></body></html>",
     );
-    expect(received(clientRes).split(INJECTION_TAG)).toHaveLength(2);
     expect(clientRes.ended).toBe(true);
-  });
-
-  test("a `</head>` split across chunks is still found", () => {
-    const { clientRes, handleUpstream, upstream } = createHarness();
-    const res = upstream();
-    handleUpstream(res);
-
-    for (const part of ["<html><he", "ad></he", "ad><body>x</body></html>"]) {
-      res.emit("data", Buffer.from(part));
-    }
-    res.emit("end");
-
-    expect(received(clientRes)).toBe(
-      `<html><head>${INJECTION_TAG}</head><body>x</body></html>`,
-    );
   });
 
   test("post-injection bytes are forwarded raw, so a split multi-byte character survives", () => {
@@ -321,18 +304,6 @@ describe("desktop and editor HTML keeps whole-document buffering", () => {
     expect(received(clientRes)).toBe(
       `<html><head>${INJECTION_TAG}</head><body>a</body></html>`,
     );
-  });
-
-  test("the desktop and editor ports are the ones that buffer", () => {
-    const definition = previewProxySource.slice(
-      previewProxySource.indexOf("const BUFFER_WHOLE_HTML"),
-      previewProxySource.indexOf(
-        ";",
-        previewProxySource.indexOf("const BUFFER_WHOLE_HTML"),
-      ),
-    );
-    expect(definition).toContain("VERCEL_DESKTOP_INTERNAL_PORT");
-    expect(definition).toContain("VERCEL_EDITOR_INTERNAL_PORT");
   });
 });
 

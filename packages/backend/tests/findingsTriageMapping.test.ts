@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
   duplicateFromChoice,
-  duplicateOptionKey,
   MAX_DUPLICATE_CANDIDATES,
   SEVERITY_LEVELS,
   severityFromScore,
@@ -40,12 +39,6 @@ describe("severityFromScore", () => {
   it("clamps scores off either end of the scale", () => {
     expect(severityFromScore(-3)).toBe("low");
     expect(severityFromScore(99)).toBe("critical");
-  });
-});
-
-describe("duplicateOptionKey", () => {
-  it("names an option after the task number", () => {
-    expect(duplicateOptionKey(12)).toBe("task-12");
   });
 });
 

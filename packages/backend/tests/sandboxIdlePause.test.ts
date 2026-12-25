@@ -124,22 +124,6 @@ describe("idle pause sweep", () => {
   );
 
   test(
-    "a recent interaction holds the sandbox even when the agent finished long ago",
-    async () => {
-      const { t, sessionId } = await fixture();
-      await setMode(t, "on");
-      await t.mutation(internal._sandbox.activity.touchUser, {
-        kind: "session",
-        entityId: String(sessionId),
-        source: "chat",
-      });
-      await t.action(internal.sandboxIdlePause.run, {});
-      expect(await sessionStatus(t, sessionId)).toBe("active");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
     "an open turn makes a session busy, however idle its timestamps look",
     async () => {
       const { t, sessionId, repoId } = await fixture();

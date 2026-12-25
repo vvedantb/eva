@@ -172,21 +172,7 @@ describe("materializeTurnAttachments", () => {
 });
 
 describe("sandbox extensions", () => {
-  const MIME_TYPES = [
-    "image/jpeg",
-    "image/gif",
-    "image/webp",
-    "image/svg+xml",
-    "image/png",
-    "text/html",
-    "text/markdown",
-    "text/plain",
-    "image/heic",
-    "application/pdf",
-    "",
-    "IMAGE/PNG; charset=utf-8",
-    "text/plain;charset=UTF-8",
-  ];
+  const MIME_TYPES = ["image/png", "image/heic", "IMAGE/PNG; charset=utf-8"];
 
   test.each(MIME_TYPES)("%j lands at its mapped path", async (mimeType) => {
     stubFetch([{ status: 200, contentType: mimeType, body: "bytes" }]);

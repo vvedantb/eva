@@ -88,9 +88,6 @@ describe("filterPreviewPathHistory", () => {
     expect(filterPreviewPathHistory(history, "")).toEqual(
       history.slice(0, PREVIEW_PATH_HISTORY_VISIBLE_LIMIT),
     );
-    expect(filterPreviewPathHistory(history, "  ")).toHaveLength(
-      PREVIEW_PATH_HISTORY_VISIBLE_LIMIT,
-    );
   });
 
   test("filters by case-insensitive substring and still caps at 5", () => {

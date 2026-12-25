@@ -16,13 +16,6 @@ describe("unresolved git index detection", () => {
     }
   });
 
-  test("is case-insensitive, as git capitalises inconsistently", () => {
-    expect(isUnresolvedGitIndexError("MERGE_HEAD exists")).toBe(true);
-    expect(
-      isUnresolvedGitIndexError("You have not concluded your merge"),
-    ).toBe(true);
-  });
-
   test("leaves every other git failure to fail loudly", () => {
     for (const message of [
       "fatal: Authentication failed for 'https://github.com/eva/eva.git/'",

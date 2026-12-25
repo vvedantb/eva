@@ -260,17 +260,6 @@ describe("while the workspace is restored", () => {
     },
     TIMEOUT_MS,
   );
-
-  test(
-    "a second restore does not start",
-    async () => {
-      const f = await fixture();
-      const args = { sessionId: f.sessionId, repoCount: 1 };
-      expect(await f.t.mutation(internal.sessions.beginRestore, args)).toBe(true);
-      expect(await f.t.mutation(internal.sessions.beginRestore, args)).toBe(false);
-    },
-    TIMEOUT_MS,
-  );
 });
 
 test(

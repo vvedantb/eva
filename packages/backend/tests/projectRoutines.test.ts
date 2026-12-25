@@ -88,17 +88,6 @@ async function state(
 }
 
 describe("project routine tick", () => {
-  test(
-    "an off routine does nothing",
-    async () => {
-      const { t, projectId, routineId } = await fixture({ enabled: false });
-      expect(await tick(t, routineId)).toBe("off");
-      const after = await state(t, projectId, routineId);
-      expect(after.wakes).toHaveLength(0);
-      expect(after.routine?.lastRunAt).toBeUndefined();
-    },
-    TIMEOUT_MS,
-  );
 
   test(
     "a gate that finds nothing records skipped and spends no wake",

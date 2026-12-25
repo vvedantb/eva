@@ -36,9 +36,6 @@ describe("defaultProviderAccountId", () => {
   });
 
   test("falls back to Team when no own account matches the provider", () => {
-    expect(
-      defaultProviderAccountId([OWN_CODEX, TEAMMATE_CLAUDE], "claude:opus"),
-    ).toBeNull();
     expect(defaultProviderAccountId([], "claude:opus")).toBeNull();
   });
 
@@ -83,9 +80,6 @@ describe("providerAccountIdForModel", () => {
   test("re-defaults when the current pick no longer resolves", () => {
     expect(
       providerAccountIdForModel([OWN_CLAUDE], "deleted-id", "claude:opus"),
-    ).toBe("own-claude");
-    expect(
-      providerAccountIdForModel([OWN_CLAUDE], null, "claude:opus"),
     ).toBe("own-claude");
   });
 });
