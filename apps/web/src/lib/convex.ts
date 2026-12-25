@@ -1,7 +1,6 @@
 import { count, record, sampled } from "./rum";
 import type { BrowserMetric } from "@eva/shared/performanceMetrics";
-import { watchSocket } from "@eva/shared/socketWatch";
-import { api } from "@eva/backend";
+import { pingServer, watchSocket } from "@eva/shared/socketWatch";
 import { getFunctionName, type FunctionArgs, type FunctionReturnType, type ArgsAndOptions, type FunctionReference } from "convex/server";
 import { convexToJson } from "convex/values";
 import { ConvexReactClient, type MutationOptions, type WatchQueryOptions } from "convex/react";
@@ -104,7 +103,7 @@ class MeasuredSocket extends WebSocket {
 
 const triggerConvexOnlineListener = () => { window.dispatchEvent(new Event("online")); };
 const { webSocketConstructor, wake } = watchSocket(sampled ? MeasuredSocket : WebSocket, {
-  ping: () => { convex.query(api.connection.ping).catch(() => {}); },
+  ping: () => pingServer(convex),
   reconnectNow: triggerConvexOnlineListener,
 });
 

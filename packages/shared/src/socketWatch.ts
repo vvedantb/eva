@@ -1,3 +1,6 @@
+import { api } from "@eva/backend";
+import type { ConvexReactClient } from "convex/react";
+
 const PING_SECONDS = 3;
 const RESULT_SECONDS = 30;
 const HANDSHAKE_SECONDS = 5;
@@ -14,6 +17,15 @@ const answeredVersion = /"endVersion":\{"querySet":(\d+)/;
 function readVersion(pattern: RegExp, data: unknown): number | undefined {
   const match = typeof data === "string" ? pattern.exec(data.slice(0, 300)) : null;
   return match ? Number(match[1]) : undefined;
+}
+
+/**
+ * Asks the server for a small reply. Any reply will do, an error too. `at`
+ * makes each ping a new query. Convex answers a repeated one from memory, or
+ * joins the one still in flight, and then sends nothing.
+ */
+export function pingServer(client: ConvexReactClient): void {
+  client.query(api.connection.ping, { at: Date.now() }).catch(() => {});
 }
 
 /**

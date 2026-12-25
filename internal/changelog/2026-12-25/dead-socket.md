@@ -11,4 +11,4 @@
 - Eva asks first, because each new connection downloads every live query again.
 - While a query result is still on its way, Eva waits 30 seconds. A large result on a slow link looks the same as a dead connection.
 - It asks only at those moments, never on a timer.
-- The question is a new public query, `connection.ping`, that reads nothing. `maintenance.status` could not do it: both apps subscribe to it, so the client answers it from its cache.
+- The question is a new public query, `connection.ping`, that reads nothing. Each ping carries the time, because Convex answers a repeated query from memory and sends nothing. `maintenance.status` could not do it: both apps subscribe to it, so the client answers it from its cache.

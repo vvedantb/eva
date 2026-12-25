@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import { watchSocket } from "@eva/shared/socketWatch";
+import { pingServer, watchSocket } from "@eva/shared/socketWatch";
+import { ConvexReactClient } from "convex/react";
 
 const sockets: Array<FakeSocket> = [];
 
@@ -9,7 +10,10 @@ class FakeSocket extends WebSocket {
     super("ws://127.0.0.1:9");
     sockets.push(this);
   }
-  override send() {}
+  sent: Array<string> = [];
+  override send(data: string) {
+    this.sent.push(data);
+  }
   override close() {
     this.closed = true;
   }
@@ -162,5 +166,46 @@ describe("watchSocket", () => {
     sockets[0]?.dispatchEvent(new Event("close"));
     seconds(4);
     expect(reconnects()).toBe(1);
+  });
+});
+
+describe("pingServer", () => {
+  const ZERO = "AAAAAAAAAAA=";
+  const connectClient = () => {
+    const client = new ConvexReactClient("https://test.convex.cloud", {
+      webSocketConstructor: FakeSocket,
+      unsavedChangesWarning: false,
+      logger: false,
+    });
+    pingServer(client);
+    open();
+    const asks = () => sockets[0]?.sent.filter((data) => data.includes("connection:ping")).length;
+    return { client, asks };
+  };
+
+  test("asks again while an earlier ping has no answer", () => {
+    const { client, asks } = connectClient();
+    expect(asks()).toBe(1);
+    seconds(1);
+    pingServer(client);
+    expect(asks()).toBe(2);
+    void client.close();
+  });
+
+  test("asks again before the server has dropped an answered ping", () => {
+    const { client, asks } = connectClient();
+    const version = (querySet: number) => ({ querySet, identity: 0, ts: ZERO });
+    sockets[0]?.frame(
+      JSON.stringify({
+        type: "Transition",
+        startVersion: version(0),
+        endVersion: version(1),
+        modifications: [{ type: "QueryUpdated", queryId: 0, value: null, logLines: [], journal: null }],
+      }),
+    );
+    seconds(1);
+    pingServer(client);
+    expect(asks()).toBe(2);
+    void client.close();
   });
 });

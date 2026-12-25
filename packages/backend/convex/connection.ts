@@ -3,11 +3,11 @@ import { query } from "./_generated/server";
 
 /**
  * Public and unauthenticated: the apps ask this to learn whether a quiet
- * connection still answers. Nothing may subscribe to it, as a client answers
- * a second ask from its cache.
+ * connection still answers. `at` only makes each ask a new query, so that the
+ * client sends it rather than answer it from its cache.
  */
 export const ping = query({
-  args: {},
+  args: { at: v.number() },
   returns: v.null(),
   handler: async () => null,
 });
