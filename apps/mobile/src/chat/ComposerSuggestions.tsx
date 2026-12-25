@@ -1,4 +1,5 @@
-import type { MentionItem } from "@eva/shared";
+import { DONE_LABELS, type MentionItem } from "@eva/shared";
+import { BOARD_COPY } from "@eva/shared/boardAction";
 import { Suggestion, Suggestions } from "@vvedantb/native-ui/ai";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useClipboardHasImage } from "@/chat/clipboardImage";
@@ -25,6 +26,8 @@ export function ComposerSuggestions({
   onResolveConflicts,
   merge,
   onRecap,
+  onAddToBoard,
+  onMarkDone,
 }: {
   onPaste: () => void;
   skills?: readonly MentionItem[];
@@ -36,13 +39,15 @@ export function ComposerSuggestions({
   onResolveConflicts?: () => void;
   merge?: { label: string; onPress: () => void };
   onRecap?: () => void;
+  onAddToBoard?: () => void;
+  onMarkDone?: () => void;
 }) {
   const hasImage = useClipboardHasImage();
-  const hasActions = onResolveConflicts !== undefined || merge !== undefined || onRecap !== undefined;
+  const hasActions = [onResolveConflicts, merge, onRecap, onAddToBoard, onMarkDone].some((action) => action !== undefined);
   if (!hasActions && !hasImage && skills.length === 0 && prediction === null && completion === undefined) return null;
   return (
-    <Animated.View entering={CHIP_ENTER}>
-      <Suggestions className="pb-2" contentContainerClassName="px-3">
+    <Animated.View entering={CHIP_ENTER} pointerEvents="box-none" style={{ alignItems: "flex-start", paddingBottom: 8 }}>
+      <Suggestions className="w-auto max-w-full" contentContainerClassName="px-3">
         {onResolveConflicts ? (
           <Suggestion suggestion="Resolve conflicts" onPress={onResolveConflicts} testID="resolve-conflicts-chip">
             Resolve conflicts
@@ -58,6 +63,8 @@ export function ComposerSuggestions({
             Recap chat
           </Suggestion>
         ) : null}
+        {onAddToBoard ? <Suggestion suggestion={BOARD_COPY.add.label} onPress={onAddToBoard} testID="add-to-board-chip" /> : null}
+        {onMarkDone ? <Suggestion suggestion={DONE_LABELS.markDone} onPress={onMarkDone} testID="mark-done-chip" /> : null}
         {prediction !== null ? (
           <Suggestion suggestion={prediction} onPress={() => onUsePrediction?.(prediction)} testID="prediction-chip">
             {clipChip(prediction)}
