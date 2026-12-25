@@ -1,11 +1,11 @@
-# Phone chips float above the message box, with Mark as Done
+# Phone chips float above the message box, with Mark as Done and Add to Board
 
 ## Before
-- "Mark as Done" sat in the strip under the message box on the phone. The web has it above.
+- "Mark as Done" and "Add to Board" sat in the strip under the message box on the phone. The web has them above.
 - The chips above the message box sat on a solid band that cut off the chat.
 
 ## After
-- "Mark as Done" is a chip above the message box, after "Recap chat".
+- Both are chips above the message box, after "Recap chat".
 - The chips float: messages scroll behind them. The newest message still stops above them.
 
 ## Decisions

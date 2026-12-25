@@ -123,7 +123,7 @@ import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
-import { AddToBoardChip, ProjectAddToBoardChip } from "@/chat/AddToBoardChip";
+import { useAddToBoard } from "@/work/useAddToBoard";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
 import { useMessageMenu } from "@/chat/MessageHoldMenu";
@@ -672,13 +672,6 @@ export default function ChatScreen() {
                   }
                 : undefined
             }
-            boardChip={
-              ownSession ? (
-                sessionRow ? <AddToBoardChip owner={{ kind: "session", id: ownSession.id }} work={sessionRow} /> : null
-              ) : chat.project ? (
-                <ProjectAddToBoardChip projectId={chat.project.id} />
-              ) : null
-            }
             banners={
               <>
                 <SandboxErrorBanner sandbox={sandbox} />
@@ -732,7 +725,6 @@ function ChatDock({
   closedReason,
   onStop,
   banners,
-  boardChip,
   onMarkDone,
   onFloatingChipsHeight,
   panels,
@@ -755,7 +747,6 @@ function ChatDock({
   closedReason: string | undefined;
   onStop: (() => void) | undefined;
   banners: ReactNode;
-  boardChip: ReactNode;
   onMarkDone: (() => void) | undefined;
   onFloatingChipsHeight: (height: number) => void;
   panels: ReactNode;
@@ -781,6 +772,7 @@ function ChatDock({
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
   const ownSession = standaloneSession(chat);
+  const onAddToBoard = useAddToBoard({ sessionId: ownSession?.id, projectId: chat.project?.id });
   const draft = useDraftSync(
     ownSession ? { kind: "sessionChat", sessionId: ownSession.id, chatId: ownSession.chatId } : null,
   );
@@ -956,7 +948,6 @@ function ChatDock({
                   readOnly={!canReply}
                 />
                 <BackgroundProcessesChip sessionId={ownSession?.id} />
-                {boardChip}
               </>
             }
             model={queueGuard.pick ? <ModelChip repoId={chat.repoId} {...queueGuard.pick} /> : undefined}
@@ -998,6 +989,7 @@ function ChatDock({
                   }
                 : undefined
             }
+            onAddToBoard={onAddToBoard}
             onMarkDone={onMarkDone}
             completion={completion.suggestion}
             onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
