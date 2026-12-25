@@ -107,7 +107,7 @@ export function FilesPanel({
 }: FilesPanelProps) {
   const [file] = useQueryState("file", fileViewerPathParser);
   const navigate = useNavigate();
-  const { state: listState, isRefreshing, refresh } = fileList;
+  const { state: listState, refresh } = fileList;
   const root = listState.kind === "loaded" ? listState.root : null;
   const selectedPath = deriveSelectedRelPath(file, root);
   const rootLabel = root === null ? undefined : root.split("/").pop();
@@ -192,7 +192,7 @@ export function FilesPanel({
                 paths={listState.paths}
                 truncated={listState.truncated}
                 selectedPath={selectedPath}
-                isRefreshing={isRefreshing}
+                isRefreshing={listState.isRefreshing}
                 onRefresh={refresh}
                 onSelectFile={handleSelectFile}
                 rootLabel={rootLabel}

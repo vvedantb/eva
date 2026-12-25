@@ -158,6 +158,7 @@ function ProjectTaskSandboxPanes({
     sandboxId: sandbox.sandboxId,
     repoId,
     isActive,
+    isOpen: onScreen && paneTab === "files",
   });
 
   return (

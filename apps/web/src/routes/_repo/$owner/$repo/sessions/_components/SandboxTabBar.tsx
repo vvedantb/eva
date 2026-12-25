@@ -184,6 +184,11 @@ export function SandboxTabBar({
       convex.action(api.sandbox.getPreviewUrl, args),
     );
   };
+  const tabPreload = (tab: string): (() => void) | undefined => {
+    if (tab === "preview") return warmPreview;
+    if (tab === "files" || tab === "task-files") return fileList.preload;
+    return undefined;
+  };
   const handleTabChange = (tab: string) => {
     if (tab === "preview" && previewTarget) {
       startPreviewOpen(previewTarget.sandboxId);
@@ -268,7 +273,7 @@ export function SandboxTabBar({
             >
               <SandboxTabTrigger
                 tab={tab}
-                onPreload={tab.value === "preview" ? warmPreview : undefined}
+                onPreload={tabPreload(tab.value)}
                 onReselect={onActiveTabClick}
                 reselectHint={
                   tab.value === resolvedTab ? activeTabHint : undefined
