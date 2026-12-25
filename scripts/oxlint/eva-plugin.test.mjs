@@ -8,14 +8,14 @@ import { test } from "node:test";
 const plugin = resolve(import.meta.dirname, "eva-plugin.mjs");
 const oxlint = resolve(import.meta.dirname, "../../node_modules/oxlint/bin/oxlint");
 
-function lint(source) {
-  const dir = mkdtempSync(join(tmpdir(), "no-async-route-loader-"));
+function lint(rule, source) {
+  const dir = mkdtempSync(join(tmpdir(), "eva-plugin-"));
   writeFileSync(
     join(dir, "config.json"),
     JSON.stringify({
       categories: { correctness: "off" },
       jsPlugins: [{ name: "eva", specifier: plugin }],
-      rules: { "eva/no-async-route-loader": "error" },
+      rules: { [`eva/${rule}`]: "error" },
     }),
   );
   writeFileSync(join(dir, "route.tsx"), source);
@@ -32,9 +32,11 @@ function lint(source) {
 }
 
 const rule = "no-async-route-loader";
+const pickerRule = "no-live-picker-query";
 
 test("flags an await in a loader", () => {
   const output = lint(
+    rule,
     "export const Route = r({ loader: ({ context }) => { return (async () => 1)(); }, beforeLoad: function () { const x = 1; return x; } });\n" +
       "export const Bad = r({ loader: async ({ context }) => { await context.read(); } });\n",
   );
@@ -43,6 +45,7 @@ test("flags an await in a loader", () => {
 
 test("flags an await in beforeLoad", () => {
   const output = lint(
+    rule,
     "export const Route = r({ beforeLoad: async function () { await read(); } });\n",
   );
   assert.match(output, new RegExp(rule));
@@ -50,9 +53,21 @@ test("flags an await in beforeLoad", () => {
 
 test("passes a synchronous loader and an await in a component", () => {
   const output = lint(
+    rule,
     "export const Route = r({ loader: ({ params }) => { if (!params.id) throw redirect({ to: '/' }); return { id: params.id }; }, beforeLoad: () => undefined, component: Page });\n" +
       "async function Page() { await read(); }\n" +
       "export const other = { handler: async () => { await read(); } };\n",
   );
   assert.doesNotMatch(output, new RegExp(rule));
+});
+
+test("flags a live subscription to a picker list", () => {
+  for (const query of ["sessions.listTags", "mentions.listData", "repoSkills.listForPicker"]) {
+    assert.match(lint(pickerRule, `useQuery(api.${query}, { repoId });\n`), new RegExp(pickerRule));
+  }
+});
+
+test("passes a one-time read of a picker list and other live queries", () => {
+  const output = lint(pickerRule, "client.query(api.sessions.listTags, { repoId });\nuseQuery(api.sessions.list, {});\n");
+  assert.doesNotMatch(output, new RegExp(pickerRule));
 });
