@@ -9,7 +9,9 @@ const CHIP_MAX_CHARS = 36;
 
 function clipChip(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
-  return line.length > CHIP_MAX_CHARS ? `${line.slice(0, CHIP_MAX_CHARS - 1).trimEnd()}…` : line;
+  return line.length > CHIP_MAX_CHARS
+    ? `${line.slice(0, CHIP_MAX_CHARS - 1).trimEnd()}…`
+    : line;
 }
 
 const NO_SKILLS: readonly MentionItem[] = [];
@@ -23,6 +25,7 @@ export function ComposerSuggestions({
   completion,
   onUseCompletion,
   onResolveConflicts,
+  merge,
   onRecap,
 }: {
   onPaste: () => void;
@@ -33,33 +36,80 @@ export function ComposerSuggestions({
   completion?: string;
   onUseCompletion?: (text: string) => void;
   onResolveConflicts?: () => void;
+  merge?: { label: string; onPress: () => void };
   onRecap?: () => void;
 }) {
   const hasImage = useClipboardHasImage();
-  const hasActions = onResolveConflicts !== undefined || onRecap !== undefined;
-  if (!hasActions && !hasImage && skills.length === 0 && prediction === null && completion === undefined) return null;
+  const hasActions =
+    onResolveConflicts !== undefined ||
+    merge !== undefined ||
+    onRecap !== undefined;
+  if (
+    !hasActions &&
+    !hasImage &&
+    skills.length === 0 &&
+    prediction === null &&
+    completion === undefined
+  )
+    return null;
   return (
     <Animated.View entering={CHIP_ENTER}>
       <Suggestions className="pb-2" contentContainerClassName="px-3">
         {onResolveConflicts ? (
-          <Suggestion suggestion="Resolve conflicts" onPress={onResolveConflicts} testID="resolve-conflicts-chip">
+          <Suggestion
+            suggestion="Resolve conflicts"
+            onPress={onResolveConflicts}
+            testID="resolve-conflicts-chip"
+          >
             Resolve conflicts
           </Suggestion>
         ) : null}
+        {merge ? (
+          <Suggestion
+            suggestion={merge.label}
+            onPress={merge.onPress}
+            testID="merge-pr-chip"
+          >
+            {merge.label}
+          </Suggestion>
+        ) : null}
         {onRecap ? (
-          <Suggestion suggestion="Recap chat" onPress={onRecap} testID="recap-chip">
+          <Suggestion
+            suggestion="Recap chat"
+            onPress={onRecap}
+            testID="recap-chip"
+          >
             Recap chat
           </Suggestion>
         ) : null}
         {prediction !== null ? (
-          <Suggestion suggestion={prediction} onPress={() => onUsePrediction?.(prediction)} testID="prediction-chip">
+          <Suggestion
+            suggestion={prediction}
+            onPress={() => onUsePrediction?.(prediction)}
+            testID="prediction-chip"
+          >
             {clipChip(prediction)}
           </Suggestion>
         ) : null}
-        {completion !== undefined ? <CompletionSuggestion completion={completion} onUse={(rest) => onUseCompletion?.(rest)} /> : null}
-        {hasImage ? <Suggestion suggestion="Paste image" onPress={onPaste} testID="paste-image-chip" /> : null}
+        {completion !== undefined ? (
+          <CompletionSuggestion
+            completion={completion}
+            onUse={(rest) => onUseCompletion?.(rest)}
+          />
+        ) : null}
+        {hasImage ? (
+          <Suggestion
+            suggestion="Paste image"
+            onPress={onPaste}
+            testID="paste-image-chip"
+          />
+        ) : null}
         {skills.map((skill) => (
-          <Suggestion key={skill.id} suggestion={`Add /${skill.label} to your message`} onPress={() => onPickSkill?.(skill)}>
+          <Suggestion
+            key={skill.id}
+            suggestion={`Add /${skill.label} to your message`}
+            onPress={() => onPickSkill?.(skill)}
+          >
             {`/${skill.label}`}
           </Suggestion>
         ))}
@@ -68,15 +118,31 @@ export function ComposerSuggestions({
   );
 }
 
-function CompletionSuggestion({ completion, onUse }: { completion: string; onUse: (rest: string) => void }) {
+function CompletionSuggestion({
+  completion,
+  onUse,
+}: {
+  completion: string;
+  onUse: (rest: string) => void;
+}) {
   return (
-    <Suggestion suggestion={`Finish with "${completion.trim()}"`} onPress={() => onUse(completion)} testID="completion-chip">
+    <Suggestion
+      suggestion={`Finish with "${completion.trim()}"`}
+      onPress={() => onUse(completion)}
+      testID="completion-chip"
+    >
       {`…${clipChip(completion)}`}
     </Suggestion>
   );
 }
 
-export function FieldCompletion({ completion, onUse }: { completion: string | undefined; onUse: (rest: string) => void }) {
+export function FieldCompletion({
+  completion,
+  onUse,
+}: {
+  completion: string | undefined;
+  onUse: (rest: string) => void;
+}) {
   if (completion === undefined) return null;
   return (
     <Animated.View entering={CHIP_ENTER}>
