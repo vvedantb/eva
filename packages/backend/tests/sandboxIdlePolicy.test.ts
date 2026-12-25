@@ -64,13 +64,21 @@ describe("decideIdlePause", () => {
   test("agent finished 4 min ago holds the sandbox even when the user is long gone", () => {
     expect(
       decideIdlePause(input({ lastAgentFinishedAt: NOW - 4 * MIN })),
-    ).toEqual({ action: "skip", reason: "within-grace" });
+    ).toEqual({
+      action: "skip",
+      reason: "within-grace",
+      deadline: NOW + 1 * MIN,
+    });
   });
 
   test("user touched 19 min ago holds the sandbox even when the agent is long done", () => {
     expect(
       decideIdlePause(input({ lastUserActivityAt: NOW - 19 * MIN })),
-    ).toEqual({ action: "skip", reason: "within-grace" });
+    ).toEqual({
+      action: "skip",
+      reason: "within-grace",
+      deadline: NOW + 1 * MIN,
+    });
   });
 
   test("both graces elapsed → pause, with idle minutes since the later of the two", () => {
@@ -111,7 +119,11 @@ describe("decideIdlePause", () => {
           lastAgentFinishedAt: undefined,
         }),
       ),
-    ).toEqual({ action: "skip", reason: "within-grace" });
+    ).toEqual({
+      action: "skip",
+      reason: "within-grace",
+      deadline: NOW + 1 * MIN,
+    });
   });
 
 });

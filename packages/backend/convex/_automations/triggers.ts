@@ -21,6 +21,7 @@ import {
   prEventHeadBranch,
   prEventHeadSha,
   repoEventValidator,
+  type RepoEvent,
   withLatestHead,
 } from "../_automationEvents/events";
 import { syncCheckRunLater } from "./checkRun";
@@ -28,6 +29,8 @@ import { automationAction, resolveAutomationDoc } from "./systemAutomations";
 import { startAgentJob } from "../_agentJobs/slot";
 import { reconcileProviderAccountForModel } from "../_userProviderAccounts/defaults";
 import { canRunByHand } from "../_automationEvents/labels";
+
+const MAX_PARALLEL_READ_ONLY_RUNS = 2;
 
 async function hasRunInFlightOnTarget(
   ctx: MutationCtx,
@@ -49,26 +52,58 @@ async function hasRunInFlightOnTarget(
   );
 }
 
+async function runsWithStatus(
+  ctx: MutationCtx,
+  automationId: Id<"automations">,
+  status: "running" | "queued",
+): Promise<Array<Doc<"automationRuns">>> {
+  return await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("automationRuns")
+      .withIndex("by_automation_and_status", (q) =>
+        q.eq("automationId", automationId).eq("status", status),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
 async function hasRunInFlight(
   ctx: MutationCtx,
   automationId: Id<"automations">,
 ): Promise<boolean> {
-  const running = await ctx.db
-    .query("automationRuns")
-    .withIndex("by_automation_and_status", (q) =>
-      q.eq("automationId", automationId).eq("status", "running"),
-    )
-    .first();
-  if (running !== null) return true;
-  const queued = await readAllPages((cursor) =>
-    pagedReader(ctx.db)
-      .query("automationRuns")
-      .withIndex("by_automation_and_status", (q) =>
-        q.eq("automationId", automationId).eq("status", "queued"),
-      )
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-  );
+  const running = await runsWithStatus(ctx, automationId, "running");
+  if (running.length > 0) return true;
+  const queued = await runsWithStatus(ctx, automationId, "queued");
   return queued.some((run) => run.activeWorkflowId !== undefined);
+}
+
+async function mustWait(
+  ctx: MutationCtx,
+  automation: Doc<"automations">,
+  event: RepoEvent,
+  targetUrl: string | undefined,
+): Promise<boolean> {
+  if (targetUrl === undefined) return await hasRunInFlight(ctx, automation._id);
+  if (event.kind === "mentioned") {
+    return await hasRunInFlightOnTarget(ctx, automation._id, targetUrl);
+  }
+  if (automation.readOnly !== true) {
+    return await hasRunInFlight(ctx, automation._id);
+  }
+  const [running, queued] = await Promise.all([
+    runsWithStatus(ctx, automation._id, "running"),
+    runsWithStatus(ctx, automation._id, "queued"),
+  ]);
+  const active = [
+    ...running,
+    ...queued.filter((run) => run.activeWorkflowId !== undefined),
+  ];
+  return (
+    active.length >= MAX_PARALLEL_READ_ONLY_RUNS ||
+    active.some(
+      (run) => run.targetUrl === undefined || run.targetUrl === targetUrl,
+    )
+  );
 }
 
 export const recordPushedSha = internalMutation({
@@ -239,11 +274,7 @@ export const startEventRun = internalMutation({
       await syncCheckRunLater(ctx, run);
       return null;
     }
-    const busy =
-      args.event.kind === "mentioned" && run.targetUrl !== undefined
-        ? await hasRunInFlightOnTarget(ctx, automation._id, run.targetUrl)
-        : await hasRunInFlight(ctx, automation._id);
-    if (busy) {
+    if (await mustWait(ctx, automation, args.event, run.targetUrl)) {
       if (Date.now() - run.startedAt > EVENT_RUN_MAX_WAIT_MS) {
         await ctx.db.patch(args.runId, {
           status: "error",

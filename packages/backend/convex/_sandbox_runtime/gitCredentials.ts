@@ -186,6 +186,24 @@ export async function ensureGitCredentialHelper(
   extraInstallationIds: number[] = [],
 ): Promise<void> {
   await prepareRuntimeDirectory(sandbox);
+  await writeGitCredentialFiles(
+    ctx,
+    sandbox,
+    installationId,
+    homeRepo,
+    extraInstallationIds,
+  );
+  await configureGitCredentialHelper(sandbox);
+}
+
+/** Needs `prepareRuntimeDirectory` first and `configureGitCredentialHelper` after. */
+export async function writeGitCredentialFiles(
+  ctx: GenericActionCtx<DataModel>,
+  sandbox: SandboxHandle,
+  installationId: number,
+  homeRepo: { owner: string; name: string },
+  extraInstallationIds: number[] = [],
+): Promise<void> {
   const secret = randomToken(32, "hex");
   const siteUrl = resolveConvexSiteUrl();
   const envFileContent = `EVA_SANDBOX_SECRET=${secret}\nCONVEX_SITE_URL=${siteUrl}\n`;
@@ -205,7 +223,11 @@ export async function ensureGitCredentialHelper(
     writeSandboxFile(sandbox, HELPER_CONFIG_PATH, envFileContent),
     writeSandboxFile(sandbox, GH_SHIM_PATH, GH_SHIM_SCRIPT),
   ]);
+}
 
+export async function configureGitCredentialHelper(
+  sandbox: SandboxHandle,
+): Promise<void> {
   const repoCleanupSteps = [WORKSPACE_DIR, LEGACY_WORKSPACE_DIR].flatMap((dir) => [
     `if [ -f ${dir}/.git/config ]; then sed -i -E 's|(https?://)[^@/[:space:]]+:[^@/[:space:]]+@github\\.com/|\\1github.com/|g' ${dir}/.git/config; fi`,
     `if [ -d ${dir}/.git ]; then git -C ${dir} config --unset-all http.https://github.com/.extraheader 2>/dev/null || true; fi`,
