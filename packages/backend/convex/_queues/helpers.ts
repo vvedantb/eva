@@ -231,7 +231,8 @@ export async function usageLimitHoldFor(
 /**
  * The first queued message no hold covers. A Stop holds the rows queued before
  * it, except those already shown as sent; an open question holds every row
- * queued before it was asked.
+ * queued before it was asked. The idle pause passes no `askedAt`: its alert
+ * would close the question, and the next drain would wake the sandbox again.
  */
 export async function nextRunnableQueuedMessage(
   ctx: QueryCtx,

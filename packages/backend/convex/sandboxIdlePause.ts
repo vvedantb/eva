@@ -316,10 +316,6 @@ function decidePause(
   });
 }
 
-/**
- * A queue behind an open question counts as work: the pause alert would close
- * the question, and the drain after the stop would wake the sandbox again.
- */
 async function hasPendingWork(ctx: QueryCtx, entityId: string): Promise<boolean> {
   const streaming = await ctx.db
     .query("streamingActivity")
