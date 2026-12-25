@@ -1,10 +1,8 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useNavigate } from "@tanstack/react-router";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import type { BreadcrumbSwitcherItem } from "@/lib/components/BreadcrumbSwitcher";
-import { RepoSectionBreadcrumb } from "@/lib/components/RepoSectionBreadcrumb";
-import { BOARD_PATH } from "@/lib/components/sidebar/workViewPaths";
+import { AppTitleSwitcher } from "@/lib/components/AppTitleSwitcher";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { sortSessionsForSidebar } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -20,7 +18,6 @@ export function SessionBreadcrumb({
   sessionId,
   title,
 }: SessionBreadcrumbProps) {
-  const navigate = useNavigate();
   const { repo } = useRepo();
   const sessions = useQuery(api.sessions.list, { repoId: repo._id });
 
@@ -38,18 +35,11 @@ export function SessionBreadcrumb({
   }));
 
   return (
-    <RepoSectionBreadcrumb
-      size="sm"
-      sectionLabel="Sessions"
-      onSectionClick={() =>
-        navigate({ to: BOARD_PATH, search: { app: repo._id, show: "sessions" } })
-      }
-      entityLabel={title}
-      entitySwitcher={{
-        ariaLabel: "Switch session",
-        emptyLabel: "No active sessions",
-        items,
-      }}
+    <AppTitleSwitcher
+      label={title}
+      ariaLabel="Switch session"
+      emptyLabel="No active sessions"
+      items={items}
     />
   );
 }

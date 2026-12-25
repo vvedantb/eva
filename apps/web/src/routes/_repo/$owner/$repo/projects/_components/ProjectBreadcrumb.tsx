@@ -1,9 +1,8 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useNavigate } from "@tanstack/react-router";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import type { BreadcrumbSwitcherItem } from "@/lib/components/BreadcrumbSwitcher";
-import { RepoSectionBreadcrumb } from "@/lib/components/RepoSectionBreadcrumb";
+import { AppTitleSwitcher } from "@/lib/components/AppTitleSwitcher";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
@@ -17,7 +16,6 @@ export function ProjectBreadcrumb({
   projectId,
   title,
 }: ProjectBreadcrumbProps) {
-  const navigate = useNavigate();
   const { basePath, repo } = useRepo();
   const projects = useQuery(api.projects.list, { repoId: repo._id });
 
@@ -40,16 +38,11 @@ export function ProjectBreadcrumb({
     });
 
   return (
-    <RepoSectionBreadcrumb
-      size="sm"
-      sectionLabel="Projects"
-      onSectionClick={() => navigate({ to: toInternalRepoHref(`${basePath}/projects`) })}
-      entityLabel={title}
-      entitySwitcher={{
-        ariaLabel: "Switch project",
-        emptyLabel: "No projects",
-        items,
-      }}
+    <AppTitleSwitcher
+      label={title}
+      ariaLabel="Switch project"
+      emptyLabel="No projects"
+      items={items}
     />
   );
 }
