@@ -93,7 +93,7 @@ async function longChatFixture() {
         finishedAt: 1, activityLog: STEP_LOG,
       });
     }
-    for (const row of await db.query("messages").collect()) {
+    for (const row of await db.query("messages").take(80)) {
       await db.patch(row._id, { timestamp: row._creationTime });
     }
   });
