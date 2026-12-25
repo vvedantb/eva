@@ -115,11 +115,12 @@ Follow prompts to create or link a project. Note your deployment URL.
 4. **Webhook URL**: `https://your-deployment.convex.site/api/github/webhook`
 5. **Webhook secret**: generate random string for `GITHUB_WEBHOOK_SECRET`
 6. **Repository permissions**: Contents (read+write), Pull requests (read+write), Issues (read+write), Metadata (read-only)
-7. **Events**: Push, Pull request, Installation
-8. After creation, note: **App ID**, **Client ID**, **App slug** (`github.com/apps/<slug>`)
-9. Generate: **Client secret**, **Private key** (.pem file)
-10. Install the app on your account/org
-11. Get bot user ID:
+7. **Callback URLs**: `https://your-deployment.convex.site/api/github/oauth/callback` and `https://your-deployment.convex.site/api/connectors/oauth/callback`
+8. **Events**: Push, Pull request, Installation
+9. After creation, note: **App ID**, **Client ID**, **App slug** (`github.com/apps/<slug>`)
+10. Generate: **Client secret**, **Private key** (.pem file)
+11. Install the app on your account/org
+12. Get bot user ID:
     ```bash
     curl -s https://api.github.com/users/<slug>\[bot\] | jq .id
     ```
