@@ -25,7 +25,7 @@ import { AssistantMessage } from "@/chat/AssistantMessage";
 import { UserMessageText } from "@/chat/MentionChip";
 import { MessageDetails } from "@/chat/MessageDetails";
 import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
-import { AveReply } from "@/chat/TeammateTurn";
+import { AveReply, markdownFillsRow } from "@/chat/TeammateTurn";
 import { TypingBubble } from "@/chat/TypingIndicator";
 import { chatTypers } from "@eva/shared/typingPresence";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
@@ -149,7 +149,7 @@ function AveRow({ message, live }: { message: AveMessage; live: boolean }) {
     >
       <Message from={message.role} className={isUser ? "gap-0.5" : "max-w-full gap-0.5"}>
         {isUser ? (
-          <MessageContent bubble="tint">
+          <MessageContent bubble="tint" className={markdownFillsRow(message.content) ? "w-full" : undefined}>
             <UserMessageText content={message.content} />
           </MessageContent>
         ) : live ? (
