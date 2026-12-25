@@ -91,6 +91,7 @@ try {
     alias: {
       "@": resolve(web, "src"),
       "@clerk/react": resolve(dir, "auth.jsx"),
+      "@clerk/react/errors": resolve(dir, "auth.jsx"),
       "@vvedantb/ui": resolve(dir, "auth.jsx"),
     },
     define: {
