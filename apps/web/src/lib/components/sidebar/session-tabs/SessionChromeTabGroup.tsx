@@ -77,7 +77,7 @@ export function SessionChromeTabGroup({
     close(entry.session._id);
     if (!entry.isSelected) return;
     const next = openTabs.find((tab) => tab.session._id !== entry.session._id);
-    navigate({ to: next ? next.href : "/sessions" });
+    void navigate({ to: next ? next.href : "/sessions" });
   };
 
   return (

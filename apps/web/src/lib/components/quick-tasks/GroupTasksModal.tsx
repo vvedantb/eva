@@ -155,7 +155,7 @@ export function GroupTasksModal({
       if (created) {
         const segment = entityPathSegment(created);
         if (segment) {
-          navigate({
+          void navigate({
             to: toInternalRepoHref(`${basePath}/projects/${segment}`),
           });
         }

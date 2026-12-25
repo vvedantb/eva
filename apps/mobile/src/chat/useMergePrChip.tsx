@@ -2,7 +2,7 @@ import { api, type Id, type PrOwnerRef } from "@eva/backend";
 import { CONFLICT_POLL_MS, canMergePr, isLivePrState, mergeChipLabel, type PrOverview } from "@eva/shared";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useAction, useQuery } from "convex/react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { MergePrDialog } from "@/reviews/MergePrDialog";
 
 type Loaded = {
@@ -29,13 +29,13 @@ export function useMergePrChip(
   const repoId = pr?.repoId;
   const prNumber = pr?.prNumber;
 
-  const read = useCallback(() => {
+  const read = () => {
     if (repoId === undefined || prNumber === undefined) return;
     getOverview({ repoId, prNumber }).then(
       (overview) => setLoaded({ repoId, prNumber, overview }),
       () => undefined,
     );
-  }, [getOverview, repoId, prNumber]);
+  };
 
   useEffect(() => {
     read();

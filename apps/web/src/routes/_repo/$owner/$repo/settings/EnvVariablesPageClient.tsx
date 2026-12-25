@@ -20,7 +20,7 @@ export function EnvVariablesPageClient({ scope }: { scope: EnvVarScope }) {
           value={scope}
           onValueChange={(value) => {
             if (value === "repo" || value === "team") {
-              navigate({
+              void navigate({
                 to: toInternalRepoHref(
                   `${basePath}/settings/secrets/${value}`,
                 ),

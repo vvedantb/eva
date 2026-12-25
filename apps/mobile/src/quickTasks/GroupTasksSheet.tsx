@@ -49,7 +49,7 @@ export function GroupTasksSheet({
     const trimmed = title.trim();
     if (!trimmed || busy || count === 0) return;
     setBusy(true);
-    createFromTasks({ repoId, title: trimmed, sessionIds })
+    void createFromTasks({ repoId, title: trimmed, sessionIds })
       .then((projectId) => {
         close(false);
         onDone();

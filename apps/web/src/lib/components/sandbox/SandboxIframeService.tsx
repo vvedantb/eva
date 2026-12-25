@@ -171,7 +171,7 @@ export function SandboxIframeService({
       }
     };
 
-    check();
+    void check();
   };
 
   const start = async () => {
@@ -286,10 +286,10 @@ export function SandboxIframeService({
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
     if (document.fullscreenElement) {
-      document.exitFullscreen();
+      void document.exitFullscreen();
       setIsFullscreen(false);
     } else {
-      containerRef.current.requestFullscreen();
+      void containerRef.current.requestFullscreen();
       setIsFullscreen(true);
     }
   };

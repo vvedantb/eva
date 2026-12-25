@@ -29,7 +29,7 @@ migrateLegacyStorageKeys();
 
 function closeConvexBeforeReload() {
   try {
-    convex.close();
+    convex.close().catch(() => undefined);
   } catch {
   }
 }

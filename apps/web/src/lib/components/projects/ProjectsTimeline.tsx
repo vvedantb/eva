@@ -132,7 +132,7 @@ export function ProjectsTimeline({
   const handleSelectItem = (id: string) => {
     const project = scheduledProjectMap.get(id);
     if (!project) return;
-    navigate({ to: toInternalRepoHref(hrefFor(project)) });
+    void navigate({ to: toInternalRepoHref(hrefFor(project)) });
   };
 
   const handleMove = (id: string, startAt: Date, endAt: Date | null) => {

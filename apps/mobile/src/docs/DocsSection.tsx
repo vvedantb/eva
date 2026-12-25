@@ -224,7 +224,7 @@ export function useDocActions() {
   const saveRename = () => {
     if (!renameTarget || !canSaveRename) return;
     setIsRenaming(true);
-    updateDoc({ id: renameTarget._id, title: renameValue.trim() })
+    void updateDoc({ id: renameTarget._id, title: renameValue.trim() })
       .then(() => {
         setRenameTarget(null);
       })

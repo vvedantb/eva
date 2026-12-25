@@ -74,7 +74,7 @@ function Skills({ repoId }: { repoId: Id<"githubRepos"> }) {
     if (syncing) return;
     setSyncing(true);
     setSync(NO_SYNC);
-    syncFromGithub({ repoId })
+    void syncFromGithub({ repoId })
       .then(
         (result) =>
           setSync({

@@ -120,7 +120,7 @@ export function AutomationClient({
             if (isAutomationTab(v)) {
               const segment = entityPathSegment(automation);
               if (!segment) return;
-              navigate({
+              void navigate({
                 to: toInternalRepoHref(
                   `${basePath}/automations/${segment}/${v}`,
                 ),
@@ -279,7 +279,7 @@ function SettingsForm({
         "automation-delete",
       );
       if (router.state.location.pathname === pathname) {
-        navigate({
+        void navigate({
           to: "/$owner/$repo/automations",
           params: { owner: repoOwner, repo: repoName },
         });

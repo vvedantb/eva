@@ -1,7 +1,7 @@
 ---
 name: preflight
 description: >-
-  Run repo health checks that used to live in husky hooks (typecheck, React
+  Run repo health checks (typecheck, React
   Compiler bailouts, design-system drift, lint, tests). Use when the user says preflight, /preflight, run
   checks before push, or asks to typecheck the monorepo occasionally.
 disable-model-invocation: true
@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 # Preflight
 
-On-demand replacement for disabled husky gates. Run from repo root. Fix failures before continuing; do not skip unless the user says so.
+Run from repo root. Fix failures before continuing; do not skip unless the user says so.
 
 ## Steps
 
@@ -31,7 +31,7 @@ pnpm compiler:check
 pnpm design:check
 ```
 
-4. **Lint** (whole tree; former lint-staged scope was staged files only):
+4. **Lint** (whole tree):
 
 ```bash
 pnpm lint
@@ -51,12 +51,11 @@ pnpm preview:theme
 pnpm test
 ```
 
-7. **Commit hygiene** (manual — hooks are off):
+7. **Commit hygiene** (manual):
    - No `Co-authored-by: Cursor` / `Made-with: Cursor` in commit messages
    - No stray lone `@` line in the message (PowerShell here-string leak)
 
 ## Notes
 
 - Do **not** run `convex codegen` as part of preflight (uploads to the linked deployment).
-- Husky hooks under `.husky/` are commented out on purpose; re-enable there if you want gates back on every commit/push.
-- Optional format pass on dirty files: `./node_modules/.bin/lint-staged` (needs staged files) or Prettier on specific paths.
+- Optional format pass on dirty files: `bun fmt <paths>`.

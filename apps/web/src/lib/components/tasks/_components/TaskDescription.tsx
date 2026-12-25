@@ -13,6 +13,7 @@ import {
 } from "./DescriptionMentionEditor";
 import { taskTextLockReason } from "@eva/shared/taskDetail";
 import { useAddTaskFiles } from "./useAddTaskFiles";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 function stripHtml(raw: string): string {
   return raw
@@ -72,7 +73,11 @@ export function TaskDescription({
     const tokenized = mentionRef.current?.tokenize(edit.text) ?? edit.text;
     const trimmed = tokenized.trim();
     if (canEditTaskText && edit.text !== edit.from && trimmed !== desc) {
-      updateTask({ id: taskId, description: trimmed });
+      void catchMutationError(
+        updateTask({ id: taskId, description: trimmed }),
+        "Couldn't save the description",
+        "task-description",
+      );
     }
     setEdit(null);
   };

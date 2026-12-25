@@ -17,6 +17,6 @@ export function useDataMentionNavigate() {
     }
     const entity = await convex.query(api.mentions.getEntity, { id: entityId });
     const path = entity ? dataMentionPath(entity) : null;
-    if (path) navigate({ to: path });
+    if (path) void navigate({ to: path });
   };
 }
