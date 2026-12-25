@@ -2,6 +2,7 @@ import { useQueries } from "convex/react";
 import { IconRobot } from "@tabler/icons-react";
 import {
   ActivityTasks,
+  CenteredSpinner,
   Conversation,
   ConversationContent,
   ConversationEmptyState,
@@ -23,6 +24,7 @@ import { buildSubagentThread, isEmptySubagentThread } from "../subagentThread";
 export interface SubagentSource {
   messageId: string;
   activityLog: string;
+  stepsFolded: boolean;
 }
 
 const PARENT_TITLE_MAX = 32;
@@ -33,7 +35,10 @@ function shortThreadParentTitle(title: string): string {
     : title;
 }
 
-function useFullActivityLogs(sources: ReadonlyArray<SubagentSource>): string[] {
+function useFullActivityLogs(sources: ReadonlyArray<SubagentSource>): {
+  logs: string[];
+  loading: boolean;
+} {
   const idsKey = sources.map((source) => source.messageId).join(" ");
   const queries = Object.fromEntries(
     (idsKey ? idsKey.split(" ") : []).map((messageId) => [
@@ -42,10 +47,16 @@ function useFullActivityLogs(sources: ReadonlyArray<SubagentSource>): string[] {
     ]),
   );
   const results = useQueries(queries);
-  return sources.map((source) => {
-    const full = results[source.messageId];
-    return typeof full === "string" ? full : source.activityLog;
-  });
+  return {
+    logs: sources.map((source) => {
+      const full = results[source.messageId];
+      return typeof full === "string" ? full : source.activityLog;
+    }),
+    loading: sources.some(
+      (source) =>
+        source.stepsFolded && results[source.messageId] === undefined,
+    ),
+  };
 }
 
 export function SubagentThreadView({
@@ -67,7 +78,7 @@ export function SubagentThreadView({
   onClose: () => void;
   onOpenFile?: (path: string) => void;
 }) {
-  const logs = useFullActivityLogs(sources);
+  const { logs, loading } = useFullActivityLogs(sources);
   const steps = [...logs, liveActivity].flatMap(
     (log) => parseActivitySteps(log) ?? [],
   );
@@ -105,7 +116,9 @@ export function SubagentThreadView({
           />
         ) : null}
       </div>
-      {isEmptySubagentThread(thread) && !running ? (
+      {loading ? (
+        <CenteredSpinner label="Loading agent" />
+      ) : isEmptySubagentThread(thread) && !running ? (
         <ConversationEmptyState
           icon={<IconRobot className="size-10 text-muted-foreground/60" />}
           title="No recorded activity for this agent."

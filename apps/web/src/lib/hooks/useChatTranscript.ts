@@ -5,9 +5,9 @@ import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useHeldResult } from "@vvedantb/ui";
 import {
   olderTranscriptArgs,
-  transcriptLiveArgs,
-  transcriptTailArgs,
+  transcriptOpenArgs,
 } from "@eva/shared";
+import { convex } from "@/lib/convex";
 import { useLinkedMessageId } from "@/lib/components/chat/messageLink";
 import { useHeldQuery } from "./useHeldQuery";
 
@@ -19,22 +19,52 @@ export type TranscriptMessage = FunctionReturnType<
   typeof api.messages.listByParent
 >[number];
 
+type OpenArgs = ReturnType<typeof transcriptOpenArgs<TranscriptParentId>>;
+
+const OPENING_MS = 60_000;
+const opened = new Map<TranscriptParentId, { args: OpenArgs; at: number }>();
+
+function isLoaded(args: OpenArgs): boolean {
+  try {
+    return (
+      convex
+        .watchQuery(api.messages.listByParent, args)
+        .localQueryResult() !== undefined
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The args an opening chat subscribes with. Every caller must share them (the
+ * hover prefetch, each hook on the chat, a return to it), or its rows load
+ * again: they are reused while they are loading or still loaded.
+ */
+export function openTranscript(parentId: TranscriptParentId): OpenArgs {
+  const now = Date.now();
+  const last = opened.get(parentId);
+  if (last && (now - last.at < OPENING_MS || isLoaded(last.args))) {
+    return last.args;
+  }
+  const args = transcriptOpenArgs(parentId, now);
+  opened.set(parentId, { args, at: now });
+  return args;
+}
+
 export function useChatTranscript(parentId: TranscriptParentId | "skip") {
   const skipped = parentId === "skip";
-  const [liveArgs, setLiveArgs] = useState<
-    ReturnType<typeof transcriptLiveArgs<TranscriptParentId>> | undefined
-  >(undefined);
-  const ownArgs =
-    !skipped && liveArgs?.parentId === parentId ? liveArgs : undefined;
-  const live = useQuery(api.messages.listByParent, ownArgs ?? "skip");
-  const tail = useQuery(
-    api.messages.listByParent,
-    skipped || ownArgs !== undefined ? "skip" : transcriptTailArgs(parentId),
+  const [args, setArgs] = useState(() =>
+    skipped ? undefined : openTranscript(parentId),
   );
-  if (!skipped && tail !== undefined && ownArgs === undefined) {
-    setLiveArgs(transcriptLiveArgs(parentId, tail));
+  if (!skipped && args?.parentId !== parentId) {
+    setArgs(openTranscript(parentId));
   }
-  return useHeldResult(live ?? tail, skipped ? null : parentId);
+  const rows = useQuery(
+    api.messages.listByParent,
+    !skipped && args?.parentId === parentId ? args : "skip",
+  );
+  return useHeldResult(rows, skipped ? null : parentId);
 }
 
 export type TranscriptReach = { messageId: string } | { search: string };

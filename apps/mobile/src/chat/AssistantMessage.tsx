@@ -1,7 +1,9 @@
 import { BUBBLE_CHAT_NAME, splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
 import { chatTypers, liveTurnShowsTypingBubble } from "@eva/shared/typingPresence";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { isOpenQuestionStep } from "@eva/shared/pendingQuestion";
+import { api } from "@eva/backend";
+import { isOpenQuestionStep, logWithRowAnswers } from "@eva/shared/pendingQuestion";
+import { useQuery } from "convex/react";
 import { parseActivityLog, type ActivityLogStep } from "@eva/shared/activityTrace";
 import {
   IconAlertTriangle,
@@ -344,10 +346,13 @@ export function LiveActivityStatus({ activityLog }: { activityLog: string | unde
   return <LiveStatus steps={parseActivityLog(activityLog)} />;
 }
 
+type FoldState = "untouched" | "open" | "closed";
+
 export function AssistantMessage({
   messageId,
   content,
-  activityLog,
+  activityLog: rowLog,
+  stepsFolded = false,
   duration,
   hideTrace = false,
   hideOpenQuestion = false,
@@ -359,6 +364,7 @@ export function AssistantMessage({
   messageId: string;
   content: string;
   activityLog?: string;
+  stepsFolded?: boolean;
   duration?: string;
   hideTrace?: boolean;
   hideOpenQuestion?: boolean;
@@ -367,9 +373,13 @@ export function AssistantMessage({
   failure?: { title: string; onRetry?: () => void };
   stopped?: boolean;
 }) {
+  const [fold, setFold] = useState<FoldState>("untouched");
+  const fullLog = useQuery(api.messages.activityLogById, stepsFolded && fold !== "untouched" ? { messageId } : "skip");
+  const loadingSteps = stepsFolded && fold === "open" && fullLog === undefined;
+  const foldOpen = fold === "open" && !loadingSteps;
+  const activityLog = fullLog ? logWithRowAnswers(fullLog, rowLog ?? "") : rowLog;
   const steps = parseActivityLog(activityLog).filter((step) => !(hideOpenQuestion && step.type === "question" && isOpenQuestionStep(step)));
   const segments = foldedActivitySegments(steps);
-  const [foldOpen, setFoldOpen] = useState(false);
   const chunks = splitStepsAtQuestions(steps);
   const traceLive = duration === undefined;
   const trace =
@@ -392,16 +402,23 @@ export function AssistantMessage({
   const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
   return (
     <>
-      {hideTrace ? null : segments.length === 0 ? (
+      {hideTrace ? null : segments.length === 0 && !stepsFolded ? (
         live ? (
           <AgentTrace>
             <LiveStatus steps={steps} />
           </AgentTrace>
         ) : null
       ) : duration !== undefined ? (
-        <AgentTraceFold duration={duration} open={foldOpen} onOpenChange={setFoldOpen}>
-          {trace}
-        </AgentTraceFold>
+        <View>
+          <AgentTraceFold duration={duration} open={foldOpen} onOpenChange={() => setFold(fold === "open" ? "closed" : "open")}>
+            {trace}
+          </AgentTraceFold>
+          {loadingSteps ? (
+            <View className="absolute right-0 top-1.5">
+              <Spinner size="sm" />
+            </View>
+          ) : null}
+        </View>
       ) : (
         <AgentTrace>{trace}</AgentTrace>
       )}

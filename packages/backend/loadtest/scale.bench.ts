@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { convexTest } from "convex-test";
-import { transcriptTailArgs } from "@eva/shared/chatTranscript";
+import { transcriptOpenArgs } from "@eva/shared/chatTranscript";
 import { MAX_COORDINATOR_RETRIES } from "@eva/shared/projectStatus";
 import { percentiles } from "@eva/shared/performanceMetrics";
 import { api, internal } from "../convex/_generated/api";
@@ -60,7 +60,7 @@ test("Eva task mutations and queries with 10k tasks and 100k messages", async ()
   for (let i = 0; i <= 5; i++) {
     const rows = await measure("needsYou", () => user.query(api.needsYou.list, {}));
     expect(rows.map(row => row.title)).toContain("Task 9999");
-    const messages = await measure("transcript", () => user.query(api.messages.listByParent, transcriptTailArgs(parentId)));
+    const messages = await measure("transcript", () => user.query(api.messages.listByParent, transcriptOpenArgs(parentId, Date.now())));
     expect(JSON.stringify(messages)).toContain("Message 99999");
   }
   for (const [name, values] of samples) {

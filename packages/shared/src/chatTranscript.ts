@@ -1,19 +1,18 @@
 export const TRANSCRIPT_TAIL_MESSAGES = 10;
 
-export function transcriptTailArgs<P>(parentId: P) {
-  return { parentId, tail: TRANSCRIPT_TAIL_MESSAGES };
-}
+const FAST_DEVICE_CLOCK_SLACK_MS = 60_000;
 
-export function transcriptLiveArgs<P>(
-  parentId: P,
-  tail: ReadonlyArray<{ _creationTime: number }>,
-) {
-  const oldest = tail[0];
-  const since =
-    tail.length < TRANSCRIPT_TAIL_MESSAGES || oldest === undefined
-      ? 0
-      : oldest._creationTime;
-  return { parentId, since };
+/**
+ * The one subscription an open chat follows: its newest rows as of `now`, and
+ * every row after them. Keep the result while the chat is open; new args are a
+ * new subscription.
+ */
+export function transcriptOpenArgs<P>(parentId: P, now: number) {
+  return {
+    parentId,
+    tail: TRANSCRIPT_TAIL_MESSAGES,
+    openedAt: now - FAST_DEVICE_CLOCK_SLACK_MS,
+  };
 }
 
 export const OLDER_TRANSCRIPT_FIRST_PAGE = 50;

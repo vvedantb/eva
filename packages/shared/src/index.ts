@@ -522,8 +522,7 @@ export {
   OLDER_TRANSCRIPT_PAGED_STEPS,
   TRANSCRIPT_TAIL_MESSAGES,
   olderTranscriptArgs,
-  transcriptLiveArgs,
-  transcriptTailArgs,
+  transcriptOpenArgs,
 } from "./chatTranscript";
 export {
   placeChatUiPanels,

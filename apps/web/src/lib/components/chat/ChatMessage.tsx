@@ -290,6 +290,7 @@ export function ChatMessage({
     isPlainTextReply({
       content: message.content,
       activityLog: message.activityLog,
+      stepsFolded: message.stepsFolded,
       errorType: message.errorType,
       hasMedia: (message.media?.length ?? 0) > 0,
       hasCards:
@@ -750,6 +751,7 @@ function AssistantTurnContent({
           {message.activityLog && !bubble && (
             <ActivityLogDisplay
               activityLog={message.activityLog}
+              stepsFolded={message.stepsFolded}
               messageId={message._id}
               name="Eva"
               icon={EVA_ICON}

@@ -1,8 +1,7 @@
 import { api } from "@eva/backend";
 import {
   olderTranscriptArgs,
-  transcriptLiveArgs,
-  transcriptTailArgs,
+  transcriptOpenArgs,
 } from "@eva/shared";
 import { useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
@@ -16,16 +15,9 @@ type OlderState = { parentId: TranscriptParentId | undefined; steps: number };
 type Reach = { parentId: TranscriptParentId; search: string } | { parentId: TranscriptParentId; messageId: string };
 
 export function useChatTranscript(parentId: TranscriptParentId | undefined) {
-  const [liveArgs, setLiveArgs] = useState<ReturnType<typeof transcriptLiveArgs<TranscriptParentId>> | undefined>(
-    undefined,
-  );
-  const ownLiveArgs = parentId && liveArgs?.parentId === parentId ? liveArgs : undefined;
-  const live = useQuery(api.messages.listByParent, ownLiveArgs ?? "skip");
-  const tail = useQuery(api.messages.listByParent, parentId && live === undefined ? transcriptTailArgs(parentId) : "skip");
-  if (parentId && tail !== undefined && ownLiveArgs === undefined) {
-    setLiveArgs(transcriptLiveArgs(parentId, tail));
-  }
-  const rows = live ?? tail;
+  const [openArgs, setOpenArgs] = useState(() => (parentId ? transcriptOpenArgs(parentId, Date.now()) : undefined));
+  if (parentId && openArgs?.parentId !== parentId) setOpenArgs(transcriptOpenArgs(parentId, Date.now()));
+  const rows = useQuery(api.messages.listByParent, parentId && openArgs?.parentId === parentId ? openArgs : "skip");
 
   const [older, setOlder] = useState<OlderState>({ parentId: undefined, steps: 0 });
   const steps = older.parentId === parentId ? older.steps : 0;

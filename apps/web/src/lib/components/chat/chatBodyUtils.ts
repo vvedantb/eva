@@ -37,6 +37,7 @@ export type ChatBodyMessage = Omit<Doc<"messages">, "_id" | "parentId"> & {
     contentType: string | null;
   }[];
   annotationSnapshotUrl?: string;
+  stepsFolded?: true;
 };
 
 export function findHandoffBoundaryIds(
