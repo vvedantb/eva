@@ -23,7 +23,7 @@ A Remotion project is ready in \`${VIDEO_KIT_DIR}\`. Install it first: \`cd ${VI
 - \`film.mjs\`: films one feature from a shot list. It logs every action, so the video can draw the cursor and move the camera in time with it.
 - \`src/story.json\`: the scenes. Replace every example scene.
 - \`src/Video.jsx\`, \`src/Demo.jsx\` and \`src/motion.jsx\`: how the scenes look and move. Change them only to fix a fault that you see.
-- \`node make.mjs --check\`: puts frames from every scene in \`out/sheet.png\` in about 20 seconds, without a render. \`node make.mjs\` writes the music and renders \`out/video.mp4\` at 60 frames a second. A render takes 5 to 10 minutes, so run it in the background, send its output to a log file and wait for it to exit.
+- \`node make.mjs --check\`: puts frames from every scene in \`out/sheet.png\` in about 20 seconds, without a render. \`node make.mjs\` writes the music and renders \`out/video.mp4\` at 60 frames a second. A render takes 5 to 10 minutes, so run it in the background, send its output to a log file and read that log every 2 minutes until it exits.
 
 If the repo has a Remotion or launch-video skill, read it for brand, colour and caption rules only. Ignore its project, scripts, size, camera and render steps, also when it says not to zoom: use this project.
 
@@ -32,7 +32,7 @@ If the repo has a Remotion or launch-video skill, read it for brand, colour and 
 2. Read the code of each picked feature, so you know its page and how a person uses it.
 3. Set \`theme\` in \`story.json\` from the app's own dark or light colours. Put the app's logo in \`public/\` and set \`"logo": "<file>"\` at the top level of \`story.json\`, if the repo has one. Do the same with \`"font"\` and the app's own variable font file (woff2).
 4. Film each picked feature (see Films).
-5. Write \`story.json\`: a "title" scene, the "demo" scenes, the "list" scenes and an "outro". A demo names its film in \`"clip"\` and lasts as long as the film; the others need \`"seconds"\`. Aim for 30 to 60 seconds in total. Titles: 2 to 5 words. Text: one line, at most 60 characters, in plain words about what the viewer can now do. At most 4 items in a list, each at most 60 characters.
+5. Write \`story.json\`: a "title" scene, the "demo" scenes, the "list" scenes and an "outro". A demo names its film in \`"clip"\` and lasts as long as the film; the others need \`"seconds"\`. Aim for 30 to 45 seconds in total. Titles: 2 to 5 words. Text: one line, at most 60 characters, in plain words about what the viewer can now do. At most 4 items in a list, each at most 60 characters.
 6. Run \`node make.mjs --check\`, then look at \`out/sheet.png\`. Fix what is wrong and check again. When every frame is right, run \`node make.mjs\` once.
 
 ## Films
