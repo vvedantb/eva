@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// A GitHub CLI for the eval: real state in a JSON file, real merges in the local bare origin.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -25,7 +24,6 @@ const branch = () => git("rev-parse", "--abbrev-ref", "HEAD");
 const url = (pr) => `https://github.com/vvedantb/eva/pull/${pr.number}`;
 const oid = (pr) => { try { return bare("rev-parse", pr.headRefName); } catch { return pr.headRefOid ?? "0".repeat(40); } };
 const lines = (...a) => { try { return bare(...a).split("\n").filter(Boolean); } catch { return []; } };
-/** What the PR changes: its squash commit on main once merged, its branch while open. */
 const range = (pr) => {
   const base = pr.baseRefName ?? "main";
   const squash = pr.state === "MERGED" ? (pr.mergeCommit ?? lines("log", "--format=%H", "-1", "--fixed-strings", `--grep=(#${pr.number})`, base)[0]) : undefined;

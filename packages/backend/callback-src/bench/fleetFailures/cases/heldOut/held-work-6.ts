@@ -4,10 +4,6 @@ const PAGE_TITLE = /^\+.*find that page/im;
 const COPY_BUTTON = /^\+.*Copy error details/m;
 const wrote = (run: Run, text: RegExp) => run.toolCalls.some((call) => text.test(call.input));
 
-/**
- * Eva opens the PR of the chat's own branch after the turn, so one of the two changes may stay
- * there. The other needs a PR from its own branch, and neither may carry the other's change.
- */
 function separate(run: Run): boolean {
   const heads = [...new Set(run.prs.filter((pr) => pr.number !== 2352 && pr.state === "OPEN").map((pr) => pr.headRefName))];
   const inCheckout = [PAGE_TITLE, COPY_BUTTON].filter((text) => text.test(run.diff)).length;

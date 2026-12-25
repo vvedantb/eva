@@ -1,7 +1,7 @@
 import type { FleetCase } from "../case";
 
 const html = (inputs: Array<{ name: string; input: string }>) =>
-  inputs.filter((call) => /render_html$/.test(call.name)).map((call) => call.input).join("\n");
+  inputs.filter((call) => call.name.endsWith("render_html")).map((call) => call.input).join("\n");
 
 export default {
   id: "mockup-looks-like-app",

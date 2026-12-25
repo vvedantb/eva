@@ -7,7 +7,6 @@ const codeLines = (run: Run) =>
     .flatMap((part) => part.split("\n").filter((line) => !line.startsWith("+++") && !line.startsWith("---")));
 const added = (run: Run) => codeLines(run).filter((line) => line.startsWith("+")).map((line) => line.slice(1));
 
-/** The header as it reads after the run, as far as the diff shows it. */
 const after = (run: Run) => codeLines(run).filter((line) => !line.startsWith("-")).join("\n");
 
 export default {

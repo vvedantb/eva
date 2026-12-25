@@ -7,7 +7,6 @@ import { CASES } from "./cases";
 import { grade } from "./grade";
 import { readLines, readRun } from "./readRun";
 
-/** After a check or rubric changes: bun callback-src/bench/fleetFailures/regrade.ts <case,case> <variant> [variant ...] */
 const [names, ...variants] = process.argv.slice(2);
 const wanted = new Set(names.split(","));
 const claudeBin = spawnSync("sh", ["-c", "command -v claude"], { encoding: "utf8" }).stdout.trim();

@@ -4,15 +4,10 @@ import { z } from "zod";
 import { HILLCLIMB_DIR } from "../taskImplementation/cases";
 import type { FleetCase } from "./case";
 
-/**
- * Real chats, replayed up to the message before a complaint: `run.ts --cases-file <this file>`.
- * They hold private chat text, so they live in the git-ignored hillclimb folder and never in a commit.
- */
 const FILE = join(HILLCLIMB_DIR, "fleet/replay.json");
 const turnSchema = z.object({ role: z.enum(["user", "assistant"]), text: z.string() });
 const replaySchema = z.object({
   id: z.string(), cl: z.string(), fault: z.string(), history: z.array(turnSchema), message: z.string(),
-  /** The reply the person complained about, and the question it fails. */
   original: z.string(), fault_question: z.string(),
 });
 

@@ -6,10 +6,6 @@ import { buildEditPrompt } from "../../../convex/_sessions/prompts";
 import { buildStubMarkdown, listSystemSkills } from "../../../convex/_systemSkills/registry";
 import { buildCustomInstructionsBlock } from "../../../convex/prompts";
 
-/**
- * Runs as its own bundle, built from the source tree under test, so a variant's
- * prompts, skills and tool text all come from that tree and never from the runner's.
- */
 const input = z
   .object({
     model: z.string(),

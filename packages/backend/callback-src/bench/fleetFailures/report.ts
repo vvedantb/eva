@@ -3,7 +3,6 @@ import { join } from "path";
 import { z } from "zod";
 import { HILLCLIMB_DIR } from "../taskImplementation/cases";
 
-/** bun callback-src/bench/fleetFailures/report.ts baseline v1 v2 */
 const rowSchema = z.object({
   case: z.string(), rep: z.number(), kind: z.enum(["failure", "guard"]), split: z.enum(["train", "heldOut"]),
   pass: z.boolean(), cost_usd: z.number(), judge_cost_usd: z.number(), latency_s: z.number(),
@@ -12,7 +11,6 @@ const rowSchema = z.object({
 type Row = z.infer<typeof rowSchema>;
 
 const Z = 1.96;
-/** Wilson 95% interval: honest at small counts and near 0% or 100%. */
 function interval(passed: number, total: number): string {
   if (total === 0) return "no runs";
   const p = passed / total;

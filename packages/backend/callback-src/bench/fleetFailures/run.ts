@@ -46,14 +46,10 @@ const args = z
     perRunCapUsd: flag("--per-run-cap-usd"),
   });
 
-/** `--cases-file` runs a draft module that exports `CASES`, before its cases join the index. */
 const CASES: readonly FleetCase[] = args.casesFile ? (await import(resolve(args.casesFile))).CASES : SHIPPED_CASES;
 
-/** The code every case runs against. Move it only together with the cases' edits. */
 const BASE_COMMIT = "de2d72616a8796591f8f3b9bbdc0cf87015ad249";
-/** Agent-facing files taken from the source tree under test, not from BASE_COMMIT. */
 const SURFACE_PATHS = ["CLAUDE.md", "AGENTS.md", ".claude/skills", ".claude/commands", ".claude/agents", ".claude/settings.json", ".agents", "docs"];
-/** The Eva skills this repo has switched on, besides the ones every repo gets. */
 const REPO_SKILLS = ["eva-ask", "eva-grab-proof", "eva-resolve-conflicts"];
 const DEPENDENCY_DIRS = ["node_modules", "apps/web/node_modules", "apps/mobile/node_modules", "packages/backend/node_modules", "packages/shared/node_modules"];
 const WORK_ROOT = "/tmp/eva-fleet-eval";
@@ -70,7 +66,6 @@ function sh(command: string, cwd = REPO_ROOT): string {
   return run.stdout.trim();
 }
 
-/** A folder, or a git ref to read the prompts, skills and tool text from. */
 function resolveSource(): string {
   if (existsSync(args.source)) return resolve(args.source);
   const sha = sh(`git rev-parse --verify '${args.source}^{commit}'`);
@@ -123,7 +118,6 @@ function readSurface(runtime: string, dir: string, testCase: FleetCase): Surface
   return surfaceSchema.parse(JSON.parse(readFileSync(outputFile, "utf8")));
 }
 
-/** A committed checkout and bare origin, shared read-only by every run with the same edits. */
 function caseSnapshot(testCase: FleetCase, base: string, source: string, surface: Surface, dir: string) {
   const snapshot = join(dir, "snapshot");
   const origin = join(dir, "origin.git");
@@ -154,7 +148,6 @@ function caseSnapshot(testCase: FleetCase, base: string, source: string, surface
   return { snapshot, origin, skills };
 }
 
-/** Builds the agent, tool stub and prompt surface, with Eva's own modules read from `source`. */
 async function bundle(source: string): Promise<string> {
   const dist = join(WORK_ROOT, "runtime", args.variant);
   rmSync(dist, { recursive: true, force: true });
@@ -263,13 +256,11 @@ function spawnRun(caseDir: string, prepared: { snapshot: string; origin: string 
     ...(sessionId ? { EVAL_RESUME_SESSION_ID: sessionId } : {}),
     ...(testCase.owner === "project" ? { EVAL_MCP_PROJECT_ID: "eval-project" } : {}),
   };
-  /** The run leads its own process group, so background jobs it leaves die with it. */
   const killGroup = (pid: number | undefined) => {
     if (pid === undefined) return;
     try {
       process.kill(-pid, "SIGKILL");
     } catch {
-      // The group is already gone.
     }
   };
   return new Promise<"exited" | "timeout">((done) => {

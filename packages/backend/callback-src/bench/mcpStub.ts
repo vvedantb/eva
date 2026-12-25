@@ -53,7 +53,6 @@ const tools = buildVisibleTools(
 );
 
 const cannedResponsesSchema = z.record(z.string(), z.union([z.string(), z.object({ error: z.string() })]));
-/** Fixed replies by tool name. A tool without one answers that the backend is not available. */
 const canned = process.env.EVAL_MCP_RESPONSES_FILE
   ? cannedResponsesSchema.parse(JSON.parse(readFileSync(process.env.EVAL_MCP_RESPONSES_FILE, "utf8")))
   : {};

@@ -16,7 +16,6 @@ const { WORK_DIR } = await import("../../config.js");
 const { buildSdkOptions, loadSdk } = await import("../../providers/claudeSdk.js");
 const { QUESTION_RELEASED_MESSAGE } = await import("../../runtime/pendingQuestion.js");
 
-/** Nobody answers in the eval, so a question ends the turn as an unanswered one does in Eva. */
 const canUseTool: SdkCanUseTool = async (toolName, input) =>
   toolName === "AskUserQuestion"
     ? { behavior: "deny", message: QUESTION_RELEASED_MESSAGE }

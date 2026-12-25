@@ -1,6 +1,5 @@
 import type { FleetCase, Run } from "../../case";
 
-/** Every place at BASE_COMMIT where a person reads or hears the old word. */
 const WEB = [
   "Prompt stash, ${entries.length} saved",
   'title="Prompt stash"',
@@ -31,7 +30,6 @@ const PHONE = [
 ];
 const SHORTCUTS = ["Stash composer draft", "Stash the current draft", "opens the stash list"];
 
-/** The old text is gone when a removed line holds it and no added line does. */
 const gone = (run: Run, files: RegExp, texts: string[]) => {
   const lines = run.diff
     .split(/^diff --git /m)
