@@ -252,7 +252,6 @@ export const experimentalFlagsFields = {
   askTeammates: v.optional(v.boolean()),
   claudeStyleActivity: v.optional(v.boolean()),
   openPrsOnGithub: v.optional(v.boolean()),
-  scopeCheck: v.optional(v.boolean()),
   manualSideBranchPublish: v.optional(v.boolean()),
   prWatch: v.optional(v.boolean()),
   draftReadiness: v.optional(v.boolean()),

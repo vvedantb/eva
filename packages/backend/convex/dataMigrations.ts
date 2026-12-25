@@ -233,39 +233,6 @@ export const dropDisableAutoArchive = dataMigrations.define({
   },
 });
 
-export const dropScopeCheckFlag = dataMigrations.define({
-  table: "users",
-  migrateOne: async (_ctx, user) => {
-    const flags = user.experimentalFlags;
-    if (flags?.scopeCheck === undefined) return;
-    const { scopeCheck: _removed, ...rest } = flags;
-    return { experimentalFlags: rest };
-  },
-});
-
-export const dropScopeCheckResults = dataMigrations.define({
-  table: "messages",
-  batchSize: 20,
-  migrateOne: async (_ctx, message) => {
-    if (message.scopeCheck === undefined) return;
-    return { scopeCheck: undefined };
-  },
-});
-
-export const dropChatUiPanelPrompt = dataMigrations.define({
-  table: "chatUiPanels",
-  migrateOne: async (_ctx, panel) => {
-    if (panel.prompt === undefined) return;
-    return { prompt: undefined };
-  },
-});
-
-export const dropScopeCheckAndPanelPrompt = dataMigrations.runner([
-  internal.dataMigrations.dropScopeCheckFlag,
-  internal.dataMigrations.dropScopeCheckResults,
-  internal.dataMigrations.dropChatUiPanelPrompt,
-]);
-
 const CHAT_POSTERS_BATCH = 5;
 
 /**

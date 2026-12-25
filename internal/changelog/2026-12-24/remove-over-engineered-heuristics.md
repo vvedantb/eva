@@ -17,7 +17,4 @@
 ## Decisions
 - One invalid finding makes the whole report unreadable, instead of a silent skip. The run then shows the raw report and the existing warning.
 - Merge risk stays as it is. Jev could judge it, but only after a comparison on labelled pull requests.
-- `messages.scopeCheck`, the stored `scopeCheck` flag and `chatUiPanels.prompt` stay optional in the schema, because production rows hold old values.
-
-## Follow-ups
-- After the deploy, run `npx convex run dataMigrations:dropScopeCheckAndPanelPrompt --prod`. Then remove the three fields and the migrations.
+- `messages.scopeCheck`, the stored `scopeCheck` flag and `chatUiPanels.prompt` left the schema in a second PR, after `dataMigrations:dropScopeCheckAndPanelPrompt` cleared the production rows on 25 December 2026.
