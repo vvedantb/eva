@@ -121,7 +121,7 @@ A merged PR does not close a session. Select "Mark as Done" when finished. A new
 ## Sandbox
 The sandbox is the cloud machine behind a chat. Eva calls it awake or asleep.
 - A message wakes it. "Wake up Eva" and "Put Eva to sleep" do it by hand.
-- By default it sleeps when nobody uses it: at least ${IDLE_PAUSE_DEFAULTS.afterAgentMinutes} minutes after the agent finishes and ${IDLE_PAUSE_DEFAULTS.afterInteractionMinutes} minutes after the last interaction. It stays awake while the agent works or someone has the chat open.
+- By default it sleeps when nobody uses it: at least ${IDLE_PAUSE_DEFAULTS.afterAgentMinutes} minutes after the agent finishes and ${IDLE_PAUSE_DEFAULTS.afterInteractionMinutes} minutes after the last interaction. It stays awake while the agent works or someone is active with a sandbox tab open, such as Preview or Browser. Reading the chat with the panel closed does not keep it awake.
 - Files survive sleep. Running processes do not, so the dev server starts again on wake.
 - An Eva admin sets the idle times and an optional daily stop in [Sandboxes](/settings/sandboxes). [Sandbox status](/settings/sandbox-status) lists what is awake.
 - Sizes: ${sandboxSizes}. Change the size in [Repository](${appSettings}/config). It applies to new sandboxes.

@@ -212,6 +212,7 @@ export function TerminalPanel({
         cols: terminal.cols,
         rows: terminal.rows,
         ptyInstanceId,
+        isRetry: mount.state.status === "reconnecting",
       });
 
       if (!mount.active) return;
