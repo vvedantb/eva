@@ -441,3 +441,49 @@ describe("claimUsageLimitedComments", () => {
     TIMEOUT_MS,
   );
 });
+
+describe("previewComments.list during a usage-limit hold", () => {
+  test(
+    "shows the resume time on a queued comment and on the comment whose reply failed",
+    async () => {
+      const { t, chatId } = await fixture({
+        sandboxStatus: "active",
+        queuedModel: "claude:sonnet",
+        hitLimit: true,
+      });
+      const annotation = { element: "<p>", pagePath: "/" };
+      const resumeAt = await t.run(async (ctx) => {
+        const failed = await ctx.db
+          .query("messages")
+          .withIndex("by_parent", (q) => q.eq("parentId", chatId))
+          .order("desc")
+          .first();
+        const queued = await ctx.db.query("queuedMessages").first();
+        if (!failed?.limitResetAt || !queued) throw new Error("fixture rows missing");
+        await ctx.db.patch(queued._id, { annotation });
+        return failed.limitResetAt + USAGE_LIMIT_QUEUE_RESUME_DELAY_MS;
+      });
+      const heldTimes = async () => {
+        const comments = await t
+          .withIdentity({ subject: "clerk|runner" })
+          .query(api.previewComments.list, { chatId });
+        return comments.map(({ kind, heldUntil }) => ({ kind, heldUntil }));
+      };
+      expect(await heldTimes()).toEqual([{ kind: "queued", heldUntil: resumeAt }]);
+
+      await t.run(async (ctx) => {
+        const [prompt, failed] = await ctx.db
+          .query("messages")
+          .withIndex("by_parent", (q) => q.eq("parentId", chatId))
+          .collect();
+        if (!prompt || !failed) throw new Error("fixture rows missing");
+        await ctx.db.patch(prompt._id, { annotation, answerId: failed._id });
+      });
+      expect(await heldTimes()).toEqual([
+        { kind: "queued", heldUntil: resumeAt },
+        { kind: "message", heldUntil: resumeAt },
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+});

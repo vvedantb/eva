@@ -37,6 +37,26 @@ function scopedRows(
   }
 }
 
+/**
+ * The chat's newest `count` rows, read one at a time: a caller that stops
+ * early neither pays for the older rows nor re-runs when they change.
+ */
+export async function* scanNewestChatRows(
+  db: DatabaseReader,
+  parentId: ChatParentId,
+  count: number,
+  scope: ChatRowScope = { kind: "all" },
+): AsyncGenerator<Doc<"messages">, void> {
+  if (count <= 0) return;
+  let seen = 0;
+  for await (const row of scopedRows(db, parentId, scope).order("desc")) {
+    if (isTaskEvent(row)) continue;
+    yield row;
+    seen += 1;
+    if (seen >= count) return;
+  }
+}
+
 export async function newestChatRows(
   db: DatabaseReader,
   parentId: ChatParentId,
@@ -44,11 +64,8 @@ export async function newestChatRows(
   scope: ChatRowScope = { kind: "all" },
 ): Promise<Doc<"messages">[]> {
   const found: Doc<"messages">[] = [];
-  if (count <= 0) return found;
-  for await (const row of scopedRows(db, parentId, scope).order("desc")) {
-    if (isTaskEvent(row)) continue;
+  for await (const row of scanNewestChatRows(db, parentId, count, scope)) {
     found.push(row);
-    if (found.length >= count) break;
   }
   return found;
 }

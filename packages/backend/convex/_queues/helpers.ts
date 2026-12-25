@@ -49,7 +49,7 @@ import {
 } from "../_sandbox/activity";
 import type { OrchestratorNotifyChild } from "../orchestratorShared";
 import {
-  findUsageLimitHold,
+  readUsageLimitHold,
   isHeldByUsageLimit,
   type UsageLimitHold,
 } from "../_queues/usageLimitReset";
@@ -74,7 +74,7 @@ import {
   sessionChatStreamingEntityId,
   type SessionChatContext,
 } from "../_sessionChats/helpers";
-import { newestChatRows } from "../_messages/taskEvents";
+import { scanNewestChatRows } from "../_messages/taskEvents";
 
 const BACKGROUND_AGENT_DRAIN_DELAY_MS = 15 * 1000;
 
@@ -217,8 +217,10 @@ export async function usageLimitHoldFor(
   next: Doc<"queuedMessages">,
   providerAccountId: Id<"userProviderAccounts"> | undefined,
 ): Promise<UsageLimitHold | null> {
-  const recent = await newestChatRows(ctx.db, parentId, 20);
-  const hold = findUsageLimitHold(recent, Date.now());
+  const hold = await readUsageLimitHold(
+    scanNewestChatRows(ctx.db, parentId, 20),
+    Date.now(),
+  );
   return isHeldByUsageLimit(
     hold,
     next.model ?? DEFAULT_AI_MODEL,
