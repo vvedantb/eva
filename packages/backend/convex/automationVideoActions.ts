@@ -25,7 +25,7 @@ export const writeVideoKit = internalAction({
     const handle = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
     await execHandle(
       handle,
-      `mkdir -p ${VIDEO_KIT_DIR}/src ${VIDEO_KIT_DIR}/public/clips`,
+      `mkdir -p ${VIDEO_KIT_DIR}/src ${VIDEO_KIT_DIR}/shots ${VIDEO_KIT_DIR}/public/clips`,
       30,
     );
     await Promise.all(
