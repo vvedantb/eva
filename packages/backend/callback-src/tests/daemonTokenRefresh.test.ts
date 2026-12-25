@@ -168,7 +168,7 @@ test("a socket stuck on an expired token comes back with the renewed one", async
   const start = Date.now();
   setSystemTime(start);
   const check = await openGateThatReconnectsWithBootToken();
-  setSystemTime(start + 13 * MINUTE);
+  setSystemTime(start + 16 * MINUTE);
   check();
   await until(() => presented.includes(jwt("renewed-2")));
 });
