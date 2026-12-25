@@ -32,6 +32,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Eliminate duplication; centralise your changes so they are easier to update.
 - Keep-alive UI hides with React `<Activity>`; use a `hidden` class only where effects must keep running (terminals, on WebGL xterm).
 - For debugging, use Eva MCP and Convex CLI for prod logs.
+- Never print env values: list names with `grep -oE '^[A-Z][A-Z0-9_]*='`, never `cut`, because multi-line keys leak.
 - Encode repeated mistakes as a lint or test rather than adding prose.
 
 ## Domain docs (read when relevant)
