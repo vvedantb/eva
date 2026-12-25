@@ -143,7 +143,15 @@ export async function tearDownStaleAgentJob(
       await scheduleArenaCheckCompletion(ctx, report);
       return;
     }
-    case "automation":
+    case "automation": {
+      const run = await ctx.db.get(owner.id);
+      if (run?.video?.status === "making") {
+        await ctx.db.patch(owner.id, {
+          video: { status: "failed", error },
+          activeWorkflowId: undefined,
+        });
+        return;
+      }
       await ctx.db.patch(owner.id, {
         status: "error",
         error,
@@ -151,6 +159,7 @@ export async function tearDownStaleAgentJob(
         activeWorkflowId: undefined,
       });
       return;
+    }
     case "prReview":
       await ctx.db.patch(owner.id, {
         state: { kind: "failed", error, at: now },

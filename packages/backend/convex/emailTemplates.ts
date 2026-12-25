@@ -193,6 +193,26 @@ export function buildNotificationDigestHtml(opts: DigestEmailOptions): string {
   return wrapEmailLayout({ title: heading, bodyHtml, appUrl: opts.appUrl });
 }
 
+const VIDEO_WIDTH = 512;
+
+export interface EmailVideo {
+  path: string;
+  posterUrl?: string;
+}
+
+function renderVideo(opts: {
+  appUrl: string;
+  video: EmailVideo | undefined;
+}): string {
+  if (opts.video === undefined) return "";
+  const { path, posterUrl } = opts.video;
+  const href = buildLink(opts.appUrl, path);
+  if (posterUrl === undefined) {
+    return `<p style="margin:0 0 20px;">${renderButton(href, "Watch the video")}</p>`;
+  }
+  return `<p style="margin:0 0 20px;"><a href="${escapeHtml(href)}" style="font-size:15px;line-height:22px;font-weight:500;color:${TEXT};"><img src="${escapeHtml(posterUrl)}" width="${VIDEO_WIDTH}" alt="Watch the video" style="display:block;width:100%;max-width:${VIDEO_WIDTH}px;height:auto;border:0;border-radius:12px;" /></a></p>`;
+}
+
 export interface AutomationEmailOptions {
   recipientName?: string;
   /** Base URL of the web app, e.g. https://app.example.com (no trailing slash needed). */
@@ -200,6 +220,7 @@ export interface AutomationEmailOptions {
   contentHtml: string;
   publishedAt: number;
   heading: string;
+  video: EmailVideo | undefined;
 }
 
 /**
@@ -214,6 +235,7 @@ export function buildAutomationEmailHtml(opts: AutomationEmailOptions): string {
     <p style="margin:0 0 4px;font-size:15px;line-height:22px;color:${TEXT};">${greeting}</p>
     <h1 style="margin:0 0 4px;font-size:20px;line-height:28px;font-weight:700;color:${TEXT};">${escapeHtml(opts.heading)}</h1>
     <p style="margin:0 0 20px;font-size:13px;color:${MUTED};">${escapeHtml(formatDate(opts.publishedAt))}</p>
+    ${renderVideo(opts)}
     <div style="font-size:14px;line-height:22px;color:${TEXT};">${opts.contentHtml}</div>
     <p style="margin:24px 0 0;">
       ${renderButton(stripTrailingSlash(opts.appUrl), "Open the app")}
@@ -234,6 +256,7 @@ export interface ChangelogEmailOptions {
   appUrl: string;
   changelog: Changelog;
   publishedAt: number;
+  video: EmailVideo | undefined;
   feedbackUrl: (feedback: ChangelogFeedback) => string;
 }
 
@@ -355,6 +378,7 @@ export function buildChangelogEmailHtml(opts: ChangelogEmailOptions): string {
     title: "What's New",
     headerHtml: renderChangelogHeader(opts),
     bodyHtml: `
+      ${renderVideo(opts)}
       ${renderTopPick(topPick, opts)}
       ${sections.join("")}
       ${renderEmailRating(opts)}

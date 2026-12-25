@@ -12,6 +12,7 @@ import {
   tallyChangelogFeedback,
   type ChangelogFeedbackTally,
 } from "./_changelog/entry";
+import { publishedVideoUrl } from "./_automations/video";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
 const ENTRY_LIMIT = 50;
@@ -53,6 +54,7 @@ export const getLatestChangelog = query({
       show: v.boolean(),
       content: v.string(),
       publishedAt: v.number(),
+      videoUrl: v.optional(v.string()),
     }),
     v.null(),
   ),
@@ -82,6 +84,7 @@ export const getLatestChangelog = query({
       show: latestRun.finishedAt > dismissed,
       content: changelogDisplayMarkdown(latestRun.resultSummary),
       publishedAt: latestRun.finishedAt,
+      videoUrl: await publishedVideoUrl(ctx.storage, latestRun),
     };
   },
 });
@@ -131,6 +134,7 @@ export const listChangelog = query({
       id: v.id("automationRuns"),
       content: v.string(),
       publishedAt: v.number(),
+      videoUrl: v.optional(v.string()),
       feedback: v.optional(feedbackTallyValidator),
     }),
   ),
@@ -164,6 +168,7 @@ export const listChangelog = query({
         id: run._id,
         content: changelogDisplayMarkdown(run.resultSummary),
         publishedAt: run.finishedAt,
+        videoUrl: await publishedVideoUrl(ctx.storage, run),
         ...(feedback ? { feedback } : {}),
       });
     }

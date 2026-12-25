@@ -2,11 +2,6 @@ import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import {
-  DEFAULT_AI_MODEL,
-  launchTraitsFromStored,
-  normalizeAIModel,
-} from "../validators";
 import { authMutation } from "../functions";
 import { workflow } from "../workflowManager";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
@@ -27,7 +22,7 @@ import {
 import { syncCheckRunLater } from "./checkRun";
 import { automationAction, resolveAutomationDoc } from "./systemAutomations";
 import { startAgentJob } from "../_agentJobs/slot";
-import { reconcileProviderAccountForModel } from "../_userProviderAccounts/defaults";
+import { automationAgent } from "./agent";
 import { canRunByHand } from "../_automationEvents/labels";
 
 const MAX_PARALLEL_READ_ONLY_RUNS = 2;
@@ -157,18 +152,7 @@ async function startAutomationRun(
       : `${automation.description}\n\n## Trigger event\n${event.context}`;
 
   const branchName = buildAutomationRunBranchName(automation._id, runId);
-  const model = normalizeAIModel(
-    automation.model ?? repo.defaultModel ?? DEFAULT_AI_MODEL,
-  );
-  const providerAccountId =
-    automation.providerAccountId === undefined
-      ? undefined
-      : await reconcileProviderAccountForModel(
-          ctx.db,
-          automation.createdBy,
-          model,
-          automation.providerAccountId,
-        );
+  const agent = await automationAgent(ctx, automation, repo);
 
   await startAgentJob(ctx, runId, () =>
     workflow.start(
@@ -182,15 +166,7 @@ async function startAutomationRun(
         branchName,
         description,
         title: automation.title,
-        model,
-        providerAccountId,
-        ...launchTraitsFromStored(model, {
-          reasoningLevel: automation.reasoningLevel ?? repo.defaultReasoningLevel,
-          thinkingEnabled:
-            automation.thinkingEnabled ?? repo.defaultThinkingEnabled,
-          use1mContext: automation.use1mContext ?? repo.defaultUse1mContext,
-          fastMode: automation.fastMode ?? repo.defaultFastMode,
-        }),
+        ...agent,
         rootDirectory: repo.rootDirectory ?? "",
         userId: automation.createdBy,
         readOnly: automation.readOnly === true,

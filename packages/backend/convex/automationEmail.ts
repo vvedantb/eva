@@ -59,6 +59,7 @@ export const sendAutomationEmail = internalAction({
           automationTitle: run.automationTitle,
           body: run.body,
           publishedAt: run.publishedAt,
+          video: run.video,
           appUrl: getEvaBaseUrl(),
           recipientName: recipient.name,
           feedbackUrl: await changelogFeedbackUrlBuilder(

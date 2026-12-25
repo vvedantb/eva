@@ -1040,6 +1040,7 @@ export const automationFields = {
   autoMerge: v.optional(v.boolean()),
   alertSecretHash: v.optional(v.string()),
   emailAutoSend: v.optional(v.boolean()),
+  makeVideo: v.optional(v.boolean()),
   cronJobId: v.optional(v.string()),
   systemKey: v.optional(v.string()),
   createdBy: v.id("users"),
@@ -1060,6 +1061,17 @@ export const automationRunEmailValidator = v.object({
   undeliveredUserIds: v.optional(v.array(v.id("users"))),
   attempt: v.optional(v.number()),
 });
+
+/** The video of a run's report. A person publishes it to What's New. */
+export const automationRunVideoValidator = v.union(
+  v.object({ status: v.literal("making") }),
+  v.object({
+    status: v.union(v.literal("ready"), v.literal("published")),
+    storageId: v.id("_storage"),
+    posterId: v.optional(v.id("_storage")),
+  }),
+  v.object({ status: v.literal("failed"), error: v.string() }),
+);
 
 /** What a run did about a red default branch, and for which checks. */
 export const automationRunCiFixValidator = v.object({
@@ -1082,6 +1094,7 @@ export const automationRunFields = {
   activityLog: v.optional(v.string()),
   findings: v.optional(v.array(automationFindingValidator)),
   email: v.optional(automationRunEmailValidator),
+  video: v.optional(automationRunVideoValidator),
   eventKind: v.optional(repoEventKindValidator),
   eventKey: v.optional(v.string()),
   targetUrl: v.optional(v.string()),

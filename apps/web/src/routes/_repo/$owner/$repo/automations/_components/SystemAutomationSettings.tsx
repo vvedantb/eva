@@ -8,6 +8,7 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { AutomationModelSection } from "./AutomationModelSection";
 import { AlertWebhookFields } from "./AlertWebhookFields";
 import { EmailSettingsRows } from "./EmailSettingsRows";
+import { VideoSettingsRow } from "./VideoSettingsRow";
 import { IssueLabelField } from "./TriggerSection";
 import {
   AUTO_MERGE_DESCRIPTION,
@@ -117,7 +118,10 @@ export function SystemAutomationSettings({
           />
         ) : null}
         {trigger.kind === "cron" ? (
-          <EmailSettingsRows automation={automation} commit={commit} />
+          <>
+            <EmailSettingsRows automation={automation} commit={commit} />
+            <VideoSettingsRow automation={automation} commit={commit} />
+          </>
         ) : null}
       </SettingsSection>
       ) : null}

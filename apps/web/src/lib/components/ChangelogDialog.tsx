@@ -16,6 +16,7 @@ import {
 } from "@vvedantb/ui";
 import { IconSparkles } from "@tabler/icons-react";
 import dayjs from "dayjs";
+import { ReportVideo } from "@/lib/components/ReportVideo";
 import {
   useDevChangelogPreview,
   useDevPreviewSearchKey,
@@ -76,6 +77,9 @@ export function ChangelogDialog() {
 
         <DialogBody>
           <div className="max-h-[60dvh] overflow-y-auto">
+            {changelog.videoUrl ? (
+              <ReportVideo url={changelog.videoUrl} className="mb-3" />
+            ) : null}
             <Surface>
               <Markdown className="text-sm">{changelog.content}</Markdown>
             </Surface>

@@ -7,6 +7,7 @@ import { ScreenContainer } from "@vvedantb/native-ui/layout";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
+import { InlineVideo } from "@vvedantb/native-ui/video";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import dayjs from "dayjs";
@@ -78,7 +79,8 @@ function ChangelogCard({ entry, latest }: { entry: ChangelogEntry; latest: boole
           </Text>
         </View>
       ) : null}
-      <View className="px-4 py-3">
+      <View className="gap-3 px-4 py-3">
+        {entry.videoUrl ? <InlineVideo url={entry.videoUrl} accessibilityLabel="Play the changelog video" /> : null}
         <Markdown>{entry.content}</Markdown>
       </View>
     </View>

@@ -172,6 +172,46 @@ describe("automation run email", () => {
   );
 
   test(
+    "the email links to the run's video, but not to one that failed",
+    async () => {
+      const f = await succeededRun();
+      const html = async () =>
+        (await f.owner.query(api.automations.previewRunEmail, { runId: f.runId }))?.html;
+      expect(await html()).not.toContain("Watch the video");
+
+      await f.t.run(async (ctx) => {
+        const run = await ctx.db.get(f.runId);
+        if (!run) throw new Error("The run is missing");
+        await ctx.db.patch(run.automationId, { numId: 7, makeVideo: true });
+      });
+      expect(await html()).toContain("/automations/7/latest");
+
+      await f.t.run((ctx) =>
+        ctx.db.patch(f.runId, { video: { status: "failed", error: "No app" } }),
+      );
+      expect(await html()).not.toContain("Watch the video");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "the changelog email shows the thumbnail only once its video is published",
+    async () => {
+      const f = await succeededRun({ emailAutoSend: true, title: CHANGELOG_AUTOMATION_TITLE });
+      const storageId = await f.t.run((ctx) => ctx.storage.store(new Blob(["mp4"])));
+      const posterId = await f.t.run((ctx) => ctx.storage.store(new Blob(["jpeg"])));
+      const posterUrl = await f.t.run((ctx) => ctx.storage.getUrl(posterId));
+      const videoWhen = async (status: "ready" | "published") => {
+        await f.t.run((ctx) => ctx.db.patch(f.runId, { video: { status, storageId, posterId } }));
+        return (await f.forDelivery())?.video;
+      };
+      expect(await videoWhen("ready")).toBeUndefined();
+      expect(await videoWhen("published")).toEqual({ path: "/whats-new", posterUrl: posterUrl ?? "" });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "the weekly changelog goes to every user with Product updates on, only",
     async () => {
       const f = await succeededRun({
