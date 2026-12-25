@@ -21,6 +21,7 @@ import {
 
 const EXPIRY_SKEW_MS = 60 * 1000;
 const DEFAULT_ACCESS_TTL_MS = 24 * 60 * 60 * 1000;
+const NON_EXPIRING_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 const TOKEN_REQUEST_TIMEOUT_MS = 15_000;
 
 function orUndefined<T>(value: T | null | undefined): T | undefined {
@@ -35,6 +36,7 @@ const tokenResponseSchema = z.object({
     .union([z.string(), z.array(z.string())])
     .nullish()
     .transform(orUndefined),
+  error: z.string().nullish().transform(orUndefined),
 });
 type TokenResponse = z.infer<typeof tokenResponseSchema>;
 
@@ -58,11 +60,15 @@ function formBody(params: Record<string, string>): string {
   return new URLSearchParams(params).toString();
 }
 
-function parseExpiryMs(expiresIn: number | undefined): number {
+/** A token with no expiry and no way to refresh is used until the provider rejects it. */
+function parseExpiryMs(
+  expiresIn: number | undefined,
+  refreshable: boolean,
+): number {
   if (typeof expiresIn === "number" && Number.isFinite(expiresIn)) {
     return Date.now() + expiresIn * 1000;
   }
-  return Date.now() + DEFAULT_ACCESS_TTL_MS;
+  return Date.now() + (refreshable ? DEFAULT_ACCESS_TTL_MS : NON_EXPIRING_MS);
 }
 
 function scopeString(scope: string | string[] | undefined): string | null {
@@ -75,13 +81,14 @@ function clientHeaders(
   clientSecret: string | null,
 ): Record<string, string> {
   const headers: Record<string, string> = {
+    Accept: "application/json",
     "Content-Type": "application/x-www-form-urlencoded",
   };
   if (clientSecret) headers.Authorization = basicAuth(clientId, clientSecret);
   return headers;
 }
 
-/** A non-2xx token endpoint reply. 400 and 401 mean the grant itself is dead. */
+/** A token endpoint refusal. 400 and 401 mean the grant itself is dead. */
 export class TokenEndpointError extends Error {
   constructor(
     readonly status: number,
@@ -102,12 +109,15 @@ async function postToken(
 ): Promise<TokenResponse> {
   const { oauth, clientId, clientSecret } = readOAuthClient(provider);
   const url = oauth[endpoint];
+  const secretInBody =
+    oauth.client.kind === "registeredApp" && oauth.client.secretIn === "body";
   const response = await fetch(url, {
     method: "POST",
-    headers: clientHeaders(clientId, clientSecret),
+    headers: clientHeaders(clientId, secretInBody ? null : clientSecret),
     body: formBody({
       ...body,
       client_id: clientId,
+      ...(secretInBody && clientSecret ? { client_secret: clientSecret } : {}),
       ...oauth.extraParams,
     }),
     signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
@@ -119,7 +129,12 @@ async function postToken(
       `${url} failed (${response.status}): ${text.slice(0, 400)}`,
     );
   }
-  return tokenResponseSchema.parse(JSON.parse(text));
+  const token = tokenResponseSchema.parse(JSON.parse(text));
+  // GitHub reports a refused grant as HTTP 200 with an `error` field.
+  if (token.error) {
+    throw new TokenEndpointError(400, `${url} failed: ${token.error}`);
+  }
+  return token;
 }
 
 async function fetchProfile(
@@ -207,7 +222,10 @@ export const completeAuthorization = internalAction({
       provider: args.provider,
       actor: args.actor,
       accessToken: token.access_token,
-      accessTokenExpiresAt: parseExpiryMs(token.expires_in),
+      accessTokenExpiresAt: parseExpiryMs(
+        token.expires_in,
+        token.refresh_token !== undefined,
+      ),
       refreshToken: token.refresh_token ?? null,
       refreshTokenExpiresAt: null,
       workspaceId: profile.workspaceId,
@@ -293,7 +311,7 @@ async function refreshStoredToken(
       id: stored._id,
       expectedRefreshToken: stored.refreshToken,
       accessToken: encryptValue(token.access_token),
-      accessTokenExpiresAt: parseExpiryMs(token.expires_in),
+      accessTokenExpiresAt: parseExpiryMs(token.expires_in, true),
       refreshToken: token.refresh_token
         ? encryptValue(token.refresh_token)
         : stored.refreshToken,

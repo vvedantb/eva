@@ -160,6 +160,7 @@ export const connectorProviderValidator = v.union(
   v.literal("vercel"),
   v.literal("axiom"),
   v.literal("supabase"),
+  v.literal("github"),
 );
 
 export const teamConnectorSettingValidator = v.object({

@@ -689,6 +689,84 @@ describe("sign-in lifecycle", () => {
   );
 
   test(
+    "GitHub sign-in: a token with no expiry stays live, and an error sent as HTTP 200 needs a reconnect",
+    async () => {
+      stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+      stubEnv("CONVEX_SITE_URL", "https://eva.example");
+      stubEnv("GITHUB_CLIENT_ID", "gh-client");
+      stubEnv("GITHUB_CLIENT_SECRET", "gh-secret");
+      const { t, bob, repoId, teamId } = await fixture();
+      const userId = await t.run(async (ctx) => {
+        const team = await ctx.db.get(teamId);
+        if (!team) throw new Error("no team");
+        return team.createdBy;
+      });
+      const github = async () =>
+        (
+          await bob.query(api.connectedAccounts.listTeamConnections, { teamId })
+        )?.statuses.find((row) => row.provider === "github");
+      const signIn = () =>
+        t.action(internal._connectors.oauth.completeAuthorization, {
+          userId,
+          teamId,
+          provider: "github",
+          actor: "user",
+          code: "code",
+          redirectUri: "https://eva.example/api/connectors/oauth/callback",
+          codeVerifier: "verifier",
+        });
+      const target = () =>
+        t.action(internal._connectors.resolve.resolveGatewayTarget, {
+          clerkUserId: BOB,
+          repoId,
+          provider: "github",
+          rejected: null,
+        });
+      const reply = (body: object) =>
+        spyOn(globalThis, "fetch").mockImplementation((_url, init) => {
+          expect(new Headers(init?.headers).get("accept")).toBe(
+            "application/json",
+          );
+          expect(
+            new URLSearchParams(String(init?.body)).get("client_secret"),
+          ).toBe("gh-secret");
+          return Promise.resolve(Response.json(body));
+        });
+      const setExpiry = (accessTokenExpiresAt: number) =>
+        t.run(async (ctx) => {
+          const rows = await ctx.db.query("connectedAccounts").collect();
+          const row = rows.find((entry) => entry.provider === "github");
+          if (!row) throw new Error("no GitHub connection");
+          await ctx.db.patch(row._id, { accessTokenExpiresAt });
+          return row.accessTokenExpiresAt;
+        });
+
+      reply({ access_token: "ghu-1", token_type: "bearer", scope: "" });
+      await signIn();
+      expect(await target()).toEqual({
+        url: "https://api.githubcopilot.com/mcp/",
+        auth: "ghu-1",
+        readTools: [],
+      });
+      expect(await setExpiry(0)).toBeGreaterThan(
+        Date.now() + 365 * 24 * 60 * 60_000,
+      );
+
+      reply({
+        access_token: "ghu-2",
+        refresh_token: "ghr-2",
+        expires_in: 28_800,
+      });
+      await signIn();
+      await setExpiry(0);
+      reply({ error: "bad_refresh_token" });
+      expect(await target()).toBeNull();
+      expect(await github()).toMatchObject({ needsReconnect: true });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "an unrelated edit during a refresh does not discard the new token",
     async () => {
       const { t, rowId, resolve } = await expiredPaper();
