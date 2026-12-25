@@ -146,7 +146,6 @@ export function AutomationClient({
           <LatestRun
             run={runs?.[0]}
             loading={runs === undefined}
-            title={automation.title}
             actionsEnabled={automation.actionsEnabled === true}
             repoOwner={repoOwner}
             repoName={repoName}
@@ -161,7 +160,6 @@ export function AutomationClient({
         >
           <RunHistory
             runs={runs?.slice(1)}
-            title={automation.title}
             actionsEnabled={automation.actionsEnabled === true}
             repoOwner={repoOwner}
             repoName={repoName}

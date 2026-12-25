@@ -1,9 +1,8 @@
 import { api } from "@eva/backend";
 import { automationRunTone, automationWhenText, canRunByHand, isAutomationRunActive } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { automationRunHref, runVideoScenes } from "@eva/shared/automationRunVideo";
 import { formatDuration } from "@eva/shared/duration";
-import { IconChevronDown, IconChevronRight, IconGitPullRequest, IconPlayerPlay, IconPlayerStop, IconRobot, IconVideo } from "@tabler/icons-react-native";
+import { IconChevronDown, IconChevronRight, IconGitPullRequest, IconPlayerPlay, IconPlayerStop, IconRobot } from "@tabler/icons-react-native";
 import { goBackOrReplace, RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Badge, Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
@@ -11,14 +10,12 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AutomationSettings } from "@/automations/AutomationSettings";
 import { FindingsList } from "@/automations/FindingsList";
-import { WEB_URL } from "@/config";
 import { useOpenPr } from "@/reviews/PullRequestsSheet";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { SwitchRow } from "@/ui/SwitchRow";
@@ -130,17 +127,7 @@ export default function AutomationScreen() {
           ) : (
             <View className="overflow-hidden rounded-xl border" style={{ borderColor: theme.border, backgroundColor: theme.card }}>
               {runs.map((run, index) => (
-                <RunRow
-                  key={run._id}
-                  run={run}
-                  first={index === 0}
-                  actionsEnabled={automation.actionsEnabled === true}
-                  videoHref={
-                    automation.numId !== undefined && runVideoScenes(automation.title, run) !== null
-                      ? automationRunHref(repo, automation.numId, run._id, index === 0)
-                      : null
-                  }
-                />
+                <RunRow key={run._id} run={run} first={index === 0} actionsEnabled={automation.actionsEnabled === true} />
               ))}
             </View>
           )}
@@ -157,17 +144,7 @@ function RunLiveActivity({ runId }: { runId: Run["_id"] }) {
   return <LiveActivityStatus activityLog={streaming?.currentActivity} />;
 }
 
-function RunRow({
-  run,
-  first,
-  actionsEnabled,
-  videoHref,
-}: {
-  run: Run;
-  first: boolean;
-  actionsEnabled: boolean;
-  videoHref: string | null;
-}) {
+function RunRow({ run, first, actionsEnabled }: { run: Run; first: boolean; actionsEnabled: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const acknowledge = useMutation(api.automations.acknowledgeRun);
   const cancel = useMutation(api.automations.cancelRun);
@@ -216,17 +193,6 @@ function RunRow({
           ) : null}
           {run.email ? <RunEmail runId={run._id} email={run.email} /> : null}
           <View className="flex-row flex-wrap gap-2">
-            {videoHref !== null ? (
-              <Button
-                size="sm"
-                fullWidth={false}
-                variant="secondary"
-                leftIcon={<IconVideo size={14} color={theme.secondaryForeground} />}
-                onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}${videoHref}`)}
-              >
-                Watch video
-              </Button>
-            ) : null}
             {run.prUrl ? (
               <Button
                 size="sm"
