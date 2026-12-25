@@ -8,7 +8,8 @@ import {
 } from "./daemonProcess.js";
 
 const HAS_PENDING_CLAIM = "sessionWorkflow:hasPendingClaim";
-const REAUTHENTICATE_AFTER_MS = 30_000;
+const RECOVERY_CHECK_MS = 30_000;
+const REFRESH_LEEWAY_SECONDS = 4 * 60;
 
 /** What the backend last said about this chat. Only `quiet` lets a daemon skip a claim. */
 export type ClaimSignal = "unknown" | "quiet" | "pending";
@@ -69,34 +70,59 @@ export class ClaimGate {
   }
 }
 
-/** Subscribes to the chat this daemon serves. */
+/**
+ * Subscribes to the chat this daemon serves.
+ *
+ * The leeway renews a 15-minute token at minute 11, before HTTP callers do at
+ * minute 12, so one renewal serves both.
+ *
+ * Convex asks for a new token only when an AuthError reaches it. The server
+ * closes the connection right behind that message, so it is often lost, and the
+ * client then reconnects with the same expired token for ever. Each reconnect
+ * looks connected for a moment, so the recovery check also reads the token's
+ * expiry. It replaces such a client; calling `setAuth` again could strand one
+ * that is already signing in.
+ */
 export function openClaimGate(): ClaimGate {
-  if (!CONVEX_URL || typeof WebSocket === "undefined") {
+  const url = CONVEX_URL;
+  if (!url || typeof WebSocket === "undefined") {
     return new ClaimGate(() => false);
   }
   const target = entityMutationArgs({});
-  const client = new BaseConvexClient(
-    CONVEX_URL,
-    () => gate.receive(readClaimSignal(client, target)),
-    {
-      skipConvexDeploymentUrlCheck: true,
-      unsavedChangesWarning: false,
-      logger: false,
-    },
-  );
+  const connect = () => {
+    const client = new BaseConvexClient(
+      url,
+      () => gate.receive(readClaimSignal(client, target)),
+      {
+        skipConvexDeploymentUrlCheck: true,
+        unsavedChangesWarning: false,
+        logger: false,
+        authRefreshTokenLeewaySeconds: REFRESH_LEEWAY_SECONDS,
+      },
+    );
+    client.setAuth(
+      ({ forceRefreshToken }) => currentVmToken(forceRefreshToken),
+      () => {},
+    );
+    client.subscribe(HAS_PENDING_CLAIM, target);
+    return client;
+  };
   const gate = new ClaimGate(
     () => client.connectionState().isWebSocketConnected,
   );
-  const authenticate = () => {
-    client.setAuth(
-      () => currentVmToken().catch(() => null),
-      (authenticated) => {
-        if (!authenticated) setTimeout(authenticate, REAUTHENTICATE_AFTER_MS);
-      },
-    );
-  };
-  authenticate();
-  client.subscribe(HAS_PENDING_CLAIM, target);
+  let client = connect();
+  setInterval(async () => {
+    const auth = client.getCurrentAuthClaims();
+    const isLive =
+      client.connectionState().isWebSocketConnected &&
+      Number(auth?.decoded.exp) * 1000 > Date.now();
+    if (isLive) return;
+    const token = await currentVmToken();
+    if (token === client.getCurrentAuthClaims()?.token) return;
+    void client.close();
+    gate.receive("unknown");
+    client = connect();
+  }, RECOVERY_CHECK_MS);
   return gate;
 }
 

@@ -1462,9 +1462,12 @@ async function postSignedForm(url, body, label) {
 var renewal = process.env.EVA_VM_RENEWAL;
 delete process.env.EVA_VM_RENEWAL;
 var accessToken = CONVEX_TOKEN;
-var refreshAt = Date.now() + 12 * 6e4;
+var RENEW_AFTER_MS = 12 * 6e4;
+var MAX_RENEWAL_BACKOFF_MS = 15e3;
+var refreshAt = Date.now() + RENEW_AFTER_MS;
+var failedRenewals = 0;
 var refreshing;
-async function renewVmToken(ticket) {
+async function fetchVmToken(ticket) {
   const response = await fetchWithTimeout(CONVEX_URL + "/api/action", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1478,12 +1481,27 @@ async function renewVmToken(ticket) {
   if (!response.ok || !isJsonObject(data) || typeof data.value !== "string") {
     throw new Error("Sandbox session renewal failed");
   }
-  accessToken = data.value;
-  refreshAt = Date.now() + 12 * 6e4;
+  return data.value;
+}
+async function renewVmToken(ticket) {
+  try {
+    accessToken = await fetchVmToken(ticket);
+    failedRenewals = 0;
+    refreshAt = Date.now() + RENEW_AFTER_MS;
+  } catch (error) {
+    const backoffMs = Math.min(
+      1e3 * 2 ** failedRenewals,
+      MAX_RENEWAL_BACKOFF_MS
+    );
+    failedRenewals++;
+    refreshAt = Date.now() + backoffMs * (0.5 + Math.random() / 2);
+    log("vm token renewal failed: " + String(error));
+  }
   return accessToken;
 }
-async function currentVmToken() {
-  if (!renewal || Date.now() < refreshAt) return accessToken;
+async function currentVmToken(forceRefreshToken = false) {
+  const due = Date.now() >= refreshAt || forceRefreshToken && failedRenewals === 0;
+  if (!renewal || !due) return accessToken;
   refreshing ??= renewVmToken(renewal).finally(() => {
     refreshing = void 0;
   });
@@ -10193,7 +10211,8 @@ var BaseConvexClient = class {
 
 // packages/backend/callback-src/runtime/claimGate.ts
 var HAS_PENDING_CLAIM = "sessionWorkflow:hasPendingClaim";
-var REAUTHENTICATE_AFTER_MS = 3e4;
+var RECOVERY_CHECK_MS = 3e4;
+var REFRESH_LEEWAY_SECONDS = 4 * 60;
 var ClaimGate = class {
   constructor(isConnected) {
     this.isConnected = isConnected;
@@ -10233,32 +10252,44 @@ var ClaimGate = class {
   }
 };
 function openClaimGate() {
-  if (!CONVEX_URL || typeof WebSocket === "undefined") {
+  const url = CONVEX_URL;
+  if (!url || typeof WebSocket === "undefined") {
     return new ClaimGate(() => false);
   }
   const target2 = entityMutationArgs({});
-  const client = new BaseConvexClient(
-    CONVEX_URL,
-    () => gate.receive(readClaimSignal(client, target2)),
-    {
-      skipConvexDeploymentUrlCheck: true,
-      unsavedChangesWarning: false,
-      logger: false
-    }
-  );
+  const connect = () => {
+    const client2 = new BaseConvexClient(
+      url,
+      () => gate.receive(readClaimSignal(client2, target2)),
+      {
+        skipConvexDeploymentUrlCheck: true,
+        unsavedChangesWarning: false,
+        logger: false,
+        authRefreshTokenLeewaySeconds: REFRESH_LEEWAY_SECONDS
+      }
+    );
+    client2.setAuth(
+      ({ forceRefreshToken }) => currentVmToken(forceRefreshToken),
+      () => {
+      }
+    );
+    client2.subscribe(HAS_PENDING_CLAIM, target2);
+    return client2;
+  };
   const gate = new ClaimGate(
     () => client.connectionState().isWebSocketConnected
   );
-  const authenticate = () => {
-    client.setAuth(
-      () => currentVmToken().catch(() => null),
-      (authenticated) => {
-        if (!authenticated) setTimeout(authenticate, REAUTHENTICATE_AFTER_MS);
-      }
-    );
-  };
-  authenticate();
-  client.subscribe(HAS_PENDING_CLAIM, target2);
+  let client = connect();
+  setInterval(async () => {
+    const auth = client.getCurrentAuthClaims();
+    const isLive = client.connectionState().isWebSocketConnected && Number(auth?.decoded.exp) * 1e3 > Date.now();
+    if (isLive) return;
+    const token = await currentVmToken();
+    if (token === client.getCurrentAuthClaims()?.token) return;
+    void client.close();
+    gate.receive("unknown");
+    client = connect();
+  }, RECOVERY_CHECK_MS);
   return gate;
 }
 function readClaimSignal(client, target2) {
