@@ -37,7 +37,8 @@ If the repo has a Remotion or launch-video skill, read it for brand, colour and 
 
 ## Films
 The dev server is starting at ${appUrl}. Retry \`curl -sf ${appUrl}\` for up to 5 minutes. If it never answers, read /tmp/devserver.log and stop: say why in your answer. A video with no recording of the app is a failure.
-- Use the \`agent-browser\` CLI to prepare the page. Run \`agent-browser skills get core\` first to learn it. Run \`agent-browser set viewport 1280 720 2\`: films use that size.
+- Use the \`agent-browser\` CLI to prepare the page. Run \`agent-browser skills get core\` first to learn it. Films need a real double-density window of 1280 by 720. Start with \`agent-browser close\`, then \`agent-browser --args "--force-device-scale-factor=2,--window-size=1280,807" open <url>\`. Never use \`set viewport\`: it makes films stutter.
+- If \`fc-list | grep -i emoji\` finds nothing, install a colour emoji font before you start the browser (apt-get: \`fonts-noto-color-emoji\`, dnf: \`google-noto-color-emoji-fonts\`). Without it, emoji show as empty boxes.
 - If the app needs a sign-in, look in the repo's CLAUDE.md, AGENTS.md or README for how an agent signs in.
 - Open the page and wait until it is ready: signed in, loaded, dialogs and developer toolbars closed, sample data in place.
 - Write \`shots/<name>.json\`, then run \`node film.mjs shots/<name>.json\`. It films the open page, makes \`public/clips/<name>.mp4\` and puts the key frames in \`public/clips/<name>.png\`. Look at that image every time. To film again, put the page back to its first state.
@@ -53,6 +54,7 @@ A shot list, with every kind of step:
   { "type": "Weekly report" },
   { "press": "Tab" },
   { "hover": "text=Create", "hold": 1.2 },
+  { "drag": "text=Card to move", "to": "text=Card in another column" },
   { "look": "all" },
   { "wait": 0.5 }
 ] }

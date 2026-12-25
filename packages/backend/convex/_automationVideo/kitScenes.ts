@@ -385,7 +385,7 @@ function Caption({ scene, theme }) {
 `;
 
 export const MOTION = String.raw`import { Easing, interpolate, spring, useCurrentFrame } from "remotion";
-import { FPS } from "../timeline.mjs";
+import { dragEase, FPS } from "../timeline.mjs";
 
 export const FRAME = { width: 1920, height: 1080 };
 export const SCREEN = { width: 1632, height: 918, x: 144, y: 40 };
@@ -454,20 +454,23 @@ export function cursorAt(film, now) {
   let lean = 0;
   for (const move of film.events) {
     if (move.kind !== "move" || now < move.at) continue;
-    const t = reach(part(now, move.at, move.arrive - move.at));
+    const t = (move.held ? dragEase : reach)(part(now, move.at, move.arrive - move.at));
     const dx = move.x - point.x;
     const dy = move.y - point.y;
-    const bow = Math.sin(Math.PI * t) * 0.07;
+    const bow = move.held ? 0 : Math.sin(Math.PI * t) * 0.07;
     lean = Math.sin(Math.PI * t) * clamp(dx / 90, -7, 7);
     point = { x: point.x + dx * t - dy * bow, y: point.y + dy * t + dx * bow };
   }
   const press = film.events
     .filter((event) => event.kind === "click")
     .reduce((most, click) => Math.max(most, 1 - Math.abs(clamp((now - click.at + 0.08) / 0.24, 0, 1) * 2 - 1)), 0);
+  const holding = film.events
+    .filter((event) => event.kind === "hold")
+    .reduce((most, hold) => Math.max(most, Math.min(part(now, hold.at - 0.08, 0.12), 1 - part(now, hold.until, 0.15))), 0);
   const typing = film.events
     .filter((event) => event.kind === "type")
     .reduce((most, type) => Math.max(most, Math.min(part(now, type.at, 0.25), 1 - part(now, type.until + 0.1, 0.3))), 0);
-  return { ...point, lean, press, opacity: 1 - typing };
+  return { ...point, lean, press: Math.max(press, holding), opacity: 1 - typing };
 }
 
 export function useRise(delay, { distance = 44, blur = 14, frames = 40 } = {}) {

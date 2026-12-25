@@ -19,6 +19,9 @@ export const HEADLINE = BEAT * 2;
 export const OVERLAP = 16;
 const FINAL_HOLD_SECONDS = 0.4;
 
+/** The real pointer and the drawn one both follow this during a drag, so the card stays under the cursor. */
+export const dragEase = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
+
 const toBeats = (seconds) => Math.max(2, Math.ceil((seconds * FPS) / BEAT - 0.05)) * BEAT;
 
 /** Puts every scene on the beat. A demo lasts as long as its film. */
@@ -231,8 +234,9 @@ writeSound(story, "public/music.wav");
 
 const frames = story.scenes.flatMap((scene) => {
   if (!scene.film) return [scene.from + Math.floor(scene.frames * 0.7)];
-  const actions = scene.film.events.filter((event) => event.kind === "click" || event.kind === "type");
-  const moments = actions.map((event) => scene.from + HEADLINE + Math.round(((event.until ?? event.at) + 0.12) * FPS));
+  const actions = scene.film.events.filter((event) => event.kind === "click" || event.kind === "type" || event.held);
+  const shownAt = (event) => (event.held ? (event.at + event.arrive) / 2 : (event.until ?? event.at) + 0.12);
+  const moments = actions.map((event) => scene.from + HEADLINE + Math.round(shownAt(event) * FPS));
   return [scene.from + 45, ...moments, scene.from + scene.frames - 20];
 });
 

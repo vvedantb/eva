@@ -2,10 +2,14 @@
 export const FILM = String.raw`import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
+import { dragEase } from "./timeline.mjs";
 
 const VIEW = { width: 1280, height: 720 };
 const RECORDING_FPS = 30;
 const SCROLL_SECONDS = 1.1;
+const DRAG_SECONDS = 1.5;
+const DRAG_WAIT = 0.4;
+const DRAG_LAG = 0.25;
 const MARKER = "run-video-marker";
 
 const shotPath = process.argv[2];
@@ -16,7 +20,8 @@ const raw = "/tmp/run-video-" + name + ".mp4";
 const clip = "public/clips/" + name + ".mp4";
 
 const sleep = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
-const seconds = () => performance.now() / 1000;
+const seconds = () => (performance.timeOrigin + performance.now()) / 1000;
+const PAGE_SECONDS = "(performance.timeOrigin + performance.now()) / 1000";
 
 function browser(...args) {
   const result = spawnSync("agent-browser", [...args.map(String), "--json"], { encoding: "utf8", timeout: 30000 });
@@ -49,14 +54,15 @@ function locate(target) {
   return box;
 }
 
+/** Both marker calls return the time in the page, because a command returns up to 0.3s after the page changed. */
 function showMarker() {
-  evaluate(
+  return evaluate(
     "(() => { const m = document.createElement('div'); m.id = '" + MARKER + "'; m.popover = 'manual'; m.ariaHidden = 'true';" +
       "m.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;border:0;padding:0;background:#f0f;pointer-events:none';" +
-      "document.body.append(m); m.showPopover(); })()",
+      "document.body.append(m); m.showPopover(); return " + PAGE_SECONDS + "; })()",
   );
 }
-const hideMarker = () => evaluate("document.getElementById('" + MARKER + "')?.remove()");
+const hideMarker = () => evaluate("document.getElementById('" + MARKER + "')?.remove(); " + PAGE_SECONDS);
 
 const events = [];
 let cursor = { x: shot.start?.[0] ?? 900, y: shot.start?.[1] ?? 600 };
@@ -88,6 +94,36 @@ const actions = {
   async hover(step) {
     await moveTo(step.hover, step.zoom);
     await sleep(step.hold ?? 0.9);
+  },
+  async drag(step) {
+    await moveTo(step.drag, step.zoom ?? 1);
+    const from = cursor;
+    const box = locate(step.to);
+    const to = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.5 };
+    // The real pointer waits in the corner, so nothing under it reacts.
+    browser("mouse", "move", 1, 1);
+    // The page moves its own pointer: an agent-browser command takes 0.2s, too slow for a smooth drag.
+    const start = evaluate(
+      "(() => { const from = " + JSON.stringify(from) + ", to = " + JSON.stringify(to) + ", ease = " + dragEase + ";" +
+        "const send = (type, x, y, buttons) => { const target = document.elementFromPoint(x, y) ?? document.body;" +
+        "const init = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, button: type === 'move' ? -1 : 0, buttons };" +
+        "target.dispatchEvent(new PointerEvent('pointer' + type, { ...init, pointerId: 1, pointerType: 'mouse', isPrimary: true }));" +
+        "target.dispatchEvent(new MouseEvent('mouse' + type, { ...init, button: 0 })); };" +
+        "send('down', from.x, from.y, 1); setTimeout(() => send('move', from.x + 8, from.y, 1), 30); const began = performance.now() + " + DRAG_WAIT * 1000 + ";" +
+        "const tick = () => { if (performance.now() < began) return requestAnimationFrame(tick); const t = Math.min(1, Math.max(0, (performance.now() - began) / " + DRAG_SECONDS * 1000 + ")), e = ease(t);" +
+        "send('move', from.x + 8 * (1 - e) + (to.x - from.x) * e, from.y + (to.y - from.y) * e, 1);" +
+        "if (t < 1) requestAnimationFrame(tick); else setTimeout(() => send('up', to.x, to.y, 0), " + DRAG_WAIT * 1000 + "); };" +
+        "requestAnimationFrame(tick); return " + PAGE_SECONDS + "; })()",
+    ) - origin;
+    const began = start + DRAG_WAIT;
+    // The film shows the dragged item this much later than its pointer, so the drawn cursor waits for it.
+    const shown = began + DRAG_LAG;
+    events.push({ kind: "move", at: shown, arrive: shown + DRAG_SECONDS, held: true, ...to });
+    events.push({ kind: "hold", at: start, until: shown + DRAG_SECONDS + DRAG_WAIT });
+    await sleep(began + DRAG_SECONDS + DRAG_WAIT + 0.1 - now());
+    cursor = to;
+    browser("mouse", "move", to.x, to.y);
+    await sleep(step.hold ?? 1);
   },
   async look(step) {
     events.push({ kind: "camera", at: now(), box: locate(step.look), zoom: step.zoom, fit: "area" });
@@ -143,7 +179,10 @@ function markerFrames() {
   return Array.from({ length: stdout.length / 3 }, (_, i) => stdout[i * 3] > 180 && stdout[i * 3 + 1] < 90 && stdout[i * 3 + 2] > 180);
 }
 
-browser("set", "viewport", VIEW.width, VIEW.height, 2);
+const screen = evaluate("[innerWidth, innerHeight, devicePixelRatio].join()");
+if (screen !== VIEW.width + "," + VIEW.height + ",2") {
+  throw new Error("The page is " + screen + " (width, height, density) and must be 1280,720,2. Run agent-browser close, then open the app with: agent-browser --args \"--force-device-scale-factor=2,--window-size=1280,807\" open <url>. Never use set viewport: it makes films stutter.");
+}
 browser("mouse", "move", cursor.x, cursor.y);
 const from = { ...cursor };
 let length;
@@ -152,8 +191,7 @@ showMarker();
 browser("record", "start", raw);
 try {
   await sleep(0.5);
-  hideMarker();
-  origin = seconds();
+  origin = hideMarker();
   await sleep(0.7);
   for (const step of shot.steps) {
     stepNumber++;
@@ -163,8 +201,7 @@ try {
   }
   events.push({ kind: "camera", at: now(), box: locate("all"), fit: "area" });
   await sleep(1.4);
-  length = now();
-  showMarker();
+  length = showMarker() - origin;
   await sleep(0.5);
 } catch (error) {
   console.error("Step " + stepNumber + " of " + shotPath + " failed. " + error.message);
