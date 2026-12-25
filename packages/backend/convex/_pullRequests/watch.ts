@@ -22,10 +22,13 @@ import {
   prWatchEndValidator,
   type PrWatchEnd,
 } from "./watchEvaluate";
+import { autoMergeAutomation, requestAutoMerge } from "./autoMerge";
 import { startPrReview } from "../_prReview/functions";
 import { resolveChatParent } from "../_chat/chatParent";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator, type ChatEntityKind } from "../_validators/enums";
+
+const AUTO_MERGE_RECHECK_MS = 5 * 60_000;
 
 async function scheduleWatchCheck(
   ctx: MutationCtx,
@@ -44,6 +47,19 @@ async function scheduleWatchCheck(
     { pullRequestId: row._id, checkAt },
   );
 }
+
+/** A PR that Eva may merge polls, because GitHub does not tell Eva when every kind of check ends. */
+export const checkAgainSoon = internalMutation({
+  args: { pullRequestId: v.id("pullRequests") },
+  returns: v.null(),
+  handler: async (ctx, { pullRequestId }) => {
+    const row = await ctx.db.get(pullRequestId);
+    if (row !== null && isLivePrState(row.state)) {
+      await scheduleWatchCheck(ctx, row, AUTO_MERGE_RECHECK_MS);
+    }
+    return null;
+  },
+});
 
 export const noteActivity = internalMutation({
   args: { prUrls: v.array(v.string()) },
@@ -343,6 +359,15 @@ export const recordCheck = internalMutation({
     }
     if (stored.headSha !== undefined && isPrReviewDue(claimed, stored, ageMs)) {
       await startPrReview(ctx, row, stored.headSha);
+    }
+    const checked = { ...row, watch: stored };
+    if (stored.ciState === "green") {
+      await requestAutoMerge(ctx, checked);
+    } else if (
+      stored.ciState === "pending" &&
+      (await autoMergeAutomation(ctx, row)) !== null
+    ) {
+      await scheduleWatchCheck(ctx, checked, AUTO_MERGE_RECHECK_MS);
     }
     return null;
   },

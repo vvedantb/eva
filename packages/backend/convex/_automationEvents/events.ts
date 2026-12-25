@@ -93,10 +93,17 @@ export const repoEventValidator = v.union(
     deploymentId: v.string(),
     deploymentUrl: v.string(),
   }),
+  v.object({
+    kind: v.literal("main_ci_failed"),
+    ...repoRef,
+    branch: v.string(),
+    headSha: v.string(),
+  }),
 );
 
 export type RepoEvent = Infer<typeof repoEventValidator>;
 export type DeployFailedEvent = Extract<RepoEvent, { kind: "deploy_failed" }>;
+export type MainCiFailedEvent = Extract<RepoEvent, { kind: "main_ci_failed" }>;
 export type AlertEvent = Infer<typeof alertValidator>;
 
 export const ciPassedValidator = v.object({
@@ -118,12 +125,16 @@ export const EVENT_DEBOUNCE_MS: Record<RepoEvent["kind"], number> = {
   mentioned: 0,
   production_alert: 30_000,
   deploy_failed: 120_000,
+  main_ci_failed: 90_000,
 };
 
 export const ALERT_DEDUPE_WINDOW_MS = 60 * 60_000;
 
-/** How long an unfinished fix session holds back another for the same project. */
-export const DEPLOY_FIX_HOLD_MS = 24 * 60 * 60_000;
+/** How long an unfinished fix session holds back another for the same failure. */
+export const FIX_HOLD_MS = 24 * 60 * 60_000;
+
+/** After this many fix sessions for one check in `FIX_HOLD_MS`, a person takes over. */
+export const MAX_MAIN_CI_FIXES = 2;
 
 export const STALE_EVENT_RUN_MS = 15 * 60_000;
 export const EVENT_RUN_RETRY_MS = 2 * 60_000;
@@ -147,6 +158,8 @@ export function repoEventKey(event: RepoEvent): string {
       return `${event.source}:${event.monitorId}`;
     case "deploy_failed":
       return `vercel:${event.vercelTeam}/${event.vercelProject}`;
+    case "main_ci_failed":
+      return `ci:${event.owner}/${event.name}@${event.branch}`.toLowerCase();
   }
 }
 
@@ -160,6 +173,8 @@ export function repoEventTargetUrl(event: RepoEvent): string | undefined {
       return undefined;
     case "deploy_failed":
       return event.deploymentUrl;
+    case "main_ci_failed":
+      return `https://github.com/${event.owner}/${event.name}/commit/${event.headSha}`;
     default:
       return event.prUrl;
   }
@@ -230,6 +245,8 @@ export function describeRepoEvent(event: RepoEvent): string {
       return describeAlert(event);
     case "deploy_failed":
       return describeFailedDeploy(event);
+    case "main_ci_failed":
+      return `CI failed on ${event.branch} (${repo}) at commit ${event.headSha}.`;
   }
 }
 
@@ -291,6 +308,10 @@ const repositorySchema = z.object({
   owner: z.object({ login: z.string() }),
 });
 
+const repositoryWithDefaultSchema = repositorySchema.extend({
+  default_branch: z.string().nullable().catch(null),
+});
+
 const senderSchema = z
   .object({
     type: z.string().nullable().catch(null),
@@ -310,9 +331,10 @@ const checkSuiteSchema = z.object({
   check_suite: z.object({
     conclusion: z.string().nullable().catch(null),
     head_sha: z.string(),
+    head_branch: z.string().nullable().catch(null),
     pull_requests: z.array(z.object({ number: z.number() })).catch([]),
   }),
-  repository: repositorySchema,
+  repository: repositoryWithDefaultSchema,
 });
 
 const issuesSchema = z.object({
@@ -535,9 +557,7 @@ const commitStatusSchema = z.object({
   branches: z
     .array(z.object({ name: z.string(), commit: z.object({ sha: z.string() }) }))
     .catch([]),
-  repository: repositorySchema.extend({
-    default_branch: z.string().nullable().catch(null),
-  }),
+  repository: repositoryWithDefaultSchema,
 });
 
 export type CiCompleted =
@@ -653,14 +673,28 @@ function parseRepoEventsOrThrow(
       }
       const owner = repository.owner.login;
       const name = repository.name;
-      return suite.pull_requests.map((pr) => ({
-        kind: "ci_failed",
-        owner,
-        name,
-        prUrl: pullUrl(owner, name, pr.number),
-        prNumber: pr.number,
-        headSha: suite.head_sha,
-      }));
+      const branch = repository.default_branch;
+      return [
+        ...suite.pull_requests.map((pr) => ({
+          kind: "ci_failed" as const,
+          owner,
+          name,
+          prUrl: pullUrl(owner, name, pr.number),
+          prNumber: pr.number,
+          headSha: suite.head_sha,
+        })),
+        ...(branch !== null && suite.head_branch === branch
+          ? [
+              {
+                kind: "main_ci_failed" as const,
+                owner,
+                name,
+                branch,
+                headSha: suite.head_sha,
+              },
+            ]
+          : []),
+      ];
     }
     case "issues": {
       const parsed = issuesSchema.safeParse(JSON.parse(body));
