@@ -1,5 +1,7 @@
 import { count, record, sampled } from "./rum";
 import type { BrowserMetric } from "@eva/shared/performanceMetrics";
+import { watchSocket } from "@eva/shared/socketWatch";
+import { api } from "@eva/backend";
 import { getFunctionName, type FunctionArgs, type FunctionReturnType, type ArgsAndOptions, type FunctionReference } from "convex/server";
 import { convexToJson } from "convex/values";
 import { ConvexReactClient, type MutationOptions, type WatchQueryOptions } from "convex/react";
@@ -81,26 +83,44 @@ class MeasuredClient extends ConvexReactClient {
 }
 
 let disconnectedAt = 0;
+
+class MeasuredSocket extends WebSocket {
+  constructor(url: string | URL, protocols?: string | string[]) {
+    super(url, protocols);
+    this.addEventListener("close", () => { disconnectedAt ||= performance.now(); }, { once: true });
+    this.addEventListener("open", () => {
+      if (disconnectedAt) record("reconnect", performance.now() - disconnectedAt);
+      disconnectedAt = 0;
+    });
+    this.addEventListener("message", event => {
+      if (typeof event.data === "string") count("convexReceivedBytes", new Blob([event.data]).size);
+    });
+  }
+  override send(data: Parameters<WebSocket["send"]>[0]) {
+    super.send(data);
+    if (typeof data === "string") count("convexSentBytes", new Blob([data]).size);
+  }
+}
+
+const triggerConvexOnlineListener = () => { window.dispatchEvent(new Event("online")); };
+const { webSocketConstructor, wake } = watchSocket(sampled ? MeasuredSocket : WebSocket, {
+  ping: () => { convex.query(api.connection.ping).catch(() => {}); },
+  reconnectNow: triggerConvexOnlineListener,
+});
+
 const Client = sampled ? MeasuredClient : ConvexReactClient;
 export const convex = new Client(
   convexDeploymentUrl(clientEnv.VITE_CONVEX_URL, window.location.origin),
-  sampled ? {
-    webSocketConstructor: class extends WebSocket {
-      constructor(url: string | URL, protocols?: string | string[]) {
-        super(url, protocols);
-        this.addEventListener("close", () => { disconnectedAt ||= performance.now(); });
-        this.addEventListener("open", () => {
-          if (disconnectedAt) record("reconnect", performance.now() - disconnectedAt);
-          disconnectedAt = 0;
-        });
-        this.addEventListener("message", event => {
-          if (typeof event.data === "string") count("convexReceivedBytes", new Blob([event.data]).size);
-        });
-      }
-      override send(data: Parameters<WebSocket["send"]>[0]) {
-        super.send(data);
-        if (typeof data === "string") count("convexSentBytes", new Blob([data]).size);
-      }
-    },
-  } : {},
+  { webSocketConstructor },
 );
+
+const isShown = () => document.visibilityState !== "hidden";
+
+window.addEventListener("online", event => {
+  if (event.isTrusted && isShown()) wake();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!isShown()) return;
+  triggerConvexOnlineListener();
+  wake();
+});
