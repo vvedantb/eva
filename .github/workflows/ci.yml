@@ -141,7 +141,10 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.EVA_BENCH_VERCEL_TOKEN }}
           VERCEL_TEAM_ID: ${{ vars.EVA_BENCH_TEAM_ID }}
           VERCEL_PROJECT_ID: ${{ vars.EVA_BENCH_PROJECT_ID }}
-        run: pnpm bench:remote
+        # Measuring the base left its packages installed. Restore this commit's.
+        run: |
+          pnpm install --frozen-lockfile --prefer-offline
+          pnpm bench:remote
 
   check:
     uses: ./.github/workflows/ci-app.yml
