@@ -1,5 +1,5 @@
 export const CURSOR_IGNORE_ATTR = "data-cursor-ignore";
-const IGNORE_SELECTOR = `[${CURSOR_IGNORE_ATTR}]`;
+const IGNORE_SELECTOR = `[${CURSOR_IGNORE_ATTR}], [data-eva-annotate-overlay]`;
 
 const HOVER_TARGET_SELECTOR = [
   "a[href]",

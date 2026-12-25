@@ -261,6 +261,7 @@ import type * as _prRecapWorkflow_walkthrough from "../_prRecapWorkflow/walkthro
 import type * as _prReview_functions from "../_prReview/functions.js";
 import type * as _prReview_prompt from "../_prReview/prompt.js";
 import type * as _prReview_readDiff from "../_prReview/readDiff.js";
+import type * as _presence_cursor from "../_presence/cursor.js";
 import type * as _previewComments_comments from "../_previewComments/comments.js";
 import type * as _previewComments_remove from "../_previewComments/remove.js";
 import type * as _previewToolCalls_calls from "../_previewToolCalls/calls.js";
@@ -604,6 +605,7 @@ import type * as previewCommentsHttp from "../previewCommentsHttp.js";
 import type * as previewCommentsNode from "../previewCommentsNode.js";
 import type * as previewGrant from "../previewGrant.js";
 import type * as previewGrantConfig from "../previewGrantConfig.js";
+import type * as previewPresence from "../previewPresence.js";
 import type * as previewToolCalls from "../previewToolCalls.js";
 import type * as projects from "../projects.js";
 import type * as promptStash from "../promptStash.js";
@@ -930,6 +932,7 @@ declare const fullApi: ApiFromModules<{
   "_prReview/functions": typeof _prReview_functions;
   "_prReview/prompt": typeof _prReview_prompt;
   "_prReview/readDiff": typeof _prReview_readDiff;
+  "_presence/cursor": typeof _presence_cursor;
   "_previewComments/comments": typeof _previewComments_comments;
   "_previewComments/remove": typeof _previewComments_remove;
   "_previewToolCalls/calls": typeof _previewToolCalls_calls;
@@ -1273,6 +1276,7 @@ declare const fullApi: ApiFromModules<{
   previewCommentsNode: typeof previewCommentsNode;
   previewGrant: typeof previewGrant;
   previewGrantConfig: typeof previewGrantConfig;
+  previewPresence: typeof previewPresence;
   previewToolCalls: typeof previewToolCalls;
   projects: typeof projects;
   promptStash: typeof promptStash;
