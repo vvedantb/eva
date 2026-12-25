@@ -28,7 +28,10 @@ import {
 } from "./_chat/turnProjection";
 import { findMainChat } from "./_sessionChats/helpers";
 import { requestSessionSandboxStop } from "./_sessions/sandbox";
-import { usageLimitHoldFor } from "./_queues/helpers";
+import {
+  nextRunnableQueuedMessage,
+  usageLimitHoldFor,
+} from "./_queues/helpers";
 import { sessionOwner } from "./_sessions/owner";
 import { listSandboxOwnerRows } from "./_sandbox/owner";
 import { findLatestTurn } from "./_chat/turnStore";
@@ -321,11 +324,12 @@ async function hasPendingWork(ctx: QueryCtx, entityId: string): Promise<boolean>
   if (streaming && isStreamingRowFresh(streaming, Date.now())) return true;
   const parentId = ctx.db.normalizeId("sessionChats", entityId);
   if (!parentId) return false;
-  const queued = await ctx.db
-    .query("queuedMessages")
-    .withIndex("by_parent_and_order", (q) => q.eq("parentId", parentId))
-    .order("asc")
-    .first();
+  const chat = await ctx.db.get(parentId);
+  const queued = await nextRunnableQueuedMessage(
+    ctx,
+    parentId,
+    chat?.queueHeldAt,
+  );
   if (queued === null) return false;
   const hold = await usageLimitHoldFor(
     ctx,

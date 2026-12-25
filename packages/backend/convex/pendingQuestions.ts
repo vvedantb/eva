@@ -11,7 +11,7 @@ import { resolveMobileChat } from "./_mobile/chatTarget";
 import { schedulePush } from "./push";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { pinnedQuestionValidator } from "./_validators/tableFields";
-import { newestChatRow } from "./_messages/taskEvents";
+import { isTaskEvent, newestChatRow } from "./_messages/taskEvents";
 import { findOpenTurn } from "./_chat/turnStore";
 
 async function listEntityQuestions(
@@ -67,20 +67,22 @@ export async function detachPendingQuestions(
 
 /**
  * The chat's open after-turn question: the newest message is an assistant
- * reply that carries `pendingQuestion`. The card renders only there, so any
- * later message — the answer, or anything else — closes it.
+ * reply that carries `pendingQuestion`. Any later message closes it, except a
+ * system alert ("Sandbox paused"), which answers nothing. The apps show the
+ * card by the same rule (`savedQuestionOf`).
  */
 export async function findOpenChatQuestion(
   db: GenericDatabaseReader<DataModel>,
   parentId: Doc<"messages">["parentId"],
 ): Promise<Doc<"messages"> | null> {
-  const tail = await newestChatRow(db, parentId);
-  const open =
-    tail !== null &&
-    tail.role === "assistant" &&
-    tail.isSystemAlert !== true &&
-    Boolean(tail.pendingQuestion);
-  return open ? tail : null;
+  for await (const row of db
+    .query("messages")
+    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
+    .order("desc")) {
+    if (row.isSystemAlert === true || isTaskEvent(row)) continue;
+    return row.role === "assistant" && row.pendingQuestion ? row : null;
+  }
+  return null;
 }
 
 /** One-off ops escape hatch: detach stale rows for an entity via `npx convex run`. */

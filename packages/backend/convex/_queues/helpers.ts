@@ -228,19 +228,23 @@ export async function usageLimitHoldFor(
     : null;
 }
 
-async function nextRunnableQueuedMessage(
-  ctx: MutationCtx,
+/** The message the queue runs next; `null` when all of them wait for a person. */
+export async function nextRunnableQueuedMessage(
+  ctx: QueryCtx,
   id: ChatQueueId,
   queueHeldAt: number | undefined,
 ): Promise<Doc<"queuedMessages"> | null> {
-  const queue = ctx.db
-    .query("queuedMessages")
-    .withIndex("by_parent_and_order", (q) => q.eq("parentId", id))
-    .order("asc");
+  const queue = () =>
+    ctx.db
+      .query("queuedMessages")
+      .withIndex("by_parent_and_order", (q) => q.eq("parentId", id))
+      .order("asc");
+  const first = await queue().first();
+  if (first === null) return null;
   const askedAt = (await findOpenChatQuestion(ctx.db, id))?.finishedAt;
   const heldBefore = Math.max(askedAt ?? 0, queueHeldAt ?? 0);
-  if (heldBefore === 0) return await queue.first();
-  for await (const message of queue) {
+  if (heldBefore === 0) return first;
+  for await (const message of queue()) {
     if (message.createdAt > heldBefore) return message;
     const stopHoldOnly = askedAt === undefined || message.createdAt > askedAt;
     if (message.shownAsSent === true && stopHoldOnly) return message;
