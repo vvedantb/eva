@@ -1,8 +1,18 @@
 import { DONE_LABELS, type MentionItem } from "@eva/shared";
 import { BOARD_COPY } from "@eva/shared/boardAction";
-import { Suggestion, Suggestions } from "@vvedantb/native-ui/ai";
+import {
+  IconCheck,
+  IconGitMerge,
+  IconHammer,
+  IconLayoutKanban,
+  IconPhoto,
+  IconSparkles,
+  IconWand,
+} from "@tabler/icons-react-native";
+import { Suggestions } from "@vvedantb/native-ui/ai";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useClipboardHasImage } from "@/chat/clipboardImage";
+import { type ChipBlurTarget, GlassChip } from "@/chat/GlassChip";
 
 const CHIP_ENTER = FadeIn.duration(150).reduceMotion(ReduceMotion.System);
 
@@ -16,6 +26,7 @@ function clipChip(text: string): string {
 const NO_SKILLS: readonly MentionItem[] = [];
 
 export function ComposerSuggestions({
+  blurTarget,
   onPaste,
   skills = NO_SKILLS,
   onPickSkill,
@@ -29,6 +40,7 @@ export function ComposerSuggestions({
   onAddToBoard,
   onMarkDone,
 }: {
+  blurTarget: ChipBlurTarget;
   onPaste: () => void;
   skills?: readonly MentionItem[];
   onPickSkill?: (item: MentionItem) => void;
@@ -46,47 +58,85 @@ export function ComposerSuggestions({
   const hasActions = [onResolveConflicts, merge, onRecap, onAddToBoard, onMarkDone].some((action) => action !== undefined);
   if (!hasActions && !hasImage && skills.length === 0 && prediction === null && completion === undefined) return null;
   return (
-    <Animated.View entering={CHIP_ENTER} pointerEvents="box-none" style={{ alignItems: "flex-start", paddingBottom: 8 }}>
-      <Suggestions className="w-auto max-w-full" contentContainerClassName="px-3">
+    <Animated.View entering={CHIP_ENTER} pointerEvents="box-none" style={{ alignItems: "flex-start" }}>
+      <Suggestions className="w-auto max-w-full" contentContainerClassName="px-3 py-2">
         {onResolveConflicts ? (
-          <Suggestion suggestion="Resolve conflicts" onPress={onResolveConflicts} testID="resolve-conflicts-chip">
-            Resolve conflicts
-          </Suggestion>
+          <GlassChip
+            icon={IconHammer}
+            label="Resolve conflicts"
+            onPress={onResolveConflicts}
+            blurTarget={blurTarget}
+            testID="resolve-conflicts-chip"
+          />
         ) : null}
         {merge ? (
-          <Suggestion suggestion={merge.label} onPress={merge.onPress} testID="merge-pr-chip">
-            {merge.label}
-          </Suggestion>
+          <GlassChip icon={IconGitMerge} label={merge.label} onPress={merge.onPress} blurTarget={blurTarget} testID="merge-pr-chip" />
         ) : null}
         {onRecap ? (
-          <Suggestion suggestion="Recap chat" onPress={onRecap} testID="recap-chip">
-            Recap chat
-          </Suggestion>
+          <GlassChip icon={IconSparkles} label="Recap chat" onPress={onRecap} blurTarget={blurTarget} testID="recap-chip" />
         ) : null}
-        {onAddToBoard ? <Suggestion suggestion={BOARD_COPY.add.label} onPress={onAddToBoard} testID="add-to-board-chip" /> : null}
-        {onMarkDone ? <Suggestion suggestion={DONE_LABELS.markDone} onPress={onMarkDone} testID="mark-done-chip" /> : null}
+        {onAddToBoard ? (
+          <GlassChip
+            icon={IconLayoutKanban}
+            label={BOARD_COPY.add.label}
+            onPress={onAddToBoard}
+            blurTarget={blurTarget}
+            testID="add-to-board-chip"
+          />
+        ) : null}
+        {onMarkDone ? (
+          <GlassChip icon={IconCheck} label={DONE_LABELS.markDone} onPress={onMarkDone} blurTarget={blurTarget} testID="mark-done-chip" />
+        ) : null}
         {prediction !== null ? (
-          <Suggestion suggestion={prediction} onPress={() => onUsePrediction?.(prediction)} testID="prediction-chip">
-            {clipChip(prediction)}
-          </Suggestion>
+          <GlassChip
+            icon={IconWand}
+            label={clipChip(prediction)}
+            accessibilityLabel={prediction}
+            onPress={() => onUsePrediction?.(prediction)}
+            blurTarget={blurTarget}
+            testID="prediction-chip"
+          />
         ) : null}
-        {completion !== undefined ? <CompletionSuggestion completion={completion} onUse={(rest) => onUseCompletion?.(rest)} /> : null}
-        {hasImage ? <Suggestion suggestion="Paste image" onPress={onPaste} testID="paste-image-chip" /> : null}
+        {completion !== undefined ? (
+          <CompletionChip completion={completion} onUse={(rest) => onUseCompletion?.(rest)} blurTarget={blurTarget} />
+        ) : null}
+        {hasImage ? (
+          <GlassChip icon={IconPhoto} label="Paste image" onPress={onPaste} blurTarget={blurTarget} testID="paste-image-chip" />
+        ) : null}
         {skills.map((skill) => (
-          <Suggestion key={skill.id} suggestion={`Add /${skill.label} to your message`} onPress={() => onPickSkill?.(skill)}>
-            {`/${skill.label}`}
-          </Suggestion>
+          <GlassChip
+            key={skill.id}
+            icon={IconSparkles}
+            iconTone="primary"
+            label={`/${skill.label}`}
+            accessibilityLabel={`Add /${skill.label} to your message`}
+            onPress={() => onPickSkill?.(skill)}
+            blurTarget={blurTarget}
+          />
         ))}
       </Suggestions>
     </Animated.View>
   );
 }
 
-function CompletionSuggestion({ completion, onUse }: { completion: string; onUse: (rest: string) => void }) {
+function CompletionChip({
+  completion,
+  onUse,
+  blurTarget,
+}: {
+  completion: string;
+  onUse: (rest: string) => void;
+  blurTarget?: ChipBlurTarget;
+}) {
   return (
-    <Suggestion suggestion={`Finish with "${completion.trim()}"`} onPress={() => onUse(completion)} testID="completion-chip">
-      {`…${clipChip(completion)}`}
-    </Suggestion>
+    <GlassChip
+      icon={IconWand}
+      label={`…${clipChip(completion)}`}
+      accessibilityLabel={`Finish with "${completion.trim()}"`}
+      onPress={() => onUse(completion)}
+      blurTarget={blurTarget}
+      testID="completion-chip"
+    />
   );
 }
 
@@ -94,8 +144,8 @@ export function FieldCompletion({ completion, onUse }: { completion: string | un
   if (completion === undefined) return null;
   return (
     <Animated.View entering={CHIP_ENTER}>
-      <Suggestions>
-        <CompletionSuggestion completion={completion} onUse={onUse} />
+      <Suggestions contentContainerClassName="py-2">
+        <CompletionChip completion={completion} onUse={onUse} />
       </Suggestions>
     </Animated.View>
   );

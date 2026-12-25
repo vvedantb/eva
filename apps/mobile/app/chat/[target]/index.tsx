@@ -72,7 +72,8 @@ import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { BlurTargetView } from "expo-blur";
+import { useRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -136,6 +137,7 @@ import { ChatAsksPanel } from "@/chat/ChatAsksPanel";
 import { PendingQuotesPanel, type Quotes, ReplyQuote, useQuotes } from "@/chat/Quotes";
 import { FloatingChips } from "@/chat/FloatingChips";
 import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
+import type { ChipBlurTarget } from "@/chat/GlassChip";
 import { PendingReviewCommentChips } from "@/chat/PendingReviewCommentChips";
 import { BackgroundProcessesChip } from "@/chat/BackgroundProcessesChip";
 import { useSkillSuggestions } from "@/chat/useSkillSuggestions";
@@ -226,6 +228,7 @@ export default function ChatScreen() {
   const { mineByMessageId: mine, agentReports } = groupChatFeedback(feedbackRows ?? [], me ?? undefined);
   const { cards, outputs, loading: cardsLoading } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId, chat?.project?.id);
   const [seenRows] = useState(createSeenRows);
+  const transcriptRef = useRef<ComponentRef<typeof View>>(null);
   const [floatingChipsHeight, setFloatingChipsHeight] = useState(0);
   const restore = useTurnRestore();
   const messageMenu = useMessageMenu(restore.request);
@@ -516,6 +519,7 @@ export default function ChatScreen() {
         ) : null}
         <SeenRowsContext.Provider value={seenRows}>
         <SwipeDetailsProvider>
+        <BlurTargetView ref={transcriptRef} style={{ flex: 1, backgroundColor: EVA_THEME[scheme].background }}>
         <ConversationList
           inverted
           onViewableItemsChanged={seenRows.onViewableItemsChanged}
@@ -641,6 +645,7 @@ export default function ChatScreen() {
             );
           }}
         />
+        </BlurTargetView>
         </SwipeDetailsProvider>
       </SeenRowsContext.Provider>
         {restore.dialog}
@@ -661,6 +666,7 @@ export default function ChatScreen() {
             canRecap={visible.length > 0}
             closedReason={closedReason}
             onStop={stopTurn}
+            chipBlurTarget={transcriptRef}
             onFloatingChipsHeight={setFloatingChipsHeight}
             onMarkDone={
               ownSession && sessionTarget && !sessionTarget.archived
@@ -725,6 +731,7 @@ function ChatDock({
   onStop,
   banners,
   onMarkDone,
+  chipBlurTarget,
   onFloatingChipsHeight,
   panels,
   usageLimitFailure,
@@ -747,6 +754,7 @@ function ChatDock({
   onStop: (() => void) | undefined;
   banners: ReactNode;
   onMarkDone: (() => void) | undefined;
+  chipBlurTarget: ChipBlurTarget;
   onFloatingChipsHeight: (height: number) => void;
   panels: ReactNode;
   usageLimitFailure: string | undefined;
@@ -971,6 +979,7 @@ function ChatDock({
       <FloatingChips onHeight={onFloatingChipsHeight}>
         {showsComposer ? (
           <ComposerSuggestions
+            blurTarget={chipBlurTarget}
             onPaste={() => void attachments.paste()}
             skills={suggestions.chips}
             onPickSkill={(item) => {
