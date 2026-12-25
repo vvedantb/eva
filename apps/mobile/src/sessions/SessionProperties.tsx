@@ -1,6 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { BOARD_COLUMN_LABELS, PRIORITY_LABELS, boardColumn } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { useRepoTags } from "@eva/shared/pointInTimeQuery";
 import { isPendingSession } from "@eva/shared/quickTaskSessionPage";
 import { canEditTaskText } from "@eva/shared/taskDetail";
 import { IconFolder, IconTag } from "@tabler/icons-react-native";
@@ -59,7 +60,7 @@ export function SessionProperties({
 }) {
   const insets = useSafeAreaInsets();
   const projects = useQuery(api.projects.list, { repoId });
-  const allTags = useQuery(api.sessions.listTags, { repoId }) ?? [];
+  const allTags = useRepoTags({ repoId }) ?? [];
   const readOnly = task.deletedAt !== undefined;
   const runFacts = useQuery(api.sessions.getRunFacts, { sessionId: task._id });
   const model = useTaskChatModel(task._id);

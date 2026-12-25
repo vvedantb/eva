@@ -71,6 +71,12 @@ export const useMentionData = pointInTimeQuery(
   60_000,
 );
 
+export const useRepoTags = pointInTimeQuery(
+  (client, args: { repoId: Id<"githubRepos"> }) =>
+    client.query(api.sessions.listTags, args),
+  60_000,
+);
+
 const useOtherRepoMentionSearch = pointInTimeQuery(
   (client, args: { repoId: Id<"githubRepos">; query: string }) =>
     client.query(api.mentions.searchOtherRepos, args),

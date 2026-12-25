@@ -30,6 +30,7 @@ import { ModelChip } from "@/chat/ModelChip";
 import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
+import { useRepoTags } from "@eva/shared/pointInTimeQuery";
 import { newWorkButtons, newWorkMoreChips, type NewWorkSubmit } from "@eva/shared/newWork";
 import dayjs from "@eva/shared/dates";
 import { taskCompletionContext, useInlineSuggestion } from "@eva/shared/inlineSuggestion";
@@ -94,7 +95,7 @@ function NewWorkForm({
   const [picked, setPicked] = useState<Id<"githubRepos">>(initialRepo._id);
   const repo = repos.find((candidate) => candidate._id === picked) ?? initialRepo;
   const repoArgs = { repoId: repo._id };
-  const repoTags = useQuery(api.sessions.listTags, repoArgs);
+  const repoTags = useRepoTags(repoArgs);
   const projects = useQuery(api.projects.list, repoArgs);
   const submitNewWork = useMutation(api.sessions.submitNewWork);
   const saveDraft = useMutation(api.sessions.saveDraft);
