@@ -34,22 +34,41 @@ type StandupEntry = {
   publishedAt: number;
 };
 
-async function publishedStandups(
-  db: DatabaseReader,
-  automationId: Id<"automations">,
-): Promise<StandupEntry[]> {
-  const runs = await db
+function successfulRuns(db: DatabaseReader, automationId: Id<"automations">) {
+  return db
     .query("automationRuns")
     .withIndex("by_automation_and_status", (q) =>
       q.eq("automationId", automationId).eq("status", "success"),
     )
-    .order("desc")
-    .take(ENTRY_LIMIT);
-  return runs.flatMap((run) =>
-    run.resultSummary && run.finishedAt
-      ? [{ id: run._id, content: run.resultSummary, publishedAt: run.finishedAt }]
-      : [],
-  );
+    .order("desc");
+}
+
+function toStandupEntry(run: Doc<"automationRuns">): StandupEntry | null {
+  return run.resultSummary && run.finishedAt
+    ? { id: run._id, content: run.resultSummary, publishedAt: run.finishedAt }
+    : null;
+}
+
+async function publishedStandups(
+  db: DatabaseReader,
+  automationId: Id<"automations">,
+): Promise<StandupEntry[]> {
+  const runs = await successfulRuns(db, automationId).take(ENTRY_LIMIT);
+  return runs.map(toStandupEntry).filter((entry) => entry !== null);
+}
+
+async function latestStandup(
+  db: DatabaseReader,
+  automationId: Id<"automations">,
+): Promise<StandupEntry | null> {
+  let scanned = 0;
+  for await (const run of successfulRuns(db, automationId)) {
+    const entry = toStandupEntry(run);
+    if (entry) return entry;
+    scanned += 1;
+    if (scanned === ENTRY_LIMIT) break;
+  }
+  return null;
 }
 
 function getStandupRead(
@@ -82,12 +101,12 @@ export const standupStatus = authQuery({
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return off;
     const automation = await findStandupAutomation(ctx.db, args.repoId);
     if (automation?.enabled !== true) return off;
-    const [[latest], read] = await Promise.all([
-      publishedStandups(ctx.db, automation._id),
+    const [latest, read] = await Promise.all([
+      latestStandup(ctx.db, automation._id),
       getStandupRead(ctx.db, ctx.userId, args.repoId),
     ]);
     const unread =
-      latest !== undefined && latest.publishedAt > (read?.lastReadAt ?? 0);
+      latest !== null && latest.publishedAt > (read?.lastReadAt ?? 0);
     return { enabled: true, unreadAt: unread ? latest.publishedAt : null };
   },
 });

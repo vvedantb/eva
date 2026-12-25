@@ -28,6 +28,8 @@ import {
 } from "@eva/shared/parseActivitySteps";
 import { formatDuration } from "@eva/shared/duration";
 import { splitStepsAtQuestions, type QuestionSplitChunk } from "@eva/shared";
+import { logWithRowAnswers } from "@eva/shared/pendingQuestion";
+import { prewarm } from "@/lib/convexPrefetch";
 import { AssistantQuestionRecord } from "@/lib/components/chat/_components/AssistantQuestionCards";
 import { useActivityLayout } from "@/lib/hooks/useActivityLayout";
 import { SandboxStartupIndicator } from "@/lib/components/sandbox/SandboxStartupIndicator";
@@ -228,13 +230,7 @@ function ActivityTimeline(props: ActivityTimelineProps) {
   const chunks = splitStepsAtQuestions(props.steps);
   if (chunks.length === 1) return <ActivityTasks {...props} />;
   if (!props.isStreaming && props.duration && props.layout === "folded") {
-    return (
-      <FoldedQuestionTimeline
-        {...props}
-        duration={props.duration}
-        chunks={chunks}
-      />
-    );
+    return <FoldedQuestionTimeline {...props} duration={props.duration} />;
   }
   return <QuestionChunks {...props} chunks={chunks} />;
 }
@@ -273,42 +269,101 @@ function QuestionChunks({
   });
 }
 
-function FoldedQuestionTimeline({
-  duration,
-  onRequestFullDetail,
-  ...props
-}: Omit<ActivityTimelineProps, "steps" | "duration"> & {
-  duration: string;
-  chunks: QuestionSplitChunk<ActivityStep>[];
-}) {
+function FoldedQuestionTimeline(
+  props: ActivityTimelineProps & { duration: string },
+) {
   const [open, setOpen] = useState(false);
+  return (
+    <FoldedTimeline
+      {...props}
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) props.onRequestFullDetail?.();
+      }}
+    />
+  );
+}
+
+type FoldState = "untouched" | "open" | "closed";
+
+function FetchedTimeline({
+  activityLog,
+  messageId,
+  ...props
+}: Omit<ActivityTimelineProps, "steps" | "onRequestFullDetail"> & {
+  activityLog: string;
+  messageId: string;
+  duration: string;
+}) {
+  const [fold, setFold] = useState<FoldState>("untouched");
+  const fullLog = useQuery(
+    api.messages.activityLogById,
+    fold === "untouched" ? "skip" : { messageId },
+  );
+  const log = fullLog ? logWithRowAnswers(fullLog, activityLog) : activityLog;
+  const prefetch = () => prewarm(api.messages.activityLogById, { messageId });
+  return (
+    <FoldedTimeline
+      {...props}
+      steps={parseActivitySteps(log) ?? []}
+      open={fold === "open" && fullLog !== undefined}
+      loading={fold === "open" && fullLog === undefined}
+      onOpenChange={() => setFold(fold === "open" ? "closed" : "open")}
+      onIntent={prefetch}
+    />
+  );
+}
+
+function FoldedTimeline({
+  duration,
+  steps,
+  open,
+  loading = false,
+  onOpenChange,
+  onIntent,
+  ...props
+}: ActivityTimelineProps & {
+  duration: string;
+  open: boolean;
+  loading?: boolean;
+  onOpenChange: (open: boolean) => void;
+  onIntent?: () => void;
+}) {
+  const chunks = splitStepsAtQuestions(steps);
   return (
     <>
       <Collapsible
         className="group text-sm"
         open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (next) onRequestFullDetail?.();
-        }}
+        onOpenChange={onOpenChange}
       >
         <div className="border-b border-border pb-1.5">
-          <AgentTraceCollapsibleTrigger>
+          <AgentTraceCollapsibleTrigger
+            aria-busy={loading || undefined}
+            onPointerEnter={onIntent}
+            onFocus={onIntent}
+          >
             <AgentTraceLine>
-              <AgentTraceTitle>{`Worked for ${duration}`}</AgentTraceTitle>
+              <AgentTraceTitle
+                shimmer={loading}
+              >{`Worked for ${duration}`}</AgentTraceTitle>
             </AgentTraceLine>
           </AgentTraceCollapsibleTrigger>
         </div>
-        <CollapsibleContent className="mt-2">
-          <QuestionChunks
-            {...props}
-            {...(onRequestFullDetail ? { onRequestFullDetail } : {})}
-          />
-        </CollapsibleContent>
+        {chunks.length === 1 ? (
+          <CollapsibleContent>
+            <ActivityTasks {...props} steps={steps} className="mt-2" />
+          </CollapsibleContent>
+        ) : (
+          <CollapsibleContent className="mt-2">
+            <QuestionChunks {...props} chunks={chunks} />
+          </CollapsibleContent>
+        )}
       </Collapsible>
       {open
         ? null
-        : props.chunks.map((chunk, index) =>
+        : chunks.map((chunk, index) =>
             chunk.question ? (
               <AssistantQuestionRecord
                 key={chunk.question.toolUseId ?? index}
@@ -343,6 +398,7 @@ function useFullActivityLog(messageId: string | undefined) {
 
 export function ActivityLogDisplay({
   activityLog,
+  stepsFolded,
   messageId,
   name,
   icon,
@@ -351,6 +407,7 @@ export function ActivityLogDisplay({
   onOpenFile,
 }: {
   activityLog: string;
+  stepsFolded?: boolean;
   messageId?: string;
   name?: string;
   icon?: ReactNode;
@@ -368,7 +425,23 @@ export function ActivityLogDisplay({
     return null;
   }
 
-  const steps = parseActivitySteps(fullLog ?? activityLog);
+  if (stepsFolded && messageId && duration) {
+    return (
+      <FetchedTimeline
+        activityLog={activityLog}
+        messageId={messageId}
+        duration={duration}
+        name={name}
+        icon={icon}
+        onOpenFile={onOpenFile}
+        layout={layout}
+      />
+    );
+  }
+
+  const steps = parseActivitySteps(
+    fullLog ? logWithRowAnswers(fullLog, activityLog) : activityLog,
+  );
 
   if (steps) {
     return (

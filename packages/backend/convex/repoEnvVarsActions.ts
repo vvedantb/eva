@@ -21,7 +21,7 @@ export const revealValue = action({
       internal.repoEnvVars.getAllInternal,
       { repoId: args.repoId },
     );
-    return decryptStoredEntry(vars, args.key);
+    return await decryptStoredEntry(vars, args.key);
   },
 });
 
@@ -37,7 +37,7 @@ export const upsertVar = action({
   handler: async (ctx, args) => {
     await rejectSandboxCaller(ctx);
     await getActionRepoWithAccess(ctx, args.repoId);
-    const stored = encryptValue(args.value);
+    const stored = await encryptValue(args.value);
     await ctx.runMutation(internal.repoEnvVars.upsertVarInternal, {
       repoId: args.repoId,
       key: args.key,

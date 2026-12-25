@@ -112,3 +112,28 @@ export function logWithMessageAnswers(
   });
   return changed ? JSON.stringify(next) : undefined;
 }
+
+/**
+ * `fullLog` with the answers the transcript row already shows. The stored log
+ * lacks an answer that came as a chat message (`logWithMessageAnswers`). Both
+ * logs hold the turn's questions in the same order.
+ */
+export function logWithRowAnswers(fullLog: string, rowLog: string): string {
+  if (!rowLog.includes('"answers"')) return fullLog;
+  try {
+    const full = questionLogSchema.safeParse(JSON.parse(fullLog));
+    const row = questionLogSchema.safeParse(JSON.parse(rowLog));
+    if (!full.success || !row.success) return fullLog;
+    const rowQuestions = row.data.filter((step) => step.type === "question");
+    let next = 0;
+    return JSON.stringify(
+      full.data.map((step) => {
+        if (step.type !== "question") return step;
+        const answers = rowQuestions[next++]?.answers;
+        return answers && isOpenQuestionStep(step) ? { ...step, answers } : step;
+      }),
+    );
+  } catch {
+    return fullLog;
+  }
+}

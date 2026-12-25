@@ -2,6 +2,7 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect } from "react";
 import { useQueryState } from "nuqs";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
+import { useIsHiddenSandboxTab } from "@/lib/hooks/simpleViewHidden";
 import { api, type Doc, type SandboxOwner } from "@eva/backend";
 import {
   filesRootParser,
@@ -89,6 +90,7 @@ export function SandboxPanel({
   miniPlayer,
 }: SandboxPanelProps) {
   const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
+  const isHiddenTab = useIsHiddenSandboxTab();
   const sessionId = session._id;
   const { sandboxId, repoId, planContent } = session;
   const binding = useSessionChatBinding({ session, chat, isRouteActive });
@@ -136,6 +138,11 @@ export function SandboxPanel({
     sandboxId,
     repoId,
     isActive,
+    isOpen:
+      isRouteActive &&
+      !collapsed &&
+      activeTab === "files" &&
+      !isHiddenTab("files"),
     rootPath: filesRoot || undefined,
   });
   const allCustomTabs = useHeldQuery(

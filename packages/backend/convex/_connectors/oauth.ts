@@ -8,7 +8,7 @@ import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { decryptValue, encryptValue } from "../encryption";
 import { refreshOnce } from "../_shared/tokenRefresh";
-import type { storedTokenValidator } from "./tokens";
+import { readLogin, type storedTokenValidator } from "./tokens";
 import {
   connectorActorValidator,
   connectorProviderValidator,
@@ -19,7 +19,6 @@ import {
   type ConnectorProvider,
 } from "./providers";
 
-const EXPIRY_SKEW_MS = 60 * 1000;
 const DEFAULT_ACCESS_TTL_MS = 24 * 60 * 60 * 1000;
 const USE_UNTIL_REJECTED_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 const TOKEN_REQUEST_TIMEOUT_MS = 15_000;
@@ -179,10 +178,10 @@ async function storeToken(
     connectedBy: args.connectedBy,
     provider: args.provider,
     actor: args.actor,
-    accessToken: encryptValue(args.accessToken),
+    accessToken: await encryptValue(args.accessToken),
     accessTokenExpiresAt: args.accessTokenExpiresAt,
     refreshToken:
-      args.refreshToken === null ? null : encryptValue(args.refreshToken),
+      args.refreshToken === null ? null : await encryptValue(args.refreshToken),
     refreshTokenExpiresAt: args.refreshTokenExpiresAt,
     workspaceId: args.workspaceId,
     workspaceName: args.workspaceName,
@@ -236,38 +235,39 @@ export const completeAuthorization = internalAction({
   },
 });
 
-export async function resolveAccessToken(
+async function resolveAccessToken(
   ctx: ActionCtx,
   teamId: Id<"teams">,
   provider: ConnectorProvider,
-  rejected: string | null = null,
+  rejected: string | null,
 ): Promise<string | null> {
   return await refreshOnce<string | null>(
     ctx,
     `connector:${teamId}:${provider}`,
     async () => {
-      const stored = await ctx.runQuery(
-        internal._connectors.tokens.getStoredToken,
-        { teamId, provider },
-      );
-      if (!stored || stored.status === "needsReconnect") {
-        return { kind: "settled", value: null };
-      }
-      const current = decryptValue(stored.accessToken);
-      const fresh = stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > Date.now();
-      if (fresh && current !== rejected) {
-        return { kind: "settled", value: current };
-      }
+      const login = await readLogin(ctx, teamId, provider, rejected);
+      if (login.kind === "settled") return login;
       return {
         kind: "expired",
         refresh: () =>
-          refreshStoredToken(ctx, provider, stored, () =>
+          refreshStoredToken(ctx, provider, login.stored, () =>
             resolveAccessToken(ctx, teamId, provider, rejected),
           ),
       };
     },
   );
 }
+
+export const renewAccessToken = internalAction({
+  args: {
+    teamId: v.id("teams"),
+    provider: connectorProviderValidator,
+    rejected: v.union(v.string(), v.null()),
+  },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args): Promise<string | null> =>
+    await resolveAccessToken(ctx, args.teamId, args.provider, args.rejected),
+});
 
 async function refreshStoredToken(
   ctx: ActionCtx,
@@ -287,7 +287,7 @@ async function refreshStoredToken(
   let token: TokenResponse;
   try {
     token = await postToken(provider, "refreshUrl", {
-      refresh_token: decryptValue(stored.refreshToken),
+      refresh_token: await decryptValue(stored.refreshToken),
       grant_type: "refresh_token",
     });
   } catch (error) {
@@ -309,10 +309,10 @@ async function refreshStoredToken(
     {
       id: stored._id,
       expectedRefreshToken: stored.refreshToken,
-      accessToken: encryptValue(token.access_token),
+      accessToken: await encryptValue(token.access_token),
       accessTokenExpiresAt: parseExpiryMs(token.expires_in, true),
       refreshToken: token.refresh_token
-        ? encryptValue(token.refresh_token)
+        ? await encryptValue(token.refresh_token)
         : stored.refreshToken,
       scopes: scopeString(token.scope),
     },
@@ -340,7 +340,7 @@ export const revokeAndDelete = internalAction({
           method: "POST",
           headers: clientHeaders(clientId, clientSecret),
           body: formBody({
-            token: decryptValue(accessToken),
+            token: await decryptValue(accessToken),
             client_id: clientId,
           }),
         });

@@ -18,9 +18,9 @@ Eva accepts two kinds of bearer token:
 | -------------------------------------- | ------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------- |
 | Clerk JWT access token                 | Clerk                                 | `authenticateClerkBearer` checks signature, issuer and expiry locally | The user                                       |
 | Clerk opaque token                     | Clerk                                 | `authenticateClerkBearer` falls back to `verifyAccessToken`          | The user                                       |
-| Sandbox (`aud: mcp-internal`)          | Eva, HS256 with `MCP_INTERNAL_SECRET` | `verifyAccessToken` checks the signature and claims                  | The user, plus `scopedRepoId`, entity and chat |
+| Sandbox (`aud: mcp-internal`)          | Eva, HS256 with `MCP_INTERNAL_SECRET` | `authenticateMcpToken` checks the signature, the claims and that the session is still open | The user, plus `scopedRepoId`, entity and chat |
 
-`authenticateMcpToken` checks `isInternalToken` first. A sandbox token goes straight to `verifyAccessToken` and never reaches the Clerk JWT path, which would reject its HS256 signature. A Clerk JWT that fails the local check is not retried with Clerk.
+`authenticateMcpToken` checks `isInternalToken` first. It checks a sandbox token inside the HTTP action, with no Node action, on every request. No result is cached, so a token stops working on the first request after its session ends. A sandbox token that fails gets the same check again in `verifyAccessToken`, because Node's base64 decoder is more lenient, and then Clerk's check. It never reaches the Clerk JWT path. A Clerk JWT that fails the local check is not retried with Clerk.
 
 Eva no longer signs `mcp-oauth` tokens. Every MCP client had to sign in again when this change shipped.
 
@@ -44,6 +44,10 @@ Sandbox signing (`SANDBOX_JWT_*`, `/.well-known/openid-configuration`, `/.well-k
 ### Code Injection Defense
 
 Tools that put user input into Convex query code (`get_document`, `count_table`) use `JSON.stringify()`, not string concatenation.
+
+### Stored Secrets
+
+`encryption.ts` seals env vars and provider tokens with AES-256-GCM through WebCrypto, so Node actions and HTTP actions share one implementation. The connector gateway decrypts only the token and env keys of the connector in the request. Refresh tokens are read in Node only (`_connectors/oauth.ts`).
 
 ## Environment Variables (Convex)
 

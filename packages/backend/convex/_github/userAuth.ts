@@ -71,10 +71,10 @@ async function storeToken(
 ): Promise<void> {
   await ctx.runMutation(internal._github.userTokens.putStoredToken, {
     userId,
-    accessToken: encryptValue(token.accessToken),
+    accessToken: await encryptValue(token.accessToken),
     accessTokenExpiresAt: token.accessTokenExpiresAt,
     refreshToken:
-      token.refreshToken === null ? null : encryptValue(token.refreshToken),
+      token.refreshToken === null ? null : await encryptValue(token.refreshToken),
     refreshTokenExpiresAt: token.refreshTokenExpiresAt,
   });
 }
@@ -113,7 +113,7 @@ async function resolveUserAccessToken(
     if (!stored) return { kind: "settled", value: null };
     const now = Date.now();
     if (stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > now) {
-      return { kind: "settled", value: decryptValue(stored.accessToken) };
+      return { kind: "settled", value: await decryptValue(stored.accessToken) };
     }
     const { refreshToken } = stored;
     if (
@@ -127,7 +127,7 @@ async function resolveUserAccessToken(
       refresh: async () => {
         try {
           const { authentication } = await getOAuthApp().refreshToken({
-            refreshToken: decryptValue(refreshToken),
+            refreshToken: await decryptValue(refreshToken),
           });
           const refreshed = toResolvedToken(authentication);
           await storeToken(ctx, userId, refreshed);

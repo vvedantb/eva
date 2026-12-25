@@ -76,12 +76,18 @@ export const updateDeploymentStatus = internalMutation({
     if (!session) return null;
     const next = advanceDeploymentPoll(session, args, observation);
     if (!next) return null;
-    await ctx.db.patch(args.sessionId, next);
+    if (
+      session.deploymentPoll?.phase !== next.deploymentPoll.phase ||
+      session.deploymentStatus !== next.deploymentStatus ||
+      session.deploymentUrl !== next.deploymentUrl
+    ) {
+      await ctx.db.patch(args.sessionId, next);
+    }
     if (next.deploymentPoll.phase === "polling") {
       await ctx.scheduler.runAfter(
         POLL_INTERVAL_MS,
         internal.taskWorkflowActions.pollSessionDeploymentStatus,
-        { ...args, generation: next.deploymentPoll.generation, attempt: next.deploymentPoll.attempt },
+        { ...args, generation: next.deploymentPoll.generation, attempt: args.attempt + 1 },
       );
     }
     return null;

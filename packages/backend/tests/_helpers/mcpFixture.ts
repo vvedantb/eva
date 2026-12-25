@@ -1,7 +1,7 @@
 import { convexTest } from "convex-test";
 import { v } from "convex/values";
 import { internal } from "../../convex/_generated/api";
-import { internalAction } from "../../convex/_generated/server";
+import { internalQuery } from "../../convex/_generated/server";
 import schema from "../../convex/schema";
 import { modules } from "./convexModules";
 
@@ -9,9 +9,9 @@ export async function mcpFixture() {
   let discoveries = 0;
   const t = convexTest(schema, {
     ...modules,
-    "../convex/mcp/routes.ts": async () => ({
-      getDecryptedRepoEnvVars: internalAction({
-        args: { repoId: v.string() },
+    "../convex/repoEnvVars.ts": async () => ({
+      getAllInternal: internalQuery({
+        args: { repoId: v.id("githubRepos") },
         handler: async () => {
           discoveries++;
           return [];

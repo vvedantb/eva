@@ -1,19 +1,44 @@
 export const TRANSCRIPT_TAIL_MESSAGES = 10;
 
-export function transcriptTailArgs<P>(parentId: P) {
-  return { parentId, tail: TRANSCRIPT_TAIL_MESSAGES };
+const FAST_DEVICE_CLOCK_SLACK_MS = 60_000;
+
+/**
+ * The one subscription an open chat follows: its newest rows as of `now`, and
+ * every row after them. Keep the result while the chat is open; new args are a
+ * new subscription.
+ */
+export function transcriptOpenArgs<P>(parentId: P, now: number) {
+  return {
+    parentId,
+    tail: TRANSCRIPT_TAIL_MESSAGES,
+    openedAt: now - FAST_DEVICE_CLOCK_SLACK_MS,
+  };
 }
 
-export function transcriptLiveArgs<P>(
-  parentId: P,
-  tail: ReadonlyArray<{ _creationTime: number }>,
-) {
-  const oldest = tail[0];
-  const since =
-    tail.length < TRANSCRIPT_TAIL_MESSAGES || oldest === undefined
-      ? 0
-      : oldest._creationTime;
-  return { parentId, since };
+export interface TranscriptFeed<P, R> {
+  args: ReturnType<typeof transcriptOpenArgs<P>>;
+  rows: R[] | undefined;
+}
+
+/**
+ * Takes in a new result. On a device clock over a minute fast, `openedAt` lies
+ * in the server's future, so each new message pushes the oldest row out. The
+ * feed then moves `openedAt` back to that row and keeps its rows until the
+ * wider result arrives.
+ */
+export function nextTranscriptFeed<P, R extends { _creationTime: number }>(
+  feed: TranscriptFeed<P, R>,
+  rows: R[],
+): TranscriptFeed<P, R> {
+  const oldest = feed.rows?.[0]?._creationTime;
+  const lostOldest =
+    oldest !== undefined &&
+    feed.args.openedAt > oldest &&
+    rows[0] !== undefined &&
+    rows[0]._creationTime > oldest;
+  return lostOldest
+    ? { args: { ...feed.args, openedAt: oldest }, rows: feed.rows }
+    : { args: feed.args, rows };
 }
 
 export const OLDER_TRANSCRIPT_FIRST_PAGE = 50;

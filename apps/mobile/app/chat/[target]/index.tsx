@@ -1115,6 +1115,7 @@ function ChatMessageRow({
     isPlainTextReply({
       content: message.content,
       activityLog: message.activityLog,
+      stepsFolded: message.stepsFolded,
       errorType: message.errorType,
       hasMedia: (message.media?.length ?? 0) > 0,
     });
@@ -1127,6 +1128,7 @@ function ChatMessageRow({
       messageId={message._id}
       content={message.content}
       activityLog={message.activityLog}
+      stepsFolded={message.stepsFolded}
       duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
       hideTrace={evaBubble || evaTeammate}
       hideOpenQuestion={hideOpenQuestion}

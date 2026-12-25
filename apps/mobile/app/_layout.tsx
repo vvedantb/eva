@@ -25,8 +25,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
-import { CONVEX_URL, PUBLISHABLE_KEY } from "@/config";
-import { StableConvexClient } from "@/convex/StableConvexClient";
+import { PUBLISHABLE_KEY } from "@/config";
+import { convex } from "@/convex/client";
 import { AccentRepaint } from "@/settings/customTheme";
 import { restoreThemeMode } from "@/settings/themeMode";
 import {
@@ -47,8 +47,6 @@ void loadLastCrash();
 void restoreThemeMode();
 
 const accentRepaintLayout = ({ children }: { children: ReactNode }) => <AccentRepaint>{children}</AccentRepaint>;
-
-const convex = new StableConvexClient(CONVEX_URL, { unsavedChangesWarning: false });
 
 function useConvexClerkAuth(): ReturnType<typeof useAuth> {
   const auth = useAuth();

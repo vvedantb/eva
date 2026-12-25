@@ -38,6 +38,12 @@ export const CONVEX_FUNCTIONS_READY_ATTEMPTS = 60;
 export const CONVEX_AUTH_ENV_MISSING_LOG_LINE =
   "is used in auth config file but its value was not set";
 
+/** `convex dev` prints this when stored documents do not match the schema, then waits for a code or data change. */
+export const CONVEX_SCHEMA_INVALID_LOG_LINE = "Schema validation failed";
+
+/** `convex dev` prints this at the start of every push, retries included. */
+export const CONVEX_PUSH_STARTED_LOG_LINE = "Preparing Convex functions";
+
 function findLocalDeploymentConfig(repoDir: string): string {
   return `find ${repoDir} -name node_modules -prune -o -path "*/.convex/local/*/config.json" -print`;
 }

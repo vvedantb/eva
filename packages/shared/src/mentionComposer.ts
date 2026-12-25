@@ -185,21 +185,19 @@ export function isClaudeSkillSourcePath(sourcePath: string | undefined): boolean
 interface RepoSkillCandidate {
   title: string;
   sourcePath?: string;
-  available: boolean;
 }
 
 export function selectRepoSkillsForProvider<TSkill extends RepoSkillCandidate>(
   skills: ReadonlyArray<TSkill>,
   provider: AIProvider | undefined,
 ): TSkill[] {
-  const available = skills.filter((skill) => skill.available);
   const genericTitles = new Set(
-    available.filter((skill) => !isClaudeSkillSourcePath(skill.sourcePath)).map((skill) => skill.title),
+    skills.filter((skill) => !isClaudeSkillSourcePath(skill.sourcePath)).map((skill) => skill.title),
   );
   const claudeTitles = new Set(
-    available.filter((skill) => isClaudeSkillSourcePath(skill.sourcePath)).map((skill) => skill.title),
+    skills.filter((skill) => isClaudeSkillSourcePath(skill.sourcePath)).map((skill) => skill.title),
   );
-  return available.filter((skill) => {
+  return skills.filter((skill) => {
     const claudeOnly = isClaudeSkillSourcePath(skill.sourcePath);
     if (provider === "claude") return claudeOnly || !claudeTitles.has(skill.title);
     if (provider !== undefined) return !claudeOnly;

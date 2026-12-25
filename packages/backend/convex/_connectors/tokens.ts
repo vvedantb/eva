@@ -1,7 +1,13 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
-import { internalMutation, internalQuery } from "../_generated/server";
+import { internal } from "../_generated/api";
+import {
+  internalMutation,
+  internalQuery,
+  type ActionCtx,
+} from "../_generated/server";
+import { decryptValue } from "../encryption";
 import { getTeamMembership } from "../functions";
 import type { ConnectorProvider } from "./providers";
 import {
@@ -65,6 +71,35 @@ export const getStoredToken = internalQuery({
     };
   },
 });
+
+const EXPIRY_SKEW_MS = 60 * 1000;
+
+/**
+ * The team's live access token, or `expired` with its row when it needs a
+ * refresh. `rejected` is a token the provider just answered 401 to.
+ */
+export async function readLogin(
+  ctx: Pick<ActionCtx, "runQuery">,
+  teamId: Id<"teams">,
+  provider: ConnectorProvider,
+  rejected: string | null,
+): Promise<
+  | { kind: "settled"; value: string | null }
+  | { kind: "expired"; stored: Infer<typeof storedTokenValidator> }
+> {
+  const stored = await ctx.runQuery(
+    internal._connectors.tokens.getStoredToken,
+    { teamId, provider },
+  );
+  if (!stored || stored.status === "needsReconnect") {
+    return { kind: "settled", value: null };
+  }
+  const current = await decryptValue(stored.accessToken);
+  const fresh = stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > Date.now();
+  return fresh && current !== rejected
+    ? { kind: "settled", value: current }
+    : { kind: "expired", stored };
+}
 
 export const putStoredToken = internalMutation({
   args: {

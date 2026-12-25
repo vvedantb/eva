@@ -1,6 +1,6 @@
 import { getFunctionName } from "convex/server";
 import type { FunctionArgs, FunctionReference } from "convex/server";
-import { transcriptTailArgs } from "@eva/shared/chatTranscript";
+import { transcriptOpenArgs } from "@eva/shared/chatTranscript";
 import { z } from "zod";
 import { api } from "../convex/_generated/api.js";
 import type { Id, TableNames } from "../convex/_generated/dataModel.js";
@@ -100,7 +100,7 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("feedback.listForChat", "session open", api.feedback.listForChat, (r) => ({ parentId: r.mainChatId })),
   q("pendingQuestions.getActive", "session open", api.pendingQuestions.getActive, (r) => ({ entityId: r.mainChatId })),
   q("chatReads.isUnread", "session open", api.chatReads.isUnread, (r) => ({ parentId: r.mainChatId })),
-  q("messages.listByParent.tail", "session open", api.messages.listByParent, (r) => transcriptTailArgs(r.mainChatId)),
+  q("messages.listByParent.tail", "session open", api.messages.listByParent, (r) => transcriptOpenArgs(r.mainChatId, r.now)),
   q("pullRequests.listForOwner", "session PR chrome", api.pullRequests.listForOwner, (r) => ({ owner: sessionOwner(r.sessionId) })),
   q("projects.list", "projects page", api.projects.list, (r) => ({ repoId: r.repoId })),
   q("projects.listAwakeProjectOwners", "sidebar badge", api.projects.listAwakeProjectOwners, (r) => ({ repoId: r.repoId })),

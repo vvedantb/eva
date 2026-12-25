@@ -67,51 +67,87 @@ export interface UsageLimitHold {
   accountId: string | null | undefined;
 }
 
+interface HoldScanRow {
+  role: string;
+  isSystemAlert?: boolean;
+  errorType?: string;
+  limitResetAt?: number;
+  model?: string;
+  credentialSourceLabel?: string;
+  credentialAccountId?: string;
+}
+
+type HoldScan =
+  | { kind: "findingFailure" }
+  | { kind: "findingPrompt"; resumeAt: number }
+  | { kind: "decided"; hold: UsageLimitHold | null };
+
+const HOLD_SCAN_START: HoldScan = { kind: "findingFailure" };
+
+function scanHoldRow(scan: HoldScan, message: HoldScanRow, now: number): HoldScan {
+  if (scan.kind === "decided" || message.isSystemAlert === true) return scan;
+  if (scan.kind === "findingFailure") {
+    const waitsBehindFailure = message.role === "user";
+    if (waitsBehindFailure) return scan;
+    if (
+      message.role !== "assistant" ||
+      message.errorType !== "rate_limit" ||
+      message.limitResetAt === undefined
+    ) {
+      return { kind: "decided", hold: null };
+    }
+    const resumeAt = message.limitResetAt + USAGE_LIMIT_QUEUE_RESUME_DELAY_MS;
+    return resumeAt <= now
+      ? { kind: "decided", hold: null }
+      : { kind: "findingPrompt", resumeAt };
+  }
+  if (message.role !== "user") return { kind: "decided", hold: holdAtEnd(scan) };
+  return {
+    kind: "decided",
+    hold: {
+      resumeAt: scan.resumeAt,
+      model: message.model,
+      accountId:
+        message.credentialAccountId ??
+        (message.credentialSourceLabel === TEAM_CREDENTIAL_LABEL ? null : undefined),
+    },
+  };
+}
+
+function holdAtEnd(scan: HoldScan): UsageLimitHold | null {
+  switch (scan.kind) {
+    case "findingFailure":
+      return null;
+    case "findingPrompt":
+      return { resumeAt: scan.resumeAt, model: undefined, accountId: undefined };
+    case "decided":
+      return scan.hold;
+  }
+}
+
 export function findUsageLimitHold(
-  messagesNewestFirst: ReadonlyArray<{
-    role: string;
-    isSystemAlert?: boolean;
-    errorType?: string;
-    limitResetAt?: number;
-    model?: string;
-    credentialSourceLabel?: string;
-    credentialAccountId?: string;
-  }>,
+  messagesNewestFirst: ReadonlyArray<HoldScanRow>,
   now: number,
 ): UsageLimitHold | null {
-  let resumeAt: number | undefined;
+  let scan = HOLD_SCAN_START;
   for (const message of messagesNewestFirst) {
-    if (message.isSystemAlert === true) continue;
-    if (resumeAt === undefined) {
-      const waitsBehindFailure = message.role === "user";
-      if (waitsBehindFailure) continue;
-      if (
-        message.role !== "assistant" ||
-        message.errorType !== "rate_limit" ||
-        message.limitResetAt === undefined
-      ) {
-        return null;
-      }
-      resumeAt = message.limitResetAt + USAGE_LIMIT_QUEUE_RESUME_DELAY_MS;
-      if (resumeAt <= now) return null;
-      continue;
-    }
-    if (message.role === "user") {
-      return {
-        resumeAt,
-        model: message.model,
-        accountId:
-          message.credentialAccountId ??
-          (message.credentialSourceLabel === TEAM_CREDENTIAL_LABEL
-            ? null
-            : undefined),
-      };
-    }
-    break;
+    scan = scanHoldRow(scan, message, now);
+    if (scan.kind === "decided") break;
   }
-  return resumeAt === undefined
-    ? null
-    : { resumeAt, model: undefined, accountId: undefined };
+  return holdAtEnd(scan);
+}
+
+/** `findUsageLimitHold` over a lazy scan: reads no row past the one that decides. */
+export async function readUsageLimitHold(
+  messagesNewestFirst: AsyncIterable<HoldScanRow>,
+  now: number,
+): Promise<UsageLimitHold | null> {
+  let scan = HOLD_SCAN_START;
+  for await (const message of messagesNewestFirst) {
+    scan = scanHoldRow(scan, message, now);
+    if (scan.kind === "decided") break;
+  }
+  return holdAtEnd(scan);
 }
 
 export function isHeldByUsageLimit(

@@ -7,6 +7,7 @@ import type { MutationCtx } from "../convex/_generated/server";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { requestCoordinatorWake } from "../convex/_projects/coordinatorWake";
+import { loadProjectTaskRows } from "../convex/_projects/taskTable";
 import { fileTaskReport } from "../convex/_projects/reports";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { settleSessionPrs } from "../convex/_agentTasks/settle";
@@ -96,6 +97,31 @@ const factsOf = async (f: Fixture, taskId: Id<"sessions">) => {
   });
   return rows.find((row) => row._id === taskId)?.facts;
 };
+
+test("the task table shows the newest reply with text, not an alert or a blank row", async () => {
+  const f = await fixture();
+  const rows = await f.t.run(async (ctx) => {
+    const { mainChat } = await sessionAndChat(ctx, f.a);
+    await ctx.db.patch(f.a, { prState: "open" });
+    const add = (content: string, isSystemAlert?: boolean) =>
+      ctx.db.insert("messages", {
+        parentId: mainChat._id,
+        role: "assistant",
+        content,
+        timestamp: 1,
+        isSystemAlert,
+      });
+    await add("Old reply");
+    await add(" Newest reply ");
+    await add("Handed off", true);
+    await add("");
+    const project = await ctx.db.get(f.projectId);
+    if (!project) throw new Error("project missing");
+    return await loadProjectTaskRows(ctx.db, project, undefined);
+  });
+  const row = rows.find((entry) => entry.sessionId === f.a);
+  expect(row?.locked === false ? row.latestReply : null).toBe("Newest reply");
+}, TIMEOUT_MS);
 
 describe("a child task's ask", () => {
   test(

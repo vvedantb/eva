@@ -14,7 +14,8 @@ import {
   messageMediaStorageIds,
   messageNeedsUrlResolution,
 } from "./_messages/media";
-import { trimActivityLogForTranscript } from "./_messages/activityLog";
+import { transcriptLogFields } from "./_messages/activityLog";
+import { resolveExperimentalFlags } from "./_auth/experimentalFlags";
 import { resolveStorageEntries } from "./_chat/storageUrls";
 import {
   collectForkPrefix,
@@ -85,6 +86,7 @@ const messageValidator = v.object({
     ),
   ),
   annotationSnapshotUrl: v.optional(v.string()),
+  stepsFolded: v.optional(v.literal(true)),
 });
 
 /** Temporary upload URL for a composer image attachment (client POSTs the file, then sends the message). */
@@ -99,21 +101,29 @@ const MAX_TAIL = 400;
 type MessageRange =
   | { kind: "all" }
   | { kind: "tail"; count: number }
+  | { kind: "opened"; count: number; openedAt: number }
   | { kind: "since"; creationTime: number }
   | { kind: "before"; creationTime: number; count: number }
   | { kind: "allBefore"; creationTime: number };
 
 function messageRange(args: {
   tail?: number;
+  openedAt?: number;
   since?: number;
   before?: number;
 }): MessageRange {
-  const { tail, since, before } = args;
+  const { tail, openedAt, since, before } = args;
   if (
     tail !== undefined &&
     (!Number.isInteger(tail) || tail < 1 || tail > MAX_TAIL)
   ) {
     throw new Error(`tail must be an integer from 1 to ${MAX_TAIL}`);
+  }
+  if (openedAt !== undefined) {
+    if (tail === undefined || since !== undefined || before !== undefined) {
+      throw new Error("openedAt needs tail, and no since or before");
+    }
+    return { kind: "opened", count: tail, openedAt };
   }
   if (since !== undefined) {
     if (tail !== undefined || before !== undefined) {
@@ -157,6 +167,16 @@ async function readMessages(
       return pages(undefined, undefined);
     case "since":
       return pages(range.creationTime, undefined);
+    case "opened": {
+      const [earlier, later] = await Promise.all([
+        newestChatRows(db, parentId, range.count, {
+          kind: "topLevel",
+          before: range.openedAt,
+        }),
+        pages(range.openedAt, undefined),
+      ]);
+      return [...earlier.reverse(), ...later];
+    }
     case "tail":
       return (
         await newestChatRows(db, parentId, range.count, { kind: "topLevel" })
@@ -227,18 +247,20 @@ async function resolveMessageUrls(
  * Lists all messages for a parent entity (session, doc, etc.) with resolved
  * media URLs.
  *
- * Activity payloads ship without their expanded-only step detail — the single
- * heaviest thing on this subscription, and invisible until a reader opens a
- * disclosure. `activityLogById` serves the full payload for the one turn that
- * gets expanded.
+ * A finished turn ships without its steps (`stepsFolded`), and any other log
+ * without its expanded-only detail: the heaviest things on this subscription,
+ * and invisible until a reader opens them. `activityLogById` serves the full
+ * payload for the one turn that gets opened.
  *
  * The whole list of a 400-message chat reads 5.6 MB and returns 3.2 MB (load
  * test, 2026-11-09), so the web app never asks for it (mobile still does).
  * Every result is oldest first:
- * - `tail`: the newest `tail` messages. A chat opens from this.
- * - `since`: every message created at or after `since`. The open chat follows
- *   this, anchored on the oldest row of its first tail, so new messages never
- *   leave a gap.
+ * - `tail` + `openedAt`: the newest `tail` messages created before `openedAt`
+ *   and every later one. A chat opens from this and stays on it, so its rows
+ *   load once and new messages never push one out.
+ * - `tail` alone, then `since` (every message created at or after it): how
+ *   phone apps built before 25 December 2026 open a chat. Delete both once
+ *   those are gone.
  * - `before` + `tail`: the newest `tail` messages created before `before`. One
  *   page of older history; its args are fixed, so it caches like any query.
  *   `before` alone: every message created before it (find and fork, until
@@ -250,23 +272,22 @@ export const listByParent = authQuery({
   args: {
     parentId: parentIdValidator,
     tail: v.optional(v.number()),
+    openedAt: v.optional(v.number()),
     since: v.optional(v.number()),
     before: v.optional(v.number()),
   },
   returns: v.array(messageValidator),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const messages = await resolveMessageUrls(
-      ctx,
-      args.parentId,
-      messageRange(args),
-    );
-    return messages.map((message) => {
-      const activityLog = trimActivityLogForTranscript(message.activityLog);
-      return activityLog === message.activityLog
-        ? message
-        : Object.assign({}, message, { activityLog });
-    });
+    const [messages, user] = await Promise.all([
+      resolveMessageUrls(ctx, args.parentId, messageRange(args)),
+      ctx.db.get(ctx.userId),
+    ]);
+    const showsSteps = resolveExperimentalFlags(user).claudeStyleActivity;
+    return messages.map((message) => ({
+      ...message,
+      ...transcriptLogFields(message, showsSteps),
+    }));
   },
 });
 
@@ -672,7 +693,7 @@ export const listUserMessagesByParent = authQuery({
 
 /**
  * The untrimmed activity payload for one message, fetched when a reader expands
- * a turn whose steps `listByParent` trimmed.
+ * a turn whose steps `listByParent` folded or trimmed.
  *
  * Takes a plain string because the chat renders optimistic rows under
  * client-minted ids; `normalizeId` rejects those the same way it rejects a

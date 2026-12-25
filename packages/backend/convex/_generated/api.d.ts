@@ -512,6 +512,7 @@ import type * as chats from "../chats.js";
 import type * as codexCredentials from "../codexCredentials.js";
 import type * as composerPredictionContext from "../composerPredictionContext.js";
 import type * as connectedAccounts from "../connectedAccounts.js";
+import type * as connection from "../connection.js";
 import type * as crashReports from "../crashReports.js";
 import type * as cronManager from "../cronManager.js";
 import type * as crons from "../crons.js";
@@ -1183,6 +1184,7 @@ declare const fullApi: ApiFromModules<{
   codexCredentials: typeof codexCredentials;
   composerPredictionContext: typeof composerPredictionContext;
   connectedAccounts: typeof connectedAccounts;
+  connection: typeof connection;
   crashReports: typeof crashReports;
   cronManager: typeof cronManager;
   crons: typeof crons;
