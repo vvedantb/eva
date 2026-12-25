@@ -8,10 +8,9 @@ import { unwrapVercelSandbox } from "./_sandbox/vercelProvider";
 import { ownerArg, resolveOwner } from "./_pty/owners";
 import { getActionRepoWithAccess } from "./functions";
 import { internal } from "./_generated/api";
-import {
-  connectVercelInteractive,
-  ensureVercelSharedTerminal,
-} from "./_pty/vercel";
+import { isBoatSandboxId } from "./_sandbox/boatApi";
+import { connectBoatTerminal } from "./_pty/boat";
+import { connectVercelInteractive, ensureSharedTerminal } from "./_pty/vercel";
 
 export const connectPty = action({
   args: {
@@ -64,7 +63,21 @@ export const connectPty = action({
       resolved.repoId,
       resolved.sandboxId,
     );
-    const shared = await ensureVercelSharedTerminal(handle, args.ptyInstanceId);
+    const shared = await ensureSharedTerminal(handle, args.ptyInstanceId);
+    if (isBoatSandboxId(handle.id)) {
+      const { wsUrl } = await connectBoatTerminal(handle, {
+        repoId: resolved.repoId,
+        subject: identity.subject,
+      });
+      return {
+        wsUrl,
+        ptySessionId: shared.sessionName,
+        isNewPty: shared.isNewPty,
+        ptyProtocol: "vercel",
+        initialOutput: shared.initialOutput,
+        sharedPtySessionName: shared.sessionName,
+      };
+    }
     const vercelSandbox = unwrapVercelSandbox(handle);
     const { wsUrl, ptySessionId, authToken } = await connectVercelInteractive(
       vercelSandbox,

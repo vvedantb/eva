@@ -45,7 +45,7 @@ export const CONVEX_SCHEMA_INVALID_LOG_LINE = "Schema validation failed";
 export const CONVEX_PUSH_STARTED_LOG_LINE = "Preparing Convex functions";
 
 function findLocalDeploymentConfig(repoDir: string): string {
-  return `find ${repoDir} -name node_modules -prune -o -path "*/.convex/local/*/config.json" -print`;
+  return `find -H ${repoDir} -name node_modules -prune -o -path "*/.convex/local/*/config.json" -print`;
 }
 
 function readLocalDeploymentField(field: string): string {

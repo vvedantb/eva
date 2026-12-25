@@ -3,7 +3,11 @@ import type { DataModel, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { decryptCredentialMap } from "./_envVars/encryptedEntries";
 import { getAIModelProvider } from "./validators";
-import type { SandboxCredentials } from "./_sandbox/provider";
+import type {
+  SandboxCredentials,
+  VercelCredentials,
+} from "./_sandbox/provider";
+import { BOAT_API_KEY_VAR, selectBoatApiKey } from "./_envVars/boatCredentials";
 import { sandboxVcpus } from "@eva/shared";
 import {
   presentEnv,
@@ -146,38 +150,69 @@ async function selectVercelCredentialsForRepo(
   };
 }
 
-async function resolveSandboxVcpus(
+async function selectBoatApiKeyForRepo(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
-): Promise<number> {
-  const repo = await ctx.runQuery(internal.githubRepos.getInternal, {
-    id: repoId,
-  });
-  return sandboxVcpus(repo?.sandboxSize);
+): Promise<string | undefined> {
+  const repoIds = await listMonorepoRepoIds(ctx, repoId);
+  const [targetVars = {}, ...siblingVars] = await Promise.all(
+    repoIds.map((id) => resolveAllEnvVars(ctx, id)),
+  );
+  return selectBoatApiKey(targetVars, siblingVars);
 }
 
-async function resolveVercelCredentialsForRepo(
+async function selectCredentialsForRepo(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
-): Promise<Extract<SandboxCredentials, { kind: "vercel" }>> {
-  const [{ selected }, vcpus] = await Promise.all([
+): Promise<
+  | {
+      ok: true;
+      credentials: SandboxCredentials;
+      credentialRepoId: Id<"githubRepos">;
+    }
+  | { ok: false; error: string }
+> {
+  const [repo, { credentialRepoId, selected }, apiKey] = await Promise.all([
+    ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
     selectVercelCredentialsForRepo(ctx, repoId),
-    resolveSandboxVcpus(ctx, repoId),
+    selectBoatApiKeyForRepo(ctx, repoId),
   ]);
-  if (!selected.ok) {
-    throw new Error(selected.message);
+  const vcpus = sandboxVcpus(repo?.sandboxSize);
+  const boat = apiKey ? { apiKey, vcpus } : undefined;
+  const vercel = selected.ok
+    ? {
+        token: selected.token,
+        teamId: selected.teamId,
+        projectId: selected.projectId,
+        vcpus,
+      }
+    : undefined;
+
+  if (repo?.sandboxProvider === "boat") {
+    if (!boat) {
+      return {
+        ok: false,
+        error: `Boat is this repo's sandbox provider, but ${BOAT_API_KEY_VAR} is not set on the repo or its team.`,
+      };
+    }
+    return {
+      ok: true,
+      credentials: { preferred: "boat", boat, vercel },
+      credentialRepoId: vercel ? credentialRepoId : repoId,
+    };
+  }
+  if (!vercel) {
+    return { ok: false, error: selected.ok ? "" : selected.message };
   }
   return {
-    kind: "vercel",
-    token: selected.token,
-    teamId: selected.teamId,
-    projectId: selected.projectId,
-    vcpus,
+    ok: true,
+    credentials: { preferred: "vercel", vercel, boat },
+    credentialRepoId,
   };
 }
 
 /**
- * Same as resolveSandboxCredentials, but missing Vercel env is a returned
+ * Same as resolveSandboxCredentials, but missing provider env is a returned
  * error instead of a throw (so snapshot create does not log Uncaught Error).
  */
 export async function tryResolveSandboxCredentials(
@@ -191,37 +226,40 @@ export async function tryResolveSandboxCredentials(
     }
   | { ok: false; error: string }
 > {
-  const [{ credentialRepoId, selected }, vcpus] = await Promise.all([
-    selectVercelCredentialsForRepo(ctx, repoId),
-    resolveSandboxVcpus(ctx, repoId),
-  ]);
-  if (!selected.ok) {
-    return { ok: false, error: selected.message };
-  }
-  const sandboxEnvVars = await resolveEnvVars(ctx, credentialRepoId);
-  return {
-    ok: true,
-    credentials: {
-      kind: "vercel",
-      token: selected.token,
-      teamId: selected.teamId,
-      projectId: selected.projectId,
-      vcpus,
-    },
-    sandboxEnvVars,
-  };
+  const selected = await selectCredentialsForRepo(ctx, repoId);
+  if (!selected.ok) return selected;
+  const sandboxEnvVars = await resolveEnvVars(ctx, selected.credentialRepoId);
+  return { ok: true, credentials: selected.credentials, sandboxEnvVars };
 }
 
 /**
  * Resolves the sandbox provider credentials (no full sandbox env map). Used
- * by kickoff/thaw paths that only need to call the provider SDK. Vercel is
- * the only provider, so this always resolves Vercel credentials.
+ * by kickoff/thaw paths that only need to call the provider API.
  */
 export async function resolveSandboxCredentialsOnly(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<SandboxCredentials> {
-  return resolveVercelCredentialsForRepo(ctx, repoId);
+  const selected = await selectCredentialsForRepo(ctx, repoId);
+  if (!selected.ok) throw new Error(selected.error);
+  return selected.credentials;
+}
+
+/**
+ * Vercel credentials alone, for the Vercel-only sweeps that call
+ * `@vercel/sandbox` directly. Null when the repo has none (a Boat-only repo).
+ */
+export async function resolveVercelCredentialsOnly(
+  ctx: GenericActionCtx<DataModel>,
+  repoId: Id<"githubRepos">,
+): Promise<Omit<VercelCredentials, "vcpus"> | null> {
+  const { selected } = await selectVercelCredentialsForRepo(ctx, repoId);
+  if (!selected.ok) return null;
+  return {
+    token: selected.token,
+    teamId: selected.teamId,
+    projectId: selected.projectId,
+  };
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { DesktopStreamer } from "./desktopStreamer";
 
-export type SandboxProviderKind = "vercel";
+/** Which backend fulfils sandbox operations. */
+export type SandboxProviderKind = "vercel" | "boat";
 
 export type SandboxState =
   | "running"
@@ -140,13 +141,26 @@ export interface SandboxClient {
   deleteSnapshot(ref: string): Promise<boolean>;
 }
 
-export type SandboxCredentials = {
-  kind: "vercel";
+export interface VercelCredentials {
   token: string;
   teamId: string;
   projectId: string;
   vcpus: number;
-};
+}
+
+export interface BoatCredentials {
+  apiKey: string;
+  vcpus: number;
+}
+
+/**
+ * Credentials for a repo. `preferred` creates new sandboxes; the other
+ * provider's credentials, when present, still reach sandboxes and snapshots it
+ * created before the repo switched (routed by id, see `./factory.ts`).
+ */
+export type SandboxCredentials =
+  | { preferred: "vercel"; vercel: VercelCredentials; boat?: BoatCredentials }
+  | { preferred: "boat"; boat: BoatCredentials; vercel?: VercelCredentials };
 
 /**
  * A failure of the *provider client itself* — the HTTP call to the sandbox API

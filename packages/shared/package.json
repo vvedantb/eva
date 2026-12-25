@@ -17,6 +17,7 @@
     "./previewComments": "./src/previewComments.ts",
     "./previewCommentsApi": "./src/previewCommentsApi.ts",
     "./previewCommentsUi": "./src/previewCommentsUi.ts",
+    "./sandboxPreviewHosts": "./src/sandboxPreviewHosts.ts",
     "./previewOverlay": "./src/previewOverlay.ts",
     "./chatTranscript": "./src/chatTranscript.ts",
     "./assistantCitation": "./src/assistantCitation.ts",

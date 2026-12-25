@@ -1,3 +1,4 @@
+import { SANDBOX_PREVIEW_ORIGIN } from "@eva/shared/sandboxPreviewHosts";
 import { measureServer } from "./_measure";
 import { v, type Infer } from "convex/values";
 import { api, internal } from "./_generated/api";
@@ -181,7 +182,7 @@ export const rememberOrigin = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    if (!/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(args.origin)) return null;
+    if (!SANDBOX_PREVIEW_ORIGIN.test(args.origin)) return null;
     const now = Date.now();
     const prior = await ctx.db
       .query("previewOrigins")

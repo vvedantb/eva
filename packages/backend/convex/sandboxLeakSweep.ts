@@ -4,7 +4,7 @@ import { Sandbox } from "@vercel/sandbox";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
-import { resolveSandboxCredentialsOnly } from "./envVarResolver";
+import { resolveVercelCredentialsOnly } from "./envVarResolver";
 import { foreignSandboxDeployment } from "./_sandbox/tags";
 import { errorMessage } from "@vvedantb/server";
 
@@ -29,7 +29,8 @@ export const run = internalAction({
     const running = new Set<string>();
     for (const repoId of repoIds) {
       try {
-        const credentials = await resolveSandboxCredentialsOnly(ctx, repoId);
+        const credentials = await resolveVercelCredentialsOnly(ctx, repoId);
+        if (!credentials) continue;
         const projectKey = `${credentials.teamId}:${credentials.projectId}`;
         if (projectsSeen.has(projectKey)) continue;
         projectsSeen.add(projectKey);

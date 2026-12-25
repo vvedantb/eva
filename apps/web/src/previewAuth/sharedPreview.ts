@@ -1,3 +1,4 @@
+import { SANDBOX_PREVIEW_ORIGIN } from "@eva/shared/sandboxPreviewHosts";
 import { preconnect } from "@/lib/utils/previewConnection";
 import {
   PREVIEW_WAKE_KINDS,
@@ -18,7 +19,7 @@ export function warmLastPreview() {
       path === window.location.pathname &&
       origin &&
       Number(expires) > Date.now() &&
-      /^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(origin)
+      SANDBOX_PREVIEW_ORIGIN.test(origin)
     ) {
       preconnect(origin);
     }

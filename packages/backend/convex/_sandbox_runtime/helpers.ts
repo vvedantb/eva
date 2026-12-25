@@ -1,4 +1,5 @@
 "use node";
+import { providerForId } from "../_sandbox/boatApi";
 import { codexLaunchEnv } from "../_envVars/codexRefresh";
 import { randomToken, sha256Hex } from "@vvedantb/server";
 import { createHash } from "crypto";
@@ -442,6 +443,12 @@ export async function resolveSandboxContext(
       );
       snapshotName = base?.snapshotName;
     }
+  }
+  if (snapshotName !== undefined && providerForId(snapshotName) !== client.kind) {
+    console.log(
+      `[sandbox] resolveSandboxContext repoId=${repoId}: snapshot ${snapshotName} belongs to ${providerForId(snapshotName)}, not ${client.kind}; booting fresh`,
+    );
+    snapshotName = undefined;
   }
   console.log(
     `[sandbox] resolveSandboxContext repoId=${repoId} kind=${client.kind} repoGroupId=${opts?.repoGroupId ?? "none"} elapsed=${Date.now() - startedAt}ms`,

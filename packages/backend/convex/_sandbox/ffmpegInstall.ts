@@ -2,7 +2,7 @@
  * Installs a *working* ffmpeg — the encoder behind `agent-browser record`.
  *
  * Shared by the seed run (`snapshotActions.ts`, which bakes it into the seeded
- * snapshot) and `VercelDesktop.start` (which repairs snapshots taken before, or
+ * snapshot) and `ShellDesktop.start` (which repairs snapshots taken before, or
  * broken by, an earlier revision of this script). One copy: the two drifted
  * apart once already, and a fix applied to one of them is invisible in the other.
  *

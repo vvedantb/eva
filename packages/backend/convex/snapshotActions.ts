@@ -10,6 +10,7 @@ import { quote } from "shell-quote";
 import {
   resolveSandboxCredentials,
   resolveSeedOnlyEnvVars,
+  resolveVercelCredentialsOnly,
   tryResolveSandboxCredentials,
 } from "./envVarResolver";
 import {
@@ -22,6 +23,8 @@ import {
   SESSION_LIFECYCLE,
 } from "./_sandbox_runtime/git";
 import { getSandboxClient } from "./_sandbox/factory";
+import { listBoatSandboxes } from "./_sandbox/boatProvider";
+import { isUsableSnapshotRef } from "./_sandbox/boatApi";
 import { computeStartupFingerprint } from "./_evaConfig/config";
 import { STARTUP_MARKER_PATH } from "./_sandbox_runtime/startupMarker";
 import { FFMPEG_INSTALL_SCRIPT } from "./_sandbox/ffmpegInstall";
@@ -496,6 +499,11 @@ export const createSeedPrepSandbox = internalAction({
     const { credentials, sandboxEnvVars } = resolved;
     const client = getSandboxClient(credentials);
     if (!repo) throw new Error("Repo not found");
+    const imageSnapshot =
+      args.imageSnapshot !== undefined &&
+      isUsableSnapshotRef(args.imageSnapshot, client.kind)
+        ? args.imageSnapshot
+        : undefined;
     const seedPrepLifecycle = {
       ...SESSION_LIFECYCLE,
       labels: {
@@ -511,7 +519,7 @@ export const createSeedPrepSandbox = internalAction({
       repo.name,
       { ...sandboxEnvVars, REPO_ID: args.repoId },
       seedPrepLifecycle,
-      args.imageSnapshot,
+      imageSnapshot,
       undefined,
       undefined,
       { mode: "all" },
@@ -643,27 +651,37 @@ export const stopAllRepoSandboxes = internalAction({
         primaryRepoId,
       );
       const seedableSet = new Set<string>(args.seedableRepoIds);
-      const list = await Sandbox.list({
-        token: credentials.token,
-        teamId: credentials.teamId,
-        projectId: credentials.projectId,
-      });
+      const isSeedPrepFor = (tags: Record<string, string>) => {
+        if (tags[SEED_PREP_LABEL_KEY] !== SEED_PREP_LABEL_VALUE) return false;
+        const sandboxRepoId = tags[SANDBOX_TAG.repoId];
+        return sandboxRepoId !== undefined && seedableSet.has(sandboxRepoId);
+      };
+      const matches: string[] = [];
+      if (credentials.vercel) {
+        const { token, teamId, projectId } = credentials.vercel;
+        for await (const meta of await Sandbox.list({
+          token,
+          teamId,
+          projectId,
+        })) {
+          if (isSeedPrepFor(meta.tags ?? {})) matches.push(meta.name);
+        }
+      }
+      if (credentials.boat) {
+        for (const sandbox of await listBoatSandboxes(credentials.boat)) {
+          if (isSeedPrepFor(sandbox.labels)) matches.push(sandbox.id);
+        }
+      }
       const client = getSandboxClient(credentials);
       let deleted = 0;
-      for await (const meta of list) {
-        const tags: Record<string, string> = meta.tags ?? {};
-        if (tags[SEED_PREP_LABEL_KEY] !== SEED_PREP_LABEL_VALUE) continue;
-        const sandboxRepoId = tags[SANDBOX_TAG.repoId];
-        if (sandboxRepoId === undefined || !seedableSet.has(sandboxRepoId)) {
-          continue;
-        }
+      for (const sandboxId of matches) {
         try {
-          const handle = await client.get(meta.name);
+          const handle = await client.get(sandboxId);
           await handle.delete();
           deleted++;
         } catch (err) {
           console.warn(
-            `[snapshot] stopAllRepoSandboxes: failed to delete ${meta.name}: ${errorMessage(
+            `[snapshot] stopAllRepoSandboxes: failed to delete ${sandboxId}: ${errorMessage(
               err,
             )}`,
           );
@@ -680,6 +698,54 @@ export const stopAllRepoSandboxes = internalAction({
       );
     }
     return null;
+  },
+});
+
+/**
+ * Boat counterpart of purgeUnreferencedVercelSnapshots: deletes eva template
+ * sandboxes (captured seeded/base snapshots, named `eva template=…`) that no
+ * repo or group still references. The build workflow already deletes the
+ * previous template on success; this reclaims leaks from crashed builds.
+ * Only ever touches sandboxes eva named as templates.
+ *
+ *   npx convex run snapshotActions:purgeUnreferencedBoatTemplates --prod '{"repoId":"…"}'
+ */
+export const purgeUnreferencedBoatTemplates = internalAction({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.object({ deletedCount: v.number(), keptCount: v.number() }),
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ deletedCount: number; keptCount: number }> => {
+    const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
+    if (!credentials.boat) return { deletedCount: 0, keptCount: 0 };
+    const templates = (await listBoatSandboxes(credentials.boat)).filter(
+      (sandbox) => sandbox.labels.template !== undefined,
+    );
+    const protectedIds = new Set([
+      ...(await ctx.runQuery(
+        internal.repoSnapshots.listAllProtectedSnapshotIds,
+        {},
+      )),
+      ...(await ctx.runQuery(internal.repoGroups.listAllGroupSnapshotNames, {})),
+      ...(await ctx.runQuery(internal.repoSnapshots.listReferencedSandboxIds, {
+        sandboxIds: templates.map((sandbox) => sandbox.id),
+      })),
+    ]);
+    const client = getSandboxClient(credentials);
+    let deletedCount = 0;
+    let keptCount = 0;
+    for (const sandbox of templates) {
+      if (protectedIds.has(sandbox.id)) {
+        keptCount++;
+        continue;
+      }
+      if (await client.deleteSnapshot(sandbox.id)) deletedCount++;
+    }
+    console.log(
+      `[snapshot] purgeUnreferencedBoatTemplates: deleted=${deletedCount} kept=${keptCount}`,
+    );
+    return { deletedCount, keptCount };
   },
 });
 
@@ -744,12 +810,16 @@ export const purgeUnreferencedVercelSnapshots = internalAction({
     deletedCount: number;
     skippedCount: number;
   }> => {
-    const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
-    const creds = {
-      token: credentials.token,
-      teamId: credentials.teamId,
-      projectId: credentials.projectId,
-    };
+    const creds = await resolveVercelCredentialsOnly(ctx, args.repoId);
+    if (!creds) {
+      return {
+        protectedCount: 0,
+        liveSandboxCount: 0,
+        evaSandboxCount: 0,
+        deletedCount: 0,
+        skippedCount: 0,
+      };
+    }
     const protectedIds = new Set(
       await ctx.runQuery(
         internal.repoSnapshots.listAllProtectedSnapshotIds,
@@ -909,9 +979,11 @@ export const purgeUnreferencedVercelSnapshotsAll = internalAction({
     }
 
     try {
-      const { credentials } = await resolveSandboxCredentials(ctx, repoId);
-      const projectKey = `${credentials.teamId}:${credentials.projectId}`;
-      if (!projectsSeen.has(projectKey)) {
+      const credentials = await resolveVercelCredentialsOnly(ctx, repoId);
+      const projectKey = credentials
+        ? `${credentials.teamId}:${credentials.projectId}`
+        : null;
+      if (projectKey !== null && !projectsSeen.has(projectKey)) {
         projectsSeen.add(projectKey);
         const result = await ctx.runAction(
           internal.snapshotActions.purgeUnreferencedVercelSnapshots,
@@ -1011,7 +1083,8 @@ export const auditSandboxSecurity = internalAction({
     for (const repoId of repoIds) {
       let stage = "credentials";
       try {
-        const { credentials } = await resolveSandboxCredentials(ctx, repoId);
+        const credentials = await resolveVercelCredentialsOnly(ctx, repoId);
+        if (!credentials) continue;
         const { token, teamId, projectId } = credentials;
         const key = teamId + ":" + projectId;
         if (projects.has(key)) continue;

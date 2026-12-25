@@ -16,7 +16,7 @@ function buildVercelInteractiveWsUrl(url: string, token: string): string {
   return parsed.toString();
 }
 
-export async function ensureVercelSharedTerminal(
+export async function ensureSharedTerminal(
   handle: SandboxHandle,
   ptyInstanceId: string | undefined,
 ): Promise<{ sessionName: string; isNewPty: boolean; initialOutput: string }> {

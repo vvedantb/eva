@@ -1,4 +1,5 @@
 import {
+  api,
   normalizeAIModel,
   storedTraitsFromRepoDefaults,
   type AIModel,
@@ -6,7 +7,13 @@ import {
   type StoredModelTraits,
 } from "@eva/backend";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import { useQuery } from "convex/react";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Switch,
   SettingsField,
   SettingsToggleRow,
@@ -25,8 +32,15 @@ type RepoConfigFields = {
   defaultUse1mContext?: boolean;
   defaultFastMode?: boolean;
   sandboxReadExcluded?: boolean;
+  sandboxProvider?: SandboxProvider;
   agentMemoryEnabled?: boolean;
 };
+
+type SandboxProvider = "vercel" | "boat";
+
+function isSandboxProvider(value: string): value is SandboxProvider {
+  return value === "vercel" || value === "boat";
+}
 
 type UpdateRepoConfig = (args: {
   repoId: Id<"githubRepos">;
@@ -37,6 +51,7 @@ type UpdateRepoConfig = (args: {
   defaultUse1mContext?: boolean;
   defaultFastMode?: boolean;
   sandboxReadExcluded?: boolean;
+  sandboxProvider?: SandboxProvider;
   agentMemoryEnabled?: boolean;
 }) => void;
 
@@ -50,6 +65,8 @@ export function RepositorySettingsSection({
   updateConfig: UpdateRepoConfig;
 }) {
   const defaultModels = useAvailableAiModels(repoId, repo.defaultModel);
+  const hasBoatApiKey = useQuery(api.repoEnvVars.hasBoatApiKey, { repoId });
+  const sandboxProvider = repo.sandboxProvider ?? "vercel";
 
   return (
     <>
@@ -103,6 +120,37 @@ export function RepositorySettingsSection({
         title="Sandboxes"
         bodyVariant="list"
       >
+        <SettingsToggleRow
+          title="Sandbox provider"
+          description={
+            hasBoatApiKey === false && sandboxProvider !== "boat"
+              ? "Where new sandboxes run. Add BOAT_API_KEY in Env Variables to use Boat."
+              : "Where new sandboxes run. Running sandboxes stay put; switching rebuilds the snapshot."
+          }
+          action={
+            <Select
+              value={sandboxProvider}
+              onValueChange={(next) => {
+                if (isSandboxProvider(next) && next !== sandboxProvider) {
+                  updateConfig({ repoId, sandboxProvider: next });
+                }
+              }}
+            >
+              <SelectTrigger
+                className="h-8 w-[110px] text-xs"
+                aria-label="Sandbox provider"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="vercel">Vercel</SelectItem>
+                <SelectItem value="boat" disabled={hasBoatApiKey !== true}>
+                  Boat
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          }
+        />
         <SettingsToggleRow
           title="Usable by other sandboxes"
           action={

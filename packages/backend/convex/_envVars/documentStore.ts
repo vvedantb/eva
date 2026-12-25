@@ -1,5 +1,6 @@
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Id } from "../_generated/dataModel";
+import { BOAT_API_KEY_VAR } from "./boatCredentials";
 
 export const MASKED_ENV_VAR_VALUE = "••••••";
 
@@ -82,7 +83,7 @@ export function sandboxEligibleEnvVars(
   vars: EnvVarEntry[],
 ): Array<{ key: string; value: string }> {
   return vars
-    .filter((entry) => !entry.sandboxExclude)
+    .filter((entry) => !entry.sandboxExclude && entry.key !== BOAT_API_KEY_VAR)
     .map((entry) => ({ key: entry.key, value: entry.value }));
 }
 
@@ -90,6 +91,6 @@ export function seedOnlyEnvVars(
   vars: EnvVarEntry[],
 ): Array<{ key: string; value: string }> {
   return vars
-    .filter((entry) => entry.seedOnly === true)
+    .filter((entry) => entry.seedOnly === true && entry.key !== BOAT_API_KEY_VAR)
     .map((entry) => ({ key: entry.key, value: entry.value }));
 }

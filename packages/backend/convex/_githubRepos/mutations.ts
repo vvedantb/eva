@@ -10,6 +10,7 @@ import {
   requireTeamOwner,
 } from "../functions";
 import { normalizePath } from "../repoUtils";
+import { sandboxProviderKindValidator } from "../_validators/enums";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   aiModelValidator,
@@ -202,6 +203,7 @@ export const updateConfig = authMutation({
     sessionsVncEnabled: v.optional(v.boolean()),
     sessionsVscodeEnabled: v.optional(v.boolean()),
     sandboxReadExcluded: v.optional(v.boolean()),
+    sandboxProvider: v.optional(sandboxProviderKindValidator),
     agentMemoryEnabled: v.optional(v.boolean()),
     sandboxSize: v.optional(sandboxSizeValidator),
     deploymentProjectName: v.optional(v.string()),
@@ -235,9 +237,22 @@ export const updateConfig = authMutation({
     if (args.agentMemoryEnabled !== undefined)
       sharedPatch.agentMemoryEnabled = args.agentMemoryEnabled;
 
+    const providerChanged =
+      args.sandboxProvider !== undefined &&
+      args.sandboxProvider !== (repo.sandboxProvider ?? "vercel");
+    if (args.sandboxProvider !== undefined)
+      sharedPatch.sandboxProvider = args.sandboxProvider;
+
     const siblingIds = await findAllSiblingRepoIds(ctx.db, args.repoId);
     for (const siblingId of siblingIds) {
       await ctx.db.patch(siblingId, sharedPatch);
+    }
+    if (providerChanged) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.repoSnapshots.startBuildForRepo,
+        { repoId: args.repoId },
+      );
     }
     if (
       args.defaultBaseBranch !== undefined &&

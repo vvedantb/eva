@@ -1011,6 +1011,11 @@ export async function installPythonDependencies(
   );
 }
 
+/**
+ * Clones into `destDir`, replacing what is there. A symlinked destination is
+ * emptied, not removed: on Boat the workspace links into the snapshot-captured
+ * home dir, and a plain directory would drop the repo from every resume.
+ */
 export async function cloneRepoInto(
   sandbox: SandboxHandle,
   installationId: number,
@@ -1027,7 +1032,12 @@ export async function cloneRepoInto(
   );
   const repoUrl = `https://github.com/${owner}/${name}.git`;
 
-  await execHandle(sandbox, `rm -rf ${quote([destDir])}`, 30);
+  const dest = quote([destDir]);
+  await execHandle(
+    sandbox,
+    `if [ -L ${dest} ]; then find ${dest}/ -mindepth 1 -maxdepth 1 -exec rm -rf {} +; else rm -rf ${dest}; fi`,
+    30,
+  );
 
   await retryGitNetworkOperation(
     "cloneRepoInto",

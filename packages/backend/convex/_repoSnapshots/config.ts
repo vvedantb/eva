@@ -1,3 +1,4 @@
+import { providerForId } from "../_sandbox/boatApi";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { internalQuery, internalMutation } from "../_generated/server";
@@ -81,7 +82,12 @@ export const getRepoSnapshotName = internalQuery({
   ),
   handler: async (ctx, args) => {
     const repo = await ctx.db.get(args.repoId);
-    if (repo?.seededSnapshotName && args.skipSeeded !== true) {
+    const provider = repo?.sandboxProvider ?? "vercel";
+    if (
+      repo?.seededSnapshotName &&
+      args.skipSeeded !== true &&
+      providerForId(repo.seededSnapshotName) === provider
+    ) {
       return {
         snapshotName: repo.seededSnapshotName,
         seededFingerprint: repo.seededFingerprint,
@@ -91,7 +97,8 @@ export const getRepoSnapshotName = internalQuery({
     const snapshot = await findSnapshotForRepo(ctx.db, args.repoId);
     if (!snapshot) return null;
 
-    return snapshot.baseSnapshotId
+    return snapshot.baseSnapshotId &&
+      providerForId(snapshot.baseSnapshotId) === provider
       ? { snapshotName: snapshot.baseSnapshotId }
       : null;
   },

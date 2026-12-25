@@ -1,3 +1,4 @@
+import { SANDBOX_PREVIEW_ORIGIN } from "@eva/shared/sandboxPreviewHosts";
 import { z } from "zod";
 import type { Id } from "@eva/backend";
 import { preconnect } from "@/lib/utils/previewConnection";
@@ -5,7 +6,7 @@ import { preconnect } from "@/lib/utils/previewConnection";
 const key = "eva:reload-preview";
 const hint = z.object({
   pathname: z.string(),
-  origin: z.string().regex(/^https:\/\/[a-z0-9-]+\.vercel\.run$/),
+  origin: z.string().regex(SANDBOX_PREVIEW_ORIGIN),
   at: z.number(),
   sandboxId: z.string().min(1),
   repoId: z.custom<Id<"githubRepos">>((value) => typeof value === "string" && value.length > 0),
