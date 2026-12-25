@@ -340,32 +340,26 @@ describe("idle pause with a queued message", () => {
     return { ...f, chatId };
   }
 
-  async function sweepStopAndDrain(
-    f: Awaited<ReturnType<typeof queueFixture>>,
-  ) {
-    await f.t.action(internal.sandboxIdlePause.run, {});
-    expect(await sessionStatus(f.t, f.sessionId)).toBe("stopping");
-    await f.t.mutation(internal._sessions.sandbox.markSandboxClosed, {
-      sessionId: f.sessionId,
-      stopReason: { kind: "idle", idleMinutes: 120 },
-    });
-    await f.t.mutation(internal._queues.helpers.drainQueueQuietly, {
-      parentId: f.chatId,
-    });
-    expect(await sessionStatus(f.t, f.sessionId)).toBe("closed");
-    const queued = await f.t.run((ctx) =>
-      ctx.db.query("queuedMessages").collect(),
-    );
-    expect(queued).toHaveLength(1);
-  }
-
   test(
     "a queue held by Stop pauses, and the drain after the stop leaves it closed",
     async () => {
       const f = await queueFixture((ctx, chatId) =>
         ctx.db.patch(chatId, { queueHeldAt: QUEUED_AT + 1 }),
       );
-      await sweepStopAndDrain(f);
+      await f.t.action(internal.sandboxIdlePause.run, {});
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("stopping");
+      await f.t.mutation(internal._sessions.sandbox.markSandboxClosed, {
+        sessionId: f.sessionId,
+        stopReason: { kind: "idle", idleMinutes: 120 },
+      });
+      await f.t.mutation(internal._queues.helpers.drainQueueQuietly, {
+        parentId: f.chatId,
+      });
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("closed");
+      const queued = await f.t.run((ctx) =>
+        ctx.db.query("queuedMessages").collect(),
+      );
+      expect(queued).toHaveLength(1);
       expect(
         await f.t.query(internal.sandboxIdlePause.listLeakedSandboxes, {
           sandboxIds: ["sbx-session"],
@@ -376,7 +370,7 @@ describe("idle pause with a queued message", () => {
   );
 
   test(
-    "a queue behind an open question pauses, and the pause alert does not close the question",
+    "a queue behind an open question stays awake, because the pause alert would close the question and run the queue",
     async () => {
       const f = await queueFixture((ctx, chatId) =>
         ctx.db.insert("messages", {
@@ -388,7 +382,8 @@ describe("idle pause with a queued message", () => {
           pendingQuestion: JSON.stringify({ questions: [] }),
         }),
       );
-      await sweepStopAndDrain(f);
+      await f.t.action(internal.sandboxIdlePause.run, {});
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("active");
     },
     TIMEOUT_MS,
   );

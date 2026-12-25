@@ -325,11 +325,12 @@ async function hasPendingWork(ctx: QueryCtx, entityId: string): Promise<boolean>
   const parentId = ctx.db.normalizeId("sessionChats", entityId);
   if (!parentId) return false;
   const chat = await ctx.db.get(parentId);
-  const queued = await nextRunnableQueuedMessage(
-    ctx,
-    parentId,
-    chat?.queueHeldAt,
-  );
+  // A queue behind an open question counts as work: the pause alert would close
+  // the question, and the drain after the stop would wake the sandbox again.
+  const queued = await nextRunnableQueuedMessage(ctx, parentId, {
+    stoppedAt: chat?.queueHeldAt,
+    askedAt: undefined,
+  });
   if (queued === null) return false;
   const hold = await usageLimitHoldFor(
     ctx,

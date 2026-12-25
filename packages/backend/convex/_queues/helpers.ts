@@ -228,26 +228,25 @@ export async function usageLimitHoldFor(
     : null;
 }
 
-/** The message the queue runs next; `null` when all of them wait for a person. */
+/**
+ * The first queued message no hold covers. A Stop holds the rows queued before
+ * it, except those already shown as sent; an open question holds every row
+ * queued before it was asked.
+ */
 export async function nextRunnableQueuedMessage(
   ctx: QueryCtx,
   id: ChatQueueId,
-  queueHeldAt: number | undefined,
+  holds: { stoppedAt: number | undefined; askedAt: number | undefined },
 ): Promise<Doc<"queuedMessages"> | null> {
-  const queue = () =>
-    ctx.db
-      .query("queuedMessages")
-      .withIndex("by_parent_and_order", (q) => q.eq("parentId", id))
-      .order("asc");
-  const first = await queue().first();
-  if (first === null) return null;
-  const askedAt = (await findOpenChatQuestion(ctx.db, id))?.finishedAt;
-  const heldBefore = Math.max(askedAt ?? 0, queueHeldAt ?? 0);
-  if (heldBefore === 0) return first;
-  for await (const message of queue()) {
-    if (message.createdAt > heldBefore) return message;
-    const stopHoldOnly = askedAt === undefined || message.createdAt > askedAt;
-    if (message.shownAsSent === true && stopHoldOnly) return message;
+  const { stoppedAt = 0, askedAt = 0 } = holds;
+  for await (const message of ctx.db
+    .query("queuedMessages")
+    .withIndex("by_parent_and_order", (q) => q.eq("parentId", id))
+    .order("asc")) {
+    if (message.createdAt <= askedAt) continue;
+    if (message.createdAt > stoppedAt || message.shownAsSent === true) {
+      return message;
+    }
   }
   return null;
 }
@@ -285,11 +284,11 @@ async function startNextQueuedChatMessage<
     );
   }
 
-  const queuedNext = await nextRunnableQueuedMessage(
-    ctx,
-    id,
-    config.queueHeldAt(entity),
-  );
+  const question = await findOpenChatQuestion(ctx.db, id);
+  const queuedNext = await nextRunnableQueuedMessage(ctx, id, {
+    stoppedAt: config.queueHeldAt(entity),
+    askedAt: question?.finishedAt,
+  });
   if (!queuedNext) {
     await notifyWatchingOrchestrator("completed");
     return false;

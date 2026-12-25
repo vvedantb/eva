@@ -45,7 +45,7 @@ import { messageLinkHref } from "@eva/shared/messageLink";
 import { ROUTINES_TAB, ROUTINES_TAB_LABEL, showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { isPendingSession, PENDING_COMPOSER_PLACEHOLDER, SESSION_PROPERTIES_TAB, sessionAwaitsStart } from "@eva/shared/quickTaskSessionPage";
 import { appendCitationsToPrompt, canQuoteMessage, citeMessage } from "@eva/shared/assistantCitation";
-import { findQuestionAnchorId, parsePendingQuestion, savedQuestionOf } from "@eva/shared/pendingQuestion";
+import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { formatQuestionAnswers, type ParsedQuestion } from "@eva/shared/questionAnswers";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
 import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconWorld, IconMessages } from "@tabler/icons-react-native";
@@ -304,7 +304,7 @@ export default function ChatScreen() {
       </View>
     ) : null;
   const questionAnchorId = pinned ? findQuestionAnchorId(shownRows, pinned.askedAt) : undefined;
-  const savedRaw = savedQuestionOf(visible);
+  const savedRaw = visible[visible.length - 1]?.pendingQuestion;
   const savedQuestions = parsePendingQuestion(savedRaw);
   const savedQuestion = savedRaw && savedQuestions ? { raw: savedRaw, questions: savedQuestions } : null;
   const openQuestionRowId =

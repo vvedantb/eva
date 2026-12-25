@@ -128,7 +128,6 @@ import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
 import {
   findQuestionAnchorId,
   parsePendingQuestion,
-  savedQuestionOf,
 } from "@eva/shared/pendingQuestion";
 
 import { useLinkedMessageId } from "@/lib/components/chat/messageLink";
@@ -384,6 +383,7 @@ function ChatBodyInner({
 
   const deferredStreamingActivity = useDeferredValue(streamingActivity);
 
+  const lastMessage = displayMessages[displayMessages.length - 1];
   const streamingTarget = findStreamingTargetMessage(displayMessages);
   const streamingTargetId = streamingTarget?._id;
   const assistantBubbles = bubbleChat !== undefined;
@@ -416,7 +416,7 @@ function ChatBodyInner({
   const pendingQuestionRaw =
     streamingPendingQuestion ??
     streamingTarget?.pendingQuestion ??
-    savedQuestionOf(displayMessages);
+    lastMessage?.pendingQuestion;
   const questionDismissed =
     pendingQuestionRaw !== undefined &&
     pendingQuestionRaw !== null &&

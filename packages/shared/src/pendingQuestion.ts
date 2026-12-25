@@ -27,16 +27,6 @@ export function parsePendingQuestion(
   }
 }
 
-/**
- * The question saved on the newest reply. System alerts below it ("Sandbox
- * paused") do not close it, as in the backend's `findOpenChatQuestion`.
- */
-export function savedQuestionOf(
-  rows: ReadonlyArray<{ isSystemAlert?: boolean; pendingQuestion?: string }>,
-): string | undefined {
-  return rows.findLast((row) => row.isSystemAlert !== true)?.pendingQuestion;
-}
-
 export function findQuestionAnchorId<
   TId extends string,
   TRow extends ChatUserAttribution & { _id: TId; _creationTime: number },
