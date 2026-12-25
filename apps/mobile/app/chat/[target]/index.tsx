@@ -917,12 +917,15 @@ function ChatDock({
         shape="pill"
         value={composer.text}
         onChangeText={(next) => {
-          composer.setText(next);
-          suggestions.noteDraft(next);
+          // A lone space (half or full width) in the empty box takes the suggestion.
+          const draftText = prediction !== null && (next === " " || next === "\u3000") ? prediction : next;
+          composer.setText(draftText);
+          suggestions.noteDraft(draftText);
         }}
         onSubmit={handleSend}
         menu={composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} onDismiss={composer.dismiss} /> : null}
-        placeholder={placeholder}
+        placeholder={prediction ?? placeholder}
+        accessibilityLabel={prediction === null ? undefined : "Message. Suggestion available, type a space to use it."}
         onPasteImages={attachments.pasteFiles}
         leading={
           <AttachButton attachments={attachments} />
@@ -937,7 +940,16 @@ function ChatDock({
             />
           ) : null,
         )}
-        toolbar={onStop ? <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop generating" onPress={onStop} /> : null}
+        toolbar={
+          <>
+            {prediction !== null ? (
+              <Text variant="muted" className="text-xs" style={textColor(scheme, "muted")} accessible={false}>
+                Space to use
+              </Text>
+            ) : null}
+            {onStop ? <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop generating" onPress={onStop} /> : null}
+          </>
+        }
         footer={
           <ComposerFooter
             repoId={chat.repoId}
@@ -986,8 +998,6 @@ function ChatDock({
               composer.insertSkill(item);
               suggestions.dismiss(item.id);
             }}
-            prediction={prediction}
-            onUsePrediction={composer.setText}
             onResolveConflicts={conflicts.onResolveConflicts}
             merge={merging.merge}
             onRecap={

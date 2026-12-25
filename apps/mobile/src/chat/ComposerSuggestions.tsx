@@ -30,8 +30,6 @@ export function ComposerSuggestions({
   onPaste,
   skills = NO_SKILLS,
   onPickSkill,
-  prediction = null,
-  onUsePrediction,
   completion,
   onUseCompletion,
   onResolveConflicts,
@@ -44,8 +42,6 @@ export function ComposerSuggestions({
   onPaste: () => void;
   skills?: readonly MentionItem[];
   onPickSkill?: (item: MentionItem) => void;
-  prediction?: string | null;
-  onUsePrediction?: (text: string) => void;
   completion?: string;
   onUseCompletion?: (text: string) => void;
   onResolveConflicts?: () => void;
@@ -56,7 +52,7 @@ export function ComposerSuggestions({
 }) {
   const hasImage = useClipboardHasImage();
   const hasActions = [onResolveConflicts, merge, onRecap, onAddToBoard, onMarkDone].some((action) => action !== undefined);
-  if (!hasActions && !hasImage && skills.length === 0 && prediction === null && completion === undefined) return null;
+  if (!hasActions && !hasImage && skills.length === 0 && completion === undefined) return null;
   return (
     <Animated.View entering={CHIP_ENTER} pointerEvents="box-none" style={{ alignItems: "flex-start" }}>
       <Suggestions className="w-auto max-w-full" contentContainerClassName="px-3 py-2">
@@ -86,16 +82,6 @@ export function ComposerSuggestions({
         ) : null}
         {onMarkDone ? (
           <GlassChip icon={IconCheck} label={DONE_LABELS.markDone} onPress={onMarkDone} blurTarget={blurTarget} testID="mark-done-chip" />
-        ) : null}
-        {prediction !== null ? (
-          <GlassChip
-            icon={IconWand}
-            label={clipChip(prediction)}
-            accessibilityLabel={prediction}
-            onPress={() => onUsePrediction?.(prediction)}
-            blurTarget={blurTarget}
-            testID="prediction-chip"
-          />
         ) : null}
         {completion !== undefined ? (
           <CompletionChip completion={completion} onUse={(rest) => onUseCompletion?.(rest)} blurTarget={blurTarget} />

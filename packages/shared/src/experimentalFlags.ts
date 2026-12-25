@@ -102,7 +102,7 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         key: "composerPredictions",
         title: "Composer predictions",
         description:
-          "Suggest your next message when Eva finishes a turn. Press Tab to put it in the composer. It never sends on its own.",
+          "Suggest your next message when Eva finishes a turn. To put it in the composer, press Tab on the web or Space in the phone app. It never sends on its own.",
       },
       {
         key: "draftReadiness",
