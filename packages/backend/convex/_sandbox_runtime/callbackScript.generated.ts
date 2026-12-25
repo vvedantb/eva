@@ -10281,7 +10281,8 @@ function openClaimGate() {
   );
   let client = connect();
   setInterval(async () => {
-    const isLive = client.connectionState().isWebSocketConnected && client.getCurrentAuthClaims() !== void 0;
+    const auth = client.getCurrentAuthClaims();
+    const isLive = client.connectionState().isWebSocketConnected && Number(auth?.decoded.exp) * 1e3 > Date.now();
     if (isLive) return;
     const token = await currentVmToken();
     if (token === client.getCurrentAuthClaims()?.token) return;

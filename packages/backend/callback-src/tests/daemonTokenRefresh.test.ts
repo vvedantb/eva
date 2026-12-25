@@ -9,6 +9,7 @@ const ENV = {
   ENTITY_ID_FIELD: "sessionId",
 };
 const MINUTE = 60_000;
+const ISSUED_AT = Math.floor(Date.now() / 1000);
 let saved: NodeJS.ProcessEnv;
 let server: Server<undefined>;
 let renewalWorks: boolean;
@@ -16,13 +17,14 @@ let renewals: number;
 let expired: Set<string>;
 let presented: string[];
 let sockets: ServerWebSocket<undefined>[];
+let rejectExpired: (ws: ServerWebSocket<undefined>) => void;
 
 function part(value: object): string {
   return Buffer.from(JSON.stringify(value)).toString("base64url");
 }
 
 function jwt(id: string): string {
-  return `${part({ alg: "none" })}.${part({ jti: id, iat: 0, exp: 900 })}.x`;
+  return `${part({ alg: "none" })}.${part({ jti: id, iat: ISSUED_AT, exp: ISSUED_AT + 15 * 60 })}.x`;
 }
 
 const authenticateMessage = z.object({
@@ -44,7 +46,7 @@ function onSyncMessage(ws: ServerWebSocket<undefined>, raw: string): void {
   if (!success) return;
   presented.push(message.value);
   if (expired.has(message.value)) {
-    resetWithoutAuthError(ws);
+    rejectExpired(ws);
     return;
   }
   ws.send(
@@ -79,6 +81,7 @@ beforeEach(() => {
   expired = new Set();
   presented = [];
   sockets = [];
+  rejectExpired = resetWithoutAuthError;
   server = Bun.serve({
     port: 0,
     fetch(request, self) {
@@ -143,9 +146,7 @@ test("the subscription renews its token as soon as the first one is accepted", a
   expect(presented).toEqual([jwt("boot"), jwt("renewed-1")]);
 });
 
-test("a socket stuck on an expired token comes back with the renewed one", async () => {
-  const start = Date.now();
-  setSystemTime(start);
+async function openGateThatReconnectsWithBootToken(): Promise<() => void> {
   const timers = spyOn(globalThis, "setInterval");
   renewalWorks = false;
   const { openClaimGate } = await import("../runtime/claimGate.js");
@@ -158,9 +159,33 @@ test("a socket stuck on an expired token comes back with the renewed one", async
   expect(new Set(presented)).toEqual(new Set([jwt("boot")]));
 
   renewalWorks = true;
-  setSystemTime(start + 13 * MINUTE);
   const check = timers.mock.calls.find(([, ms]) => ms === 30_000)?.[0];
   if (typeof check !== "function") throw new Error("no recovery check");
+  return () => check();
+}
+
+test("a socket stuck on an expired token comes back with the renewed one", async () => {
+  const start = Date.now();
+  setSystemTime(start);
+  const check = await openGateThatReconnectsWithBootToken();
+  setSystemTime(start + 13 * MINUTE);
+  check();
+  await until(() => presented.includes(jwt("renewed-2")));
+});
+
+test("an open socket is replaced once its token has expired, and not before", async () => {
+  const start = Date.now();
+  setSystemTime(start);
+  rejectExpired = () => {};
+  const check = await openGateThatReconnectsWithBootToken();
+
+  setSystemTime(start + 13 * MINUTE);
+  check();
+  await Bun.sleep(50);
+  expect(renewals).toBe(1);
+  expect(sockets).toHaveLength(2);
+
+  setSystemTime(start + 16 * MINUTE);
   check();
   await until(() => presented.includes(jwt("renewed-2")));
 });

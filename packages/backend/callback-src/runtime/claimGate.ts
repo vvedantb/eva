@@ -78,9 +78,10 @@ export class ClaimGate {
  *
  * Convex asks for a new token only when an AuthError reaches it. The server
  * closes the connection right behind that message, so it is often lost, and the
- * client then reconnects with the same expired token for ever. The recovery
- * check replaces such a client; calling `setAuth` again could strand one that is
- * already signing in.
+ * client then reconnects with the same expired token for ever. Each reconnect
+ * looks connected for a moment, so the recovery check also reads the token's
+ * expiry. It replaces such a client; calling `setAuth` again could strand one
+ * that is already signing in.
  */
 export function openClaimGate(): ClaimGate {
   const url = CONVEX_URL;
@@ -111,9 +112,10 @@ export function openClaimGate(): ClaimGate {
   );
   let client = connect();
   setInterval(async () => {
+    const auth = client.getCurrentAuthClaims();
     const isLive =
       client.connectionState().isWebSocketConnected &&
-      client.getCurrentAuthClaims() !== undefined;
+      Number(auth?.decoded.exp) * 1000 > Date.now();
     if (isLive) return;
     const token = await currentVmToken();
     if (token === client.getCurrentAuthClaims()?.token) return;
