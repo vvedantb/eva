@@ -7,6 +7,7 @@ import { EventEmitter } from "node:events";
 import { describe, expect, test } from "bun:test";
 import {
   extractFunctionSource,
+  previewProxySource,
 } from "./_helpers/previewProxySource";
 
 const INJECTION_TAG = "<script data-eva-preview-nav-sync>NAV</script>";
@@ -608,4 +609,16 @@ test("Brotli reuses simultaneous and repeated assets, but sees same-length edits
   expect(encodes).toBe(1);
   await request("b");
   expect(encodes).toBe(2);
+});
+
+test("the desktop and editor ports are the ones that buffer", () => {
+  const definition = previewProxySource.slice(
+    previewProxySource.indexOf("const BUFFER_WHOLE_HTML"),
+    previewProxySource.indexOf(
+      ";",
+      previewProxySource.indexOf("const BUFFER_WHOLE_HTML"),
+    ),
+  );
+  expect(definition).toContain("VERCEL_DESKTOP_INTERNAL_PORT");
+  expect(definition).toContain("VERCEL_EDITOR_INTERNAL_PORT");
 });

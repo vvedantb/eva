@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   extractFunctionSource,
+  previewProxySource as proxySource,
 } from "./_helpers/previewProxySource";
 
 const rewriteSetCookieSource = extractFunctionSource(
@@ -268,4 +269,18 @@ test("reserved proxy cookies stay out of app requests", () => {
     extractFunctionSource("function appCookies(value) {") + "\nreturn appCookies;",
   )("__eva_preview_session", "__eva_preview_comments");
   expect(cookies("__eva_preview_session=a; sid=b; __eva_preview_comments=c")).toBe("sid=b");
+});
+
+describe("previewProxy cookie wiring", () => {
+  test("loopback clients are exempt from the cookie rewrite", () => {
+    expect(proxySource).toContain("!isLoopbackRequest(clientReq)");
+  });
+
+  test("the patch is built from the proxy's own cookie functions", () => {
+    expect(proxySource).toContain(
+      "installPartitionedDocumentCookie.toString()",
+    );
+    expect(proxySource).toContain("rewriteSetCookie.toString()");
+    expect(proxySource).toContain("unpartitionedCookieDeletion.toString()");
+  });
 });
