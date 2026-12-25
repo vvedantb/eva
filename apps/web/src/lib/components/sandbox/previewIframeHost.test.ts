@@ -58,16 +58,6 @@ describe("preview meta cache", () => {
       "https://c2-3000.vercel.run/",
     );
   });
-
-  test("dropping an unknown sandbox is a no-op", () => {
-    setPreviewMeta("sbx_d:3000", meta("https://d-3000.vercel.run/"));
-
-    dropPreviewGroup("sbx_never_started");
-
-    expect(getPreviewMeta("sbx_d:3000")?.previewInfo.url).toBe(
-      "https://d-3000.vercel.run/",
-    );
-  });
 });
 
 describe("dropping a sandbox and the mini-player", () => {

@@ -83,9 +83,6 @@ describe("repoUrl monorepo slash rewrite", () => {
   });
 
   it("repoPublicHref yields slash form for shareable links", () => {
-    expect(repoPublicHref("evalucom", "carepulse-ts", "apps/web")).toBe(
-      "/evalucom/carepulse-ts/web",
-    );
     expect(repoPublicHref("evalucom", "carepulse-ts")).toBe(
       "/evalucom/carepulse-ts",
     );

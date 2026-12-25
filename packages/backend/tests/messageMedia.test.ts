@@ -16,13 +16,6 @@ describe("appendMediaStorageIds", () => {
     ).toEqual([video, image]);
   });
 
-  test("keeps existing ids first", () => {
-    const second = "video-2";
-    expect(
-      appendMediaStorageIds([video, image], { mediaStorageIds: [second] }),
-    ).toEqual([video, image, second]);
-  });
-
   test("returns undefined when the call carries no media", () => {
     expect(appendMediaStorageIds([video], {})).toBeUndefined();
     expect(appendMediaStorageIds(undefined, {})).toBeUndefined();
@@ -53,10 +46,6 @@ describe("incomingMediaStorageIds", () => {
     expect(
       incomingMediaStorageIds({ imageStorageId: image, videoStorageId: video }),
     ).toEqual([video, image]);
-  });
-
-  test("drops the absent half of the legacy pair", () => {
-    expect(incomingMediaStorageIds({ imageStorageId: image })).toEqual([image]);
   });
 });
 

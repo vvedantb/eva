@@ -8,7 +8,6 @@ import { stubEnv, unstubAllEnvs } from "../../tests/_helpers/env";
 import { freshModules } from "./freshModules";
 import {
   DAEMON_CLAIM_POLL_TIMING,
-  buildEntityMutationArgs,
   callbackBundleWentStale,
   claimDaemonPidfileBoot,
   cleanOwnedDaemonMarkers,
@@ -60,12 +59,6 @@ test("selectClaimPollIntervalMs is busy mid-turn, fast after a turn, idle otherw
 
 test("readPidFromFile returns NaN when the file is missing", () => {
   expect(readPidFromFile("/tmp/eva-missing-daemon.pid")).toBeNaN();
-});
-
-test("buildEntityMutationArgs prefixes the entity field", () => {
-  expect(
-    buildEntityMutationArgs("taskId", "t1", { model: "claude:sonnet" }),
-  ).toEqual({ taskId: "t1", model: "claude:sonnet" });
 });
 
 test("entityMutationArgs prefixes the entity this daemon owns", async () => {

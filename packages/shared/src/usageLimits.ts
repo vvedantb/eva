@@ -1,4 +1,4 @@
-import { getAIModelProvider, type api, type Id } from "@eva/backend";
+import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 
 export type UsageAccountEntry = FunctionReturnType<
@@ -31,19 +31,6 @@ export function snapshotsOf(
     const snapshot = snapshotOf(entry);
     return snapshot === undefined ? [] : [snapshot];
   });
-}
-
-export interface UsageAccountScope {
-  providerAccountId: Id<"userProviderAccounts"> | null;
-  accountLabel: string;
-}
-
-export function claudeUsageAccountScope(
-  model: string | null | undefined,
-  scope: UsageAccountScope,
-): UsageAccountScope | undefined {
-  if (getAIModelProvider(model) !== "claude") return undefined;
-  return scope;
 }
 
 const WARNING_UTILIZATION = 80;
@@ -141,64 +128,6 @@ export interface ChipSummary {
   label: string;
   utilization?: number;
   tone: UsageTone;
-}
-
-export function scopedWeeklyNameForModel(
-  model: string | null | undefined,
-): string | undefined {
-  if (!model) return undefined;
-  const lower = model.toLowerCase();
-  if (lower.includes("fable")) return "Fable";
-  if (lower.includes("opus")) return "Opus";
-  if (lower.includes("sonnet")) return "Sonnet";
-  return undefined;
-}
-
-function windowMatchesScopedName(windowKey: string, name: string): boolean {
-  if (name === "Opus" && windowKey === "seven_day_opus") return true;
-  if (name === "Sonnet" && windowKey === "seven_day_sonnet") return true;
-  if (!windowKey.startsWith("model_scoped:")) return false;
-  const scoped = windowKey.slice("model_scoped:".length);
-  return (
-    scoped === name ||
-    scoped.startsWith(`${name} `) ||
-    scoped.toLowerCase() === name.toLowerCase()
-  );
-}
-
-export function chipSummaryForActive(
-  rows: readonly UsageSnapshot[],
-  now: number,
-  model: string | null | undefined,
-): ChipSummary | undefined {
-  const scopedName = scopedWeeklyNameForModel(model);
-  if (scopedName) {
-    let match: { utilization: number; tone: UsageTone } | undefined;
-    for (const row of rows) {
-      if (now - row.capturedAt > USAGE_READING_MAX_AGE_MS) continue;
-      for (const window of reportedWindows(row, now)) {
-        if (window.utilization === undefined) continue;
-        if (!windowMatchesScopedName(window.key, scopedName)) continue;
-        if (match === undefined || window.utilization > match.utilization) {
-          match = {
-            utilization: window.utilization,
-            tone: worseTone(
-              toneForStatus(activeUsageStatus(row, now)),
-              toneForUtilization(window.utilization),
-            ),
-          };
-        }
-      }
-    }
-    if (match) {
-      return {
-        label: formatUtilization(match.utilization),
-        utilization: match.utilization,
-        tone: match.tone,
-      };
-    }
-  }
-  return chipSummary(rows, now);
 }
 
 export function chipSummary(

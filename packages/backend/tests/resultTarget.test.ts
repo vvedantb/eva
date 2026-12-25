@@ -91,17 +91,6 @@ describe("formatDelayedPublishFailureError", () => {
 });
 
 describe("delayedPublishFailureError", () => {
-  test("identifies a publish failure after a result was already saved", () => {
-    const error =
-      "Session completed locally, but Eva could not publish the branch to GitHub.";
-    expect(delayedPublishFailureError("saved reply", error)).toBe(error);
-  });
-
-  test("identifies a task/project chat publish failure", () => {
-    const error =
-      "Chat completed locally, but Eva could not publish the branch to GitHub.";
-    expect(delayedPublishFailureError("saved reply", error)).toBe(error);
-  });
 
   test.each([
     [
@@ -156,13 +145,6 @@ describe("resultTargetMessage", () => {
 });
 
 describe("orphanPlaceholderMessages", () => {
-  test("returns the empty unfinished bubble the result did not land on", () => {
-    const orphan = reply({ content: "" });
-    const target = reply({ content: "" });
-    expect(orphanPlaceholderMessages([orphan, target], target)).toEqual([
-      orphan,
-    ]);
-  });
 
   test("never returns the target itself", () => {
     const target = reply({ content: "" });

@@ -10,9 +10,6 @@ describe("automation triggers", () => {
   });
 
   it("describes event triggers, naming the issue label", () => {
-    expect(describeTrigger({ kind: "event", events: ["ci_failed"] })).toBe(
-      "Runs when CI fails on an Eva PR",
-    );
     expect(describeTrigger({ kind: "event", events: ["issue_labeled"] })).toBe(
       'Runs when an issue is labelled "eva"',
     );

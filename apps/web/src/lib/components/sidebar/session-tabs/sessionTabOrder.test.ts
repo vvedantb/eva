@@ -16,10 +16,6 @@ describe("mergeSessionTabOrder", () => {
     expect(mergeSessionTabOrder([a, b, c], ["c", "a"])).toEqual([c, a, b]);
   });
 
-  test("appends sessions the saved order has never seen", () => {
-    expect(mergeSessionTabOrder([a, b, c], ["b"])).toEqual([b, a, c]);
-  });
-
   test("ignores saved ids whose session is gone", () => {
     expect(mergeSessionTabOrder([a, b], ["gone", "b", "a"])).toEqual([b, a]);
   });

@@ -176,7 +176,7 @@ jobs:
         # imports nothing from the repo, so --changed never selects it, and
         # narrowing would hide a bad byte added to any file. It runs on every PR.
         if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd packages/backend && bun test tests/sourceEncoding.test.ts; fi
-        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd packages/backend && bun test tests/sandboxSecurity.test.ts tests/sandboxIdentityContract.test.ts tests/sandboxSiblingReadAccess.test.ts tests/previewProxyGrantPort.test.ts tests/previewProxyGrantStrip.test.ts tests/previewProxyCookieRewrite.test.ts; fi
+        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd packages/backend && bun test --isolate tests/sandboxSecurity.test.ts tests/sandboxIdentityContract.test.ts tests/sandboxSiblingReadAccess.test.ts tests/previewProxyGrantPort.test.ts tests/previewProxyGrantStrip.test.ts tests/previewProxyCookieRewrite.test.ts; fi
         if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd apps/web && bun test src/lib/components/sandbox/previewWebMcp.test.ts; fi
 
   check:

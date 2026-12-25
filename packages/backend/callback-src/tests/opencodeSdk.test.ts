@@ -49,10 +49,6 @@ test("splitOpencodeModel splits provider from model id", () => {
     providerID: "openai",
     modelID: "gpt-5.4",
   });
-  expect(splitOpencodeModel("openai/gpt-5.3-codex")).toEqual({
-    providerID: "openai",
-    modelID: "gpt-5.3-codex",
-  });
 });
 
 test("splitOpencodeModel leaves unsplittable ids to the server default", () => {

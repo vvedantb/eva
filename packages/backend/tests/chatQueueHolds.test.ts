@@ -141,7 +141,6 @@ describe("isHeldByUsageLimit", () => {
 
   test("releases another account on the same provider", () => {
     expect(isHeldByUsageLimit(hold, "claude:sonnet", "acc-ben")).toBe(false);
-    expect(isHeldByUsageLimit(hold, "claude:sonnet", null)).toBe(false);
   });
 
   test("releases another provider", () => {

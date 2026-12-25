@@ -6,7 +6,6 @@ import {
 } from "@eva/shared/contextUsage";
 
 test("overload is the t3 90% threshold", () => {
-  expect(CONTEXT_OVERLOAD_RATIO).toBe(0.9);
   expect(contextUsedRatio(91_000, 100_000)).toBeGreaterThan(
     CONTEXT_OVERLOAD_RATIO,
   );

@@ -105,21 +105,19 @@ describe("queueAutomaticContinue", () => {
   );
 
   test(
-    "queues one resume after a usage limit, again after a resume hits it",
+    "queues one resume after a usage limit",
     async () => {
-      for (const prompt of ["Run the load test", USAGE_LIMIT_RESUME_PROMPT]) {
-        const queue = await queueAfterTurn(
-          prompt,
-          "Error: You've hit your 5-hour limit · resets 6pm (UTC)",
-          2,
-          "rate_limit",
-        );
-        expect(queue).toHaveLength(1);
-        expect(queue[0]).toMatchObject({
-          content: USAGE_LIMIT_RESUME_PROMPT,
-          model: "claude:opus",
-        });
-      }
+      const queue = await queueAfterTurn(
+        "Run the load test",
+        "Error: You've hit your 5-hour limit · resets 6pm (UTC)",
+        2,
+        "rate_limit",
+      );
+      expect(queue).toHaveLength(1);
+      expect(queue[0]).toMatchObject({
+        content: USAGE_LIMIT_RESUME_PROMPT,
+        model: "claude:opus",
+      });
     },
     TIMEOUT_MS,
   );

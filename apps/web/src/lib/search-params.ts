@@ -234,28 +234,6 @@ export function splitCorruptedSandboxTabParam(raw: string): {
   return { tab, diffFile, diffView, file };
 }
 
-export function parseDiffSearchFields(search: {
-  diffFile?: string;
-  diffView?: string;
-  prTab?: string;
-}): {
-  diffFile: string | undefined;
-  diffView: DiffView | undefined;
-  prTab: ReviewTab | undefined;
-} {
-  return {
-    diffFile: typeof search.diffFile === "string" ? search.diffFile : undefined,
-    diffView:
-      search.diffView === "unified" || search.diffView === "split"
-        ? search.diffView
-        : undefined,
-    prTab:
-      typeof search.prTab === "string"
-        ? canonicalReviewTab(search.prTab)
-        : undefined,
-  };
-}
-
 export const designVariationParser = parseAsString
   .withDefault("0")
   .withOptions(tabOptions);

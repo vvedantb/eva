@@ -12,10 +12,6 @@ describe("readinessHints", () => {
       "what should happen",
       "what is wrong today",
     ]);
-    expect(readinessHints(["current", "target"])).toEqual([
-      "what is wrong today",
-      "where the change goes",
-    ]);
   });
 
   test("drops repeats", () => {

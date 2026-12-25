@@ -42,7 +42,7 @@ The interaction fixture runs real Eva chat filtering, turn windowing and thread 
 
 The mobile pass uses a 390 by 844 Chrome viewport, 4x CPU slowdown and constrained networking. The fixture WebSocket is intercepted locally and does not experience cellular latency. reads counts Convex wire subscriptions for two identical observers. bytes counts UTF-8 protocol traffic in that fixture. These are not billed database row reads or a native phone benchmark.
 
-Local workspace setup uses a temporary Git repository and clone. The file and Git timers cover local disk operations. The dev-server benchmark starts Vite middleware, serves it through the generated proxy, edits a module and requires the page to update without navigating. CI measures the freshly built web app and preview entry assets plus their modulepreloads, compressed individually with gzip, and all emitted JavaScript uncompressed. Set EVA_BUNDLE_DIR to a web dist directory to include sizes locally.
+The dev-server benchmark starts Vite middleware, serves it through the generated proxy, edits a module and requires the page to update without navigating. CI measures the freshly built web app and preview entry assets plus their modulepreloads, compressed individually with gzip, and all emitted JavaScript uncompressed. Set EVA_BUNDLE_DIR to a web dist directory to include sizes locally.
 
 ## Production metrics
 

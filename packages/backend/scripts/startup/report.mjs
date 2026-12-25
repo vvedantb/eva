@@ -40,12 +40,8 @@ const previews = {
   "preview.heapKiB": [8192, 8192],
   "proxy.largeAsset": [300, 750],
   "devServer.graphReload": [350, 700],
-  "workspace.localSetup": [3000, 3000],
   "devServer.firstRender": [3500, 3500],
   "devServer.hotReload": [300, 700],
-  "file.read": [10, 30],
-  "file.write": [10, 30],
-  "git.status": [200, 400],
 };
 
 const interactions = {
@@ -124,7 +120,7 @@ export function report(data, browser) {
   const measured = new Map();
   for (const name of Object.keys(budgets)) {
     const all = data.get(name);
-    const single = name.startsWith("bundle.") || ["stream.frame", "stream.heapKiB", "preview.heapKiB", "heapGrowthKiB", "proxy.start", "proxy.uploadKiB", "workspace.localSetup", "devServer.firstRender"].includes(name);
+    const single = name.startsWith("bundle.") || ["stream.frame", "stream.heapKiB", "preview.heapKiB", "heapGrowthKiB", "proxy.start", "proxy.uploadKiB", "devServer.firstRender"].includes(name);
     if (all?.length !== (single ? 1 : runs + 1)) throw new Error("Missing samples for " + name);
     const samples = single ? all : all.slice(1);
     measured.set(name, samples);

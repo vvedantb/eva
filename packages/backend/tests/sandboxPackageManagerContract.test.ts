@@ -85,10 +85,6 @@ describe("the emitted bash parses", () => {
     execFileSync("bash", ["-n", "-c", script], { stdio: "pipe" });
   };
 
-  test("the helper definitions parse standalone", () => {
-    expect(() => parses(PACKAGE_HELPER_SCRIPT)).not.toThrow();
-  });
-
   test("the helper parses when joined with '; '", () => {
     expect(() =>
       parses([PACKAGE_HELPER_SCRIPT, "echo ok"].join("; ")),

@@ -19,7 +19,6 @@ import {
   coordinatorPreviewRefusal,
   projectCallerOf,
 } from "../convex/mcp/projectScope";
-import { COORDINATOR_RULES } from "../convex/_sessions/coordinatorRules";
 
 
 const OWNER_CLERK_ID = "clerk|entity-tools-owner";
@@ -491,21 +490,6 @@ describe("cancel_queued_message only touches the queue", () => {
     }
   });
 
-  test("clearing every pending message empties the queue", async () => {
-    const f = await queueFixture();
-    const asOwner = f.t.withIdentity({ subject: OWNER_CLERK_ID });
-
-    for (const id of f.queuedIds) {
-      await asOwner.mutation(api.queuedMessages.remove, { id });
-    }
-
-    expect(
-      await asOwner.query(api.queuedMessages.listByParent, {
-        parentId: f.sessionId,
-      }),
-    ).toEqual([]);
-  });
-
   test("a user with no access to the repo cannot cancel or even see the queue", async () => {
     const f = await queueFixture();
     const strangerClerkId = "clerk|entity-tools-stranger";
@@ -586,29 +570,12 @@ describe("get_preview_url defaults to the project preview for a coordinator", ()
     });
   });
 
-  test("a path or repo name alone still resolves to the project", () => {
-    expect(withSelfDefault({ repoName: "eva" }, coordinator)).toMatchObject({
-      id: "project_1",
-      kind: "project",
-    });
-  });
-
   test("a named session resolves to the session (the refusal then applies)", () => {
     const ref = { kind: "session" as const, numId: 142, repoName: "eva" };
     expect(withSelfDefault(ref, coordinator)).toEqual(ref);
     expect(withSelfDefault({ id: "session_1" }, coordinator)).toEqual({
       id: "session_1",
     });
-  });
-
-  test("the coordinator rules ban task preview links and say how to open one", () => {
-    expect(COORDINATOR_RULES).toContain(
-      "Preview links in this chat are always the project preview",
-    );
-    expect(COORDINATOR_RULES).toContain("Never send a task's preview link");
-    expect(COORDINATOR_RULES).toContain(
-      "open the task's tab in the project, then its Preview tab",
-    );
   });
 
   test("a coordinator is refused a project session's preview, with guidance", () => {

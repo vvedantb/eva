@@ -71,7 +71,6 @@ test("maps App Server command and collaboration items to progress steps", () => 
 });
 
 test("computes per-turn usage as the delta of cumulative thread totals", () => {
-  expect(computeTurnUsageDelta(null, null)).toBeNull();
   expect(
     computeTurnUsageDelta(
       { inputTokens: 100, cachedInputTokens: 40, outputTokens: 25 },

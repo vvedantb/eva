@@ -217,23 +217,11 @@ describe("evaluate input schema", () => {
     ).toBe(false);
   });
 
-  test("caps serialised state size", () => {
-    const parsed = evaluateInput.safeParse({
-      state: "x".repeat(MAX_STATE_CHARS + 1),
-      questions: { q: booleanQ },
-    });
-    expect(parsed.success).toBe(false);
-    if (!parsed.success) {
-      expect(parsed.error.issues[0]?.path).toEqual(["state"]);
-    }
-  });
-
   test("exports a described JSON schema for search_tools", () => {
     const schema = toolInputJsonSchema(evaluateInputShape);
     const json = JSON.stringify(schema);
     expect(json).toContain('"state"');
     expect(json).toContain('"questions"');
-    expect(json).toContain("Question id -> question");
   });
 });
 

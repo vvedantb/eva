@@ -255,7 +255,6 @@
     "tests/resolveExistingSandboxId.test.ts": 3,
     "tests/routingUrgency.test.ts": 3,
     "tests/selectVercelCredentials.test.ts": 3,
-    "tests/sessionClosedStatusPrewarm.test.ts": 3,
     "tests/sessionPrBody.test.ts": 3,
     "tests/stallRetry.test.ts": 3,
     "tests/typecheckCommand.test.ts": 3,

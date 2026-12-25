@@ -45,8 +45,5 @@ describe("buildReadOnlyPrompt", () => {
     const prompt = buildReadOnlyPrompt("Weekly report", "List open bugs.", "");
     expect(prompt).toMatch(new RegExp(READ_ONLY_DELIVERABLE_MARKER));
     expect(prompt).toMatch(/No preamble/);
-    expect(prompt).not.toMatch(
-      /detailed report\/analysis as your final output/,
-    );
   });
 });

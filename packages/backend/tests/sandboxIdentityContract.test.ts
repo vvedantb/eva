@@ -1,7 +1,7 @@
 import { decodeJwt, exportJWK, generateKeyPair } from "jose";
 import type { UserIdentity } from "convex/server";
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import {
@@ -69,6 +69,7 @@ describe("token minting", () => {
       await exportJWK(privateKey),
     );
 
+    setSystemTime(new Date());
     const mcp = decodeJwt(await signSandboxUserJwt("user_1", "mcp"));
     expect(mcp[EVA_MCP_CLAIM]).toBe(true);
     expect((mcp.exp ?? 0) - (mcp.iat ?? 0)).toBe(15 * 60);
@@ -76,6 +77,7 @@ describe("token minting", () => {
     const vm = decodeJwt(await signSandboxUserJwt("user_1", "vm"));
     expect(vm[EVA_MCP_CLAIM]).toBeUndefined();
     expect((vm.exp ?? 0) - (vm.iat ?? 0)).toBe(24 * 60 * 60);
+    setSystemTime();
   });
 });
 

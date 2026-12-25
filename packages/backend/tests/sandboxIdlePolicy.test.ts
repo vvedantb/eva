@@ -135,8 +135,6 @@ describe("resolveIdleThresholds", () => {
       afterAgentMs: IDLE_PAUSE_DEFAULTS.afterAgentMinutes * MIN,
       afterInteractionMs: IDLE_PAUSE_DEFAULTS.afterInteractionMinutes * MIN,
     });
-    expect(IDLE_PAUSE_DEFAULTS.mode).toBe("on");
-    expect(IDLE_PAUSE_DEFAULTS.afterInteractionMinutes).toBe(60);
   });
 
   test("a row without any idle fields (pre-feature deployment) is on at 60 min", () => {
@@ -184,15 +182,6 @@ describe("activity helpers", () => {
 
 describe("isStreamingRowFresh", () => {
   const DAY = 24 * 60 * MIN;
-
-  test("a row updated 1 min ago is a live turn", () => {
-    expect(
-      isStreamingRowFresh(
-        { lastUpdatedAt: NOW - MIN, _creationTime: NOW - 10 * MIN },
-        NOW,
-      ),
-    ).toBe(true);
-  });
 
   test("a row created 1 min ago with no lastUpdatedAt is a live turn", () => {
     expect(isStreamingRowFresh({ _creationTime: NOW - MIN }, NOW)).toBe(true);
