@@ -824,6 +824,13 @@ jobs:
               echo "CCACHE_EXEC=$(command -v ccache)"
               echo "CCACHE_MAXSIZE=2G"
               echo "CCACHE_COMPRESS=1"
+              # The NDK is unpacked on every run, so its default identity, the
+              # file time, never matches. Hash the compiler itself.
+              echo "CCACHE_COMPILERCHECK=content"
+              # ccache refuses compiles that use a precompiled header (Reanimated,
+              # Worklets, Expo modules) without the first two. The rest ignore the
+              # new file times of headers that every run installs again.
+              echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
             } >> "$GITHUB_ENV"
             echo "enabled=true" >> "$GITHUB_OUTPUT"
             echo "dir=$dir" >> "$GITHUB_OUTPUT"
@@ -835,9 +842,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ steps.ccache.outputs.dir }}
-          key: android-ccache-${{ inputs.app_name }}-${{ runner.os }}-${{ github.sha }}
+          key: android-ccache-v2-${{ inputs.app_name }}-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
-            android-ccache-${{ inputs.app_name }}-${{ runner.os }}-
+            android-ccache-v2-${{ inputs.app_name }}-${{ runner.os }}-
 
       - name: Cache the Metro bundler
         if: steps.paths.outputs.should_release == 'true'
@@ -903,8 +910,10 @@ jobs:
           unset BUILD_ENV BUILD_ENV_SECRETS line
 
           start=$SECONDS
+          if command -v ccache > /dev/null; then ccache --zero-stats > /dev/null; fi
           bash "$BUILD_SCRIPT"
           echo "build_seconds=$((SECONDS - start))" >> "$GITHUB_OUTPUT"
+          if command -v ccache > /dev/null; then ccache --show-stats; fi
 
       # The publish step trusts these values, and V Store's catalog sync
       # trusts the tag, asset names and release.json. Check them against the
