@@ -13,6 +13,8 @@ export const SESSIONS_SIDEBAR_SETTINGS_KEY = "eva:sessions-sidebar-settings:v1";
 
 export const SESSIONS_APP_GROUPS_OPEN_KEY = "eva:sessions-app-groups-open:v1";
 
+export const SESSIONS_SECTIONS_CLOSED_KEY = "eva:work-sections-closed:v1";
+
 export {
   APP_SORT_ORDERS,
   SESSION_SORT_ORDERS,

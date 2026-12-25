@@ -1,6 +1,11 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { workAppGroups, workItemUnread, workSections } from "@eva/shared";
+import {
+  workAppGroups,
+  workItemUnread,
+  workSections,
+  type WorkSection,
+} from "@eva/shared";
 import {
   useWorkRows,
   type WorkApp,
@@ -8,17 +13,20 @@ import {
   type WorkSession,
 } from "@eva/shared/workRows";
 import { useState } from "react";
-import { CenteredSpinner, cn, useRequestConfirm } from "@vvedantb/ui";
+import { useLocalStorage } from "usehooks-ts";
+import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import { ArchiveTaskDialog } from "@/lib/components/quick-tasks/_components/ArchiveTaskDialog";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { WorkAppGroup } from "@/lib/components/sidebar/_components/WorkAppGroup";
+import { WorkStatusSection } from "@/lib/components/sidebar/_components/WorkStatusSection";
 import {
   isWorkRowOpen,
-  WorkRows,
   type WorkRowActions,
 } from "@/lib/components/sidebar/_components/WorkRows";
-import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
-import { SESSIONS_APP_GROUPS_OPEN_KEY } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
+import {
+  SESSIONS_APP_GROUPS_OPEN_KEY,
+  SESSIONS_SECTIONS_CLOSED_KEY,
+} from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import { useOpenChatUnread } from "@/lib/components/sidebar/_utils/useOpenChatUnread";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
@@ -32,7 +40,7 @@ import type { SessionMarkDoneTarget } from "@/lib/components/sidebar/MarkDoneDia
 
 /**
  * Every app's open projects and standalone sessions in one list: status
- * sections (`workSections`), or each app as a collapsible group from the
+ * sections (`workSections`) that collapse, or each app as a collapsible group from the
  * options menu. Done work and sessions inside a project are not listed.
  */
 export function WorkSidebar({
@@ -139,25 +147,28 @@ function StatusList({
     order: settings.sessionSortOrder,
     unreadOf,
   });
+  const [closed, setClosed] = useLocalStorage<WorkSection[]>(
+    SESSIONS_SECTIONS_CLOSED_KEY,
+    [],
+  );
+  const toggleSection = (key: WorkSection) =>
+    setClosed((previous) =>
+      previous.includes(key)
+        ? previous.filter((entry) => entry !== key)
+        : [...previous, key],
+    );
   return (
     <div className="space-y-2">
       {sections.map((section) => (
-        <div key={section.key}>
-          <p
-            className={cn(
-              "flex min-h-8 items-center text-xs font-medium text-muted-foreground",
-              SESSIONS_ROW_X,
-            )}
-          >
-            {section.label}
-          </p>
-          <WorkRows
-            {...actions}
-            layoutId={`work-${section.key}`}
-            rows={section.rows}
-            showApp
-          />
-        </div>
+        <WorkStatusSection
+          key={section.key}
+          {...actions}
+          sectionKey={section.key}
+          label={section.label}
+          rows={section.rows}
+          open={!closed.includes(section.key)}
+          onToggle={() => toggleSection(section.key)}
+        />
       ))}
     </div>
   );
