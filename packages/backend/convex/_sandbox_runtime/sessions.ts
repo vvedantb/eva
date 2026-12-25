@@ -1552,6 +1552,9 @@ export const prepareSessionSandbox = internalAction({
       repoId: args.repoId,
       startDesktop: args.startDesktop === true,
     });
+    await ctx.runMutation(internal.sessions.clearSandboxServicesPending, {
+      sessionId: args.sessionId,
+    });
     return {
       sandboxId: prepared.sandbox.id,
     };

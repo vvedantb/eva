@@ -25,6 +25,7 @@ const vercel = {
   duringPrepare: nothing,
   duringCreate: nothing,
   reachable: false,
+  resumes: false,
   opened: new Array<string>(),
 };
 
@@ -40,6 +41,9 @@ const handle = (id: string) => ({
   delete: async () => {
     vercel.deleted.push(id);
   },
+  exec: async () => ({ exitCode: 0, output: "" }),
+  execDetached: nothing,
+  writeFile: nothing,
 });
 
 const realHelpers = { ...RuntimeHelpers };
@@ -53,6 +57,7 @@ mock.module("../convex/_sandbox_runtime/helpers", () => ({
     return {
       get: async (id: string) => {
         vercel.opened.push(id);
+        if (vercel.resumes) return { ...handle(id), state: "running" };
         throw new Error("exec failed: the VM is busy");
       },
     };
@@ -66,6 +71,8 @@ mock.module("../convex/_sandbox_runtime/git", () => ({
     await vercel.duringCreate();
     return { sandbox: handle("sbx_job") };
   },
+  restoreRuntimeCredentials: nothing,
+  getUserCheckedOutBranch: async () => "feature",
 }));
 const realResolver = { ...EnvVarResolver };
 mock.module("../convex/envVarResolver", () => ({
@@ -90,6 +97,7 @@ beforeEach(() => {
   vercel.duringPrepare = nothing;
   vercel.duringCreate = nothing;
   vercel.reachable = false;
+  vercel.resumes = false;
   vercel.opened = [];
 });
 afterEach(() => {
@@ -427,3 +435,19 @@ describe("cancelling an automation run while its VM is created", () => {
     TIMEOUT_MS,
   );
 });
+
+test(
+  "a sandbox prepared for a first turn ends with its services settled",
+  async () => {
+    vi.useRealTimers();
+    const f = await fixture("active");
+    vercel.reachable = true;
+    vercel.resumes = true;
+    const { startAttempt: _, ...args } = f.start(0);
+    await f.t.action(internal.sandbox.prepareSessionSandbox, args);
+    const session = await f.session();
+    expect(session?.status).toBe("active");
+    expect(session?.sandboxServicesPending).toBeUndefined();
+  },
+  TIMEOUT_MS,
+);

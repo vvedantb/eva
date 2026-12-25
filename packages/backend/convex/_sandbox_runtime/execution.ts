@@ -585,6 +585,19 @@ export async function sandboxStillWanted(
   );
 }
 
+async function pushFailureIsFinal(
+  ctx: ActionCtx,
+  sessionId: Id<"sessions"> | undefined,
+): Promise<boolean> {
+  if (sessionId === undefined) return false;
+  const session = await ctx.runQuery(internal.sessions.getInternal, {
+    id: sessionId,
+  });
+  const startupCanFixPush = session?.sandboxServicesPending === true;
+  const syncCommandsCanFixPush = session?.previewOf !== undefined;
+  return session !== null && !startupCanFixPush && !syncCommandsCanFixPush;
+}
+
 /** Warns the session when the Convex commands a launch started do not become ready. */
 export const watchConvexReadiness = internalAction({
   args: {
@@ -608,7 +621,9 @@ export const watchConvexReadiness = internalAction({
       );
       return null;
     }
-    const result = await waitForConvexReady(sandbox, args.convexIndexes, stillWanted);
+    const result = await waitForConvexReady(sandbox, args.convexIndexes, stillWanted, {
+      stopOnFailedPush: () => pushFailureIsFinal(ctx, sessionId),
+    });
     if (result.kind !== "notReady") {
       console.log(
         `[sandbox] watchConvexReadiness: ${result.kind === "ready" ? `ready after ${Math.round(result.waitedMs / 1000)}s` : "aborted, sandbox stopped"} (${sandboxId})`,
