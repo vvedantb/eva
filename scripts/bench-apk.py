@@ -1,18 +1,13 @@
 import argparse
+import json
 import os
 from pathlib import Path
 from zipfile import ZipFile
 
-BASELINES = {
-    "eva": 18546314
-}
-
-BUILD_SECONDS = {
-    "eva": 194,
-}
+BUDGETS = json.loads(Path(__file__).with_name("apk-budgets.json").read_text())
 
 parser = argparse.ArgumentParser()
-parser.add_argument("app", choices=BASELINES)
+parser.add_argument("app", choices=BUDGETS)
 parser.add_argument("apk", type=Path)
 parser.add_argument("--report-only", action="store_true")
 parser.add_argument("--build-seconds", type=int)
@@ -26,13 +21,13 @@ with ZipFile(args.apk) as apk:
     libraries = [f for f in apk.infolist() if f.filename.startswith("lib/") and f.filename.endswith(".so")]
     architectures = {f.filename.split("/")[1] for f in libraries}
     native = sum(f.compress_size for f in libraries)
-baseline = BASELINES[args.app]
+baseline = BUDGETS[args.app]["bytes"]
 summary = (
     f"{args.app} APK {size:,} bytes ({size - baseline:+,} vs previous release baseline). "
     f"Compressed fonts {fonts:,}, JS {bundle:,}, native libraries {native:,} bytes."
 )
 if args.build_seconds is not None:
-    reference = BUILD_SECONDS[args.app]
+    reference = BUDGETS[args.app]["buildSeconds"]
     limit = reference * 7 // 5
     summary += f" Signed build {args.build_seconds}s (reference {reference}s, limit {limit}s)."
 print(summary)
