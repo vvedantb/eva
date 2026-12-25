@@ -18,7 +18,6 @@ import {
   findMentionTrigger,
   isInsertedTokenTrigger,
   matchesMentionQuery,
-  dataMentionItems,
   mentionItemChipKind,
   tokenizeMentionText,
   triggerPool,
@@ -48,9 +47,10 @@ import {
   type MentionPopupPlacement,
 } from "./mentionPopupPosition";
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
-import { useOtherRepoMentionData } from "@eva/shared/pointInTimeQuery";
+import { useHashMentionItems } from "@eva/shared/hashMentionItems";
 import type { Id } from "@eva/backend";
 import {
+  Spinner,
   cn,
   composerSlashOptionId as optionId,
   computePanelPopupPlacement,
@@ -87,7 +87,8 @@ export interface MentionEditorProps {
   value: string;
   onValueChange: (value: string) => void;
   items: MentionItem[];
-  otherReposFrom?: Id<"githubRepos">;
+  dataRepoId?: Id<"githubRepos">;
+  homeRepoOnly?: boolean;
   slashItems?: SlashItem[];
   placeholder?: string;
   className?: string;
@@ -524,7 +525,8 @@ export function MentionEditor(props: MentionEditorProps) {
     value,
     onValueChange,
     items,
-    otherReposFrom,
+    dataRepoId,
+    homeRepoOnly,
     placeholder,
     className,
     onEnterSubmit,
@@ -636,12 +638,9 @@ export function MentionEditor(props: MentionEditorProps) {
     [tokenMap, value, onValueChange],
   );
 
-  const otherRepoData = useOtherRepoMentionData(
-    otherReposFrom,
-    trigger?.kind === "hash" ? trigger.query : null,
-  );
+  const hashData = useHashMentionItems(dataRepoId, trigger, homeRepoOnly);
   const pools = {
-    mentions: otherRepoData ? [...items, ...dataMentionItems(otherRepoData)] : items,
+    mentions: [...items, ...hashData.items],
     skills: slashItems,
   };
   const hasEmptySkills = emptySlashContent !== undefined;
@@ -651,7 +650,7 @@ export function MentionEditor(props: MentionEditorProps) {
     slash: slashEnabled,
   } = enabledTriggers(pools, {
     hasEmptySkills,
-    searchesOtherRepos: otherReposFrom !== undefined,
+    loadsData: dataRepoId !== undefined,
   });
   const popupPool = trigger ? triggerPool(trigger.kind, pools) : [];
   const popupItems = trigger
@@ -661,6 +660,7 @@ export function MentionEditor(props: MentionEditorProps) {
         trigger.kind === "slash" ? filterSlashItem : filterItem,
       )
     : [];
+  const awaitingRows = hashData.loading && popupItems.length === 0;
 
   const closeTrigger = () => {
     setTrigger(null);
@@ -819,9 +819,14 @@ export function MentionEditor(props: MentionEditorProps) {
 
     if (
       triggerOpen &&
-      (popupItems.length > 0 || showEmptySlash) &&
+      (popupItems.length > 0 || showEmptySlash || awaitingRows) &&
       handlePickerKeyDown(e)
     ) {
+      return;
+    }
+
+    if (awaitingRows && onEnterSubmit && e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
       return;
     }
 
@@ -949,9 +954,11 @@ export function MentionEditor(props: MentionEditorProps) {
         renderItem={trigger.kind === "slash" ? renderSlashItem : renderItem}
         onSelectItem={insertItem}
         emptyContent={
-          trigger.kind === "slash" && slashItems.length === 0
-            ? emptySlashContent
-            : undefined
+          awaitingRows ? (
+            <Spinner variant="circle" size="sm" className="size-3.5" />
+          ) : trigger.kind === "slash" && slashItems.length === 0 ? (
+            emptySlashContent
+          ) : undefined
         }
       />
     ) : null;

@@ -173,7 +173,6 @@ export function SessionDetailClient({
       isRouteActive={isRouteActive}
       isPending={isPending}
       onOpenFile={onOpenFile}
-      onViewDiff={handleViewDiff}
       onOpenDocument={handleOpenDocument}
       onThreadOpen={handleOpenThread}
     />

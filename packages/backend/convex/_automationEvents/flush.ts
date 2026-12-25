@@ -11,6 +11,8 @@ import {
   repoEventValidator,
   stillFailedDeploy,
   type DeployFailedEvent,
+  type MainCiFailedEvent,
+  MAX_MAIN_CI_FIXES,
   type RepoEvent,
 } from "./events";
 import {
@@ -19,6 +21,7 @@ import {
   buildCiGiveUpMessage,
   buildDeployTaskDescription,
   buildIssueTaskDescription,
+  buildMainCiTaskDescription,
   buildReviewFeedbackMessage,
   collectFeedback,
   type BotFeedback,
@@ -26,9 +29,10 @@ import {
   tailLog,
   type FailedCheck,
 } from "./messages";
+import { FAILED_CONCLUSIONS, judgeBranchCi, type BranchCi } from "./mainCi";
 
-const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "startup_failure"]);
 const MAX_LOGGED_CHECKS = 3;
+const MAIN_CI_COMMITS = 15;
 const FEEDBACK_LOOKBACK_MS = 60_000;
 const SIBLING_RETRY_MS = 30_000;
 
@@ -125,6 +129,71 @@ async function recheckDeploy(
       creator: status.creator?.login ?? null,
     })),
   );
+}
+
+async function readBranchCi(
+  { octokit, owner, repo }: RepoRef,
+  event: MainCiFailedEvent,
+): Promise<{ ci: BranchCi; branchHead: string | undefined }> {
+  const { data: commits } = await octokit.rest.repos.listCommits({
+    owner,
+    repo,
+    sha: event.branch,
+    per_page: MAIN_CI_COMMITS,
+  });
+  const branchHead = commits[0]?.sha;
+  const notOnBranch = !commits.some(({ sha }) => sha === event.headSha);
+  if (notOnBranch) {
+    return { ci: { kind: "green" }, branchHead };
+  }
+  const checked = await Promise.all(
+    commits.map(async ({ sha }) => ({
+      sha,
+      checks: await octokit.paginate(octokit.rest.checks.listForRef, {
+        owner,
+        repo,
+        ref: sha,
+        per_page: 100,
+      }),
+    })),
+  );
+  return { ci: judgeBranchCi(checked), branchHead };
+}
+
+async function rerunFailedJobsOnce(
+  { octokit, owner, repo }: RepoRef,
+  headSha: string,
+): Promise<boolean> {
+  try {
+    const { data } = await octokit.rest.actions.listWorkflowRunsForRepo({
+      owner,
+      repo,
+      head_sha: headSha,
+      per_page: 100,
+    });
+    const firstFailures = data.workflow_runs.filter(
+      ({ conclusion, run_attempt }) =>
+        conclusion !== null &&
+        FAILED_CONCLUSIONS.has(conclusion) &&
+        (run_attempt ?? 1) === 1,
+    );
+    await Promise.all(
+      firstFailures.map(({ id }) =>
+        octokit.rest.actions.reRunWorkflowFailedJobs({
+          owner,
+          repo,
+          run_id: id,
+        }),
+      ),
+    );
+    return firstFailures.length > 0;
+  } catch (error) {
+    console.error(
+      `[automations] could not re-run ${owner}/${repo}@${headSha}`,
+      error,
+    );
+    return false;
+  }
 }
 
 type Mention = Extract<RepoEvent, { kind: "mentioned" }>;
@@ -290,6 +359,55 @@ export const flush = internalAction({
         }
         await settle("success", `Created session #${created.numId}`);
         return null;
+      }
+
+      if (context.action === "create_task" && event.kind === "main_ci_failed") {
+        const { ci, branchHead } = await readBranchCi(ref, event);
+        if (ci.kind === "green") {
+          await settle("cancelled", `${event.branch} is green again`);
+          return null;
+        }
+        if (!ci.repeated) {
+          if (ci.newerRunning) {
+            await settle("cancelled", "A newer commit is still being checked");
+            return null;
+          }
+          if (ci.sha === branchHead && (await rerunFailedJobsOnce(ref, ci.sha))) {
+            await settle("success", "Ran the failed jobs again");
+            return null;
+          }
+        }
+        const failed = { ...event, headSha: ci.sha };
+        const checks = (await fetchFailedChecks(ref, ci.sha)).filter(
+          ({ name }) => ci.failedChecks.includes(name),
+        );
+        const fix = await ctx.runMutation(
+          internal._automationEvents.dispatch.startMainCiFix,
+          {
+            runId,
+            title: `Fix CI on ${event.branch}: ${ci.failedChecks.join(", ")}`,
+            description: buildMainCiTaskDescription({
+              event: failed,
+              checks,
+              instructions: context.instructions,
+            }),
+            failedChecks: ci.failedChecks,
+          },
+        );
+        switch (fix.kind) {
+          case "started":
+            await settle("success", `Created session #${fix.numId}`);
+            return null;
+          case "fix_open":
+            await settle("cancelled", "A fix session is still open");
+            return null;
+          case "gave_up":
+            await settle(
+              "error",
+              `Still red after ${MAX_MAIN_CI_FIXES} fixes. A person must look at it.`,
+            );
+            return null;
+        }
       }
 
       if (context.action === "create_task") {

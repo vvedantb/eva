@@ -127,7 +127,7 @@ function QuestionCard({ thread }: { thread: RoutedThread }) {
     const body = draft.trim();
     if (!body || sending) return;
     setSending(true);
-    reply({ threadId: thread._id, body })
+    void reply({ threadId: thread._id, body })
       .then(() => {
         setDraft("");
         toast.success(ROUTED_COPY.replySent, { id: "routed-reply" });

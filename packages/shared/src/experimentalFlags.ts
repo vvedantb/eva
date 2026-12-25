@@ -149,12 +149,6 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         description:
           "Let the agent route design and product questions to teammates through Manager Ave. Also shows your work profile and the waiting-on-teammates banner above the composer.",
       },
-      {
-        key: "scopeCheck",
-        title: "Scope check",
-        description:
-          "After a reply that changes code, check each change against your request. A chip under the reply flags changes you did not ask for or were not told about (new turns only).",
-      },
     ],
   },
   {

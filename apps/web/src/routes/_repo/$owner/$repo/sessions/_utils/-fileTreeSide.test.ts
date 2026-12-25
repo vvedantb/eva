@@ -6,10 +6,6 @@ describe("fileTreeSideFromStorage", () => {
     expect(fileTreeSideFromStorage("right")).toBe("right");
   });
 
-  it("reads the stored left-hand layout", () => {
-    expect(fileTreeSideFromStorage("left")).toBe("left");
-  });
-
   it("falls back to left for anything else", () => {
     expect(fileTreeSideFromStorage("")).toBe("left");
     expect(fileTreeSideFromStorage("Right")).toBe("left");

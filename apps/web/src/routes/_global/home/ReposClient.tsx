@@ -165,7 +165,7 @@ export function ReposClient() {
                       disabled={syncing}
                       onClick={() => {
                         setSyncConfirmOpen(false);
-                        handleSync();
+                        void handleSync();
                       }}
                     >
                       <RefreshSpinIcon busy={syncing} />

@@ -380,7 +380,11 @@ export async function launchScript(
     );
   }
 
-  await Promise.all([providerPrep, ...uploadTasks]);
+  await Promise.all([
+    providerPrep,
+    prepareRuntimeDirectory(sandbox),
+    ...uploadTasks,
+  ]);
 
   const resolvedCliVersion = await cliVersionPromise;
   const claudeCliVersion =
@@ -492,7 +496,6 @@ export async function launchScript(
     'echo -600 | sudo -n tee "/proc/$(cat /tmp/run-design.pid)/oom_score_adj" >/dev/null 2>&1 || true',
   ].join("\n");
   const launchPath = `${RUNTIME_DIR}/launch-${randomUUID()}.sh`;
-  await prepareRuntimeDirectory(sandbox);
   await writeSandboxFile(sandbox, launchPath, runnerLaunchScript);
   await execHandle(
     sandbox,

@@ -67,7 +67,7 @@ function AgentSignIn() {
         variant="outline"
         className="shadow-lg"
         onClick={() => {
-          navigate({ to: "/", search: { agent: true } });
+          void navigate({ to: "/", search: { agent: true } });
         }}
       >
         Sign in as Eva

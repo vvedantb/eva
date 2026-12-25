@@ -167,7 +167,7 @@ function DocEditSheet({ open, onOpenChange, doc }: { open: boolean; onOpenChange
   const [saving, setSaving] = useState(false);
   const save = () => {
     setSaving(true);
-    update({ id: doc._id, title: title.trim() || doc.title, content })
+    void update({ id: doc._id, title: title.trim() || doc.title, content })
       .then(() => {
         onOpenChange(false);
       })

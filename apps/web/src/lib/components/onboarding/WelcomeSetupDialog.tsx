@@ -138,12 +138,12 @@ export function WelcomeSetupDialog() {
 
   const handleOpenThemeSettings = () => {
     handleFinish();
-    navigate({ to: "/settings/theme" });
+    void navigate({ to: "/settings/theme" });
   };
 
   const handleOpenNotificationSettings = () => {
     handleFinish();
-    navigate({ to: "/settings/notifications" });
+    void navigate({ to: "/settings/notifications" });
   };
 
   return (

@@ -5,31 +5,35 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { writeReport } from "./report.mjs";
+import { benchOptions, writeReport } from "./report.mjs";
 
 const backend = fileURLToPath(new URL("../../", import.meta.url));
-const limits = {
-  "reviews.firstPage": [10, 25],
-  "reviews.fullList": [25, 60],
-  "reviews.overview": [12, 40],
-  "reviews.revisit": [1, 5],
-  "mcp.ping": [3, 10],
-  "mcp.initialize": [5, 15],
-  "mcp.direct": [8, 25],
-  "mcp.list": [30, 70],
-  "mcp.search": [15, 40],
-  "mcp.catalogKiB": [150, 150],
-  "build.commentsFull": [4000, 8000],
-  "build.commentsCached": [300, 600],
-  "build.commentsInputs": [1900, 1900],
-  "build.callback": [900, 1800],
-  "build.annotation": [800, 1600],
-  "build.runner": [2000, 4000],
+const suites = {
+  requests: {
+    "reviews.firstPage": [10, 25],
+    "reviews.fullList": [25, 60],
+    "reviews.overview": [12, 40],
+    "reviews.revisit": [1, 5],
+    "mcp.ping": [3, 10],
+    "mcp.initialize": [5, 15],
+    "mcp.direct": [8, 25],
+    "mcp.list": [30, 70],
+    "mcp.search": [15, 40],
+    "mcp.catalogKiB": [150, 150],
+  },
+  builds: {
+    "build.commentsFull": [4000, 8000],
+    "build.commentsCached": [300, 600],
+    "build.commentsInputs": [1900, 1900],
+    "build.callback": [900, 1800],
+    "build.annotation": [800, 1600],
+    "build.runner": [2000, 4000],
+  },
 };
+const { suite } = benchOptions(Object.keys(suites));
+const limits = suite ? suites[suite] : { ...suites.requests, ...suites.builds };
 
-const dir = mkdtempSync(join(tmpdir(), "eva-backend-bench-"));
-try {
-  mkdirSync(join(dir, "convex/_sandbox_runtime"), { recursive: true });
+function measureRequests(dir, data) {
   const samples = join(dir, "mcp.json");
   execSync("bun test ./loadtest/mcp.bench.ts", {
     cwd: backend, stdio: "pipe", env: { ...process.env, EVA_MCP_SAMPLES: samples },
@@ -39,13 +43,15 @@ try {
     cwd: backend, stdio: "pipe", env: { ...process.env, EVA_REVIEW_SAMPLES: reviews },
   });
   const schema = z.record(z.string(), z.array(z.number()));
-  const data = new Map([samples, reviews].flatMap(file =>
-    Object.entries(schema.parse(JSON.parse(readFileSync(file, "utf8")))),
-  ));
-  for (const [key, values] of data) {
-    assert.equal(values.length, key === "mcp.catalogKiB" ? 1 : 20, key);
+  for (const file of [samples, reviews]) {
+    for (const [key, values] of Object.entries(schema.parse(JSON.parse(readFileSync(file, "utf8"))))) {
+      assert.equal(values.length, key === "mcp.catalogKiB" ? 1 : 20, key);
+      data.set(key, values);
+    }
   }
+}
 
+function measureBuilds(dir, data) {
   function build(script, ...args) {
     const start = performance.now();
     const output = execFileSync(process.execPath, ["scripts/build-" + script + ".mjs", ...args], {
@@ -81,6 +87,14 @@ try {
     data.set("build." + name, Array.from({ length: 3 }, () => build(script).ms));
     assert.ok(statSync(join(dir, artifact)).size);
   }
+}
+
+const dir = mkdtempSync(join(tmpdir(), "eva-backend-bench-"));
+try {
+  mkdirSync(join(dir, "convex/_sandbox_runtime"), { recursive: true });
+  const data = new Map();
+  if (suite !== "builds") measureRequests(dir, data);
+  if (suite !== "requests") measureBuilds(dir, data);
   writeReport(data, limits, [
     "### Eva Reviews, MCP and build benchmarks", "",
     "20 local samples for Reviews (mock GitHub) and MCP. Builds include Node startup. Times in ms except catalog KiB and module count.", "",

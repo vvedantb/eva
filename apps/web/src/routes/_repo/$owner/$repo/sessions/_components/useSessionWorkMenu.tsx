@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useAction } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
-import { taskCanCreatePr } from "@eva/shared";
+import { readableServerError, taskCanCreatePr } from "@eva/shared";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { IconGitPullRequest } from "@tabler/icons-react";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@vvedantb/ui";
@@ -32,7 +32,7 @@ export function useSessionWorkMenu(sessionId: Id<"sessions">): ReactNode {
     setIsBusy(true);
     void catchMutationError(
       createTaskPr({ sessionId }),
-      "Couldn't create the PR",
+      (error) => readableServerError(error, "Couldn't create the PR"),
       "session-create-pr",
     ).then(
       () => setIsBusy(false),

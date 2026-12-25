@@ -10,6 +10,7 @@ import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api, Id } from "@eva/backend";
 import {
   buildDiffFileEntries,
+  readableServerError,
   type DiffFileEntry,
 } from "@eva/shared";
 
@@ -218,8 +219,7 @@ export function compareDiffQuery(
 }
 
 export function prErrorMessage(error: Error | null, fallback: string): string {
-  if (error === null || error.message.length === 0) return fallback;
-  return error.message;
+  return error === null ? fallback : readableServerError(error, fallback);
 }
 
 export function prefetchPrReview(

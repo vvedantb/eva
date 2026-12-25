@@ -7,6 +7,7 @@ export type RiskLevel = "low" | "medium" | "high";
 
 export interface ChangedFile {
   filename: string;
+  previous_filename?: string;
   status: string;
   additions: number;
   deletions: number;
@@ -41,8 +42,8 @@ const AUTH = segment(
 const BILLING = segment(
   "billing|payments?|stripe|invoices?|subscriptions?|checkout|pricing|credits?",
 );
-const MIGRATION = /(^|\/)(migrations?|migrate|alembic\/versions)\/|\.sql$/i;
-const SCHEMA = /(^|\/)(schema\.(prisma|ts|js|sql|graphql|gql)|[^/]*\.prisma)$/i;
+export const MIGRATION = /(^|\/)(migrations?|migrate|alembic\/versions)\/|\.sql$/i;
+export const SCHEMA = /(^|\/)(schema\.(prisma|ts|js|sql|graphql|gql)|[^/]*\.prisma)$/i;
 const DEPENDENCIES =
   /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|requirements[^/]*\.txt|poetry\.lock|pyproject\.toml|go\.(mod|sum)|Cargo\.(toml|lock)|Gemfile(\.lock)?)$/;
 const DEPLOY =
@@ -96,7 +97,7 @@ const LARGE_CHANGED_FILES = 40;
 const COMMENT_OR_BLANK =
   /^\s*($|\/\/|#(\s|$)|\/\*|\*|<!--.*-->\s*$|\{\s*\/\*.*\*\/\s*\}\s*$)/;
 
-function changedLines(patch: string): string[] {
+export function changedLines(patch: string): string[] {
   return patch
     .split("\n")
     .filter(
@@ -112,7 +113,7 @@ function isCosmeticOnly(file: ChangedFile): boolean {
   return changedLines(file.patch).every((line) => COMMENT_OR_BLANK.test(line));
 }
 
-function addedLines(patch: string | undefined): string[] {
+export function addedLines(patch: string | undefined): string[] {
   if (patch === undefined) return [];
   return patch
     .split("\n")

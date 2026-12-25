@@ -8,6 +8,7 @@ import {
   type PrOverview,
   type SummaryComment,
   type TimelineRow,
+  readableServerError,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
@@ -57,7 +58,7 @@ export function ReviewTimeline({ repoId, overview }: { repoId: Id<"githubRepos">
     setAll({ status: "loading" });
     getCommits({ repoId, prNumber: overview.number }).then(
       (data) => setAll({ status: "ready", data }),
-      (cause: Error) => setAll({ status: "error", message: cause.message || "Couldn't load commits" }),
+      (cause: Error) => setAll({ status: "error", message: readableServerError(cause, "Couldn't load commits") }),
     );
   };
 

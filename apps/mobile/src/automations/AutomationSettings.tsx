@@ -1,6 +1,7 @@
 import { api, DEFAULT_ISSUE_LABEL, normalizeAIModel, triggerHasEvent, USER_REPO_EVENTS, type AutomationTrigger, type Doc } from "@eva/backend";
 import { toPickerAccounts } from "@eva/shared";
 import {
+  AUTO_MERGE_DESCRIPTION,
   automationTriggerOf,
   createsTasks,
   describeCron,
@@ -223,6 +224,14 @@ function SystemSettings({
               description="Start each new task as soon as it is created. When off, tasks wait in To do for someone to start them."
               checked={automation.autoStartTasks !== false}
               onCheckedChange={(autoStartTasks) => commit({ autoStartTasks })}
+            />
+          ) : null}
+          {triggerHasEvent(trigger, "main_ci_failed") ? (
+            <SwitchRow
+              title="Merge safe fixes automatically"
+              description={AUTO_MERGE_DESCRIPTION}
+              checked={automation.autoMerge === true}
+              onCheckedChange={(autoMerge) => commit({ autoMerge })}
             />
           ) : null}
           {trigger.kind === "cron" ? <EmailRows automation={automation} commit={commit} /> : null}

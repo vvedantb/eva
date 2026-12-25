@@ -43,6 +43,7 @@ import {
 } from "../runtime/buffers.js";
 import { buildCanUseTool } from "../runtime/pendingQuestion.js";
 import { lowMemoryNotice, memoryKillNotice } from "../runtime/vmMemory.js";
+import { maskToolSecrets } from "../runtime/maskToolSecrets.js";
 import { callbackState as S } from "../runtime/state.js";
 import {
   startClaudeUsageReport,
@@ -417,6 +418,7 @@ function buildSdkOptionsFromParts(
     ...outputFormatOption,
     hooks: {
       PreToolUse: [{ matcher: "Bash", hooks: [warnOnMemoryPressure] }],
+      PostToolUse: [{ matcher: "Bash", hooks: [maskToolSecrets] }],
       UserPromptSubmit: [{ hooks: [sendInstructionUpdate] }],
     },
   };

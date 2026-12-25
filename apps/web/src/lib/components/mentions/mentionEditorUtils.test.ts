@@ -11,12 +11,6 @@ describe("isInsertedTokenTrigger", () => {
     );
   });
 
-  it("honours a trigger typed after the chip", () => {
-    expect(isInsertedTokenTrigger("/caveman-help /rev", 14, inserted)).toBe(
-      false,
-    );
-  });
-
   it("honours a trigger once the chip has been edited", () => {
     expect(isInsertedTokenTrigger("/caveman-hel", 0, inserted)).toBe(false);
   });

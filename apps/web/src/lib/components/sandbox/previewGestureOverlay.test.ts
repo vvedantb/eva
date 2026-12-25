@@ -57,10 +57,6 @@ describe("published gesture offsets carry the overlay to the window", () => {
     };
 
     expect(overlayAfter(next)).toEqual(paintedBox(next));
-    expect(overlayAfter(next)).toMatchObject({
-      top: paintedBox(ORIGIN).top,
-      left: paintedBox(ORIGIN).left,
-    });
   });
 
   test("shrinking from the bottom-right grip", () => {

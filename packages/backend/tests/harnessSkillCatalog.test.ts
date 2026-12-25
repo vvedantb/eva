@@ -6,7 +6,6 @@ import {
 } from "../convex/_harnessSkills/filter";
 import { parseHarnessCatalogReport } from "../convex/_harnessSkills/report";
 import { streamingHeartbeatHmacMessage } from "../convex/_sandbox_runtime/callbackAuth";
-import { AI_PROVIDERS } from "../convex/_validators/aiModels";
 
 function command(
   name: string,
@@ -257,9 +256,5 @@ describe("harness catalog write path", () => {
     expect(streamingHeartbeatHmacMessage("entity-1")).toBe(
       "streaming-heartbeat:entity-1",
     );
-  });
-
-  it("keeps one canonical provider list for every parser boundary", () => {
-    expect(AI_PROVIDERS).toEqual(["claude", "codex", "opencode", "cursor"]);
   });
 });

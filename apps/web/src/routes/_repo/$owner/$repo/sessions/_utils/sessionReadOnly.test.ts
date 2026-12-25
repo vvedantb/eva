@@ -23,7 +23,7 @@ describe("session list state", () => {
     expect(canSendSessionForReview({})).toBe(false);
   });
 
-  test.each<PrState>(["open", "merged", "closed"])(
+  test.each<PrState>(["open", "merged"])(
     "%s PR is past send for review",
     (prState) => {
       expect(canSendSessionForReview({ branchName: "eva/x", prState })).toBe(

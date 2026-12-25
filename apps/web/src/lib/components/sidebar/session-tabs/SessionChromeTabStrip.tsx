@@ -98,7 +98,7 @@ export function SessionChromeTabStrip({
                   onMarkDoneRequest={() => onMarkDoneRequest(entry.session)}
                   onClose={() => onClose(entry)}
                   onForkNavigate={(segment) => {
-                    navigate({ to: `${baseUrl}/${segment}` });
+                    void navigate({ to: `${baseUrl}/${segment}` });
                   }}
                 />
               </m.div>

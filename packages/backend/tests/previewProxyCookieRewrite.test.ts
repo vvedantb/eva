@@ -36,8 +36,6 @@ describe("previewProxy rewriteSetCookie", () => {
       "sid=abc; Secure; SameSite=None; Partitioned",
     );
     expect(result).toBe("sid=abc; Secure; SameSite=None; Partitioned");
-    expect(result.match(/Secure/gi)).toHaveLength(1);
-    expect(result.match(/Partitioned/gi)).toHaveLength(1);
   });
 
   test("preserves the cookie name/value and unrelated attributes", () => {
@@ -48,16 +46,6 @@ describe("previewProxy rewriteSetCookie", () => {
     ).toBe(
       "session=a=b=c; Path=/app; Max-Age=3600; HttpOnly; Secure; SameSite=None; Partitioned",
     );
-  });
-});
-
-describe("previewProxy Set-Cookie rewrite wiring", () => {
-  test("rewrite is gated on the set-cookie header", () => {
-    expect(proxySource).toContain('lower === "set-cookie" && rewriteCookies');
-  });
-
-  test("loopback clients are exempt from the cookie rewrite", () => {
-    expect(proxySource).toContain("!isLoopbackRequest(clientReq)");
   });
 });
 
@@ -264,14 +252,6 @@ describe("previewProxy installPartitionedDocumentCookie", () => {
 });
 
 describe("previewProxy document.cookie patch wiring", () => {
-  test("the patch is built from the proxy's own cookie functions", () => {
-    expect(proxySource).toContain(
-      "installPartitionedDocumentCookie.toString()",
-    );
-    expect(proxySource).toContain("rewriteSetCookie.toString()");
-    expect(proxySource).toContain("unpartitionedCookieDeletion.toString()");
-  });
-
   test("the patch runs before the other injected scripts", () => {
     const buildInjectionTagSource = extractFunctionSource(
       "function buildInjectionTag() {",
@@ -289,4 +269,20 @@ test("reserved proxy cookies stay out of app requests", () => {
     extractFunctionSource("function appCookies(value) {") + "\nreturn appCookies;",
   )("__eva_preview_session", "__eva_preview_comments");
   expect(cookies("__eva_preview_session=a; sid=b; __eva_preview_comments=c")).toBe("sid=b");
+});
+
+describe("previewProxy cookie wiring", () => {
+  test("loopback clients are exempt from the cookie rewrite", () => {
+    expect(proxySource).toMatch(
+      /= responseHeaders\([^;]*!isLoopbackRequest\(clientReq\)/,
+    );
+  });
+
+  test("the patch is built from the proxy's own cookie functions", () => {
+    expect(proxySource).toContain(
+      "installPartitionedDocumentCookie.toString()",
+    );
+    expect(proxySource).toContain("rewriteSetCookie.toString()");
+    expect(proxySource).toContain("unpartitionedCookieDeletion.toString()");
+  });
 });

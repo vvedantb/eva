@@ -16,7 +16,6 @@ import { findCoordinatorSession } from "../convex/_sessions/owner";
 import { loadWorkSession } from "../convex/_sessions/record";
 import { createProjectSession, sessionAndChat } from "./_helpers/projectSessions";
 import {
-  applyProjectToolPolicy,
   projectCallerOf,
   projectTargetRefusal,
   projectToolAccess,
@@ -25,8 +24,6 @@ import {
   type ProjectTargetFacts,
 } from "../convex/mcp/projectScope";
 import { routineOwnerOf } from "../convex/mcp/routineTools";
-import { defineTool, type EvaTool } from "../convex/mcp/registry";
-import { toolJsonResult } from "@vvedantb/server";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -609,18 +606,6 @@ describe("project tool rules", () => {
     expect(resolveNewSessionProject(coordinator, { standalone: true }).kind).toBe(
       "refused",
     );
-  });
-
-  test("update_plan is left out of project chats and kept elsewhere", () => {
-    const tool: EvaTool = defineTool({
-      name: "update_plan",
-      description: "",
-      mutating: true,
-      input: {},
-      handler: async () => toolJsonResult({ ok: true }),
-    });
-    expect(applyProjectToolPolicy([tool], coordinator)).toEqual([]);
-    expect(applyProjectToolPolicy([tool], undefined)[0]).toBe(tool);
   });
 
   test("a child writes only to itself; a coordinator only to its project", () => {

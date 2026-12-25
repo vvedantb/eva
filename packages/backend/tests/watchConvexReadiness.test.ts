@@ -144,6 +144,7 @@ async function watch(
   await t.action(internal.sandbox.watchConvexReadiness, {
     sandboxId: SANDBOX_ID,
     repoId,
+    convexIndexes: commands.map((_, i) => i),
     sessionId,
   });
   const alerts = await t.run((ctx) => ctx.db.query("messages").collect());
@@ -162,7 +163,7 @@ describe("watchConvexReadiness", () => {
     ["auth env", AUTH_ENV_FAILED],
   ])("warns at the next poll after a failed push (%s)", async (_, failure) => {
     const run = await watch([line(0, PREPARING), line(21, failure)]);
-    expect(run.seconds).toBe(30);
+    expect(run.seconds).toBe(25);
     expect(run.warnings).toHaveLength(1);
     expect(run.warnings[0]).toStartWith("Convex functions failed to push.");
     expect(run.warnings[0]).toContain(failure.trim());
@@ -173,7 +174,7 @@ describe("watchConvexReadiness", () => {
       line(0, PREPARING),
       line(11, SCHEMA_FAILED + PREPARING + READY),
     ]);
-    expect(run).toMatchObject({ warnings: [], seconds: 20 });
+    expect(run).toMatchObject({ warnings: [], seconds: 15 });
   });
 
   test("waits while a retry is running", async () => {
@@ -182,7 +183,7 @@ describe("watchConvexReadiness", () => {
       line(11, SCHEMA_FAILED + PREPARING),
       line(45, READY),
     ]);
-    expect(run).toMatchObject({ warnings: [], seconds: 50 });
+    expect(run).toMatchObject({ warnings: [], seconds: 45 });
   });
 
   test("waits for startup commands, which can fix the push", async () => {
@@ -195,7 +196,7 @@ describe("watchConvexReadiness", () => {
       ],
       { servicesDoneAt: 40 },
     );
-    expect(run).toMatchObject({ warnings: [], seconds: 60 });
+    expect(run).toMatchObject({ warnings: [], seconds: 55 });
   });
 
   test("warns once startup commands end without fixing the push", async () => {
@@ -224,12 +225,12 @@ describe("watchConvexReadiness", () => {
       { commands: ["npx convex dev", "cd b && npx convex dev"] },
     );
     expect(run.warnings).toHaveLength(1);
-    expect(run.seconds).toBe(20);
+    expect(run.seconds).toBe(15);
   });
 
   test("keeps the time limit for a log with no known failure", async () => {
     const run = await watch([line(0, PREPARING)]);
     expect(run.seconds).toBe(360);
-    expect(run.warnings[0]).toStartWith("Convex dev was not ready after 6 minutes.");
+    expect(run.warnings[0]).toStartWith("Convex dev was not ready after 360 seconds.");
   });
 });

@@ -1,5 +1,5 @@
 import { api } from "@eva/backend";
-import { githubRepoPrimaryApp, groupByGithubRepo, PR_LIST_STATES, type PullRequestListState } from "@eva/shared";
+import { githubRepoPrimaryApp, groupByGithubRepo, PR_LIST_STATES, type PullRequestListState, readableServerError } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconGitPullRequest } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
@@ -50,7 +50,7 @@ export function ReviewsSection() {
         primaries.map((app) =>
           listPullRequests({ repoId: app._id, state: listState, full: true }).then(
             ({ rows }): RepoResult => ({ status: "ready", rows: rows.map((pr) => ({ app, pr })) }),
-            (cause: Error): RepoResult => ({ status: "error", message: cause.message || "Couldn't load pull requests" }),
+            (cause: Error): RepoResult => ({ status: "error", message: readableServerError(cause, "Couldn't load pull requests") }),
           ),
         ),
       );

@@ -2,7 +2,7 @@
 
 import { Octokit } from "octokit";
 import { createAppAuth } from "@octokit/auth-app";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -75,11 +75,81 @@ function siblingRepoInstallationAuth(
   });
 }
 
+const MAX_LIMIT_WAIT_SECONDS = 10;
+type LimitHandler = (
+  retryAfter: number,
+  request: { method: string; url: string },
+  octokit: Octokit,
+  retryCount: number,
+) => boolean;
+
+/** GitHub's hourly limit is used up. The message is written for the user. */
+export class GitHubLimitError extends ConvexError<string> {
+  readonly resetsInMs: number;
+  constructor(resetsInMs: number) {
+    const minutes = Math.ceil(resetsInMs / 60_000);
+    super(
+      `GitHub's limit is used up. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+    );
+    this.resetsInMs = resetsInMs;
+  }
+}
+
+/** For `.catch`: an optional read falls back to `value`, but a used-up limit still throws. */
+export function fallbackUnlessLimited<T>(value: T): (error: Error) => T {
+  return (error) => {
+    if (error instanceof GitHubLimitError) throw error;
+    return value;
+  };
+}
+
+const fetchWithUsedUpLimitAs403 = async (url: string, init?: RequestInit) => {
+  const response = await fetch(url, init);
+  return response.status === 429 &&
+    response.headers.get("x-ratelimit-remaining") === "0" &&
+    !response.headers.has("retry-after")
+    ? new Response(response.body, { status: 403, headers: response.headers })
+    : response;
+};
+
+/**
+ * Octokit's default sleeps until the hourly limit resets, up to an hour, and
+ * Convex kills the action first. This client waits only for a near reset and
+ * otherwise throws `GitHubLimitError`. The secondary limit keeps the default.
+ * A used-up limit sent as 429 is read as 403, because Octokit's retry plugin
+ * repeats a 429 for 14 s before the throttling plugin sees it.
+ */
+export function createOctokit(
+  options: ConstructorParameters<typeof Octokit>[0],
+): Octokit {
+  const resetsInMs = new WeakMap<object, number>();
+  const onRateLimit: LimitHandler = (retryAfter, request, { log }, retryCount) => {
+    log.warn(`GitHub limit used up for ${request.method} ${request.url}, resets in ${retryAfter} s`);
+    if (retryCount === 0 && retryAfter <= MAX_LIMIT_WAIT_SECONDS) return true;
+    resetsInMs.set(request, retryAfter * 1000);
+    return false;
+  };
+  const onSecondaryRateLimit: LimitHandler = (_after, request, { log }, retryCount) => {
+    log.warn(`SecondaryRateLimit detected for request ${request.method} ${request.url}`);
+    return retryCount === 0;
+  };
+  const octokit = new Octokit({
+    ...options,
+    request: { fetch: fetchWithUsedUpLimitAs403 },
+    throttle: { onRateLimit, onSecondaryRateLimit },
+  });
+  octokit.hook.error("request", (error, request) => {
+    const wait = resetsInMs.get(request);
+    throw wait === undefined ? error : new GitHubLimitError(wait);
+  });
+  return octokit;
+}
+
 export async function getInstallationOctokit(
   installationId: number,
 ): Promise<Octokit> {
   const token = await getInstallationToken(installationId);
-  return new Octokit({ auth: token });
+  return createOctokit({ auth: token });
 }
 
 /**
@@ -100,7 +170,7 @@ export async function getRepoOctokit(
 
 export function getAppOctokit(): Octokit {
   const creds = getGitHubCredentials();
-  return new Octokit({
+  return createOctokit({
     authStrategy: createAppAuth,
     auth: creds,
   });

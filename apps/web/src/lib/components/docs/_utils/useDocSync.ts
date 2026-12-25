@@ -42,7 +42,7 @@ export function useDocSync(docId: Id<"docs">) {
   useEffect(() => {
     if (needsMigration && !hasMigratedRef.current) {
       hasMigratedRef.current = true;
-      ensureSyncDoc({ id: docId });
+      void ensureSyncDoc({ id: docId });
     }
   }, [needsMigration, docId, ensureSyncDoc]);
 

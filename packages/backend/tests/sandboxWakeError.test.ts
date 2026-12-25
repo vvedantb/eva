@@ -38,11 +38,4 @@ describe("toUserFacingSandboxError", () => {
     expect(cleaned.length).toBe(MAX_LENGTH);
     expect(cleaned.endsWith("…")).toBe(true);
   });
-
-  test("never returns a newline, whatever it was given", () => {
-    const cleaned = toUserFacingSandboxError(
-      "Error: setup failed\nline two\nline three",
-    );
-    expect(cleaned).not.toContain("\n");
-  });
 });

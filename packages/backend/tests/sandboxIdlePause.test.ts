@@ -4,6 +4,7 @@ import presenceTest from "@convex-dev/presence/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { components, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import type { MutationCtx } from "../convex/_generated/server";
 import schema from "../convex/schema";
 import { sandboxPausedAlertText, sandboxPresenceRoomId } from "@eva/shared";
 import { modules } from "./_helpers/convexModules";
@@ -119,22 +120,6 @@ describe("idle pause sweep", () => {
       expect(await sessionStatus(t, taskSessionId)).toBe("stopping");
       const taskSession = await t.run((ctx) => ctx.db.get(taskSessionId));
       expect(taskSession?.sandboxId).toBe("sbx-task");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "a recent interaction holds the sandbox even when the agent finished long ago",
-    async () => {
-      const { t, sessionId } = await fixture();
-      await setMode(t, "on");
-      await t.mutation(internal._sandbox.activity.touchUser, {
-        kind: "session",
-        entityId: String(sessionId),
-        source: "chat",
-      });
-      await t.action(internal.sandboxIdlePause.run, {});
-      expect(await sessionStatus(t, sessionId)).toBe("active");
     },
     TIMEOUT_MS,
   );
@@ -296,6 +281,244 @@ describe("idle pause sweep", () => {
         (await ctx.db.query("messages").collect()).map((m) => m.content),
       );
       expect(alerts).toContain("Sandbox stopped");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("pause scheduled for the exact deadline", () => {
+  const MIN = 60_000;
+  const NOW = 1_800_000_000_000;
+  const DEADLINE = NOW + 2 * MIN;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function sweptTwoMinutesBeforeDeadline(source: "chat" | "viewing") {
+    const f = await fixture();
+    await setMode(f.t, "on");
+    await f.t.run(async (ctx) => {
+      for (const id of [f.sessionId, f.taskSessionId]) {
+        await ctx.db.insert("sandboxActivity", {
+          kind: "session",
+          entityId: String(id),
+          lastUserActivityAt: DEADLINE - 20 * MIN,
+          lastUserActivitySource: source,
+        });
+      }
+    });
+    await f.t.action(internal.sandboxIdlePause.run, {});
+    return f;
+  }
+
+  async function advanceTo(t: Fixture["t"], time: number) {
+    vi.advanceTimersByTime(time - Date.now());
+    await t.finishInProgressScheduledFunctions();
+  }
+
+  test(
+    "pauses at the deadline and not before, and a second schedule changes nothing",
+    async () => {
+      const f = await sweptTwoMinutesBeforeDeadline("chat");
+      await f.t.action(internal.sandboxIdlePause.run, {});
+      await advanceTo(f.t, DEADLINE - 1);
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("active");
+      await advanceTo(f.t, DEADLINE);
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("stopping");
+      const stops = await f.t.run(async (ctx) =>
+        (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+          (job) => job.name.includes("finalizeStopSandbox"),
+        ),
+      );
+      expect(stops).toHaveLength(2);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "activity after scheduling cancels only that sandbox's pause",
+    async () => {
+      const f = await sweptTwoMinutesBeforeDeadline("chat");
+      await advanceTo(f.t, DEADLINE - MIN);
+      await f.t.mutation(internal._sandbox.activity.touchUser, {
+        kind: "session",
+        entityId: String(f.sessionId),
+        source: "terminal",
+      });
+      await advanceTo(f.t, DEADLINE);
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("active");
+      expect(await sessionStatus(f.t, f.taskSessionId)).toBe("stopping");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a sandbox last kept awake by a viewer waits for the next sweep",
+    async () => {
+      const f = await sweptTwoMinutesBeforeDeadline("viewing");
+      await advanceTo(f.t, DEADLINE);
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("active");
+      await f.t.action(internal.sandboxIdlePause.run, {});
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("stopping");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "switching the setting off after scheduling stops nothing",
+    async () => {
+      const f = await sweptTwoMinutesBeforeDeadline("chat");
+      await f.t.mutation(internal.sandboxIdlePause.switchOffInternal, {});
+      await advanceTo(f.t, DEADLINE);
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("active");
+      expect(await sessionStatus(f.t, f.taskSessionId)).toBe("active");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("idle pause with a queued message", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const QUEUED_AT = Date.now() - 2 * HOUR;
+
+  async function queueFixture(
+    setup: (
+      ctx: MutationCtx,
+      chatId: Id<"sessionChats">,
+      userId: Id<"users">,
+    ) => Promise<unknown>,
+  ) {
+    const f = await fixture();
+    const chatId = await f.t.run(async (ctx) => {
+      const chatId = await ctx.db.insert("sessionChats", {
+        sessionId: f.sessionId,
+        repoId: f.repoId,
+        userId: f.userId,
+      });
+      await ctx.db.insert("queuedMessages", {
+        parentId: chatId,
+        content: "and also rename the button",
+        createdAt: QUEUED_AT,
+        order: QUEUED_AT,
+        userId: f.userId,
+        model: "claude:sonnet",
+      });
+      await setup(ctx, chatId, f.userId);
+      return chatId;
+    });
+    return { ...f, chatId };
+  }
+
+  test(
+    "a queue held by Stop pauses, and the drain after the stop leaves it closed",
+    async () => {
+      const f = await queueFixture((ctx, chatId) =>
+        ctx.db.patch(chatId, { queueHeldAt: QUEUED_AT + 1 }),
+      );
+      await f.t.action(internal.sandboxIdlePause.run, {});
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("stopping");
+      await f.t.mutation(internal._sessions.sandbox.markSandboxClosed, {
+        sessionId: f.sessionId,
+        stopReason: { kind: "idle", idleMinutes: 120 },
+      });
+      await f.t.mutation(internal._queues.helpers.drainQueueQuietly, {
+        parentId: f.chatId,
+      });
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("closed");
+      const queued = await f.t.run((ctx) =>
+        ctx.db.query("queuedMessages").collect(),
+      );
+      expect(queued).toHaveLength(1);
+      expect(
+        await f.t.query(internal.sandboxIdlePause.listLeakedSandboxes, {
+          sandboxIds: ["sbx-session"],
+        }),
+      ).toEqual([{ sandboxId: "sbx-session", repoId: f.repoId }]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a queue behind an open question stays awake, because the pause alert would close the question and run the queue",
+    async () => {
+      const f = await queueFixture((ctx, chatId) =>
+        ctx.db.insert("messages", {
+          parentId: chatId,
+          role: "assistant",
+          content: "Which one?",
+          timestamp: QUEUED_AT,
+          finishedAt: QUEUED_AT + 1,
+          pendingQuestion: JSON.stringify({ questions: [] }),
+        }),
+      );
+      await f.t.action(internal.sandboxIdlePause.run, {});
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("active");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a message queued after the hold keeps the sandbox awake",
+    async () => {
+      const f = await queueFixture(async (ctx, chatId, userId) => {
+        await ctx.db.patch(chatId, { queueHeldAt: QUEUED_AT + 1 });
+        await ctx.db.insert("queuedMessages", {
+          parentId: chatId,
+          content: "run the tests",
+          createdAt: QUEUED_AT + 2,
+          order: QUEUED_AT + 2,
+          userId,
+          model: "claude:sonnet",
+        });
+      });
+      await f.t.action(internal.sandboxIdlePause.run, {});
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("active");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "the usage limit is checked on the message that runs next, not on a held one before it",
+    async () => {
+      const f = await queueFixture(async (ctx, chatId, userId) => {
+        await ctx.db.insert("messages", {
+          parentId: chatId,
+          role: "user",
+          content: "fix the header",
+          timestamp: QUEUED_AT,
+          model: "claude:sonnet",
+        });
+        await ctx.db.insert("messages", {
+          parentId: chatId,
+          role: "assistant",
+          content: "Error: session limit",
+          timestamp: QUEUED_AT,
+          finishedAt: QUEUED_AT,
+          errorType: "rate_limit",
+          limitResetAt: Date.now() + HOUR,
+        });
+        await ctx.db.patch(chatId, { queueHeldAt: QUEUED_AT + 1 });
+        await ctx.db.insert("queuedMessages", {
+          parentId: chatId,
+          content: "run the tests",
+          createdAt: QUEUED_AT + 2,
+          order: QUEUED_AT + 2,
+          userId,
+          model: "codex:gpt-5.6",
+        });
+      });
+      await f.t.action(internal.sandboxIdlePause.run, {});
+      expect(await sessionStatus(f.t, f.sessionId)).toBe("active");
     },
     TIMEOUT_MS,
   );

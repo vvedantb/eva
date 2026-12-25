@@ -108,6 +108,7 @@ import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutpu
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
 import { useChatSend } from "@/chat/useChatSend";
+import { useMergePrChip } from "@/chat/useMergePrChip";
 import { useResolveConflicts } from "@/chat/useResolveConflicts";
 import { SandboxBranchChip } from "@/chat/BranchChips";
 import { ComposerFooter, composerHeader, FloatingAttachmentChips } from "@/chat/ComposerFooter";
@@ -764,6 +765,14 @@ function ChatDock({
   const answer = useMutation(api.pendingQuestions.answer);
   const requestRecap = useMutation(api.chatRecaps.requestFull);
   const conflicts = useResolveConflicts(chat.session?.id);
+  const merging = useMergePrChip(
+    chat.session
+      ? { kind: "session", sessionId: chat.session.id }
+      : chat.project
+        ? { kind: "project", projectId: chat.project.id }
+        : undefined,
+    working,
+  );
   const recapParentId = canRecap ? chat.parentId : undefined;
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
@@ -902,6 +911,7 @@ function ChatDock({
         prediction={prediction}
         onUsePrediction={composer.setText}
         onResolveConflicts={conflicts.onResolveConflicts}
+        merge={merging.merge}
         onRecap={
           recapParentId
             ? () => {
@@ -972,6 +982,7 @@ function ChatDock({
       />
       {queueGuard.dialog}
       {conflicts.dialog}
+      {merging.dialog}
     </View>
   ) : (
     <View>

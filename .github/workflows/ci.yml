@@ -4,9 +4,9 @@
 # broke on every refactor and were the reason tests were once excluded.
 #
 # The job runs through the local reusable workflow .github/workflows/ci-app.yml. Its
-# status check is still named "CI / check / Check" (it was "CI / typecheck / lint /
-# compiler / design / schema"). Make that the required status check in branch
-# protection so the automerge bot cannot bypass it.
+# status checks are named "CI / check / Check" and "CI / tests / Check". Make both
+# required status checks in branch protection so the automerge bot cannot bypass
+# them.
 
 name: CI
 
@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [startup, interactions, backend]
+        suite: [startup, handoff, previews, interactions, requests, builds]
     permissions:
       contents: read
       actions: read
@@ -67,19 +67,55 @@ jobs:
           key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Build web assets for size budgets
+        if: matrix.suite == 'startup'
+        env:
+          VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
+          VITE_CONVEX_URL: https://sample.convex.cloud
+        run: pnpm --filter @eva/web build
+      - name: Measure app start and bundle sizes
+        if: matrix.suite == 'startup'
+        env:
+          EVA_BUNDLE_DIR: apps/web/dist
+        run: pnpm bench:startup --suite startup --output "$RUNNER_TEMP/head.json"
+      - name: Measure link handoff, previews or interactions
+        if: contains(fromJSON('["handoff", "previews", "interactions"]'), matrix.suite)
+        run: pnpm bench:startup --suite ${{ matrix.suite }} --output "$RUNNER_TEMP/head.json"
+      - name: Test Android release budgets
+        if: matrix.suite == 'requests'
+        run: python3 scripts/test-apk-budgets.py
+      - name: Test the benchmark report
+        if: matrix.suite == 'requests'
+        run: node --test packages/backend/scripts/startup/report.test.mjs
+      - name: Exercise 10k tasks and 100k messages
+        if: matrix.suite == 'requests'
+        run: pnpm bench:scale
+      - name: Replay concurrent agent streams
+        if: matrix.suite == 'requests'
+        run: pnpm bench:agents
+      - name: Measure Reviews and MCP requests, or backend builds
+        if: ${{ !cancelled() && (matrix.suite == 'requests' || matrix.suite == 'builds') }}
+        run: pnpm bench:backend --suite ${{ matrix.suite }} --output "$RUNNER_TEMP/head.json"
+      # A result can be too small to regress against any base: a timing must rise
+      # by more than 50 ms (3 ms for MCP and Reviews). compare.mjs decides, and
+      # the base is measured only when it can change the outcome.
+      - name: Check whether the base can matter
+        id: base
+        run: node packages/backend/scripts/startup/compare.mjs "$RUNNER_TEMP/head.json"
       # GitHub's runners differ in speed by up to 50%, so the base commit is
       # measured here, in this job, and never read from another run. The first
       # parent is main for a pull request's merge commit and for a push. A base
-      # that cannot be measured leaves the fixed limits alone.
+      # that cannot be measured leaves the fixed limits alone. It is checked out
+      # in place: with an unchanged lockfile the install takes about 2 s.
       - name: Measure the base commit on this runner
+        if: steps.base.outputs.needed == 'true'
         continue-on-error: true
         env:
           SUITE: ${{ matrix.suite }}
           VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
           VITE_CONVEX_URL: https://sample.convex.cloud
         run: |
-          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
-          cd "$RUNNER_TEMP/base"
+          git checkout --quiet --force --detach HEAD^1
           pnpm install --frozen-lockfile --prefer-offline
           unset GITHUB_STEP_SUMMARY
           output="$RUNNER_TEMP/base.json"
@@ -87,73 +123,40 @@ jobs:
             startup)
               pnpm --filter @eva/web build
               EVA_BUNDLE_DIR=apps/web/dist pnpm bench:startup --suite startup --output "$output" ;;
-            interactions) pnpm bench:startup --suite interactions --output "$output" ;;
-            backend) pnpm bench:backend --output "$output" ;;
+            handoff|previews|interactions) pnpm bench:startup --suite "$SUITE" --output "$output" ;;
+            requests|builds) pnpm bench:backend --suite "$SUITE" --output "$output" ;;
           esac
-      - name: Compare with the base when it has a result
+      - name: Compare with the base
+        if: steps.base.outputs.needed == 'true'
         run: |
+          git checkout --quiet --force --detach "$GITHUB_SHA"
           if [ -s "$RUNNER_TEMP/base.json" ]; then
-            echo "BENCH_ARGS=--baseline $RUNNER_TEMP/base.json" >> "$GITHUB_ENV"
+            node packages/backend/scripts/startup/compare.mjs "$RUNNER_TEMP/head.json" "$RUNNER_TEMP/base.json"
           else
             echo "::warning::No base result. Only the fixed limits apply."
           fi
-      - name: Build web assets for size budgets
-        if: matrix.suite == 'startup'
-        env:
-          VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
-          VITE_CONVEX_URL: https://sample.convex.cloud
-        run: pnpm --filter @eva/web build
-      - name: Measure app start, previews and sandbox tools
-        if: matrix.suite == 'startup'
-        env:
-          EVA_BUNDLE_DIR: apps/web/dist
-        run: pnpm bench:startup --suite startup $BENCH_ARGS
-      - name: Measure interactions, memory and streaming
-        if: matrix.suite == 'interactions'
-        run: pnpm bench:startup --suite interactions $BENCH_ARGS
-      - name: Test Android release budgets
-        if: matrix.suite == 'backend'
-        run: python3 scripts/test-apk-budgets.py
-      - name: Test the benchmark report
-        if: matrix.suite == 'backend'
-        run: node --test packages/backend/scripts/startup/report.test.mjs
-      - name: Exercise 10k tasks and 100k messages
-        if: matrix.suite == 'backend'
-        run: pnpm bench:scale
-      - name: Replay concurrent agent streams
-        if: matrix.suite == 'backend'
-        run: pnpm bench:agents
-      - name: Measure Reviews, MCP requests and backend builds
-        if: ${{ !cancelled() && matrix.suite == 'backend' }}
-        run: pnpm bench:backend $BENCH_ARGS
       - name: Check live sandbox budgets
-        if: matrix.suite == 'backend' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EVA_REMOTE_BENCH == '1'
+        if: matrix.suite == 'requests' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EVA_REMOTE_BENCH == '1'
         env:
           VERCEL_TOKEN: ${{ secrets.EVA_BENCH_VERCEL_TOKEN }}
           VERCEL_TEAM_ID: ${{ vars.EVA_BENCH_TEAM_ID }}
           VERCEL_PROJECT_ID: ${{ vars.EVA_BENCH_PROJECT_ID }}
-        run: pnpm bench:remote
+        # Measuring the base left its packages installed. Restore this commit's.
+        run: |
+          pnpm install --frozen-lockfile --prefer-offline
+          pnpm bench:remote
 
-  check:
+  # The tests run beside check on their own runner: the commands
+  # already keep all 4 vCPUs busy, so reordering them in one job gains nothing.
+  # Its status check is "tests / Check". The release waits for both.
+  tests:
     uses: ./.github/workflows/ci-app.yml
     with:
       runs_on: ubuntu-latest
       node_version: "24"
-      # The schema gate and the test scope both diff against the merge base, so
-      # the checkout needs full history (affected_tests requires fetch_depth: 0).
       fetch_depth: 0
-      # Run the command lines together in the one Check job. max_parallel caps
-      # how many run at once. This runner has 4 vCPUs and 16 GB. On the old
-      # 8-core runner 2 and 4 both ran the Checks step in 25 s while all-at-once
-      # took 30 s: the heavy commands (tsrs, oxlint, bun test) are each
-      # multi-threaded, so too many at once contend for cores. 2 is the lowest
-      # peak load, so it fits 4 vCPUs best. Run ids: PR body. The long lines are
-      # lint, typecheck and the backend tests, at 10-15 s each. There is no web
-      # build: Vercel preview builds catch bundling errors.
       parallel: true
       max_parallel: 2
-      # Hard cap for pull requests: the job fails when setup plus Checks takes
-      # over 120 s. Pushes to main run the full test suite and have no cap.
       budget_seconds: ${{ github.event_name == 'pull_request' && 120 || 0 }}
       # Pull requests run only the tests the diff can reach; pushes to main run
       # everything. The workflow exports VV_TEST_SCOPE and VV_TEST_CHANGED to
@@ -161,6 +164,41 @@ jobs:
       # --changed follows relative imports only, not workspace packages, so the
       # script still runs a package's full suite when an upstream package changed.
       affected_tests: true
+      bun_version: "1.4.4"
+      commands: |
+        # Each package's arguments are the paths its tests reach but Bun's
+        # --changed cannot see: workspace packages, and for the backend the
+        # convex/ functions that convex-test loads through a runtime file scan.
+        scripts/test-affected.sh apps/web packages/shared packages/backend
+        scripts/test-affected.sh packages/backend packages/shared packages/backend/convex packages/backend/tests/_helpers
+        node --test scripts/check-no-comments-exemptions.test.mjs
+        # sourceEncoding scans every git-tracked text file for control bytes. It
+        # imports nothing from the repo, so --changed never selects it, and
+        # narrowing would hide a bad byte added to any file. It runs on every PR.
+        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd packages/backend && bun test tests/sourceEncoding.test.ts; fi
+        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd packages/backend && bun test --isolate tests/sandboxSecurity.test.ts tests/sandboxIdentityContract.test.ts tests/sandboxSiblingReadAccess.test.ts tests/previewProxyGrantPort.test.ts tests/previewProxyGrantStrip.test.ts tests/previewProxyCookieRewrite.test.ts; fi
+        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd apps/web && bun test src/lib/components/sandbox/previewWebMcp.test.ts; fi
+
+  check:
+    uses: ./.github/workflows/ci-app.yml
+    with:
+      runs_on: ubuntu-latest
+      node_version: "24"
+      # The schema gate diffs against the merge base, so it needs full history.
+      fetch_depth: 0
+      # Run the command lines together in the one Check job. max_parallel caps
+      # how many run at once. This runner has 4 vCPUs and 16 GB. On the old
+      # 8-core runner 2 and 4 both ran the Checks step in 25 s while all-at-once
+      # took 30 s: the heavy commands (tsrs, oxlint, bun test) are each
+      # multi-threaded, so too many at once contend for cores. 2 is the lowest
+      # peak load, so it fits 4 vCPUs best. Run ids: PR body. The long lines are
+      # lint and typecheck, at 10-15 s each. There is no web
+      # build: Vercel preview builds catch bundling errors.
+      parallel: true
+      max_parallel: 2
+      # Hard cap for pull requests: the job fails when setup plus Checks takes
+      # over 120 s. Pushes to main run the full test suite and have no cap.
+      budget_seconds: ${{ github.event_name == 'pull_request' && 120 || 0 }}
       bun_version: "1.4.4"
       env: |
         BASE_REF=origin/${{ github.base_ref || 'main' }}
@@ -174,19 +212,7 @@ jobs:
         # Fails when a vvedantb/no-comments exemption lists a missing file or a
         # file that no longer has a banned comment, so the allowlist cannot rot.
         node scripts/check-no-comments-exemptions.mjs
-        node --test scripts/check-no-comments-exemptions.test.mjs
         pnpm deadcode
-        # Each package's arguments are the paths its tests reach but Bun's
-        # --changed cannot see: workspace packages, and for the backend the
-        # convex/ functions that convex-test loads through a runtime file scan.
-        scripts/test-affected.sh apps/web packages/shared packages/backend
-        scripts/test-affected.sh packages/backend packages/shared packages/backend/convex packages/backend/tests/_helpers
-        # sourceEncoding scans every git-tracked text file for control bytes. It
-        # imports nothing from the repo, so --changed never selects it, and
-        # narrowing would hide a bad byte added to any file. It runs on every PR.
-        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd packages/backend && bun test tests/sourceEncoding.test.ts; fi
-        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd packages/backend && bun test tests/sandboxSecurity.test.ts tests/sandboxIdentityContract.test.ts tests/sandboxSiblingReadAccess.test.ts tests/previewProxyGrantPort.test.ts tests/previewProxyGrantStrip.test.ts tests/previewProxyCookieRewrite.test.ts; fi
-        if [ "${VV_TEST_SCOPE:-full}" = changed ]; then cd apps/web && bun test src/lib/components/sandbox/previewWebMcp.test.ts; fi
         # The schema-gate node test is not bun test and reads the schema from
         # disk, so --changed cannot select it. On a PR it and the check below
         # skip when no schema, migration or schema-gate script file changed.
@@ -211,14 +237,13 @@ jobs:
   # would break the newest published APK, so the merge can say what old phones
   # lose. Skips when the backend did not change. It runs beside check, not in it,
   # so its second install (about 40 s on a backend change) stays out of the
-  # 120 s Check budget. It is a plain job, not ci-app.yml: a second "<job> / Check"
-  # would also match release's wait_for_check_job. The script installs its own
+  # 120 s Check budget. It is a plain job, not ci-app.yml: a "<job> / Check"
+  # name would make release's wait_for_check_job wait for it too. The script installs its own
   # worktree, so this job restores the pnpm store and skips the root install.
   apk-compat:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      HUSKY: "0"
       BASE_REF: ${{ github.event_name == 'push' && github.event.before || format('origin/{0}', github.base_ref) }}
     steps:
       - name: "Linux CI: sysctl"
@@ -300,8 +325,8 @@ jobs:
       tag_prefix: eva-apk-
       mark_as_latest: false
       release_on: always
-      # The nested check job is named "check / Check". The shared wait matches a
-      # job name equal to this value or ending in " / Check", so "Check" finds it.
+      # The nested jobs are named "check / Check" and "tests / Check". The shared
+      # wait needs every job named this, or ending in " / Check", to succeed.
       wait_for_check_job: Check
       # Files that reach the APK. Metro bundles @eva/shared and the runtime exports
       # of @eva/backend (packages/backend/index.ts re-exports from convex/), so both

@@ -7,13 +7,11 @@ import {
 import { isHttpUrl } from "@eva/shared/safeUrl";
 
 export const MAX_BLOCKS = 24;
-const MAX_PROMPT_CHARS = 600;
 const MAX_TEXT_CHARS = 2_000;
 const MAX_CODE_CHARS = 4_000;
 const MAX_TABLE_ROWS = 20;
 const MAX_TABLE_COLUMNS = 6;
 const MAX_LIST_ITEMS = 12;
-export const MAX_PANEL_ELEMENTS = 32;
 
 const tone = z.enum(GENERATIVE_UI_TONES);
 const shortText = z.string().min(1).max(200);
@@ -124,13 +122,6 @@ const chatUiBlock = z.discriminatedUnion("kind", [
 export type ChatUiBlock = z.output<typeof chatUiBlock>;
 
 export const renderUiInputShape = {
-  prompt: z
-    .string()
-    .min(1)
-    .max(MAX_PROMPT_CHARS)
-    .describe(
-      "How the panel should be laid out, in plain words (for example: a metric row above a short summary and two buttons). Layout only — every word the panel displays comes from `blocks`.",
-    ),
   title: z
     .string()
     .max(200)
@@ -140,25 +131,8 @@ export const renderUiInputShape = {
     .array(chatUiBlock)
     .min(1)
     .max(MAX_BLOCKS)
-    .describe("The content of the panel, in rough reading order."),
+    .describe("The content of the panel, in display order."),
 };
 
 export const renderUiInput = z.object(renderUiInputShape);
 export type RenderUiInput = z.output<typeof renderUiInput>;
-
-export type RenderUiInputRaw = z.input<typeof renderUiInput>;
-
-export type ComposeOutcome =
-  | {
-      ok: true;
-      spec: string;
-      elementCount: number;
-      elapsedMs: number;
-      inputTokens: number | null;
-      stopReason: "finish" | "limit" | "unavailable";
-    }
-  | {
-      ok: false;
-      errorCode: "missing_config" | "invalid_request" | "provider_error";
-      error: string;
-    };

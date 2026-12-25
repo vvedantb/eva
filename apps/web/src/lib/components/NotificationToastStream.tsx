@@ -71,10 +71,10 @@ export function NotificationToastStream() {
     }
     dismissToast(notification._id);
     if (notification.href && isInternalAppHref(notification.href)) {
-      navigate(hrefToNavigateOptions(notification.href));
+      void navigate(hrefToNavigateOptions(notification.href));
       return;
     }
-    navigate({ to: "/inbox" });
+    void navigate({ to: "/inbox" });
   };
 
   useEffect(() => {

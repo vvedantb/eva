@@ -2,6 +2,7 @@ import type { ConnectorProviderId } from "@eva/shared/connectorStatus";
 import {
   AxiomLogo,
   FigmaLogo,
+  GitHubLogo,
   LinearLogo,
   PaperLogo,
   PostHogLogo,
@@ -19,4 +20,5 @@ export const CONNECTOR_LOGOS: Record<ConnectorProviderId, typeof LinearLogo> = {
   vercel: VercelLogo,
   axiom: AxiomLogo,
   supabase: SupabaseLogo,
+  github: GitHubLogo,
 };

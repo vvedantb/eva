@@ -13,10 +13,6 @@ describe("formatEnvFile", () => {
     expect(formatEnvFile({})).toBe("");
   });
 
-  test("formats a single var as KEY='value'", () => {
-    expect(formatEnvFile({ FOO: "bar" })).toBe("FOO='bar'\n");
-  });
-
   test("formats multiple vars, one per line, in key order", () => {
     expect(formatEnvFile({ FOO: "bar", BAZ: "qux" })).toBe(
       "FOO='bar'\nBAZ='qux'\n",

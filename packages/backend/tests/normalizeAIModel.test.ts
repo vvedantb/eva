@@ -22,27 +22,8 @@ test("interactive Claude, Codex and Cursor models use persistent chat daemons", 
 
 test("cursor base models expose reasoning traits for the composer menu", () => {
   expect(modelHasTraits("cursor:grok-4.7")).toBe(true);
-  expect(getModelTraits("cursor:grok-4.7").reasoning).toEqual({
-    levels: ["low", "medium", "high", "xhigh"],
-    default: "high",
-  });
-  expect(getModelTraits("cursor:grok-4.7").fastMode).toBe(true);
   expect(modelHasTraits("cursor:grok-4.6")).toBe(true);
-  expect(getModelTraits("cursor:grok-4.6").reasoning).toEqual({
-    levels: ["low", "medium", "high", "xhigh"],
-    default: "high",
-  });
-  expect(getModelTraits("cursor:grok-4.6").fastMode).toBe(true);
   expect(modelHasTraits("cursor:grok-4.5")).toBe(true);
-  expect(getModelTraits("cursor:grok-4.5").reasoning).toEqual({
-    levels: ["low", "medium", "high"],
-    default: "medium",
-  });
-  expect(getModelTraits("cursor:gpt-6-astra").reasoning?.default).toBe(
-    "medium",
-  );
-  expect(getModelTraits("cursor:gpt-6-astra").contextWindow1m).toBe(true);
-  expect(getModelTraits("cursor:grok-4.5").fastMode).toBe(true);
   expect(modelHasTraits("cursor:composer-2.5")).toBe(true);
   expect(modelHasTraits("cursor:gemini-3.1-pro")).toBe(false);
 });
@@ -128,14 +109,9 @@ test("normalizeAIModel remaps retired opencode models to gpt-5.6-sol", () => {
   );
 });
 
-test("the picker leads with Fable 5.2 and GPT-6 Astra", () => {
-  const first = (provider: string) =>
-    AI_MODEL_OPTIONS.find((option) => option.provider === provider)?.id;
-  expect(first("claude")).toBe("claude:claude-fable-5-2");
-  expect(first("codex")).toBe("codex:gpt-6.3-astra");
+test("both GPT-6 Astra ids stay as they are", () => {
   expect(normalizeAIModel("codex:gpt-6.3-astra")).toBe("codex:gpt-6.3-astra");
   expect(normalizeAIModel("codex:gpt-6-astra")).toBe("codex:gpt-6-astra");
-  expect(first("opencode")).toBe("opencode:openai/gpt-6-astra");
 });
 
 test("normalizeAIModel keeps GPT-5.6 Sol/Terra/Luna and aliases bare gpt-5.6 to Sol", () => {

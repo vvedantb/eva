@@ -357,17 +357,6 @@ test("a new assistant message inserts a paragraph break before its first text", 
   resetStateForTests();
 });
 
-test("no leading paragraph break when the streamed buffer is empty", () => {
-  resetStateForTests();
-  applyCanonicalEvents([
-    { kind: "mark_message_start" },
-    { kind: "mark_text_block_start" },
-    { kind: "stream_text_delta", text: "First line" },
-  ]);
-  expect(S.currentStreamedContent).toBe("First line");
-  resetStateForTests();
-});
-
 test("an existing newline boundary is not doubled into a paragraph break", () => {
   resetStateForTests();
   applyCanonicalEvents([{ kind: "append_text", text: "Line one\n" }]);

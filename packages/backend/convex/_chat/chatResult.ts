@@ -15,7 +15,6 @@ import {
   resultTargetMessage,
 } from "../_sessions/resultTarget";
 import { normalizeAIModel } from "../_validators/aiModels";
-import { scheduleScopeCheck } from "../_scopeCheck/mutations";
 import { recordTurnChange } from "../chatLog";
 import { insertTurnFollowUp } from "../_messages/replies";
 import { newestChatRows } from "../_messages/taskEvents";
@@ -131,11 +130,6 @@ export async function writeAssistantTurnResult(
   await ctx.db.patch(last._id, {
     ...fields,
     finishedAt: Date.now(),
-  });
-  await scheduleScopeCheck(ctx, {
-    _id: last._id,
-    beforeSha: fields.beforeSha,
-    afterSha: fields.afterSha,
   });
   for (const message of orphanPlaceholderMessages(recent, last)) {
     await ctx.db.delete(message._id);

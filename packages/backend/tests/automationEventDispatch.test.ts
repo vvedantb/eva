@@ -1,4 +1,5 @@
 import { convexTest } from "convex-test";
+import workflowTest from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, jest, test, vi } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
@@ -453,6 +454,76 @@ describe("event run lifecycle", () => {
       ]);
       expect(waiting?.status).toBe("queued");
       expect(gaveUp?.status).toBe("error");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("runs of one automation at once", () => {
+  const otherPr = "https://github.com/acme/eva/pull/8";
+  const thirdPr = "https://github.com/acme/eva/pull/9";
+
+  async function startWhileActive(input: {
+    readOnly: boolean;
+    active: Array<string | undefined>;
+    targetUrl: string | undefined;
+  }) {
+    const { t, ids, install } = await fixture();
+    workflowTest.register(t);
+    const automationId = await install(ids.rootRepoId, undefined, {
+      kind: "event",
+      events: ["pr_updated"],
+    });
+    const runId = await t.run(async (ctx) => {
+      await ctx.db.patch(automationId, { readOnly: input.readOnly });
+      const run = {
+        automationId,
+        repoId: ids.rootRepoId,
+        startedAt: Date.now(),
+        acknowledged: false,
+      };
+      for (const [index, targetUrl] of input.active.entries()) {
+        await ctx.db.insert("automationRuns", {
+          ...run,
+          status: index === 0 ? "running" : "queued",
+          activeWorkflowId: `active-${index}`,
+          targetUrl,
+        });
+      }
+      return await ctx.db.insert("automationRuns", {
+        ...run,
+        status: "queued",
+        eventKind: "pr_updated",
+        targetUrl: input.targetUrl,
+      });
+    });
+    await t.mutation(internal.automations.startEventRun, {
+      runId,
+      event: pushed("abc"),
+    });
+    const after = await t.run((ctx) => ctx.db.get(runId));
+    return after?.activeWorkflowId === undefined ? "waits" : "starts";
+  }
+
+  test.each([
+    ["a read-only run on another PR starts", true, [otherPr], PR_URL, "starts"],
+    ["a read-only run on the same PR waits", true, [PR_URL], PR_URL, "waits"],
+    [
+      "a third read-only run waits",
+      true,
+      [otherPr, thirdPr],
+      PR_URL,
+      "waits",
+    ],
+    ["a writer on another PR waits", false, [otherPr], PR_URL, "waits"],
+    ["a run with no target waits", true, [otherPr], undefined, "waits"],
+    ["a run waits for one with no target", true, [undefined], PR_URL, "waits"],
+  ] as const)(
+    "%s",
+    async (_name, readOnly, active, targetUrl, expected) => {
+      expect(
+        await startWhileActive({ readOnly, active: [...active], targetUrl }),
+      ).toBe(expected);
     },
     TIMEOUT_MS,
   );

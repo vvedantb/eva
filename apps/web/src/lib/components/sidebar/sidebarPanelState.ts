@@ -145,8 +145,12 @@ function getGlobalPanelFlags({
   const isProjectsPath =
     isLandingPath(pathname, "/projects") ||
     (isRepoRoute && repoSectionSegment(pathname) === "projects");
+  const redirectsToBoard =
+    isRepoRoute &&
+    [undefined, "quick-tasks"].includes(repoSectionSegment(pathname));
   const showWorkPanel =
     workViewAt(pathname) !== null ||
+    redirectsToBoard ||
     isProjectsPath ||
     (isSessionsPath && !useChromeSessionTabs);
   const isRepoAutomationsPath =

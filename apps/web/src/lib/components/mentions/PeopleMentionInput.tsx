@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import type { Id } from "@eva/backend";
-import { mergeMentionItems, type MentionItem } from "@eva/shared";
+import type { MentionItem } from "@eva/shared";
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
 import { cn, fieldFocusClass } from "@vvedantb/ui";
 import { MentionEditor, type MentionEditorHandle } from "./MentionEditor";
@@ -20,8 +20,7 @@ export interface MentionInputProps {
 }
 
 export interface DataMentions {
-  items: MentionItem[];
-  otherReposFrom: Id<"githubRepos"> | undefined;
+  homeRepoOnly?: boolean;
   onChipClick: (id: string) => void;
   renderHoverCard: (id: string) => ReactNode;
 }
@@ -40,10 +39,9 @@ export function PeopleMentionInput({
   data,
 }: MentionInputProps & { data?: DataMentions }) {
   const peopleItems = usePeopleMentionItems(repoId);
-  const merged = mergeMentionItems(peopleItems, data?.items ?? []);
   const extraIds = new Set(extraPeopleItems.map((item) => item.id));
-  const items = [...extraPeopleItems, ...merged.items];
-  const peopleIds = new Set([...merged.peopleIds, ...extraIds]);
+  const items = [...extraPeopleItems, ...peopleItems];
+  const peopleIds = new Set(items.map((item) => item.id));
 
   return (
     <MentionEditor
@@ -52,7 +50,8 @@ export function PeopleMentionInput({
       onValueChange={onValueChange}
       onEnterSubmit={onEnterSubmit}
       items={items}
-      otherReposFrom={data?.otherReposFrom}
+      dataRepoId={data ? repoId : undefined}
+      homeRepoOnly={data?.homeRepoOnly}
       onMentionChipClick={(id) => {
         if (!peopleIds.has(id)) data?.onChipClick(id);
       }}

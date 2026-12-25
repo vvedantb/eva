@@ -1,6 +1,7 @@
 export {
   listForOwner,
   listForProject,
+  getStoredCard,
   setWatch,
   listForOwnerInternal,
   taskRelatedPrLinksInternal,

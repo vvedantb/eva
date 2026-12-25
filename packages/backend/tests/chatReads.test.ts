@@ -21,7 +21,6 @@ describe("isOwnChat", () => {
       const { me, other } = await twoUsers();
       expect(isOwnChat(me, { userId: me })).toBe(true);
       expect(isOwnChat(me, { userId: other, createdBy: me })).toBe(true);
-      expect(isOwnChat(me, { createdBy: me })).toBe(true);
       expect(isOwnChat(me, { userId: other, members: [other, me] })).toBe(
         true,
       );

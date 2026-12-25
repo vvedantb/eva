@@ -106,6 +106,7 @@
     "@vitejs/plugin-react": "^6.1.0",
     "@vvedantb/config": "^0.30.5",
     "@vvedantb/redline": "0.1.1",
+    "happy-dom": "18.0.1",
     "oxc-transform-react": "^0.145.0",
     "rollup-plugin-visualizer": "^7.0.1",
     "tailwindcss": "^4.3.3",

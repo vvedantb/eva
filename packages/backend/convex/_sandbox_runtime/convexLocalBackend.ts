@@ -38,33 +38,11 @@ export const CONVEX_FUNCTIONS_READY_ATTEMPTS = 60;
 export const CONVEX_AUTH_ENV_MISSING_LOG_LINE =
   "is used in auth config file but its value was not set";
 
-const CONVEX_SCHEMA_INVALID_LOG_LINE = "Schema validation failed";
+/** `convex dev` prints this when stored documents do not match the schema, then waits for a code or data change. */
+export const CONVEX_SCHEMA_INVALID_LOG_LINE = "Schema validation failed";
 
-const CONVEX_PUSH_STARTED_LOG_LINE = "Preparing Convex functions";
-
-/**
- * Prints `ready` once every log has the ready line, `failed` when the newest
- * push in any other log failed, else `waiting`. A failure followed by a new
- * push is `waiting`: `convex dev` retries after a code, data or env change.
- */
-export function buildConvexReadinessProbe(logPaths: string[]): string {
-  const pushEvents = [
-    CONVEX_PUSH_STARTED_LOG_LINE,
-    CONVEX_SCHEMA_INVALID_LOG_LINE,
-    CONVEX_AUTH_ENV_MISSING_LOG_LINE,
-  ].join("|");
-  return [
-    "state=ready",
-    `for log in ${logPaths.join(" ")}; do`,
-    `  grep -q "${CONVEX_FUNCTIONS_READY_LOG_LINE}" "$log" 2>/dev/null && continue`,
-    `  case "$(grep -aoE "${pushEvents}" "$log" 2>/dev/null | tail -n 1)" in`,
-    `    ""|"${CONVEX_PUSH_STARTED_LOG_LINE}") [ "$state" = failed ] || state=waiting ;;`,
-    "    *) state=failed ;;",
-    "  esac",
-    "done",
-    'echo "$state"',
-  ].join("\n");
-}
+/** `convex dev` prints this at the start of every push, retries included. */
+export const CONVEX_PUSH_STARTED_LOG_LINE = "Preparing Convex functions";
 
 function findLocalDeploymentConfig(repoDir: string): string {
   return `find ${repoDir} -name node_modules -prune -o -path "*/.convex/local/*/config.json" -print`;

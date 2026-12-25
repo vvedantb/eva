@@ -11,6 +11,7 @@ import { isLivePrState } from "@eva/shared";
 import { startAgentJob } from "../_agentJobs/slot";
 import { resolveChatParent } from "../_chat/chatParent";
 import { resolveSandboxRepoId } from "../_githubRepos/helpers";
+import { requestAutoMerge } from "../_pullRequests/autoMerge";
 import { activePrChat, findPullRequestByUrl } from "../_pullRequests/store";
 import { reconcileProviderAccountForModel } from "../_userProviderAccounts/defaults";
 import { chatEntityKindValidator } from "../_validators/enums";
@@ -208,6 +209,8 @@ export const finish = internalMutation({
       ...(model === undefined ? {} : { model }),
       activeWorkflowId: undefined,
     });
+    const pr = await ctx.db.get(review.pullRequestId);
+    if (pr !== null) await requestAutoMerge(ctx, pr);
     console.log(
       `[prReview] ${review.prUrl}: ${state.kind}${state.kind === "failed" ? ` (${state.error})` : ""}${state.kind === "reported" ? ` ${state.findings.length} finding(s)` : ""}`,
     );
@@ -267,6 +270,7 @@ export const settle = internalMutation({
         at: Date.now(),
       },
     });
+    await requestAutoMerge(ctx, pr);
     return { ok: true };
   },
 });

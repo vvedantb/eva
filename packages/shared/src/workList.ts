@@ -7,10 +7,10 @@ import {
 } from "./sandboxStatus";
 import { sessionActivityAt, sortAppsForSidebar, type AppSortOrder, type SessionSortOrder } from "./sessionList";
 
-const WORK_SECTIONS = ["needs_you", "unread", "active", "projects", "sessions"] as const;
+const WORK_SECTIONS = ["needs_you", "unread", "working", "awake", "projects", "sessions"] as const;
 /**
  * The sections of the Work list (web sidebar, phone) when grouped by status,
- * in display order. The first three mix projects and sessions; work whose
+ * in display order. The first four mix projects and sessions; work whose
  * sandbox is asleep splits into Projects and Sessions, which always show
  * because their headings hold the Board and Timeline buttons.
  */
@@ -19,7 +19,8 @@ export type WorkSection = (typeof WORK_SECTIONS)[number];
 export const WORK_SECTION_LABELS: Record<WorkSection, string> = {
   needs_you: "Needs you",
   unread: "Unread",
-  active: "Active",
+  working: "Working",
+  awake: "Awake",
   projects: "Projects",
   sessions: "Sessions",
 };
@@ -91,41 +92,36 @@ function sortWorkItems<Item extends AnyWorkItem>(items: readonly Item[], order: 
   return [...items].sort((a, b) => sortedAt(b) - sortedAt(a));
 }
 
-type WorkState = Exclude<WorkSection, "active"> | "working" | "awake";
-
-function workState(item: AnyWorkItem, sandboxHidden: boolean, unreadOf: UnreadOf): WorkState {
+function workSection(item: AnyWorkItem, unreadOf: UnreadOf): WorkSection {
   const mark = workItemMark(item);
   if (mark === "awaiting_answer") return "needs_you";
   if (mark === "running") return "working";
   if (unreadOf({ _id: item._id, hasUnread: workItemUnread(item) })) return "unread";
   const sandbox = workItemSandbox(item);
-  if (!sandboxHidden && (sandbox === "active" || sandbox === "starting")) return "awake";
+  if (sandbox === "active" || sandbox === "starting") return "awake";
   return item.kind === "project" ? "projects" : "sessions";
 }
 
 /**
  * The Work list grouped by status: each row once (a linked-in session shows
- * under the first app that lists it), in the first section that fits. Active
- * holds the rows where Eva runs a turn, then the rows whose sandbox is only
- * on. With the sandbox hidden (Simple view), those stay with the sleeping
- * rows, since the user cannot see or change the sandbox there. Needs you,
- * Unread and Active are left out when empty.
+ * under the first app that lists it), in the first section that fits. Working
+ * holds the rows where Eva runs a turn, Awake the rows whose sandbox is only
+ * on. Only Projects and Sessions show when empty.
  */
 export function workSections<Item extends AnyWorkItem>(
   items: readonly Item[],
-  { order, sandboxHidden, unreadOf }: { order: SessionSortOrder; sandboxHidden: boolean; unreadOf: UnreadOf },
+  { order, unreadOf }: { order: SessionSortOrder; unreadOf: UnreadOf },
 ): Array<{ key: WorkSection; label: string; rows: Item[] }> {
-  const byState = new Map<WorkState, Item[]>();
+  const bySection = new Map<WorkSection, Item[]>();
   const seen = new Set<string>();
   for (const item of sortWorkItems(items, order)) {
     if (seen.has(item._id)) continue;
     seen.add(item._id);
-    const state = workState(item, sandboxHidden, unreadOf);
-    byState.set(state, [...(byState.get(state) ?? []), item]);
+    const section = workSection(item, unreadOf);
+    bySection.set(section, [...(bySection.get(section) ?? []), item]);
   }
-  const rowsIn = (state: WorkState) => byState.get(state) ?? [];
   return WORK_SECTIONS.flatMap((key) => {
-    const rows = key === "active" ? [...rowsIn("working"), ...rowsIn("awake")] : rowsIn(key);
+    const rows = bySection.get(key) ?? [];
     if (rows.length === 0 && key !== "projects" && key !== "sessions") return [];
     return [{ key, label: WORK_SECTION_LABELS[key], rows }];
   });

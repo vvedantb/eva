@@ -141,7 +141,6 @@ const STANDARD_RULES = "## Browser, recordings and screenshots:";
 test.each<{ model: AIModel; standardRulesInTurn: boolean }>([
   { model: MODEL, standardRulesInTurn: false },
   { model: "codex:gpt-5.6-sol", standardRulesInTurn: true },
-  { model: "opencode:openai/gpt-6-astra", standardRulesInTurn: true },
 ])("$model follow-ups repeat Eva's rules only when they changed", async ({ model, standardRulesInTurn }) => {
   const t = convexTest(schema, modules);
   await t.run(async (ctx) => {

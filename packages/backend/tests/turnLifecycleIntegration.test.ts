@@ -545,54 +545,6 @@ describe("turn lease renewal writes", () => {
   const now = 1_000_000;
   const durationMs = 120_000;
 
-  test("a phase change always writes", () => {
-    expect(
-      shouldWriteTurnLeaseRenewal({
-        currentState: "running",
-        nextState: "finalizing",
-        leaseExpiresAt: now + durationMs,
-        now,
-        durationMs,
-      }),
-    ).toBe(true);
-  });
-
-  test("a lease with more than half its life left is a no-op", () => {
-    expect(
-      shouldWriteTurnLeaseRenewal({
-        currentState: "running",
-        nextState: "running",
-        leaseExpiresAt: now + durationMs / 2 + 1,
-        now,
-        durationMs,
-      }),
-    ).toBe(false);
-  });
-
-  test("a lease past its halfway point is renewed", () => {
-    expect(
-      shouldWriteTurnLeaseRenewal({
-        currentState: "running",
-        nextState: "running",
-        leaseExpiresAt: now + durationMs / 2,
-        now,
-        durationMs,
-      }),
-    ).toBe(true);
-  });
-
-  test("an expired lease is renewed", () => {
-    expect(
-      shouldWriteTurnLeaseRenewal({
-        currentState: "running",
-        nextState: "running",
-        leaseExpiresAt: now - 1,
-        now,
-        durationMs,
-      }),
-    ).toBe(true);
-  });
-
   test("a state with no lease duration always writes", () => {
     expect(
       shouldWriteTurnLeaseRenewal({

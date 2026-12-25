@@ -3,7 +3,7 @@
 import { v } from "convex/values";
 import { RequestError } from "octokit";
 import { action } from "../_generated/server";
-import { getInstallationOctokit } from "../githubAuth";
+import { fallbackUnlessLimited, getInstallationOctokit } from "../githubAuth";
 import { getActionRepoWithAccess } from "../functions";
 import { invalidatePrOverviewCache } from "./prOverview";
 
@@ -49,14 +49,14 @@ export const listPullRequestCandidates = action({
           repo: repo.name,
           per_page: MAX_CANDIDATES,
         })
-        .catch(() => ({ data: [] })),
+        .catch(fallbackUnlessLimited({ data: [] })),
       octokit.rest.issues
         .listLabelsForRepo({
           owner: repo.owner,
           repo: repo.name,
           per_page: MAX_CANDIDATES,
         })
-        .catch(() => ({ data: [] })),
+        .catch(fallbackUnlessLimited({ data: [] })),
     ]);
 
     return {

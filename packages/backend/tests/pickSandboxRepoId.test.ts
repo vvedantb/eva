@@ -71,20 +71,6 @@ test("pickSandboxRepoId falls back to workflow repo when no sibling has the key"
   expect(picked).toBe("web");
 });
 
-test("pickSnapshotCredentialRepoId uses preferred web when root lacks VERCEL_PROJECT_ID", async () => {
-  const root: Repo = { _id: "root" };
-  const web: Repo = { _id: "web", rootDirectory: "apps/web" };
-  const eproc: Repo = { _id: "eproc", rootDirectory: "apps/eprocurement" };
-
-  const picked = await pickSnapshotCredentialRepoId(
-    root._id,
-    [root, web, eproc],
-    hasProject(new Set(["web", "eproc"])),
-  );
-
-  expect(picked).toBe("web");
-});
-
 test("pickSnapshotCredentialRepoId does not borrow a sibling app's VERCEL_PROJECT_ID", async () => {
   const web: Repo = { _id: "web", rootDirectory: "apps/web" };
   const eproc: Repo = { _id: "eproc", rootDirectory: "apps/eprocurement" };

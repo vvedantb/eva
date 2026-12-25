@@ -7,11 +7,9 @@ import {
 } from "@/lib/components/mentions/PeopleMentionInput";
 import { usePreviewCommentLinks } from "@/lib/components/previewComments/PreviewCommentCard";
 import { dataMentionPath } from "@/lib/dataMentionPath";
-import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
 import { TOKEN_CHAT_ID } from "./tokenConvexClient";
 
 function EmbedMentionInput(props: MentionInputProps) {
-  const dataItems = useDataMentionItems(props.repoId);
   const links = usePreviewCommentLinks(TOKEN_CHAT_ID);
   const convex = useConvex();
   const open = async (id: string) => {
@@ -23,8 +21,7 @@ function EmbedMentionInput(props: MentionInputProps) {
     <PeopleMentionInput
       {...props}
       data={{
-        items: dataItems,
-        otherReposFrom: undefined,
+        homeRepoOnly: true,
         onChipClick: (id) => void open(id),
         renderHoverCard: (id) => <DataMentionHoverCardBody entityId={id} />,
       }}

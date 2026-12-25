@@ -21,7 +21,7 @@ name: Release Android APK (reusable)
 # release is caught up by the next one. No match is a soft skip. No release
 # yet, or a release commit that is not an ancestor of github.sha, releases.
 # Tag pushes, workflow_dispatch and an empty input skip this check. wait_for_check_job (opt-in): after the APK is built and checked,
-# and before publish, wait for the named job in the caller's run to succeed.
+# and before publish, wait for every job of that name in the caller's run to succeed.
 # That lets the caller start this job in parallel with its Check job.
 #
 # Ported from vmem .github/workflows/release-android.yml. This file only
@@ -118,7 +118,7 @@ on:
         description: "sdkmanager packages to install, separated by spaces or new lines."
         required: false
         type: string
-        default: platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.1.12297006 cmake;3.22.1
+        default: platform-tools platforms;android-36 platforms;android-37.0 build-tools;36.0.0 build-tools;37.0.0 ndk;27.1.12297006 cmake;3.22.1
       version_code_floor:
         description: "Lowest versionCode a release can get."
         required: false
@@ -150,7 +150,7 @@ on:
         type: string
         default: ""
       wait_for_check_job:
-        description: "Name of a job in the caller's run, like Check. After the APK is built and checked, and before publish, the workflow waits (up to 45 minutes) until that job succeeds, and fails if it fails or is cancelled. Matches the job name, or a name ending in ' / <input>' (reusable workflow jobs). Applies on dry_run too. Empty (default) does not wait."
+        description: "Name of a job in the caller's run, like Check. After the APK is built and checked, and before publish, the workflow waits (up to 45 minutes) until every matching job succeeds, and fails if one fails, is skipped or is cancelled. Matches the job name, or a name ending in ' / <input>' (reusable workflow jobs). Applies on dry_run too. Empty (default) does not wait."
         required: false
         type: string
         default: ""
@@ -749,8 +749,12 @@ jobs:
       # cmdline-tools. android-actions/setup-android@v3 swaps in older ones and
       # installs the removed "tools" package, so it is not used. The default
       # sdk_packages are what React Native 0.86 pins, and AGP's default CMake,
-      # installed before Gradle needs them.
-      - name: Install Android SDK packages
+      # installed before Gradle needs them. Expo modules also compile against
+      # SDK 37; Gradle downloads what is missing here in the middle of the build.
+      # The install runs in the background (about 20 s, mostly unpacking the NDK)
+      # while the Gradle and ccache steps run. "Wait for the Android SDK" below
+      # prints its log and fails the job if it failed.
+      - name: Start the Android SDK install
         if: steps.paths.outputs.should_release == 'true'
         env:
           SDK_PACKAGES: ${{ inputs.sdk_packages }}
@@ -801,8 +805,11 @@ jobs:
           fi
 
           # yes dies of SIGPIPE when sdkmanager stops reading; that is not a failure.
-          { yes || true; } | "$sdkmanager" --licenses > /dev/null
-          "$sdkmanager" --install "${packages[@]}"
+          nohup bash -eo pipefail -c '
+            trap "echo \$? > \"$RUNNER_TEMP/sdk-install.status\"" EXIT
+            { yes || true; } | "$0" --licenses > /dev/null
+            "$0" --install "$@"
+          ' "$sdkmanager" "${packages[@]}" > "$RUNNER_TEMP/sdk-install.log" 2>&1 &
 
       - uses: gradle/actions/setup-gradle@v4
         if: steps.paths.outputs.should_release == 'true'
@@ -824,6 +831,13 @@ jobs:
               echo "CCACHE_EXEC=$(command -v ccache)"
               echo "CCACHE_MAXSIZE=2G"
               echo "CCACHE_COMPRESS=1"
+              # The NDK is unpacked on every run, so its default identity, the
+              # file time, never matches. Hash the compiler itself.
+              echo "CCACHE_COMPILERCHECK=content"
+              # ccache refuses compiles that use a precompiled header (Reanimated,
+              # Worklets, Expo modules) without the first two. The rest ignore the
+              # new file times of headers that every run installs again.
+              echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
             } >> "$GITHUB_ENV"
             echo "enabled=true" >> "$GITHUB_OUTPUT"
             echo "dir=$dir" >> "$GITHUB_OUTPUT"
@@ -835,9 +849,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ steps.ccache.outputs.dir }}
-          key: android-ccache-${{ inputs.app_name }}-${{ runner.os }}-${{ github.sha }}
+          key: android-ccache-v2-${{ inputs.app_name }}-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
-            android-ccache-${{ inputs.app_name }}-${{ runner.os }}-
+            android-ccache-v2-${{ inputs.app_name }}-${{ runner.os }}-
 
       - name: Cache the Metro bundler
         if: steps.paths.outputs.should_release == 'true'
@@ -847,6 +861,15 @@ jobs:
           key: android-metro-${{ inputs.app_name }}-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
             android-metro-${{ inputs.app_name }}-${{ runner.os }}-
+
+      - name: Wait for the Android SDK
+        if: steps.paths.outputs.should_release == 'true'
+        timeout-minutes: 10
+        run: |
+          until [ -s "$RUNNER_TEMP/sdk-install.status" ]; do sleep 0.5; done
+          tr '\r' '\n' < "$RUNNER_TEMP/sdk-install.log" | grep -v '% ' || true
+          status="$(cat "$RUNNER_TEMP/sdk-install.status")"
+          [ "$status" = 0 ] || { echo "::error::The Android SDK install failed with exit code $status."; exit 1; }
 
       - name: Pre-build
         if: steps.paths.outputs.should_release == 'true' && (inputs.pre_build_script != '' || inputs.pre_build_command != '')
@@ -903,8 +926,10 @@ jobs:
           unset BUILD_ENV BUILD_ENV_SECRETS line
 
           start=$SECONDS
+          if command -v ccache > /dev/null; then ccache --zero-stats > /dev/null; fi
           bash "$BUILD_SCRIPT"
           echo "build_seconds=$((SECONDS - start))" >> "$GITHUB_OUTPUT"
+          if command -v ccache > /dev/null; then ccache --show-stats; fi
 
       # The publish step trusts these values, and V Store's catalog sync
       # trusts the tag, asset names and release.json. Check them against the
@@ -1013,33 +1038,30 @@ jobs:
               exit 1
             fi
             rm -f "$err_file"
-            conclusion=""
-            matched=""
+            # Every matching job must succeed: a caller can split its checks.
+            matched=0
+            waiting=""
             while IFS=$'\t' read -r name result; do
-              if [ "$name" = "$CHECK_JOB" ] || [[ "$name" == *" / $CHECK_JOB" ]]; then
-                matched="$name"
-                conclusion="$result"
-                break
+              if [ "$name" != "$CHECK_JOB" ] && [[ "$name" != *" / $CHECK_JOB" ]]; then
+                continue
               fi
+              matched=$((matched + 1))
+              case "$result" in
+                success) ;;
+                "") waiting="$waiting '$name'" ;;
+                *)
+                  echo "::error::Job '$name' concluded $result. Not publishing."
+                  exit 1
+                  ;;
+              esac
             done <<<"$jobs"
-
-            case "$conclusion" in
-              success)
-                echo "Job '$matched' succeeded."
-                exit 0
-                ;;
-              failure|cancelled|timed_out|startup_failure)
-                echo "::error::Job '$matched' concluded $conclusion. Not publishing."
-                exit 1
-                ;;
-              skipped)
-                echo "::error::Job '$matched' was skipped, so it never succeeded. Not publishing."
-                exit 1
-                ;;
-            esac
+            if [ "$matched" -gt 0 ] && [ -z "$waiting" ]; then
+              echo "All $matched '$CHECK_JOB' jobs succeeded."
+              exit 0
+            fi
 
             state="no matching job found yet"
-            [ -z "$matched" ] || state="job '$matched' not finished"
+            [ "$matched" -eq 0 ] || state="not finished:$waiting"
             if [ "$SECONDS" -ge "$deadline" ]; then
               echo "::error::Timed out after 45 minutes waiting for job '$CHECK_JOB' to succeed ($state)."
               exit 1

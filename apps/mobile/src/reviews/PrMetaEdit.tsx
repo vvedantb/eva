@@ -1,4 +1,5 @@
 import { api, type Id } from "@eva/backend";
+import { readableServerError } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconPencil } from "@tabler/icons-react-native";
 import {
@@ -51,7 +52,7 @@ export function usePrMetaEdit(repoId: Id<"githubRepos">, prNumber: number, onSav
     setCandidates("loading");
     listCandidates({ repoId }).then(setCandidates, (cause: Error) => {
       setCandidates(null);
-      toast.error(cause.message || "Couldn't load the candidates");
+      toast.error(readableServerError(cause, "Couldn't load the candidates"));
     });
   };
 
@@ -64,7 +65,7 @@ export function usePrMetaEdit(repoId: Id<"githubRepos">, prNumber: number, onSav
       },
       (cause: Error) => {
         setSaving(null);
-        toast.error(cause.message || FIELD[field].error);
+        toast.error(readableServerError(cause, FIELD[field].error));
       },
     );
   };
@@ -178,7 +179,7 @@ function usePrEdit(repoId: Id<"githubRepos">, prNumber: number, onSaved: () => v
       },
       (cause: Error) => {
         setSaving(false);
-        setError(cause.message || "Couldn't save the change");
+        setError(readableServerError(cause, "Couldn't save the change"));
       },
     );
   };

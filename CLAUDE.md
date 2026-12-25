@@ -4,7 +4,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 
 - In this repo, outside Eva sessions, when a task is done, commit and push to main; no new branch or PR unless the user asks.
 - Inside an Eva session, its session prompt overrides this section's branch, staging and push rules.
-- Prefer `/preflight` occasionally over husky commit/push gates.
+- Run `/preflight` occasionally; there are no commit or push hooks.
 - Before reporting no GitHub access, push via `http.extraheader` with `$GH_TOKEN`; if it 401s, `git credential fill` for vvedantb/eva gives a fresh token for every installed repo.
 - Plans: final step is `/ship` unless the user says not to.
 
@@ -32,6 +32,7 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Eliminate duplication; centralise your changes so they are easier to update.
 - Keep-alive UI hides with React `<Activity>`; use a `hidden` class only where effects must keep running (terminals, on WebGL xterm).
 - For debugging, use Eva MCP and Convex CLI for prod logs.
+- Never print env values: list names with `grep -oE '^[A-Z][A-Z0-9_]*='`, never `cut`, because multi-line keys leak.
 - Encode repeated mistakes as a lint or test rather than adding prose.
 
 ## Domain docs (read when relevant)

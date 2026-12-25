@@ -4,13 +4,11 @@ import {
   MENTION_TRIGGERS,
   chipKindOfToken,
   chipTokenPattern,
-  dataMentionItems,
   dismissMentionDraft,
   editMentionDraft,
   harnessCatalogProvider,
   mentionDraftFromTokenized,
   mentionDraftMenu,
-  mergeMentionItems,
   peopleMentionItems,
   pickMention,
   skillSlashItems,
@@ -22,7 +20,7 @@ import {
   type MentionTrigger,
 } from "@eva/shared";
 import { useQuery } from "convex/react";
-import { useMentionData, useOtherRepoMentionData } from "@eva/shared/pointInTimeQuery";
+import { useHashMentionItems } from "@eva/shared/hashMentionItems";
 import { useState } from "react";
 
 export type ComposerPick = { kind: MentionChipKind; label: string; token: string };
@@ -32,6 +30,7 @@ export type MentionMenuState = {
   rows: MentionItem[];
   peopleIds: ReadonlySet<string>;
   hasAny: boolean;
+  loading: boolean;
 };
 
 export function useMentionComposer(
@@ -48,7 +47,6 @@ export function useMentionComposer(
   };
   const args = repoId ? { repoId } : "skip";
   const members = useQuery(api.teamMembers.listForRepo, args);
-  const data = useMentionData(args);
   const repoSkills = useQuery(api.repoSkills.listByRepo, args);
   const systemSkills = useQuery(api.repoSystemSkills.listForRepo, args);
   const catalogProvider = harnessCatalogProvider(provider);
@@ -57,17 +55,16 @@ export function useMentionComposer(
     catalogProvider && repoId ? { provider: catalogProvider } : "skip",
   );
 
-  const merged = mergeMentionItems(peopleMentionItems(members ?? []), dataMentionItems(data ?? []));
-  const items = [...extraPeople, ...merged.items];
-  const peopleIds = new Set([...merged.peopleIds, ...extraPeople.map((item) => item.id)]);
+  const people = [...extraPeople, ...peopleMentionItems(members ?? [])];
+  const peopleIds = new Set(people.map((item) => item.id));
   const skills = repoId ? skillSlashItems(repoSkills ?? [], systemSkills ?? [], provider, harnessCatalog?.skills) : [];
-  const extras = { hasEmptySkills: true, searchesOtherRepos: repoId !== undefined };
-  const typing = mentionDraftMenu(draft, { mentions: items, skills }, extras);
-  const otherRepoData = useOtherRepoMentionData(repoId, typing?.trigger.kind === "hash" ? typing.trigger.query : null);
-  const pools = { mentions: otherRepoData ? [...items, ...dataMentionItems(otherRepoData)] : items, skills };
+  const extras = { hasEmptySkills: true, loadsData: repoId !== undefined };
+  const typing = mentionDraftMenu(draft, { mentions: people, skills }, extras);
+  const hashData = useHashMentionItems(repoId, typing?.trigger);
+  const pools = { mentions: [...people, ...hashData.items], skills };
 
   const open = mentionDraftMenu(draft, pools, extras);
-  const menu: MentionMenuState | null = open ? { ...open, peopleIds } : null;
+  const menu: MentionMenuState | null = open ? { ...open, peopleIds, loading: hashData.loading } : null;
 
   const pick = (item: MentionItem) => {
     if (!menu) return;

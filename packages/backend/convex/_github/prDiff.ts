@@ -67,6 +67,7 @@ export const fetchPrDiff = internalAction({
       repo: repo.name,
       pull_number: args.prNumber,
     });
+    metaPromise.catch(() => {});
 
     let fullDiff: string;
     try {

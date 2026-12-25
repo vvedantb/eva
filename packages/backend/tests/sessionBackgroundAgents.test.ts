@@ -6,7 +6,6 @@ import {
   runningBackgroundAgents,
   settleOrphanedBackgroundAgents,
 } from "../convex/_sessions/backgroundAgents";
-import { readStopTaskToolUseIds } from "../callback-src/providers/claimPendingTurnParse";
 
 test("mergeBackgroundAgents upserts by toolUseId", () => {
   const merged = mergeBackgroundAgents(
@@ -128,26 +127,6 @@ test("a restart leaves settled entries and other tasks alone", () => {
     "tool-untracked",
     "tool-new",
   ]);
-});
-
-test("readStopTaskToolUseIds unwraps Convex HTTP envelope", () => {
-  expect(
-    readStopTaskToolUseIds({
-      status: "success",
-      value: {
-        prompt: null,
-        attachmentUrls: [],
-        stopTaskToolUseIds: ["tool-1", "tool-2"],
-      },
-    }),
-  ).toEqual(["tool-1", "tool-2"]);
-
-  expect(
-    readStopTaskToolUseIds({
-      prompt: null,
-      stopTaskToolUseIds: ["tool-3"],
-    }),
-  ).toEqual(["tool-3"]);
 });
 
 test("mergeBackgroundAgents keeps running entries and only the newest settled ones", () => {

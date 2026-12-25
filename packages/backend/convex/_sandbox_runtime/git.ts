@@ -49,9 +49,11 @@ import {
 import { isSandboxGoneError } from "./sandboxErrors";
 import { writeSandboxFile } from "./sandboxFiles";
 import {
+  configureGitCredentialHelper,
   deleteSandboxAndCredentials,
   ensureGitCredentialHelper,
   prepareRuntimeDirectory,
+  writeGitCredentialFiles,
 } from "./gitCredentials";
 import { isMissingRemoteRefFetchFailure } from "../_git/remoteRef";
 import { gitRemoteAuthPrefix } from "./gitRemoteCommand";
@@ -358,20 +360,30 @@ export async function installRuntimeEnv(
   env: Record<string, string>,
 ) {
   await prepareRuntimeDirectory(sandbox);
+  await writeRuntimeEnvFiles(sandbox, installationId, env);
+}
+
+async function writeRuntimeEnvFiles(
+  sandbox: SandboxHandle,
+  installationId: number,
+  env: Record<string, string>,
+) {
   const shellEnv = { ...env };
   delete shellEnv.CODEX_AUTH_JSON;
   delete shellEnv.CODEX_AUTH_JSON_BASE64;
-  await writeSandboxFile(sandbox, RUNTIME_ENV, renderEvaEnvFile(shellEnv));
-  await writeSandboxFile(
-    sandbox,
-    EVA_ENV_FILE,
-    renderEvaEnvFile({
-      VNC_RESOLUTION: "1920x1080",
-      ...COREPACK_SANDBOX_ENV,
-      ...DRIVE_CACHE_ENV,
-      INSTALLATION_ID: String(installationId),
-    }) + RUNTIME_ENV_LOADER + AGENT_CLI_PATH_LINE,
-  );
+  await Promise.all([
+    writeSandboxFile(sandbox, RUNTIME_ENV, renderEvaEnvFile(shellEnv)),
+    writeSandboxFile(
+      sandbox,
+      EVA_ENV_FILE,
+      renderEvaEnvFile({
+        VNC_RESOLUTION: "1920x1080",
+        ...COREPACK_SANDBOX_ENV,
+        ...DRIVE_CACHE_ENV,
+        INSTALLATION_ID: String(installationId),
+      }) + RUNTIME_ENV_LOADER + AGENT_CLI_PATH_LINE,
+    ),
+  ]);
 }
 
 async function sandboxHoldsRepo(
@@ -400,11 +412,15 @@ export async function restoreRuntimeCredentials(
     );
     return;
   }
-  await installRuntimeEnv(sandbox, repo.installationId, {
-    ...sandboxEnvVars,
-    REPO_ID: repoId,
-  });
-  await ensureGitCredentialHelper(ctx, sandbox, repo.installationId, repo);
+  await prepareRuntimeDirectory(sandbox);
+  await Promise.all([
+    writeRuntimeEnvFiles(sandbox, repo.installationId, {
+      ...sandboxEnvVars,
+      REPO_ID: repoId,
+    }),
+    writeGitCredentialFiles(ctx, sandbox, repo.installationId, repo),
+  ]);
+  await configureGitCredentialHelper(sandbox);
 }
 
 async function createSandbox(

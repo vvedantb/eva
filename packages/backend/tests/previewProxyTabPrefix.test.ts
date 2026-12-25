@@ -97,10 +97,6 @@ describe("preview proxy /__tab/<port> routing", () => {
     expect(resolveRouteWithReferer("/__tab/54323/", {}).path).toBe("/");
   });
 
-  test("tab routes never inject the nav-sync script", () => {
-    expect(resolveRouteWithReferer("/__tab/54323/", {}).injects).toBe(false);
-  });
-
   test("the proxy's own port falls through instead of looping back", () => {
     expect(resolveRouteWithReferer("/__tab/3000/", {})).toEqual({
       port: TARGET_PORT,

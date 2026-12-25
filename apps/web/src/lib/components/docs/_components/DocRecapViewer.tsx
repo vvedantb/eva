@@ -90,7 +90,7 @@ export function DocRecapViewer({
 
   const handleDocTabChange = (value: string) => {
     if (value !== "recap" && value !== "summary") return;
-    navigate({
+    void navigate({
       to: toInternalRepoHref(
         `${basePath}/documents/${entityPathSegment(doc) ?? ""}/${value}`,
       ),
@@ -144,7 +144,7 @@ export function DocRecapViewer({
               <DropdownMenuItem
                 onSelect={(e) => {
                   e.preventDefault();
-                  handleCopy();
+                  void handleCopy();
                 }}
               >
                 <CrossfadeIcon

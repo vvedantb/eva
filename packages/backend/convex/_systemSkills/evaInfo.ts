@@ -50,7 +50,9 @@ function systemAutomationLines(): string {
 export function buildEvaInfoContent(hydration: SystemSkillHydration): string {
   const repoPath = repoBasePath(hydration);
   const appSettings = `${repoPath}/settings`;
-  const sandboxSizes = SANDBOX_SIZE_OPTIONS.map(({ label }) => label).join(", ");
+  const sandboxSizes = SANDBOX_SIZE_OPTIONS.map(({ label }) => label).join(
+    ", ",
+  );
 
   return `# eva-info
 
@@ -99,7 +101,7 @@ Select New (or press the New shortcut), pick the app, write the prompt, then cho
 
 Link more codebases in the app picker when one change must land in several repos. Each repo gets its own PR.
 
-The Work sidebar lists sessions and projects together. Needs you, Unread and Active (Eva works, or the sandbox is awake) mix both. The rest sit under Projects and Sessions. A folder marks a project. Sessions in a project show only in that project. The sidebar shows the user's own work; "Show everyone's work" in the options menu adds the team's. The options menu can group by app. On the phone this is the Work tab. Board and Timeline are at the top. The [board](/board) shows projects and sessions together by status: To Do, In Progress, In Review and Done. Projects come first in each column. The board is the team's work. New work is personal at first, sessions and projects alike: it shows only in the sidebar of the person who started it. It joins the board when a teammate is mentioned in it, or when that person selects Add to Board, above the message box or in its right-click menu. A PR does not add it. Remove from Board, in the menu of the board card or the sidebar row, takes it off again; it stays in that person's sidebar. A project's lead can do both too, and a team owner or an Eva admin can do both for anyone's work; teammates still cannot see work that is off the board in their lists or search. A mention in a project's session adds the project. A session in a project follows the project, and keeps the project's place when it leaves it. Save to board and Schedule put a session on the board at once. Personal work is not private: anyone with access to the codebase can open its link. In Options, Show limits the board to projects or sessions. Drag a session to change its status. A project's status follows its sessions, so drag it only into Done, or out of Done to reopen it. A session is In Review while a mentioned teammate owes a reply; that column groups cards by who they wait on.
+The Work sidebar lists sessions and projects together. Needs you, Unread, Working (Eva runs a turn) and Awake (the sandbox is on) mix both. The rest sit under Projects and Sessions. A folder marks a project. Sessions in a project show only in that project. The sidebar shows the user's own work; "Show everyone's work" in the options menu adds the team's. The options menu can group by app. On the phone this is the Work tab. Board and Timeline are at the top. The [board](/board) shows projects and sessions together by status: To Do, In Progress, In Review and Done. Projects come first in each column. The board is the team's work. New work is personal at first, sessions and projects alike: it shows only in the sidebar of the person who started it. It joins the board when a teammate is mentioned in it, or when that person selects Add to Board, above the message box or in its right-click menu. A PR does not add it. Remove from Board, in the menu of the board card or the sidebar row, takes it off again; it stays in that person's sidebar. A project's lead can do both too, and a team owner or an Eva admin can do both for anyone's work; teammates still cannot see work that is off the board in their lists or search. A mention in a project's session adds the project. A session in a project follows the project, and keeps the project's place when it leaves it. Save to board and Schedule put a session on the board at once. Personal work is not private: anyone with access to the codebase can open its link. In Options, Show limits the board to projects or sessions. Drag a session to change its status. A project's status follows its sessions, so drag it only into Done, or out of Done to reopen it. A session is In Review while a mentioned teammate owes a reply; that column groups cards by who they wait on.
 
 A merged PR does not close a session. Select "Mark as Done" when finished. A new message to Eva reopens a Done session. After a PR merges, the next turn starts a fresh branch and a new PR.
 
@@ -119,14 +121,14 @@ A merged PR does not close a session. Select "Mark as Done" when finished. A new
 ## Sandbox
 The sandbox is the cloud machine behind a chat. Eva calls it awake or asleep.
 - A message wakes it. "Wake up Eva" and "Put Eva to sleep" do it by hand.
-- By default it sleeps when nobody uses it: at least ${IDLE_PAUSE_DEFAULTS.afterAgentMinutes} minutes after the agent finishes and ${IDLE_PAUSE_DEFAULTS.afterInteractionMinutes} minutes after the last interaction. It stays awake while the agent works or someone has the chat open.
+- By default it sleeps when nobody uses it: at least ${IDLE_PAUSE_DEFAULTS.afterAgentMinutes} minutes after the agent finishes and ${IDLE_PAUSE_DEFAULTS.afterInteractionMinutes} minutes after the last interaction. It stays awake while the agent works or someone is active with a sandbox tab open, such as Preview or Browser. Reading the chat with the panel closed does not keep it awake.
 - Files survive sleep. Running processes do not, so the dev server starts again on wake.
 - An Eva admin sets the idle times and an optional daily stop in [Sandboxes](/settings/sandboxes). [Sandbox status](/settings/sandbox-status) lists what is awake.
 - Sizes: ${sandboxSizes}. Change the size in [Repository](${appSettings}/config). It applies to new sandboxes.
 
 Tabs beside the chat:
 - Properties: the session's status, priority, base branch, labels and project. On the phone it is a tab above the chat.
-- Preview: the running app, with device sizes, Select element and comments. The link needs an Eva login and works only for this sandbox.
+- Preview: the running app, with device sizes, Select element and comments. The link needs an Eva login and works only for this sandbox. In a new tab, the toolbar shows who else has this chat's preview open, and you see their cursors on the same page. People in Eva's own Preview tab do not show there.
 - Browser: the browser the agent drives, live.
 - Review: the PRs, with summary, timeline, checks, commits and diff.
 - Documents, Artifacts, Replies and Routines for this chat. Plan and Designs belong to \`/eva-plan\` and \`/eva-design\`.
@@ -143,7 +145,7 @@ To take back your own comment, open its menu and select Delete (on the phone, th
 - Eva watches each PR of the chat. She wakes when checks fail, a reviewer comments, or the branch conflicts. Her reply is a few lines: what she changed and what you must decide.
 - Eva reviews each PR once, when its checks first pass (or 10 minutes after it opens, when the repo has no checks). A second model reads the requests and the diff in its own sandbox; it cannot run or change anything. It uses a connected Claude or Cursor account, a different one from the author's when possible, and counts towards that account's limits. Possible faults arrive in the chat, where Eva checks each one and fixes the real ones. Nothing shows when it finds nothing. It never blocks a merge, and "found nothing" does not mean "no faults".
 - "Mark PR ready" marks the PR ready for review.
-- Chips above the chat box: "Recap chat" summarises the chat. "Resolve conflicts" shows on a session or task while its open PR conflicts with the base branch.
+- Chips above the chat box: "Recap chat" summarises the chat. "Resolve conflicts" shows on a session or task while its open PR conflicts with the base branch. "Merge PR" shows while the chat's main PR can merge and the agent is not working; it asks to confirm, then squash-merges by default.
 - [Reviews](${repoPath}/reviews) lists the pull requests, with the diff, the checks and an AI recap. The user can approve, request changes, comment and merge there.
 - To ship part of a chat as its own PR, use \`/eva-extract-pr\`. To fix conflicts, use \`/eva-resolve-conflicts\`.
 - This repo's base branch is \`${hydration.baseBranch}\`. Change it in [Repository](${appSettings}/config).
@@ -166,6 +168,8 @@ In the Work sidebar, open the arrow beside New session and select New project. D
 Routines run inside one chat. Ask in the chat ("every weekday at 9, check the error log") or see the Routines tab. A routine runs on a schedule, or when a PR merges, CI fails or a PR gets review comments. A chat can have ${MAX_ENABLED_ROUTINES} routines on. A session inside a project has none, because its coordinator owns them.
 
 [Automations](${repoPath}/automations) run for a codebase, on a schedule or on a GitHub event. Each run has its own history. Options: Report only (no code changes), Actions (turn findings into sessions), Send email, Share across apps. Run Now works for scheduled automations, not for event ones.
+
+"Fix red main" has the setting "Merge safe fixes automatically", off by default. When it is on, Eva merges a fix PR after every check passes and Eva's review of it has no open findings. A person must merge a fix that touches the schema, migrations, CI, or a check and its limits, or that removes or skips a test: Eva sends a notification. Eva also stops and notifies after two fixes in a day for the same check.
 
 The Automations Hub, first in the Automations sidebar, installs built-in ones. Pick the app at the top of the page:
 ${systemAutomationLines()}
@@ -191,7 +195,7 @@ When an account hits its usage limit, Eva continues by herself after the reset. 
 ## Secrets, connections and MCP
 - [Secrets](${appSettings}/secrets/repo) are environment variables for one app. [Team secrets](/teams) apply to every codebase of the team. A repo value wins over a team value.
 - Each secret has a scope: in the sandbox, snapshot builds only, or excluded from the sandbox.
-- Connections (Linear, Sentry, PostHog, Vercel, Axiom, Supabase and others) belong to a team. Open the team in [Teams](/teams), then Connections. Only team owners can allow writes.
+- Connections (Linear, Sentry, PostHog, Vercel, Axiom, Supabase, GitHub and others) belong to a team. Open the team in [Teams](/teams), then Connections. Only team owners can allow writes. The GitHub connection acts as the person who connected it, on the repositories where Eva's GitHub App is installed.
 - Extra MCP servers for agents go in \`.eva/mcp.json\` on the default branch. [MCP Config](${appSettings}/mcp-config) shows them and holds the root prompt.
 - Eva is also an MCP server. Clients such as Claude Desktop and Claude Code connect to the \`/mcp\` endpoint of the Eva backend and sign in with the user's Eva login. They see only what that user can access. If the user does not know the address, their Eva admin does.
 - In a chat, Eva can read the data of any codebase that the person who sent the message can access, not only the chat's own. An automation run reads its own codebase only.
@@ -210,7 +214,7 @@ A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild 
 Open them from the avatar menu. App settings are behind the gear in the left rail.
 - [Personalisation](/settings/personalisation): a role preset (Business, Developer or Designer) that sets how Eva writes, and custom instructions for every chat. Replies stay short with any role; ask for longer ones in custom instructions.
 - [Theme](/settings/theme) and [Shortcuts](/settings/shortcuts).
-- [Experimental](/settings/experimental): optional features, such as Simple view (hides developer tools), voice dictation, scope check, skill suggestions and reply chime.
+- [Experimental](/settings/experimental): optional features, such as Simple view (hides developer tools), voice dictation, skill suggestions and reply chime.
 - Instructions for one app's agents: [App](${appSettings}/app). It also shows the app's commands.
 - Agent memory (per repo, in [Repository](${appSettings}/config)): agents keep notes in \`.eva/memory\`.
 

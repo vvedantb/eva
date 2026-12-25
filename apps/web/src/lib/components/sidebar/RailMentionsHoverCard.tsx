@@ -75,7 +75,7 @@ function MentionsList({ onNavigate }: { onNavigate: () => void }) {
               onClick={() => {
                 if (href === undefined || !isInternalAppHref(href)) return;
                 onNavigate();
-                navigate(hrefToNavigateOptions(href));
+                void navigate(hrefToNavigateOptions(href));
               }}
               className="flex h-auto w-full min-w-0 items-start justify-start gap-2 rounded-control px-2 py-1.5 text-left font-normal whitespace-normal hover:bg-segment disabled:cursor-default"
             >
