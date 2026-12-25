@@ -44,6 +44,7 @@ import {
 import {
   decideIdlePause,
   fallbackLastActivity,
+  idleDeadline,
   isStreamingRowFresh,
   resolveIdleThresholds,
   type IdlePauseDecision,
@@ -55,6 +56,10 @@ import {
 } from "./_validators/tableFields";
 
 const MAX_PAUSES_PER_RUN = 25;
+
+export const IDLE_SWEEP_MINUTES = 5;
+const SWEEP_OVERLAP_MS = 30_000;
+const SCHEDULE_AHEAD_MS = IDLE_SWEEP_MINUTES * 60_000 + SWEEP_OVERLAP_MS;
 
 const settingsShape = {
   mode: sandboxIdlePauseModeValidator,
@@ -183,10 +188,7 @@ export const listAwakeSandboxes = authQuery({
                 candidate.lastUserActivityUserId,
               ),
               lastAgentFinishedAt: candidate.lastAgentFinishedAt,
-              idleDeadline: Math.max(
-                (candidate.lastAgentFinishedAt ?? 0) + thresholds.afterAgentMs,
-                candidate.lastUserActivityAt + thresholds.afterInteractionMs,
-              ),
+              idleDeadline: idleDeadline({ ...candidate, thresholds }),
             };
           }),
         );
@@ -506,7 +508,8 @@ export const listLeakedSandboxes = internalQuery({
 
 /**
  * Internal: requests the stop. Decides again inside the mutation, so a turn, a
- * viewer or a settings change that came after the sweep's read wins.
+ * viewer or a settings change that came after the sweep's read wins. That also
+ * makes a pause scheduled twice, or for a deadline that has since moved, a no-op.
  */
 export const pause = internalMutation({
   args: sandboxActivityRefArgs,
@@ -520,6 +523,9 @@ export const pause = internalMutation({
     );
     const decision = decidePause(candidate, thresholds);
     if (decision.action === "skip") return false;
+    console.log(
+      `[sandboxIdlePause] pause kind=${args.kind} id=${args.entityId} idleMinutes=${decision.idleMinutes} lastUser=${new Date(candidate.lastUserActivityAt).toISOString()} lastAgent=${candidate.lastAgentFinishedAt === undefined ? "none" : new Date(candidate.lastAgentFinishedAt).toISOString()} lastSource=${candidate.lastUserActivitySource ?? "unknown"} lastUserId=${candidate.lastUserActivityUserId ?? "none"}`,
+    );
     await requestSessionSandboxStop(ctx, id, {
       stopReason: { kind: "idle", idleMinutes: decision.idleMinutes },
     });
@@ -528,8 +534,11 @@ export const pause = internalMutation({
 });
 
 /**
- * Cron entry point (every 5 minutes). A no-op while the mode is `off`, so
- * deployments that never enable the setting see no behaviour change.
+ * Cron entry point (every `IDLE_SWEEP_MINUTES`). A no-op while the mode is
+ * `off`, so deployments that never enable the setting see no behaviour change.
+ * A deadline before the next sweep gets a pause scheduled for that moment. Not
+ * when the last activity is `viewing`: only this sweep records that, so it can
+ * be a whole interval old and the person may have left just now.
  */
 export const run = internalAction({
   args: {},
@@ -553,6 +562,7 @@ export const run = internalAction({
     let busy = 0;
     let present = 0;
     let paused = 0;
+    let scheduled = 0;
     for (const ref of refs) {
       const candidate = await ctx.runQuery(
         internal.sandboxIdlePause.inspectCandidate,
@@ -571,12 +581,21 @@ export const run = internalAction({
       const decision = decidePause(candidate, thresholds);
       if (decision.action === "skip") {
         if (decision.reason === "busy") busy += 1;
+        if (
+          decision.reason === "within-grace" &&
+          decision.deadline <= Date.now() + SCHEDULE_AHEAD_MS &&
+          candidate.lastUserActivitySource !== "viewing"
+        ) {
+          await ctx.scheduler.runAt(
+            decision.deadline,
+            internal.sandboxIdlePause.pause,
+            ref,
+          );
+          scheduled += 1;
+        }
         continue;
       }
       if (paused >= MAX_PAUSES_PER_RUN) continue;
-      console.log(
-        `[sandboxIdlePause] pause kind=${ref.kind} id=${ref.entityId} idleMinutes=${decision.idleMinutes} lastUser=${new Date(candidate.lastUserActivityAt).toISOString()} lastAgent=${candidate.lastAgentFinishedAt === undefined ? "none" : new Date(candidate.lastAgentFinishedAt).toISOString()} lastSource=${candidate.lastUserActivitySource ?? "unknown"} lastUserId=${candidate.lastUserActivityUserId ?? "none"}`,
-      );
       const stopped = await ctx.runMutation(
         internal.sandboxIdlePause.pause,
         ref,
@@ -585,7 +604,7 @@ export const run = internalAction({
       paused += 1;
     }
     console.log(
-      `[sandboxIdlePause] sweep mode=${thresholds.mode} active=${refs.length} busy=${busy} present=${present} paused=${paused}`,
+      `[sandboxIdlePause] sweep mode=${thresholds.mode} active=${refs.length} busy=${busy} present=${present} paused=${paused} scheduled=${scheduled}`,
     );
     return null;
   },
