@@ -1944,6 +1944,8 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
   }
 
   const VIEWERS_POLL_MS = 10_000;
+  const MAX_FAILED_VIEWER_POLLS = 3;
+  let failedViewerPolls = 0;
 
   function showViewers(viewers: EvaViewer[]): void {
     toolbar?.update({ viewers });
@@ -1957,8 +1959,15 @@ export function evaPreviewAnnotationScript(hooks: ReturnType<typeof installPrevi
 
   function pollViewers(session: EvaSession, sessionId: string): void {
     if (document.hidden) return;
-    void reportViewer(session, sessionId).then(showViewers, () =>
-      showViewers([]),
+    void reportViewer(session, sessionId).then(
+      (viewers) => {
+        failedViewerPolls = 0;
+        showViewers(viewers);
+      },
+      () => {
+        failedViewerPolls += 1;
+        if (failedViewerPolls === MAX_FAILED_VIEWER_POLLS) showViewers([]);
+      },
     );
   }
 
