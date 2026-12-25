@@ -21,7 +21,7 @@ import {
 
 const EXPIRY_SKEW_MS = 60 * 1000;
 const DEFAULT_ACCESS_TTL_MS = 24 * 60 * 60 * 1000;
-const NON_EXPIRING_MS = 10 * 365 * 24 * 60 * 60 * 1000;
+const USE_UNTIL_REJECTED_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 const TOKEN_REQUEST_TIMEOUT_MS = 15_000;
 
 function orUndefined<T>(value: T | null | undefined): T | undefined {
@@ -60,7 +60,6 @@ function formBody(params: Record<string, string>): string {
   return new URLSearchParams(params).toString();
 }
 
-/** A token with no expiry and no way to refresh is used until the provider rejects it. */
 function parseExpiryMs(
   expiresIn: number | undefined,
   refreshable: boolean,
@@ -68,7 +67,7 @@ function parseExpiryMs(
   if (typeof expiresIn === "number" && Number.isFinite(expiresIn)) {
     return Date.now() + expiresIn * 1000;
   }
-  return Date.now() + (refreshable ? DEFAULT_ACCESS_TTL_MS : NON_EXPIRING_MS);
+  return Date.now() + (refreshable ? DEFAULT_ACCESS_TTL_MS : USE_UNTIL_REJECTED_MS);
 }
 
 function scopeString(scope: string | string[] | undefined): string | null {
@@ -130,9 +129,9 @@ async function postToken(
     );
   }
   const token = tokenResponseSchema.parse(JSON.parse(text));
-  // GitHub reports a refused grant as HTTP 200 with an `error` field.
-  if (token.error) {
-    throw new TokenEndpointError(400, `${url} failed: ${token.error}`);
+  const refusedWithHttp200 = token.error;
+  if (refusedWithHttp200) {
+    throw new TokenEndpointError(400, `${url} failed: ${refusedWithHttp200}`);
   }
   return token;
 }
