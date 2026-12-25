@@ -29,23 +29,29 @@ One file in `cases/`: earlier chat, the message, code edits, a fake GitHub, cann
 
 ## Results, 25 December 2026
 
-Claude Opus 5.6, medium effort. Baseline is `main` at `de2d72616`. "Now" is the prompt text in this change, the sixth version tried.
+Claude Opus 5.6, medium effort. Baseline is `de2d72616`, from before any of this work. "First change" is #2368. "Now" adds the merged-PR, status and question rules.
 
-| | Baseline | Now |
-|---|---|---|
-| Failure cases, used for tuning | 36 of 64 (56%) | 43 of 48 (90%) |
-| Guard cases | 19 of 19 | 15 of 15 |
-| Replays of 16 real chats | 16 of 48 (33%) | 29 of 48 (60%) |
-| Unseen cases, conversation | 18 of 21 | 21 of 21 |
-| Unseen cases, coding | 21 of 21 | 21 of 21 |
+| | Baseline | First change | Now |
+|---|---|---|---|
+| Failure cases, used for tuning | 36 of 64 (56%) | 43 of 48 (90%) | 50 of 51 (98%) |
+| Guard cases | 19 of 19 | 15 of 15 | 15 of 15 |
+| Replays of 16 real chats | 16 of 48 (33%) | 29 of 48 (60%) | 32 of 48 (67%) |
+| Unseen cases, conversation | 18 of 21 | 21 of 21 | 21 of 21 |
+| Unseen cases, coding | 21 of 21 | 21 of 21 | 21 of 21 |
 
-The replays are the best evidence. Half of them were used for tuning (7 to 12 of 24) and half were not (9 to 17 of 24). The unseen cases mostly pass on the baseline, so they show that nothing broke, not that much improved: the whole gain is `migrations-what-for`, 0 to 3 of 3.
+The table uses the first 3 runs of each case. "Now" has one more failure case, `follow-up-on-new-branch`.
 
-- Fixed, 0 of 4 to 3 of 3: `short-fact`, `explain-how-it-works`, `decide-for-me`, `other-app-too`.
-- Still failing at times: `explain-open-question` (1 of 3, the question needs earlier context), `plan-without-extras` (2 of 3), `mockup-looks-like-app` (2 of 3, 4 of 4 on the baseline).
-- Worse in the replays: one chat where the short reply leaves out the status of a second change (3 to 1 of 3), two unclear-explanation chats (3 to 1 and 1 to 0 of 3) and one unverified-claim chat (1 to 0 of 3).
-- Nine failure cases pass on the baseline in at least 3 of 4 runs. They are regression checks, not open faults.
+The replays are the best evidence, but 29 to 32 is within the noise. Of the 32, 14 of 24 are in the tuning half and 18 of 24 in the other half. The unseen cases mostly pass on the baseline, so they show that nothing broke, not that much improved.
 
-Two scores met a fault in the diff capture, which first missed pushed branches and then mixed them with the checkout. `follow-up-after-merge` is counted as 2 of 3, as first graded; a rerun with the fix passed 3 of 3. `held-work-6` was graded 0 of 3 with both changes on separate, correct PRs; the table uses the rerun with the fix, 3 of 3.
+Longer runs of the cases that the second change was for, first change against now:
+
+- `replay-missing-status-update-8mg42k`: 2 of 9 to 6 of 6. The rule was tuned on this chat.
+- `explain-open-question`: 4 of 9 to 5 of 6.
+- `follow-up-on-new-branch`: 6 of 6 on both. The old rule was wrong, but the agent ignored it in every run.
+- `replay-missing-status-update-8hk436`: 6 of 9 to 2 of 6. The replies look alike on both: the chat asks about a test that the replayed repo does not have, so the grade depends on wording.
+
+A first wording of the status rule made "are we done?" list finished work (`plan-complete`, 0 of 3). The rule now separates "is it right or live" from "what is left".
+
+Three replayed chats fail in at least 2 of 3 runs on every version: `8hxbg5`, `8jgf1p` and `8km80f`. `8hkgxw` is still worse than the baseline: 3 of 3 to 1 of 3.
 
 The judge sees the reply, not the diff. Check code with `checks`.

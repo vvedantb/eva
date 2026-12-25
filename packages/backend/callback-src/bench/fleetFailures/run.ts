@@ -113,6 +113,7 @@ function readSurface(runtime: string, dir: string, testCase: FleetCase): Surface
     owner: testCase.owner,
     role: testCase.role,
     prUrl: testCase.prUrl,
+    prMergedBeforeBranch: testCase.prMergedBeforeBranch,
     tasks: testCase.tasks ?? [],
     messages: [...history.filter((turn) => turn.role === "user").map((turn) => turn.text), testCase.message],
   }));

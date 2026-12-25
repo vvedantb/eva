@@ -15,6 +15,7 @@ const input = z
     owner: z.enum(["session", "project"]),
     role: z.enum(["business", "dev", "designer"]).optional(),
     prUrl: z.string().optional(),
+    prMergedBeforeBranch: z.boolean().optional(),
     tasks: z.array(z.object({
       numId: z.number(), title: z.string(), stage: z.enum(["launched", "in_review", "in_progress", "todo"]),
       prState: z.enum(["open", "draft", "merged", "closed"]).optional(), prUrl: z.string().optional(), latestReply: z.string().optional(),
@@ -46,6 +47,7 @@ const prompts = input.messages.map((message, index) =>
       inProject: input.owner === "project",
       runsServices: input.owner === "session",
       prUrl: input.prUrl,
+      prMergedBeforeBranch: input.prMergedBeforeBranch,
       askTeammatesEnabled: resolveExperimentalFlags(null).askTeammates,
       ...RUNTIME_COMMANDS,
     },

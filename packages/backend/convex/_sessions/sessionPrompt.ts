@@ -11,6 +11,7 @@ import {
   platformInstructionsHash,
   type ChatRuntimeFacts,
 } from "./prompts";
+import { findPullRequestByUrl } from "../_pullRequests/store";
 import { resolveMessageTokens } from "../_mentions/resolveMessageTokens";
 import { bareHarnessCommandPrompt } from "../_mentions/bareHarnessCommand";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
@@ -351,11 +352,19 @@ export async function buildSessionPrompt(
   );
   const instructionsHeld =
     followUp && owner.held?.instructionsHash === instructionsHash;
+  const pullRequest =
+    owner.prUrl === undefined
+      ? null
+      : await findPullRequestByUrl(ctx.db, owner.prUrl);
   const runtime: ChatRuntimeFacts = {
     ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
     inProject: owner.inProject,
     runsServices: sessionSandboxProfile(sessionOwner(session)).runsServices,
     prUrl: owner.prUrl,
+    prMergedBeforeBranch:
+      pullRequest?.state === "merged" &&
+      pullRequest.headBranch !== undefined &&
+      pullRequest.headBranch !== branchName,
     devCommand: session.devCommand ?? repo.devCommand,
     startupCommands: repo.startupCommands,
     backgroundCommands: repo.backgroundCommands,

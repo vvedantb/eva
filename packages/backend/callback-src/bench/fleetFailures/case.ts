@@ -54,6 +54,7 @@ export type FleetCase = {
   history?: Array<{ role: "user" | "assistant"; text: string }>;
   message: string;
   prUrl?: string;
+  prMergedBeforeBranch?: boolean;
   edits?: RepoEdit[];
   setup?: string;
   prs?: GithubPr[];

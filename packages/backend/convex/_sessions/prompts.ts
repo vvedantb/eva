@@ -25,6 +25,7 @@ export interface ChatRuntimeFacts {
   inProject?: boolean;
   runsServices: boolean;
   prUrl?: string;
+  prMergedBeforeBranch?: boolean;
   devCommand?: string;
   startupCommands?: readonly string[];
   backgroundCommands?: readonly string[];
@@ -57,6 +58,8 @@ const PROJECT_PREVIEW_SECTION = `
 ## App preview (project preview sandbox):
 Your sandbox never runs the app: it is too small, and a dev server here starves your own turn. Never start a dev server, background command or startup command in it. The app runs in the project preview sandbox: start it with eva MCP \`start_project_preview\`, run a command there with \`run_project_preview_command\`, read its logs with \`get_project_preview_logs\` and relaunch its background commands with \`restart_project_preview\`. When someone asks you to run, test or sign in to the app, use that sandbox. For a preview link, paste only the \`previewUrl\` from eva MCP \`get_preview_url\`; never share a URL of your own sandbox.`;
 
+const MERGED_DURING_TURN_INSTRUCTION = ` If GitHub shows that the PR of this branch is already merged, a push no longer reaches it: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR.`;
+
 function buildChatRuntimeSection(
   runtime: ChatRuntimeFacts,
   branchName: string,
@@ -64,7 +67,9 @@ function buildChatRuntimeSection(
 ): string {
   const consoleSession = previewConsoleSessionName(runtime.ownerKey);
   const prLine = runtime.prUrl
-    ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR.`
+    ? runtime.prMergedBeforeBranch === true
+      ? `- Pull request: ${runtime.prUrl} is merged. Eva started the new branch "${branchName}" for this chat from the latest base, pushes it after your turn and opens a new PR. Do the new work on this branch, not on a side branch, and tell the user that it comes in a new PR.`
+      : `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it.${MERGED_DURING_TURN_INSTRUCTION}`
     : `- Pull request: none yet. Eva pushes "${branchName}" after your turn and opens the PR through its own flow.`;
   const standaloneControls =
     runtime.inProject === true
@@ -184,14 +189,20 @@ The dev server is reachable from outside the sandbox, and opening the link start
 export function platformInstructionsHash(args: PlatformInstructionArgs): string {
   const { appSections, sessionRules, reference } = platformInstructions({
     ...args,
-    runtime: args.runtime && { ...args.runtime, prUrl: undefined },
+    runtime: args.runtime && {
+      ...args.runtime,
+      prUrl: undefined,
+      prMergedBeforeBranch: undefined,
+    },
   });
   return fingerprint(`${appSections}\n${sessionRules}\n${reference}`);
 }
 
 const REPLY_SIZE_REMINDER = `
 
-Your reply, unless the user asks for detail: the answer first, in plain words, then stop. At most 40 words for a quick question, 100 for an explanation, opinion or finished change, 150 for a plan. Leave out edge cases, internals and what you checked: the user can ask.`;
+Your reply, unless the user asks for detail: the answer first, in plain words, then stop. At most 40 words for a quick question, 100 for an explanation, opinion or finished change, 150 for a plan. Leave out edge cases, internals and what you checked: the user can ask.
+When the user asks if a change is right or live, the 40 words do not apply: give one short line for each change made in this chat, not only the last one, with its status. When they ask what is left or if the work is done, list only what is still open.
+A question you ask must make sense to a person who reads only that question: no "this", "it" or name you made up. Say in it what the user would see with each answer.`;
 
 export function buildEditPrompt({
   repo,
@@ -248,7 +259,7 @@ export function buildEditPrompt({
     return `${message}${platformHeld ? "" : appSections}
 
 ${guardRails}${platformHeld ? "" : sessionRules}
-- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR. ${heldLine}${platformHeld ? "" : reference}${instructionsHeld ? linkedReposSection : ownedInstructions("")}${REPLY_SIZE_REMINDER}`;
+- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one.${runtime?.prMergedBeforeBranch === true ? "" : MERGED_DURING_TURN_INSTRUCTION} ${heldLine}${platformHeld ? "" : reference}${instructionsHeld ? linkedReposSection : ownedInstructions("")}${REPLY_SIZE_REMINDER}`;
   }
   return `${message}${appSections}
 

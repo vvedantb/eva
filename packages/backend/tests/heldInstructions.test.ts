@@ -192,3 +192,48 @@ test.each<{ model: AIModel; standardRulesInTurn: boolean }>([
     expect(changed.prompt).toContain("replace the copies earlier");
   });
 });
+
+test("the turn after a merge names the new branch, and only an unmerged PR gets the side-branch rule", async () => {
+  const SIDE_BRANCH_RULE = "put the new work on a side branch";
+  const prUrl = "https://github.com/vvedantb/eva/pull/7";
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId: "merged-pr" });
+    const repoId = await ctx.db.insert("githubRepos", {
+      owner: "vvedantb",
+      name: "eva",
+      installationId: 1,
+      connectedBy: userId,
+    });
+    const sessionId = await insertStandaloneSession(ctx.db, {
+      repoId,
+      userId,
+      createdBy: userId,
+      title: "Merged PR",
+      status: "closed",
+      numId: 4,
+      branchName: "eva/session-abc",
+      prUrl,
+    });
+    const chatId = await ctx.db.insert("sessionChats", { sessionId, repoId, userId });
+    await ctx.db.insert("pullRequests", {
+      repoId,
+      prUrl,
+      prNumber: 7,
+      headBranch: "eva/session-abc",
+      state: "merged",
+      primary: true,
+      origin: "eva",
+      owner: { kind: "session", sessionId },
+      createdAt: 0,
+      updatedAt: 0,
+    });
+
+    expect((await prompt(ctx, chatId)).prompt).toContain(SIDE_BRANCH_RULE);
+
+    await ctx.db.patch(sessionId, { branchName: "eva/session-abc-2" });
+    const moved = await prompt(ctx, chatId);
+    expect(moved.prompt).toContain('Eva started the new branch "eva/session-abc-2"');
+    expect(moved.prompt).not.toContain(SIDE_BRANCH_RULE);
+  });
+});
