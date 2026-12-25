@@ -16,7 +16,7 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
 
   return (
     // design-check-ignore-next-line — Lutz Ultra Silk hero base matches reference fade to #060606
-    <section className="relative overflow-x-clip pb-16 sm:pb-24 dark:bg-[#060606]">
+    <section className="relative -mt-[4.25rem] overflow-x-clip pb-16 sm:-mt-[4.5rem] sm:pb-24 dark:bg-[#060606]">
       <LandingUltraSilkBackdrop />
 
       <div
@@ -24,7 +24,7 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
         className="landing-atmosphere landing-grain pointer-events-none absolute inset-0 z-0 dark:hidden"
       />
 
-      <div className="relative z-10 flex flex-col items-center px-5 pt-28 text-center sm:px-8 sm:pt-32 lg:px-10">
+      <div className="relative z-10 flex flex-col items-center px-5 pt-[calc(7rem+4.25rem)] text-center sm:px-8 sm:pt-[calc(8rem+4.5rem)] lg:px-10">
         <h1 className="landing-hero-headline max-w-4xl text-balance text-4xl text-foreground [text-shadow:0_2px_30px_rgba(0,0,0,0.4)] sm:text-5xl md:text-6xl lg:text-[4.5rem]">
           <span className="block">Think it. Sleep on it.</span>
           <span className="block">Eva gets it done.</span>
@@ -54,7 +54,7 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
         </div>
       </div>
 
-      <div className="relative z-10 mx-auto mt-12 w-full max-w-[920px] px-5 sm:mt-14 sm:px-8 lg:px-10">
+      <div className="relative z-10 mx-auto mt-12 w-full max-w-[1056px] px-5 sm:mt-14 sm:px-8 lg:px-10">
         <div className="relative">
           <div
             aria-hidden

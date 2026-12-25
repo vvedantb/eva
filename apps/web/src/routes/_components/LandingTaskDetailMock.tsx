@@ -49,8 +49,8 @@ function stepIcon(type: string) {
 
 export function LandingTaskDetailMock() {
   return (
-    <div className="overflow-hidden rounded-[18px] bg-[#060606]">
-      <div className="flex items-center justify-between gap-3 px-3 py-2">
+    <>
+      <div className="flex items-center justify-between gap-3 rounded-t-[18px] bg-[#060606] px-3 py-2 dark:bg-transparent">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex shrink-0 items-center gap-1" aria-hidden>
             <span className="size-2 rounded-full bg-white/15" />
@@ -76,7 +76,7 @@ export function LandingTaskDetailMock() {
         </div>
       </div>
 
-      <div className="space-y-4 px-4 pb-4 pt-1 sm:px-5 sm:pb-5">
+      <div className="space-y-4 rounded-[18px] bg-[#060606] px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-balance text-base font-medium text-foreground sm:text-lg sm:tracking-tight">
@@ -180,7 +180,7 @@ export function LandingTaskDetailMock() {
           </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
