@@ -13,12 +13,6 @@ type TerminalHistoryOwner =
   | { kind: "session"; sessionId: string }
   | { kind: "project"; projectId: string };
 
-export interface TerminalControlMessage {
-  type: "control";
-  status: string;
-  error?: string;
-}
-
 export interface TerminalHistoryWriter {
   append: (chunk: string) => void;
   clear: () => void;
@@ -38,7 +32,7 @@ function parseJsonObject(raw: string): JsonObject | null {
   }
 }
 
-export function parseVercelExitMessage(
+function parseVercelExitMessage(
   raw: string,
 ): { type: "exit"; code: number | undefined } | null {
   const parsed = parseJsonObject(raw);
@@ -46,20 +40,6 @@ export function parseVercelExitMessage(
   return {
     type: "exit",
     code: typeof parsed.code === "number" ? parsed.code : undefined,
-  };
-}
-
-export function parseTerminalControlMessage(
-  raw: string,
-): TerminalControlMessage | null {
-  const parsed = parseJsonObject(raw);
-  if (parsed?.type !== "control") return null;
-  if (typeof parsed.status !== "string") return null;
-
-  return {
-    type: "control",
-    status: parsed.status,
-    error: typeof parsed.error === "string" ? parsed.error : undefined,
   };
 }
 
@@ -101,7 +81,7 @@ function safeVercelSessionName(sessionName: string | undefined): string {
   return safe.length > 0 ? safe : "eva_terminal";
 }
 
-export function startVercelPty(
+function startVercelPty(
   ws: WebSocket,
   opts: { cols: number; rows: number; cwd?: string; sessionName?: string },
 ): void {
@@ -133,6 +113,40 @@ export function startVercelPty(
     cols: opts.cols,
     rows: opts.rows,
   });
+}
+
+export function attachVercelPty(
+  ws: WebSocket,
+  opts: {
+    size: () => { cols: number; rows: number };
+    sessionName: string | undefined;
+    onConnected: () => void;
+    onOutput: (text: string) => void;
+    onExit: (code: number) => void;
+  },
+): void {
+  const decoder = new TextDecoder();
+  let connected = false;
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () =>
+    startVercelPty(ws, { ...opts.size(), sessionName: opts.sessionName });
+  ws.onmessage = (event: MessageEvent<string | ArrayBuffer>) => {
+    const exit =
+      typeof event.data === "string" ? parseVercelExitMessage(event.data) : null;
+    if (exit) {
+      opts.onExit(exit.code ?? 0);
+      return;
+    }
+    if (!connected) {
+      connected = true;
+      opts.onConnected();
+    }
+    opts.onOutput(
+      typeof event.data === "string"
+        ? event.data
+        : decoder.decode(event.data, { stream: true }),
+    );
+  };
 }
 
 export function attachNormalBufferWheelScroll(terminal: Terminal): () => void {

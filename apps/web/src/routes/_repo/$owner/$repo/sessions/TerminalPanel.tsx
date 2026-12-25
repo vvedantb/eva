@@ -16,9 +16,7 @@ import {
   attachNormalBufferWheelScroll,
   buildTerminalHistoryKey,
   createTerminalHistoryWriter,
-  startVercelPty,
-  parseTerminalControlMessage,
-  parseVercelExitMessage,
+  attachVercelPty,
   sendVercelPtyControl,
   type PtyProtocol,
   type TerminalHistoryWriter,
@@ -224,7 +222,6 @@ export function TerminalPanel({
         terminal.clear();
       }
       const ws = new WebSocket(wsUrl);
-      ws.binaryType = "arraybuffer";
       let closedIntentionally = false;
       socketRef.current = {
         ws,
@@ -242,15 +239,8 @@ export function TerminalPanel({
       if (initialOutput && initialOutput.length > 0) {
         terminal.write(initialOutput.replace(/\n/g, "\r\n"));
       }
-      const decoder = new TextDecoder();
-      let vercelHandshakeComplete = ptyProtocol !== "vercel";
-
       const markConnected = () => {
         if (!terminalInstanceRef.current) return;
-        if (vercelHandshakeComplete && ptyProtocol === "vercel") return;
-        if (ptyProtocol === "vercel") {
-          vercelHandshakeComplete = true;
-        }
         if (mount.handshakeTimer !== null) {
           clearTimeout(mount.handshakeTimer);
           mount.handshakeTimer = null;
@@ -271,69 +261,26 @@ export function TerminalPanel({
           terminalInstanceRef.current.writeln(
             "\x1b[33m* Starting dev server...\x1b[0m\r\n",
           );
-          setTimeout(
-            () => {
-              if (ws.readyState === WebSocket.OPEN) {
-                ws.send(devCommand + "\r");
-              }
-            },
-            ptyProtocol === "vercel" ? 500 : 300,
+          setTimeout(() => {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(devCommand + "\r");
+            }
+          }, 500);
+        }
+      };
+
+      attachVercelPty(ws, {
+        size: () => ({ cols: terminal.cols, rows: terminal.rows }),
+        sessionName: sharedPtySessionName,
+        onConnected: markConnected,
+        onOutput: (text) => terminalInstanceRef.current?.write(text),
+        onExit: (code) => {
+          terminalInstanceRef.current?.writeln(
+            `\r\n\x1b[33m* Shell exited (${code})\x1b[0m\r\n`,
           );
-        }
-      };
-
-      ws.onopen = () => {
-        if (ptyProtocol === "vercel") {
-          startVercelPty(ws, {
-            cols: terminal.cols,
-            rows: terminal.rows,
-            sessionName: sharedPtySessionName,
-          });
-        } else {
-          record("terminal", performance.now() - startedConnecting);
-          mount.dispatch({ type: "handshake" });
-        }
-      };
-
-      ws.onmessage = (event) => {
-        if (!terminalInstanceRef.current) return;
-
-        if (typeof event.data === "string") {
-          const parsed = parseTerminalControlMessage(event.data);
-          if (parsed) {
-            if (parsed.status === "connected") {
-              markConnected();
-              return;
-            }
-            if (parsed.status === "error") {
-              terminalInstanceRef.current.writeln(
-                `\x1b[31m* Error: ${parsed.error ?? "terminal error"}\x1b[0m`,
-              );
-              return;
-            }
-            return;
-          }
-          const exitFrame = parseVercelExitMessage(event.data);
-          if (exitFrame) {
-            const code = exitFrame.code ?? 0;
-            terminalInstanceRef.current.writeln(
-              `\r\n\x1b[33m* Shell exited (${code})\x1b[0m\r\n`,
-            );
-            mount.dispatch({ type: "shellExited", code });
-            return;
-          }
-          terminalInstanceRef.current.write(event.data);
-          if (ptyProtocol !== "vercel") {
-            historyWriter.append(event.data);
-          }
-        } else {
-          const text = decoder.decode(event.data, { stream: true });
-          terminalInstanceRef.current.write(text);
-          if (ptyProtocol !== "vercel") {
-            historyWriter.append(text);
-          }
-        }
-      };
+          mount.dispatch({ type: "shellExited", code });
+        },
+      });
 
       ws.onclose = () => {
         if (closedIntentionally || !mount.active) return;
