@@ -493,12 +493,12 @@ test(
 
 describe("a single-use refresh token", () => {
   async function githubLogin(f: Fixture) {
-    await f.t.run((ctx) =>
+    await f.t.run(async (ctx) =>
       ctx.db.insert("githubUserTokens", {
         userId: f.userId,
-        accessToken: encryptValue("expired"),
+        accessToken: await encryptValue("expired"),
         accessTokenExpiresAt: 0,
-        refreshToken: encryptValue("grant-1"),
+        refreshToken: await encryptValue("grant-1"),
         refreshTokenExpiresAt: Date.now() + 86_400_000,
         createdAt: 0,
         updatedAt: 0,
@@ -545,9 +545,9 @@ describe("a single-use refresh token", () => {
           teamId,
           provider: "linear",
           actor: "user",
-          accessToken: encryptValue("expired"),
+          accessToken: await encryptValue("expired"),
           accessTokenExpiresAt: 0,
-          refreshToken: encryptValue("grant-1"),
+          refreshToken: await encryptValue("grant-1"),
           createdAt: 0,
           updatedAt: 0,
         });

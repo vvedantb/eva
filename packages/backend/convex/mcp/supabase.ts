@@ -6,6 +6,8 @@ import { z } from "zod";
 import type { ZodTypeAny } from "zod";
 import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
+import { resolveAllEnvVars } from "../envVarResolver";
+import { isRepoId } from "./routes";
 import { defineTool, type EvaTool } from "./registry";
 import { entityAccess, repoRefArgs } from "./entityRef";
 import {
@@ -15,7 +17,11 @@ import {
 } from "./toolShared";
 
 export const SUPABASE_PREFIX = "supabase_";
+const TOKEN_ENV_KEY = "SUPABASE_ACCESS_TOKEN";
+const PROJECT_ENV_KEY = "SUPABASE_PROJECT_ID";
+const URL_ENV_KEYS = ["SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL"];
 const TOOL_CACHE_TTL_MS = 10 * 60 * 1000;
+const CREDENTIALS_CACHE_TTL_MS = 5 * 60 * 1000;
 const CONNECT_TIMEOUT_MS = 15_000;
 const CALL_TIMEOUT_MS = 30_000;
 
@@ -62,7 +68,7 @@ export function supabaseProjects(
   const value = (key: string) =>
     vars.find((entry) => entry.key === key)?.value.trim();
   const explicit: SupabaseProject[] = [];
-  for (const entry of (value("SUPABASE_PROJECT_ID") ?? "").split(",")) {
+  for (const entry of (value(PROJECT_ENV_KEY) ?? "").split(",")) {
     const separator = entry.indexOf(":");
     const label = separator === -1 ? "" : entry.slice(0, separator).trim();
     const ref = entry.slice(separator + 1).trim();
@@ -72,7 +78,7 @@ export function supabaseProjects(
     explicit.push({ ref, label: label.length > 0 ? label : null });
   }
   if (explicit.length > 0) return explicit;
-  for (const key of ["SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL"]) {
+  for (const key of URL_ENV_KEYS) {
     let hostname: string;
     try {
       hostname = new URL(value(key) ?? "").hostname;
@@ -262,13 +268,35 @@ const discoveryRepoCache = new Map<
   { repoId: string | null; expiresAt: number }
 >();
 
-function resolveCredentials(
+const credentialsCache = new Map<
+  string,
+  SupabaseCredentials & { expiresAt: number }
+>();
+
+async function resolveCredentials(
   ctx: ActionCtx,
   repoId: string,
 ): Promise<SupabaseCredentials | null> {
-  return ctx.runAction(internal.mcp.nodeActions.resolveSupabaseCredentials, {
-    repoId,
-  });
+  const cached = credentialsCache.get(repoId);
+  if (cached && cached.expiresAt > Date.now()) return cached;
+  if (!isRepoId(repoId)) return null;
+  const vars = await resolveAllEnvVars(ctx, repoId, [
+    TOKEN_ENV_KEY,
+    PROJECT_ENV_KEY,
+    ...URL_ENV_KEYS,
+  ]);
+  const token = vars[TOKEN_ENV_KEY]?.trim();
+  const projects = supabaseProjects(
+    Object.entries(vars).map(([key, value]) => ({ key, value })),
+  );
+  if (!token || projects.length === 0) return null;
+  const found = {
+    token,
+    projects,
+    expiresAt: Date.now() + CREDENTIALS_CACHE_TTL_MS,
+  };
+  credentialsCache.set(repoId, found);
+  return found;
 }
 
 async function discoveryCredentials(
@@ -289,7 +317,7 @@ async function discoveryCredentials(
   const { userId } = await mcpGetContext(ctx, clerkUserId);
   const repos = await mcpListUserRepos(ctx, userId);
   const candidates = await ctx.runQuery(internal.mcp.queries.reposWithEnvVar, {
-    key: "SUPABASE_ACCESS_TOKEN",
+    key: TOKEN_ENV_KEY,
     repoIds: repos.map((repo) => repo.id),
   });
   for (const repoId of candidates) {

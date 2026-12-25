@@ -1,5 +1,3 @@
-"use node";
-
 import type { GenericActionCtx } from "convex/server";
 import type { DataModel, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -17,10 +15,14 @@ import {
   type AppRepoPickFields,
 } from "./_githubRepos/sandboxRepoPick";
 
-/** Resolves and decrypts all env vars (team + repo), including sandbox-excluded ones. Repo vars override team vars. */
+/**
+ * Resolves and decrypts all env vars (team + repo), including sandbox-excluded ones. Repo vars override team vars.
+ * With `keys`, decrypts only those.
+ */
 export async function resolveAllEnvVars(
-  ctx: GenericActionCtx<DataModel>,
+  ctx: Pick<GenericActionCtx<DataModel>, "runQuery">,
   repoId: Id<"githubRepos">,
+  keys?: readonly string[],
 ): Promise<Record<string, string>> {
   const [teamVars, repoVars] = await Promise.all([
     ctx
@@ -30,10 +32,10 @@ export async function resolveAllEnvVars(
       ),
     ctx.runQuery(internal.repoEnvVars.getAllInternal, { repoId }),
   ]);
-  return {
-    ...decryptCredentialMap(teamVars),
-    ...decryptCredentialMap(repoVars),
-  };
+  const stored = [...teamVars, ...repoVars];
+  return await decryptCredentialMap(
+    keys ? stored.filter((entry) => keys.includes(entry.key)) : stored,
+  );
 }
 
 /** Resolves and decrypts sandbox-eligible env vars (team + repo). Repo vars override team vars. */
@@ -49,10 +51,7 @@ export async function resolveEnvVars(
       ),
     ctx.runQuery(internal.repoEnvVars.getForSandbox, { repoId }),
   ]);
-  return {
-    ...decryptCredentialMap(teamVars),
-    ...decryptCredentialMap(repoVars),
-  };
+  return await decryptCredentialMap([...teamVars, ...repoVars]);
 }
 
 /**
@@ -67,11 +66,11 @@ export async function resolveSeedOnlyEnvVars(
     repoId,
   });
   const teamVars = teamId
-    ? decryptCredentialMap(
+    ? await decryptCredentialMap(
         await ctx.runQuery(internal.teamEnvVars.getForSeed, { teamId }),
       )
     : {};
-  const repoVars = decryptCredentialMap(
+  const repoVars = await decryptCredentialMap(
     await ctx.runQuery(internal.repoEnvVars.getForSeed, { repoId }),
   );
   return { ...teamVars, ...repoVars };
@@ -285,7 +284,7 @@ export async function resolveProviderAccountCredentials(
       error,
     );
   }
-  return decryptCredentialMap(account.credentials);
+  return await decryptCredentialMap(account.credentials);
 }
 
 /**

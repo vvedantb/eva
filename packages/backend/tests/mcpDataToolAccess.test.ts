@@ -22,11 +22,8 @@ const replySchema = z.object({
   }),
 });
 
-type EnvVar = { key: string; value: string };
-
 async function ownerWithPrivateOtherRepo() {
   const credentialReads: string[] = [];
-  const envVars = new Map<string, EnvVar[]>();
   const t = convexTest(schema, {
     ...modules,
     "../convex/mcp/routes.ts": async () => ({
@@ -34,7 +31,7 @@ async function ownerWithPrivateOtherRepo() {
         args: { repoId: v.string() },
         handler: async (_ctx, { repoId }) => {
           credentialReads.push(repoId);
-          return envVars.get(repoId) ?? [];
+          return [];
         },
       }),
     }),
@@ -135,7 +132,7 @@ async function ownerWithPrivateOtherRepo() {
     };
   };
 
-  return { t, ...ids, envVars, openTurn, call: callWithOwnerToken };
+  return { t, ...ids, openTurn, call: callWithOwnerToken };
 }
 
 const DATA_TOOLS: Array<[string, object]> = [
@@ -350,14 +347,13 @@ test(
   async () => {
     const f = await ownerWithPrivateOtherRepo();
     const calls = stubSupabase();
-    f.envVars.set(f.other, [
-      { key: "SUPABASE_ACCESS_TOKEN", value: "other-token" },
-      { key: "SUPABASE_PROJECT_ID", value: "otherproject" },
-    ]);
     await f.t.run(({ db }) =>
       db.insert("repoEnvVars", {
         repoId: f.other,
-        vars: [{ key: "SUPABASE_ACCESS_TOKEN", value: "encrypted" }],
+        vars: [
+          { key: "SUPABASE_ACCESS_TOKEN", value: "other-token" },
+          { key: "SUPABASE_PROJECT_ID", value: "otherproject" },
+        ],
         updatedAt: Date.now(),
       }),
     );

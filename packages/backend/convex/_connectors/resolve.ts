@@ -1,59 +1,59 @@
-"use node";
-
+import { errorMessage } from "@vvedantb/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { resolveAllEnvVars } from "../envVarResolver";
-import { connectorProviderValidator } from "../validators";
 import { pickConnectorToken, type PickedConnectorToken } from "./pick";
 import {
   CONNECTOR_PROVIDERS,
+  CONNECTORS,
   pickEnvToken,
   type ConnectorProvider,
 } from "./providers";
-import { resolveAccessToken } from "./oauth";
+import { readLogin } from "./tokens";
 import {
   connectorMcpEntry,
   connectorUpstream,
   EVA_CONNECTOR_MCP_ENV,
   type ConnectorUpstream,
-  type AppConnectorSetting,
 } from "./launchEntry";
 
-interface GatewayCaller {
-  userId: Id<"users">;
-  repoId: Id<"githubRepos">;
-  teamId: Id<"teams"> | null;
-  settings: AppConnectorSetting[];
-}
+type ConnectorCtx = Pick<ActionCtx, "runAction" | "runQuery">;
 
 async function repoEnvVars(
-  ctx: ActionCtx,
+  ctx: ConnectorCtx,
   repoId: Id<"githubRepos"> | null,
 ): Promise<Record<string, string>> {
   return repoId ? await resolveAllEnvVars(ctx, repoId) : {};
 }
 
 async function accessTokenOrNull(
-  ctx: ActionCtx,
+  ctx: ConnectorCtx,
   teamId: Id<"teams">,
   provider: ConnectorProvider,
   rejected: string | null,
 ): Promise<string | null> {
-  return await resolveAccessToken(ctx, teamId, provider, rejected).catch(
-    (error: Error): string | null => {
-      console.warn(
-        `[connectors] ${provider} token refresh failed teamId=${teamId}: ${error.message}`,
-      );
-      return null;
-    },
-  );
+  try {
+    const login = await readLogin(ctx, teamId, provider, rejected);
+    return login.kind === "settled"
+      ? login.value
+      : await ctx.runAction(internal._connectors.oauth.renewAccessToken, {
+          teamId,
+          provider,
+          rejected,
+        });
+  } catch (error) {
+    console.warn(
+      `[connectors] ${provider} token refresh failed teamId=${teamId}: ${errorMessage(error)}`,
+    );
+    return null;
+  }
 }
 
 async function pickToken(
-  ctx: ActionCtx,
+  ctx: ConnectorCtx,
   teamId: Id<"teams"> | null,
   provider: ConnectorProvider,
   envVars: Promise<Record<string, string>>,
@@ -82,39 +82,33 @@ export async function resolveConnectorToken(
   return await pickToken(ctx, teamId, provider, repoEnvVars(ctx, repoId));
 }
 
-export const resolveGatewayTarget = internalAction({
+/** Runs in the gateway's HTTP action. Only a token refresh starts a Node action. */
+export async function resolveGatewayTarget(
+  ctx: ConnectorCtx,
   args: {
-    clerkUserId: v.string(),
-    repoId: v.string(),
-    provider: connectorProviderValidator,
-    rejected: v.union(v.string(), v.null()),
+    clerkUserId: string;
+    repoId: string;
+    provider: ConnectorProvider;
+    rejected: string | null;
   },
-  returns: v.union(
-    v.object({
-      url: v.string(),
-      auth: v.string(),
-      readTools: v.union(v.array(v.string()), v.null()),
-    }),
-    v.null(),
-  ),
-  handler: async (ctx, args): Promise<ConnectorUpstream | null> => {
-    const caller: GatewayCaller | null = await ctx.runQuery(
-      internal._connectors.repoSettings.getGatewayCaller,
-      { clerkUserId: args.clerkUserId, repoId: args.repoId },
-    );
-    if (!caller) return null;
-    const token = await pickToken(
-      ctx,
-      caller.teamId,
-      args.provider,
-      repoEnvVars(ctx, caller.repoId),
-      args.rejected,
-    );
-    return token
-      ? connectorUpstream(args.provider, token, caller.settings)
-      : null;
-  },
-});
+): Promise<ConnectorUpstream | null> {
+  const caller = await ctx.runQuery(
+    internal._connectors.repoSettings.getGatewayCaller,
+    { clerkUserId: args.clerkUserId, repoId: args.repoId },
+  );
+  if (!caller) return null;
+  const { envKeys } = CONNECTORS[args.provider];
+  const token = await pickToken(
+    ctx,
+    caller.teamId,
+    args.provider,
+    envKeys.length > 0
+      ? resolveAllEnvVars(ctx, caller.repoId, envKeys)
+      : Promise.resolve({}),
+    args.rejected,
+  );
+  return token ? connectorUpstream(args.provider, token, caller.settings) : null;
+}
 
 export async function resolveConnectorLaunchEnv(
   ctx: ActionCtx,

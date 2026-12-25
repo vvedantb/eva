@@ -42,7 +42,7 @@ export const save = authAction({
     if (value.length === 0) throw new Error("Enter a value.");
     const request = await ctx.runMutation(internal.envVarRequests.commitSave, {
       requestId: args.requestId,
-      encryptedValue: encryptValue(value),
+      encryptedValue: await encryptValue(value),
     });
     const live = await writeLive(ctx, request, value).catch(() => false);
     return {

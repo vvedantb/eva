@@ -83,10 +83,11 @@ async function restore(opts: { failing?: string; ave?: boolean } = {}) {
       installationId: 1,
       connectedBy: userId,
     });
+    const value = await encryptValue("test");
     await db.insert("repoEnvVars", {
       repoId,
       vars: ["VERCEL_TOKEN", "VERCEL_TEAM_ID", "VERCEL_PROJECT_ID"].map(
-        (key) => ({ key, value: encryptValue("test") }),
+        (key) => ({ key, value }),
       ),
       updatedAt: 0,
     });

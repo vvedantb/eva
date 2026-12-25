@@ -39,7 +39,7 @@ export const setWebhook = authAction({
           "Webhook key looks invalid. Paste the routine key only.",
         );
       }
-      encryptedKey = encryptValue(key);
+      encryptedKey = await encryptValue(key);
     } else {
       const stored = await ctx.runQuery(internal.grokBot.getStored, { userId });
       if (!stored) {
@@ -98,7 +98,7 @@ export const callWebhook = internalAction({
       };
     }
 
-    const key = decryptValue(stored.encryptedKey);
+    const key = await decryptValue(stored.encryptedKey);
     try {
       const response = await fetch(url, {
         method: "POST",

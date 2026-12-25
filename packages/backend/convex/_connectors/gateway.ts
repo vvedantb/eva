@@ -1,6 +1,5 @@
 import { extractBearerToken } from "@vvedantb/server";
 import { z } from "zod";
-import { internal } from "../_generated/api";
 import { httpAction, type ActionCtx } from "../_generated/server";
 import { authenticateMcpToken, isInternalToken } from "../mcp/authenticate";
 import {
@@ -16,6 +15,7 @@ import {
   parseUpstreamBody,
   type RpcMessage,
 } from "./readOnlyGate";
+import { resolveGatewayTarget } from "./resolve";
 
 const providerSchema = z.enum(CONNECTOR_PROVIDERS);
 
@@ -182,7 +182,7 @@ async function handle(ctx: ActionCtx, request: Request): Promise<Response> {
 
   const label = CONNECTORS[provider.data].label;
   const resolve = (rejected: string | null) =>
-    ctx.runAction(internal._connectors.resolve.resolveGatewayTarget, {
+    resolveGatewayTarget(ctx, {
       clerkUserId: principal.clerkUserId,
       repoId,
       provider: provider.data,

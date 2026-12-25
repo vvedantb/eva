@@ -1,4 +1,4 @@
-import { convexTest } from "convex-test";
+import { convexTest, type TestConvex } from "convex-test";
 import { SignJWT } from "jose";
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
@@ -16,6 +16,7 @@ import {
   parseRpcBody,
   parseUpstreamBody,
 } from "../convex/_connectors/readOnlyGate";
+import { resolveGatewayTarget } from "../convex/_connectors/resolve";
 import { modules } from "./_helpers/convexModules";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
 
@@ -24,6 +25,10 @@ const ALICE = "clerk|repo-connectors-alice";
 const BOB = "clerk|repo-connectors-bob";
 const oauth = { token: "tok", source: "oauth" } as const;
 const GATEWAY = { baseUrl: "https://eva.example", auth: "sandbox-jwt" };
+
+function actionCtx({ query, action }: Pick<TestConvex<typeof schema>, "query" | "action">) {
+  return { runQuery: query, runAction: action };
+}
 
 function connectorMcpEntry(
   ...[provider, token, settings]: Parameters<typeof connectorUpstream>
@@ -334,7 +339,7 @@ describe("sandbox launch env", () => {
             teamId,
             provider,
             actor: "user",
-            accessToken: encryptValue(`oauth-${provider}`),
+            accessToken: await encryptValue(`oauth-${provider}`),
             accessTokenExpiresAt: now + 5 * 60_000,
             createdAt: now,
             updatedAt: now,
@@ -396,21 +401,21 @@ describe("sandbox launch env", () => {
           createdBy: alice,
           createdAt: now,
         });
-        const token = (value: string) => ({
+        const token = async (value: string) => ({
           actor: "user" as const,
-          accessToken: encryptValue(value),
+          accessToken: await encryptValue(value),
           accessTokenExpiresAt: now + 60 * 60_000,
           createdAt: now,
           updatedAt: now,
         });
         await ctx.db.insert("connectedAccounts", {
-          ...token("evalucom-sentry"),
+          ...(await token("evalucom-sentry")),
           userId: bob,
           teamId,
           provider: "sentry",
         });
         await ctx.db.insert("connectedAccounts", {
-          ...token("side-posthog"),
+          ...(await token("side-posthog")),
           userId: alice,
           teamId: otherTeamId,
           provider: "posthog",
@@ -442,7 +447,7 @@ describe("sandbox launch env", () => {
         },
       ]);
       expect(
-        await t.action(internal._connectors.resolve.resolveGatewayTarget, {
+        await resolveGatewayTarget(actionCtx(t), {
           clerkUserId: ALICE,
           repoId,
           provider: "sentry",
@@ -493,7 +498,7 @@ describe("sandbox launch env", () => {
           teamId,
           provider: "paper",
           actor: "user",
-          accessToken: encryptValue("paper-live"),
+          accessToken: await encryptValue("paper-live"),
           accessTokenExpiresAt: now + 5 * 60_000,
           createdAt: now,
           updatedAt: now,
@@ -570,9 +575,9 @@ describe("sandbox launch env", () => {
           teamId,
           provider: "paper",
           actor: "user",
-          accessToken: encryptValue("paper-expired"),
+          accessToken: await encryptValue("paper-expired"),
           accessTokenExpiresAt: now - 1,
-          refreshToken: encryptValue("refresh-0"),
+          refreshToken: await encryptValue("refresh-0"),
           createdAt: now,
           updatedAt: now,
         });
@@ -585,7 +590,7 @@ describe("sandbox launch env", () => {
         });
       });
       const target = (rejected: string | null) =>
-        t.action(internal._connectors.resolve.resolveGatewayTarget, {
+        resolveGatewayTarget(actionCtx(t), {
           clerkUserId: ALICE,
           repoId,
           provider: "paper",
@@ -620,9 +625,9 @@ describe("sign-in lifecycle", () => {
         teamId,
         provider: "paper",
         actor: "user",
-        accessToken: encryptValue("paper-expired"),
+        accessToken: await encryptValue("paper-expired"),
         accessTokenExpiresAt: now - 1,
-        refreshToken: encryptValue("refresh-0"),
+        refreshToken: await encryptValue("refresh-0"),
         createdAt: now,
         updatedAt: now,
       });
@@ -636,7 +641,7 @@ describe("sign-in lifecycle", () => {
       return { rowId, repoId, teamId };
     });
     const resolve = () =>
-      t.action(internal._connectors.resolve.resolveGatewayTarget, {
+      resolveGatewayTarget(actionCtx(t), {
         clerkUserId: ALICE,
         repoId,
         provider: "paper",
@@ -716,7 +721,7 @@ describe("sign-in lifecycle", () => {
           codeVerifier: "verifier",
         });
       const target = () =>
-        t.action(internal._connectors.resolve.resolveGatewayTarget, {
+        resolveGatewayTarget(actionCtx(t), {
           clerkUserId: BOB,
           repoId,
           provider: "github",
