@@ -12,9 +12,9 @@ export type ChipBlurTarget = BlurViewProps["blurTarget"];
 
 const CHIP_HEIGHT = 32;
 const TOUCH_HEIGHT = 48;
+const ANDROID_FAST_BLUR_SDK = 31;
 
-/** The web `glassLensClass` recipe, which native-ui does not export. */
-const LENS = {
+const WEB_GLASS_LENS = {
   light: {
     fill: "rgba(255, 255, 255, 0.55)",
     shadow:
@@ -27,10 +27,9 @@ const LENS = {
   },
 } as const;
 
-/** Android can blur only a `BlurTargetView`, and only from Android 12 at full scroll speed. */
 function canBlur(blurTarget: ChipBlurTarget): boolean {
   if (Platform.OS !== "android") return true;
-  return blurTarget !== undefined && Platform.Version >= 31;
+  return blurTarget !== undefined && Platform.Version >= ANDROID_FAST_BLUR_SDK;
 }
 
 /** The pill above the message box, the phone's `ComposerChip`. */
@@ -53,7 +52,7 @@ export function GlassChip({
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
-  const lens = LENS[scheme === "light" ? "light" : "dark"];
+  const lens = WEB_GLASS_LENS[scheme === "light" ? "light" : "dark"];
   const largerText = useLargerText();
   const reduceTransparency = useReduceTransparency();
   const blurs = canBlur(blurTarget) && !reduceTransparency;

@@ -40,7 +40,6 @@ export function ComposerSuggestions({
   onAddToBoard,
   onMarkDone,
 }: {
-  /** The messages the chips float over. */
   blurTarget: ChipBlurTarget;
   onPaste: () => void;
   skills?: readonly MentionItem[];
