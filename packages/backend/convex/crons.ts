@@ -1,6 +1,7 @@
 import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
 import { DIGEST_CRON } from "./_notifications/digestWindow";
+import { IDLE_SWEEP_MINUTES } from "./sandboxIdlePause";
 
 const crons = cronJobs();
 
@@ -29,7 +30,7 @@ crons.interval(
 
 crons.interval(
   "sandbox idle pause sweep",
-  { minutes: 5 },
+  { minutes: IDLE_SWEEP_MINUTES },
   internal.sandboxIdlePause.run,
   {},
 );
