@@ -20,8 +20,8 @@ const HOUR_MS = 60 * 60 * 1000;
 describe("findUsageLimitHold", () => {
   const now = 1_000_000;
 
-  test("holds until the reset plus the resume delay", async () => {
-    const hold = await findUsageLimitHold(
+  test("holds until the reset plus the resume delay", () => {
+    const hold = findUsageLimitHold(
       [
         {
           role: "assistant",
@@ -39,28 +39,28 @@ describe("findUsageLimitHold", () => {
     });
   });
 
-  test("names the account that ran out, or Team", async () => {
+  test("names the account that ran out, or Team", () => {
     const failed = {
       role: "assistant",
       errorType: "rate_limit",
       limitResetAt: now + HOUR_MS,
     };
     expect(
-      (await findUsageLimitHold(
+      findUsageLimitHold(
         [failed, { role: "user", credentialAccountId: "acc-ana" }],
         now,
-      ))?.accountId,
+      )?.accountId,
     ).toBe("acc-ana");
     expect(
-      (await findUsageLimitHold(
+      findUsageLimitHold(
         [failed, { role: "user", credentialSourceLabel: "Team" }],
         now,
-      ))?.accountId,
+      )?.accountId,
     ).toBeNull();
   });
 
-  test("looks past system alerts to the newest real turn", async () => {
-    const hold = await findUsageLimitHold(
+  test("looks past system alerts to the newest real turn", () => {
+    const hold = findUsageLimitHold(
       [
         { role: "assistant", isSystemAlert: true },
         {
@@ -75,8 +75,8 @@ describe("findUsageLimitHold", () => {
     expect(hold).not.toBeNull();
   });
 
-  test("releases once the resume time has passed", async () => {
-    const hold = await findUsageLimitHold(
+  test("releases once the resume time has passed", () => {
+    const hold = findUsageLimitHold(
       [
         {
           role: "assistant",
@@ -89,8 +89,8 @@ describe("findUsageLimitHold", () => {
     expect(hold).toBeNull();
   });
 
-  test("keeps holding when messages were sent after the failure", async () => {
-    const hold = await findUsageLimitHold(
+  test("keeps holding when messages were sent after the failure", () => {
+    const hold = findUsageLimitHold(
       [
         { role: "user", model: "claude:opus" },
         {
@@ -105,8 +105,8 @@ describe("findUsageLimitHold", () => {
     expect(hold?.model).toBe("claude:sonnet");
   });
 
-  test("does not hold when a later turn succeeded", async () => {
-    const hold = await findUsageLimitHold(
+  test("does not hold when a later turn succeeded", () => {
+    const hold = findUsageLimitHold(
       [
         { role: "assistant" },
         { role: "user" },
@@ -121,9 +121,9 @@ describe("findUsageLimitHold", () => {
     expect(hold).toBeNull();
   });
 
-  test("does not hold a limit with no reset time", async () => {
+  test("does not hold a limit with no reset time", () => {
     expect(
-      await findUsageLimitHold([{ role: "assistant", errorType: "rate_limit" }], now),
+      findUsageLimitHold([{ role: "assistant", errorType: "rate_limit" }], now),
     ).toBeNull();
   });
 });

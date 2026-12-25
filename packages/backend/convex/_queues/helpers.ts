@@ -49,7 +49,7 @@ import {
 } from "../_sandbox/activity";
 import type { OrchestratorNotifyChild } from "../orchestratorShared";
 import {
-  findUsageLimitHold,
+  readUsageLimitHold,
   isHeldByUsageLimit,
   type UsageLimitHold,
 } from "../_queues/usageLimitReset";
@@ -217,7 +217,7 @@ export async function usageLimitHoldFor(
   next: Doc<"queuedMessages">,
   providerAccountId: Id<"userProviderAccounts"> | undefined,
 ): Promise<UsageLimitHold | null> {
-  const hold = await findUsageLimitHold(
+  const hold = await readUsageLimitHold(
     scanNewestChatRows(ctx.db, parentId, 20),
     Date.now(),
   );

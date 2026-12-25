@@ -5,7 +5,7 @@ import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { newestChatRows, scanNewestChatRows } from "../_messages/taskEvents";
-import { findUsageLimitHold, isHeldByUsageLimit } from "../_queues/usageLimitReset";
+import { readUsageLimitHold, isHeldByUsageLimit } from "../_queues/usageLimitReset";
 import { resolveStorageEntries } from "../_chat/storageUrls";
 import { normalizeAIModel } from "../_validators/aiModels";
 import { accentColorValidator } from "../_validators/enums";
@@ -255,7 +255,7 @@ export async function usageLimitWait(
   ctx: QueryCtx,
   chat: Doc<"sessionChats">,
 ): Promise<UsageLimitWait | null> {
-  const hold = await findUsageLimitHold(
+  const hold = await readUsageLimitHold(
     scanNewestChatRows(ctx.db, chat._id, HOLD_SCAN_ROWS),
     Date.now(),
   );
