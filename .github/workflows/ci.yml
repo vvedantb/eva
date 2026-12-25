@@ -82,7 +82,7 @@ jobs:
             cd "$1" && pnpm install --frozen-lockfile --prefer-offline &&
               { [ "$SUITE" != startup ] || pnpm --filter @eva/web build; }
           }
-          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD
           prepare "$RUNNER_TEMP/base" > "$RUNNER_TEMP/base.log" 2>&1 &
           base=$!
           prepare "$PWD"
