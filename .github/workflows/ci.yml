@@ -70,7 +70,9 @@ jobs:
       # GitHub's runners differ in speed by up to 50%, so the base commit is
       # measured here, in this job, and never read from another run. The first
       # parent is main for a pull request's merge commit and for a push. A base
-      # that cannot be measured leaves the fixed limits alone.
+      # that cannot be measured leaves the fixed limits alone. The base is checked
+      # out in place: with an unchanged lockfile the installed packages stay
+      # valid, so this skips a second full install (about 10 s).
       - name: Measure the base commit on this runner
         continue-on-error: true
         env:
@@ -78,8 +80,7 @@ jobs:
           VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
           VITE_CONVEX_URL: https://sample.convex.cloud
         run: |
-          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
-          cd "$RUNNER_TEMP/base"
+          git checkout --quiet --detach HEAD^1
           pnpm install --frozen-lockfile --prefer-offline
           unset GITHUB_STEP_SUMMARY
           output="$RUNNER_TEMP/base.json"
@@ -90,6 +91,12 @@ jobs:
             interactions) pnpm bench:startup --suite interactions --output "$output" ;;
             backend) pnpm bench:backend --output "$output" ;;
           esac
+      - name: Return to the commit under test
+        run: |
+          git checkout --quiet --force --detach "$GITHUB_SHA"
+          git clean --quiet -fd
+          pnpm install --frozen-lockfile --prefer-offline
+          rm -rf apps/web/dist
       - name: Compare with the base when it has a result
         run: |
           if [ -s "$RUNNER_TEMP/base.json" ]; then
