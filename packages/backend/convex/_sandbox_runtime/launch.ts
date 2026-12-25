@@ -380,8 +380,11 @@ export async function launchScript(
     );
   }
 
-  const prepared = Promise.all([providerPrep, ...uploadTasks]);
-  prepared.catch(() => {});
+  await Promise.all([
+    providerPrep,
+    prepareRuntimeDirectory(sandbox),
+    ...uploadTasks,
+  ]);
 
   const resolvedCliVersion = await cliVersionPromise;
   const claudeCliVersion =
@@ -493,22 +496,7 @@ export async function launchScript(
     'echo -600 | sudo -n tee "/proc/$(cat /tmp/run-design.pid)/oom_score_adj" >/dev/null 2>&1 || true',
   ].join("\n");
   const launchPath = `${RUNTIME_DIR}/launch-${randomUUID()}.sh`;
-  const scriptWritten = prepareRuntimeDirectory(sandbox).then(() =>
-    writeSandboxFile(sandbox, launchPath, runnerLaunchScript),
-  );
-  try {
-    await Promise.all([prepared, scriptWritten]);
-  } catch (error) {
-    await scriptWritten.catch(() => {});
-    await execHandle(sandbox, `rm -f ${launchPath}`, 5, "/").catch(
-      (cleanupError) => {
-        console.warn(
-          `[sandbox][launchScript] could not delete the launch script on ${sandbox.id}: ${errorMessage(cleanupError)}`,
-        );
-      },
-    );
-    throw error;
-  }
+  await writeSandboxFile(sandbox, launchPath, runnerLaunchScript);
   await execHandle(
     sandbox,
     "rm -f /tmp/run-design.pid /tmp/run-design.ready /tmp/run-design.done",

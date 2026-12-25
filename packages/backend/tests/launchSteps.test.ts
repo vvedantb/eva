@@ -53,7 +53,6 @@ function stepLog() {
 
 function fakeSandbox(failing?: "prompt upload" | "provider prep") {
   const { events, at, step } = stepLog();
-  const files = new Set<string>();
   const outOfScope = (member: string): never => {
     throw new Error(`fake sandbox: ${member} is out of scope for this test`);
   };
@@ -75,9 +74,6 @@ function fakeSandbox(failing?: "prompt upload" | "provider prep") {
         if (isPrep && failing === "provider prep") {
           return { exitCode: 1, output: "provider prep failed" };
         }
-        for (const path of cmd.startsWith("rm -f ") ? cmd.split(" ") : []) {
-          files.delete(path);
-        }
         return { exitCode: 0, output: "yes" };
       }),
     writeFile: (path) =>
@@ -86,7 +82,6 @@ function fakeSandbox(failing?: "prompt upload" | "provider prep") {
           throw new Error("prompt upload failed");
         }
         await sleep(20);
-        files.add(path);
       }),
     execDetached: () => step("launch", async () => {}),
     refresh: () => outOfScope("refresh"),
@@ -103,7 +98,7 @@ function fakeSandbox(failing?: "prompt upload" | "provider prep") {
       checkoutBranch: () => outOfScope("git.checkoutBranch"),
     },
   };
-  return { handle, events, at, files };
+  return { handle, events, at };
 }
 
 const launch = (handle: SandboxHandle) =>
@@ -111,26 +106,25 @@ const launch = (handle: SandboxHandle) =>
     model: "claude-sonnet-5",
   });
 
-test("the launch script is written during the uploads, after its directory", async () => {
+test("the script directory is made during the uploads, and the script holding keys is written last", async () => {
   const { handle, at } = fakeSandbox();
   await launch(handle);
 
   expect(at("mkdir start")).toBeLessThan(at(`${PROMPT} end`));
-  expect(at("mkdir end")).toBeLessThan(at("script start"));
-  for (const step of ["script", "prep", PROMPT]) {
-    expect(at(`${step} end`)).toBeLessThan(at("clear start"));
+  for (const step of ["mkdir", "prep", PROMPT]) {
+    expect(at(`${step} end`)).toBeLessThan(at("script start"));
   }
+  expect(at("script end")).toBeLessThan(at("clear start"));
   expect(at("clear end")).toBeLessThan(at("launch start"));
 });
 
 test.each(["prompt upload", "provider prep"] as const)(
-  "a failed %s leaves no launch script behind and starts no runner",
+  "a failed %s writes no launch script and starts no runner",
   async (failing) => {
-    const { handle, events, files } = fakeSandbox(failing);
+    const { handle, events } = fakeSandbox(failing);
     await expect(launch(handle)).rejects.toThrow(`${failing} failed`);
 
-    expect(events).toContain("script end");
-    expect([...files].filter((path) => RUNTIME_SCRIPT.test(path))).toEqual([]);
+    expect(events).not.toContain("script start");
     expect(events).not.toContain("launch start");
   },
 );
