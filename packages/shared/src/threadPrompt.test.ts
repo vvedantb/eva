@@ -48,6 +48,7 @@ describe("threadPrompt", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(prompt).toContain("[reply 3] Ann Cole, 2026-12-16 09:12 UTC:");
     expect(prompt).toContain("Attachments: send-button.png");
+    expect(prompt).not.toContain("If people disagree with a change");
   });
 
   test("marks the asking message and ends with the short-reply rule", () => {
@@ -80,7 +81,7 @@ describe("threadPrompt", () => {
     expect(prompt).toContain("Make the Send button blue.");
   });
 
-  test("shows shipped work", () => {
+  test("shows shipped work and the coordinator's revert path", () => {
     const prompt = threadPrompt({
       surface: "coordinator",
       root,
@@ -100,5 +101,6 @@ describe("threadPrompt", () => {
     expect(prompt).toContain(
       'Task #12 "Green Send button", shipped (task status done). PR: https://github.com/acme/web/pull/40 (merged).',
     );
+    expect(prompt).toContain("message the task that made the change");
   });
 });
