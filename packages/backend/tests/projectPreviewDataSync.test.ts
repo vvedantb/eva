@@ -406,3 +406,52 @@ test("a config that does not parse fails the sync, and the fix runs the sync com
   expect(await preview.sync()).toMatchObject({ kind: "ready", commit: fixed });
   expect(runs("sync-runs")).toEqual([fixed]);
 }, 60_000);
+
+test("a push that waits for an auth env var does not block the sync command that sets it", async () => {
+  process.env.SANDBOX_SWAP_DISABLED = "1";
+  try {
+    const preview = await setUpPreview([SYNC_COMMAND], [CONVEX_COMMAND]);
+    await preview.sync();
+    const merged = commit("new auth env var", { "convex/auth.config.ts": "x\n" });
+    convexLaunch = {
+      log: "Environment variable CLERK_ISSUER is used in auth config file but its value was not set\n",
+    };
+    expect(await runTimersUntil(preview.sync(), () => {})).toMatchObject({
+      kind: "ready",
+      commit: merged,
+    });
+    expect(runs("sync-runs")).toEqual([merged]);
+  } finally {
+    delete process.env.SANDBOX_SWAP_DISABLED;
+  }
+}, 60_000);
+
+test("the wait for Convex ends early enough to report its log after a slow start", async () => {
+  process.env.SANDBOX_SWAP_DISABLED = "1";
+  const realNow = Date.now;
+  try {
+    const preview = await setUpPreview([SYNC_COMMAND], [CONVEX_COMMAND]);
+    await preview.sync();
+    commit("slow install", { "convex/seed.ts": "x\n" });
+    convexLaunch = { log: "Preparing Convex functions...\n" };
+    const startedAt = realNow();
+    let clock = startedAt;
+    Date.now = () => clock;
+    duringScriptWrite.push(async () => {
+      clock += 5 * 60_000;
+    });
+    expect(
+      await runTimersUntil(preview.sync(), () => {
+        clock += 1_000;
+      }),
+    ).toMatchObject({
+      kind: "failed",
+      logTail: expect.stringContaining("Preparing Convex functions"),
+    });
+    expect(clock - startedAt).toBeLessThan(9 * 60_000);
+    expect(runs("sync-runs")).toEqual([]);
+  } finally {
+    Date.now = realNow;
+    delete process.env.SANDBOX_SWAP_DISABLED;
+  }
+}, 60_000);

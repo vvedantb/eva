@@ -14,7 +14,10 @@ import {
   WORKSPACE_DIR,
   workspaceDirShell,
 } from "../_sandbox_runtime/helpers";
-import { waitForConvexReady } from "../_sandbox_runtime/convexReadiness";
+import {
+  CONVEX_READY_TIMEOUT_MS,
+  waitForConvexReady,
+} from "../_sandbox_runtime/convexReadiness";
 import { sandboxStillWanted } from "../_sandbox_runtime/execution";
 import { fetchBranchRefs } from "../_sandbox_runtime/git";
 import { readBranchAppCommands } from "../_sandbox_runtime/startupMarker";
@@ -28,6 +31,9 @@ import { sleep } from "../_shared/async";
 import { previewSyncArgs } from "./preview";
 
 const DAEMON_FAIL_FAST_WAIT_MS = 30_000;
+
+/** Convex stops an action after 10 minutes. The wait for `convex dev` ends before that, so its log still reaches the coordinator. */
+export const CONVEX_WAIT_ENDS_AFTER_MS = 8 * 60_000;
 
 const LOG_TAIL_LINES = 40;
 const MAX_COMMAND_OUTPUT_CHARS = 20_000;
@@ -110,6 +116,7 @@ async function syncPreview(
   ctx: ActionCtx,
   args: SyncArgs,
 ): Promise<SyncOutcome | null> {
+  const startedAt = Date.now();
   const vm = await runningHandle(ctx, args.repoId, args.sandboxId);
   if ("vmState" in vm) {
     return {
@@ -196,10 +203,19 @@ async function syncPreview(
     }
     if (syncCommands.length > 0) {
       if (launched.convexIndexes.length > 0) {
-        const convex = await waitForConvexReady(handle, launched.convexIndexes, () =>
-          sandboxStillWanted(ctx, args.sandboxId, args.sessionId),
+        const convex = await waitForConvexReady(
+          handle,
+          launched.convexIndexes,
+          () => sandboxStillWanted(ctx, args.sandboxId, args.sessionId),
+          {
+            timeoutMs: Math.min(
+              CONVEX_READY_TIMEOUT_MS,
+              startedAt + CONVEX_WAIT_ENDS_AFTER_MS - Date.now(),
+            ),
+            stopOnMissingAuthEnv: true,
+          },
         );
-        if (convex.kind !== "ready") {
+        if (convex.kind === "sandboxStopped" || convex.kind === "notReady") {
           const reason =
             convex.kind === "sandboxStopped"
               ? "The preview VM stopped during the sync. Start it with start_project_preview."
