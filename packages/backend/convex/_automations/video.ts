@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import type { StorageReader } from "convex/server";
+import type { StorageReader, StorageWriter } from "convex/server";
 import { repoBasePath } from "@eva/shared";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { authMutation } from "../functions";
@@ -14,19 +14,36 @@ import { resolveAutomationDoc } from "./systemAutomations";
 
 type RunVideo = NonNullable<Doc<"automationRuns">["video"]>;
 
-function videoStorageId(video: RunVideo | undefined) {
+function finishedVideo(video: RunVideo | undefined) {
   return video?.status === "ready" || video?.status === "published"
-    ? video.storageId
+    ? video
     : undefined;
+}
+
+async function deleteFiles(
+  storage: StorageWriter,
+  files: { storageId: Id<"_storage">; posterId?: Id<"_storage"> },
+): Promise<void> {
+  await Promise.all([
+    storage.delete(files.storageId),
+    files.posterId && storage.delete(files.posterId),
+  ]);
 }
 
 export async function runVideoUrl(
   storage: StorageReader,
   run: Doc<"automationRuns">,
 ): Promise<string | undefined> {
-  const storageId = videoStorageId(run.video);
-  if (storageId === undefined) return undefined;
-  return (await storage.getUrl(storageId)) ?? undefined;
+  const video = finishedVideo(run.video);
+  return video && ((await storage.getUrl(video.storageId)) ?? undefined);
+}
+
+export async function runVideoPosterUrl(
+  storage: StorageReader,
+  run: Doc<"automationRuns">,
+): Promise<string | undefined> {
+  const posterId = finishedVideo(run.video)?.posterId;
+  return posterId && ((await storage.getUrl(posterId)) ?? undefined);
 }
 
 export async function publishedVideoUrl(
@@ -62,9 +79,9 @@ async function startVideo(
       agent,
     }),
   );
-  const previous = videoStorageId(run.video);
+  const previous = finishedVideo(run.video);
   await ctx.db.patch(run._id, { video: { status: "making" } });
-  if (previous !== undefined) await ctx.storage.delete(previous);
+  if (previous) await deleteFiles(ctx.storage, previous);
 }
 
 export const startVideoAfterRun = internalMutation({
@@ -119,10 +136,10 @@ export const setRunVideoPublished = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const { run } = await loadRunWithAccess(ctx.db, ctx.userId, args.runId);
-    const storageId = videoStorageId(run.video);
-    if (storageId === undefined) throw new Error("This run has no video");
+    const video = finishedVideo(run.video);
+    if (!video) throw new Error("This run has no video");
     await ctx.db.patch(run._id, {
-      video: { status: args.published ? "published" : "ready", storageId },
+      video: { ...video, status: args.published ? "published" : "ready" },
     });
     return null;
   },
@@ -133,7 +150,7 @@ export const finishRunVideo = internalMutation({
   args: {
     runId: v.id("automationRuns"),
     outcome: v.union(
-      v.object({ storageId: v.string() }),
+      v.object({ storageId: v.string(), posterId: v.optional(v.string()) }),
       v.object({ error: v.string() }),
     ),
   },
@@ -144,12 +161,17 @@ export const finishRunVideo = internalMutation({
       "storageId" in outcome
         ? ctx.db.system.normalizeId("_storage", outcome.storageId)
         : null;
+    const posterId =
+      ("posterId" in outcome &&
+        outcome.posterId &&
+        ctx.db.system.normalizeId("_storage", outcome.posterId)) ||
+      undefined;
     if (run?.video?.status !== "making") {
-      if (storageId) await ctx.storage.delete(storageId);
+      if (storageId) await deleteFiles(ctx.storage, { storageId, posterId });
       return null;
     }
     const video: RunVideo = storageId
-      ? { status: "ready", storageId }
+      ? { status: "ready", storageId, posterId }
       : {
           status: "failed",
           error: "error" in outcome ? outcome.error : "The upload was lost",

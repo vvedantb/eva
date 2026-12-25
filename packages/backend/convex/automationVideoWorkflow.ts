@@ -89,17 +89,17 @@ export const automationVideoWorkflow = workflow.define({
           return;
         }
         try {
-          const storageId = await step.runAction(
+          const files = await step.runAction(
             internal.automationVideoActions.uploadVideo,
             { sandboxId, repoId: args.repoId },
           );
-          if (storageId === null) {
+          if (files === null) {
             await fail(result.result?.trim() || "The agent made no video");
             return;
           }
           await step.runMutation(internal.automations.finishRunVideo, {
             runId: args.runId,
-            outcome: { storageId },
+            outcome: files,
           });
         } catch (error) {
           await fail(errorMessage(error));

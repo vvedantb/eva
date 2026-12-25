@@ -195,16 +195,18 @@ describe("automation run email", () => {
   );
 
   test(
-    "an unpublished changelog video stays out of the changelog email",
+    "the changelog email shows the thumbnail only once its video is published",
     async () => {
       const f = await succeededRun({ emailAutoSend: true, title: CHANGELOG_AUTOMATION_TITLE });
       const storageId = await f.t.run((ctx) => ctx.storage.store(new Blob(["mp4"])));
-      const pathWhen = async (status: "ready" | "published") => {
-        await f.t.run((ctx) => ctx.db.patch(f.runId, { video: { status, storageId } }));
-        return (await f.forDelivery())?.videoPath;
+      const posterId = await f.t.run((ctx) => ctx.storage.store(new Blob(["jpeg"])));
+      const posterUrl = await f.t.run((ctx) => ctx.storage.getUrl(posterId));
+      const videoWhen = async (status: "ready" | "published") => {
+        await f.t.run((ctx) => ctx.db.patch(f.runId, { video: { status, storageId, posterId } }));
+        return (await f.forDelivery())?.video;
       };
-      expect(await pathWhen("ready")).toBeUndefined();
-      expect(await pathWhen("published")).toBe("/whats-new");
+      expect(await videoWhen("ready")).toBeUndefined();
+      expect(await videoWhen("published")).toEqual({ path: "/whats-new", posterUrl: posterUrl ?? "" });
     },
     TIMEOUT_MS,
   );

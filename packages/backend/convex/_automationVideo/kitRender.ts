@@ -241,6 +241,8 @@ const chromeMode = chrome ? "chrome-for-testing" : "headless-shell";
 const settings = { browserExecutable: chrome, chromeMode, logLevel: "error" };
 const serveUrl = await bundle({ entryPoint: resolve("src/index.jsx") });
 const composition = await selectComposition({ serveUrl, id: "Video", ...settings });
+const poster = await selectComposition({ serveUrl, id: "Poster", ...settings });
+await renderStill({ serveUrl, composition: poster, output: "out/poster.jpeg", imageFormat: "jpeg", jpegQuality: 88, scale: 2 / 3, ...settings });
 
 const writeSheet = (input, filter) => {
   const layout = filter + "scale=800:-1,tile=3x" + Math.ceil(frames.length / 3);

@@ -1,8 +1,8 @@
 /** How the video looks: the titles, the camera, the cursor and the cuts. */
-export const INDEX = String.raw`import { cancelRender, Composition, continueRender, delayRender, registerRoot, staticFile } from "remotion";
+export const INDEX = String.raw`import { cancelRender, Composition, continueRender, delayRender, registerRoot, staticFile, Still } from "remotion";
 import { FPS } from "../timeline.mjs";
 import story from "./resolved.json";
-import { Video } from "./Video.jsx";
+import { Poster, Video } from "./Video.jsx";
 
 if (story.font) {
   const waiting = delayRender("Loading the font");
@@ -13,15 +13,18 @@ if (story.font) {
 }
 
 registerRoot(() => (
-  <Composition
-    id="Video"
-    component={Video}
-    defaultProps={{ story }}
-    width={1920}
-    height={1080}
-    fps={FPS}
-    durationInFrames={story.frames}
-  />
+  <>
+    <Composition
+      id="Video"
+      component={Video}
+      defaultProps={{ story }}
+      width={1920}
+      height={1080}
+      fps={FPS}
+      durationInFrames={story.frames}
+    />
+    <Still id="Poster" component={Poster} defaultProps={{ story }} width={1920} height={1080} />
+  </>
 ));
 `;
 
@@ -37,8 +40,7 @@ const GRAIN =
 export function Video({ story }) {
   const { theme, scenes } = story;
   return (
-    <AbsoluteFill style={{ background: theme.background, color: theme.foreground, fontFamily: FONT }}>
-      <Backdrop theme={theme} />
+    <Stage theme={theme}>
       {scenes.map((scene, index) => {
         const isLast = index === scenes.length - 1;
         return (
@@ -49,8 +51,33 @@ export function Video({ story }) {
           </Sequence>
         );
       })}
-      <AbsoluteFill style={{ backgroundImage: GRAIN, opacity: 0.045, mixBlendMode: "overlay" }} />
       <Html5Audio src={staticFile("music.wav")} />
+    </Stage>
+  );
+}
+
+/** The still that emails link to the video with. It shows no recording, because anyone with its address can open it. */
+export function Poster({ story }) {
+  const { theme } = story;
+  const scene = story.scenes.find(({ kind }) => kind === "title") ?? { ...story.scenes[0], text: "" };
+  return (
+    <Stage theme={theme}>
+      <Card scene={{ ...scene, kind: "title" }} story={story}>
+        <svg width="190" height="190" viewBox="0 0 190 190" style={{ marginTop: 62 }}>
+          <circle cx="95" cy="95" r="95" fill={theme.foreground} />
+          <path d="M76 59.5v71l59-35.5z" fill={theme.background} stroke={theme.background} strokeWidth="9" strokeLinejoin="round" />
+        </svg>
+      </Card>
+    </Stage>
+  );
+}
+
+function Stage({ theme, children }) {
+  return (
+    <AbsoluteFill style={{ background: theme.background, color: theme.foreground, fontFamily: FONT }}>
+      <Backdrop theme={theme} />
+      {children}
+      <AbsoluteFill style={{ backgroundImage: GRAIN, opacity: 0.045, mixBlendMode: "overlay" }} />
     </AbsoluteFill>
   );
 }
@@ -108,7 +135,7 @@ function Scene({ scene, story }) {
   return <Card scene={scene} story={story} />;
 }
 
-function Card({ scene, story }) {
+function Card({ scene, story, children }) {
   const { theme, logo } = story;
   const frame = useCurrentFrame();
   // The opening title is there from frame 0, because players show that frame as the still.
@@ -140,6 +167,7 @@ function Card({ scene, story }) {
       ) : null}
       <Words text={scene.title} delay={start + 6} theme={theme} size={148} />
       {scene.text ? <div style={{ fontSize: 46, color: theme.muted, marginTop: 34, ...line }}>{scene.text}</div> : null}
+      {children}
     </AbsoluteFill>
   );
 }

@@ -1065,8 +1065,11 @@ export const automationRunEmailValidator = v.object({
 /** The video of a run's report. A person publishes it to What's New. */
 export const automationRunVideoValidator = v.union(
   v.object({ status: v.literal("making") }),
-  v.object({ status: v.literal("ready"), storageId: v.id("_storage") }),
-  v.object({ status: v.literal("published"), storageId: v.id("_storage") }),
+  v.object({
+    status: v.union(v.literal("ready"), v.literal("published")),
+    storageId: v.id("_storage"),
+    posterId: v.optional(v.id("_storage")),
+  }),
   v.object({ status: v.literal("failed"), error: v.string() }),
 );
 

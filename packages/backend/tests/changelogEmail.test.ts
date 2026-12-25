@@ -46,7 +46,7 @@ describe("buildChangelogEmailHtml", () => {
     appUrl: "https://app.example.com/",
     changelog,
     publishedAt: Date.UTC(2026, 9, 19, 3),
-    videoPath: undefined,
+    video: undefined,
     feedbackUrl: (f) =>
       `https://site.example/vote?vote=${f.vote}${"itemIndex" in f ? `&item=${f.itemIndex}` : ""}`,
   });

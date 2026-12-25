@@ -4,6 +4,7 @@ import { DEMO, INDEX, MOTION, STORY, VIDEO } from "./kitScenes";
 
 export const VIDEO_KIT_DIR = "/tmp/run-video";
 export const VIDEO_OUTPUT_PATH = `${VIDEO_KIT_DIR}/out/video.mp4`;
+export const VIDEO_POSTER_PATH = `${VIDEO_KIT_DIR}/out/poster.jpeg`;
 
 /**
  * The Remotion project Eva writes into the sandbox before the video agent

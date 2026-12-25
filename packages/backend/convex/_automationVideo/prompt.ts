@@ -23,7 +23,7 @@ A Remotion project is ready in \`${VIDEO_KIT_DIR}\`. Install it first: \`cd ${VI
 - \`film.mjs\`: films one feature from a shot list. It logs every action, so the video can draw the cursor and move the camera in time with it.
 - \`src/story.json\`: the scenes. Replace every example scene.
 - \`src/Video.jsx\`, \`src/Demo.jsx\` and \`src/motion.jsx\`: how the scenes look and move. Change them only to fix a fault that you see.
-- \`node make.mjs --check\`: puts frames from every scene in \`out/sheet.png\` in about 20 seconds, without a render. \`node make.mjs\` writes the music and renders \`out/video.mp4\` at 60 frames a second. A render takes 5 to 10 minutes, so run it in the background, send its output to a log file and read that log every 2 minutes until it exits.
+- \`node make.mjs --check\`: puts frames from every scene in \`out/sheet.png\` in about 20 seconds, without a render. It also makes \`out/poster.jpeg\`, the picture that emails use as the link to the video. \`node make.mjs\` writes the music and renders \`out/video.mp4\` at 60 frames a second. A render takes 5 to 10 minutes, so run it in the background, send its output to a log file and read that log every 2 minutes until it exits.
 
 If the repo has a Remotion or launch-video skill, read it for brand, colour and caption rules only. Ignore its project, scripts, size, camera and render steps, also when it says not to zoom: use this project.
 
@@ -70,6 +70,7 @@ Many people will see this video. The database behind the app can hold copies of 
 
 ## Check before you finish
 - Every edge of \`out/sheet.png\`: no cut-off text, no spinner, no error, no empty page, no example scene.
+- \`out/poster.jpeg\`: the title and the play button are whole and do not touch.
 - Each demo shows what its title says.
 - In every close-up, the target is whole and readable, and the caption does not cover it.
 - The cursor sits on the thing it clicks.
