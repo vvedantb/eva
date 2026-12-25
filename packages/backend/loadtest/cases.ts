@@ -85,6 +85,7 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("githubRepos.listActiveSessionStarters", "sidebar badges", api.githubRepos.listActiveSessionStarters, () => ({})),
   q("githubRepos.listActiveSandboxCounts", "sidebar badges", api.githubRepos.listActiveSandboxCounts, () => ({})),
   q("sessions.list", "sessions sidebar", api.sessions.list, (r) => ({ repoId: r.repoId })),
+  q("sessions.listTodo", "sessions sidebar", api.sessions.listTodo, (r) => ({ repoId: r.repoId })),
   q("sessions.listRepos", "session header", api.sessions.listRepos, (r) => ({ sessionId: r.sessionId })),
   q("messages.listByParent", "chat transcript", api.messages.listByParent, (r) => ({ parentId: r.mainChatId })),
   q("sessions.getByNumId", "session open", api.sessions.getByNumId, (r) => ({ repoId: r.repoId, numId: 1 })),

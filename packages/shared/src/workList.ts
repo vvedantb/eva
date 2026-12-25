@@ -7,10 +7,11 @@ import {
 } from "./sandboxStatus";
 import { sessionActivityAt, sortAppsForSidebar, type AppSortOrder, type SessionSortOrder } from "./sessionList";
 
-const WORK_SECTIONS = ["needs_you", "unread", "working", "awake", "projects", "sessions"] as const;
+const WORK_SECTIONS = ["needs_you", "unread", "working", "awake", "todo", "projects", "sessions"] as const;
 /**
  * The sections of the Work list (web sidebar, phone) when grouped by status,
- * in display order. The first four mix projects and sessions; work whose
+ * in display order. The first four mix projects and sessions; To Do holds
+ * the viewer's personal sessions that have not started; work whose
  * sandbox is asleep splits into Projects and Sessions, which always show
  * because their headings hold the Board and Timeline buttons.
  */
@@ -21,6 +22,7 @@ export const WORK_SECTION_LABELS: Record<WorkSection, string> = {
   unread: "Unread",
   working: "Working",
   awake: "Awake",
+  todo: "To Do",
   projects: "Projects",
   sessions: "Sessions",
 };
@@ -33,6 +35,7 @@ interface SessionFields {
   status: SandboxStatus;
   sandboxError?: string;
   hasUnread: boolean;
+  workStatus?: string;
 }
 
 interface ProjectFields {
@@ -99,6 +102,7 @@ function workSection(item: AnyWorkItem, unreadOf: UnreadOf): WorkSection {
   if (unreadOf({ _id: item._id, hasUnread: workItemUnread(item) })) return "unread";
   const sandbox = workItemSandbox(item);
   if (sandbox === "active" || sandbox === "starting") return "awake";
+  if (item.kind === "session" && item.session.workStatus === "todo") return "todo";
   return item.kind === "project" ? "projects" : "sessions";
 }
 

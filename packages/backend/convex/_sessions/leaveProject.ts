@@ -4,8 +4,8 @@ import { loadWorkSession } from "./record";
 
 /**
  * A project session leaves its project and becomes a standalone session: it
- * keeps its chat, branch and PRs, and while In Progress the project's place on
- * or off the Board. A Draft stays a Draft.
+ * keeps its chat, branch and PRs, and until Done the project's place on or
+ * off the Board. A Draft stays a Draft.
  */
 export async function taskLeavesProject(
   ctx: MutationCtx,
@@ -20,7 +20,10 @@ export async function taskLeavesProject(
   const becomesSession = session.workStatus !== "draft" && session.origin !== "session";
   await ctx.db.patch(sessionId, {
     projectId: undefined,
-    personal: session.workStatus === "in_progress" ? project?.personal : undefined,
+    personal:
+      session.workStatus === "todo" || session.workStatus === "in_progress"
+        ? project?.personal
+        : undefined,
     origin: becomesSession ? "session" : session.origin,
   });
 }

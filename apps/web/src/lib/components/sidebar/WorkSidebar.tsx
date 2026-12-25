@@ -9,6 +9,8 @@ import {
 } from "@eva/shared/workRows";
 import { useState } from "react";
 import { CenteredSpinner, cn, useRequestConfirm } from "@vvedantb/ui";
+import { ArchiveTaskDialog } from "@/lib/components/quick-tasks/_components/ArchiveTaskDialog";
+import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { WorkAppGroup } from "@/lib/components/sidebar/_components/WorkAppGroup";
 import {
   isWorkRowOpen,
@@ -50,6 +52,10 @@ export function WorkSidebar({
   const [renameValue, setRenameValue] = useState("");
   const [sessionToMarkDone, setSessionToMarkDone] =
     useState<SessionMarkDoneTarget | null>(null);
+  const [sessionToDelete, setSessionToDelete] = useState<{
+    session: WorkSession;
+    repo: WorkApp;
+  } | null>(null);
 
   const onRenameRequest = (session: WorkSession) => {
     setSessionToRename({ session });
@@ -69,7 +75,14 @@ export function WorkSidebar({
       },
     );
   };
-  const listProps = { pathname, onNavigate, onRenameRequest, onMarkDoneRequest };
+  const listProps = {
+    pathname,
+    onNavigate,
+    onRenameRequest,
+    onMarkDoneRequest,
+    onDeleteRequest: (session: WorkSession, repo: WorkApp) =>
+      setSessionToDelete({ session, repo }),
+  };
 
   return (
     <>
@@ -99,6 +112,16 @@ export function WorkSidebar({
         onCloseMarkDone={() => setSessionToMarkDone(null)}
         onMarkedDone={onNavigate}
       />
+      {sessionToDelete ? (
+        <AppRepoScope app={sessionToDelete.repo}>
+          <ArchiveTaskDialog
+            open
+            onClose={() => setSessionToDelete(null)}
+            taskId={sessionToDelete.session._id}
+            taskTitle={sessionToDelete.session.title}
+          />
+        </AppRepoScope>
+      ) : null}
     </>
   );
 }

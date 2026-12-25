@@ -22,6 +22,7 @@ export interface WorkRowActions {
   onNavigate?: () => void;
   onRenameRequest: (session: WorkSession) => void;
   onMarkDoneRequest: (session: WorkSession, repo: WorkApp) => void;
+  onDeleteRequest: (session: WorkSession, repo: WorkApp) => void;
 }
 
 export function isWorkRowOpen(row: WorkRow, pathname: string): boolean {
@@ -91,6 +92,7 @@ function SessionRow({
   onNavigate,
   onRenameRequest,
   onMarkDoneRequest,
+  onDeleteRequest,
 }: WorkRowActions & {
   session: WorkSession;
   repo: WorkApp;
@@ -105,6 +107,7 @@ function SessionRow({
       onNavigate={onNavigate}
       onRenameRequest={onRenameRequest}
       onMarkDoneRequest={(target) => onMarkDoneRequest(target, repo)}
+      onDeleteRequest={(target) => onDeleteRequest(target, repo)}
       onForkNavigate={(segment) => {
         void navigate({ to: `${repoBasePaths(repo)[0]}/sessions/${segment}` });
         onNavigate?.();

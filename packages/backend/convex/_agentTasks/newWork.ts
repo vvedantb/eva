@@ -9,7 +9,7 @@ import { taskSubmissionValidator } from "./execution";
 /**
  * The New dialog's one submit, web and phone. "Run now" without a project
  * starts a session, the prompt as its first message. A project's run, "Save
- * to board" and "Schedule" file the work (from the loaded Draft when
+ * for later" and "Schedule" file the work (from the loaded Draft when
  * `draftId` is set). A Draft is deleted once its session starts. `session`
  * is set when a session started, so the app can open its chat.
  */

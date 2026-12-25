@@ -66,7 +66,7 @@ export const setOnBoard = authMutation({
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
     const action = boardAction(session, await boardViewer(ctx.db, session.repoId, ctx.userId));
     if (action === null) {
-      throw new ConvexError("Only the person who started a running session, or a team owner, can change this.");
+      throw new ConvexError("Only the person who started the session, or a team owner, can change this.");
     }
     if (action === (args.onBoard ? "add" : "remove")) {
       await ctx.db.patch(args.id, { personal: args.onBoard ? undefined : true });
