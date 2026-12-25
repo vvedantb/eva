@@ -22,8 +22,8 @@ function project(_id: string, at: number, fields: { running?: boolean; asksYou?:
   };
 }
 
-function sectionIds(items: Parameters<typeof workSections>[0], { sandboxHidden = false, unreadOf = liveUnread }: { sandboxHidden?: boolean; unreadOf?: UnreadOf } = {}) {
-  return workSections(items, { order: "updated_at", sandboxHidden, unreadOf }).map((section) => [
+function sectionIds(items: Parameters<typeof workSections>[0], { unreadOf = liveUnread }: { unreadOf?: UnreadOf } = {}) {
+  return workSections(items, { order: "updated_at", unreadOf }).map((section) => [
     section.key,
     section.rows.map((row) => row._id),
   ]);
@@ -66,18 +66,6 @@ describe("Work list by status", () => {
 
   test("Projects and Sessions show even with no rows", () => {
     expect(sectionIds([])).toEqual([["projects", []], ["sessions", []]]);
-  });
-
-  test("with the sandbox hidden, awake work stays under its kind and running work stays in Working", () => {
-    expect(
-      sectionIds([project("p-awake", 1, { awake: true }), session("s-awake", 2, { awake: true }), session("s-running", 3, { isExecuting: true })], {
-        sandboxHidden: true,
-      }),
-    ).toEqual([
-      ["working", ["s-running"]],
-      ["projects", ["p-awake"]],
-      ["sessions", ["s-awake"]],
-    ]);
   });
 
   test("the open chat keeps the section it had when it opened", () => {

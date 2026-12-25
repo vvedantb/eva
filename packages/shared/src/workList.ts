@@ -92,13 +92,13 @@ function sortWorkItems<Item extends AnyWorkItem>(items: readonly Item[], order: 
   return [...items].sort((a, b) => sortedAt(b) - sortedAt(a));
 }
 
-function workSection(item: AnyWorkItem, sandboxHidden: boolean, unreadOf: UnreadOf): WorkSection {
+function workSection(item: AnyWorkItem, unreadOf: UnreadOf): WorkSection {
   const mark = workItemMark(item);
   if (mark === "awaiting_answer") return "needs_you";
   if (mark === "running") return "working";
   if (unreadOf({ _id: item._id, hasUnread: workItemUnread(item) })) return "unread";
   const sandbox = workItemSandbox(item);
-  if (!sandboxHidden && (sandbox === "active" || sandbox === "starting")) return "awake";
+  if (sandbox === "active" || sandbox === "starting") return "awake";
   return item.kind === "project" ? "projects" : "sessions";
 }
 
@@ -106,20 +106,18 @@ function workSection(item: AnyWorkItem, sandboxHidden: boolean, unreadOf: Unread
  * The Work list grouped by status: each row once (a linked-in session shows
  * under the first app that lists it), in the first section that fits. Working
  * holds the rows where Eva runs a turn, Awake the rows whose sandbox is only
- * on. With the sandbox hidden (Simple view), awake rows stay with the sleeping
- * rows, since the user cannot see or change the sandbox there. Only Projects
- * and Sessions show when empty.
+ * on. Only Projects and Sessions show when empty.
  */
 export function workSections<Item extends AnyWorkItem>(
   items: readonly Item[],
-  { order, sandboxHidden, unreadOf }: { order: SessionSortOrder; sandboxHidden: boolean; unreadOf: UnreadOf },
+  { order, unreadOf }: { order: SessionSortOrder; unreadOf: UnreadOf },
 ): Array<{ key: WorkSection; label: string; rows: Item[] }> {
   const bySection = new Map<WorkSection, Item[]>();
   const seen = new Set<string>();
   for (const item of sortWorkItems(items, order)) {
     if (seen.has(item._id)) continue;
     seen.add(item._id);
-    const section = workSection(item, sandboxHidden, unreadOf);
+    const section = workSection(item, unreadOf);
     bySection.set(section, [...(bySection.get(section) ?? []), item]);
   }
   return WORK_SECTIONS.flatMap((key) => {

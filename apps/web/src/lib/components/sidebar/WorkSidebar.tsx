@@ -1,7 +1,6 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { workAppGroups, workItemUnread, workSections } from "@eva/shared";
-import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   useWorkRows,
   type WorkApp,
@@ -109,14 +108,12 @@ function StatusList({
   ...actions
 }: WorkRowActions & { rows: WorkRow[] }) {
   const { settings } = useSessionsSidebarSettings();
-  const sandboxHidden = useSimpleViewPart("sandboxControls");
   const openRow = rows.find((row) => isWorkRowOpen(row, actions.pathname));
   const unreadOf = useOpenChatUnread(
     openRow && { _id: openRow._id, hasUnread: workItemUnread(openRow) },
   );
   const sections = workSections(rows, {
     order: settings.sessionSortOrder,
-    sandboxHidden,
     unreadOf,
   });
   return (
