@@ -93,16 +93,19 @@ async function latestRealAssistantReply(
 ): Promise<string | undefined> {
   const chat = await findMainChat(db, session._id);
   if (!chat) return undefined;
-  const recent = await db
+  let scanned = 0;
+  for await (const row of db
     .query("messages")
     .withIndex("by_parent_and_role", (q) =>
       q.eq("parentId", chat._id).eq("role", "assistant"),
     )
-    .order("desc")
-    .take(ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY);
-  return recent
-    .find((row) => isAgentTranscriptMessage(row) && row.content.trim() !== "")
-    ?.content.trim();
+    .order("desc")) {
+    const text = row.content.trim();
+    if (isAgentTranscriptMessage(row) && text !== "") return text;
+    scanned += 1;
+    if (scanned >= ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY) break;
+  }
+  return undefined;
 }
 
 async function taskRow(

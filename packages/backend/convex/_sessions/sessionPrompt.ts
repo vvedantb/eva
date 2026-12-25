@@ -332,7 +332,10 @@ export async function buildSessionPrompt(
       resendContext: args.resendContext === true,
       repoSystemPrompt: repo.systemPrompt ?? "",
     }),
-    readHandoffHistory(ctx, chat._id),
+    readHandoffHistory(ctx, chat._id, {
+      kind: "prompt",
+      incomingModel: args.model,
+    }),
     peopleSaidBlock(ctx, chat._id, {
       withMessageIds: sessionOwner(session).kind === "project",
     }),

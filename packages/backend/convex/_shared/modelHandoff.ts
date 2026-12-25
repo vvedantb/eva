@@ -64,10 +64,34 @@ function eligibleTranscriptMessage(message: HandoffMessage): boolean {
   );
 }
 
+function isUserTurn(message: HandoffMessage): boolean {
+  return message.role === "user" && message.isSystemAlert !== true;
+}
+
+function isDeliveredReply(message: HandoffMessage): boolean {
+  return (
+    message.role === "assistant" &&
+    message.finishedAt !== undefined &&
+    eligibleTranscriptMessage(message)
+  );
+}
+
+function isProviderCheckpoint(
+  message: HandoffMessage,
+  provider: AIProvider,
+): boolean {
+  return (
+    message.role === "assistant" &&
+    message.finishedAt !== undefined &&
+    message.model !== undefined &&
+    getAIModelProvider(message.model) === provider
+  );
+}
+
 function currentUserIndex(messages: ReadonlyArray<HandoffMessage>): number {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (message && message.role === "user" && message.isSystemAlert !== true) {
+    if (message && isUserTurn(message)) {
       return index;
     }
   }
@@ -80,12 +104,7 @@ function previousUserModel(
 ): string | undefined {
   for (let index = beforeIndex - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (
-      message &&
-      message.role === "user" &&
-      message.isSystemAlert !== true &&
-      message.model !== undefined
-    ) {
+    if (message && isUserTurn(message) && message.model !== undefined) {
       return normalizeAIModel(message.model);
     }
   }
@@ -100,13 +119,7 @@ function successfulProviderCheckpoint(
   const incomingProvider = getAIModelProvider(incomingModel);
   for (let index = beforeIndex - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (
-      message &&
-      message.role === "assistant" &&
-      message.finishedAt !== undefined &&
-      message.model !== undefined &&
-      getAIModelProvider(message.model) === incomingProvider
-    ) {
+    if (message && isProviderCheckpoint(message, incomingProvider)) {
       return index;
     }
   }
@@ -169,16 +182,15 @@ export function buildHandoffContextBlock(
   ].join("\n");
 }
 
-export function detectModelHandoffFromMessages(
+function detectProviderChange(
   messages: ReadonlyArray<HandoffMessage>,
-  incomingModelInput: string,
+  incomingModel: string,
   fallbackPreviousProvider: AIProvider | undefined,
-): ModelHandoff {
-  const incomingModel = normalizeAIModel(incomingModelInput);
+): { alertContent: string; currentIndex: number } | null {
   const currentIndex = currentUserIndex(messages);
-  if (currentIndex < 0) return { kind: "none" };
+  if (currentIndex < 0) return null;
   if (!messages.slice(0, currentIndex).some(eligibleTranscriptMessage)) {
-    return { kind: "none" };
+    return null;
   }
 
   const previousModel = previousUserModel(messages, currentIndex);
@@ -188,7 +200,7 @@ export function detectModelHandoffFromMessages(
       : getAIModelProvider(previousModel);
   const incomingProvider = getAIModelProvider(incomingModel);
   if (previousProvider === undefined || previousProvider === incomingProvider) {
-    return { kind: "none" };
+    return null;
   }
 
   const fromLabel =
@@ -197,33 +209,77 @@ export function detectModelHandoffFromMessages(
       : `${modelLabel(previousModel)} (${PROVIDER_HANDOFF_LABELS[previousProvider]})`;
   const toLabel = `${modelLabel(incomingModel)} (${PROVIDER_HANDOFF_LABELS[incomingProvider]})`;
   return {
-    kind: "handoff",
     alertContent: `Handed off from ${fromLabel} to ${toLabel}`,
+    currentIndex,
+  };
+}
+
+export function detectModelHandoffFromMessages(
+  messages: ReadonlyArray<HandoffMessage>,
+  incomingModelInput: string,
+  fallbackPreviousProvider: AIProvider | undefined,
+): ModelHandoff {
+  const incomingModel = normalizeAIModel(incomingModelInput);
+  const change = detectProviderChange(
+    messages,
+    incomingModel,
+    fallbackPreviousProvider,
+  );
+  if (change === null) return { kind: "none" };
+  return {
+    kind: "handoff",
+    alertContent: change.alertContent,
     contextBlock: buildHandoffContextBlock(
       messages,
       incomingModel,
-      currentIndex,
+      change.currentIndex,
     ),
   };
 }
 
-export async function detectModelHandoff(
-  ctx: QueryCtx,
-  parentId: HandoffParentId,
-  incomingModel: string,
-  fallbackPreviousProvider: AIProvider | undefined,
-): Promise<ModelHandoff> {
-  return detectModelHandoffFromMessages(
-    await readHandoffHistory(ctx, parentId),
-    incomingModel,
-    fallbackPreviousProvider,
-  );
+type HandoffHistoryUse = { kind: "alert" | "prompt"; incomingModel: string };
+
+function handoffHistorySettled(
+  use: HandoffHistoryUse,
+): (message: HandoffMessage) => boolean {
+  const incomingProvider = getAIModelProvider(use.incomingModel);
+  let currentSeen = false;
+  let previousProvider: AIProvider | undefined;
+  let eligibleSeen = false;
+  let deliveredSeen = false;
+  let checkpointSeen = false;
+  return (message) => {
+    if (!currentSeen) {
+      currentSeen = isUserTurn(message);
+      return false;
+    }
+    if (isUserTurn(message) && message.model !== undefined) {
+      previousProvider ??= getAIModelProvider(message.model);
+    }
+    eligibleSeen ||= eligibleTranscriptMessage(message);
+    deliveredSeen ||= isDeliveredReply(message);
+    checkpointSeen ||= isProviderCheckpoint(message, incomingProvider);
+    if (previousProvider === undefined) return false;
+    const sameProvider = previousProvider === incomingProvider;
+    return use.kind === "alert"
+      ? sameProvider || eligibleSeen
+      : deliveredSeen && (sameProvider || checkpointSeen);
+  };
 }
 
+/**
+ * The newest rows, oldest first, back to where no older row can change the
+ * answer. "alert" answers whether the provider changed. "prompt" also answers
+ * the context block, `hasDeliveredTurn` and `lastTurnPublishFailure`, which a
+ * delivered reply settles.
+ */
 export async function readHandoffHistory(
   ctx: QueryCtx,
   parentId: HandoffParentId,
+  use: HandoffHistoryUse,
 ): Promise<Doc<"messages">[]> {
+  const isSettledBy = handoffHistorySettled(use);
+  let settled = false;
   const newestFirst: Doc<"messages">[] = [];
   let bytes = 0;
   let before: number | undefined;
@@ -241,9 +297,11 @@ export async function readHandoffHistory(
       if (isTaskEvent(message)) continue;
       newestFirst.push(message);
       bytes += JSON.stringify(message).length;
+      settled ||= isSettledBy(message);
     }
     const oldest = batch.at(-1);
     if (
+      settled ||
       oldest === undefined ||
       batch.length < HANDOFF_SCAN_BATCH ||
       bytes >= HANDOFF_SCAN_BYTE_BUDGET
@@ -262,17 +320,16 @@ export async function maybeInsertModelHandoffAlert(
   fallbackPreviousProvider: AIProvider | undefined,
   replyTo?: Id<"messages">,
 ): Promise<void> {
-  const handoff = await detectModelHandoff(
-    ctx,
-    parentId,
-    incomingModel,
+  const change = detectProviderChange(
+    await readHandoffHistory(ctx, parentId, { kind: "alert", incomingModel }),
+    normalizeAIModel(incomingModel),
     fallbackPreviousProvider,
   );
-  if (handoff.kind !== "handoff") return;
+  if (change === null) return;
   await ctx.db.insert("messages", {
     parentId,
     role: "assistant",
-    content: handoff.alertContent,
+    content: change.alertContent,
     timestamp: Date.now(),
     isSystemAlert: true,
     replyTo,
@@ -285,14 +342,7 @@ export function hasDeliveredTurn(
 ): boolean {
   const currentIndex = currentUserIndex(messages);
   if (currentIndex < 0) return false;
-  return messages
-    .slice(0, currentIndex)
-    .some(
-      (message) =>
-        message.role === "assistant" &&
-        message.finishedAt !== undefined &&
-        eligibleTranscriptMessage(message),
-    );
+  return messages.slice(0, currentIndex).some(isDeliveredReply);
 }
 
 export async function prependModelHandoffContext(

@@ -4,9 +4,16 @@ import schema from "../convex/schema";
 import {
   buildHandoffContextBlock,
   detectModelHandoffFromMessages,
+  hasDeliveredTurn,
+  maybeInsertModelHandoffAlert,
   readHandoffHistory,
   type HandoffMessage,
 } from "../convex/_shared/modelHandoff";
+import type { MutationCtx } from "../convex/_generated/server";
+import {
+  lastTurnPublishFailure,
+  PUBLISH_FAILURE_ALERT_TITLE,
+} from "../convex/_sessions/resultTarget";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
 
@@ -217,28 +224,120 @@ describe("model handoff context", () => {
   });
 });
 
+async function insertChat(ctx: MutationCtx) {
+  const userId = await ctx.db.insert("users", { clerkId: "clerk|handoff" });
+  const repoId = await ctx.db.insert("githubRepos", {
+    owner: "vvedantb",
+    name: "eva",
+    installationId: 1,
+    connectedBy: userId,
+  });
+  const sessionId = await insertStandaloneSession(ctx.db, {
+    repoId,
+    userId,
+    title: "Long chat",
+    status: "active",
+  });
+  return await ctx.db.insert("sessionChats", { sessionId, repoId, userId });
+}
+
+const CLAUDE = "claude:opus";
+const CODEX = "codex:gpt-5.6-sol";
+const user = (content: string, model?: typeof CLAUDE | typeof CODEX) =>
+  ({ role: "user", content, model }) as const;
+const reply = (content: string, model?: typeof CLAUDE | typeof CODEX) =>
+  ({ role: "assistant", content, model, finishedAt: 1 }) as const;
+const unfinished = (content: string) =>
+  ({ role: "assistant", content }) as const;
+const alert = (content: string) =>
+  ({ role: "assistant", content, isSystemAlert: true }) as const;
+const claudeTurns = Array.from({ length: 10 }, (_, index) => [
+  user(`ask ${index}`, CLAUDE),
+  reply(`answer ${index}`, CLAUDE),
+]).flat();
+const quietTail = Array.from({ length: 12 }, () => alert("Sandbox restarted"));
+
 describe("readHandoffHistory", () => {
+  it.each([
+    ["same provider", [...claudeTurns, user("now", CLAUDE)], CLAUDE],
+    ["first switch, no checkpoint", [...claudeTurns, user("now", CODEX)], CODEX],
+    [
+      "switch back to an old checkpoint",
+      [...claudeTurns, user("codex ask", CODEX), reply("codex answer", CODEX), ...quietTail, user("now", CLAUDE)],
+      CLAUDE,
+    ],
+    [
+      "previous model hidden behind unstamped turns",
+      [...claudeTurns, ...Array.from({ length: 6 }, () => user("no stamp")), user("now", CODEX)],
+      CODEX,
+    ],
+    [
+      "the only delivered reply is far back",
+      [user("first", CLAUDE), reply("done", CLAUDE), ...Array.from({ length: 9 }, () => [user("retry", CLAUDE), unfinished("")]).flat(), user("now", CLAUDE)],
+      CLAUDE,
+    ],
+    [
+      "publish failure behind other alerts",
+      [...claudeTurns, alert(PUBLISH_FAILURE_ALERT_TITLE), ...quietTail, user("now", CLAUDE), unfinished("")],
+      CLAUDE,
+    ],
+    [
+      "blank checkpoint before the only text",
+      [user("only text", CODEX), user("", CODEX), reply("", CLAUDE), user("", CODEX), ...quietTail, user("now", CLAUDE)],
+      CLAUDE,
+    ],
+  ])("answers as the whole chat does: %s", async (_name, rows, model) => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      const chatId = await insertChat(ctx);
+      for (const row of rows) {
+        await ctx.db.insert("messages", { parentId: chatId, timestamp: 1, ...row });
+      }
+      const window = await readHandoffHistory(ctx, chatId, {
+        kind: "prompt",
+        incomingModel: model,
+      });
+      const whole = detectModelHandoffFromMessages(rows, model, "claude");
+      expect(detectModelHandoffFromMessages(window, model, "claude")).toEqual(whole);
+      expect(hasDeliveredTurn(window)).toBe(hasDeliveredTurn(rows));
+      expect(lastTurnPublishFailure(window)).toBe(lastTurnPublishFailure(rows));
+
+      await maybeInsertModelHandoffAlert(ctx, chatId, model, "claude");
+      const newest = await ctx.db
+        .query("messages")
+        .withIndex("by_parent", (q) => q.eq("parentId", chatId))
+        .order("desc")
+        .first();
+      expect(newest?.content).toBe(
+        whole.kind === "handoff" ? whole.alertContent : rows.at(-1)?.content,
+      );
+    });
+  });
+
+  it("stops at the previous turn when the provider has not changed", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      const chatId = await insertChat(ctx);
+      for (const row of [...claudeTurns, user("now", CLAUDE)]) {
+        await ctx.db.insert("messages", { parentId: chatId, timestamp: 1, ...row });
+      }
+      const window = await readHandoffHistory(ctx, chatId, {
+        kind: "prompt",
+        incomingModel: CLAUDE,
+      });
+      expect(window.map((row) => row.content)).toEqual([
+        "answer 8",
+        "ask 9",
+        "answer 9",
+        "now",
+      ]);
+    });
+  });
+
   it("stops at the byte budget on a chat of large rows", async () => {
     const t = convexTest(schema, modules);
     const window = await t.run(async (ctx) => {
-      const userId = await ctx.db.insert("users", { clerkId: "clerk|big" });
-      const repoId = await ctx.db.insert("githubRepos", {
-        owner: "vvedantb",
-        name: "eva",
-        installationId: 1,
-        connectedBy: userId,
-      });
-      const sessionId = await insertStandaloneSession(ctx.db, {
-        repoId,
-        userId,
-        title: "Long chat",
-        status: "active",
-      });
-      const chatId = await ctx.db.insert("sessionChats", {
-        sessionId,
-        repoId,
-        userId,
-      });
+      const chatId = await insertChat(ctx);
       for (let index = 0; index < 8; index += 1) {
         await ctx.db.insert("messages", {
           parentId: chatId,
@@ -247,7 +346,10 @@ describe("readHandoffHistory", () => {
           timestamp: index,
         });
       }
-      return await readHandoffHistory(ctx, chatId);
+      return await readHandoffHistory(ctx, chatId, {
+        kind: "prompt",
+        incomingModel: CLAUDE,
+      });
     });
 
     expect(window.length).toBeLessThan(8);
