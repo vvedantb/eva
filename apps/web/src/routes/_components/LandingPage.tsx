@@ -36,7 +36,12 @@ export function LandingPage({ agentRedirect }: LandingPageProps) {
   }
 
   return (
-    <div id="top" ref={markLandingRoot} className="min-h-dvh bg-background">
+    <div
+      id="top"
+      ref={markLandingRoot}
+      // design-check-ignore-next-line — Lutz Ultra Silk page base matches reference fade to #060606
+      className="min-h-dvh bg-background dark:bg-[#060606]"
+    >
       <LandingNav />
 
       <main>
