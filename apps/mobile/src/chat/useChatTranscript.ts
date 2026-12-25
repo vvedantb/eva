@@ -1,8 +1,9 @@
 import { api } from "@eva/backend";
 import {
+  nextTranscriptFeed,
   olderTranscriptArgs,
-  transcriptLiveArgs,
-  transcriptTailArgs,
+  transcriptOpenArgs,
+  type TranscriptFeed,
 } from "@eva/shared";
 import { useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
@@ -11,21 +12,23 @@ import { useState } from "react";
 type TranscriptParentId = FunctionArgs<typeof api.messages.listByParent>["parentId"];
 type TranscriptMessage = FunctionReturnType<typeof api.messages.listByParent>[number];
 
+type Feed = TranscriptFeed<TranscriptParentId, TranscriptMessage>;
+
+function openFeed(parentId: TranscriptParentId): Feed {
+  return { args: transcriptOpenArgs(parentId, Date.now()), rows: undefined };
+}
+
 type OlderState = { parentId: TranscriptParentId | undefined; steps: number };
 
 type Reach = { parentId: TranscriptParentId; search: string } | { parentId: TranscriptParentId; messageId: string };
 
 export function useChatTranscript(parentId: TranscriptParentId | undefined) {
-  const [liveArgs, setLiveArgs] = useState<ReturnType<typeof transcriptLiveArgs<TranscriptParentId>> | undefined>(
-    undefined,
-  );
-  const ownLiveArgs = parentId && liveArgs?.parentId === parentId ? liveArgs : undefined;
-  const live = useQuery(api.messages.listByParent, ownLiveArgs ?? "skip");
-  const tail = useQuery(api.messages.listByParent, parentId && live === undefined ? transcriptTailArgs(parentId) : "skip");
-  if (parentId && tail !== undefined && ownLiveArgs === undefined) {
-    setLiveArgs(transcriptLiveArgs(parentId, tail));
-  }
-  const rows = live ?? tail;
+  const [feed, setFeed] = useState(() => (parentId ? openFeed(parentId) : undefined));
+  if (parentId && feed?.args.parentId !== parentId) setFeed(openFeed(parentId));
+  const own = parentId && feed?.args.parentId === parentId ? feed : undefined;
+  const result = useQuery(api.messages.listByParent, own ? own.args : "skip");
+  if (own && result !== undefined && result !== own.rows) setFeed(nextTranscriptFeed(own, result));
+  const rows = own?.rows;
 
   const [older, setOlder] = useState<OlderState>({ parentId: undefined, steps: 0 });
   const steps = older.parentId === parentId ? older.steps : 0;
