@@ -12,7 +12,9 @@ Use the same machine and browser for comparisons. Negative median changes mean f
 
 ## Backend builds and MCP
 
-Run `pnpm bench:backend --output backend.json` and pass `--baseline backend.json` on subsequent runs. CI compares each suite with the base commit when the comparison can matter. Run `pnpm bench:scale` for Inbox, Needs You and the other query limits, including separate chats and alerts. It also runs `payload.bench.ts`, which limits the size of what a query sends: one new step in a 100-step live turn (sent and written), the context meter and the tag picker. Sizes do not depend on the runner, so these limits are tight.
+Run `pnpm bench:backend --output backend.json` and pass `--baseline backend.json` on subsequent runs. CI compares each suite with the base commit when the comparison can matter. Run `pnpm bench:scale` for Inbox, Needs You and the other query limits, including separate chats and alerts. It also runs `payload.bench.ts`, which limits the size of what a query sends: one new step in a 100-step live turn (sent and written), an opened chat, the context meter, the tag picker and the / menu. The same file counts the database rows and KiB that a query or mutation reads: chat open, chat send, composer prediction, chat hover preview, preview comments, model handoff, task table, standup badge and Inbox. Sizes and row counts do not depend on the runner, so these limits are tight.
+
+When you cut what a query reads, add a case to `payload.bench.ts` with `readsOf` and a limit just above the new count. Then undo the cut and check that the case fails. A behaviour test does not notice extra reads. Seed `timestamp` equal to `_creationTime`, as in production, or some scans read more rows than they do there.
 
 The backend suite uses temporary outputs and fresh incremental TypeScript caches. Three forced comments builds include Node startup and the first build. Five repeats must hit the cache. The callback, annotation and benchmark runner scripts each build once to warm their typecheck cache, then run three times. For these small samples p95 is the maximum. Comments builds also have a 1,900-module limit.
 
