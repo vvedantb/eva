@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [startup, interactions, backend]
+        suite: [startup, handoff, previews, interactions, requests, builds]
     permissions:
       contents: read
       actions: read
@@ -73,29 +73,29 @@ jobs:
           VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
           VITE_CONVEX_URL: https://sample.convex.cloud
         run: pnpm --filter @eva/web build
-      - name: Measure app start, previews and sandbox tools
+      - name: Measure app start and bundle sizes
         if: matrix.suite == 'startup'
         env:
           EVA_BUNDLE_DIR: apps/web/dist
         run: pnpm bench:startup --suite startup --output "$RUNNER_TEMP/head.json"
-      - name: Measure interactions, memory and streaming
-        if: matrix.suite == 'interactions'
-        run: pnpm bench:startup --suite interactions --output "$RUNNER_TEMP/head.json"
+      - name: Measure link handoff, previews or interactions
+        if: contains(fromJSON('["handoff", "previews", "interactions"]'), matrix.suite)
+        run: pnpm bench:startup --suite ${{ matrix.suite }} --output "$RUNNER_TEMP/head.json"
       - name: Test Android release budgets
-        if: matrix.suite == 'backend'
+        if: matrix.suite == 'requests'
         run: python3 scripts/test-apk-budgets.py
       - name: Test the benchmark report
-        if: matrix.suite == 'backend'
+        if: matrix.suite == 'requests'
         run: node --test packages/backend/scripts/startup/report.test.mjs
       - name: Exercise 10k tasks and 100k messages
-        if: matrix.suite == 'backend'
+        if: matrix.suite == 'requests'
         run: pnpm bench:scale
       - name: Replay concurrent agent streams
-        if: matrix.suite == 'backend'
+        if: matrix.suite == 'requests'
         run: pnpm bench:agents
-      - name: Measure Reviews, MCP requests and backend builds
-        if: ${{ !cancelled() && matrix.suite == 'backend' }}
-        run: pnpm bench:backend --output "$RUNNER_TEMP/head.json"
+      - name: Measure Reviews and MCP requests, or backend builds
+        if: ${{ !cancelled() && (matrix.suite == 'requests' || matrix.suite == 'builds') }}
+        run: pnpm bench:backend --suite ${{ matrix.suite }} --output "$RUNNER_TEMP/head.json"
       # A result can be too small to regress against any base: a timing must rise
       # by more than 50 ms (3 ms for MCP and Reviews). compare.mjs decides, and
       # the base is measured only when it can change the outcome.
@@ -123,8 +123,8 @@ jobs:
             startup)
               pnpm --filter @eva/web build
               EVA_BUNDLE_DIR=apps/web/dist pnpm bench:startup --suite startup --output "$output" ;;
-            interactions) pnpm bench:startup --suite interactions --output "$output" ;;
-            backend) pnpm bench:backend --output "$output" ;;
+            handoff|previews|interactions) pnpm bench:startup --suite "$SUITE" --output "$output" ;;
+            requests|builds) pnpm bench:backend --suite "$SUITE" --output "$output" ;;
           esac
       - name: Compare with the base
         if: steps.base.outputs.needed == 'true'
@@ -136,7 +136,7 @@ jobs:
             echo "::warning::No base result. Only the fixed limits apply."
           fi
       - name: Check live sandbox budgets
-        if: matrix.suite == 'backend' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EVA_REMOTE_BENCH == '1'
+        if: matrix.suite == 'requests' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EVA_REMOTE_BENCH == '1'
         env:
           VERCEL_TOKEN: ${{ secrets.EVA_BENCH_VERCEL_TOKEN }}
           VERCEL_TEAM_ID: ${{ vars.EVA_BENCH_TEAM_ID }}

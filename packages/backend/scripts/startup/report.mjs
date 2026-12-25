@@ -10,20 +10,6 @@ const startup = {
   "route.session": [50, 100],
   "route.inbox": [50, 100],
   "route.pull": [50, 100],
-  "preview.cold": [350, 800],
-  "preview.warm": [150, 300],
-  "preview.parallel": [700, 1800],
-  "preview.heapKiB": [8192, 8192],
-  "preview.grant": [100, 250],
-  "preview.auth": [160, 350],
-  "proxy.largeAsset": [300, 750],
-  "devServer.graphReload": [350, 700],
-  "workspace.localSetup": [3000, 3000],
-  "devServer.firstRender": [3500, 3500],
-  "devServer.hotReload": [300, 700],
-  "file.read": [10, 30],
-  "file.write": [10, 30],
-  "git.status": [200, 400],
   "proxy.start": [1000, 1000],
   "proxy.uploadKiB": [95, 95],
   "eva-clerk-ready": [200, 400],
@@ -32,6 +18,11 @@ const startup = {
   "eva-shell-frame": [275, 500],
   "eva-preview-open-to-paint": [150, 300],
   "eva-preview-refresh-to-paint": [125, 275],
+};
+
+const handoff = {
+  "preview.grant": [100, 250],
+  "preview.auth": [160, 350],
   "eva-preview-navigation-to-paint": [160, 325],
   "standalone.handoff": [200, 400],
   "standalone.linkToPaint": [350, 650],
@@ -40,6 +31,21 @@ const startup = {
   "proxy.assetRoundTrip": [20, 50],
   "proxy.beforeUpstream": [2, 10],
   "proxy.upstreamHeaders": [10, 35],
+};
+
+const previews = {
+  "preview.cold": [350, 800],
+  "preview.warm": [150, 300],
+  "preview.parallel": [700, 1800],
+  "preview.heapKiB": [8192, 8192],
+  "proxy.largeAsset": [300, 750],
+  "devServer.graphReload": [350, 700],
+  "workspace.localSetup": [3000, 3000],
+  "devServer.firstRender": [3500, 3500],
+  "devServer.hotReload": [300, 700],
+  "file.read": [10, 30],
+  "file.write": [10, 30],
+  "git.status": [200, 400],
 };
 
 const interactions = {
@@ -60,14 +66,15 @@ for (const device of ["desktop", "mobile"]) {
   interactions[device + ".slowFrames"] = [1, 4];
 }
 
-const suites = { startup, interactions };
+const suites = { startup, handoff, previews, interactions };
+export const suiteNames = Object.keys(suites);
 
-export function benchOptions() {
+export function benchOptions(names) {
   const { values } = parseArgs({ options: {
     baseline: { type: "string" }, output: { type: "string" }, suite: { type: "string" },
   } });
-  if (values.suite !== undefined && !Object.hasOwn(suites, values.suite))
-    throw new Error("Unknown suite " + values.suite + ". Use " + Object.keys(suites).join(" or "));
+  if (names && values.suite !== undefined && !names.includes(values.suite))
+    throw new Error("Unknown suite " + values.suite + ". Use " + names.join(" or "));
   return values;
 }
 
@@ -107,8 +114,8 @@ export function checkMetric(samples, limits, base, name = "") {
 
 export function report(data, browser) {
   const { suite } = benchOptions();
-  const budgets = suite ? { ...suites[suite] } : { ...startup, ...interactions };
-  if (process.env.EVA_BUNDLE_DIR && suite !== "interactions") {
+  const budgets = suite ? { ...suites[suite] } : { ...startup, ...handoff, ...previews, ...interactions };
+  if (process.env.EVA_BUNDLE_DIR && (!suite || suite === "startup")) {
     for (const [name, size] of Object.entries(measureBundles(process.env.EVA_BUNDLE_DIR))) {
       budgets[name] = [bundleLimits[name], bundleLimits[name]];
       data.set(name, [size]);
