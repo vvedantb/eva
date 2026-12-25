@@ -3,7 +3,6 @@
 import { v, type Infer } from "convex/values";
 import { internalAction } from "../_generated/server";
 import { createClerkClient } from "@clerk/backend";
-import { jwtVerify } from "jose";
 import { z } from "zod";
 import { agentTranscriptTail } from "@eva/shared";
 import { recentActivity } from "@eva/shared/liveActivity";
@@ -23,9 +22,7 @@ import { ASK_TEAMMATE_TOOL_NAMES, buildVisibleTools } from "./tools";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
   SUPABASE_PREFIX,
-  supabaseProjects,
   supabaseTools,
-  type SupabaseProject,
 } from "./supabase";
 import { mountFlat, type EvaTool } from "./registry";
 import { codeModeTools } from "../_mcp/codeModeTools";
@@ -54,49 +51,9 @@ import {
 } from "../_env/publicConvexUrls";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { signSandboxUserJwt } from "../sandboxJwt";
+import { sandboxPrincipal, verifyInternalToken } from "./authenticate";
 import { evaMcpInstructions, evaMcpServerInfo } from "./serverInfo";
 import { sleep } from "../_shared/async";
-
-const internalTokenClaims = z.object({
-  sub: z.string(),
-  iss: z.literal("eva"),
-  aud: z.literal("mcp-internal"),
-  session: z.object({ sandboxId: z.string(), attempt: z.number() }).optional(),
-  repoId: z.string(),
-  entityId: z.string().optional(),
-  entityKind: z.literal("session").optional(),
-  chatId: z.string().optional(),
-});
-
-async function verifyInternalToken(token: string) {
-  const internalSecret = process.env.MCP_INTERNAL_SECRET;
-  if (!internalSecret) return null;
-  try {
-    const secret = new TextEncoder().encode(internalSecret);
-    const { payload } = await jwtVerify(token, secret);
-    const claims = internalTokenClaims.safeParse(payload);
-    if (!claims.success) {
-      console.error("[MCP][verifyAccessToken] internal token payload invalid");
-      return null;
-    }
-    return {
-      clerkUserId: claims.data.sub,
-      scopedRepoId: claims.data.repoId,
-      session: claims.data.session,
-      ...(claims.data.entityId !== undefined
-        ? { entityId: claims.data.entityId }
-        : {}),
-      ...(claims.data.entityKind !== undefined
-        ? { entityKind: claims.data.entityKind }
-        : {}),
-      ...(claims.data.chatId !== undefined
-        ? { chatId: claims.data.chatId }
-        : {}),
-    };
-  } catch {
-    return null;
-  }
-}
 
 export const verifyAccessToken = internalAction({
   args: { token: v.string() },
@@ -112,20 +69,7 @@ export const verifyAccessToken = internalAction({
   ),
   handler: async (ctx, { token }) => {
     const sandbox = await verifyInternalToken(token);
-    if (sandbox) {
-      const { session, ...identity } = sandbox;
-      if (session) {
-        if (!identity.entityId || identity.entityKind !== "session") return null;
-        const allowed = await ctx.runQuery(internal.sandboxGitCredentials.activeSessionAccess, {
-          ...session,
-          sessionId: identity.entityId,
-          repoId: identity.scopedRepoId,
-          clerkId: identity.clerkUserId,
-        });
-        if (!allowed) return null;
-      }
-      return identity;
-    }
+    if (sandbox) return sandboxPrincipal(ctx, sandbox);
 
     const verified = await verifyClerkAccessToken(
       () => getClerkClient(createClerkClient),
@@ -1293,50 +1237,6 @@ export const orchestratorSetWatch = internalAction({
   handler: async (_ctx, { clerkUserId, kind, id, aveThreadId }) => {
     await setWatchedByAve(clerkUserId, kind, id, aveThreadId);
     return null;
-  },
-});
-
-const supabaseCredentialsCache = new Map<
-  string,
-  { token: string; projects: SupabaseProject[]; expiresAt: number }
->();
-
-export const resolveSupabaseCredentials = internalAction({
-  args: { repoId: v.string() },
-  returns: v.union(
-    v.object({
-      token: v.string(),
-      projects: v.array(
-        v.object({ ref: v.string(), label: v.union(v.string(), v.null()) }),
-      ),
-    }),
-    v.null(),
-  ),
-  handler: async (
-    ctx,
-    { repoId },
-  ): Promise<{ token: string; projects: SupabaseProject[] } | null> => {
-    const cached = supabaseCredentialsCache.get(repoId);
-    if (cached && cached.expiresAt > Date.now()) {
-      return { token: cached.token, projects: cached.projects };
-    }
-
-    const vars: EnvVar[] = await ctx.runAction(
-      internal.mcp.routes.getDecryptedRepoEnvVars,
-      { repoId },
-    );
-    const token = vars
-      .find((entry) => entry.key === "SUPABASE_ACCESS_TOKEN")
-      ?.value.trim();
-    const projects = supabaseProjects(vars);
-    if (!token || projects.length === 0) return null;
-
-    supabaseCredentialsCache.set(repoId, {
-      token,
-      projects,
-      expiresAt: Date.now() + CACHE_TTL_MS,
-    });
-    return { token, projects };
   },
 });
 

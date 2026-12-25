@@ -173,13 +173,13 @@ test(
         createdAt: 0,
       }),
     );
-    const connect = (accessToken: string) =>
+    const connect = async (accessToken: string) =>
       f.t.mutation(internal._connectors.tokens.putStoredToken, {
         teamId,
         connectedBy: f.userId,
         provider: "linear",
         actor: "user",
-        accessToken: encryptValue(accessToken),
+        accessToken: await encryptValue(accessToken),
         accessTokenExpiresAt: Date.now() + 1e6,
         refreshToken: null,
         refreshTokenExpiresAt: null,

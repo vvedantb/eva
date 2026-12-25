@@ -16,7 +16,6 @@ import schema from "../convex/schema";
 import {
   authenticateMcpToken,
   isInternalToken,
-  type McpPrincipal,
 } from "../convex/mcp/authenticate";
 import { modules } from "./_helpers/convexModules";
 
@@ -233,28 +232,11 @@ describe("verifyAccessToken: mcp-internal tokens", () => {
 });
 
 describe("authenticateMcpToken", () => {
-  const sandboxPrincipal: McpPrincipal = {
-    clerkUserId: "user_sandbox",
-    scopedRepoId: "repo_1",
-    entityKind: "session",
-  };
-
-  test("sandbox tokens skip Clerk and keep their scope", async () => {
-    const token = await signToken("mcp-internal", {});
-    const runAction = vi.fn(() => Promise.resolve(sandboxPrincipal));
-    expect(await authenticateMcpToken({ runAction }, token)).toBe(
-      sandboxPrincipal,
-    );
-    expect(runAction).toHaveBeenCalledTimes(1);
-    expect(runAction).toHaveBeenCalledWith(
-      internal.mcp.nodeActions.verifyAccessToken,
-      { token },
-    );
-  });
+  const runQuery = vi.fn(() => Promise.resolve(true));
 
   test("opaque tokens use the verifyAccessToken fallback", async () => {
     const runAction = vi.fn(() => Promise.resolve({ clerkUserId: "user_abc" }));
-    expect(await authenticateMcpToken({ runAction }, "opaque_token")).toEqual({
+    expect(await authenticateMcpToken({ runAction, runQuery }, "opaque_token")).toEqual({
       clerkUserId: "user_abc",
     });
     expect(runAction).toHaveBeenCalledTimes(1);
@@ -274,7 +256,7 @@ describe("authenticateMcpToken", () => {
     const runAction = vi.fn(() =>
       Promise.resolve({ clerkUserId: "user_session" }),
     );
-    expect(await authenticateMcpToken({ runAction }, token)).toEqual({
+    expect(await authenticateMcpToken({ runAction, runQuery }, token)).toEqual({
       clerkUserId: "user_session",
     });
     expect(runAction).toHaveBeenCalledTimes(1);

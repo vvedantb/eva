@@ -106,7 +106,7 @@ export async function codexLaunchEnv(
     async () => {
       const current = await ctx.runQuery(internal.codexCredentials.read, args);
       if (!current) return { kind: "settled", value: {} };
-      const value = decryptValue(current.value);
+      const value = await decryptValue(current.value);
       const base64 = current.key === "CODEX_AUTH_JSON_BASE64";
       const raw = base64 ? Buffer.from(value, "base64").toString() : value;
       const login = parseLogin(raw);
@@ -121,7 +121,7 @@ export async function codexLaunchEnv(
             id: current.id,
             key: current.key,
             previous: current.value,
-            next: encryptValue(
+            next: await encryptValue(
               base64 ? Buffer.from(next).toString("base64") : next,
             ),
           });
