@@ -56,7 +56,6 @@ import { SILENT_REPLY, wakeTurnReply } from "@eva/shared";
 import { resolveStorageUrls } from "../_chat/storageUrls";
 import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import { buildSessionBranchName } from "../_git/branchNames";
-import { scheduleScopeCheck } from "../_scopeCheck/mutations";
 import {
   isPendingTurnLive,
   isTurnClaimed,
@@ -1610,13 +1609,7 @@ export const completeSyntheticTurn = authMutation({
       return null;
     }
 
-    const patch = syntheticTurnCompletionPatch(args);
-    await ctx.db.patch(args.messageId, patch);
-    await scheduleScopeCheck(ctx, {
-      _id: args.messageId,
-      beforeSha: patch.beforeSha,
-      afterSha: patch.afterSha,
-    });
+    await ctx.db.patch(args.messageId, syntheticTurnCompletionPatch(args));
 
     await ctx.db.patch(chat._id, {
       syntheticTurnMessageId: undefined,

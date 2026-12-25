@@ -14,19 +14,7 @@ const CASES_FILE = join(
 export const BRIEFS_FILE = join(REPO_ROOT, ".claude/hillclimb/briefs.local.json");
 export const HILLCLIMB_DIR = join(REPO_ROOT, ".claude/hillclimb");
 
-const stratumSchema = z.enum(["word", "substrOnly", "none"]);
-export type Stratum = z.infer<typeof stratumSchema>;
-
 const casesSchema = z.object({
-  strataSizes: z.record(stratumSchema, z.number().int().positive()),
-  uiDetector: z.array(
-    z.object({
-      id: z.string(),
-      stratum: stratumSchema,
-      ui: z.boolean(),
-      unclear: z.boolean().optional(),
-    }),
-  ),
   implementation: z.array(
     z.object({
       id: z.string(),
@@ -58,10 +46,7 @@ export function loadCases(): Cases {
 }
 
 export function allCaseIds(cases: Cases): string[] {
-  return [
-    ...cases.uiDetector.map((row) => row.id),
-    ...cases.implementation.map((row) => row.id),
-  ];
+  return cases.implementation.map((row) => row.id);
 }
 
 export function loadBriefs(ids: readonly string[]): Map<string, Brief> {

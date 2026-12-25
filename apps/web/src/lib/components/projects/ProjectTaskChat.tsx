@@ -55,7 +55,6 @@ export function ProjectTaskChat({
         isSandboxStopping={isSandboxStopping}
         sandboxStartupActivity={sandboxStartupActivity}
         onOpenFile={onOpenFile}
-        onViewDiff={onShowReview}
         onThreadOpen={onThreadOpen}
         isArchived={isArchived}
         headerLeft={headerLeft}

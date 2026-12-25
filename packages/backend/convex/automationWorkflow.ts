@@ -8,7 +8,10 @@ import {
   buildReadOnlyPrompt,
   buildActionableReportPrompt,
 } from "./_automationWorkflow/prompts";
-import { parseFindingsFromResult } from "./_automationWorkflow/findings";
+import {
+  FINDINGS_OUTPUT_SCHEMA,
+  parseFindingsReport,
+} from "./_automationWorkflow/findings";
 import { extractReadOnlyDeliverable } from "./_automationWorkflow/deliverable";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { automationRunStreamingEntityId } from "./_chat/agentStreamIds";
@@ -100,6 +103,7 @@ export const automationExecutionWorkflow = workflow.define({
           allowedTools: isReadOnly
             ? "Read,Bash,Glob,Grep"
             : "Read,Write,Edit,Bash,Glob,Grep",
+          outputSchema: isActionable ? FINDINGS_OUTPUT_SCHEMA : undefined,
           runId: String(args.runId),
           providerAccountId: args.providerAccountId,
           reasoningLevel: args.reasoningLevel,
@@ -175,15 +179,15 @@ export const automationExecutionWorkflow = workflow.define({
           }
 
           const rawResult = result.result ?? "";
-          const findings =
+          const report =
             isActionable && result.success
-              ? parseFindingsFromResult(rawResult)
+              ? parseFindingsReport(rawResult)
               : null;
           const resultSummary =
             result.success && rawResult
               ? isReadOnly && !isActionable
                 ? extractReadOnlyDeliverable(rawResult)
-                : rawResult
+                : (report?.resultSummary ?? rawResult)
               : undefined;
 
           await step.runMutation(internal.automations.updateRunStatus, {
@@ -195,7 +199,7 @@ export const automationExecutionWorkflow = workflow.define({
             resultSummary,
             prUrl: prUrl ?? undefined,
             activityLog: result.activityLog ?? undefined,
-            findings: findings ?? undefined,
+            findings: report?.findings,
           });
         },
         onError: saveError,

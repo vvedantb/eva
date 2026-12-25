@@ -2,10 +2,33 @@ import { z } from "zod";
 import type { Infer } from "convex/values";
 import { SHORT_REPLY, SILENT_WHEN_NOTHING } from "../_pullRequests/watchEvaluate";
 import { capLength } from "../_automationEvents/messages";
-import { isIgnoredFile } from "../_scopeCheck/hunks";
 import type { prReviewFindingValidator } from "../_validators/tableFields";
 
 type PrReviewFinding = Infer<typeof prReviewFindingValidator>;
+
+const IGNORED_FILE_NAMES: ReadonlySet<string> = new Set([
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "yarn.lock",
+  "bun.lockb",
+  "bun.lock",
+  "Cargo.lock",
+  "poetry.lock",
+  "Gemfile.lock",
+  "composer.lock",
+]);
+
+const IGNORED_PATH_PATTERNS: ReadonlyArray<RegExp> = [
+  /\.generated\.[cm]?[jt]sx?$/,
+  /(^|\/)_generated\//,
+  /\.min\.[cm]?js$/,
+  /(^|\/)dist\//,
+];
+
+function isIgnoredFile(path: string): boolean {
+  if (IGNORED_FILE_NAMES.has(path.slice(path.lastIndexOf("/") + 1))) return true;
+  return IGNORED_PATH_PATTERNS.some((pattern) => pattern.test(path));
+}
 
 const MAX_FINDINGS = 10;
 const SEVERITY_ORDER = { high: 0, medium: 1, low: 2 };

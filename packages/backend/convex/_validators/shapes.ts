@@ -167,51 +167,6 @@ export const findingTriageValidator = v.object({
   evaluatedAt: v.number(),
 });
 
-export const changeKindValidator = v.union(
-  v.literal("icon"),
-  v.literal("colour"),
-  v.literal("wording"),
-  v.literal("layout"),
-  v.literal("motion"),
-  v.literal("new_element"),
-  v.literal("behaviour"),
-  v.literal("content"),
-  v.literal("internal"),
-);
-
-export const scopeCheckHunkValidator = v.object({
-  file: v.string(),
-  header: v.string(),
-  requested: v.number(),
-  necessary: v.number(),
-  kind: v.optional(changeKindValidator),
-  summary: v.optional(v.string()),
-  surface: v.optional(v.string()),
-  mentioned: v.optional(v.number()),
-  visible: v.optional(v.number()),
-});
-
-/**
- * Jev's scope verdict on one assistant turn: did the diff between the turn's
- * `beforeSha` and `afterSha` contain changes the user's prompt did not ask for?
- * Written out of band after the turn completes (`scopeCheck.ts`); absent when
- * the turn changed no code, the diff never became fetchable, or Jev failed.
- */
-export const scopeCheckValidator = v.object({
-  unrequestedProbability: v.number(),
-  totalHunks: v.number(),
-  judgedHunks: v.number(),
-  flagged: v.array(scopeCheckHunkValidator),
-  partial: v.boolean(),
-  evaluatedAt: v.number(),
-  screenshots: v.optional(
-    v.object({
-      checked: v.number(),
-      showsRequest: v.optional(v.number()),
-    }),
-  ),
-});
-
 export const automationFindingValidator = v.object({
   id: v.string(),
   title: v.string(),
@@ -254,7 +209,6 @@ export const experimentalFlagKeyValidator = v.union(
   v.literal("askTeammates"),
   v.literal("claudeStyleActivity"),
   v.literal("openPrsOnGithub"),
-  v.literal("scopeCheck"),
   v.literal("manualSideBranchPublish"),
   v.literal("draftReadiness"),
   v.literal("skillSuggestions"),
@@ -334,7 +288,6 @@ export const resolvedExperimentalFlagsValidator = v.object({
   askTeammates: v.boolean(),
   claudeStyleActivity: v.boolean(),
   openPrsOnGithub: v.boolean(),
-  scopeCheck: v.boolean(),
   manualSideBranchPublish: v.boolean(),
   draftReadiness: v.boolean(),
   skillSuggestions: v.boolean(),
