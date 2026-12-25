@@ -103,6 +103,7 @@
     "./inbox": "./src/inbox.ts",
     "./needsYou": "./src/needsYou.ts",
     "./hashMentionItems": "./src/hashMentionItems.ts",
+    "./repoSkillPicker": "./src/repoSkillPicker.ts",
     "./pointInTimeQuery": "./src/pointInTimeQuery.ts",
     "./notificationRouting": "./src/notificationRouting.ts",
     "./notificationTitle": "./src/notificationTitle.ts",

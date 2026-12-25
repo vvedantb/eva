@@ -21,6 +21,7 @@ import {
 } from "@eva/shared";
 import { useQuery } from "convex/react";
 import { useHashMentionItems } from "@eva/shared/hashMentionItems";
+import { useRepoSkillPicker } from "@eva/shared/repoSkillPicker";
 import { useState } from "react";
 
 export type ComposerPick = { kind: MentionChipKind; label: string; token: string };
@@ -47,7 +48,7 @@ export function useMentionComposer(
   };
   const args = repoId ? { repoId } : "skip";
   const members = useQuery(api.teamMembers.listForRepo, args);
-  const repoSkills = useQuery(api.repoSkills.listByRepo, args);
+  const repoSkills = useRepoSkillPicker(repoId);
   const systemSkills = useQuery(api.repoSystemSkills.listForRepo, args);
   const catalogProvider = harnessCatalogProvider(provider);
   const harnessCatalog = useQuery(
