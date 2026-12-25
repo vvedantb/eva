@@ -50,6 +50,7 @@
     "./appFilter": "./src/appFilter.ts",
     "./newWork": "./src/newWork.ts",
     "./draftField": "./src/draftField.ts",
+    "./tokenThroughOutage": "./src/tokenThroughOutage.ts",
     "./whileMounted": "./src/whileMounted.ts",
     "./pagedColumns": "./src/pagedColumns.ts",
     "./queryCache": "./src/queryCache.ts",
