@@ -4,6 +4,12 @@ import type { FunctionArgs } from "convex/server";
 // oxlint-disable-next-line no-restricted-imports -- Async I/O on a change of the last message, as the web hook.
 import { useEffect, useState } from "react";
 
+const ACCEPT_KEYS = new Set([" ", "\u3000"]);
+
+export function acceptPredictionOnSpace(next: string, prediction: string | null): string {
+  return prediction !== null && ACCEPT_KEYS.has(next) ? prediction : next;
+}
+
 export function useComposerPrediction(
   value: string,
   target: { parentId: FunctionArgs<typeof api.textGen.predictNextMessage>["parentId"]; lastMessageId: string } | undefined,
