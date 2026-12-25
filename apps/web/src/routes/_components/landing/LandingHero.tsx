@@ -1,4 +1,4 @@
-import { SignUpButton } from "@clerk/react";
+import { SignInButton, SignUpButton } from "@clerk/react";
 import { IconBrandGithub } from "@tabler/icons-react";
 import { Button } from "@vvedantb/ui";
 import { LandingTaskDetailMock } from "../LandingTaskDetailMock";
@@ -15,40 +15,34 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
   }
 
   return (
-    <section className="relative min-h-[90vh] overflow-hidden pb-20 sm:pb-28">
-      {/* Dark silk backdrop — only visible in dark mode */}
+    <section className="relative overflow-x-clip pb-16 sm:pb-24 dark:bg-[#060606]">
       <LandingUltraSilkBackdrop />
 
-      {/* Light mode fallback atmosphere */}
       <div
         aria-hidden
         className="landing-atmosphere landing-grain pointer-events-none absolute inset-0 z-0 dark:hidden"
       />
 
-      {/* Hero content */}
-      <div className="relative z-10 flex flex-col items-center px-5 pt-32 text-center sm:px-8 sm:pt-40 lg:px-10">
-        {/* Headline — Instrument Sans, tight tracking */}
-        <h1 className="landing-hero-headline max-w-4xl text-balance text-4xl font-semibold leading-[1.1] tracking-[-0.025em] text-foreground sm:text-5xl md:text-6xl lg:text-7xl">
+      <div className="relative z-10 flex flex-col items-center px-5 pt-28 text-center sm:px-8 sm:pt-32 lg:px-10">
+        <h1 className="landing-hero-headline max-w-4xl text-balance text-4xl text-foreground [text-shadow:0_2px_30px_rgba(0,0,0,0.4)] sm:text-5xl md:text-6xl lg:text-[4.5rem]">
           <span className="block">Think it. Sleep on it.</span>
-          <span className="landing-headline-tail block">Eva gets it done.</span>
+          <span className="block">Eva gets it done.</span>
         </h1>
 
-        {/* Subhead */}
-        <p className="mt-5 max-w-xl text-pretty text-base text-muted-foreground sm:mt-6 sm:text-lg md:text-xl">
+        <p className="mt-[18px] max-w-[720px] text-pretty text-base text-muted-foreground sm:text-lg md:text-[19px] md:leading-normal">
           {LANDING_HERO.lede}
         </p>
 
-        {/* CTAs */}
-        <div className="mt-7 flex flex-wrap items-center justify-center gap-3 sm:mt-8">
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <SignUpButton mode="modal">
-            <Button size="lg" className="rounded-full px-6">
+            <Button size="lg" className="h-11 rounded-full px-6">
               Get started
             </Button>
           </SignUpButton>
           <Button
             variant="outline"
             size="lg"
-            className="rounded-full px-6"
+            className="h-11 rounded-full px-6"
             asChild
           >
             <a href={EVA_GITHUB_URL} target="_blank" rel="noreferrer">
@@ -59,22 +53,18 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
         </div>
       </div>
 
-      {/* Product preview — glass frame over the glow */}
-      <div className="relative z-10 mx-auto mt-14 w-full max-w-5xl px-5 sm:mt-20 sm:px-8 lg:px-10">
+      <div className="relative z-10 mx-auto mt-12 w-full max-w-[920px] px-5 sm:mt-14 sm:px-8 lg:px-10">
         <div className="relative">
-          {/* Glow behind preview */}
           <div
             aria-hidden
             className="pointer-events-none absolute -inset-x-16 -top-10 bottom-1/4 bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--accent)_18%,transparent),transparent)] blur-2xl dark:bg-[radial-gradient(closest-side,rgba(192,132,252,0.22),transparent)]"
           />
 
-          {/* Glass frame */}
-          <div className="relative rounded-3xl bg-[#26262666] p-1.5 shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_40px_80px_rgba(0,0,0,0.65)] backdrop-blur-sm dark:bg-[#26262666]">
+          <div className="relative rounded-[24px] bg-card/60 p-1.5 shadow-[0_0_0_1px_rgba(0,0,0,0.06),0_40px_80px_rgba(0,0,0,0.12)] backdrop-blur-sm dark:bg-[#26262666] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_40px_80px_rgba(0,0,0,0.625)]">
             <LandingTaskDetailMock />
           </div>
         </div>
 
-        {/* Agent chips */}
         <div className="mt-10 flex flex-col items-center gap-4 sm:mt-12 sm:flex-row sm:justify-center sm:gap-6">
           <p className="text-xs text-muted-foreground">
             Bring the agent you already use
@@ -97,13 +87,22 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
 
 function LandingHeroCompact() {
   return (
-    <section className="landing-atmosphere landing-grain relative px-5 py-20 text-center sm:px-8 sm:py-28">
-      <h1 className="landing-hero-headline mx-auto max-w-3xl text-balance text-3xl font-semibold leading-[1.1] tracking-[-0.025em] text-foreground sm:text-4xl md:text-5xl">
-        {LANDING_HERO.headline}
+    <section className="relative px-5 py-20 text-center sm:px-8 sm:py-28">
+      <h1 className="landing-hero-headline mx-auto max-w-3xl text-balance text-3xl text-foreground sm:text-4xl md:text-5xl">
+        Think it. Sleep on it.
+        <br />
+        Eva gets it done.
       </h1>
       <p className="mx-auto mt-4 max-w-lg text-pretty text-base text-muted-foreground">
         {LANDING_HERO.compactLede}
       </p>
+      <div className="mt-7 flex justify-center">
+        <SignInButton mode="modal">
+          <Button size="lg" className="rounded-full px-6">
+            Sign in
+          </Button>
+        </SignInButton>
+      </div>
     </section>
   );
 }
