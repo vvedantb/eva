@@ -1,6 +1,5 @@
 import { api, type Id } from "@eva/backend";
 import { liveUnread, perRepoQueryCache, repoDisplayLabel, WORK_SECTION_LABELS, workAppGroups, workItemSandbox, workSections, type WorkSection } from "@eva/shared";
-import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useWorkRows, type WorkApp, type WorkRow, type WorkSessionRow } from "@eva/shared/workRows";
 import { IconDots, IconLayoutKanban, IconTerminal2 } from "@tabler/icons-react-native";
@@ -151,13 +150,12 @@ function SectionLabel({ section }: { section: WorkSection }) {
 
 function useListSections(repos: WorkApp[], rows: WorkRow[]) {
   const [settings] = useWorkListSettings();
-  const sandboxHidden = useSimpleViewPart("sandboxControls");
   const [closed, toggleOpen] = closedAppGroups.useSet("all");
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
   const order = settings.sessionSortOrder;
   const sections: ListSection[] =
     settings.groupBy === "status"
-      ? workSections(rows, { order, sandboxHidden, unreadOf: liveUnread }).map((section) => ({
+      ? workSections(rows, { order, unreadOf: liveUnread }).map((section) => ({
           kind: "status",
           key: section.key,
           data: section.rows,
