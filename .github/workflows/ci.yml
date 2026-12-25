@@ -151,7 +151,7 @@ jobs:
       # lint, typecheck and the backend tests, at 10-15 s each. There is no web
       # build: Vercel preview builds catch bundling errors.
       parallel: true
-      max_parallel: 2
+      max_parallel: 3
       # Hard cap for pull requests: the job fails when setup plus Checks takes
       # over 120 s. Pushes to main run the full test suite and have no cap.
       budget_seconds: ${{ github.event_name == 'pull_request' && 120 || 0 }}
@@ -166,6 +166,12 @@ jobs:
         BASE_REF=origin/${{ github.base_ref || 'main' }}
         SCHEMA_NARROWING_BASE=${{ github.event_name == 'push' && github.event.before || '' }}
       commands: |
+        # Commands start in this order, so the longest go first: a long one that
+        # starts late runs alone at the end.
+        # Each package's arguments are the paths its tests reach but Bun's
+        # --changed cannot see: workspace packages, and for the backend the
+        # convex/ functions that convex-test loads through a runtime file scan.
+        scripts/test-affected.sh packages/backend packages/shared packages/backend/convex packages/backend/tests/_helpers
         # tsrs only. `convex codegen` must never run in automation because
         # it uploads to the linked deployment. convex/_generated is checked in,
         # so the convex project resolves without it.
@@ -176,11 +182,7 @@ jobs:
         node scripts/check-no-comments-exemptions.mjs
         node --test scripts/check-no-comments-exemptions.test.mjs
         pnpm deadcode
-        # Each package's arguments are the paths its tests reach but Bun's
-        # --changed cannot see: workspace packages, and for the backend the
-        # convex/ functions that convex-test loads through a runtime file scan.
         scripts/test-affected.sh apps/web packages/shared packages/backend
-        scripts/test-affected.sh packages/backend packages/shared packages/backend/convex packages/backend/tests/_helpers
         # sourceEncoding scans every git-tracked text file for control bytes. It
         # imports nothing from the repo, so --changed never selects it, and
         # narrowing would hide a bad byte added to any file. It runs on every PR.
