@@ -10,20 +10,8 @@ const startup = {
   "route.session": [50, 100],
   "route.inbox": [50, 100],
   "route.pull": [50, 100],
-  "preview.cold": [350, 800],
-  "preview.warm": [150, 300],
-  "preview.parallel": [700, 1800],
-  "preview.heapKiB": [8192, 8192],
   "preview.grant": [100, 250],
   "preview.auth": [160, 350],
-  "proxy.largeAsset": [300, 750],
-  "devServer.graphReload": [350, 700],
-  "workspace.localSetup": [3000, 3000],
-  "devServer.firstRender": [3500, 3500],
-  "devServer.hotReload": [300, 700],
-  "file.read": [10, 30],
-  "file.write": [10, 30],
-  "git.status": [200, 400],
   "proxy.start": [1000, 1000],
   "proxy.uploadKiB": [95, 95],
   "eva-clerk-ready": [200, 400],
@@ -42,25 +30,40 @@ const startup = {
   "proxy.upstreamHeaders": [10, 35],
 };
 
+const previews = {
+  "preview.cold": [350, 800],
+  "preview.warm": [150, 300],
+  "preview.parallel": [700, 1800],
+  "preview.heapKiB": [8192, 8192],
+  "proxy.largeAsset": [300, 750],
+  "devServer.graphReload": [350, 700],
+  "workspace.localSetup": [3000, 3000],
+  "devServer.firstRender": [3500, 3500],
+  "devServer.hotReload": [300, 700],
+  "file.read": [10, 30],
+  "file.write": [10, 30],
+  "git.status": [200, 400],
+};
+
+const mobile = {};
 const interactions = {
   "stream.frame": [50, 50],
   "stream.heapKiB": [4096, 4096],
   heapGrowthKiB: [2048, 2048],
 };
-for (const device of ["desktop", "mobile"]) {
-  const multiplier = device === "mobile" ? 3 : 1;
+for (const [device, multiplier, limits] of [["desktop", 1, interactions], ["mobile", 3, mobile]]) {
   for (const [key, median] of Object.entries({
     query: 100, sidebar: 150, chatOpen: 100, palette: 100, typing: 50, largeDiff: 150, restore: 100, tabSwitch: 50, send: 50, stream: 25, search: 100,
   })) {
-    interactions[device + "." + key] = [median * multiplier, median * multiplier * 2];
+    limits[device + "." + key] = [median * multiplier, median * multiplier * 2];
   }
-  interactions[device + ".reads"] = [1, 1];
-  interactions[device + ".bytes"] = [1500, 2000];
-  interactions[device + ".streamRows"] = [1, 2];
-  interactions[device + ".slowFrames"] = [1, 4];
+  limits[device + ".reads"] = [1, 1];
+  limits[device + ".bytes"] = [1500, 2000];
+  limits[device + ".streamRows"] = [1, 2];
+  limits[device + ".slowFrames"] = [1, 4];
 }
 
-const suites = { startup, interactions };
+const suites = { startup, previews, interactions, mobile };
 
 export function benchOptions() {
   const { values } = parseArgs({ options: {
@@ -94,8 +97,8 @@ export function checkMetric(samples, limits, base, name = "") {
 
 export function report(data, browser) {
   const { suite } = benchOptions();
-  const budgets = suite ? { ...suites[suite] } : { ...startup, ...interactions };
-  if (process.env.EVA_BUNDLE_DIR && suite !== "interactions") {
+  const budgets = suite ? { ...suites[suite] } : Object.assign({}, ...Object.values(suites));
+  if (process.env.EVA_BUNDLE_DIR && (!suite || suite === "startup")) {
     for (const [name, size] of Object.entries(measureBundles(process.env.EVA_BUNDLE_DIR))) {
       budgets[name] = [bundleLimits[name], bundleLimits[name]];
       data.set(name, [size]);

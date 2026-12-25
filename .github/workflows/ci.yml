@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [startup, interactions, backend]
+        suite: [startup, previews, interactions, mobile, backend]
     permissions:
       contents: read
       actions: read
@@ -87,7 +87,7 @@ jobs:
             startup)
               pnpm --filter @eva/web build
               EVA_BUNDLE_DIR=apps/web/dist pnpm bench:startup --suite startup --output "$output" ;;
-            interactions) pnpm bench:startup --suite interactions --output "$output" ;;
+            previews|interactions|mobile) pnpm bench:startup --suite "$SUITE" --output "$output" ;;
             backend) pnpm bench:backend --output "$output" ;;
           esac
       - name: Compare with the base when it has a result
@@ -103,14 +103,14 @@ jobs:
           VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
           VITE_CONVEX_URL: https://sample.convex.cloud
         run: pnpm --filter @eva/web build
-      - name: Measure app start, previews and sandbox tools
+      - name: Measure app start and bundle sizes
         if: matrix.suite == 'startup'
         env:
           EVA_BUNDLE_DIR: apps/web/dist
         run: pnpm bench:startup --suite startup $BENCH_ARGS
-      - name: Measure interactions, memory and streaming
-        if: matrix.suite == 'interactions'
-        run: pnpm bench:startup --suite interactions $BENCH_ARGS
+      - name: Measure ${{ matrix.suite }}
+        if: contains(fromJSON('["previews", "interactions", "mobile"]'), matrix.suite)
+        run: pnpm bench:startup --suite ${{ matrix.suite }} $BENCH_ARGS
       - name: Test Android release budgets
         if: matrix.suite == 'backend'
         run: python3 scripts/test-apk-budgets.py

@@ -6,7 +6,7 @@ Run from the repository root with Node, Bun, pnpm and Chrome installed. Set CHRO
     pnpm bench:startup --baseline before.json --output after.json
     pnpm bench:startup --suite interactions
 
-Without `--suite` both suites run. `startup` covers app start, previews, handoff, the dev server and bundle sizes. `interactions` covers route and chat interactions, memory and streaming. CI runs each suite, and the backend suite, on its own runner.
+Without `--suite` every suite runs. `startup` covers app start, handoff, the proxy and bundle sizes. `previews` covers preview frames, large transfers, the dev server and local files. `interactions` covers route and chat interactions on desktop, memory and streaming. `mobile` repeats the interactions with a phone viewport and a slower CPU. CI runs each suite, and the backend suite, on its own runner.
 
 Use the same machine and browser for comparisons. Negative median changes mean faster. CI measures the base commit first, in the same job, because its runners differ in speed by up to 50%. If the base cannot be measured, the fixed limits apply alone. The table lists those limits in milliseconds, except the compressed proxy size in KiB. Repeated metrics also fail if the median rises by both more than 50 ms and more than 30%. Treat smaller differences as possible noise. Keep the JSON files outside commits.
 
