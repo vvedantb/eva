@@ -270,6 +270,12 @@
   font-family: "Geist Sans", var(--font-sans);
 }
 
+/* Instrument Sans for landing hero headline — dark-mode Ultra Silk.
+ * Falls back to the user's --font-sans if Instrument Sans is not loaded. */
+@utility landing-hero-headline {
+  font-family: "Instrument Sans", var(--font-sans);
+}
+
 @utility landing-mock-body {
   max-height: min(32rem, 72dvh);
   overflow: hidden;

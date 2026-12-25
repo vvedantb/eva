@@ -6,16 +6,8 @@ import {
   AccordionTrigger,
   ActivityTasks,
   Badge,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
 } from "@vvedantb/ui";
 import { TaskStatusBadge } from "@/lib/components/tasks/TaskStatusBadge";
-import {
-  TASK_DETAIL_TAB_LIST_CLASS,
-  TASK_DETAIL_TAB_TRIGGER_CLASS,
-} from "@/lib/components/tasks/_components/task-detail-constants";
 import {
   LANDING_MOCK_REPO,
   LANDING_MOCK_RUN_STEPS,
@@ -60,7 +52,7 @@ export function LandingTaskDetailMock() {
           </span>
           <span className="text-muted-foreground/40">·</span>
           <span className="truncate font-mono text-3xs tabular-nums text-muted-foreground/80">
-            QT-{LANDING_MOCK_TASK_NUMBER}
+            SES-{LANDING_MOCK_TASK_NUMBER}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -91,19 +83,10 @@ export function LandingTaskDetailMock() {
           </p>
         </div>
 
-        <Tabs value="activity" className="w-full">
-          <TabsList variant="segmented" className={TASK_DETAIL_TAB_LIST_CLASS}>
-            <TabsTrigger
-              value="activity"
-              className={TASK_DETAIL_TAB_TRIGGER_CLASS}
-            >
-              Activity
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="activity" className="mt-4 space-y-4">
-            <LandingMockSystemAlert />
-
+        {/* Two-column layout matching reference */}
+        <div className="grid gap-3 md:grid-cols-[1.18fr_1fr]">
+          {/* Left column: activity */}
+          <div className="space-y-3">
             <Accordion type="multiple" defaultValue={[MOCK_RUN_ID]}>
               <AccordionItem
                 value={MOCK_RUN_ID}
@@ -139,8 +122,43 @@ export function LandingTaskDetailMock() {
                 </AccordionContent>
               </AccordionItem>
             </Accordion>
-          </TabsContent>
-        </Tabs>
+
+            <LandingMockSystemAlert />
+          </div>
+
+          {/* Right column: Alex Kim comment thread */}
+          <div className="rounded-surface bg-surface-secondary/40 p-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <LandingMockAvatar initials="AK" className="size-6 text-[9px]" />
+                <span className="text-xs font-medium text-foreground">
+                  Alex Kim
+                </span>
+              </div>
+              <span className="text-xs text-muted-foreground">1h ago</span>
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+              Can we tighten the error copy when the postcode format is invalid?
+            </p>
+
+            {/* Reply */}
+            <div className="mt-3 flex gap-2 border-t border-border/50 pt-3 pl-2">
+              <LandingMockAvatar
+                initials="YO"
+                className="size-5 text-[8px]"
+              />
+              <div>
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-medium text-foreground">You</span>
+                  <span className="text-muted-foreground">45m ago</span>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  On it — queued a session for Eva.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -72,8 +72,8 @@ export const LANDING_NAV_LINKS = [
 ] as const;
 
 export const LANDING_HERO = {
-  headline: "Think it. Sleep. Eva gets it done.",
-  lede: "Eva gives coding agents a real cloud dev environment — your repository cloned, dependencies installed, a dev server running and a browser they can drive. They run the tests and open the pull request.",
+  headline: "Think it. Sleep on it. Eva gets it done.",
+  lede: "Cloud agents that run the tests and open the pull request.",
   compactLede:
     "Your AI coworker. Hand off the work, wake up to changes ready to review.",
 } as const;
