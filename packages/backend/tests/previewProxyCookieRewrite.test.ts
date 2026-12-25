@@ -273,7 +273,9 @@ test("reserved proxy cookies stay out of app requests", () => {
 
 describe("previewProxy cookie wiring", () => {
   test("loopback clients are exempt from the cookie rewrite", () => {
-    expect(proxySource).toContain("!isLoopbackRequest(clientReq)");
+    expect(proxySource).toMatch(
+      /= responseHeaders\([^;]*!isLoopbackRequest\(clientReq\)/,
+    );
   });
 
   test("the patch is built from the proxy's own cookie functions", () => {
