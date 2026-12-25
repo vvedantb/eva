@@ -2,13 +2,16 @@ import { useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   EMBED_READY_MESSAGE,
+  embedAskReplyMessage,
   embedFocusMessage,
   embedNavigateMessage,
   setEmbedChatOnly,
 } from "@/lib/embed/embedded";
 import {
   QUESTION_DOCK_SELECTOR,
+  requestAskReply,
   requestComposerFocus,
+  THREAD_COMPOSER_SELECTOR,
 } from "@/lib/components/chat/composerFocusRequest";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 
@@ -22,7 +25,12 @@ export function EmbedNavigationBridge() {
       const focus = embedFocusMessage.safeParse(event.data);
       if (focus.success) {
         if (focus.data.target === "composer") requestComposerFocus();
-        else focusOpenQuestion();
+        else focusFirst(FOCUS_SELECTORS[focus.data.target]);
+        return;
+      }
+      const askReply = embedAskReplyMessage.safeParse(event.data);
+      if (askReply.success) {
+        requestAskReply(askReply.data.askId);
         return;
       }
       const parsed = embedNavigateMessage.safeParse(event.data);
@@ -38,9 +46,13 @@ export function EmbedNavigationBridge() {
   return null;
 }
 
-function focusOpenQuestion(): void {
-  const dock = document.querySelector(QUESTION_DOCK_SELECTOR);
-  const first = dock?.querySelector("button");
+const FOCUS_SELECTORS = {
+  question: `${QUESTION_DOCK_SELECTOR} button`,
+  thread: `${THREAD_COMPOSER_SELECTOR} [contenteditable="true"]`,
+};
+
+function focusFirst(selector: string): void {
+  const first = document.querySelector(selector);
   if (!(first instanceof HTMLElement)) return;
   first.scrollIntoView({ block: "nearest" });
   first.focus();

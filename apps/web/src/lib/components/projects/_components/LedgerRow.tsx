@@ -28,7 +28,7 @@ export function LedgerRow({
         {time}
       </span>
       <span className="relative flex h-5 items-center justify-center">
-        {mark ? <span className="flex bg-background py-0.5">{mark}</span> : null}
+        {mark ? <span className="flex bg-background py-0.5 md:bg-card">{mark}</span> : null}
       </span>
       <div className="min-w-0">{children}</div>
     </div>

@@ -6,7 +6,6 @@ import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { authMutation, getRepoWithAccess } from "../functions";
-import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
 const ICON_PATHS = [
   "public/favicon.svg",
@@ -127,43 +126,54 @@ export const getLogoSyncTarget = internalQuery({
       installationId: v.number(),
       ref: v.string(),
       rootDirectory: v.optional(v.string()),
-      currentSha256: v.union(v.string(), v.null()),
     }),
     v.null(),
   ),
   handler: async (ctx, args) => {
     const repo = await ctx.db.get(args.repoId);
     if (!repo || repo.connected === false) return null;
-    const current = repo.logoStorageId
-      ? await ctx.db.system.get(repo.logoStorageId)
-      : null;
     return {
       owner: repo.owner,
       name: repo.name,
       installationId: repo.installationId,
       ref: repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
       rootDirectory: repo.rootDirectory,
-      currentSha256: current?.sha256 ?? null,
     };
   },
 });
 
+/**
+ * Stores what a sync read at `readAt`. A sync that read earlier than the last
+ * applied one is dropped, and unchanged bytes keep the stored file.
+ */
 export const applyLogo = internalMutation({
   args: {
     repoId: v.id("githubRepos"),
     storageId: v.union(v.id("_storage"), v.null()),
+    readAt: v.number(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const repo = await ctx.db.get(args.repoId);
-    if (!repo) {
+    if (!repo || (repo.logoReadAt ?? 0) > args.readAt) {
       if (args.storageId) await ctx.storage.delete(args.storageId);
       return null;
     }
     const previousId = repo.logoStorageId;
-    if (previousId === (args.storageId ?? undefined)) return null;
+    if (previousId && args.storageId) {
+      const [previous, next] = await Promise.all([
+        ctx.db.system.get(previousId),
+        ctx.db.system.get(args.storageId),
+      ]);
+      if (previous && previous.sha256 === next?.sha256) {
+        await ctx.db.patch(args.repoId, { logoReadAt: args.readAt });
+        await ctx.storage.delete(args.storageId);
+        return null;
+      }
+    }
     await ctx.db.patch(args.repoId, {
       logoStorageId: args.storageId ?? undefined,
+      logoReadAt: args.readAt,
     });
     if (previousId) await ctx.storage.delete(previousId);
     return null;
@@ -177,32 +187,5 @@ export const refreshLogo = authMutation({
     await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
     await scheduleLogoSync(ctx, [args.repoId]);
     return null;
-  },
-});
-
-/** Re-sync every connected app's logo; run once after deploy to replace old uploads. */
-export const syncAllLogos = internalMutation({
-  args: {},
-  returns: v.object({ scheduled: v.number() }),
-  handler: async (ctx) => {
-    const repos = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("githubRepos")
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    const targets = repos.filter((repo) => repo.connected !== false);
-    for (const repo of repos) {
-      if (repo.connected !== false || !repo.logoStorageId) continue;
-      await ctx.db.patch(repo._id, { logoStorageId: undefined });
-      await ctx.storage.delete(repo.logoStorageId);
-    }
-    for (const [index, repo] of targets.entries()) {
-      await ctx.scheduler.runAfter(
-        index * 500,
-        internal._githubRepos.logoSync.syncLogo,
-        { repoId: repo._id },
-      );
-    }
-    return { scheduled: targets.length };
   },
 });

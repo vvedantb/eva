@@ -1,29 +1,70 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { usePaginatedQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
-import { Button, HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
+import { IconAt } from "@tabler/icons-react";
+import {
+  Button,
+  CenteredSpinner,
+  EmptyState,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+  Spinner,
+} from "@vvedantb/ui";
+import { MentionAvatar } from "@/lib/components/notifications/MentionAvatar";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 
-const MENTION_LIMIT = 8;
+const PAGE_SIZE = 20;
+const LOAD_AHEAD_PX = 120;
+
+function LoadMoreOnView({ onView }: { onView: () => void }) {
+  return (
+    <li
+      aria-hidden
+      className="h-px shrink-0"
+      ref={(node) => {
+        if (!node) return;
+        const observer = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) onView();
+          },
+          { root: node.parentElement, rootMargin: `${LOAD_AHEAD_PX}px` },
+        );
+        observer.observe(node);
+        return () => observer.disconnect();
+      }}
+    />
+  );
+}
 
 function MentionsList({ onNavigate }: { onNavigate: () => void }) {
   const navigate = useNavigate();
-  const feed = useQuery(api.notifications.list, { history: true });
-  const mentions = feed
-    ?.filter((n) => n.type === "mention")
-    .slice(0, MENTION_LIMIT);
+  const {
+    results: mentions,
+    status,
+    loadMore,
+  } = usePaginatedQuery(
+    api.notifications.listMentions,
+    {},
+    { initialNumItems: PAGE_SIZE },
+  );
 
-  if (mentions === undefined) {
-    return <p className="text-xs text-muted-foreground">Loading…</p>;
+  if (status === "LoadingFirstPage") {
+    return <CenteredSpinner label="Loading mentions" className="min-h-40" />;
   }
   if (mentions.length === 0) {
-    return <p className="text-xs text-muted-foreground">No mentions yet</p>;
+    return (
+      <EmptyState.Root enter={false} className="min-h-40 py-4">
+        <EmptyState.Icon icon={IconAt} size={24} />
+        <EmptyState.Title className="text-xs">No mentions yet</EmptyState.Title>
+      </EmptyState.Root>
+    );
   }
   return (
-    <ul className="flex flex-col gap-0.5">
+    <ul className="scrollbar scroll-fade flex max-h-80 flex-col gap-0.5 overflow-y-auto overscroll-contain">
       {mentions.map((mention) => {
         const href = mention.href;
         return (
@@ -36,25 +77,36 @@ function MentionsList({ onNavigate }: { onNavigate: () => void }) {
                 onNavigate();
                 navigate(hrefToNavigateOptions(href));
               }}
-              className="flex h-auto w-full min-w-0 flex-col items-stretch justify-start gap-0.5 rounded-control px-2 py-1.5 text-left font-normal whitespace-normal hover:bg-segment disabled:cursor-default"
+              className="flex h-auto w-full min-w-0 items-start justify-start gap-2 rounded-control px-2 py-1.5 text-left font-normal whitespace-normal hover:bg-segment disabled:cursor-default"
             >
-              <span className="flex min-w-0 items-baseline justify-between gap-2">
-                <span data-pii className="truncate text-xs font-medium text-foreground">
-                  {mention.title}
+              <MentionAvatar userId={mention.askedBy} />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex min-w-0 items-baseline justify-between gap-2">
+                  <span data-pii className="truncate text-xs font-medium text-foreground">
+                    {mention.title}
+                  </span>
+                  <span className="shrink-0 text-3xs text-muted-foreground">
+                    {compactRelativeTime(mention.createdAt)}
+                  </span>
                 </span>
-                <span className="shrink-0 text-3xs text-muted-foreground">
-                  {compactRelativeTime(mention.createdAt)}
-                </span>
+                {mention.message ?? mention.contextLabel ? (
+                  <span data-pii className="line-clamp-2 text-xs text-muted-foreground">
+                    {mention.message ?? mention.contextLabel}
+                  </span>
+                ) : null}
               </span>
-              {mention.message ?? mention.contextLabel ? (
-                <span data-pii className="line-clamp-2 text-xs text-muted-foreground">
-                  {mention.message ?? mention.contextLabel}
-                </span>
-              ) : null}
             </Button>
           </li>
         );
       })}
+      {status === "CanLoadMore" ? (
+        <LoadMoreOnView onView={() => loadMore(PAGE_SIZE)} />
+      ) : null}
+      {status === "LoadingMore" ? (
+        <li className="flex justify-center py-2">
+          <Spinner size="sm" aria-label="Loading more mentions" />
+        </li>
+      ) : null}
     </ul>
   );
 }

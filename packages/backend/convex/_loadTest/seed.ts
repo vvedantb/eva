@@ -141,8 +141,8 @@ function ago(now: number, i: number, total: number): number {
 }
 
 const TASK_STATUSES = [
-  "draft", "todo", "in_progress", "code_review", "business_review",
-  "done", "done", "done", "done", "cancelled",
+  "draft", "todo", "in_progress", "in_progress", "in_progress",
+  "done", "done", "done", "done", "done",
 ] as const;
 
 export const setup = internalMutation({

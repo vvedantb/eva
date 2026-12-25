@@ -34,6 +34,8 @@ export const PROVIDER = process.env.AI_PROVIDER || "claude";
 export const MODEL =
   process.env.AI_MODEL || process.env.CLAUDE_MODEL || "claude:sonnet";
 export const ALLOWED_TOOLS = process.env.ALLOWED_TOOLS || "Read,Glob,Grep";
+/** The agent may only read and search the checkout: no shell, edits, web, subagents or MCP servers. */
+export const READ_ONLY_AGENT = process.env.EVA_READ_ONLY_AGENT === "1";
 export const BLOCKING_QUESTIONS_ENABLED =
   RUN_ID === null && ENTITY_ID_FIELD === "chatId";
 export const CALLBACK_SCRIPT_FP = process.env.CALLBACK_SCRIPT_FP || "";

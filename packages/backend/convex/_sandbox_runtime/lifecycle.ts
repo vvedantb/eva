@@ -10,13 +10,13 @@ import {
   execHandle,
   getRunningSandboxHandle,
   getSandboxHandle,
-  KILL_PRIOR_AGENT_PROCESSES_CMD,
   withTimeout,
 } from "./helpers";
 import { releaseSwapFile } from "./swap";
 import { isSandboxGoneError, SandboxCommandFailedError } from "./sandboxErrors";
 import type { SandboxHandle } from "../_sandbox/provider";
 import { CALLBACK_LIVENESS_COMMAND } from "./daemonPaths";
+import { stopReasonGuardValidator } from "../_sandbox/stopGuard";
 import { errorMessage } from "@vvedantb/server";
 
 const STOP_SANDBOX_BUDGET_MS = 480_000;
@@ -131,42 +131,30 @@ async function probeSandbox(
   }
 }
 
-export const killSandboxProcess = internalAction({
-  args: {
-    sandboxId: v.string(),
-    repoId: v.id("githubRepos"),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    try {
-      const sandbox = await getRunningSandboxHandle(
-        ctx,
-        args.repoId,
-        args.sandboxId,
-      );
-      if (sandbox) await execHandle(sandbox, KILL_PRIOR_AGENT_PROCESSES_CMD, 10);
-    } catch {
-    }
-    return null;
-  },
-});
-
 export const stopSandbox = internalAction({
   args: {
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
-    forStop: v.optional(
-      v.object({
-        sessionId: v.id("sessions"),
-        startAttempt: v.optional(v.number()),
-      }),
-    ),
+    guard: stopReasonGuardValidator,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const issuedBefore = Date.now();
+    const stillApplies = async (): Promise<boolean> => {
+      const applies = await ctx.runQuery(
+        internal._sandbox.stopGuard.stopStillApplies,
+        { sandboxId: args.sandboxId, guard: args.guard },
+      );
+      if (!applies) {
+        console.log(
+          `[sandbox] stopSandbox skipped sandboxId=${args.sandboxId}: ${args.guard.kind} no longer applies`,
+        );
+      }
+      return applies;
+    };
+    if (!(await stillApplies())) return null;
     try {
-      await withTimeout(
+      const stopped = await withTimeout(
         (async () => {
           const sandbox = await getSandboxHandle(
             ctx,
@@ -203,23 +191,14 @@ export const stopSandbox = internalAction({
               `[sandbox] stopSandbox skipping swap release sandboxId=${args.sandboxId} state=${state}`,
             );
           }
-          if (
-            args.forStop &&
-            !(await ctx.runQuery(
-              internal._sessions.sandbox.stopStillWanted,
-              args.forStop,
-            ))
-          ) {
-            console.log(
-              `[sandbox] stopSandbox skipped sandboxId=${args.sandboxId}: the session restarted`,
-            );
-            return;
-          }
+          if (!(await stillApplies())) return false;
           await sandbox.stop();
+          return true;
         })(),
         STOP_SANDBOX_BUDGET_MS,
         `stop ${args.sandboxId}`,
       );
+      if (!stopped) return null;
       await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, {
         sandboxId: args.sandboxId, issuedBefore,
       });

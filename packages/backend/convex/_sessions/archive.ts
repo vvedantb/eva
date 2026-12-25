@@ -1,3 +1,4 @@
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { reopenProject } from "../_projects/completion";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -88,11 +89,13 @@ export async function clearDeletedSessionSandbox(
 /**
  * A repo's standalone work sessions, live or archived (the Sessions list),
  * newest first when `newest` is set. Rows outside any project include
- * coordinator, preview and Ave sessions and saved Drafts, which are skipped.
+ * coordinator, preview and Ave sessions and saved Drafts, which are skipped,
+ * as are personal sessions of anyone but `viewerId`.
  */
 export async function listRepoSessionsByArchive(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
+  viewerId: Id<"users">,
   archived: boolean,
   newest?: number,
 ): Promise<Doc<"sessions">[]> {
@@ -109,7 +112,9 @@ export async function listRepoSessionsByArchive(
           : notDeleted.eq("archive.archivedAt", undefined);
       });
   const listed = (session: Doc<"sessions">) =>
-    isStandaloneWork(session) && session.workStatus !== "draft";
+    isStandaloneWork(session) &&
+    session.workStatus !== "draft" &&
+    !isSomeoneElsesPersonal(session, viewerId);
   if (newest === undefined) {
     return (await query(db).collect()).filter(listed);
   }

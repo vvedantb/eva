@@ -23,7 +23,7 @@ export function TaskTitle({
   onSave: (title: string) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ from: string; text: string } | null>(null);
   const style: TextStyle = {
     fontSize: 18,
     lineHeight: 26,
@@ -32,16 +32,16 @@ export function TaskTitle({
   };
   if (editing !== null) {
     const save = () => {
-      const trimmed = editing.trim();
-      if (trimmed && trimmed !== title) onSave(trimmed);
+      const trimmed = editing.text.trim();
+      if (editing.text !== editing.from && trimmed && trimmed !== title) onSave(trimmed);
       setEditing(null);
     };
     return (
       <TextInput
         autoFocus
         accessibilityLabel="Task title"
-        value={editing}
-        onChangeText={setEditing}
+        value={editing.text}
+        onChangeText={(text) => setEditing({ ...editing, text })}
         onBlur={save}
         returnKeyType="done"
         submitBehavior="blurAndSubmit"
@@ -61,7 +61,7 @@ export function TaskTitle({
       accessibilityLabel={displayTitle(title)}
       accessibilityHint={editable ? "Edits the title" : lockReason}
       disabled={!editable}
-      onPress={() => setEditing(title)}
+      onPress={() => setEditing({ from: title, text: title })}
       className="active:opacity-70"
     >
       <Text
@@ -81,21 +81,27 @@ export function TaskDescription({
   model,
   editable,
   onSave,
+  onEditingChange,
 }: {
   description: string | undefined;
   repoId: Id<"githubRepos">;
   model: AIModel | undefined;
   editable: boolean;
   onSave: (description: string) => void;
+  onEditingChange?: (editing: boolean) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
   const composer = useMentionComposer(
     repoId,
     getAIModelProvider(normalizeAIModel(model)),
   );
-  const [editing, setEditing] = useState(false);
+  const [editingFrom, setEditingFromState] = useState<string | null>(null);
+  const setEditingFrom = (next: string | null) => {
+    setEditingFromState(next);
+    onEditingChange?.(next !== null);
+  };
   const text = description?.trim() ?? "";
-  if (editing) {
+  if (editingFrom !== null) {
     return (
       <View className="gap-2">
         <PromptInput
@@ -120,14 +126,14 @@ export function TaskDescription({
           }
           onSubmit={(next) => {
             const tokenized = composer.tokenize(next).trim();
-            if (tokenized !== text) onSave(tokenized);
-            setEditing(false);
+            if (tokenized !== editingFrom && tokenized !== text) onSave(tokenized);
+            setEditingFrom(null);
           }}
           placeholder="Add description..."
           accessibilityLabel="Task description"
         />
         <View className="flex-row justify-end">
-          <Button variant="ghost" size="sm" onPress={() => setEditing(false)}>
+          <Button variant="ghost" size="sm" onPress={() => setEditingFrom(null)}>
             Cancel
           </Button>
         </View>
@@ -146,7 +152,7 @@ export function TaskDescription({
   );
   const startEditing = () => {
     composer.load(text);
-    setEditing(true);
+    setEditingFrom(text);
   };
   return (
     <Pressable

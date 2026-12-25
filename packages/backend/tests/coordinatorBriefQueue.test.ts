@@ -171,6 +171,7 @@ test("a comment's work goes queued, building, merged, in preview", async () => {
     sessionId: f.taskId,
     prUrl: PR_URL,
     draft: false,
+    title: "Task",
   });
   await f.t.mutation(internal.githubWebhook.handlePullRequestEvent, {
     prUrl: PR_URL,

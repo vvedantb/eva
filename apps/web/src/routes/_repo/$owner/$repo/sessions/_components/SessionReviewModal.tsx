@@ -85,10 +85,10 @@ export function SessionReviewModal({
               transition={tokenTransition.base}
             >
               <DialogHeader>
-                <DialogTitle>Send for Code Review</DialogTitle>
+                <DialogTitle>Mark PR ready</DialogTitle>
               </DialogHeader>
               <p className="text-muted-foreground">
-                Marks your PR ready for review. The session stays open.
+                Takes the PR out of draft on GitHub.
               </p>
               <DialogFooter>
                 <Button variant="ghost" onClick={handleClose}>
@@ -113,7 +113,7 @@ export function SessionReviewModal({
               transition={tokenTransition.slow}
             >
               <DialogHeader>
-                <DialogTitle>Review Sent</DialogTitle>
+                <DialogTitle>PR ready</DialogTitle>
               </DialogHeader>
               <m.div
                 initial={{ opacity: 0, y: 8 }}
@@ -126,7 +126,7 @@ export function SessionReviewModal({
                   className="mx-auto mb-2 text-status-code-review"
                 />
                 <p className="text-sm font-medium text-status-code-review">
-                  Sent to the team for review.
+                  The PR is ready for review.
                 </p>
               </m.div>
               <DialogFooter>

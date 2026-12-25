@@ -61,6 +61,7 @@ export function NewDocumentDialog({
             <DialogFooter>
               <Button
                 variant="ghost"
+                disabled={isCreating}
                 onClick={() => {
                   onOpenChange(false);
                   setTitle("");

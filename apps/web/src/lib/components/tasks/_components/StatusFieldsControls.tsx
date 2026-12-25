@@ -25,6 +25,7 @@ import {
 import {
   statusConfig,
   TASK_STATUSES,
+  type DisplayStatus,
   type TaskStatus,
 } from "../TaskStatusBadge";
 import { PriorityIcon } from "@/lib/components/priority/PriorityIcon";
@@ -53,7 +54,7 @@ type ProjectOptions = FunctionReturnType<typeof api.projects.list>;
 type UpdateTask = ReactMutation<typeof api.sessions.updateWork>;
 type UpdateStatus = ReactMutation<typeof api.sessions.updateStatus>;
 
-function StatusValue({ status }: { status: TaskStatus }) {
+function StatusValue({ status }: { status: DisplayStatus }) {
   const config = statusConfig[status];
   const Icon = config.icon;
   return (
@@ -78,11 +79,13 @@ function StatusValue({ status }: { status: TaskStatus }) {
 export function StatusSelectField({
   taskId,
   status,
+  shownStatus,
   updateStatus,
   disabled,
 }: {
   taskId: Id<"sessions">;
   status: TaskStatus | undefined;
+  shownStatus: DisplayStatus | undefined;
   updateStatus: UpdateStatus;
   disabled: boolean;
 }) {
@@ -99,7 +102,7 @@ export function StatusSelectField({
     >
       <SelectTrigger className={FIELD_TRIGGER_CLASS}>
         <SelectValue placeholder="Status">
-          {status ? <StatusValue status={status} /> : null}
+          {shownStatus ? <StatusValue status={shownStatus} /> : null}
         </SelectValue>
       </SelectTrigger>
       <SelectContent>

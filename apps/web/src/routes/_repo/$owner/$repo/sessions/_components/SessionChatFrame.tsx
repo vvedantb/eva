@@ -1,4 +1,4 @@
-import type { Doc, Id } from "@eva/backend";
+import type { Doc } from "@eva/backend";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
@@ -6,6 +6,7 @@ import { CHAT_HEADER_ACTIONS_CLASS } from "@/lib/components/ChatPageWrapper";
 import { useHeaderActionsElement } from "@/lib/components/HeaderActionsSlot";
 import type { SandboxChatState } from "@/lib/components/chat/SandboxChatPanel";
 import { useSessionChatHeader } from "./SessionChatHeader";
+import { PendingSessionMenu } from "./PendingSessionMenu";
 import {
   SessionReviewModal,
   useSendSessionForReview,
@@ -13,19 +14,19 @@ import {
 
 export function SessionChatFrame({
   session,
-  chatId,
   state,
   isSandboxActive,
   isSandboxToggling,
   onSandboxToggle,
+  isPending,
   children,
 }: {
   session: Doc<"sessions">;
-  chatId: Id<"sessionChats">;
   state: SandboxChatState;
   isSandboxActive: boolean;
   isSandboxToggling: boolean;
   onSandboxToggle: (action: "start" | "stop") => void;
+  isPending: boolean | undefined;
   children: ReactNode;
 }) {
   const sessionId = session._id;
@@ -35,9 +36,7 @@ export function SessionChatFrame({
   const actionsElement = useHeaderActionsElement();
   const headerRight = useSessionChatHeader({
     session,
-    chatId,
     isExecuting: state.isExecuting,
-    messageCount: state.messages?.length ?? 0,
     isSandboxActive,
     isSandboxToggling,
     sandboxGitSync: session.sandboxGitSync,
@@ -48,7 +47,7 @@ export function SessionChatFrame({
         () => setShowReviewModal(true),
         () => {
           void sendForReview().then((ok) => {
-            if (ok) toast.success("Sent to the team for review.");
+            if (ok) toast.success("The PR is ready for review.");
           });
         },
       ),
@@ -58,7 +57,13 @@ export function SessionChatFrame({
     <div className="flex h-full min-h-0 w-full flex-col">
       {actionsElement
         ? createPortal(
-            <div className={CHAT_HEADER_ACTIONS_CLASS}>{headerRight}</div>,
+            <div className={CHAT_HEADER_ACTIONS_CLASS}>
+              {isPending ? (
+                <PendingSessionMenu sessionId={sessionId} />
+              ) : isPending === undefined ? null : (
+                headerRight
+              )}
+            </div>,
             actionsElement,
           )
         : null}

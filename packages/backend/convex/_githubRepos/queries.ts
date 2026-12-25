@@ -256,20 +256,6 @@ export const listSiblingRepoIds = internalQuery({
   },
 });
 
-export const getInstallationIdByOwnerAndName = internalQuery({
-  args: { owner: v.string(), name: v.string() },
-  returns: v.union(v.number(), v.null()),
-  handler: async (ctx, args) => {
-    const repo = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_owner_and_name", (q) =>
-        q.eq("owner", args.owner).eq("name", args.name),
-      )
-      .first();
-    return repo ? repo.installationId : null;
-  },
-});
-
 export const listSiblingApps = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(
@@ -299,19 +285,6 @@ export const getAppSlug = authQuery({
   args: {},
   returns: v.string(),
   handler: async () => requiredEnv("GITHUB_APP_SLUG"),
-});
-
-export const findParentRepoByOwnerAndName = internalQuery({
-  args: {
-    owner: v.string(),
-    name: v.string(),
-  },
-  returns: v.union(githubRepoValidator, v.null()),
-  handler: async (ctx, args) => {
-    const repos = await findReposByOwnerAndName(ctx.db, args);
-    const parent = repos.find((repo) => !repo.rootDirectory);
-    return parent ?? repos[0] ?? null;
-  },
 });
 
 export const getInternal = internalQuery({

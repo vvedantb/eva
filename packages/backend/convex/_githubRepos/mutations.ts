@@ -255,7 +255,7 @@ export const updateConfig = authMutation({
 
     if (args.deploymentProjectName !== undefined) {
       await ctx.db.patch(args.repoId, {
-        deploymentProjectName: args.deploymentProjectName,
+        deploymentProjectName: args.deploymentProjectName.trim() || undefined,
       });
     }
 
@@ -318,15 +318,3 @@ export const updateMcpRootPrompt = authMutation({
   },
 });
 
-
-export const deleteInternal = internalMutation({
-  args: { id: v.id("githubRepos") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const repo = await ctx.db.get(args.id);
-    if (repo) {
-      await ctx.db.delete(args.id);
-    }
-    return null;
-  },
-});

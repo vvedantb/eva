@@ -1,10 +1,11 @@
 import { convexTest } from "convex-test";
+import { Presence } from "@convex-dev/presence";
 import presenceTest from "@convex-dev/presence/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { internal } from "../convex/_generated/api";
+import { components, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import { sandboxPausedAlertText } from "@eva/shared";
+import { sandboxPausedAlertText, sandboxPresenceRoomId } from "@eva/shared";
 import { modules } from "./_helpers/convexModules";
 import { insertProjectSession, insertStandaloneSession } from "./_helpers/sessions";
 
@@ -42,7 +43,7 @@ async function fixture() {
       repoId,
       userId,
       title: "Idle task",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       status: "active",
       sandboxId: "sbx-task",
       createdAt: now - 3 * HOUR,
@@ -210,13 +211,53 @@ describe("idle pause sweep", () => {
       const paused = await t.mutation(internal.sandboxIdlePause.pause, {
         kind: "session",
         entityId: String(sessionId),
-        idleMinutes: 120,
       });
       expect(paused).toBe(false);
       expect(await sessionStatus(t, sessionId)).toBe("active");
     },
     TIMEOUT_MS,
   );
+
+  for (const [change, arrive] of [
+    [
+      "a person opens the tab",
+      (f: Fixture) =>
+        f.t.run(async (ctx) => {
+          await new Presence(components.presence).heartbeat(
+            ctx,
+            sandboxPresenceRoomId(String(f.sessionId)),
+            String(f.userId),
+            "tab",
+            10_000,
+          );
+        }),
+    ],
+    [
+      "a person uses the sandbox",
+      (f: Fixture) =>
+        f.t.mutation(internal._sandbox.activity.touchUser, {
+          kind: "session",
+          entityId: String(f.sessionId),
+          source: "terminal",
+        }),
+    ],
+    ["an admin switches the setting off", (f: Fixture) => setMode(f.t, "off")],
+  ] as const) {
+    test(
+      `the pause mutation refuses when ${change} after the sweep read it`,
+      async () => {
+        const f = await fixture();
+        await arrive(f);
+        const paused = await f.t.mutation(internal.sandboxIdlePause.pause, {
+          kind: "session",
+          entityId: String(f.sessionId),
+        });
+        expect(paused).toBe(false);
+        expect(await sessionStatus(f.t, f.sessionId)).toBe("active");
+      },
+      TIMEOUT_MS,
+    );
+  }
 
   test(
     "a paused stop settles with the idle divider, not the generic one",
@@ -226,7 +267,6 @@ describe("idle pause sweep", () => {
       const paused = await t.mutation(internal.sandboxIdlePause.pause, {
         kind: "session",
         entityId: String(taskSessionId),
-        idleMinutes: 42,
       });
       expect(paused).toBe(true);
       await t.mutation(internal._sessions.sandbox.markSandboxClosed, {

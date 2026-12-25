@@ -6,8 +6,8 @@ import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { errorMessage } from "@vvedantb/server";
 import { safePostgresStream } from "../_mcp/postgresSsrfGuard";
+import { POSTGRES_REPLICA_ENV_KEY } from "./toolShared";
 
-const ENV_KEY = "POSTGRES_READ_REPLICA_URL";
 const CONNECT_TIMEOUT_MS = 10_000;
 const STATEMENT_TIMEOUT_MS = 30_000;
 const MAX_RESULT_BYTES = 1_000_000;
@@ -87,12 +87,12 @@ export const runPostgresQuery = internalAction({
       internal.mcp.routes.getDecryptedRepoEnvVars,
       { repoId: args.repoId },
     );
-    const connEntry = vars.find((entry) => entry.key === ENV_KEY);
+    const connEntry = vars.find((entry) => entry.key === POSTGRES_REPLICA_ENV_KEY);
     if (!connEntry || connEntry.value.trim().length === 0) {
       return {
         ok: false,
         errorCode: "missing_config",
-        error: `${ENV_KEY} is not set for this repo.`,
+        error: `${POSTGRES_REPLICA_ENV_KEY} is not set for this repo.`,
       };
     }
 

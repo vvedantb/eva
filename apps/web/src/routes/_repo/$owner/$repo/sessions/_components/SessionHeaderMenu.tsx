@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useLocation, useNavigate } from "@tanstack/react-router";
-import type { Doc, Id } from "@eva/backend";
+import { useNavigate } from "@tanstack/react-router";
+import type { Doc } from "@eva/backend";
 import {
   Button,
   DropdownMenu,
@@ -19,32 +19,26 @@ import {
 } from "@/lib/components/sidebar/SessionMenuItems";
 import {
   SessionDialogs,
-  type SessionMarkDoneTarget,
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
+import type { SessionMarkDoneTarget } from "@/lib/components/sidebar/MarkDoneDialog";
 import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
-import { useRecapChat } from "@/lib/components/chat/useRecapChat";
 import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
+import { useSessionWorkMenu } from "./useSessionWorkMenu";
 
 interface SessionHeaderMenuProps {
   session: Doc<"sessions">;
   isExecuting: boolean;
-  chatId: Id<"sessionChats">;
-  canRecap: boolean;
   onOpenReviewModal?: () => void;
 }
 
 export function SessionHeaderMenu({
   session,
   isExecuting,
-  chatId,
-  canRecap,
   onOpenReviewModal,
 }: SessionHeaderMenuProps) {
-  const recapChat = useRecapChat(chatId);
   const { repo, basePath } = useRepo();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const { request: requestConfirm } = useRequestConfirm();
   const { markDone, reopen } = useMarkSessionDone();
   const isRegeneratingTitle = useIsRegeneratingTitle(session);
@@ -57,6 +51,7 @@ export function SessionHeaderMenu({
   const isArchived = session.archive !== undefined;
   const pathSegment = entityPathSegment(session);
   const groupDialog = useGroupIntoProjectDialog(session);
+  const workItems = useSessionWorkMenu(session._id);
 
   return (
     <>
@@ -67,12 +62,12 @@ export function SessionHeaderMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {workItems}
           <SessionMenuItems
             variant="dropdown"
             session={{ ...session, isExecuting }}
             href={sessionHrefForRow(repo, session)}
             isRegeneratingTitle={isRegeneratingTitle}
-            onRecapRequest={canRecap ? recapChat : undefined}
             onRenameRequest={() => {
               setRenameTarget({ session });
               setRenameValue(session.title);
@@ -92,7 +87,7 @@ export function SessionHeaderMenu({
                     requestConfirm(
                       () => setMarkDoneTarget(target),
                       () => {
-                        void markDone(target, pathname);
+                        void markDone(target);
                       },
                     );
                   }
@@ -107,7 +102,6 @@ export function SessionHeaderMenu({
       </DropdownMenu>
       {groupDialog.dialog}
       <SessionDialogs
-        pathname={pathname}
         renameTarget={renameTarget}
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}

@@ -1,40 +1,38 @@
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import { Button } from "@vvedantb/ui";
-import { IconArrowBackUp, IconArrowUpRight, IconCheck } from "@tabler/icons-react";
+import { IconArrowBackUp, IconArrowUpRight } from "@tabler/icons-react";
 import { Kbd } from "@/lib/components/ui/KeyCap";
 import { catchMutationError } from "@/lib/utils/mutationToast";
-import type { InboxRow } from "@/lib/components/inbox/useInboxDone";
+import type { InboxRow } from "@eva/shared/inbox";
 
 export function InboxActionBar({
   row,
   onAnswer,
-  onReply,
   onOpen,
-  onDone,
+  onDismiss,
 }: {
   row: InboxRow;
   onAnswer: () => void;
-  onReply: () => void;
   onOpen: (() => void) | undefined;
-  onDone: (() => void) | undefined;
+  onDismiss: (() => void) | undefined;
 }) {
   const retry = useMutation(api.sessions.startExecution);
-  const { sessionId, prUrl } = row;
+  const { sessionId } = row;
   const buttonClass = "h-7 gap-1.5 text-xs";
   return (
     <div className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-2">
+      {row.action === "reply" ? (
+        <Button size="sm" className={buttonClass} onClick={onAnswer}>
+          <IconArrowBackUp size={14} />
+          Reply
+          <Kbd hotkey="R" />
+        </Button>
+      ) : null}
       {row.action === "answer" ? (
         <Button size="sm" className={buttonClass} onClick={onAnswer}>
           Answer
           <Kbd hotkey="Q" />
-        </Button>
-      ) : null}
-      {row.action === "review" && prUrl ? (
-        <Button size="sm" className={buttonClass} asChild>
-          <a href={prUrl} target="_blank" rel="noreferrer">
-            Review PR
-          </a>
         </Button>
       ) : null}
       {row.action === "retry" && sessionId ? (
@@ -52,17 +50,9 @@ export function InboxActionBar({
           Retry
         </Button>
       ) : null}
-      {row.kind === "chat" ? (
-        <Button size="sm" variant="outline" className={buttonClass} onClick={onReply}>
-          <IconArrowBackUp size={14} />
-          Reply
-          <Kbd hotkey="R" />
-        </Button>
-      ) : null}
-      {onDone ? (
-        <Button size="sm" variant="outline" className={buttonClass} onClick={onDone}>
-          <IconCheck size={14} />
-          Done
+      {onDismiss ? (
+        <Button size="sm" variant="outline" className={buttonClass} onClick={onDismiss}>
+          Dismiss
           <Kbd hotkey="E" />
         </Button>
       ) : null}

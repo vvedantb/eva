@@ -1,7 +1,6 @@
 import type { SandboxDisplayStatus } from "@eva/shared";
 
 export {
-  projectSandboxDisplayStatus,
   sandboxDisplayStatus,
   showsSandboxStatusDot,
   type SandboxDisplayStatus,

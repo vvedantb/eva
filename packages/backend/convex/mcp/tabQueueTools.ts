@@ -515,16 +515,19 @@ Name no repo and it looks for the tab on the repo of the chat you are running in
         }
 
         const next = {
-          id: tab._id,
-          name: name ?? tab.name,
-          icon: icon ?? tab.icon,
-          port: port ?? tab.port,
+          ...(name !== undefined ? { name } : {}),
+          ...(icon !== undefined ? { icon } : {}),
+          ...(port !== undefined ? { port } : {}),
         };
         return guarded(async () => {
           await mcpCallAsUser(
             ctx,
             clerkUserId,
-            { type: "mutation", path: "appTabs:update", args: next },
+            {
+              type: "mutation",
+              path: "appTabs:update",
+              args: { id: tab._id, ...next },
+            },
             nullReply,
           );
           return toolJsonResult({

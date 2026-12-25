@@ -104,15 +104,6 @@ export const revertSessionToTurn = action({
       }
     }
 
-    for (const target of resolved) {
-      const dirty = await execHandle(
-        handle,
-        `cd ${target.workspaceDir} && git status --porcelain`,
-        30,
-      );
-      if (dirty.trim() !== "") return { status: "dirty_worktree" };
-    }
-
     const subject = quote([
       `task: restore workspace to before turn ${context.turnNumber}`,
     ]);
@@ -122,20 +113,39 @@ export const revertSessionToTurn = action({
       owner: string;
       name: string;
     }> = [];
-    for (const target of resolved) {
-      const sha = quote([target.sha]);
-      const commitSha = (
-        await execHandle(
+    const held = await ctx.runMutation(internal.sessions.beginRestore, {
+      sessionId: args.sessionId,
+      repoCount: resolved.length,
+    });
+    if (!held) return { status: "turn_open" };
+    try {
+      for (const target of resolved) {
+        const dirty = await execHandle(
           handle,
-          `cd ${target.workspaceDir} && git read-tree --reset -u ${sha} && git commit -q --allow-empty -m ${subject} && git rev-parse HEAD`,
-          60,
-        )
-      ).trim();
-      commits.push({
-        path: target.path,
-        sha: commitSha,
-        owner: target.owner,
-        name: target.name,
+          `cd ${target.workspaceDir} && git status --porcelain`,
+          30,
+        );
+        if (dirty.trim() !== "") return { status: "dirty_worktree" };
+      }
+      for (const target of resolved) {
+        const sha = quote([target.sha]);
+        const commitSha = (
+          await execHandle(
+            handle,
+            `cd ${target.workspaceDir} && git read-tree --reset -u ${sha} && git commit -q --allow-empty -m ${subject} && git rev-parse HEAD`,
+            60,
+          )
+        ).trim();
+        commits.push({
+          path: target.path,
+          sha: commitSha,
+          owner: target.owner,
+          name: target.name,
+        });
+      }
+    } finally {
+      await ctx.runMutation(internal.sessions.finishRestore, {
+        sessionId: args.sessionId,
       });
     }
 

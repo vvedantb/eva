@@ -238,7 +238,7 @@ export function projectLedgerTasks<Task extends ProjectTaskRow>(
 } {
   const open = tasks
     .map((row) => ({ row, view: projectTaskView(row, failedTaskIds.has(row._id)) }))
-    .filter(({ view }) => view.stage !== "launched" && view.stage !== "cancelled");
+    .filter(({ view }) => view.stage !== "launched");
   return {
     active: open.filter(({ view }) => view.stage !== "todo"),
     notStarted: open.filter(({ view }) => view.stage === "todo"),

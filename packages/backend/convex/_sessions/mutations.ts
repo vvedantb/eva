@@ -151,6 +151,7 @@ export async function createSession(
     title,
     workStatus: "in_progress",
     origin: "session",
+    personal: true,
     priority: args.priority,
     tags: normalizeTaskTags(args.tags),
     status: "starting",
@@ -329,7 +330,6 @@ export const update = authMutation({
         await schedulePrTitleSync(ctx, {
           repoId: primaryPr.repoId,
           prUrl: primaryPr.prUrl,
-          title: args.title,
         });
       }
     }

@@ -65,7 +65,6 @@ import { useDeferredValue, useState, type ComponentType, type ReactNode } from "
 import { Pressable, View } from "react-native";
 import { copyText } from "@/ui/copyText";
 import { textColor, useScheme } from "@/ui/theme";
-import { ChatUiPanelTabs } from "./cards/ChatUiPanelTabs";
 import { AgentMedia } from "./media/AgentMedia";
 import { StepDetail } from "./StepDetail";
 import { TypingBubble } from "./TypingIndicator";
@@ -353,7 +352,6 @@ export function AssistantMessage({
   hideTrace = false,
   hideOpenQuestion = false,
   media,
-  tabPanels,
   live = false,
   failure,
   stopped = false,
@@ -365,7 +363,6 @@ export function AssistantMessage({
   hideTrace?: boolean;
   hideOpenQuestion?: boolean;
   media?: ResolvedMediaEntry[];
-  tabPanels?: ReactNode;
   live?: boolean;
   failure?: { title: string; onRetry?: () => void };
   stopped?: boolean;
@@ -393,11 +390,6 @@ export function AssistantMessage({
     );
   const traceShowsQuestions = !hideTrace && segments.length > 0 && (duration === undefined || foldOpen);
   const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
-  const prose = (
-    <Markdown onCopyCode={copyText} onCopyTable={copyText} renderLink={renderChatLink}>
-      {content}
-    </Markdown>
-  );
   return (
     <>
       {hideTrace ? null : segments.length === 0 ? (
@@ -419,11 +411,9 @@ export function AssistantMessage({
       {failure ? (
         <TurnErrorNotice title={failure.title} detail={stripErrorPrefix(content)} onRetry={failure.onRetry} />
       ) : content.trim() !== "" ? (
-        tabPanels ? (
-          <ChatUiPanelTabs panel={tabPanels} text={prose} />
-        ) : (
-          prose
-        )
+        <Markdown onCopyCode={copyText} onCopyTable={copyText} renderLink={renderChatLink}>
+          {content}
+        </Markdown>
       ) : null}
       {stopped ? <StoppedLine /> : null}
       {media ? <AgentMedia entries={media} /> : null}

@@ -110,6 +110,33 @@ async function countSuccessfulRuns(
   return runs.length;
 }
 
+const EMAIL_STATUSES = ["draft", "sending", "sent", "failed", "discarded"] as const satisfies readonly RunEmail["status"][];
+
+/** The automation's newest email, when it still waits for a person: a draft to send, or one that failed to send. */
+export async function waitingRunEmail(
+  db: DatabaseReader,
+  automationId: Id<"automations">,
+): Promise<{ status: "draft" | "failed"; at: number } | null> {
+  const newestByStatus = await Promise.all(
+    EMAIL_STATUSES.map((status) =>
+      db
+        .query("automationRuns")
+        .withIndex("by_automation_and_email_status", (q) =>
+          q.eq("automationId", automationId).eq("email.status", status),
+        )
+        .order("desc")
+        .first(),
+    ),
+  );
+  const newest = newestByStatus
+    .filter((run) => run !== null)
+    .sort((a, b) => b._creationTime - a._creationTime)[0];
+  const status = newest?.email?.status;
+  return newest && (status === "draft" || status === "failed")
+    ? { status, at: newest.finishedAt ?? newest.startedAt }
+    : null;
+}
+
 async function sendEmail(
   ctx: MutationCtx,
   runId: Id<"automationRuns">,
@@ -202,23 +229,25 @@ async function loadDraft(
   return run.email;
 }
 
+/** Changes only the fields it is given: subject and body save on their own. */
 export const updateRunEmail = authMutation({
   args: {
     runId: v.id("automationRuns"),
-    subject: v.string(),
-    body: v.string(),
+    subject: v.optional(v.string()),
+    body: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const draft = await loadDraft(ctx.db, ctx.userId, args.runId);
-    const subject = args.subject.trim();
+    const subject = args.subject?.trim() ?? draft.subject;
+    const body = args.body ?? draft.body;
     if (subject.length === 0) throw new Error("The subject is empty");
     if (subject.length > MAX_SUBJECT_CHARS) {
       throw new Error(`The subject is over ${MAX_SUBJECT_CHARS} characters`);
     }
-    if (args.body.trim().length === 0) throw new Error("The body is empty");
+    if (body.trim().length === 0) throw new Error("The body is empty");
     await ctx.db.patch(args.runId, {
-      email: { ...draft, subject, body: args.body },
+      email: { ...draft, subject, body },
     });
     return null;
   },

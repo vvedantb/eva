@@ -24,6 +24,7 @@ import {
 import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { SettingsSwitch } from "@/settings/SettingsSwitch";
@@ -46,26 +47,24 @@ export default function AccountsSettingsScreen() {
 
   const openEdit = (account: Account) => {
     setMenuFor(null);
-    setForm({ id: account._id, provider: account.provider, values: null });
+    const opened: Editing = { id: account._id, provider: account.provider, values: null };
+    setForm(opened);
     Promise.all(
       account.credentials.map(async (entry) => {
         const value = await revealValue({ accountId: account._id, key: entry.key });
         return value === null ? [] : [[entry.key, value] satisfies [string, string]];
       }),
     ).then(
-      (pairs) => setForm({ id: account._id, provider: account.provider, values: Object.fromEntries(pairs.flat()) }),
+      (pairs) => setForm((current) => (current === opened ? { ...opened, values: Object.fromEntries(pairs.flat()) } : current)),
       () => {
         toast.error("Couldn't load account", { id: "account-reveal" });
-        setForm(null);
+        setForm((current) => (current === opened ? null : current));
       },
     );
   };
 
   const deleteAccount = (account: Account) => {
-    remove({ accountId: account._id }).then(
-      () => toast.success("Account deleted", { id: "account-delete" }),
-      () => toast.error("Couldn't delete account", { id: "account-delete" }),
-    );
+    remove({ accountId: account._id }).catch(() => toast.error("Couldn't delete account", { id: "account-delete" }));
   };
 
   return (
@@ -166,6 +165,7 @@ function AccountForm({ editing, onDone }: { editing: Editing | null; onDone: () 
   const [provider, setProvider] = useState<AIProvider>(editing?.provider ?? "claude");
   const [typed, setTyped] = useState<Record<string, string> | null>(null);
   const [saving, setSaving] = useState(false);
+  const finish = useWhileMounted(onDone);
   const prefilling = editing !== null && editing.values === null && typed === null;
   const values = typed ?? editing?.values ?? {};
   const fields = PROVIDER_CREDENTIAL_FIELDS[provider];
@@ -181,8 +181,7 @@ function AccountForm({ editing, onDone }: { editing: Editing | null; onDone: () 
     });
     upsert({ accountId: editing?.id, provider, credentials }).then(
       () => {
-        toast.success(editing ? "Account updated" : "Account added", { id: "account-upsert" });
-        onDone();
+        finish();
       },
       () => {
         toast.error(editing ? "Couldn't update account" : "Couldn't add account", { id: "account-upsert" });

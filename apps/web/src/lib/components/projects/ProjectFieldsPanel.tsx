@@ -45,7 +45,6 @@ import { ProjectDateRangeField } from "./_components/ProjectDateRangeField";
 import { PriorityPicker } from "@/lib/components/priority/PriorityPicker";
 import { ProjectTagsPopover } from "./_components/ProjectTagsPopover";
 import { useUpdateProject } from "./useUpdateProject";
-import { ProjectModelBudgetFields } from "./ProjectModelBudgetFields";
 
 export function ProjectFieldsPanel({
   projectId,
@@ -208,12 +207,6 @@ export function ProjectFieldsPanel({
           </button>
         ) : null}
       </FieldsSection>
-
-      <ProjectModelBudgetFields
-        projectId={projectId}
-        repoId={project.repoId}
-        readOnly={readOnly}
-      />
 
       <FieldsSection title="Dates">
         <ProjectDateRangeField

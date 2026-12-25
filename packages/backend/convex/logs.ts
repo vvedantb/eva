@@ -3,11 +3,10 @@ import { paginationOptsValidator, paginationResultValidator } from "convex/serve
 import { mergedStream, stream } from "convex-helpers/server/stream";
 import schema from "./schema";
 import { groupRuns, logTotals } from "@eva/shared/usageLogs";
-import { internalMutation, type DatabaseReader } from "./_generated/server";
+import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { accessibleRepoIds, authQuery, hasRepoAccess } from "./functions";
 import { contextUsageValidator, readContextUsage } from "./_logs/contextUsage";
-import { insertLog } from "./_logs/resultEvents";
 import { logUsageFields } from "./_validators/tableFields";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
@@ -88,22 +87,6 @@ const logDtoValidator = v.object({
   projectId: v.optional(v.id("projects")),
   createdAt: v.number(),
   ...logUsageFields,
-});
-
-export const log = internalMutation({
-  args: {
-    entityType: v.string(),
-    entityId: v.string(),
-    entityTitle: v.string(),
-    rawResultEvent: v.optional(v.string()),
-    repoId: v.id("githubRepos"),
-    projectId: v.optional(v.id("projects")),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await insertLog(ctx.db, args);
-    return null;
-  },
 });
 
 /** The context meter of one chat, or of a project across every run tagged with it. */

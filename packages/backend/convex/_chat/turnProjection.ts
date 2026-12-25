@@ -168,7 +168,8 @@ function turnOwnerId(
     db.normalizeId("sessions", id) ??
     db.normalizeId("automationRuns", id) ??
     db.normalizeId("docs", id) ??
-    db.normalizeId("evaluationReports", id)
+    db.normalizeId("evaluationReports", id) ??
+    db.normalizeId("prReviews", id)
   );
 }
 

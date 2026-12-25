@@ -193,6 +193,17 @@ export async function onTaskRunTurnOpened(
   });
 }
 
+async function returnsToTodo(
+  db: DatabaseReader,
+  turn: Doc<"turns">,
+  session: SessionRef,
+  state: Doc<"turns">["state"],
+): Promise<boolean> {
+  if (state === "done") return false;
+  if (state === "cancelled") return true;
+  return (await askFiledSince(db, session._id, turn.turnStartedAt)) === null;
+}
+
 export async function onTaskRunTurnClosed(
   ctx: MutationCtx,
   turn: Doc<"turns">,
@@ -203,17 +214,11 @@ export async function onTaskRunTurnClosed(
   const session = await loadWorkSession(ctx.db, turn.sessionId);
   if (!session) return;
   await recordTaskRun(ctx, session, turn, finishedAt, state === "done");
-  const waiting =
-    state !== "cancelled" &&
-    (await askFiledSince(ctx.db, session._id, turn.turnStartedAt)) !== null;
-  if (session.workStatus === "in_progress" && !waiting) {
-    await ctx.db.patch(session._id, {
-      workStatus: state === "done" ? "business_review" : "todo",
-      updatedAt: Date.now(),
-    });
-  }
   const projectId = session.projectId;
   if (projectId === undefined) return;
+  if (session.workStatus === "in_progress" && (await returnsToTodo(ctx.db, turn, session, state))) {
+    await ctx.db.patch(session._id, { workStatus: "todo", updatedAt: Date.now() });
+  }
   if (state === "cancelled") {
     const open = await readAllPages((cursor) =>
       pagedReader(ctx.db)

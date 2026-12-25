@@ -154,6 +154,7 @@ export function ComposerInputChrome({
       <ComposerPlusMenu
         inserts={{ dataItems: plusDataItems, skillItems, mentionRef }}
         compact={compact}
+        disabled={isUploading}
       />
     </m.div>
   );
@@ -165,7 +166,7 @@ export function ComposerInputChrome({
       transition={springTransition}
       className="flex min-w-0 items-center gap-0.5"
     >
-      <ComposerSpeechButton disabled={isInputDisabled} />
+      <ComposerSpeechButton disabled={isInputDisabled || isUploading} />
       <AnimatePresence initial={false}>
         {isExecuting && !sendsInstantly ? (
           <m.div
@@ -218,9 +219,12 @@ export function ComposerInputChrome({
             data-mention-popup-anchor=""
             onSubmit={onPromptSubmit}
             multiple
-            maxFiles={MAX_CHAT_ATTACHMENTS}
+            maxFiles={isUploading ? 0 : MAX_CHAT_ATTACHMENTS}
             maxFileSize={MAX_CHAT_ATTACHMENT_BYTES}
-            onError={(err) => toast.error(chatAttachmentErrorMessage(err))}
+            onError={(err) => {
+              if (isUploading) toast.info("Uploading attachments…");
+              else toast.error(chatAttachmentErrorMessage(err));
+            }}
             dataDrop={
               pullRequests
                 ? {
@@ -252,6 +256,7 @@ export function ComposerInputChrome({
             <MentionTextarea
               key="composer-editor"
               ref={mentionRef}
+              disabled={isUploading}
               repo={repo}
               mentionEva={mentionEva}
               skillItems={skillItems}

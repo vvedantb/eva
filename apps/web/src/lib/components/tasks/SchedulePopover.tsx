@@ -11,7 +11,7 @@ import {
   useScheduleDateTime,
 } from "@/lib/components/ScheduleDateTimePicker";
 import { preloadCalendar } from "@/lib/components/LazyCalendar";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 interface SchedulePopoverProps {
   taskId: Id<"sessions">;
@@ -40,16 +40,14 @@ export function SchedulePopover({
     if (!timestamp) return;
     try {
       if (isScheduled) {
-        await withMutationToast(
+        await catchMutationError(
           updateSchedule({ id: taskId, scheduledAt: timestamp }),
-          "Schedule updated",
           "Couldn't update schedule",
           "task-schedule-update",
         );
       } else {
-        await withMutationToast(
+        await catchMutationError(
           schedule({ id: taskId, scheduledAt: timestamp }),
-          "Task scheduled",
           "Couldn't schedule task",
           "task-schedule",
         );
@@ -61,9 +59,8 @@ export function SchedulePopover({
 
   async function handleRemove() {
     try {
-      await withMutationToast(
+      await catchMutationError(
         cancelSchedule({ id: taskId }),
-        "Schedule removed",
         "Couldn't remove schedule",
         "task-schedule-remove",
       );

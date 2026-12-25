@@ -12,13 +12,14 @@ import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
 import { useSessionByNumId } from "@/lib/useResolveByNumId";
 import { SessionDetailClient } from "../SessionDetailClient";
 import { useSessionRouteSandboxTab } from "../_utils/useSessionRouteSandboxTab";
-import { SessionTaskPage } from "./SessionTaskPage";
+import { HeaderActionsSlotProvider } from "@/lib/components/HeaderActionsSlot";
+import { SessionPageHeader } from "./SessionPageHeader";
 import { ownerPageTabHref, workspaceRootPath } from "@eva/shared";
 import {
-  SESSION_TASK_SEGMENT,
+  SESSION_PROPERTIES_TAB,
   isStandaloneWorkSession,
+  sessionAwaitsStart,
 } from "@eva/shared/quickTaskSessionPage";
-import type { SandboxSurface } from "@/lib/components/sandbox/SandboxSurfaceTabs";
 import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
 import {
   useIsHiddenSandboxTab,
@@ -114,17 +115,6 @@ function CachedSessionShellInner({
     });
   };
 
-  const onSurfaceChange = (surface: SandboxSurface) => {
-    void navigate({
-      to: "/$owner/$repo/sessions/$numId/$sandboxTab",
-      params: {
-        ...sessionParams,
-        sandboxTab: surface === "main" ? SESSION_TASK_SEGMENT : "preview",
-      },
-      search: true,
-    });
-  };
-
   const onSandboxTabChange = (next: string) => {
     if (next === "review") {
       void navigate({
@@ -144,8 +134,7 @@ function CachedSessionShellInner({
   return (
     <>
       {isActiveRoute &&
-      sandboxTab !== undefined &&
-      sandboxTab !== SESSION_TASK_SEGMENT ? (
+      sandboxTab !== undefined ? (
         <HiddenSandboxTabRedirect
           activeTab={sandboxTab}
           to="/$owner/$repo/sessions/$numId/$sandboxTab"
@@ -162,24 +151,36 @@ function CachedSessionShellInner({
             <OwnedSessionRedirect
               sessionId={sessionDoc._id}
               tab={
-                urlSandboxTab === SESSION_TASK_SEGMENT ? undefined : urlSandboxTab
+                urlSandboxTab === SESSION_PROPERTIES_TAB
+                  ? undefined
+                  : urlSandboxTab
               }
               active={isActiveRoute}
             />
           );
           if (!isStandaloneWorkSession(sessionDoc)) return redirect;
+          if (sandboxTab === undefined) {
+            return isActiveRoute ? (
+              <Navigate
+                to="/$owner/$repo/sessions/$numId/$sandboxTab"
+                params={{
+                  ...sessionParams,
+                  sandboxTab: sessionAwaitsStart(sessionDoc)
+                    ? SESSION_PROPERTIES_TAB
+                    : "preview",
+                }}
+                search={true}
+                replace
+              />
+            ) : null;
+          }
           return (
-            <SessionTaskPage
-              session={sessionDoc}
-              params={sessionParams}
-              routeTab={sandboxTab}
-              isActiveRoute={isActiveRoute}
-              onSurfaceChange={onSurfaceChange}
-              sandbox={(header) => (
+            <HeaderActionsSlotProvider>
+              <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
                 <SessionDetailClient
-                  header={header}
+                  header={<SessionPageHeader session={sessionDoc} />}
                   sessionId={sessionDoc._id}
-                  activeSandboxTab={sandboxTab ?? "preview"}
+                  activeSandboxTab={sandboxTab}
                   onSandboxTabChange={onSandboxTabChange}
                   onOpenFile={openFile}
                   onOpenDocument={openDocument}
@@ -187,8 +188,8 @@ function CachedSessionShellInner({
                   onViewDiff={simpleSandboxTabs ? undefined : openDiffs}
                   isRouteActive={isTreeActive}
                 />
-              )}
-            />
+              </div>
+            </HeaderActionsSlotProvider>
           );
         }}
       </EntityNumIdGate>

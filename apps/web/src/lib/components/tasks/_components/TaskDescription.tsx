@@ -26,18 +26,15 @@ function stripHtml(raw: string): string {
 export function TaskDescription({
   description,
   canEditTaskText,
-  hasActiveRun,
   taskId,
-  inline: _inline,
 }: {
   description: string | undefined;
   canEditTaskText: boolean;
-  hasActiveRun: boolean;
   taskId: Id<"sessions">;
-  inline: boolean;
 }) {
   const { basePath } = useRepo();
-  const [isEditing, setIsEditing] = useState(false);
+  const [edit, setEdit] = useState<{ from: string; text: string } | null>(null);
+  const isEditing = edit !== null;
   const mentionRef = useRef<DescriptionMentionEditorHandle>(null);
   const addFiles = useAddTaskFiles(taskId);
 
@@ -69,25 +66,28 @@ export function TaskDescription({
   );
 
   const desc = stripHtml(description ?? "");
-  const [editValue, setEditValue] = useState(desc);
-
-  if (!isEditing && editValue !== desc) {
-    setEditValue(desc);
-  }
 
   const handleSave = () => {
-    const tokenized = mentionRef.current?.tokenize(editValue) ?? editValue;
+    if (!edit) return;
+    const tokenized = mentionRef.current?.tokenize(edit.text) ?? edit.text;
     const trimmed = tokenized.trim();
-    if (canEditTaskText && trimmed !== desc) {
+    if (canEditTaskText && edit.text !== edit.from && trimmed !== desc) {
       updateTask({ id: taskId, description: trimmed });
     }
-    setIsEditing(false);
+    setEdit(null);
   };
 
   const handleClick = () => {
     if (!isEditing && canEditTaskText) {
-      setEditValue(desc);
-      setIsEditing(true);
+      setEdit({ from: desc, text: desc });
+      requestAnimationFrame(() => {
+        const element = mentionRef.current?.getElement();
+        if (!element) return;
+        element.focus();
+        const selection = window.getSelection();
+        selection?.selectAllChildren(element);
+        selection?.collapseToEnd();
+      });
     }
   };
 
@@ -99,7 +99,7 @@ export function TaskDescription({
         onClick={isEmptyPlaceholder ? undefined : handleClick}
         title={
           !isEditing && !canEditTaskText
-            ? taskTextLockReason(hasActiveRun, "Description")
+            ? taskTextLockReason("Description")
             : undefined
         }
         className={cn(
@@ -110,17 +110,23 @@ export function TaskDescription({
             "cursor-pointer hover:bg-surface-secondary/50",
         )}
       >
-        {isEditing ? (
-          <div>
+        {edit ? (
+          <div
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || event.defaultPrevented) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setEdit(null);
+            }}
+          >
             <DescriptionMentionEditor
               ref={mentionRef}
-              value={editValue}
-              onValueChange={setEditValue}
+              value={edit.text}
+              onValueChange={(text) => setEdit({ ...edit, text })}
               onBlur={handleSave}
               onImageFiles={(files) => void addFiles.add(files)}
               placeholder="Add description..."
               minHeight="min-h-[160px]"
-              className="rounded-none border-0 px-0 py-0 shadow-none focus-visible:ring-0"
             />
           </div>
         ) : desc ? (

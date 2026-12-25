@@ -27,7 +27,7 @@ import {
 import dayjs from "@eva/shared/dates";
 import { formatDuration } from "@eva/shared/duration";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { FindingsList } from "./FindingsList";
 import { RunEmailPanel } from "./RunEmailPanel";
 
@@ -157,13 +157,11 @@ function RunAccordion({
   const elapsed = useActivityElapsedSeconds(run.startedAt, isActive);
 
   const badgeVariant =
-    run.status === "success"
-      ? "success"
-      : run.status === "error"
-        ? "destructive"
-        : run.status === "running"
-          ? "warning"
-          : "secondary";
+    run.status === "error"
+      ? "destructive"
+      : run.status === "running"
+        ? "warning"
+        : "secondary";
 
   const duration =
     run.finishedAt && run.startedAt
@@ -207,7 +205,11 @@ function RunAccordion({
             className="shrink-0 text-muted-foreground"
           />
         )}
-        <Badge variant={badgeVariant}>{run.status}</Badge>
+        {run.status === "success" ? (
+          <span className="sr-only">success</span>
+        ) : (
+          <Badge variant={badgeVariant}>{run.status}</Badge>
+        )}
         {run.email?.status === "draft" ? (
           <Badge variant="secondary">email draft</Badge>
         ) : null}
@@ -242,9 +244,8 @@ function RunAccordion({
                 className="shrink-0 h-7 text-xs"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void withMutationToast(
+                  void catchMutationError(
                     cancelRun({ runId: run._id }),
-                    "Run stopped",
                     "Couldn't stop run",
                     "automation-run-stop",
                   );

@@ -720,11 +720,15 @@ export const getPullRequestCommits = action({
  * A stacked PR goes through GitHub's asynchronous stack merge, which lands it
  * with every open entry below it. The stack is re-read here rather than taken
  * from the client, so a stale overview cannot decide what gets merged.
+ *
+ * `headSha` is the commit the person saw. A push that landed since then makes
+ * the merge fail instead of merging code nobody looked at.
  */
 export const mergePullRequest = action({
   args: {
     repoId: v.id("githubRepos"),
     prNumber: v.number(),
+    headSha: v.string(),
     method: v.union(
       v.literal("merge"),
       v.literal("squash"),
@@ -752,6 +756,12 @@ export const mergePullRequest = action({
 
     const stack = await fetchPullRequestStack(octokit, target);
     if (stack !== null) {
+      const { data: pull } = await octokit.rest.pulls.get(target);
+      if (pull.head.sha !== args.headSha) {
+        throw new Error(
+          "Head branch was modified. Review and try the merge again.",
+        );
+      }
       const outcome = await mergeStackAsync(octokit, target, args.method);
       if (outcome !== null) {
         await Promise.all(
@@ -782,7 +792,12 @@ export const mergePullRequest = action({
 
     const { data } = await octokit.rest.pulls.merge({
       ...target,
+      sha: args.headSha,
       merge_method: args.method,
+    });
+    await invalidatePrOverviewCache(ctx, {
+      repoId: args.repoId,
+      prNumber: args.prNumber,
     });
 
     return {

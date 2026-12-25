@@ -16,6 +16,7 @@ import {
   IconClock,
   IconCircleCheck,
   IconCircleX,
+  IconEye,
 } from "@tabler/icons-react";
 
 export interface PhaseStyle {
@@ -45,6 +46,14 @@ const TONE_STYLE: Record<ProjectTone, Omit<PhaseStyle, "label">> = {
     text: "text-status-progress",
     icon: IconClock,
   },
+  in_review: {
+    bg: "bg-status-code-review-bg",
+    cardBg: "bg-status-code-review-subtle/40",
+    bar: "bg-status-code-review-bar",
+    barColor: "var(--status-code-review-bar)",
+    text: "text-status-code-review",
+    icon: IconEye,
+  },
   done: {
     bg: "bg-status-done-bg",
     cardBg: "bg-status-done-subtle/40",
@@ -53,7 +62,7 @@ const TONE_STYLE: Record<ProjectTone, Omit<PhaseStyle, "label">> = {
     text: "text-status-done",
     icon: IconCircleCheck,
   },
-  cancelled: {
+  archived: {
     bg: "bg-status-cancelled-bg",
     cardBg: "bg-status-cancelled-subtle/40",
     bar: "bg-status-cancelled-bar",
@@ -98,6 +107,7 @@ export const projectTaskDisplayStatusConfig: Record<
 export const projectStageConfig: Record<ProjectStage, PhaseStyle> = {
   todo: stageStyle("todo"),
   in_progress: stageStyle("in_progress"),
+  in_review: stageStyle("in_review"),
   done: stageStyle("done"),
 };
 

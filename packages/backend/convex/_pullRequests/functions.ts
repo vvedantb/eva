@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { syncPrTitleIfRenamed } from "../_github/prTitleSync";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { DatabaseReader } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
@@ -20,7 +21,6 @@ import {
   listOwnerPullRequests,
   recordPullRequest,
   ownerRef,
-  setPullRequestState,
   setPullRequestWatch,
   startPullRequestWatch,
   taskRelatedPrLinks,
@@ -233,21 +233,15 @@ export const record = internalMutation({
     origin: prOriginValidator,
     headBranch: v.optional(v.string()),
     baseBranch: v.optional(v.string()),
-    title: v.optional(v.string()),
+    title: v.string(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     await recordPullRequest(ctx, args);
-    return null;
-  },
-});
-
-export const setStateByUrl = internalMutation({
-  args: { prUrl: v.string(), state: prStateValidator },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const row = await findPullRequestByUrl(ctx.db, args.prUrl);
-    if (row) await setPullRequestState(ctx, row, { state: args.state });
+    await syncPrTitleIfRenamed(ctx, {
+      prUrl: args.prUrl,
+      sentTitle: args.title,
+    });
     return null;
   },
 });

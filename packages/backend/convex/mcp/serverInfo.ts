@@ -21,6 +21,7 @@ export function evaMcpInstructions({
     "Data tools (all read-only):",
     '- run_query, query_table, list_tables, get_document, count_table: a repo\'s Convex database. Default is prod; pass environment "staging" for staging.',
     "- postgres_query: a repo's Postgres read replica.",
+    "- Each works on any repo the user can access: pass repoName. In an Eva chat, naming no repo means the chat's own repo.",
     ...(hasSupabase
       ? [
           "- supabase_*: a repo's Supabase project. supabase_execute_sql runs as a read-only Postgres role.",

@@ -4,7 +4,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api, DEFAULT_AI_MODEL, normalizeAIModel, type Id } from "@eva/backend";
 import { Button, Spinner } from "@vvedantb/ui";
 import { storedRunTraits, toRunTraitArgs } from "@eva/shared";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
 
@@ -24,14 +24,13 @@ export function DocRecapRegenerateButton({
     setBusy(true);
     const model = normalizeAIModel(doc.prRecapModel ?? DEFAULT_AI_MODEL);
     try {
-      await withMutationToast(
+      await catchMutationError(
         generatePrRecap({
           repoId,
           prUrl,
           model,
           ...toRunTraitArgs(storedRunTraits(doc)),
         }),
-        "Recap regeneration started",
         "Couldn't regenerate recap",
         "doc-regenerate-recap",
       );

@@ -1,11 +1,13 @@
 import type { Doc } from "@eva/backend";
+import { isLivePrState } from "./prState";
+import type { BoardColumn, TaskStatus } from "./taskMeta";
 
-type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
 type PrState = NonNullable<Doc<"sessions">["prState"]>;
 
 export interface TaskStageFacts {
   status: TaskStatus;
   prState?: PrState;
+  waitsOnPerson?: boolean;
 }
 
 export interface ProjectTaskFacts extends TaskStageFacts {
@@ -20,25 +22,22 @@ export interface ProjectTaskFacts extends TaskStageFacts {
   scheduled?: boolean;
   coordinatorRetries?: number;
   openAsk?: "coordinator" | "person";
-  opus: boolean;
-}
-
-export const DEFAULT_MAX_OPUS_TASKS = 2;
-
-export const MAX_OPUS_TASK_CHOICES = [1, 2, 3, 4, 5] as const;
-
-export function maxOpusTasksLabel(maxOpusTasks: number): string {
-  return `At most ${maxOpusTasks} Opus task${maxOpusTasks === 1 ? "" : "s"} at once`;
 }
 
 export type ProjectTaskStage =
   | "launched"
   | "in_review"
   | "in_progress"
-  | "todo"
-  | "cancelled";
+  | "todo";
 
-export type ProjectStage = "done" | "in_progress" | "todo";
+/** A project has the same statuses as a session on the Board. */
+export type ProjectStage = BoardColumn;
+
+/** What the project itself adds to its stage, next to its sessions. */
+export interface ProjectOwnFacts {
+  completedAt?: number;
+  waitsOnPerson?: boolean;
+}
 
 export type NeedsYouReason =
   | "usage_limit"
@@ -48,19 +47,15 @@ export type NeedsYouReason =
   | "review"
   | "question";
 
+/** In review: started work with a live PR, or a mentioned person who owes a reply. */
 export function projectTaskStage(task: TaskStageFacts): ProjectTaskStage {
   switch (task.status) {
     case "done":
-      return task.prState === undefined || task.prState === "merged"
-        ? "launched"
-        : "in_review";
-    case "code_review":
-    case "business_review":
-      return "in_review";
+      return "launched";
     case "in_progress":
-      return "in_progress";
-    case "cancelled":
-      return "cancelled";
+      return isLivePrState(task.prState) || task.waitsOnPerson === true
+        ? "in_review"
+        : "in_progress";
     case "todo":
     case "draft":
       return "todo";
@@ -73,7 +68,7 @@ export function projectTaskNeedsYou(
   task: ProjectTaskFacts,
 ): NeedsYouReason | undefined {
   const stage = projectTaskStage(task);
-  if (stage === "launched" || stage === "cancelled") return undefined;
+  if (stage === "launched") return undefined;
   if (task.usageLimited) return "usage_limit";
   if (task.openAsk === "person") return "question";
   if (task.halted === "failed") {
@@ -92,7 +87,7 @@ export function projectTaskNeedsYou(
 }
 
 export function projectTaskWaitsForCoordinator(task: ProjectTaskFacts): boolean {
-  return task.status !== "cancelled" && task.openAsk === "coordinator";
+  return task.openAsk === "coordinator";
 }
 
 export type ProjectTaskDisplayStatus =
@@ -105,17 +100,18 @@ export function projectTaskDisplayStatus(
   task: ProjectTaskFacts,
 ): ProjectTaskDisplayStatus {
   const stage = projectTaskStage(task);
-  if (stage === "launched" || stage === "cancelled") return "archived";
+  if (stage === "launched") return "archived";
   if (projectTaskNeedsYou(task) !== undefined) return "blocked";
-  if (stage === "in_review") return task.runPending ? "working" : "idle";
-  return stage === "in_progress" ? "working" : "idle";
+  if (stage === "todo") return "idle";
+  return task.runPending || task.turnOpen || task.openAsk === "coordinator" ? "working" : "idle";
 }
 
-export type ProjectTone = "todo" | "in_progress" | "done" | "cancelled" | "warning";
+export type ProjectTone = "todo" | "in_progress" | "in_review" | "done" | "archived" | "warning";
 
 export const PROJECT_STAGE_TONE: Record<ProjectStage, ProjectTone> = {
   todo: "todo",
   in_progress: "in_progress",
+  in_review: "in_review",
   done: "done",
 };
 
@@ -123,7 +119,7 @@ export const PROJECT_TASK_DISPLAY_STATUS_TONE: Record<ProjectTaskDisplayStatus, 
   working: "in_progress",
   blocked: "warning",
   idle: "todo",
-  archived: "cancelled",
+  archived: "archived",
 };
 
 export interface ProjectStatus {
@@ -140,11 +136,16 @@ export function projectRunning(coordinatorTurnOpen: boolean): boolean {
   return coordinatorTurnOpen;
 }
 
+/** Done once a person marks it; else In Review while a mentioned person owes a reply in its chat or in an open session. */
 export function projectStage(
   tasks: readonly TaskStageFacts[],
-  completedAt: number | undefined,
+  project: ProjectOwnFacts,
 ): ProjectStage {
-  if (completedAt !== undefined) return "done";
+  if (project.completedAt !== undefined) return "done";
+  const waits =
+    project.waitsOnPerson === true ||
+    tasks.some((task) => task.waitsOnPerson === true && task.status !== "done");
+  if (waits) return "in_review";
   return tasks.every((task) => projectTaskStage(task) === "todo")
     ? "todo"
     : "in_progress";
@@ -152,7 +153,7 @@ export function projectStage(
 
 export function projectStatus(
   tasks: readonly ProjectTaskFacts[],
-  completedAt: number | undefined,
+  project: ProjectOwnFacts,
 ): ProjectStatus {
   const counts: Record<ProjectTaskDisplayStatus, number> = {
     working: 0,
@@ -166,15 +167,12 @@ export function projectStatus(
     const reason = projectTaskNeedsYou(task);
     if (reason !== undefined) needsYou.push({ id: task.id, reason });
   }
-  return { stage: projectStage(tasks, completedAt), counts, needsYou };
+  return { stage: projectStage(tasks, project), counts, needsYou };
 }
 
-export function tasksToStart(
-  tasks: readonly ProjectTaskFacts[],
-  maxOpusTasks: number,
-): string[] {
+export function tasksToStart(tasks: readonly ProjectTaskFacts[]): string[] {
   if (tasks.some((task) => task.usageLimited)) return [];
-  const ready = tasks
+  return tasks
     .filter(
       (task) =>
         task.status === "todo" &&
@@ -184,17 +182,6 @@ export function tasksToStart(
         !task.runPending &&
         task.scheduled !== true,
     )
-    .sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0));
-  let opusSlots =
-    maxOpusTasks -
-    tasks.filter((task) => task.opus && task.runPending).length;
-  const start: string[] = [];
-  for (const task of ready) {
-    if (task.opus) {
-      if (opusSlots <= 0) continue;
-      opusSlots -= 1;
-    }
-    start.push(task.id);
-  }
-  return start;
+    .sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0))
+    .map((task) => task.id);
 }

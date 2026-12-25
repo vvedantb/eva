@@ -7,6 +7,7 @@ import { loadTaskBaseBranch } from "./resolveBaseBranch";
 import { ensureMainChat, findMainChat } from "../_sessionChats/helpers";
 import { queueSystemChatMessage } from "../_sessions/execution";
 import { loadWorkSession } from "../_sessions/record";
+import { syncPrTitleIfRenamed } from "../_github/prTitleSync";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import {
   findPullRequestByUrl,
@@ -19,20 +20,17 @@ export async function recordTaskPullRequest(
   args: {
     sessionId: Id<"sessions">;
     prUrl: string;
-    state?: PrState;
+    state: PrState;
   },
 ): Promise<void> {
   const session = await loadWorkSession(ctx.db, args.sessionId);
   if (!session) return;
-  const [existing, baseBranch] = await Promise.all([
-    findPullRequestByUrl(ctx.db, args.prUrl),
-    loadTaskBaseBranch(ctx.db, session),
-  ]);
+  const baseBranch = await loadTaskBaseBranch(ctx.db, session);
   await recordPullRequest(ctx, {
     owner: { kind: "session", sessionId: session._id },
     repoId: session.repoId,
     prUrl: args.prUrl,
-    state: existing?.state ?? args.state ?? "draft",
+    state: args.state,
     primary: true,
     origin: "eva",
     headBranch: taskBranchName(session),
@@ -73,6 +71,7 @@ export const recordManualTaskPr = internalMutation({
     sessionId: v.id("sessions"),
     prUrl: v.string(),
     draft: v.boolean(),
+    title: v.string(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -83,6 +82,7 @@ export const recordManualTaskPr = internalMutation({
       prUrl: args.prUrl,
       state: args.draft ? "draft" : "open",
     });
+    await syncPrTitleIfRenamed(ctx, { prUrl: args.prUrl, sentTitle: args.title });
     const session = await loadWorkSession(ctx.db, args.sessionId);
     if (alreadyTracked || !session || session.projectId === undefined) return null;
     const chat = await ensureMainChat(ctx, session);

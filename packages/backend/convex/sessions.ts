@@ -30,9 +30,8 @@ export {
   startSandbox,
   forcePushBranch,
   stopSandbox,
-  requestStopSandbox,
+  parkForkSource,
 
-  patchSessionDevServer,
   sandboxReady,
   clearSandboxSetupPending,
   stagedChatDaemonPrewarms,
@@ -42,6 +41,8 @@ export {
 } from "./_sessions/sandbox";
 
 export { stopWorkSandbox } from "./_sessions/stop";
+
+export { listManagedBoardRepoIds, setOnBoard } from "./_sessions/personal";
 
 export { addToProject, ownerPageHref } from "./_sessions/addToProject";
 
@@ -67,6 +68,8 @@ export {
   markTitleRegenerating,
   applyRegeneratedTitle,
   getRevertContext,
+  beginRestore,
+  finishRestore,
 } from "./_sessions/internal";
 
 export {

@@ -13,7 +13,6 @@ import {
   hasTaskAccess,
   onProjectTasksChanged,
 } from "../functions";
-import { ensureSubscribed } from "../taskSubscribers";
 import {
   workSessionValidator,
   normalizeTaskTags,
@@ -31,9 +30,8 @@ import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { titleFromPrompt } from "@eva/shared";
 import { insertWorkSession } from "../_sessions/work";
-import { loadWorkSession, type WorkSession } from "../_sessions/record";
+import { asWorkSessions, loadWorkSession, type WorkSession } from "../_sessions/record";
 import { ensureMainChat } from "../_sessionChats/helpers";
-import { asWorkSessions } from "./workSessions";
 
 async function myLiveDrafts(
   db: QueryCtx["db"],
@@ -114,7 +112,6 @@ export const saveDraft = authMutation({
       projectId: args.projectId,
     });
     if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
-    await ensureSubscribed(ctx, draft._id, ctx.userId);
     return draft._id;
   },
 });
@@ -214,16 +211,10 @@ export async function deleteDraftRow(
   ctx: MutationCtx,
   draftId: Id<"sessions">,
 ): Promise<void> {
-  const [summaries, subscribers, chats, repos] = await Promise.all([
+  const [summaries, chats, repos] = await Promise.all([
     readAllPages((cursor) =>
       pagedReader(ctx.db)
         .query("agentTaskRunSummaries")
-        .withIndex("by_session", (q) => q.eq("sessionId", draftId))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    ),
-    readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("taskSubscribers")
         .withIndex("by_session", (q) => q.eq("sessionId", draftId))
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     ),
@@ -241,7 +232,6 @@ export async function deleteDraftRow(
     ),
   ]);
   for (const row of summaries) await ctx.db.delete(row._id);
-  for (const row of subscribers) await ctx.db.delete(row._id);
   for (const row of chats) await ctx.db.delete(row._id);
   for (const row of repos) await ctx.db.delete(row._id);
   await ctx.db.delete(draftId);

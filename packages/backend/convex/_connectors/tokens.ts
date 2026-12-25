@@ -12,7 +12,7 @@ import { connectedAccountStatusValidator } from "../_validators/tableFields";
 
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
-const storedTokenValidator = v.object({
+export const storedTokenValidator = v.object({
   _id: v.id("connectedAccounts"),
   connectedBy: v.id("users"),
   accessToken: v.string(),
@@ -145,16 +145,18 @@ export const consumeOauthState = internalMutation({
   },
 });
 
-export const deleteStoredToken = internalMutation({
+/** Removes the connection and hands back its access token to revoke. */
+export const takeStoredToken = internalMutation({
   args: {
     teamId: v.id("teams"),
     provider: connectorProviderValidator,
   },
-  returns: v.null(),
+  returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const row = await findConnection(ctx.db, args.teamId, args.provider);
-    if (row) await ctx.db.delete(row._id);
-    return null;
+    if (!row) return null;
+    await ctx.db.delete(row._id);
+    return row.accessToken;
   },
 });
 

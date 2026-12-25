@@ -14,6 +14,7 @@ import {
   IconMoon,
   IconPlus,
   IconRadioactive,
+  IconRocket,
   IconSitemap,
   IconSparkles,
   IconTestPipe,
@@ -47,6 +48,7 @@ const ENTRY_ICONS: Record<string, ComponentType<IconProps>> = {
   "ci-autofix": IconTool,
   "review-responder": IconMessageCircle,
   "mention-responder": IconAt,
+  "deploy-failure-fix": IconRocket,
   "issue-to-task": IconTicket,
   "memory-dreaming": IconMoon,
 };
@@ -68,7 +70,7 @@ export default function AutomationsHubScreen() {
     <View className="flex-1">
       <RouterStackPageHeader
         title="Automations Hub"
-        fallbackHref={{ pathname: "/projects", params: { section: "automations" } }}
+        fallbackHref={{ pathname: "/more", params: { section: "automations" } }}
         headerRight={
           <HeaderIconButton label="New automation" onPress={newAutomation.open}>
             <IconPlus size={18} color={theme.foreground} />
@@ -94,16 +96,10 @@ export default function AutomationsHubScreen() {
               repoId={repo}
               automationId={idOf(entry.numId)}
               onInstall={() =>
-                install({ repoId: repo, key: entry.key }).then(
-                  () => toast.success("Automation installed", { id: "system-automation-install" }),
-                  () => toast.error("Couldn't install automation", { id: "system-automation-install" }),
-                )
+                install({ repoId: repo, key: entry.key }).catch(() => toast.error("Couldn't install automation", { id: "system-automation-install" }))
               }
               onUninstall={() =>
-                uninstall({ repoId: repo, key: entry.key }).then(
-                  () => toast.success("Automation removed", { id: "system-automation-uninstall" }),
-                  () => toast.error("Couldn't uninstall automation", { id: "system-automation-uninstall" }),
-                )
+                uninstall({ repoId: repo, key: entry.key }).catch(() => toast.error("Couldn't uninstall automation", { id: "system-automation-uninstall" }))
               }
             />
           ))}

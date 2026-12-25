@@ -37,7 +37,6 @@ export function PrCloseDialog({
       () => {
         setClosing(false);
         onOpenChange(false);
-        toast.success(`Pull request #${target.prNumber} closed`);
         onClosed?.();
       },
       (cause: Error) => {

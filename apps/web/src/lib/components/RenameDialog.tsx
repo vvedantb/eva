@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import {
   Button,
   Dialog,
@@ -8,7 +9,7 @@ import {
   DialogTitle,
   Input,
 } from "@vvedantb/ui";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 
 interface RenameDialogProps {
   noun: string;
@@ -44,6 +45,7 @@ function RenameForm({
 }: Omit<RenameDialogProps, "open">) {
   const [value, setValue] = useState(title);
   const [isSaving, setIsSaving] = useState(false);
+  const closeAfterSave = useWhileMounted(onClose);
   const trimmed = value.trim();
   const toastId = `${noun}-rename`;
 
@@ -51,13 +53,7 @@ function RenameForm({
     if (!trimmed || isSaving) return;
     setIsSaving(true);
     onSave(trimmed).then(
-      () => {
-        mutationSuccess(
-          `${noun.charAt(0).toUpperCase()}${noun.slice(1)} renamed`,
-          toastId,
-        );
-        onClose();
-      },
+      closeAfterSave,
       () => {
         mutationError(`Couldn't rename ${noun}`, toastId);
         setIsSaving(false);

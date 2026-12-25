@@ -29,7 +29,7 @@ import {
 } from "./_chatSource/helpers";
 import { errorMessage } from "@vvedantb/server";
 import { LIST_LIMIT, SMALL_SET_LIMIT } from "./_shared/readLimits";
-import type { RepoInfo } from "./mcp/toolShared";
+import { POSTGRES_REPLICA_ENV_KEY, type RepoInfo } from "./mcp/toolShared";
 
 const artifactDoc = v.object({
   _id: v.id("artifacts"),
@@ -367,7 +367,8 @@ export const callTool = authAction({
           );
           const repos = reachable.filter((r) => !r.hidden);
           const replicaIds = new Set(
-            await ctx.runQuery(internal.mcp.queries.reposWithPostgresReplica, {
+            await ctx.runQuery(internal.mcp.queries.reposWithEnvVar, {
+              key: POSTGRES_REPLICA_ENV_KEY,
               repoIds: repos.map((r) => r.id),
             }),
           );

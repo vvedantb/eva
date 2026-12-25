@@ -90,10 +90,7 @@ function StandupList({
             fullWidth={false}
             leftIcon={<IconPlus size={16} color={theme.primaryForeground} />}
             onPress={() => {
-              install({ repoId: selected._id, key: DAILY_STANDUP_KEY }).then(
-                () => toast.success("Daily standup switched on", { id: "daily-standup-install" }),
-                () => toast.error("Couldn't switch on Daily standup", { id: "daily-standup-install" }),
-              );
+              install({ repoId: selected._id, key: DAILY_STANDUP_KEY }).catch(() => toast.error("Couldn't switch on Daily standup", { id: "daily-standup-install" }));
             }}
           >
             Turn on Daily standup

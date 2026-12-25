@@ -8,7 +8,7 @@ import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
  * `search` sets or replaces some.
  */
 export function RedirectToCrossAppPage({ path, search = {} }: {
-  path: "/stats" | "/today" | "/projects/board" | "/sessions/board";
+  path: "/stats" | "/today" | "/board";
   search?: Record<string, string>;
 }) {
   const { repo } = useRepo();

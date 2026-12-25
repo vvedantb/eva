@@ -1,5 +1,5 @@
 import { coordinatorProjectId } from "./_sessions/record";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import type { DatabaseWriter, MutationCtx } from "./_generated/server";
@@ -40,7 +40,8 @@ function chatMessageParentId(
  * Called when the turn that asked is gone (sandbox stop, timeout, stall): its
  * rows can never be claimed, and a row left behind hides the composer. Moves
  * the question onto the chat's last message as `pendingQuestion` — the field
- * the after-turn question card reads — then deletes the rows. Answering that
+ * the after-turn question card reads — then deletes the rows. A question whose
+ * answer the agent already took is only deleted. Answering that
  * card sends a normal chat message, which resumes the sandbox and the agent
  * session. The question moves only while the asker's assistant message is
  * still the latest one; if the user already wrote since, it is just dropped.
@@ -51,12 +52,12 @@ export async function detachPendingQuestions(
 ): Promise<void> {
   const rows = await listEntityQuestions(db, entityId);
   if (rows.length === 0) return;
-  const latestQuestion = rows.reduce((a, b) =>
-    b.createdAt > a.createdAt ? b : a,
-  );
-  const parentId = chatMessageParentId(db, entityId);
+  const latestQuestion = rows
+    .filter((row) => row.claimedAt === undefined)
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  const parentId = latestQuestion ? chatMessageParentId(db, entityId) : null;
   const last = parentId ? await newestChatRow(db, parentId) : null;
-  if (last && last.role === "assistant" && last.isSystemAlert !== true) {
+  if (latestQuestion && last && last.role === "assistant" && last.isSystemAlert !== true) {
     await db.patch(last._id, { pendingQuestion: latestQuestion.payload });
   }
   for (const row of rows) {
@@ -151,7 +152,8 @@ async function pushQuestion(
  * `blocks: false`: the turn ends at once, and the answer comes back as a new
  * user turn. Every other chat blocks: it clears any prior rows for the entity
  * first — only one turn runs at a time per entity, so a leftover row (e.g. from
- * a cancelled turn) must never shadow the current question.
+ * a cancelled turn) must never shadow the current question. The sandbox posts
+ * again when a reply is lost, so a repeat keeps the row and any answer on it.
  */
 export const post = authMutation({
   args: { entityId: v.string(), toolUseId: v.string(), payload: v.string() },
@@ -183,7 +185,11 @@ export const post = authMutation({
       return { blocks: false };
     }
     const stale = await listEntityQuestions(ctx.db, args.entityId);
-    const isRepost = stale.some((row) => row.toolUseId === args.toolUseId);
+    const isRepost = stale.some(
+      (row) =>
+        row.toolUseId === args.toolUseId && row.payload === args.payload,
+    );
+    if (isRepost) return { blocks: true };
     for (const row of stale) {
       await ctx.db.delete(row._id);
     }
@@ -193,7 +199,7 @@ export const post = authMutation({
       payload: args.payload,
       createdAt: Date.now(),
     });
-    if (!isRepost) await pushQuestion(ctx, args.entityId, args.payload);
+    await pushQuestion(ctx, args.entityId, args.payload);
     return { blocks: true };
   },
 });
@@ -259,7 +265,10 @@ export const getActive = authQuery({
   },
 });
 
-/** Records the user's answer (signed-in user), unblocking the paused turn. */
+/**
+ * Records the user's answer (signed-in user), unblocking the paused turn. The
+ * first answer stands: a later one, or one to a closed question, is refused.
+ */
 export const answer = authMutation({
   args: { entityId: v.string(), toolUseId: v.string(), answer: v.string() },
   returns: v.null(),
@@ -276,7 +285,10 @@ export const answer = authMutation({
         q.eq("entityId", args.entityId).eq("toolUseId", args.toolUseId),
       )
       .first();
-    if (!existing) return null;
+    if (!existing) throw new ConvexError("This question is no longer open");
+    if (existing.answer !== undefined) {
+      throw new ConvexError("This question was already answered");
+    }
     await ctx.db.patch(existing._id, {
       answer: args.answer,
       answeredAt: Date.now(),
@@ -306,13 +318,23 @@ async function claimQuestion(
     if (mode === "release") await ctx.db.delete(existing._id);
     return { answer: null };
   }
-  const claimed = existing.answer;
-  await recordAnsweredQuestion(ctx, args.entityId, existing.payload, claimed);
-  await ctx.db.delete(existing._id);
-  return { answer: claimed };
+  if (existing.claimedAt === undefined) {
+    await recordAnsweredQuestion(
+      ctx,
+      args.entityId,
+      existing.payload,
+      existing.answer,
+    );
+    await ctx.db.patch(existing._id, { claimedAt: Date.now() });
+  }
+  return { answer: existing.answer };
 }
 
-/** Claims the answer for the sandbox (sandbox token). Deletes the row once taken. */
+/**
+ * Claims the answer for the sandbox (sandbox token). The row stays until the
+ * next question or a stop, so a claim repeated after a lost reply gets the
+ * same answer.
+ */
 export const claimAnswer = authMutation({
   args: claimArgs,
   returns: claimResult,

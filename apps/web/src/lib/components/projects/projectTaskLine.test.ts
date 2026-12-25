@@ -70,7 +70,7 @@ describe("projectTaskSummaryLine", () => {
       const { number, actionReason } = projectTaskRowLine(row, rowView, { ...none, ...extra });
       return [number, actionReason];
     };
-    const draft = { numId: 61, workStatus: "business_review" as const, prState: "draft" as const, phaseLabel: "Phase 61" };
+    const draft = { numId: 61, workStatus: "in_progress" as const, prState: "draft" as const, phaseLabel: "Phase 61" };
     expect(line(draft, view("idle"))).toEqual(["#61", undefined]);
     expect(line({ ...draft, workStatus: "todo" }, { ...view("idle"), withCoordinator: true }, { notes: { ask: undefined, reports: ["a"] } })).toEqual(["#61", undefined]);
     expect(line(draft, view("working"))).toEqual(["#61", undefined]);
@@ -86,7 +86,7 @@ describe("projectTaskSummaryLine", () => {
       const row = {
         _id: "t",
         numId: 12,
-        workStatus: "business_review" as const,
+        workStatus: "in_progress" as const,
         prUrl: "https://github.com/acme/web/pull/1788",
         prState,
       };
@@ -118,8 +118,8 @@ describe("projectTaskSummaryLine", () => {
       ),
     ).toBe("Merged");
     expect(
-      projectTaskSummaryLine({ workStatus: "cancelled" }, view("archived"), none),
-    ).toBe("Cancelled");
+      projectTaskSummaryLine({ workStatus: "done" }, view("archived"), none),
+    ).toBe("Done");
   });
 
   it("names a task the coordinator holds, and where it went", () => {
@@ -132,7 +132,7 @@ describe("projectTaskSummaryLine", () => {
     ).toBe("#908 · With Eva");
     expect(
       projectTaskSummaryLine(
-        task({ numId: 908, workStatus: "cancelled", mergedIntoSessionId: "t4" }),
+        task({ numId: 908, workStatus: "done", mergedIntoSessionId: "t4" }),
         view("archived"),
         { ...none, numIdOf: (id) => (id === "t4" ? 904 : undefined) },
       ),
@@ -189,6 +189,7 @@ describe("projectTaskFacts", () => {
       {
         _id: "t1",
         workStatus: "in_progress",
+        isExecuting: true,
         approvedAt: 1,
         repoId: "r1",
         phaseLabel: "Phase 2",
@@ -204,7 +205,8 @@ describe("projectTaskFacts", () => {
     const facts = projectTaskFacts(
       {
         _id: "t1",
-        workStatus: "code_review",
+        workStatus: "in_progress",
+        prState: "open",
         approvedAt: 1,
         repoId: "r1",
         linkedRepoIds: ["r2", "r3"],

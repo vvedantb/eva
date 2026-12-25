@@ -28,10 +28,24 @@ function cacheFor(key: string): QueryCache {
   return created;
 }
 
-export function usePerAppRows<Row>(query: RepoQuery, key: string, repoIds: readonly RepoId[] | undefined): Row[] | undefined {
+/** One `query` per app, by app id. `undefined` until every app has loaded; a failed app has no rows. */
+export function usePerAppLists<Row>(
+  query: RepoQuery,
+  key: string,
+  repoIds: readonly RepoId[] | undefined,
+): Map<RepoId, Row[]> | undefined {
   const results: Record<string, Row[] | Error | undefined> = useQueries(cacheFor(key)(query, key, repoIds ?? []));
   if (repoIds === undefined) return undefined;
-  const lists = repoIds.map((repoId) => results[repoId]);
-  if (lists.some((list) => list === undefined)) return undefined;
-  return lists.flatMap((list) => (list === undefined || list instanceof Error ? [] : list));
+  const lists = new Map<RepoId, Row[]>();
+  for (const repoId of repoIds) {
+    const list = results[repoId];
+    if (list === undefined) return undefined;
+    lists.set(repoId, list instanceof Error ? [] : list);
+  }
+  return lists;
+}
+
+export function usePerAppRows<Row>(query: RepoQuery, key: string, repoIds: readonly RepoId[] | undefined): Row[] | undefined {
+  const lists = usePerAppLists<Row>(query, key, repoIds);
+  return lists && [...lists.values()].flat();
 }

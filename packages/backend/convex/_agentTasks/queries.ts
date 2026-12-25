@@ -1,3 +1,4 @@
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import type { Id } from "../_generated/dataModel";
@@ -30,8 +31,13 @@ import {
 import { loadProjectTaskFacts } from "../_projects/taskTable";
 import { projectTaskFactsValidator } from "../_validators/projectTasks";
 import { isLiveSandboxStatus } from "../_sessions/ownedSession";
-import { loadWorkSession, type WorkSession } from "../_sessions/record";
-import { asWorkSession, asWorkSessions } from "./workSessions";
+import {
+  asWorkSession,
+  asWorkSessions,
+  loadWorkSession,
+  type WorkSession,
+} from "../_sessions/record";
+import { asksPerson } from "../_sessions/review";
 
 /** A work session as the Board and project lists show it. */
 export const workRowValidator = v.object({
@@ -157,7 +163,8 @@ export async function enrichTasksWithLastRun(
       lastRunStartedAt: lastRuns.get(String(session._id)),
       isExecuting: flags.openIds.has(String(session._id)),
       hasUnread: await hasUnread(session),
-      isAwaitingAnswer: flags.awaitingAnswerIds.has(String(session._id)),
+      isAwaitingAnswer:
+        flags.awaitingAnswerIds.has(String(session._id)) || asksPerson(session, userId),
     })),
   );
 }
@@ -277,7 +284,7 @@ async function listBoardSessions(
       readAllPages((cursor) =>
         pagedReader(ctx.db)
           .query("sessions")
-          .withIndex("by_repo_project_workStatus_deleted_updatedAt", (q) => {
+          .withIndex("by_repo_project_workStatus_deleted_personal_updatedAt", (q) => {
             const inStatus = q
               .eq("repoId", repoId)
               .eq("projectId", undefined)
@@ -329,7 +336,9 @@ export const listDeletedWork = authQuery({
   returns: v.array(workRowValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = await listBoardSessions(ctx, args.repoId, true);
+    const sessions = (await listBoardSessions(ctx, args.repoId, true)).filter(
+      (session) => !isSomeoneElsesPersonal(session, ctx.userId),
+    );
     sessions.sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0));
     return enrichTasksWithLastRun(ctx.db, ctx.userId, sessions);
   },

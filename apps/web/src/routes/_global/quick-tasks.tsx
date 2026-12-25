@@ -1,7 +1,11 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_global/quick-tasks")({
-  beforeLoad: () => {
-    throw redirect({ to: "/sessions/board", search: true, replace: true });
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      to: "/board",
+      search: { ...search, show: "sessions" },
+      replace: true,
+    });
   },
 });

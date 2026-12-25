@@ -14,13 +14,16 @@ import {
   type PrOwnerRef,
 } from "./store";
 import {
+  isPrReviewDue,
+  PR_NO_CI_WAIT_MS,
+  PR_WATCH_CLAIM_MS,
   PR_WATCH_DEBOUNCE_MS,
   prWatchEndedAlert,
   prWatchEndValidator,
   type PrWatchEnd,
 } from "./watchEvaluate";
+import { startPrReview } from "../_prReview/functions";
 import { resolveChatParent } from "../_chat/chatParent";
-import { insertTurnFollowUp } from "../_messages/replies";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator, type ChatEntityKind } from "../_validators/enums";
 
@@ -32,8 +35,8 @@ async function scheduleWatchCheck(
   const watch = row.watch;
   if (watch === undefined) return;
   const now = Date.now();
-  if (watch.checkAt !== undefined && watch.checkAt > now) return;
   const checkAt = now + delayMs;
+  if (watch.checkAt !== undefined && watch.checkAt > now && watch.checkAt <= checkAt) return;
   await setPullRequestWatch(ctx, row._id, { ...watch, checkAt });
   await ctx.scheduler.runAfter(
     delayMs,
@@ -224,7 +227,7 @@ async function postWatchEndedAlert(
   if (chat === null) return;
   const parentId = await resolveChatParent(ctx.db, chat.kind, chat.id);
   if (parentId === null) return;
-  await insertTurnFollowUp(ctx, {
+  await ctx.db.insert("messages", {
     parentId,
     role: "assistant",
     content: prWatchEndedAlert(row.prNumber, ended),
@@ -260,6 +263,14 @@ export const claimCheck = internalMutation({
     const baseline =
       watch.headSha === undefined && checkAt === watch.startedAt;
     if (!debounced && !baseline) return null;
+    const now = Date.now();
+    if (
+      watch.checkingSince !== undefined &&
+      now - watch.checkingSince < PR_WATCH_CLAIM_MS
+    ) {
+      await scheduleWatchCheck(ctx, row, PR_WATCH_DEBOUNCE_MS);
+      return null;
+    }
     const repo = await ctx.db.get(row.repoId);
     const chat = await activePrChat(ctx, row.owner);
     const clerkUserId = chat?.user.clerkId;
@@ -272,8 +283,12 @@ export const claimCheck = internalMutation({
       await setPullRequestWatch(ctx, row._id, undefined);
       return null;
     }
-    const { checkAt: _claimed, ...rest } = watch;
-    if (debounced) await setPullRequestWatch(ctx, row._id, rest);
+    const { checkAt: due, checkingSince: _expired, ...rest } = watch;
+    await setPullRequestWatch(ctx, row._id, {
+      ...rest,
+      ...(debounced ? {} : { checkAt: due }),
+      checkingSince: now,
+    });
     return {
       watch: rest,
       prUrl: row.prUrl,
@@ -290,19 +305,22 @@ export const claimCheck = internalMutation({
 export const recordCheck = internalMutation({
   args: {
     pullRequestId: v.id("pullRequests"),
-    startedAt: v.number(),
+    claimed: prWatchValidator,
     next: v.union(prWatchValidator, v.null()),
     retryInMs: v.optional(v.number()),
     ended: v.optional(prWatchEndValidator),
   },
   returns: v.null(),
-  handler: async (ctx, { pullRequestId, startedAt, next, retryInMs, ended }) => {
+  handler: async (ctx, { pullRequestId, claimed, next, retryInMs, ended }) => {
     const row = await ctx.db.get(pullRequestId);
     const current = row?.watch;
-    if (!row || current === undefined || current.startedAt !== startedAt) {
+    if (!row || current === undefined || current.startedAt !== claimed.startedAt) {
       return null;
     }
-    if (next === null) {
+    const budgetReset =
+      current.commentWakes < claimed.commentWakes ||
+      (current.botWakes ?? 0) < (claimed.botWakes ?? 0);
+    if (next === null || (ended !== undefined && !budgetReset)) {
       await setPullRequestWatch(ctx, row._id, undefined);
       if (ended !== undefined) {
         await postWatchEndedAlert(ctx, row, ended);
@@ -311,11 +329,20 @@ export const recordCheck = internalMutation({
     }
     const stored = {
       ...next,
+      ...(budgetReset ? { commentWakes: 0, botWakes: 0 } : {}),
       ...(current.checkAt === undefined ? {} : { checkAt: current.checkAt }),
     };
     await setPullRequestWatch(ctx, row._id, stored);
     if (retryInMs !== undefined) {
       await scheduleWatchCheck(ctx, { ...row, watch: stored }, retryInMs);
+      return null;
+    }
+    const ageMs = Date.now() - row.createdAt;
+    if (stored.ciState === "none" && ageMs < PR_NO_CI_WAIT_MS) {
+      await scheduleWatchCheck(ctx, { ...row, watch: stored }, PR_NO_CI_WAIT_MS - ageMs);
+    }
+    if (stored.headSha !== undefined && isPrReviewDue(claimed, stored, ageMs)) {
+      await startPrReview(ctx, row, stored.headSha);
     }
     return null;
   },

@@ -5,11 +5,12 @@ import { internal } from "../_generated/api";
 import {
   guarded,
   mcpGetContext,
-  mcpSessionModelArg,
+  mcpStartSessionModelArg,
   type McpCredentials,
 } from "./toolShared";
 import { defineTool, type EvaTool } from "./registry";
 import { ASK_KIND_RULE, REPORT_KIND_RULE } from "../_sessions/sessionPrompt";
+import { PROJECT_SUMMARY_FORMAT } from "../_sessions/coordinatorRules";
 import { projectCallerOf, type ProjectCaller } from "./projectScope";
 
 export const projectSessionRefArgs = {
@@ -87,7 +88,9 @@ export function projectTools(
   tools.push(
     defineTool({
       name: "update_project_summary",
-      description: `Update what people read on this project's Details page. Coordinator only. Pass everything each time, not a diff. headline, now and upNext fill the ledger, a timeline of the project; markdown replaces the summary document below it. The page already lists finished and open tasks and the estimate, so do not repeat them in either. The summary document is also the brief every session reads, so keep the settled decisions in it.`,
+      description: `Update what people read on this project's Details tab. Coordinator only. Pass everything each time, not a diff. headline, now and upNext fill the ledger, a timeline that also lists the tasks, logged decisions and the estimate. markdown replaces the summary document below it. Do not write session counts: the project shows live counts.
+The summary document:
+${PROJECT_SUMMARY_FORMAT}`,
       mutating: true,
       alwaysLoad: true,
       input: {
@@ -111,7 +114,7 @@ export function projectTools(
           .describe("The next pieces of work after the open tasks, in order. Empty when nothing is left."),
         markdown: z
           .string()
-          .describe("The full summary document as markdown. Sections: Goal, Decisions, Risks."),
+          .describe("The full summary document as markdown."),
       },
       handler: async ({ headline, now, upNext, markdown }) =>
         guarded(async () => {
@@ -174,7 +177,7 @@ export function projectTools(
           .string()
           .min(1)
           .describe("What went wrong and what the retry should do differently."),
-        model: mcpSessionModelArg,
+        model: mcpStartSessionModelArg,
       },
       handler: async ({ note, model, ...ref }) =>
         guarded(async () => {
@@ -200,7 +203,7 @@ export function projectTools(
       name: "start_session",
       description: `Start one session that was handed to you, or a scheduled session now (coordinator only). It runs on its own, with its own branch and PR. Use it for an item no open session covers; to add an item to an open session instead, use merge_session_into.`,
       mutating: true,
-      input: { ...projectSessionRefArgs, model: mcpSessionModelArg },
+      input: { ...projectSessionRefArgs, model: mcpStartSessionModelArg },
       handler: async ({ model, ...ref }) =>
         guarded(async () => {
           if (caller.role !== "coordinator") {

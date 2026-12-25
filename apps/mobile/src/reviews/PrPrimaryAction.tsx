@@ -66,16 +66,16 @@ function MergeAction({
   const runMerge = () => {
     if (merging) return;
     setMerging(true);
-    mergePr({ repoId, prNumber: overview.number, method }).then(
-      (result) => {
+    mergePr({ repoId, prNumber: overview.number, headSha: overview.headSha, method }).then(
+      () => {
         setMerging(false);
         setConfirming(false);
-        toast.success(result.message || "Pull request merged");
         onDone();
       },
       (cause: Error) => {
         setMerging(false);
         toast.error(cause.message || "Could not merge the branch");
+        onDone();
       },
     );
   };
@@ -153,7 +153,6 @@ function ReopenAction({ repoId, overview, onDone }: { repoId: Id<"githubRepos">;
     update({ repoId, prNumber: overview.number, state: "open" }).then(
       () => {
         setWorking(false);
-        toast.success("Pull request reopened");
         onDone();
       },
       (cause: Error) => {

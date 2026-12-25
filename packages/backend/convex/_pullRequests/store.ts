@@ -24,10 +24,6 @@ import { isEntityArchived, isEntityDeleted } from "../numId";
 import { internal } from "../_generated/api";
 import { isSessionArchived } from "../_sessions/archive";
 import { newPrWatch } from "./watchEvaluate";
-import {
-  schedulePrLifecycleActions,
-  type PrLifecycleTransition,
-} from "../_github/prLifecycleActions";
 import type { SiblingPr } from "../prBody";
 
 export type PrOwner = Infer<typeof prOwnerValidator>;
@@ -242,7 +238,10 @@ export function allPullRequestsTerminal(
   return rows.length > 0 && rows.every((row) => !isLivePrState(row.state));
 }
 
-/** Writes an owner's PR summary (`prUrl`, `prState`, `prCount`) onto the session or project row. */
+/**
+ * Writes an owner's PR summary (`prUrl`, `prState`, `prCount`) onto the
+ * session or project row.
+ */
 export async function syncOwnerPrSummary(
   ctx: MutationCtx,
   owner: PrOwnerRef,
@@ -284,7 +283,8 @@ export type RecordPullRequestArgs = {
 /**
  * Links a PR to its owner. Idempotent by URL: the first owner to claim a PR
  * keeps it, and a later Eva write upgrades a row the webhook attached first
- * (GitHub's `opened` event can beat the API call that created the PR).
+ * (GitHub's `opened` event can beat the API call that created the PR). That
+ * row keeps its state, because GitHub may have moved it on since.
  * Marking a row primary demotes the owner's previous primary.
  */
 export async function recordPullRequest(
@@ -310,14 +310,12 @@ export async function recordPullRequest(
   if (existing) {
     id = existing._id;
     await ctx.db.patch(existing._id, {
-      state: args.state,
       primary,
       origin: args.origin === "eva" ? "eva" : existing.origin,
       owner,
       headBranch: args.headBranch ?? existing.headBranch,
       baseBranch: args.baseBranch ?? existing.baseBranch,
       title: args.title ?? existing.title,
-      ...(isLivePrState(args.state) ? {} : { watch: undefined }),
       updatedAt: now,
     });
   } else {
@@ -359,7 +357,7 @@ export async function startPullRequestWatch(
 }
 
 export async function activePrChat(
-  ctx: MutationCtx,
+  ctx: { db: DatabaseReader },
   owner: PrOwner,
 ): Promise<{ kind: "session" | "project"; id: string; user: Doc<"users"> } | null> {
   if (owner.kind === "session") {
@@ -385,6 +383,8 @@ export async function setPullRequestState(
     title?: string;
     headBranch?: string;
     baseBranch?: string;
+    githubStateAt?: number;
+    githubDetailsAt?: number;
   },
 ): Promise<void> {
   await ctx.db.patch(row._id, {
@@ -395,6 +395,8 @@ export async function setPullRequestState(
     ...(patch.title !== undefined ? { title: patch.title } : {}),
     ...(patch.headBranch !== undefined ? { headBranch: patch.headBranch } : {}),
     ...(patch.baseBranch !== undefined ? { baseBranch: patch.baseBranch } : {}),
+    ...(patch.githubStateAt !== undefined ? { githubStateAt: patch.githubStateAt } : {}),
+    ...(patch.githubDetailsAt !== undefined ? { githubDetailsAt: patch.githubDetailsAt } : {}),
     ...(isLivePrState(patch.state) ? {} : { watch: undefined }),
     updatedAt: Date.now(),
   });
@@ -415,94 +417,6 @@ export async function detachPullRequest(
 ): Promise<void> {
   await ctx.db.delete(row._id);
   await syncRowOwnerPrSummary(ctx, row.owner);
-}
-
-export async function schedulePullRequestAction(
-  ctx: MutationCtx,
-  row: Doc<"pullRequests">,
-  transition: PrLifecycleTransition,
-): Promise<void> {
-  const repo = await ctx.db.get(row.repoId);
-  if (!repo) return;
-  await schedulePrLifecycleActions(
-    ctx,
-    {
-      installationId: repo.installationId,
-      repoOwner: repo.owner,
-      repoName: repo.name,
-      prNumber: row.prNumber,
-    },
-    transition,
-  );
-}
-
-export async function closeLivePullRequests(
-  ctx: MutationCtx,
-  owner: PrOwnerRef,
-): Promise<void> {
-  for (const row of await listOwnerPullRequests(ctx.db, owner)) {
-    if (!isLivePrState(row.state)) continue;
-    await schedulePullRequestAction(ctx, row, { kind: "close" });
-    await ctx.db.patch(row._id, {
-      state: "closed",
-      stateOnArchive: row.state,
-      watch: undefined,
-      updatedAt: Date.now(),
-    });
-  }
-  await syncOwnerPrSummary(ctx, owner);
-}
-
-export async function reopenArchivedPullRequests(
-  ctx: MutationCtx,
-  owner: PrOwnerRef,
-  asReady?: boolean,
-): Promise<void> {
-  for (const row of await listOwnerPullRequests(ctx.db, owner)) {
-    if (row.stateOnArchive === undefined) continue;
-    if (row.state === "merged") {
-      await ctx.db.patch(row._id, { stateOnArchive: undefined });
-      continue;
-    }
-    const ready = asReady ?? row.stateOnArchive === "open";
-    await schedulePullRequestAction(ctx, row, { kind: "reopen", asReady: ready });
-    await ctx.db.patch(row._id, {
-      state: ready ? "open" : "draft",
-      stateOnArchive: undefined,
-      updatedAt: Date.now(),
-    });
-  }
-  await syncOwnerPrSummary(ctx, owner);
-}
-
-/**
- * Applies a lifecycle transition to an owner's PRs: close and reopen touch
- * every PR; ready and draft touch the primary PR and Eva's linked-repo PRs.
- */
-export async function applyPrLifecycleTransition(
-  ctx: MutationCtx,
-  owner: PrOwnerRef,
-  transition: PrLifecycleTransition,
-): Promise<void> {
-  if (transition.kind === "close") {
-    await closeLivePullRequests(ctx, owner);
-    return;
-  }
-  if (transition.kind === "reopen") {
-    await reopenArchivedPullRequests(ctx, owner, transition.asReady);
-    return;
-  }
-  const rows = await listOwnerPullRequests(ctx.db, owner);
-  const targets = rows.filter(
-    (row) =>
-      (row.primary && !isLinkedRepoPullRequest(row)) ||
-      (isLinkedRepoPullRequest(row) && row.origin === "eva"),
-  );
-  for (const row of targets) {
-    if (isLivePrState(row.state)) {
-      await schedulePullRequestAction(ctx, row, transition);
-    }
-  }
 }
 
 const EVA_OWNER_BRANCH_KINDS = ["session", "task", "project"] as const;

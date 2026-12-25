@@ -10,23 +10,17 @@ import {
   DialogTitle,
   Input,
 } from "@vvedantb/ui";
-import { DONE_LABELS } from "@eva/shared";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 import {
-  useMarkSessionDone,
-  type MarkDoneTarget,
-} from "@/lib/components/sidebar/useMarkSessionDone";
+  MarkDoneDialog,
+  type SessionMarkDoneTarget,
+} from "@/lib/components/sidebar/MarkDoneDialog";
 
 export interface SessionRenameTarget {
   session: { _id: Id<"sessions"> };
 }
 
-export interface SessionMarkDoneTarget extends MarkDoneTarget {
-  session: MarkDoneTarget["session"] & { title: string };
-}
-
 interface SessionDialogsProps {
-  pathname: string;
   renameTarget: SessionRenameTarget | null;
   renameValue: string;
   onRenameValueChange: (value: string) => void;
@@ -37,7 +31,6 @@ interface SessionDialogsProps {
 }
 
 export function SessionDialogs({
-  pathname,
   renameTarget,
   renameValue,
   onRenameValueChange,
@@ -47,7 +40,6 @@ export function SessionDialogs({
   onMarkedDone,
 }: SessionDialogsProps) {
   const [isRenaming, setIsRenaming] = useState(false);
-  const { markDone, isMarkingDone } = useMarkSessionDone();
   const updateSession = useMutation(api.sessions.update);
 
   const saveRename = () => {
@@ -59,7 +51,6 @@ export function SessionDialogs({
           id: renameTarget.session._id,
           title: renameValue.trim(),
         });
-        mutationSuccess("Session renamed", "session-rename");
         onCloseRename();
       } catch {
         mutationError("Couldn't rename session", "session-rename");
@@ -111,46 +102,11 @@ export function SessionDialogs({
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={markDoneTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) onCloseMarkDone();
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{DONE_LABELS.markDone}</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            This stops the sandbox for{" "}
-            <span className="font-medium text-foreground">
-              {markDoneTarget?.session.title}
-            </span>
-            . Open pull requests stay open. A new message reopens it.
-          </p>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              onClick={onCloseMarkDone}
-              disabled={isMarkingDone}
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={isMarkingDone}
-              onClick={() => {
-                if (!markDoneTarget) return;
-                void markDone(markDoneTarget, pathname, () => {
-                  onCloseMarkDone();
-                  if (onMarkedDone) onMarkedDone();
-                });
-              }}
-            >
-              {isMarkingDone ? "Marking as Done…" : DONE_LABELS.markDone}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <MarkDoneDialog
+        target={markDoneTarget}
+        onClose={onCloseMarkDone}
+        onMarkedDone={onMarkedDone}
+      />
     </>
   );
 }

@@ -1,11 +1,16 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import {
   internalMutation,
   internalQuery,
+  type MutationCtx,
   type QueryCtx,
 } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { hasRepoAccess } from "../functions";
+import { authorDisplayName } from "../_mentions/mentionRecipients";
+import { ASKS_VIA_EVA } from "../_mentions/asks";
+import { matchTeammates } from "../_mentions/matchTeammates";
+import { listRepoTeammates } from "../teamMembers";
 import { findMainChat } from "../_sessionChats/helpers";
 import { entityVisible } from "../numId";
 import { createNotification } from "../notifications";
@@ -134,50 +139,122 @@ export const listPendingQuestionsForUser = internalQuery({
   },
 });
 
+const notifiedChatValidator = v.object({
+  kind: mcpEntityKindValidator,
+  id: v.string(),
+});
+
+async function notifiedChat(
+  ctx: MutationCtx,
+  chat: Infer<typeof notifiedChatValidator>,
+): Promise<ChatHit | null> {
+  if (chat.kind === "session") {
+    const id = ctx.db.normalizeId("sessions", chat.id);
+    const doc = id ? await ctx.db.get(id) : null;
+    return doc ? { kind: "session", doc } : null;
+  }
+  const id = ctx.db.normalizeId("projects", chat.id);
+  const doc = id ? await ctx.db.get(id) : null;
+  return doc ? { kind: "project", doc } : null;
+}
+
+function chatLink(hit: ChatHit): {
+  repoId: Id<"githubRepos">;
+  sessionId?: Id<"sessions">;
+  projectId?: Id<"projects">;
+} {
+  return hit.kind === "session"
+    ? {
+        repoId: hit.doc.repoId,
+        sessionId: hit.doc._id,
+        projectId: hit.doc.projectId,
+      }
+    : { repoId: hit.doc.repoId, projectId: hit.doc._id };
+}
+
 export const notifyUserFromAgent = internalMutation({
   args: {
     userId: v.string(),
     title: v.string(),
     message: v.optional(v.string()),
     urgency: notificationUrgencyValidator,
-    chat: v.optional(
-      v.object({ kind: mcpEntityKindValidator, id: v.string() }),
-    ),
+    needsDecision: v.boolean(),
+    chat: v.optional(notifiedChatValidator),
   },
   returns: v.id("notifications"),
   handler: async (ctx, args) => {
     const userId = ctx.db.normalizeId("users", args.userId);
     if (!userId) throw new Error("Unknown user.");
-    const link: {
-      repoId?: Id<"githubRepos">;
-      sessionId?: Id<"sessions">;
-      projectId?: Id<"projects">;
-    } = {};
-    const chat = args.chat;
-    if (chat?.kind === "session") {
-      const sessionId = ctx.db.normalizeId("sessions", chat.id);
-      const session = sessionId ? await ctx.db.get(sessionId) : null;
-      if (session) {
-        link.repoId = session.repoId;
-        link.sessionId = session._id;
-        link.projectId = session.projectId;
-      }
-    } else if (chat?.kind === "project") {
-      const projectId = ctx.db.normalizeId("projects", chat.id);
-      const project = projectId ? await ctx.db.get(projectId) : null;
-      if (project) {
-        link.repoId = project.repoId;
-        link.projectId = project._id;
-      }
+    const hit = args.chat ? await notifiedChat(ctx, args.chat) : null;
+    if (args.needsDecision && !hit) {
+      throw new Error("Name the chat where the user can give their decision.");
     }
-
     return await createNotification(ctx, {
       userId,
-      type: "system",
+      type: args.needsDecision ? "decision" : "system",
       title: args.title,
       message: args.message,
-      urgency: args.urgency,
-      ...link,
+      urgency: args.needsDecision ? undefined : args.urgency,
+      ...(hit ? chatLink(hit) : {}),
     });
+  },
+});
+
+/**
+ * Notifies teammates about a chat for the person who asked the agent to. It is
+ * a `high` mention: it pushes, emails within a minute, and waits in the inbox
+ * until the teammate answers the requester in that chat or dismisses it.
+ */
+export const notifyTeammatesFromAgent = internalMutation({
+  args: {
+    requesterId: v.string(),
+    people: v.array(v.string()),
+    title: v.string(),
+    message: v.optional(v.string()),
+    chat: notifiedChatValidator,
+  },
+  returns: v.union(
+    v.object({ ok: v.literal(true), notified: v.array(v.string()) }),
+    v.object({ ok: v.literal(false), error: v.string() }),
+  ),
+  handler: async (ctx, args) => {
+    const requesterId = ctx.db.normalizeId("users", args.requesterId);
+    if (!requesterId) throw new Error("Unknown user.");
+    const hit = await notifiedChat(ctx, args.chat);
+    if (!hit) return { ok: false as const, error: "That chat was not found." };
+    if (hit.kind === "session" && hit.doc.workStatus === "draft") {
+      return {
+        ok: false as const,
+        error:
+          "Nobody was notified. That session is a draft, so only its creator can open it.",
+      };
+    }
+
+    const teammates = (
+      await listRepoTeammates(ctx.db, hit.doc.repoId, requesterId)
+    ).filter((teammate) => teammate._id !== requesterId);
+    const match = matchTeammates(teammates, args.people);
+    if (!match.ok) return match;
+
+    const requester = await authorDisplayName(ctx, requesterId);
+    await Promise.all(
+      match.userIds.map((userId) =>
+        createNotification(ctx, {
+          userId,
+          type: "mention",
+          title: `${requester}${ASKS_VIA_EVA}${args.title}`,
+          message: args.message,
+          urgency: "high",
+          askedBy: requesterId,
+          ...chatLink(hit),
+        }),
+      ),
+    );
+    return {
+      ok: true as const,
+      notified: await Promise.all(
+        match.userIds.map((userId) => authorDisplayName(ctx, userId)),
+      ),
+    };
   },
 });

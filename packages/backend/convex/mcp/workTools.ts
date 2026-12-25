@@ -18,7 +18,6 @@ import {
 import { defineTool, type EvaTool } from "./registry";
 import { projectCallerOf } from "./projectScope";
 import { projectSessionRefArgs, resolveProjectSessionRef } from "./projectTools";
-import { internal } from "../_generated/api";
 
 const scheduledAtArg = z
   .string()
@@ -151,26 +150,21 @@ In a project coordinator chat, name the session by sessionNumber; you can change
         const resolved = await resolveSession(ref);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
-        if (caller?.role === "coordinator") {
-          const refused = await guarded(async () => {
-            await ctx.runMutation(
-              internal.mcp.projectQueries.editSessionAsCoordinator,
-              {
-                projectId: caller.projectId,
-                sessionId: target.targetId,
-                ...(phaseLabel !== undefined ? { phaseLabel } : {}),
-              },
-            );
-            return null;
-          });
-          if (refused !== null) return refused;
-        }
-        if (Object.keys(updates).length > 0) {
-          await runMutation("sessions:updateWork", {
+        const refused = await guarded(() =>
+          runMutation("sessions:updateWork", {
             id: target.targetId,
             ...updates,
-          });
-        }
+            ...(caller?.role === "coordinator"
+              ? {
+                  coordinator: {
+                    projectId: caller.projectId,
+                    ...(phaseLabel !== undefined ? { phaseLabel } : {}),
+                  },
+                }
+              : {}),
+          }),
+        );
+        if (refused !== null) return refused;
         return toolJsonResult({
           ...entitySummary(target),
           updated: [
@@ -239,7 +233,7 @@ In a project coordinator chat, name the session by sessionNumber; only this proj
   tools.push(
     defineTool({
       name: "cancel_scheduled_session",
-      description: `Cancel a session's scheduled run before it starts. A session outside a project stays in todo; a project session is cancelled. To run it now instead, use start_session. Does not stop a run already in progress (use stop_agent). Rejected when the session is not scheduled.
+      description: `Cancel a session's scheduled run before it starts. A session outside a project stays in todo; a project session that has not started is deleted. To run it now instead, use start_session. Does not stop a run already in progress (use stop_agent). Rejected when the session is not scheduled.
 
 In a project coordinator chat, name the session by sessionNumber; only this project's sessions.`,
       mutating: true,
@@ -269,17 +263,15 @@ In a project coordinator chat, name the session by sessionNumber; only this proj
         const resolved = await resolveSession(ref);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
-        if (caller?.role === "coordinator") {
-          const refused = await guarded(async () => {
-            await ctx.runQuery(
-              internal.mcp.projectQueries.assertCoordinatorMayDeleteSession,
-              { projectId: caller.projectId, sessionId: target.targetId },
-            );
-            return null;
-          });
-          if (refused !== null) return refused;
-        }
-        await runMutation("sessions:deleteWork", { id: target.targetId });
+        const refused = await guarded(() =>
+          runMutation("sessions:deleteWork", {
+            id: target.targetId,
+            ...(caller?.role === "coordinator"
+              ? { coordinatorOf: caller.projectId }
+              : {}),
+          }),
+        );
+        if (refused !== null) return refused;
         return toolJsonResult({ ...entitySummary(target), deleted: true });
       },
     }),

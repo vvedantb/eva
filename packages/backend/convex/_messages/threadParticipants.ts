@@ -2,7 +2,8 @@ import { v } from "convex/values";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { teamMentionRecipients } from "../_mentions/mentionRecipients";
-import { waitsForReply } from "@eva/shared/notificationRouting";
+import { syncReviewsOf } from "../_sessions/review";
+import { outlastsReading } from "@eva/shared/notificationRouting";
 
 const MAX_THREAD_PARTICIPANTS = 200;
 
@@ -168,9 +169,9 @@ export async function markThreadRead(
   } else if (root.role === "user" && root.userId === userId) {
     await joinThread(ctx, root._id, userId, readAt);
   }
+  const settled = unread.filter((notification) => answered || !outlastsReading(notification));
   await Promise.all(
-    unread
-      .filter((notification) => answered || !waitsForReply(notification))
-      .map((notification) => ctx.db.patch(notification._id, { read: true })),
+    settled.map((notification) => ctx.db.patch(notification._id, { read: true })),
   );
+  await syncReviewsOf(ctx, settled);
 }

@@ -10,6 +10,7 @@ describe("urgencyFromRouting", () => {
     expect(urgencyFromRouting("reply")).toBe("high");
     expect(urgencyFromRouting("fyi")).toBe("normal");
     expect(urgencyFromRouting("none")).toBe("low");
+    expect(urgencyFromRouting("withdraw")).toBe("low");
   });
 
   test("an unrecognised route falls back to normal rather than silence", () => {
@@ -21,6 +22,7 @@ describe("urgencyFromRouting", () => {
   test("every route Jev is offered maps to an urgency", () => {
     expect(MENTION_ROUTES.map(urgencyFromRouting)).toEqual([
       "high",
+      "low",
       "normal",
       "low",
     ]);

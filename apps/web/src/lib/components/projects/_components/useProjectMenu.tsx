@@ -12,6 +12,7 @@ import {
   Textarea,
 } from "@vvedantb/ui";
 import { useUpdateProject } from "@/lib/components/projects/useUpdateProject";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import type { ProjectCardMenuItemsProps } from "./ProjectCardMenuItems";
 
 type ProjectMenuArgs = Omit<
@@ -23,12 +24,10 @@ type ProjectMenuArgs = Omit<
   | "onEdit"
 > & {
   description?: string;
-  repoId: Id<"githubRepos">;
 };
 
 export function useProjectMenu({
   description,
-  repoId,
   ...args
 }: ProjectMenuArgs) {
   const { projectId, title } = args;
@@ -38,6 +37,7 @@ export function useProjectMenu({
   const [editOpen, setEditOpen] = useState(false);
   const [editTitle, setEditTitle] = useState(title);
   const [editDescription, setEditDescription] = useState(description ?? "");
+  const [isSaving, setIsSaving] = useState(false);
 
   const menuProps = {
     ...args,
@@ -62,20 +62,36 @@ export function useProjectMenu({
   };
 
   const dialogs = (
-    <Dialog open={editOpen} onOpenChange={setEditOpen}>
+    <Dialog
+      open={editOpen}
+      onOpenChange={(open) => {
+        if (!isSaving) setEditOpen(open);
+      }}
+    >
       <DialogContent onClick={(event) => event.stopPropagation()}>
         <DialogHeader>
           <DialogTitle>Edit Project</DialogTitle>
         </DialogHeader>
         <form
-          onSubmit={async (event) => {
+          onSubmit={(event) => {
             event.preventDefault();
-            await updateProject({
-              id: projectId,
-              title: editTitle,
-              description: editDescription || undefined,
-            });
-            setEditOpen(false);
+            if (isSaving) return;
+            setIsSaving(true);
+            catchMutationError(
+              updateProject({
+                id: projectId,
+                title: editTitle,
+                description: editDescription || undefined,
+              }),
+              "Couldn't save project",
+              "project-edit",
+            ).then(
+              () => {
+                setIsSaving(false);
+                setEditOpen(false);
+              },
+              () => setIsSaving(false),
+            );
           }}
           className="flex flex-col gap-4"
         >
@@ -97,10 +113,11 @@ export function useProjectMenu({
               type="button"
               variant="ghost"
               onClick={() => setEditOpen(false)}
+              disabled={isSaving}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={!editTitle.trim()}>
+            <Button type="submit" disabled={!editTitle.trim() || isSaving}>
               Save
             </Button>
           </DialogFooter>

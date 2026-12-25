@@ -41,14 +41,15 @@ export function projectStatusHooks(useQuery: typeof convexUseQuery) {
   ) {
     const tasks = useQuery(api.sessions.listByProject, { projectId });
     const project = useQuery(api.projects.get, { id: projectId });
+    const waitsOnPerson = useQuery(api.projects.waitsOnPerson, { id: projectId });
     const failedTaskIds = useFailedTaskIds(repoId, tasks);
     const status: ProjectStatus | undefined =
-      tasks === undefined || project === undefined
+      tasks === undefined || project === undefined || waitsOnPerson === undefined
         ? undefined
         : projectStatusFromRows(
             tasks,
             failedTaskIds ?? new Set(),
-            project?.completedAt,
+            { completedAt: project?.completedAt, waitsOnPerson },
           );
     return { tasks, failedTaskIds: failedTaskIds ?? new Set<string>(), status };
   }

@@ -35,7 +35,11 @@ export function withTriggerEvent(
 }
 
 export function createsTasks(trigger: AutomationTrigger): boolean {
-  return triggerHasEvent(trigger, "issue_labeled") || triggerHasEvent(trigger, "production_alert");
+  return (
+    triggerHasEvent(trigger, "issue_labeled") ||
+    triggerHasEvent(trigger, "production_alert") ||
+    triggerHasEvent(trigger, "deploy_failed")
+  );
 }
 
 export function repoEventTitle(event: RepoEventKind): string {

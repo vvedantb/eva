@@ -1,12 +1,15 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { convexTest } from "convex-test";
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test, vi } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { buildProjectBranchName } from "../convex/_git/branchNames";
 import * as Helpers from "../convex/_sandbox_runtime/helpers";
+import { EVA_CONFIG_PATH } from "../convex/_evaConfig/config";
+import { STARTUP_MARKER_PATH } from "../convex/_sandbox_runtime/startupMarker";
 import { modules } from "./_helpers/convexModules";
 import { git, localGitSandboxHandle } from "./_helpers/localGitSandbox";
 
@@ -15,6 +18,10 @@ const REPO = "preview-data-sync";
 const SANDBOX_ID = "sbx-project-preview";
 const STARTUP_COMMAND = "echo startup >> /tmp/startup-runs";
 const SYNC_COMMAND = "git rev-parse HEAD >> /tmp/sync-runs";
+const SYNC_END_COMMAND = "echo end >> /tmp/sync-runs";
+const duringSync = new Array<() => Promise<void>>();
+const duringScriptWrite = new Array<() => Promise<unknown>>();
+let failingRead: string | null = null;
 
 let root = "";
 const paths = () => ({
@@ -27,20 +34,42 @@ const paths = () => ({
 const actualHelpers = { ...Helpers };
 mock.module("../convex/_sandbox_runtime/helpers", () => ({
   ...actualHelpers,
-  getSandboxHandle: async () =>
-    localGitSandboxHandle({
+  getSandboxHandle: async () => {
+    const handle = localGitSandboxHandle({
       workspace: paths().workspace,
       remote: { url: `https://github.com/${OWNER}/${REPO}.git`, path: paths().origin },
       tmpDir: paths().sandboxTmp,
-    }),
+    });
+    const run = handle.exec.bind(handle);
+    handle.exec = async (command, options) => {
+      if (failingRead !== null && command.startsWith(`cat ${failingRead}`)) {
+        throw new Error("exec timed out");
+      }
+      if (command.includes(SYNC_END_COMMAND)) await duringSync.splice(0)[0]?.();
+      return await run(command, options);
+    };
+    const write = handle.writeFile.bind(handle);
+    handle.writeFile = async (path, content) => {
+      await duringScriptWrite.splice(0)[0]?.();
+      await write(path, content);
+    };
+    return handle;
+  },
 }));
 
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout"] }));
+afterEach(() => {
+  vi.useRealTimers();
+  duringSync.length = 0;
+  duringScriptWrite.length = 0;
+  failingRead = null;
+  rmSync(root, { recursive: true, force: true });
+});
 
-function evaConfig(sync: string[] | undefined): string {
+function evaConfig(sync: string[] | undefined, background: string[]): string {
   return JSON.stringify({
     version: 1,
-    apps: [{ path: "", startup: [STARTUP_COMMAND], ...(sync ? { sync } : {}) }],
+    apps: [{ path: "", startup: [STARTUP_COMMAND], background, ...(sync ? { sync } : {}) }],
   });
 }
 
@@ -64,7 +93,7 @@ const runs = (name: string): string[] => {
   }
 };
 
-async function setUpPreview(sync: string[] | undefined) {
+async function setUpPreview(sync: string[] | undefined, background: string[] = []) {
   root = mkdtempSync(join(tmpdir(), "eva-preview-data-sync-"));
   const t = convexTest(schema, modules);
   const { projectId, sessionId, repoId } = await t.run(async (ctx) => {
@@ -103,7 +132,7 @@ async function setUpPreview(sync: string[] | undefined) {
   git(author, "remote", "add", "origin", origin);
   const started = commit("base", {
     "README.md": "base\n",
-    ".eva/config.json": evaConfig(sync),
+    ".eva/config.json": evaConfig(sync, background),
   });
   git(root, "clone", "-q", "-b", branch, origin, workspace);
   mkdirSync(sandboxTmp);
@@ -127,7 +156,39 @@ async function setUpPreview(sync: string[] | undefined) {
     });
     return (await t.run((ctx) => ctx.db.get(projectId)))?.preview;
   };
-  return { started, branch, sync: runSync };
+  const runWaiting = async () => {
+    const waiting = await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect())
+        .filter((job) => job.name.includes("syncProjectPreview"))
+        .map((job) => job.args[0]),
+    );
+    for (const args of waiting) {
+      await t.action(internal._projects.previewSync.syncProjectPreview, args);
+    }
+    return (await t.run((ctx) => ctx.db.get(projectId)))?.preview;
+  };
+  const restartThenPush = async () => {
+    await t.mutation(internal._projects.preview.restartPreviewForCoordinator, { projectId });
+    await t.mutation(internal.githubWebhook.handlePushToProjectBranch, {
+      owner: OWNER,
+      name: REPO,
+      branch,
+    });
+    return await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect())
+        .filter((job) => job.name.includes("syncProjectPreview"))
+        .map((job) => job.args[0].mode),
+    );
+  };
+  const runStartup = () =>
+    t.action(internal.sandbox.runStartupCommands, { sandboxId: SANDBOX_ID, repoId });
+  const launchBackground = (onlyRestartDead: boolean) =>
+    t.action(internal.sandbox.runBackgroundCommands, {
+      sandboxId: SANDBOX_ID,
+      repoId,
+      onlyRestartDead,
+    });
+  return { launchBackground, started, branch, sync: runSync, runWaiting, restartThenPush, runStartup };
 }
 
 test("a sync that moves the commit runs the sync commands and never the startup commands", async () => {
@@ -172,4 +233,97 @@ test("a failing sync command fails the preview with its output", async () => {
     logTail: expect.stringContaining("migration broke"),
   });
   expect(runs("sync-runs")).toEqual([]);
+}, 60_000);
+
+test("a second merge waits until the sync commands of the first one end", async () => {
+  const preview = await setUpPreview([SYNC_COMMAND, SYNC_END_COMMAND]);
+  await preview.sync();
+
+  const first = commit("first merge", { "db/1.sql": "x\n" });
+  let second = "";
+  duringSync.push(async () => {
+    second = commit("second merge", { "db/2.sql": "x\n" });
+    await preview.sync();
+  });
+  await preview.sync();
+  expect(await preview.runWaiting()).toMatchObject({ kind: "ready", commit: second });
+  expect(runs("sync-runs")).toEqual([first, "end", second, "end"]);
+}, 60_000);
+
+test("a push that replaces a restart still restarts", async () => {
+  const preview = await setUpPreview(undefined);
+  expect(await preview.restartThenPush()).toEqual(["restart", "restart"]);
+}, 60_000);
+
+test("a retry after the first ever sync failed still runs the sync commands", async () => {
+  const preview = await setUpPreview([
+    "test -e /tmp/database-up || (touch /tmp/database-up; exit 3)",
+    SYNC_COMMAND,
+  ]);
+  const merged = commit("merged before the first sync", { "db/seed.sql": "x\n" });
+  expect(await preview.sync()).toMatchObject({ kind: "failed", commit: merged });
+  expect(await preview.sync()).toMatchObject({ kind: "ready", commit: merged });
+  expect(runs("sync-runs")).toEqual([merged]);
+}, 60_000);
+
+test("startup commands that ran do not run again when the marker cannot be read", async () => {
+  const preview = await setUpPreview(undefined);
+  await preview.runStartup();
+  expect(runs("startup-runs")).toEqual(["startup"]);
+
+  failingRead = STARTUP_MARKER_PATH;
+  expect(await preview.runStartup()).toMatchObject({
+    ran: false,
+    errors: [expect.stringContaining("exec timed out")],
+  });
+  expect(runs("startup-runs")).toEqual(["startup"]);
+}, 60_000);
+
+test("a sync that cannot read the config fails, and the retry runs the sync commands", async () => {
+  const preview = await setUpPreview([SYNC_COMMAND]);
+  await preview.sync();
+  const merged = commit("merged task", { "db/seed.sql": "x\n" });
+  failingRead = EVA_CONFIG_PATH;
+  expect(await preview.sync()).toMatchObject({
+    kind: "failed",
+    logTail: expect.stringContaining("exec timed out"),
+  });
+  failingRead = null;
+  expect(await preview.sync()).toMatchObject({ kind: "ready", commit: merged });
+  expect(runs("sync-runs")).toEqual([merged]);
+}, 60_000);
+
+test("a repair that overlaps a relaunch leaves one copy of each background command", async () => {
+  process.env.SANDBOX_SWAP_DISABLED = "1";
+  const preview = await setUpPreview(undefined, [
+    "echo $$ >> /tmp/started; exec sleep 60",
+  ]);
+  const alive = () =>
+    runs("started").filter((pid) => {
+      try {
+        return readFileSync(`/proc/${pid}/cmdline`, "utf8").startsWith("sleep");
+      } catch {
+        return false;
+      }
+    });
+  const waitForStarts = (count: number) => {
+    for (let tries = 0; tries < 100; tries += 1) {
+      if (runs("started").length >= count && alive().length > 0) break;
+      execFileSync("sleep", ["0.1"]);
+    }
+    execFileSync("sleep", ["1"]);
+  };
+  try {
+    await preview.launchBackground(false);
+    waitForStarts(1);
+    expect(alive()).toHaveLength(1);
+
+    duringScriptWrite.push(() => preview.launchBackground(true));
+    await preview.launchBackground(false);
+    waitForStarts(2);
+    expect(alive()).toHaveLength(1);
+  } finally {
+    for (const pid of alive()) process.kill(Number(pid));
+    delete process.env.SANDBOX_SWAP_DISABLED;
+  }
 }, 60_000);

@@ -35,6 +35,7 @@ import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import {
   buildDaemonPendingTurn,
   scheduleChatDaemonPrewarm,
+  scheduleChatRunnerKill,
 } from "./daemonTurn";
 import { resolveTurnProviderAccountId } from "../_userProviderAccounts/defaults";
 import { resolveMessageCredential } from "../_userProviderAccounts/credentialSource";
@@ -55,6 +56,7 @@ import {
 } from "./ownedSession";
 import { sessionAccountHolder } from "../_projects/projectAccount";
 import { reopenDoneSession } from "./archive";
+import { startPendingSession } from "../_agentTasks/pendingSession";
 import { postQuietPersonMessage } from "./quietMessages";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -72,6 +74,7 @@ import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
 import { touchUserActivity } from "../_sandbox/activity";
 import { bindTurnWorkflow, findOpenTurn, openSessionChatTurn } from "../_chat/turnStore";
 import { steerQueuedMessage } from "../_chat/steer";
+import { dropUsageLimitResume } from "../_chat/runtimeContinue";
 import { releaseRequestedSteers } from "../_chat/steerClaim";
 import {
   hasOpenChatTurn,
@@ -92,11 +95,13 @@ import {
 import { userAuth } from "../_auth/currentUser";
 import { isTaskEvent, newestChatRows } from "../_messages/taskEvents";
 import {
+  answerThreadOf,
   claimUsageLimitedComments,
   moveCommentAnswers,
+  returnAnswerToThread,
 } from "../_messages/commentAnswers";
 
-type TurnSettings = {
+export type TurnSettings = {
   model: Doc<"turns">["model"];
   reasoningLevel?: Doc<"sessionChats">["lastReasoningLevel"];
   thinkingEnabled?: boolean;
@@ -122,6 +127,8 @@ async function stageAndStartChatTurn(
     context: SessionChatContext;
     repo: Doc<"githubRepos">;
     actingUserId: Id<"users">;
+    askedBy?: Id<"users">;
+    steeredBy?: Id<"users">[];
     message: string;
     settings: TurnSettings;
     replyTo?: Id<"messages">;
@@ -186,7 +193,8 @@ async function stageAndStartChatTurn(
     streamingEntityId,
     placeholderMessageId,
     replyTo: params.replyTo,
-    askedBy: params.actingUserId,
+    askedBy: params.askedBy ?? params.actingUserId,
+    steeredBy: params.steeredBy,
     prompt,
     attachmentStorageIds: settings.attachmentStorageIds,
     model: normalizedModel,
@@ -254,6 +262,7 @@ async function threadTurnMessage(
 ): Promise<{ message: string; replyTo?: Id<"messages"> }> {
   const root = replyTo === undefined ? null : await ctx.db.get(replyTo);
   if (!root) return { message: content };
+  if (root.content === content) return { message: content, replyTo: root._id };
   return {
     message: await buildThreadPrompt(ctx.db, { root, ask: content, session }),
     replyTo: root._id,
@@ -356,6 +365,8 @@ export const retryStalledSessionTurn = internalMutation({
       context,
       repo,
       actingUserId,
+      askedBy: turn.askedBy,
+      steeredBy: turn.steeredBy,
       taskRun: turn.taskRun,
       ...(retry.resumes
         ? { message: retry.prompt, replyTo: turn.replyTo }
@@ -420,6 +431,8 @@ export const retryLastTurnWithAccount = authMutation({
       )),
     });
 
+    const thread = failed && (await answerThreadOf(ctx, chat._id, failed));
+    await dropUsageLimitResume(ctx, chat._id);
     const answerId = await stageAndStartChatTurn(ctx, {
       context,
       repo,
@@ -428,7 +441,7 @@ export const retryLastTurnWithAccount = authMutation({
       ...(await threadTurnMessage(
         ctx,
         session,
-        failed?.replyTo,
+        thread,
         userMessage.content,
       )),
       settings: {
@@ -443,6 +456,7 @@ export const retryLastTurnWithAccount = authMutation({
     });
     if (failed?.replyTo === undefined) {
       await claimUsageLimitedComments(ctx, chat._id, answerId);
+      if (failed && thread) await returnAnswerToThread(ctx, failed, thread);
     } else {
       await moveCommentAnswers(ctx, failed._id, answerId);
     }
@@ -735,7 +749,8 @@ export async function addThreadReply(
  * message for teammates only); agent and system sends and a new chat's first
  * message always run. A quiet message revives no retired coordinator. A
  * coordinator's message to its task is a task run: the scheduler sees it
- * pending, and a stall or error counts as a failed run it may retry.
+ * pending, and a stall or error counts as a failed run it may retry. The first
+ * message of a session that waits in To Do starts it (`startPendingSession`).
  */
 export async function sendSessionChatMessage(
   ctx: MutationCtx,
@@ -797,6 +812,12 @@ export async function sendSessionChatMessage(
     attachmentStorageIds: params.settings.attachmentStorageIds,
   });
   if (routed === "started") return "started";
+  if (
+    params.systemSender === undefined &&
+    (await startPendingSession(ctx, session._id, params))
+  ) {
+    return "started";
+  }
   const queuedId = await enqueueChatMessage(ctx, {
     ...params,
     taskRun:
@@ -838,6 +859,7 @@ export async function queueTaskRunMessage(
     content: string;
     displayContent: string;
     taskRun: NonNullable<Doc<"queuedMessages">["taskRun"]>;
+    settings?: TurnSettings;
     attachmentStorageIds?: Id<"_storage">[];
     sentViaOrchestrator?: boolean;
     coordinatorLink?: CoordinatorLink;
@@ -852,11 +874,11 @@ export async function queueTaskRunMessage(
     taskRun: params.taskRun,
     sentViaOrchestrator: params.sentViaOrchestrator,
     coordinatorLink: params.coordinatorLink,
-    settings: stickyTurnSettings(
-      chat,
-      normalizeAIModel(chat.lastModel),
-      params.attachmentStorageIds,
-    ),
+    settings: {
+      ...(params.settings ??
+        stickyTurnSettings(chat, normalizeAIModel(chat.lastModel))),
+      attachmentStorageIds: params.attachmentStorageIds,
+    },
   });
   await drainChatQueueQuietly(ctx, chat._id);
 }
@@ -915,11 +937,8 @@ export async function cancelChatExecution(
     interrupt: async () => {
       if (usesChatDaemon(normalizeAIModel(chat.lastModel))) {
         await ctx.db.patch(chat._id, { cancelRequestedAt: Date.now() });
-      } else if (session.sandboxId) {
-        await ctx.scheduler.runAfter(0, internal.sandbox.killSandboxProcess, {
-          sandboxId: session.sandboxId,
-          repoId: session.repoId,
-        });
+      } else {
+        await scheduleChatRunnerKill(ctx, context);
       }
     },
     getLatest: () => ctx.db.get(chat._id),

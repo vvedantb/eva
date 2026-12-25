@@ -15,6 +15,7 @@ type PrepareSandboxArgs = {
   branchName?: string;
   createRetry?: { maxAttempts: number; initialBackoffMs: number; base: number };
   skipStartupCommands?: boolean;
+  automationRunId?: Id<"automationRuns">;
 };
 
 const FETCH_STEP_RETRY = {
@@ -82,6 +83,7 @@ export async function prepareSandboxSteps(
       ephemeral: true,
       repoId: args.repoId,
       streamingEntityId: args.streamingEntityId,
+      automationRunId: args.automationRunId,
     },
     args.createRetry ? { retry: args.createRetry } : undefined,
   );

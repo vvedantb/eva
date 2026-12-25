@@ -331,6 +331,7 @@ describe("quick task chat routing", () => {
       );
       expect(await chatState(f)).toMatchObject({ queued: 0, turns: 0 });
       expect(await quietRows(f)).toBe(1);
+      await judgeAsAsk(f);
       const mentioned = await f.teammate.query(api.needsYou.list, {});
       expect(
         mentioned.some((row) => row.key.startsWith("notification:")),
@@ -356,6 +357,21 @@ describe("quick task chat routing", () => {
     TIMEOUT_MS,
   );
 });
+
+async function judgeAsAsk(f: Fixture) {
+  const mention = await f.t.run((ctx) =>
+    ctx.db
+      .query("notifications")
+      .withIndex("by_user", (q) => q.eq("userId", f.teammateId))
+      .order("desc")
+      .first(),
+  );
+  if (!mention) throw new Error("The teammate was not mentioned");
+  await f.t.mutation(internal.notifications.setUrgency, {
+    notificationId: mention._id,
+    urgency: "high",
+  });
+}
 
 const posterIds = (f: Fixture) =>
   f.t.run(async (ctx) => (await ctx.db.get(f.chatId))?.posterIds);
@@ -448,7 +464,7 @@ describe("project chat: Eva answers only @Eva once more than one person posted",
 
 describe("mentions in Needs you", () => {
   test(
-    "a teammate's mention waits under Questions until they post in that chat",
+    "a teammate's mention waits as an ask until they answer its author",
     async () => {
       const f = await fixture();
       await post(
@@ -456,9 +472,11 @@ describe("mentions in Needs you", () => {
         AUTHOR,
         `${mentionToken("Tom Mate", f.teammateId)} can you check the copy?`,
       );
+      expect(await f.teammate.query(api.needsYou.list, {})).toEqual([]);
+      await judgeAsAsk(f);
       const before = await f.teammate.query(api.needsYou.list, {});
       const mention = before.find((row) => row.key.startsWith("notification:"));
-      expect(mention?.group).toBe("question");
+      expect(mention?.group).toBe("ask");
       expect(mention?.source).toBe("project");
       expect(mention?.projectTitle).toBe("Checkout");
       expect(mention?.chatTarget).toBe(f.projectId);

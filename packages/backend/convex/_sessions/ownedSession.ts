@@ -12,6 +12,7 @@ import {
   aiModelValidator,
   getAIModelProvider,
   normalizeAIModel,
+  PROJECT_TASK_DEFAULT_MODEL,
   reasoningLevelValidator,
 } from "../validators";
 import { resolveProjectBranchName } from "../_git/branchNames";
@@ -21,7 +22,6 @@ import {
   type ChatSettingsSource,
 } from "../_sessionChats/helpers";
 import { resolveSessionBaseBranch } from "./baseBranch";
-import { projectTaskModel } from "../_projects/modelBudget";
 import {
   archiveSession,
   isSessionArchived,
@@ -38,13 +38,12 @@ import {
 import { coordinatorProjectId, loadWorkSession } from "./record";
 import { workChatSeed } from "./work";
 import { requestSessionSandboxStop } from "./sandbox";
+import type { TaskStatus } from "@eva/shared/taskMeta";
 import { isTerminalTaskStatus } from "./finishedTaskSession";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { markAllRunningExited } from "../backgroundProcesses";
 import { nextSandboxStartAttempt } from "../_sandbox/transitions";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
-
-type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
 
 /** A session and its main chat, made on first use. */
 export type OwnedSessionContext = {
@@ -174,7 +173,7 @@ export const chatSeedValidator = v.object({
 /** See `chatSeedValidator`. */
 export type ChatSeed = typeof chatSeedValidator.type;
 
-/** The model and traits a work or coordinator chat starts on: the project's model budget for project work, else the repo's defaults. */
+/** The model and traits a work or coordinator chat starts on: the project task default for project work, else the repo's defaults. */
 export async function chatSeedSettings(
   db: DatabaseReader,
   entity: OwnerEntity,
@@ -183,13 +182,10 @@ export async function chatSeedSettings(
     entity.kind === "work" ? entity.session.repoId : entity.project.repoId;
   const projectId =
     entity.kind === "work" ? entity.session.projectId : undefined;
-  const [repo, project] = await Promise.all([
-    db.get(repoId),
-    projectId !== undefined ? db.get(projectId) : null,
-  ]);
+  const repo = await db.get(repoId);
   const model =
     projectId !== undefined
-      ? projectTaskModel(project)
+      ? PROJECT_TASK_DEFAULT_MODEL
       : normalizeAIModel(repo?.defaultModel);
   const providerAccountId = await resolveDefaultProviderAccountId(
     db,
@@ -403,7 +399,7 @@ async function syncOwnedSessionWithTerminal(
   if (wasTerminal && !isTerminal) await reviveOwnedSession(ctx, owner);
 }
 
-/** Retires a work session when its status turns Done or Cancelled, and revives it when it leaves them. */
+/** Retires a work session when its status turns Done, and revives it when it leaves Done. */
 export async function syncOwnedSessionWithTaskStatus(
   ctx: MutationCtx,
   session: Pick<Doc<"sessions">, "_id">,

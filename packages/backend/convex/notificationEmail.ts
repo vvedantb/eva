@@ -4,7 +4,7 @@ import { getEvaBaseUrl } from "./_env/webAppUrl";
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { sendEmail } from "./email";
+import { sendClaimedNotifications } from "./_notifications/sendClaimed";
 import { buildNotificationDigestHtml } from "./emailTemplates";
 
 /**
@@ -12,8 +12,8 @@ import { buildNotificationDigestHtml } from "./emailTemplates";
  * delay in createNotification. It re-reads the user's unread, not-yet-emailed,
  * high-signal notifications at send time, so anything read in-app during the
  * delay is silently skipped and a burst collapses into a single email. A single
- * item leads with its own title; multiple are summarised by count. Marking the
- * items emailed keeps the daily digest from repeating them.
+ * item leads with its own title; multiple are summarised by count. Taking the
+ * items first keeps an overlapping email or the daily digest from repeating them.
  */
 export const sendUnreadForUser = internalAction({
   args: { userId: v.id("users") },
@@ -26,29 +26,20 @@ export const sendUnreadForUser = internalAction({
     if (!data) return null;
 
     const appUrl = getEvaBaseUrl();
-    const count = data.notifications.length;
-    const [first] = data.notifications;
-
-    let subject: string;
-    let heading: string | undefined;
-    if (count === 1 && first !== undefined) {
-      subject = first.title;
-      heading = "New activity";
-    } else {
-      subject = `You have ${count} new notifications`;
-      heading = undefined;
-    }
-
-    const html = buildNotificationDigestHtml({
-      recipientName: data.name,
-      appUrl,
-      notifications: data.notifications,
-      heading,
-    });
-
-    await sendEmail({ to: data.email, subject, html });
-    await ctx.runMutation(internal.notifications.markEmailed, {
-      notificationIds: data.notifications.map((n) => n.id),
+    await sendClaimedNotifications(ctx, data.notifications, (notifications) => {
+      const [first] = notifications;
+      const single = notifications.length === 1 ? first : undefined;
+      return {
+        to: data.email,
+        subject:
+          single?.title ?? `You have ${notifications.length} new notifications`,
+        html: buildNotificationDigestHtml({
+          recipientName: data.name,
+          appUrl,
+          notifications,
+          heading: single === undefined ? undefined : "New activity",
+        }),
+      };
     });
     return null;
   },

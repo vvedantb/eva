@@ -127,6 +127,34 @@ describe("automation run email", () => {
   );
 
   test(
+    "the newest email waits in its owner's Inbox until it is sent or discarded",
+    async () => {
+      const f = await succeededRun();
+      const waiting = async (person = f.owner) =>
+        (await person.query(api.needsYou.list, {})).map((row) => [row.title, row.detail]);
+      const draft = [["Nightly audit", "Email draft ready to send"]];
+      expect(await waiting()).toEqual(draft);
+      expect(await waiting(f.t.withIdentity({ subject: "clerk|teammate" }))).toEqual([]);
+
+      const newerRunId = await f.t.run(async (ctx) => {
+        const run = await ctx.db.get(f.runId);
+        if (!run) throw new Error("The run is missing");
+        const { _id, _creationTime, ...fields } = run;
+        return ctx.db.insert("automationRuns", fields);
+      });
+      expect(await waiting()).toEqual(draft);
+      await f.owner.mutation(api.automations.discardRunEmail, { runId: newerRunId });
+      expect(await waiting()).toEqual([]);
+
+      await f.t.run((ctx) =>
+        ctx.db.patch(newerRunId, { email: { status: "failed", subject: "Nightly audit", body: "All green" } }),
+      );
+      expect(await waiting()).toEqual([["Nightly audit", "Email failed to send"]]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a custom automation emails the opted-in members of its repo's team only",
     async () => {
       const f = await succeededRun({ emailAutoSend: true });

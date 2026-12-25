@@ -53,7 +53,6 @@ export function GrokBotSettingsClient() {
       .then(() => {
         setUrlDraft(null);
         setKey("");
-        mutationSuccess("Grok Bot webhook cleared", "grok-bot-webhook-clear");
       })
       .catch((error: unknown) => {
         mutationError(

@@ -101,6 +101,7 @@ type OpenTurnFields = {
   placeholderMessageId?: Id<"messages">;
   replyTo?: Id<"messages">;
   askedBy?: Id<"users">;
+  steeredBy?: Id<"users">[];
   taskRun?: Doc<"turns">["taskRun"];
   prompt?: string;
   attachmentStorageIds?: Id<"_storage">[];
@@ -138,7 +139,8 @@ export async function openTurn(
     leaseGeneration: 0,
     placeholderMessageId: params.placeholderMessageId,
     replyTo: params.replyTo,
-    askedBy: params.replyTo === undefined ? undefined : params.askedBy,
+    askedBy: params.askedBy,
+    steeredBy: params.steeredBy,
     prompt: params.prompt,
     attachmentStorageIds: params.attachmentStorageIds,
     model: params.model,
@@ -190,6 +192,19 @@ export async function claimStagedTurn(
   }
   const lease = await acquireTurnLease(ctx, turn, "running");
   return lease === null ? { status: "busy" } : { status: "leased", lease };
+}
+
+/** True while this lease is the one running its turn. */
+export async function holdsRunningLease(
+  ctx: MutationCtx,
+  lease: TurnLeaseIdentity,
+): Promise<boolean> {
+  const turn = await ctx.db.get(lease.turnId);
+  return (
+    turn?.open === true &&
+    turn.state === "running" &&
+    turn.leaseGeneration === lease.leaseGeneration
+  );
 }
 
 export async function bindTurnWorkflow(

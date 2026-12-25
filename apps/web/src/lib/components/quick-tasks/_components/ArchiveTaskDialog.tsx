@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "@vvedantb/ui";
 import { undoToast } from "@/lib/utils/undoToast";
 import { useRepo } from "@/lib/contexts/RepoContext";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 export function useTaskArchive() {
@@ -28,7 +28,7 @@ export function useTaskArchive() {
   const unarchive = (ids: ReadonlyArray<Id<"sessions">>) => {
     const copy = archiveCopy("task", ids.length);
     return Promise.all(ids.map((id) => unarchiveTask({ id }))).then(
-      () => mutationSuccess(copy.unarchived, "task-unarchive"),
+      () => undefined,
       () => mutationError(copy.unarchiveFailed, "task-unarchive"),
     );
   };

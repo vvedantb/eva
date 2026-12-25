@@ -12,3 +12,14 @@ export function automationMatchesPath(
     return pathname === href || pathname.startsWith(`${href}/`);
   });
 }
+
+export function automationsHubHref(repo: RepoWithLogo): string {
+  return `${repoBasePaths(repo)[0]}/automations`;
+}
+
+export function isAutomationsHubPath(
+  repo: RepoWithLogo,
+  pathname: string,
+): boolean {
+  return repoBasePaths(repo).some((base) => pathname === `${base}/automations`);
+}

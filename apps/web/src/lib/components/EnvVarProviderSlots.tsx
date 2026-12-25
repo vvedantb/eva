@@ -21,6 +21,7 @@ import {
   ConfigureDialog,
   ConfigureRow,
 } from "@/lib/components/ui/ConfigureList";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 interface EnvVarProviderSlotsProps {
   entries: ReadonlyArray<EnvVarSlotEntry>;
@@ -63,10 +64,22 @@ export function EnvVarProviderSlots({
 
   const confirmDelete = async (key: string | null = deleteKey) => {
     if (!key || !onRemove) return;
-    await onRemove(key);
+    try {
+      await catchMutationError(
+        onRemove(key),
+        "Couldn't delete variable",
+        "env-var-delete",
+      );
+    } catch {
+      return;
+    }
     reveal.hide(key);
-    setDeleteKey(null);
-    setOpenId(null);
+    setDeleteKey((current) => (current === key ? null : current));
+    setOpenId((current) =>
+      entries.find((entry) => entry.id === current)?.matchKeys.includes(key)
+        ? null
+        : current,
+    );
   };
 
   const openEntry = entries.find((entry) => entry.id === openId);
@@ -177,12 +190,16 @@ function SlotDialog({
   const showInput = !readOnly && (matched === undefined || replacing);
 
   const save = async () => {
-    if (!value.trim() || !onUpsert) return;
+    if (saving || !value.trim() || !onUpsert) return;
     const key = matched?.key ?? entry.primaryKey;
     const exclude = sandboxExclude ? true : (matched?.sandboxExclude ?? false);
     setSaving(true);
     try {
-      await onUpsert(key, value, exclude);
+      await catchMutationError(
+        onUpsert(key, value, exclude),
+        "Couldn't save variable",
+        "env-var-save",
+      );
       if (matched) reveal.hide(matched.key);
       setValue("");
       setReplacing(false);
@@ -216,6 +233,7 @@ function SlotDialog({
           {entry.multiline ? (
             <Textarea
               value={value}
+              readOnly={saving}
               onChange={(e) => setValue(e.target.value)}
               placeholder={entry.placeholder}
               className="h-20 font-mono text-xs"
@@ -224,6 +242,7 @@ function SlotDialog({
             <Input
               type="password"
               value={value}
+              readOnly={saving}
               onChange={(e) => setValue(e.target.value)}
               placeholder={entry.placeholder}
               className="font-mono text-xs"

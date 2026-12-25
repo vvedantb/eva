@@ -1,14 +1,9 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { v } from "convex/values";
 import { api, internal } from "../convex/_generated/api";
-import { internalAction } from "../convex/_generated/server";
 import type { Doc } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import {
-  requestSessionSandboxStart,
-  requestSessionSandboxStop,
-} from "../convex/_sessions/sandbox";
+import { requestSessionSandboxStart } from "../convex/_sessions/sandbox";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
 
@@ -19,9 +14,8 @@ type SandboxStatus = Doc<"sessions">["status"];
 async function sessionWithStatus(
   status: SandboxStatus,
   sandboxStartAttempt?: number,
-  overrides: typeof modules = {},
 ) {
-  const t = convexTest(schema, { ...modules, ...overrides });
+  const t = convexTest(schema, modules);
   const { sessionId, repoId } = await t.run(async (ctx) => {
     const userId = await ctx.db.insert("users", { clerkId: "clerk|ada" });
     const repoId = await ctx.db.insert("githubRepos", {
@@ -245,52 +239,6 @@ describe("sandbox lifecycle guards", () => {
       await s.t.run(async (ctx) => {
         const session = await ctx.db.get(s.sessionId);
         if (session) await requestSessionSandboxStart(ctx, session);
-      });
-      expect(await s.status()).toBe("stopping");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "a duplicate stop leaves a restarted sandbox running",
-    async () => {
-      const stopped: string[] = [];
-      const s = await sessionWithStatus("active", undefined, {
-        "../convex/sandbox.ts": async () => ({
-          stopSandbox: internalAction({
-            args: v.any(),
-            handler: async (_ctx, args) => {
-              stopped.push(args.sandboxId);
-            },
-          }),
-        }),
-      });
-      await s.t.run(async (ctx) => {
-        await requestSessionSandboxStop(ctx, s.sessionId);
-      });
-      const stop = {
-        sessionId: s.sessionId,
-        sandboxId: "sbx_1",
-        repoId: s.repoId,
-        startAttempt: 0,
-      };
-      await s.t.action(internal._sessions.sandbox.finalizeStopSandbox, stop);
-      expect(await s.status()).toBe("closed");
-      expect(stopped).toEqual(["sbx_1"]);
-
-      await s.t.run(async (ctx) => {
-        const session = await ctx.db.get(s.sessionId);
-        if (session) await requestSessionSandboxStart(ctx, session);
-      });
-      await s.t.action(internal._sessions.sandbox.finalizeStopSandbox, stop);
-      expect(stopped).toEqual(["sbx_1"]);
-
-      await s.t.run(async (ctx) => {
-        await requestSessionSandboxStop(ctx, s.sessionId);
-      });
-      await s.t.mutation(internal._sessions.sandbox.markSandboxClosed, {
-        sessionId: s.sessionId,
-        startAttempt: 0,
       });
       expect(await s.status()).toBe("stopping");
     },

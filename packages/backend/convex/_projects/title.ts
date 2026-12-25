@@ -48,12 +48,18 @@ export const getTitleContext = internalQuery({
   },
 });
 
+/** Applies a regenerated title only if nobody renamed the project meanwhile. */
 export const applyRegeneratedTitle = internalMutation({
-  args: { projectId: v.id("projects"), title: v.string() },
+  args: {
+    projectId: v.id("projects"),
+    previousTitle: v.string(),
+    title: v.string(),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.projectId);
     if (!project || project.archivedAt !== undefined) return null;
+    if (project.title !== args.previousTitle) return null;
     const title = args.title.trim();
     if (title.length === 0 || title === project.title) return null;
     await ctx.db.patch(project._id, { title, updatedAt: Date.now() });
@@ -65,7 +71,6 @@ export const applyRegeneratedTitle = internalMutation({
       await schedulePrTitleSync(ctx, {
         repoId: primaryPr.repoId,
         prUrl: primaryPr.prUrl,
-        title,
       });
     }
     return null;

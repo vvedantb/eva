@@ -1,7 +1,6 @@
 import type { PrOwnerRef } from "@eva/backend";
 import { useRef, useState } from "react";
 import {
-  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
@@ -10,7 +9,7 @@ import { IconEye, IconGitPullRequest } from "@tabler/icons-react";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 import { useViewPrsChip } from "@/lib/hooks/useViewPrsChip";
-import { COMPOSER_CHIP_CLASS } from "./composerChip";
+import { ComposerChip } from "./ComposerChip";
 
 const CLOSE_DELAY_MS = 150;
 
@@ -35,9 +34,7 @@ export function ViewPrsChip({ owner }: { owner: PrOwnerRef }) {
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          className={COMPOSER_CHIP_CLASS}
+        <ComposerChip
           onPointerEnter={(event) => {
             if (event.pointerType === "mouse") openNow();
           }}
@@ -60,7 +57,7 @@ export function ViewPrsChip({ owner }: { owner: PrOwnerRef }) {
               }
             />
           ) : null}
-        </Button>
+        </ComposerChip>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"

@@ -13,6 +13,7 @@ import {
   type EntityRef,
 } from "./entityRef";
 import {
+  guarded,
   mcpCallAsUser,
   mcpGetContext,
   type McpCredentials,
@@ -188,11 +189,13 @@ export function agentInteractionTools(
   tools.push(
     defineTool({
       name: "notify_user",
-      description: `Put a notification in your user's Eva inbox (the bell), linked to a chat so one click opens it. The recipient is always the user this token belongs to.
+      description: `Send your user a notification, linked to a chat so one click opens it. It pops up once and is not kept, unless needsDecision is true. The recipient is always the user this token belongs to.
 
 This is the default way to get the user's attention: something finished, something needs their decision, or you are blocked. Use send_email instead only to hand over a finished result by mail, or when the user asked for email.
 
-urgency "normal" (default) also lands in the user's daily email digest if they have email notifications on; "low" stays in the inbox only, with no digest, toast or chime — use it for FYIs. Keep title and body short; the inbox shows a one-line card.`,
+urgency "normal" (default) also lands in the user's daily email digest if they have email notifications on; "low" makes no pop-up and no email, so the user will most likely not see it.
+
+Set needsDecision when you cannot go on until the user decides. It then stays in their Inbox until they write in that chat. Never set it for a finished result or an FYI. When you can, ask with your question tool instead: that is in the Inbox too, and the user can answer it there. Keep title and body short.`,
       mutating: true,
       input: {
         title: z
@@ -209,11 +212,17 @@ urgency "normal" (default) also lands in the user's daily email digest if they h
           .enum(["low", "normal"])
           .default("normal")
           .describe(
-            '"normal" (inbox + daily digest) or "low" (inbox only, silent).',
+            '"normal" (pop-up + daily digest) or "low" (silent). Ignored with needsDecision.',
+          ),
+        needsDecision: z
+          .boolean()
+          .default(false)
+          .describe(
+            "True when you wait for the user's decision: it stays in their Inbox until they write in the chat.",
           ),
         ...entityRefArgs,
       },
-      handler: async ({ title, body, urgency, ...rawRef }) => {
+      handler: async ({ title, body, urgency, needsDecision, ...rawRef }) => {
         const { userId } = await mcpGetContext(ctx, clerkUserId);
         const ref = withSelfDefault(rawRef, credentials);
 
@@ -226,15 +235,78 @@ urgency "normal" (default) also lands in the user's daily email digest if they h
           linked = entitySummary(resolved.target);
         }
 
+        if (needsDecision && !chat) {
+          return toolErrorResult("Name the chat where the user can give their decision.");
+        }
         const notificationId = await ctx.runMutation(
           internal.mcp.agentInteractionQueries.notifyUserFromAgent,
-          { userId, title, message: body, urgency, chat },
+          { userId, title, message: body, urgency, needsDecision, chat },
         );
         return toolJsonResult({
           notificationId,
           urgency,
           linkedTo: linked ?? null,
           status: "delivered",
+        });
+      },
+    }),
+  );
+
+  tools.push(
+    defineTool({
+      name: "notify_teammate",
+      description: `Tell one or more teammates that your user wants them in a chat: a review, an answer, a decision. Each gets an Eva inbox item that opens the chat, a push, and an email within a minute if their email is on.
+
+Use it when your user asks you to tag, tell or ask a person, for example "make a session and ask Kezia and Matt to review". Writing a name or an @name in your reply notifies nobody, and a tag in Linear or GitHub sends no Eva notification. Do not use it unless your user asked for that person.
+
+People are matched by name among the members of the chat's team. If a name matches nobody or several people, nobody is notified and the error lists the teammates. To send them to another chat, name that chat. For your own user, use notify_user.`,
+      mutating: true,
+      input: {
+        people: z
+          .array(z.string().min(1))
+          .min(1)
+          .max(10)
+          .describe('Names or emails, e.g. ["Kezia", "Matthew Wright"].'),
+        title: z
+          .string()
+          .min(1)
+          .max(120)
+          .describe(
+            'What you need from them, in one line, e.g. "review the missing hourly rate fix". Eva puts "<your user> asks via Eva:" before it.',
+          ),
+        body: z
+          .string()
+          .max(500)
+          .optional()
+          .describe("A sentence or two of detail. Plain text."),
+        ...entityRefArgs,
+      },
+      handler: async ({ people, title, body, ...rawRef }) => {
+        const { userId } = await mcpGetContext(ctx, clerkUserId);
+        const [resolved, turn] = await Promise.all([
+          resolveEntityTarget(withSelfDefault(rawRef, credentials), userId),
+          credentials.chatId === undefined
+            ? null
+            : ctx.runQuery(internal.mcp.queries.openTurnPeople, {
+                chatId: credentials.chatId,
+              }),
+        ]);
+        if ("content" in resolved) return resolved;
+        const { target } = resolved;
+        const result = await ctx.runMutation(
+          internal.mcp.agentInteractionQueries.notifyTeammatesFromAgent,
+          {
+            requesterId: turn?.askedBy ?? userId,
+            people,
+            title,
+            message: body,
+            chat: { kind: target.kind, id: target.targetId },
+          },
+        );
+        if (!result.ok) return toolErrorResult(result.error);
+        return toolJsonResult({
+          notified: result.notified,
+          linkedTo: entitySummary(target),
         });
       },
     }),
@@ -343,26 +415,28 @@ ${DECISION_RULE}`,
         const built = buildAnswerMap(questions, answers);
         if ("error" in built) return toolErrorResult(built.error);
 
-        await mcpCallAsUser(
-          ctx,
-          clerkUserId,
-          {
-            type: "mutation",
-            path: "pendingQuestions:answer",
-            args: {
-              entityId: row.entityId,
-              toolUseId: row.toolUseId,
-              answer: JSON.stringify(built.answers),
+        return await guarded(async () => {
+          await mcpCallAsUser(
+            ctx,
+            clerkUserId,
+            {
+              type: "mutation",
+              path: "pendingQuestions:answer",
+              args: {
+                entityId: row.entityId,
+                toolUseId: row.toolUseId,
+                answer: JSON.stringify(built.answers),
+              },
             },
-          },
-          z.null(),
-        );
+            z.null(),
+          );
 
-        return toolJsonResult({
-          questionId: row.questionId,
-          chat: describePendingRow(row).chat,
-          answers: built.answers,
-          status: "answered",
+          return toolJsonResult({
+            questionId: row.questionId,
+            chat: describePendingRow(row).chat,
+            answers: built.answers,
+            status: "answered",
+          });
         });
       },
     }),

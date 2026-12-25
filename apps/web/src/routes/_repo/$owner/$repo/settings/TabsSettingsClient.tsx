@@ -21,7 +21,6 @@ import {
 import { TablerIconByName } from "@/lib/components/TablerIconByName";
 import { CustomTabRow } from "./_components/CustomTabRow";
 import { IconLayoutNavbar } from "@tabler/icons-react";
-import { mutationSuccess } from "@/lib/utils/mutationToast";
 
 function TabIconPreview({ icon }: { icon: string }) {
   return (
@@ -41,6 +40,7 @@ export function TabsSettingsClient() {
   const [icon, setIcon] = useState("");
   const [port, setPort] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
 
   const takenSlugs = (() => {
     const set = new Set<string>();
@@ -54,6 +54,7 @@ export function TabsSettingsClient() {
   const validationError = appTabNameError(name, takenSlugs);
   const slug = slugifyAppTabName(name);
   const canAdd =
+    !isAdding &&
     name.trim() !== "" &&
     icon.trim() !== "" &&
     parsedPort !== null &&
@@ -62,6 +63,7 @@ export function TabsSettingsClient() {
   async function handleAdd() {
     if (!canAdd || parsedPort === null) return;
     setSubmitError(null);
+    setIsAdding(true);
     try {
       await create({
         repoId,
@@ -73,11 +75,11 @@ export function TabsSettingsClient() {
       setName("");
       setIcon("");
       setPort("");
-      mutationSuccess("Tab added", "app-tab-create");
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Failed to add tab");
       toast.error("Couldn't add tab", { id: "app-tab-create" });
     }
+    setIsAdding(false);
   }
 
   const formError = validationError ?? submitError;
@@ -101,6 +103,7 @@ export function TabsSettingsClient() {
           <SettingsField label="Name">
             <Input
               value={name}
+              readOnly={isAdding}
               onChange={(e) => {
                 setName(e.target.value);
                 setSubmitError(null);
@@ -129,6 +132,7 @@ export function TabsSettingsClient() {
               <TabIconPreview icon={icon.trim()} />
               <Input
                 value={icon}
+                readOnly={isAdding}
                 onChange={(e) => setIcon(e.target.value)}
                 className="h-9 min-w-0 flex-1 font-mono text-xs"
                 placeholder="IconBolt"
@@ -139,6 +143,7 @@ export function TabsSettingsClient() {
             <Input
               type="number"
               value={port}
+              readOnly={isAdding}
               onChange={(e) => setPort(e.target.value)}
               className="h-9"
               placeholder="53432"

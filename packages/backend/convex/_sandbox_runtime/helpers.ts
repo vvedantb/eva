@@ -45,15 +45,6 @@ import { isReadOnlySandboxOwner, sessionOwner } from "../_sessions/owner";
 export const WORKSPACE_DIR = "/tmp/repo";
 export const LEGACY_WORKSPACE_DIR = "/workspace/repo";
 
-export const KILL_PRIOR_AGENT_PROCESSES_CMD =
-  'pid=$(cat /tmp/run-design.pid 2>/dev/null || true); if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then comm=$(cat "/proc/$pid/comm" 2>/dev/null || true); cmdline=$(tr "\\0" " " < "/proc/$pid/cmdline" 2>/dev/null || true); if [ "$comm" = "node" ]; then case "$cmdline" in *"/tmp/run-design.mjs"*) kill "$pid" 2>/dev/null || true;; esac; fi; fi; ' +
-  "pkill -x claude 2>/dev/null || true; " +
-  "pkill -x claude-code 2>/dev/null || true; " +
-  "pkill -x codex 2>/dev/null || true; " +
-  "pkill -f '[o]pencode run' 2>/dev/null || true; " +
-  "pkill -x cursor-agent 2>/dev/null || true; " +
-  "true";
-
 export function workspaceDirShell(): string {
   return `$(if [ -d ${WORKSPACE_DIR} ]; then printf %s ${WORKSPACE_DIR}; elif [ -d ${LEGACY_WORKSPACE_DIR} ]; then printf %s ${LEGACY_WORKSPACE_DIR}; else printf %s ${WORKSPACE_DIR}; fi)`;
 }
@@ -63,7 +54,7 @@ export const PREFER_OOM_KILL_LINE =
 
 export function backgroundLaunchLine(i: number): string {
   const run = `bash -l /tmp/bg-cmd-${i}.sh; echo $? > /tmp/bg-${i}.exit`;
-  return `rm -f /tmp/bg-${i}.exit; setsid nohup bash -c '${run}' </dev/null > /tmp/bg-${i}.log 2>&1 & echo $! > /tmp/bg-${i}.pid`;
+  return `rm -f /tmp/bg-${i}.exit; setsid nohup bash -c '${run}' </dev/null > /tmp/bg-${i}.log 2>&1 9>&- & echo $! > /tmp/bg-${i}.pid`;
 }
 
 export const DEFAULT_SANDBOX_READY_TIMEOUT_SECONDS = 60;
@@ -497,13 +488,13 @@ async function withSandboxLaunchLock<T>(
       ttlMs: SANDBOX_LAUNCH_LOCK_TTL_MS,
     });
   const waitStartedAt = Date.now();
-  let held = await claim();
-  while (!held && Date.now() - waitStartedAt < SANDBOX_LAUNCH_LOCK_WAIT_MS) {
+  let leaseId = await claim();
+  while (leaseId === null && Date.now() - waitStartedAt < SANDBOX_LAUNCH_LOCK_WAIT_MS) {
     await sleep(SANDBOX_LAUNCH_LOCK_POLL_MS);
-    held = await claim();
+    leaseId = await claim();
   }
   const waitedMs = Date.now() - waitStartedAt;
-  if (!held) {
+  if (leaseId === null) {
     console.warn(
       `[sandbox][launch] launch lock still held after ${waitedMs}ms — launching anyway entityId=${entityId} sandboxId=${sandboxId}`,
     );
@@ -515,9 +506,9 @@ async function withSandboxLaunchLock<T>(
   try {
     return await launch();
   } finally {
-    if (held) {
+    if (leaseId !== null) {
       await ctx.runMutation(internal.sandboxDaemon.releaseDaemonLaunchLease, {
-        entityId: key,
+        leaseId,
       });
     }
   }
@@ -539,6 +530,7 @@ export async function signAndLaunchScript(
     extraEnvVars?: Record<string, string>;
     claudeSessionId?: string;
     enableMcp?: boolean;
+    readOnlyGit?: boolean;
     providerAccountId?: Id<"userProviderAccounts">;
     credentialOwnerUserId?: Id<"users">;
     claimMutation?: string;
@@ -602,7 +594,8 @@ export async function signAndLaunchScript(
       entityId: launchSession ? String(launchSession._id) : entityId,
       ...(launchChat ? { chatId: entityId } : {}),
       readOnlyGit:
-        launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession)),
+        opts.readOnlyGit === true ||
+        (launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession))),
       ...(launchSession ? { entityKind: "session" as const } : {}),
     },
   );

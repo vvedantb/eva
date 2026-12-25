@@ -1,7 +1,6 @@
 "use node";
 
 export {
-  killSandboxProcess,
   stopSandbox,
   deleteSandbox,
   verifySandboxLiveness,
@@ -37,13 +36,12 @@ export {
   launchOnExistingSandbox,
   launchAgentTurn,
   prewarmSessionDaemon,
-  killEntityDaemon,
+  killEntityRunner,
   extendSandboxDeadline,
   reconcileStaleActiveSandboxes,
   validateSandbox,
 } from "./_sandbox_runtime/execution";
 
-export { runDevServerInSandbox } from "./_sandbox_runtime/runDevServer";
 
 export { ensureSessionPreviewServices } from "./_sandbox_runtime/previewRecovery";
 

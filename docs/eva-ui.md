@@ -10,8 +10,8 @@ Use these names in requests and code reviews, so everyone means the same part.
 
 | Name | What it is | Code |
 | --- | --- | --- |
-| App rail | Left icon column: Home, Inbox, Sessions, the repos | `RepoRail` |
-| Sidebar panel | The panel beside the app rail (Sessions, repo nav, settings) | `SidebarPanel` |
+| App rail | Left icon column: Home, Inbox, Work, the repos | `RepoRail` |
+| Sidebar panel | The panel beside the app rail (Work, repo nav, settings) | `SidebarPanel` |
 | Sandbox rail | Right vertical icon strip: preview, files, terminal | `SidePanelTabs.Rail`, `SandboxSurfaceTabs` |
 | Sandbox card | The panel the sandbox rail opens | `SandboxPanelFrame` |
 
@@ -58,7 +58,7 @@ Groups of controls sit on a **track**: the segmented-tabs trough (`--default` li
 
 **App rail**
 
-- `RepoRail` uses `Sidebar.RailGroup` (`@vvedantb/ui`). Three groups: Home / Inbox / Sessions, the repos (centred with `justify-center-safe`), and the bottom actions.
+- `RepoRail` uses `Sidebar.RailGroup` (`@vvedantb/ui`). Three groups: Home / Inbox / Today, Work and the other sections (centred with `justify-center-safe`), and the bottom actions.
 - One pill per group slides to the active tile with the tabs motion (`--tabs-dur`, `--tabs-ease`); moving to another group snaps.
 - No rail edge, no `RailSeparator`. The sidebar panel beside it has no edge line either; its own nav highlight stays the grey `bg-sidebar-accent` (a list, not a tab group).
 - Rail icons are 22px. Home uses the package `IconEva`, with no disc, so its pill shows.

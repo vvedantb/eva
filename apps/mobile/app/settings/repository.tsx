@@ -1,6 +1,7 @@
 import { normalizeAIModel, storedTraitsFromRepoDefaults, type api, type Doc } from "@eva/backend";
 import { FALLBACK_GIT_BASE_BRANCH, appLeafName, repoDisplayLabel, DEFAULT_SANDBOX_SIZE, SANDBOX_SIZE_OPTIONS } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { useDraftField } from "@eva/shared/draftField";
 import { isAppRepo, withAddedDomain } from "@eva/shared/repoSettings";
 import { IconSettings, IconX } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/button";
@@ -19,6 +20,7 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import type { FunctionArgs } from "convex/server";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { BaseBranchChip } from "@/chat/BranchChips";
@@ -56,9 +58,19 @@ export default function RepositorySettingsScreen() {
 function RepositorySettings({ repo }: { repo: Repo }) {
   const update = useUpdateRepoConfig();
   const [renaming, setRenaming] = useState(false);
+  const save = (fields: ConfigFields) =>
+    update({ repoId: repo._id, ...fields }).catch((failure: Error) => {
+      toast.error("Couldn't save settings", { id: "repo-config" });
+      throw failure;
+    });
   const commit = (fields: ConfigFields) => {
-    update({ repoId: repo._id, ...fields }).catch(() => toast.error("Couldn't save settings", { id: "repo-config" }));
+    save(fields).catch(() => undefined);
   };
+  const savedProject = repo.deploymentProjectName ?? "";
+  const project = useDraftField(savedProject, (text) => {
+    const deploymentProjectName = text.trim();
+    if (deploymentProjectName !== savedProject) return save({ deploymentProjectName });
+  });
   const sandboxSize = repo.sandboxSize ?? DEFAULT_SANDBOX_SIZE;
   return (
     <>
@@ -122,11 +134,9 @@ function RepositorySettings({ repo }: { repo: Repo }) {
                 placeholder="e.g. my-vercel-project"
                 autoCapitalize="none"
                 autoCorrect={false}
-                defaultValue={repo.deploymentProjectName ?? ""}
-                onEndEditing={(event) => {
-                  const value = event.nativeEvent.text.trim();
-                  if (value !== (repo.deploymentProjectName ?? "")) commit({ deploymentProjectName: value || undefined });
-                }}
+                value={project.value}
+                onChangeText={project.setDraft}
+                onEndEditing={project.commit}
               />
             </SettingsField>
           ) : null}
@@ -215,14 +225,14 @@ function RenameApp({ repo, onDone }: { repo: Repo; onDone: () => void }) {
   const update = useUpdateRepoConfig();
   const muted = EVA_THEME[useScheme()].mutedForeground;
   const [value, setValue] = useState(repo.label ?? "");
+  const finish = useWhileMounted(onDone);
   const [saving, setSaving] = useState(false);
   const fallbackName = appLeafName(repo);
   const save = () => {
     setSaving(true);
     update({ repoId: repo._id, label: value }).then(
       () => {
-        toast.success("Display name saved", { id: "repo-label-save" });
-        onDone();
+        finish();
       },
       () => {
         toast.error("Couldn't save display name", { id: "repo-label-save" });

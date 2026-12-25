@@ -39,14 +39,16 @@ import { placeTaskEvents, useTaskEvents } from "@eva/shared/taskEvents";
 import { turnCheckpoint } from "@eva/shared/turnCheckpoint";
 import { chatTypers, chatTypingRoom } from "@eva/shared/typingPresence";
 import { isUsageLimitFailure } from "@eva/shared/usageLimitRecovery";
+import { type MessageReactionControl, useMessageReactions } from "@eva/shared/messageReactionMutations";
+import { canReactTo } from "@eva/shared/messageReactions";
 import { messageLinkHref } from "@eva/shared/messageLink";
 import { ROUTINES_TAB, ROUTINES_TAB_LABEL, showsProjectTaskPrompt } from "@eva/shared/projectView";
-import { sessionOpensOnTask } from "@eva/shared/quickTaskSessionPage";
-import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
+import { isPendingSession, PENDING_COMPOSER_PLACEHOLDER, SESSION_PROPERTIES_TAB, sessionAwaitsStart } from "@eva/shared/quickTaskSessionPage";
+import { appendCitationsToPrompt, canQuoteMessage, citeMessage } from "@eva/shared/assistantCitation";
 import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { formatQuestionAnswers, type ParsedQuestion } from "@eva/shared/questionAnswers";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
-import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
+import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconWorld, IconMessages } from "@tabler/icons-react-native";
 import {
   ChoiceQuestion,
   Conversation,
@@ -80,6 +82,7 @@ import { formatDuration } from "@eva/shared/duration";
 import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
+import { MessageReactions } from "@/chat/MessageReactions";
 import { ThreadSummary } from "@/chat/ThreadSummary";
 import { ForwardedAttachments, ForwardedTaskMedia, SystemLines, TaskThreadLine } from "@/chat/UpdateFold";
 import { TaskEventLines } from "@/chat/TaskEventLines";
@@ -105,6 +108,7 @@ import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutpu
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
 import { useChatSend } from "@/chat/useChatSend";
+import { useResolveConflicts } from "@/chat/useResolveConflicts";
 import { SandboxBranchChip } from "@/chat/BranchChips";
 import { ComposerFooter, composerHeader, FloatingAttachmentChips } from "@/chat/ComposerFooter";
 import { ModelChip } from "@/chat/ModelChip";
@@ -118,7 +122,8 @@ import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
-import { SettledPrChip } from "@/chat/SettledPrChip";
+import { AddToBoardChip, ProjectAddToBoardChip } from "@/chat/AddToBoardChip";
+import { MarkDoneChip } from "@/chat/MarkDoneChip";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
 import { useMessageMenu } from "@/chat/MessageHoldMenu";
@@ -127,7 +132,8 @@ import { UsageLimitRecoveryCard } from "@/chat/UsageLimitRecovery";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { MessageDetails, type Sentiment } from "@/chat/MessageDetails";
 import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
-import { type Quotes, ReplyQuote, useQuotes } from "@/chat/Quotes";
+import { ChatAsksPanel } from "@/chat/ChatAsksPanel";
+import { PendingQuotesPanel, type Quotes, ReplyQuote, useQuotes } from "@/chat/Quotes";
 import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
 import { PendingReviewCommentChips } from "@/chat/PendingReviewCommentChips";
 import { BackgroundProcessesChip } from "@/chat/BackgroundProcessesChip";
@@ -142,14 +148,13 @@ import { useTypingPresence } from "@/chat/useTypingPresence";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { WEB_URL } from "@/config";
 import { useSessionActions } from "@/sessions/useSessionActions";
-import { TaskSubscribers } from "@/quickTasks/TaskSubscribers";
 import { Routines } from "@/routines/Routines";
-import { SessionTaskTab, standaloneSession, useSessionTask } from "@/sessions/SessionTaskTab";
+import { SessionPromptCard } from "@/sessions/SessionPromptCard";
+import { SessionProperties, standaloneSession, useSessionTask } from "@/sessions/SessionProperties";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { textColor, useScheme } from "@/ui/theme";
 import { useChatTranscript } from "@/chat/useChatTranscript";
 import { ProjectTaskFacts, useProjectTaskRow } from "@/projects/ProjectTaskFacts";
-import { ProjectTaskPromptCard } from "@/projects/ProjectTaskPromptCard";
 import { useComposerPrediction } from "@/chat/useComposerPrediction";
 import { useQueueSwitchGuard } from "@/chat/useQueueSwitchGuard";
 import { PreviewCommentsSheet } from "@/chat/PreviewCommentsSheet";
@@ -161,8 +166,8 @@ type PendingQuestion = NonNullable<FunctionReturnType<typeof api.pendingQuestion
 const HEADER_HIDDEN_ACTIONS: ReadonlySet<SessionMenuAction> = new Set(["copyLink"]);
 
 const SESSION_TABS = [
-  { value: "task", label: "Task" },
-  { value: "sandbox", label: "Sandbox" },
+  { value: "chat", label: "Chat" },
+  { value: SESSION_PROPERTIES_TAB, label: "Properties" },
   { value: ROUTINES_TAB, label: ROUTINES_TAB_LABEL },
 ] as const;
 
@@ -222,6 +227,7 @@ export default function ChatScreen() {
   const [seenRows] = useState(createSeenRows);
   const restore = useTurnRestore();
   const messageMenu = useMessageMenu(restore.request);
+  const messageReactions = useMessageReactions(me ?? undefined, () => toast.error("Couldn't save the reaction"));
   const quotes = useQuotes();
   const [find, setFind] = useState<{ target: string; activeId: string | null } | null>(null);
   const previewChatId = chat?.session?.chatId ?? chat?.project?.sessionChatId;
@@ -234,12 +240,17 @@ export default function ChatScreen() {
     setShownQuoteId(messageId);
     setTimeout(() => setShownQuoteId((current) => (current === messageId ? null : current)), 1600);
   };
-  const requestRecap = useMutation(api.chatRecaps.requestFull);
   const projectTask = useProjectTaskRow(chat);
   const sessionTask = useSessionTask(chat ?? undefined);
+  const awaitsStart = sessionTask.kind === "task" && sessionAwaitsStart(sessionTask.task);
+  const runFacts = useQuery(
+    api.sessions.getRunFacts,
+    awaitsStart && sessionTask.kind === "task" ? { sessionId: sessionTask.task._id } : "skip",
+  );
+  const loadingRunFacts = awaitsStart && runFacts === undefined;
   const pickedTab = SESSION_TABS.find((option) => option.value === tabParam)?.value;
 
-  if (chat === undefined || chat === null || (sessionTask.kind === "loading" && pickedTab !== "sandbox")) {
+  if (chat === undefined || chat === null || sessionTask.kind === "loading") {
     return (
       <View className="flex-1">
         <RouterStackPageHeader title="Chat" />
@@ -253,8 +264,9 @@ export default function ChatScreen() {
   }
 
   const working = isChatTurnExecuting({ status: turn, messages });
-  const tab =
-    sessionTask.kind === "task" ? (pickedTab ?? (sessionOpensOnTask(sessionTask.task.workStatus) ? "task" : "sandbox")) : "sandbox";
+  const tab = sessionTask.kind === "task" ? (pickedTab ?? "chat") : "chat";
+  const pendingTask =
+    sessionTask.kind === "task" && isPendingSession(sessionTask.task, runFacts?.hasRuns) ? sessionTask.task : undefined;
   const { canReply } = chat;
   const sandboxAwake = ownSession ? sandbox.isActive : chat.sandboxActive;
   const empty = sandboxChatEmptyState({
@@ -312,6 +324,7 @@ export default function ChatScreen() {
         repoId: chat.repoId,
         sandboxId: sessionRow?.sandboxId,
         isExecuting: working,
+        board: sessionRow ?? undefined,
         hasUnpushedWork:
           sessionRow?.status === "active" &&
           ((sessionRow.sandboxGitSync?.uncommittedFiles ?? 0) > 0 || (sessionRow.sandboxGitSync?.unpushedCommits ?? 0) > 0),
@@ -371,12 +384,16 @@ export default function ChatScreen() {
     message.isSystemAlert !== true && message.content.trim() !== "";
   const openThread = (rootId: string) =>
     router.push({ pathname: "/chat/[target]/thread/[rootId]", params: { target, rootId } });
+  const reactionsFor = (message: ChatMessage) =>
+    canReactTo(message) && message._id !== liveReplyId ? messageReactions(message._id, message.reactions) : undefined;
   const menuFor = (messageId: string) => {
     const message = visible.find((entry) => entry._id === messageId);
     if (!message) return { actions: [] };
+    const composerShown = canReply && !pending && !savedQuestion;
     return messageMenu({
       text: message.content,
       link: webUrl(messageLinkHref(chat.webPath, message._id)),
+      reactions: reactionsFor(message),
       rating:
         message.role === "assistant"
           ? { sentiment: mine.get(message._id)?.sentiment, onRate: (next) => rateReply(message._id, next) }
@@ -385,8 +402,15 @@ export default function ChatScreen() {
       onRetry: hasInlineRetry(message.errorType) ? retryFor(message._id) : undefined,
       turn: turnFor(message),
       onSelectText:
-        message.role === "assistant" && canReply && !pending && !savedQuestion && message.content.trim() !== ""
+        message.role === "assistant" && composerShown && message.content.trim() !== ""
           ? () => quotes.select(message._id, message.content)
+          : undefined,
+      onQuoteReply:
+        composerShown && canQuoteMessage(message)
+          ? () => {
+              const citation = citeMessage(message, { currentUserId: me, teammates: teammates.byId });
+              if (citation) quotes.add(citation);
+            }
           : undefined,
       onReply: canOpenThread(message) ? () => openThread(message._id) : undefined,
     });
@@ -419,15 +443,6 @@ export default function ChatScreen() {
       onSelect: () => setPreviewCommentsOpen(true),
     });
   }
-  if (parentId && visible.length > 0) {
-    leadingMenu.push({
-      label: "Recap chat",
-      icon: IconSparkles,
-      onSelect: () => {
-        requestRecap({ parentId }).catch(() => toast.error("Couldn't recap this chat"));
-      },
-    });
-  }
   const panelReply =
     canReply && chat.sandboxActive
       ? (message: string) => {
@@ -448,8 +463,7 @@ export default function ChatScreen() {
         onStop={stopTurn}
         leadingItems={leadingMenu}
         usage={<UsageButton chat={chat} />}
-        subscribe={sessionTask.kind === "task" ? <TaskSubscribers sessionId={sessionTask.task._id} /> : undefined}
-        sandbox={<SandboxControl sandbox={sandbox} working={working} />}
+        sandbox={pendingTask ? undefined : <SandboxControl sandbox={sandbox} working={working} />}
         subtitle={projectTask ? <ProjectTaskFacts task={projectTask} /> : undefined}
         sessionMenu={
           sessionTarget
@@ -473,8 +487,8 @@ export default function ChatScreen() {
         </View>
       ) : null}
       {sessionActions.dialogs}
-      {sessionTask.kind === "task" && tab === "task" ? (
-        <SessionTaskTab task={sessionTask.task} repoId={chat.repoId} onRan={() => router.setParams({ tab: "sandbox" })} />
+      {sessionTask.kind === "task" && tab === SESSION_PROPERTIES_TAB ? (
+        <SessionProperties task={sessionTask.task} repoId={chat.repoId} />
       ) : sessionTask.kind === "task" && tab === ROUTINES_TAB ? (
         <Routines owner={{ kind: "work", sessionId: sessionTask.task._id }} />
       ) : (
@@ -522,15 +536,20 @@ export default function ChatScreen() {
             ) : (messages?.length ?? 0) === 0 ? (
               projectTask && showsProjectTaskPrompt(projectTask) ? (
                 <View className={`pt-3 ${THREAD_INSET}`}>
-                  <ProjectTaskPromptCard task={projectTask} repoId={chat.repoId} readOnly={chat.archived !== undefined} />
+                  <SessionPromptCard task={projectTask} repoId={chat.repoId} readOnly={chat.archived !== undefined} />
                 </View>
-              ) : (
+              ) : pendingTask || loadingRunFacts ? undefined : (
                 <ConversationEmptyState icon={IconMessageCircle} title={emptyTitle} description={emptyDescription} />
               )
             ) : undefined
           }
           ListHeaderComponent={
             <>
+              {pendingTask && !transcriptLoading ? (
+                <View className={`pt-3 ${THREAD_INSET}`}>
+                  <SessionPromptCard task={pendingTask} repoId={chat.repoId} readOnly={pendingTask.deletedAt !== undefined} />
+                </View>
+              ) : null}
               {recap && visible.length > 0 && !transcriptLoading ? (
                 <View className={`pt-3 ${THREAD_INSET}`}>
                   <RecapCard kind={recap.kind} since={recap.since}
@@ -586,6 +605,7 @@ export default function ChatScreen() {
                 live={message._id === liveReplyId ? streamingEntityId : undefined}
                 turn={message.role === "assistant" ? precedingUserTurns.get(message._id) : undefined}
                 menuFor={menuFor}
+                reactions={reactionsFor(message)}
                 cards={cards.byMessageId.get(message._id)}
                 outputs={outputs.byMessageId.get(message._id)}
                 changes={changesFor(message)}
@@ -629,23 +649,33 @@ export default function ChatScreen() {
             chat={chat}
             me={me}
             working={working}
+            isPending={pendingTask !== undefined}
             simpleSandboxControls={simpleSandboxControls}
             pending={pending}
             questions={questions}
             savedQuestion={savedQuestion}
             messagesNewestFirst={newestFirst}
             canReply={canReply}
+            canRecap={visible.length > 0}
             closedReason={closedReason}
             onStop={stopTurn}
-            settledPrChip={
+            sessionChips={
               ownSession ? (
-                <SettledPrChip
-                  archived={ownSession.archived}
-                  prState={sessionRow?.prState}
-                  onMarkDone={() => {
-                    void sessionActions.markDone(ownSession.id);
-                  }}
-                />
+                <>
+                  {sessionRow ? (
+                    <AddToBoardChip owner={{ kind: "session", id: ownSession.id }} work={sessionRow} />
+                  ) : null}
+                  {sessionTarget && !sessionTarget.archived ? (
+                    <MarkDoneChip
+                      onMarkDone={() => {
+                        if (working) void sessionActions.run("markDone", sessionTarget);
+                        else void sessionActions.markDone(sessionTarget.sessionId);
+                      }}
+                    />
+                  ) : null}
+                </>
+              ) : chat.project ? (
+                <ProjectAddToBoardChip projectId={chat.project.id} />
               ) : null
             }
             banners={
@@ -673,6 +703,7 @@ export default function ChatScreen() {
             }
             usageLimitFailure={isUsageLimitFailure(newestMessage) ? newestMessage.content : undefined}
             quotes={quotes}
+            onOpenThread={openThread}
           />
           ) : null}
         </ConversationDock>
@@ -689,42 +720,51 @@ function ChatDock({
   chat,
   me,
   working,
+  isPending,
   simpleSandboxControls,
   pending,
   questions,
   savedQuestion,
   messagesNewestFirst,
   canReply,
+  canRecap,
   closedReason,
   onStop,
   banners,
-  settledPrChip,
+  sessionChips,
   panels,
   usageLimitFailure,
   quotes,
+  onOpenThread,
 }: {
   target: string;
   chat: Chat;
   me: Id<"users">;
   working: boolean;
+  isPending: boolean;
   simpleSandboxControls: boolean;
   pending: PendingQuestion | null | undefined;
   questions: ParsedQuestion[] | null;
   savedQuestion: { raw: string; questions: ParsedQuestion[] } | null;
   messagesNewestFirst: ChatMessage[];
   canReply: boolean;
+  canRecap: boolean;
   closedReason: string | undefined;
   onStop: (() => void) | undefined;
   banners: ReactNode;
-  settledPrChip: ReactNode;
+  sessionChips: ReactNode;
   panels: ReactNode;
   usageLimitFailure: string | undefined;
-  quotes: Pick<Quotes, "items" | "remove" | "drop">;
+  quotes: Pick<Quotes, "items" | "add" | "remove" | "drop">;
+  onOpenThread: (rootId: string) => void;
 }) {
   const scheme = useScheme();
   const insets = useSafeAreaInsets();
   const send = useChatSend();
   const answer = useMutation(api.pendingQuestions.answer);
+  const requestRecap = useMutation(api.chatRecaps.requestFull);
+  const conflicts = useResolveConflicts(chat.session?.id);
+  const recapParentId = canRecap ? chat.parentId : undefined;
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
   const ownSession = standaloneSession(chat);
@@ -776,7 +816,9 @@ function ChatDock({
   });
   const placeholder = working
     ? "Add a follow-up..."
-    : composerState.placeholder === SANDBOX_CHAT_COPY.activePlaceholder
+    : isPending && !modelPick.switching
+      ? PENDING_COMPOSER_PLACEHOLDER
+      : composerState.placeholder === SANDBOX_CHAT_COPY.activePlaceholder
       ? "Ask Eva anything..."
       : composerState.placeholder;
 
@@ -859,10 +901,25 @@ function ChatDock({
         }}
         prediction={prediction}
         onUsePrediction={composer.setText}
+        onResolveConflicts={conflicts.onResolveConflicts}
+        onRecap={
+          recapParentId
+            ? () => {
+                requestRecap({ parentId: recapParentId }).catch(() => toast.error("Couldn't recap this chat"));
+              }
+            : undefined
+        }
         completion={completion.suggestion}
         onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
       />
       <FloatingAttachmentChips attachments={attachments} />
+      <ChatAsksPanel
+        chatId={chat.session?.chatId ?? chat.project?.sessionChatId}
+        quotes={quotes}
+        composer={composer}
+        onOpenThread={onOpenThread}
+      />
+      <PendingQuotesPanel quotes={quotes} />
       <PromptInput
         layout="inline"
         shape="pill"
@@ -880,7 +937,6 @@ function ChatDock({
         }
         header={composerHeader(
           composer,
-          quotes,
           review.comments.length > 0 ? (
             <PendingReviewCommentChips
               comments={review.comments}
@@ -907,7 +963,7 @@ function ChatDock({
                   readOnly={!canReply}
                 />
                 <BackgroundProcessesChip sessionId={ownSession?.id} />
-                {settledPrChip}
+                {sessionChips}
               </>
             }
             model={queueGuard.pick ? <ModelChip repoId={chat.repoId} {...queueGuard.pick} /> : undefined}
@@ -915,6 +971,7 @@ function ChatDock({
         }
       />
       {queueGuard.dialog}
+      {conflicts.dialog}
     </View>
   ) : (
     <View>
@@ -948,6 +1005,7 @@ function ChatMessageRow({
   live,
   turn,
   menuFor,
+  reactions,
   cards,
   outputs,
   onPanelReply,
@@ -975,6 +1033,7 @@ function ChatMessageRow({
   onRetryTurn?: () => void;
   turn: ComponentProps<typeof MessageDetails>["turn"];
   menuFor: (messageId: string) => MessageMenu;
+  reactions: MessageReactionControl | undefined;
   cards: readonly InlineCard[] | undefined;
   outputs: readonly TurnOutput[] | undefined;
   onPanelReply: ((message: string) => void) | undefined;
@@ -1018,7 +1077,6 @@ function ChatMessageRow({
     cards && cards.length > 0 ? (
       <InlineCards cards={cards} rowKey={message._id} onReply={onPanelReply} onOpenWebChat={onOpenWebChat} />
     ) : null;
-  const tabbed = !isUser && cardList !== null && live === undefined && message.content.trim() !== "";
   const outputList = outputs && outputs.length > 0 ? <TurnOutputs outputs={outputs} /> : null;
   const userBody = (
     <>
@@ -1062,7 +1120,6 @@ function ChatMessageRow({
       hideTrace={evaBubble || evaTeammate}
       hideOpenQuestion={hideOpenQuestion}
       media={message.media}
-      tabPanels={tabbed ? cardList : undefined}
       failure={failure ? { title: failure, onRetry: onRetryTurn } : undefined}
       stopped={message.stopped === true}
     />
@@ -1073,12 +1130,11 @@ function ChatMessageRow({
     !failure &&
     !message.replyQuote &&
     !message.media?.length &&
-    !tabbed &&
     !markdownFillsRow(message.content);
   const evaModel = message.role === "assistant" && turn?.model ? { ...turn, model: turn.model } : undefined;
   const threadControl =
     onOpenThread && (message.replyCount ?? 0) > 0 ? (
-      <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} lastReplyAt={message.lastReplyAt} onPress={() => onOpenThread(message._id)} />
+      <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} lastReplyAt={message.lastReplyAt} showAnswer={message.annotation !== undefined} onPress={() => onOpenThread(message._id)} />
     ) : null;
   return (
     <SwipeDetailsRow
@@ -1130,8 +1186,14 @@ function ChatMessageRow({
         )}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
-        {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}
+        {!isUser && cardList ? <View className="mt-2">{cardList}</View> : null}
         {changes ? <View className="mt-1 px-1">{changes}</View> : null}
+        {reactions ? (
+          <MessageReactions
+            reactions={reactions}
+            className={`mt-1 ${fromTeammate || evaTeammate ? TEAMMATE_FOOTER_INSET : isUser ? "self-end" : "pl-1"}`}
+          />
+        ) : null}
         {threadControl ? (
           <View className={fromTeammate || evaTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
         ) : null}

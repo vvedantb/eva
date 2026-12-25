@@ -1,12 +1,14 @@
 "use node";
 
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { z } from "zod";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { decryptValue, encryptValue } from "../encryption";
+import { refreshOnce } from "../_shared/tokenRefresh";
+import type { storedTokenValidator } from "./tokens";
 import {
   connectorActorValidator,
   connectorProviderValidator,
@@ -19,6 +21,7 @@ import {
 
 const EXPIRY_SKEW_MS = 60 * 1000;
 const DEFAULT_ACCESS_TTL_MS = 24 * 60 * 60 * 1000;
+const TOKEN_REQUEST_TIMEOUT_MS = 15_000;
 
 function orUndefined<T>(value: T | null | undefined): T | undefined {
   return value ?? undefined;
@@ -107,6 +110,7 @@ async function postToken(
       client_id: clientId,
       ...oauth.extraParams,
     }),
+    signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
   });
   const text = await response.text();
   if (!response.ok) {
@@ -221,30 +225,46 @@ export async function resolveAccessToken(
   provider: ConnectorProvider,
   rejected: string | null = null,
 ): Promise<string | null> {
-  const readStored = () =>
-    ctx.runQuery(internal._connectors.tokens.getStoredToken, {
-      teamId,
-      provider,
-    });
-  const liveAfterRace = async (): Promise<string | null> => {
-    const after = await readStored();
-    if (!after || after.status === "needsReconnect") return null;
-    const token = decryptValue(after.accessToken);
-    const fresh = after.accessTokenExpiresAt - EXPIRY_SKEW_MS > Date.now();
-    return fresh && token !== rejected ? token : null;
-  };
+  return await refreshOnce<string | null>(
+    ctx,
+    `connector:${teamId}:${provider}`,
+    async () => {
+      const stored = await ctx.runQuery(
+        internal._connectors.tokens.getStoredToken,
+        { teamId, provider },
+      );
+      if (!stored || stored.status === "needsReconnect") {
+        return { kind: "settled", value: null };
+      }
+      const current = decryptValue(stored.accessToken);
+      const fresh = stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > Date.now();
+      if (fresh && current !== rejected) {
+        return { kind: "settled", value: current };
+      }
+      return {
+        kind: "expired",
+        refresh: () =>
+          refreshStoredToken(ctx, provider, stored, () =>
+            resolveAccessToken(ctx, teamId, provider, rejected),
+          ),
+      };
+    },
+  );
+}
 
-  const stored = await readStored();
-  if (!stored || stored.status === "needsReconnect") return null;
-  const current = decryptValue(stored.accessToken);
-  const fresh = stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > Date.now();
-  if (fresh && current !== rejected) return current;
-
-  const guard = { id: stored._id, expectedRefreshToken: stored.refreshToken };
+async function refreshStoredToken(
+  ctx: ActionCtx,
+  provider: ConnectorProvider,
+  stored: Pick<Infer<typeof storedTokenValidator>, "_id" | "refreshToken">,
+  reread: () => Promise<string | null>,
+): Promise<string | null> {
   const markNeedsReconnect = () =>
-    ctx.runMutation(internal._connectors.tokens.markNeedsReconnect, guard);
+    ctx.runMutation(internal._connectors.tokens.markNeedsReconnect, {
+      id: stored._id,
+      expectedRefreshToken: stored.refreshToken,
+    });
   if (!stored.refreshToken) {
-    return (await markNeedsReconnect()) ? null : await liveAfterRace();
+    return (await markNeedsReconnect()) ? null : await reread();
   }
 
   let token: TokenResponse;
@@ -254,10 +274,13 @@ export async function resolveAccessToken(
       grant_type: "refresh_token",
     });
   } catch (error) {
-    if (!(error instanceof TokenEndpointError) || !error.grantRejected) {
-      throw error;
+    if (
+      error instanceof TokenEndpointError &&
+      error.grantRejected &&
+      !(await markNeedsReconnect())
+    ) {
+      return await reread();
     }
-    if (!(await markNeedsReconnect())) return await liveAfterRace();
     throw error;
   }
   if (!token.access_token) {
@@ -277,7 +300,7 @@ export async function resolveAccessToken(
       scopes: scopeString(token.scope),
     },
   );
-  return saved ? token.access_token : await liveAfterRace();
+  return saved ? token.access_token : await reread();
 }
 
 export const revokeAndDelete = internalAction({
@@ -287,11 +310,11 @@ export const revokeAndDelete = internalAction({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const stored = await ctx.runQuery(
-      internal._connectors.tokens.getStoredToken,
+    const accessToken = await ctx.runMutation(
+      internal._connectors.tokens.takeStoredToken,
       { teamId: args.teamId, provider: args.provider },
     );
-    if (!stored) return null;
+    if (accessToken === null) return null;
     const endpoint = CONNECTORS[args.provider].oauth?.revokeUrl;
     if (endpoint) {
       try {
@@ -300,17 +323,13 @@ export const revokeAndDelete = internalAction({
           method: "POST",
           headers: clientHeaders(clientId, clientSecret),
           body: formBody({
-            token: decryptValue(stored.accessToken),
+            token: decryptValue(accessToken),
             client_id: clientId,
           }),
         });
       } catch {
       }
     }
-    await ctx.runMutation(internal._connectors.tokens.deleteStoredToken, {
-      teamId: args.teamId,
-      provider: args.provider,
-    });
     return null;
   },
 });

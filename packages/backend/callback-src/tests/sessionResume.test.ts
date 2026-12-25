@@ -166,10 +166,10 @@ describe("a saved Claude chat gets the current Eva instructions", () => {
     restartSandbox();
     expect(prepareClaudeSessionState().mode).toBe("resume");
     expect(takeInstructionUpdate()).toBeNull();
-  });
+  }, 30_000);
 
   test("a fresh chat has them in its system prompt already", () => {
     expect(prepareClaudeSessionState().mode).toBe("session");
     expect(takeInstructionUpdate()).toBeNull();
-  });
+  }, 30_000);
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   closeProjectTaskTab,
   defaultProjectTaskTab,
+  PROJECT_DETAILS_TAB,
   PROJECT_PREVIEW_PANEL_TAB,
   PROJECT_TASK_OPEN_TAB,
   projectPanelTabs,
@@ -68,7 +69,6 @@ describe("closeProjectTaskTab", () => {
 const eva = (state: Partial<ProjectTaskTabsState> = {}): ProjectTaskTabsState => ({
   tabs: [],
   selected: null,
-  view: "coordinator",
   panelTab: "tasks",
   ...state,
 });
@@ -159,12 +159,6 @@ describe("projectTaskTabsTransition", () => {
       action: { type: "select", numId: 1 },
       expected: { kind: "none" },
     },
-    {
-      fix: "select of Eva from Details shows Eva",
-      state: eva({ tabs: [1], view: "overview" }),
-      action: { type: "select", numId: null },
-      expected: { kind: "show", tabs: [1], target: { kind: "eva" }, replace: false },
-    },
   ];
 
   for (const row of rows) {
@@ -178,6 +172,12 @@ describe("projectTaskTabsTransition", () => {
 
 describe("projectPanelTabs", () => {
   const prUrl = "https://github.com/o/r/pull/1";
+  const evaLeading: ReturnType<typeof projectPanelTabs>["leading"] = [
+    "tasks",
+    PROJECT_DETAILS_TAB,
+    PROJECT_PREVIEW_PANEL_TAB,
+    "replies",
+  ];
   const rows: Array<{
     fix: string;
     task: ProjectPanelTask<{ sandboxStatus?: string; prUrl?: string }>;
@@ -227,7 +227,7 @@ describe("projectPanelTabs", () => {
       panelTab: "task-review",
       expected: {
         active: "tasks",
-        leading: ["tasks", PROJECT_PREVIEW_PANEL_TAB, "replies"],
+        leading: evaLeading,
       },
     },
     {
@@ -236,7 +236,22 @@ describe("projectPanelTabs", () => {
       panelTab: "review",
       expected: {
         active: "tasks",
-        leading: ["tasks", PROJECT_PREVIEW_PANEL_TAB, "replies"],
+        leading: evaLeading,
+      },
+    },
+    {
+      fix: "Details opens beside Eva",
+      task: { kind: "none" },
+      panelTab: PROJECT_DETAILS_TAB,
+      expected: { active: PROJECT_DETAILS_TAB, leading: evaLeading },
+    },
+    {
+      fix: "a task shows its own tabs, not the project's Details",
+      task: { kind: "loaded", task: { prUrl } },
+      panelTab: PROJECT_DETAILS_TAB,
+      expected: {
+        active: "task-review",
+        leading: ["tasks", "task-review", "task-replies"],
       },
     },
   ];

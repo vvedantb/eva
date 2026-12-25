@@ -68,7 +68,7 @@ export const forkSession = authAction({
     const wasRunning =
       source.status === "active" || source.status === "starting";
     if (wasRunning) {
-      await ctx.runMutation(internal.sessions.requestStopSandbox, {
+      await ctx.runMutation(internal.sessions.parkForkSource, {
         sessionId: args.sessionId,
       });
     }
