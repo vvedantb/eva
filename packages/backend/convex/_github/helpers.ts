@@ -3,7 +3,11 @@
 import type { Octokit } from "octokit";
 import { z } from "zod";
 import { decodeGitHubContent } from "../_repoSkills/decodeGitHubContent";
-import { getAppOctokit, getInstallationOctokit } from "../githubAuth";
+import {
+  getAppOctokit,
+  getInstallationOctokit,
+  GitHubLimitError,
+} from "../githubAuth";
 
 const requestErrorSchema = z.object({ status: z.number() });
 
@@ -47,6 +51,7 @@ const packageJsonSchema = z.object({
 
 export { extractPrNumber } from "./prUrl";
 
+/** Throws on a used-up limit, because the repo sync deletes apps missing here. */
 export async function detectAppsForRepo(
   octokit: Octokit,
   owner: string,
@@ -78,11 +83,13 @@ export async function detectAppsForRepo(
           const parsed = packageJsonSchema.safeParse(JSON.parse(decoded));
           hasDevScript = typeof parsed.data?.scripts?.dev === "string";
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof GitHubLimitError) throw error;
       }
       apps.push({ name: entry.name, path: appPath, hasDevScript });
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof GitHubLimitError) throw error;
   }
 
   return apps;

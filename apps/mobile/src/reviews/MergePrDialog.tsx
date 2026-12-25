@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { MERGE_METHODS, stackMergeTargets, type MergeMethod, type PrOverview } from "@eva/shared";
+import { MERGE_METHODS, stackMergeTargets, type MergeMethod, type PrOverview, readableServerError } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   Button,
@@ -56,7 +56,7 @@ export function MergePrDialog({
       },
       (cause: Error) => {
         setMerging(false);
-        toast.error(cause.message || "Could not merge the branch");
+        toast.error(readableServerError(cause, "Could not merge the branch"));
         onDone();
       },
     );

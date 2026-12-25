@@ -12,6 +12,7 @@ import { IconCircleCheck } from "@tabler/icons-react";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
+import { readableServerError } from "@eva/shared";
 import { m, AnimatePresence } from "motion/react";
 import { useState } from "react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
@@ -25,7 +26,7 @@ export function useSendSessionForReview(sessionId: Id<"sessions">) {
     try {
       await catchMutationError(
         createPr({ sessionId }),
-        "Couldn't create pull request",
+        (error) => readableServerError(error, "Couldn't create pull request"),
         "session-create-pr",
       );
     } catch {

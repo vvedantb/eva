@@ -7,6 +7,7 @@ import {
   sessionMenuActions,
   type PrState,
   type SessionMenuAction,
+  readableServerError,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
@@ -412,7 +413,7 @@ export function useSessionActions({
           if (!target) return;
           createSessionPr({ sessionId: target.sessionId }).then(
             () => toast.success("The PR is ready for review.", { id: "session-review" }),
-            () => toast.error("Couldn't create pull request", { id: "session-review" }),
+            (error: Error) => toast.error(readableServerError(error, "Couldn't create pull request"), { id: "session-review" }),
           );
         }}
       />

@@ -36,6 +36,7 @@ import {
   mergeBlocker,
   mergeButtonLabel,
   revertSessionRequest,
+  readableServerError,
 } from "@eva/shared";
 import type { PrOverview } from "./prOverviewMeta";
 import { useMergePr } from "./useMergePr";
@@ -142,7 +143,9 @@ function ReopenAction({
       onDone();
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Could not reopen the branch",
+        error instanceof Error
+          ? readableServerError(error, "Could not reopen the branch")
+          : "Could not reopen the branch",
       );
     }
     setWorking(false);

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
+import { readableServerError } from "@eva/shared";
 import {
   prCommitsQuery,
   prErrorMessage,
@@ -33,7 +34,7 @@ export function usePrOverview(
         ? Promise.resolve(undefined)
         : catchMutationError(
             getOverview({ repoId, prNumber, force: true }),
-            "Couldn't reload pull request",
+            (error) => readableServerError(error, "Couldn't reload pull request"),
             "pr-overview-reload",
           ),
     scope: { id: `pr-overview-reload:${repoId}:${prNumber}` },
