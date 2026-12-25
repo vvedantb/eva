@@ -124,7 +124,6 @@ import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
 import { AddToBoardChip, ProjectAddToBoardChip } from "@/chat/AddToBoardChip";
-import { MarkDoneChip } from "@/chat/MarkDoneChip";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
 import { useMessageMenu } from "@/chat/MessageHoldMenu";
@@ -226,6 +225,7 @@ export default function ChatScreen() {
   const { mineByMessageId: mine, agentReports } = groupChatFeedback(feedbackRows ?? [], me ?? undefined);
   const { cards, outputs, loading: cardsLoading } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId, chat?.project?.id);
   const [seenRows] = useState(createSeenRows);
+  const [floatingChipsHeight, setFloatingChipsHeight] = useState(0);
   const restore = useTurnRestore();
   const messageMenu = useMessageMenu(restore.request);
   const messageReactions = useMessageReactions(me ?? undefined, () => toast.error("Couldn't save the reaction"));
@@ -515,6 +515,7 @@ export default function ChatScreen() {
         ) : null}
         <SeenRowsContext.Provider value={seenRows}>
         <SwipeDetailsProvider>
+        <View className="flex-1" style={{ marginBottom: -floatingChipsHeight }}>
         <ConversationList
           inverted
           onViewableItemsChanged={seenRows.onViewableItemsChanged}
@@ -576,6 +577,7 @@ export default function ChatScreen() {
                 </View>
               ) : null}
               {questionAnchorId === undefined && inlineQuestion ? <View className="pt-3">{inlineQuestion}</View> : null}
+              <View style={{ height: floatingChipsHeight }} />
             </>
           }
           renderItem={({ item: message }) => {
@@ -639,11 +641,12 @@ export default function ChatScreen() {
             );
           }}
         />
+        </View>
         </SwipeDetailsProvider>
       </SeenRowsContext.Provider>
         {restore.dialog}
         {quotes.sheet}
-        <ConversationDock style={{ backgroundColor: EVA_THEME[scheme].background }}>
+        <ConversationDock pointerEvents="box-none">
           {me ? (
           <ChatDock
             target={target}
@@ -660,21 +663,18 @@ export default function ChatScreen() {
             canRecap={visible.length > 0}
             closedReason={closedReason}
             onStop={stopTurn}
-            sessionChips={
+            onFloatingChipsHeight={setFloatingChipsHeight}
+            onMarkDone={
+              ownSession && sessionTarget && !sessionTarget.archived
+                ? () => {
+                    if (working) void sessionActions.run("markDone", sessionTarget);
+                    else void sessionActions.markDone(sessionTarget.sessionId);
+                  }
+                : undefined
+            }
+            boardChip={
               ownSession ? (
-                <>
-                  {sessionRow ? (
-                    <AddToBoardChip owner={{ kind: "session", id: ownSession.id }} work={sessionRow} />
-                  ) : null}
-                  {sessionTarget && !sessionTarget.archived ? (
-                    <MarkDoneChip
-                      onMarkDone={() => {
-                        if (working) void sessionActions.run("markDone", sessionTarget);
-                        else void sessionActions.markDone(sessionTarget.sessionId);
-                      }}
-                    />
-                  ) : null}
-                </>
+                sessionRow ? <AddToBoardChip owner={{ kind: "session", id: ownSession.id }} work={sessionRow} /> : null
               ) : chat.project ? (
                 <ProjectAddToBoardChip projectId={chat.project.id} />
               ) : null
@@ -732,7 +732,9 @@ function ChatDock({
   closedReason,
   onStop,
   banners,
-  sessionChips,
+  boardChip,
+  onMarkDone,
+  onFloatingChipsHeight,
   panels,
   usageLimitFailure,
   quotes,
@@ -753,7 +755,9 @@ function ChatDock({
   closedReason: string | undefined;
   onStop: (() => void) | undefined;
   banners: ReactNode;
-  sessionChips: ReactNode;
+  boardChip: ReactNode;
+  onMarkDone: (() => void) | undefined;
+  onFloatingChipsHeight: (height: number) => void;
   panels: ReactNode;
   usageLimitFailure: string | undefined;
   quotes: Pick<Quotes, "items" | "add" | "remove" | "drop">;
@@ -865,7 +869,7 @@ function ChatDock({
   );
   const saved = !pending && savedQuestion && savedQuestion.raw !== answeredSaved && canReply ? savedQuestion : null;
 
-  return pending && questions ? (
+  const body = pending && questions ? (
     questionDock(pending.toolUseId, questions, async (answers) => {
       if (!chat.parentId) return;
       try {
@@ -901,27 +905,6 @@ function ChatDock({
       <View className="pl-3">
         <TypingBubble typers={typing.typingUsers} />
       </View>
-      <ComposerSuggestions
-        onPaste={() => void attachments.paste()}
-        skills={suggestions.chips}
-        onPickSkill={(item) => {
-          composer.insertSkill(item);
-          suggestions.dismiss(item.id);
-        }}
-        prediction={prediction}
-        onUsePrediction={composer.setText}
-        onResolveConflicts={conflicts.onResolveConflicts}
-        merge={merging.merge}
-        onRecap={
-          recapParentId
-            ? () => {
-                requestRecap({ parentId: recapParentId }).catch(() => toast.error("Couldn't recap this chat"));
-              }
-            : undefined
-        }
-        completion={completion.suggestion}
-        onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
-      />
       <FloatingAttachmentChips attachments={attachments} />
       <ChatAsksPanel
         chatId={chat.session?.chatId ?? chat.project?.sessionChatId}
@@ -973,7 +956,7 @@ function ChatDock({
                   readOnly={!canReply}
                 />
                 <BackgroundProcessesChip sessionId={ownSession?.id} />
-                {sessionChips}
+                {boardChip}
               </>
             }
             model={queueGuard.pick ? <ModelChip repoId={chat.repoId} {...queueGuard.pick} /> : undefined}
@@ -990,6 +973,39 @@ function ChatDock({
         {closedReason ?? "This chat is closed."}
       </Text>
     </View>
+  );
+  const showsComposer = canReply && !(pending && questions) && !saved;
+
+  return (
+    <>
+      <View pointerEvents="box-none" onLayout={(event) => onFloatingChipsHeight(event.nativeEvent.layout.height)}>
+        {showsComposer ? (
+          <ComposerSuggestions
+            onPaste={() => void attachments.paste()}
+            skills={suggestions.chips}
+            onPickSkill={(item) => {
+              composer.insertSkill(item);
+              suggestions.dismiss(item.id);
+            }}
+            prediction={prediction}
+            onUsePrediction={composer.setText}
+            onResolveConflicts={conflicts.onResolveConflicts}
+            merge={merging.merge}
+            onRecap={
+              recapParentId
+                ? () => {
+                    requestRecap({ parentId: recapParentId }).catch(() => toast.error("Couldn't recap this chat"));
+                  }
+                : undefined
+            }
+            onMarkDone={onMarkDone}
+            completion={completion.suggestion}
+            onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
+          />
+        ) : null}
+      </View>
+      <View style={{ backgroundColor: EVA_THEME[scheme].background }}>{body}</View>
+    </>
   );
 }
 

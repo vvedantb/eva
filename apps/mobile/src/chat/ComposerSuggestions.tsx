@@ -1,4 +1,4 @@
-import type { MentionItem } from "@eva/shared";
+import { DONE_LABELS, type MentionItem } from "@eva/shared";
 import { Suggestion, Suggestions } from "@vvedantb/native-ui/ai";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useClipboardHasImage } from "@/chat/clipboardImage";
@@ -25,6 +25,7 @@ export function ComposerSuggestions({
   onResolveConflicts,
   merge,
   onRecap,
+  onMarkDone,
 }: {
   onPaste: () => void;
   skills?: readonly MentionItem[];
@@ -36,9 +37,10 @@ export function ComposerSuggestions({
   onResolveConflicts?: () => void;
   merge?: { label: string; onPress: () => void };
   onRecap?: () => void;
+  onMarkDone?: () => void;
 }) {
   const hasImage = useClipboardHasImage();
-  const hasActions = onResolveConflicts !== undefined || merge !== undefined || onRecap !== undefined;
+  const hasActions = onResolveConflicts !== undefined || merge !== undefined || onRecap !== undefined || onMarkDone !== undefined;
   if (!hasActions && !hasImage && skills.length === 0 && prediction === null && completion === undefined) return null;
   return (
     <Animated.View entering={CHIP_ENTER}>
@@ -58,6 +60,7 @@ export function ComposerSuggestions({
             Recap chat
           </Suggestion>
         ) : null}
+        {onMarkDone ? <Suggestion suggestion={DONE_LABELS.markDone} onPress={onMarkDone} testID="mark-done-chip" /> : null}
         {prediction !== null ? (
           <Suggestion suggestion={prediction} onPress={() => onUsePrediction?.(prediction)} testID="prediction-chip">
             {clipChip(prediction)}
