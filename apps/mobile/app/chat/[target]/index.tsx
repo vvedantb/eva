@@ -1090,6 +1090,7 @@ function ChatMessageRow({
     ? null
     : turnErrorTitle({ errorType: message.errorType, turnModel: turn?.model, messageModel: message.model, providerLabel });
   const comment = isUser ? previewCommentDisplay(message) : null;
+  const userFills = isUser && markdownFillsRow(comment?.text ?? message.content);
   const attachments = isUser && !comment ? messageAttachments(message) : [];
   const cardList =
     cards && cards.length > 0 ? (
@@ -1180,7 +1181,7 @@ function ChatMessageRow({
           <TeammateName name={EVA_TEAMMATE_NAME} at={message.timestamp} model={evaModel} />
         ) : null}
         {fromTeammate ? (
-          <TeammateBubble sender={teammate} joinsNext={joinsNext}>
+          <TeammateBubble sender={teammate} joinsNext={joinsNext} fill={userFills}>
             {userBody}
           </TeammateBubble>
         ) : evaTeammate ? (
@@ -1200,7 +1201,7 @@ function ChatMessageRow({
             {replyBody}
           </EvaReply>
         ) : (
-          <MessageContent bubble="tint" className={isUser ? undefined : "px-1 py-2"}>
+          <MessageContent bubble="tint" className={isUser ? (userFills ? "w-full" : undefined) : "px-1 py-2"}>
             {isUser ? userBody : replyBody}
           </MessageContent>
         )}
