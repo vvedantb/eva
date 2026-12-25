@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, jest, mock, test, vi } from "b
 import { internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import {
-  DEPLOY_FIX_HOLD_MS,
+  FIX_HOLD_MS,
   parseRepoEvents,
 } from "../convex/_automationEvents/events";
 import * as GithubAuth from "../convex/githubAuth";
@@ -199,7 +199,7 @@ describe("the deploy fix automation", () => {
       expect((await failDeploy()).status).toBe("success");
       expect((await failDeploy()).status).toBe("cancelled");
 
-      jest.setSystemTime(Date.now() + DEPLOY_FIX_HOLD_MS + 1);
+      jest.setSystemTime(Date.now() + FIX_HOLD_MS + 1);
       expect((await failDeploy()).status).toBe("success");
     },
     TIMEOUT_MS,

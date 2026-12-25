@@ -56,6 +56,7 @@ import type * as _automationEvents_dispatch from "../_automationEvents/dispatch.
 import type * as _automationEvents_events from "../_automationEvents/events.js";
 import type * as _automationEvents_flush from "../_automationEvents/flush.js";
 import type * as _automationEvents_labels from "../_automationEvents/labels.js";
+import type * as _automationEvents_mainCi from "../_automationEvents/mainCi.js";
 import type * as _automationEvents_messages from "../_automationEvents/messages.js";
 import type * as _automationEvents_select from "../_automationEvents/select.js";
 import type * as _automationWorkflow_deliverable from "../_automationWorkflow/deliverable.js";
@@ -299,6 +300,9 @@ import type * as _pty_consoleSessionName from "../_pty/consoleSessionName.js";
 import type * as _pty_launchDevServerInVercelConsole from "../_pty/launchDevServerInVercelConsole.js";
 import type * as _pty_owners from "../_pty/owners.js";
 import type * as _pty_vercel from "../_pty/vercel.js";
+import type * as _pullRequests_autoMerge from "../_pullRequests/autoMerge.js";
+import type * as _pullRequests_autoMergeAction from "../_pullRequests/autoMergeAction.js";
+import type * as _pullRequests_autoMergeSafety from "../_pullRequests/autoMergeSafety.js";
 import type * as _pullRequests_functions from "../_pullRequests/functions.js";
 import type * as _pullRequests_store from "../_pullRequests/store.js";
 import type * as _pullRequests_watch from "../_pullRequests/watch.js";
@@ -721,6 +725,7 @@ declare const fullApi: ApiFromModules<{
   "_automationEvents/events": typeof _automationEvents_events;
   "_automationEvents/flush": typeof _automationEvents_flush;
   "_automationEvents/labels": typeof _automationEvents_labels;
+  "_automationEvents/mainCi": typeof _automationEvents_mainCi;
   "_automationEvents/messages": typeof _automationEvents_messages;
   "_automationEvents/select": typeof _automationEvents_select;
   "_automationWorkflow/deliverable": typeof _automationWorkflow_deliverable;
@@ -964,6 +969,9 @@ declare const fullApi: ApiFromModules<{
   "_pty/launchDevServerInVercelConsole": typeof _pty_launchDevServerInVercelConsole;
   "_pty/owners": typeof _pty_owners;
   "_pty/vercel": typeof _pty_vercel;
+  "_pullRequests/autoMerge": typeof _pullRequests_autoMerge;
+  "_pullRequests/autoMergeAction": typeof _pullRequests_autoMergeAction;
+  "_pullRequests/autoMergeSafety": typeof _pullRequests_autoMergeSafety;
   "_pullRequests/functions": typeof _pullRequests_functions;
   "_pullRequests/store": typeof _pullRequests_store;
   "_pullRequests/watch": typeof _pullRequests_watch;

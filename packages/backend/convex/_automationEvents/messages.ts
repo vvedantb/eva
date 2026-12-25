@@ -1,8 +1,10 @@
 import {
   describeAlert,
   describeFailedDeploy,
+  describeRepoEvent,
   TRUSTED_ASSOCIATIONS,
   type DeployFailedEvent,
+  type MainCiFailedEvent,
   type RepoEvent,
 } from "./events";
 import { AUTOMATION_COMMENT_MARKER } from "../_github/prComments";
@@ -152,6 +154,31 @@ export function buildCiFailureMessage(params: {
   instructions: string;
 }): string {
   const { prUrl, prNumber, headSha, attempt, checks, instructions } = params;
+  return capLength(
+    [
+      `**CI failed on #${prNumber}** (${prUrl}) at \`${headSha.slice(0, 7)}\` — auto-fix attempt ${attempt} of ${MAX_CI_FIX_ATTEMPTS}.`,
+      checks.length > 0
+        ? quoteFailedChecks(checks)
+        : "GitHub reported a failed check suite but listed no failed check runs. Open the PR's checks to see what failed.",
+      instructions,
+    ].join("\n\n"),
+  );
+}
+
+export function buildMainCiTaskDescription(params: {
+  event: MainCiFailedEvent;
+  checks: FailedCheck[];
+  instructions: string;
+}): string {
+  const { event, checks, instructions } = params;
+  return [
+    describeRepoEvent(event),
+    instructions,
+    capLength(quoteFailedChecks(checks)),
+  ].join("\n\n");
+}
+
+function quoteFailedChecks(checks: ReadonlyArray<FailedCheck>): string {
   const sections = checks.map((check) => {
     const heading = check.url
       ? `### ${check.name} ([details](${check.url}))`
@@ -161,15 +188,7 @@ export function buildCiFailureMessage(params: {
     if (check.logTail) parts.push("```\n" + check.logTail + "\n```");
     return parts.join("\n\n");
   });
-  return capLength(
-    [
-      `**CI failed on #${prNumber}** (${prUrl}) at \`${headSha.slice(0, 7)}\` — auto-fix attempt ${attempt} of ${MAX_CI_FIX_ATTEMPTS}.`,
-      sections.length > 0
-        ? sections.join("\n\n")
-        : "GitHub reported a failed check suite but listed no failed check runs. Open the PR's checks to see what failed.",
-      instructions,
-    ].join("\n\n"),
-  );
+  return sections.join("\n\n");
 }
 
 export function buildCiGiveUpMessage(prNumber: number): string {

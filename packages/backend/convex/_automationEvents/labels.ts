@@ -26,6 +26,7 @@ export const REPO_EVENT_LABELS: Record<RepoEventKind, string> = {
   mentioned: "someone mentions Eva in a GitHub comment",
   production_alert: "an Axiom monitor alerts",
   deploy_failed: "a production deploy fails on Vercel",
+  main_ci_failed: "CI fails on the default branch",
 };
 
 export const USER_REPO_EVENTS: ReadonlyArray<RepoEventKind> = [

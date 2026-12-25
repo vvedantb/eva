@@ -4,6 +4,7 @@ import {
   ALERT_TO_TASK_PROMPT,
   DEPLOY_FIX_PROMPT,
   CI_AUTOFIX_PROMPT,
+  MAIN_CI_FIX_PROMPT,
   ISSUE_TO_TASK_PROMPT,
   MENTION_RESPONDER_PROMPT,
   REVIEW_RESPONDER_PROMPT,
@@ -164,6 +165,18 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     readOnly: false,
     actionsEnabled: false,
     trigger: { kind: "event", events: ["deploy_failed"] },
+    action: "create_task",
+  },
+  {
+    key: "main-ci-fix",
+    title: "Fix red main",
+    blurb:
+      "When CI fails on the default branch, runs the failed jobs again. If they still fail, starts a session that opens a fix PR. It can merge safe fixes by itself.",
+    description: MAIN_CI_FIX_PROMPT,
+    defaultCronSchedule: "",
+    readOnly: false,
+    actionsEnabled: false,
+    trigger: { kind: "event", events: ["main_ci_failed"] },
     action: "create_task",
   },
   {
