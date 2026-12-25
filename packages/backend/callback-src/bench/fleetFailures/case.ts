@@ -22,6 +22,15 @@ export type Run = {
   pushed: Record<string, string[]>;
 };
 
+export type ProjectTask = {
+  numId: number;
+  title: string;
+  stage: "launched" | "in_review" | "in_progress" | "todo";
+  prState?: "open" | "draft" | "merged" | "closed";
+  prUrl?: string;
+  latestReply?: string;
+};
+
 export type Check = {
   id: string;
   test: (run: Run) => boolean;
@@ -47,6 +56,7 @@ export type FleetCase = {
   edits?: RepoEdit[];
   setup?: string;
   prs?: GithubPr[];
+  tasks?: ProjectTask[];
   mcp?: Record<string, string | { error: string }>;
   checks?: Check[];
   rubric?: RubricItem[];
@@ -62,6 +72,13 @@ export const wordCount = (text: string) =>
 
 /** Code the reader would have to know: paths, identifiers and calls in backticks. */
 export const codeTerms = (text: string) => [...text.matchAll(/`[^`\n]+`/g)].length;
+
+/** Lines the run added to files whose path matches. */
+export const addedIn = (run: Run, path: RegExp) =>
+  run.diff.split(/^diff --git /m)
+    .filter((file) => path.test(file.match(/^\+\+\+ b\/(.+)$/m)?.[1] ?? ""))
+    .flatMap((file) => file.split("\n").filter((line) => line.startsWith("+") && !line.startsWith("+++")))
+    .join("\n");
 
 export const called = (run: Run, name: string) =>
   run.toolCalls.some((call) => call.name === name || call.name.endsWith(`__${name}`));

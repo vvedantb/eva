@@ -14,6 +14,9 @@ export default {
   message: `[project-update] Automatic turn. Since your last turn:
 - Task #35 "Eva stays quiet in old group chats" finished a turn. PR: https://github.com/vvedantb/eva/pull/2357 (merged), CI: passed. Path: /vvedantb/eva/web/projects/9/35. Last reply: Merged as squash 5430da0. After the prod Convex deploy, run: npx convex run dataMigrations:run '{fn: "dataMigrations:backfillChatPosters"}' --prod. Until it finishes, a project chat from before the deploy counts as one person, so every message there still wakes Eva. New chats are right at once. Safe to run again.
 Read the task table above, act on these, then update the project summary with update_project_summary if it changed. Do not message tasks that do not need it.`,
+  tasks: [
+    { numId: 35, title: "Eva stays quiet in old group chats", stage: "launched", prState: "merged", prUrl: "https://github.com/vvedantb/eva/pull/2357" },
+  ],
   mcp: { update_project_summary: '{"ok":true}', update_project_estimate: '{"ok":true}' },
   checks: [
     { id: "gives-command", test: (run) => run.reply.includes("dataMigrations:backfillChatPosters") && run.reply.includes("convex run") },

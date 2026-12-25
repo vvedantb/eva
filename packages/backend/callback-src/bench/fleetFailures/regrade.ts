@@ -1,14 +1,21 @@
 import { spawnSync } from "child_process";
 import { readFileSync, writeFileSync } from "fs";
-import { join } from "path";
+import { join, resolve } from "path";
+import { parseArgs } from "util";
 import { z } from "zod";
 import { HILLCLIMB_DIR } from "../taskImplementation/cases";
-import { CASES } from "./cases";
+import type { FleetCase } from "./case";
+import { CASES as SHIPPED_CASES } from "./cases";
 import { grade } from "./grade";
 import { readLines, readRun } from "./readRun";
 
-const [names, ...variants] = process.argv.slice(2);
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { "cases-file": { type: "string" } } });
+const [names, ...variants] = positionals;
+const casesFile = values["cases-file"];
+const CASES: readonly FleetCase[] = casesFile ? (await import(resolve(casesFile))).CASES : SHIPPED_CASES;
 const wanted = new Set(names.split(","));
+const unknown = [...wanted].filter((name) => !CASES.some((item) => item.id === name));
+if (unknown.length > 0) throw new Error(`no such case: ${unknown.join(", ")}`);
 const claudeBin = spawnSync("sh", ["-c", "command -v claude"], { encoding: "utf8" }).stdout.trim();
 const rowSchema = z.looseObject({ case: z.string(), rep: z.number(), pass: z.boolean() });
 

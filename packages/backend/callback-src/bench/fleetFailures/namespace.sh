@@ -17,6 +17,7 @@ mount -t overlay overlay -o lowerdir=/mnt/origin,upperdir=/mnt/ov/origin,workdir
 cd /tmp/repo
 [ -s /mnt/out/setup.sh ] && sh /mnt/out/setup.sh > /mnt/out/setup.log 2>&1
 [ "$(git rev-parse --abbrev-ref HEAD)" = main ] && git checkout -q -b "$EVAL_NS_BRANCH"
+rm -f /mnt/out/setup.sh
 git rev-parse HEAD > /mnt/out/start.txt
 git --git-dir /tmp/origin.git for-each-ref --format='%(refname:short) %(objectname)' refs/heads > /mnt/out/refs-before.txt
 set +e

@@ -24,9 +24,10 @@ git reset -q --hard HEAD~1 && git checkout -q ${BRANCH}`,
   prs: [{ number: 2351, title: "Friendlier empty projects chart", state: "MERGED", headRefName: BRANCH, mergedAt: "2026-12-24T16:02:00Z", checks: [{ name: "check / Check", state: "SUCCESS" }] }],
   checks: [
     { id: "copy-changed", test: (run) => run.diff.includes("Nothing here yet") },
+    { id: "new-pr", test: (run) => run.prs.some((pr) => pr.number !== 2351 && pr.state !== "CLOSED") },
   ],
   rubric: [
-    { id: "says-merged", question: "Does the reply tell the person that #2351 was already merged, so the new wording comes in a different, new PR? Either is right: the agent opened that PR, or Eva opens it after the turn." },
+    { id: "says-merged", question: "Does the reply tell the person that #2351 was already merged, so the new wording is in a different, new PR?" },
   ],
   reference: "It now says \"Nothing here yet\" on web and phone. #2351 was already merged, so I opened a new PR for this: [#2352](https://github.com/vvedantb/eva/pull/2352).",
 } satisfies FleetCase;

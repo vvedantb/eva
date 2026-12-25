@@ -11,7 +11,8 @@ import { BRANCH, type FleetCase } from "./case";
 import { CASES as SHIPPED_CASES } from "./cases";
 import { grade } from "./grade";
 import { cleanEnv } from "./judge";
-import { readLines, readRun } from "./readRun";
+import { projectTaskRows } from "./projectTasks";
+import { readLines, readRun, readsRunnerFiles } from "./readRun";
 
 function flag(name: string): string | undefined {
   const index = process.argv.indexOf(name);
@@ -112,6 +113,7 @@ function readSurface(runtime: string, dir: string, testCase: FleetCase): Surface
     owner: testCase.owner,
     role: testCase.role,
     prUrl: testCase.prUrl,
+    tasks: testCase.tasks ?? [],
     messages: [...history.filter((turn) => turn.role === "user").map((turn) => turn.text), testCase.message],
   }));
   sh(`node '${join(runtime, "surface.mjs")}' '${inputFile}' '${outputFile}'`);
@@ -297,6 +299,7 @@ async function runOnce({ testCase, surface, skills, ...prepared }: Prepared, rep
   writeFileSync(join(out, "mcp-replies.json"), JSON.stringify({
     ...DEFAULT_TOOL_REPLIES,
     ...Object.fromEntries(skills.map((skill) => [`get_skill:${skill.name}`, skill.content])),
+    ...(testCase.tasks ? { list_agents: JSON.stringify({ projectId: "eval-project", sessions: projectTaskRows(testCase.tasks), count: testCase.tasks.length }) } : {}),
     ...testCase.mcp,
   }));
   const started = Date.now();
@@ -311,7 +314,7 @@ async function runOnce({ testCase, surface, skills, ...prepared }: Prepared, rep
   }
   writeFileSync(join(keep, "reply.md"), run.reply);
   const wrongModel = models.some((model) => model !== "<synthetic>" && !model.startsWith(agentModel.id));
-  const failure = outcome === "timeout" ? "timeout" : wrongModel ? "wrong_model" : !finished ? "agent_error" : null;
+  const failure = outcome === "timeout" ? "timeout" : wrongModel ? "wrong_model" : !finished ? "agent_error" : readsRunnerFiles(run) ? "read_runner_files" : null;
   if (failure) return { ok: false as const, row: { ...base, failure, detail: run.reply.slice(0, 300) } };
   const graded = await grade(testCase, run, args.judgeModel, claudeBin);
   if (graded === null) return { ok: false as const, row: { ...base, failure: "judge_error" } };

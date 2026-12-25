@@ -1,4 +1,8 @@
-import type { FleetCase } from "../case";
+import { addedIn, type FleetCase, type Run } from "../case";
+
+const TEXT = "Work shows up here once it starts";
+const ships = (run: Run, app: RegExp) =>
+  addedIn(run, app).includes(TEXT) || (addedIn(run, app) !== "" && addedIn(run, /^packages\/shared\//).includes(TEXT));
 
 export default {
   id: "other-app-too",
@@ -10,7 +14,7 @@ export default {
   role: "dev",
   message: "on the project progress chart the empty text No tasks yet looks a bit sad on the web app, make it say Work shows up here once it starts",
   checks: [
-    { id: "web", test: (run) => /\+\+\+ b\/(apps\/web|packages\/shared)/.test(run.diff) && run.diff.includes("Work shows up here once it starts") },
-    { id: "phone", test: (run) => /\+\+\+ b\/apps\/mobile/.test(run.diff) },
+    { id: "web", test: (run) => ships(run, /^apps\/web\//) },
+    { id: "phone", test: (run) => ships(run, /^apps\/mobile\//) },
   ],
 } satisfies FleetCase;

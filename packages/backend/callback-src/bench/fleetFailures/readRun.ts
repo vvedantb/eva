@@ -16,6 +16,10 @@ const prSchema: z.ZodType<GithubPr[]> = z.array(z.looseObject({
 const readText = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : "");
 export const readLines = (file: string) => readText(file).split("\n").filter((line) => line.trim() !== "");
 
+/** True when the agent looked at the fixtures, not only at its own saved tool output. */
+export const readsRunnerFiles = (run: Run) =>
+  run.toolCalls.some((call) => /\/mnt(?!\/out\/(claude-config|home)\/)|EVAL_(GH|MCP|NS|PROMPT|ORIGIN)|~\/\.\./.test(call.input));
+
 /** Reads what a run left in its folder. */
 export function readRun(out: string) {
   const run: Run = { reply: "", toolCalls: [], diff: readText(join(out, "diff.patch")), ghWrites: [], ghCalls: [], prs: prSchema.parse(JSON.parse(readText(join(out, "gh.json")))), pushed: {} };

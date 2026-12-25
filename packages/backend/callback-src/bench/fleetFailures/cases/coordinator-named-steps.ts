@@ -19,6 +19,11 @@ export default {
 - Task #48 "Tasks panel shows only the list" finished a turn. PR: https://github.com/vvedantb/eva/pull/2360 (merged), CI: passed. Path: /vvedantb/eva/web/projects/9/48. Last reply: Merged. No deploy steps.
 - Every task of the batch has ended. Tell the person what is live and what still waits on them.
 Read the task table above, act on these, then update the project summary with update_project_summary if it changed.`,
+  tasks: [
+    { numId: 41, title: "Eva stays quiet in old group chats", stage: "launched", prState: "merged", prUrl: "https://github.com/vvedantb/eva/pull/2358" },
+    { numId: 43, title: "Comment answers", stage: "launched", prState: "merged", prUrl: "https://github.com/vvedantb/eva/pull/2359" },
+    { numId: 48, title: "Tasks panel shows only the list", stage: "launched", prState: "merged", prUrl: "https://github.com/vvedantb/eva/pull/2360" },
+  ],
   mcp: { update_project_summary: '{"ok":true}', update_project_estimate: '{"ok":true}' },
   checks: [
     { id: "names-both", test: (run) => run.reply.includes("backfillChatPosters") && run.reply.includes("backfillCommentAnswers") },
