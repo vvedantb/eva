@@ -20,11 +20,12 @@ export const deploymentAttempt = {
   attempt: v.number(),
 };
 
+/** `attempt` exists only on rows written before it moved to the job arguments. */
 export const deploymentPoll = v.union(
   v.object({
     phase: v.literal("polling"),
     generation: v.number(),
-    attempt: v.number(),
+    attempt: v.optional(v.number()),
   }),
   v.object({ phase: v.literal("settled"), generation: v.number() }),
 );
@@ -47,7 +48,6 @@ export function startDeploymentPoll(previous?: Poll) {
     deploymentPoll: {
       phase: "polling" as const,
       generation: (previous?.generation ?? 0) + 1,
-      attempt: 0,
     },
     deploymentStatus: "queued" as const,
     deploymentUrl: undefined,
@@ -58,6 +58,13 @@ export function isTerminalDeploymentStatus(status: Status) {
   return status === "deployed" || status === "error" || status === "timed_out";
 }
 
+/**
+ * The next state, or null when the job belongs to an older poll or this one
+ * has settled. The generation is guard enough: Convex runs a scheduled action
+ * at most once and each run schedules at most one successor, so a generation
+ * never has two jobs. The caller must not store the attempt, because every
+ * write to the session re-runs the queries that read it.
+ */
 export function advanceDeploymentPoll(
   current: {
     deploymentPoll?: Poll;
@@ -70,9 +77,7 @@ export function advanceDeploymentPoll(
   const poll = current.deploymentPoll;
   if (
     poll
-      ? poll.phase !== "polling" ||
-        poll.generation !== generation ||
-        poll.attempt !== attempt
+      ? poll.phase !== "polling" || poll.generation !== generation
       : generation !== 0
   )
     return null;
@@ -91,11 +96,11 @@ export function advanceDeploymentPoll(
     (!finished ||
       observed?.awaitingAlias === true ||
       (!observed && !current.deploymentUrl));
-  const deploymentPoll: Poll = retry
-    ? { phase: "polling", generation, attempt: attempt + 1 }
-    : { phase: "settled", generation };
   return {
-    deploymentPoll,
+    deploymentPoll: {
+      phase: retry ? ("polling" as const) : ("settled" as const),
+      generation,
+    },
     deploymentStatus: last && !finished ? ("timed_out" as const) : status,
     deploymentUrl:
       last && !finished ? undefined : (observed?.url ?? current.deploymentUrl),
