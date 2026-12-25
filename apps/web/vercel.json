@@ -4,7 +4,7 @@
       "eva/**": false
     }
   },
-  "installCommand": "cd ../.. && HUSKY=0 pnpm install --frozen-lockfile --filter @eva/web...",
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile --filter @eva/web...",
   "buildCommand": "sh build-vercel.sh",
   "redirects": [
     {

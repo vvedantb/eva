@@ -106,7 +106,7 @@ function SessionRow({
       onRenameRequest={onRenameRequest}
       onMarkDoneRequest={(target) => onMarkDoneRequest(target, repo)}
       onForkNavigate={(segment) => {
-        navigate({ to: `${repoBasePaths(repo)[0]}/sessions/${segment}` });
+        void navigate({ to: `${repoBasePaths(repo)[0]}/sessions/${segment}` });
         onNavigate?.();
       }}
       app={showApp ? repo : undefined}

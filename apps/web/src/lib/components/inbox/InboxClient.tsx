@@ -10,6 +10,7 @@ import {
   type InboxRow,
 } from "@eva/shared/inbox";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
+import { cn } from "@vvedantb/ui";
 import { usePageTitleSync } from "@/lib/contexts/PageTitleContext";
 import { inboxSelectedParser } from "@/lib/search-params";
 import { PageHeader } from "@/lib/components/PageHeader";
@@ -21,6 +22,7 @@ import {
   InboxPagePreview,
 } from "@/lib/components/inbox/InboxPagePreview";
 import { useDismissNotification } from "@/lib/components/notifications/useDismissNotification";
+import { usePageEntrance } from "@/lib/firstLoad";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
@@ -29,6 +31,7 @@ export function InboxClient({
 }: {
   repoId?: Id<"githubRepos">;
 } = {}) {
+  const animated = usePageEntrance();
   const navigate = useNavigate();
   usePageTitleSync("Inbox");
   const waiting = useQuery(
@@ -51,7 +54,7 @@ export function InboxClient({
 
   const open = (row: InboxRow) => {
     if (row.href && isInternalAppHref(row.href)) {
-      navigate(hrefToNavigateOptions(row.href));
+      void navigate(hrefToNavigateOptions(row.href));
     }
   };
 
@@ -60,7 +63,7 @@ export function InboxClient({
     const index = rows.findIndex((r) => r.key === row.key);
     const next = rows[index + 1] ?? rows[index - 1];
     dismissNotification(row.dismissId);
-    if (row.key === selected?.key) select(next);
+    if (row.key === selected?.key) void select(next);
   };
 
   const answer = (row: InboxRow) => answerInInboxFrame(frameRef.current, row);
@@ -69,9 +72,9 @@ export function InboxClient({
     const index = selected ? list.findIndex((r) => r.key === selected.key) : -1;
     if (command === "next" || command === "previous") {
       const step = command === "next" ? 1 : -1;
-      select(list[Math.min(Math.max(index + step, 0), list.length - 1)]);
+      void select(list[Math.min(Math.max(index + step, 0), list.length - 1)]);
     } else if (command === "clear") {
-      setSelectedKey(null);
+      void setSelectedKey(null);
     } else if (selected) {
       if (command === "open") open(selected);
       else if (command === "dismiss") dismiss(selected);
@@ -91,7 +94,12 @@ export function InboxClient({
   });
 
   return (
-    <div className="flex-1 h-full min-h-0 overflow-hidden animate-in fade-in duration-300">
+    <div
+      className={cn(
+        "flex-1 h-full min-h-0 overflow-hidden",
+        animated && "animate-in fade-in duration-300",
+      )}
+    >
       <ResizablePanelLayout
         storageKey="inbox-split"
         leftDefaultSize="36%"

@@ -130,7 +130,7 @@ export function SnapshotsClient({
 
   const handleSnapshotsTabChange = (value: string) => {
     if (!isSnapshotSettingsTab(value)) return;
-    navigate({
+    void navigate({
       to: toInternalRepoHref(`${basePath}/settings/snapshots/${value}`),
     });
   };
@@ -215,7 +215,11 @@ function SnapshotConfigurationTab({
   const isEnabled = snapshot?.enabled === true;
 
   const handleScheduleChange = (newSchedule: string) => {
-    saveRepoSnapshot({ repoId, schedule: newSchedule });
+    void catchMutationError(
+      saveRepoSnapshot({ repoId, schedule: newSchedule }),
+      "Couldn't save the schedule",
+      "snapshot-schedule",
+    );
   };
 
   return (

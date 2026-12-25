@@ -1371,12 +1371,13 @@ export const handleMcpRequest = internalAction({
         const method = request?.method;
         const handshake =
           method === "initialize" ||
+          method === "server/discover" ||
           method === "notifications/initialized" ||
           method === "ping";
         const name = method === "tools/call" ? request?.params?.name : undefined;
         const catalog =
           !handshake && (name === undefined || name === "execute" || name === "search_tools");
-        const discover = catalog || method === "initialize" || name?.startsWith(SUPABASE_PREFIX);
+        const discover = catalog || name?.startsWith(SUPABASE_PREFIX);
         const [owner, user] = await Promise.all([
           !handshake && (entityId !== undefined || chatId !== undefined)
             ? ctx.runQuery(internal.mcp.projectQueries.resolveCallerOwner, { entityId, chatId })
@@ -1408,9 +1409,7 @@ export const handleMcpRequest = internalAction({
         const server = new McpServer(
           evaMcpServerInfo(process.env.WEB_APP_URL),
           {
-            instructions: evaMcpInstructions({
-              hasSupabase: supabase.length > 0,
-            }),
+            instructions: evaMcpInstructions(),
           },
         );
         if (handshake) {

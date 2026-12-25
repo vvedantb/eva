@@ -50,7 +50,7 @@ export function TriggerSection({
           value={trigger.kind}
           onValueChange={(value) => {
             if (value === trigger.kind) return;
-            onChange(triggerForKind(value === "event" ? "event" : "cron"));
+            void onChange(triggerForKind(value === "event" ? "event" : "cron"));
           }}
         >
           <TabsList>

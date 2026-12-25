@@ -179,7 +179,7 @@ export function DocContentTab({
       const now = Date.now();
       if (now - lastTouchDraftRef.current > 30_000) {
         lastTouchDraftRef.current = now;
-        touchDraft({ docId: doc._id });
+        void touchDraft({ docId: doc._id });
       }
 
       if (idleTimerRef.current) clearTimeout(idleTimerRef.current);

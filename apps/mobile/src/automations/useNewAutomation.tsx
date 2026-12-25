@@ -30,7 +30,7 @@ export function useNewAutomation(fixedRepoId?: Id<"githubRepos">) {
     const trimmed = title.trim();
     if (!repoId || !trimmed || creating) return;
     setCreating(true);
-    create({ repoId, title: trimmed })
+    void create({ repoId, title: trimmed })
       .then((automationId) => {
         close();
         router.push({ pathname: "/automation/[automationId]", params: { automationId, repo: repoId, tab: "settings" } });

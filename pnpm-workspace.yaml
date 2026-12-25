@@ -39,20 +39,7 @@ minimumReleaseAgeExclude:
   # 2026-09-23 and the SDK tracks the sandbox API closely, so the 7-day soak
   # would keep eva a week behind every provider-side change we depend on.
   - "@vercel/sandbox"
-  # tsrs 7.1.0-beta.tsrs2 (oxc's Rust port of TypeScript 7) published 2026-11-16;
-  # it runs every typecheck script, 2.4-3.5x faster than tsc-rs here. Drop after 2026-11-23.
+  # tsrs 7.1.0 published 2026-12-18 18:41 UTC: the first release whose type-aware
+  # linting works with oxlint 1.99. Drop after 2026-12-25.
   - tsrs
   - "@tsrs/*"
-  # vite 8.4.4 (rolldown 1.5) published 2026-12-15; enables stable
-  # codeSplitting.inlineChunks. Drop after 2026-12-22.
-  - vite
-  - rolldown
-  - "@rolldown/*"
-  # vite 8.4.4 / rolldown 1.5 pulls @oxc-project/types 0.163 (2026-12-14).
-  - "@oxc-project/*"
-  # @vvedantb/redline optional peer; re-resolving the lockfile after the
-  # vite bump re-selects playwright 1.66 (2026-12-10).
-  - playwright
-  - playwright-core
-  # vite 8.4.4 depends on postcss ^8.5.35 (published 2026-12-11).
-  - postcss

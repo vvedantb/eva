@@ -283,9 +283,9 @@ export function PreviewNavBar({
       return;
     }
     if (document.fullscreenElement) {
-      document.exitFullscreen();
+      void document.exitFullscreen();
     } else {
-      containerRef.current?.requestFullscreen();
+      void containerRef.current?.requestFullscreen();
     }
   }
 

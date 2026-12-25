@@ -77,7 +77,7 @@ function EntryForm({
     }
     setError("");
     setSubmitting(true);
-    onSubmit(value.trim()).then((failure) => {
+    void onSubmit(value.trim()).then((failure) => {
       if (failure === null) {
         finish();
         return;

@@ -167,13 +167,13 @@ function StatusTab({
   const busy = building || isRunning || isSeeding;
   const rebuild = () => {
     setBuilding(true);
-    startBuild({ repoSnapshotId: snapshot._id, appRepoId: app._id })
+    void startBuild({ repoSnapshotId: snapshot._id, appRepoId: app._id })
       .catch(() => undefined)
       .then(() => setBuilding(false));
   };
   const cancel = (buildId: Id<"snapshotBuilds">) => {
     setCancelling(true);
-    cancelBuild({ buildId })
+    void cancelBuild({ buildId })
       .catch(() => toast.error("Couldn't cancel build", { id: "snapshot-build-cancel" }))
       .then(() => setCancelling(false));
   };
@@ -393,7 +393,7 @@ function BuildRow({ build, expanded, onToggle }: { build: Build; expanded: boole
             disabled={cancelling}
             onPress={() => {
               setCancelling(true);
-              cancelBuild({ buildId: build._id })
+              void cancelBuild({ buildId: build._id })
                 .catch(() => toast.error("Couldn't cancel build", { id: "snapshot-build-cancel" }))
                 .then(() => setCancelling(false));
             }}

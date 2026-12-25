@@ -140,7 +140,7 @@ export const MentionTextarea = forwardRef<
 
   const handleSkillChipClick = (_skillId: string) => {
     if (simpleChatActivity || !skillsSettingsHref) return;
-    navigate({ to: skillsSettingsHref });
+    void navigate({ to: skillsSettingsHref });
   };
 
   return (

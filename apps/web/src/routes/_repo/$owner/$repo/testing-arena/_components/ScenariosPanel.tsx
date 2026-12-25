@@ -87,7 +87,7 @@ export function ScenariosPanel({
         <Switch
           checked={prRunsEnabled}
           onCheckedChange={(enabled) => {
-            catchMutationError(
+            void catchMutationError(
               setPrRuns({ docId, enabled }),
               "Couldn't update PR runs",
               "arena-pr-runs",
@@ -177,7 +177,7 @@ function ScenarioRow({ scenario }: { scenario: Scenario }) {
             size="icon-xs"
             variant="ghost"
             onClick={() => {
-              catchMutationError(
+              void catchMutationError(
                 remove({ scenarioId: scenario._id }),
                 "Couldn't delete scenario",
                 "arena-scenario-remove",
