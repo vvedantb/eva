@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, setSystemTime, test } from "bun:test";
 import type { Id } from "@eva/backend";
 import type { MentionItem } from "@eva/shared";
 import type { Watch } from "convex/react";
@@ -92,6 +92,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  setSystemTime();
 });
 
 const show = (node: ReactNode) =>
@@ -194,7 +195,7 @@ test("the phone composer loads # rows on the first #", async () => {
   expect(composer?.menu?.rows.map((item) => item.label)).toEqual(["Apple", "Zebra"]);
 });
 
-test("a failed load says No matches, and the next # tries again", async () => {
+test("a failed load says No matches once, and a later # loads again with a spinner", async () => {
   const box = (value: string) =>
     renderEmbedMentionInput({ repoId: repo("failing"), value, onValueChange: () => {} });
   await show(box("#"));
@@ -202,12 +203,15 @@ test("a failed load says No matches, and the next # tries again", async () => {
   await client.fail();
   expect(spinner()).toBeNull();
   expect(text()).toContain("No matches.");
+  await show(box("#a"));
+  expect(client.calls).toEqual(["mentions:listData"]);
+
+  setSystemTime(new Date(Date.now() + 3_000));
   await show(box(""));
-  await client.fail();
-  const tried = client.calls.length;
-  expect(tried).toBeLessThanOrEqual(2);
   await show(box("#"));
-  expect(client.calls.length).toBe(tried + 1);
+  expect(client.calls).toHaveLength(2);
+  expect(spinner()).not.toBeNull();
+  expect(text()).not.toContain("No matches.");
   await client.answer([row("Apple")]);
   expect(options()[0]).toContain("Apple");
 });
