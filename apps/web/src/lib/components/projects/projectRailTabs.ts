@@ -1,12 +1,12 @@
 import { PROJECT_FIXED_TAB_LABEL } from "@eva/shared/projectView";
-import { IconAdjustmentsHorizontal, IconChecklist } from "@tabler/icons-react";
+import { IconInfoCircle, IconChecklist } from "@tabler/icons-react";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
 import { PROJECT_DETAILS_TAB } from "./projectSandboxTabs";
 
 export const PROJECT_DETAILS_RAIL_TAB: SandboxTabDescriptor = {
   value: PROJECT_DETAILS_TAB,
   label: PROJECT_FIXED_TAB_LABEL.overview,
-  icon: { kind: "component", Icon: IconAdjustmentsHorizontal },
+  icon: { kind: "component", Icon: IconInfoCircle },
 };
 
 export function projectTasksRailTab(

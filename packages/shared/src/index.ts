@@ -251,10 +251,7 @@ export {
   draftPrompt,
   draftsAfterRemove,
 } from "./draftVisibility";
-export {
-  archiveCopy,
-  type ArchivableKind,
-} from "./archive";
+export { archiveCopy, type ArchivableKind } from "./archive";
 export {
   asProjectTaskSource,
   chatSourceKindLabel,
@@ -265,10 +262,7 @@ export {
   type ChatSourceLabelFields,
   type OwnerLabelKind,
 } from "./chatSourceLabel";
-export {
-  standupEntryHeading,
-  standupEntryTime,
-} from "./standup";
+export { standupEntryHeading, standupEntryTime } from "./standup";
 export {
   BOARD_SHOWS,
   BOARD_SHOW_LABELS,
@@ -403,6 +397,7 @@ export {
   headerBlocker,
   mergeBlocker,
   mergeButtonLabel,
+  mergeChipLabel,
   parseGithubItemLink,
   prNumberFromGithubUrl,
   prReviewers,

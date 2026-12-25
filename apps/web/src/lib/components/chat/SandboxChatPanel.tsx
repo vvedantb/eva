@@ -32,6 +32,7 @@ import { SubagentThreadLayer } from "./SubagentThreadLayer";
 import { OwnerContextUsage } from "@/lib/components/context-usage";
 import { ViewPrsChip } from "./ViewPrsChip";
 import { RecapChatChip } from "./RecapChatChip";
+import { MergePrChip } from "./MergePrChip";
 import { ResolveConflictsChip } from "./ResolveConflictsChip";
 import type { ReactNode } from "react";
 import { ThreadTurnStatus } from "@/lib/components/chat/replies/ThreadTurnStatus";
@@ -121,7 +122,8 @@ export function SandboxChatPanel({
     api.queuedMessages.listByParent,
     liveParentId ? { parentId: liveParentId } : "skip",
   );
-  const liveStreamId = active && streamingEntityId ? streamingEntityId : undefined;
+  const liveStreamId =
+    active && streamingEntityId ? streamingEntityId : undefined;
   const chatStreaming = useHeldResult(
     useStreamingActivity(liveStreamId),
     liveStreamId ?? null,
@@ -273,7 +275,9 @@ export function SandboxChatPanel({
         streamingActivity={streaming?.currentActivity}
         streamingContent={streaming?.currentContent}
         streamingPendingQuestion={streaming?.pendingQuestion}
-        blockingQuestion={threadTurn ? undefined : (blockingQuestion ?? undefined)}
+        blockingQuestion={
+          threadTurn ? undefined : (blockingQuestion ?? undefined)
+        }
         onAnswerBlockingQuestion={handleAnswerBlockingQuestion}
         pinnedQuestion={pinnedQuestion ?? undefined}
         onClosePinnedQuestion={handleClosePinnedQuestion}
@@ -341,6 +345,7 @@ export function SandboxChatPanel({
                 sessionId={binding.prOwner.sessionId}
               />
             ) : null}
+            {isExecuting ? null : <MergePrChip owner={binding.prOwner} />}
             {parentId && messages && messages.length > 0 ? (
               <RecapChatChip parentId={parentId} />
             ) : null}

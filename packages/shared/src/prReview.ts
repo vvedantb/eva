@@ -133,7 +133,9 @@ export function mergeBlocker(overview: PrOverview): PrBlocker | null {
     };
   }
 
-  const stackReason = overview.stack ? stackBlockingReason(overview.stack) : null;
+  const stackReason = overview.stack
+    ? stackBlockingReason(overview.stack)
+    : null;
   if (stackReason !== null) {
     return {
       kind: "stack",
@@ -231,7 +233,10 @@ export function canMergePr(overview: PrOverview): boolean {
 
 export type MergeMethod = "merge" | "squash" | "rebase";
 
-export const MERGE_METHODS: ReadonlyArray<{ value: MergeMethod; label: string }> = [
+export const MERGE_METHODS: ReadonlyArray<{
+  value: MergeMethod;
+  label: string;
+}> = [
   { value: "squash", label: "Squash and merge" },
   { value: "merge", label: "Create a merge commit" },
   { value: "rebase", label: "Rebase and merge" },
@@ -295,6 +300,12 @@ export function mergeButtonLabel(overview: PrOverview): string {
   return count > 1 ? `Merge ${count} PRs` : "Merge";
 }
 
+/** The composer chip names what it merges; the review page's button sits on the PR already. */
+export function mergeChipLabel(overview: PrOverview): string {
+  const label = mergeButtonLabel(overview);
+  return label === "Merge" ? "Merge PR" : label;
+}
+
 export function revertSessionRequest(overview: PrOverview): {
   title: string;
   message: string;
@@ -311,7 +322,11 @@ export function revertSessionRequest(overview: PrOverview): {
   };
 }
 
-export function githubPrUrl(owner: string, repoName: string, prNumber: number): string {
+export function githubPrUrl(
+  owner: string,
+  repoName: string,
+  prNumber: number,
+): string {
   return `https://github.com/${owner}/${repoName}/pull/${prNumber}`;
 }
 

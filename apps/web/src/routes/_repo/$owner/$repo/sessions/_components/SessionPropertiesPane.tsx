@@ -4,7 +4,7 @@ import {
   isPendingSession,
   SESSION_PROPERTIES_TAB,
 } from "@eva/shared/quickTaskSessionPage";
-import { IconAdjustmentsHorizontal } from "@tabler/icons-react";
+import { IconInfoCircle } from "@tabler/icons-react";
 import { CenteredSpinner } from "@vvedantb/ui";
 import { FieldsSection } from "@/lib/components/fields/FieldsSection";
 import { KeepAlivePane } from "@/lib/components/sandbox/KeepAlivePane";
@@ -16,7 +16,7 @@ import type { SandboxTabDescriptor } from "./SandboxTabTrigger";
 export const PROPERTIES_RAIL_TAB: SandboxTabDescriptor = {
   value: SESSION_PROPERTIES_TAB,
   label: "Properties",
-  icon: { kind: "component", Icon: IconAdjustmentsHorizontal },
+  icon: { kind: "component", Icon: IconInfoCircle },
 };
 
 export function SessionPropertiesPane({

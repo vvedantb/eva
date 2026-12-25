@@ -23,6 +23,7 @@ export function ComposerSuggestions({
   completion,
   onUseCompletion,
   onResolveConflicts,
+  merge,
   onRecap,
 }: {
   onPaste: () => void;
@@ -33,10 +34,11 @@ export function ComposerSuggestions({
   completion?: string;
   onUseCompletion?: (text: string) => void;
   onResolveConflicts?: () => void;
+  merge?: { label: string; onPress: () => void };
   onRecap?: () => void;
 }) {
   const hasImage = useClipboardHasImage();
-  const hasActions = onResolveConflicts !== undefined || onRecap !== undefined;
+  const hasActions = onResolveConflicts !== undefined || merge !== undefined || onRecap !== undefined;
   if (!hasActions && !hasImage && skills.length === 0 && prediction === null && completion === undefined) return null;
   return (
     <Animated.View entering={CHIP_ENTER}>
@@ -44,6 +46,11 @@ export function ComposerSuggestions({
         {onResolveConflicts ? (
           <Suggestion suggestion="Resolve conflicts" onPress={onResolveConflicts} testID="resolve-conflicts-chip">
             Resolve conflicts
+          </Suggestion>
+        ) : null}
+        {merge ? (
+          <Suggestion suggestion={merge.label} onPress={merge.onPress} testID="merge-pr-chip">
+            {merge.label}
           </Suggestion>
         ) : null}
         {onRecap ? (
