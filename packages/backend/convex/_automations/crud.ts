@@ -169,6 +169,7 @@ export const update = authMutation({
     shared: v.optional(v.boolean()),
     sendEmail: v.optional(v.boolean()),
     autoStartTasks: v.optional(v.boolean()),
+    autoMerge: v.optional(v.boolean()),
     emailAutoSend: v.optional(v.boolean()),
   },
   returns: v.null(),
@@ -237,6 +238,7 @@ export const update = authMutation({
     if (args.autoStartTasks !== undefined) {
       patch.autoStartTasks = args.autoStartTasks;
     }
+    if (args.autoMerge !== undefined) patch.autoMerge = args.autoMerge;
     if (args.emailAutoSend !== undefined)
       patch.emailAutoSend = args.emailAutoSend;
 

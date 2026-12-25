@@ -537,6 +537,20 @@ const prLifecycleTransitionValidator = v.union(
   v.object({ kind: v.literal("draft") }),
 );
 
+/** Eva's own merge of an automation's PR. No value: not tried yet. */
+export const prAutoMergeValidator = v.union(
+  v.object({
+    kind: v.literal("merging"),
+    headSha: v.string(),
+    startedAt: v.number(),
+  }),
+  v.object({
+    kind: v.literal("held"),
+    headSha: v.string(),
+    reason: v.string(),
+  }),
+);
+
 export const pullRequestFields = {
   repoId: v.id("githubRepos"),
   prUrl: v.string(),
@@ -550,6 +564,7 @@ export const pullRequestFields = {
   origin: prOriginValidator,
   owner: prOwnerValidator,
   watch: v.optional(prWatchValidator),
+  autoMerge: v.optional(prAutoMergeValidator),
   lifecycle: v.optional(
     v.object({ wanted: prLifecycleTransitionValidator, startedAt: v.number() }),
   ),
@@ -988,6 +1003,7 @@ export const repoEventKindValidator = v.union(
   v.literal("mentioned"),
   v.literal("production_alert"),
   v.literal("deploy_failed"),
+  v.literal("main_ci_failed"),
 );
 
 export const automationTriggerValidator = v.union(
@@ -1019,6 +1035,7 @@ export const automationFields = {
   shared: v.optional(v.boolean()),
   sendEmail: v.optional(v.boolean()),
   autoStartTasks: v.optional(v.boolean()),
+  autoMerge: v.optional(v.boolean()),
   alertSecretHash: v.optional(v.string()),
   emailAutoSend: v.optional(v.boolean()),
   cronJobId: v.optional(v.string()),
@@ -1042,6 +1059,12 @@ export const automationRunEmailValidator = v.object({
   attempt: v.optional(v.number()),
 });
 
+/** What a run did about a red default branch, and for which checks. */
+export const automationRunCiFixValidator = v.object({
+  kind: v.union(v.literal("started"), v.literal("gave_up")),
+  failedChecks: v.array(v.string()),
+});
+
 export const automationRunFields = {
   automationId: v.id("automations"),
   repoId: v.id("githubRepos"),
@@ -1062,6 +1085,7 @@ export const automationRunFields = {
   targetUrl: v.optional(v.string()),
   eventCursor: v.optional(v.number()),
   createdSessionId: v.optional(v.id("sessions")),
+  ciFix: v.optional(automationRunCiFixValidator),
   superseded: v.optional(v.boolean()),
   headSha: v.optional(v.string()),
   headShas: v.optional(v.array(v.string())),

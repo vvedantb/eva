@@ -229,7 +229,7 @@ async function remarksForAgent(
 const MERGEABLE_READS = 3;
 const MERGEABLE_WAIT_MS = 5_000;
 
-async function readPullRequest(ref: RepoRef, prNumber: number) {
+export async function readPullRequest(ref: RepoRef, prNumber: number) {
   const read = () => queryPullRequest(ref, prNumber);
   let pr = await read();
   for (

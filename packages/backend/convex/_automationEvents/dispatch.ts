@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import {
   internalMutation,
   internalQuery,
@@ -19,8 +19,9 @@ import { insertAutomationTask } from "../_automations/findings";
 import {
   ALERT_DEDUPE_WINDOW_MS,
   ciPassedValidator,
-  DEPLOY_FIX_HOLD_MS,
   EVENT_DEBOUNCE_MS,
+  FIX_HOLD_MS,
+  MAX_MAIN_CI_FIXES,
   repoEventKey,
   repoEventTargetUrl,
   alertValidator,
@@ -39,6 +40,8 @@ import { syncCheckRunLater } from "../_automations/checkRun";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator } from "../_validators/enums";
 import { fireRoutineEvents } from "../_projects/routineRun";
+import { createNotification } from "../notifications";
+import { repoBasePath } from "@eva/shared";
 
 function headShaList(headSha: string | undefined): string[] | undefined {
   return headSha === undefined ? undefined : [headSha];
@@ -83,14 +86,17 @@ async function runsForKey(
   );
 }
 
-async function hasOpenDeployFix(
+async function hasOpenFix(
   db: DatabaseReader,
   run: Doc<"automationRuns">,
 ): Promise<boolean> {
-  if (run.eventKind !== "deploy_failed" || run.eventKey === undefined) {
+  if (
+    (run.eventKind !== "deploy_failed" && run.eventKind !== "main_ci_failed") ||
+    run.eventKey === undefined
+  ) {
     return false;
   }
-  const since = Date.now() - DEPLOY_FIX_HOLD_MS;
+  const since = Date.now() - FIX_HOLD_MS;
   const runs = await runsForKey(db, run.automationId, run.eventKey);
   const sessions = await Promise.all(
     runs.flatMap(({ createdSessionId, startedAt }) =>
@@ -465,23 +471,97 @@ export const createTaskForEvent = internalMutation({
     const automation = await ctx.db.get(run.automationId);
     const repo = automation ? await ctx.db.get(automation.repoId) : null;
     if (!automation || !repo) return null;
-    if (await hasOpenDeployFix(ctx.db, run)) return null;
+    if (await hasOpenFix(ctx.db, run)) return null;
+    return await openTask(ctx, { run, automation, repo, ...args });
+  },
+});
 
-    const { sessionId, numId } = await insertAutomationTask(ctx, {
-      automation,
-      repo,
+async function openTask(
+  ctx: MutationCtx,
+  params: {
+    run: Doc<"automationRuns">;
+    automation: Doc<"automations">;
+    repo: Doc<"githubRepos">;
+    title: string;
+    description: string;
+  },
+): Promise<{ sessionId: Id<"sessions">; numId: number }> {
+  const { run, automation, repo, title, description } = params;
+  const { sessionId, numId } = await insertAutomationTask(ctx, {
+    automation,
+    repo,
+    userId: automation.createdBy,
+    title,
+    description,
+  });
+  await ctx.db.patch(run._id, { createdSessionId: sessionId });
+  if (automation.autoStartTasks !== false) {
+    await ctx.scheduler.runAfter(0, internal.automations.autoStartTask, {
+      sessionId,
       userId: automation.createdBy,
-      title: args.title,
-      description: args.description,
     });
-    await ctx.db.patch(args.runId, { createdSessionId: sessionId });
-    if (automation.autoStartTasks !== false) {
-      await ctx.scheduler.runAfter(0, internal.automations.autoStartTask, {
-        sessionId,
-        userId: automation.createdBy,
-      });
+  }
+  return { sessionId, numId };
+}
+
+const mainCiFixValidator = v.union(
+  v.object({ kind: v.literal("started"), numId: v.number() }),
+  v.object({ kind: v.literal("fix_open") }),
+  v.object({ kind: v.literal("gave_up") }),
+);
+
+/** One fix session at a time, and at most `MAX_MAIN_CI_FIXES` for one check. */
+export const startMainCiFix = internalMutation({
+  args: {
+    runId: v.id("automationRuns"),
+    title: v.string(),
+    description: v.string(),
+    failedChecks: v.array(v.string()),
+  },
+  returns: mainCiFixValidator,
+  handler: async (ctx, args): Promise<Infer<typeof mainCiFixValidator>> => {
+    const run = await ctx.db.get(args.runId);
+    const automation = run ? await ctx.db.get(run.automationId) : null;
+    const repo = automation ? await ctx.db.get(automation.repoId) : null;
+    if (!run || run.eventKey === undefined || !automation || !repo) {
+      throw new Error("The automation or its repo is gone");
     }
-    return { sessionId, numId };
+    if (await hasOpenFix(ctx.db, run)) return { kind: "fix_open" };
+
+    const { failedChecks } = args;
+    const since = Date.now() - FIX_HOLD_MS;
+    const earlier = (
+      await runsForKey(ctx.db, run.automationId, run.eventKey)
+    ).flatMap(({ ciFix, startedAt }) =>
+      ciFix !== undefined &&
+      startedAt >= since &&
+      ciFix.failedChecks.some((name) => failedChecks.includes(name))
+        ? [ciFix.kind]
+        : [],
+    );
+    if (
+      earlier.filter((kind) => kind === "started").length >= MAX_MAIN_CI_FIXES
+    ) {
+      await ctx.db.patch(run._id, { ciFix: { kind: "gave_up", failedChecks } });
+      if (!earlier.includes("gave_up")) {
+        await createNotification(ctx, {
+          userId: automation.createdBy,
+          title: `CI is still red on ${repo.owner}/${repo.name}`,
+          message: `Eva stopped after ${MAX_MAIN_CI_FIXES} fixes for: ${failedChecks.join(", ")}`,
+          repoId: repo._id,
+          href:
+            automation.numId === undefined
+              ? undefined
+              : `${repoBasePath(repo)}/automations/${automation.numId}/latest`,
+          urgency: "high",
+        });
+      }
+      return { kind: "gave_up" };
+    }
+
+    await ctx.db.patch(run._id, { ciFix: { kind: "started", failedChecks } });
+    const { numId } = await openTask(ctx, { run, automation, repo, ...args });
+    return { kind: "started", numId };
   },
 });
 

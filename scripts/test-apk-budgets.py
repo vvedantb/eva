@@ -41,7 +41,7 @@ class ReleaseBudgets(unittest.TestCase):
         self.check_apk("--report-only", "--build-seconds", str(limit + 1))
 
     def test_packaging(self):
-        limit = 18541326 + 4096
+        limit = 18546314 + 4096
         self.check_apk(apk_bytes=limit)
         self.assertIn("budget exceeded", self.check_apk(apk_bytes=limit + 1, expected=1))
         self.assertIn("arm64", self.check_apk(abi="x86_64", expected=1))
