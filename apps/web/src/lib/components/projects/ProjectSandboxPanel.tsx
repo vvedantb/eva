@@ -156,7 +156,12 @@ export function ProjectSandboxPanel({
   const { artifactCount } = useSourceArtifacts(artifactSource);
   const { documentCount } = useSourceDocuments(artifactSource);
 
-  const fileList = useSandboxFileList({ sandboxId, repoId, isActive });
+  const taskFileList = useSandboxFileList({
+    sandboxId: selectedTask?.sandboxId,
+    repoId: selectedTask?.repoId ?? repoId,
+    isActive: selectedTask?.sandboxStatus === "active",
+    isOpen: false,
+  });
 
   const leadingTab = (tab: ProjectPanelLeadingTab): SandboxTabDescriptor => {
     if (tab === "tasks") return tasksTab;
@@ -208,7 +213,7 @@ export function ProjectSandboxPanel({
             artifactCount={artifactCount}
             documentCount={documentCount}
             agentBrowsingAt={rail.agentBrowsingAt}
-            fileList={fileList}
+            fileList={taskFileList}
             consoleDock={panes.consoleDock}
             terminalPanel={terminalPanel}
           />
