@@ -73,7 +73,7 @@ import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AttachButton } from "@/chat/AttachButton";
@@ -134,6 +134,7 @@ import { MessageDetails, type Sentiment } from "@/chat/MessageDetails";
 import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
 import { ChatAsksPanel } from "@/chat/ChatAsksPanel";
 import { PendingQuotesPanel, type Quotes, ReplyQuote, useQuotes } from "@/chat/Quotes";
+import { FloatingChips } from "@/chat/FloatingChips";
 import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
 import { PendingReviewCommentChips } from "@/chat/PendingReviewCommentChips";
 import { BackgroundProcessesChip } from "@/chat/BackgroundProcessesChip";
@@ -515,7 +516,6 @@ export default function ChatScreen() {
         ) : null}
         <SeenRowsContext.Provider value={seenRows}>
         <SwipeDetailsProvider>
-        <View className="flex-1" style={{ marginBottom: -floatingChipsHeight }}>
         <ConversationList
           inverted
           onViewableItemsChanged={seenRows.onViewableItemsChanged}
@@ -641,12 +641,10 @@ export default function ChatScreen() {
             );
           }}
         />
-        </View>
         </SwipeDetailsProvider>
       </SeenRowsContext.Provider>
         {restore.dialog}
         {quotes.sheet}
-        <ConversationDock pointerEvents="box-none">
           {me ? (
           <ChatDock
             target={target}
@@ -700,8 +698,9 @@ export default function ChatScreen() {
             onOpenThread={openThread}
           />
           ) : null}
-        </ConversationDock>
-        <ConversationScrollButton label="Scroll to end" icon={IconChevronDown} showLabel insets={{ right: 10 }} />
+        <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { bottom: floatingChipsHeight }]}>
+          <ConversationScrollButton label="Scroll to end" icon={IconChevronDown} showLabel insets={{ right: 10 }} />
+        </View>
       </Conversation>
       )}
     </View>
@@ -969,7 +968,7 @@ function ChatDock({
 
   return (
     <>
-      <View pointerEvents="box-none" onLayout={(event) => onFloatingChipsHeight(event.nativeEvent.layout.height)}>
+      <FloatingChips onHeight={onFloatingChipsHeight}>
         {showsComposer ? (
           <ComposerSuggestions
             onPaste={() => void attachments.paste()}
@@ -995,8 +994,8 @@ function ChatDock({
             onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
           />
         ) : null}
-      </View>
-      <View style={{ backgroundColor: EVA_THEME[scheme].background }}>{body}</View>
+      </FloatingChips>
+      <ConversationDock style={{ backgroundColor: EVA_THEME[scheme].background }}>{body}</ConversationDock>
     </>
   );
 }

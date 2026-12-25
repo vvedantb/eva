@@ -46,8 +46,8 @@ export function ComposerSuggestions({
   const hasActions = [onResolveConflicts, merge, onRecap, onAddToBoard, onMarkDone].some((action) => action !== undefined);
   if (!hasActions && !hasImage && skills.length === 0 && prediction === null && completion === undefined) return null;
   return (
-    <Animated.View entering={CHIP_ENTER}>
-      <Suggestions className="pb-2" contentContainerClassName="px-3">
+    <Animated.View entering={CHIP_ENTER} pointerEvents="box-none" style={{ alignItems: "flex-start", paddingBottom: 8 }}>
+      <Suggestions className="w-auto max-w-full" contentContainerClassName="px-3">
         {onResolveConflicts ? (
           <Suggestion suggestion="Resolve conflicts" onPress={onResolveConflicts} testID="resolve-conflicts-chip">
             Resolve conflicts

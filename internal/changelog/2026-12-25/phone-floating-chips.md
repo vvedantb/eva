@@ -9,5 +9,5 @@
 - The chips float: messages scroll behind them. The newest message still stops above them.
 
 ## Decisions
-- The list extends under the chip row by its measured height. Rejected placing the chips outside the dock's bounds, because Android would not scroll the row there.
+- The chip row is an overlay outside the dock (`FloatingChips`), so touches beside the chips reach the messages. Rejected a row inside the dock: its keyboard wrapper takes every touch.
 - The chips now sit above banners and panels, as on the web, so the composer area keeps one solid fill.
