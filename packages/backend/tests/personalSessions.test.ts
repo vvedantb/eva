@@ -129,6 +129,20 @@ describe("personal sessions", () => {
   );
 
   test(
+    "a private To Do marked as Done goes on the Board and cannot leave it",
+    async () => {
+      const f = await fixture();
+      const id = await f.submit("save");
+      await f.starter.mutation(api.sessions.updateStatus, { id, status: "done" });
+      expect(await f.boardIds()).toEqual([id]);
+      await expect(
+        f.starter.mutation(api.sessions.setOnBoard, { id, onBoard: false }),
+      ).rejects.toThrow("Only the person who started");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a PR does not put it on the Board",
     async () => {
       const f = await fixture();
