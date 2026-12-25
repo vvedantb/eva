@@ -137,9 +137,13 @@ export const confirmedDeleteArg = z
   );
 
 export async function mcpGetContext(
-  ctx: ActionCtx,
+  ctx: Pick<ActionCtx, "runQuery" | "runAction">,
   clerkUserId: string,
 ): Promise<{ userId: string }> {
+  const user = await ctx.runQuery(internal.auth.getUserByClerkId, {
+    clerkId: clerkUserId,
+  });
+  if (user) return { userId: user._id };
   return ctx.runAction(internal.mcp.nodeActions.getContext, { clerkUserId });
 }
 
