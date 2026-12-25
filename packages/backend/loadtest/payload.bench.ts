@@ -3,7 +3,7 @@ import workflow from "@convex-dev/workflow/test";
 import { transcriptOpenArgs } from "@eva/shared/chatTranscript";
 import { convexTest } from "convex-test";
 import { api, internal } from "../convex/_generated/api";
-import { DAILY_STANDUP_KEY } from "../convex/_automations/systemAutomations";
+import { DAILY_STANDUP_KEY } from "../convex/_automationEvents/labels";
 import { insertLog } from "../convex/_logs/resultEvents";
 import { loadProjectTaskRows } from "../convex/_projects/taskTable";
 import { readHandoffHistory } from "../convex/_shared/modelHandoff";
