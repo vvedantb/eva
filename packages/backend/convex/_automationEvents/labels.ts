@@ -16,6 +16,8 @@ export function triggerHasEvent(
 
 export const DEFAULT_ISSUE_LABEL = "eva";
 
+export const DAILY_STANDUP_KEY = "daily-standup";
+
 export const REPO_EVENT_LABELS: Record<RepoEventKind, string> = {
   ci_failed: "CI fails on an Eva PR",
   pr_feedback: "someone reviews an Eva PR",

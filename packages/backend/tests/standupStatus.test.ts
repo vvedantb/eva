@@ -2,7 +2,7 @@ import { convexTest } from "convex-test";
 import { expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import type { Doc } from "../convex/_generated/dataModel";
-import { DAILY_STANDUP_KEY } from "../convex/_automations/systemAutomations";
+import { DAILY_STANDUP_KEY } from "../convex/_automationEvents/labels";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 
