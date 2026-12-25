@@ -9,6 +9,7 @@ import {
   automationRunFields,
   changelogVoteFields,
   pullRequestFields,
+  prReviewFields,
   sessionFields,
   sessionRepoFields,
   repoGroupFields,
@@ -65,6 +66,7 @@ import {
   workProfileFields,
   projectTaskReportFields,
   projectTaskBatchFields,
+  projectEstimateFields,
   projectCoordinatorWakeFields,
   projectRoutineValidator,
   notificationFields,
@@ -120,6 +122,10 @@ const schema = defineSchema({
     ])
     .index("by_head_and_watch", ["headBranch", "watch.startedAt"]),
 
+  prReviews: defineTable(prReviewFields)
+    .index("by_pr_url", ["prUrl"])
+    .index("by_repo", ["repoId"]),
+
   agentTaskRunSummaries: defineTable({
     sessionId: v.optional(v.id("sessions")),
     repoId: v.id("githubRepos"),
@@ -168,6 +174,9 @@ const schema = defineSchema({
     .index("by_project_state_kind", ["projectId", "state", "kind"])
     .index("by_project", ["projectId"])
     .index("by_session_and_state", ["sessionId", "state"]),
+  projectEstimates: defineTable(projectEstimateFields).index("by_project", [
+    "projectId",
+  ]),
   projectTaskBatches: defineTable(projectTaskBatchFields).index("by_project", [
     "projectId",
   ]),

@@ -2076,6 +2076,7 @@ const launchArgs = {
   providerAccountId: v.optional(v.id("userProviderAccounts")),
   credentialOwnerUserId: v.optional(v.id("users")),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
+  readOnly: v.optional(v.boolean()),
 };
 
 const launchArgsValidator = v.object({
@@ -2127,6 +2128,8 @@ async function launchAgentOnSandbox(
   if (args.runId) {
     extraEnvVars.RUN_ID = args.runId;
   }
+  const readOnly = args.readOnly === true;
+  if (readOnly) extraEnvVars.EVA_READ_ONLY_AGENT = "1";
   if (args.outputSchema) {
     extraEnvVars.AI_OUTPUT_SCHEMA = args.outputSchema;
   }
@@ -2168,7 +2171,8 @@ async function launchAgentOnSandbox(
       claudeSessionId,
       providerAccountId: args.providerAccountId,
       credentialOwnerUserId: args.credentialOwnerUserId,
-      enableMcp: true,
+      enableMcp: !readOnly,
+      readOnlyGit: readOnly,
     },
   );
   await measureServer(ctx, "agentLaunch", launchStartedAt);

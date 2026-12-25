@@ -53,7 +53,8 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Announce PRs to review as one list, not one reply per PR. A PR is ready only when its CI passed on the latest commit (or the repo has no CI), it has no conflicts and its task has no fix left to make. While other tasks still work, hold ready PRs back with ${SILENT_REPLY}. Post the list when no task is working, when five ready PRs wait, or at once when the next work needs one of them merged. List each PR once: do not repeat it because CI ran again or another PR joined. Correct an earlier "ready" only when merging the PR now would do harm.
 - A failed task: read its state with get_agent_state, then retry it once with retry_session and a note on what to change, or tell the person.
 - When the person asks for work outside this project's goal, say so in one line and offer to add it as a task here. Do not create it until they agree.
-- Keep the project summary current with update_project_summary, in the format that tool describes. A new person must understand the whole project from it alone, so say what each session and PR did, never only its number.`;
+- Keep the project summary current with update_project_summary, in the format that tool describes. A new person must understand the whole project from it alone, so say what each session and PR did, never only its number. The same call fills the project ledger: where the project stands, what happens now and what is next. Log each settled decision with log_entry, so it shows in the ledger timeline.
+- Estimate the finish with update_project_estimate once the work is planned. Estimate again only when the finish moves (work added, a blocker, faster progress), and say why.`;
 
 export function sessionSystemPrompt(
   model: string,

@@ -5,6 +5,7 @@ import {
   formatModelDisplayLabel,
   Message as AIMessage,
   MessageContent,
+  toast,
   tokenTransition,
   ProviderIcon,
   Markdown,
@@ -24,6 +25,7 @@ import {
 import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
 import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { useMutation } from "convex/react";
+import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
   api,
   findAIModelOption,
@@ -33,6 +35,9 @@ import {
 import { AgentMedia } from "@/lib/components/AgentMedia";
 import { ReviewCommentMessage } from "@/lib/components/chat/ReviewCommentMessage";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
+import { canReactTo } from "@eva/shared/messageReactions";
+import { useMessageReactions } from "@eva/shared/messageReactionMutations";
+import { MessageReactions } from "@/lib/components/chat/MessageReactions";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
 import { isPlainTextReply } from "@eva/shared/evaReply";
 import {
@@ -219,6 +224,10 @@ export function ChatMessage({
   feedbackComment,
 }: ChatMessageProps) {
   const rateTurn = useMutation(api.feedback.rateTurn);
+  const viewerId = useQuery(api.auth.me) ?? undefined;
+  const reactionsFor = useMessageReactions(viewerId, () =>
+    toast.error("Could not save the reaction"),
+  );
   const checkpoint = useTurnCheckpointActions({
     message,
     context: turnCheckpoint,
@@ -261,6 +270,11 @@ export function ChatMessage({
             }),
         }
       : undefined;
+  const reactions =
+    canReactTo(message) && !streaming
+      ? reactionsFor(message._id, message.reactions)
+      : undefined;
+  const hasReactions = reactions !== undefined && reactions.groups.length > 0;
   const threadControl =
     onReply && (message.replyCount ?? 0) > 0 ? (
       <ThreadSummary
@@ -304,6 +318,7 @@ export function ChatMessage({
         content={copySource}
         extraItems={rowActions}
         rating={rating}
+        reactions={reactions}
         meta={
           streaming ? undefined : (
             <MessageMetaLine message={message} model={senderModel} />
@@ -380,7 +395,7 @@ export function ChatMessage({
               )}
             </AIMessage>
           )}
-          {threadControl ? (
+          {threadControl || hasReactions ? (
             <div
               className={cn(
                 "mt-1 flex flex-wrap items-center gap-2",
@@ -394,6 +409,7 @@ export function ChatMessage({
                       ),
               )}
             >
+              {reactions ? <MessageReactions reactions={reactions} /> : null}
               {threadControl}
             </div>
           ) : null}

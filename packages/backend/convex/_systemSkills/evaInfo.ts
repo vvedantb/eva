@@ -110,6 +110,7 @@ A merged PR does not close a session. Select "Mark as Done" when finished. A new
 - Attach up to ${MAX_CHAT_ATTACHMENTS} files per message, ${MAX_CHAT_ATTACHMENT_BYTES / BYTES_PER_MB} MB each.
 - A message sent while Eva works waits in the queue. From the queue, the user can edit it or send it at once to redirect the running turn.
 - The message menu (right-click, or long press on the phone) has Reply, Reply in thread, Copy link and Fork from here. Reply quotes the message above the message box and the answer stays in the main chat. A message replies to one message: a second Reply replaces the first. To quote several passages, select text in Eva's messages and press Cite. Fork starts a new chat with the transcript up to that message.
+- Hover a message on the web for three buttons: Add reaction, Reply and Message actions. Reactions are 👍 ✅ ❌ ❤️ 🎉 👀; they are also the top row of the right-click or long-press menu. Reactions show under the message; click one to add or remove your own. Eva can react to people's messages too. When Eva's latest message ends with a yes/no question, ✅ or ❌ on it answers "Yes" or "No" and starts her. No other reaction starts Eva, and none notifies anyone.
 - \`/goal <text>\` makes Claude keep working until the goal is met. \`/goal clear\` removes it. \`/compact\` summarises a long chat to free up context.
 - Stash saves the current draft for later.
 - The Log in the Documents tab lists the decisions, findings and changes of the chat. Use it to catch up.
@@ -140,6 +141,7 @@ To take back your own comment, open its menu and select Delete (on the phone, th
 ## Pull requests and reviews
 - Eva commits and pushes the chat's branch at the end of a turn, and opens a draft PR when there are commits.
 - Eva watches each PR of the chat. She wakes when checks fail, a reviewer comments, or the branch conflicts. Her reply is a few lines: what she changed and what you must decide.
+- Eva reviews each PR once, when its checks first pass (or 10 minutes after it opens, when the repo has no checks). A second model reads the requests and the diff in its own sandbox; it cannot run or change anything. It uses a connected Claude or Cursor account, a different one from the author's when possible, and counts towards that account's limits. Possible faults arrive in the chat, where Eva checks each one and fixes the real ones. Nothing shows when it finds nothing. It never blocks a merge, and "found nothing" does not mean "no faults".
 - "Mark PR ready" marks the PR ready for review.
 - Chips above the chat box: "Recap chat" summarises the chat. "Resolve conflicts" shows on a session or task while its open PR conflicts with the base branch.
 - [Reviews](${repoPath}/reviews) lists the pull requests, with the diff, the checks and an AI recap. The user can approve, request changes, comment and merge there.
@@ -149,7 +151,9 @@ To take back your own comment, open its menu and select Delete (on the phone, th
 ## Projects
 In the Work sidebar, open the arrow beside New session and select New project. Describe the goal in the project chat. The coordinator plans and creates the tasks but writes no code itself. Each task is a session with its own branch and PR. When a task finishes work from a preview comment, the coordinator answers in that comment's thread, with the screenshots and recordings of that change, and notifies the commenter. Other captures stay in the project chat. Project news stays in the project chat. The coordinator lists PRs to review together, when the running tasks finish, five are ready or the next work needs a merge. It posts failures and questions at once.
 - With one person in the chat, every message goes to Eva. With more people, she answers only @Eva.
-- Details, a tab in the panel beside Eva's chat, holds the project context, progress, summary and properties. On the phone it is a tab above the chat.
+- Details, a tab in the panel beside Eva's chat, holds the project context, the project ledger, progress, summary and properties. On the phone it is a tab above the chat.
+- The project ledger is a timeline of decisions, answers and finished tasks, then what happens now and what is next. "Show all" adds changes, research and notes.
+- The bar above it is the coordinator's time estimate: solid is time passed, the lighter end is the likely finish window. It appears after the first estimate. Each change is in the timeline with its reason. Ask Eva in the project chat to estimate again.
 - The coordinator keeps the project summary up to date. It explains the goal, the status, the decisions and what each finished session changed, with links to the sessions and PRs, so a new person can catch up from it alone.
 - The project Preview tab shows the project branch in its own sandbox.
 - Pick the coordinator's model in the project chat. The coordinator picks the model of each task it creates by how hard the work is: Sonnet for most work, Opus for hard work, Haiku for small mechanical work. Name a model in the project chat to choose it yourself, or change it in the task's chat.

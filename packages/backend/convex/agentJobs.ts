@@ -28,6 +28,10 @@ async function jobLogTitle(
       return (await ctx.db.get(owner.id))?.title ?? "Document";
     case "evaluation":
       return "Evaluation Report";
+    case "prReview": {
+      const review = await ctx.db.get(owner.id);
+      return review ? `Review of ${review.prUrl}` : "PR review";
+    }
     case "automation": {
       const run = await ctx.db.get(owner.id);
       const automation = run ? await ctx.db.get(run.automationId) : null;

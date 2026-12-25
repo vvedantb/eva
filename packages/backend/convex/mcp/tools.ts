@@ -42,6 +42,7 @@ import {
   submitFeedbackTool,
   type SubmitFeedbackOutcome,
 } from "../_mcp/submitFeedbackTool";
+import { reactToMessageTool } from "../_mcp/reactToMessageTool";
 import { EXTERNAL_FEEDBACK_DAILY_LIMIT } from "../feedback";
 import type { AIModel } from "../validators";
 import {
@@ -560,6 +561,14 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
         ctx.runMutation(internal.chatHtml.create, {
           entityKind,
           entityId: chatContentId,
+          ...input,
+        }),
+      ),
+      reactToMessageTool(({ reaction, ...input }) =>
+        ctx.runMutation(internal.messages.setEvaReaction, {
+          entityKind,
+          entityId: chatContentId,
+          key: reaction,
           ...input,
         }),
       ),
