@@ -193,6 +193,14 @@ export function buildNotificationDigestHtml(opts: DigestEmailOptions): string {
   return wrapEmailLayout({ title: heading, bodyHtml, appUrl: opts.appUrl });
 }
 
+function renderVideoButton(opts: {
+  appUrl: string;
+  videoPath: string | undefined;
+}): string {
+  if (opts.videoPath === undefined) return "";
+  return `<p style="margin:0 0 20px;">${renderButton(buildLink(opts.appUrl, opts.videoPath), "Watch the video")}</p>`;
+}
+
 export interface AutomationEmailOptions {
   recipientName?: string;
   /** Base URL of the web app, e.g. https://app.example.com (no trailing slash needed). */
@@ -200,6 +208,7 @@ export interface AutomationEmailOptions {
   contentHtml: string;
   publishedAt: number;
   heading: string;
+  videoPath: string | undefined;
 }
 
 /**
@@ -214,6 +223,7 @@ export function buildAutomationEmailHtml(opts: AutomationEmailOptions): string {
     <p style="margin:0 0 4px;font-size:15px;line-height:22px;color:${TEXT};">${greeting}</p>
     <h1 style="margin:0 0 4px;font-size:20px;line-height:28px;font-weight:700;color:${TEXT};">${escapeHtml(opts.heading)}</h1>
     <p style="margin:0 0 20px;font-size:13px;color:${MUTED};">${escapeHtml(formatDate(opts.publishedAt))}</p>
+    ${renderVideoButton(opts)}
     <div style="font-size:14px;line-height:22px;color:${TEXT};">${opts.contentHtml}</div>
     <p style="margin:24px 0 0;">
       ${renderButton(stripTrailingSlash(opts.appUrl), "Open the app")}
@@ -234,7 +244,7 @@ export interface ChangelogEmailOptions {
   appUrl: string;
   changelog: Changelog;
   publishedAt: number;
-  hasVideo: boolean;
+  videoPath: string | undefined;
   feedbackUrl: (feedback: ChangelogFeedback) => string;
 }
 
@@ -356,7 +366,7 @@ export function buildChangelogEmailHtml(opts: ChangelogEmailOptions): string {
     title: "What's New",
     headerHtml: renderChangelogHeader(opts),
     bodyHtml: `
-      ${opts.hasVideo ? `<p style="margin:0 0 20px;">${renderButton(buildLink(opts.appUrl, "/whats-new"), "Watch the video")}</p>` : ""}
+      ${renderVideoButton(opts)}
       ${renderTopPick(topPick, opts)}
       ${sections.join("")}
       ${renderEmailRating(opts)}

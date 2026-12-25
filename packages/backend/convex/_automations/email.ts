@@ -41,7 +41,7 @@ export function renderAutomationEmail(opts: {
   publishedAt: number;
   appUrl: string;
   recipientName?: string;
-  hasVideo: boolean;
+  videoPath: string | undefined;
   feedbackUrl: (feedback: ChangelogFeedback) => string;
 }): string {
   const changelog =
@@ -53,7 +53,7 @@ export function renderAutomationEmail(opts: {
       appUrl: opts.appUrl,
       changelog,
       publishedAt: opts.publishedAt,
-      hasVideo: opts.hasVideo,
+      videoPath: opts.videoPath,
       feedbackUrl: opts.feedbackUrl,
     });
   }
@@ -63,7 +63,26 @@ export function renderAutomationEmail(opts: {
     contentHtml: marked.parse(opts.body, { async: false }),
     publishedAt: opts.publishedAt,
     heading: opts.automationTitle,
+    videoPath: opts.videoPath,
   });
+}
+
+async function runVideoPath(
+  db: DatabaseReader,
+  run: Doc<"automationRuns">,
+  automation: Doc<"automations">,
+): Promise<string | undefined> {
+  if (automation.title === CHANGELOG_AUTOMATION_TITLE) {
+    return run.video?.status === "published" ? "/whats-new" : undefined;
+  }
+  const readyOrOnItsWay = run.video
+    ? run.video.status !== "failed"
+    : automation.makeVideo === true;
+  if (!readyOrOnItsWay || automation.numId === undefined) return undefined;
+  const repo = await db.get(automation.repoId);
+  return repo
+    ? `${repoBasePath(repo)}/automations/${automation.numId}/latest`
+    : undefined;
 }
 
 async function collectRunEmailRecipients(
@@ -304,9 +323,10 @@ export const previewRunEmail = authQuery({
       args.runId,
     );
     if (!run.email) return null;
-    const [viewer, recipients] = await Promise.all([
+    const [viewer, recipients, videoPath] = await Promise.all([
       ctx.db.get(ctx.userId),
       collectRunEmailRecipients(ctx.db, automation),
+      runVideoPath(ctx.db, run, automation),
     ]);
     return {
       html: renderAutomationEmail({
@@ -315,7 +335,7 @@ export const previewRunEmail = authQuery({
         publishedAt: run.finishedAt ?? run.startedAt,
         appUrl: getEvaBaseUrl(),
         recipientName: viewer?.firstName ?? viewer?.fullName,
-        hasVideo: run.video?.status === "published",
+        videoPath,
         feedbackUrl: () => "#",
       }),
       recipientCount: recipients.length,
@@ -330,7 +350,7 @@ export const getRunForEmail = internalQuery({
       subject: v.string(),
       body: v.string(),
       publishedAt: v.number(),
-      hasVideo: v.boolean(),
+      videoPath: v.optional(v.string()),
       automationTitle: v.string(),
       recipients: v.array(
         v.object({
@@ -348,12 +368,15 @@ export const getRunForEmail = internalQuery({
     const automation = await ctx.db.get(run.automationId);
     if (!automation) return null;
     const { undeliveredUserIds } = run.email;
-    const recipients = await collectRunEmailRecipients(ctx.db, automation);
+    const [recipients, videoPath] = await Promise.all([
+      collectRunEmailRecipients(ctx.db, automation),
+      runVideoPath(ctx.db, run, automation),
+    ]);
     return {
       subject: run.email.subject,
       body: run.email.body,
       publishedAt: run.finishedAt ?? run.startedAt,
-      hasVideo: run.video?.status === "published",
+      videoPath,
       automationTitle: resolveAutomationDoc(automation).title,
       recipients:
         undeliveredUserIds === undefined
