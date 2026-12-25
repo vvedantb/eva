@@ -67,20 +67,23 @@ export interface UsageLimitHold {
   accountId: string | null | undefined;
 }
 
-export function findUsageLimitHold(
-  messagesNewestFirst: ReadonlyArray<{
-    role: string;
-    isSystemAlert?: boolean;
-    errorType?: string;
-    limitResetAt?: number;
-    model?: string;
-    credentialSourceLabel?: string;
-    credentialAccountId?: string;
-  }>,
+interface HoldScanRow {
+  role: string;
+  isSystemAlert?: boolean;
+  errorType?: string;
+  limitResetAt?: number;
+  model?: string;
+  credentialSourceLabel?: string;
+  credentialAccountId?: string;
+}
+
+/** Stops at the row that decides, so a lazy scan reads no further. */
+export async function findUsageLimitHold(
+  messagesNewestFirst: Iterable<HoldScanRow> | AsyncIterable<HoldScanRow>,
   now: number,
-): UsageLimitHold | null {
+): Promise<UsageLimitHold | null> {
   let resumeAt: number | undefined;
-  for (const message of messagesNewestFirst) {
+  for await (const message of messagesNewestFirst) {
     if (message.isSystemAlert === true) continue;
     if (resumeAt === undefined) {
       const waitsBehindFailure = message.role === "user";

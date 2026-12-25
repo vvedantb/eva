@@ -8,7 +8,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { findLatestTurn } from "../_chat/turnStore";
 import { resultTargetMessage } from "../_sessions/resultTarget";
 import { bumpThreadRoot, dropFromThreadCount } from "./replies";
-import { newestChatRows } from "./taskEvents";
+import { scanNewestChatRows } from "./taskEvents";
 
 const MAX_COMMENTS_PER_ANSWER = 50;
 
@@ -70,11 +70,14 @@ export async function cutOffAnswer(
   ctx: QueryCtx,
   chatId: Id<"sessionChats">,
 ): Promise<Doc<"messages"> | null> {
-  const newest = resultTargetMessage(await newestChatRows(ctx.db, chatId, MAX_ROWS_TO_SCAN));
-  if (!newest) return null;
-  return newest.errorType === "rate_limit" || isTurnMaxRuntimeError(newest.content)
-    ? newest
-    : null;
+  for await (const row of scanNewestChatRows(ctx.db, chatId, MAX_ROWS_TO_SCAN)) {
+    const newest = resultTargetMessage([row]);
+    if (!newest) continue;
+    return newest.errorType === "rate_limit" || isTurnMaxRuntimeError(newest.content)
+      ? newest
+      : null;
+  }
+  return null;
 }
 
 /**
@@ -123,8 +126,7 @@ export async function claimUsageLimitedComments(
   chatId: Id<"sessionChats">,
   answerId: Id<"messages">,
 ): Promise<void> {
-  const recent = await newestChatRows(ctx.db, chatId, MAX_ROWS_TO_SCAN);
-  for (const row of recent) {
+  for await (const row of scanNewestChatRows(ctx.db, chatId, MAX_ROWS_TO_SCAN)) {
     if (
       row._id === answerId ||
       row.role !== "assistant" ||

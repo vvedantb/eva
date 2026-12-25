@@ -4,7 +4,7 @@ import { getUserDisplayName } from "@eva/shared/taskDetail";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { newestChatRows } from "../_messages/taskEvents";
+import { newestChatRows, scanNewestChatRows } from "../_messages/taskEvents";
 import { findUsageLimitHold, isHeldByUsageLimit } from "../_queues/usageLimitReset";
 import { resolveStorageEntries } from "../_chat/storageUrls";
 import { normalizeAIModel } from "../_validators/aiModels";
@@ -255,14 +255,17 @@ export async function usageLimitWait(
   ctx: QueryCtx,
   chat: Doc<"sessionChats">,
 ): Promise<UsageLimitWait | null> {
-  const recent = await newestChatRows(ctx.db, chat._id, HOLD_SCAN_ROWS);
-  const hold = findUsageLimitHold(recent, Date.now());
+  const hold = await findUsageLimitHold(
+    scanNewestChatRows(ctx.db, chat._id, HOLD_SCAN_ROWS),
+    Date.now(),
+  );
   if (
     hold === null ||
     !isHeldByUsageLimit(hold, normalizeAIModel(chat.lastModel), chat.providerAccountId ?? null)
   ) {
     return null;
   }
+  const recent = await newestChatRows(ctx.db, chat._id, HOLD_SCAN_ROWS);
   const failedReplyIds = new Set<Id<"messages">>(
     recent.flatMap((row) => (row.errorType === "rate_limit" ? [row._id] : [])),
   );
