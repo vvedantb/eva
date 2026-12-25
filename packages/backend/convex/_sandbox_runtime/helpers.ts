@@ -605,17 +605,36 @@ export async function signAndLaunchScript(
 
   const mcpBaseUrl = mcpToken ? (process.env.CONVEX_SITE_URL ?? "") : "";
 
-  if (mcpToken && mcpBaseUrl) {
-    const connectorEnv = await resolveConnectorLaunchEnv(ctx, repoId, {
-      baseUrl: mcpBaseUrl,
-      auth: mcpToken.token,
-    });
-    if (Object.keys(connectorEnv).length > 0) {
-      extraEnvVars = { ...extraEnvVars, ...connectorEnv };
-    }
+  const provider = getAIModelProvider(normalizeAIModel(opts.model));
+  const harnessCatalogToken =
+    provider === "claude" ? randomToken(32, "hex") : undefined;
+
+  const [connectorEnv, systemSkillStubs] = await Promise.all([
+    mcpToken && mcpBaseUrl
+      ? resolveConnectorLaunchEnv(ctx, repoId, {
+          baseUrl: mcpBaseUrl,
+          auth: mcpToken.token,
+        })
+      : {},
+    mcpToken
+      ? ctx.runQuery(internal.repoSystemSkills.listStubsForLaunch, { repoId })
+      : [],
+    harnessCatalogToken
+      ? sha256Hex(harnessCatalogToken).then((tokenHash) =>
+          ctx.runMutation(internal.harnessSkills.issueReportToken, {
+            tokenHash,
+            provider,
+            sandboxId: sandbox.id,
+            repoId,
+            expiresAt: Date.now() + 10 * 60 * 1000,
+          }),
+        )
+      : null,
+  ]);
+  if (Object.keys(connectorEnv).length > 0) {
+    extraEnvVars = { ...extraEnvVars, ...connectorEnv };
   }
 
-  const provider = getAIModelProvider(normalizeAIModel(opts.model));
   if (provider === "codex") {
     const auth = await codexLaunchEnv(ctx, {
       repoId,
@@ -624,23 +643,6 @@ export async function signAndLaunchScript(
     });
     extraEnvVars = { ...extraEnvVars, ...auth };
   }
-  let harnessCatalogToken: string | undefined;
-  if (provider === "claude") {
-    harnessCatalogToken = randomToken(32, "hex");
-    await ctx.runMutation(internal.harnessSkills.issueReportToken, {
-      tokenHash: await sha256Hex(harnessCatalogToken),
-      provider,
-      sandboxId: sandbox.id,
-      repoId,
-      expiresAt: Date.now() + 10 * 60 * 1000,
-    });
-  }
-
-  const systemSkillStubs = mcpToken
-    ? await ctx.runQuery(internal.repoSystemSkills.listStubsForLaunch, {
-        repoId,
-      })
-    : [];
 
   await withSandboxLaunchLock(ctx, sandbox.id, entityId, () =>
     launchScript(
