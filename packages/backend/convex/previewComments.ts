@@ -465,7 +465,7 @@ export const mentionDataByToken = query({
     const caller = await previewCommentsTokenCaller(ctx.db, args.token);
     if (!caller) return [];
     const { session } = await getSessionChatWithAccess(ctx.db, caller.chatId, caller.userId);
-    return await homeRepoMentionItems(ctx.db, session.repoId);
+    return await homeRepoMentionItems(ctx.db, session.repoId, caller.userId);
   },
 });
 

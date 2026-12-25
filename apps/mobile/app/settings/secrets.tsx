@@ -19,6 +19,7 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useMutation, useQuery } from "convex/react";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { ConfigureRow, ConfigureSection } from "@/ui/ConfigureList";
@@ -185,6 +186,7 @@ function EditEnvVar({ row, env, onDone }: { row: EnvVarRow; env: EnvVarApi; onDo
   const next = nextSandboxScope(row);
   const nextMode = envVarMode({ ...row, ...next });
 
+  const finish = useWhileMounted(onDone);
   const revealValue = () => {
     if (busy) return;
     setPhase("revealing");
@@ -204,8 +206,7 @@ function EditEnvVar({ row, env, onDone }: { row: EnvVarRow; env: EnvVarApi; onDo
     setPhase("saving");
     env.upsert(row.key, value, row.sandboxExclude, row.seedOnly ?? false).then(
       () => {
-        toast.success("Variable saved", { id: "env-save" });
-        onDone();
+        finish();
       },
       () => {
         toast.error("Couldn't save variable", { id: "env-save" });
@@ -216,7 +217,7 @@ function EditEnvVar({ row, env, onDone }: { row: EnvVarRow; env: EnvVarApi; onDo
   const moveToNextMode = () => {
     if (busy) return;
     setPhase("moving");
-    env.setMode(row.key, next.sandboxExclude, next.seedOnly).then(onDone, () => {
+    env.setMode(row.key, next.sandboxExclude, next.seedOnly).then(finish, () => {
       setPhase("editing");
       toast.error("Couldn't update sandbox setting", { id: "env-mode" });
     });
@@ -278,8 +279,7 @@ function EditEnvVar({ row, env, onDone }: { row: EnvVarRow; env: EnvVarApi; onDo
           setPhase("deleting");
           await env.remove(row.key).then(
             () => {
-              toast.success("Variable deleted", { id: "env-delete" });
-              onDone();
+              finish();
             },
             () => {
               setPhase("editing");
@@ -296,13 +296,13 @@ function AddEnvVar({ seed, env, onDone }: { seed: boolean; env: EnvVarApi; onDon
   const [key, setKey] = useState("");
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
+  const finish = useWhileMounted(onDone);
   const add = () => {
     if (key.trim() === "") return;
     setSaving(true);
     env.upsert(key.trim(), value, seed, seed).then(
       () => {
-        toast.success("Variable added", { id: "env-add" });
-        onDone();
+        finish();
       },
       () => {
         toast.error("Couldn't add variable", { id: "env-add" });

@@ -6,6 +6,7 @@ import {
   prCommitsQuery,
   prErrorMessage,
   prOverviewQuery,
+  putNewerResult,
   type PrCommitsData,
 } from "@/lib/prReviewQueries";
 import type { PrOverview } from "./_components/prOverviewMeta";
@@ -35,9 +36,10 @@ export function usePrOverview(
             "Couldn't reload pull request",
             "pr-overview-reload",
           ),
-    onSuccess: (overview) => {
+    scope: { id: `pr-overview-reload:${repoId}:${prNumber}` },
+    onSuccess: async (overview) => {
       if (overview !== undefined) {
-        queryClient.setQueryData(options.queryKey, overview);
+        await putNewerResult(queryClient, options.queryKey, () => overview);
       }
     },
   });

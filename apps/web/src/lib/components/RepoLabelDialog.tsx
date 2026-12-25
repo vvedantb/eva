@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import type { Id } from "@eva/backend";
 import {
   Button,
@@ -11,7 +12,7 @@ import {
   Spinner,
 } from "@vvedantb/ui";
 import { useSetRepoLabel } from "@/lib/hooks/useSetRepoLabel";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 interface RepoLabelDialogProps {
   open: boolean;
@@ -35,7 +36,7 @@ export function RepoLabelDialog({
       <DialogContent className="max-w-md">
         {open ? (
           <RepoLabelForm
-            key={`${repoId}:${label ?? ""}`}
+            key={repoId}
             repoId={repoId}
             label={label}
             fallbackName={fallbackName}
@@ -65,17 +66,17 @@ function RepoLabelForm({
   const [value, setValue] = useState(label ?? "");
   const [saving, setSaving] = useState(false);
   const fieldId = useId();
+  const closeAfterSave = useWhileMounted(() => onOpenChange(false));
 
   const save = async () => {
     setSaving(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         setLabel({ repoId, label: value }),
-        "Display name saved",
         "Couldn't save display name",
         "repo-label-save",
       );
-      onOpenChange(false);
+      closeAfterSave();
     } catch {
       setSaving(false);
       return;

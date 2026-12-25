@@ -19,20 +19,14 @@ export function TaskFiles({ sessionId, readOnly }: { sessionId: Id<"sessions">; 
   const picker = useAttachments({
     existing: attachments?.length ?? 0,
     onUploaded: (storageId) => {
-      addAttachments({ sessionId, storageIds: [storageId] }).then(
-        () => toast.success("File added", { id: "task-file-add" }),
-        () => toast.error("Couldn't add files", { id: "task-file-add" }),
-      );
+      addAttachments({ sessionId, storageIds: [storageId] }).catch(() => toast.error("Couldn't add files", { id: "task-file-add" }));
     },
   });
 
   if (attachments === undefined) return null;
   const shown = attachments.flatMap((entry) => (entry.url ? [{ url: entry.url, contentType: entry.contentType, storageId: entry.storageId }] : []));
   const remove = (storageId: Id<"_storage">) => {
-    removeAttachment({ sessionId, storageId }).then(
-      () => toast.success("File removed", { id: "task-file-remove" }),
-      () => toast.error("Couldn't remove file", { id: "task-file-remove" }),
-    );
+    removeAttachment({ sessionId, storageId }).catch(() => toast.error("Couldn't remove file", { id: "task-file-remove" }));
   };
 
   return (

@@ -79,6 +79,7 @@ export function CodebasesSheet({
   codebases: Codebases;
 }) {
   const [groupName, setGroupName] = useState("");
+  const [isSavingGroup, setIsSavingGroup] = useState(false);
   const [deleting, setDeleting] = useState<CodebaseGroup | null>(null);
   const [renaming, setRenaming] = useState<{ id: CodebaseGroup["_id"]; name: string } | null>(null);
   const createGroup = useMutation(api.repoGroups.create);
@@ -90,7 +91,8 @@ export function CodebasesSheet({
 
   const saveGroup = () => {
     const name = groupName.trim();
-    if (!primary || !name || codebases.linkedRepoIds.length === 0) return;
+    if (!primary || !name || isSavingGroup || codebases.linkedRepoIds.length === 0) return;
+    setIsSavingGroup(true);
     createGroup({
       name,
       primaryRepoId: primary._id,
@@ -98,10 +100,14 @@ export function CodebasesSheet({
       installDependencies: codebases.installDependencies,
     }).then(
       (id) => {
+        setIsSavingGroup(false);
         setGroupName("");
         codebases.bindToGroup(id);
       },
-      () => toast.error("Couldn't save codebase group", { id: "repo-group-create" }),
+      () => {
+        setIsSavingGroup(false);
+        toast.error("Couldn't save codebase group", { id: "repo-group-create" });
+      },
     );
   };
 
@@ -109,7 +115,7 @@ export function CodebasesSheet({
     const name = renaming?.name.trim();
     if (!renaming || !name) return;
     updateGroup({ id: renaming.id, name }).then(
-      () => setRenaming(null),
+      () => setRenaming((current) => (current === renaming ? null : current)),
       () => toast.error("Couldn't rename codebase group", { id: "repo-group-rename" }),
     );
   };
@@ -225,9 +231,9 @@ export function CodebasesSheet({
           {codebases.repoGroupId === null ? (
             <View className="flex-row items-center gap-2 px-4 pb-2">
               <View className="flex-1">
-                <Input value={groupName} onChangeText={setGroupName} placeholder="Save as group…" onSubmitEditing={saveGroup} returnKeyType="done" />
+                <Input value={groupName} editable={!isSavingGroup} onChangeText={setGroupName} placeholder="Save as group…" onSubmitEditing={saveGroup} returnKeyType="done" />
               </View>
-              <Button size="sm" variant="secondary" fullWidth={false} disabled={!groupName.trim()} onPress={saveGroup}>
+              <Button size="sm" variant="secondary" fullWidth={false} disabled={!groupName.trim() || isSavingGroup} onPress={saveGroup}>
                 Save
               </Button>
             </View>

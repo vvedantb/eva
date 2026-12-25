@@ -1,4 +1,5 @@
 import { api } from "@eva/backend";
+import { threadLatestAnswerText } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconMessages } from "@tabler/icons-react-native";
@@ -11,16 +12,19 @@ export function ThreadSummary({
   replyCount,
   lastReplyAt,
   className,
+  showAnswer = false,
   onPress,
 }: {
   rootId: string;
   replyCount: number;
   lastReplyAt?: number;
   className?: string;
+  showAnswer?: boolean;
   onPress: () => void;
 }) {
   const theme = EVA_THEME[useScheme()];
   const unread = useQuery(api.threads.readState, { rootId })?.unread ?? 0;
+  const answer = useQuery(api.threads.latestAnswer, showAnswer ? { rootId } : "skip");
   return (
     <Pressable
       onPress={onPress}
@@ -46,6 +50,11 @@ export function ThreadSummary({
             {unread} new
           </Text>
         </View>
+      ) : null}
+      {answer ? (
+        <Text numberOfLines={1} className="ml-1 min-w-0 shrink text-xs" style={{ color: theme.mutedForeground }}>
+          {threadLatestAnswerText(answer)}
+        </Text>
       ) : null}
     </Pressable>
   );

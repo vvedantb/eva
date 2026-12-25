@@ -20,7 +20,7 @@ import { AnimatePresence, m } from "motion/react";
 import { IconSparkles } from "@tabler/icons-react";
 import { useState } from "react";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 export function SkillsClient() {
   const { repoId } = useRepo();
@@ -165,17 +165,15 @@ export function SkillsClient() {
                 repoId={repoId}
                 skill={skill}
                 onInstall={(name) =>
-                  void withMutationToast(
+                  void catchMutationError(
                     installSystemSkill({ repoId, name }),
-                    "Skill installed",
                     "Couldn't install skill",
                     "skill-install",
                   )
                 }
                 onUninstall={(name) =>
-                  void withMutationToast(
+                  void catchMutationError(
                     uninstallSystemSkill({ repoId, name }),
-                    "Skill uninstalled",
                     "Couldn't uninstall skill",
                     "skill-uninstall",
                   )

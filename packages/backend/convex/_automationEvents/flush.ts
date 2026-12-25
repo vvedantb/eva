@@ -9,12 +9,15 @@ import { buildEvaSessionUrl } from "../_env/webAppUrl";
 import {
   ciPassedValidator,
   repoEventValidator,
+  stillFailedDeploy,
+  type DeployFailedEvent,
   type RepoEvent,
 } from "./events";
 import {
   buildAlertTaskDescription,
   buildCiFailureMessage,
   buildCiGiveUpMessage,
+  buildDeployTaskDescription,
   buildIssueTaskDescription,
   buildReviewFeedbackMessage,
   collectFeedback,
@@ -99,6 +102,31 @@ export async function fetchFeedback(
   return collectFeedback({ reviews, inline, comments }, after, bots);
 }
 
+async function recheckDeploy(
+  { octokit, owner, repo }: RepoRef,
+  event: DeployFailedEvent,
+): Promise<DeployFailedEvent | null> {
+  const { data: branch } = await octokit.rest.repos.getBranch({
+    owner,
+    repo,
+    branch: event.branch,
+  });
+  const statuses = await octokit.paginate(
+    octokit.rest.repos.listCommitStatusesForRef,
+    { owner, repo, ref: branch.commit.sha, per_page: 100 },
+  );
+  return stillFailedDeploy(
+    event,
+    branch.commit.sha,
+    statuses.map((status) => ({
+      state: status.state,
+      targetUrl: status.target_url,
+      description: status.description,
+      creator: status.creator?.login ?? null,
+    })),
+  );
+}
+
 type Mention = Extract<RepoEvent, { kind: "mentioned" }>;
 
 async function octokitOrNull(installationId: number): Promise<Octokit | null> {
@@ -163,7 +191,13 @@ export const flush = internalAction({
       internal._automationEvents.dispatch.getFlushContext,
       { runId },
     );
-    if (context === null) return null;
+    if (context === null) {
+      await ctx.runMutation(
+        internal._automationEvents.dispatch.dropUnrunnableRun,
+        { runId },
+      );
+      return null;
+    }
 
     if (context.action === "run") {
       await ctx.runMutation(internal.automations.startEventRun, {
@@ -227,6 +261,31 @@ export const flush = internalAction({
         );
         if (created === null) {
           await settle("cancelled", "A task already exists for this alert");
+          return null;
+        }
+        await settle("success", `Created session #${created.numId}`);
+        return null;
+      }
+
+      if (context.action === "create_task" && event.kind === "deploy_failed") {
+        const failed = await recheckDeploy(ref, event);
+        if (failed === null) {
+          await settle("cancelled", "The deploy recovered or a newer one started");
+          return null;
+        }
+        const created = await ctx.runMutation(
+          internal._automationEvents.dispatch.createTaskForEvent,
+          {
+            runId,
+            title: `Fix failed deploy: ${failed.vercelTeam}/${failed.vercelProject}`,
+            description: buildDeployTaskDescription({
+              event: failed,
+              instructions: context.instructions,
+            }),
+          },
+        );
+        if (created === null) {
+          await settle("cancelled", "A fix session for this project is still open");
           return null;
         }
         await settle("success", `Created session #${created.numId}`);

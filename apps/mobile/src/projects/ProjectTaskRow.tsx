@@ -18,7 +18,7 @@ import { openExternalUrl } from "@/openExternalUrl";
 import { taskDisplayStatusAppearance } from "@/projects/phaseAppearance";
 import type { ProjectTaskListRow } from "@/projects/useProjectStatus";
 import { META_TEXT } from "@/quickTasks/QuickTaskRow";
-import { PrIcon } from "@/sessions/SessionGroup";
+import { PrIcon } from "@/sessions/SessionListRow";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { useScheme } from "@/ui/theme";
 

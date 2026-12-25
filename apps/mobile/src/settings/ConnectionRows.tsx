@@ -63,10 +63,7 @@ export function ConnectionRows({
   };
 
   const remove = (provider: ConnectorProviderId) => {
-    disconnect({ provider, teamId }).then(
-      () => toast.success("Disconnected", { id: `connector-disconnect-${provider}` }),
-      () => toast.error("Couldn't disconnect", { id: `connector-disconnect-${provider}` }),
-    );
+    disconnect({ provider, teamId }).catch(() => toast.error("Couldn't disconnect", { id: `connector-disconnect-${provider}` }));
   };
 
   if (statuses === undefined) return <CenteredSpinner label="Loading connections" />;

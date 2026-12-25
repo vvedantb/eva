@@ -208,3 +208,17 @@ test("settleOrphanedBackgroundAgents caps settled entries and keeps the newly st
     settledAt: 9000,
   });
 });
+
+test("a running report that arrives after the end does not revive the agent", () => {
+  const [agent] = mergeBackgroundAgents(
+    [{ toolUseId: "a", status: "completed", startedAt: 1, settledAt: 5 }],
+    [{ toolUseId: "a", status: "running", startedAt: 1, backgrounded: true }],
+  );
+  expect(agent).toEqual({
+    toolUseId: "a",
+    status: "completed",
+    startedAt: 1,
+    settledAt: 5,
+    backgrounded: true,
+  });
+});

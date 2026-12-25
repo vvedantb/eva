@@ -173,6 +173,7 @@ export function ReviewTabsPanel({
           <PrComposer
             repoId={repoId}
             prNumber={overview.number}
+            headSha={overview.headSha}
             isOpen={overview.status === "open"}
             onPosted={reload}
           />
@@ -242,12 +243,9 @@ function PrOverviewLoading({ row }: { row?: ReviewRow }) {
             )}
           </section>
         ) : null}
-        <div role="status" className="space-y-3 motion-safe:animate-pulse">
-          <span className="sr-only">Loading pull request</span>
-          <div className="h-3 w-1/3 rounded bg-muted" />
-          <div className="h-3 w-3/4 rounded bg-muted" />
-          <div className="h-3 w-1/2 rounded bg-muted" />
-        </div>
+        <span role="status" className="sr-only">
+          Loading pull request
+        </span>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { readTaskReportsInState } from "./reports";
 import type { Infer } from "convex/values";
-import { isAgentTranscriptMessage } from "@eva/shared";
+import { isAgentTranscriptMessage, projectTaskHref } from "@eva/shared";
 import {
   projectStage,
   projectTaskNeedsYou,
@@ -17,6 +17,7 @@ import { hasTaskAccess } from "../functions";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findCoordinatorSession } from "../_sessions/owner";
 import type { WorkSession } from "../_sessions/record";
+import { projectChatReview } from "../_sessions/review";
 import {
   projectTaskFactsValidator,
   projectTaskRowValidator,
@@ -46,7 +47,7 @@ export async function loadProjectTaskFacts(
   const facts = await Promise.all(
     sessions.map(async session => {
       const stage = projectTaskStage(sessionStageFacts(session));
-      if (openIds && session.repoId === project.repoId && (stage === "launched" || stage === "cancelled")) {
+      if (openIds && session.repoId === project.repoId && stage === "launched") {
         return settledTaskFacts(session, (await openIds).has(session._id));
       }
       return await projectTaskFacts(db, context, session);
@@ -62,8 +63,14 @@ export async function derivedProjectStage(
   db: DatabaseReader,
   project: Doc<"projects">,
 ): Promise<ProjectStage> {
-  const sessions = await listProjectTasks(db, project._id);
-  return projectStage(sessions.map(sessionStageFacts), project.completedAt);
+  const [sessions, review] = await Promise.all([
+    listProjectTasks(db, project._id),
+    projectChatReview({ db }, project._id),
+  ]);
+  return projectStage(sessions.map(sessionStageFacts), {
+    completedAt: project.completedAt,
+    waitsOnPerson: review !== undefined,
+  });
 }
 
 export const PROJECT_TASK_TABLE_PROMPT_LIMIT = 60;
@@ -103,6 +110,7 @@ async function taskRow(
   session: WorkSession,
   facts: ProjectTaskFacts,
   coordinatorLastTurnAt: number,
+  path: string | undefined,
 ): Promise<ProjectTaskRow> {
   const stage = projectTaskStage(facts);
   const [reports, repo] = await Promise.all([
@@ -118,8 +126,7 @@ async function taskRow(
   const showLatestReply =
     !ask &&
     newReports.length === 0 &&
-    stage !== "launched" &&
-    stage !== "cancelled";
+    stage !== "launched";
   const latestReply = showLatestReply
     ? await latestRealAssistantReply(db, session)
     : undefined;
@@ -128,6 +135,7 @@ async function taskRow(
     sessionId: session._id,
     numId: session.numId,
     title: session.title,
+    path,
     workStatus: session.workStatus,
     stage,
     withCoordinator: facts.withCoordinator === true,
@@ -151,10 +159,11 @@ export async function loadProjectTaskRows(
   project: Doc<"projects">,
   userId: Id<"users"> | undefined,
 ): Promise<ProjectTaskRow[]> {
-  const [sessions, context, coordinator] = await Promise.all([
+  const [sessions, context, coordinator, projectRepo] = await Promise.all([
     listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
     findCoordinatorSession(db, project._id),
+    db.get(project.repoId),
   ]);
   const coordinatorLastTurnAt = coordinator?.lastTurnFinishedAt ?? 0;
   return await Promise.all(
@@ -163,7 +172,11 @@ export async function loadProjectTaskRows(
         return { locked: true, sessionId: session._id };
       }
       const facts = await projectTaskFacts(db, context, session);
-      return await taskRow(db, session, facts, coordinatorLastTurnAt);
+      const path =
+        projectRepo && project.numId !== undefined && session.numId !== undefined
+          ? projectTaskHref(projectRepo, project.numId, session.numId)
+          : undefined;
+      return await taskRow(db, session, facts, coordinatorLastTurnAt, path);
     }),
   );
 }
@@ -189,13 +202,15 @@ function formatRow(row: ProjectTaskRow, timeZone: string): string {
     .join(" / ")
     .replaceAll("|", "/")
     .replaceAll("\n", " ");
-  return `| ${taskLabel(row).replaceAll("|", "/")} (${row.sessionId}) | ${state} | ${row.phaseLabel ?? ""} | ${row.repo ?? ""} | ${row.prState ?? "no PR"} | ${notes} |`;
+  const ids = [row.sessionId, row.path].filter((id) => id !== undefined).join(", ");
+  const pr = [row.prState ?? "no PR", row.prUrl].filter((part) => part !== undefined).join(" ");
+  return `| ${taskLabel(row).replaceAll("|", "/")} (${ids}) | ${state} | ${row.phaseLabel ?? ""} | ${row.repo ?? ""} | ${pr} | ${notes} |`;
 }
 
 function isFinished(row: ProjectTaskRow): boolean {
   return (
     !row.locked &&
-    (row.stage === "launched" || row.stage === "cancelled") &&
+    row.stage === "launched" &&
     row.openAsk === undefined &&
     row.newReports.length === 0
   );
@@ -214,7 +229,7 @@ export function formatProjectTaskTable(
       ? `[${open.length - shown.length} more open tasks not shown. Call list_agents with scope "project" for all.]`
       : "",
     finished > 0
-      ? `[${finished} finished tasks (launched or cancelled, nothing open) not shown. Call list_agents with scope "project" for them.]`
+      ? `[${finished} finished tasks (launched, nothing open) not shown. Call list_agents with scope "project" for them.]`
       : "",
   ].filter((note) => note !== "");
   const table =

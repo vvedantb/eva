@@ -21,10 +21,7 @@ import {
 } from "@vvedantb/ui";
 import { IconTrash, IconUsers } from "@tabler/icons-react";
 import { UserInitials } from "@eva/shared/user-initials";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
 import {
   RemoveMemberDialog,
@@ -85,9 +82,8 @@ export function TeamMembersTab({
 
   const runRemove = (userId: Member["userId"]) => {
     setIsRemoving(true);
-    void withMutationToast(
+    void catchMutationError(
       removeMember({ teamId, userId }),
-      "Member removed",
       "Couldn't remove member",
       "team-member-remove",
     )

@@ -1,20 +1,10 @@
 import type { Doc } from "@eva/backend";
 import dayjs from "./utils/dayjs";
-import { listSection, type ListSection } from "./listSections";
-import {
-  projectSandboxDisplayStatus,
-  type SandboxStatus,
-} from "./sandboxStatus";
 import type { PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
 import { archiveCopy } from "./archive";
 import { routineTriggerText, type RoutineTrigger } from "./projectRoutines";
-import {
-  APP_SORT_ORDERS,
-  sortAppsForSidebar,
-  type AppSortOrder,
-} from "./sessionList";
 import {
   projectStage,
   projectStatus,
@@ -24,13 +14,19 @@ import {
   projectTaskStage,
   projectTaskWaitsForCoordinator,
   type NeedsYouReason,
+  type ProjectOwnFacts,
   type ProjectStage,
   type ProjectStatus,
   type ProjectTaskDisplayStatus,
   type ProjectTaskFacts,
   type ProjectTaskStage,
 } from "./projectStatus";
-import type { TaskStatus } from "./taskMeta";
+import {
+  BOARD_COLUMNS,
+  BOARD_COLUMN_LABELS,
+  type TaskStatus,
+  type WorkReview,
+} from "./taskMeta";
 import { workCreatedAt } from "./quickTaskFilters";
 
 export const PROJECT_FIXED_TAB_LABEL = {
@@ -73,13 +69,9 @@ export function routineTitle(row: { numId?: number; title: string }): string {
   return row.numId !== undefined ? `#${row.numId} ${row.title}` : row.title;
 }
 
-export const PROJECT_STAGES = [
-  "todo",
-  "in_progress",
-  "done",
-] as const satisfies readonly ProjectStage[];
+export const PROJECT_STAGES: readonly ProjectStage[] = BOARD_COLUMNS;
 
-export const PROJECT_LIST_HIDDEN_STAGES = [
+const PROJECT_LIST_HIDDEN_STAGES = [
   "done",
 ] as const satisfies readonly ProjectStage[];
 
@@ -87,11 +79,8 @@ export const PROJECT_LIST_STAGES = PROJECT_STAGES.filter(
   (stage) => !PROJECT_LIST_HIDDEN_STAGES.some((hidden) => hidden === stage),
 );
 
-export const PROJECT_STAGE_LABELS: Record<ProjectStage, string> = {
-  todo: "To Do",
-  in_progress: "In Progress",
-  done: "Done",
-};
+export const PROJECT_STAGE_LABELS: Record<ProjectStage, string> =
+  BOARD_COLUMN_LABELS;
 
 export const PROJECT_TASK_DISPLAY_STATUSES = [
   "blocked",
@@ -128,6 +117,8 @@ export interface ProjectTaskRow {
   numId?: number;
   workStatus: TaskStatus;
   prState?: Doc<"sessions">["prState"];
+  review?: WorkReview;
+  isExecuting?: boolean;
   approvedAt?: number;
   handedToCoordinatorAt?: number;
   run?: Doc<"sessions">["run"];
@@ -147,27 +138,27 @@ export function projectTaskFactsFromRow(
     numId: row.numId,
     status: row.workStatus,
     prState: row.prState,
+    waitsOnPerson: row.review !== undefined,
     approved: row.locked === true || row.approvedAt !== undefined,
     withCoordinator:
       row.workStatus === "todo" && row.handedToCoordinatorAt !== undefined,
     halted: failed && !scheduled ? "failed" : undefined,
     usageLimited: false,
-    runPending: false,
-    turnOpen: false,
+    runPending: row.isExecuting === true,
+    turnOpen: row.isExecuting === true,
     scheduled,
     coordinatorRetries: row.coordinatorRetries,
-    opus: false,
   };
 }
 
 export function projectStatusFromRows(
   rows: readonly ProjectTaskRow[],
   failedTaskIds: ReadonlySet<string>,
-  completedAt: number | undefined,
+  project: ProjectOwnFacts,
 ): ProjectStatus {
   return projectStatus(
     rows.map((row) => projectTaskFactsFromRow(row, failedTaskIds.has(row._id))),
-    completedAt,
+    project,
   );
 }
 
@@ -228,20 +219,23 @@ export interface ProjectListStatus {
   counts: ProjectStatus["counts"];
   needsYouCount: number;
   running: boolean;
+  review?: WorkReview;
+  asksYou: boolean;
 }
 
 export function projectListStage(
   project: { completedAt?: number },
   status: Pick<ProjectListStatus, "stage"> | undefined,
 ): ProjectStage {
-  return status?.stage ?? projectStage([], project.completedAt);
+  return status?.stage ?? projectStage([], project);
 }
 
+/** The mark for Eva's question or a teammate's open ask to the viewer, then for Eva's turn. */
 export function projectListLeadingMark(
   project: { isAwaitingAnswer: boolean },
-  status: Pick<ProjectListStatus, "running"> | undefined,
+  status: Pick<ProjectListStatus, "running" | "asksYou"> | undefined,
 ): "awaiting_answer" | "running" | undefined {
-  if (project.isAwaitingAnswer) return "awaiting_answer";
+  if (project.isAwaitingAnswer || status?.asksYou === true) return "awaiting_answer";
   return status?.running === true ? "running" : undefined;
 }
 
@@ -321,22 +315,18 @@ function projectTaskReason(
         ? "Run failed, Eva will retry"
         : PROJECT_TASK_DISPLAY_STATUS_LABELS.working;
     case "idle":
-      if (view.stage === "in_review") {
-        if (row.prState === "draft") return "Draft PR";
-        if (row.prState === "merged") return "PR merged";
-        return WITH_COORDINATOR_LABEL;
+      if (view.stage === "todo") {
+        return view.withCoordinator === true
+          ? WITH_COORDINATOR_LABEL
+          : "Waiting for a free slot";
       }
-      return view.withCoordinator === true
-        ? WITH_COORDINATOR_LABEL
-        : "Waiting for a free slot";
+      if (row.prState === "draft") return "Draft PR";
+      return row.prState === "merged" ? "PR merged" : WITH_COORDINATOR_LABEL;
     case "archived":
       if (row.deletedAt !== undefined) return archiveCopy("task").state;
-      if (row.workStatus === "cancelled") {
-        return facts.mergedIntoNumId !== undefined
-          ? `Added to #${facts.mergedIntoNumId}`
-          : "Cancelled";
-      }
-      return row.prState === "merged" ? "Merged" : "Done";
+      if (facts.mergedIntoNumId !== undefined) return `Added to #${facts.mergedIntoNumId}`;
+      if (row.prState === "merged") return "Merged";
+      return row.prState === "closed" ? "Closed" : "Done";
     case "blocked":
       break;
   }
@@ -448,8 +438,6 @@ export function projectTaskStageLabel(stage: ProjectTaskStage): string {
       return "In review";
     case "launched":
       return "Done";
-    case "cancelled":
-      return "Cancelled";
   }
 }
 
@@ -614,90 +602,6 @@ export function projectTaskStatusSections<
   });
 }
 
-export const PROJECT_LIST_GROUPINGS = ["status", "app", "stage"] as const;
-export type ProjectListGrouping = (typeof PROJECT_LIST_GROUPINGS)[number];
-export const DEFAULT_PROJECT_LIST_GROUPING: ProjectListGrouping = "status";
-
-export const PROJECT_LIST_GROUPING_LABELS: Record<ProjectListGrouping, string> =
-  {
-    status: "Status",
-    app: "App",
-    stage: "Stage",
-  };
-
-/**
- * A project row's section (`listSection`): its coordinator's question or
- * turn (`projectListLeadingMark`), then `unread`, else its sandbox.
- */
-export function projectListSection(
-  project: { isAwaitingAnswer: boolean; sandboxStatus?: SandboxStatus },
-  status: Pick<ProjectListStatus, "running"> | undefined,
-  unread: boolean,
-): ListSection {
-  const mark = projectListLeadingMark(project, status);
-  return listSection({
-    awaitingAnswer: mark === "awaiting_answer",
-    working: mark === "running",
-    unread,
-    sandbox: projectSandboxDisplayStatus(project),
-  });
-}
-
-export function isProjectListGrouping(
-  value: string,
-): value is ProjectListGrouping {
-  return PROJECT_LIST_GROUPINGS.some((grouping) => grouping === value);
-}
-
-export const PROJECT_LIST_SORT_ORDERS = [
-  "updated_at",
-  "created_at",
-  "title",
-] as const;
-export type ProjectListSortOrder = (typeof PROJECT_LIST_SORT_ORDERS)[number];
-
-export const PROJECT_LIST_SORT_LABELS: Record<ProjectListSortOrder, string> = {
-  updated_at: "Recently updated",
-  created_at: "Recently created",
-  title: "Name",
-};
-
-export const PROJECT_APP_SORT_LABELS: Record<AppSortOrder, string> = {
-  updated_at: "Recently updated",
-  created_at: "Recently created",
-  manual: "App order",
-};
-
-export interface ProjectListSettings {
-  appSortOrder: AppSortOrder;
-  projectSortOrder: ProjectListSortOrder;
-  showAll: boolean;
-}
-
-export const DEFAULT_PROJECT_LIST_SETTINGS: ProjectListSettings = {
-  appSortOrder: "manual",
-  projectSortOrder: "updated_at",
-  showAll: false,
-};
-
-export const SHOW_ALL_PROJECTS_LABEL = "Show all projects";
-
-export function parseProjectListSettings(raw: {
-  appSortOrder?: string;
-  projectSortOrder?: string;
-  showAll?: boolean;
-}): ProjectListSettings {
-  return {
-    appSortOrder:
-      APP_SORT_ORDERS.find((order) => order === raw.appSortOrder) ??
-      DEFAULT_PROJECT_LIST_SETTINGS.appSortOrder,
-    projectSortOrder:
-      PROJECT_LIST_SORT_ORDERS.find((order) => order === raw.projectSortOrder) ??
-      DEFAULT_PROJECT_LIST_SETTINGS.projectSortOrder,
-    showAll: raw.showAll ?? DEFAULT_PROJECT_LIST_SETTINGS.showAll,
-  };
-}
-
 export function filterProjectsOwnedBy<
   T extends { userId: string; projectLead?: string },
 >(projects: T[] | undefined, userId: string | undefined): T[] | undefined {
@@ -723,38 +627,6 @@ export function projectActivityAt(project: ProjectActivity): number {
   );
 }
 
-export function sortProjectsForList<
-  T extends ProjectActivity & { title: string },
->(projects: readonly T[], order: ProjectListSortOrder): T[] {
-  return [...projects].sort((a, b) =>
-    order === "title"
-      ? a.title.localeCompare(b.title)
-      : order === "updated_at"
-        ? projectActivityAt(b) - projectActivityAt(a)
-        : b._creationTime - a._creationTime,
-  );
-}
-
-export function sortProjectAppsForList<
-  A extends { _id: string; _creationTime: number },
->(
-  apps: A[],
-  projects: ReadonlyArray<ProjectActivity & { repoId: string }>,
-  order: AppSortOrder,
-): A[] {
-  const latestByAppId = new Map<string, number>();
-  for (const project of projects) {
-    latestByAppId.set(
-      project.repoId,
-      Math.max(
-        latestByAppId.get(project.repoId) ?? 0,
-        projectActivityAt(project),
-      ),
-    );
-  }
-  return sortAppsForSidebar(apps, order, latestByAppId);
-}
-
 export const USE_PROJECT_BRANCH_LABEL = "Use project branch";
 export function canSwitchToProjectBranch(project: {
   usesProjectBranch?: boolean;
@@ -762,10 +634,3 @@ export function canSwitchToProjectBranch(project: {
 }): boolean {
   return project.usesProjectBranch !== true && project.archivedAt === undefined;
 }
-
-export const MODEL_BUDGET_LABELS = {
-  section: "Models",
-  coordinatorModel: "Eva",
-  taskModel: "Tasks",
-  maxOpusTasks: "Opus tasks at once",
-} as const;

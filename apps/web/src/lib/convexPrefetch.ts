@@ -51,7 +51,7 @@ export async function prefetchAllAppsProjects(searchStr: string) {
   }
 }
 
-export async function prefetchSessionsBoard(searchStr: string) {
+export async function prefetchBoard(searchStr: string) {
   const apps = await prefetchApps(searchStr);
   if (apps === null) return;
   prewarm(api.users.listAll, {});
@@ -60,6 +60,7 @@ export async function prefetchSessionsBoard(searchStr: string) {
     const byRepo = { repoId: app._id };
     prewarm(api.sessions.listDrafts, byRepo);
     prewarm(api.projects.list, byRepo);
+    prewarm(api.projects.listStatusesForRepo, byRepo);
     prewarm(api.drafts.listMarks, byRepo);
   }
   const params = [...new URLSearchParams(searchStr).keys()];

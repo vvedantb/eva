@@ -5,7 +5,7 @@ import { api, type Id } from "@eva/backend";
 import { CreatePopover } from "@/lib/components/CreatePopover";
 import { repoBasePaths } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { entityPathSegment } from "@/lib/numId";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
@@ -38,7 +38,6 @@ export function NewAutomationPopover({
       return false;
     }
     if (!segment) return false;
-    mutationSuccess("Automation created", "automation-create");
     void navigate({
       to: toInternalRepoHref(`${repoBasePaths(app)[0]}/automations/${segment}`),
     });

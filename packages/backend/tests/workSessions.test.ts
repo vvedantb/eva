@@ -47,7 +47,7 @@ async function workWithMergedPr(
       repo,
       createdBy: f.userId,
       title: "Ship it",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       projectId,
     });
     await recordPullRequest(ctx, {
@@ -121,7 +121,7 @@ describe("every piece of work is a session", () => {
         Promise.all([ctx.db.get(projectSessionId), ctx.db.get(standaloneId)]),
       );
       expect(projectSession?.workStatus).toBe("done");
-      expect(standalone?.workStatus).toBe("code_review");
+      expect(standalone?.workStatus).toBe("in_progress");
     },
     TIMEOUT_MS,
   );

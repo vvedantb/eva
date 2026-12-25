@@ -230,6 +230,7 @@ function QuestionCard({
       <div className="flex items-end gap-2 rounded-3xl border border-border bg-background py-1.5 pl-3.5 pr-1.5 focus-within:ring-2 focus-within:ring-ring/30">
         <textarea
           value={draft}
+          readOnly={sending}
           onChange={(event) => setDraft(event.target.value)}
           rows={1}
           aria-label="Your answer"

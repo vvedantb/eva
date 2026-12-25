@@ -2,6 +2,9 @@ import { convexTest } from "convex-test";
 import presenceTest from "@convex-dev/presence/test";
 import workflowTest from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as Octokit from "octokit";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -19,6 +22,7 @@ import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { resolveProjectBranchName } from "../convex/_git/branchNames";
 import { modules } from "./_helpers/convexModules";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
+import { insertStandaloneSession } from "./_helpers/sessions";
 import { createProjectSession, sessionAndChat } from "./_helpers/projectSessions";
 
 const TIMEOUT_MS = 30_000;
@@ -30,6 +34,8 @@ const vercel = {
   live: new Set<string>(),
   deletedSnapshots: new Array<string>(),
   duringCreate: nothing,
+  credentialsRevoked: false,
+  exec: async (_command: string) => "",
 };
 const github = {
   liveGrant: "grant-1",
@@ -43,6 +49,11 @@ const vm = (id: string) => ({
   id,
   state: "running",
   createSnapshot: async () => ({ snapshotId: `snap-of-${id}` }),
+  writeFile: nothing,
+  exec: async (command: string) => ({
+    exitCode: 0,
+    output: await vercel.exec(command),
+  }),
   delete: async () => {
     vercel.live.delete(id);
   },
@@ -146,7 +157,10 @@ mock.module("../convex/_sandbox/factory", () => ({
 const realResolver = { ...EnvVarResolver };
 mock.module("../convex/envVarResolver", () => ({
   ...realResolver,
-  resolveSandboxCredentials: async () => ({ credentials, sandboxEnvVars: {} }),
+  resolveSandboxCredentials: async () => {
+    if (vercel.credentialsRevoked) throw new Error("Vercel token revoked");
+    return { credentials, sandboxEnvVars: {} };
+  },
   tryResolveSandboxCredentials: async () => ({
     ok: true,
     credentials,
@@ -156,7 +170,9 @@ mock.module("../convex/envVarResolver", () => ({
 const realHelpers = { ...RuntimeHelpers };
 mock.module("../convex/_sandbox_runtime/helpers", () => ({
   ...realHelpers,
-  execHandle: async () => "",
+  getSandboxHandle: async (_ctx: object, _repoId: string, id: string) => vm(id),
+  execHandle: async (_handle: object, command: string) =>
+    await vercel.exec(command),
   resolveSandboxContext: async () => ({
     client,
     sandboxEnvVars: {},
@@ -187,6 +203,8 @@ beforeEach(() => {
     live: new Set(),
     deletedSnapshots: [],
     duringCreate: nothing,
+    credentialsRevoked: false,
+    exec: async () => "",
   });
   Object.assign(github, {
     liveGrant: "grant-1",
@@ -221,6 +239,105 @@ async function fixture() {
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
+test(
+  "a linked repo whose first setup died still gets its dev server",
+  async () => {
+    const f = await fixture();
+    const { sessionId, sessionRepoId } = await f.t.run(async (ctx) => {
+      const sessionId = await insertStandaloneSession(ctx.db, {
+        repoId: f.repoId,
+        userId: f.userId,
+        title: "Two repos",
+        status: "active",
+        sandboxId: "sbx_1",
+      });
+      const sessionRepoId = await ctx.db.insert("sessionRepos", {
+        sessionId,
+        repoId: f.linkedId,
+        installationId: 1,
+        owner: "vvedantb",
+        name: "docs",
+        path: "/tmp/workspace/docs",
+        branchName: "eva/session-1",
+        baseBranch: "main",
+        installDependencies: false,
+        devCommand: "pnpm dev",
+        devPort: 4000,
+      });
+      return { sessionId, sessionRepoId };
+    });
+    let launches = 0;
+    vercel.exec = async (command) => {
+      if (command.includes("tmux send-keys")) launches += 1;
+      return command.includes("/.git ") || command.includes("show-ref")
+        ? "yes"
+        : "free";
+    };
+    const prepare = () =>
+      f.t.action(internal.sandbox.prepareLinkedRepo, {
+        sessionId,
+        sessionRepoId,
+        sandboxId: "sbx_1",
+        repoId: f.repoId,
+      });
+    await prepare();
+    expect(launches).toBe(1);
+    await prepare();
+    expect(launches).toBe(1);
+  },
+  TIMEOUT_MS,
+);
+
+describe("a poll of the seed run", () => {
+  const poll = async (files: Record<string, string>) => {
+    const f = await fixture();
+    const dir = mkdtempSync(join(tmpdir(), "seed-poll-"));
+    for (const [name, text] of Object.entries(files)) {
+      writeFileSync(join(dir, name), text);
+    }
+    vercel.exec = async (command) => {
+      const shell = Bun.spawn(
+        ["bash", "-lc", command.replaceAll("/tmp/", `${dir}/`)],
+        { stdout: "pipe", stderr: "ignore" },
+      );
+      return await new Response(shell.stdout).text();
+    };
+    return await f.t.action(internal.snapshotActions.pollSeedRun, {
+      repoId: f.repoId,
+      sandboxId: "sbx_1",
+    });
+  };
+  const log = "SEEDRUN-STAGE:install\n";
+
+  test(
+    "says the run failed when its script was killed",
+    async () => {
+      expect(
+        await poll({ "seedrun.sh": "#!/bin/bash", "seedrun.log": log }),
+      ).toEqual({ state: "failed:exited", stage: "install" });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "keeps the end the script reported",
+    async () => {
+      const script = { "seedrun.sh": "#!/bin/bash" };
+      expect(
+        await poll({ ...script, "seedrun.log": log, ".seedrun-done": "" }),
+      ).toEqual({ state: "done", stage: "install" });
+      expect(
+        await poll({ ...script, "seedrun.log": `${log}SEEDRUN-FAILED:seed-0\n` }),
+      ).toEqual({ state: "failed:seed-0", stage: "install" });
+      expect(await poll(script)).toEqual({
+        state: "failed:exited-no-log",
+        stage: null,
+      });
+    },
+    TIMEOUT_MS,
+  );
+});
+
 describe("a snapshot build's prep VM", () => {
   async function runningBuild(f: Fixture, startedAt: number) {
     return await f.t.run(async (ctx) => {
@@ -244,6 +361,20 @@ describe("a snapshot build's prep VM", () => {
     vi.advanceTimersByTime(1);
     await f.t.finishInProgressScheduledFunctions();
   };
+
+  test(
+    "clean-up that loses the credentials still lets the build record its error",
+    async () => {
+      const f = await fixture();
+      vercel.credentialsRevoked = true;
+      const cleanUp = f.t.action(internal.snapshotActions.deleteSeedPrepSandbox, {
+        repoId: f.repoId,
+        sandboxId: "sbx_1",
+      });
+      expect(await cleanUp).toBeNull();
+    },
+    TIMEOUT_MS,
+  );
 
   test(
     "is deleted when the build is cancelled while it runs",
@@ -284,7 +415,7 @@ describe("a snapshot build's prep VM", () => {
   );
 
   test(
-    "is deleted when a new build replaces a timed-out one",
+    "is deleted when a new build replaces one that stopped without a result",
     async () => {
       vi.useFakeTimers({ toFake: ["setTimeout"] });
       const f = await fixture();
@@ -296,6 +427,33 @@ describe("a snapshot build's prep VM", () => {
       await f.asUser.mutation(api.repoSnapshots.startBuild, { repoSnapshotId });
       await settle(f);
       expect(vercel.live.has("sbx_1")).toBe(false);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "is kept while its build still works, however long that takes",
+    async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout"] });
+      const f = await fixture();
+      const { repoSnapshotId } = await f.t.run(async (ctx) => ({
+        repoSnapshotId: await ctx.db.insert("repoSnapshots", {
+          repoId: f.repoId,
+          schedule: "manual",
+          createdAt: 0,
+          updatedAt: 0,
+        }),
+      }));
+      const buildId = await f.asUser.mutation(api.repoSnapshots.startBuild, {
+        repoSnapshotId,
+      });
+      await f.t.run((ctx) =>
+        ctx.db.patch(buildId, { startedAt: Date.now() - 52 * 60_000 }),
+      );
+      await f.t.mutation(internal.repoSnapshots.triggerScheduledBuild, {
+        repoSnapshotId,
+      });
+      expect((await f.t.run((ctx) => ctx.db.get(buildId)))?.status).toBe("running");
     },
     TIMEOUT_MS,
   );

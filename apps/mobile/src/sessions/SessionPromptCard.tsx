@@ -56,7 +56,7 @@ export function SessionPromptCard({
       <TaskTitle
         title={task.title}
         editable={editable}
-        lockReason={runFacts === undefined ? undefined : taskTextLockReason(hasActiveRun, "Title")}
+        lockReason={runFacts === undefined ? undefined : taskTextLockReason("Title")}
         onSave={(title) => update({ title }, "Couldn't rename the task")}
       />
       <TaskDescription
@@ -97,9 +97,9 @@ function ScheduleButton({ task }: { task: PromptTask }) {
   const updateSchedule = useMutation(api.sessions.updateScheduledExecution);
   const cancelSchedule = useMutation(api.sessions.cancelScheduledExecution);
   const scheduledAt = taskScheduledAt(task);
-  const write = (result: Promise<null>, done: string, failure: string) => {
+  const write = (result: Promise<null>, failure: string) => {
     setOpen(false);
-    result.then(() => toast.success(done)).catch(() => toast.error(failure));
+    result.catch(() => toast.error(failure));
   };
   return (
     <>
@@ -125,10 +125,10 @@ function ScheduleButton({ task }: { task: PromptTask }) {
         scheduledAt={scheduledAt}
         onSchedule={(at) =>
           scheduledAt === undefined
-            ? write(schedule({ id: task._id, scheduledAt: at }), "Task scheduled", "Couldn't schedule task")
-            : write(updateSchedule({ id: task._id, scheduledAt: at }), "Schedule updated", "Couldn't update schedule")
+            ? write(schedule({ id: task._id, scheduledAt: at }), "Couldn't schedule task")
+            : write(updateSchedule({ id: task._id, scheduledAt: at }), "Couldn't update schedule")
         }
-        onRemove={() => write(cancelSchedule({ id: task._id }), "Schedule removed", "Couldn't remove schedule")}
+        onRemove={() => write(cancelSchedule({ id: task._id }), "Couldn't remove schedule")}
       />
     </>
   );

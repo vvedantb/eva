@@ -1,5 +1,5 @@
 import type { api, Id } from "@eva/backend";
-import { PRIORITY_LABELS, PRIORITY_ORDER, TASK_STATUSES, TASK_STATUS_LABELS, type DisplayTaskStatus, type Priority, type TaskStatus } from "@eva/shared";
+import { PRIORITY_LABELS, PRIORITY_ORDER, TASK_STATUSES, TASK_STATUS_LABELS, type PickableTaskStatus, type Priority, type TaskStatus } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconFolder, IconPlus, IconTag } from "@tabler/icons-react-native";
 import { SheetRow, Text } from "@vvedantb/native-ui/primitives";
@@ -250,7 +250,7 @@ export function ProjectChip({
   );
 }
 
-export function TaskStatusRows({ value, onPick }: { value: TaskStatus; onPick: (status: DisplayTaskStatus) => void }) {
+export function TaskStatusRows({ value, onPick }: { value: TaskStatus; onPick: (status: PickableTaskStatus) => void }) {
   const scheme = useScheme();
   return TASK_STATUSES.map((status) => {
     const { icon: Icon, text } = statusAppearance(status, scheme);

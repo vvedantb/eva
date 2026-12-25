@@ -138,6 +138,7 @@ export function CodebasesPicker({
   const { repo: primary } = useRepo();
   const [open, setOpen] = useState(false);
   const [groupName, setGroupName] = useState("");
+  const [isSavingGroup, setIsSavingGroup] = useState(false);
   const codebases = useCodebasesSelection();
   const logoUrl = useQuery(api.githubRepos.getLogoUrl, { repoId: primary._id });
   const createGroup = useMutation(api.repoGroups.create);
@@ -165,7 +166,8 @@ export function CodebasesPicker({
 
   const handleSaveGroup = async () => {
     const name = groupName.trim();
-    if (!name || codebases.linkedRepoIds.length === 0) return;
+    if (!name || isSavingGroup || codebases.linkedRepoIds.length === 0) return;
+    setIsSavingGroup(true);
     try {
       const id = await catchMutationError(
         createGroup({
@@ -181,6 +183,7 @@ export function CodebasesPicker({
       codebases.bindToGroup(id);
     } catch {
     }
+    setIsSavingGroup(false);
   };
 
   return (
@@ -303,6 +306,7 @@ export function CodebasesPicker({
                 >
                   <Input
                     value={groupName}
+                    readOnly={isSavingGroup}
                     onChange={(e) => setGroupName(e.target.value)}
                     placeholder="Save as group…"
                     className="h-8 text-sm"
@@ -311,7 +315,7 @@ export function CodebasesPicker({
                     type="submit"
                     size="sm"
                     variant="secondary"
-                    disabled={!groupName.trim()}
+                    disabled={!groupName.trim() || isSavingGroup}
                   >
                     Save
                   </Button>

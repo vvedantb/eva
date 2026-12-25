@@ -88,14 +88,8 @@ function Skills({ repoId }: { repoId: Id<"githubRepos"> }) {
   };
   const toggle = (skill: SystemSkill) => {
     const done = skill.installed
-      ? uninstall({ repoId, name: skill.name }).then(
-          () => toast.success("Skill uninstalled", { id: "skill-uninstall" }),
-          () => toast.error("Couldn't uninstall skill", { id: "skill-uninstall" }),
-        )
-      : install({ repoId, name: skill.name }).then(
-          () => toast.success("Skill installed", { id: "skill-install" }),
-          () => toast.error("Couldn't install skill", { id: "skill-install" }),
-        );
+      ? uninstall({ repoId, name: skill.name }).catch(() => toast.error("Couldn't uninstall skill", { id: "skill-uninstall" }))
+      : install({ repoId, name: skill.name }).catch(() => toast.error("Couldn't install skill", { id: "skill-install" }));
     void done;
   };
 

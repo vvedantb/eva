@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment } from "react";
 import {
   ContextMenuItem,
   ContextMenuRadioGroup,
@@ -22,13 +22,12 @@ import {
 import { api, type Id } from "@eva/backend";
 import {
   PROJECT_MENU_LABELS,
-  projectCompletedCopy,
   projectCopyActions,
   projectMenuActions,
   type ProjectCopyAction,
   type ProjectMenuAction,
 } from "@eva/shared";
-import { useAction, useMutation } from "convex/react";
+import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
   IconArrowBackUp,
@@ -37,6 +36,7 @@ import {
   IconCopy,
   IconExternalLink,
   IconGitBranch,
+  IconLayoutKanban,
   IconLink,
   IconPencil,
   IconSparkles,
@@ -44,6 +44,8 @@ import {
   IconUserPlus,
 } from "@tabler/icons-react";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
+import { useBoardAction } from "@/lib/hooks/useBoardAction";
+import { useSetProjectCompleted } from "@/lib/components/projects/useSetProjectCompleted";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -51,7 +53,10 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
 export interface ProjectCardMenuItemsProps {
   variant: "context" | "dropdown";
   projectId: Id<"projects">;
+  repoId: Id<"githubRepos">;
   title: string;
+  creatorId: Id<"users">;
+  personal?: true;
   projectLead?: Id<"users">;
   currentUserId?: Id<"users">;
   users?: User[];
@@ -59,7 +64,6 @@ export interface ProjectCardMenuItemsProps {
   showOpenInNewTab?: boolean;
   showPrActions?: boolean;
   branchName?: string;
-  leading?: ReactNode;
   onLeadChange: (value: string) => void;
   onEdit?: () => void;
   onRenameRequest?: () => void;
@@ -71,7 +75,10 @@ export interface ProjectCardMenuItemsProps {
 export function ProjectCardMenuItems({
   variant,
   projectId,
+  repoId,
   title,
+  creatorId,
+  personal,
   projectLead,
   currentUserId,
   users,
@@ -79,7 +86,6 @@ export function ProjectCardMenuItems({
   showOpenInNewTab = false,
   showPrActions = true,
   branchName,
-  leading,
   onLeadChange,
   onEdit,
   onRenameRequest,
@@ -89,7 +95,11 @@ export function ProjectCardMenuItems({
 }: ProjectCardMenuItemsProps) {
   const prs = useOwnerPullRequests({ kind: "project", projectId });
   const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
-  const setCompleted = useMutation(api.projects.setCompleted);
+  const setCompleted = useSetProjectCompleted();
+  const { boardAction, run: runBoardAction } = useBoardAction(
+    { kind: "project", id: projectId },
+    { repoId, userId: creatorId, projectLead, personal },
+  );
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Sub = variant === "context" ? ContextMenuSub : DropdownMenuSub;
   const SubTrigger =
@@ -104,18 +114,8 @@ export function ProjectCardMenuItems({
     variant === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
   const iconSize = variant === "context" ? 16 : 14;
   const labels = PROJECT_MENU_LABELS;
-  const groups = projectMenuActions({ archived, completed });
+  const groups = projectMenuActions({ archived, completed, boardAction });
 
-  const setDone = (next: boolean) => {
-    const copy = projectCompletedCopy(next);
-    setCompleted({ id: projectId, completed: next }).then(
-      () => toast.success(copy.success, { id: "project-completed" }),
-      (error) =>
-        toast.error(convexErrorMessage(error, copy.failure), {
-          id: "project-completed",
-        }),
-    );
-  };
   const hasPrGroup = showPrActions && prs.length > 0;
 
   const copyItem = (action: ProjectCopyAction) => {
@@ -183,7 +183,7 @@ export function ProjectCardMenuItems({
               const toastId = "project-regenerate-title";
               toast.loading("Regenerating title…", { id: toastId });
               regenerateTitle({ projectId }).then(
-                () => toast.success("Title updated", { id: toastId }),
+                () => toast.dismiss(toastId),
                 (error) =>
                   toast.error(
                     convexErrorMessage(error, "Couldn't regenerate title"),
@@ -236,14 +236,14 @@ export function ProjectCardMenuItems({
         );
       case "markDone":
         return (
-          <Item key={action} onSelect={() => setDone(true)}>
+          <Item key={action} onSelect={() => void setCompleted(projectId, true)}>
             <IconCheck size={iconSize} />
             {labels.markDone}
           </Item>
         );
       case "reopen":
         return (
-          <Item key={action} onSelect={() => setDone(false)}>
+          <Item key={action} onSelect={() => void setCompleted(projectId, false)}>
             <IconArrowBackUp size={iconSize} />
             {labels.reopen}
           </Item>
@@ -275,6 +275,20 @@ export function ProjectCardMenuItems({
             </Sub>
           </Fragment>
         );
+      case "addToBoard":
+        return (
+          <Item key={action} onSelect={() => void runBoardAction("add")}>
+            <IconLayoutKanban size={iconSize} />
+            {labels.addToBoard}
+          </Item>
+        );
+      case "removeFromBoard":
+        return (
+          <Item key={action} onSelect={() => void runBoardAction("remove")}>
+            <IconLayoutKanban size={iconSize} />
+            {labels.removeFromBoard}
+          </Item>
+        );
       case "archive":
         return (
           <Item
@@ -292,12 +306,6 @@ export function ProjectCardMenuItems({
 
   return (
     <>
-      {leading ? (
-        <>
-          {leading}
-          <MenuSeparator />
-        </>
-      ) : null}
       {groups.map((group, index) => (
         <Fragment key={group.join()}>
           {index === groups.length - 1 && hasPrGroup ? (

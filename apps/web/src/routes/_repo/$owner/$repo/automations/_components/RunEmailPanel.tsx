@@ -3,6 +3,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
+import { useDraftField } from "@eva/shared/draftField";
 import {
   canResendRunEmail,
   runEmailStatusLabel,
@@ -20,10 +21,7 @@ import {
 } from "@vvedantb/ui";
 import { IconMail, IconSend, IconTrash } from "@tabler/icons-react";
 import { HtmlPreviewFrame } from "@/lib/components/docs/_components/HtmlPreviewFrame";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError, withMutationToast } from "@/lib/utils/mutationToast";
 
 type Mode = "preview" | "edit";
 const EMAIL_MODES: ReadonlyArray<Mode> = ["preview", "edit"];
@@ -46,7 +44,7 @@ export function RunEmailPanel({
       </div>
     );
   }
-  return <EmailDraft runId={runId} email={email} />;
+  return <EmailDraft key={runId} runId={runId} email={email} />;
 }
 
 function ResendButton({ runId }: { runId: Doc<"automationRuns">["_id"] }) {
@@ -84,16 +82,16 @@ function EmailDraft({
   const sendEmail = useMutation(api.automations.sendRunEmail);
   const discardEmail = useMutation(api.automations.discardRunEmail);
 
-  const save = (fields: { subject?: string; body?: string }) => {
-    const subject = fields.subject ?? email.subject;
-    const body = fields.body ?? email.body;
-    if (subject === email.subject && body === email.body) return;
-    void catchMutationError(
-      updateEmail({ runId, subject, body }),
+  const save = (fields: { subject: string } | { body: string }) =>
+    catchMutationError(
+      updateEmail({ runId, ...fields }),
       "Couldn't save the email",
       "automation-email-save",
     );
-  };
+  const subject = useDraftField(email.subject, (text) =>
+    save({ subject: text }),
+  );
+  const body = useDraftField(email.body, (text) => save({ body: text }));
 
   const recipients =
     preview === undefined || preview === null
@@ -126,14 +124,16 @@ function EmailDraft({
           <div className="space-y-2">
             <Input
               aria-label="Subject"
-              defaultValue={email.subject}
-              onBlur={(e) => save({ subject: e.target.value })}
+              value={subject.value}
+              onChange={(e) => subject.setDraft(e.target.value)}
+              onBlur={subject.commit}
             />
             <Textarea
               aria-label="Body (markdown)"
               className="min-h-[320px] font-mono text-xs"
-              defaultValue={email.body}
-              onBlur={(e) => save({ body: e.target.value })}
+              value={body.value}
+              onChange={(e) => body.setDraft(e.target.value)}
+              onBlur={body.commit}
             />
           </div>
         ) : (
@@ -160,9 +160,8 @@ function EmailDraft({
           size="sm"
           variant="ghost"
           onClick={() =>
-            void withMutationToast(
+            void catchMutationError(
               discardEmail({ runId }),
-              "Email discarded",
               "Couldn't discard the email",
               "automation-email-discard",
             )

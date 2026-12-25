@@ -285,3 +285,64 @@ describe("a daemon that predates session chats", () => {
     TIMEOUT_MS,
   );
 });
+
+describe("a daemon that lost the reply to its claim", () => {
+  test(
+    "gets the same turn, stop and cancel again from the same claim",
+    async () => {
+      const { t, chatId, turnId } = await createStagedTurnFixture();
+      const claimArgs = {
+        chatId,
+        model: MODEL,
+        acceptTurn: true,
+        claimId: "claim-1",
+      };
+      const lost = await t.mutation(
+        api._sessions.workflow.claimPendingTurn,
+        claimArgs,
+      );
+      const again = await t.mutation(
+        api._sessions.workflow.claimPendingTurn,
+        claimArgs,
+      );
+
+      expect(again).toEqual(lost);
+      expect(again).toMatchObject({
+        prompt: PROMPT,
+        cancelRequested: true,
+        stopTaskToolUseIds: ["toolu_stop_me"],
+      });
+      const after = await readTurnState(t, { chatId, turnId });
+      expect(after.leaseGeneration).toBe(1);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "does not get a turn that has ended, and the next claim starts clean",
+    async () => {
+      const { t, chatId, turnId } = await createStagedTurnFixture();
+      const claim = (claimId: string) =>
+        t.mutation(api._sessions.workflow.claimPendingTurn, {
+          chatId,
+          model: MODEL,
+          acceptTurn: true,
+          claimId,
+        });
+      await claim("claim-1");
+      await t.run(async (ctx) => {
+        await ctx.db.patch(turnId, { open: false, state: "done" });
+      });
+
+      expect((await claim("claim-1")).prompt).toBeNull();
+      expect(await claim("claim-2")).toMatchObject({
+        prompt: null,
+        cancelRequested: false,
+        stopTaskToolUseIds: [],
+      });
+      const chat = await t.run(async (ctx) => await ctx.db.get(chatId));
+      expect(chat?.lastClaim).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+});

@@ -14,7 +14,6 @@ import {
   findMergedPullRequestUrlForBranch,
   getPullRequest,
   patchPullRequest,
-  refreshPullRequestBodyWithGitHub,
 } from "./_github/pullRequestWrite";
 import { getActionRepoWithAccess } from "./functions";
 import {
@@ -151,7 +150,7 @@ export const ensureTaskChatPr = internalAction({
       internal.taskWorkflow.getTaskPrCreationData,
       { sessionId: args.sessionId },
     );
-    if (data.taskStatus === "cancelled") return null;
+    if (data.taskStatus === "done") return null;
     if (data.branchName !== args.branchName) return null;
     if (data.branchMerged && data.existingPrUrl === null) return null;
     try {
@@ -159,7 +158,7 @@ export const ensureTaskChatPr = internalAction({
         ctx,
         args.sessionId,
         data,
-        data.taskStatus !== "code_review",
+        true,
       );
     } catch (error) {
       if (!isBranchNotAheadError(error)) throw error;
@@ -307,20 +306,6 @@ export const updatePrTitle = internalAction({
       );
     }
     return null;
-  },
-});
-
-export const refreshPullRequestBody = internalAction({
-  args: {
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    branchName: v.string(),
-    body: v.string(),
-  },
-  returns: v.string(),
-  handler: async (_ctx, args) => {
-    return await refreshPullRequestBodyWithGitHub(args);
   },
 });
 

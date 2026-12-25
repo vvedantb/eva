@@ -102,17 +102,13 @@ function TeamMedia({ team }: { team: Team }) {
       .then(async (storageId) => {
         if (!storageId) return;
         await (kind === "logo" ? setLogo({ teamId: team._id, storageId }) : setBackground({ teamId: team._id, storageId }));
-        toast.success(kind === "logo" ? "Logo updated" : "Background updated", { id: `team-${kind}` });
       })
       .catch(() => toast.error(kind === "logo" ? "Couldn't upload logo" : "Couldn't upload background", { id: `team-${kind}` }))
       .then(() => setUploading(null));
   };
   const clear = (kind: "logo" | "background") => {
     const cleared = kind === "logo" ? setLogo({ teamId: team._id, storageId: null }) : setBackground({ teamId: team._id, storageId: null });
-    cleared.then(
-      () => toast.success(kind === "logo" ? "Logo removed" : "Background removed", { id: `team-${kind}` }),
-      () => toast.error(kind === "logo" ? "Couldn't remove logo" : "Couldn't remove background", { id: `team-${kind}` }),
-    );
+    cleared.catch(() => toast.error(kind === "logo" ? "Couldn't remove logo" : "Couldn't remove background", { id: `team-${kind}` }));
   };
   const placeholder = (
     <View className="size-10 items-center justify-center rounded-md" style={{ backgroundColor: theme.muted }}>
@@ -262,10 +258,7 @@ function TeamMembers({ team, isOwner }: { team: Team; isOwner: boolean }) {
         variant="destructive"
         onConfirm={() => {
           if (!removing) return;
-          removeMember({ teamId: team._id, userId: removing.userId }).then(
-            () => toast.success("Member removed", { id: "team-member-remove" }),
-            () => toast.error("Couldn't remove member", { id: "team-member-remove" }),
-          );
+          removeMember({ teamId: team._id, userId: removing.userId }).catch(() => toast.error("Couldn't remove member", { id: "team-member-remove" }));
           setRemoving(null);
         }}
       />
@@ -346,7 +339,6 @@ function DeleteTeam({ team }: { team: Team }) {
           setConfirming(false);
           deleteTeam({ id: team._id }).then(
             () => {
-              toast.success("Team deleted", { id: "team-delete" });
               router.back();
             },
             () => toast.error("Couldn't delete team", { id: "team-delete" }),

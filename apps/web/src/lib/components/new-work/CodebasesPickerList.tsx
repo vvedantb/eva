@@ -246,7 +246,7 @@ export function AppRow({
 
 export function PickerSectionLabel({ children }: { children: string }) {
   return (
-    <div className="px-2 pb-1 pt-2 text-2xs font-medium uppercase tracking-wide text-muted-foreground/80">
+    <div className="px-2 pb-1 pt-2 text-2xs font-medium text-muted-foreground/80">
       {children}
     </div>
   );

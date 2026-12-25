@@ -18,7 +18,7 @@ import {
   backgroundAgentsLabel,
   isVisibleBackgroundAgent,
 } from "@eva/shared/backgroundAgents";
-import { COMPOSER_CHIP_CLASS } from "./composerChip";
+import { ComposerChip } from "./ComposerChip";
 import type { RequestAgentStop } from "./useStopBackgroundAgent";
 import { AgentStopButton } from "@/lib/components/sandbox/AgentStopButton";
 
@@ -56,10 +56,8 @@ export function BackgroundAgentsChip({
         >
           <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
             <PopoverTrigger asChild>
-              <button
-                type="button"
+              <ComposerChip
                 aria-label={`Background: ${backgroundAgentsLabel(runningAgents.length)}`}
-                className={COMPOSER_CHIP_CLASS}
               >
                 <IconRobot className="size-3.5 shrink-0 text-muted-foreground" />
                 <CountPop
@@ -67,7 +65,7 @@ export function BackgroundAgentsChip({
                   className="tabular-nums"
                 />
                 <span>{runningAgents.length === 1 ? "agent" : "agents"}</span>
-              </button>
+              </ComposerChip>
             </PopoverTrigger>
             <PopoverContent className="w-80 p-0" align="start">
               <ul className="divide-y divide-border">

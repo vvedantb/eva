@@ -7,17 +7,12 @@ type UserNameFields = {
   email?: string | null;
 };
 
-const TASK_TEXT_EDITABLE_STATUSES: TaskStatus[] = ["draft", "todo", "business_review"];
-
 export function canEditTaskText(status: TaskStatus | undefined, hasActiveRun: boolean): boolean {
-  if (hasActiveRun) return false;
-  return TASK_TEXT_EDITABLE_STATUSES.some((s) => s === status);
+  return status !== undefined && !hasActiveRun;
 }
 
-export function taskTextLockReason(hasActiveRun: boolean, field: "Title" | "Description"): string {
-  return hasActiveRun
-    ? `${field} can't be edited while the agent is running`
-    : `${field} can only be edited in To Do or Business Review`;
+export function taskTextLockReason(field: "Title" | "Description"): string {
+  return `${field} can't be edited while the agent is running`;
 }
 
 export function getUserDisplayName(user: UserNameFields): string {
@@ -28,19 +23,4 @@ export function getUserDisplayName(user: UserNameFields): string {
   if (parts.length > 0) return parts.join(" ");
   if (user.email?.trim()) return user.email.trim();
   return "Unnamed User";
-}
-
-export function taskSubscriptionView<User extends { _id: string }>(
-  subscriberIds: Iterable<string>,
-  currentUserId: string | null | undefined,
-  users: readonly User[] | undefined,
-): { ids: Set<string>; isSubscribed: boolean; you: User | undefined; others: User[] } {
-  const ids = new Set(subscriberIds);
-  const all = users ?? [];
-  return {
-    ids,
-    isSubscribed: currentUserId ? ids.has(currentUserId) : false,
-    you: all.find((user) => user._id === currentUserId),
-    others: all.filter((user) => user._id !== currentUserId),
-  };
 }

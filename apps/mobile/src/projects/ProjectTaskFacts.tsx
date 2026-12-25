@@ -7,7 +7,7 @@ import type { FunctionReturnType } from "convex/server";
 import { Pressable, Text, View } from "react-native";
 import type { Chat } from "@/chat/useChatModelPick";
 import { useOpenPr } from "@/reviews/PullRequestsSheet";
-import { PrIcon } from "@/sessions/SessionGroup";
+import { PrIcon } from "@/sessions/SessionListRow";
 import { useScheme } from "@/ui/theme";
 
 export type ProjectTaskRow = FunctionReturnType<typeof api.sessions.listByProject>[number];

@@ -33,7 +33,6 @@
         "expo-secure-store",
         "expo-system-ui",
         "expo-web-browser",
-        "lucide-react-native",
         "react-dom",
         "react-native-reanimated",
         "react-native-safe-area-context",

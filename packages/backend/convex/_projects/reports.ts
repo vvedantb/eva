@@ -150,7 +150,7 @@ async function canResumeAskingTask(
   ctx: MutationCtx,
   session: WorkSession,
 ): Promise<boolean> {
-  if (session.deletedAt !== undefined || session.workStatus === "cancelled") return false;
+  if (session.deletedAt !== undefined) return false;
   return !(await hasActiveTaskRun(ctx.db, session));
 }
 

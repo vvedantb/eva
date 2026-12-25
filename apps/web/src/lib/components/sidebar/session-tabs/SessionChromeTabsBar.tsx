@@ -20,9 +20,9 @@ import {
 } from "@/lib/components/sidebar/session-tabs/SessionTabsArchivedMenu";
 import {
   SessionDialogs,
-  type SessionMarkDoneTarget,
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
+import type { SessionMarkDoneTarget } from "@/lib/components/sidebar/MarkDoneDialog";
 import { SessionTabsNewMenu } from "@/lib/components/sidebar/session-tabs/SessionTabsNewMenu";
 import {
   SessionTabsOverflowMenu,
@@ -55,7 +55,7 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
   const repos = useQuery(api.githubRepos.list, {});
   const { isGroupOpen, setGroupOpen } = useSidebarAppGroupOpen(pathname, {
     storageKey: SESSIONS_APP_GROUPS_OPEN_KEY,
-    sectionSegment: "/sessions",
+    sectionSegments: ["/sessions"],
     repos,
   });
   const [sessionToRename, setSessionToRename] =
@@ -154,7 +154,7 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
                   requestConfirm(
                     () => setSessionToMarkDone(target),
                     () => {
-                      void markDone(target, pathname, () =>
+                      void markDone(target, () =>
                         setSessionToMarkDone(null),
                       );
                     },
@@ -183,7 +183,6 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
       </div>
 
       <SessionDialogs
-        pathname={pathname}
         renameTarget={sessionToRename}
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}

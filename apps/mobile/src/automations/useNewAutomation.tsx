@@ -33,7 +33,6 @@ export function useNewAutomation(fixedRepoId?: Id<"githubRepos">) {
     create({ repoId, title: trimmed })
       .then((automationId) => {
         close();
-        toast.success("Automation created", { id: "automation-create" });
         router.push({ pathname: "/automation/[automationId]", params: { automationId, repo: repoId, tab: "settings" } });
       })
       .catch(() => toast.error("Couldn't create automation", { id: "automation-create" }))

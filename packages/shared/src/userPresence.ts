@@ -3,7 +3,7 @@ export type Presence =
   | { kind: "away"; lastSeenAt: number }
   | { kind: "offline" };
 
-export const PRESENCE_ONLINE_MS = 120_000;
+const PRESENCE_ONLINE_MS = 120_000;
 
 export function presenceOf(lastSeenAt: number | null | undefined, now: number): Presence {
   if (!lastSeenAt) return { kind: "offline" };

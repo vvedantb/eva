@@ -63,6 +63,13 @@ export const routeMentions = internalAction({
         continue;
       }
 
+      if (routing.choice === "withdraw") {
+        await ctx.runMutation(internal.notifications.withdrawMention, {
+          notificationId: item.notificationId,
+        });
+        continue;
+      }
+
       await ctx.runMutation(internal.notifications.setUrgency, {
         notificationId: item.notificationId,
         urgency: urgencyFromRouting(routing.choice),

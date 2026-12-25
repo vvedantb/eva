@@ -110,7 +110,7 @@ on:
         type: string
         default: "22"
       java_version:
-        description: "Temurin JDK version for actions/setup-java."
+        description: "Zulu JDK version for actions/setup-java."
         required: false
         type: string
         default: "21"
@@ -742,7 +742,7 @@ jobs:
       - uses: actions/setup-java@v5
         if: steps.paths.outputs.should_release == 'true'
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: ${{ inputs.java_version }}
 
       # The runner image has the Android SDK at $ANDROID_HOME with current

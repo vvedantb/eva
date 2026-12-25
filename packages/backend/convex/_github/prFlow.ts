@@ -22,7 +22,7 @@ import { getInstallationOctokit } from "../githubAuth";
 import { addPullRequestToStack } from "./prStack";
 import { invalidatePrOverviewCache } from "./prOverview";
 import { sessionPullRequestLabels } from "./prLabels";
-import { applyPrTransition } from "./prLifecycleRun";
+import { markPrReady } from "./pullRequestDraftState";
 import { rewritePullRequestBody } from "./pullRequestWrite";
 import { errorMessage } from "@vvedantb/server";
 
@@ -66,11 +66,11 @@ export const createSessionPr = action({
 
     const prNumber = extractPrNumber(prUrl);
     if (prNumber) {
-      await applyPrTransition(
-        repo.installationId,
-        { owner: repo.owner, repo: repo.name, pull_number: prNumber },
-        { kind: "ready" },
-      );
+      await markPrReady(repo.installationId, {
+        owner: repo.owner,
+        repo: repo.name,
+        pull_number: prNumber,
+      });
     }
 
     if (session.sandboxId !== undefined) {

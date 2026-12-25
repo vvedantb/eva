@@ -99,19 +99,21 @@ export function ProjectDetailSandboxContent({
 
   const openTaskIds = new Set(rows.map(({ row }) => row._id));
   const details = (
-    <ProjectDetailsPane
-      projectId={projectId}
-      repoId={repoId}
-      title={project.title}
-      description={project.description}
-      readOnly={isArchived}
-      onOpenTask={taskTabs.openKeepingPanelTab}
-      documentsHref={
-        projectPathSegment
-          ? projectEvaPath(basePath, projectPathSegment, "documents")
-          : undefined
-      }
-    />
+    <ChatTaskLinkProvider value={chatTaskLinks}>
+      <ProjectDetailsPane
+        projectId={projectId}
+        repoId={repoId}
+        title={project.title}
+        description={project.description}
+        readOnly={isArchived}
+        onOpenTask={taskTabs.openKeepingPanelTab}
+        documentsHref={
+          projectPathSegment
+            ? projectEvaPath(basePath, projectPathSegment, "documents")
+            : undefined
+        }
+      />
+    </ChatTaskLinkProvider>
   );
 
   const projectSandboxPanel = (

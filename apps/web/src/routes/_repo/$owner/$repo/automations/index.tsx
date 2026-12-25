@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { patchLoadedQuery } from "@vvedantb/server";
@@ -12,11 +12,15 @@ import {
   CountPop,
 } from "@vvedantb/ui";
 import { m } from "motion/react";
+import { AppFilter } from "@/lib/components/AppFilter";
 import { PageWrapper } from "@/lib/components/PageWrapper";
+import { automationsHubHref } from "@/lib/components/sidebar/_utils/repoAutomationPaths";
 import { useRepo } from "@/lib/contexts/RepoContext";
+import { useLastPickedApp } from "@/lib/hooks/useLastPickedApp";
+import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { SystemAutomationCard } from "./_components/SystemAutomationCard";
 import { NewAutomationButton } from "./_components/NewAutomationButton";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 function patchInstalled(installed: boolean) {
   return (
@@ -47,6 +51,27 @@ export const Route = createFileRoute("/_repo/$owner/$repo/automations/")({
   component: AutomationsHubPage,
 });
 
+function HubAppPicker() {
+  const { repoId } = useRepo();
+  const navigate = useNavigate();
+  const lastPicked = useLastPickedApp();
+  const repos = useQuery(api.githubRepos.list, {});
+  if (repos === undefined || repos.length < 2) return null;
+  return (
+    <AppFilter
+      allowAll={false}
+      value={repoId}
+      repos={repos}
+      onChange={(picked) => {
+        const app = repos.find((repo) => repo._id === picked);
+        if (app === undefined) return;
+        lastPicked.remember(app._id);
+        void navigate({ to: toInternalRepoHref(automationsHubHref(app)) });
+      }}
+    />
+  );
+}
+
 function AutomationsHubPage() {
   const { repoId, basePath } = useRepo();
   const systemAutomations = useQuery(api.automations.listSystemAutomations, {
@@ -66,7 +91,12 @@ function AutomationsHubPage() {
   return (
     <PageWrapper
       title="Automations Hub"
-      headerRight={<NewAutomationButton />}
+      headerRight={
+        <>
+          <HubAppPicker />
+          <NewAutomationButton />
+        </>
+      }
       stableScrollbarGutter
     >
       <div className="flex flex-col gap-5">
@@ -106,17 +136,15 @@ function AutomationsHubPage() {
                   numId={entry.numId}
                   basePath={basePath}
                   onInstall={() => {
-                    void withMutationToast(
+                    void catchMutationError(
                       install({ repoId, key: entry.key }),
-                      "Automation installed",
                       "Couldn't install automation",
                       "system-automation-install",
                     );
                   }}
                   onUninstall={() => {
-                    void withMutationToast(
+                    void catchMutationError(
                       uninstall({ repoId, key: entry.key }),
-                      "Automation removed",
                       "Couldn't uninstall automation",
                       "system-automation-uninstall",
                     );

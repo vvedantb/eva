@@ -1,8 +1,8 @@
 import type { ProjectStage } from "./projectStatus";
 import {
-  TASK_STATUSES,
+  BOARD_COLUMNS,
   priorityCompare,
-  type DisplayTaskStatus,
+  type BoardColumn,
   type Priority,
 } from "./taskMeta";
 
@@ -38,7 +38,7 @@ export interface SearchableProject {
   _creationTime: number;
 }
 
-export function searchProjects<T extends SearchableProject>(
+function searchProjects<T extends SearchableProject>(
   projects: readonly T[],
   q: string,
 ): T[] {
@@ -83,22 +83,14 @@ export function toggleHiddenProjectPhase<C extends string>(
 
 export type ProjectFilterKey = "phases" | "sortField" | "sortDir";
 
-export function sameHiddenPhases<C extends string>(
-  a: readonly C[],
-  b: readonly C[],
-): boolean {
-  return a.length === b.length && a.every((phase) => b.includes(phase));
-}
-
 export function projectFilterChips<C extends string>(
   filters: Omit<ProjectListFilters, "hiddenPhases"> & {
     hiddenPhases: readonly C[];
   },
   allPhases: readonly C[],
-  defaultHidden: readonly C[] = [],
 ): Array<{ key: ProjectFilterKey; label: string }> {
   const chips: Array<{ key: ProjectFilterKey; label: string }> = [];
-  if (!sameHiddenPhases(filters.hiddenPhases, defaultHidden)) {
+  if (filters.hiddenPhases.length > 0) {
     const visible = allPhases.filter(
       (phase) => !filters.hiddenPhases.includes(phase),
     ).length;
@@ -141,21 +133,21 @@ export function clearedProjectFilters(): ClearedProjectFilters {
   return { hiddenPhases: [], sortField: "created", sortDir: "desc" };
 }
 
-export type ProjectTaskProgress = Record<DisplayTaskStatus, number> & {
+export type ProjectTaskProgress = Record<BoardColumn, number> & {
   total: number;
 };
 
 export function projectProgressSegments(
   progress: ProjectTaskProgress,
-): Array<{ status: DisplayTaskStatus; ratio: number; offset: number }> {
+): Array<{ status: BoardColumn; ratio: number; offset: number }> {
   if (progress.total === 0) return [];
   const segments: Array<{
-    status: DisplayTaskStatus;
+    status: BoardColumn;
     ratio: number;
     offset: number;
   }> = [];
   let offset = 0;
-  for (const status of TASK_STATUSES) {
+  for (const status of BOARD_COLUMNS) {
     const count = progress[status];
     if (count === 0) continue;
     const ratio = count / progress.total;

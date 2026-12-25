@@ -2,17 +2,11 @@ import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import type { WorkSession } from "@eva/shared";
+import { displayStatus, type WorkSession } from "@eva/shared";
 import { patchLoadedQuery } from "@vvedantb/server";
 import type { FunctionReturnType } from "convex/server";
 import type { TaskStatus } from "../TaskStatusBadge";
-import {
-  FIELD_ROW_CLASS,
-  FIELD_TEXT_CLASS,
-  FieldsSection,
-} from "@/lib/components/fields/FieldsSection";
-import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
-import { useTaskChatBinding } from "../TaskSandboxChatPanel";
+import { FieldsSection } from "@/lib/components/fields/FieldsSection";
 import { LabelsField } from "@/lib/components/labels/LabelsField";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { useViewVercelDeployment } from "@/lib/hooks/useViewVercelDeployment";
@@ -69,6 +63,7 @@ export function StatusFieldsSection({
         <StatusSelectField
           taskId={taskId}
           status={status}
+          shownStatus={task ? displayStatus(task) : status}
           updateStatus={updateStatus}
           disabled={readOnly}
         />
@@ -79,8 +74,6 @@ export function StatusFieldsSection({
           updateTask={updateTask}
           disabled={readOnly}
         />
-
-        <TaskModelRow taskId={taskId} disabled={readOnly} />
 
         <BaseBranchRow
           taskId={taskId}
@@ -121,36 +114,6 @@ export function StatusFieldsSection({
           onCreated={(id) => updateTask({ id: taskId, projectId: id })}
         />
       </FieldsSection>
-    </div>
-  );
-}
-
-function TaskModelRow({
-  taskId,
-  disabled,
-}: {
-  taskId: Id<"sessions">;
-  disabled: boolean;
-}) {
-  const binding = useTaskChatBinding(taskId);
-  return (
-    <div className={FIELD_ROW_CLASS}>
-      <ModelSelectWithTraits
-        value={binding.model}
-        options={binding.modelOptions}
-        onValueChange={binding.setModel}
-        accounts={binding.accounts}
-        accountId={binding.providerAccountId ?? null}
-        onAccountChange={(next) =>
-          void binding.switchProviderAccount(
-            binding.resolveAccountId(next) ?? null,
-          )
-        }
-        traits={binding.displayTraits}
-        onTraitsChange={binding.onTraitsChange}
-        disabled={disabled || binding.isSwitchingAccount}
-        className={`px-0 ${FIELD_TEXT_CLASS}`}
-      />
     </div>
   );
 }

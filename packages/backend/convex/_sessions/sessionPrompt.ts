@@ -1,5 +1,4 @@
 import { buildAveTurnPrompt } from "../_ave/prompt";
-import { modelBudgetLine } from "../_projects/modelBudget";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
@@ -42,6 +41,7 @@ import {
 } from "./coordinatorContext";
 import { getAIModelProvider } from "../_validators/aiModels";
 import { formatInTimeZone } from "@eva/shared/timeZone";
+import { ledgerPromptBlock } from "../_projects/ledger";
 import {
   formatProjectTaskTable,
   loadProjectTaskRows,
@@ -226,7 +226,12 @@ async function ownerPromptContext(
     const timeZone = project.timeZone ?? "UTC";
     const context = coordinatorContextBlocks(
       {
-        summary: await projectBriefBlock(ctx, project),
+        summary: joinBlocks(
+          ...(await Promise.all([
+            projectBriefBlock(ctx, project),
+            ledgerPromptBlock(ctx, project),
+          ])),
+        ),
         table: formatProjectTaskTable(
           await loadProjectTaskRows(ctx.db, project, session.userId),
           timeZone,
@@ -239,7 +244,6 @@ async function ownerPromptContext(
       message: joinBlocks(
         `In the sandbox for project "${project.title}".`,
         rulesInTurn ? COORDINATOR_RULES : "",
-        modelBudgetLine(project),
         project.usesProjectBranch === true
           ? coordinatorBranchRules(
               resolveProjectBranchName(project._id, project),

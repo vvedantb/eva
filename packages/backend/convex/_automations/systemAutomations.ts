@@ -2,6 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { AutomationTrigger } from "../_automationEvents/events";
 import {
   ALERT_TO_TASK_PROMPT,
+  DEPLOY_FIX_PROMPT,
   CI_AUTOFIX_PROMPT,
   ISSUE_TO_TASK_PROMPT,
   MENTION_RESPONDER_PROMPT,
@@ -151,6 +152,18 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     readOnly: false,
     actionsEnabled: false,
     trigger: { kind: "event", events: ["production_alert"] },
+    action: "create_task",
+  },
+  {
+    key: "deploy-failure-fix",
+    title: "Fix failed deploys",
+    blurb:
+      "When a Vercel deploy of the default branch fails, starts a session that finds the cause and opens a fix PR. Connect Vercel to the team so it can read the build log.",
+    description: DEPLOY_FIX_PROMPT,
+    defaultCronSchedule: "",
+    readOnly: false,
+    actionsEnabled: false,
+    trigger: { kind: "event", events: ["deploy_failed"] },
     action: "create_task",
   },
   {

@@ -44,6 +44,20 @@ async function isUsageLimitResumeQueued(
   return false;
 }
 
+/** Drops the automatic resume when the person retries the turn themselves. */
+export async function dropUsageLimitResume(
+  ctx: MutationCtx,
+  parentId: QueueParentId,
+): Promise<void> {
+  for await (const row of ctx.db
+    .query("queuedMessages")
+    .withIndex("by_parent_and_order", (q) => q.eq("parentId", parentId))) {
+    if (row.content === USAGE_LIMIT_RESUME_PROMPT) {
+      await ctx.db.delete(row._id);
+    }
+  }
+}
+
 export async function queueAutomaticContinue(
   ctx: MutationCtx,
   parentId: QueueParentId,
@@ -54,22 +68,21 @@ export async function queueAutomaticContinue(
     (message) => message.role === "assistant" && message.isSystemAlert !== true,
   );
   const reply = recent[replyIndex];
-  if (reply === undefined) return;
+  if (reply === undefined || reply.continueQueued === true) return;
   const prompt = recent
     .slice(replyIndex + 1)
     .find((message) => message.role === "user");
   if (prompt?.userId === undefined) return;
 
+  const turn = await lastClosedTurn(ctx, parentId);
   let resume: AutomaticContinue;
   if (reply.errorType === "rate_limit") {
-    const [queued, turn] = await Promise.all([
-      isUsageLimitResumeQueued(ctx, parentId),
-      lastClosedTurn(ctx, parentId),
-    ]);
-    if (queued) return;
+    if (await isUsageLimitResumeQueued(ctx, parentId)) return;
     resume = { kind: "usage_limit", taskRun: turn?.taskRun };
   } else if (isTurnMaxRuntimeError(reply.content)) {
-    if (prompt.content === TURN_CONTINUE_DISPLAY) return;
+    const continued =
+      prompt.content === TURN_CONTINUE_DISPLAY || turn?.prompt === TURN_CONTINUE_PROMPT;
+    if (continued) return;
     resume = { kind: "runtime" };
   } else {
     return;
@@ -85,6 +98,7 @@ export async function queueAutomaticContinue(
   }
 
   const now = Date.now();
+  await ctx.db.patch(reply._id, { continueQueued: true });
   await ctx.db.insert("queuedMessages", {
     parentId,
     ...(resume.kind === "runtime"

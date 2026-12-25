@@ -10,6 +10,8 @@ import {
   SettingsSection,
 } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
+import { useDraftField } from "@eva/shared/draftField";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import {
   DEFAULT_SANDBOX_SIZE,
   SANDBOX_SIZE_OPTIONS,
@@ -23,7 +25,7 @@ type UpdateRepoConfig = (args: {
   deploymentProjectName?: string;
   domains?: string[];
   sandboxSize?: SandboxSize;
-}) => void;
+}) => Promise<null>;
 
 export function AppSettingsSection({
   repoId,
@@ -40,6 +42,16 @@ export function AppSettingsSection({
   updateConfig: UpdateRepoConfig;
 }) {
   const sandboxSizeFieldId = useId();
+  const savedProject = repo.deploymentProjectName ?? "";
+  const project = useDraftField(savedProject, (text) => {
+    const deploymentProjectName = text.trim();
+    if (deploymentProjectName === savedProject) return;
+    return catchMutationError(
+      updateConfig({ repoId, deploymentProjectName }),
+      "Couldn't save app settings",
+      "app-config-save",
+    );
+  });
   return (
     <SettingsSection
       title="This app"
@@ -52,16 +64,9 @@ export function AppSettingsSection({
             <Input
               className="h-9"
               placeholder="e.g. my-vercel-project"
-              defaultValue={repo.deploymentProjectName ?? ""}
-              onBlur={(e) => {
-                const val = e.target.value.trim();
-                if (val !== (repo.deploymentProjectName ?? "")) {
-                  updateConfig({
-                    repoId,
-                    deploymentProjectName: val || undefined,
-                  });
-                }
-              }}
+              value={project.value}
+              onChange={(e) => project.setDraft(e.target.value)}
+              onBlur={project.commit}
             />
           </SettingsField>
         ) : null}
@@ -77,7 +82,7 @@ export function AppSettingsSection({
               const option = SANDBOX_SIZE_OPTIONS.find(
                 (size) => size.value === value,
               );
-              if (option) updateConfig({ repoId, sandboxSize: option.value });
+              if (option) void updateConfig({ repoId, sandboxSize: option.value });
             }}
           >
             <SelectTrigger id={sandboxSizeFieldId} className="h-9">

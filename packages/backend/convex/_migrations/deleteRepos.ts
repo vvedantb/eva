@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { v } from "convex/values";
 import { deleteChatLogEntries } from "../chatLog";
+import { deleteProjectEstimates } from "../_projects/ledger";
 import { listSessionChats } from "../_sessionChats/helpers";
 import { deleteChatRows } from "../_sessionChats/purge";
 import { deleteLog } from "../_logs/resultEvents";
@@ -76,6 +77,7 @@ export const deleteRepoStep = internalMutation({
             kind: "project",
             projectId: project._id,
           });
+          deleted += await deleteProjectEstimates(ctx, project._id);
           await ctx.db.delete(project._id);
           deleted++;
         }
@@ -286,6 +288,16 @@ export const deleteRepoStep = internalMutation({
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         );
         for (const row of evaluationReports) {
+          await ctx.db.delete(row._id);
+          deleted++;
+        }
+        const prReviews = await readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("prReviews")
+            .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        );
+        for (const row of prReviews) {
           await ctx.db.delete(row._id);
           deleted++;
         }

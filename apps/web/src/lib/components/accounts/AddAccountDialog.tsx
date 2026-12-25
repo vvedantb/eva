@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useWhileMounted } from "@eva/shared/whileMounted";
 import { useAction } from "convex/react";
 import { api, PROVIDER_LABELS, type AIProvider, type Id } from "@eva/backend";
 import {
@@ -18,7 +19,7 @@ import {
   ACCOUNT_PROVIDERS,
   PROVIDER_CREDENTIAL_FIELDS,
 } from "@eva/shared/providerCredentials";
-import { withMutationToast } from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 
 export interface EditingAccount {
@@ -69,6 +70,7 @@ function AddAccountForm({
   );
   const [values, setValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const closeAfterSave = useWhileMounted(() => onOpenChange(false));
   const [prefilling, setPrefilling] = useState(editing !== null);
 
   useEffect(() => {
@@ -107,22 +109,20 @@ function AddAccountForm({
       return value.length > 0 ? [{ key: field.key, value }] : [];
     });
     const accountId = editing?._id;
-    const successMessage = editing ? "Account updated" : "Account added";
     const errorMessage = editing
       ? "Couldn't update account"
       : "Couldn't add account";
     try {
-      await withMutationToast(
+      await catchMutationError(
         upsert({
           accountId,
           provider,
           credentials,
         }),
-        successMessage,
         errorMessage,
         "account-upsert",
       );
-      onOpenChange(false);
+      closeAfterSave();
     } catch {
       setSaving(false);
       return;

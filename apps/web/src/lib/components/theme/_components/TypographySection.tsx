@@ -55,7 +55,7 @@ export function TypographySection({
   return (
     <div className="space-y-5">
       <section>
-        <SectionLabel>Border Radius</SectionLabel>
+        <SectionLabel>Border radius</SectionLabel>
         <div className="flex flex-wrap gap-2 sm:gap-3">
           {RADIUS_OPTIONS.map(({ value, label }, index) => {
             const previewRadius =
@@ -132,7 +132,7 @@ export function TypographySection({
       </section>
 
       <section>
-        <SectionLabel>Font Spacing</SectionLabel>
+        <SectionLabel>Font spacing</SectionLabel>
         <div className="flex flex-wrap gap-2 sm:gap-3">
           {LETTER_SPACING_OPTIONS.map(({ value, label }, index) => (
             <ListEnter

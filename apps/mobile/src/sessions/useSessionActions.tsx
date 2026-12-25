@@ -10,6 +10,11 @@ import {
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
+  BOARD_COPY,
+  type BoardAction,
+  type BoardWork,
+} from "@eva/shared/boardAction";
+import {
   IconArrowBackUp,
   IconCheck,
   IconClipboard,
@@ -21,6 +26,7 @@ import {
   IconGitBranch,
   IconGitFork,
   IconGitPullRequest,
+  IconLayoutKanban,
   IconLink,
   IconPencil,
   IconSparkles,
@@ -47,6 +53,7 @@ import { Fragment, useRef, useState, type ComponentType, type ComponentRef } fro
 import { Text, type TextInput } from "react-native";
 import { WEB_URL } from "@/config";
 import { prRowLabel, useOpenPr, useOwnerPullRequests, usePullRequestsSheet } from "@/reviews/PullRequestsSheet";
+import { useBoardAction } from "@/work/useBoardAction";
 import { useScheme } from "@/ui/theme";
 
 export type SessionActionTarget = {
@@ -61,6 +68,7 @@ export type SessionActionTarget = {
   hasUnpushedWork?: boolean;
   sandboxId?: string;
   isExecuting?: boolean;
+  board?: BoardWork;
 };
 
 export const SESSION_ACTION_ITEMS: Record<
@@ -74,10 +82,12 @@ export const SESSION_ACTION_ITEMS: Record<
   copyLink: { label: "Copy link", icon: IconLink },
   copyBranchName: { label: "Copy branch name", icon: IconGitBranch },
   openPr: { label: "Open PR", icon: IconGitPullRequest },
-  sendForReview: { label: "Send for Review", icon: IconEye },
+  sendForReview: { label: "Mark PR ready", icon: IconEye },
   commitPush: { label: "Commit & push", icon: IconCloudUpload },
   addToProject: { label: "Add to project", icon: IconFolderPlus },
   groupIntoProject: { label: "Group into project", icon: IconFolders },
+  addToBoard: { label: BOARD_COPY.add.label, icon: IconLayoutKanban },
+  removeFromBoard: { label: BOARD_COPY.remove.label, icon: IconLayoutKanban },
   reopen: { label: DONE_LABELS.reopen, icon: IconArrowBackUp },
   markDone: { label: DONE_LABELS.markDone, icon: IconCheck },
 };
@@ -92,6 +102,7 @@ export function useSessionActions({
   const updateSession = useMutation(api.sessions.update);
   const markSessionDone = useMutation(api.sessions.markDone);
   const reopenSession = useMutation(api.sessions.reopen);
+  const { boardActionOf, runBoardAction } = useBoardAction();
   const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
   const convex = useConvex();
@@ -127,15 +138,15 @@ export function useSessionActions({
     return SESSION_ACTION_ITEMS[action];
   };
 
+  const boardActionFor = (target: SessionActionTarget): BoardAction | null =>
+    target.board ? boardActionOf(target.board) : null;
+
   const actionsFor = (target: SessionActionTarget) =>
-    sessionMenuActions({ ...target, prUrl: target.prUrl ?? prsOf(target)[0]?.prUrl, hideGit: hideGitDetails });
+    sessionMenuActions({ ...target, boardAction: boardActionFor(target), prUrl: target.prUrl ?? prsOf(target)[0]?.prUrl, hideGit: hideGitDetails });
 
   const reopen = (sessionId: Id<"sessions">) => {
     const copy = sessionDoneCopy(false);
-    reopenSession({ id: sessionId }).then(
-      () => toast.success(copy.success, { id: "session-reopen" }),
-      () => toast.error(copy.failure, { id: "session-reopen" }),
-    );
+    reopenSession({ id: sessionId }).catch(() => toast.error(copy.failure, { id: "session-reopen" }));
   };
 
   const run = (action: SessionMenuAction, target: SessionActionTarget) => {
@@ -145,10 +156,7 @@ export function useSessionActions({
         setRenameTarget(target);
         return;
       case "regenerateTitle":
-        regenerateTitle({ sessionId: target.sessionId }).then(
-          () => toast.success("Title updated", { id: "session-regenerate-title" }),
-          () => toast.error("Couldn't regenerate title", { id: "session-regenerate-title" }),
-        );
+        regenerateTitle({ sessionId: target.sessionId }).catch(() => toast.error("Couldn't regenerate title", { id: "session-regenerate-title" }));
         return;
       case "fork": {
         const blocked = sessionForkBlockedReason(target);
@@ -160,8 +168,12 @@ export function useSessionActions({
         forkSession({ sessionId: target.sessionId })
           .then(async ({ numId }) => {
             const forked = target.repoId ? await convex.query(api.sessions.getByNumId, { repoId: target.repoId, numId }) : null;
-            toast.success("Session forked", { id: "session-fork" });
-            if (forked) router.push({ pathname: "/chat/[target]", params: { target: forked._id } });
+            if (!forked) {
+              toast.success("Session forked", { id: "session-fork" });
+              return;
+            }
+            toast.dismiss("session-fork");
+            router.push({ pathname: "/chat/[target]", params: { target: forked._id } });
           })
           .catch((error: Error) => toast.error(error.message || "Couldn't fork session", { id: "session-fork" }));
         return;
@@ -203,6 +215,12 @@ export function useSessionActions({
         setPicked(new Set());
         setGroupTarget(target);
         return;
+      case "addToBoard":
+        void runBoardAction("add", { kind: "session", id: target.sessionId });
+        return;
+      case "removeFromBoard":
+        void runBoardAction("remove", { kind: "session", id: target.sessionId });
+        return;
       case "reopen":
         reopen(target.sessionId);
         return;
@@ -219,7 +237,6 @@ export function useSessionActions({
     setIsRenaming(true);
     try {
       await updateSession({ id: renameTarget.sessionId, title: renameValue.trim() });
-      toast.success("Session renamed", { id: "session-rename" });
       setRenameTarget(null);
     } catch {
       toast.error("Couldn't rename session", { id: "session-rename" });
@@ -299,7 +316,7 @@ export function useSessionActions({
                 toast.loading("Adding to project…", { id: "session-add-to-project" });
                 addToProject({ sessionId: target.sessionId, projectId: project._id }).then(
                   (added) => {
-                    toast.success(`Added to ${project.title}`, { id: "session-add-to-project" });
+                    toast.dismiss("session-add-to-project");
                     router.push({ pathname: "/chat/[target]", params: { target: added.sessionId } });
                   },
                   () => toast.error("Couldn't add the session", { id: "session-add-to-project" }),
@@ -345,7 +362,7 @@ export function useSessionActions({
             toast.loading("Creating project…", { id: "session-group-into-project" });
             groupIntoProject({ sessionIds: [target.sessionId, ...picked] }).then(
               ({ projectId }) => {
-                toast.success("Project created", { id: "session-group-into-project" });
+                toast.dismiss("session-group-into-project");
                 router.push({ pathname: "/project/[projectId]", params: { projectId } });
               },
               () => toast.error("Couldn't create the project", { id: "session-group-into-project" }),
@@ -356,7 +373,7 @@ export function useSessionActions({
       <Dialog
         open={renameTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setRenameTarget(null);
+          if (!open && !isRenaming) setRenameTarget(null);
         }}
       >
         <DialogContent onShow={() => renameInput.current?.focus()}>
@@ -387,14 +404,14 @@ export function useSessionActions({
         onOpenChange={(open) => {
           if (!open) setReviewTarget(null);
         }}
-        title="Send for Code Review"
-        description="Marks your PR ready for review. The session stays open."
+        title="Mark PR ready"
+        description="Takes the PR out of draft on GitHub."
         confirmLabel="Confirm"
         onConfirm={() => {
           const target = reviewTarget;
           if (!target) return;
           createSessionPr({ sessionId: target.sessionId }).then(
-            () => toast.success("Review sent", { id: "session-review" }),
+            () => toast.success("The PR is ready for review.", { id: "session-review" }),
             () => toast.error("Couldn't create pull request", { id: "session-review" }),
           );
         }}

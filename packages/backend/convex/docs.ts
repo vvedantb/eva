@@ -576,23 +576,6 @@ export const remove = authMutation({
   },
 });
 
-export const getByPrUrl = internalQuery({
-  args: {
-    repoId: v.id("githubRepos"),
-    prUrl: v.string(),
-  },
-  returns: v.union(docValidator, v.null()),
-  handler: async (ctx, args) => {
-    const docsRepoId = await resolveCodebaseDocsRepoId(ctx.db, args.repoId);
-    return await ctx.db
-      .query("docs")
-      .withIndex("by_repo_and_pr_url", (q) =>
-        q.eq("repoId", docsRepoId).eq("prUrl", args.prUrl),
-      )
-      .first();
-  },
-});
-
 const recapRunValidator = v.object({
   model: aiModelValidator,
   ...modelTraitsExecutionFields,

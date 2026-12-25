@@ -27,6 +27,8 @@ import {
   EVENT_LOOP_STALL_LOG_MS,
   measureTickStallMs,
 } from "./eventLoopStall.js";
+import { sleep } from "./daemonProcess.js";
+import { abortRemoteTurn } from "./remoteTurn.js";
 import { persistTurnWork } from "./turnPersist.js";
 import {
   canSendTurnHeartbeat,
@@ -385,6 +387,7 @@ function enforceTurnLease(): boolean {
   if (flushInterval) clearInterval(flushInterval);
   if (heartbeatInterval) clearInterval(heartbeatInterval);
   S.streamingLoopsStopped = true;
+  const remoteTurnAborted = abortRemoteTurn();
   if (decision.reason !== "superseded") {
     log(
       "persisting turn work before lease-terminal exit (" +
@@ -393,7 +396,9 @@ function enforceTurnLease(): boolean {
     );
     persistTurnWork();
   }
-  setTimeout(() => process.exit(0), LEASE_EXIT_GRACE_MS).unref();
+  void Promise.all([remoteTurnAborted, sleep(LEASE_EXIT_GRACE_MS)]).then(() =>
+    process.exit(0),
+  );
   return true;
 }
 

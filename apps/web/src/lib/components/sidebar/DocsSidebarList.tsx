@@ -5,7 +5,7 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import { isListedDoc } from "@eva/shared/docList";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Button,
   ContextMenu,
@@ -42,7 +42,7 @@ import { RenameDialog } from "@/lib/components/RenameDialog";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { entityPathSegment } from "@/lib/numId";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
@@ -189,6 +189,7 @@ function DocumentRows({
 }) {
   const navigate = useNavigate();
   const { request: requestConfirm } = useRequestConfirm();
+  const router = useRouter();
   const [docToDelete, setDocToDelete] = useState<DeleteTarget | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [docToRename, setDocToRename] = useState<DocRow | null>(null);
@@ -209,11 +210,6 @@ function DocumentRows({
   );
 
   const handleDelete = async (target: DeleteTarget) => {
-    const isViewing = repoSubPathMatches(
-      target.repo,
-      pathname,
-      `/documents/${target.segment}`,
-    );
     setIsDeleting(true);
     try {
       await removeDoc({ id: target.id });
@@ -222,9 +218,13 @@ function DocumentRows({
       setIsDeleting(false);
       return;
     }
-    mutationSuccess("Document deleted", "doc-delete");
     setIsDeleting(false);
     setDocToDelete(null);
+    const isViewing = repoSubPathMatches(
+      target.repo,
+      router.state.location.pathname,
+      `/documents/${target.segment}`,
+    );
     if (isViewing) {
       void navigate({
         to: toInternalRepoHref(`${repoBasePaths(target.repo)[0]}/documents`),
@@ -293,7 +293,7 @@ function DocumentRows({
       <Dialog
         open={docToDelete !== null}
         onOpenChange={(open) => {
-          if (!open) setDocToDelete(null);
+          if (!open && !isDeleting) setDocToDelete(null);
         }}
       >
         <DialogContent>
@@ -309,7 +309,11 @@ function DocumentRows({
             deleted.
           </p>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDocToDelete(null)}>
+            <Button
+              variant="ghost"
+              onClick={() => setDocToDelete(null)}
+              disabled={isDeleting}
+            >
               Cancel
             </Button>
             <Button

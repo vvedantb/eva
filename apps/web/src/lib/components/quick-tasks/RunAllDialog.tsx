@@ -44,11 +44,7 @@ export function RunAllDialog({
                   others will be skipped. Only the task owner can run Eva.
                 </p>
               )}
-              <p>
-                If there is an issue, Eva will return the task to To Do with a
-                red border.
-              </p>
-              <p>If successful, she will move it to Code Review.</p>
+              <p>A task whose run fails gets a red border.</p>
             </>
           ) : (
             <p>

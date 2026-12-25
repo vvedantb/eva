@@ -35,6 +35,7 @@ import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
 import {
   buildDaemonPendingTurn,
   scheduleChatDaemonPrewarm,
+  scheduleChatRunnerKill,
 } from "./daemonTurn";
 import { resolveTurnProviderAccountId } from "../_userProviderAccounts/defaults";
 import { resolveMessageCredential } from "../_userProviderAccounts/credentialSource";
@@ -73,6 +74,7 @@ import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
 import { touchUserActivity } from "../_sandbox/activity";
 import { bindTurnWorkflow, findOpenTurn, openSessionChatTurn } from "../_chat/turnStore";
 import { steerQueuedMessage } from "../_chat/steer";
+import { dropUsageLimitResume } from "../_chat/runtimeContinue";
 import { releaseRequestedSteers } from "../_chat/steerClaim";
 import {
   hasOpenChatTurn,
@@ -93,8 +95,10 @@ import {
 import { userAuth } from "../_auth/currentUser";
 import { isTaskEvent, newestChatRows } from "../_messages/taskEvents";
 import {
+  answerThreadOf,
   claimUsageLimitedComments,
   moveCommentAnswers,
+  returnAnswerToThread,
 } from "../_messages/commentAnswers";
 
 export type TurnSettings = {
@@ -258,6 +262,7 @@ async function threadTurnMessage(
 ): Promise<{ message: string; replyTo?: Id<"messages"> }> {
   const root = replyTo === undefined ? null : await ctx.db.get(replyTo);
   if (!root) return { message: content };
+  if (root.content === content) return { message: content, replyTo: root._id };
   return {
     message: await buildThreadPrompt(ctx.db, { root, ask: content, session }),
     replyTo: root._id,
@@ -426,6 +431,8 @@ export const retryLastTurnWithAccount = authMutation({
       )),
     });
 
+    const thread = failed && (await answerThreadOf(ctx, chat._id, failed));
+    await dropUsageLimitResume(ctx, chat._id);
     const answerId = await stageAndStartChatTurn(ctx, {
       context,
       repo,
@@ -434,7 +441,7 @@ export const retryLastTurnWithAccount = authMutation({
       ...(await threadTurnMessage(
         ctx,
         session,
-        failed?.replyTo,
+        thread,
         userMessage.content,
       )),
       settings: {
@@ -449,6 +456,7 @@ export const retryLastTurnWithAccount = authMutation({
     });
     if (failed?.replyTo === undefined) {
       await claimUsageLimitedComments(ctx, chat._id, answerId);
+      if (failed && thread) await returnAnswerToThread(ctx, failed, thread);
     } else {
       await moveCommentAnswers(ctx, failed._id, answerId);
     }
@@ -929,11 +937,8 @@ export async function cancelChatExecution(
     interrupt: async () => {
       if (usesChatDaemon(normalizeAIModel(chat.lastModel))) {
         await ctx.db.patch(chat._id, { cancelRequestedAt: Date.now() });
-      } else if (session.sandboxId) {
-        await ctx.scheduler.runAfter(0, internal.sandbox.killSandboxProcess, {
-          sandboxId: session.sandboxId,
-          repoId: session.repoId,
-        });
+      } else {
+        await scheduleChatRunnerKill(ctx, context);
       }
     },
     getLatest: () => ctx.db.get(chat._id),

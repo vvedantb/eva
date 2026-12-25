@@ -21,10 +21,7 @@ import {
   ConfigureDialog,
   ConfigureRow,
 } from "@/lib/components/ui/ConfigureList";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 interface EnvVarRowsProps {
   vars: ReadonlyArray<EnvVar>;
@@ -66,15 +63,14 @@ export function EnvVarRows({
   const confirmDelete = async (key: string | null = deleteKey) => {
     if (!key || !onRemove) return;
     try {
-      await withMutationToast(
+      await catchMutationError(
         onRemove(key),
-        "Variable deleted",
         "Couldn't delete variable",
         "env-var-delete",
       );
       reveal.hide(key);
-      setDeleteKey(null);
-      setOpenKey(null);
+      setDeleteKey((current) => (current === key ? null : current));
+      setOpenKey((current) => (current === key ? null : current));
     } catch {
       return;
     }
@@ -186,12 +182,11 @@ function VarDialog({
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
-    if (!editValue.trim() || !onUpsert) return;
+    if (saving || !editValue.trim() || !onUpsert) return;
     setSaving(true);
     try {
-      await withMutationToast(
+      await catchMutationError(
         onUpsert(envVar.key, editValue, envVar.sandboxExclude),
-        "Variable saved",
         "Couldn't save variable",
         "env-var-save",
       );
@@ -233,6 +228,7 @@ function VarDialog({
         <div className="space-y-2">
           <Input
             value={editValue}
+            readOnly={saving}
             onChange={(e) => setEditValue(e.target.value)}
             placeholder="Enter new value"
             className="font-mono text-xs"

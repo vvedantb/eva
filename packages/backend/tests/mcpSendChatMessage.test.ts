@@ -23,7 +23,7 @@ function insertSession(
     userId: Id<"users">;
     title: string;
     numId: number;
-    workStatus: "todo" | "in_progress" | "code_review";
+    workStatus: "todo" | "in_progress";
     projectId?: Id<"projects">;
     branchName?: string;
   },
@@ -82,7 +82,7 @@ async function fixture() {
       repoId,
       userId: ownerUserId,
       title: "Bump the deps",
-      workStatus: "code_review",
+      workStatus: "in_progress",
       numId: 43,
       projectId,
     });
@@ -181,7 +181,7 @@ describe("resolving the chat an MCP caller named", () => {
       expect(resolved?.kind).toBe("session");
       expect(resolved?.targetId).toBe(f.projectSessionId);
       expect(resolved?.title).toBe("Bump the deps");
-      expect(resolved?.status).toBe("code_review");
+      expect(resolved?.status).toBe("in_progress");
       expect(resolved?.projectId).toBe(f.projectId);
       expect(resolved?.projectNumId).toBe(42);
     }

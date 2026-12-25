@@ -13,8 +13,7 @@ import { setWorkChatModel } from "./_agentTasks/taskChatSeed";
 
 /**
  * Starts the project's ready child tasks: approved `todo` tasks, not halted
- * and with no run pending; an Opus task waits while the project's Opus cap
- * is reached (`tasksToStart`). Idempotent.
+ * and with no run pending (`tasksToStart`). Idempotent.
  */
 export const scheduleReadyTasks = internalMutation({
   args: { projectId: v.id("projects") },

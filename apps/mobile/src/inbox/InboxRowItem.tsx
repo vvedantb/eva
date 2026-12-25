@@ -1,53 +1,40 @@
-import { api } from "@eva/backend";
-import { getNotificationAppearance } from "@eva/shared";
+import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { inboxDoneTarget, inboxNewCountLabel, joinInboxLine } from "@eva/shared/inbox";
-import { IconCheck } from "@tabler/icons-react-native";
+import type { InboxRow } from "@eva/shared/inbox";
+import { IconX } from "@tabler/icons-react-native";
 import {
-  Avatar,
-  AvatarFallback,
-  Badge,
   Button,
   SwipeableRow,
   swipeActionsAccessibility,
   type SwipeAction,
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import type { FunctionReturnType } from "convex/server";
 import { useMutation } from "convex/react";
-import * as WebBrowser from "expo-web-browser";
 import { Pressable, Text, View } from "react-native";
 import { openAppLink } from "@/push/openLink";
 import { timeAgo } from "@/ui/format";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
-import { NOTIFICATION_ICONS, toneColors } from "./notificationAppearance";
-
-export type InboxRow = FunctionReturnType<typeof api.inbox.list>[number];
 
 export type InboxRepo = { label: string; logoUrl?: string | null };
 
 export function InboxRowItem({
   row,
   repo,
-  onDone,
+  onDismiss,
 }: {
   row: InboxRow;
   repo: InboxRepo | undefined;
-  onDone: (row: InboxRow) => Promise<void>;
+  onDismiss: (id: Id<"notifications">) => Promise<void>;
 }) {
   const scheme = useScheme();
   const muted = EVA_THEME[scheme].mutedForeground;
   const open = () =>
     openAppLink({ chatTarget: row.chatTarget, threadRootId: row.threadRootId, href: row.href, repoId: row.repoId });
-  const doneAction: SwipeAction | undefined = inboxDoneTarget(row)
-    ? { key: "done", label: "Done", icon: IconCheck, onPress: () => onDone(row), exits: true }
-    : undefined;
-  const actions = doneAction ? [doneAction] : [];
-  const appearance = row.notice ? getNotificationAppearance(row.notice) : undefined;
-  const Glyph = appearance ? NOTIFICATION_ICONS[appearance.icon] : undefined;
-  const tone = appearance ? toneColors(appearance.tone, scheme) : undefined;
-  const detail = joinInboxLine(row.contextLabel, row.preview, " · ");
+  const { dismissId } = row;
+  const actions: SwipeAction[] = dismissId
+    ? [{ key: "dismiss", label: "Dismiss", icon: IconX, onPress: () => onDismiss(dismissId), exits: true }]
+    : [];
   return (
     <SwipeableRow trailingActions={actions} enabled={actions.length > 0}>
       <View className="flex-row items-center gap-3 px-4">
@@ -58,56 +45,37 @@ export function InboxRowItem({
           onPress={open}
           className="min-w-0 flex-1 flex-row items-center gap-3 py-3 active:opacity-70"
         >
-          <View className="w-1.5 items-center">
-            {row.unread ? (
-              <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: EVA_THEME[scheme].primary }} />
-            ) : null}
-          </View>
           {repo ? (
             <RepoMark repo={repo} />
-          ) : Glyph && tone ? (
-            <Avatar size={32} style={{ backgroundColor: EVA_THEME[scheme].muted }}>
-              <AvatarFallback style={{ backgroundColor: tone.tint }}>
-                <Glyph size={16} color={tone.glyph} />
-              </AvatarFallback>
-            </Avatar>
           ) : null}
           <View className="min-w-0 flex-1">
             <View className="min-w-0 flex-row items-center gap-1.5">
               <Text
                 numberOfLines={1}
-                className={row.unread ? "min-w-0 flex-1 font-instrument-sans-medium text-sm" : "min-w-0 flex-1 font-instrument-sans text-sm"}
-                style={row.unread ? { color: EVA_THEME[scheme].foreground, fontWeight: "500" } : { color: muted }}
+                className="min-w-0 flex-1 font-instrument-sans-medium text-sm"
+                style={{ color: EVA_THEME[scheme].foreground, fontWeight: "500" }}
               >
                 {row.title}
               </Text>
-              {row.newCount !== undefined ? (
-                <Badge variant="secondary" textClassName="text-xs">
-                  {inboxNewCountLabel(row.newCount)}
-                </Badge>
-              ) : null}
             </View>
-            {detail ? (
+            {row.detail ? (
               <Text
                 numberOfLines={1}
                 className="font-instrument-sans text-xs leading-relaxed"
                 style={{ color: muted, letterSpacing: XS_TRACKING }}
               >
-                {detail}
+                {row.detail}
               </Text>
             ) : null}
           </View>
         </Pressable>
-        <InboxRowAction row={row} onReply={open} />
+        <InboxRowAction row={row} onOpen={open} />
         <Text
           className="font-instrument-sans text-xs"
           style={{ color: muted, letterSpacing: XS_TRACKING, fontVariant: ["tabular-nums"] }}
         >
           {timeAgo(row.at)}
         </Text>
-        {Glyph && tone && appearance ? (
-          <Glyph size={16} color={tone.glyph} accessibilityLabel={appearance.label} />
-        ) : null}
       </View>
     </SwipeableRow>
   );
@@ -130,20 +98,13 @@ function RepoMark({ repo }: { repo: InboxRepo }) {
   );
 }
 
-function InboxRowAction({ row, onReply }: { row: InboxRow; onReply: () => void }) {
+function InboxRowAction({ row, onOpen }: { row: InboxRow; onOpen: () => void }) {
   const retry = useMutation(api.sessions.startExecution);
-  const { prUrl, sessionId } = row;
-  if (row.action === "answer") {
+  const { sessionId } = row;
+  if (row.action === "reply" || row.action === "answer") {
     return (
-      <Button size="sm" variant="outline" fullWidth={false} onPress={onReply}>
-        Reply
-      </Button>
-    );
-  }
-  if (row.action === "review" && prUrl) {
-    return (
-      <Button size="sm" fullWidth={false} onPress={() => void WebBrowser.openBrowserAsync(prUrl)}>
-        Open PR
+      <Button size="sm" variant="outline" fullWidth={false} onPress={onOpen}>
+        {row.action === "reply" ? "Reply" : "Answer"}
       </Button>
     );
   }

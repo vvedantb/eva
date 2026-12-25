@@ -59,11 +59,9 @@ interface SidebarSessionRowProps<T extends SessionItem> {
   isSelected: boolean;
   repo: RepoPathParts;
   onNavigate?: () => void;
-  onRename?: (session: T, newTitle: string) => Promise<void>;
-  onMarkDoneRequest?: (session: T) => void;
-  onReopen?: (session: T) => Promise<void>;
-  onForkNavigate?: (pathSegment: string) => void;
-  onRenameRequest?: (session: T) => void;
+  onMarkDoneRequest: (session: T) => void;
+  onForkNavigate: (pathSegment: string) => void;
+  onRenameRequest: (session: T) => void;
   app?: RepoWithLogo;
 }
 
@@ -72,17 +70,14 @@ export function SidebarSessionRow<T extends SessionItem>({
   isSelected,
   repo,
   onNavigate,
-  onRename,
   onMarkDoneRequest,
-  onReopen,
   onForkNavigate,
   onRenameRequest,
   app,
 }: SidebarSessionRowProps<T>) {
   const href = sessionHrefForRow(repo, session);
-  const isArchivedList = onReopen !== undefined;
   const isRegeneratingTitle = useIsRegeneratingTitle(session);
-  const canSendForReview = !isArchivedList && canSendSessionForReview(session);
+  const canSendForReview = canSendSessionForReview(session);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
   const { sendForReview } = useSendSessionForReview(session._id);
@@ -136,11 +131,7 @@ export function SidebarSessionRow<T extends SessionItem>({
             session={session}
             href={href}
             isRegeneratingTitle={isRegeneratingTitle}
-            onRenameRequest={
-              !isArchivedList && onRename && onRenameRequest
-                ? () => onRenameRequest(session)
-                : undefined
-            }
+            onRenameRequest={() => onRenameRequest(session)}
             onForkNavigate={onForkNavigate}
             onSendForReview={
               canSendForReview
@@ -149,23 +140,14 @@ export function SidebarSessionRow<T extends SessionItem>({
                       () => setIsReviewOpen(true),
                       () => {
                         void sendForReview().then((ok) => {
-                          if (ok) toast.success("Sent to the team for review.");
+                          if (ok) toast.success("The PR is ready for review.");
                         });
                       },
                     )
                 : undefined
             }
-            onReopen={
-              isArchivedList && onReopen
-                ? () => onReopen(session)
-                : undefined
-            }
-            onMarkDoneRequest={
-              !isArchivedList && onMarkDoneRequest
-                ? () => onMarkDoneRequest(session)
-                : undefined
-            }
-            onGroupIntoProject={isArchivedList ? undefined : groupDialog.open}
+            onMarkDoneRequest={() => onMarkDoneRequest(session)}
+            onGroupIntoProject={groupDialog.open}
           />
         </ContextMenuContent>
       </ContextMenu>

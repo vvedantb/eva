@@ -1,9 +1,9 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import { sessionDoneCopy } from "@eva/shared";
 import { useState } from "react";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { mutationError } from "@/lib/utils/mutationToast";
 import { undoToast } from "@/lib/utils/undoToast";
 import {
   sessionMatchesPath,
@@ -18,6 +18,7 @@ export interface MarkDoneTarget {
 
 export function useMarkSessionDone() {
   const navigate = useNavigate();
+  const router = useRouter();
   const markSessionDone = useMutation(api.sessions.markDone);
   const reopenSession = useMutation(api.sessions.reopen);
   const [isMarkingDone, setIsMarkingDone] = useState(false);
@@ -26,7 +27,6 @@ export function useMarkSessionDone() {
     const copy = sessionDoneCopy(false);
     try {
       await reopenSession({ id: sessionId });
-      mutationSuccess(copy.success, "session-reopen");
     } catch {
       mutationError(copy.failure, "session-reopen");
     }
@@ -34,7 +34,6 @@ export function useMarkSessionDone() {
 
   const markDone = async (
     target: MarkDoneTarget,
-    pathname: string,
     onDone?: () => void,
   ): Promise<boolean> => {
     const done = sessionDoneCopy(true);
@@ -48,6 +47,7 @@ export function useMarkSessionDone() {
         },
         { id: "session-mark-done" },
       );
+      const { pathname } = router.state.location;
       if (sessionMatchesPath(target.repo, target.pathSegment, pathname)) {
         void navigate({ to: "/sessions" });
       }

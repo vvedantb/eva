@@ -59,15 +59,17 @@ function tabForPage(path: string): Href | null {
     case "home":
       return "/";
     case "sessions":
-      return "/sessions";
-    case "quick-tasks":
+      return { pathname: "/sessions", params: { section: "list" } };
+    case "board":
       return { pathname: "/sessions", params: { section: "board" } };
+    case "quick-tasks":
+      return { pathname: "/sessions", params: { section: "board", show: "sessions" } };
     case "today":
       return { pathname: "/", params: { section: "today" } };
     case "reviews":
       return "/reviews";
     case "projects":
-      return "/projects";
+      return { pathname: "/sessions", params: { section: "board", show: "projects" } };
     case "settings":
       return "/settings";
     default:

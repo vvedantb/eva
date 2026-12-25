@@ -19,10 +19,13 @@ export function mergeBackgroundAgents(
   }
   for (const patch of patches) {
     const previous = byToolUseId.get(patch.toolUseId);
-    byToolUseId.set(
-      patch.toolUseId,
-      previous ? { ...previous, ...patch } : patch,
-    );
+    const isLateReport =
+      previous?.settledAt !== undefined && patch.settledAt === undefined;
+    byToolUseId.set(patch.toolUseId, {
+      ...previous,
+      ...patch,
+      ...(isLateReport ? { status: previous.status } : {}),
+    });
   }
   for (const patch of patches) {
     const taskId = patch.taskId;

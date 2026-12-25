@@ -1,7 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
-
-type TaskStatus = NonNullable<Doc<"sessions">["workStatus"]>;
+import type { TaskStatus } from "@eva/shared/taskMeta";
 
 /** A work session (standalone, project task or Draft): its row with the record fields set. */
 export type WorkSession = Doc<"sessions"> & { workStatus: TaskStatus };
@@ -37,6 +36,11 @@ export function sessionProjectRef(session: RoleFields): Id<"projects"> | undefin
 export function asWorkSession(session: Doc<"sessions">): WorkSession | null {
   const { workStatus } = session;
   return workStatus === undefined ? null : { ...session, workStatus };
+}
+
+/** The rows that hold a record, as work sessions. */
+export function asWorkSessions(sessions: readonly Doc<"sessions">[]): WorkSession[] {
+  return sessions.map(asWorkSession).filter((work) => work !== null);
 }
 
 /** Reads a work session by id (see `asWorkSession`). */

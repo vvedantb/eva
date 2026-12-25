@@ -5,6 +5,7 @@ import {
   formatModelDisplayLabel,
   Message as AIMessage,
   MessageContent,
+  toast,
   tokenTransition,
   ProviderIcon,
   Markdown,
@@ -24,6 +25,7 @@ import {
 import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
 import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { useMutation } from "convex/react";
+import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
   api,
   findAIModelOption,
@@ -33,6 +35,9 @@ import {
 import { AgentMedia } from "@/lib/components/AgentMedia";
 import { ReviewCommentMessage } from "@/lib/components/chat/ReviewCommentMessage";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
+import { canReactTo } from "@eva/shared/messageReactions";
+import { useMessageReactions } from "@eva/shared/messageReactionMutations";
+import { MessageReactions } from "@/lib/components/chat/MessageReactions";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
 import { isPlainTextReply } from "@eva/shared/evaReply";
 import {
@@ -54,6 +59,7 @@ import {
   IconGitFork,
   IconMessages,
   IconLink,
+  IconQuote,
   IconPlayerStop,
 } from "@tabler/icons-react";
 import {
@@ -75,7 +81,6 @@ import {
   turnErrorTitle as getTurnErrorTitle,
 } from "@/lib/components/chat/chatBodyUtils";
 import { AssistantQuestionCards } from "@/lib/components/chat/_components/AssistantQuestionCards";
-import { ChatUiPanelTabs } from "@/lib/components/chat/generativeUi/ChatUiPanelTabs";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
@@ -162,6 +167,7 @@ interface ChatMessageProps {
   citeHighlight?: boolean;
   linkHighlight?: boolean;
   onFork?: (messageId: string) => void;
+  onQuoteReply?: (message: ChatBodyMessage) => void;
   onReply?: (messageId: string) => void;
   onRetryTurn?: (
     content: string,
@@ -202,6 +208,7 @@ export function ChatMessage({
   citeHighlight = false,
   linkHighlight = false,
   onFork,
+  onQuoteReply,
   onReply,
   onRetryTurn,
   precedingUser,
@@ -212,6 +219,10 @@ export function ChatMessage({
   feedbackComment,
 }: ChatMessageProps) {
   const rateTurn = useMutation(api.feedback.rateTurn);
+  const viewerId = useQuery(api.auth.me) ?? undefined;
+  const reactionsFor = useMessageReactions(viewerId, () =>
+    toast.error("Could not save the reaction"),
+  );
   const checkpoint = useTurnCheckpointActions({
     message,
     context: turnCheckpoint,
@@ -234,6 +245,7 @@ export function ChatMessage({
   const rowActions = [
     streaming ? undefined : buildLinkAction(message._id),
     buildForkAction(onFork, message._id),
+    streaming ? undefined : buildQuoteReplyAction(onQuoteReply, message),
     streaming ? undefined : buildReplyAction(onReply, message._id),
     ...checkpoint.items,
   ].filter((action): action is ChatMessageActionItem => action !== undefined);
@@ -253,6 +265,11 @@ export function ChatMessage({
             }),
         }
       : undefined;
+  const reactions =
+    canReactTo(message) && !streaming
+      ? reactionsFor(message._id, message.reactions)
+      : undefined;
+  const hasReactions = reactions !== undefined && reactions.groups.length > 0;
   const threadControl =
     onReply && (message.replyCount ?? 0) > 0 ? (
       <ThreadSummary
@@ -260,6 +277,7 @@ export function ChatMessage({
         replyCount={message.replyCount ?? 0}
         replierIds={message.replierIds ?? []}
         lastReplyAt={message.lastReplyAt}
+        showAnswer={message.annotation !== undefined}
         onOpen={() => onReply(message._id)}
       />
     ) : null;
@@ -294,6 +312,7 @@ export function ChatMessage({
         content={copySource}
         extraItems={rowActions}
         rating={rating}
+        reactions={reactions}
         meta={
           streaming ? undefined : (
             <MessageMetaLine message={message} model={senderModel} />
@@ -368,7 +387,7 @@ export function ChatMessage({
               )}
             </AIMessage>
           )}
-          {threadControl ? (
+          {threadControl || hasReactions ? (
             <div
               className={cn(
                 "mt-1 flex flex-wrap items-center gap-2",
@@ -382,6 +401,7 @@ export function ChatMessage({
                       ),
               )}
             >
+              {reactions ? <MessageReactions reactions={reactions} /> : null}
               {threadControl}
             </div>
           ) : null}
@@ -406,6 +426,21 @@ function buildForkAction(
         label: messageMenuLabel("fork"),
         icon: <IconGitFork className="size-4" />,
         onClick: () => onFork(messageId),
+      }
+    : undefined;
+}
+
+function buildQuoteReplyAction(
+  onQuoteReply: ChatMessageProps["onQuoteReply"],
+  message: ChatBodyMessage,
+): ChatMessageActionItem | undefined {
+  return onQuoteReply
+    ? {
+        key: "quote-reply",
+        label: messageMenuLabel("quote-reply"),
+        icon: <IconQuote className="size-4" />,
+        onClick: () => onQuoteReply(message),
+        movesFocus: true,
       }
     : undefined;
 }
@@ -623,11 +658,6 @@ function AssistantTurn({
     turnModel,
     messageModel: message.model,
   });
-  const panelTabs =
-    belowContent !== undefined &&
-    turnErrorTitle === null &&
-    message.content.trim().length > 0;
-
   return (
     <>
       <AssistantTurnContent
@@ -642,14 +672,12 @@ function AssistantTurn({
         onOpenFile={onOpenFile}
         onRetryTurn={onRetryTurn}
         precedingUser={precedingUser}
-        belowContent={belowContent}
         turnErrorTitle={turnErrorTitle}
-        panelTabs={panelTabs}
       />
       {artifacts ? (
         <div className="mt-1 flex flex-col gap-2">{artifacts}</div>
       ) : null}
-      {belowContent && !panelTabs ? (
+      {belowContent ? (
         <div className="mt-2 flex flex-col gap-2">{belowContent}</div>
       ) : null}
     </>
@@ -664,16 +692,16 @@ function AssistantTurnContent({
   onOpenFile,
   onRetryTurn,
   precedingUser,
-  belowContent,
   turnErrorTitle,
-  panelTabs,
   bubble,
   joinsPrevious,
   joinsNext,
   senderModel,
-}: Omit<AssistantTurnProps, "turnModel" | "artifacts"> & {
+}: Omit<
+  AssistantTurnProps,
+  "turnModel" | "artifacts" | "belowContent"
+> & {
   turnErrorTitle: string | null;
-  panelTabs: boolean;
 }) {
   const simpleChatActivity = useSimpleViewPart("chatActivity");
   const { isStreamingPlaceholder, questionSteps } = turnState;
@@ -736,8 +764,6 @@ function AssistantTurnContent({
           <AssistantTurnOutcome
             message={message}
             turnErrorTitle={turnErrorTitle}
-            panelTabs={panelTabs}
-            belowContent={belowContent}
             onRetryTurn={onRetryTurn}
             precedingUser={precedingUser}
           />
@@ -798,23 +824,14 @@ function ReplyQuote({ quote }: { quote: { messageId: string; text: string } }) {
 function AssistantTurnOutcome({
   message,
   turnErrorTitle,
-  panelTabs,
-  belowContent,
   onRetryTurn,
   precedingUser,
 }: {
   message: ChatBodyMessage;
   turnErrorTitle: string | null;
-  panelTabs: boolean;
-  belowContent?: ReactNode;
   onRetryTurn?: ChatMessageProps["onRetryTurn"];
   precedingUser?: ChatMessageProps["precedingUser"];
 }) {
-  const turnProse = (
-    <Markdown mode="static" components={CHAT_MARKDOWN_COMPONENTS}>
-      {message.content}
-    </Markdown>
-  );
   const retryAction =
     onRetryTurn && precedingUser
       ? {
@@ -852,11 +869,9 @@ function AssistantTurnOutcome({
           exit={{ opacity: 0 }}
           transition={tokenTransition.fast}
         >
-          {panelTabs ? (
-            <ChatUiPanelTabs panel={belowContent} text={turnProse} />
-          ) : (
-            turnProse
-          )}
+          <Markdown mode="static" components={CHAT_MARKDOWN_COMPONENTS}>
+            {message.content}
+          </Markdown>
           {message.stopped ? (
             <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
               <IconPlayerStop size={12} />

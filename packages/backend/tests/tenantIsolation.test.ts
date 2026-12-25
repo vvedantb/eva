@@ -234,31 +234,6 @@ describe("tasks cannot cross into another tenant", () => {
     },
     TIMEOUT_MS,
   );
-
-  test(
-    "a teammate cannot be subscribed to a task they cannot see",
-    async () => {
-      const f = await fixture();
-      const strangerUserId = await f.t.run(
-        async (ctx) =>
-          (
-            await ctx.db
-              .query("users")
-              .withIndex("by_clerk_id", (q) => q.eq("clerkId", STRANGER))
-              .unique()
-          )?._id,
-      );
-      if (!strangerUserId) throw new Error("fixture user missing");
-      await expect(
-        f.owner.mutation(api.taskSubscribers.setSubscription, {
-          sessionId: f.taskId,
-          userId: strangerUserId,
-          subscribed: true,
-        }),
-      ).rejects.toThrow("cannot access");
-    },
-    TIMEOUT_MS,
-  );
 });
 
 describe("public chat writes are the caller's own user turns", () => {

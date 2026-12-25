@@ -413,7 +413,10 @@ export const fetchSeedDiagnostics = internalAction({
 /**
  * Seeded-snapshot build — SEED POLL step. `state` is "done" when the detached
  * seed script finished cleanly, "failed:<stage>" when it aborted (stage names
- * the command index, e.g. startup-3), and "running" otherwise. `stage` is the
+ * the command index, e.g. startup-3) or was killed, and "running" otherwise. The
+ * process check comes first, so a script that ends during the poll still has its
+ * markers read, and the command must not contain the script's literal name, or
+ * `pgrep -f` finds the poll's own shell. `stage` is the
  * latest SEEDRUN-STAGE marker so the workflow can stream progress into the
  * build record. Only the stage marker is surfaced, never raw log lines: the
  * log is written under `set -x` and the seed commands carry live deploy keys.
@@ -435,11 +438,12 @@ export const pollSeedRun = internalAction({
     const out = await execHandle(
       sandbox,
       [
+        'pgrep -f "[s]eedrun.sh" >/dev/null || echo NO-PROC',
         "test -f /tmp/.seedrun-done && echo DONE",
         'grep -aoE "SEEDRUN-FAILED:[a-z0-9-]+" /tmp/seedrun.log 2>/dev/null | tail -1',
         'echo "STAGE=$(grep -aoE "SEEDRUN-STAGE:[a-z0-9-]+" /tmp/seedrun.log 2>/dev/null | tail -1)"',
-        "test -f /tmp/seedrun.sh || echo NO-SCRIPT",
-        'pgrep -f "[s]eedrun.sh" >/dev/null || echo NO-PROC',
+        "test -f /tmp/seedrun.s[h] || echo NO-SCRIPT",
+        "test -s /tmp/seedrun.log || echo NO-LOG",
         "true",
       ].join("; "),
       30,
@@ -450,15 +454,11 @@ export const pollSeedRun = internalAction({
     const failed = out.match(/SEEDRUN-FAILED:([a-z0-9-]+)/);
     if (failed) return { state: `failed:${failed[1]}`, stage };
     if (out.includes("NO-SCRIPT")) return { state: "failed:no-script", stage };
-    if (out.includes("NO-PROC") && !out.includes("DONE")) {
-      const hasLog = await execHandle(
-        sandbox,
-        "test -s /tmp/seedrun.log && echo HAS-LOG || echo NO-LOG",
-        15,
-      );
-      if (hasLog.includes("NO-LOG")) {
-        return { state: "failed:exited-no-log", stage };
-      }
+    if (out.includes("NO-PROC")) {
+      return {
+        state: out.includes("NO-LOG") ? "failed:exited-no-log" : "failed:exited",
+        stage,
+      };
     }
     return { state: "running", stage };
   },
@@ -540,9 +540,9 @@ export const deleteSeedPrepSandbox = internalAction({
   },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
-    const client = getSandboxClient(credentials);
     try {
+      const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
+      const client = getSandboxClient(credentials);
       const handle = await client.get(args.sandboxId);
       await handle.delete({
         preserveSnapshotIds:

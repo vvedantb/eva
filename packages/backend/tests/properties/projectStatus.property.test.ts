@@ -5,13 +5,13 @@ import {
   projectStatusFromRows,
   projectTaskStatusSections,
 } from "@eva/shared/projectView";
-import { ALL_TASK_STATUSES } from "../../convex/_validators/enums";
+import { WORK_STATUSES } from "@eva/shared/taskMeta";
 
 const taskArb = fc.record(
   {
     id: fc.string(),
     taskNumber: fc.nat(),
-    status: fc.constantFrom(...ALL_TASK_STATUSES),
+    status: fc.constantFrom(...WORK_STATUSES),
     prState: fc.constantFrom("draft", "open", "merged", "closed"),
     approved: fc.boolean(),
     withCoordinator: fc.boolean(),
@@ -39,7 +39,7 @@ const rowArb = fc.oneof(
   taskArb.map((facts) => ({ status: facts.status, prState: facts.prState, facts })),
   fc.record(
     {
-      status: fc.constantFrom(...ALL_TASK_STATUSES),
+      status: fc.constantFrom(...WORK_STATUSES),
       prState: fc.constantFrom("draft", "open", "merged", "closed"),
       approvedAt: fc.nat(),
       handedToCoordinatorAt: fc.nat(),
@@ -71,7 +71,7 @@ test("#1771 #1809 #1332: the card and Tasks tab Needs you counts equal the rows 
       const { counts, needsYou } = projectStatusFromRows(
         rows,
         failed,
-        undefined,
+        {},
       );
       const needsYouRows =
         projectTaskStatusSections(rows, failed).find(

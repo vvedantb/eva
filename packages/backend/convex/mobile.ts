@@ -1,3 +1,4 @@
+import { asksPerson } from "./_sessions/review";
 import { v } from "convex/values";
 import { authQuery } from "./functions";
 import {
@@ -60,6 +61,7 @@ export const listChats = authQuery({
         const sessions = await listRepoSessionsByArchive(
           ctx.db,
           repo._id,
+          ctx.userId,
           args.archived === true,
           SESSIONS_PER_REPO,
         );
@@ -85,7 +87,8 @@ export const listChats = authQuery({
       repoLabel: repoLabel(repo),
       status: session.status,
       updatedAt,
-      isAwaitingAnswer: awaitingAnswerIds.has(String(session._id)),
+      isAwaitingAnswer:
+        awaitingAnswerIds.has(String(session._id)) || asksPerson(session, ctx.userId),
       isExecuting: sessionIsExecuting(session, openIds),
       prUrl: session.prUrl,
       prState: session.prState,

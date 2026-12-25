@@ -10,6 +10,7 @@ import { log } from "../utils.js";
 export async function materializeTurnAttachments(turn: {
   prompt: string;
   attachmentUrls: string[];
+  turnLease: { turnId: string };
 }): Promise<void> {
   if (turn.attachmentUrls.length === 0) return;
   const paths: string[] = [];
@@ -23,6 +24,7 @@ export async function materializeTurnAttachments(turn: {
         continue;
       }
       const path = attachmentSandboxPath(
+        turn.turnLease.turnId,
         index,
         attachmentExtensionForMimeType(
           response.headers.get("content-type") ?? "",

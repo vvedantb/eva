@@ -1,15 +1,16 @@
 import { v } from "convex/values";
-import type { Infer } from "convex/values";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import { mergedStream, stream } from "convex-helpers/server/stream";
 import {
+  BOARD_COLUMNS,
   QUICK_TASK_COUNT_CAP,
   QUICK_TASK_SORT_DIRS,
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_TIME_RANGES,
   applyQuickTaskFilters,
   quickTaskMatches,
+  type BoardColumn,
   type QuickTaskQueryFilters,
 } from "@eva/shared";
 import type { Id } from "../_generated/dataModel";
@@ -25,22 +26,14 @@ import {
   lastRunStarts,
 } from "./queries";
 import { taskRunFailure } from "./taskRunStatus";
-import type { WorkSession } from "../_sessions/record";
-import { asWorkSession, asWorkSessions } from "./workSessions";
+import { asWorkSession, asWorkSessions, type WorkSession } from "../_sessions/record";
 
-const displayStatusValidator = literalUnion([
-  "todo",
-  "in_progress",
-  "business_review",
-  "code_review",
-  "done",
-  "cancelled",
-]);
-type DisplayStatus = Infer<typeof displayStatusValidator>;
+const columnValidator = literalUnion(BOARD_COLUMNS);
+type StoredColumn = Exclude<BoardColumn, "in_review">;
 
 const filterArgs = {
   repoIds: v.array(v.id("githubRepos")),
-  status: displayStatusValidator,
+  column: columnValidator,
   q: v.string(),
   user: v.string(),
   tags: v.array(v.string()),
@@ -68,7 +61,7 @@ type Task = WorkSession;
 type ColumnArgs = QuickTaskQueryFilters & {
   repoIds: Id<"githubRepos">[];
   now: number;
-  status: DisplayStatus;
+  column: BoardColumn;
 };
 
 async function accessibleRepoIds(
@@ -85,7 +78,6 @@ async function accessibleRepoIds(
 function filterable(session: Task, lastRunStartedAt?: number) {
   return {
     ...session,
-    status: session.workStatus,
     createdAt: session.createdAt ?? session._creationTime,
     updatedAt: session.updatedAt ?? session._creationTime,
     lastRunStartedAt,
@@ -93,13 +85,13 @@ function filterable(session: Task, lastRunStartedAt?: number) {
 }
 
 function shows(session: Task, args: ColumnArgs, now: number): boolean {
-  return quickTaskMatches(filterable(session), { ...args, statuses: [args.status] }, now);
+  return quickTaskMatches(filterable(session), { ...args, statuses: [args.column] }, now);
 }
 
 function indexedSort(
   args: ColumnArgs,
 ): { field: "updatedAt" | "createdAt"; order: "asc" | "desc" } | null {
-  if (args.q.trim() !== "") return null;
+  if (args.column === "in_review" || args.q.trim() !== "") return null;
   if (args.sortField === "status") return { field: "updatedAt", order: "desc" };
   if (args.sortField === "updated") return { field: "updatedAt", order: args.sortDir };
   if (args.sortField === "created") return { field: "createdAt", order: args.sortDir };
@@ -110,26 +102,28 @@ function columnStream(
   ctx: QueryCtx,
   repoIds: Id<"githubRepos">[],
   args: ColumnArgs,
+  column: StoredColumn,
   sort: { field: "updatedAt" | "createdAt"; order: "asc" | "desc" },
   now: number,
 ) {
   const index =
     sort.field === "updatedAt"
-      ? "by_repo_project_workStatus_deleted_updatedAt"
-      : "by_repo_project_workStatus_deleted_createdAt";
-  const perRepo = repoIds.map((repoId) =>
+      ? "by_repo_project_workStatus_deleted_personal_updatedAt"
+      : "by_repo_project_workStatus_deleted_personal_createdAt";
+  const streams = repoIds.map((repoId) =>
     stream(ctx.db, schema)
       .query("sessions")
       .withIndex(index, (q) =>
         q
           .eq("repoId", repoId)
           .eq("projectId", undefined)
-          .eq("workStatus", args.status)
-          .eq("deletedAt", undefined),
+          .eq("workStatus", column)
+          .eq("deletedAt", undefined)
+          .eq("personal", undefined),
       )
       .order(sort.order),
   );
-  return mergedStream(perRepo, [sort.field]).filterWith(async (session) => {
+  return mergedStream(streams, [sort.field]).filterWith(async (session) => {
     const work = asWorkSession(session);
     return work !== null && shows(work, args, now);
   });
@@ -138,18 +132,19 @@ function columnStream(
 async function readColumn(
   ctx: QueryCtx,
   repoIds: Id<"githubRepos">[],
-  status: DisplayStatus,
+  column: StoredColumn,
 ): Promise<Task[]> {
   const perRepo = await Promise.all(
     repoIds.map((repoId) =>
       ctx.db
         .query("sessions")
-        .withIndex("by_repo_project_workStatus_deleted_updatedAt", (q) =>
+        .withIndex("by_repo_project_workStatus_deleted_personal_updatedAt", (q) =>
           q
             .eq("repoId", repoId)
             .eq("projectId", undefined)
-            .eq("workStatus", status)
-            .eq("deletedAt", undefined),
+            .eq("workStatus", column)
+            .eq("deletedAt", undefined)
+            .eq("personal", undefined),
         )
         .order("desc")
         .take(LIST_LIMIT),
@@ -158,14 +153,52 @@ async function readColumn(
   return asWorkSessions(perRepo.flat());
 }
 
+async function readInReview(
+  ctx: QueryCtx,
+  repoIds: Id<"githubRepos">[],
+  args: ColumnArgs,
+): Promise<Task[]> {
+  const perRepo = await Promise.all(
+    repoIds.map((repoId) =>
+      ctx.db
+        .query("sessions")
+        .withIndex("by_repo_project_deleted_review", (q) =>
+          q
+            .eq("repoId", repoId)
+            .eq("projectId", undefined)
+            .eq("deletedAt", undefined)
+            .gt("review.askedAt", 0),
+        )
+        .take(LIST_LIMIT),
+    ),
+  );
+  return asWorkSessions(perRepo.flat())
+    .filter((session) => session.personal === undefined && shows(session, args, args.now))
+    .sort((a, b) => (a.review?.askedAt ?? 0) - (b.review?.askedAt ?? 0));
+}
+
+function pageOf(rows: Task[], opts: PaginationOptions, numItems: number): PaginationResult<Task> {
+  const start = opts.cursor === null ? 0 : Number(opts.cursor) || 0;
+  const end =
+    opts.endCursor !== undefined && opts.endCursor !== null
+      ? Number(opts.endCursor) || start
+      : start + numItems;
+  return {
+    page: rows.slice(start, end),
+    isDone: end >= rows.length,
+    continueCursor: String(end),
+  };
+}
+
 async function columnInMemory(
   ctx: QueryCtx,
   repoIds: Id<"githubRepos">[],
   args: ColumnArgs,
+  column: StoredColumn,
   opts: PaginationOptions,
   now: number,
 ): Promise<PaginationResult<Task>> {
-  const candidates = await readColumn(ctx, repoIds, args.status);
+  const candidates = await readColumn(ctx, repoIds, column);
   const starts =
     args.sortField === "lastRun"
       ? await lastRunStarts(ctx, candidates)
@@ -175,22 +208,35 @@ async function columnInMemory(
       task,
       ...filterable(task, starts.get(String(task._id))),
     })),
-    { ...args, statuses: [args.status] },
+    { ...args, statuses: [args.column] },
     now,
   ).map((row) => row.task);
-  const start = opts.cursor === null ? 0 : Number(opts.cursor) || 0;
-  const end =
-    opts.endCursor !== undefined && opts.endCursor !== null
-      ? Number(opts.endCursor) || start
-      : start + opts.numItems;
-  return {
-    page: sorted.slice(start, end),
-    isDone: end >= sorted.length,
-    continueCursor: String(end),
-  };
+  return pageOf(sorted, opts, opts.numItems);
 }
 
-/** One page of a Board column: work sessions outside any project in one status, searched and filtered. */
+async function readBoardPage(
+  ctx: QueryCtx,
+  repoIds: Id<"githubRepos">[],
+  args: ColumnArgs,
+  opts: PaginationOptions,
+): Promise<PaginationResult<Task>> {
+  if (args.column === "in_review") {
+    return pageOf(await readInReview(ctx, repoIds, args), opts, POINT_READ_LIMIT);
+  }
+  const sort = indexedSort(args);
+  if (!sort) return await columnInMemory(ctx, repoIds, args, args.column, opts, args.now);
+  const result = await columnStream(ctx, repoIds, args, args.column, sort, args.now).paginate({
+    ...opts,
+    maximumRowsRead: opts.endCursor ? undefined : MAX_ROWS_READ,
+  });
+  return { ...result, page: asWorkSessions(result.page) };
+}
+
+/**
+ * One page of a Board column: the team's work sessions outside any project,
+ * searched and filtered. Personal sessions (`isSomeoneElsesPersonal`) stay out. In Review comes as one large page, longest wait first, so its
+ * per-person groups are whole.
+ */
 export const listBoardPage = authQuery({
   args: { ...filterArgs, paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(boardPageRowValidator),
@@ -199,19 +245,12 @@ export const listBoardPage = authQuery({
     if (repoIds.length === 0) {
       return { page: [], isDone: true, continueCursor: "" };
     }
-    const now = args.now;
     const opts = {
       ...paginationOpts,
       numItems: Math.min(paginationOpts.numItems, POINT_READ_LIMIT),
     };
-    const sort = indexedSort(args);
-    const result = sort
-      ? await columnStream(ctx, repoIds, args, sort, now).paginate({
-          ...opts,
-          maximumRowsRead: opts.endCursor ? undefined : MAX_ROWS_READ,
-        })
-      : await columnInMemory(ctx, repoIds, args, opts, now);
-    const page = asWorkSessions(result.page);
+    const result = await readBoardPage(ctx, repoIds, args, opts);
+    const page = result.page;
     const [rows, failures] = await Promise.all([
       enrichTasksWithLastRun(ctx.db, ctx.userId, page),
       Promise.all(page.map((session) => taskRunFailure(ctx.db, session))),
@@ -228,10 +267,10 @@ export const listBoardPage = authQuery({
 });
 
 /**
- * How many sessions a status column holds under the same search and filters as
+ * How many sessions a Board column holds under the same search and filters as
  * `listBoardPage`, up to `QUICK_TASK_COUNT_CAP`: the column header shows
  * "99+" past it. It reads the column's filtered stream only until one task
- * past the cap, so a long column (Merged) costs ~100 reads, not every task.
+ * past the cap, so a long column (Done) costs ~100 reads, not every task.
  * A sparse filter stops at `MAX_ROWS_READ` rows read; then `capped` is true
  * and `count` is a lower bound.
  */
@@ -241,10 +280,15 @@ export const countBoard = authQuery({
   handler: async (ctx, args) => {
     const repoIds = await accessibleRepoIds(ctx, args.repoIds);
     if (repoIds.length === 0) return { count: 0, capped: false };
+    if (args.column === "in_review") {
+      const { length } = await readInReview(ctx, repoIds, args);
+      return { count: Math.min(length, QUICK_TASK_COUNT_CAP), capped: length > QUICK_TASK_COUNT_CAP };
+    }
     const { page, isDone } = await columnStream(
       ctx,
       repoIds,
       args,
+      args.column,
       { field: "updatedAt", order: "desc" },
       args.now,
     ).paginate({

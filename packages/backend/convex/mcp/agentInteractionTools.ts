@@ -13,6 +13,7 @@ import {
   type EntityRef,
 } from "./entityRef";
 import {
+  guarded,
   mcpCallAsUser,
   mcpGetContext,
   type McpCredentials,
@@ -188,11 +189,13 @@ export function agentInteractionTools(
   tools.push(
     defineTool({
       name: "notify_user",
-      description: `Put a notification in your user's Eva inbox (the bell), linked to a chat so one click opens it. The recipient is always the user this token belongs to.
+      description: `Send your user a notification, linked to a chat so one click opens it. It pops up once and is not kept, unless needsDecision is true. The recipient is always the user this token belongs to.
 
 This is the default way to get the user's attention: something finished, something needs their decision, or you are blocked. Use send_email instead only to hand over a finished result by mail, or when the user asked for email.
 
-urgency "normal" (default) also lands in the user's daily email digest if they have email notifications on; "low" stays in the inbox only, with no digest, toast or chime — use it for FYIs. Keep title and body short; the inbox shows a one-line card.`,
+urgency "normal" (default) also lands in the user's daily email digest if they have email notifications on; "low" makes no pop-up and no email, so the user will most likely not see it.
+
+Set needsDecision when you cannot go on until the user decides. It then stays in their Inbox until they write in that chat. Never set it for a finished result or an FYI. When you can, ask with your question tool instead: that is in the Inbox too, and the user can answer it there. Keep title and body short.`,
       mutating: true,
       input: {
         title: z
@@ -209,11 +212,17 @@ urgency "normal" (default) also lands in the user's daily email digest if they h
           .enum(["low", "normal"])
           .default("normal")
           .describe(
-            '"normal" (inbox + daily digest) or "low" (inbox only, silent).',
+            '"normal" (pop-up + daily digest) or "low" (silent). Ignored with needsDecision.',
+          ),
+        needsDecision: z
+          .boolean()
+          .default(false)
+          .describe(
+            "True when you wait for the user's decision: it stays in their Inbox until they write in the chat.",
           ),
         ...entityRefArgs,
       },
-      handler: async ({ title, body, urgency, ...rawRef }) => {
+      handler: async ({ title, body, urgency, needsDecision, ...rawRef }) => {
         const { userId } = await mcpGetContext(ctx, clerkUserId);
         const ref = withSelfDefault(rawRef, credentials);
 
@@ -226,9 +235,12 @@ urgency "normal" (default) also lands in the user's daily email digest if they h
           linked = entitySummary(resolved.target);
         }
 
+        if (needsDecision && !chat) {
+          return toolErrorResult("Name the chat where the user can give their decision.");
+        }
         const notificationId = await ctx.runMutation(
           internal.mcp.agentInteractionQueries.notifyUserFromAgent,
-          { userId, title, message: body, urgency, chat },
+          { userId, title, message: body, urgency, needsDecision, chat },
         );
         return toolJsonResult({
           notificationId,
@@ -403,26 +415,28 @@ ${DECISION_RULE}`,
         const built = buildAnswerMap(questions, answers);
         if ("error" in built) return toolErrorResult(built.error);
 
-        await mcpCallAsUser(
-          ctx,
-          clerkUserId,
-          {
-            type: "mutation",
-            path: "pendingQuestions:answer",
-            args: {
-              entityId: row.entityId,
-              toolUseId: row.toolUseId,
-              answer: JSON.stringify(built.answers),
+        return await guarded(async () => {
+          await mcpCallAsUser(
+            ctx,
+            clerkUserId,
+            {
+              type: "mutation",
+              path: "pendingQuestions:answer",
+              args: {
+                entityId: row.entityId,
+                toolUseId: row.toolUseId,
+                answer: JSON.stringify(built.answers),
+              },
             },
-          },
-          z.null(),
-        );
+            z.null(),
+          );
 
-        return toolJsonResult({
-          questionId: row.questionId,
-          chat: describePendingRow(row).chat,
-          answers: built.answers,
-          status: "answered",
+          return toolJsonResult({
+            questionId: row.questionId,
+            chat: describePendingRow(row).chat,
+            answers: built.answers,
+            status: "answered",
+          });
         });
       },
     }),

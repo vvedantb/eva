@@ -1,4 +1,5 @@
 import { archiveCopy } from "./archive";
+import { BOARD_COPY, type BoardAction } from "./boardAction";
 import { DONE_LABELS } from "./sessionDone";
 
 export type ProjectMenuAction =
@@ -8,6 +9,8 @@ export type ProjectMenuAction =
   | "markDone"
   | "reopen"
   | "copy"
+  | "addToBoard"
+  | "removeFromBoard"
   | "archive";
 
 export type ProjectCopyAction = "copyTitle" | "copyLink" | "copyBranchName";
@@ -22,28 +25,30 @@ export const PROJECT_MENU_LABELS: Record<ProjectMenuAction | ProjectCopyAction, 
   copyTitle: "Title",
   copyLink: "Link",
   copyBranchName: "Branch name",
+  addToBoard: BOARD_COPY.add.label,
+  removeFromBoard: BOARD_COPY.remove.label,
   archive: archiveCopy("project").label,
 };
 
 export function projectMenuActions(project: {
   archived: boolean;
   completed: boolean;
+  boardAction: BoardAction | null;
 }): ProjectMenuAction[][] {
   if (project.archived) return [["copy"]];
+  const last: ProjectMenuAction[] = ["archive"];
+  if (project.boardAction !== null) {
+    last.unshift(project.boardAction === "add" ? "addToBoard" : "removeFromBoard");
+  }
   return [
     ["rename", "regenerateTitle", "projectLead", project.completed ? "reopen" : "markDone"],
     ["copy"],
-    ["archive"],
+    last,
   ];
 }
 
-export function projectCompletedCopy(completed: boolean): {
-  success: string;
-  failure: string;
-} {
-  return completed
-    ? { success: "Project marked Done", failure: "Couldn't mark the project Done" }
-    : { success: "Project reopened", failure: "Couldn't reopen the project" };
+export function projectCompletedFailure(completed: boolean): string {
+  return completed ? "Couldn't mark the project Done" : "Couldn't reopen the project";
 }
 
 export function projectCopyActions(project: { hasLink: boolean; branchName?: string }): ProjectCopyAction[] {

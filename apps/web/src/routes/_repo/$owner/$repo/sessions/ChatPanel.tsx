@@ -9,8 +9,9 @@ import { SandboxChatPanel } from "@/lib/components/chat/SandboxChatPanel";
 import { PENDING_COMPOSER_PLACEHOLDER } from "@eva/shared/quickTaskSessionPage";
 import { TaskPromptCard } from "@/lib/components/tasks/TaskPromptCard";
 import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
+import { AddToBoardChip } from "@/lib/components/chat/AddToBoardChip";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
-import { SettledPrChip } from "./_components/SettledPrChip";
+import { MarkDoneChip } from "./_components/MarkDoneChip";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
 import { SessionChatFrame } from "./_components/SessionChatFrame";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
@@ -96,7 +97,6 @@ export function ChatPanel({
       frame={(body, state) => (
         <SessionChatFrame
           session={session}
-          chatId={chat._id}
           state={state}
           isSandboxActive={isSandboxActive}
           isSandboxToggling={isSandboxToggling}
@@ -113,9 +113,10 @@ export function ChatPanel({
           isSandboxActive={isSandboxActive}
         />
       )}
-      statusChips={
+      statusChips={(state) => (
         <>
-          <SettledPrChip session={session} />
+          <AddToBoardChip owner={{ kind: "session", id: sessionId }} work={session} />
+          <MarkDoneChip session={session} isExecuting={state.isExecuting} />
           {hideBackgroundChips ? null : (
             <BackgroundProcessesChip
               sessionId={sessionId}
@@ -123,7 +124,7 @@ export function ChatPanel({
             />
           )}
         </>
-      }
+      )}
     />
   );
 }

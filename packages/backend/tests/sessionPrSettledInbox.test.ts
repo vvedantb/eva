@@ -2,7 +2,6 @@ import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { sessionPrSettledNotificationCopy } from "../convex/_sessions/prSettled";
 import { modules } from "./_helpers/convexModules";
 import { insertProjectSession, insertStandaloneSession } from "./_helpers/sessions";
 
@@ -63,74 +62,18 @@ async function listOwnerNotifications(
   );
 }
 
-describe("session PR settled inbox copy", () => {
-  test("names the session and PR for a merge", () => {
-    expect(
-      sessionPrSettledNotificationCopy({
-        sessionTitle: SESSION_TITLE,
-        prs: [{ url: PR_URL, prNumber: 664, merged: true }],
-      }),
-    ).toEqual({
-      title: `PR #664 merged — "${SESSION_TITLE}"`,
-      message: `PR #664 was merged on GitHub (${PR_URL}). Mark the session done when you have finished with it.`,
-    });
-  });
-
-  test("names the session and PR for a close without merge", () => {
-    expect(
-      sessionPrSettledNotificationCopy({
-        sessionTitle: SESSION_TITLE,
-        prs: [{ url: PR_URL, prNumber: 664, merged: false }],
-      }),
-    ).toEqual({
-      title: `PR #664 closed — "${SESSION_TITLE}"`,
-      message: `PR #664 was closed on GitHub without merging (${PR_URL}). Mark the session done when you have finished with it.`,
-    });
-  });
-
-  test("multi-repo session lists every PR it holds", () => {
-    const secondUrl = "https://github.com/vvedantb/eva-api/pull/12";
-    expect(
-      sessionPrSettledNotificationCopy({
-        sessionTitle: SESSION_TITLE,
-        prs: [
-          { url: PR_URL, prNumber: 664, merged: true },
-          { url: secondUrl, prNumber: 12, merged: true },
-        ],
-      }),
-    ).toEqual({
-      title: `PR #664, PR #12 merged — "${SESSION_TITLE}"`,
-      message: `Every pull request this session opened is now merged or closed: ${PR_URL}, ${secondUrl}. Mark the session done when you have finished with it.`,
-    });
-  });
-});
-
-describe("inbox notification when a session's PRs settle", () => {
+describe("when a session's PRs settle", () => {
   test(
-    "a merge creates one inbox item and keeps the session live; its task status stays",
+    "a merge notifies nobody and keeps the session live; its task status stays",
     async () => {
       const { t, ownerUserId, sessionId } = await fixture();
-      const expected = sessionPrSettledNotificationCopy({
-        sessionTitle: SESSION_TITLE,
-        prs: [{ url: PR_URL, prNumber: 664, merged: true }],
-      });
-
       await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
         prUrl: PR_URL,
         action: "closed",
         merged: true,
       });
 
-      const notifications = await listOwnerNotifications(t, ownerUserId);
-      expect(notifications).toHaveLength(1);
-      expect(notifications[0]).toMatchObject({
-        userId: ownerUserId,
-        type: "session_archived",
-        title: expected.title,
-        message: expected.message,
-        read: false,
-        href: "/vvedantb/eva/sessions/42",
-      });
+      expect(await listOwnerNotifications(t, ownerUserId)).toEqual([]);
 
       const session = await t.run(async (ctx) => ctx.db.get(sessionId));
       expect(session?.archive).toBeUndefined();
@@ -168,7 +111,7 @@ describe("inbox notification when a session's PRs settle", () => {
           projectId,
           title: "Project task",
           status: "closed",
-          workStatus: "code_review",
+          workStatus: "in_progress",
           numId: 7,
           createdAt: 1,
           updatedAt: 1,
@@ -197,113 +140,7 @@ describe("inbox notification when a session's PRs settle", () => {
 
       const task = await t.run(async (ctx) => ctx.db.get(projectSessionId));
       expect(task?.workStatus).toBe("done");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "a close creates one inbox item for the owner",
-    async () => {
-      const { t, ownerUserId } = await fixture();
-      const expected = sessionPrSettledNotificationCopy({
-        sessionTitle: SESSION_TITLE,
-        prs: [{ url: PR_URL, prNumber: 664, merged: false }],
-      });
-
-      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
-        prUrl: PR_URL,
-        action: "closed",
-        merged: false,
-      });
-
-      const notifications = await listOwnerNotifications(t, ownerUserId);
-      expect(notifications).toHaveLength(1);
-      expect(notifications[0]).toMatchObject({
-        type: "session_archived",
-        title: expected.title,
-        message: expected.message,
-      });
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "a duplicate webhook does not create a second inbox item",
-    async () => {
-      const { t, ownerUserId } = await fixture();
-      const payload = {
-        prUrl: PR_URL,
-        action: "closed" as const,
-        merged: true,
-      };
-
-      await t.mutation(internal.githubWebhook.handlePullRequestEvent, payload);
-      await t.mutation(internal.githubWebhook.handlePullRequestEvent, payload);
-
-      const notifications = await listOwnerNotifications(t, ownerUserId);
-      expect(notifications).toHaveLength(1);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "close then merge still leaves a single inbox item",
-    async () => {
-      const { t, ownerUserId } = await fixture();
-
-      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
-        prUrl: PR_URL,
-        action: "closed",
-        merged: false,
-      });
-      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
-        prUrl: PR_URL,
-        action: "closed",
-        merged: true,
-      });
-
-      const notifications = await listOwnerNotifications(t, ownerUserId);
-      expect(notifications).toHaveLength(1);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "this event is not instant-emailed",
-    async () => {
-      const { t, ownerUserId } = await fixture();
-
-      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
-        prUrl: PR_URL,
-        action: "closed",
-        merged: true,
-      });
-
-      const emailable = await t.query(
-        internal.notifications.getUnreadEmailableForUser,
-        { userId: ownerUserId },
-      );
-      expect(emailable).toBeNull();
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "this event is excluded from the daily digest email",
-    async () => {
-      const { t } = await fixture();
-
-      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
-        prUrl: PR_URL,
-        action: "closed",
-        merged: true,
-      });
-
-      const recipients = await t.query(
-        internal.notifications.getDigestRecipients,
-        { since: 0 },
-      );
-      expect(recipients).toEqual([]);
+      expect(await listOwnerNotifications(t, ownerUserId)).toEqual([]);
     },
     TIMEOUT_MS,
   );
@@ -379,9 +216,9 @@ describe("a session holding several pull requests", () => {
   );
 
   test(
-    "merging one PR leaves the session live while another is open; the last one notifies once and the session stays live",
+    "the session stays live after its first PR merges and after its last",
     async () => {
-      const { t, ownerUserId, sessionId } = await fixture();
+      const { t, sessionId } = await fixture();
       await openSidePr(t, sessionId);
 
       await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
@@ -392,7 +229,6 @@ describe("a session holding several pull requests", () => {
       let session = await t.run(async (ctx) => ctx.db.get(sessionId));
       expect(session?.archive).toBeUndefined();
       expect(session?.prState).toBe("open");
-      expect(await listOwnerNotifications(t, ownerUserId)).toHaveLength(0);
 
       await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
         prUrl: SIDE_PR_URL,
@@ -402,9 +238,6 @@ describe("a session holding several pull requests", () => {
       session = await t.run(async (ctx) => ctx.db.get(sessionId));
       expect(session?.archive).toBeUndefined();
       expect(session?.prState).toBe("merged");
-      const notifications = await listOwnerNotifications(t, ownerUserId);
-      expect(notifications).toHaveLength(1);
-      expect(notifications[0].title).toContain("PR #664, PR #700 merged");
     },
     TIMEOUT_MS,
   );

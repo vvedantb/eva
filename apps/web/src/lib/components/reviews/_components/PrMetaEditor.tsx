@@ -37,7 +37,7 @@ export function PrMetaEditor({
   loading: boolean;
   saving: boolean;
   onOpen: () => void;
-  onToggle: (next: string[]) => void;
+  onToggle: (value: string, selected: boolean) => void;
   emptyMessage: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -87,15 +87,7 @@ export function PrMetaEditor({
                       <CommandItem
                         key={option.value}
                         value={option.label}
-                        onSelect={() =>
-                          onToggle(
-                            isSelected
-                              ? selected.filter(
-                                  (value) => value !== option.value,
-                                )
-                              : [...selected, option.value],
-                          )
-                        }
+                        onSelect={() => onToggle(option.value, !isSelected)}
                       >
                         {option.adornment}
                         <span className="min-w-0 truncate">{option.label}</span>

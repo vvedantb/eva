@@ -4,6 +4,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { internal } from "../_generated/api";
 import { z } from "zod";
 import type { JsonValue } from "../_jev/jsonValue";
+import { TASK_MODEL_GUIDE } from "../_sessions/coordinatorRules";
 import type { McpCallerOwner, McpEntityKind } from "./projectScope";
 import {
   AI_MODEL_OPTIONS,
@@ -30,8 +31,14 @@ export function mcpModelArg(usage: string) {
     );
 }
 
-export const mcpSessionModelArg = mcpModelArg(
-  "Project coordinator only: the model this session runs on, for this run and every later one. Default (omit): the project's default session model, named in your prompt. An Opus session above the project's Opus cap waits for a free slot. Use opus only for backend, multi-file or risky changes; fable for planning-heavy or design work with open questions. Another provider's model (e.g. cursor:grok-4.5) also works, for example when Claude accounts are rate-limited; the session is caught up on its conversation.",
+const SESSION_MODEL_USAGE = `The model this session runs on, for this run and every later one. ${TASK_MODEL_GUIDE} Another provider's model (e.g. cursor:grok-4.5) also works, for example when Claude accounts are rate-limited; the session is caught up on its conversation.`;
+
+export const mcpNewSessionModelArg = mcpModelArg(
+  `Project coordinator only, and required there. ${SESSION_MODEL_USAGE}`,
+);
+
+export const mcpStartSessionModelArg = mcpModelArg(
+  `Omit to keep the model the session already has. ${SESSION_MODEL_USAGE}`,
 );
 
 export function mcpAccountArg(whenOmitted: string) {

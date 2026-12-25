@@ -2,11 +2,10 @@ import { reopenProject } from "./completion";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import { ConvexError, v } from "convex/values";
 import { tokenizedToDisplayText } from "@eva/shared";
+import { boardAction } from "@eva/shared/boardAction";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { sendOwnerChatMessage } from "../_sessions/execution";
-import { aiModelValidator, priorityValidator } from "../validators";
-import { setWorkChatModel } from "../_agentTasks/taskChatSeed";
-import { assertMaxOpusTasks } from "./modelBudget";
+import { priorityValidator } from "../validators";
 import {
   assertProjectNotArchived,
   authMutation,
@@ -21,6 +20,8 @@ import {
   syncProjectSession,
   syncProjectSessionBranch,
 } from "../_sessions/ownedSession";
+import { boardViewer } from "../_sessions/personal";
+import { closeProjectChatAsks } from "../_sessions/review";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { cancelProjectSchedules } from "./scheduledTasks";
 import { ensureProjectBranchLater, startProjectBranch } from "./projectBranch";
@@ -44,6 +45,7 @@ export const create = authMutation({
     const projectId = await ctx.db.insert("projects", {
       repoId: args.repoId,
       userId: ctx.userId,
+      personal: true,
       title,
       rawInput: prompt,
       description: tokenizedToDisplayText(prompt),
@@ -131,39 +133,6 @@ export const update = authMutation({
   },
 });
 
-export const setModelBudget = authMutation({
-  args: {
-    id: v.id("projects"),
-    coordinatorModel: v.optional(aiModelValidator),
-    taskModel: v.optional(aiModelValidator),
-    maxOpusTasks: v.optional(v.number()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
-    assertProjectNotArchived(project);
-    if (args.maxOpusTasks !== undefined) assertMaxOpusTasks(args.maxOpusTasks);
-    if (args.coordinatorModel !== undefined) {
-      await setWorkChatModel(
-        ctx,
-        { kind: "project", project },
-        args.coordinatorModel,
-      );
-    }
-    if (args.taskModel === undefined && args.maxOpusTasks === undefined) {
-      return null;
-    }
-    await ctx.db.patch(args.id, {
-      ...(args.taskModel !== undefined ? { taskModel: args.taskModel } : {}),
-      ...(args.maxOpusTasks !== undefined
-        ? { maxOpusTasks: args.maxOpusTasks }
-        : {}),
-    });
-    await onProjectTasksChanged(ctx, args.id);
-    return null;
-  },
-});
-
 export const switchToProjectBranch = authMutation({
   args: { id: v.id("projects") },
   returns: v.null(),
@@ -211,7 +180,26 @@ export const setCompleted = authMutation({
     } else if (project.completedAt === undefined) {
       await cancelProjectSchedules(ctx, args.id);
       await ctx.db.patch(args.id, { completedAt: Date.now() });
+      await closeProjectChatAsks(ctx, args.id);
       await syncProjectSession(ctx, args.id);
+    }
+    return null;
+  },
+});
+
+/** Puts a project on the Board or takes it off (`boardAction` says who may). */
+export const setOnBoard = authMutation({
+  args: { id: v.id("projects"), onBoard: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
+    assertProjectNotArchived(project);
+    const action = boardAction(project, await boardViewer(ctx.db, project.repoId, ctx.userId));
+    if (action === null) {
+      throw new ConvexError("Only the project's creator or lead, or a team owner, can change this.");
+    }
+    if (action === (args.onBoard ? "add" : "remove")) {
+      await ctx.db.patch(args.id, { personal: args.onBoard ? undefined : true });
     }
     return null;
   },

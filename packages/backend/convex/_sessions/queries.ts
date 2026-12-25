@@ -1,3 +1,4 @@
+import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -13,6 +14,7 @@ import {
   entityNumIdFields,
   softDeleteFields,
   prStateValidator,
+  sessionFields,
   sessionStatusValidator,
 } from "../validators";
 import { sessionValidator } from "./helpers";
@@ -32,6 +34,8 @@ import {
   ownedSessionOwnerValidator,
   type OwnedSessionOwner,
 } from "./owner";
+import { displayStatus } from "@eva/shared/taskMeta";
+import { asksPerson } from "./review";
 import { asWorkSession } from "./record";
 import { taskStatusValidator } from "../_validators/enums";
 import {
@@ -76,12 +80,14 @@ const sessionListItemValidator = v.object({
   linkedFrom: v.optional(linkedFromValidator),
   linkedRepoCount: v.optional(v.number()),
   forkedFromSessionId: v.optional(v.id("sessions")),
+  personal: sessionFields.personal,
+  workStatus: sessionFields.workStatus,
 });
 
 function toSessionListItem(
   session: Doc<"sessions">,
   openSessionIds: ReadonlySet<string>,
-  awaitingAnswerIds: ReadonlySet<string>,
+  isAwaitingAnswer: boolean,
   hasUnread: boolean,
   linkedFrom: { owner: string; name: string; rootDirectory?: string } | undefined,
 ) {
@@ -89,6 +95,8 @@ function toSessionListItem(
     linkedFrom,
     linkedRepoCount: session.linkedRepoCount,
     forkedFromSessionId: session.forkedFromSessionId,
+    personal: session.personal,
+    workStatus: session.workStatus,
     _id: session._id,
     _creationTime: session._creationTime,
     numId: session.numId,
@@ -111,7 +119,7 @@ function toSessionListItem(
     deploymentUrl: session.deploymentUrl,
     isExecuting: sessionIsExecuting(session, openSessionIds),
     hasUnread,
-    isAwaitingAnswer: awaitingAnswerIds.has(String(session._id)),
+    isAwaitingAnswer,
   };
 }
 
@@ -127,6 +135,7 @@ type LinkedSession = {
 async function gatherLinkedSessions(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
+  viewerId: Id<"users">,
   archived: boolean,
   alreadyListed: ReadonlySet<string>,
 ): Promise<LinkedSession[]> {
@@ -150,6 +159,7 @@ async function gatherLinkedSessions(
       session !== null &&
       isStandaloneSession(session) &&
       session.deletedAt === undefined &&
+      !isSomeoneElsesPersonal(session, viewerId) &&
       isSessionArchived(session) === archived,
   );
   const primaryRepoIds = [...new Set(sessions.map((s) => s.repoId))];
@@ -199,6 +209,7 @@ async function toSessionListItems(
     gatherLinkedSessions(
       db,
       repoId,
+      userId,
       archived,
       new Set(sessions.map((session) => String(session._id))),
     ),
@@ -217,7 +228,7 @@ async function toSessionListItems(
         toSessionListItem(
           session,
           openSessionIds,
-          awaitingAnswerIds,
+          awaitingAnswerIds.has(String(session._id)) || asksPerson(session, userId),
           await hasUnread(session),
           linkedFromBySession.get(String(session._id)),
         ),
@@ -231,7 +242,7 @@ export const list = authQuery({
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
     const sessions = filterStartedSessions(
-      await listRepoSessionsByArchive(ctx.db, args.repoId, false),
+      await listRepoSessionsByArchive(ctx.db, args.repoId, ctx.userId, false),
     );
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
   },
@@ -242,7 +253,7 @@ export const listArchived = authQuery({
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = await listRepoSessionsByArchive(ctx.db, args.repoId, true);
+    const sessions = await listRepoSessionsByArchive(ctx.db, args.repoId, ctx.userId, true);
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, true);
   },
 });
@@ -266,12 +277,13 @@ export const getFirstMessagePreview = authQuery({
  */
 export const recordStatus = authQuery({
   args: { id: v.id("sessions") },
-  returns: v.union(taskStatusValidator, v.null()),
+  returns: v.union(taskStatusValidator, v.literal("in_review"), v.null()),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.id);
     if (!session) return null;
     if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
-    return asWorkSession(session)?.workStatus ?? null;
+    const work = asWorkSession(session);
+    return work ? displayStatus(work) : null;
   },
 });
 

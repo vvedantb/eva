@@ -1,14 +1,9 @@
 import { useEffect, useRef } from "react";
 import { cn, Badge, RelativeDateTime } from "@vvedantb/ui";
-import { IconMessage } from "@tabler/icons-react";
-import { inboxNewCountLabel, joinInboxLine } from "@eva/shared/inbox";
+import type { InboxRow } from "@eva/shared/inbox";
 import { RepoLogo } from "@/lib/components/RepoLogo";
-import {
-  NotificationIcon,
-  NotificationStatusIcon,
-} from "@/lib/components/notifications/notification-config";
+import { MentionAvatar } from "@/lib/components/notifications/MentionAvatar";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
-import type { InboxRow } from "@/lib/components/inbox/useInboxDone";
 
 export function InboxRowItem({
   row,
@@ -28,7 +23,6 @@ export function InboxRowItem({
   }, [selected]);
   /* eslint-enable no-effect/no-event-handler */
 
-  const detail = joinInboxLine(row.contextLabel, row.preview, " · ");
   return (
     // design-check-ignore-next-line — a full-width two-line row; Button would force control height and padding
     <button
@@ -40,39 +34,23 @@ export function InboxRowItem({
         selected ? "bg-surface-secondary" : "hover:bg-surface-secondary/40",
       )}
     >
-      <span className="flex w-1.5 shrink-0 justify-center" aria-hidden>
-        {row.unread ? <span className="size-1.5 rounded-full bg-primary" /> : null}
-      </span>
-      <InboxSourceAvatar repo={repo} notice={row.notice} />
+      {row.askedBy ? (
+        <MentionAvatar userId={row.askedBy} />
+      ) : (
+        <InboxSourceAvatar repo={repo} />
+      )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span
-            className={cn(
-              "truncate text-sm",
-              row.unread ? "font-medium text-foreground" : "font-normal text-muted-foreground",
-            )}
-          >
-            {row.title}
-          </span>
+          <span className="truncate text-sm font-medium text-foreground">{row.title}</span>
           {row.action === "answer" ? (
             <Badge variant="warning" className="h-4 shrink-0 px-1.5 text-3xs">
               Question
             </Badge>
           ) : null}
-          {row.action === "review" ? (
-            <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-3xs">
-              PR
-            </Badge>
-          ) : null}
-          {row.newCount !== undefined ? (
-            <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-3xs">
-              {inboxNewCountLabel(row.newCount)}
-            </Badge>
-          ) : null}
         </span>
-        {detail ? (
+        {row.detail ? (
           <span className="truncate text-xs leading-relaxed text-muted-foreground">
-            {detail}
+            {row.detail}
           </span>
         ) : null}
       </span>
@@ -80,30 +58,13 @@ export function InboxRowItem({
         at={row.at}
         className="shrink-0 text-xs tabular-nums text-muted-foreground"
       />
-      {row.notice ? (
-        <NotificationStatusIcon notification={row.notice} />
-      ) : (
-        <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
-          <IconMessage size={16} className="text-muted-foreground" />
-        </span>
-      )}
     </button>
   );
 }
 
-function InboxSourceAvatar({
-  repo,
-  notice,
-}: {
-  repo: RepoWithLogo | undefined;
-  notice: InboxRow["notice"];
-}) {
+function InboxSourceAvatar({ repo }: { repo: RepoWithLogo | undefined }) {
   if (!repo) {
-    return notice ? (
-      <NotificationIcon notification={notice} size="sm" />
-    ) : (
-      <span className="size-7 shrink-0 rounded-full bg-surface-secondary" aria-hidden />
-    );
+    return <span className="size-7 shrink-0 rounded-full bg-surface-secondary" aria-hidden />;
   }
   return (
     <span className="size-7 shrink-0">

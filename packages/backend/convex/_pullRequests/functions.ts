@@ -21,7 +21,6 @@ import {
   listOwnerPullRequests,
   recordPullRequest,
   ownerRef,
-  setPullRequestState,
   setPullRequestWatch,
   startPullRequestWatch,
   taskRelatedPrLinks,
@@ -243,16 +242,6 @@ export const record = internalMutation({
       prUrl: args.prUrl,
       sentTitle: args.title,
     });
-    return null;
-  },
-});
-
-export const setStateByUrl = internalMutation({
-  args: { prUrl: v.string(), state: prStateValidator },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const row = await findPullRequestByUrl(ctx.db, args.prUrl);
-    if (row) await setPullRequestState(ctx, row, { state: args.state });
     return null;
   },
 });

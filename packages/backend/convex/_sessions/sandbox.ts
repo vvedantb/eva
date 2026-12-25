@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import {
   notePreviewStartupFailure,
@@ -47,6 +47,7 @@ import {
   stopReasonValidator,
   type StopReason,
 } from "../_sandbox/stopReason";
+import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { touchUserActivity } from "../_sandbox/activity";
 import { sandboxStartupEntityId } from "@eva/shared";
 import {
@@ -232,22 +233,6 @@ export const forcePushBranch = authMutation({
   },
 });
 
-export const patchSessionDevServer = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    devPort: v.number(),
-    devCommand: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.sessionId, {
-      devPort: args.devPort,
-      devCommand: args.devCommand,
-    });
-    return null;
-  },
-});
-
 export async function requestSessionSandboxStop(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -335,10 +320,14 @@ export const stopSandbox = authMutation({
   },
 });
 
-export const requestStopSandbox = internalMutation({
+/** Parks a fork's source. Refused while a turn is open, so a fork never stops a running agent. */
+export const parkForkSource = internalMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
+    if (await hasOpenChatTurn(ctx.db, args.sessionId)) {
+      throw new ConvexError("Wait for the current turn to finish, then fork.");
+    }
     await requestSessionSandboxStop(ctx, args.sessionId);
     return null;
   },
@@ -655,6 +644,11 @@ export const clearSandboxServicesPending = internalMutation({
   },
 });
 
+/**
+ * Ends a start that failed or ran out of time. A session that is already up
+ * stays up, but the setup it still waits for is over: the pending flags would
+ * otherwise hold back its turns and preview repairs until the next start.
+ */
 export const sandboxError = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -680,6 +674,12 @@ export const sandboxError = internalMutation({
       console.log(
         `[sessions] sandboxError ignored sessionId=${args.sessionId} status=${session.status}: ${args.error}`,
       );
+      if (session.sandboxSetupPending || session.sandboxServicesPending) {
+        await ctx.db.patch(args.sessionId, {
+          sandboxSetupPending: undefined,
+          sandboxServicesPending: undefined,
+        });
+      }
       return null;
     }
     await markAllRunningExited(ctx.db, args.sessionId);

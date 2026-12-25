@@ -4,6 +4,7 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { Button, Input, SettingsField, SettingsSection } from "@vvedantb/ui";
 import { IconPhoto } from "@tabler/icons-react";
+import { useDraftField } from "@eva/shared/draftField";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
@@ -31,11 +32,13 @@ export function LogoSettingsSection({ repoId }: { repoId: Id<"githubRepos"> }) {
     );
   });
 
-  const handleLabelBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-    const next = e.target.value;
-    if (next === (repo.label ?? "")) return;
-    updateConfig({ repoId, label: next });
-  };
+  const label = useDraftField(repo.label ?? "", (next) =>
+    catchMutationError(
+      updateConfig({ repoId, label: next }),
+      "Couldn't save app settings",
+      "app-config-save",
+    ),
+  );
 
   return (
     <SettingsSection
@@ -46,11 +49,11 @@ export function LogoSettingsSection({ repoId }: { repoId: Id<"githubRepos"> }) {
           label="Display name"
         >
           <Input
-            key={`label-${repoId}`}
             className="h-9"
             placeholder={fallbackName}
-            defaultValue={repo.label ?? ""}
-            onBlur={handleLabelBlur}
+            value={label.value}
+            onChange={(e) => label.setDraft(e.target.value)}
+            onBlur={label.commit}
           />
         </SettingsField>
 

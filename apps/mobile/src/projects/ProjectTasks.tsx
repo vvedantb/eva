@@ -68,7 +68,7 @@ export function ProjectTasks({
   const reposById = new Map(repos.map((entry) => [String(entry._id), entry]));
   const numIdById = new Map([...tasks, ...archivedTasks].map((task) => [String(task._id), task.numId]));
   const pullRequests = projectPullRequestsNewestFirst(projectPrs);
-  const status = projectStatusFromRows(tasks, failedTaskIds, project.completedAt);
+  const status = projectStatusFromRows(tasks, failedTaskIds, project);
   const groups = [
     ...sections.map((section) => ({
       key: section.status,

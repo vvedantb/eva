@@ -148,6 +148,7 @@ var UPDATE_GOAL_MUTATION = process.env.UPDATE_GOAL_MUTATION;
 var PROVIDER = process.env.AI_PROVIDER || "claude";
 var MODEL = process.env.AI_MODEL || process.env.CLAUDE_MODEL || "claude:sonnet";
 var ALLOWED_TOOLS = process.env.ALLOWED_TOOLS || "Read,Glob,Grep";
+var READ_ONLY_AGENT = process.env.EVA_READ_ONLY_AGENT === "1";
 var BLOCKING_QUESTIONS_ENABLED = RUN_ID === null && ENTITY_ID_FIELD === "chatId";
 var CALLBACK_SCRIPT_FP = process.env.CALLBACK_SCRIPT_FP || "";
 var DAEMON_OPTS_SIG = process.env.EVA_DAEMON_OPTS || "";
@@ -635,7 +636,7 @@ var callbackState = {
   consecutiveHeartbeatFailures: 0,
   heartbeatFailureStreakStartedAt: 0,
   inFlightToolUses: 0,
-  codexToolItemIds: /* @__PURE__ */ new Set(),
+  inFlightToolIds: /* @__PURE__ */ new Set(),
   cursorKnownToolIds: /* @__PURE__ */ new Set(),
   cursorTerminalToolIds: /* @__PURE__ */ new Set(),
   todoState: [],
@@ -703,6 +704,7 @@ function resetDaemonTurnStreamingState() {
   callbackState.lastProcessed = 0;
   callbackState.realtimeOutputBuffer = "";
   callbackState.inFlightToolUses = 0;
+  callbackState.inFlightToolIds.clear();
   callbackState.pendingQuestionData = "";
   callbackState.todoState.length = 0;
   callbackState.lastStepType = "thinking";
@@ -723,7 +725,7 @@ function resetAttemptState() {
   callbackState.fatalHeartbeatErrorMessage = "";
   callbackState.heartbeatFailureStreakStartedAt = 0;
   callbackState.inFlightToolUses = 0;
-  callbackState.codexToolItemIds.clear();
+  callbackState.inFlightToolIds.clear();
   callbackState.cursorKnownToolIds.clear();
   callbackState.cursorTerminalToolIds.clear();
   callbackState.questionAnswers.clear();
@@ -1077,7 +1079,7 @@ function loadRepoMcpServers(evaServers) {
   return merged.servers;
 }
 var consumed = consumeEvaMcpEnvironment(process.env);
-var evaMcpServers = loadRepoMcpServers(consumed.servers);
+var evaMcpServers = READ_ONLY_AGENT ? {} : loadRepoMcpServers(consumed.servers);
 var evaMcpWorkerHandoffEnv = consumed.workerHandoffEnv;
 var hasEvaMcpConfig = Object.keys(evaMcpServers).length > 0;
 
@@ -4447,7 +4449,9 @@ function markLastComplete() {
   if (callbackState.accumulatedSteps.length === 0) return;
   markStepComplete(callbackState.accumulatedSteps[callbackState.accumulatedSteps.length - 1]);
 }
-function completeToolStep(trackingId, result) {
+function completeTool(trackingId, result) {
+  const wasInFlight = trackingId === void 0 || callbackState.inFlightToolIds.delete(trackingId);
+  if (wasInFlight && callbackState.inFlightToolUses > 0) callbackState.inFlightToolUses--;
   if (trackingId) {
     for (let i = callbackState.accumulatedSteps.length - 1; i >= 0; i--) {
       const step = callbackState.accumulatedSteps[i];
@@ -4458,6 +4462,7 @@ function completeToolStep(trackingId, result) {
       }
     }
   }
+  if (!wasInFlight) return;
   for (let i = callbackState.accumulatedSteps.length - 1; i >= 0; i--) {
     const step = callbackState.accumulatedSteps[i];
     if (step.type === "response") continue;
@@ -4606,19 +4611,13 @@ function applyCanonicalEvents(events) {
         clearThinkingStep();
         pushProgressStep(ev.step);
         if (shouldRecordProgressStep(ev.step)) {
-          if (ev.trackingId) callbackState.codexToolItemIds.add(ev.trackingId);
+          if (ev.trackingId) callbackState.inFlightToolIds.add(ev.trackingId);
           callbackState.inFlightToolUses++;
         }
         break;
       case "complete_tool":
         clearThinkingStep();
-        completeToolStep(ev.trackingId, ev.result);
-        if (ev.trackingId !== void 0) {
-          callbackState.codexToolItemIds.delete(ev.trackingId);
-        }
-        if (callbackState.inFlightToolUses > 0) {
-          callbackState.inFlightToolUses--;
-        }
+        completeTool(ev.trackingId, ev.result);
         break;
       case "mark_last_complete":
         clearThinkingStep();
@@ -4711,6 +4710,27 @@ var EVENT_LOOP_STALL_LOG_MS = 3e4;
 function measureTickStallMs(input) {
   const lateBy = input.now - input.previousTickAt - input.intervalMs;
   return lateBy > input.toleranceMs ? lateBy : 0;
+}
+
+// packages/backend/callback-src/runtime/remoteTurn.ts
+var ABORT_TIMEOUT_MS = 2500;
+var abortHeldTurn = null;
+async function abortRemoteTurn() {
+  const abort = abortHeldTurn;
+  if (abort === null) return;
+  abortHeldTurn = null;
+  await Promise.race([abort().catch(() => void 0), sleep(ABORT_TIMEOUT_MS)]);
+}
+function abortThenExit() {
+  void abortRemoteTurn().then(() => process.exit(143));
+}
+function holdRemoteTurn(abort) {
+  abortHeldTurn = abort;
+  process.once("SIGTERM", abortThenExit);
+  return () => {
+    abortHeldTurn = null;
+    process.off("SIGTERM", abortThenExit);
+  };
 }
 
 // packages/backend/callback-src/runtime/branchWatcher.ts
@@ -5346,13 +5366,16 @@ function enforceTurnLease() {
   if (flushInterval) clearInterval(flushInterval);
   if (heartbeatInterval) clearInterval(heartbeatInterval);
   callbackState.streamingLoopsStopped = true;
+  const remoteTurnAborted = abortRemoteTurn();
   if (decision.reason !== "superseded") {
     log(
       "persisting turn work before lease-terminal exit (" + decision.reason + ")"
     );
     persistTurnWork();
   }
-  setTimeout(() => process.exit(0), LEASE_EXIT_GRACE_MS).unref();
+  void Promise.all([remoteTurnAborted, sleep(LEASE_EXIT_GRACE_MS)]).then(
+    () => process.exit(0)
+  );
   return true;
 }
 async function setFinalizingState() {
@@ -5540,6 +5563,56 @@ async function bootWarmDaemon(params) {
   if (!preflightOk2) {
     log(\`\${logPrefix}: preflight failed\`);
     process.exit(1);
+  }
+}
+
+// packages/backend/callback-src/runtime/steering.ts
+var pendingAcks = [];
+function readSteers(result) {
+  const payload = unwrapConvexMutationPayload(result);
+  const field = payload?.steers;
+  if (!Array.isArray(field)) return [];
+  const steers = [];
+  for (const item of field) {
+    if (!isJsonObject(item)) {
+      continue;
+    }
+    const { id, text, prompt } = item;
+    if (typeof id === "string" && typeof text === "string") {
+      steers.push({ id, text, prompt: typeof prompt === "string" ? prompt : text });
+    }
+  }
+  return steers;
+}
+function steerClaimArgs(acceptSteer) {
+  return pendingAcks.length > 0 ? { acceptSteer, steerAcks: [...pendingAcks] } : { acceptSteer };
+}
+function confirmSteerAcks(sent) {
+  const confirmed = new Set(sent.steerAcks);
+  const waiting = pendingAcks.filter((ack) => !confirmed.has(ack));
+  pendingAcks.splice(0, pendingAcks.length, ...waiting);
+}
+async function flushSteerAcks() {
+  const sent = steerClaimArgs(false);
+  if (sent.steerAcks === void 0 || !CLAIM_MUTATION) return;
+  try {
+    await callConvexWithRetry(
+      "mutation",
+      CLAIM_MUTATION,
+      entityMutationArgs({ ...sent, acksOnly: true })
+    );
+    confirmSteerAcks(sent);
+  } catch (error) {
+    log(
+      "daemon: steer confirmation failed \\u2014 " + (error instanceof Error ? error.message : String(error))
+    );
+  }
+}
+async function deliverSteers(steers, inject) {
+  for (const steer of steers) {
+    const delivered = await inject(steer.prompt).catch(() => false);
+    if (delivered) pushSteerStep(steer.text);
+    pendingAcks.push({ id: steer.id, delivered });
   }
 }
 
@@ -5932,6 +6005,7 @@ async function sendTurnCompletion(mutation, args) {
     const value = args[field];
     if (typeof value === "string") args[field] = redactSecrets(value);
   }
+  await flushSteerAcks();
   appendTurnCheckpoint(args);
   releaseTurnLeaseForCompletion();
   await callConvexWithRetry("mutation", mutation, args);
@@ -6396,10 +6470,12 @@ var UNSUPPORTED_TOOLS = [
   "ScheduleWakeup",
   "ListAgents"
 ];
+var READ_ONLY_DENIED_TOOLS = ["Agent", "Task", "WebFetch", "WebSearch", "Skill"];
 function deniedTools() {
   const allowed = new Set(ALLOWED_TOOLS.split(","));
   return [
     ...UNSUPPORTED_TOOLS,
+    ...READ_ONLY_AGENT ? READ_ONLY_DENIED_TOOLS : [],
     ...["Bash", "Write", "Edit"].filter((tool) => !allowed.has(tool)),
     ...allowed.has("Edit") ? [] : ["NotebookEdit"]
   ];
@@ -6456,7 +6532,7 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
     extraArgs,
-    ...hasRepoMcpFile ? { strictMcpConfig: true } : {},
+    ...hasRepoMcpFile || READ_ONLY_AGENT ? { strictMcpConfig: true } : {},
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {},
     ...effortOption,
     ...thinkingOption,
@@ -6648,8 +6724,8 @@ function attachmentExtensionForMimeType(mimeType) {
   if (known) return known;
   return type.startsWith("image/") ? ".png" : ".bin";
 }
-function attachmentSandboxPath(index, extension) {
-  return \`/tmp/eva-attachment-\${index}\${extension}\`;
+function attachmentSandboxPath(turnId, index, extension) {
+  return \`/tmp/eva-attachment-\${turnId}-\${index}\${extension}\`;
 }
 function buildAttachmentPromptNote(paths2) {
   if (paths2.length === 0) return "";
@@ -6675,6 +6751,7 @@ async function materializeTurnAttachments(turn) {
         continue;
       }
       const path3 = attachmentSandboxPath(
+        turn.turnLease.turnId,
         index,
         attachmentExtensionForMimeType(
           response.headers.get("content-type") ?? ""
@@ -6690,38 +6767,6 @@ async function materializeTurnAttachments(turn) {
   }
   if (paths2.length === 0) return;
   turn.prompt += buildAttachmentPromptNote(paths2);
-}
-
-// packages/backend/callback-src/runtime/steering.ts
-var pendingAcks = [];
-function readSteers(result) {
-  const payload = unwrapConvexMutationPayload(result);
-  const field = payload?.steers;
-  if (!Array.isArray(field)) return [];
-  const steers = [];
-  for (const item of field) {
-    if (!isJsonObject(item)) {
-      continue;
-    }
-    const { id, text, prompt } = item;
-    if (typeof id === "string" && typeof text === "string") {
-      steers.push({ id, text, prompt: typeof prompt === "string" ? prompt : text });
-    }
-  }
-  return steers;
-}
-function steerClaimArgs(acceptSteer) {
-  return pendingAcks.length > 0 ? { acceptSteer, steerAcks: [...pendingAcks] } : { acceptSteer };
-}
-function confirmSteerAcks(sent) {
-  pendingAcks.splice(0, sent.steerAcks?.length ?? 0);
-}
-async function deliverSteers(steers, inject) {
-  for (const steer of steers) {
-    const delivered = await inject(steer.prompt).catch(() => false);
-    if (delivered) pushSteerStep(steer.text);
-    pendingAcks.push({ id: steer.id, delivered });
-  }
 }
 
 // node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/index.js
@@ -10173,6 +10218,7 @@ function readClaimSignal(client, target2) {
 var DaemonSupervisor = class {
   active = { phase: "idle" };
   pendingClaimValue = null;
+  claimInFlight = false;
   shutdown = "active";
   get phase() {
     return this.active.phase;
@@ -10199,7 +10245,15 @@ var DaemonSupervisor = class {
     return this.active.phase === "cancelling";
   }
   get hasWork() {
-    return this.active.phase !== "idle" || this.pendingClaimValue !== null;
+    return this.active.phase !== "idle" || this.pendingClaimValue !== null || this.claimInFlight;
+  }
+  async whileClaiming(claim) {
+    this.claimInFlight = true;
+    try {
+      await claim();
+    } finally {
+      this.claimInFlight = false;
+    }
   }
   beginSyntheticOpen() {
     if (this.active.phase !== "idle") return false;
@@ -10283,6 +10337,19 @@ var DaemonSupervisor = class {
     return { action: "exit" };
   }
 };
+
+// packages/backend/callback-src/runtime/turnClaim.ts
+import { randomUUID } from "crypto";
+var claimId = randomUUID();
+async function requestTurnClaim(fields) {
+  const reply = await callConvexWithRetry(
+    "mutation",
+    CLAIM_MUTATION ?? "",
+    entityMutationArgs({ ...fields, claimId })
+  );
+  claimId = randomUUID();
+  return reply;
+}
 
 // packages/backend/callback-src/parse/claudeGoal.ts
 var GOAL_SET_PREFIX = "Goal set: ";
@@ -11080,11 +11147,11 @@ function canTakeSteer() {
 }
 async function claimAndRoute(agentRunner, steerArgs) {
   const acceptTurn = supervisor.phase === "idle" && supervisor.pendingClaim === null;
-  const claimed = await callConvexWithRetry(
-    "mutation",
-    CLAIM_MUTATION ?? "",
-    entityMutationArgs({ model: MODEL, acceptTurn, ...steerArgs })
-  );
+  const claimed = await requestTurnClaim({
+    model: MODEL,
+    acceptTurn,
+    ...steerArgs
+  });
   confirmSteerAcks(steerArgs);
   const stopIds = readStopTaskToolUseIds(claimed);
   for (const toolUseId of stopIds) {
@@ -11156,7 +11223,11 @@ function startClaimWatcher(agentRunner) {
         hasSteerAcks: steerArgs.steerAcks !== void 0
       });
       try {
-        if (claimIsDue) await claimAndRoute(agentRunner, steerArgs);
+        if (claimIsDue) {
+          await supervisor.whileClaiming(
+            () => claimAndRoute(agentRunner, steerArgs)
+          );
+        }
         await dispatchPendingAgentStops(agentRunner);
       } catch {
       }
@@ -11440,6 +11511,7 @@ async function runSdkDaemon() {
     } catch {
     }
   } finally {
+    supervisor.stop();
     cleanOwnedMarkers(daemonPaths);
     await stopStreamingLoops();
   }
@@ -12249,7 +12321,7 @@ function nestedId(value, field) {
 }
 function resetTurnState2() {
   resetDaemonTurnStreamingState();
-  callbackState.codexToolItemIds.clear();
+  callbackState.inFlightToolIds.clear();
   activeTurnStartedAt = 0;
   finalText = "";
 }
@@ -12467,44 +12539,46 @@ async function runCodexAppServerDaemon() {
         now: claimNow
       })) {
         lastClaimAt = claimNow;
-        const acceptTurn = supervisor2.phase === "idle" && supervisor2.pendingClaim === null;
-        const claimed = await callConvexWithRetry(
-          "mutation",
-          CLAIM_MUTATION,
-          entityMutationArgs({ model: MODEL, acceptTurn, ...steerArgs })
-        );
-        confirmSteerAcks(steerArgs);
-        const providerTurnId = supervisor2.currentTurn?.providerTurnId ?? "";
-        if (readCancelRequested(claimed) && providerTurnId && supervisor2.beginCancellation()) {
-          void client.request("turn/interrupt", {
-            threadId: callbackState.activeCodexThreadId,
-            turnId: providerTurnId
-          }).catch((error) => {
-            const message = error instanceof Error ? error.message : String(error);
-            log("codex daemon: interrupt failed \\u2014 " + message);
+        await supervisor2.whileClaiming(async () => {
+          const acceptTurn = supervisor2.phase === "idle" && supervisor2.pendingClaim === null;
+          const claimed = await requestTurnClaim({
+            model: MODEL,
+            acceptTurn,
+            ...steerArgs
           });
-        }
-        await deliverSteers(readSteers(claimed), async (text) => {
-          const turnId = liveProviderTurnId();
-          if (!turnId) return false;
-          await client.request("turn/steer", {
-            threadId: callbackState.activeCodexThreadId,
-            expectedTurnId: turnId,
-            input: [{ type: "text", text }]
+          confirmSteerAcks(steerArgs);
+          const providerTurnId = supervisor2.currentTurn?.providerTurnId ?? "";
+          if (readCancelRequested(claimed) && providerTurnId && supervisor2.beginCancellation()) {
+            void client.request("turn/interrupt", {
+              threadId: callbackState.activeCodexThreadId,
+              turnId: providerTurnId
+            }).catch((error) => {
+              const message = error instanceof Error ? error.message : String(error);
+              log("codex daemon: interrupt failed \\u2014 " + message);
+            });
+          }
+          await deliverSteers(readSteers(claimed), async (text) => {
+            const turnId = liveProviderTurnId();
+            if (!turnId) return false;
+            await client.request("turn/steer", {
+              threadId: callbackState.activeCodexThreadId,
+              expectedTurnId: turnId,
+              input: [{ type: "text", text }]
+            });
+            lastEventAt = Date.now();
+            return true;
           });
-          lastEventAt = Date.now();
-          return true;
+          const claimedTurn = readClaimedTurn(claimed);
+          if (claimedTurn) {
+            routeClaimedTurn({
+              turn: claimedTurn,
+              hasActiveRealTurn: supervisor2.currentTurn !== null,
+              isCancellationInFlight: supervisor2.isCancellationInFlight,
+              park: () => supervisor2.parkClaim(claimedTurn),
+              logPrefix: "codex daemon"
+            });
+          }
         });
-        const claimedTurn = readClaimedTurn(claimed);
-        if (claimedTurn) {
-          routeClaimedTurn({
-            turn: claimedTurn,
-            hasActiveRealTurn: supervisor2.currentTurn !== null,
-            isCancellationInFlight: supervisor2.isCancellationInFlight,
-            park: () => supervisor2.parkClaim(claimedTurn),
-            logPrefix: "codex daemon"
-          });
-        }
       }
       if (supervisor2.currentTurn === null && supervisor2.pendingClaim !== null) {
         const next = supervisor2.takeClaim();
@@ -12994,6 +13068,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
     apiKey: (process.env.CURSOR_API_KEY || "").trim(),
     model: await resolveCursorModelSelection(sdk),
     local: { cwd: AGENT_CWD, store: store4 },
+    ...READ_ONLY_AGENT ? { tools: ["read", "grep", "glob", "ls"] } : {},
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {}
   };
   const persistAgentId = (agentId) => {
@@ -13482,14 +13557,10 @@ function startTurnWatchdog2() {
   timer.unref?.();
 }
 async function claimAndRoute2() {
-  const claimed = await callConvexWithRetry(
-    "mutation",
-    CLAIM_MUTATION ?? "",
-    entityMutationArgs({
-      model: MODEL,
-      acceptTurn: supervisor3.phase === "idle" && supervisor3.pendingClaim === null
-    })
-  );
+  const claimed = await requestTurnClaim({
+    model: MODEL,
+    acceptTurn: supervisor3.phase === "idle" && supervisor3.pendingClaim === null
+  });
   if (readCancelRequested(claimed)) handleCancelRequested2();
   const turn = readClaimedTurn(claimed);
   if (turn !== null) {
@@ -13536,7 +13607,7 @@ function startClaimWatcher2() {
         hasSteerAcks: false
       });
       try {
-        if (claimIsDue) await claimAndRoute2();
+        if (claimIsDue) await supervisor3.whileClaiming(claimAndRoute2);
       } catch {
       }
       await claimGate.sleep(
@@ -13685,7 +13756,7 @@ async function runCursorDaemon() {
         await runClaimedTurn(turn);
         continue;
       }
-      if (Date.now() - lastIdleActivityAtMs2 > IDLE_EXIT_MS3) {
+      if (!supervisor3.hasWork && Date.now() - lastIdleActivityAtMs2 > IDLE_EXIT_MS3) {
         log("cursor daemon: idle timeout \\u2014 exiting");
         break;
       }
@@ -14023,6 +14094,8 @@ var SDK_ENTRY_RELPATH2 = "/dist/client.js";
 var IDLE_PROBE_AFTER_MS = 6e4;
 var IDLE_PROBE_INTERVAL_MS = 15e3;
 var IDLE_PROBE_STREAK = 2;
+var LEFTOVER_POLL_MS = 100;
+var LEFTOVER_TIMEOUT_MS = 1e4;
 async function loadOpencodeSdk() {
   const mod = await import(resolvePinnedSdkEntry({
     packageName: SDK_PACKAGE3,
@@ -14156,6 +14229,30 @@ function requireData(result, what) {
   }
   return result.data;
 }
+async function stopLeftoverTurn(client, sessionId, timeoutMs = LEFTOVER_TIMEOUT_MS) {
+  let expired = false;
+  const isBusy = async () => {
+    const status = (await client.session.status()).data?.[sessionId];
+    return status !== void 0 && status.type !== "idle";
+  };
+  const settle = async () => {
+    if (!await isBusy()) return true;
+    log("opencode session is still busy with an earlier turn \\u2014 aborting it");
+    await client.session.abort({ path: { id: sessionId } });
+    while (await isBusy()) {
+      if (expired) return false;
+      await sleep(LEFTOVER_POLL_MS);
+    }
+    return true;
+  };
+  return await Promise.race([
+    settle(),
+    sleep(timeoutMs).then(() => {
+      expired = true;
+      return false;
+    })
+  ]);
+}
 async function runOpencodeSdkAttempt(sessionMode) {
   beginSdkAttempt("runOpencodeSdkAttempt", sessionMode, () => ({
     label: "Starting Opencode agent...",
@@ -14177,7 +14274,6 @@ async function runOpencodeSdkAttempt(sessionMode) {
     baseUrl,
     directory: AGENT_CWD
   });
-  const mcpRegistered = ensureEvaMcpServers(client);
   const persistSessionId = (sessionId2) => {
     callbackState.activeOpencodeSessionId = sessionId2;
     writeOpencodeSessionState();
@@ -14204,6 +14300,12 @@ async function runOpencodeSdkAttempt(sessionMode) {
     if (existing.data) {
       sessionId = existing.data.id;
       persistSessionId(sessionId);
+      if (!await stopLeftoverTurn(client, sessionId)) {
+        await ensureOpencodeServer();
+        if (!await stopLeftoverTurn(client, sessionId)) {
+          throw new Error("The previous Opencode turn did not stop");
+        }
+      }
     } else {
       log(
         "runOpencodeSdkAttempt: session " + sessionMode.sessionId + " unknown to the server \\u2014 starting a fresh session"
@@ -14214,6 +14316,7 @@ async function runOpencodeSdkAttempt(sessionMode) {
   } else {
     sessionId = await createFreshSession();
   }
+  const mcpRegistered = ensureEvaMcpServers(client);
   const combinedPrompt = withSystemPrompt(readTurnPrompt());
   const model = splitOpencodeModel(normalizedOpencodeModel);
   const emitState = createPartEmitState();
@@ -14229,6 +14332,7 @@ async function runOpencodeSdkAttempt(sessionMode) {
     terminalReached = true;
     resolveTerminal();
   };
+  const userMessageIds = /* @__PURE__ */ new Set();
   let assistantMessageId = "";
   let usage = ZERO_USAGE2;
   let turnErrorMessage = "";
@@ -14244,8 +14348,11 @@ async function runOpencodeSdkAttempt(sessionMode) {
     const line = opencodePartToCliLine(part, emitState);
     if (line) pushLine(line + "\\n");
   };
+  const abortSession = async () => {
+    await client.session.abort({ path: { id: sessionId } });
+  };
   const abortTurn = () => {
-    client.session.abort({ path: { id: sessionId } }).catch(() => {
+    abortSession().catch(() => {
     });
     markTerminal();
   };
@@ -14309,10 +14416,14 @@ async function runOpencodeSdkAttempt(sessionMode) {
       idleProbeStreak = 0;
       const part = event.properties?.part;
       if (event.type === "message.part.updated" && part) {
-        emitPart(part);
+        if (!userMessageIds.has(part.messageID)) emitPart(part);
         continue;
       }
       const info = event.properties?.info;
+      if (event.type === "message.updated" && info?.role === "user") {
+        userMessageIds.add(info.id);
+        continue;
+      }
       if (event.type === "message.updated" && info?.role === "assistant") {
         assistantMessageId = info.id;
         usage = readTurnUsage(info);
@@ -14329,12 +14440,15 @@ async function runOpencodeSdkAttempt(sessionMode) {
       }
     }
   };
+  let releaseRemoteTurn = () => {
+  };
   try {
     const events = await client.event.subscribe({ signal: streamAbort.signal });
     const consumed2 = consumeEvents(events.stream);
     consumed2.catch(() => {
     });
     await mcpRegistered;
+    releaseRemoteTurn = holdRemoteTurn(abortSession);
     const accepted = await client.session.promptAsync({
       path: { id: sessionId },
       body: {
@@ -14390,6 +14504,7 @@ async function runOpencodeSdkAttempt(sessionMode) {
       extraStderr: readOpencodeServerLogTail(1e3)
     });
   } finally {
+    releaseRemoteTurn();
     clearInterval(healthTimer);
     markTerminal();
     streamAbort.abort();

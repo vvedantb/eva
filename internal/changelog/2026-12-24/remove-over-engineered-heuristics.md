@@ -12,7 +12,7 @@
 - When Jev finds nobody, `askRouted` returns the candidate list and the agent chooses.
 - `composeChatUiPanel` is a pure function: neighbouring metrics share a grid, neighbouring buttons or badges share a row, the rest stacks in the given order. The `prompt` input is gone.
 - Findings use `outputSchema` and one Zod schema (`parseFindingsReport`). The run summary lists the findings as text, so emails and PR comments hold no raw JSON. An empty report no longer shows a parse warning.
-- Scope check is deleted: backend, chip, setting and docs.
+- Scope check is deleted: backend, chip, setting and docs. The PR review keeps its lockfile and generated-file filter, now in `_prReview/prompt.ts`.
 
 ## Decisions
 - One invalid finding makes the whole report unreadable, instead of a silent skip. The run then shows the raw report and the existing warning.

@@ -16,8 +16,6 @@ async function fixture() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const ada = await ctx.db.insert("users", { clerkId: "clerk|ada" });
-    const bo = await ctx.db.insert("users", { clerkId: "clerk|bo" });
-    const cy = await ctx.db.insert("users", { clerkId: "clerk|cy" });
     const repoId = await ctx.db.insert("githubRepos", {
       owner: "vvedantb",
       name: "eva",
@@ -68,26 +66,6 @@ async function fixture() {
     const queued = await task("Queued", "todo", 3, projectId);
     const quick = await task("Standalone", "in_progress", 4, otherProjectId);
 
-    const subscribe = (sessionId: Id<"sessions">, userId: Id<"users">) =>
-      ctx.db.insert("taskSubscribers", {
-        sessionId,
-        userId,
-        subscribed: true,
-        createdAt: now,
-        updatedAt: now,
-      });
-    await subscribe(shipped, ada);
-    await subscribe(building, ada);
-    await subscribe(queued, bo);
-    await ctx.db.insert("taskSubscribers", {
-      sessionId: queued,
-      userId: cy,
-      subscribed: false,
-      createdAt: now,
-      updatedAt: now,
-    });
-    await subscribe(quick, ada);
-
     await ctx.db.insert("pullRequests", {
       repoId,
       prUrl: PROJECT_PR,
@@ -113,7 +91,7 @@ async function fixture() {
       updatedAt: now,
     });
 
-    return { ada, bo, cy, repoId, projectId, shipped, building, queued, quick };
+    return { ada, repoId, projectId, shipped, building, queued, quick };
   });
   return { t, ids };
 }
@@ -147,7 +125,7 @@ function notificationsFor(
 describe("a project's own (legacy) pull request ending", () => {
   for (const merged of [false, true]) {
     test(
-      `${merged ? "merging" : "closing"} leaves the project, its tasks and their subscribers alone`,
+      `${merged ? "merging" : "closing"} leaves the project and its tasks alone`,
       async () => {
         const { t, ids } = await fixture();
         await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
@@ -182,9 +160,7 @@ describe("another project's session's pull request", () => {
       expect(
         await statuses(t, [ids.shipped, ids.building, ids.queued]),
       ).toEqual(["done", "in_progress", "todo"]);
-      const notifications = await notificationsFor(t, ids.ada);
-      expect(notifications).toHaveLength(1);
-      expect(notifications[0].title).toContain('"Standalone" moved to done');
+      expect(await notificationsFor(t, ids.ada)).toEqual([]);
     },
     TIMEOUT_MS,
   );

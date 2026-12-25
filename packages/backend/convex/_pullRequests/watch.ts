@@ -14,14 +14,16 @@ import {
   type PrOwnerRef,
 } from "./store";
 import {
+  isPrReviewDue,
+  PR_NO_CI_WAIT_MS,
   PR_WATCH_CLAIM_MS,
   PR_WATCH_DEBOUNCE_MS,
   prWatchEndedAlert,
   prWatchEndValidator,
   type PrWatchEnd,
 } from "./watchEvaluate";
+import { startPrReview } from "../_prReview/functions";
 import { resolveChatParent } from "../_chat/chatParent";
-import { insertTurnFollowUp } from "../_messages/replies";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator, type ChatEntityKind } from "../_validators/enums";
 
@@ -33,8 +35,8 @@ async function scheduleWatchCheck(
   const watch = row.watch;
   if (watch === undefined) return;
   const now = Date.now();
-  if (watch.checkAt !== undefined && watch.checkAt > now) return;
   const checkAt = now + delayMs;
+  if (watch.checkAt !== undefined && watch.checkAt > now && watch.checkAt <= checkAt) return;
   await setPullRequestWatch(ctx, row._id, { ...watch, checkAt });
   await ctx.scheduler.runAfter(
     delayMs,
@@ -225,7 +227,7 @@ async function postWatchEndedAlert(
   if (chat === null) return;
   const parentId = await resolveChatParent(ctx.db, chat.kind, chat.id);
   if (parentId === null) return;
-  await insertTurnFollowUp(ctx, {
+  await ctx.db.insert("messages", {
     parentId,
     role: "assistant",
     content: prWatchEndedAlert(row.prNumber, ended),
@@ -333,6 +335,14 @@ export const recordCheck = internalMutation({
     await setPullRequestWatch(ctx, row._id, stored);
     if (retryInMs !== undefined) {
       await scheduleWatchCheck(ctx, { ...row, watch: stored }, retryInMs);
+      return null;
+    }
+    const ageMs = Date.now() - row.createdAt;
+    if (stored.ciState === "none" && ageMs < PR_NO_CI_WAIT_MS) {
+      await scheduleWatchCheck(ctx, { ...row, watch: stored }, PR_NO_CI_WAIT_MS - ageMs);
+    }
+    if (stored.headSha !== undefined && isPrReviewDue(claimed, stored, ageMs)) {
+      await startPrReview(ctx, row, stored.headSha);
     }
     return null;
   },
