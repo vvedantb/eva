@@ -234,6 +234,7 @@ export interface ChangelogEmailOptions {
   appUrl: string;
   changelog: Changelog;
   publishedAt: number;
+  hasVideo: boolean;
   feedbackUrl: (feedback: ChangelogFeedback) => string;
 }
 
@@ -355,6 +356,7 @@ export function buildChangelogEmailHtml(opts: ChangelogEmailOptions): string {
     title: "What's New",
     headerHtml: renderChangelogHeader(opts),
     bodyHtml: `
+      ${opts.hasVideo ? `<p style="margin:0 0 20px;">${renderButton(buildLink(opts.appUrl, "/whats-new"), "Watch the video")}</p>` : ""}
       ${renderTopPick(topPick, opts)}
       ${sections.join("")}
       ${renderEmailRating(opts)}

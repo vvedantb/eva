@@ -41,6 +41,7 @@ export function renderAutomationEmail(opts: {
   publishedAt: number;
   appUrl: string;
   recipientName?: string;
+  hasVideo: boolean;
   feedbackUrl: (feedback: ChangelogFeedback) => string;
 }): string {
   const changelog =
@@ -52,6 +53,7 @@ export function renderAutomationEmail(opts: {
       appUrl: opts.appUrl,
       changelog,
       publishedAt: opts.publishedAt,
+      hasVideo: opts.hasVideo,
       feedbackUrl: opts.feedbackUrl,
     });
   }
@@ -313,6 +315,7 @@ export const previewRunEmail = authQuery({
         publishedAt: run.finishedAt ?? run.startedAt,
         appUrl: getEvaBaseUrl(),
         recipientName: viewer?.firstName ?? viewer?.fullName,
+        hasVideo: run.video?.status === "published",
         feedbackUrl: () => "#",
       }),
       recipientCount: recipients.length,
@@ -327,6 +330,7 @@ export const getRunForEmail = internalQuery({
       subject: v.string(),
       body: v.string(),
       publishedAt: v.number(),
+      hasVideo: v.boolean(),
       automationTitle: v.string(),
       recipients: v.array(
         v.object({
@@ -349,6 +353,7 @@ export const getRunForEmail = internalQuery({
       subject: run.email.subject,
       body: run.email.body,
       publishedAt: run.finishedAt ?? run.startedAt,
+      hasVideo: run.video?.status === "published",
       automationTitle: resolveAutomationDoc(automation).title,
       recipients:
         undeliveredUserIds === undefined

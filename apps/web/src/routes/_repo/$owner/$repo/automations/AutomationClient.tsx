@@ -32,6 +32,7 @@ import { AutomationDeleteDialog } from "./_components/AutomationDeleteDialog";
 import { SystemAutomationSettings } from "./_components/SystemAutomationSettings";
 import { AutomationModelSection } from "./_components/AutomationModelSection";
 import { EmailSettingsRows } from "./_components/EmailSettingsRows";
+import { VideoSettingsRow } from "./_components/VideoSettingsRow";
 import { TriggerSection } from "./_components/TriggerSection";
 import { useDraftField } from "@eva/shared/draftField";
 import { canRunByHand } from "@eva/shared/automations";
@@ -146,7 +147,7 @@ export function AutomationClient({
           <LatestRun
             run={runs?.[0]}
             loading={runs === undefined}
-            actionsEnabled={automation.actionsEnabled === true}
+            automation={automation}
             repoOwner={repoOwner}
             repoName={repoName}
           />
@@ -160,7 +161,7 @@ export function AutomationClient({
         >
           <RunHistory
             runs={runs?.slice(1)}
-            actionsEnabled={automation.actionsEnabled === true}
+            automation={automation}
             repoOwner={repoOwner}
             repoName={repoName}
           />
@@ -376,6 +377,7 @@ function SettingsForm({
           />
         ) : null}
         <EmailSettingsRows automation={automation} commit={commit} />
+        <VideoSettingsRow automation={automation} commit={commit} />
       </SettingsSection>
 
       <AutomationModelSection automation={automation} commit={commit} />

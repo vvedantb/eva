@@ -1,5 +1,5 @@
-import { api } from "@eva/backend";
-import { automationRunTone, automationWhenText, canRunByHand, isAutomationRunActive } from "@eva/shared/automations";
+import { api, type Doc } from "@eva/backend";
+import { automationRunTone, automationWhenText, canRunByHand, isAutomationRunActive, type AutomationRun } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { formatDuration } from "@eva/shared/duration";
 import { IconChevronDown, IconChevronRight, IconGitPullRequest, IconPlayerPlay, IconPlayerStop, IconRobot } from "@tabler/icons-react-native";
@@ -8,7 +8,6 @@ import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Badge, Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -22,10 +21,10 @@ import { SwitchRow } from "@/ui/SwitchRow";
 import { TimeAgo } from "@/ui/TimeAgo";
 import { useScheme } from "@/ui/theme";
 import { RunEmail } from "@/automations/RunEmail";
+import { RunVideo } from "@/automations/RunVideo";
 import { LiveActivityStatus } from "@/chat/AssistantMessage";
 import { useStreamingActivity } from "@/chat/useStreamingActivity";
 
-type Run = FunctionReturnType<typeof api.automations.listRuns>[number];
 type Tab = "runs" | "settings";
 
 const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
@@ -127,7 +126,7 @@ export default function AutomationScreen() {
           ) : (
             <View className="overflow-hidden rounded-xl border" style={{ borderColor: theme.border, backgroundColor: theme.card }}>
               {runs.map((run, index) => (
-                <RunRow key={run._id} run={run} first={index === 0} actionsEnabled={automation.actionsEnabled === true} />
+                <RunRow key={run._id} automation={automation} run={run} first={index === 0} />
               ))}
             </View>
           )}
@@ -139,12 +138,12 @@ export default function AutomationScreen() {
   );
 }
 
-function RunLiveActivity({ runId }: { runId: Run["_id"] }) {
+function RunLiveActivity({ runId }: { runId: AutomationRun["_id"] }) {
   const streaming = useStreamingActivity(`automation-run-${runId}`);
   return <LiveActivityStatus activityLog={streaming?.currentActivity} />;
 }
 
-function RunRow({ run, first, actionsEnabled }: { run: Run; first: boolean; actionsEnabled: boolean }) {
+function RunRow({ automation, run, first }: { automation: Doc<"automations">; run: AutomationRun; first: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const acknowledge = useMutation(api.automations.acknowledgeRun);
   const cancel = useMutation(api.automations.cancelRun);
@@ -178,8 +177,9 @@ function RunRow({ run, first, actionsEnabled }: { run: Run; first: boolean; acti
       </Pressable>
       {open ? (
         <View className="gap-3 px-3 pb-3">
+          <RunVideo automation={automation} run={run} />
           {run.resultSummary ? <Markdown>{run.resultSummary}</Markdown> : null}
-          {actionsEnabled && run.findings && run.findings.length > 0 ? <FindingsList run={run} /> : null}
+          {automation.actionsEnabled === true && run.findings && run.findings.length > 0 ? <FindingsList run={run} /> : null}
           {run.error ? (
             <Text className="font-instrument-sans text-sm" style={{ color: theme.destructive }}>
               {run.error}

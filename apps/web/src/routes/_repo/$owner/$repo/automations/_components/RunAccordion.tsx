@@ -26,21 +26,23 @@ import {
 } from "@tabler/icons-react";
 import dayjs from "@eva/shared/dates";
 import { formatDuration } from "@eva/shared/duration";
+import type { AutomationRun } from "@eva/shared/automations";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { FindingsList } from "./FindingsList";
 import { RunEmailPanel } from "./RunEmailPanel";
+import { RunVideoPanel } from "./RunVideoPanel";
 
 export function LatestRun({
   run,
   loading,
-  actionsEnabled,
+  automation,
   repoOwner,
   repoName,
 }: {
-  run: Doc<"automationRuns"> | undefined;
+  run: AutomationRun | undefined;
   loading: boolean;
-  actionsEnabled: boolean;
+  automation: Doc<"automations">;
   repoOwner: string;
   repoName: string;
 }) {
@@ -69,7 +71,7 @@ export function LatestRun({
     <Surface density="none" className="overflow-hidden">
       <RunAccordion
         run={run}
-        actionsEnabled={actionsEnabled}
+        automation={automation}
         repoOwner={repoOwner}
         repoName={repoName}
         onAcknowledge={() => acknowledgeRun({ runId: run._id })}
@@ -81,12 +83,12 @@ export function LatestRun({
 
 export function RunHistory({
   runs,
-  actionsEnabled,
+  automation,
   repoOwner,
   repoName,
 }: {
-  runs: Doc<"automationRuns">[] | undefined;
-  actionsEnabled: boolean;
+  runs: AutomationRun[] | undefined;
+  automation: Doc<"automations">;
   repoOwner: string;
   repoName: string;
 }) {
@@ -120,7 +122,7 @@ export function RunHistory({
         <ListEnter key={run._id} index={index}>
           <RunAccordion
             run={run}
-            actionsEnabled={actionsEnabled}
+            automation={automation}
             repoOwner={repoOwner}
             repoName={repoName}
             onAcknowledge={() => acknowledgeRun({ runId: run._id })}
@@ -133,19 +135,20 @@ export function RunHistory({
 
 function RunAccordion({
   run,
-  actionsEnabled,
+  automation,
   repoOwner,
   repoName,
   onAcknowledge,
   defaultExpanded,
 }: {
-  run: Doc<"automationRuns">;
-  actionsEnabled: boolean;
+  run: AutomationRun;
+  automation: Doc<"automations">;
   repoOwner: string;
   repoName: string;
   onAcknowledge: () => void;
   defaultExpanded?: boolean;
 }) {
+  const actionsEnabled = automation.actionsEnabled === true;
   const isActive = run.status === "running" || run.status === "queued";
   const [expanded, setExpanded] = useState(defaultExpanded ?? isActive);
   const cancelRun = useMutation(api.automations.cancelRun);
@@ -302,6 +305,7 @@ function RunAccordion({
             transition={tokenTransition.fast}
             className="px-4 py-3 space-y-3"
           >
+            <RunVideoPanel automation={automation} run={run} />
             {isActive && liveSteps && (
               <ActivityTasks steps={liveSteps} isStreaming />
             )}

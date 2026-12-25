@@ -22,6 +22,7 @@ import { automationsVisibleInRepo, loadRunWithAccess } from "./helpers";
 import { stopAgentJob } from "../_agentJobs/slot";
 import { syncCheckRunLater } from "./checkRun";
 import { postRunCommentLater } from "./prComment";
+import { runVideoUrl } from "./video";
 
 export const listRuns = authQuery({
   args: { automationId: v.id("automations") },
@@ -30,6 +31,7 @@ export const listRuns = authQuery({
       _id: v.id("automationRuns"),
       _creationTime: v.number(),
       ...automationRunFields,
+      videoUrl: v.optional(v.string()),
     }),
   ),
   handler: async (ctx, args) => {
@@ -38,13 +40,19 @@ export const listRuns = authQuery({
     if (!(await hasRepoAccess(ctx.db, automation.repoId, ctx.userId))) {
       throw new Error("Not authorized");
     }
-    return await ctx.db
+    const runs = await ctx.db
       .query("automationRuns")
       .withIndex("by_automation", (q) =>
         q.eq("automationId", args.automationId),
       )
       .order("desc")
       .take(50);
+    return await Promise.all(
+      runs.map(async (run) => ({
+        ...run,
+        videoUrl: await runVideoUrl(ctx.storage, run),
+      })),
+    );
   },
 });
 
@@ -218,7 +226,10 @@ export const claimRunSandbox = internalMutation({
   returns: v.boolean(),
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
-    if (!run || isTerminalRunStatus(run.status)) return false;
+    if (!run) return false;
+    if (isTerminalRunStatus(run.status) && run.video?.status !== "making") {
+      return false;
+    }
     await ctx.db.patch(args.runId, { sandboxId: args.sandboxId });
     return true;
   },

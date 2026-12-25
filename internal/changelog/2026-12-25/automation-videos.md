@@ -1,0 +1,5 @@
+# Automations can make a video
+
+- Turn on "Make a video" in an automation's settings. After each successful run, a second agent records the running app and makes a video of the report, with titles and music. The report itself does not change.
+- The video shows on the run, on web and phone. You can stop it, or make it again.
+- For the Eva Weekly Changelog, "Add to What's New" shows the video above the text in What's New, and "Remove" takes it down. An email sent after that has a "Watch the video" button.

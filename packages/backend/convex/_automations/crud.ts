@@ -171,6 +171,7 @@ export const update = authMutation({
     autoStartTasks: v.optional(v.boolean()),
     autoMerge: v.optional(v.boolean()),
     emailAutoSend: v.optional(v.boolean()),
+    makeVideo: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -241,6 +242,7 @@ export const update = authMutation({
     if (args.autoMerge !== undefined) patch.autoMerge = args.autoMerge;
     if (args.emailAutoSend !== undefined)
       patch.emailAutoSend = args.emailAutoSend;
+    if (args.makeVideo !== undefined) patch.makeVideo = args.makeVideo;
 
     if (args.shared !== undefined) {
       if (args.contextRepoId === undefined) {

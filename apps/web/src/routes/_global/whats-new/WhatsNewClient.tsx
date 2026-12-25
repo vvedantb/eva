@@ -13,6 +13,7 @@ import { m } from "motion/react";
 import { IconSparkles } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { PageWrapper } from "@/lib/components/PageWrapper";
+import { ReportVideo } from "@/lib/components/ReportVideo";
 
 export function WhatsNewClient() {
   const entries = useQuery(api.changelog.listChangelog);
@@ -61,6 +62,9 @@ export function WhatsNewClient() {
                   <ChangelogFeedbackSummary feedback={entry.feedback} />
                 ) : null}
                 <div className="px-4 py-3">
+                  {entry.videoUrl ? (
+                    <ReportVideo url={entry.videoUrl} className="mb-3" />
+                  ) : null}
                   <Markdown className="text-sm">{entry.content}</Markdown>
                 </div>
               </article>
