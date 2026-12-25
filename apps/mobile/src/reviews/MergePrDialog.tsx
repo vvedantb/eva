@@ -1,10 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import {
-  MERGE_METHODS,
-  stackMergeTargets,
-  type MergeMethod,
-  type PrOverview,
-} from "@eva/shared";
+import { MERGE_METHODS, stackMergeTargets, type MergeMethod, type PrOverview } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   Button,
@@ -43,8 +38,7 @@ export function MergePrDialog({
   const [method, setMethod] = useState<MergeMethod>("squash");
   const [merging, setMerging] = useState(false);
   const stackTargets = overview.stack ? stackMergeTargets(overview.stack) : [];
-  const methodLabel =
-    MERGE_METHODS.find((entry) => entry.value === method)?.label ?? "Merge";
+  const methodLabel = MERGE_METHODS.find((entry) => entry.value === method)?.label ?? "Merge";
 
   const runMerge = () => {
     if (merging) return;
@@ -85,10 +79,7 @@ export function MergePrDialog({
           </DialogDescription>
         </DialogHeader>
         {stackTargets.length > 1 ? (
-          <View
-            className="gap-1 rounded-2xl px-3 py-2"
-            style={{ backgroundColor: withAlpha(theme.muted, 0.5) }}
-          >
+          <View className="gap-1 rounded-2xl px-3 py-2" style={{ backgroundColor: withAlpha(theme.muted, 0.5) }}>
             {stackTargets.map((entry) => (
               <View key={entry.number} className="flex-row gap-2">
                 <Text
@@ -100,11 +91,7 @@ export function MergePrDialog({
                 >
                   {`#${entry.number}`}
                 </Text>
-                <Text
-                  numberOfLines={1}
-                  className="min-w-0 flex-1 text-sm"
-                  style={{ color: theme.foreground }}
-                >
+                <Text numberOfLines={1} className="min-w-0 flex-1 text-sm" style={{ color: theme.foreground }}>
                   {entry.title}
                 </Text>
               </View>
@@ -123,11 +110,7 @@ export function MergePrDialog({
           ))}
         </View>
         <DialogFooter>
-          <Button
-            variant="ghost"
-            disabled={merging}
-            onPress={() => onOpenChange(false)}
-          >
+          <Button variant="ghost" disabled={merging} onPress={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button loading={merging} disabled={merging} onPress={runMerge}>

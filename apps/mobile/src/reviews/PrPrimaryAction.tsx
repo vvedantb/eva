@@ -7,11 +7,7 @@ import {
   type PrOverview,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import {
-  IconArrowBackUp,
-  IconGitMerge,
-  IconGitPullRequest,
-} from "@tabler/icons-react-native";
+import { IconArrowBackUp, IconGitMerge, IconGitPullRequest } from "@tabler/icons-react-native";
 import {
   Button,
   Dialog,
@@ -37,10 +33,8 @@ export function PrPrimaryAction({
   overview: PrOverview;
   onDone: () => void;
 }) {
-  if (overview.status === "merged")
-    return <RevertAction repoId={repoId} overview={overview} />;
-  if (overview.status === "closed")
-    return <ReopenAction repoId={repoId} overview={overview} onDone={onDone} />;
+  if (overview.status === "merged") return <RevertAction repoId={repoId} overview={overview} />;
+  if (overview.status === "closed") return <ReopenAction repoId={repoId} overview={overview} onDone={onDone} />;
   return <MergeAction repoId={repoId} overview={overview} onDone={onDone} />;
 }
 
@@ -68,26 +62,12 @@ function MergeAction({
       >
         {mergeButtonLabel(overview)}
       </Button>
-      <MergePrDialog
-        repoId={repoId}
-        overview={overview}
-        open={confirming}
-        onOpenChange={setConfirming}
-        onDone={onDone}
-      />
+      <MergePrDialog repoId={repoId} overview={overview} open={confirming} onOpenChange={setConfirming} onDone={onDone} />
     </>
   );
 }
 
-function ReopenAction({
-  repoId,
-  overview,
-  onDone,
-}: {
-  repoId: Id<"githubRepos">;
-  overview: PrOverview;
-  onDone: () => void;
-}) {
+function ReopenAction({ repoId, overview, onDone }: { repoId: Id<"githubRepos">; overview: PrOverview; onDone: () => void }) {
   const theme = EVA_THEME[useScheme()];
   const update = useAction(api.github.updatePullRequest);
   const [working, setWorking] = useState(false);
@@ -105,36 +85,19 @@ function ReopenAction({
     );
   };
   return (
-    <Button
-      loading={working}
-      disabled={working}
-      leftIcon={
-        <IconGitPullRequest size={16} color={theme.primaryForeground} />
-      }
-      onPress={reopen}
-    >
+    <Button loading={working} disabled={working} leftIcon={<IconGitPullRequest size={16} color={theme.primaryForeground} />} onPress={reopen}>
       Reopen
     </Button>
   );
 }
 
-function RevertAction({
-  repoId,
-  overview,
-}: {
-  repoId: Id<"githubRepos">;
-  overview: PrOverview;
-}) {
+function RevertAction({ repoId, overview }: { repoId: Id<"githubRepos">; overview: PrOverview }) {
   const theme = EVA_THEME[useScheme()];
   const { start, starting } = useStartReviewSession(repoId);
   const [confirming, setConfirming] = useState(false);
   return (
     <>
-      <Button
-        disabled={starting}
-        leftIcon={<IconArrowBackUp size={16} color={theme.primaryForeground} />}
-        onPress={() => setConfirming(true)}
-      >
+      <Button disabled={starting} leftIcon={<IconArrowBackUp size={16} color={theme.primaryForeground} />} onPress={() => setConfirming(true)}>
         Revert
       </Button>
       <Dialog
@@ -151,24 +114,14 @@ function RevertAction({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button
-              variant="ghost"
-              disabled={starting}
-              onPress={() => setConfirming(false)}
-            >
+            <Button variant="ghost" disabled={starting} onPress={() => setConfirming(false)}>
               Cancel
             </Button>
             <Button
               loading={starting}
               disabled={starting}
-              leftIcon={
-                <IconArrowBackUp size={16} color={theme.primaryForeground} />
-              }
-              onPress={() =>
-                start(revertSessionRequest(overview), () =>
-                  setConfirming(false),
-                )
-              }
+              leftIcon={<IconArrowBackUp size={16} color={theme.primaryForeground} />}
+              onPress={() => start(revertSessionRequest(overview), () => setConfirming(false))}
             >
               Start a session
             </Button>
