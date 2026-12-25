@@ -59,7 +59,7 @@ export const startExecution = authMutation({
 });
 
 /**
- * What a new task's form asks for: file it ("Save to board"), start it now,
+ * What a new task's form asks for: file it ("Save for later"), start it now,
  * or schedule its first run.
  */
 export const taskSubmissionValidator = v.union(

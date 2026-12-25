@@ -2,6 +2,7 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
 import {
+  archiveCopy,
   DONE_LABELS,
   isTitleRegenerating,
   sessionForkBlockedReason,
@@ -39,6 +40,7 @@ import {
   IconFolders,
   IconPencil,
   IconSparkles,
+  IconTrash,
 } from "@tabler/icons-react";
 import { useAction, useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -76,6 +78,7 @@ interface SessionMenuItemsProps {
   onForkNavigate?: (pathSegment: string) => void;
   onSendForReview?: () => void;
   onMarkDoneRequest?: () => void;
+  onDeleteRequest?: () => void;
   onReopen?: () => Promise<void>;
   onGroupIntoProject?: () => void;
 }
@@ -90,6 +93,7 @@ export function SessionMenuItems({
   onForkNavigate,
   onSendForReview,
   onMarkDoneRequest,
+  onDeleteRequest,
   onReopen,
   onGroupIntoProject,
 }: SessionMenuItemsProps) {
@@ -294,6 +298,12 @@ export function SessionMenuItems({
             <ConfirmSkipHint />
           </Item>
         </>
+      ) : null}
+      {onDeleteRequest ? (
+        <Item onSelect={onDeleteRequest}>
+          <IconTrash size={iconSize} />
+          {archiveCopy("task").label}
+        </Item>
       ) : null}
     </>
   );

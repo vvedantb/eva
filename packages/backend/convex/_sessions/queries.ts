@@ -1,5 +1,5 @@
 import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
-import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
@@ -27,6 +27,7 @@ import {
   chatTurnFlagsForRepos,
   sessionIsExecuting,
 } from "../_chat/turnProjection";
+import { taskScheduledAt } from "../_agentTasks/runState";
 import { unreadLookupForList } from "../chatReads";
 import {
   findCoordinatorSession,
@@ -82,6 +83,7 @@ const sessionListItemValidator = v.object({
   forkedFromSessionId: v.optional(v.id("sessions")),
   personal: sessionFields.personal,
   workStatus: sessionFields.workStatus,
+  scheduledAt: v.optional(v.number()),
 });
 
 function toSessionListItem(
@@ -97,6 +99,7 @@ function toSessionListItem(
     forkedFromSessionId: session.forkedFromSessionId,
     personal: session.personal,
     workStatus: session.workStatus,
+    scheduledAt: taskScheduledAt(session),
     _id: session._id,
     _creationTime: session._creationTime,
     numId: session.numId,
@@ -245,6 +248,42 @@ export const list = authQuery({
       await listRepoSessionsByArchive(ctx.db, args.repoId, ctx.userId, false),
     );
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
+  },
+});
+
+/** The viewer's own personal sessions that have not started, for the To Do section of the Work list. The Board holds the shared ones. */
+export const listTodo = authQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.array(sessionListItemValidator),
+  handler: async (ctx, args) => {
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    const waiting = await ctx.db
+      .query("sessions")
+      .withIndex("by_repo_project_workStatus_deleted_personal_updatedAt", (q) =>
+        q
+          .eq("repoId", args.repoId)
+          .eq("projectId", undefined)
+          .eq("workStatus", "todo")
+          .eq("deletedAt", undefined)
+          .eq("personal", true),
+      )
+      .order("desc")
+      .take(LIST_LIMIT);
+    const own = waiting.filter(
+      (session) => (session.createdBy ?? session.userId) === ctx.userId,
+    );
+    const hasUnread = await unreadLookupForList(ctx.db, ctx.userId, args.repoId, own.length);
+    return Promise.all(
+      own.map(async (session) =>
+        toSessionListItem(
+          session,
+          new Set(),
+          asksPerson(session, ctx.userId),
+          await hasUnread(session),
+          undefined,
+        ),
+      ),
+    );
   },
 });
 

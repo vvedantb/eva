@@ -6,10 +6,11 @@ import { SwipeableRow, swipeActionsAccessibility, type SwipeAction } from "@vved
 import { useRouter } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import type { SessionActionTarget } from "@/sessions/useSessionActions";
+import dayjs from "dayjs";
 import { displayTitle } from "@/ui/format";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
-import { RowTime } from "@/ui/RowTime";
+import { RowText, RowTime } from "@/ui/RowTime";
 import { LIST_ROW_CLASS } from "@/ui/listRow";
 import { type Scheme, useScheme } from "@/ui/theme";
 
@@ -96,7 +97,11 @@ export function SessionListRow({
           <IconPencil size={12} color={muted} accessibilityLabel="Unsent message" />
         ) : null}
         {session.prUrl ? <PrIcon state={session.prState} scheme={scheme} /> : null}
-        <RowTime at={sessionActivityAt(session)} />
+        {session.scheduledAt === undefined ? (
+          <RowTime at={sessionActivityAt(session)} />
+        ) : (
+          <RowText>{dayjs(session.scheduledAt).format("MMM D, h:mm A")}</RowText>
+        )}
       </Pressable>
     </SwipeableRow>
   );

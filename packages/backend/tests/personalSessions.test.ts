@@ -96,7 +96,7 @@ describe("personal sessions", () => {
   );
 
   test(
-    "work filed for later is on the Board at once; an agent's run-now session is not",
+    "work saved for later, by a person or an agent, shows only in its starter's To Do until it is added",
     async () => {
       const f = await fixture();
       const savedId = await f.submit("save");
@@ -110,9 +110,20 @@ describe("personal sessions", () => {
           })
         ).sessionId;
       const queuedId = await create(false);
-      await create(true);
+      const startedId = await create(true);
 
-      expect(new Set(await f.boardIds())).toEqual(new Set([savedId, queuedId]));
+      const todoIds = async (user: Fixture["starter"]) =>
+        (await user.query(api.sessions.listTodo, { repoId: f.repoId })).map((row) => row._id);
+      expect(await f.boardIds()).toEqual([]);
+      expect(new Set(await todoIds(f.starter))).toEqual(new Set([savedId, queuedId, startedId]));
+      expect(await todoIds(f.teammate)).toEqual([]);
+
+      await f.starter.mutation(api.sessions.setOnBoard, { id: savedId, onBoard: true });
+      expect(await f.boardIds()).toEqual([savedId]);
+      expect(await todoIds(f.starter)).not.toContain(savedId);
+      await f.starter.mutation(api.sessions.setOnBoard, { id: savedId, onBoard: false });
+      expect(await f.boardIds()).toEqual([]);
+      expect(await todoIds(f.starter)).toContain(savedId);
     },
     TIMEOUT_MS,
   );
@@ -303,6 +314,7 @@ describe("personal sessions", () => {
     async () => {
       const f = await fixture();
       const [first, second, shared] = [await f.submit("run"), await f.submit("run"), await f.submit("save")];
+      await f.starter.mutation(api.sessions.setOnBoard, { id: shared, onBoard: true });
       const group = async (sessionIds: Id<"sessions">[]) => {
         const id = await f.starter.mutation(api.projects.createFromTasks, {
           repoId: f.repoId,
@@ -313,18 +325,6 @@ describe("personal sessions", () => {
       };
       expect(await group([first])).toBe(true);
       expect(await group([second, shared])).toBeUndefined();
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "work saved for later cannot leave the Board, where it lives",
-    async () => {
-      const f = await fixture();
-      const sessionId = await f.submit("save");
-      await expect(
-        f.starter.mutation(api.sessions.setOnBoard, { id: sessionId, onBoard: false }),
-      ).rejects.toThrow("running session");
     },
     TIMEOUT_MS,
   );

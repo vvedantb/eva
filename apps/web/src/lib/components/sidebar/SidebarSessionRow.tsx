@@ -52,6 +52,8 @@ interface SessionItem {
   linkedFrom?: RepoPathParts;
   linkedRepoCount?: number;
   forkedFromSessionId?: Id<"sessions">;
+  workStatus?: string;
+  scheduledAt?: number;
 }
 
 interface SidebarSessionRowProps<T extends SessionItem> {
@@ -60,6 +62,7 @@ interface SidebarSessionRowProps<T extends SessionItem> {
   repo: RepoPathParts;
   onNavigate?: () => void;
   onMarkDoneRequest: (session: T) => void;
+  onDeleteRequest: (session: T) => void;
   onForkNavigate: (pathSegment: string) => void;
   onRenameRequest: (session: T) => void;
   app?: RepoWithLogo;
@@ -71,6 +74,7 @@ export function SidebarSessionRow<T extends SessionItem>({
   repo,
   onNavigate,
   onMarkDoneRequest,
+  onDeleteRequest,
   onForkNavigate,
   onRenameRequest,
   app,
@@ -120,6 +124,7 @@ export function SidebarSessionRow<T extends SessionItem>({
                 linkedRepoCount={session.linkedRepoCount}
                 forkedFromSessionId={session.forkedFromSessionId}
                 app={app}
+                scheduledAt={session.scheduledAt}
               />
             </SharedLayoutNavSurface>
           </m.div>
@@ -147,6 +152,11 @@ export function SidebarSessionRow<T extends SessionItem>({
                 : undefined
             }
             onMarkDoneRequest={() => onMarkDoneRequest(session)}
+            onDeleteRequest={
+              session.workStatus === "todo"
+                ? () => onDeleteRequest(session)
+                : undefined
+            }
             onGroupIntoProject={groupDialog.open}
           />
         </ContextMenuContent>
