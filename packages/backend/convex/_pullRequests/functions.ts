@@ -29,7 +29,8 @@ import {
 import { siblingPrValidator } from "../prBody";
 import { chatRefValidator } from "../_validators/shapes";
 import { buildPrIntent } from "../_github/prIntent";
-import { isLivePrState } from "@eva/shared";
+import { githubPrUrl, isLivePrState } from "@eva/shared";
+import { gatherAccessibleRepos } from "../_githubRepos/helpers";
 
 const pullRequestValidator = v.object({
   _id: v.id("pullRequests"),
@@ -106,6 +107,60 @@ export const listForOwner = authQuery({
         };
       }),
     );
+  },
+});
+
+async function findPullRequestByLink(
+  db: DatabaseReader,
+  link: { owner: string; name: string; prNumber: number },
+  userId: Id<"users">,
+) {
+  const exact = await findPullRequestByUrl(
+    db,
+    githubPrUrl(link.owner, link.name, link.prNumber),
+  );
+  if (exact !== null) return exact;
+  const repos = await gatherAccessibleRepos(db, userId, true);
+  const repo = repos.find(
+    (row) =>
+      row.owner.toLowerCase() === link.owner.toLowerCase() &&
+      row.name.toLowerCase() === link.name.toLowerCase(),
+  );
+  if (repo === undefined) return null;
+  return await findPullRequestByUrl(
+    db,
+    githubPrUrl(repo.owner, repo.name, link.prNumber),
+  );
+}
+
+/**
+ * What Eva already knows about a PR link in chat, shown while GitHub answers
+ * `github.getPullRequestCard`. Null when Eva has no row or the caller cannot
+ * read the row's repo.
+ */
+export const getStoredCard = authQuery({
+  args: { owner: v.string(), name: v.string(), prNumber: v.number() },
+  returns: v.union(
+    v.object({
+      title: v.string(),
+      status: v.union(
+        v.literal("open"),
+        v.literal("closed"),
+        v.literal("merged"),
+      ),
+      draft: v.boolean(),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const row = await findPullRequestByLink(ctx.db, args, ctx.userId);
+    if (row === null || row.title === undefined) return null;
+    if (!(await hasRepoAccess(ctx.db, row.repoId, ctx.userId))) return null;
+    return {
+      title: row.title,
+      status: row.state === "draft" ? "open" : row.state,
+      draft: row.state === "draft",
+    };
   },
 });
 
