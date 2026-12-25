@@ -270,9 +270,9 @@
   font-family: "Geist Sans", var(--font-sans);
 }
 
-/* design-check-ignore-next-line — Lutz Ultra Silk hero matches Instrument Sans 600 / -0.025em tracking */
 @utility landing-hero-headline {
   font-family: "Instrument Sans", var(--font-sans);
+  /* design-check-ignore-next-line — Lutz Ultra Silk hero matches Instrument Sans 600 / -0.025em tracking */
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.1;

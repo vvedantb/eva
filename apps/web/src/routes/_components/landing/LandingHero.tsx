@@ -15,6 +15,7 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
   }
 
   return (
+    // design-check-ignore-next-line — Lutz Ultra Silk hero base matches reference fade to #060606
     <section className="relative overflow-x-clip pb-16 sm:pb-24 dark:bg-[#060606]">
       <LandingUltraSilkBackdrop />
 
@@ -57,9 +58,11 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
         <div className="relative">
           <div
             aria-hidden
+            // design-check-ignore-next-line — Lutz silk under-glow rgba matches 02-eva.html
             className="pointer-events-none absolute -inset-x-16 -top-10 bottom-1/4 bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--accent)_18%,transparent),transparent)] blur-2xl dark:bg-[radial-gradient(closest-side,rgba(192,132,252,0.22),transparent)]"
           />
 
+          {/* design-check-ignore-next-line — Lutz dark-glass frame radius/hex match 02-eva.html */}
           <div className="relative rounded-[24px] bg-card/60 p-1.5 shadow-[0_0_0_1px_rgba(0,0,0,0.06),0_40px_80px_rgba(0,0,0,0.12)] backdrop-blur-sm dark:bg-[#26262666] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_40px_80px_rgba(0,0,0,0.625)]">
             <LandingTaskDetailMock />
           </div>

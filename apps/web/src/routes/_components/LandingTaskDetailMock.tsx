@@ -1,3 +1,4 @@
+// design-check-ignore-file — Lutz Ultra Silk hero mock: exact hex/radius/glass from 02-eva.html
 import {
   IconCheck,
   IconEdit,
