@@ -1,5 +1,7 @@
+import { appendFileSync, readFileSync } from "fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
 import type { ActionCtx } from "../../convex/_generated/server";
 import { resolveExperimentalFlags } from "../../convex/_auth/experimentalFlags";
 import { codeModeTools } from "../../convex/_mcp/codeModeTools";
@@ -50,11 +52,25 @@ const tools = buildVisibleTools(
   resolveExperimentalFlags(null).askTeammates,
 );
 
+const cannedResponsesSchema = z.record(z.string(), z.union([z.string(), z.object({ error: z.string() })]));
+/** Fixed replies by tool name. A tool without one answers that the backend is not available. */
+const canned = process.env.EVAL_MCP_RESPONSES_FILE
+  ? cannedResponsesSchema.parse(JSON.parse(readFileSync(process.env.EVAL_MCP_RESPONSES_FILE, "utf8")))
+  : {};
+
+function reply(name: string, input: object) {
+  if (process.env.EVAL_MCP_LOG_FILE) {
+    appendFileSync(process.env.EVAL_MCP_LOG_FILE, JSON.stringify({ name, input }) + "\n");
+  }
+  const skill = "name" in input ? canned[`${name}:${String(input.name)}`] : undefined;
+  const response = skill ?? canned[name] ?? { error: UNAVAILABLE };
+  return typeof response === "string"
+    ? { content: [{ type: "text" as const, text: response }] }
+    : { isError: true, content: [{ type: "text" as const, text: response.error }] };
+}
+
 const server = new McpServer(evaMcpServerInfo(undefined));
 for (const tool of [...tools, ...codeModeTools(tools)]) {
-  server.tool(tool.name, tool.description, tool.inputShape, async () => ({
-    isError: true,
-    content: [{ type: "text", text: UNAVAILABLE }],
-  }));
+  server.tool(tool.name, tool.description, tool.inputShape, async (input) => reply(tool.name, input));
 }
 await server.connect(new StdioServerTransport());
