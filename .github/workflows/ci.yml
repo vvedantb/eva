@@ -137,13 +137,15 @@ jobs:
   check:
     uses: ./.github/workflows/ci-app.yml
     with:
-      runs_on: ubuntu-latest
+      # Paid: boat-large is $0.007 a minute, billed per second, where
+      # ubuntu-latest is free on a public repo. It buys a faster Check.
+      runs_on: boat-large
       node_version: "24"
       # The schema gate and the test scope both diff against the merge base, so
       # the checkout needs full history (affected_tests requires fetch_depth: 0).
       fetch_depth: 0
       # Run the command lines together in the one Check job. max_parallel caps
-      # how many run at once. This runner has 4 vCPUs and 16 GB. On the old
+      # how many run at once. This runner has 8 vCPUs and 16 GB. On this
       # 8-core runner 2 and 4 both ran the Checks step in 25 s while all-at-once
       # took 30 s: the heavy commands (tsrs, oxlint, bun test) are each
       # multi-threaded, so too many at once contend for cores. 2 is the lowest
