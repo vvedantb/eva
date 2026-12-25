@@ -37,14 +37,9 @@
     "test:schema-narrowing": "node --test scripts/check-schema-narrowing.test.mjs",
     "check:schema-narrowing": "node scripts/check-schema-narrowing.mjs",
     "deadcode": "knip",
-    "prepare": "husky",
     "doctor": "npx react-doctor@latest",
     "sync:prod-to-dev": "pnpm --filter @eva/backend run sync:prod-to-dev",
     "sync:prod-to-local": "pnpm --filter @eva/backend run sync:prod-to-local"
-  },
-  "lint-staged": {
-    "*.{ts,tsx,js,jsx,json,css,md}": "bun fmt",
-    "*.{ts,tsx}": "oxlint -c .oxlintrc.json --no-error-on-unmatched-pattern"
   },
   "pnpm": {
     "overrides": {
@@ -94,11 +89,9 @@
   },
   "devDependencies": {
     "@vvedantb/config": "^0.30.5",
-    "husky": "^9.1.7",
     "knip": "6.27.0",
-    "lint-staged": "^16.2.7",
     "oxlint": "1.99.0",
-    "tsrs": "7.1.0-beta.tsrs2",
+    "tsrs": "7.1.0",
     "typescript": "^5.9.0"
   },
   "packageManager": "pnpm@10.28.0+sha512.05df71d1421f21399e053fde567cea34d446fa02c76571441bfc1c7956e98e363088982d940465fd34480d4d90a0668bc12362f8aa88000a64e83d0b0e47be48"

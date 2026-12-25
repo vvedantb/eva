@@ -227,7 +227,7 @@ export function useSandboxPreview({
     }
     if (generation !== generationRef.current) return;
     const discardUrlOfStoppedProxy = takePreview;
-    if (sessionId) discardUrlOfStoppedProxy(sessionId, target);
+    if (sessionId) void discardUrlOfStoppedProxy(sessionId, target);
     await reloadPreview();
   };
 

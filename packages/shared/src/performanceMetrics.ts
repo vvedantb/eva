@@ -1,5 +1,5 @@
 export const browserMetrics = [
-  "lcp", "inp", "cls", "interactionUnder100", "skeletonVisible",
+  "lcp", "inp", "cls", "clsShell", "clsSidebar", "clsChat", "clsPage", "clsOther", "interactionUnder100", "skeletonVisible",
   "repoSwitch", "projectSwitch", "sessionSwitch", "inboxOpen", "needsYouOpen", "prOpen",
   "taskCreate", "taskUpdate", "taskArchive", "composerInput", "paletteOpen",
   "sendAck", "cancelAck", "agentActivity", "streamGap",

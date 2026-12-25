@@ -6,11 +6,12 @@ import {
 
 describe("evaMcpInstructions", () => {
   it("fits Claude Code's ~2,000 character cut with the rules intact", () => {
-    const visible = evaMcpInstructions({ hasSupabase: true }).slice(0, 2000);
+    const visible = evaMcpInstructions().slice(0, 2000);
     expect(visible).toContain("Call list_repos first");
     expect(visible).toContain("Default to production");
     expect(visible).toContain("Never write to production data");
     expect(visible).toContain("Data tools (all read-only):");
+    expect(visible).toContain("supabase_* tools, when listed,");
   });
 });
 
@@ -31,7 +32,7 @@ describe("evaMcpServerInfo", () => {
     });
   });
 
-  it.each([undefined, "  "])(
+  it.each([undefined, "", "  "])(
     "falls back to eva.vedantb.com for %j",
     (env) => {
       const info = evaMcpServerInfo(env);

@@ -56,7 +56,7 @@ export function ConnectionRows({
   const connect = (provider: ConnectorProviderId, label: string) => {
     if (busy) return;
     setBusy(provider);
-    startOAuth({ provider, returnPath, teamId })
+    void startOAuth({ provider, returnPath, teamId })
       .then((url) => openBrowserAsync(url))
       .catch(() => toast.error(`Couldn't start ${label} sign-in`, { id: `connector-connect-${provider}` }))
       .then(() => setBusy(null));

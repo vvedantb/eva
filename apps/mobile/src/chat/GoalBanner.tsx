@@ -20,7 +20,7 @@ export function GoalBanner({ chatId, target }: { chatId: Id<"sessionChats"> | un
 
   const clear = () => {
     setClearing(true);
-    send({ target, message: CLEAR_GOAL_COMMAND, attachmentStorageIds: [] })
+    void send({ target, message: CLEAR_GOAL_COMMAND, attachmentStorageIds: [] })
       .catch(() => toast.error("Couldn't send your message"))
       .then(() => setClearing(false));
   };

@@ -60,14 +60,14 @@ function FollowOverlayInner({
       lastPathRef.current = lastSeenPath;
       const here = `${window.location.pathname}${window.location.search}`;
       if (here !== lastSeenPath) {
-        navigate({ href: lastSeenPath });
+        void navigate({ href: lastSeenPath });
       }
       return;
     }
 
     if (lastSeenPath !== lastPathRef.current) {
       lastPathRef.current = lastSeenPath;
-      navigate({ href: lastSeenPath });
+      void navigate({ href: lastSeenPath });
     }
   }, [lastSeenPath, navigate]);
 

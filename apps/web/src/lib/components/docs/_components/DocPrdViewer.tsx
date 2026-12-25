@@ -73,7 +73,7 @@ export function DocPrdViewer({
 
   const handleDocTabChange = (value: string) => {
     if (!isDocViewerTab(value)) return;
-    navigate({
+    void navigate({
       to: toInternalRepoHref(
         `${basePath}/documents/${entityPathSegment(doc) ?? ""}/${value}`,
       ),
@@ -131,7 +131,7 @@ export function DocPrdViewer({
               <DropdownMenuItem
                 onSelect={(e) => {
                   e.preventDefault();
-                  handleCopy();
+                  void handleCopy();
                 }}
               >
                 <CrossfadeIcon

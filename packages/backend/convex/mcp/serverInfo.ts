@@ -3,11 +3,7 @@ import type { Implementation } from "@modelcontextprotocol/sdk/types.js";
 
 const FALLBACK_WEB_APP_URL = "https://eva.vedantb.com";
 
-export function evaMcpInstructions({
-  hasSupabase,
-}: {
-  hasSupabase: boolean;
-}): string {
+export function evaMcpInstructions(): string {
   return [
     "Eva runs coding agents in remote sandboxes against the user's GitHub repos. It also gives read access to each repo's app data.",
     "",
@@ -22,11 +18,7 @@ export function evaMcpInstructions({
     '- run_query, query_table, list_tables, get_document, count_table: a repo\'s Convex database. Default is prod; pass environment "staging" for staging.',
     "- postgres_query: a repo's Postgres read replica.",
     "- Each works on any repo the user can access: pass repoName. In an Eva chat, naming no repo means the chat's own repo.",
-    ...(hasSupabase
-      ? [
-          "- supabase_*: a repo's Supabase project. supabase_execute_sql runs as a read-only Postgres role.",
-        ]
-      : []),
+    "- supabase_* tools, when listed, read a repo's Supabase project. supabase_execute_sql runs as a read-only Postgres role.",
   ].join("\n");
 }
 

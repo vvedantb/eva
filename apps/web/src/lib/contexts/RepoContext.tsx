@@ -77,7 +77,7 @@ export function RepoProvider({
     if (after !== "" && !after.startsWith("/")) return;
     if (barePrefix === canonicalPrefix) return;
 
-    navigate({
+    void navigate({
       to: toInternalRepoHref(`${canonicalPrefix}${after}`),
       search: (prev) => prev,
       replace: true,

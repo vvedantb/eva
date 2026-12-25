@@ -59,7 +59,7 @@ on:
         type: string
         default: ""
       env:
-        description: "Non-secret environment for every step, as NAME=value lines. HUSKY=0 is always set."
+        description: "Non-secret environment for every step, as NAME=value lines."
         type: string
         default: ""
       bun_version:
@@ -119,8 +119,6 @@ jobs:
       run:
         shell: bash
         working-directory: ${{ inputs.working_directory }}
-    env:
-      HUSKY: "0"
     steps:
       - name: Validate inputs
         env:

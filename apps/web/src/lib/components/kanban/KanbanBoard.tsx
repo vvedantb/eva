@@ -24,6 +24,7 @@ import { BOARD_COLUMNS, type BoardColumn } from "@eva/shared";
 import { statusConfig } from "@/lib/components/tasks/TaskStatusBadge";
 import { kanbanCardGlide } from "./kanbanCardGlide";
 import { columnRows, type KanbanGroup } from "./columnRows";
+import { usePageEntrance } from "@/lib/firstLoad";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
 
 interface BoardItem {
@@ -68,6 +69,7 @@ export function KanbanBoard<T extends BoardItem>({
   onColumnEndReached,
   columnFooter,
 }: KanbanBoardProps<T>) {
+  const animated = usePageEntrance();
   const [activeItem, setActiveItem] = useState<T | null>(null);
   const [activeOverlayWidth, setActiveOverlayWidth] = useState<number | null>(
     null,
@@ -125,11 +127,12 @@ export function KanbanBoard<T extends BoardItem>({
 
   return (
     <div
-      className={
+      className={cn(
         fillHeight
-          ? "flex min-w-0 flex-1 min-h-0 flex-col gap-3 animate-in fade-in duration-300"
-          : "space-y-3 animate-in fade-in duration-300"
-      }
+          ? "flex min-w-0 flex-1 min-h-0 flex-col gap-3"
+          : "space-y-3",
+        animated && "animate-in fade-in duration-300",
+      )}
     >
       <KanbanProvider
         columns={COLUMNS}

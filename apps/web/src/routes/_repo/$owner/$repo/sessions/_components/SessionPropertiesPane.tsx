@@ -1,5 +1,5 @@
-import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api, type Id } from "@eva/backend";
+import type { Id } from "@eva/backend";
+import { useRepoTags } from "@eva/shared/pointInTimeQuery";
 import {
   isPendingSession,
   SESSION_PROPERTIES_TAB,
@@ -47,10 +47,7 @@ function SessionProperties({ sessionId }: { sessionId: Id<"sessions"> }) {
     canEditTaskText,
     runFacts,
   } = useTaskDetail(sessionId);
-  const allTags = useQuery(
-    api.sessions.listTags,
-    task ? { repoId: task.repoId } : "skip",
-  );
+  const allTags = useRepoTags(task ? { repoId: task.repoId } : "skip");
   if (!task) return <CenteredSpinner label="Loading properties" />;
   const fields = (
     <StatusFieldsSection

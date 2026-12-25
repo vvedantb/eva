@@ -67,7 +67,7 @@ export function UsageLimitRecoveryCard({
   const retry = (candidate: UsageLimitRetryCandidate<AccountId>) => {
     if (!chatId) return;
     setInFlightKey(candidate.key);
-    switchAccount(candidate.accountId)
+    void switchAccount(candidate.accountId)
       .then(() => retryLastTurn({ chatId, providerAccountId: candidate.accountId }))
       .catch(() => toast.error(USAGE_LIMIT_RETRY_FAILED))
       .then(() => setInFlightKey(null));

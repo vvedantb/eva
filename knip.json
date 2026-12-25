@@ -67,10 +67,9 @@
       "project": ["src/**/*.{ts,tsx}"]
     }
   },
-  "ignoreDependencies": ["@tiptap/pm", "lint-staged", "shadow-plugin"],
+  "ignoreDependencies": ["@tiptap/pm", "shadow-plugin"],
   "ignoreBinaries": ["unshare", "setsid", "fmt", "printf", "agent-browser", "maestro"],
   "ignoreIssues": {
-    ".husky/**": ["binaries"],
     "packages/backend/convex/prosemirrorSync.ts": ["exports"],
     "apps/web/src/lib/components/mentions/mentionChipStyles.ts": ["duplicates"]
   },

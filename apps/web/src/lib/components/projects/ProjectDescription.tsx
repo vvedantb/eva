@@ -3,6 +3,7 @@ import { cn } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
 import { MarkdownEditor } from "@/lib/components/tasks/_components/MarkdownEditor";
 import { useUpdateProject } from "./useUpdateProject";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 
 export function ProjectDescription({
   description,
@@ -25,7 +26,11 @@ export function ProjectDescription({
   const handleSave = (markdown: string, edited: boolean) => {
     const trimmed = markdown.trim();
     if (edited && trimmed !== desc) {
-      updateProject({ id: projectId, description: trimmed });
+      void catchMutationError(
+        updateProject({ id: projectId, description: trimmed }),
+        "Couldn't save the description",
+        "project-description",
+      );
     }
     setIsEditing(false);
   };
