@@ -32,9 +32,6 @@ import { DraftReadinessBanner } from "@/lib/components/draft-readiness/DraftRead
 import { useDraftReadiness } from "@/lib/components/draft-readiness/useDraftReadiness";
 import { shouldNudge } from "@/lib/components/draft-readiness/readinessHints";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
-import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
-import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
-import { mergeMentionItems } from "@/lib/components/mentions";
 import { queuedMessagePreview } from "@eva/shared";
 import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -162,12 +159,6 @@ export function ChatComposer({
     modelPicker ? getAIModelProvider(modelPicker.model) : undefined,
   );
   const suggestions = useSkillSuggestions(skillItems);
-  const dataMentions = useDataMentionItems(repo?.id);
-  const peopleMentions = usePeopleMentionItems(repo?.id);
-  const { items: plusDataItems } = mergeMentionItems(
-    peopleMentions,
-    dataMentions,
-  );
   const mentionRef = useRef<MentionTextareaHandle>(null);
   const uploadChatAttachments = useUploadChatAttachments();
   const [isUploading, setIsUploading] = useState(false);
@@ -335,7 +326,6 @@ export function ChatComposer({
       mentionEva={mentionEva}
       mentionRef={mentionRef}
       skillItems={skillItems}
-      plusDataItems={plusDataItems}
       placeholder={isExecuting ? "Add a follow-up..." : placeholder}
       isExecuting={isExecuting}
       isInputDisabled={isInputDisabled}

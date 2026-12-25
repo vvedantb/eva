@@ -102,6 +102,7 @@
     "./asks": "./src/asks.ts",
     "./inbox": "./src/inbox.ts",
     "./needsYou": "./src/needsYou.ts",
+    "./hashMentionItems": "./src/hashMentionItems.ts",
     "./pointInTimeQuery": "./src/pointInTimeQuery.ts",
     "./notificationRouting": "./src/notificationRouting.ts",
     "./notificationTitle": "./src/notificationTitle.ts",

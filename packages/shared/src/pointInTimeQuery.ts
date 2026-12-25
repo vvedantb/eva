@@ -3,9 +3,11 @@ import type { Id } from "@eva/backend";
 import { type ConvexReactClient, useConvex } from "convex/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+const RETRY_AFTER_FAILURE_MS = 2_000;
+
 type Entry<Result> = {
   result: Result | undefined;
-  fetchedAt: number;
+  staleAt: number;
   loading: boolean;
   listeners: Set<() => void>;
 };
@@ -13,6 +15,7 @@ type Entry<Result> = {
 export function pointInTimeQuery<Args, Result>(
   fetch: (client: ConvexReactClient, args: Args) => Promise<Result>,
   maxAgeMs: number,
+  failedResult?: Result,
 ) {
   const entries = new Map<string, Entry<Result>>();
 
@@ -21,7 +24,7 @@ export function pointInTimeQuery<Args, Result>(
     if (existing) return existing;
     const entry: Entry<Result> = {
       result: undefined,
-      fetchedAt: 0,
+      staleAt: 0,
       loading: false,
       listeners: new Set(),
     };
@@ -31,18 +34,22 @@ export function pointInTimeQuery<Args, Result>(
 
   const refresh = (client: ConvexReactClient, key: string, args: Args) => {
     const entry = entryFor(key);
-    if (entry.loading || Date.now() - entry.fetchedAt < maxAgeMs) return;
+    if (entry.loading || Date.now() < entry.staleAt) return;
     entry.loading = true;
+    if (entry.result === failedResult) entry.result = undefined;
     fetch(client, args).then(
       (result) => {
         entry.result = result;
-        entry.fetchedAt = Date.now();
+        entry.staleAt = Date.now() + maxAgeMs;
         entry.loading = false;
         for (const listener of entry.listeners) listener();
       },
       (error: Error) => {
         entry.loading = false;
+        entry.staleAt = Date.now() + RETRY_AFTER_FAILURE_MS;
+        entry.result ??= failedResult;
         console.error("pointInTimeQuery fetch failed", error);
+        for (const listener of entry.listeners) listener();
       },
     );
   };
@@ -69,6 +76,7 @@ export const useMentionData = pointInTimeQuery(
   (client, args: { repoId: Id<"githubRepos"> }) =>
     client.query(api.mentions.listData, args),
   60_000,
+  [],
 );
 
 export const useRepoTags = pointInTimeQuery(
