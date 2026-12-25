@@ -208,38 +208,44 @@ try {
         throw new Error("Proxy did not serve the Brotli fixture");
       sample("proxy.assetRoundTrip", performance.now() - started);
     }
+  }
+
+  async function measurePreviews() {
     await previewBench(browser, preview, origin, sample);
     await sandboxBench(server, preview, browser, sample);
   }
 
-  async function measureInteractions() {
+  async function measureDevice(device) {
     await page.goto(origin + "/interactions");
     const cdp = await context.newCDPSession(page);
-    const heap = async () => {
-      await cdp.send("HeapProfiler.collectGarbage");
-      return (await cdp.send("Runtime.getHeapUsage")).usedSize;
-    };
-    for (const device of ["desktop", "mobile"]) {
-      if (device === "mobile") {
-        await page.setViewportSize({ width: 390, height: 844 });
-        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-        await cdp.send("Network.emulateNetworkConditions", {
-          offline: false, latency: 100, downloadThroughput: 200000, uploadThroughput: 100000,
-        });
-        await page.goto(origin + "/interactions");
-      }
-      for (let i = 0; i <= runs; i++) {
-        const previous = { ...traffic };
-        const result = await page.evaluate(i => window.interact(i), i);
-        for (const [key, value] of Object.entries(result)) sample(device + "." + key, value);
-        sample(device + ".reads", traffic.reads - previous.reads);
-        sample(device + ".bytes", traffic.bytes - previous.bytes);
-      }
+    if (device === "mobile") {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await cdp.send("Network.emulateNetworkConditions", {
+        offline: false, latency: 100, downloadThroughput: 200000, uploadThroughput: 100000,
+      });
+      await page.goto(origin + "/interactions");
+    }
+    for (let i = 0; i <= runs; i++) {
+      const previous = { ...traffic };
+      const result = await page.evaluate(i => window.interact(i), i);
+      for (const [key, value] of Object.entries(result)) sample(device + "." + key, value);
+      sample(device + ".reads", traffic.reads - previous.reads);
+      sample(device + ".bytes", traffic.bytes - previous.bytes);
     }
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     await cdp.send("Network.emulateNetworkConditions", {
       offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
     });
+    return cdp;
+  }
+
+  async function measureInteractions() {
+    const cdp = await measureDevice("desktop");
+    const heap = async () => {
+      await cdp.send("HeapProfiler.collectGarbage");
+      return (await cdp.send("Runtime.getHeapUsage")).usedSize;
+    };
     await page.evaluate(() => window.cycle(3));
     const before = await heap();
     await page.evaluate(() => window.cycle(50));
@@ -259,8 +265,11 @@ try {
     sample("stream.heapKiB", Math.max(0, (await heap() - streamingHeap) / 1024));
   }
 
-  if (suite !== "interactions") await measureStartup();
-  if (suite !== "startup") await measureInteractions();
+  const measures = {
+    startup: measureStartup, previews: measurePreviews,
+    interactions: measureInteractions, mobile: () => measureDevice("mobile"),
+  };
+  for (const measure of suite ? [measures[suite]] : Object.values(measures)) await measure();
   if (errors.length) throw new Error(errors[0]);
   report(data, browser.version());
 } finally {
