@@ -295,6 +295,7 @@ export const AUTOMATION_DEFAULT_TAB: AutomationTab = "latest";
 
 export const inboxSelectedParser = parseAsString.withOptions(searchOptions);
 
+export const runLinkParser = parseAsString.withOptions(searchOptions);
 export const messageLinkParser = parseAsString.withOptions(searchOptions);
 export const previewCommentLinkParser = parseAsString.withOptions(searchOptions);
 export const threadReplyLinkParser = parseAsString.withOptions(searchOptions);

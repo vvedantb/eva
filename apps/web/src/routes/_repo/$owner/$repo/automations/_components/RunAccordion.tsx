@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AnimatePresence, m } from "motion/react";
 import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { useMutation } from "convex/react";
+import { useQueryState } from "nuqs";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
 import {
@@ -27,19 +28,24 @@ import {
 import dayjs from "@eva/shared/dates";
 import { formatDuration } from "@eva/shared/duration";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
+import { RUN_LINK_PARAM } from "@eva/shared/automationRunVideo";
+import { runLinkParser } from "@/lib/search-params";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { FindingsList } from "./FindingsList";
 import { RunEmailPanel } from "./RunEmailPanel";
+import { RunVideo } from "./RunVideo";
 
 export function LatestRun({
   run,
   loading,
+  title,
   actionsEnabled,
   repoOwner,
   repoName,
 }: {
   run: Doc<"automationRuns"> | undefined;
   loading: boolean;
+  title: string;
   actionsEnabled: boolean;
   repoOwner: string;
   repoName: string;
@@ -69,6 +75,7 @@ export function LatestRun({
     <Surface density="none" className="overflow-hidden">
       <RunAccordion
         run={run}
+        title={title}
         actionsEnabled={actionsEnabled}
         repoOwner={repoOwner}
         repoName={repoName}
@@ -81,11 +88,13 @@ export function LatestRun({
 
 export function RunHistory({
   runs,
+  title,
   actionsEnabled,
   repoOwner,
   repoName,
 }: {
   runs: Doc<"automationRuns">[] | undefined;
+  title: string;
   actionsEnabled: boolean;
   repoOwner: string;
   repoName: string;
@@ -120,6 +129,7 @@ export function RunHistory({
         <ListEnter key={run._id} index={index}>
           <RunAccordion
             run={run}
+            title={title}
             actionsEnabled={actionsEnabled}
             repoOwner={repoOwner}
             repoName={repoName}
@@ -131,8 +141,13 @@ export function RunHistory({
   );
 }
 
+function scrollToRun(row: HTMLDivElement | null) {
+  row?.scrollIntoView({ block: "start" });
+}
+
 function RunAccordion({
   run,
+  title,
   actionsEnabled,
   repoOwner,
   repoName,
@@ -140,6 +155,7 @@ function RunAccordion({
   defaultExpanded,
 }: {
   run: Doc<"automationRuns">;
+  title: string;
   actionsEnabled: boolean;
   repoOwner: string;
   repoName: string;
@@ -147,7 +163,11 @@ function RunAccordion({
   defaultExpanded?: boolean;
 }) {
   const isActive = run.status === "running" || run.status === "queued";
-  const [expanded, setExpanded] = useState(defaultExpanded ?? isActive);
+  const [linkedRunId] = useQueryState(RUN_LINK_PARAM, runLinkParser);
+  const isLinked = linkedRunId === run._id;
+  const [expanded, setExpanded] = useState(
+    defaultExpanded ?? (isActive || isLinked),
+  );
   const cancelRun = useMutation(api.automations.cancelRun);
 
   const streaming = useStreamingActivity(
@@ -181,7 +201,7 @@ function RunAccordion({
   );
 
   return (
-    <div>
+    <div ref={isLinked ? scrollToRun : undefined}>
       <button
         type="button"
         aria-expanded={expanded}
@@ -302,6 +322,7 @@ function RunAccordion({
             transition={tokenTransition.fast}
             className="px-4 py-3 space-y-3"
           >
+            <RunVideo title={title} run={run} />
             {isActive && liveSteps && (
               <ActivityTasks steps={liveSteps} isStreaming />
             )}

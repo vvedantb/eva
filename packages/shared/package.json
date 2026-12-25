@@ -24,6 +24,7 @@
     "./ave": "./src/ave.ts",
     "./routedThreads": "./src/routedThreads.ts",
     "./automationFindings": "./src/automationFindings.ts",
+    "./automationRunVideo": "./src/automationRunVideo.ts",
     "./codebases": "./src/codebases.ts",
     "./scheduleTasks": "./src/scheduleTasks.ts",
     "./timeZone": "./src/timeZone.ts",

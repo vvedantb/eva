@@ -167,7 +167,7 @@ In the Work sidebar, open the arrow beside New session and select New project. D
 ## Repeat work
 Routines run inside one chat. Ask in the chat ("every weekday at 9, check the error log") or see the Routines tab. A routine runs on a schedule, or when a PR merges, CI fails or a PR gets review comments. A chat can have ${MAX_ENABLED_ROUTINES} routines on. A session inside a project has none, because its coordinator owns them.
 
-[Automations](${repoPath}/automations) run for a codebase, on a schedule or on a GitHub event. Each run has its own history. Options: Report only (no code changes), Actions (turn findings into sessions), Send email, Share across apps. Run Now works for scheduled automations, not for event ones.
+[Automations](${repoPath}/automations) run for a codebase, on a schedule or on a GitHub event. Each run has its own history. On the web, a successful run with a report has a short video with music at its top: press play to see the main points. In the Android app, "Watch video" opens it on the web. Options: Report only (no code changes), Actions (turn findings into sessions), Send email, Share across apps. Run Now works for scheduled automations, not for event ones.
 
 "Fix red main" has the setting "Merge safe fixes automatically", off by default. When it is on, Eva merges a fix PR after every check passes and Eva's review of it has no open findings. A person must merge a fix that touches the schema, migrations, CI, or a check and its limits, or that removes or skips a test: Eva sends a notification. Eva also stops and notifies after two fixes in a day for the same check.
 

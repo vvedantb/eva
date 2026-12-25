@@ -220,6 +220,7 @@ export default defineConfig({
       "@tiptap/core",
       "@convex-dev/prosemirror-sync",
       "@json-render/react",
+      "remotion",
       "@pierre/diffs",
       "@pierre/trees",
       "shiki",
