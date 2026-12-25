@@ -100,7 +100,9 @@ async function mustWait(
   ];
   return (
     active.length >= MAX_PARALLEL_READ_ONLY_RUNS ||
-    active.some((run) => run.targetUrl === targetUrl)
+    active.some(
+      (run) => run.targetUrl === undefined || run.targetUrl === targetUrl,
+    )
   );
 }
 

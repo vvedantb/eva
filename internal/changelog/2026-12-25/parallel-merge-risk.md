@@ -4,7 +4,7 @@
 - An event automation ran once at a time. A run on one PR waited for a run on any other PR and checked again every 2 minutes.
 
 ## After
-- A report-only event automation can work on two PRs at once. A second run on the same PR still waits, and so does a third PR.
+- A report-only event automation can work on two PRs at once. A second run on the same PR still waits, and so does a third PR. A scheduled or Run Now run still blocks report runs on PRs.
 - Automations that change code, mentions, Run Now, schedules and events with no target page work as before.
 
 ## Decisions

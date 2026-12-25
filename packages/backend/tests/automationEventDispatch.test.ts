@@ -465,7 +465,7 @@ describe("runs of one automation at once", () => {
 
   async function startWhileActive(input: {
     readOnly: boolean;
-    active: string[];
+    active: Array<string | undefined>;
     targetUrl: string | undefined;
   }) {
     const { t, ids, install } = await fixture();
@@ -517,6 +517,7 @@ describe("runs of one automation at once", () => {
     ],
     ["a writer on another PR waits", false, [otherPr], PR_URL, "waits"],
     ["a run with no target waits", true, [otherPr], undefined, "waits"],
+    ["a run waits for one with no target", true, [undefined], PR_URL, "waits"],
   ] as const)(
     "%s",
     async (_name, readOnly, active, targetUrl, expected) => {
