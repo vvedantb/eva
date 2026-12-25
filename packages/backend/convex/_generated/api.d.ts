@@ -278,6 +278,7 @@ import type * as _projects_coordinatorWakeDelivery from "../_projects/coordinato
 import type * as _projects_development from "../_projects/development.js";
 import type * as _projects_exchange from "../_projects/exchange.js";
 import type * as _projects_helpers from "../_projects/helpers.js";
+import type * as _projects_ledger from "../_projects/ledger.js";
 import type * as _projects_mutations from "../_projects/mutations.js";
 import type * as _projects_preview from "../_projects/preview.js";
 import type * as _projects_previewSync from "../_projects/previewSync.js";
@@ -953,6 +954,7 @@ declare const fullApi: ApiFromModules<{
   "_projects/development": typeof _projects_development;
   "_projects/exchange": typeof _projects_exchange;
   "_projects/helpers": typeof _projects_helpers;
+  "_projects/ledger": typeof _projects_ledger;
   "_projects/mutations": typeof _projects_mutations;
   "_projects/preview": typeof _projects_preview;
   "_projects/previewSync": typeof _projects_previewSync;

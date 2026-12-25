@@ -41,6 +41,7 @@ import {
 } from "./coordinatorContext";
 import { getAIModelProvider } from "../_validators/aiModels";
 import { formatInTimeZone } from "@eva/shared/timeZone";
+import { ledgerPromptBlock } from "../_projects/ledger";
 import {
   formatProjectTaskTable,
   loadProjectTaskRows,
@@ -225,7 +226,12 @@ async function ownerPromptContext(
     const timeZone = project.timeZone ?? "UTC";
     const context = coordinatorContextBlocks(
       {
-        summary: await projectBriefBlock(ctx, project),
+        summary: joinBlocks(
+          ...(await Promise.all([
+            projectBriefBlock(ctx, project),
+            ledgerPromptBlock(ctx, project),
+          ])),
+        ),
         table: formatProjectTaskTable(
           await loadProjectTaskRows(ctx.db, project, session.userId),
           timeZone,

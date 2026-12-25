@@ -66,6 +66,7 @@ import {
   workProfileFields,
   projectTaskReportFields,
   projectTaskBatchFields,
+  projectEstimateFields,
   projectCoordinatorWakeFields,
   projectRoutineValidator,
   notificationFields,
@@ -173,6 +174,9 @@ const schema = defineSchema({
     .index("by_project_state_kind", ["projectId", "state", "kind"])
     .index("by_project", ["projectId"])
     .index("by_session_and_state", ["sessionId", "state"]),
+  projectEstimates: defineTable(projectEstimateFields).index("by_project", [
+    "projectId",
+  ]),
   projectTaskBatches: defineTable(projectTaskBatchFields).index("by_project", [
     "projectId",
   ]),

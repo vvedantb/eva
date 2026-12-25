@@ -36,6 +36,8 @@ export { resolveProjectConflicts } from "./_projects/conflicts";
 
 export { getSummaryDoc } from "./_projects/summary";
 
+export { getLedger } from "./_projects/ledger";
+
 export { listTaskReports } from "./_projects/reports";
 
 export {
