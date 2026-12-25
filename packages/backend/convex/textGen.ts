@@ -560,7 +560,7 @@ ${context.log || "(none)"}
 
 Transcript, oldest first (the newest part when it is long):
 ${context.transcript || "(no messages)"}`,
-    providerOptions: { ...FLEX_GATEWAY_PROVIDER_OPTIONS },
+    reasoning: "none",
   });
   if (result.finishReason !== "stop") {
     throw new Error(`Recap did not finish: ${result.finishReason}`);
@@ -570,8 +570,9 @@ ${context.transcript || "(no messages)"}`,
 
 /**
  * Writes the "Since you've been gone" recap a `chatRecaps` row asks for
- * (started by `chatReads.markRead`). Background work on the flex tier; a
- * failure drops the row, so the card simply does not show.
+ * (started by `chatReads.markRead`). The user sees "Catching you up…" until it
+ * lands, so the model does not think first. A failure drops the row, so the
+ * card simply does not show.
  */
 export const generateChatRecap = internalAction({
   args: { recapId: v.id("chatRecaps") },
