@@ -62,6 +62,15 @@ export type RunPlace =
 
 export const IN_CLOUD: RunPlace = { kind: "cloud" };
 
+/** The picked place, or the cloud when the person removed that computer. */
+export function livePlace(
+  place: RunPlace,
+  computers: ReadonlyArray<{ _id: Id<"computers"> }> | undefined,
+): RunPlace {
+  if (place.kind === "cloud" || computers === undefined) return place;
+  return computers.some(({ _id }) => _id === place.computerId) ? place : IN_CLOUD;
+}
+
 export function runPlaceArgs(place: RunPlace): {
   computerId?: Id<"computers">;
   ownFolder?: string;

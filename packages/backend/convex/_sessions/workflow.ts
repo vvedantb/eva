@@ -332,7 +332,7 @@ async function runSessionTurn(
   if (sandboxId === null) {
     throw new Error("sessionExecuteWorkflow: sandbox was not resolved");
   }
-  if (freshBranch !== null) {
+  if (freshBranch !== null && !data.ownFolder) {
     await checkOutFreshTaskBranch(step, {
       sandboxId,
       installationId: args.installationId,

@@ -217,6 +217,9 @@ const REMARK_TRIAGE = `Investigate each comment before you act. Reviewers can be
 - A wrong claim: reply on the comment with why.
 - Nothing to act on (a review that finds nothing new, a status summary, a link-back): do not reply on GitHub.`;
 
+/** Replaces the "fix it and push" steps of an automatic message, because nobody asked for that push. */
+export const OWN_FOLDER_STEPS = `This chat works in the user's own folder. Unless the user already asked you to keep this PR up to date, do not edit, commit, push or merge for this update. Check each claim against the code, tell the user what is wrong and what you would change, and ask if you should do it.`;
+
 export const SILENT_WHEN_NOTHING = `If nothing here needs the person (no fix pushed, no decision, no failure), reply with exactly ${SILENT_REPLY} and nothing else: the person then sees neither this update nor your reply.`;
 
 export const SHORT_REPLY = `Otherwise reply in about 60 words, whatever your Role style: what you changed, then each decision the person must make as one numbered line with your recommendation. Do not restate the review, list points that need nothing, or describe your checks.`;
@@ -242,8 +245,10 @@ export function buildPrWatchMessage(params: {
   baseBranch: string;
   headSha: string;
   report: PrWatchReport;
+  ownFolder?: boolean;
 }): string {
-  const { prNumber, prUrl, baseBranch, headSha, report } = params;
+  const { prNumber, prUrl, baseBranch, headSha, report, ownFolder } = params;
+  const triage = ownFolder ? OWN_FOLDER_STEPS : REMARK_TRIAGE;
   const context = { baseBranch, commit: ` on \`${headSha.slice(0, 7)}\`` };
   const remarks = report.changes.flatMap((change) =>
     change.kind === "remarks" ? change.remarks : [],
@@ -257,9 +262,8 @@ export function buildPrWatchMessage(params: {
         `**Update on #${prNumber}** (${prUrl}), which Eva is watching for you:`,
         ...report.changes.flatMap((change) => changeLines(change, context)),
       ].join("\n"),
-      ...(remarks.length > 0
-        ? [quoteFeedback(remarks), REMARK_TRIAGE]
-        : []),
+      ...(remarks.length > 0 ? [quoteFeedback(remarks)] : []),
+      ...(remarks.length > 0 || ownFolder ? [triage] : []),
       `${SILENT_WHEN_NOTHING}\n${SHORT_REPLY}`,
       closing,
     ].join("\n\n"),

@@ -43,13 +43,15 @@ function commandList(commands: readonly string[] | undefined): string {
   return commands.map((command) => `\`${command}\``).join(", ");
 }
 
+const OWN_FOLDER_COMMANDS = " The startup and background commands did not run in the user's folder, because they can overwrite `.env` files. Ask before you run one, or call `restart_background_commands` or `rerun_startup_commands`.";
+
 function devServerLines(
   runtime: ChatRuntimeFacts,
   consoleSession: string,
   devPortText: string,
 ): string {
   return `- Dev server: \`${runtime.devCommand ?? "auto-detected"}\` on port ${devPortText}. Startup commands: ${commandList(runtime.startupCommands)}. Background commands: ${commandList(runtime.backgroundCommands)}.
-- Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To start or restart it, call eva MCP \`start_dev_server\` (\`restart: true\` to relaunch) — never kill it or launch your own. A dead daemon (e.g. a database or worker process) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.
+- Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To start or restart it, call eva MCP \`start_dev_server\` (\`restart: true\` to relaunch) — never kill it or launch your own.${runtime.ownFolder ? OWN_FOLDER_COMMANDS : ` A dead daemon (e.g. a database or worker process) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.`}
 `;
 }
 
@@ -75,7 +77,7 @@ function ownFolderRules(
 - Never commit, push, switch branch, reset, restore, stash or clean, and never delete a file that you did not make, unless the user asks for exactly that. Eva does none of these after your turn either.
 - When the user asks for a commit, add only the files that you changed for them. When they ask for a pull request, commit, run \`git push origin HEAD:refs/heads/${branchName}\`, then \`gh pr create --head ${branchName}\`. Eva links the PR of that branch to this chat. The PR also holds the other commits of the user's branch: if there are any, say so first.
 - \`node_modules\` in this sandbox is separate from the user's. Install with the lock file unchanged (\`pnpm install --frozen-lockfile\`, \`npm ci\`). A package that you add changes \`package.json\` for the user too: tell them to install it.
-- The app's startup and background commands did not run, because they can overwrite the user's \`.env\` files. Ask before you run one.`;
+- A \`package.json\` that is newer than this chat has no separate \`node_modules\`: do not install in that package.`;
 }
 
 function buildChatRuntimeSection(

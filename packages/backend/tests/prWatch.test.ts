@@ -245,6 +245,19 @@ describe("buildPrWatchMessage", () => {
     );
   });
 
+  test("in the user's own folder, a failed check asks before it changes or pushes anything", () => {
+    const message = buildPrWatchMessage({
+      prNumber: 12,
+      prUrl: PR_URL,
+      baseBranch: "main",
+      headSha: "abc1234def",
+      report: evaluatePrWatch(seen(), snapshot({ checks: [check("build", "failed")], remarks: [remark] })),
+      ownFolder: true,
+    });
+    expect(message).toContain("do not edit, commit, push or merge");
+    expect(message).not.toContain("fix it, push");
+  });
+
   test("the last wake says the watch stopped", () => {
     const report = evaluatePrWatch(
       seen({ commentWakes: PR_WATCH_COMMENT_WAKE_LIMIT - 1 }),

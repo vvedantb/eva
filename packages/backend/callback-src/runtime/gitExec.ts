@@ -1,6 +1,6 @@
 import { spawnSync } from "child_process";
 import { READ_ONLY_CHECKOUT_GIT_CONFIG } from "@eva/shared/gitDefaults";
-import { WORK_DIR } from "../config.js";
+import { IN_OWN_FOLDER, WORK_DIR } from "../config.js";
 
 const GIT_STEP_TIMEOUT_MS = 20_000;
 
@@ -14,7 +14,11 @@ export function git(
   const result = spawnSync("git", ["-C", cwd, ...args], {
     encoding: "utf8",
     timeout: timeoutMs,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    env: {
+      ...process.env,
+      GIT_TERMINAL_PROMPT: "0",
+      ...(IN_OWN_FOLDER ? { GIT_OPTIONAL_LOCKS: "0" } : {}),
+    },
   });
   const stdout = (result.stdout || "").trim();
   const out = ((result.stdout || "") + (result.stderr || "")).trim();

@@ -101,7 +101,7 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
 import { ComputerPicker } from "@/lib/components/computers/ComputerPicker";
 import { FolderPicker } from "@/lib/components/computers/FolderPicker";
-import { IN_CLOUD, runPlaceArgs, type RunPlace } from "@eva/shared/computers";
+import { IN_CLOUD, livePlace, runPlaceArgs, type RunPlace } from "@eva/shared/computers";
 import { EvaAurora } from "@/lib/components/EvaAurora";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
@@ -579,8 +579,6 @@ export function NewWorkForm({
     setBaseBranch,
     repoDefaultBranch: defaultBranch,
   } = useBaseBranchState(initialDraft?.baseBranch ?? stack?.headRef);
-  const stackOnPrNumber =
-    stack !== null && baseBranch === stack.headRef ? stack.prNumber : null;
   const codebases = useCodebasesSelection();
   const projects = useQuery(api.projects.list, { repoId: repo._id });
   const [description, setDescription] = useState(() =>
@@ -635,8 +633,13 @@ export function NewWorkForm({
   const saveDraft = useMutation(api.sessions.saveDraft);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
   const canUseComputer = selectedProjectId === undefined && scheduledAt === null;
-  const place = canUseComputer ? pickedPlace : IN_CLOUD;
+  const computers = useQuery(api.computers.list, {});
+  const place = canUseComputer ? livePlace(pickedPlace, computers) : IN_CLOUD;
   const inOwnFolder = place.kind === "computer" && place.folder !== null;
+  const stackOnPrNumber =
+    stack !== null && !inOwnFolder && baseBranch === stack.headRef
+      ? stack.prNumber
+      : null;
   const buttons = newWorkButtons({
     scheduledAt,
     stacksOnPr: stackOnPrNumber !== null,

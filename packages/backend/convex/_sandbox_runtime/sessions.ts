@@ -1064,6 +1064,7 @@ async function prepareSessionSandboxInternal(
           })
       : Promise.resolve(null);
 
+    let bakedSha: string | null = null;
     if (!profile.ownFolder) {
       await emitSessionProgress(
         ctx,
@@ -1092,6 +1093,7 @@ async function prepareSessionSandboxInternal(
         label: "Syncing repository refs...",
         status: "complete",
       });
+      bakedSha = await bakedShaPromise;
 
       await emitSessionProgress(
         ctx,
@@ -1116,7 +1118,6 @@ async function prepareSessionSandboxInternal(
         status: "complete",
       });
     }
-    const bakedSha = await bakedShaPromise;
 
     if (!args.hasLinkedRepos) {
       await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {

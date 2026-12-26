@@ -20,7 +20,12 @@
 - The folder is a bind mount at the usual `/tmp/repo` path in the chat's container, so previews, the terminal, screenshots and MCP servers work as before, and the agent can open no other folder.
 - `node_modules`, `.venv`, `recordings` and `screenshots` are Docker volumes over the folder: packages for Linux must not replace the ones that the computer uses.
 - The container's name starts with `eva-folder-`. `isOwnFolderSandbox` reads that, and each Git helper that rewrites a checkout refuses such a sandbox. The end-of-turn script reads the marker file `/etc/eva-own-folder`.
-- The runner first looks at the folder in a short-lived container, before the chat gets it. It refuses a missing folder, another repository, a folder inside a repository, and a Git worktree.
-- Eva does not run the app's setup or background commands there, because they can overwrite `.env` files.
+- The runner first looks at the folder in a short-lived container, before the chat gets it. It refuses a missing folder, another repository, a folder inside a repository, a Git worktree, and more than 500 packages.
+- Eva does not run the app's setup or background commands there, because they can overwrite `.env` files. A preview that finds a dead command does not start it either.
+- Eva posts pictures only from folders that exist in the container alone. It never moves or uploads a picture of yours.
+- Eva's install does not let husky, lefthook or simple-git-hooks change your `.git`. Git in the container does not tidy up the repository, because it cannot see your other worktrees.
+- After a merged PR, the next one gets a new branch name on GitHub. The folder stays on your branch.
+- A failed check, a comment or Eva's own review on such a PR makes the agent ask first. It does not fix and push by itself.
+- `git@github-work:`-style addresses work: Git in the container sends them through Eva's HTTPS access.
 - An own folder has no restore of files: Eva cannot tell its own edits from yours.
 - `scripts/sandbox-contract/run.ts computer folder` checks all of this against the local Docker.

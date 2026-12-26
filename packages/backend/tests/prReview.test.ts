@@ -375,4 +375,7 @@ test("a merged PR asks the author to report faults, not to push", () => {
   const merged = buildPrReviewMessage({ ...base, merged: true });
   expect(merged).toContain("change no code");
   expect(merged).not.toContain("fix it and push");
+  const inOwnFolder = buildPrReviewMessage({ ...base, merged: false, ownFolder: true });
+  expect(inOwnFolder).toContain("do not edit, commit, push or merge");
+  expect(inOwnFolder).not.toContain("fix it and push");
 });

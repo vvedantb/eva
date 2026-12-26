@@ -3,7 +3,7 @@ import { OWN_FOLDER_MARKER } from "@eva/shared/ownFolder";
 
 const REPO_DIR = "/tmp/repo";
 const USER = "vercel-sandbox";
-const MAX_PACKAGES = 100;
+const MAX_PACKAGES = 500;
 const OVERLAY_LINE = "overlay:";
 
 export type Mount =
@@ -41,13 +41,15 @@ export function lookAtFolderScript({ path, repo }: OwnFolder): string {
 fail() { echo "$1"; exit 1; }
 cd ${REPO_DIR} || exit 1
 path=${shellQuote(path)}
+repo=${shellQuote(repo)}
 [ -f .git ] && fail "$path is a Git worktree. Choose the main folder of the repository."
 [ -d .git ] || fail "$path is not the top folder of a Git repository."
 git config --global --add safe.directory '*'
-git remote -v | grep -qiE ${shellQuote(pattern)} || fail "$path is not a clone of ${repo}."
+git remote -v | grep -qiE ${shellQuote(pattern)} || fail "$path is not a clone of $repo."
 owned() { mkdir -p "$1" && chown --reference=. "$1" 2>/dev/null; echo "${OVERLAY_LINE}$1"; }
-git ls-files -- package.json '*/package.json' | awk -F/ '{print NF, $0}' | sort -n | head -${MAX_PACKAGES} | cut -d' ' -f2- |
-  while IFS= read -r file; do [ -f "$file" ] && owned "$(dirname "$file")/node_modules"; done
+packages=$(git -c core.quotePath=false ls-files --cached --others --exclude-standard -- package.json '*/package.json')
+[ "$(echo "$packages" | wc -l)" -gt ${MAX_PACKAGES} ] && fail "$path has more than ${MAX_PACKAGES} packages. Choose Fresh copy."
+echo "$packages" | while IFS= read -r file; do [ -f "$file" ] && owned "$(dirname "$file")/node_modules"; done
 for dir in .venv venv; do [ -d "$dir" ] && owned "$dir"; done
 for dir in recordings screenshots; do [ -z "$(ls -A "$dir" 2>/dev/null)" ] && owned "$dir"; done
 exit 0`;

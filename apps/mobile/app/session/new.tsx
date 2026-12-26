@@ -31,7 +31,7 @@ import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
 import { ComputerChip } from "@/computers/ComputerChip";
 import { FolderChip } from "@/computers/FolderChip";
-import { IN_CLOUD, runPlaceArgs, type RunPlace } from "@eva/shared/computers";
+import { IN_CLOUD, livePlace, runPlaceArgs, type RunPlace } from "@eva/shared/computers";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 import { useRepoTags } from "@eva/shared/pointInTimeQuery";
 import { newWorkButtons, newWorkMoreChips, type NewWorkSubmit } from "@eva/shared/newWork";
@@ -136,10 +136,12 @@ function NewWorkForm({
   const baseBranch = pickedBranch?.repoId === repo._id ? pickedBranch.branch : repoBranch;
   const branchLocked = projectId !== undefined;
   const displayBranch = branchLocked ? (project?.baseBranch ?? repoBranch) : baseBranch;
-  const stackOnPrNumber = stack !== null && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
   const canUseComputer = projectId === undefined && scheduledAt === null;
-  const place = canUseComputer ? pickedPlace : IN_CLOUD;
+  const computers = useQuery(api.computers.list, {});
+  const place = canUseComputer ? livePlace(pickedPlace, computers) : IN_CLOUD;
   const inOwnFolder = place.kind === "computer" && place.folder !== null;
+  const stackOnPrNumber =
+    stack !== null && !inOwnFolder && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
   const buttons = newWorkButtons({ scheduledAt, stacksOnPr: stackOnPrNumber !== null, onComputer: place.kind === "computer" });
   const [moreExpanded, setMoreExpanded] = useState(false);
   const moreChips = newWorkMoreChips({

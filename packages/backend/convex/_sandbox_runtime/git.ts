@@ -136,6 +136,7 @@ function isSandboxExecTimeout(message: string): boolean {
 }
 
 async function cleanupTimedOutGitState(sandbox: SandboxHandle): Promise<void> {
+  if (isOwnFolderSandbox(sandbox.id)) return;
   logGit(
     "cleanupTimedOutGitState: killing stale git processes and removing lock files",
   );
@@ -591,6 +592,7 @@ export async function fetchOrigin(
     opts?.prune === false ? "false" : "true"
   }`;
   return await runLoggedGitStep("fetchOrigin", details, async () => {
+    assertEvaCheckout(sandbox);
     const repoUrl = bareGitHubRepoUrl(owner, name);
     const workspaceDir = workspaceDirShell();
     const pruneArg = opts?.prune === false ? "" : " --prune";
@@ -635,6 +637,7 @@ export async function fetchBranchRefs(
 ): Promise<string[]> {
   const details = `${owner}/${name}, branches=${branchNames.join(",")}, timeout=${opts?.timeoutSeconds ?? 240}`;
   return await runLoggedGitStep("fetchBranchRefs", details, async () => {
+    assertEvaCheckout(sandbox, opts?.workspaceDir);
     const normalized = normalizeBranchNames(branchNames);
     if (normalized.length === 0) {
       return [];
@@ -997,7 +1000,28 @@ export function dependenciesInstalledCommand(dir: string): string {
  */
 export const OWN_FOLDER_ENV = {
   pnpm_config_store_dir: `${DRIVE_CACHE_ROOT}/pnpm-store`,
+  GIT_OPTIONAL_LOCKS: "0",
 };
+
+/** Keeps husky, lefthook and simple-git-hooks out of the person's `.git`. */
+export const NO_HOOK_INSTALL =
+  "export CI=1 HUSKY=0 SKIP_INSTALL_SIMPLE_GIT_HOOKS=1";
+
+/**
+ * Global Git settings for a container that has a person's own folder. Git there
+ * must not tidy up the repository: it cannot see the person's other worktrees,
+ * so it would take them for deleted. The person's SSH addresses, also one with
+ * their own host alias, go through Eva's HTTPS access.
+ */
+export function ownFolderGitConfig(repo: { owner: string; name: string }): string {
+  const slug = `${repo.owner}/${repo.name}`.replace(/[.+]/g, "\\$&");
+  return [
+    "git config --global gc.auto 0",
+    "git config --global gc.worktreePruneExpire never",
+    "git config --global maintenance.auto false",
+    `{ printf '%s\\n' git@github.com: ssh://git@github.com/; git -C ${WORKSPACE_DIR} remote -v | sed -nE ${quote([`s#^[^[:space:]]+[[:space:]]+([^[:space:]]*git@[^[:space:]]*github[^[:space:]]*[:/])${slug}(\\.git)?/?[[:space:]].*#\\1#Ip`])}; } | sort -u | while IFS= read -r from; do git config --global --add url.https://github.com/.insteadOf "$from"; done`,
+  ].join(" && ");
+}
 
 function frozenInstallCommand(pm: string): string {
   if (pm === "pnpm") {
@@ -1106,16 +1130,13 @@ async function prepareOwnFolder(
       throw new Error("This computer runs an old version of Eva. Restart its eva container, then try again.");
     });
     await ensureGitCredentialHelper(ctx, sandbox, installationId, repo);
-    const useHttps = ["git@github.com:", "ssh://git@github.com/"].map(
-      (from) => `git config --global --add url.https://github.com/.insteadOf ${from}`,
-    );
-    await execHandle(sandbox, useHttps.join(" && "), 10);
+    await execHandle(sandbox, ownFolderGitConfig(repo), 10);
     if (!opts.install) return;
     await opts.onProgress?.("Installing dependencies...");
     try {
       await execHandle(
         sandbox,
-        `cd ${WORKSPACE_DIR} && ${frozenInstallCommand(await detectPackageManager(sandbox))}`,
+        `cd ${WORKSPACE_DIR} && ${NO_HOOK_INSTALL} && ${frozenInstallCommand(await detectPackageManager(sandbox))}`,
         PNPM_INSTALL_TIMEOUT_SECONDS,
       );
     } catch (error) {
