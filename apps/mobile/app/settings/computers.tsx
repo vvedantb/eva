@@ -58,10 +58,7 @@ export default function ComputersSettingsScreen() {
   const add = () => {
     setOpen({ kind: "adding" });
     link({}).then(
-      ({ computerId, commands }) =>
-        setOpen((current) =>
-          current.kind === "adding" ? { kind: "install", id: computerId, commands, system: "windows" } : current,
-        ),
+      ({ computerId, commands }) => setOpen({ kind: "install", id: computerId, commands, system: "windows" }),
       () => {
         setOpen({ kind: "none" });
         toast.error("Couldn't add the computer", { id: "computer-add" });
