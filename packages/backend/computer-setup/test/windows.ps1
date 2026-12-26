@@ -1,0 +1,63 @@
+# Runs the real Windows setup on this computer, against a fake Eva. It checks
+# that Eva starts, comes back after a stop, and leaves nothing after a removal.
+$ErrorActionPreference = 'Stop'
+$env:WSL_UTF8 = '1'
+$server = Join-Path $PSScriptRoot 'fakeEva.ts'
+$address = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).IPv4Address.IPAddress
+$site = "http://${address}:8787"
+$folder = Join-Path $env:LOCALAPPDATA 'Eva'
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+
+function Get-State { Invoke-RestMethod "$site/state" }
+
+function Wait-Until([string]$what, [int]$seconds, [scriptblock]$test) {
+  $end = (Get-Date).AddSeconds($seconds)
+  while (-not (& $test)) {
+    if ((Get-Date) -gt $end) {
+      Get-State | ConvertTo-Json | Write-Host
+      wsl.exe -l -v
+      wsl.exe -d Eva -u root --exec sh -c 'tail -n 40 /var/log/dockerd.log; docker ps -a; docker logs --tail 30 eva'
+      throw "Not in time: $what"
+    }
+    Start-Sleep 2
+  }
+  Write-Host "OK: $what"
+}
+
+function Invoke-Setup {
+  $file = Join-Path $env:TEMP 'eva-setup.cmd'
+  Set-Content $file "@$(bun $server $address command windows)" -Encoding Ascii
+  cmd.exe /c $file
+  if ($LASTEXITCODE -ne 0) { throw "The setup ended with code $LASTEXITCODE" }
+}
+
+$fake = Start-Process bun -ArgumentList $server, $address -NoNewWindow -PassThru
+try {
+  Wait-Until 'the fake Eva answers' 30 { try { Get-State } catch { $false } }
+
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  Invoke-Setup
+  Wait-Until 'the runner starts and reaches Docker' 120 { (Get-State).starts.Count -eq 1 }
+  Write-Host "Set up in $([int]$watch.Elapsed.TotalSeconds) seconds"
+  $state = Get-State
+  if ($state.starts[0] -ne '?docker=200&eva=true') { throw "The runner has no access: $($state.starts[0])" }
+  $steps = ($state.progress | ConvertFrom-Json | ForEach-Object step) -join ','
+  if ($steps -ne 'linux,docker,connect') { throw "Wrong steps: $steps" }
+  if (-not (Get-ItemProperty $runKey).Eva) { throw 'Eva does not start with Windows' }
+
+  $starts = (Get-State).starts.Count
+  wsl.exe --terminate Eva
+  Wait-Until 'the runner comes back after Linux stopped' 120 { (Get-State).starts.Count -gt $starts }
+
+  $starts = (Get-State).starts.Count
+  Invoke-Setup
+  Wait-Until 'the setup can run again' 120 { (Get-State).starts.Count -gt $starts }
+
+  Invoke-RestMethod "$site/remove" -Method Post
+  Wait-Until 'the folder is gone after the removal' 120 { -not (Test-Path $folder) }
+  if ((wsl.exe -l -q) -contains 'Eva') { throw 'Linux is still there' }
+  if ((Get-ItemProperty $runKey).Eva) { throw 'Eva still starts with Windows' }
+  Write-Host 'OK: nothing is left'
+} finally {
+  Stop-Process $fake -Force
+}

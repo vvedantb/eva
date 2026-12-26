@@ -1,0 +1,63 @@
+# Links a macOS or Linux computer to Eva. Safe to run again.
+set -eu
+site='__SITE__'
+token='__TOKEN__'
+step=docker
+
+report() {
+  problem=$(printf '%s' "${1:-}" | tr -d '"\\\n')
+  curl -fsS -m 10 -X POST "$site/computer/progress" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    -d "{\"name\":\"$(hostname | tr -d '"\\')\",\"step\":\"$step\",\"problem\":\"$problem\"}" >/dev/null 2>&1 || true
+}
+fail() { report "$1"; echo "$1" >&2; exit 1; }
+
+as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+
+# In a function, so that no step can read the rest of this script as its input.
+main() {
+  echo '- Installing Docker'
+  report
+  if [ "$(uname)" = Darwin ]; then
+    docker=docker
+    if ! docker info >/dev/null 2>&1; then
+      open -a Docker 2>/dev/null || {
+        echo '  Install Docker Desktop from the page that opens. The setup continues by itself.'
+        open https://docs.docker.com/desktop/setup/install/mac-install/
+      }
+      until docker info >/dev/null 2>&1; do sleep 5; done
+    fi
+    mount=
+  else
+    docker='as_root docker'
+    command -v docker >/dev/null || curl -fsSL https://get.docker.com | as_root sh >/dev/null || fail 'Docker did not install.'
+    if [ -d /run/systemd/system ]; then as_root systemctl enable --now docker >/dev/null 2>&1 || true; fi
+    $docker info >/dev/null 2>&1 || fail 'Docker does not run. Start it, then run the command again.'
+    as_root mkdir -p /var/lib/eva
+    as_root rm -f /var/lib/eva/removed
+    mount='-v /var/lib/eva:/eva'
+  fi
+
+  # Holds sleep off until the person removes the computer in Eva.
+  if [ -d /run/systemd/system ]; then
+    as_root tee /etc/systemd/system/eva-awake.service >/dev/null <<'UNIT'
+[Unit]
+Description=Keeps this computer awake for Eva
+[Service]
+ExecStart=/usr/bin/systemd-inhibit --what=sleep:idle:handle-lid-switch --who=Eva --why="Eva runs chats here" /bin/sh -c 'until [ -f /var/lib/eva/removed ]; do sleep 30; done'
+ExecStopPost=/bin/sh -c 'if [ -f /var/lib/eva/removed ]; then systemctl disable eva-awake; rm -rf /var/lib/eva /etc/systemd/system/eva-awake.service; fi'
+[Install]
+WantedBy=multi-user.target
+UNIT
+    as_root systemctl daemon-reload
+    as_root systemctl enable --now eva-awake >/dev/null 2>&1 || true
+  fi
+
+  step=connect
+  echo '- Connecting to Eva'
+  report
+  $docker rm -f eva >/dev/null 2>&1 || true
+  output=$($docker run $mount __RUN_ARGS__ 2>&1) || fail "The connector did not start. $output"
+  echo 'Done. Eva shows this computer as Online after some minutes.'
+}
+
+main
