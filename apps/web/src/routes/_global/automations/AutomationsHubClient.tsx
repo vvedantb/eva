@@ -16,10 +16,8 @@ import {
 } from "@vvedantb/ui";
 import { IconPlus } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { AppFilter } from "@/lib/components/AppFilter";
 import { NewAutomationPopover } from "@/lib/components/automations/NewAutomationPopover";
 import { PageWrapper } from "@/lib/components/PageWrapper";
-import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { SystemAutomationCard } from "./_components/SystemAutomationCard";
 
@@ -51,21 +49,19 @@ function patchInstalled(installed: boolean) {
   };
 }
 
-/** The built-in automations of the app filter's apps. */
+/** The built-in automations, and which of every app has each. */
 export function AutomationsHubClient() {
   const repos = useQuery(api.githubRepos.list, {});
-  const appFilter = useAppFilter(repos);
-  const apps = appFilter.apps;
   const lists = usePerAppLists<SystemEntry>(
     api.automations.listSystemAutomations,
     "systemAutomations",
-    apps?.map((app) => app._id),
+    repos?.map((app) => app._id),
   );
   const automations =
-    apps === undefined || lists === undefined
+    repos === undefined || lists === undefined
       ? undefined
       : mergeSystemAutomations(
-          apps.map((app) => ({ app, entries: lists.get(app._id) ?? [] })),
+          repos.map((app) => ({ app, entries: lists.get(app._id) ?? [] })),
         );
 
   const install = useMutation(
@@ -83,14 +79,7 @@ export function AutomationsHubClient() {
       title="Automations Hub"
       headerRight={
         <>
-          {repos !== undefined && repos.length > 1 && (
-            <AppFilter
-              value={appFilter.value}
-              repos={repos}
-              onChange={appFilter.setValue}
-            />
-          )}
-          <NewAutomationPopover defaultAppId={appFilter.selected?._id}>
+          <NewAutomationPopover>
             <Button size="sm">
               <IconPlus size={16} />
               New
@@ -128,7 +117,7 @@ export function AutomationsHubClient() {
               >
                 <SystemAutomationCard
                   automation={automation}
-                  oneApp={apps?.length === 1}
+                  oneApp={repos?.length === 1}
                   onInstall={(app) => {
                     void catchMutationError(
                       install({ repoId: app._id, key: automation.entry.key }),

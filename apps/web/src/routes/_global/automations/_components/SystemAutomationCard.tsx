@@ -7,16 +7,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   Surface,
-  tokenTransition,
 } from "@vvedantb/ui";
-import { AnimatePresence, m } from "motion/react";
 import {
   IconArrowRight,
   IconBolt,
   IconBook,
   IconBug,
-  IconCheck,
-  IconClock,
   IconEye,
   IconFileText,
   IconAt,
@@ -29,18 +25,19 @@ import {
   IconTestPipe,
   IconTicket,
   IconTool,
+  IconTrash,
 } from "@tabler/icons-react";
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import type { Icon } from "@tabler/icons-react";
 import {
-  describeCron,
   describeTrigger,
   type HubAutomation,
 } from "@eva/shared/automations";
 import { AppLogo } from "@/lib/components/AppLogo";
 import { repoBasePaths } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 
 const ENTRY_ICONS: Record<string, Icon> = {
   "daily-standup": IconFileText,
@@ -70,9 +67,6 @@ interface SystemAutomationCardProps {
   onUninstall: (app: RepoWithLogo) => void;
 }
 
-const automationHref = (app: RepoWithLogo, numId: number): string =>
-  `${repoBasePaths(app)[0]}/automations/${numId}`;
-
 export function SystemAutomationCard({
   automation,
   oneApp,
@@ -81,8 +75,6 @@ export function SystemAutomationCard({
 }: SystemAutomationCardProps) {
   const { entry, installs, missing } = automation;
   const installed = installs.length > 0;
-  const only = oneApp ? installs[0] : undefined;
-  const schedule = describeCron(only?.entry.cronSchedule ?? entry.cronSchedule);
   const eventText = describeTrigger(entry.trigger);
   const EntryIcon = ENTRY_ICONS[entry.key] ?? IconSparkles;
 
@@ -116,89 +108,71 @@ export function SystemAutomationCard({
           </div>
         </div>
 
-        {(only !== undefined || entry.readOnly || eventText !== null) && (
+        {(entry.readOnly || eventText !== null) && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {eventText !== null ? (
-              <Chip icon={IconBolt}>{eventText}</Chip>
-            ) : (
-              only !== undefined && (
-                <Chip icon={IconClock}>
-                  {schedule.valid ? schedule.text : only.entry.cronSchedule}
-                </Chip>
-              )
-            )}
+            {eventText !== null && <Chip icon={IconBolt}>{eventText}</Chip>}
             {entry.readOnly && <Chip icon={IconEye}>Report only</Chip>}
           </div>
         )}
       </div>
 
-      <div className="flex min-h-13 items-center justify-between gap-2 border-t border-border bg-surface-secondary/30 px-4 py-2.5">
-        <AnimatePresence mode="wait" initial={false}>
-          {only !== undefined ? (
-            <m.div
-              key="installed"
-              className="flex w-full items-center justify-between gap-2"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={tokenTransition.fast}
-            >
-              <span className="flex items-center gap-1.5 text-2xs font-medium text-success">
-                <IconCheck size={13} />
-                Installed
-              </span>
-              <div className="flex items-center gap-1">
-                {only.entry.numId !== null && (
-                  <Link
-                    to={automationHref(only.app, only.entry.numId)}
-                    className="max-sm:hit-target flex items-center gap-1 rounded-menu-item px-2 py-1 text-2xs font-medium text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground"
-                  >
-                    Open
-                    <IconArrowRight size={12} />
-                  </Link>
-                )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => onUninstall(only.app)}
-                >
-                  Uninstall
-                </Button>
-              </div>
-            </m.div>
-          ) : (
-            <m.div
-              key="available"
-              className="flex w-full items-center gap-2"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={tokenTransition.fast}
-            >
-              <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-                {installs.map(({ app, entry: copy }) =>
-                  copy.numId === null ? null : (
-                    <Link
-                      key={app._id}
-                      to={automationHref(app, copy.numId)}
-                      className="max-sm:hit-target flex items-center gap-1.5 rounded-full bg-surface-secondary px-2 py-1 text-2xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <AppLogo repo={app} size={12} />
-                      {repoDisplayLabel(app)}
-                    </Link>
-                  ),
-                )}
-              </div>
-              <InstallButton
-                missing={missing}
-                oneApp={oneApp}
-                onInstall={onInstall}
-              />
-            </m.div>
-          )}
-        </AnimatePresence>
+      <div className="flex min-h-13 items-center gap-2 border-t border-border bg-surface-secondary/30 px-4 py-2.5">
+        <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+          {installs.map(({ app, entry: copy }) => (
+            <AppTagMenu
+              key={app._id}
+              app={app}
+              numId={copy.numId}
+              onUninstall={() => onUninstall(app)}
+            />
+          ))}
+        </div>
+        <InstallButton
+          missing={missing}
+          oneApp={oneApp}
+          onInstall={onInstall}
+        />
       </div>
     </Surface>
+  );
+}
+
+function AppTagMenu({
+  app,
+  numId,
+  onUninstall,
+}: {
+  app: RepoWithLogo;
+  numId: number | null;
+  onUninstall: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="xs" variant="secondary" className="gap-1.5">
+          <AppLogo repo={app} size={12} />
+          {repoDisplayLabel(app)}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {numId !== null && (
+          <DropdownMenuItem asChild>
+            <Link
+              to={toInternalRepoHref(
+                `${repoBasePaths(app)[0]}/automations/${numId}`,
+              )}
+            >
+              <IconArrowRight size={14} />
+              Open
+            </Link>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem className="gap-2" onSelect={onUninstall}>
+          <IconTrash size={14} />
+          Uninstall
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

@@ -6,9 +6,9 @@
 
 ## After
 
-- The Hub is `/automations`, with the app filter. With All apps, a card names the apps that have it and Install asks which app. Web and phone.
+- The Hub is `/automations` and always covers every app. A card names the apps that have it; an app's tag offers Open and Uninstall, and Install asks which app. Web and phone.
 - A new button under New automation opens it. Old per-app links redirect.
 
 ## Decisions
 
-- Uninstall needs one app picked, so it cannot remove the wrong app's copy. Rejected: keeping one app at a time with no All apps.
+- No app filter: the tags already show which apps have each automation. Cards no longer show a schedule, which can differ per app.
