@@ -75,7 +75,7 @@
     "dayjs": "^1.11.13",
     "diff": "^9.0.0",
     "embla-carousel-react": "^8.6.0",
-    "motion": "^12.33.0",
+    "motion": "15.0.3",
     "nanoid": "^5.1.16",
     "nuqs": "^2.8.8",
     "react": "19.3.0",
