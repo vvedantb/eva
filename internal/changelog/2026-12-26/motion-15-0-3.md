@@ -7,4 +7,5 @@
 ## After
 
 - `apps/web` pins motion `15.0.3`.
-- Bundle budgets are raised on purpose for Motion 15: `apps/web` `bundle.appGzipKiB` from 480 to 510 KiB, and the comments-ui gzip budget from 320 to 340 KiB.
+- The web build resolves `motion/react` to `framer-motion`, so lazy animation features stay out of the initial bundle and `bundle.appGzipKiB` stays at 480 KiB.
+- The comments-ui gzip budget goes from 320 to 340 KiB for the larger Motion 15 bundle.
