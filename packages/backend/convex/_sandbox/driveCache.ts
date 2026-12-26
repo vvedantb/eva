@@ -43,15 +43,17 @@ export type DriveCacheRole =
 /**
  * Environment that points the three package managers at {@link DRIVE_CACHE_ROOT}.
  *
- * `npm_config_*` (lower-case) is the form npm itself exports to lifecycle
- * scripts, and both npm and pnpm read it, so it survives nested invocations
- * that a CLI flag would not. pnpm's store is `store-dir`; npm has no store and
- * ignores the key.
+ * Environment variables survive nested invocations that a CLI flag would not.
+ * npm (and pnpm before 11) reads `npm_config_*`, while pnpm 11+ needs
+ * `pnpm_config_*`, so both are set. pnpm's store is `store-dir`; npm has no
+ * store and ignores the key.
  */
 export const DRIVE_CACHE_ENV: Record<string, string> = {
   npm_config_cache: `${DRIVE_CACHE_ROOT}/npm`,
   npm_config_store_dir: `${DRIVE_CACHE_ROOT}/pnpm-store`,
   npm_config_cache_dir: `${DRIVE_CACHE_ROOT}/pnpm-metadata`,
+  pnpm_config_store_dir: `${DRIVE_CACHE_ROOT}/pnpm-store`,
+  pnpm_config_cache_dir: `${DRIVE_CACHE_ROOT}/pnpm-metadata`,
   YARN_CACHE_FOLDER: `${DRIVE_CACHE_ROOT}/yarn`,
 };
 
@@ -73,7 +75,7 @@ export const DRIVE_CACHE_ENV: Record<string, string> = {
  */
 export function driveCacheSetupScript(): string {
   const probe = `${DRIVE_MOUNT_PATH}/.eva-write-probe`;
-  const cacheDirs = Object.values(DRIVE_CACHE_ENV).join(" ");
+  const cacheDirs = [...new Set(Object.values(DRIVE_CACHE_ENV))].join(" ");
   return [
     `sudo mkdir -p ${DRIVE_CACHE_ROOT} 2>/dev/null || true`,
     `if mountpoint -q ${DRIVE_CACHE_ROOT} 2>/dev/null; then exit 0; fi`,
