@@ -4,8 +4,6 @@ packages:
 
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # @vvedantb/redline 0.1.1 published 2026-10-05; 7-day soak would block this PR.
-  - "@vvedantb/redline"
   # @vvedantb/ui 0.12.0 (owner's package) published 2026-10-20 with the shared nav icons.
   - "@vvedantb/ui"
   # Owner's React Native kit for apps/mobile (same as vmem).
@@ -14,9 +12,6 @@ minimumReleaseAgeExclude:
   # @vvedantb/ui 0.17 imports @vvedantb/server (0.7.1, 2026-10-23) from its root.
   # Backend code mode also runs scripts in the shared sandbox from it.
   - "@vvedantb/server"
-  # @vvedantb/ui 0.34.0 depends on @web-kits/motion-blur 0.1.0 (2026-11-02).
-  # Pinned to this version only so later releases still soak. Drop after 2026-11-09.
-  - "@web-kits/motion-blur@0.1.0"
   # Native (Rust) React Compiler landed 2026-08-18 and is what the web build
   # runs; the 7-day soak would block installs until it ages in.
   - "@vitejs/plugin-react"
@@ -30,19 +25,10 @@ minimumReleaseAgeExclude:
   # release. A 7-day soak would leave every sandbox failing those turns.
   - "@anthropic-ai/claude-agent-sdk"
   - "@anthropic-ai/claude-agent-sdk-*"
-  # json-render 0.21.0 (2026-09-18) is the first release to export
-  # experimental_composeSpec / experimental_createEvaluator, which is what the
-  # chat's generative UI panels are built on. Drop once it is past the soak.
-  - "@json-render/core"
-  - "@json-render/react"
   # Drives (persistent storage mounted into a sandbox) went public beta on
   # 2026-09-23 and the SDK tracks the sandbox API closely, so the 7-day soak
   # would keep eva a week behind every provider-side change we depend on.
   - "@vercel/sandbox"
-  # tsrs 7.1.0 published 2026-12-18 18:41 UTC: the first release whose type-aware
-  # linting works with oxlint 1.99. Drop after 2026-12-25.
-  - tsrs
-  - "@tsrs/*"
   # vgpu 0.7.1 published 2026-12-22; 7-day soak would block this PR until ~2026-12-29.
   - vgpu
   - "@vgpu/*"
