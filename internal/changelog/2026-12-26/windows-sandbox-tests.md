@@ -6,6 +6,8 @@
 ## After
 - `pnpm test` runs the web, backend and script suites together. On Windows, Linux integration tests run in WSL while the remaining backend files run natively.
 - The preview relaunch test checks when the new process is alive. It no longer starts external sleep commands or waits a fixed second after each launch.
+- The retry tests assert the delays requested by Octokit. The sandbox test advances its clock through the entire three-second polling window.
+- Session restore tests use a temporary home directory so each login shell avoids loading personal startup scripts.
 - A change confined to backend test commands no longer triggers an Android build.
 
 ## Research
