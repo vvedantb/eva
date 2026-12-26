@@ -1,4 +1,4 @@
-export const TURN_MAX_RUNTIME_MS = 3 * 60 * 60 * 1000;
+export const TURN_MAX_RUNTIME_MS = 8 * 60 * 60 * 1000;
 
 export const TURN_BACKSTOP_MS = TURN_MAX_RUNTIME_MS + 30 * 60 * 1000;
 
