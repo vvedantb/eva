@@ -7,6 +7,7 @@ import type { JWK } from "jose";
 import {
   SANDBOX_ENGAGEMENT_INPUT_EVENTS,
 } from "@eva/shared";
+import { PREVIEW_ORIGIN_PATTERN } from "@eva/shared/previewOrigin";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import type { SandboxHandle } from "../_sandbox/provider";
 import { execHandle } from "./helpers";
@@ -1218,7 +1219,7 @@ function rewriteHtml(html, injects, tabPrefix, pings) {
 // dev-server port) would otherwise send the browser to a DIFFERENT port's
 // subdomain than the one it loaded the page from, which Vercel's edge then
 // rejects as "port is not exposed" for that host/path combination.
-const VERCEL_HOST_SUFFIX = ".vercel.run";
+const PREVIEW_HOST_SUFFIXES = [".vercel.run", ".agent37.app"];
 
 function rewriteLocationHeader(value, route) {
   try {
@@ -1226,8 +1227,10 @@ function rewriteLocationHeader(value, route) {
     const isLocalUpstream =
       (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") &&
       Number(parsed.port || "80") === route.port;
-    const isVercelHost = parsed.hostname.endsWith(VERCEL_HOST_SUFFIX);
-    if (isLocalUpstream || isVercelHost) {
+    const isPreviewHost = PREVIEW_HOST_SUFFIXES.some((suffix) =>
+      parsed.hostname.endsWith(suffix),
+    );
+    if (isLocalUpstream || isPreviewHost) {
       const path = parsed.pathname + parsed.search + parsed.hash;
       // A tab upstream redirects within its own app ("/login"), which must stay
       // under the tab prefix or it would land on the dev server.
@@ -1813,7 +1816,7 @@ server.listen(proxyPort, "0.0.0.0", function handleListen() {
 }
 
 export async function verifyWarmPreview(origin: string, targetPort: number, secret: string): Promise<boolean> {
-  if (!/^https:\/\/[a-z0-9-]+\.(?:vercel\.run|agent37\.app)$/.test(origin)) return false;
+  if (!PREVIEW_ORIGIN_PATTERN.test(origin)) return false;
   const nonce = Date.now() + "-" + randomBytes(16).toString("hex");
   const mac = (message: string) => createHmac("sha256", Buffer.from(secret, "hex")).update(message).digest("hex");
   try {

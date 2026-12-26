@@ -29,3 +29,9 @@ export function fromSandboxRef(
   }
   return ref.slice(PREFIXES[kind].length);
 }
+
+export function missingProviderMessage(kind: SandboxProviderKind): string {
+  return kind === "vercel"
+    ? "Vercel sandbox keys missing: set VERCEL_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID."
+    : "Agent37 sandbox key missing: set AGENT37_API_KEY on this app or its team.";
+}

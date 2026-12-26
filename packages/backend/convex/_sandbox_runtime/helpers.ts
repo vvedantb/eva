@@ -419,9 +419,13 @@ export async function resolveSandboxContext(
         : null,
     ]);
   const client = getSandboxClient(credentials);
-  let snapshotName = groupSnapshotName || repoSnapshot?.snapshotName;
+  const usableGroupSnapshot =
+    groupSnapshotName && sandboxProviderOf(groupSnapshotName) === client.kind
+      ? groupSnapshotName
+      : null;
+  let snapshotName = usableGroupSnapshot ?? repoSnapshot?.snapshotName;
   if (
-    !groupSnapshotName &&
+    !usableGroupSnapshot &&
     opts?.branch &&
     repoSnapshot?.seededFingerprint
   ) {
@@ -443,9 +447,6 @@ export async function resolveSandboxContext(
       );
       snapshotName = base?.snapshotName;
     }
-  }
-  if (snapshotName && sandboxProviderOf(snapshotName) !== client.kind) {
-    snapshotName = undefined;
   }
   console.log(
     `[sandbox] resolveSandboxContext repoId=${repoId} kind=${client.kind} repoGroupId=${opts?.repoGroupId ?? "none"} elapsed=${Date.now() - startedAt}ms`,

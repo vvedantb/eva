@@ -1,6 +1,5 @@
 "use node";
 
-import { errorMessage } from "@vvedantb/server";
 import type {
   SandboxClient,
   SandboxCreateParams,
@@ -11,40 +10,43 @@ import type {
   SandboxSnapshotInfo,
   SandboxSnapshotListing,
 } from "./provider";
-import { sandboxProviderOf } from "./sandboxRef";
+import { missingProviderMessage, sandboxProviderOf } from "./sandboxRef";
 
 /**
  * One client over every provider an app has keys for. New sandboxes go to
- * `active`; anything that names an existing sandbox or snapshot goes to the
- * provider that owns the id. A fork stays with its source.
+ * `kind`; anything that names an existing sandbox or snapshot goes to the
+ * provider that owns the id, and fails when the app has no key for it. A fork
+ * stays with its source. A listing fails when one provider fails: a sweep must
+ * never take a missing row for a deleted sandbox.
  */
 export class RoutingSandboxClient implements SandboxClient {
-  readonly kind: SandboxProviderKind;
   readonly accountKey: string;
 
   constructor(
-    private readonly active: SandboxClient,
-    private readonly others: ReadonlyArray<SandboxClient>,
+    readonly kind: SandboxProviderKind,
+    private readonly clients: ReadonlyArray<SandboxClient>,
   ) {
-    this.kind = active.kind;
-    this.accountKey = [active, ...others]
+    this.accountKey = clients
       .map((client) => client.accountKey)
       .sort()
       .join("+");
   }
 
-  private owner(ref: string): SandboxClient {
-    const kind = sandboxProviderOf(ref);
-    const client = [this.active, ...this.others].find(
-      (candidate) => candidate.kind === kind,
-    );
+  private on(kind: SandboxProviderKind): SandboxClient {
+    const client = this.clients.find((candidate) => candidate.kind === kind);
     if (!client) throw new Error(missingProviderMessage(kind));
     return client;
   }
 
+  private owner(ref: string): SandboxClient {
+    return this.on(sandboxProviderOf(ref));
+  }
+
   async create(params: SandboxCreateParams): Promise<SandboxHandle> {
     const source = params.forkFrom ?? params.snapshot;
-    return await (source ? this.owner(source) : this.active).create(params);
+    return await (source ? this.owner(source) : this.on(this.kind)).create(
+      params,
+    );
   }
 
   async get(sandboxId: string): Promise<SandboxHandle> {
@@ -78,21 +80,6 @@ export class RoutingSandboxClient implements SandboxClient {
   private async *each<T>(
     read: (client: SandboxClient) => AsyncIterable<T>,
   ): AsyncGenerator<T> {
-    yield* read(this.active);
-    for (const client of this.others) {
-      try {
-        yield* read(client);
-      } catch (error) {
-        console.warn(
-          `[sandbox] ${client.kind} listing failed (continuing): ${errorMessage(error)}`,
-        );
-      }
-    }
+    for (const client of this.clients) yield* read(client);
   }
-}
-
-export function missingProviderMessage(kind: SandboxProviderKind): string {
-  return kind === "vercel"
-    ? "This sandbox runs on Vercel, but the app has no Vercel keys."
-    : "This sandbox runs on Agent37, but the app has no AGENT37_API_KEY.";
 }

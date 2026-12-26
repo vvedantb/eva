@@ -78,13 +78,10 @@ const realResolver = { ...EnvVarResolver };
 mock.module("../convex/envVarResolver", () => ({
   ...realResolver,
   resolveSandboxCredentialsOnly: async () => ({
-    active: {
-      kind: "vercel",
-      token: "t",
-      teamId: "team",
-      projectId: "project",
-    },
-    others: [],
+    newOn: "vercel",
+    available: [
+      { kind: "vercel", token: "t", teamId: "team", projectId: "project" },
+    ],
   }),
 }));
 mock.module("@vercel/sandbox", () => ({

@@ -1788,6 +1788,7 @@ export const repoSnapshotFields = {
   buildCommands: v.optional(v.array(v.string())),
   seedCommands: v.optional(v.array(v.string())),
   baseSnapshotId: v.optional(v.string()),
+  otherBaseSnapshotIds: v.optional(v.array(v.string())),
   createdAt: v.number(),
   updatedAt: v.number(),
 };

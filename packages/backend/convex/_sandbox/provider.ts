@@ -219,12 +219,13 @@ export type SandboxProviderCredentials =
   | { kind: "agent37"; apiKey: string };
 
 /**
- * Keys for every provider an app can reach. New sandboxes use `active`; the
- * `others` serve sandboxes that were created before the app's setting changed.
+ * Keys for every provider an app can reach. New sandboxes go to `newOn`; the
+ * other keys serve sandboxes made before the app's setting changed. `newOn`
+ * can lack a key: then only existing sandboxes can be reached.
  */
 export interface SandboxCredentials {
-  active: SandboxProviderCredentials;
-  others: SandboxProviderCredentials[];
+  newOn: SandboxProviderKind;
+  available: SandboxProviderCredentials[];
   vcpus: number;
 }
 

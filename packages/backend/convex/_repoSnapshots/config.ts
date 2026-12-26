@@ -8,12 +8,37 @@ import { snapshotScheduleValidator } from "../validators";
 import { authQuery, authMutation, getRepoWithAccess } from "../functions";
 import { safeDeleteCron, safeReplaceCron } from "../cronManager";
 import { computeSeedFingerprint } from "../_evaConfig/config";
-import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import {
+  DEFAULT_SANDBOX_PROVIDER,
+  FALLBACK_GIT_BASE_BRANCH,
+  type SandboxProviderKind,
+} from "@eva/shared";
 import { findSiblingsOf } from "../_githubRepos/helpers";
+import { sandboxProviderOf } from "../_sandbox/sandboxRef";
 
 function resolveCronspec(schedule: string): string | null {
   if (schedule === "manual") return null;
   return schedule;
+}
+
+function providerOf(repo: Doc<"githubRepos"> | null): SandboxProviderKind {
+  return repo?.sandboxProvider ?? DEFAULT_SANDBOX_PROVIDER;
+}
+
+function allBaseSnapshotIds(config: Doc<"repoSnapshots">): string[] {
+  return [
+    ...(config.baseSnapshotId === undefined ? [] : [config.baseSnapshotId]),
+    ...(config.otherBaseSnapshotIds ?? []),
+  ];
+}
+
+function baseSnapshotOn(
+  config: Doc<"repoSnapshots">,
+  provider: SandboxProviderKind,
+): string | undefined {
+  return allBaseSnapshotIds(config).find(
+    (id) => sandboxProviderOf(id) === provider,
+  );
 }
 
 export async function findSnapshotForRepo(
@@ -62,8 +87,11 @@ export const getRepoSnapshot = authQuery({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
-    return await findSnapshotForRepo(ctx.db, args.repoId);
+    const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
+    const config = await findSnapshotForRepo(ctx.db, args.repoId);
+    if (!config) return null;
+    const { otherBaseSnapshotIds: _others, ...shown } = config;
+    return { ...shown, baseSnapshotId: baseSnapshotOn(config, providerOf(repo)) };
   },
 });
 
@@ -81,7 +109,12 @@ export const getRepoSnapshotName = internalQuery({
   ),
   handler: async (ctx, args) => {
     const repo = await ctx.db.get(args.repoId);
-    if (repo?.seededSnapshotName && args.skipSeeded !== true) {
+    const provider = providerOf(repo);
+    if (
+      repo?.seededSnapshotName &&
+      args.skipSeeded !== true &&
+      sandboxProviderOf(repo.seededSnapshotName) === provider
+    ) {
       return {
         snapshotName: repo.seededSnapshotName,
         seededFingerprint: repo.seededFingerprint,
@@ -91,9 +124,8 @@ export const getRepoSnapshotName = internalQuery({
     const snapshot = await findSnapshotForRepo(ctx.db, args.repoId);
     if (!snapshot) return null;
 
-    return snapshot.baseSnapshotId
-      ? { snapshotName: snapshot.baseSnapshotId }
-      : null;
+    const snapshotName = baseSnapshotOn(snapshot, provider);
+    return snapshotName ? { snapshotName } : null;
   },
 });
 
@@ -237,7 +269,7 @@ export const getRepoSnapshotInternal = internalQuery({
       branch: repo?.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
       buildCommands: doc.buildCommands,
       seedCommands: doc.seedCommands,
-      baseSnapshotId: doc.baseSnapshotId,
+      baseSnapshotId: baseSnapshotOn(doc, providerOf(repo)),
     };
   },
 });
@@ -260,8 +292,8 @@ export const listAllProtectedSnapshotIds = internalQuery({
         .query("repoSnapshots")
         .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
         .first();
-      if (snapConfig?.baseSnapshotId !== undefined) {
-        protectedIds.add(snapConfig.baseSnapshotId);
+      if (snapConfig) {
+        for (const id of allBaseSnapshotIds(snapConfig)) protectedIds.add(id);
       }
     }
     return [...protectedIds];
@@ -280,14 +312,19 @@ export const setBaseSnapshotId = internalMutation({
     if (!config || !(await ownsPublication(ctx.db, args.buildId, config))) {
       return {
         kind: "rejected" as const,
-        discard: config?.baseSnapshotId !== args.baseSnapshotId,
+        discard:
+          !config || !allBaseSnapshotIds(config).includes(args.baseSnapshotId),
       };
     }
+    const previous =
+      baseSnapshotOn(config, sandboxProviderOf(args.baseSnapshotId)) ?? null;
+    const others = allBaseSnapshotIds(config).filter((id) => id !== previous);
     await ctx.db.patch(args.repoSnapshotId, {
       baseSnapshotId: args.baseSnapshotId,
+      otherBaseSnapshotIds: others.length > 0 ? others : undefined,
       updatedAt: Date.now(),
     });
-    return { kind: "published" as const, previous: config.baseSnapshotId ?? null };
+    return { kind: "published" as const, previous };
   },
 });
 
@@ -342,7 +379,7 @@ export const saveRepoSnapshot = authMutation({
             repoId: args.repoId,
             schedule: args.schedule,
             enabled: true,
-                baseSnapshotId: siblingSnapshot.baseSnapshotId,
+            baseSnapshotId: baseSnapshotOn(siblingSnapshot, providerOf(repo)),
             createdAt: now,
             updatedAt: now,
           });

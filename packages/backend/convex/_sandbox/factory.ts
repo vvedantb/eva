@@ -28,14 +28,14 @@ function providerClient(
   }
 }
 
-/** The provider's own client while an app has keys for one provider only. */
+/** One client over every provider the app has keys for. */
 export function getSandboxClient(
   credentials: SandboxCredentials,
 ): SandboxClient {
-  const active = providerClient(credentials.active, credentials.vcpus);
-  if (credentials.others.length === 0) return active;
   return new RoutingSandboxClient(
-    active,
-    credentials.others.map((other) => providerClient(other, credentials.vcpus)),
+    credentials.newOn,
+    credentials.available.map((entry) =>
+      providerClient(entry, credentials.vcpus),
+    ),
   );
 }

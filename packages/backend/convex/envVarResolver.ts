@@ -7,6 +7,7 @@ import type {
   SandboxCredentials,
   SandboxProviderCredentials,
 } from "./_sandbox/provider";
+import { missingProviderMessage } from "./_sandbox/sandboxRef";
 import { DEFAULT_SANDBOX_PROVIDER, sandboxVcpus } from "@eva/shared";
 import {
   presentEnv,
@@ -159,24 +160,20 @@ export async function resolveVercelCredentialsForRepo(
   return { token, teamId, projectId };
 }
 
-type SandboxAccess =
-  | {
-      ok: true;
-      credentials: SandboxCredentials;
-      credentialRepoId: Id<"githubRepos">;
-    }
-  | { ok: false; error: string };
-
 async function resolveSandboxAccess(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
-): Promise<SandboxAccess> {
+): Promise<{
+  credentials: SandboxCredentials;
+  credentialRepoId: Id<"githubRepos">;
+  missing: string | null;
+}> {
   const [{ credentialRepoId, selected }, repo, own] = await Promise.all([
     selectVercelCredentialsForRepo(ctx, repoId),
     ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
     resolveAllEnvVars(ctx, repoId, ["AGENT37_API_KEY"]),
   ]);
-  const wanted = repo?.sandboxProvider ?? DEFAULT_SANDBOX_PROVIDER;
+  const newOn = repo?.sandboxProvider ?? DEFAULT_SANDBOX_PROVIDER;
   const apiKey = presentEnv(own.AGENT37_API_KEY);
   const available: SandboxProviderCredentials[] = [];
   if (selected.ok) {
@@ -184,24 +181,15 @@ async function resolveSandboxAccess(
     available.push({ kind: "vercel", token, teamId, projectId });
   }
   if (apiKey) available.push({ kind: "agent37", apiKey });
-  const active = available.find(({ kind }) => kind === wanted);
-  if (!active) {
-    return {
-      ok: false,
-      error:
-        wanted === "vercel" && !selected.ok
-          ? selected.message
-          : "Agent37 sandbox key missing: set AGENT37_API_KEY on this app or its team.",
-    };
-  }
+  const missing = available.some(({ kind }) => kind === newOn)
+    ? null
+    : newOn === "vercel" && !selected.ok
+      ? selected.message
+      : missingProviderMessage(newOn);
   return {
-    ok: true,
-    credentials: {
-      active,
-      others: available.filter((entry) => entry !== active),
-      vcpus: sandboxVcpus(repo?.sandboxSize),
-    },
-    credentialRepoId: wanted === "vercel" ? credentialRepoId : repoId,
+    credentials: { newOn, available, vcpus: sandboxVcpus(repo?.sandboxSize) },
+    credentialRepoId,
+    missing,
   };
 }
 
@@ -221,7 +209,7 @@ export async function tryResolveSandboxCredentials(
   | { ok: false; error: string }
 > {
   const access = await resolveSandboxAccess(ctx, repoId);
-  if (!access.ok) return access;
+  if (access.missing !== null) return { ok: false, error: access.missing };
   return {
     ok: true,
     credentials: access.credentials,
@@ -231,15 +219,18 @@ export async function tryResolveSandboxCredentials(
 
 /**
  * Resolves the sandbox provider credentials (no full sandbox env map). Used
- * by kickoff/thaw paths that only need to call the provider SDK.
+ * by paths that only call the provider for a sandbox that exists, so one
+ * usable key is enough.
  */
 export async function resolveSandboxCredentialsOnly(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<SandboxCredentials> {
-  const access = await resolveSandboxAccess(ctx, repoId);
-  if (!access.ok) throw new Error(access.error);
-  return access.credentials;
+  const { credentials, missing } = await resolveSandboxAccess(ctx, repoId);
+  if (missing !== null && credentials.available.length === 0) {
+    throw new Error(missing);
+  }
+  return credentials;
 }
 
 /**

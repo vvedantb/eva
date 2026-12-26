@@ -39,7 +39,7 @@ const resolveRouteWithReferer: (
 
 const locationFactory = new Function(
   [
-    'const VERCEL_HOST_SUFFIX = ".vercel.run";',
+    'const PREVIEW_HOST_SUFFIXES = [".vercel.run"];',
     extractFunctionSource("function rewriteLocationHeader(value, route) {"),
     "return rewriteLocationHeader;",
   ].join("\n\n"),
