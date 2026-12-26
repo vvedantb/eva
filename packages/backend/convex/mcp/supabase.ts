@@ -6,6 +6,8 @@ import { z } from "zod";
 import type { ZodTypeAny } from "zod";
 import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import { accessTokenOrNull } from "../_connectors/resolve";
 import { resolveAllEnvVars } from "../envVarResolver";
 import { isRepoId } from "./routes";
 import { defineTool, type EvaTool } from "./registry";
@@ -261,6 +263,19 @@ async function discoverTools(token: string): Promise<Tool[]> {
   }
 }
 
+/** The app's projects: SUPABASE_PROJECT_ID, then the project ref set in MCP Config, then the Supabase URL. */
+export function appSupabaseProjects(
+  vars: Record<string, string>,
+  scope: string | null,
+): SupabaseProject[] {
+  const declared = supabaseProjects(
+    Object.entries(vars).map(([key, value]) => ({ key, value })),
+  );
+  return scope && !vars[PROJECT_ENV_KEY]?.trim()
+    ? [{ ref: scope, label: null }]
+    : declared;
+}
+
 type SupabaseCredentials = { token: string; projects: SupabaseProject[] };
 
 const discoveryRepoCache = new Map<
@@ -268,35 +283,54 @@ const discoveryRepoCache = new Map<
   { repoId: string | null; expiresAt: number }
 >();
 
-const credentialsCache = new Map<
+const envVarsCache = new Map<
   string,
-  SupabaseCredentials & { expiresAt: number }
+  { vars: Record<string, string>; expiresAt: number }
 >();
 
-async function resolveCredentials(
+async function supabaseEnvVars(
   ctx: ActionCtx,
-  repoId: string,
-): Promise<SupabaseCredentials | null> {
-  const cached = credentialsCache.get(repoId);
-  if (cached && cached.expiresAt > Date.now()) return cached;
-  if (!isRepoId(repoId)) return null;
+  repoId: Id<"githubRepos">,
+): Promise<Record<string, string>> {
+  const cached = envVarsCache.get(repoId);
+  if (cached && cached.expiresAt > Date.now()) return cached.vars;
   const vars = await resolveAllEnvVars(ctx, repoId, [
     TOKEN_ENV_KEY,
     PROJECT_ENV_KEY,
     ...URL_ENV_KEYS,
   ]);
-  const token = vars[TOKEN_ENV_KEY]?.trim();
-  const projects = supabaseProjects(
-    Object.entries(vars).map(([key, value]) => ({ key, value })),
-  );
-  if (!token || projects.length === 0) return null;
-  const found = {
-    token,
-    projects,
-    expiresAt: Date.now() + CREDENTIALS_CACHE_TTL_MS,
-  };
-  credentialsCache.set(repoId, found);
-  return found;
+  const complete =
+    vars[TOKEN_ENV_KEY]?.trim() && appSupabaseProjects(vars, null).length > 0;
+  if (complete) {
+    envVarsCache.set(repoId, {
+      vars,
+      expiresAt: Date.now() + CREDENTIALS_CACHE_TTL_MS,
+    });
+  }
+  return vars;
+}
+
+/** The team's Supabase connection wins over a pasted token, as for every connector. */
+async function resolveCredentials(
+  ctx: ActionCtx,
+  repoId: string,
+): Promise<SupabaseCredentials | null> {
+  if (!isRepoId(repoId)) return null;
+  const [vars, { teamId, settings }] = await Promise.all([
+    supabaseEnvVars(ctx, repoId),
+    ctx.runQuery(internal._connectors.repoSettings.getRepoConnectorSettings, {
+      repoId,
+    }),
+  ]);
+  const scope =
+    settings.find((setting) => setting.provider === "supabase")?.scope ?? null;
+  const projects = appSupabaseProjects(vars, scope);
+  if (projects.length === 0) return null;
+  const connected = teamId
+    ? await accessTokenOrNull(ctx, teamId, "supabase", null)
+    : null;
+  const token = connected ?? vars[TOKEN_ENV_KEY]?.trim();
+  return token ? { token, projects } : null;
 }
 
 async function discoveryCredentials(
@@ -316,8 +350,8 @@ async function discoveryCredentials(
   }
   const { userId } = await mcpGetContext(ctx, clerkUserId);
   const repos = await mcpListUserRepos(ctx, userId);
-  const candidates = await ctx.runQuery(internal.mcp.queries.reposWithEnvVar, {
-    key: TOKEN_ENV_KEY,
+  const candidates = await ctx.runQuery(internal.mcp.queries.reposWithSupabase, {
+    tokenKey: TOKEN_ENV_KEY,
     repoIds: repos.map((repo) => repo.id),
   });
   for (const repoId of candidates) {
@@ -356,7 +390,7 @@ export async function supabaseTools(
 
   if (!discovery) {
     console.log(
-      "Supabase: no repo with SUPABASE_ACCESS_TOKEN plus SUPABASE_PROJECT_ID/SUPABASE_URL, skipping",
+      "Supabase: no repo with a Supabase connection or token plus a project, skipping",
     );
     return [];
   }
@@ -423,7 +457,7 @@ export async function supabaseTools(
           const current = await resolveCredentials(ctx, target.repoId);
           if (!current) {
             return toolErrorResult(
-              "This repo has no SUPABASE_ACCESS_TOKEN plus SUPABASE_PROJECT_ID or SUPABASE_URL in Eva.",
+              "This repo has no Supabase access in Eva. A team owner can connect Supabase on the team's Connections tab; then set the project ref in the app's MCP Config. Or set SUPABASE_ACCESS_TOKEN plus SUPABASE_PROJECT_ID or SUPABASE_URL in its env vars.",
             );
           }
           let callArgs = args;

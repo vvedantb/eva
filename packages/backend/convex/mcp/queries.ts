@@ -1,3 +1,4 @@
+import { findConnection } from "../_connectors/tokens";
 import { WORK_STATUSES, type TaskStatus } from "@eva/shared/taskMeta";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
@@ -713,46 +714,68 @@ export const entityIsExecuting = internalQuery({
   },
 });
 
+async function filterReposWithEnvVar(
+  ctx: QueryCtx,
+  repoIds: string[],
+  key: string,
+  teamAlsoHas: (teamId: Id<"teams">) => Promise<boolean> = async () => false,
+): Promise<string[]> {
+  const teamHits = new Map<string, Promise<boolean>>();
+  const teamHit = (teamId: Id<"teams">): Promise<boolean> => {
+    const cached = teamHits.get(teamId);
+    if (cached) return cached;
+    const pending = Promise.all([
+      ctx.db
+        .query("teamEnvVars")
+        .withIndex("by_team", (q) => q.eq("teamId", teamId))
+        .first(),
+      teamAlsoHas(teamId),
+    ]).then(
+      ([teamVars, also]) =>
+        also || (teamVars?.vars.some((e) => e.key === key) ?? false),
+    );
+    teamHits.set(teamId, pending);
+    return pending;
+  };
+
+  const hits = await Promise.all(
+    repoIds.map(async (rawId) => {
+      const repoId = ctx.db.normalizeId("githubRepos", rawId);
+      if (!repoId) return false;
+      const [repoVars, repo] = await Promise.all([
+        ctx.db
+          .query("repoEnvVars")
+          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+          .first(),
+        ctx.db.get(repoId),
+      ]);
+      if (repoVars?.vars.some((e) => e.key === key)) return true;
+      return repo?.teamId ? teamHit(repo.teamId) : false;
+    }),
+  );
+  return repoIds.filter((_, index) => hits[index]);
+}
+
 /** The repos that hold `key` themselves or through their team, in order. */
 export const reposWithEnvVar = internalQuery({
   args: { repoIds: v.array(v.string()), key: v.string() },
   returns: v.array(v.string()),
-  handler: async (ctx, { repoIds, key }): Promise<string[]> => {
-    const teamHasKey = new Map<string, Promise<boolean>>();
-    const teamHoldsKey = (teamId: Id<"teams">): Promise<boolean> => {
-      const cached = teamHasKey.get(teamId);
-      if (cached) return cached;
-      const pending = ctx.db
-        .query("teamEnvVars")
-        .withIndex("by_team", (q) => q.eq("teamId", teamId))
-        .first()
-        .then(
-          (teamVars) => teamVars?.vars.some((e) => e.key === key) ?? false,
-        );
-      teamHasKey.set(teamId, pending);
-      return pending;
-    };
+  handler: (ctx, { repoIds, key }): Promise<string[]> =>
+    filterReposWithEnvVar(ctx, repoIds, key),
+});
 
-    const hits = await Promise.all(
-      repoIds.map(async (rawId) => {
-        const repoId = ctx.db.normalizeId("githubRepos", rawId);
-        if (!repoId) return false;
-        const [repoVars, repo] = await Promise.all([
-          ctx.db
-            .query("repoEnvVars")
-            .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-            .first(),
-          ctx.db.get(repoId),
-        ]);
-        if (repoVars?.vars.some((e) => e.key === key)) {
-          return true;
-        }
-        const teamId = repo?.teamId;
-        return teamId ? teamHoldsKey(teamId) : false;
-      }),
-    );
-    return repoIds.filter((_, index) => hits[index]);
-  },
+/** The repos with a pasted Supabase token or a team Supabase connection, in order. */
+export const reposWithSupabase = internalQuery({
+  args: { repoIds: v.array(v.string()), tokenKey: v.string() },
+  returns: v.array(v.string()),
+  handler: (ctx, { repoIds, tokenKey }): Promise<string[]> =>
+    filterReposWithEnvVar(
+      ctx,
+      repoIds,
+      tokenKey,
+      async (teamId) =>
+        (await findConnection(ctx.db, teamId, "supabase")) !== null,
+    ),
 });
 
 function chatTargetOwner(

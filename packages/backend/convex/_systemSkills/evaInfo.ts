@@ -199,6 +199,7 @@ When an account hits its usage limit, Eva continues by herself after the reset. 
 - Each secret has a scope: in the sandbox, snapshot builds only, or excluded from the sandbox.
 - Connections (Linear, Sentry, PostHog, Vercel, Axiom, Supabase, GitHub, Convex and others) belong to a team. Open the team in [Teams](/teams), then Connections. Only team owners can allow writes. The GitHub connection acts as the person who connected it, on the repositories where Eva's GitHub App is installed.
 - The Convex connection lets Eva read an app's Convex data without a pasted deploy key. After it is connected, a team owner picks the production and development deployments in the app's [MCP Config](${appSettings}/mcp-config). Eva only reads. An app with no pick uses the deploy keys in its secrets.
+- The Supabase connection serves agents and Eva's own Supabase tools, so no pasted Supabase token is needed. Set the app's project ref in its [MCP Config](${appSettings}/mcp-config).
 - Extra MCP servers for agents go in \`.eva/mcp.json\` on the default branch. [MCP Config](${appSettings}/mcp-config) shows them and holds the root prompt.
 - Eva is also an MCP server. Clients such as Claude Desktop and Claude Code connect to the \`/mcp\` endpoint of the Eva backend and sign in with the user's Eva login. They see only what that user can access. If the user does not know the address, their Eva admin does.
 - In a chat, Eva can read the data of any codebase that the person who sent the message can access, not only the chat's own. An automation run reads its own codebase only.

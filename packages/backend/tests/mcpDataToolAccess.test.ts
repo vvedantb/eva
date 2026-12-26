@@ -7,7 +7,9 @@ import { internalAction } from "../convex/_generated/server";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { drainSteers } from "../convex/_chat/steerClaim";
+import { encryptValue } from "../convex/encryption";
 import { modules } from "./_helpers/convexModules";
+import { stubEnv, unstubAllEnvs } from "./_helpers/env";
 import { insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
@@ -374,9 +376,51 @@ test(
     const foreign = await f.call("supabase_list_tables", { repoId: f.foreign });
     expect(foreign.text).toContain("you do not have access to this repo");
     expect((await f.call("supabase_list_tables", {})).text).toContain(
-      "This repo has no SUPABASE_ACCESS_TOKEN",
+      "This repo has no Supabase access",
     );
     expect(calls).toHaveLength(1);
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  "supabase tools use the team's connection and the app's project ref, with no pasted token",
+  async () => {
+    stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+    const f = await ownerWithPrivateOtherRepo();
+    const calls = stubSupabase();
+    const accessToken = await encryptValue("team-sign-in");
+    await f.t.run(async ({ db }) => {
+      const home = await db.get(f.home);
+      if (!home?.teamId) throw new Error("no team");
+      const now = Date.now();
+      await db.insert("connectedAccounts", {
+        userId: f.owner,
+        teamId: home.teamId,
+        provider: "supabase",
+        actor: "user",
+        accessToken,
+        accessTokenExpiresAt: now + 60 * 60 * 1000,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await db.patch(f.home, {
+        connectors: [{ provider: "supabase", scope: "abcdefghijklmnopqrst" }],
+      });
+    });
+    await f.openTurn(f.owner);
+
+    expect((await f.call("supabase_list_tables", {})).text).toBe(
+      "supabase rows",
+    );
+    expect(calls).toEqual([
+      {
+        tool: "list_tables",
+        project: "abcdefghijklmnopqrst",
+        auth: "Bearer team-sign-in",
+      },
+    ]);
+    unstubAllEnvs();
   },
   TIMEOUT_MS,
 );
