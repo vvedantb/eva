@@ -45,6 +45,12 @@ function Invoke-Wsl {
   & $wsl @args 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ }
 }
 
+# With a hypervisor in use, Windows says that the processor has none to offer.
+function Test-Virtualisation {
+  if ((Get-CimInstance Win32_ComputerSystem).HypervisorPresent) { return $true }
+  @((Get-CimInstance Win32_Processor).VirtualizationFirmwareEnabled) -contains $true
+}
+
 function Test-EvaLinux {
   $null = Invoke-Wsl -d Eva -u root --exec true
   $LASTEXITCODE -eq 0
@@ -123,12 +129,7 @@ function Install-EvaLinux {
     $problem = Import-EvaLinux
     if (-not $problem) { return }
   }
-  if (Test-Restarted) {
-    if ($problem -match 'HYPERV_NOT_INSTALLED|0x80370102') {
-      throw 'Virtualisation is off. Turn it on in the BIOS of this computer (its name is often Intel VT-x, AMD-V or SVM), then run the command again.'
-    }
-    throw "Linux did not start. $problem"
-  }
+  if (Test-Restarted) { throw "Linux did not start. $problem" }
   if ((Install-Wsl) -or (Import-EvaLinux)) { Restart-ToContinue }
 }
 
@@ -154,6 +155,9 @@ function Start-Eva {
 function Install-Eva {
   if ([Environment]::OSVersion.Version.Build -lt 19041) {
     throw 'This version of Windows is too old. Run Windows Update, then run the command again.'
+  }
+  if (-not (Test-Virtualisation)) {
+    throw 'Virtualisation is off. Turn it on in the BIOS of this computer (its name is often Intel VT-x, AMD-V or SVM), then run the command again.'
   }
   $drive = Get-PSDrive ($env:LOCALAPPDATA.Substring(0, 1))
   if ($drive.Free / 1GB -lt $minFreeGb) { throw "This computer needs $minFreeGb GB of free disk space." }
