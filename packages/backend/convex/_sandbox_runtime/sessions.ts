@@ -1348,7 +1348,6 @@ async function prepareSessionSandboxInternal(
     throw setupError;
   } finally {
     await stagedDaemonLaunch;
-    // A launch tried during a cold boot can fail, and nothing else retries it.
     if (earlyReadyEmitted) {
       await launchStagedChatDaemons(ctx, args.sessionId, 0);
     }

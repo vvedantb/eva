@@ -11,12 +11,12 @@ import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
 
 const TIMEOUT_MS = 30_000;
+const CLONE_AND_INSTALL_MS = 200;
 
 const boot = {
   ready: false,
   failsAfterEarlyReady: false,
-  /** Whether the sandbox was ready, per daemon launch attempt. */
-  launches: new Array<boolean>(),
+  readyAtLaunchAttempt: new Array<boolean>(),
 };
 
 const handle = {
@@ -36,7 +36,7 @@ const realExecution = { ...RuntimeExecution };
 mock.module("../convex/_sandbox_runtime/execution", () => ({
   ...realExecution,
   prewarmSessionChatDaemon: async () => {
-    boot.launches.push(boot.ready);
+    boot.readyAtLaunchAttempt.push(boot.ready);
     return { prewarmed: boot.ready };
   },
 }));
@@ -58,8 +58,7 @@ mock.module("../convex/_sandbox_runtime/git", () => ({
   ) => {
     const onSandboxAcquired = args[8];
     await onSandboxAcquired(handle);
-    // Stands in for the clone and install that follow early-ready.
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, CLONE_AND_INSTALL_MS));
     boot.ready = true;
     return {
       sandbox: handle,
@@ -75,7 +74,7 @@ mock.module("../convex/_sandbox_runtime/git", () => ({
 beforeEach(() => {
   boot.ready = false;
   boot.failsAfterEarlyReady = false;
-  boot.launches = [];
+  boot.readyAtLaunchAttempt = [];
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -130,7 +129,7 @@ test(
   "a daemon launch that fails during a cold boot is retried once the sandbox is ready",
   async () => {
     const session = await coldStartWithStagedTurn();
-    expect(boot.launches).toEqual([false, true]);
+    expect(boot.readyAtLaunchAttempt).toEqual([false, true]);
     expect(session?.status).toBe("active");
   },
   TIMEOUT_MS,
@@ -141,7 +140,7 @@ test(
   async () => {
     boot.failsAfterEarlyReady = true;
     const session = await coldStartWithStagedTurn();
-    expect(boot.launches).toEqual([false, true]);
+    expect(boot.readyAtLaunchAttempt).toEqual([false, true]);
     expect(session?.status).toBe("active");
   },
   TIMEOUT_MS,
