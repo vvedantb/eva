@@ -1,4 +1,5 @@
 import { api } from "@eva/backend";
+import { appLeafName } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconRefresh } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/button";
@@ -62,7 +63,7 @@ export default function CodebasesSettingsScreen() {
                 items={repos.map((repo) => ({
                   key: repo._id,
                   codebase: `${repo.owner}/${repo.name}`,
-                  label: repo.rootDirectory?.split("/").pop() ?? repo.name,
+                  label: appLeafName(repo),
                   checked: repo.hidden !== true,
                 }))}
                 onCheckedChange={(item, checked) => {

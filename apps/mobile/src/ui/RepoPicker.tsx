@@ -1,4 +1,5 @@
 import { api, type Id } from "@eva/backend";
+import { repoDisplayLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconBrandGithub, IconChevronDown } from "@tabler/icons-react-native";
 import { SheetRow } from "@vvedantb/native-ui/primitives";
@@ -43,7 +44,7 @@ export function useRepoParam() {
 }
 
 export function repoName(repo: Repo): string {
-  return repo.label ?? repo.name;
+  return repoDisplayLabel(repo);
 }
 
 export function RepoPicker({
