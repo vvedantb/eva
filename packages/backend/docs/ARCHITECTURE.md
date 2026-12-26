@@ -96,7 +96,7 @@ Every runner reshapes its vendor events into the JSONL line shapes the provider 
 
 **File:** `convex/_sandbox/provider.ts` (contract) + `vercelProvider.ts` (implementation)
 
-Eva runs sandboxes behind a `SandboxClient` / `SandboxHandle` contract. Vercel is the only sandbox provider (`SandboxProviderKind` and `SandboxCredentials` are Vercel-only types, and `_sandbox/factory.ts` has a single `getSandboxClient` path).
+Eva runs sandboxes behind a `SandboxClient` / `SandboxHandle` contract. Vercel is the only provider today. Code outside `_sandbox/vercel*.ts` never touches its SDK: lists, sweeps, audits, snapshots and the terminal all go through the contract, and a lint rule in `.oxlintrc.json` enforces it. A new provider implements `SandboxClient` and `SandboxHandle`, adds its credentials to `SandboxCredentials`, and gets a case in `_sandbox/factory.ts`.
 
 - **Vercel:** Wraps raw `@vercel/sandbox` ^2.4.0; name-addressed, persistent-by-default, stops auto-snapshot, restores sub-second (~0.3s regardless of size).
 

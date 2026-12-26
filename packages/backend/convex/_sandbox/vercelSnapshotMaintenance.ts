@@ -6,12 +6,12 @@ import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { resolveSandboxCredentialsOnly } from "../envVarResolver";
-import { getSandboxHandle, ensureSandboxRunning } from "./helpers";
-import { unwrapVercelSandbox } from "../_sandbox/vercelProvider";
+import { getSandboxHandle, ensureSandboxRunning } from "../_sandbox_runtime/helpers";
+import { unwrapVercelSandbox } from "./vercelProvider";
 import {
   KEEP_LAST_SNAPSHOTS,
   SNAPSHOT_TTL_MS,
-} from "../_sandbox/vercelSnapshotOptions";
+} from "./vercelSnapshotOptions";
 import { errorMessage } from "@vvedantb/server";
 
 function snapshotStillExpiring(expiresAt: number | null | undefined): boolean {

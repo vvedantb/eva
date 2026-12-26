@@ -4,7 +4,7 @@ import {
   internalMutation,
   internalQuery,
 } from "./_generated/server";
-import { SANDBOX_DELETE_GRACE_MS } from "./_sandbox/vercelSnapshotOptions";
+import { SANDBOX_DELETE_GRACE_MS } from "./_sandbox/deleteGrace";
 import {
   READ_PAGE_SIZE,
   pagedReader,

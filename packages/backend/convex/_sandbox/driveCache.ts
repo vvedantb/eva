@@ -1,5 +1,3 @@
-import { SANDBOX_REGION } from "./vercelRegion";
-
 export const DRIVE_MOUNT_PATH = "/eva-drive";
 
 export const DRIVE_CACHE_ROOT = "/eva-cache";
@@ -41,23 +39,6 @@ export const DRIVE_CACHE_READER = "reader";
 export type DriveCacheRole =
   | typeof DRIVE_CACHE_WRITER
   | typeof DRIVE_CACHE_READER;
-
-/**
- * Drive name for a repo's cache. Names are unique per Vercel project, and
- * `repoId` is a stable Convex id, so this is the natural key. Prefixed so the
- * drives are identifiable in the Vercel dashboard alongside non-eva drives.
- *
- * The region is part of the name because a Drive is pinned to the region it
- * was created in, and a name can exist in one region only. The first Drives
- * were created in iad1 (2026-10-06); sandboxes moved to cdg1 the next day, and
- * from then on every `getOrCreate` failed with "409 already exists in a
- * different region", so no sandbox mounted its Drive. With the region in
- * the name, each region has its own Drive, and a move of
- * {@link SANDBOX_REGION} creates a new Drive instead of failing.
- */
-export function driveCacheName(repoId: string): string {
-  return `eva-${SANDBOX_REGION}-${repoId}`;
-}
 
 /**
  * Environment that points the three package managers at {@link DRIVE_CACHE_ROOT}.

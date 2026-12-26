@@ -129,7 +129,7 @@ Consumers: the prompt tells the agent to `set -a && . ./.env.eva && set +a` befo
 - Primary: unchanged. Its `devCommand`/`devPort` auto-start into the Preview Console.
 - Linked: only when the `sessionRepos` row carries an explicit `devCommand` and `devPort` — there is no framework auto-detection for linked repos. `launchLinkedRepoDevServerInVercelConsole` starts it in its own tmux session keyed `session-<id>-<repoName>`, sourcing that repo's `.env.eva` first.
 - Started from `prepareLinkedRepo` on create (the earliest point the clone exists) and from the resume path for rows that already have `clonedAt`.
-- **Ports:** the sandbox still exposes only the fixed `VERCEL_DEFAULT_EXPOSED_PORTS` set (`3000, 8080, 6080, 54321`). A linked repo's `devPort` must be one of those to be reachable. *Differs from plan 2.10, which called for passing the union of linked ports at sandbox create.*
+- **Ports:** the sandbox still exposes only the fixed `VERCEL_DEFAULT_EXPOSED_PORTS` set in `_sandbox/vercelProvider.ts` (`3000, 8080, 6080, 54321`). A linked repo's `devPort` must be one of those to be reachable. *Differs from plan 2.10, which called for passing the union of linked ports at sandbox create.*
 
 ## Group snapshots
 

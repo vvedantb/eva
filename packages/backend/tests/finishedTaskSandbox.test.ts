@@ -4,7 +4,7 @@ import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
-import { SANDBOX_DELETE_GRACE_MS } from "../convex/_sandbox/vercelSnapshotOptions";
+import { SANDBOX_DELETE_GRACE_MS } from "../convex/_sandbox/deleteGrace";
 import { modules } from "./_helpers/convexModules";
 import { insertProjectSession } from "./_helpers/sessions";
 

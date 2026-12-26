@@ -1,8 +1,7 @@
 "use node";
 
-import type { Sandbox } from "@vercel/sandbox";
 import type { SandboxHandle } from "../_sandbox/provider";
-import { ensureEvaEnvInteractiveHookScript } from "../_sandbox/vercelEnvFile";
+import { ensureEvaEnvInteractiveHookScript } from "../_sandbox/evaEnvFile";
 import {
   PACKAGE_HELPER_SCRIPT,
   pkgInstall,
@@ -10,13 +9,7 @@ import {
 import { tmuxSessionName } from "./consoleSessionName";
 import { errorMessage } from "@vvedantb/server";
 
-function buildVercelInteractiveWsUrl(url: string, token: string): string {
-  const parsed = new URL(url);
-  parsed.searchParams.set("token", token);
-  return parsed.toString();
-}
-
-export async function ensureVercelSharedTerminal(
+export async function ensureSharedTerminal(
   handle: SandboxHandle,
   ptyInstanceId: string | undefined,
 ): Promise<{ sessionName: string; isNewPty: boolean; initialOutput: string }> {
@@ -32,7 +25,7 @@ export async function ensureVercelSharedTerminal(
     });
   } catch (error) {
     console.warn(
-      `[vercel] ensureEvaEnvInteractiveHook failed on ${handle.id}: ${errorMessage(error)}`,
+      `[sandbox] ensureEvaEnvInteractiveHook failed on ${handle.id}: ${errorMessage(error)}`,
     );
   }
   const existing = await handle.exec(
@@ -51,17 +44,5 @@ export async function ensureVercelSharedTerminal(
           )
         ).output
       : "",
-  };
-}
-
-export async function connectVercelInteractive(
-  sandbox: Sandbox,
-  ptySessionId: string,
-): Promise<{ wsUrl: string; ptySessionId: string; authToken: string }> {
-  const { url, token } = await sandbox.openInteractive();
-  return {
-    wsUrl: buildVercelInteractiveWsUrl(url, token),
-    ptySessionId,
-    authToken: token,
   };
 }

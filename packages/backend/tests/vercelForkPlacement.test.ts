@@ -12,11 +12,13 @@ const sdk = (() => {
     sourceLookupFails: boolean;
     snapshotRegions: Map<string, string[]>;
     forkOpts: ForkOpts[];
+    driveNames: string[];
   } = {
     sourceSnapshotId: undefined,
     sourceLookupFails: false,
     snapshotRegions: new Map(),
     forkOpts: [],
+    driveNames: [],
   };
   return state;
 })();
@@ -38,7 +40,8 @@ mock.module("@vercel/sandbox", () => ({
     }),
   },
   Drive: class Drive {
-    static async getOrCreate() {
+    static async getOrCreate({ name }: { name: string }) {
+      sdk.driveNames.push(name);
       return new Drive();
     }
     snapshot() {
@@ -61,7 +64,7 @@ const forkOnce = async () => {
       forkFrom: "source-sbx",
       envVars: {},
       lifecycle: { autoStopMinutes: 30 },
-      mounts: [{ volumeName: "cache", path: "/cache", mode: "read-write" }],
+      mounts: [{ volumeKey: "cache", path: "/cache", mode: "read-write" }],
     }),
   ).rejects.toThrow(/fork stubbed/);
   return sdk.forkOpts[0];
@@ -72,6 +75,7 @@ beforeEach(() => {
   sdk.sourceLookupFails = false;
   sdk.snapshotRegions.clear();
   sdk.forkOpts.length = 0;
+  sdk.driveNames.length = 0;
 });
 
 describe("VercelSandboxClient.create with forkFrom", () => {
@@ -89,6 +93,7 @@ describe("VercelSandboxClient.create with forkFrom", () => {
     const opts = await forkOnce();
     expect(opts?.region).toBe(SANDBOX_REGION);
     expect(opts?.mounts).toHaveProperty("/cache");
+    expect(sdk.driveNames).toEqual([`eva-${SANDBOX_REGION}-cache`]);
   });
 
   test("a failed source lookup falls back to the default region", async () => {

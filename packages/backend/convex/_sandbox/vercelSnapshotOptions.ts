@@ -8,8 +8,6 @@ export const SNAPSHOT_TTL_MS = 0;
  */
 export const EPHEMERAL_SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000;
 
-export const SANDBOX_DELETE_GRACE_MS = 48 * 60 * 60 * 1000;
-
 /**
  * Cap auto-snapshots (on stop) and explicit `snapshot()` calls to one per
  * sandbox lineage, deleting older ones immediately. Without this, persistent
