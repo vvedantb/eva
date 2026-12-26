@@ -1,3 +1,4 @@
+import { SANDBOX_PROVIDER_OPTIONS } from "@eva/shared";
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Id } from "../_generated/dataModel";
 
@@ -30,6 +31,14 @@ export type EnvVarEntry = {
   seedOnly?: boolean;
 };
 
+function isSandboxProviderKey(key: string): boolean {
+  return SANDBOX_PROVIDER_OPTIONS.some(({ envKey }) => envKey === key);
+}
+
+/**
+ * Adds or replaces one entry. A sandbox provider's key controls every sandbox
+ * in its account, so it stays out of sandboxes until someone allows it there.
+ */
 export function upsertEnvVarEntry(
   vars: EnvVarEntry[],
   entry: EnvVarEntry,
@@ -38,7 +47,10 @@ export function upsertEnvVarEntry(
   const next = vars.filter((candidate) => candidate.key !== entry.key);
   const keepSeedOnly =
     existing?.seedOnly === true && entry.sandboxExclude === true;
-  next.push(keepSeedOnly ? { ...entry, seedOnly: true } : entry);
+  if (keepSeedOnly) next.push({ ...entry, seedOnly: true });
+  else if (isSandboxProviderKey(entry.key)) {
+    next.push({ ...entry, sandboxExclude: existing?.sandboxExclude ?? true });
+  } else next.push(entry);
   return next;
 }
 

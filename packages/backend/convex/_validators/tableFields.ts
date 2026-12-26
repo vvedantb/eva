@@ -835,6 +835,11 @@ export const sandboxSizeValidator = v.union(
   v.literal("large"),
 );
 
+export const sandboxProviderValidator = v.union(
+  v.literal("vercel"),
+  v.literal("agent37"),
+);
+
 export const githubRepoFields = {
   owner: v.string(),
   name: v.string(),
@@ -856,6 +861,7 @@ export const githubRepoFields = {
   sandboxReadExcluded: v.optional(v.boolean()),
   agentMemoryEnabled: v.optional(v.boolean()),
   sandboxSize: v.optional(sandboxSizeValidator),
+  sandboxProvider: v.optional(sandboxProviderValidator),
   hidden: v.optional(v.boolean()),
   deploymentProjectName: v.optional(v.string()),
   domains: v.optional(v.array(v.string())),
@@ -1782,6 +1788,7 @@ export const repoSnapshotFields = {
   buildCommands: v.optional(v.array(v.string())),
   seedCommands: v.optional(v.array(v.string())),
   baseSnapshotId: v.optional(v.string()),
+  otherBaseSnapshotIds: v.optional(v.array(v.string())),
   createdAt: v.number(),
   updatedAt: v.number(),
 };

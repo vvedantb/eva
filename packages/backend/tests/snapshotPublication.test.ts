@@ -139,3 +139,43 @@ test("only the latest running build can publish, including during rollout", asyn
     ).toEqual({ kind: "rejected", discard: true });
   }
 });
+
+test("a build on another provider keeps the base snapshot that sibling apps boot from", async () => {
+  const { t, repoId, repoSnapshotId, buildId } = await fixture();
+  const siblingId = await t.run(async (ctx) => {
+    await ctx.db.patch(repoId, { sandboxProvider: "agent37" });
+    const repo = await ctx.db.get(repoId);
+    if (!repo) throw new Error("missing fixture");
+    return ctx.db.insert("githubRepos", {
+      owner: repo.owner,
+      name: repo.name,
+      installationId: 1,
+      githubId: 1,
+      connectedBy: repo.connectedBy,
+      rootDirectory: "apps/sibling",
+    });
+  });
+  const boot = (id: typeof repoId) =>
+    t.query(internal.repoSnapshots.getRepoSnapshotName, { repoId: id });
+  const publish = (baseSnapshotId: string) =>
+    t.mutation(internal.repoSnapshots.setBaseSnapshotId, {
+      buildId,
+      repoSnapshotId,
+      baseSnapshotId,
+    });
+
+  expect(await boot(repoId)).toBeNull();
+  expect(await publish("agent37_one")).toEqual({
+    kind: "published",
+    previous: null,
+  });
+  expect(await publish("agent37_two")).toEqual({
+    kind: "published",
+    previous: "agent37_one",
+  });
+  expect(await boot(repoId)).toEqual({ snapshotName: "agent37_two" });
+  expect(await boot(siblingId)).toEqual({ snapshotName: "base-original" });
+  expect(
+    (await t.query(internal.repoSnapshots.listAllProtectedSnapshotIds, {})).sort(),
+  ).toEqual(["agent37_two", "base-original", "seed-original"]);
+});

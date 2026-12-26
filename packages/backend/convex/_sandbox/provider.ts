@@ -1,6 +1,13 @@
 import type { DesktopStreamer } from "./desktopStreamer";
 
-export type SandboxProviderKind = "vercel";
+import {
+  DEFAULT_PREVIEW_PORT,
+  DESKTOP_PORT,
+  EDITOR_PORT,
+  type SandboxProviderKind,
+} from "@eva/shared";
+
+export type { SandboxProviderKind };
 
 export type SandboxState =
   | "running"
@@ -49,6 +56,14 @@ export interface SandboxMount {
 
 export const COORDINATOR_VCPUS = 2;
 
+/** Ports each sandbox exposes from the start. 54321 is Supabase's API. */
+export const DEFAULT_EXPOSED_PORTS: ReadonlyArray<number> = [
+  DEFAULT_PREVIEW_PORT,
+  EDITOR_PORT,
+  DESKTOP_PORT,
+  54321,
+];
+
 export interface SandboxCreateParams {
   snapshot?: string;
   forkFrom?: string;
@@ -77,7 +92,10 @@ export interface PreviewUrl {
   port: number;
 }
 
-/** A new interactive shell that the browser connects to directly. */
+/**
+ * A new interactive shell that the browser connects to directly. `protocol`
+ * names the messages on the socket; every provider speaks Vercel's.
+ */
 export interface SandboxTerminal {
   protocol: "vercel";
   wsUrl: string;
@@ -100,8 +118,13 @@ export interface SandboxDesktop {
   stop(): Promise<void>;
 }
 
+/**
+ * One sandbox. `swapFilePath` is set when the provider cannot swap on the root
+ * file system.
+ */
 export interface SandboxHandle {
   readonly id: string;
+  readonly swapFilePath?: string;
   readonly cpu?: number;
   readonly memory?: number;
   readonly disk?: number;
@@ -191,13 +214,28 @@ export interface SandboxClient {
   auditPolicies(deployment: string): AsyncIterable<SandboxPolicyAudit>;
 }
 
-export type SandboxCredentials = {
-  kind: "vercel";
-  token: string;
-  teamId: string;
-  projectId: string;
+export type SandboxProviderCredentials =
+  | { kind: "vercel"; token: string; teamId: string; projectId: string }
+  | { kind: "agent37"; apiKey: string };
+
+/**
+ * Keys for every provider an app can reach. New sandboxes go to `newOn`; the
+ * other keys serve sandboxes made before the app's setting changed. `newOn`
+ * can lack a key: then only existing sandboxes can be reached.
+ */
+export interface SandboxCredentials {
+  newOn: SandboxProviderKind;
+  available: SandboxProviderCredentials[];
   vcpus: number;
-};
+}
+
+/** The snapshot a create asked for is gone, so the caller clones instead. */
+export class SandboxSnapshotMissingError extends Error {
+  constructor(ref: string) {
+    super(`Sandbox snapshot ${ref} does not exist`);
+    this.name = "SandboxSnapshotMissingError";
+  }
+}
 
 /**
  * A failure of the *provider client itself* — the HTTP call to the sandbox API

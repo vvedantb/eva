@@ -1,6 +1,7 @@
 import {
   MAX_CHAT_ATTACHMENTS,
   MAX_CHAT_ATTACHMENT_BYTES,
+  SANDBOX_PROVIDER_OPTIONS,
   SANDBOX_SIZE_OPTIONS,
   repoBasePath,
 } from "@eva/shared";
@@ -53,6 +54,9 @@ export function buildEvaInfoContent(hydration: SystemSkillHydration): string {
   const sandboxSizes = SANDBOX_SIZE_OPTIONS.map(({ label }) => label).join(
     ", ",
   );
+  const sandboxProviders = SANDBOX_PROVIDER_OPTIONS.map(
+    ({ label }) => label,
+  ).join(" or ");
 
   return `# eva-info
 
@@ -125,6 +129,7 @@ The sandbox is the cloud machine behind a chat. Eva calls it awake or asleep.
 - Files survive sleep. Running processes do not, so the dev server starts again on wake.
 - An Eva admin sets the idle times and an optional daily stop in [Sandboxes](/settings/sandboxes). [Sandbox status](/settings/sandbox-status) lists what is awake.
 - Sizes: ${sandboxSizes}. Change the size in [Repository](${appSettings}/config). It applies to new sandboxes.
+- Provider: the service that runs the app's sandboxes. Choose ${sandboxProviders} in [Repository](${appSettings}/config). It applies to new sandboxes, and existing chats stay on the provider they started on. A change rebuilds the snapshot; until that build ends, new sandboxes start more slowly. Agent37 needs \`AGENT37_API_KEY\` on the app or its team in environment variables.
 
 Tabs beside the chat:
 - Properties: the session's status, priority, base branch, labels and project. On the phone it is a tab above the chat.

@@ -108,6 +108,11 @@ export {
   type SandboxSize,
 } from "./sandboxSize";
 export {
+  DEFAULT_SANDBOX_PROVIDER,
+  SANDBOX_PROVIDER_OPTIONS,
+  type SandboxProviderKind,
+} from "./sandboxProvider";
+export {
   DEFAULT_PREVIEW_PORT,
   DESKTOP_PORT,
   EDITOR_PORT,

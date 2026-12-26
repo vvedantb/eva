@@ -1,10 +1,17 @@
 "use node";
 
-import type { SandboxClient, SandboxCredentials } from "./provider";
+import { createAgent37Client } from "./agent37Provider";
+import type {
+  SandboxClient,
+  SandboxCredentials,
+  SandboxProviderCredentials,
+} from "./provider";
+import { RoutingSandboxClient } from "./routingClient";
 import { createVercelClient } from "./vercelProvider";
 
-export function getSandboxClient(
-  credentials: SandboxCredentials,
+function providerClient(
+  credentials: SandboxProviderCredentials,
+  vcpus: number,
 ): SandboxClient {
   switch (credentials.kind) {
     case "vercel":
@@ -14,7 +21,21 @@ export function getSandboxClient(
           teamId: credentials.teamId,
           projectId: credentials.projectId,
         },
-        credentials.vcpus,
+        vcpus,
       );
+    case "agent37":
+      return createAgent37Client(credentials.apiKey, vcpus);
   }
+}
+
+/** One client over every provider the app has keys for. */
+export function getSandboxClient(
+  credentials: SandboxCredentials,
+): SandboxClient {
+  return new RoutingSandboxClient(
+    credentials.newOn,
+    credentials.available.map((entry) =>
+      providerClient(entry, credentials.vcpus),
+    ),
+  );
 }

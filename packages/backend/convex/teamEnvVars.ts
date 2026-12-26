@@ -88,7 +88,7 @@ export const upsertVarInternal = internalMutation({
     } else {
       await ctx.db.insert("teamEnvVars", {
         teamId: args.teamId,
-        vars: [newEntry],
+        vars: upsertEnvVarEntry([], newEntry),
         updatedAt: Date.now(),
       });
     }

@@ -93,10 +93,10 @@ mock.module("@vercel/sandbox", () => ({
 }));
 
 const credentials = {
-  kind: "vercel",
-  token: "t",
-  teamId: "team",
-  projectId: "project",
+  newOn: "vercel",
+  available: [
+    { kind: "vercel", token: "t", teamId: "team", projectId: "project" },
+  ],
   vcpus: 8,
 } as const;
 const realResolver = { ...EnvVarResolver };

@@ -25,6 +25,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { BaseBranchChip } from "@/chat/BranchChips";
 import { ModelChip } from "@/chat/ModelChip";
+import { SandboxProviderField } from "@/settings/SandboxProviderField";
 import { useUpdateRepoConfig } from "@/settings/useUpdateRepoConfig";
 import { SwitchRow } from "@/ui/SwitchRow";
 import { AveRepoSwitchRow } from "@/settings/AveRepoSwitchRow";
@@ -140,6 +141,7 @@ function RepositorySettings({ repo }: { repo: Repo }) {
               />
             </SettingsField>
           ) : null}
+          <SandboxProviderField repo={repo} />
           <SettingsField label="Sandbox size" description="Applies to new sandboxes.">
             <View>
               {SANDBOX_SIZE_OPTIONS.map((size) => (

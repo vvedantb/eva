@@ -1,0 +1,54 @@
+import { expect, test } from "bun:test";
+import type {
+  SandboxClient,
+  SandboxProviderKind,
+  SandboxSnapshotListing,
+} from "../convex/_sandbox/provider";
+import { RoutingSandboxClient } from "../convex/_sandbox/routingClient";
+
+function provider(
+  kind: SandboxProviderKind,
+  snapshots: string[] | Error,
+): SandboxClient {
+  const unused = async () => {
+    throw new Error(`${kind} was asked`);
+  };
+  async function* none() {}
+  return {
+    kind,
+    accountKey: kind,
+    create: unused,
+    get: unused,
+    getSnapshot: unused,
+    deleteSnapshot: unused,
+    deleteReadySnapshot: unused,
+    list: none,
+    auditPolicies: none,
+    async *listSnapshots(): AsyncGenerator<SandboxSnapshotListing> {
+      if (snapshots instanceof Error) throw snapshots;
+      for (const id of snapshots) yield { id, status: "ready", lastUsedAt: 0 };
+    },
+  };
+}
+
+test("a listing fails when one provider cannot be read, so no sweep trusts half a list", async () => {
+  const client = new RoutingSandboxClient("agent37", [
+    provider("agent37", ["agent37_a"]),
+    provider("vercel", new Error("outage")),
+  ]);
+  const read = async () => {
+    for await (const _row of client.listSnapshots());
+  };
+  await expect(read()).rejects.toThrow("outage");
+});
+
+test("an existing sandbox goes to the provider in its id, whatever the app uses now", async () => {
+  const both = new RoutingSandboxClient("vercel", [
+    provider("vercel", []),
+    provider("agent37", []),
+  ]);
+  await expect(both.get("agent37_x")).rejects.toThrow("agent37 was asked");
+  await expect(both.get("sbx_x")).rejects.toThrow("vercel was asked");
+  const noKey = new RoutingSandboxClient("vercel", [provider("vercel", [])]);
+  await expect(noKey.get("agent37_x")).rejects.toThrow("AGENT37_API_KEY");
+});

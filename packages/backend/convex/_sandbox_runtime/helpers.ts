@@ -34,6 +34,7 @@ import {
   buildDockerSockPerms,
 } from "./dockerBootstrap";
 import { getSandboxClient } from "../_sandbox/factory";
+import { sandboxProviderOf } from "../_sandbox/sandboxRef";
 import { launchScript } from "./launch";
 import type { LinkedRepoEnvRow } from "./linkedReposEnv";
 import { ensureSwapFile } from "./swap";
@@ -418,9 +419,13 @@ export async function resolveSandboxContext(
         : null,
     ]);
   const client = getSandboxClient(credentials);
-  let snapshotName = groupSnapshotName || repoSnapshot?.snapshotName;
+  const usableGroupSnapshot =
+    groupSnapshotName && sandboxProviderOf(groupSnapshotName) === client.kind
+      ? groupSnapshotName
+      : null;
+  let snapshotName = usableGroupSnapshot ?? repoSnapshot?.snapshotName;
   if (
-    !groupSnapshotName &&
+    !usableGroupSnapshot &&
     opts?.branch &&
     repoSnapshot?.seededFingerprint
   ) {
