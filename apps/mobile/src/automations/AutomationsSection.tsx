@@ -13,6 +13,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AutomationRowSheet, type RowSheet } from "@/automations/AutomationRowSheet";
 import { AppMark, type App } from "@/ui/AppFilter";
 import { repoName } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
@@ -112,22 +113,27 @@ function AutomationListRow({ automation, label }: { automation: AutomationRow & 
   const router = useRouter();
   const theme = EVA_THEME[useScheme()];
   const { app } = automation;
+  const [sheet, setSheet] = useState<RowSheet>("closed");
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${label}, ${automation.enabled ? "on" : "off"}`}
-      onPress={() => router.push({ pathname: "/automation/[automationId]", params: { automationId: automation._id, repo: app._id } })}
-      className="min-h-14 flex-row items-center gap-3 px-4 py-2 active:opacity-70"
-    >
-      <AppMark app={app} size={14} />
-      <Text
-        numberOfLines={1}
-        className="font-instrument-sans min-w-0 flex-1 text-sm"
-        style={{ color: automation.enabled ? theme.foreground : theme.mutedForeground }}
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, ${automation.enabled ? "on" : "off"}`}
+        onPress={() => router.push({ pathname: "/automation/[automationId]", params: { automationId: automation._id, repo: app._id } })}
+        onLongPress={() => setSheet("actions")}
+        className="min-h-14 flex-row items-center gap-3 px-4 py-2 active:opacity-70"
       >
-        {label}
-      </Text>
-    </Pressable>
+        <AppMark app={app} size={14} />
+        <Text
+          numberOfLines={1}
+          className="font-instrument-sans min-w-0 flex-1 text-sm"
+          style={{ color: automation.enabled ? theme.foreground : theme.mutedForeground }}
+        >
+          {label}
+        </Text>
+      </Pressable>
+      <AutomationRowSheet automation={automation} sheet={sheet} onChange={setSheet} />
+    </>
   );
 }
 

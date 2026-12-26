@@ -20,6 +20,7 @@ import {
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { AppLogo } from "@/lib/components/AppLogo";
+import { AutomationContextMenu } from "@/lib/components/sidebar/_components/AutomationContextMenu";
 import { perRepoQueries } from "@/lib/components/sidebar/_utils/perRepoQueries";
 import {
   automationMatchesPath,
@@ -255,36 +256,38 @@ function AutomationRow({
       isActive={isSelected}
       className="group"
     >
-      <SidebarListHoverCard
-        title={automation.title}
-        preview={sidebarTextPreview(automation.description)}
-        createdAt={automation.createdAt}
-        userId={automation.createdBy}
-      >
-        <Link
-          to={href}
-          onClick={onNavigate}
-          className={sidebarNavLinkClass(isSelected)}
+      <AutomationContextMenu automation={automation} href={href}>
+        <SidebarListHoverCard
+          title={automation.title}
+          preview={sidebarTextPreview(automation.description)}
+          createdAt={automation.createdAt}
+          userId={automation.createdBy}
         >
-          <span
-            className={SESSIONS_LEADING_SLOT}
-            title={repoDisplayLabel(app)}
+          <Link
+            to={href}
+            onClick={onNavigate}
+            className={sidebarNavLinkClass(isSelected)}
           >
-            <AppLogo repo={app} size={14} />
-          </span>
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate",
-              !automation.enabled && "text-muted-foreground",
+            <span
+              className={SESSIONS_LEADING_SLOT}
+              title={repoDisplayLabel(app)}
+            >
+              <AppLogo repo={app} size={14} />
+            </span>
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate",
+                !automation.enabled && "text-muted-foreground",
+              )}
+            >
+              {label}
+            </span>
+            {label === automation.title && automation.systemKey !== undefined && (
+              <SystemIcon />
             )}
-          >
-            {label}
-          </span>
-          {label === automation.title && automation.systemKey !== undefined && (
-            <SystemIcon />
-          )}
-        </Link>
-      </SidebarListHoverCard>
+          </Link>
+        </SidebarListHoverCard>
+      </AutomationContextMenu>
     </SharedLayoutNavSurface>
   );
 }
