@@ -86,12 +86,12 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
 function LandingHeroCompact() {
   return (
     <section className="relative px-5 py-20 text-center sm:px-8 sm:py-28">
-      <h1 className="landing-hero-headline mx-auto max-w-3xl text-balance text-3xl text-foreground sm:text-4xl md:text-5xl">
+      <h1 className="landing-hero-headline mx-auto max-w-3xl text-balance text-3xl text-foreground [text-shadow:0_2px_30px_rgba(0,0,0,0.4)] sm:text-4xl md:text-5xl">
         Think it. Sleep on it.
         <br />
         Eva gets it done.
       </h1>
-      <p className="mx-auto mt-4 max-w-lg text-pretty text-base text-muted-foreground">
+      <p className="mx-auto mt-4 max-w-lg text-pretty text-base text-foreground/90 [text-shadow:0_1px_14px_rgba(6,6,6,0.9),0_1px_3px_rgba(6,6,6,0.85)]">
         {LANDING_HERO.compactLede}
       </p>
       <div className="mt-7 flex justify-center">
