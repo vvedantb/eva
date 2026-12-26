@@ -30,5 +30,10 @@ systemd-inhibit --list --no-pager | grep Eva
 bash -c "set -o pipefail; $(bun "$server" "$address" command unix)"
 wait_until 'the setup can run again' '[ "$(starts)" = 2 ]'
 
+if bash -c "set -o pipefail; $(bun "$server" "$address" command unix b)"; then
+  echo 'A second link replaced the first'; exit 1
+fi
+state | grep -q 'already in Eva'
+
 curl -fsS -X POST "$site/remove"
 wait_until 'the service is gone after the removal' '[ ! -e /etc/systemd/system/eva-awake.service ] && [ ! -e /var/lib/eva ]'

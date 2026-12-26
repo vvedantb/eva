@@ -7,7 +7,7 @@ export interface ComputerFacts {
   lastSeenAt?: number;
   system?: { platform: string; vcpus: number; memoryGb: number };
   setup?:
-    | { kind: "installing"; step: ComputerInstallStep }
+    | { kind: "installing"; step: ComputerInstallStep; at: number }
     | { kind: "preparing" }
     | { kind: "ready" }
     | { kind: "failed"; error: string };
@@ -19,6 +19,9 @@ export type ComputerStatus =
   | { kind: "preparing"; label: string }
   | { kind: "failed"; label: string }
   | { kind: "ready"; label: string };
+
+/** A slow line needs minutes for one step, but a closed terminal never reports. */
+const INSTALL_STEP_MAX_MS = 20 * 60_000;
 
 const INSTALL_STEP_LABELS: Record<ComputerInstallStep, string> = {
   linux: "Setting up Linux",
@@ -34,6 +37,9 @@ export function computerStatus(
 ): ComputerStatus {
   const { lastSeenAt, setup } = computer;
   if (setup?.kind === "installing") {
+    if (setup.step !== "restart" && now - setup.at > INSTALL_STEP_MAX_MS) {
+      return { kind: "failed", label: "Set-up stopped. Run the command again." };
+    }
     return { kind: "preparing", label: INSTALL_STEP_LABELS[setup.step] };
   }
   if (lastSeenAt === undefined) {

@@ -24,11 +24,11 @@ function Wait-Until([string]$what, [int]$seconds, [scriptblock]$test) {
   Write-Host "OK: $what"
 }
 
-function Invoke-Setup {
+function Invoke-Setup([string]$letter = 'a') {
   $file = Join-Path $env:TEMP 'eva-setup.cmd'
-  Set-Content $file "@$(bun $server $address command windows)" -Encoding Ascii
-  cmd.exe /c $file
-  if ($LASTEXITCODE -ne 0) { throw "The setup ended with code $LASTEXITCODE" }
+  Set-Content $file "@$(bun $server $address command windows $letter)" -Encoding Ascii
+  cmd.exe /c $file | Out-Host
+  $LASTEXITCODE -eq 0
 }
 
 # Linux reaches the fake Eva through the firewall of this computer. The real Eva is on the internet.
@@ -38,7 +38,7 @@ try {
   Wait-Until 'the fake Eva answers' 30 { try { Get-State } catch { $false } }
 
   $watch = [Diagnostics.Stopwatch]::StartNew()
-  Invoke-Setup
+  if (-not (Invoke-Setup)) { throw 'The setup failed' }
   Wait-Until 'the runner starts and reaches Docker' 120 { (Get-State).starts.Count -eq 1 }
   Write-Host "Set up in $([int]$watch.Elapsed.TotalSeconds) seconds"
   $state = Get-State
@@ -52,8 +52,11 @@ try {
   Wait-Until 'the runner comes back after Linux stopped' 120 { (Get-State).starts.Count -gt $starts }
 
   $starts = (Get-State).starts.Count
-  Invoke-Setup
+  if (-not (Invoke-Setup)) { throw 'The second setup failed' }
   Wait-Until 'the setup can run again' 120 { (Get-State).starts.Count -gt $starts }
+
+  if (Invoke-Setup 'b') { throw 'A second link replaced the first' }
+  if ((Get-State).progress[-1] -notmatch 'already in Eva') { throw 'The refusal does not say why' }
 
   Invoke-RestMethod "$site/remove" -Method Post
   Wait-Until 'the folder is gone after the removal' 120 { -not (Test-Path $folder) }

@@ -271,14 +271,14 @@ describe("chats on a person's own computer", () => {
     expect(await status()).toBe("stopping");
   });
 
-  test("removing a computer ends its access and drops its waiting commands", async () => {
+  test("removing a computer ends its access, drops its waiting commands and tells it to clean up", async () => {
     const { t, owner, computerId } = await fixture();
     await t.mutation(internal.computers.enqueue, { computerId, request: new ArrayBuffer(1) });
     const before = await t.query(api.computers.inbox, { token: TOKEN });
-    expect(before?.commands).toHaveLength(1);
+    expect(before).toMatchObject({ kind: "linked", commands: [{}] });
     expect(await t.query(api.computers.inbox, { token: "b".repeat(64) })).toBeNull();
     await owner.mutation(api.computers.remove, { computerId });
-    expect(await t.query(api.computers.inbox, { token: TOKEN })).toBeNull();
+    expect(await t.query(api.computers.inbox, { token: TOKEN })).toEqual({ kind: "removed", computerId });
     expect(await t.run((ctx) => ctx.db.query("computerCommands").collect())).toEqual([]);
   });
 

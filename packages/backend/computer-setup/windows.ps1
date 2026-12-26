@@ -14,6 +14,8 @@ $lidFile = Join-Path $folder 'lid'
 $wsl = Join-Path $env:ProgramFiles 'WSL\wsl.exe'
 $archive = Join-Path $folder 'linux.tar.gz'
 $minFreeGb = 20
+# setupScript.ts ends the Linux part with this code when the computer is gone from Eva.
+$expired = 42
 
 $arch = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').PROCESSOR_ARCHITECTURE
 if ($arch -eq 'ARM64') {
@@ -129,7 +131,10 @@ function Install-EvaLinux {
     $problem = Import-EvaLinux
     if (-not $problem) { return }
   }
-  if (Test-Restarted) { throw "Linux did not start. $problem" }
+  if (Test-Restarted) {
+    Remove-Item $restarted -Force
+    throw "Linux did not start. $problem"
+  }
   if ((Install-Wsl) -or (Import-EvaLinux)) { Restart-ToContinue }
 }
 
@@ -168,7 +173,12 @@ function Install-Eva {
 
   Start-Step 'docker' 'Installing Docker'
   $output = Invoke-Wsl -d Eva -u root --exec sh -c "set -o pipefail; wget -qO- --header 'Authorization: Bearer $token' '$site/computer/setup/wsl' | sh"
-  if ($LASTEXITCODE -ne 0) { throw "Docker did not install. $(($output | Select-Object -Last 3) -join ' ')" }
+  $code = $LASTEXITCODE
+  if ($code -eq $expired) {
+    $null = Invoke-Wsl --unregister Eva
+    Remove-Item $folder -Recurse -Force
+  }
+  if ($code -ne 0) { throw (($output | Select-Object -Last 3) -join ' ') }
   $null = Invoke-Wsl --terminate Eva
 
   Start-Step 'connect' 'Connecting to Eva'

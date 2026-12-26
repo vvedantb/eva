@@ -34,10 +34,14 @@ export function setupScript(name: string, target: SetupTarget): string | null {
     .replaceAll("__TOKEN__", target.token);
 }
 
+/** `windows.ps1` reads it, to undo a set-up whose computer is gone from Eva. */
+const EXPIRED_EXIT_CODE = 42;
+
 /** For a computer that the person removed, or a token that never existed. */
 export function expiredSetupScript(name: string): string {
   const message = "This command has expired. In Eva, select Add computer again.";
-  return name === "windows" ? `Write-Host '${message}'` : `echo '${message}'; exit 1`;
+  if (name === "windows") return `Write-Host '${message}'`;
+  return `echo '${message}'; exit ${EXPIRED_EXIT_CODE}`;
 }
 
 /**

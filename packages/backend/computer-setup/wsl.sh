@@ -33,6 +33,11 @@ until docker info >/dev/null 2>&1; do
   [ "$tries" -lt 60 ] || { tail -n 3 /var/log/dockerd.log; exit 1; }
   sleep 1
 done
+linked=$(docker inspect eva -f '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^EVA_TOKEN=//p')
+if [ -n "$linked" ] && [ "$linked" != '__TOKEN__' ]; then
+  echo 'This computer is already in Eva. Remove it there first, then run this command again.'
+  exit 1
+fi
 docker rm -f eva >/dev/null 2>&1 || true
 docker run -v /eva:/eva __RUN_ARGS__ >/dev/null
 

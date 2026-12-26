@@ -5,13 +5,45 @@ token='__TOKEN__'
 step=docker
 
 report() {
-  problem=$(printf '%s' "${1:-}" | tr -d '"\\\n')
+  problem=$(printf '%s' "${1:-}" | tail -c 400 | tr '\n\t' '  ' | tr -cd '[:print:]' | tr -d '"\\')
   curl -fsS -m 10 -X POST "$site/computer/progress" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
     -d "{\"name\":\"$(hostname | tr -d '"\\')\",\"step\":\"$step\",\"problem\":\"$problem\"}" >/dev/null 2>&1 || true
 }
 fail() { report "$1"; echo "$1" >&2; exit 1; }
 
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+
+# Holds sleep off while the computer is plugged in, until the person removes it
+# in Eva. Then the service deletes itself.
+stay_awake() {
+  as_root tee /var/lib/eva/awake.sh >/dev/null <<'AWAKE'
+plugged_in() { ! grep -qs Discharging /sys/class/power_supply/*/status; }
+removed() { [ -f /var/lib/eva/removed ]; }
+if [ "${1:-}" = hold ]; then
+  while plugged_in && ! removed; do sleep 10; done
+  exit
+fi
+until removed; do
+  if plugged_in; then
+    systemd-inhibit --what=sleep:idle:handle-lid-switch --who=Eva --why='Eva runs chats here' sh "$0" hold
+  else
+    sleep 10
+  fi
+done
+systemctl disable eva-awake
+rm -rf /var/lib/eva /etc/systemd/system/eva-awake.service
+AWAKE
+  as_root tee /etc/systemd/system/eva-awake.service >/dev/null <<'UNIT'
+[Unit]
+Description=Keeps this computer awake for Eva
+[Service]
+ExecStart=/bin/sh /var/lib/eva/awake.sh
+[Install]
+WantedBy=multi-user.target
+UNIT
+  as_root systemctl daemon-reload
+  as_root systemctl enable --now eva-awake >/dev/null 2>&1 || true
+}
 
 # In a function, so that no step can read the rest of this script as its input.
 main() {
@@ -37,20 +69,11 @@ main() {
     mount='-v /var/lib/eva:/eva'
   fi
 
-  # Holds sleep off until the person removes the computer in Eva.
-  if [ -d /run/systemd/system ]; then
-    as_root tee /etc/systemd/system/eva-awake.service >/dev/null <<'UNIT'
-[Unit]
-Description=Keeps this computer awake for Eva
-[Service]
-ExecStart=/usr/bin/systemd-inhibit --what=sleep:idle:handle-lid-switch --who=Eva --why="Eva runs chats here" /bin/sh -c 'until [ -f /var/lib/eva/removed ]; do sleep 30; done'
-ExecStopPost=/bin/sh -c 'if [ -f /var/lib/eva/removed ]; then systemctl disable eva-awake; rm -rf /var/lib/eva /etc/systemd/system/eva-awake.service; fi'
-[Install]
-WantedBy=multi-user.target
-UNIT
-    as_root systemctl daemon-reload
-    as_root systemctl enable --now eva-awake >/dev/null 2>&1 || true
-  fi
+  linked=$($docker inspect eva -f '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^EVA_TOKEN=//p')
+  [ -z "$linked" ] || [ "$linked" = "$token" ] ||
+    fail 'This computer is already in Eva. Remove it there first, then run this command again.'
+
+  if [ -d /run/systemd/system ]; then stay_awake; fi
 
   step=connect
   echo '- Connecting to Eva'

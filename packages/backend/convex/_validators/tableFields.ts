@@ -1824,7 +1824,11 @@ export const computerFields = {
   ),
   setup: v.optional(
     v.union(
-      v.object({ kind: v.literal("installing"), step: computerInstallStepValidator }),
+      v.object({
+        kind: v.literal("installing"),
+        step: computerInstallStepValidator,
+        at: v.number(),
+      }),
       v.object({ kind: v.literal("preparing") }),
       v.object({ kind: v.literal("ready") }),
       v.object({ kind: v.literal("failed"), error: v.string() }),
@@ -1833,6 +1837,12 @@ export const computerFields = {
   lastSeenAt: v.optional(v.number()),
   createdAt: v.number(),
   folders: v.optional(v.array(computerFolderValidator)),
+};
+
+/** Tells a computer that its owner removed it. Only this makes it delete its chats. */
+export const removedComputerFields = {
+  tokenHash: v.string(),
+  computerId: v.string(),
 };
 
 export const computerCommandFields = {

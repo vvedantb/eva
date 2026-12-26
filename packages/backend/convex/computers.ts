@@ -124,7 +124,7 @@ export const remove = authMutation({
   args: { computerId: v.id("computers") },
   returns: v.null(),
   handler: async (ctx, { computerId }) => {
-    await getOwnComputer(ctx.db, computerId, ctx.userId);
+    const computer = await getOwnComputer(ctx.db, computerId, ctx.userId);
     const commands = await ctx.db
       .query("computerCommands")
       .withIndex("by_computer_and_state", (q) => q.eq("computerId", computerId))
@@ -133,6 +133,7 @@ export const remove = authMutation({
     for (const { _id } of await chatsAwakeOn(ctx, computerId)) {
       await requestSessionSandboxStop(ctx, _id);
     }
+    await ctx.db.insert("removedComputers", { tokenHash: computer.tokenHash, computerId });
     await ctx.db.delete(computerId);
     return null;
   },
@@ -176,27 +177,36 @@ export const reportInstall = internalMutation({
     if (!computer) return null;
     await ctx.db.patch(computer._id, {
       ...(computer.name === NEW_COMPUTER_NAME && name ? { name } : {}),
-      setup: problem ? { kind: "failed", error: problem } : { kind: "installing", step },
+      setup: problem ? { kind: "failed", error: problem } : { kind: "installing", step, at: Date.now() },
     });
     return null;
   },
 });
 
-/** The runner's subscription. Null tells it that its access has ended. */
+/** The runner's subscription. Null means that Eva does not know the token. */
 export const inbox = query({
   args: { token: v.string() },
   returns: v.union(
     v.object({
+      kind: v.literal("linked"),
       version: v.string(),
       commands: v.array(
         v.object({ id: v.id("computerCommands"), request: v.bytes() }),
       ),
     }),
+    v.object({ kind: v.literal("removed"), computerId: v.string() }),
     v.null(),
   ),
   handler: async (ctx, { token }) => {
     const computer = await byToken(ctx.db, token);
-    if (!computer) return null;
+    if (!computer) {
+      const tokenHash = await hashComputerToken(token);
+      const removed = await ctx.db
+        .query("removedComputers")
+        .withIndex("by_token_hash", (q) => q.eq("tokenHash", tokenHash))
+        .first();
+      return removed && { kind: "removed" as const, computerId: removed.computerId };
+    }
     const waiting = await ctx.db
       .query("computerCommands")
       .withIndex("by_computer_and_state", (q) =>
@@ -204,6 +214,7 @@ export const inbox = query({
       )
       .take(8);
     return {
+      kind: "linked" as const,
       version: COMPUTER_RUNNER_VERSION,
       commands: waiting.map(({ _id, request }) => ({ id: _id, request })),
     };
@@ -392,7 +403,7 @@ export const discard = internalMutation({
 
 /**
  * Removes commands whose sender died before it read the answer, and computers
- * whose set-up command nobody ran.
+ * whose set-up never came to an end.
  */
 export const expireCommands = internalMutation({
   args: {},
@@ -406,9 +417,8 @@ export const expireCommands = internalMutation({
       .take(200);
     for (const command of old) await deleteCommand(ctx, command);
     const computers = await ctx.db.query("computers").take(MAX_COMPUTERS);
-    for (const { _id, lastSeenAt, setup, createdAt } of computers) {
-      const unused = lastSeenAt === undefined && setup === undefined;
-      if (unused && createdAt < Date.now() - UNUSED_COMPUTER_KEEP_MS) await ctx.db.delete(_id);
+    for (const { _id, lastSeenAt, createdAt } of computers) {
+      if (lastSeenAt === undefined && createdAt < Date.now() - UNUSED_COMPUTER_KEEP_MS) await ctx.db.delete(_id);
     }
     return null;
   },

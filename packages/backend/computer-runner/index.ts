@@ -110,8 +110,13 @@ async function handle(id: Id<"computerCommands">, sealed: ArrayBuffer): Promise<
 
 async function onInbox(inbox: Inbox): Promise<void> {
   if (!inbox) {
-    console.log("This computer was removed from Eva. Everything of Eva is deleted.");
-    await docker.removeEverything();
+    console.log("Eva does not know this computer. Its chats stop, and their files stay.");
+    await docker.stopChats(() => true);
+    return;
+  }
+  if (inbox.kind === "removed") {
+    console.log("This computer was removed from Eva. Its chats and their files are deleted.");
+    await docker.removeEverything(inbox.computerId);
     if (existsSync(UNDO_SETUP_DIR)) writeFileSync(`${UNDO_SETUP_DIR}/removed`, "");
     await docker.removeSelf(self);
     return;

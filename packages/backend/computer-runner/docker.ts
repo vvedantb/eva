@@ -379,8 +379,8 @@ export async function stop(name: string): Promise<void> {
   await call("POST", `/containers/${name}/stop?t=5`);
 }
 
-async function chatNames(which: "running" | "all"): Promise<string[]> {
-  const filters = encodeURIComponent(JSON.stringify({ label: [COMPUTER_CONTAINER_LABEL] }));
+async function chatNames(label: string, which: "running" | "all"): Promise<string[]> {
+  const filters = encodeURIComponent(JSON.stringify({ label: [label] }));
   const chats = listSchema.parse(
     JSON.parse(await call("GET", `/containers/json?all=${which === "all"}&filters=${filters}`)),
   );
@@ -388,11 +388,11 @@ async function chatNames(which: "running" | "all"): Promise<string[]> {
 }
 
 /**
- * Deletes the chats with their files, and the images. A folder of the person
- * stays: Docker only shows it to a chat.
+ * Deletes the chats of one linked computer with their files, and the images. A
+ * folder of the person stays: Docker only shows it to a chat.
  */
-export async function removeEverything(): Promise<void> {
-  for (const name of await chatNames("all")) {
+export async function removeEverything(computerId: string): Promise<void> {
+  for (const name of await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "all")) {
     await remove(name).catch((error) => console.error(`remove ${name}: ${error}`));
   }
   await removeImages();
@@ -400,7 +400,7 @@ export async function removeEverything(): Promise<void> {
 
 /** Stops the running chats whose container name passes the test. */
 export async function stopChats(test: (name: string) => boolean): Promise<void> {
-  const names = await chatNames("running");
+  const names = await chatNames(COMPUTER_CONTAINER_LABEL, "running");
   await Promise.all(
     names.filter(test).map((name) =>
       stop(name).catch((error) => console.error(`stop ${name}: ${error}`)),
