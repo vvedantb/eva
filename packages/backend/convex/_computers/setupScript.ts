@@ -7,7 +7,7 @@ export interface SetupTarget {
   token: string;
 }
 
-const LOAD_RUNNER = [
+const LOAD_NEWEST_RUNNER = [
   `const r=await fetch(process.env.EVA_SITE+'${RUNNER_PATH}');`,
   "if(r.ok===false)throw new Error('Eva answered '+r.status);",
   "const f='/tmp/eva-runner.mjs';",
@@ -15,13 +15,12 @@ const LOAD_RUNNER = [
   "await import(f)",
 ].join("");
 
-/** The runner loads its own code at each start, so it stays up to date. */
 function runArgs({ cloudUrl, siteUrl, token }: SetupTarget): string {
   return [
     "-d --name eva --restart unless-stopped",
     "-v /var/run/docker.sock:/var/run/docker.sock",
     `-e EVA_URL=${cloudUrl} -e EVA_SITE=${siteUrl} -e EVA_TOKEN=${token}`,
-    `node:24-slim node --input-type=module -e "${LOAD_RUNNER}"`,
+    `node:24-slim node --input-type=module -e "${LOAD_NEWEST_RUNNER}"`,
   ].join(" ");
 }
 

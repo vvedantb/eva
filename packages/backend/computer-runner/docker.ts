@@ -288,8 +288,8 @@ export async function create(options: {
 }
 
 async function lookAtFolder(folder: OwnFolder): Promise<Mount[]> {
-  const drives = isDockerDesktop(await dockerInfo()) ? "/run/desktop/mnt/host" : "/mnt";
-  const mounts = ownFolderMounts(folder, drives, []);
+  const windowsDrives = isDockerDesktop(await dockerInfo()) ? "/run/desktop/mnt/host" : "/mnt";
+  const mounts = ownFolderMounts(folder, windowsDrives, []);
   const { Id } = idSchema.parse(
     JSON.parse(
       await call("POST", "/containers/create", {
@@ -310,7 +310,7 @@ async function lookAtFolder(folder: OwnFolder): Promise<Mount[]> {
     const logs = await open("GET", `/containers/${Id}/logs?stdout=true&stderr=true`);
     const output = joinFrames(await readAll(logs)).trim();
     if (StatusCode !== 0) throw new Error(output);
-    return ownFolderMounts(folder, drives, readFolderLook(output));
+    return ownFolderMounts(folder, windowsDrives, readFolderLook(output));
   } finally {
     await call("DELETE", `/containers/${Id}?force=true&v=true`).catch(() => undefined);
   }

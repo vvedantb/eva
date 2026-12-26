@@ -14,10 +14,9 @@ const shellQuote = (text: string) => `'${text.replace(/'/g, "'\\''")}'`;
 
 const isWindowsPath = (path: string) => /^[a-z]:[\\/]/i.test(path);
 
-/** `drives` is where Docker's Linux shows the drives of a Windows computer. */
-function mountSource(path: string, drives: string): string {
+function mountSource(path: string, windowsDrives: string): string {
   if (!isWindowsPath(path)) return path;
-  return `${drives}/${path[0]?.toLowerCase()}/${path.slice(3).replace(/\\/g, "/")}`;
+  return `${windowsDrives}/${path[0]?.toLowerCase()}/${path.slice(3).replace(/\\/g, "/")}`;
 }
 
 /**
@@ -26,11 +25,11 @@ function mountSource(path: string, drives: string): string {
  */
 export function ownFolderMounts(
   folder: OwnFolder,
-  drives: string,
+  windowsDrives: string,
   overlays: string[],
 ): Mount[] {
   return [
-    { Type: "bind", Source: mountSource(folder.path, drives), Target: REPO_DIR },
+    { Type: "bind", Source: mountSource(folder.path, windowsDrives), Target: REPO_DIR },
     ...overlays.map((path): Mount => ({ Type: "volume", Target: `${REPO_DIR}/${path}` })),
   ];
 }
