@@ -22,9 +22,9 @@
 
 ### Before
 
-- The `apps/web` root directory hid the root `packageManager` field, so Vercel ran pnpm 10 for the install and the production Convex deploy.
+- Cached `node_modules` from pnpm 10 linked against `store/v10`, so pnpm 12 (`store/v11`) failed with `ERR_PNPM_UNEXPECTED_STORE`.
 
 ### After
 
-- `installCommand` pins `pnpm@12.30.1` through `npx`.
-- The production Convex deploy runs the workspace `convex` binary in `packages/backend`, not global pnpm.
+- `installCommand` clears `node_modules` only when `node_modules/.modules.yaml` still references `store/v10`, then runs bare `pnpm install` (Vercel already selects pnpm 12).
+- The production Convex deploy continues to use `pnpm exec convex deploy -y`.

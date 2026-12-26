@@ -4,7 +4,7 @@
       "eva/**": false
     }
   },
-  "installCommand": "cd ../.. && npx -y pnpm@12.30.1 install --frozen-lockfile --filter @eva/web...",
+  "installCommand": "cd ../.. && (grep -q 'store/v10' node_modules/.modules.yaml 2>/dev/null && rm -rf node_modules apps/*/node_modules packages/*/node_modules || true) && pnpm install --frozen-lockfile --filter @eva/web...",
   "buildCommand": "sh build-vercel.sh",
   "redirects": [
     {
