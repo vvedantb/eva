@@ -161,6 +161,7 @@ export const connectorProviderValidator = v.union(
   v.literal("axiom"),
   v.literal("supabase"),
   v.literal("github"),
+  v.literal("convex"),
 );
 
 export const teamConnectorSettingValidator = v.object({
@@ -177,6 +178,24 @@ export const appConnectorSettingValidator = v.object({
   provider: connectorProviderValidator,
   allowWrites: v.optional(v.boolean()),
   scope: v.optional(v.string()),
+});
+
+export const convexEnvironmentValidator = v.union(
+  v.literal("prod"),
+  v.literal("staging"),
+);
+
+export const convexDeploymentValidator = v.object({
+  convexTeamId: v.string(),
+  name: v.string(),
+  url: v.string(),
+  label: v.string(),
+});
+
+/** The Convex deployments Eva reads for an app, through the team's Convex connection. */
+export const convexDeploymentsValidator = v.object({
+  prod: v.optional(convexDeploymentValidator),
+  staging: v.optional(convexDeploymentValidator),
 });
 
 export const connectorActorValidator = v.union(
@@ -894,6 +913,7 @@ export const githubRepoFields = {
   logoReadAt: v.optional(v.number()),
   label: v.optional(v.string()),
   connectors: v.optional(v.array(repoConnectorSettingValidator)),
+  convexDeployments: v.optional(convexDeploymentsValidator),
 };
 
 export const teamFields = {

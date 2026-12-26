@@ -31,6 +31,7 @@ export function McpConfigClient() {
   const connectors = useQuery(api.connectedAccounts.listRepoConnectors, {
     repoId,
   });
+  const convex = useQuery(api.convexDeployments.forRepo, { repoId });
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -65,7 +66,7 @@ export function McpConfigClient() {
 
   const isDirty = draft !== prompt;
 
-  if (connectors === undefined) {
+  if (connectors === undefined || convex === undefined) {
     return (
       <SettingsPage title="MCP Config">
         <CenteredSpinner label="Loading MCP config" />
@@ -149,6 +150,7 @@ export function McpConfigClient() {
         repoId={repoId}
         teamId={repo.teamId}
         connectors={connectors}
+        convex={convex}
       />
 
       <SettingsSection

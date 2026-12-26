@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { bindSupabaseProject, supabaseProjects } from "../convex/mcp/supabase";
+import {
+  appSupabaseProjects,
+  bindSupabaseProject,
+  supabaseProjects,
+} from "../convex/mcp/supabase";
 
 test("projects come from SUPABASE_PROJECT_ID (refs or label:ref), then the Supabase URL", () => {
   expect(
@@ -61,4 +65,23 @@ test("several projects: the caller picks one by ref or label", () => {
   expect(bindSupabaseProject({ project_id: "other-ref" }, projects).ok).toBe(
     false,
   );
+});
+
+test("the project ref from MCP Config beats the URL, but not a SUPABASE_PROJECT_ID list", () => {
+  const url = { SUPABASE_URL: "https://urlref.supabase.co" };
+  expect(appSupabaseProjects(url, null)).toEqual([
+    { ref: "urlref", label: null },
+  ]);
+  expect(appSupabaseProjects(url, "picked")).toEqual([
+    { ref: "picked", label: null },
+  ]);
+  expect(
+    appSupabaseProjects(
+      { ...url, SUPABASE_PROJECT_ID: "staging:a,prod:b" },
+      "picked",
+    ),
+  ).toEqual([
+    { ref: "a", label: "staging" },
+    { ref: "b", label: "prod" },
+  ]);
 });

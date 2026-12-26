@@ -167,6 +167,7 @@ npx convex env set VAR value
 - `PREVIEW_GRANT_PRIVATE_KEY` — short-lived preview URLs
 - `MCP_BOOTSTRAP_SECRET`, `MCP_INTERNAL_SECRET` — MCP
 - `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_ISSUER_DOMAIN` — MCP sign-in (Clerk OAuth)
+- `CONVEX_OAUTH_CLIENT_ID`, `CONVEX_OAUTH_CLIENT_SECRET` — Convex team connection. Register an OAuth app in the Convex dashboard (Team Settings → Applications) with redirect URI `https://<deployment>.convex.site/api/connectors/oauth/callback`
 - `SENDGRID_API_KEY` — email
 - `EMAIL_ENV` — email routing
 - `TASK_PROOF_CAPTURE_ENABLED` — screenshot/video capture

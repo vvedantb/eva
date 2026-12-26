@@ -1,4 +1,5 @@
 import { api, type Id } from "@eva/backend";
+import { ConvexDeploymentRows } from "@/settings/ConvexDeploymentRows";
 import { useDraftField } from "@eva/shared/draftField";
 import { SettingsField, SettingsSection } from "@vvedantb/native-ui/layout";
 import { Input } from "@vvedantb/native-ui/primitives";
@@ -11,13 +12,17 @@ type RepoConnector = FunctionReturnType<typeof api.connectedAccounts.listRepoCon
 
 export function RepoConnectionsSection({ repoId }: { repoId: Id<"githubRepos"> }) {
   const connectors = useQuery(api.connectedAccounts.listRepoConnectors, { repoId });
+  const convex = useQuery(api.convexDeployments.forRepo, { repoId });
   const scoped = (connectors ?? []).filter((connector) => connector.status.source !== "none" && connector.scopeField);
-  if (scoped.length === 0) return null;
+  if (scoped.length === 0 && !convex) return null;
   return (
     <SettingsSection title="Connections">
       {scoped.map((connector) => (
         <ConnectorScopeField key={`${repoId}-${connector.status.provider}`} repoId={repoId} connector={connector} />
       ))}
+      {convex ? (
+        <ConvexDeploymentRows key={`${repoId}-convex`} repoId={repoId} canManage={convex.canManage} picked={convex.picked} />
+      ) : null}
     </SettingsSection>
   );
 }

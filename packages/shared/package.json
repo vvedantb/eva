@@ -83,6 +83,7 @@
     "./themeTokens": "./src/themeTokens.ts",
     "./providerCredentials": "./src/providerCredentials.ts",
     "./connectorStatus": "./src/connectorStatus.ts",
+    "./convexDeployments": "./src/convexDeployments.ts",
     "./envVars": "./src/envVars.ts",
     "./usageFormat": "./src/usageFormat.ts",
     "./usageLogs": "./src/usageLogs.ts",

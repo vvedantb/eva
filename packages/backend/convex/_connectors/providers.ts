@@ -13,6 +13,7 @@ export const CONNECTOR_PROVIDERS = [
   "axiom",
   "supabase",
   "github",
+  "convex",
 ] as const;
 
 type ConnectorClient =
@@ -48,7 +49,10 @@ type ConnectorScope =
       pattern: RegExp;
     };
 
-type ConnectorProfile = { kind: "userInfo"; url: string } | { kind: "none" };
+type ConnectorProfile =
+  | { kind: "userInfo"; url: string }
+  | { kind: "convexTeam" }
+  | { kind: "none" };
 
 interface ConnectorOAuth {
   client: ConnectorClient;
@@ -63,7 +67,7 @@ interface ConnectorOAuth {
 
 interface ConnectorSpec {
   label: string;
-  mcpUrl: string;
+  mcpUrl: string | null;
   writes: ConnectorWrites;
   scope: ConnectorScope | null;
   envKeys: readonly string[];
@@ -81,6 +85,7 @@ export const CONNECTOR_ENV_KEYS = {
   axiom: [],
   supabase: ["SUPABASE_ACCESS_TOKEN"],
   github: [],
+  convex: [],
 } as const satisfies Record<ConnectorProvider, readonly string[]>;
 
 const LINEAR_MCP_ORIGIN = "https://mcp.linear.app";
@@ -110,6 +115,7 @@ const VERCEL_MCP_URL = "https://mcp.vercel.com";
 const AXIOM_OAUTH = "https://authorization.axiom.co/oauth2";
 const AXIOM_MCP_URL = "https://mcp.axiom.co/mcp";
 const GITHUB_OAUTH = "https://github.com/login/oauth";
+const CONVEX_DASHBOARD_OAUTH = "https://dashboard.convex.dev/oauth/authorize";
 const SUPABASE_API = "https://api.supabase.com/v1/oauth";
 const SUPABASE_MCP_URL = "https://mcp.supabase.com/mcp";
 const SUPABASE_SCOPES = [
@@ -341,6 +347,29 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
       extraParams: {},
     },
   },
+  convex: {
+    label: "Convex",
+    mcpUrl: null,
+    writes: { kind: "never" },
+    scope: null,
+    envKeys: CONNECTOR_ENV_KEYS.convex,
+    mcpAcceptsEnvKey: false,
+    oauth: {
+      profile: { kind: "convexTeam" },
+      client: {
+        kind: "registeredApp",
+        idEnv: "CONVEX_OAUTH_CLIENT_ID",
+        secretEnv: "CONVEX_OAUTH_CLIENT_SECRET",
+        secretIn: "body",
+      },
+      authorizeUrl: `${CONVEX_DASHBOARD_OAUTH}/team`,
+      tokenUrl: "https://api.convex.dev/oauth/token",
+      refreshUrl: "https://api.convex.dev/oauth/token",
+      revokeUrl: null,
+      scopes: "",
+      extraParams: {},
+    },
+  },
 };
 
 export function normalizeConnectorScope(
@@ -361,8 +390,9 @@ export function connectorMcpUrl(
   provider: ConnectorProvider,
   scopeValue: string | null,
   readOnly: boolean,
-): string {
+): string | null {
   const spec = CONNECTORS[provider];
+  if (spec.mcpUrl === null) return null;
   const readOnlyQuery =
     readOnly &&
     spec.writes.kind === "optIn" &&
