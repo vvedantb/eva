@@ -38,6 +38,7 @@ import { SandboxGoneError, isSandboxGoneError } from "./sandboxErrors";
 import { deleteSandboxAndCredentials } from "./gitCredentials";
 import { ensureSwapFile } from "./swap";
 import type { SandboxClient, SandboxHandle } from "../_sandbox/provider";
+import { isOwnFolderSandbox } from "../_sandbox/sandboxRef";
 import { sandboxOwnerKey, sandboxStartupEntityId } from "@eva/shared";
 import type { ProgressStep } from "./startupProgress";
 import { isSupersededStart } from "../_sandbox/transitions";
@@ -123,6 +124,14 @@ function logSession(message: string): void {
   console.log(`[sandbox][sessions] ${message}`);
 }
 
+function replaceMaybeReadOnlyMessage(error: Error, message: string): void {
+  Object.defineProperty(error, "message", {
+    value: message,
+    configurable: true,
+    writable: true,
+  });
+}
+
 async function runLoggedSessionStep<T>(
   label: string,
   details: string,
@@ -145,7 +154,10 @@ async function runLoggedSessionStep<T>(
       !(error instanceof SandboxStartAbortedError)
     ) {
       const anonymousDetail = `failed with no error message (constructor=${error.constructor.name}, stack: ${(error.stack ?? "none").split("\n").slice(0, 4).join(" | ").slice(0, 400)})`;
-      error.message = `${label}: ${errorMessage(error, anonymousDetail)}`;
+      replaceMaybeReadOnlyMessage(
+        error,
+        `${label}: ${errorMessage(error, anonymousDetail)}`,
+      );
     }
     throw error;
   }
@@ -331,6 +343,7 @@ async function resumeReusedSandbox(
   await opts.onEarlyReady();
   await Promise.all([ensureSwapFile(handle), ensureDockerDaemon(handle)]);
   await abortIfStopRequested();
+  if (isOwnFolderSandbox(handle.id)) return;
   const userBranch = await getUserCheckedOutBranch(handle, opts.branchName);
   if (userBranch) {
     logSession(
@@ -673,6 +686,12 @@ async function prepareSessionSandboxInternal(
   const profile = {
     ...sessionSandboxProfile(launchSession ? sessionOwner(launchSession) : undefined),
     computerId,
+    ownFolder: launchSession?.ownFolder
+      ? {
+          path: launchSession.ownFolder,
+          repo: `${args.repoOwner}/${args.repoName}`,
+        }
+      : undefined,
   };
   const readOnly =
     launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession));
@@ -795,42 +814,44 @@ async function prepareSessionSandboxInternal(
             handle.id,
             args.startAttempt,
           );
-          await emitSessionProgress(
-            ctx,
-            args.sessionId,
-            completedSteps,
-            "Launching background commands...",
-          );
-          const reuseBgRan = await runBackgroundCommandsStep(
-            ctx,
-            "reuseSessionSandbox.runBackgroundCommands",
-            sandboxDetails,
-            {
-              sandboxId: handle.id,
-              repoId: args.repoId,
-              sessionId: args.sessionId,
-            },
-          );
-          if (reuseBgRan) {
-            completedSteps.push({
-              type: "tool",
-              label: "Launching background commands...",
-              status: "complete",
-            });
+          if (!profile.ownFolder) {
+            await emitSessionProgress(
+              ctx,
+              args.sessionId,
+              completedSteps,
+              "Launching background commands...",
+            );
+            const reuseBgRan = await runBackgroundCommandsStep(
+              ctx,
+              "reuseSessionSandbox.runBackgroundCommands",
+              sandboxDetails,
+              {
+                sandboxId: handle.id,
+                repoId: args.repoId,
+                sessionId: args.sessionId,
+              },
+            );
+            if (reuseBgRan) {
+              completedSteps.push({
+                type: "tool",
+                label: "Launching background commands...",
+                status: "complete",
+              });
+            }
+            await runStartupCommandsStep(
+              ctx,
+              "reuseSessionSandbox.runStartupCommands",
+              sandboxDetails,
+              {
+                sandboxId: handle.id,
+                repoId: args.repoId,
+                rerun:
+                  launchSession?.previewOf !== undefined
+                    ? "never"
+                    : "whenChanged",
+              },
+            );
           }
-          await runStartupCommandsStep(
-            ctx,
-            "reuseSessionSandbox.runStartupCommands",
-            sandboxDetails,
-            {
-              sandboxId: handle.id,
-              repoId: args.repoId,
-              rerun:
-                launchSession?.previewOf !== undefined
-                  ? "never"
-                  : "whenChanged",
-            },
-          );
           await abortReuseIfSessionStopped(
             ctx,
             args.sessionId,
@@ -1043,57 +1064,59 @@ async function prepareSessionSandboxInternal(
           })
       : Promise.resolve(null);
 
-    await emitSessionProgress(
-      ctx,
-      args.sessionId,
-      completedSteps,
-      "Syncing repository refs...",
-    );
-    const syncingAt = Date.now();
-    if (profile.holdsRepo) {
+    if (!profile.ownFolder) {
+      await emitSessionProgress(
+        ctx,
+        args.sessionId,
+        completedSteps,
+        "Syncing repository refs...",
+      );
+      const syncingAt = Date.now();
+      if (profile.holdsRepo) {
+        await runLoggedSessionStep(
+          "newSessionSandbox.syncSessionRefsForRestore",
+          sandboxDetails,
+          () =>
+            syncSessionRefsForRestore(
+              handle,
+              args.repoOwner,
+              args.repoName,
+              args.branchName,
+              args.baseBranch,
+              { refreshBase: true },
+            ),
+        );
+      }
+      completedSteps.push({
+        type: "tool",
+        label: "Syncing repository refs...",
+        status: "complete",
+      });
+
+      await emitSessionProgress(
+        ctx,
+        args.sessionId,
+        completedSteps,
+        "Checking out branch...",
+      );
       await runLoggedSessionStep(
-        "newSessionSandbox.syncSessionRefsForRestore",
+        "newSessionSandbox.checkoutSessionBranch",
         sandboxDetails,
         () =>
-          syncSessionRefsForRestore(
+          checkoutSessionBranchWithRetry(
             handle,
-            args.repoOwner,
-            args.repoName,
             args.branchName,
             args.baseBranch,
-            { refreshBase: true },
           ),
       );
+      await measureServer(ctx, "gitSync", syncingAt);
+      completedSteps.push({
+        type: "tool",
+        label: "Checking out branch...",
+        status: "complete",
+      });
     }
-    completedSteps.push({
-      type: "tool",
-      label: "Syncing repository refs...",
-      status: "complete",
-    });
     const bakedSha = await bakedShaPromise;
-
-    await emitSessionProgress(
-      ctx,
-      args.sessionId,
-      completedSteps,
-      "Checking out branch...",
-    );
-    await runLoggedSessionStep(
-      "newSessionSandbox.checkoutSessionBranch",
-      sandboxDetails,
-      () =>
-        checkoutSessionBranchWithRetry(
-          handle,
-          args.branchName,
-          args.baseBranch,
-        ),
-    );
-    await measureServer(ctx, "gitSync", syncingAt);
-    completedSteps.push({
-      type: "tool",
-      label: "Checking out branch...",
-      status: "complete",
-    });
 
     if (!args.hasLinkedRepos) {
       await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
@@ -1208,61 +1231,63 @@ async function prepareSessionSandboxInternal(
       });
     }
 
-    await emitSessionProgress(
-      ctx,
-      args.sessionId,
-      completedSteps,
-      "Launching background commands...",
-    );
-    const bgRan = await runBackgroundCommandsStep(
-      ctx,
-      "newSessionSandbox.runBackgroundCommands",
-      sandboxDetails,
-      {
-        sandboxId: handle.id,
-        repoId: args.repoId,
-        sessionId: args.sessionId,
-      },
-    );
-    if (bgRan) {
+    if (!profile.ownFolder) {
+      await emitSessionProgress(
+        ctx,
+        args.sessionId,
+        completedSteps,
+        "Launching background commands...",
+      );
+      const bgRan = await runBackgroundCommandsStep(
+        ctx,
+        "newSessionSandbox.runBackgroundCommands",
+        sandboxDetails,
+        {
+          sandboxId: handle.id,
+          repoId: args.repoId,
+          sessionId: args.sessionId,
+        },
+      );
+      if (bgRan) {
+        completedSteps.push({
+          type: "tool",
+          label: "Launching background commands...",
+          status: "complete",
+        });
+      }
+
+      await emitSessionProgress(
+        ctx,
+        args.sessionId,
+        completedSteps,
+        "Running startup commands...",
+      );
+      const startupCommandErrors = await runStartupCommandsStep(
+        ctx,
+        "newSessionSandbox.runStartupCommands",
+        sandboxDetails,
+        {
+          sandboxId: handle.id,
+          repoId: args.repoId,
+          rerun: prepared.usedSnapshot ? "always" : "whenChanged",
+        },
+      );
+      if (startupCommandErrors.length > 0) {
+        await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
+          sessionId: args.sessionId,
+          startAttempt: args.startAttempt,
+          error: startupCommandErrors
+            .map((e) => (e.length > 500 ? `${e.slice(0, 500)}…` : e))
+            .join("\n")
+            .slice(0, 4000),
+        });
+      }
       completedSteps.push({
         type: "tool",
-        label: "Launching background commands...",
+        label: "Running startup commands...",
         status: "complete",
       });
     }
-
-    await emitSessionProgress(
-      ctx,
-      args.sessionId,
-      completedSteps,
-      "Running startup commands...",
-    );
-    const startupCommandErrors = await runStartupCommandsStep(
-      ctx,
-      "newSessionSandbox.runStartupCommands",
-      sandboxDetails,
-      {
-        sandboxId: handle.id,
-        repoId: args.repoId,
-        rerun: prepared.usedSnapshot ? "always" : "whenChanged",
-      },
-    );
-    if (startupCommandErrors.length > 0) {
-      await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
-        sessionId: args.sessionId,
-        startAttempt: args.startAttempt,
-        error: startupCommandErrors
-          .map((e) => (e.length > 500 ? `${e.slice(0, 500)}…` : e))
-          .join("\n")
-          .slice(0, 4000),
-      });
-    }
-    completedSteps.push({
-      type: "tool",
-      label: "Running startup commands...",
-      status: "complete",
-    });
 
     await completeSessionProgress(ctx, args.sessionId);
     logSession(

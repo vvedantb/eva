@@ -42,5 +42,6 @@ export function getSandboxClient(
       providerClient(entry, credentials.vcpus),
     ),
     credentials.computers && new ComputerSandboxClient(credentials.computers),
+    credentials.missing,
   );
 }

@@ -1,3 +1,4 @@
+import { OWN_FOLDER_CONTAINER_PREFIX } from "@eva/shared/ownFolder";
 import type { SandboxKind, SandboxProviderKind } from "./provider";
 
 const PREFIXES: Record<Exclude<SandboxKind, "vercel">, string> = {
@@ -42,6 +43,17 @@ export function computerIdOf(ref: string): string {
 /** The name of the container that holds a sandbox on its computer. */
 export function computerSandboxName(ref: string): string {
   return fromSandboxRef("computer", ref).split("_")[1] ?? "";
+}
+
+/**
+ * Whether a sandbox works in a folder of a person's computer. Its files and its
+ * Git state belong to that person, so Eva's own steps never change them.
+ */
+export function isOwnFolderSandbox(ref: string): boolean {
+  return (
+    sandboxProviderOf(ref) === "computer" &&
+    computerSandboxName(ref).startsWith(OWN_FOLDER_CONTAINER_PREFIX)
+  );
 }
 
 export function missingProviderMessage(kind: SandboxProviderKind): string {

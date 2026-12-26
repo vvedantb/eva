@@ -26,6 +26,9 @@ function isUsageLimitError(text) {
   return USAGE_LIMIT_PATTERN.test(text.toLowerCase());
 }
 
+// packages/shared/src/ownFolder.ts
+var OWN_FOLDER_MARKER = "/etc/eva-own-folder";
+
 // packages/backend/callback-src/jsonGuards.ts
 function isJsonObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -164,6 +167,7 @@ var IS_CURSOR_TURN_WORKER = CURSOR_TURN_WORKER_PROMPT_FILE.length > 0;
 var SYSTEM_PROMPT = process.env.SYSTEM_PROMPT || "";
 var PROMPT_FILE = "/tmp/design-prompt.txt";
 var WORK_DIR = existsSync("/tmp/repo") ? "/tmp/repo" : existsSync("/workspace/repo") ? "/workspace/repo" : "/tmp/repo";
+var IN_OWN_FOLDER = existsSync(OWN_FOLDER_MARKER);
 var WORKSPACE_ROOT = process.env.EVA_WORKSPACE_ROOT || null;
 var LINKED_REPOS = parseLinkedReposEnv(process.env.EVA_LINKED_REPOS);
 var REPO_CHECKOUT_DIRS = [
@@ -5053,6 +5057,7 @@ function tipAlreadyPublished(exclusion) {
 function persistTurnWork() {
   if (RUN_ID) return;
   try {
+    if (IN_OWN_FOLDER) return;
     if (isReadOnlyCheckout()) {
       restoreReadOnlyCheckout();
     } else {
@@ -13884,6 +13889,7 @@ import {
   rmSync,
   writeFileSync as writeFileSync13
 } from "fs";
+import { homedir as homedir2 } from "os";
 var SYSTEM_SKILLS_STATE_FILE = "/tmp/eva-system-skills.json";
 var SYSTEM_SKILL_MARKER = "<!-- eva:system-skill -->";
 var EXCLUDE_BEGIN = "# >>> eva-system-skills >>>";
@@ -13936,6 +13942,12 @@ function renderExcludeContent(existing, names) {
   return \`\${preserved}\${block}\`;
 }
 function skillsRoots() {
+  if (IN_OWN_FOLDER) {
+    return [
+      \`\${CLAUDE_RUNTIME_CONFIG_DIR}/skills\`,
+      ...SKILL_ROOTS.map((root) => \`\${homedir2()}/\${root}\`)
+    ];
+  }
   return SKILL_ROOTS.map((root) => \`\${WORK_DIR}/\${root}\`);
 }
 function isEvaStub(directory) {
@@ -14000,7 +14012,7 @@ function reconcileSystemSkills(skills) {
     }
   }
   pruneStaleStubs(new Set(written));
-  updateGitExclude(written);
+  if (!IN_OWN_FOLDER) updateGitExclude(written);
   log(
     \`[system-skills] materialized \${written.length}/\${skills.length}\` + (written.length > 0 ? \` (\${written.join(", ")})\` : "")
   );

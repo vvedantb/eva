@@ -5,13 +5,22 @@ import { z } from "zod";
 import {
   COMPUTER_CONTAINER_LABEL,
   type ComputerContainer,
+  type OwnFolder,
 } from "@eva/shared/computerProtocol";
 import { DOCKERFILE } from "./image";
+import {
+  lookAtFolderScript,
+  ownFolderMounts,
+  readFolderLook,
+  setUpFolderScript,
+  type Mount,
+} from "./ownFolder";
 
 const SOCKET = "/var/run/docker.sock";
 const SUBNET_TRIES = 12;
 const TAR_BLOCK = 512;
 const EXEC_FRAME_HEADER = 8;
+const LET_SELINUX_SHOW_FOLDER = ["label=disable"];
 
 /**
  * The container that a command names is not on this computer, or Eva did not
@@ -49,6 +58,7 @@ const containerSchema = z.object({
 const imagesSchema = z.array(z.object({ RepoTags: z.array(z.string()) }));
 const listSchema = z.array(z.object({ Names: z.array(z.string()) }));
 const execStateSchema = z.object({ ExitCode: z.number().nullable() });
+const waitSchema = z.object({ StatusCode: z.number() });
 
 async function readAll(response: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -243,28 +253,72 @@ export async function create(options: {
   memoryGb: number;
   labels: Record<string, string>;
   copyOf?: string;
+  ownFolder?: OwnFolder;
 }): Promise<ComputerContainer> {
   const { NCPU, MemTotal } = infoSchema.parse(
     JSON.parse(await call("GET", "/info")),
   );
   const image = options.copyOf ? await copyImage(options.copyOf) : IMAGE;
+  const mounts = options.ownFolder ? await lookAtFolder(options.ownFolder) : [];
   const limits = {
     NanoCpus: Math.min(options.vcpus, NCPU) * 1e9,
     Memory: Math.min(options.memoryGb * 1024 ** 3, Math.floor(MemTotal * 0.8)),
   };
   try {
     try {
-      await createStarted(options, image, limits);
+      await createStarted(options, image, mounts, limits);
     } catch (error) {
       if (!isCgroupError(error)) throw error;
-      await createStarted(options, image, {});
+      await createStarted(options, image, mounts, {});
     }
   } finally {
     if (options.copyOf) {
       await call("DELETE", `/images/${image}?noprune=true`).catch(() => undefined);
     }
   }
+  if (options.ownFolder) await setUpFolder(options.name, options.ownFolder, mounts);
   return await inspect(options.name);
+}
+
+async function lookAtFolder(folder: OwnFolder): Promise<Mount[]> {
+  const mounts = ownFolderMounts(folder, []);
+  const { Id } = idSchema.parse(
+    JSON.parse(
+      await call("POST", "/containers/create", {
+        Image: IMAGE,
+        Cmd: ["bash", "-c", lookAtFolderScript(folder)],
+        HostConfig: { NetworkMode: "none", Mounts: mounts, SecurityOpt: LET_SELINUX_SHOW_FOLDER },
+      }).catch((error) => {
+        if (!/bind source path does not exist/i.test(String(error))) throw error;
+        throw new Error(`There is no folder ${folder.path} on this computer.`);
+      }),
+    ),
+  );
+  try {
+    await call("POST", `/containers/${Id}/start`);
+    const { StatusCode } = waitSchema.parse(
+      JSON.parse(await call("POST", `/containers/${Id}/wait`)),
+    );
+    const logs = await open("GET", `/containers/${Id}/logs?stdout=true&stderr=true`);
+    const output = joinFrames(await readAll(logs)).trim();
+    if (StatusCode !== 0) throw new Error(output);
+    return ownFolderMounts(folder, readFolderLook(output));
+  } finally {
+    await call("DELETE", `/containers/${Id}?force=true&v=true`).catch(() => undefined);
+  }
+}
+
+async function setUpFolder(name: string, folder: OwnFolder, mounts: Mount[]): Promise<void> {
+  try {
+    const { exitCode, output } = await exec(name, setUpFolderScript(folder, mounts), {
+      timeoutSeconds: 120,
+      detached: false,
+    });
+    if (exitCode !== 0) throw new Error(output.trim());
+  } catch (error) {
+    await remove(name);
+    throw error;
+  }
 }
 
 function isCgroupError(error: unknown): boolean {
@@ -274,6 +328,7 @@ function isCgroupError(error: unknown): boolean {
 async function createStarted(
   { name, labels }: { name: string; labels: Record<string, string> },
   image: string,
+  mounts: Mount[],
   limits: { NanoCpus?: number; Memory?: number },
 ): Promise<void> {
   await createNetwork(name);
@@ -286,6 +341,7 @@ async function createStarted(
         Init: true,
         NetworkMode: name,
         ShmSize: 1024 ** 3,
+        ...(mounts.length > 0 ? { Mounts: mounts, SecurityOpt: LET_SELINUX_SHOW_FOLDER } : {}),
         ...limits,
       },
     });

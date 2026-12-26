@@ -39,7 +39,7 @@ export function SessionChatFrame({
     isExecuting: state.isExecuting,
     isSandboxActive,
     isSandboxToggling,
-    sandboxGitSync: session.sandboxGitSync,
+    sandboxGitSync: session.ownFolder ? undefined : session.sandboxGitSync,
     isAssistantResponding: state.isExecuting,
     onSandboxToggle,
     onOpenReviewModal: () =>

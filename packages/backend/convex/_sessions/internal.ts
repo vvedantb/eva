@@ -287,6 +287,7 @@ const revertContextValidator = v.union(
   v.object({ status: v.literal("not_running"), repoId: v.id("githubRepos") }),
   v.object({ status: v.literal("turn_open"), repoId: v.id("githubRepos") }),
   v.object({ status: v.literal("sha_missing"), repoId: v.id("githubRepos") }),
+  v.object({ status: v.literal("own_folder"), repoId: v.id("githubRepos") }),
 );
 
 type RevertContext = Infer<typeof revertContextValidator>;
@@ -306,6 +307,7 @@ export const getRevertContext = internalQuery({
       throw new Error("Message not found");
     }
     const repoId = session.repoId;
+    if (session.ownFolder !== undefined) return { status: "own_folder", repoId };
     if (message.beforeSha === undefined || message.afterSha === undefined) {
       return { status: "sha_missing", repoId };
     }

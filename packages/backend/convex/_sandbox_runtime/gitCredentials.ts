@@ -5,6 +5,7 @@ import type { GenericActionCtx } from "convex/server";
 import { internal } from "../_generated/api";
 import type { DataModel } from "../_generated/dataModel";
 import type { SandboxHandle } from "../_sandbox/provider";
+import { isOwnFolderSandbox } from "../_sandbox/sandboxRef";
 import { execHandle, LEGACY_WORKSPACE_DIR, WORKSPACE_DIR } from "./helpers";
 import { RUNTIME_DIR } from "../_sandbox/evaEnvFile";
 import { writeSandboxFile } from "./sandboxFiles";
@@ -228,7 +229,8 @@ export async function writeGitCredentialFiles(
 export async function configureGitCredentialHelper(
   sandbox: SandboxHandle,
 ): Promise<void> {
-  const repoCleanupSteps = [WORKSPACE_DIR, LEGACY_WORKSPACE_DIR].flatMap((dir) => [
+  const cleanupDirs = isOwnFolderSandbox(sandbox.id) ? [] : [WORKSPACE_DIR, LEGACY_WORKSPACE_DIR];
+  const repoCleanupSteps = cleanupDirs.flatMap((dir) => [
     `if [ -f ${dir}/.git/config ]; then sed -i -E 's|(https?://)[^@/[:space:]]+:[^@/[:space:]]+@github\\.com/|\\1github.com/|g' ${dir}/.git/config; fi`,
     `if [ -d ${dir}/.git ]; then git -C ${dir} config --unset-all http.https://github.com/.extraheader 2>/dev/null || true; fi`,
   ]);

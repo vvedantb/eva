@@ -10,6 +10,7 @@ import {
   COMMIT_EXCLUDE_PATHSPECS,
   READ_ONLY_CHECKOUT_GIT_CONFIG,
 } from "@eva/shared/gitDefaults";
+import { OWN_FOLDER_MARKER } from "@eva/shared/ownFolder";
 import {
   isEvaOwnedBranch,
   planBranchPublish,
@@ -26,6 +27,7 @@ import { internal } from "../_generated/api";
 import { aveSandboxEnv } from "../_ave/sandboxEnv";
 import { resolveSandboxCredentials } from "../envVarResolver";
 import { SandboxSnapshotMissingError } from "../_sandbox/provider";
+import { isOwnFolderSandbox } from "../_sandbox/sandboxRef";
 import type {
   SandboxClient,
   SandboxHandle,
@@ -47,6 +49,7 @@ import {
   detectPackageManager,
   installPythonDependenciesBestEffort,
 } from "./devServer";
+import { WORKSPACE_ROOT } from "./workspaceLayout";
 import { isSandboxGoneError } from "./sandboxErrors";
 import { writeSandboxFile } from "./sandboxFiles";
 import {
@@ -77,6 +80,7 @@ import {
 import {
   DRIVE_CACHE_ENV,
   DRIVE_CACHE_READER,
+  DRIVE_CACHE_ROOT,
   DRIVE_CACHE_WRITER,
   DRIVE_MOUNT_PATH,
   driveCacheSetupScript,
@@ -377,6 +381,7 @@ async function writeRuntimeEnvFiles(
         VNC_RESOLUTION: "1920x1080",
         ...COREPACK_SANDBOX_ENV,
         ...DRIVE_CACHE_ENV,
+        ...(isOwnFolderSandbox(sandbox.id) ? OWN_FOLDER_ENV : {}),
         INSTALLATION_ID: String(installationId),
       }) + RUNTIME_ENV_LOADER + AGENT_CLI_PATH_LINE,
     ),
@@ -472,6 +477,7 @@ async function createSandbox(
       readyTimeoutSeconds: timeoutSeconds,
       ...(profile?.vcpus !== undefined ? { vcpus: profile.vcpus } : {}),
       computerId: profile?.computerId,
+      ownFolder: profile?.ownFolder,
       mounts: repoId
         ? [
             {
@@ -812,6 +818,7 @@ export function isUnresolvedGitIndexError(message: string): boolean {
 export async function recoverUnresolvedGitIndex(
   sandbox: SandboxHandle,
 ): Promise<void> {
+  assertEvaCheckout(sandbox);
   const workspaceDir = workspaceDirShell();
   await runLoggedGitStep("recoverUnresolvedGitIndex", WORKSPACE_DIR, () =>
     execGitCommand(
@@ -872,6 +879,7 @@ export async function checkoutSessionBranch(
   branchName: string,
   baseBranch: string,
 ): Promise<void> {
+  assertEvaCheckout(sandbox);
   const details = `branch=${branchName}, base=${baseBranch}`;
   await runLoggedGitStep("checkoutSessionBranch", details, async () => {
     const quotedBranch = quote([branchName]);
@@ -904,6 +912,7 @@ export async function checkoutFetchedBaseBranch(
   baseBranch: string,
   timeoutSeconds = 30,
 ): Promise<void> {
+  assertEvaCheckout(sandbox);
   const details = `base=${baseBranch}`;
   await runLoggedGitStep("checkoutFetchedBaseBranch", details, async () => {
     const quotedBranch = quote([baseBranch]);
@@ -942,6 +951,7 @@ export async function checkoutFetchedBaseBranch(
 export async function normalizeSnapshotWorktree(
   sandbox: SandboxHandle,
 ): Promise<void> {
+  assertEvaCheckout(sandbox);
   const workspaceDir = workspaceDirShell();
   await runLoggedGitStep(
     "normalizeSnapshotWorktree",
@@ -978,6 +988,25 @@ export function dependenciesInstalledCommand(dir: string): string {
     ".yarn-state.yml",
   ].map((file) => `[ -e ${quote([`${dir}/node_modules/${file}`])} ]`);
   return `{ ${finished.join(" || ")}; } && echo yes || echo no`;
+}
+
+/**
+ * pnpm puts its store next to a mounted folder, and refuses an install that was
+ * made from another store. So Eva's install and the agent's use this one. pnpm
+ * 11 and later read only this name, not `npm_config_store_dir`.
+ */
+export const OWN_FOLDER_ENV = {
+  pnpm_config_store_dir: `${DRIVE_CACHE_ROOT}/pnpm-store`,
+};
+
+function frozenInstallCommand(pm: string): string {
+  if (pm === "pnpm") {
+    return `npm install -g pnpm && pnpm install --frozen-lockfile --store-dir=${OWN_FOLDER_ENV.pnpm_config_store_dir} --config.confirm-modules-purge=false`;
+  }
+  if (pm === "yarn") {
+    return `npm install -g yarn && case "$(yarn --version)" in 1.*) yarn install --frozen-lockfile ;; *) yarn install --immutable ;; esac`;
+  }
+  return "if [ -f package-lock.json ]; then npm ci; elif [ -f package.json ]; then npm install --no-package-lock; fi";
 }
 
 export async function installDependencies(
@@ -1018,6 +1047,7 @@ export async function cloneRepoInto(
   onProgress?: (label: string) => Promise<void>,
   gitAccess: SandboxGitAccess = SANDBOX_GIT_WRITE,
 ): Promise<void> {
+  assertEvaCheckout(sandbox, destDir);
   if (onProgress) await onProgress("Cloning repository...");
   const { token: githubToken } = await mintSandboxGitToken(
     installationId,
@@ -1042,7 +1072,14 @@ export async function cloneRepoInto(
   );
 }
 
+function assertEvaCheckout(sandbox: SandboxHandle, dir: string = WORKSPACE_DIR): void {
+  if (isOwnFolderSandbox(sandbox.id) && !dir.startsWith(`${WORKSPACE_ROOT}/`)) {
+    throw new Error("Eva does not change Git in your own folder. Ask in the chat to commit, push or switch branch.");
+  }
+}
+
 async function initEmptyWorkspace(sandbox: SandboxHandle): Promise<void> {
+  assertEvaCheckout(sandbox);
   const dir = quote([WORKSPACE_DIR]);
   await execHandle(
     sandbox,
@@ -1055,6 +1092,36 @@ async function initEmptyWorkspace(sandbox: SandboxHandle): Promise<void> {
     ].join(" && "),
     30,
   );
+}
+
+async function prepareOwnFolder(
+  ctx: ActionCtx,
+  sandbox: SandboxHandle,
+  installationId: number,
+  repo: { owner: string; name: string },
+  opts: { install: boolean; onProgress?: (label: string) => Promise<void> },
+): Promise<void> {
+  await runLoggedGitStep("prepareOwnFolder", `${repo.owner}/${repo.name}`, async () => {
+    await execHandle(sandbox, `test -f ${OWN_FOLDER_MARKER}`, 10).catch(() => {
+      throw new Error("This computer runs an old version of Eva. Restart its eva container, then try again.");
+    });
+    await ensureGitCredentialHelper(ctx, sandbox, installationId, repo);
+    const useHttps = ["git@github.com:", "ssh://git@github.com/"].map(
+      (from) => `git config --global --add url.https://github.com/.insteadOf ${from}`,
+    );
+    await execHandle(sandbox, useHttps.join(" && "), 10);
+    if (!opts.install) return;
+    await opts.onProgress?.("Installing dependencies...");
+    try {
+      await execHandle(
+        sandbox,
+        `cd ${WORKSPACE_DIR} && ${frozenInstallCommand(await detectPackageManager(sandbox))}`,
+        PNPM_INSTALL_TIMEOUT_SECONDS,
+      );
+    } catch (error) {
+      logGit(`prepareOwnFolder: install failed, the agent can repeat it: ${errorMessage(error)}`);
+    }
+  });
 }
 
 export async function cloneAndSetupRepo(
@@ -1103,6 +1170,7 @@ export async function setupBranch(
   branchName: string,
   baseBranch: string,
 ): Promise<void> {
+  assertEvaCheckout(sandbox);
   const details = `branch=${branchName}, base=${baseBranch}`;
   await runLoggedGitStep("setupBranch", details, async () => {
     const { ref: startTarget, source } = await resolveBranchStartTarget(
@@ -1346,6 +1414,7 @@ export async function pushBranchToOrigin(
     workspaceDir?: string;
   },
 ): Promise<{ pushed: boolean; published: boolean }> {
+  assertEvaCheckout(sandbox, opts?.workspaceDir);
   const details = `${owner}/${name}, branch=${branchName}`;
   return await runLoggedGitStep("pushBranchToOrigin", details, async () => {
     const workspaceDir = opts?.workspaceDir ?? workspaceDirShell();
@@ -1384,6 +1453,7 @@ export async function writeBranchPublishPolicy(
   sandbox: SandboxHandle,
   policy: BranchPublishPolicy,
 ): Promise<void> {
+  assertEvaCheckout(sandbox);
   const branch = quote([policy.chatBranch]);
   const pinKey = quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
   const readOnlyKey = quote([READ_ONLY_CHECKOUT_GIT_CONFIG]);
@@ -1404,6 +1474,7 @@ export async function commitWorkingTree(
   workspaceDir: string,
   message: string,
 ): Promise<void> {
+  assertEvaCheckout(sandbox, workspaceDir);
   const pathspecs = quote(["--", ".", ...COMMIT_EXCLUDE_PATHSPECS]);
   await execGitCommand(
     sandbox,
@@ -1546,6 +1617,7 @@ export async function forcePushBranchToOrigin(
     workspaceDir?: string;
   },
 ): Promise<void> {
+  assertEvaCheckout(sandbox, opts?.workspaceDir);
   if (!isSafeBranchName(branchName)) {
     throw new Error(`Unsafe branch name: ${branchName}`);
   }
@@ -1635,6 +1707,7 @@ export async function createSandboxAndPrepareRepo(
     const scopedAccess: SandboxGitAccess =
       gitAccess.kind === "write" ? { kind: "write", repo: { name } } : gitAccess;
     const details = `${owner}/${name}, forkFrom=${forkFrom ?? "none"}, snapshot=${snapshotName ?? "none"}, syncStrategy=${syncStrategy.mode}`;
+    const ownFolder = profile?.ownFolder;
     return await runLoggedGitStep(
       "createSandboxAndPrepareRepo",
       details,
@@ -1689,6 +1762,16 @@ export async function createSandboxAndPrepareRepo(
         if (!deferDocker) await dockerReady;
         if (gitAccess.kind === "none") {
           await initEmptyWorkspace(sandbox);
+          return { sandbox, usedSnapshot: false, dockerReady };
+        }
+        if (ownFolder) {
+          await prepareOwnFolder(
+            ctx,
+            sandbox,
+            installationId,
+            { owner, name },
+            { install: !skipInstallDeps, onProgress },
+          );
           return { sandbox, usedSnapshot: false, dockerReady };
         }
         if (effectiveSnapshot || forkFrom) {

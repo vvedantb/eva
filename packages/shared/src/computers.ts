@@ -1,3 +1,4 @@
+import type { Id } from "@eva/backend";
 import dayjs from "./utils/dayjs";
 import { COMPUTER_OFFLINE_MS } from "./computerProtocol";
 
@@ -53,3 +54,56 @@ export const COMPUTER_COPY = {
 
 /** The computer picker's entry for no computer. */
 export const CLOUD_LABEL = "Cloud";
+
+/** Where a new chat runs. `folder` null means a fresh clone on that computer. */
+export type RunPlace =
+  | { kind: "cloud" }
+  | { kind: "computer"; computerId: Id<"computers">; folder: string | null };
+
+export const IN_CLOUD: RunPlace = { kind: "cloud" };
+
+export function runPlaceArgs(place: RunPlace): {
+  computerId?: Id<"computers">;
+  ownFolder?: string;
+} {
+  if (place.kind === "cloud") return {};
+  return {
+    computerId: place.computerId,
+    ...(place.folder === null ? {} : { ownFolder: place.folder }),
+  };
+}
+
+export const FOLDER_COPY = {
+  freshCopy: "Fresh copy",
+  ownFolder: "My folder",
+  pathLabel: "Path of the folder",
+  pathPlaceholder: "/Users/you/code/app",
+  invalid: "Write the full path, for example /Users/you/code/app or C:\\code\\app",
+  writePath: "Write its path above",
+  note: "the agent works on your own files and branch. It commits or pushes only when you ask.",
+} as const;
+
+/** The full path in its one stored form, or null when it is not a full path. */
+export function parseFolderPath(text: string): string | null {
+  const path = text.trim().replace(/^(['"])(.*)\1$/, "$2").replace(/[\\/]+$/, "");
+  const isFull = /^\/[^/]/.test(path) || /^[a-z]:[\\/][^\\/]/i.test(path);
+  const climbs = path.split(/[\\/]/).includes("..");
+  return isFull && !climbs && path.length <= 1_000 ? path : null;
+}
+
+export function folderName(path: string): string {
+  return path.split(/[\\/]/).at(-1) ?? path;
+}
+
+/** The folders that chats of this repository used on the computer, newest first. */
+export function foldersFor(
+  computer: { folders?: ReadonlyArray<{ repo: string; path: string }> },
+  repo: { owner: string; name: string },
+): string[] {
+  const key = folderRepoKey(repo);
+  return (computer.folders ?? []).flatMap((folder) => (folder.repo === key ? [folder.path] : []));
+}
+
+export function folderRepoKey({ owner, name }: { owner: string; name: string }): string {
+  return `${owner}/${name}`.toLowerCase();
+}

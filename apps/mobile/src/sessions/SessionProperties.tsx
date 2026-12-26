@@ -170,7 +170,7 @@ function TaskProperties({
           color={project ? undefined : muted}
           onPress={openField("project")}
         />
-        {task.computerId === undefined ? null : <ComputerRow computerId={task.computerId} />}
+        {task.computerId === undefined ? null : <ComputerRow computerId={task.computerId} ownFolder={task.ownFolder} />}
       </FieldGroup>
       <FooterSheet
         open={field === "status"}

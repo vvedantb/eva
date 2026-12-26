@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { COORDINATOR_VCPUS } from "../_sandbox/provider";
+import type { OwnFolder } from "@eva/shared/computerProtocol";
 import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared/sandboxPorts";
 import { isProjectSession, type WorkSession } from "./record";
 
@@ -79,6 +80,7 @@ export interface SessionSandboxProfile {
   ports: readonly number[] | undefined;
   holdsRepo: boolean;
   computerId?: Id<"computers">;
+  ownFolder?: OwnFolder;
 }
 
 /**

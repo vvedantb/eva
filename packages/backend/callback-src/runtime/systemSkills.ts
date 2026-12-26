@@ -6,7 +6,8 @@ import {
   rmSync,
   writeFileSync,
 } from "fs";
-import { WORK_DIR } from "../config.js";
+import { homedir } from "os";
+import { CLAUDE_RUNTIME_CONFIG_DIR, IN_OWN_FOLDER, WORK_DIR } from "../config.js";
 import { isJsonObject, log, tryParseJsonObject } from "../utils.js";
 
 const SYSTEM_SKILLS_STATE_FILE = "/tmp/eva-system-skills.json";
@@ -73,6 +74,12 @@ export function renderExcludeContent(
 }
 
 function skillsRoots(): string[] {
+  if (IN_OWN_FOLDER) {
+    return [
+      `${CLAUDE_RUNTIME_CONFIG_DIR}/skills`,
+      ...SKILL_ROOTS.map((root) => `${homedir()}/${root}`),
+    ];
+  }
   return SKILL_ROOTS.map((root) => `${WORK_DIR}/${root}`);
 }
 
@@ -145,7 +152,7 @@ export function reconcileSystemSkills(skills: SystemSkillStub[]): void {
   }
 
   pruneStaleStubs(new Set(written));
-  updateGitExclude(written);
+  if (!IN_OWN_FOLDER) updateGitExclude(written);
   log(
     `[system-skills] materialized ${written.length}/${skills.length}` +
       (written.length > 0 ? ` (${written.join(", ")})` : ""),

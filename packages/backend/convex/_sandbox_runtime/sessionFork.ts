@@ -55,6 +55,9 @@ async function branchExistsOnGitHub(
  * taken (`settleForkSource`, from the fork's first boot), or right here if the
  * fork fails before it exists. A source that was already stopped or archived
  * is left as it was.
+ *
+ * A session in a person's own folder has nothing to copy: its fork is a new
+ * session in the same folder.
  */
 export const forkSession = authAction({
   args: { sessionId: v.id("sessions") },
@@ -65,6 +68,14 @@ export const forkSession = authAction({
     });
     if (!source.sandboxId) throw new ConvexError(NO_SANDBOX);
     if (source.hasOpenTurn) throw new ConvexError(TURN_OPEN);
+    if (source.ownFolder) {
+      const { numId } = await ctx.runMutation(internal.sessions.createForkedSession, {
+        sourceSessionId: args.sessionId,
+        restartSource: false,
+        stackOnSource: false,
+      });
+      return { numId };
+    }
     const wasRunning =
       source.status === "active" || source.status === "starting";
     if (wasRunning) {

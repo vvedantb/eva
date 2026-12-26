@@ -64,6 +64,7 @@ export function ChatPanel({
         title: input.title,
         prompt: input.prompt,
         computerId: session.computerId,
+        ownFolder: session.ownFolder,
         ...settings,
       });
       await navigate({

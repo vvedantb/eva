@@ -23,6 +23,7 @@ export const submitNewWork = authMutation({
     installDependencies: v.optional(v.boolean()),
     stackOnPrNumber: v.optional(v.number()),
     computerId: v.optional(v.id("computers")),
+    ownFolder: v.optional(v.string()),
     submit: taskSubmissionValidator,
   },
   returns: v.object({
@@ -42,6 +43,7 @@ export const submitNewWork = authMutation({
       installDependencies,
       stackOnPrNumber,
       computerId,
+      ownFolder,
       ...fields
     },
   ) => {
@@ -60,6 +62,7 @@ export const submitNewWork = authMutation({
         installDependencies,
         stackOnPrNumber,
         computerId,
+        ownFolder,
       });
       if (draft) await deleteDraftRow(ctx, draft._id);
       return { sessionId, session: { id: sessionId, numId } };
