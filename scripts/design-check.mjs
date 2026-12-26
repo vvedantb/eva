@@ -106,6 +106,12 @@ const CSS_FONT_SEMIBOLD_RE =
 const SEMIBOLD_FILE_RE =
   /markdown|prose|editor|page-title|page-header|breadcrumb|code-block/i;
 
+const SCROLL_Y_RE = /^(?!max-sm:)(?:[^\s:]+:)*overflow-y-(?:auto|scroll)$/;
+const SCROLL_GUTTER_RE = /scrollbar-(?:gutter|none|hide)|scrollbar-width:none/;
+const PAGE_GUTTER_RE = /scrollbar-gutter:\s*stable/;
+const DIALOG_MARGIN_RESET_RE =
+  /body\[data-scroll-locked\]\s*\{[^}]*margin-right:\s*0\s*!important/;
+
 const found = new Map();
 function addViolation(relPath, reason, lineNumber) {
   const key = `${relPath} :: ${reason}`;
@@ -146,6 +152,15 @@ for (const file of SCAN_ROOTS.flatMap((root) => walk(root))) {
   );
   const isCss = relPath.endsWith(".css");
   const isStageshow = relPath.startsWith("apps/web/src/lib/stageshow/");
+
+  if (
+    isCss &&
+    PAGE_GUTTER_RE.test(text) &&
+    !DIALOG_MARGIN_RESET_RE.test(text)
+  ) {
+    const index = lines.findIndex((line) => PAGE_GUTTER_RE.test(line));
+    addViolation(relPath, "page-gutter-without-dialog-reset", index + 1);
+  }
 
   let classDepth = 0;
 
@@ -217,6 +232,12 @@ for (const file of SCAN_ROOTS.flatMap((root) => walk(root))) {
     }
     if (tokens.some((t) => TEXT_WHITE_BLACK_RE.test(t))) {
       addViolation(relPath, "text-white-black", lineNumber);
+    }
+    if (
+      tokens.some((t) => SCROLL_Y_RE.test(t)) &&
+      !SCROLL_GUTTER_RE.test(classText)
+    ) {
+      addViolation(relPath, "scroll-gutter", lineNumber);
     }
     if (HARDCODED_COLOUR_RE.test(classText)) {
       addViolation(relPath, "hardcoded-colour", lineNumber);
