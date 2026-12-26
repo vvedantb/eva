@@ -57,30 +57,16 @@ import {
   PACKAGE_HELPER_SCRIPT,
   pkgInstall,
 } from "./_sandbox_runtime/packageManager";
+import { LATEST_RELEASE_TOOLS_SCRIPT } from "./_sandbox_runtime/latestReleaseTools";
 import { errorMessage } from "@vvedantb/server";
 
 const SEED_PREP_LABEL_KEY = SANDBOX_TAG.purpose;
 const SEED_PREP_LABEL_VALUE = "snapshot-seed-prep";
 
 const SUPABASE_CLI_VERSION = "2.90.0";
-const GH_CLI_VERSION = "2.72.0";
-const GITHUB_RELEASE_CURL =
-  "curl -fSL --http1.1 --retry 5 --retry-delay 5 --retry-all-errors";
-const GITHUB_RELEASE_DOWNLOAD_FUNCTION = `github_release_download() {
-  local repo="$1" tag="$2" asset="$3" output="$4" asset_url
-  ${GITHUB_RELEASE_CURL} -o "$output" "https://github.com/$repo/releases/download/$tag/$asset" && return 0
-  echo "Direct GitHub release download failed; retrying through release asset API"
-  asset_url=$(${GITHUB_RELEASE_CURL} "https://api.github.com/repos/$repo/releases/tags/$tag" | jq -r --arg asset "$asset" '.assets[] | select(.name == $asset) | .url' | head -n 1)
-  [ -n "$asset_url" ] && [ "$asset_url" != "null" ] || return 1
-  ${GITHUB_RELEASE_CURL} -H "Accept: application/octet-stream" -H "X-GitHub-Api-Version: 2022-11-28" -o "$output" "$asset_url"
-}`;
-const RIPGREP_VERSION = "15.2.0";
-const FD_VERSION = "10.4.2";
-const GIT_LFS_VERSION = "3.7.1";
-const CODE_SERVER_VERSION = "4.132.0";
-const OPENCODE_VERSION = "1.18.16";
-const CLAUDE_AGENT_SDK_VERSION = "0.3.282";
-const CURSOR_SDK_VERSION = "1.0.28";
+const OPENCODE_VERSION = "1.19.6";
+const CLAUDE_AGENT_SDK_VERSION = "0.3.357";
+const CURSOR_SDK_VERSION = "1.6.0";
 
 function globalPackageIsVersion(name: string, version: string): string {
   const nodePrefixRoot =
@@ -193,8 +179,8 @@ export const launchSeedRun = internalAction({
       "set -x",
       renderEvaEnvFile(COREPACK_SANDBOX_ENV).trimEnd(),
       renderEvaEnvFile(DRIVE_CACHE_ENV).trimEnd(),
-      GITHUB_RELEASE_DOWNLOAD_FUNCTION,
       PACKAGE_HELPER_SCRIPT,
+      LATEST_RELEASE_TOOLS_SCRIPT,
       "rm -f /tmp/.seedrun-done",
     ];
     const seedOnlyVars = await resolveSeedOnlyEnvVars(ctx, args.repoId);
@@ -218,21 +204,22 @@ export const launchSeedRun = internalAction({
       "git config --global --add safe.directory '*'",
       `command -v supabase >/dev/null 2>&1 || { github_release_download supabase/cli v${SUPABASE_CLI_VERSION} supabase_linux_amd64.tar.gz /tmp/sb.tgz && sudo tar -xzf /tmp/sb.tgz -C /usr/local/bin supabase; } || { echo "SEEDRUN-FAILED:supabase-cli"; exit 1; }`,
       '[ -e /usr/bin/supabase ] || sudo ln -sf "$(command -v supabase)" /usr/bin/supabase || { echo "SEEDRUN-FAILED:supabase-cli-symlink"; exit 1; }',
-      `command -v gh >/dev/null 2>&1 || { github_release_download cli/cli v${GH_CLI_VERSION} gh_${GH_CLI_VERSION}_linux_amd64.tar.gz /tmp/gh.tgz && sudo tar -xzf /tmp/gh.tgz -C /tmp && sudo mv /tmp/gh_${GH_CLI_VERSION}_linux_amd64/bin/gh /usr/local/bin/gh && rm -rf /tmp/gh.tgz /tmp/gh_${GH_CLI_VERSION}_linux_amd64; } || eva_pkg_install_gh || { echo "SEEDRUN-FAILED:gh-cli"; exit 1; }`,
-      `command -v rg >/dev/null 2>&1 || { github_release_download BurntSushi/ripgrep ${RIPGREP_VERSION} ripgrep-${RIPGREP_VERSION}-x86_64-unknown-linux-musl.tar.gz /tmp/rg.tgz && sudo tar -xzf /tmp/rg.tgz -C /tmp && sudo mv /tmp/ripgrep-${RIPGREP_VERSION}-x86_64-unknown-linux-musl/rg /usr/local/bin/rg && rm -rf /tmp/rg.tgz /tmp/ripgrep-${RIPGREP_VERSION}-x86_64-unknown-linux-musl; } || { echo "SEEDRUN-FAILED:ripgrep"; exit 1; }`,
-      `command -v fd >/dev/null 2>&1 || { github_release_download sharkdp/fd v${FD_VERSION} fd-v${FD_VERSION}-x86_64-unknown-linux-musl.tar.gz /tmp/fd.tgz && sudo tar -xzf /tmp/fd.tgz -C /tmp && sudo mv /tmp/fd-v${FD_VERSION}-x86_64-unknown-linux-musl/fd /usr/local/bin/fd && rm -rf /tmp/fd.tgz /tmp/fd-v${FD_VERSION}-x86_64-unknown-linux-musl; } || { echo "SEEDRUN-FAILED:fd"; exit 1; }`,
-      `command -v git-lfs >/dev/null 2>&1 || { github_release_download git-lfs/git-lfs v${GIT_LFS_VERSION} git-lfs-linux-amd64-v${GIT_LFS_VERSION}.tar.gz /tmp/lfs.tgz && sudo tar -xzf /tmp/lfs.tgz -C /tmp && sudo mv /tmp/git-lfs-${GIT_LFS_VERSION}/git-lfs /usr/local/bin/git-lfs && rm -rf /tmp/lfs.tgz /tmp/git-lfs-${GIT_LFS_VERSION}; } || { echo "SEEDRUN-FAILED:git-lfs"; exit 1; }`,
+      'eva_ensure_latest_release gh cli/cli || eva_pkg_install_gh || { echo "SEEDRUN-FAILED:gh-cli"; exit 1; }',
+      'eva_ensure_latest_release rg BurntSushi/ripgrep || { echo "SEEDRUN-FAILED:ripgrep"; exit 1; }',
+      'eva_ensure_latest_release fd sharkdp/fd || { echo "SEEDRUN-FAILED:fd"; exit 1; }',
+      'eva_ensure_latest_release git-lfs git-lfs/git-lfs || { echo "SEEDRUN-FAILED:git-lfs"; exit 1; }',
       '[ -e /usr/local/bin/git-lfs ] || sudo ln -sf "$(command -v git-lfs)" /usr/local/bin/git-lfs || { echo "SEEDRUN-FAILED:git-lfs-symlink"; exit 1; }',
       "sudo mkdir -p /opt/git/etc",
       'sudo /usr/local/bin/git-lfs install --system || { echo "SEEDRUN-FAILED:git-lfs-filters"; exit 1; }',
       'sudo env GIT_CONFIG_SYSTEM=/etc/gitconfig /usr/local/bin/git-lfs install --system || { echo "SEEDRUN-FAILED:git-lfs-filters"; exit 1; }',
-      `command -v claude >/dev/null 2>&1 && command -v codex >/dev/null 2>&1 && ${globalPackageIsVersion("@anthropic-ai/claude-code", claudeCliVersion)} && ${globalPackageIsVersion("@anthropic-ai/claude-agent-sdk", CLAUDE_AGENT_SDK_VERSION)} && ${globalPackageIsVersion("@openai/codex", codexCliVersion)} && ${globalPackageIsVersion("@cursor/sdk", CURSOR_SDK_VERSION)} || sudo npm install -g @anthropic-ai/claude-code@${claudeCliVersion} @anthropic-ai/claude-agent-sdk@${CLAUDE_AGENT_SDK_VERSION} @openai/codex@${codexCliVersion} agent-browser convex @cursor/sdk@${CURSOR_SDK_VERSION} || { echo "SEEDRUN-FAILED:agent-clis"; exit 1; }`,
+      `command -v claude >/dev/null 2>&1 && command -v codex >/dev/null 2>&1 && ${globalPackageIsVersion("@anthropic-ai/claude-code", claudeCliVersion)} && ${globalPackageIsVersion("@anthropic-ai/claude-agent-sdk", CLAUDE_AGENT_SDK_VERSION)} && ${globalPackageIsVersion("@openai/codex", codexCliVersion)} && ${globalPackageIsVersion("@cursor/sdk", CURSOR_SDK_VERSION)} || sudo npm install -g @anthropic-ai/claude-code@${claudeCliVersion} @anthropic-ai/claude-agent-sdk@${CLAUDE_AGENT_SDK_VERSION} @openai/codex@${codexCliVersion} @cursor/sdk@${CURSOR_SDK_VERSION} || { echo "SEEDRUN-FAILED:agent-clis"; exit 1; }`,
+      'sudo npm install -g agent-browser@latest convex@latest || { command -v agent-browser >/dev/null 2>&1 && command -v convex >/dev/null 2>&1 && echo "SEEDRUN-WARN:agent-browser-update"; } || { echo "SEEDRUN-FAILED:agent-browser"; exit 1; }',
       `command -v opencode >/dev/null 2>&1 && ${globalPackageIsVersion("@opencode-ai/sdk", OPENCODE_VERSION)} || sudo npm install -g opencode-ai@${OPENCODE_VERSION} @opencode-ai/sdk@${OPENCODE_VERSION} || { echo "SEEDRUN-FAILED:opencode-cli"; exit 1; }`,
-      `command -v code-server >/dev/null 2>&1 || { if [ "$(eva_pkg_file_ext)" = deb ]; then github_release_download coder/code-server v${CODE_SERVER_VERSION} code-server_${CODE_SERVER_VERSION}_amd64.deb /tmp/code-server.deb; else github_release_download coder/code-server v${CODE_SERVER_VERSION} code-server-${CODE_SERVER_VERSION}-amd64.rpm /tmp/code-server.rpm; fi && eva_pkg_install_file /tmp/code-server.$(eva_pkg_file_ext) && rm -f /tmp/code-server.deb /tmp/code-server.rpm; } || { echo "SEEDRUN-FAILED:code-server"; exit 1; }`,
+      'eva_ensure_latest_release code-server coder/code-server || { echo "SEEDRUN-FAILED:code-server"; exit 1; }',
       'command -v websockify >/dev/null 2>&1 || python3 -m pip install --user --break-system-packages websockify >/tmp/websockify-pip.log 2>&1 || python3 -m pip install --user websockify >/tmp/websockify-pip.log 2>&1 || { echo "SEEDRUN-FAILED:websockify"; exit 1; }',
       "sudo ln -sf $(python3 -m site --user-base)/bin/websockify /usr/local/bin/websockify 2>/dev/null || true",
       '[ -d /opt/novnc ] || { sudo rm -rf /opt/noVNC; sudo git clone --depth 1 https://github.com/novnc/noVNC.git /opt/novnc; } || { echo "SEEDRUN-FAILED:novnc"; exit 1; }',
-      'eva_pkg_install_chrome || { echo "SEEDRUN-FAILED:chrome"; exit 1; }',
+      'eva_pkg_ensure_latest_chrome || { echo "SEEDRUN-FAILED:chrome"; exit 1; }',
       "mkdir -p /home/eva/.claude/plugins/marketplaces",
       '[ -d /home/eva/.claude/plugins/marketplaces/claude-plugins-official/.git ] || git clone --depth 1 https://github.com/anthropics/claude-plugins-official.git /home/eva/.claude/plugins/marketplaces/claude-plugins-official || { echo "SEEDRUN-FAILED:claude-plugins"; exit 1; }',
       '[ -d /home/eva/.claude/plugins/marketplaces/Dammyjay93/.git ] || git clone --depth 1 https://github.com/Dammyjay93/interface-design.git /home/eva/.claude/plugins/marketplaces/Dammyjay93 || { echo "SEEDRUN-FAILED:interface-design-plugin"; exit 1; }',

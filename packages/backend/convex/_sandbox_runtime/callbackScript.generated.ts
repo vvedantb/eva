@@ -6399,7 +6399,7 @@ function isZeroWorkTaskNotificationResult(message) {
 
 // packages/backend/callback-src/providers/claudeSdk.ts
 var SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
-var SDK_VERSION = "0.3.282";
+var SDK_VERSION = "0.3.357";
 async function readSdkPlanUsage(handle) {
   if (typeof handle.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET !== "function") {
     log("usage limits: this SDK query handle exposes no usage method");
@@ -12717,7 +12717,7 @@ import {
 } from "fs";
 import * as nodeModule from "node:module";
 var SDK_PACKAGE2 = "@cursor/sdk";
-var SDK_VERSION2 = "1.0.28";
+var SDK_VERSION2 = "1.6.0";
 var SDK_ENTRY_RELPATH = "/dist/esm/index.js";
 var SDK_SQLITE_ENTRY_RELPATH = "/dist/esm/sqlite.js";
 var CURSOR_AGENT_SETUP_TIMEOUT_MS = 3e4;
@@ -14178,7 +14178,7 @@ async function ensureOpencodeServer() {
 
 // packages/backend/callback-src/providers/opencodeSdk.ts
 var SDK_PACKAGE3 = "@opencode-ai/sdk";
-var SDK_VERSION3 = "1.18.16";
+var SDK_VERSION3 = "1.19.6";
 var SDK_ENTRY_RELPATH2 = "/dist/client.js";
 var IDLE_PROBE_AFTER_MS = 6e4;
 var IDLE_PROBE_INTERVAL_MS = 15e3;

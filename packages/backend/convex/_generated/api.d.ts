@@ -375,6 +375,7 @@ import type * as _sandbox_runtime_gitCredentialsPath from "../_sandbox_runtime/g
 import type * as _sandbox_runtime_gitRemoteCommand from "../_sandbox_runtime/gitRemoteCommand.js";
 import type * as _sandbox_runtime_helpers from "../_sandbox_runtime/helpers.js";
 import type * as _sandbox_runtime_httpReadyProbe from "../_sandbox_runtime/httpReadyProbe.js";
+import type * as _sandbox_runtime_latestReleaseTools from "../_sandbox_runtime/latestReleaseTools.js";
 import type * as _sandbox_runtime_launch from "../_sandbox_runtime/launch.js";
 import type * as _sandbox_runtime_lifecycle from "../_sandbox_runtime/lifecycle.js";
 import type * as _sandbox_runtime_linkedRepoBranch from "../_sandbox_runtime/linkedRepoBranch.js";
@@ -1048,6 +1049,7 @@ declare const fullApi: ApiFromModules<{
   "_sandbox_runtime/gitRemoteCommand": typeof _sandbox_runtime_gitRemoteCommand;
   "_sandbox_runtime/helpers": typeof _sandbox_runtime_helpers;
   "_sandbox_runtime/httpReadyProbe": typeof _sandbox_runtime_httpReadyProbe;
+  "_sandbox_runtime/latestReleaseTools": typeof _sandbox_runtime_latestReleaseTools;
   "_sandbox_runtime/launch": typeof _sandbox_runtime_launch;
   "_sandbox_runtime/lifecycle": typeof _sandbox_runtime_lifecycle;
   "_sandbox_runtime/linkedRepoBranch": typeof _sandbox_runtime_linkedRepoBranch;
