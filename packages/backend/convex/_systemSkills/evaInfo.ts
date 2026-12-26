@@ -173,7 +173,7 @@ Routines run inside one chat. Ask in the chat ("every weekday at 9, check the er
 
 An automation with the same name in several apps is one row in the Automations sidebar, on web and phone. Select it to see its apps.
 
-The Automations Hub, a button under New automation in the Automations sidebar, installs built-in ones. Pick the app at the top of the page:
+The [Automations Hub](/automations), a button under New automation in the Automations sidebar, installs built-in ones. Its app filter picks the apps. With All apps, each card names the apps that have it, and Install asks which app. To uninstall, pick that app in the filter:
 ${systemAutomationLines()}
 
 ## Documents, Testing Arena and artifacts

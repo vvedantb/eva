@@ -158,3 +158,26 @@ export function groupAutomations<T extends { title: string; systemKey?: string }
   }
   return [...groups.values()];
 }
+
+export interface HubAutomation<App, Entry> {
+  entry: Entry;
+  /** The apps that have it, each with that app's copy of the entry. */
+  installs: { app: App; entry: Entry }[];
+  missing: App[];
+}
+
+/** The built-in automations of several apps as one catalog, in the first app's order. */
+export function mergeSystemAutomations<App, Entry extends { key: string; installed: boolean }>(
+  perApp: readonly { app: App; entries: readonly Entry[] }[],
+): HubAutomation<App, Entry>[] {
+  const hub = new Map<string, HubAutomation<App, Entry>>();
+  for (const { app, entries } of perApp) {
+    for (const entry of entries) {
+      const found = hub.get(entry.key) ?? { entry, installs: [], missing: [] };
+      hub.set(entry.key, found);
+      if (entry.installed) found.installs.push({ app, entry });
+      else found.missing.push(app);
+    }
+  }
+  return [...hub.values()];
+}

@@ -7,12 +7,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import { IconChevronDown, IconFolder, IconPlus } from "@tabler/icons-react";
+import {
+  IconChevronDown,
+  IconFolder,
+  IconPlus,
+  IconSparkles,
+} from "@tabler/icons-react";
 import { NewAutomationPopover } from "@/lib/components/automations/NewAutomationPopover";
 import { NewDocumentPopover } from "@/lib/components/docs/NewDocumentPopover";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { NewProjectDialog } from "@/lib/components/projects/NewProjectDialog";
-import { AutomationsHubLink } from "@/lib/components/sidebar/_components/AutomationsHubLink";
+import { PinnedViewLink } from "@/lib/components/sidebar/_components/PinnedViewLink";
 import { WorkViewLinks } from "@/lib/components/sidebar/_components/WorkViewLinks";
 import type { PinnedSection } from "@/lib/components/sidebar/sidebarPanelState";
 
@@ -42,7 +47,15 @@ export function SidebarPanelPinned({
       ) : (
         <>
           <NewAutomationButton onNavigate={onNavigate} />
-          <AutomationsHubLink pathname={pathname} onNavigate={onNavigate} />
+          <div className="flex items-center px-2 pb-1">
+            <PinnedViewLink
+              to="/automations"
+              label="Automations Hub"
+              icon={IconSparkles}
+              isActive={pathname === "/automations"}
+              onClick={onNavigate}
+            />
+          </div>
         </>
       )}
     </div>

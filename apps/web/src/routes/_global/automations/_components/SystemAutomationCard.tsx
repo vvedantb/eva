@@ -2,6 +2,10 @@ import { Link } from "@tanstack/react-router";
 import {
   cn,
   Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Surface,
   tokenTransition,
 } from "@vvedantb/ui";
@@ -26,10 +30,17 @@ import {
   IconTicket,
   IconTool,
 } from "@tabler/icons-react";
-import type { AutomationTrigger } from "@eva/backend";
+import type { api } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
 import type { Icon } from "@tabler/icons-react";
-import { describeCron } from "@eva/shared/automations";
-import { describeTrigger } from "./trigger";
+import {
+  describeCron,
+  describeTrigger,
+  type HubAutomation,
+} from "@eva/shared/automations";
+import { AppLogo } from "@/lib/components/AppLogo";
+import { repoBasePaths } from "@/lib/components/sidebar/_utils/repoSessionPaths";
+import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 const ENTRY_ICONS: Record<string, Icon> = {
   "daily-standup": IconFileText,
@@ -46,37 +57,36 @@ const ENTRY_ICONS: Record<string, Icon> = {
   "memory-dreaming": IconMoon,
 };
 
+type SystemEntry = FunctionReturnType<
+  typeof api.automations.listSystemAutomations
+>[number];
+
+export type HubEntry = HubAutomation<RepoWithLogo, SystemEntry>;
+
 interface SystemAutomationCardProps {
-  entryKey: string;
-  title: string;
-  blurb: string;
-  cronSchedule: string;
-  trigger: AutomationTrigger;
-  readOnly: boolean;
-  installed: boolean;
-  numId: number | null;
-  basePath: string;
-  onInstall: () => void;
-  onUninstall: () => void;
+  automation: HubEntry;
+  /** Whether the Hub shows a single app, so the card need not name it. */
+  oneApp: boolean;
+  onInstall: (app: RepoWithLogo) => void;
+  onUninstall: (app: RepoWithLogo) => void;
 }
 
+const automationHref = (app: RepoWithLogo, numId: number): string =>
+  `${repoBasePaths(app)[0]}/automations/${numId}`;
+
 export function SystemAutomationCard({
-  entryKey,
-  title,
-  blurb,
-  cronSchedule,
-  trigger,
-  readOnly,
-  installed,
-  numId,
-  basePath,
+  automation,
+  oneApp,
   onInstall,
   onUninstall,
 }: SystemAutomationCardProps) {
-  const schedule = describeCron(cronSchedule);
-  const eventText = describeTrigger(trigger);
-  const EntryIcon = ENTRY_ICONS[entryKey] ?? IconSparkles;
-  const href: string = `${basePath}/automations/${numId}`;
+  const { entry, installs, missing } = automation;
+  const installed = installs.length > 0;
+  /** The one app's copy, whose schedule and buttons the card can show. */
+  const only = oneApp ? installs[0] : undefined;
+  const schedule = describeCron(only?.entry.cronSchedule ?? entry.cronSchedule);
+  const eventText = describeTrigger(entry.trigger);
+  const EntryIcon = ENTRY_ICONS[entry.key] ?? IconSparkles;
 
   return (
     <Surface
@@ -100,33 +110,33 @@ export function SystemAutomationCard({
           </span>
           <div className="min-w-0 flex-1">
             <h3 className="truncate text-sm font-medium leading-tight">
-              {title}
+              {entry.title}
             </h3>
             <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-              {blurb}
+              {entry.blurb}
             </p>
           </div>
         </div>
 
-        {(installed || readOnly || eventText !== null) && (
+        {(only !== undefined || entry.readOnly || eventText !== null) && (
           <div className="flex flex-wrap items-center gap-1.5">
             {eventText !== null ? (
               <Chip icon={IconBolt}>{eventText}</Chip>
             ) : (
-              installed && (
+              only !== undefined && (
                 <Chip icon={IconClock}>
-                  {schedule.valid ? schedule.text : cronSchedule}
+                  {schedule.valid ? schedule.text : only.entry.cronSchedule}
                 </Chip>
               )
             )}
-            {readOnly && <Chip icon={IconEye}>Report only</Chip>}
+            {entry.readOnly && <Chip icon={IconEye}>Report only</Chip>}
           </div>
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-border bg-surface-secondary/30 px-4 py-2.5">
+      <div className="flex min-h-13 items-center justify-between gap-2 border-t border-border bg-surface-secondary/30 px-4 py-2.5">
         <AnimatePresence mode="wait" initial={false}>
-          {installed ? (
+          {only !== undefined ? (
             <m.div
               key="installed"
               className="flex w-full items-center justify-between gap-2"
@@ -140,16 +150,20 @@ export function SystemAutomationCard({
                 Installed
               </span>
               <div className="flex items-center gap-1">
-                {numId !== null && (
+                {only.entry.numId !== null && (
                   <Link
-                    to={href}
+                    to={automationHref(only.app, only.entry.numId)}
                     className="max-sm:hit-target flex items-center gap-1 rounded-menu-item px-2 py-1 text-2xs font-medium text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground"
                   >
                     Open
                     <IconArrowRight size={12} />
                   </Link>
                 )}
-                <Button size="sm" variant="ghost" onClick={onUninstall}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onUninstall(only.app)}
+                >
                   Uninstall
                 </Button>
               </div>
@@ -157,20 +171,76 @@ export function SystemAutomationCard({
           ) : (
             <m.div
               key="available"
-              className="flex w-full justify-end"
+              className="flex w-full items-center gap-2"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={tokenTransition.fast}
             >
-              <Button size="sm" onClick={onInstall}>
-                Install
-              </Button>
+              <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+                {installs.map(({ app, entry: copy }) =>
+                  copy.numId === null ? null : (
+                    <Link
+                      key={app._id}
+                      to={automationHref(app, copy.numId)}
+                      className="max-sm:hit-target flex items-center gap-1.5 rounded-full bg-surface-secondary px-2 py-1 text-2xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      <AppLogo repo={app} size={12} />
+                      {repoDisplayLabel(app)}
+                    </Link>
+                  ),
+                )}
+              </div>
+              <InstallButton
+                missing={missing}
+                oneApp={oneApp}
+                onInstall={onInstall}
+              />
             </m.div>
           )}
         </AnimatePresence>
       </div>
     </Surface>
+  );
+}
+
+/** Installs straight into the only app, else asks which one. */
+function InstallButton({
+  missing,
+  oneApp,
+  onInstall,
+}: {
+  missing: RepoWithLogo[];
+  oneApp: boolean;
+  onInstall: (app: RepoWithLogo) => void;
+}) {
+  const [first] = missing;
+  if (first === undefined) return null;
+  if (oneApp) {
+    return (
+      <Button size="sm" onClick={() => onInstall(first)}>
+        Install
+      </Button>
+    );
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm">Install</Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {missing.map((app) => (
+          <DropdownMenuItem
+            key={app._id}
+            className="gap-2"
+            onSelect={() => onInstall(app)}
+          >
+            <AppLogo repo={app} size={16} />
+            {repoDisplayLabel(app)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
