@@ -7,7 +7,7 @@ import { internalAction } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { decryptValue, encryptValue } from "../encryption";
-import { revokeConvexToken } from "./convexApi";
+import { convexTeamId, revokeConvexToken } from "./convexApi";
 import { refreshOnce } from "../_shared/tokenRefresh";
 import { readLogin, type storedTokenValidator } from "./tokens";
 import {
@@ -142,6 +142,9 @@ async function fetchProfile(
 ): Promise<Profile> {
   const none = { workspaceId: null, workspaceName: null, accountLabel: null };
   const profile = CONNECTORS[provider].oauth?.profile;
+  if (profile?.kind === "convexTeam") {
+    return { ...none, workspaceId: await convexTeamId(accessToken) };
+  }
   if (profile?.kind !== "userInfo") return none;
   const response = await fetch(profile.url, {
     headers: { Authorization: `Bearer ${accessToken}` },

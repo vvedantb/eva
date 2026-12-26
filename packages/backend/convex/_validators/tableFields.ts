@@ -186,6 +186,7 @@ export const convexEnvironmentValidator = v.union(
 );
 
 export const convexDeploymentValidator = v.object({
+  convexTeamId: v.string(),
   name: v.string(),
   url: v.string(),
   label: v.string(),

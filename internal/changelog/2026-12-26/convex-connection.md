@@ -9,6 +9,7 @@
 
 - Only team owners pick deployments. The sign-in reaches every project of the Convex team, so a pick decides what data the app's members can read.
 - `pick` saves the URL that Convex reports, not one from the client.
+- Each pick stores its Convex team. When the app moves team, or the team connects another Convex team, the pick is ignored and the pasted keys apply. Reconnecting the same Convex team brings it back.
 - Convex OAuth tokens can also write. Agents never get the token or an MCP server for it (`mcpUrl: null`); only Eva's read-only tools use it.
 - The tools use a deploy key from Convex's `create_deploy_key`, which wraps the same OAuth token, so every endpoint gets the credential form it already accepts.
 - Disconnect also deletes the token at Convex.

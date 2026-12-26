@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { ActionCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { listConvexDeployments } from "./_connectors/convexApi";
 import { withConvexToken } from "./_connectors/convexToken";
 import { findConnection } from "./_connectors/tokens";
@@ -17,6 +17,18 @@ import {
   getRepoWithAccess,
   getTeamMembership,
 } from "./functions";
+
+function reachablePicks(
+  repo: Doc<"githubRepos">,
+  connection: Doc<"connectedAccounts">,
+) {
+  const { prod, staging } = repo.convexDeployments ?? {};
+  const reachable = (deployment: typeof prod) =>
+    deployment?.convexTeamId === connection.workspaceId
+      ? deployment
+      : undefined;
+  return { prod: reachable(prod), staging: reachable(staging) };
+}
 
 /** An app's picked deployments; null when its team has not connected Convex. */
 export const forRepo = authQuery({
@@ -35,7 +47,7 @@ export const forRepo = authQuery({
     if (!connection) return null;
     return {
       canManage: membership?.role === "owner",
-      picked: repo.convexDeployments ?? {},
+      picked: reachablePicks(repo, connection),
     };
   },
 });
@@ -135,9 +147,10 @@ export const getPicked = internalQuery({
   handler: async (ctx, args) => {
     const repoId = ctx.db.normalizeId("githubRepos", args.repoId);
     const repo = repoId ? await ctx.db.get(repoId) : null;
-    const deployment = repo?.convexDeployments?.[args.environment];
-    return repo?.teamId && deployment
-      ? { teamId: repo.teamId, deployment }
-      : null;
+    if (!repo?.teamId) return null;
+    const connection = await findConnection(ctx.db, repo.teamId, "convex");
+    if (!connection) return null;
+    const deployment = reachablePicks(repo, connection)[args.environment];
+    return deployment ? { teamId: repo.teamId, deployment } : null;
   },
 });

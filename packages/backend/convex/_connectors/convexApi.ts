@@ -40,13 +40,13 @@ async function request<T>(
   return schema.parse(text ? JSON.parse(text) : null);
 }
 
-async function convexTeamId(token: string): Promise<number> {
+export async function convexTeamId(token: string): Promise<string> {
   const { teamId } = await request(
     token,
     "/token_details",
     z.object({ teamId: z.number() }),
   );
-  return teamId;
+  return String(teamId);
 }
 
 async function listAll<T>(
@@ -89,6 +89,7 @@ const deploymentSchema = z.object({
 });
 
 export interface ConvexDeployment {
+  convexTeamId: string;
   name: string;
   url: string;
   label: string;
@@ -111,6 +112,7 @@ export async function listConvexDeployments(
   return byType
     .flat()
     .map(({ name, projectId, reference, deploymentUrl }) => ({
+      convexTeamId: teamId,
       name,
       url: customerConvexOrigin(deploymentUrl),
       label: `${projectNames.get(projectId) ?? name} · ${reference}`,

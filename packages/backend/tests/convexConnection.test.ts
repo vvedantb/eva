@@ -74,6 +74,7 @@ async function fixture() {
       teamId,
       provider: "convex",
       actor: "user",
+      workspaceId: "3",
       accessToken: await encryptValue(TOKEN),
       accessTokenExpiresAt: now + 60 * 60 * 1000,
       createdAt: now,
@@ -160,6 +161,83 @@ test(
     expect(
       team?.statuses.find((status) => status.provider === "convex"),
     ).toMatchObject({ source: "oauth", needsReconnect: true });
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  "a pick from another Convex team gives way to the pasted key, and returns with its team",
+  async () => {
+    convexApi([], () => false);
+    const { t, owner, repoId, credentials } = await fixture();
+    await owner.action(api.convexDeployments.pick, {
+      repoId,
+      environment: "prod",
+      name: "happy-otter-1",
+    });
+    await t.run(({ db }) =>
+      db.insert("repoEnvVars", {
+        repoId,
+        vars: [
+          { key: "PROD_CONVEX_URL", value: "https://pasted-key-3.convex.cloud" },
+          { key: "PROD_CONVEX_DEPLOY_KEY", value: "pasted" },
+        ],
+        updatedAt: Date.now(),
+      }),
+    );
+    const connectTo = (workspaceId: string) =>
+      t.run(async ({ db }) => {
+        const row = await db.query("connectedAccounts").first();
+        if (!row) throw new Error("no connection");
+        await db.patch(row._id, { workspaceId });
+      });
+
+    await connectTo("99");
+    expect(
+      (await owner.query(api.convexDeployments.forRepo, { repoId }))?.picked,
+    ).toEqual({});
+    expect(await credentials("prod")).toEqual({
+      convexUrl: "https://pasted-key-3.convex.cloud",
+      deployKey: "pasted",
+    });
+
+    await connectTo("3");
+    expect((await credentials("prod"))?.convexUrl).toBe(
+      "https://happy-otter-1.convex.cloud",
+    );
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  "signing in records which Convex team was connected",
+  async () => {
+    stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+    stubEnv("CONVEX_SITE_URL", "https://eva.example");
+    stubEnv("CONVEX_OAUTH_CLIENT_ID", "client");
+    stubEnv("CONVEX_OAUTH_CLIENT_SECRET", "secret");
+    const { t, teamId } = await fixture();
+    spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).endsWith("/oauth/token")
+        ? Response.json({ access_token: TOKEN })
+        : Response.json({ teamId: 42 }),
+    );
+    const userId = await t.run(async ({ db }) => {
+      const team = await db.get(teamId);
+      if (!team) throw new Error("no team");
+      return team.createdBy;
+    });
+    await t.action(internal._connectors.oauth.completeAuthorization, {
+      userId,
+      teamId,
+      provider: "convex",
+      actor: "user",
+      code: "code",
+      redirectUri: "https://eva.example/api/connectors/oauth/callback",
+      codeVerifier: "verifier",
+    });
+    const row = await t.run(({ db }) => db.query("connectedAccounts").first());
+    expect(row?.workspaceId).toBe("42");
   },
   TIMEOUT_MS,
 );

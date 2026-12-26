@@ -49,7 +49,10 @@ type ConnectorScope =
       pattern: RegExp;
     };
 
-type ConnectorProfile = { kind: "userInfo"; url: string } | { kind: "none" };
+type ConnectorProfile =
+  | { kind: "userInfo"; url: string }
+  | { kind: "convexTeam" }
+  | { kind: "none" };
 
 interface ConnectorOAuth {
   client: ConnectorClient;
@@ -352,7 +355,7 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
     envKeys: CONNECTOR_ENV_KEYS.convex,
     mcpAcceptsEnvKey: false,
     oauth: {
-      profile: { kind: "none" },
+      profile: { kind: "convexTeam" },
       client: {
         kind: "registeredApp",
         idEnv: "CONVEX_OAUTH_CLIENT_ID",
