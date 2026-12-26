@@ -171,6 +171,8 @@ Routines run inside one chat. Ask in the chat ("every weekday at 9, check the er
 
 "Fix red main" has the setting "Merge safe fixes automatically", off by default. When it is on, Eva merges a fix PR after every check passes and Eva's review of it has no open findings. A person must merge a fix that touches the schema, migrations, CI, or a check and its limits, or that removes or skips a test: Eva sends a notification. Eva also stops and notifies after two fixes in a day for the same check.
 
+An automation with the same name in several apps is one row in the Automations sidebar, on web and phone. Select it to see its apps.
+
 The Automations Hub, first in the Automations sidebar, installs built-in ones. Pick the app at the top of the page:
 ${systemAutomationLines()}
 

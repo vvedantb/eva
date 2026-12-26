@@ -132,3 +132,29 @@ export function runEmailStatusLabel(email: RunEmail): string {
       return "Email discarded";
   }
 }
+
+export interface AutomationGroup<T> {
+  key: string;
+  title: string;
+  members: [T, ...T[]];
+}
+
+/**
+ * The same automation across apps as one group: built-ins by their system key,
+ * the rest by title. Groups and their members keep the order of `automations`.
+ */
+export function groupAutomations<T extends { title: string; systemKey?: string }>(
+  automations: readonly T[],
+): AutomationGroup<T>[] {
+  const groups = new Map<string, AutomationGroup<T>>();
+  for (const automation of automations) {
+    const key =
+      automation.systemKey !== undefined
+        ? `system:${automation.systemKey}`
+        : `title:${automation.title.trim().toLowerCase()}`;
+    const group = groups.get(key);
+    if (group) group.members.push(automation);
+    else groups.set(key, { key, title: automation.title, members: [automation] });
+  }
+  return [...groups.values()];
+}
