@@ -10,24 +10,35 @@ import {
 } from "@eva/shared/backgroundAgents";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconPlayerStop, IconRobot } from "@tabler/icons-react-native";
-import { PROMPT_INPUT_CHIP, PromptInputChip } from "@vvedantb/native-ui/ai";
 import { Button, ConfirmDialog } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { FOOTER_CHIP, FooterSheet, useFooterChipColor } from "@/chat/ComposerFooter";
+import { FooterSheet } from "@/chat/ComposerFooter";
+import { type ChipBlurTarget, GlassChip } from "@/chat/GlassChip";
 import { useScheme } from "@/ui/theme";
 
-export function BackgroundAgentsChip({ chatId, readOnly }: { chatId: Id<"sessionChats"> | undefined; readOnly: boolean }) {
-  const theme = EVA_THEME[useScheme()];
-  const color = useFooterChipColor();
+export function useVisibleBackgroundAgents(chatId: Id<"sessionChats"> | undefined) {
   const hideBackgroundChips = useSimpleViewPart("backgroundChips");
   const chat = useQuery(api.sessionChats.get, chatId && !hideBackgroundChips ? { chatId } : "skip");
+  return (chat?.backgroundAgents ?? []).filter(isVisibleBackgroundAgent);
+}
+
+export function BackgroundAgentsChip({
+  chatId,
+  readOnly,
+  blurTarget,
+}: {
+  chatId: Id<"sessionChats"> | undefined;
+  readOnly: boolean;
+  blurTarget: ChipBlurTarget;
+}) {
+  const theme = EVA_THEME[useScheme()];
+  const agents = useVisibleBackgroundAgents(chatId);
   const requestStop = useMutation(api.sessionWorkflow.requestStopBackgroundAgent);
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<{ toolUseId: string; title: string } | null>(null);
-  const agents = (chat?.backgroundAgents ?? []).filter(isVisibleBackgroundAgent);
 
   const copy = backgroundAgentStopCopy(target?.title);
   const stopDialog = (
@@ -49,15 +60,13 @@ export function BackgroundAgentsChip({ chatId, readOnly }: { chatId: Id<"session
 
   return (
     <>
-      <PromptInputChip
-        icon={<IconRobot size={PROMPT_INPUT_CHIP.iconSize} color={color} />}
-        label={agents.length === 1 ? "Agent" : "Agents"}
-        count={agents.length}
-        chevron={false}
-        {...FOOTER_CHIP}
-        color={color}
+      <GlassChip
+        icon={IconRobot}
+        label={backgroundAgentsLabel(agents.length)}
         accessibilityLabel={`Background: ${backgroundAgentsLabel(agents.length)}`}
         onPress={() => setOpen(true)}
+        blurTarget={blurTarget}
+        testID="background-agents-chip"
       />
       <FooterSheet open={open && agents.length > 0} onOpenChange={setOpen} title="Background agents">
         {agents.map((agent) => {

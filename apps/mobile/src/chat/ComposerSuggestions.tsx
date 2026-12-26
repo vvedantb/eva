@@ -10,6 +10,7 @@ import {
   IconWand,
 } from "@tabler/icons-react-native";
 import { Suggestions } from "@vvedantb/native-ui/ai";
+import type { ReactNode } from "react";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useClipboardHasImage } from "@/chat/clipboardImage";
 import { type ChipBlurTarget, GlassChip } from "@/chat/GlassChip";
@@ -37,6 +38,8 @@ export function ComposerSuggestions({
   onRecap,
   onAddToBoard,
   onMarkDone,
+  status,
+  hasStatus = false,
 }: {
   blurTarget: ChipBlurTarget;
   onPaste: () => void;
@@ -49,13 +52,16 @@ export function ComposerSuggestions({
   onRecap?: () => void;
   onAddToBoard?: () => void;
   onMarkDone?: () => void;
+  status?: ReactNode;
+  hasStatus?: boolean;
 }) {
   const hasImage = useClipboardHasImage();
   const hasActions = [onResolveConflicts, merge, onRecap, onAddToBoard, onMarkDone].some((action) => action !== undefined);
-  if (!hasActions && !hasImage && skills.length === 0 && completion === undefined) return null;
+  if (!hasStatus && !hasActions && !hasImage && skills.length === 0 && completion === undefined) return status ?? null;
   return (
     <Animated.View entering={CHIP_ENTER} pointerEvents="box-none" style={{ alignItems: "flex-start" }}>
       <Suggestions className="w-auto max-w-full" contentContainerClassName="px-3 py-2">
+        {status}
         {onResolveConflicts ? (
           <GlassChip
             icon={IconHammer}
