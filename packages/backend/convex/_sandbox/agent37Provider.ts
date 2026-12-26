@@ -68,6 +68,8 @@ const STOP_TIMEOUT_MS = 180_000;
 const DEFAULT_EXEC_SECONDS = 540;
 const EXEC_GRACE_MS = 10_000;
 const MAX_REQUEST_BYTES = 1_000_000;
+const MAX_REPLY_BYTES = 400_000;
+const READ_CHUNK_BYTES = 300_000;
 const WRITE_CHUNK_CHARS = MAX_REQUEST_BYTES * 0.7;
 
 const instanceSchema = z.object({
@@ -98,6 +100,7 @@ const execSchema = z.object({
   exit_code: z.number(),
   stdout: z.string(),
   stderr: z.string(),
+  truncated: z.boolean().optional(),
 });
 const startedSchema = z.object({ pid: z.number() });
 const portSchema = z.object({ port: z.number(), url: z.string() });
@@ -301,10 +304,35 @@ class Agent37SandboxHandle implements SandboxHandle {
         timeoutMs: timeoutSeconds * 1000 + EXEC_GRACE_MS,
       },
     );
+    if (result.truncated) {
+      throw new Error(`agent37 cut the output of a command on ${this.id}`);
+    }
     return {
       exitCode: result.exit_code,
       output: result.stdout + result.stderr,
     };
+  }
+
+  private async readOutput(file: string, bytes: number): Promise<string> {
+    const starts = Array.from(
+      { length: Math.ceil(bytes / READ_CHUNK_BYTES) },
+      (_, index) => index * READ_CHUNK_BYTES,
+    );
+    const parts: Buffer[] = [];
+    for (const start of starts) {
+      const part = await this.runAsRoot(
+        `set -o pipefail; tail -c +${start + 1} ${file} | head -c ${Math.min(READ_CHUNK_BYTES, bytes - start)} | base64 -w0`,
+        60,
+      );
+      parts.push(Buffer.from(part.output, "base64"));
+    }
+    const all = Buffer.concat(parts);
+    if (all.length !== bytes) {
+      throw new Error(
+        `agent37 returned ${all.length} of ${bytes} output bytes on ${this.id}`,
+      );
+    }
+    return all.toString("utf8");
   }
 
   async exec(
@@ -312,10 +340,27 @@ class Agent37SandboxHandle implements SandboxHandle {
     opts?: SandboxExecOptions,
   ): Promise<SandboxExecResult> {
     const seconds = opts?.timeoutSeconds ?? DEFAULT_EXEC_SECONDS;
-    return await this.runAsRoot(
-      `${ENSURE_STARTED}; timeout -k 5 ${seconds} ${asSandboxUser(cmd, opts)} </dev/null`,
+    const file = `/root/.eva-output-${randomUUID()}`;
+    const { exitCode, output } = await this.runAsRoot(
+      [
+        ENSURE_STARTED,
+        `timeout -k 5 ${seconds} ${asSandboxUser(cmd, opts)} </dev/null >${file} 2>&1`,
+        "code=$?",
+        `size=$(stat -c %s ${file})`,
+        `if [ "$size" -le ${MAX_REPLY_BYTES} ]; then echo; cat ${file}; rm -f ${file}; else echo "$size"; fi`,
+        "exit $code",
+      ].join("\n"),
       seconds,
     );
+    const header = /^(\d*)\n/.exec(output);
+    if (!header) return { exitCode, output };
+    const longBytes = Number(header[1]);
+    if (!longBytes) return { exitCode, output: output.slice(1) };
+    try {
+      return { exitCode, output: await this.readOutput(file, longBytes) };
+    } finally {
+      await this.runAsRoot(`rm -f ${file}`, 30).catch(() => null);
+    }
   }
 
   async execDetached(cmd: string, opts?: SandboxExecOptions): Promise<void> {

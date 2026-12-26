@@ -77,6 +77,10 @@ async function commands(handle: SandboxHandle) {
     const r = await handle.exec("echo out; echo err >&2; exit 7");
     return (r.exitCode === 7 && r.output === "out\nerr\n") || JSON.stringify(r);
   });
+  await expect("exec returns 3 MB of output whole, with its exit code", async () => {
+    const r = await handle.exec("yes 'é line' | head -c 3000000; exit 3");
+    return (r.exitCode === 3 && r.output === "é line\n".repeat(375_000)) || `exit ${r.exitCode}, ${r.output.length} characters`;
+  });
   await expect("exec takes env, cwd and quotes", async () => {
     const r = await handle.exec(`echo "$A|$(pwd)|it's"`, { cwd: "/tmp/repo", env: { A: "x 'y' $z" } });
     return same(r.output, "x 'y' $z|/tmp/repo|it's\n");
