@@ -91,7 +91,7 @@ function LandingHeroCompact() {
         <br />
         Eva gets it done.
       </h1>
-      <p className="mx-auto mt-4 max-w-lg text-pretty text-base text-muted-foreground [text-shadow:0_1px_12px_rgba(0,0,0,0.6)]">
+      <p className="mx-auto mt-4 max-w-lg text-pretty text-base text-foreground/90 [text-shadow:0_1px_14px_rgba(6,6,6,0.9),0_1px_3px_rgba(6,6,6,0.85)]">
         {LANDING_HERO.compactLede}
       </p>
       <div className="mt-7 flex justify-center">
