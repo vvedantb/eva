@@ -1003,9 +1003,12 @@ export const OWN_FOLDER_ENV = {
   GIT_OPTIONAL_LOCKS: "0",
 };
 
-/** Keeps husky, lefthook and simple-git-hooks out of the person's `.git`. */
+/**
+ * Keeps hook installers out of the person's `.git`. husky and simple-git-hooks
+ * have a switch; lefthook writes where Git says that the hooks are.
+ */
 export const NO_HOOK_INSTALL =
-  "export CI=1 HUSKY=0 SKIP_INSTALL_SIMPLE_GIT_HOOKS=1";
+  "export CI=1 HUSKY=0 SKIP_INSTALL_SIMPLE_GIT_HOOKS=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp/eva-install-hooks";
 
 /**
  * Global Git settings for a container that has a person's own folder. Git there
@@ -1019,7 +1022,7 @@ export function ownFolderGitConfig(repo: { owner: string; name: string }): strin
     "git config --global gc.auto 0",
     "git config --global gc.worktreePruneExpire never",
     "git config --global maintenance.auto false",
-    `{ printf '%s\\n' git@github.com: ssh://git@github.com/; git -C ${WORKSPACE_DIR} remote -v | sed -nE ${quote([`s#^[^[:space:]]+[[:space:]]+([^[:space:]]*git@[^[:space:]]*github[^[:space:]]*[:/])${slug}(\\.git)?/?[[:space:]].*#\\1#Ip`])}; } | sort -u | while IFS= read -r from; do git config --global --add url.https://github.com/.insteadOf "$from"; done`,
+    `{ printf '%s\\n' git@github.com: ssh://git@github.com/; git -C ${WORKSPACE_DIR} remote -v | sed -nE ${quote([`s#^[^[:space:]]+[[:space:]]+([^[:space:]]*github[^[:space:]]*[:/])${slug}(\\.git)?/?[[:space:]].*#\\1#Ip`])}; } | sort -u | grep -vxF https://github.com/ | while IFS= read -r from; do git config --global --add url.https://github.com/.insteadOf "$from"; done`,
   ].join(" && ");
 }
 

@@ -47,7 +47,7 @@ repo=${shellQuote(repo)}
 git config --global --add safe.directory '*'
 git remote -v | grep -qiE ${shellQuote(pattern)} || fail "$path is not a clone of $repo."
 owned() { mkdir -p "$1" && chown --reference=. "$1" 2>/dev/null; echo "${OVERLAY_LINE}$1"; }
-packages=$(git -c core.quotePath=false ls-files --cached --others --exclude-standard -- package.json '*/package.json')
+packages=$(git -c core.quotePath=false ls-files --cached --others --exclude-standard -- package.json '*/package.json' ':(exclude,glob)**/node_modules/**')
 [ "$(echo "$packages" | wc -l)" -gt ${MAX_PACKAGES} ] && fail "$path has more than ${MAX_PACKAGES} packages. Choose Fresh copy."
 echo "$packages" | while IFS= read -r file; do [ -f "$file" ] && owned "$(dirname "$file")/node_modules"; done
 for dir in .venv venv; do [ -d "$dir" ] && owned "$dir"; done

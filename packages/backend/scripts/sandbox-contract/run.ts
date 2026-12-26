@@ -285,9 +285,9 @@ function makeFolderWithUnsavedWork(): string {
   const path = mkdtempSync("/tmp/eva-own-folder-");
   const run = (script: string) => execFileSync("bash", ["-ec", script], { cwd: path });
   run(`git init -qb work; git config user.name Me; git config user.email me@example.com
-git remote add origin git@github-work:acme/Shop.git
-mkdir -p packages/ui node_modules/host; echo '{"name":"shop","scripts":{"prepare":"husky"},"dependencies":{"is-odd":"3.0.1","husky":"9.1.7"}}' > package.json; echo '{"name":"ui"}' > packages/ui/package.json
-echo node_modules > .gitignore; echo one > tracked; git add -A; git commit -qm first
+git remote add origin github-work:acme/Shop.git
+mkdir -p packages/ui node_modules/host; echo '{"name":"shop","scripts":{"prepare":"husky && lefthook install"},"dependencies":{"is-odd":"3.0.1","husky":"9.1.7","lefthook":"2.3.3"}}' > package.json; echo '{"name":"ui"}' > packages/ui/package.json
+echo node_modules > .gitignore; echo 'pre-commit: { commands: { a: { run: echo } } }' > lefthook.yml; echo one > tracked; git add -A; git commit -qm first
 echo mine >> tracked; echo new > untracked; echo SECRET=1 > .env; : > .git/info/exclude; echo host > node_modules/host/file`);
   return path;
 }
@@ -295,7 +295,7 @@ echo mine >> tracked; echo new > untracked; echo SECRET=1 > .env; : > .git/info/
 async function folder() {
   const path = makeFolderWithUnsavedWork();
   const here = (script: string) => execFileSync("bash", ["-c", script], { cwd: path, encoding: "utf8" }).trim();
-  const state = () => here("git status --porcelain; git log --oneline | wc -l; git branch --show-current; cat tracked .git/config .git/HEAD; cat .git/info/exclude; ls node_modules/host");
+  const state = () => here("git status --porcelain; git log --oneline | wc -l; git branch --show-current; cat tracked .git/config .git/HEAD; cat .git/info/exclude; ls node_modules/host .git/hooks");
   const before = state();
   const volumes = () => here("docker volume ls -q | sort");
   const volumesBefore = volumes();
@@ -326,7 +326,7 @@ async function folder() {
   await expect("a pnpm install leaves nothing in the folder", async () => {
     const store = OWN_FOLDER_ENV.pnpm_config_store_dir;
     const r = await run(`npm install -g pnpm >/dev/null 2>&1; sudo mkdir -pm 777 ${store}; ${NO_HOOK_INSTALL}; export pnpm_config_store_dir=${store}; [ "$(dirname "$(pnpm store path)")" = ${store} ] || echo wrong store; pnpm install --no-lockfile --config.confirm-modules-purge=false 2>&1 | tail -5; node -e "console.log(require('is-odd')(3))"`, 60);
-    return (!r.output.includes("wrong store") && r.output.trim().endsWith("true") && same(here("ls -A | tr '\\n' ' '"), ".env .git .gitignore node_modules package.json packages recordings screenshots tracked untracked")) || r.output;
+    return (!r.output.includes("wrong store") && r.output.trim().endsWith("true") && same(here("ls -A | tr '\\n' ' '"), ".env .git .gitignore lefthook.yml node_modules package.json packages recordings screenshots tracked untracked")) || r.output;
   });
   await expect("Git uses HTTPS for the person's own SSH host name, and does not tidy up their repository", async () =>
     same(await seen(`${ownFolderGitConfig({ owner: "acme", name: "shop" })} && git ls-remote --get-url origin && git ls-remote --get-url git@github.com:a/b.git && git config gc.auto`), "https://github.com/acme/Shop.git\nhttps://github.com/a/b.git\n0"));
@@ -372,7 +372,7 @@ async function folder() {
   await expect("a stop and a start keep the folder and the packages", async () => {
     await handle.stop();
     await handle.start(60);
-    return same(await seen("cat untracked; ls node_modules"), "new\nhusky\nis-odd\nlinux");
+    return same(await seen("cat untracked; ls node_modules"), "new\nhusky\nis-odd\nlefthook\nlinux");
   });
   await expect("the folder is as it was, also after the chat is deleted", async () => {
     const during = state();

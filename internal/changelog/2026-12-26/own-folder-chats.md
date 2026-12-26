@@ -25,7 +25,7 @@
 - Eva posts pictures only from folders that exist in the container alone. It never moves or uploads a picture of yours.
 - Eva's install does not let husky, lefthook or simple-git-hooks change your `.git`. Git in the container does not tidy up the repository, because it cannot see your other worktrees.
 - After a merged PR, the next one gets a new branch name on GitHub. The folder stays on your branch.
-- A failed check, a comment or Eva's own review on such a PR makes the agent ask first. It does not fix and push by itself.
-- `git@github-work:`-style addresses work: Git in the container sends them through Eva's HTTPS access.
+- A failed check, a comment, Eva's own review or a PR automation makes the agent ask first. It does not fix and push by itself.
+- SSH addresses with your own host name, such as `github-work:`, work: Git in the container sends them through Eva's HTTPS access.
 - An own folder has no restore of files: Eva cannot tell its own edits from yours.
 - `scripts/sandbox-contract/run.ts computer folder` checks all of this against the local Docker.

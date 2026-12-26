@@ -77,7 +77,7 @@ function ownFolderRules(
 - Never commit, push, switch branch, reset, restore, stash or clean, and never delete a file that you did not make, unless the user asks for exactly that. Eva does none of these after your turn either.
 - When the user asks for a commit, add only the files that you changed for them. When they ask for a pull request, commit, run \`git push origin HEAD:refs/heads/${branchName}\`, then \`gh pr create --head ${branchName}\`. Eva links the PR of that branch to this chat. The PR also holds the other commits of the user's branch: if there are any, say so first.
 - \`node_modules\` in this sandbox is separate from the user's. Install with the lock file unchanged (\`pnpm install --frozen-lockfile\`, \`npm ci\`). A package that you add changes \`package.json\` for the user too: tell them to install it.
-- A \`package.json\` that is newer than this chat has no separate \`node_modules\`: do not install in that package.`;
+- When a \`package.json\` file was added after this chat started, run no install at all: it would write Linux packages into the user's folder. Ask the user to install, or to start a new chat.`;
 }
 
 function buildChatRuntimeSection(
