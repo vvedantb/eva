@@ -136,7 +136,6 @@ function normalizeSnapshotStatus(status: string): SandboxSnapshotInfo["status"] 
 class BoatApi {
   constructor(private readonly apiKey: string) {}
 
-  /** `repeatable`: a second identical call does no harm when the first got lost. */
   async call<T>(
     method: string,
     path: string,
@@ -145,7 +144,7 @@ class BoatApi {
       body?: object;
       headers?: Record<string, string>;
       timeoutMs?: number;
-      repeatable?: boolean;
+      safeToRepeat?: boolean;
     } = {},
   ): Promise<T> {
     const deadline = Date.now() + (options.timeoutMs ?? REQUEST_TIMEOUT_MS);
@@ -181,7 +180,7 @@ class BoatApi {
         );
       } catch (error) {
         if (error instanceof z.ZodError) throw error;
-        retry = method === "GET" || options.repeatable === true;
+        retry = method === "GET" || options.safeToRepeat === true;
         failure = new SandboxProviderError(
           `boat ${method} ${path} failed: ${errorMessage(error)}`,
           { detail: errorMessage(error) },
@@ -217,7 +216,7 @@ class BoatApi {
     await this.call("POST", "/saved-snapshots", z.object({}), {
       body: { sandboxId, name, exact: true },
       timeoutMs: 120_000,
-      repeatable: true,
+      safeToRepeat: true,
     });
   }
 
@@ -415,7 +414,7 @@ class BoatSandboxHandle implements SandboxHandle {
     if (policy) {
       await this.api.call("PUT", `${this.path}/network`, z.object({}), {
         body: { mode: "allow", allow: policy.allow },
-        repeatable: true,
+        safeToRepeat: true,
       });
     }
     try {
@@ -436,7 +435,7 @@ class BoatSandboxHandle implements SandboxHandle {
       await this.runAsRoot("sync", 60).catch(() => null);
       await this.api.call("POST", `${this.path}/stop`, z.object({}), {
         timeoutMs: STOP_TIMEOUT_MS,
-        repeatable: true,
+        safeToRepeat: true,
       });
     }
     await this.waitFor("stopped", STOP_TIMEOUT_MS);
@@ -452,7 +451,7 @@ class BoatSandboxHandle implements SandboxHandle {
     try {
       await this.api.call("DELETE", this.path, z.object({}), {
         headers: { "X-Ascii-Confirm-Delete": this.sandbox.id },
-        repeatable: true,
+        safeToRepeat: true,
       });
     } catch (error) {
       if (error instanceof SandboxProviderError && error.httpStatus === 404) {
@@ -471,7 +470,7 @@ class BoatSandboxHandle implements SandboxHandle {
       "POST",
       `${this.path}/host`,
       z.object({ url: z.string() }),
-      { body: { port, public: true }, repeatable: true },
+      { body: { port, public: true }, safeToRepeat: true },
     );
     return { url, port };
   }
@@ -575,7 +574,7 @@ class BoatSandboxClient implements SandboxClient {
         },
         headers: { "Idempotency-Key": randomUUID() },
         timeoutMs: CREATE_TIMEOUT_MS,
-        repeatable: true,
+        safeToRepeat: true,
       });
       created = reply.sandbox;
     } catch (error) {

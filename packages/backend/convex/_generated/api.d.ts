@@ -332,6 +332,7 @@ import type * as _repoSnapshots_sanitizeSeededApps from "../_repoSnapshots/sanit
 import type * as _routedThreads_participantPicking from "../_routedThreads/participantPicking.js";
 import type * as _sandbox_activity from "../_sandbox/activity.js";
 import type * as _sandbox_agent37Provider from "../_sandbox/agent37Provider.js";
+import type * as _sandbox_boatProvider from "../_sandbox/boatProvider.js";
 import type * as _sandbox_closingStatus from "../_sandbox/closingStatus.js";
 import type * as _sandbox_computerProvider from "../_sandbox/computerProvider.js";
 import type * as _sandbox_deleteGrace from "../_sandbox/deleteGrace.js";
@@ -340,6 +341,7 @@ import type * as _sandbox_driveCache from "../_sandbox/driveCache.js";
 import type * as _sandbox_evaEnvFile from "../_sandbox/evaEnvFile.js";
 import type * as _sandbox_factory from "../_sandbox/factory.js";
 import type * as _sandbox_ffmpegInstall from "../_sandbox/ffmpegInstall.js";
+import type * as _sandbox_httpsCall from "../_sandbox/httpsCall.js";
 import type * as _sandbox_idlePolicy from "../_sandbox/idlePolicy.js";
 import type * as _sandbox_networkIssue from "../_sandbox/networkIssue.js";
 import type * as _sandbox_networkPolicy from "../_sandbox/networkPolicy.js";
@@ -348,6 +350,7 @@ import type * as _sandbox_provider from "../_sandbox/provider.js";
 import type * as _sandbox_resolveExistingSandboxId from "../_sandbox/resolveExistingSandboxId.js";
 import type * as _sandbox_routingClient from "../_sandbox/routingClient.js";
 import type * as _sandbox_sandboxRef from "../_sandbox/sandboxRef.js";
+import type * as _sandbox_sandboxShell from "../_sandbox/sandboxShell.js";
 import type * as _sandbox_shellGit from "../_sandbox/shellGit.js";
 import type * as _sandbox_snapshotPrune from "../_sandbox/snapshotPrune.js";
 import type * as _sandbox_startupActivity from "../_sandbox/startupActivity.js";
@@ -1019,6 +1022,7 @@ declare const fullApi: ApiFromModules<{
   "_routedThreads/participantPicking": typeof _routedThreads_participantPicking;
   "_sandbox/activity": typeof _sandbox_activity;
   "_sandbox/agent37Provider": typeof _sandbox_agent37Provider;
+  "_sandbox/boatProvider": typeof _sandbox_boatProvider;
   "_sandbox/closingStatus": typeof _sandbox_closingStatus;
   "_sandbox/computerProvider": typeof _sandbox_computerProvider;
   "_sandbox/deleteGrace": typeof _sandbox_deleteGrace;
@@ -1027,6 +1031,7 @@ declare const fullApi: ApiFromModules<{
   "_sandbox/evaEnvFile": typeof _sandbox_evaEnvFile;
   "_sandbox/factory": typeof _sandbox_factory;
   "_sandbox/ffmpegInstall": typeof _sandbox_ffmpegInstall;
+  "_sandbox/httpsCall": typeof _sandbox_httpsCall;
   "_sandbox/idlePolicy": typeof _sandbox_idlePolicy;
   "_sandbox/networkIssue": typeof _sandbox_networkIssue;
   "_sandbox/networkPolicy": typeof _sandbox_networkPolicy;
@@ -1035,6 +1040,7 @@ declare const fullApi: ApiFromModules<{
   "_sandbox/resolveExistingSandboxId": typeof _sandbox_resolveExistingSandboxId;
   "_sandbox/routingClient": typeof _sandbox_routingClient;
   "_sandbox/sandboxRef": typeof _sandbox_sandboxRef;
+  "_sandbox/sandboxShell": typeof _sandbox_sandboxShell;
   "_sandbox/shellGit": typeof _sandbox_shellGit;
   "_sandbox/snapshotPrune": typeof _sandbox_snapshotPrune;
   "_sandbox/startupActivity": typeof _sandbox_startupActivity;
