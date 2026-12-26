@@ -62,6 +62,8 @@ const DEFAULT_EXEC_SECONDS = 540;
 const MAX_COMMAND_SECONDS = 600;
 const EXEC_GRACE_SECONDS = 10;
 const WRITE_CHUNK_BYTES = 3_000_000;
+const UNCLAIMED_SECONDS = 2 * 60 * 60;
+const RUN_STDIN = 'bash -c "$(cat)" </dev/null';
 
 const TYPE_BY_VCPUS: Record<number, string> = {
   2: "small",
@@ -74,6 +76,7 @@ const sandboxSchema = z.object({
   state: z.string(),
   error: z.string().nullish(),
   labels: z.record(z.string(), z.string()).nullish(),
+  ttlSeconds: z.number().nullish(),
   vcpu: z.number().nullish(),
   memoryGB: z.number().nullish(),
   createdAt: z.string(),
@@ -115,14 +118,13 @@ function normalizeState(state: string): SandboxState {
     case "running":
       return "running";
     case "archived":
+    case "error":
       return "stopped";
     case "provisioning":
     case "provisioned":
     case "cloning":
     case "archiving":
       return "starting";
-    case "error":
-      return "error";
     default:
       return "unknown";
   }
@@ -176,7 +178,7 @@ class BoatApi {
           error.details?.retryable === true;
         failure = new SandboxProviderError(
           `boat ${method} ${path} failed (${reply.status} ${error.code}): ${error.message}`,
-          { httpStatus: reply.status, detail: `${error.code}: ${error.message}` },
+          { httpStatus: reply.status, detail: error.code },
         );
       } catch (error) {
         if (error instanceof z.ZodError) throw error;
@@ -213,11 +215,14 @@ class BoatApi {
   }
 
   async save(sandboxId: string, name: string): Promise<void> {
-    await this.call("POST", "/saved-snapshots", z.object({}), {
-      body: { sandboxId, name, exact: true },
-      timeoutMs: 120_000,
-      safeToRepeat: true,
-    });
+    try {
+      await this.call("POST", "/saved-snapshots", z.object({}), {
+        body: { sandboxId, name, exact: true },
+        timeoutMs: 120_000,
+      });
+    } catch (error) {
+      if (!(await this.saved(name))) throw error;
+    }
   }
 
   async deleteSaved(name: string): Promise<void> {
@@ -278,7 +283,6 @@ class BoatSandboxHandle implements SandboxHandle {
       case "running":
         return "alive";
       case "stopped":
-      case "error":
         return "dead";
       default:
         return "transient";
@@ -315,15 +319,17 @@ class BoatSandboxHandle implements SandboxHandle {
   ): Promise<SandboxExecResult> {
     const seconds = opts?.timeoutSeconds ?? DEFAULT_EXEC_SECONDS;
     return await this.runAsRoot(
-      `${ENSURE_STARTED}; timeout -k 5 ${seconds} ${asSandboxUser(cmd, opts)} </dev/null`,
+      RUN_STDIN,
       seconds,
+      `${ENSURE_STARTED}; timeout -k 5 ${seconds} ${asSandboxUser(cmd, opts)}`,
     );
   }
 
   async execDetached(cmd: string, opts?: SandboxExecOptions): Promise<void> {
     await this.api.call("POST", `${this.path}/commands`, z.object({}), {
       body: {
-        command: `${ENSURE_STARTED}; ${asSandboxUser(cmd, opts)} </dev/null >/dev/null 2>&1`,
+        command: RUN_STDIN,
+        stdin: `${ENSURE_STARTED}; ${asSandboxUser(cmd, opts)} >/dev/null 2>&1`,
         user: "root",
         detached: true,
       },
@@ -370,11 +376,10 @@ class BoatSandboxHandle implements SandboxHandle {
     for (;;) {
       await this.refresh();
       if (this.state === state) return;
-      if (this.state === "error" || Date.now() > deadline) {
-        const detail = this.sandbox.error ?? this.sandbox.state;
+      if (this.sandbox.state === "error" || Date.now() > deadline) {
         throw new SandboxProviderError(
-          `boat: sandbox ${this.id} is ${this.sandbox.state}, expected ${state}: ${detail}`,
-          { detail },
+          `boat: sandbox ${this.id} is ${this.sandbox.state}, expected ${state}: ${this.sandbox.error ?? ""}`,
+          { detail: this.sandbox.state },
         );
       }
       await sleep(POLL_MS);
@@ -419,7 +424,7 @@ class BoatSandboxHandle implements SandboxHandle {
     }
     try {
       await this.api.call("POST", `${this.path}/resume`, z.object({}), {
-        body: { ttlSeconds: null },
+        body: { ttlSeconds: null, freshMachine: true },
         timeoutMs,
       });
     } catch (error) {
@@ -530,8 +535,8 @@ class BoatSandboxClient implements SandboxClient {
       );
     }
     const copy = snapshotName();
-    await this.api.save(fromSandboxRef("boat", params.forkFrom), copy);
     try {
+      await this.api.save(fromSandboxRef("boat", params.forkFrom), copy);
       const deadline = Date.now() + SNAPSHOT_TIMEOUT_MS;
       for (;;) {
         const saved = await this.api.saved(copy);
@@ -564,7 +569,7 @@ class BoatSandboxClient implements SandboxClient {
       const reply = await this.api.call("POST", "/sandboxes", oneSandboxSchema, {
         body: {
           type,
-          ttlSeconds: null,
+          ttlSeconds: UNCLAIMED_SECONDS,
           noEnv: true,
           labels: { ...params.lifecycle.labels, [EVA_MARKER]: "true" },
           network: policy
@@ -581,7 +586,7 @@ class BoatSandboxClient implements SandboxClient {
       if (
         from &&
         error instanceof SandboxProviderError &&
-        error.detail.startsWith("snapshot_not_found")
+        error.detail === "snapshot_not_found"
       ) {
         throw new SandboxSnapshotMissingError(from);
       }
@@ -607,6 +612,12 @@ class BoatSandboxClient implements SandboxClient {
     if (owner !== null) {
       const detail = `sandbox ${sandboxId} belongs to Convex deployment ${owner}`;
       throw new SandboxProviderError(detail, { httpStatus: 404, detail });
+    }
+    if (sandbox.ttlSeconds && normalizeState(sandbox.state) !== "stopped") {
+      await this.api.call("PATCH", `/sandboxes/${sandbox.id}`, z.object({}), {
+        body: { ttlSeconds: null },
+        safeToRepeat: true,
+      });
     }
     return new BoatSandboxHandle(sandbox, this.api);
   }
@@ -708,8 +719,15 @@ class BoatSandboxClient implements SandboxClient {
  * boat virtual machines behind Eva's provider contract. How it differs from
  * Vercel, from the live trial in `scripts/boat-sandbox-spike`:
  *
- * - Eva turns boat's own auto-stop off and stops idle sandboxes itself, so there
- *   is no time limit to extend.
+ * - Eva stops idle sandboxes itself. boat's own auto-stop is on only until Eva
+ *   first looks a sandbox up by its stored id, so one that a crashed create left
+ *   behind stops by itself.
+ * - A resume asks for a fresh machine. The old one can come back with its
+ *   processes alive, and Eva has ended the access of those.
+ * - boat keeps the text of each command in its history, but not the input. So
+ *   scripts, which can hold tokens, go in as input.
+ * - A sandbox in boat's `error` state can resume from its last snapshot, so it
+ *   reads as stopped and never as lost.
  * - boat does not keep `/tmp` or a home's `.cache`. Both are bind-mounted from
  *   `/eva-disk`, again at every start, because a resume can get a new machine.
  * - A direct fork copies the last background snapshot, which can lack the last
