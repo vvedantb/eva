@@ -3,7 +3,6 @@ import { installUnhandledRejectionLogging } from "@/logging/unhandledRejections"
 import { loadLastCrash, saveLastCrash } from "@/logging/lastCrash";
 
 import { isClerkAPIResponseError, useAuth, useClerk } from "@clerk/expo";
-import { tokenCache } from "@clerk/expo/token-cache";
 import { InstrumentSans_400Regular } from "@expo-google-fonts/instrument-sans/400Regular";
 import { InstrumentSans_500Medium } from "@expo-google-fonts/instrument-sans/500Medium";
 import { InstrumentSans_600SemiBold } from "@expo-google-fonts/instrument-sans/600SemiBold";
@@ -25,8 +24,10 @@ import { type ReactNode, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
-import { PUBLISHABLE_KEY } from "@/config";
-import { convex } from "@/convex/client";
+import { getConvexClient } from "@/convex/client";
+import { loadEnvProfile, useEnvState } from "@/env/envStore";
+import { BackToDefaultEnvironment } from "@/env/EnvironmentSwitcher";
+import { tokenCacheFor } from "@/env/tokenCache";
 import { AccentRepaint } from "@/settings/customTheme";
 import { restoreThemeMode } from "@/settings/themeMode";
 import {
@@ -45,6 +46,7 @@ installUnhandledRejectionLogging(globalThis, { onFatal: saveLastCrash });
 void loadLastCrash();
 
 void restoreThemeMode();
+void loadEnvProfile();
 
 const accentRepaintLayout = ({ children }: { children: ReactNode }) => <AccentRepaint>{children}</AccentRepaint>;
 
@@ -70,25 +72,26 @@ function useTimedOut(ms: number): boolean {
 }
 
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const leave = <BackToDefaultEnvironment onSwitched={() => void retry()} />;
   return (
     <NativeUiProvider>
       {isMaintenanceError(error) ? (
-        <ConvexProvider client={convex}>
-          <MaintenanceFallback onEnded={() => void retry()} />
+        <ConvexProvider client={getConvexClient()}>
+          <MaintenanceFallback onEnded={() => void retry()} footer={leave} />
         </ConvexProvider>
       ) : (
-        <StartupFailure message={error.message} onRetry={() => void retry()} />
+        <StartupFailure message={error.message} onRetry={() => void retry()} footer={leave} />
       )}
     </NativeUiProvider>
   );
 }
 
-function MaintenanceFallback({ onEnded }: { onEnded: () => void }) {
+function MaintenanceFallback({ onEnded, footer }: { onEnded: () => void; footer: ReactNode }) {
   const inMaintenance = useMaintenanceMode();
   useEffect(() => {
     if (inMaintenance === false) onEnded();
   }, [inMaintenance, onEnded]);
-  return <MaintenanceScreen />;
+  return <MaintenanceScreen footer={footer} />;
 }
 
 function ClerkGate({ children }: { children: ReactNode }) {
@@ -108,11 +111,14 @@ function ClerkGate({ children }: { children: ReactNode }) {
 
   if (isLoaded) return children;
   if (nativeApiDisabled) {
-    return <StartupFailure message={NATIVE_API_DISABLED_MESSAGE} />;
+    return <StartupFailure message={NATIVE_API_DISABLED_MESSAGE} footer={<BackToDefaultEnvironment />} />;
   }
   if (!timedOut) return null;
   return (
-    <StartupFailure message="Sign-in did not load. Check your connection. If the problem stays, enable Configure → Native applications in the Clerk Dashboard for Eva, then install a new APK. Run `adb logcat -s ReactNativeJS` for the exact error." />
+    <StartupFailure
+      message="Sign-in did not load. Check your connection. If the problem stays, enable Configure → Native applications in the Clerk Dashboard for Eva, then install a new APK. Run `adb logcat -s ReactNativeJS` for the exact error."
+      footer={<BackToDefaultEnvironment />}
+    />
   );
 }
 
@@ -125,7 +131,12 @@ export default function RootLayout() {
     InstrumentSans_500Medium,
     InstrumentSans_600SemiBold,
   });
-  if (!fontsLoaded && !fontError && !fontsTimedOut) return null;
+  const env = useEnvState();
+  const closePrevious = env.kind === "loading" ? undefined : env.closePrevious;
+  // Runs after the previous environment's providers have unmounted.
+  useEffect(() => closePrevious?.(), [closePrevious]);
+  if (env.kind === "loading" || (!fontsLoaded && !fontError && !fontsTimedOut)) return null;
+  const { profile } = env;
 
   return (
     <GestureHandlerRootView style={styles.root}>
@@ -134,8 +145,15 @@ export default function RootLayout() {
           <KeyboardControllerProvider>
             <PasteInputProvider>
             <GestureHandlerProvider>
-              <AuthProviders loaded={false} publishableKey={PUBLISHABLE_KEY} tokenCache={tokenCache} convex={convex} useAuth={useConvexClerkAuth}>
-                <QueryCacheProvider>
+              <AuthProviders
+                key={profile.id}
+                loaded={false}
+                publishableKey={profile.clerkPublishableKey}
+                tokenCache={tokenCacheFor(profile.id)}
+                convex={getConvexClient()}
+                useAuth={useConvexClerkAuth}
+              >
+                <QueryCacheProvider key={profile.id}>
                 <ThemeProvider value={navigationTheme(scheme)}>
                   <NativeUiProvider>
                     <MaintenanceGate>

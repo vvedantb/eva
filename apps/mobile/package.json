@@ -11,7 +11,7 @@
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "test:babel": "node --test babel.config.test.mjs metro.config.test.mjs",
     "test:logging": "node --test src/logging/unhandledRejections.test.mjs",
-    "test": "node --test src/logging/unhandledRejections.test.mjs babel.config.test.mjs metro.config.test.mjs",
+    "test": "node --test src/logging/unhandledRejections.test.mjs babel.config.test.mjs metro.config.test.mjs src/env/profile.test.mjs src/env/tokenCache.test.mjs src/env/convexClient.test.mjs",
     "web:export": "expo export --platform web"
   },
   "dependencies": {
