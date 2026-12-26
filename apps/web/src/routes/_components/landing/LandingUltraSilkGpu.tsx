@@ -1,5 +1,6 @@
 // oxlint-disable-next-line no-restricted-imports -- WebGPU starts only after mount, once the canvas exists in the browser.
 import { useEffect, useRef, useState } from "react";
+import { importUltraSilkGpu } from "./loadUltraSilkGpu";
 
 /** WebGPU silk that fades in over the static SVG; stays invisible without WebGPU. */
 export function LandingUltraSilkGpu() {
@@ -11,7 +12,7 @@ export function LandingUltraSilkGpu() {
     if (!canvas || !("gpu" in navigator)) return;
     const controller = new AbortController();
 
-    void import("./startUltraSilkGpu")
+    void importUltraSilkGpu()
       .then(({ startUltraSilkGpu }) =>
         startUltraSilkGpu(canvas, controller.signal, setVisible),
       )
