@@ -12,13 +12,14 @@ import { NewAutomationPopover } from "@/lib/components/automations/NewAutomation
 import { NewDocumentPopover } from "@/lib/components/docs/NewDocumentPopover";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import { NewProjectDialog } from "@/lib/components/projects/NewProjectDialog";
+import { AutomationsHubLink } from "@/lib/components/sidebar/_components/AutomationsHubLink";
 import { WorkViewLinks } from "@/lib/components/sidebar/_components/WorkViewLinks";
 import type { PinnedSection } from "@/lib/components/sidebar/sidebarPanelState";
 
 /**
- * The New button of the Work, Documents and Automations panels, and Work's
- * Board and Timeline buttons, kept outside the scroll area so they stay in
- * view while the list scrolls.
+ * The New button of the Work, Documents and Automations panels, and the page
+ * buttons under it (Board and Timeline, Automations Hub), kept outside the
+ * scroll area so they stay in view while the list scrolls.
  */
 export function SidebarPanelPinned({
   section,
@@ -39,7 +40,10 @@ export function SidebarPanelPinned({
       ) : section === "documents" ? (
         <NewDocumentButton onNavigate={onNavigate} />
       ) : (
-        <NewAutomationButton onNavigate={onNavigate} />
+        <>
+          <NewAutomationButton onNavigate={onNavigate} />
+          <AutomationsHubLink pathname={pathname} onNavigate={onNavigate} />
+        </>
       )}
     </div>
   );

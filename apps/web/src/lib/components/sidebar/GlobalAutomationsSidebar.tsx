@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQueries, useQuery } from "convex-helpers/react/cache/hooks";
 import { Link } from "@tanstack/react-router";
-import { IconChevronDown, IconSparkles } from "@tabler/icons-react";
+import { IconChevronDown } from "@tabler/icons-react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import {
@@ -20,12 +20,9 @@ import { AppLogo } from "@/lib/components/AppLogo";
 import { perRepoQueries } from "@/lib/components/sidebar/_utils/perRepoQueries";
 import {
   automationMatchesPath,
-  automationsHubHref,
-  isAutomationsHubPath,
 } from "@/lib/components/sidebar/_utils/repoAutomationPaths";
 import {
   repoBasePaths,
-  repoSubPathMatches,
 } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { SESSIONS_LEADING_SLOT } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { sortSessionsForSidebar } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
@@ -38,8 +35,6 @@ import {
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { sidebarTextPreview } from "@/lib/components/sidebar/sidebarTextPreview";
 import { useAutomationsSidebarSettings } from "@/lib/components/sidebar/useAutomationsSidebarSettings";
-import { useAppFilter } from "@/lib/hooks/useAppFilter";
-import { useLastPickedApp } from "@/lib/hooks/useLastPickedApp";
 import { entityPathSegment } from "@/lib/numId";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
@@ -54,8 +49,7 @@ interface GlobalAutomationsSidebarProps {
 }
 
 /**
- * The Automations Hub, then every app's automations (sorted by the options
- * menu's Sort automations). One that exists in several apps is a single row
+ * Every app's automations (sorted by the options menu's Sort automations). One that exists in several apps is a single row
  * that opens to those apps. A paused automation's title is dimmed.
  */
 export function GlobalAutomationsSidebar({
@@ -80,11 +74,6 @@ export function GlobalAutomationsSidebar({
 
   return (
     <SharedLayoutNav layoutId="global-automations" className="space-y-0.5">
-      <AutomationsHubRow
-        repos={repos}
-        pathname={pathname}
-        onNavigate={onNavigate}
-      />
       <AutomationRows
         repos={repos}
         pathname={pathname}
@@ -96,32 +85,6 @@ export function GlobalAutomationsSidebar({
 
 interface RowsProps extends GlobalAutomationsSidebarProps {
   repos: RepoWithLogo[];
-}
-
-function AutomationsHubRow({ repos, pathname, onNavigate }: RowsProps) {
-  const lastPicked = useLastPickedApp();
-  const appFilter = useAppFilter(repos);
-  const app =
-    repos.find((repo) => repoSubPathMatches(repo, pathname, "/automations")) ??
-    repos.find((repo) => repo._id === lastPicked.appId) ??
-    appFilter.selected ??
-    repos[0];
-  const isSelected = isAutomationsHubPath(app, pathname);
-  return (
-    <SharedLayoutNavSurface itemId="automations-hub" isActive={isSelected}>
-      <Link
-        to={automationsHubHref(app)}
-        onClick={onNavigate}
-        aria-current={isSelected ? "page" : undefined}
-        className={sidebarNavLinkClass(isSelected)}
-      >
-        <span className={SESSIONS_LEADING_SLOT}>
-          <IconSparkles size={14} />
-        </span>
-        <span className="min-w-0 flex-1 truncate">Automations Hub</span>
-      </Link>
-    </SharedLayoutNavSurface>
-  );
 }
 
 function AutomationRows({ repos, pathname, onNavigate }: RowsProps) {

@@ -1,6 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import { IconLayoutKanban, IconTimeline } from "@tabler/icons-react";
-import { Button, cn } from "@vvedantb/ui";
+import { PinnedViewLink } from "@/lib/components/sidebar/_components/PinnedViewLink";
 import { useWorkView } from "@/lib/components/sidebar/useWorkView";
 import {
   BOARD_PATH,
@@ -28,31 +27,18 @@ export function WorkViewLinks({
   const current = workViewAt(pathname);
   return (
     <div className="flex items-center gap-1 px-2 pb-1">
-      {VIEWS.map(({ path, label, icon: Icon }) => (
-        <Button
+      {VIEWS.map(({ path, label, icon }) => (
+        <PinnedViewLink
           key={path}
-          asChild
-          size="xs"
-          variant="secondary"
-          className={cn(
-            "flex-1 gap-1.5",
-            path === current
-              ? "text-sidebar-primary"
-              : "bg-transparent text-muted-foreground hover:text-sidebar-foreground",
-          )}
-        >
-          <Link
-            to={path}
-            aria-current={path === current ? "page" : undefined}
-            onClick={() => {
-              setView(path);
-              onNavigate();
-            }}
-          >
-            <Icon size={14} />
-            {label}
-          </Link>
-        </Button>
+          to={path}
+          label={label}
+          icon={icon}
+          isActive={path === current}
+          onClick={() => {
+            setView(path);
+            onNavigate();
+          }}
+        />
       ))}
     </div>
   );
