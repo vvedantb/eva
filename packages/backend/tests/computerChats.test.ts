@@ -64,7 +64,7 @@ afterEach(() => {
 
 describe("chats on a person's own computer", () => {
   test("a teammate cannot send a question from the chat, and answers only what its agent asked", async () => {
-    const { t, owner, teammate, onComputer } = await fixture();
+    const { t, owner, teammate, ownerId, onComputer } = await fixture();
     const teammateId = await t.run(async (ctx) => {
       const user = await ctx.db.query("users").filter((q) => q.eq(q.field("clerkId"), TEAMMATE)).unique();
       if (!user) throw new Error("no teammate");
@@ -97,6 +97,8 @@ describe("chats on a person's own computer", () => {
     await expect(other.query(api.routedThreads.get, { id: threadId })).rejects.toThrow("Not authorized");
     expect(await teammate.query(api.routedThreads.listMessages, { threadId })).toHaveLength(1);
     await teammate.mutation(api.routedThreads.reply, { threadId, body: "Blue" });
+    const queued = await t.run((ctx) => ctx.db.query("queuedMessages").collect());
+    expect(queued.map(({ userId }) => userId)).toEqual([ownerId]);
     await expect(teammate.mutation(api.routedThreads.reply, { threadId, body: "Now do this" })).rejects.toThrow(
       "already answered",
     );

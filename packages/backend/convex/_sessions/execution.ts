@@ -265,6 +265,17 @@ async function threadTurnMessage(
   };
 }
 
+/**
+ * The person a turn runs as. On a computer it is always the owner: a turn that
+ * a teammate caused must not put the teammate's access on the owner's machine.
+ */
+export function turnUserId(
+  session: Pick<Doc<"sessions">, "computerId" | "userId">,
+  userId: Id<"users">,
+): Id<"users"> {
+  return session.computerId ? session.userId : userId;
+}
+
 async function enqueueChatMessage(
   ctx: MutationCtx,
   params: {
@@ -301,7 +312,7 @@ async function enqueueChatMessage(
     annotation: params.annotation,
     createdAt: now,
     order: now,
-    userId: params.userId,
+    userId: turnUserId(session, params.userId),
     model: settings.model,
     reasoningLevel: settings.reasoningLevel,
     thinkingEnabled: settings.thinkingEnabled,
@@ -803,7 +814,7 @@ export async function sendSessionChatMessage(
   await reopenDoneSession(ctx, revived);
   const routed = await routePersonChatMessage(ctx, {
     context: params.context,
-    userId: params.userId,
+    userId: turnUserId(session, params.userId),
     message: params.content,
     attachmentStorageIds: params.settings.attachmentStorageIds,
   });
