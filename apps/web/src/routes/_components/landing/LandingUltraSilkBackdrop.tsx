@@ -1,3 +1,5 @@
+import { LandingUltraSilkGpu } from "./LandingUltraSilkGpu";
+
 /**
  * Ultra Silk hero backdrop — violet/magenta silk ribbons, blur
  * filters, film grain, fade-to-#060606, topDark + vignette (Lutz reference).
@@ -195,6 +197,8 @@ export function LandingUltraSilkBackdrop() {
         </defs>
         <rect width="100%" height="100%" filter="url(#silk-grain)" />
       </svg>
+
+      <LandingUltraSilkGpu />
     </div>
   );
 }
