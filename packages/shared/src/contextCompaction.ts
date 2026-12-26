@@ -1,10 +1,11 @@
 import type { ActivityLogStep } from "./activityTrace";
-import { formatTokens } from "./usageFormat";
 
 export const CONTEXT_COMPACTED_LABEL = "Context compacted";
 
 function shortTokens(count: number): string {
-  return formatTokens(count).replace(".0", "");
+  if (count >= 1e6) return `${Number((count / 1e6).toFixed(1))}M`;
+  if (count >= 1e3) return `${Number((count / 1e3).toFixed(1))}k`;
+  return String(count);
 }
 
 export function compactionTokenChange(before: number, after: number): string {
