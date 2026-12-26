@@ -77,6 +77,10 @@ async function commands(handle: SandboxHandle) {
     const r = await handle.exec("echo out; echo err >&2; exit 7");
     return (r.exitCode === 7 && r.output === "out\nerr\n") || JSON.stringify(r);
   });
+  await expect("exec returns 3 MB of output whole, with its exit code", async () => {
+    const r = await handle.exec("yes 'é line' | head -c 3000000; exit 3");
+    return (r.exitCode === 3 && r.output === "é line\n".repeat(375_000)) || `exit ${r.exitCode}, ${r.output.length} characters`;
+  });
   await expect("exec takes env, cwd and quotes", async () => {
     const r = await handle.exec(`echo "$A|$(pwd)|it's"`, { cwd: "/tmp/repo", env: { A: "x 'y' $z" } });
     return same(r.output, "x 'y' $z|/tmp/repo|it's\n");
@@ -120,6 +124,12 @@ async function commands(handle: SandboxHandle) {
   await expect("the workspace, home and /tmp have at least 25 GB free", async () =>
     same(await out(handle, "df -Pm /tmp/repo $HOME /vercel/sandbox /tmp | awk 'NR>1 && $4 < 25000 {print $6}'"), ""));
   if (onComputer) return;
+  await expect("a command still answers when the disk is full", async () => {
+    await handle.exec("fallocate -l $(( $(df -B1 --output=avail /vercel/sandbox | tail -1) - 1000000 )) ~/fill; cat /dev/zero > ~/fill2 2>/dev/null; true", { sudo: true });
+    const r = await handle.exec("echo still here; exit 4");
+    await handle.exec("rm -f ~/fill ~/fill2", { sudo: true });
+    return (r.exitCode === 4 && r.output === "still here\n") || JSON.stringify(r);
+  });
   await expect("swap turns on and off", async () => {
     const on = await ensureSwapFile(handle);
     const off = await releaseSwapFile(handle);
