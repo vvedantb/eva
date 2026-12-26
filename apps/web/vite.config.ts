@@ -230,6 +230,7 @@ export default defineConfig({
     ],
   },
   build: {
+    reportCompressedSize: false,
     rolldownOptions: {
       input: {
         main: path.resolve(__dirname, "index.html"),

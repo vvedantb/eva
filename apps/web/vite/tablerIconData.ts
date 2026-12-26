@@ -15,24 +15,26 @@ function buildModuleSource(): string {
     "icons",
   );
 
+  const source = readFileSync(require.resolve("@tabler/icons-react"), "utf8");
+  const icons = new Map<string, string>();
+  const definitions =
+    /^const (__iconNode[\w$]*) = (.+);\r?\nconst (Icon\w+) = createReactComponent\("(outline|filled)", .+?, \1\);$/gm;
+  for (const [, , node, name, variant] of source.matchAll(definitions)) {
+    const nodes = node.replace(/ "key": "svg-\d+",?/g, "");
+    icons.set(name, `${JSON.stringify(name)}:[${JSON.stringify(variant)},${nodes}]`);
+  }
+
   const entries: string[] = [];
   for (const file of readdirSync(iconsDir)) {
     if (!/^Icon.+\.mjs$/.test(file)) continue;
     const name = file.slice(0, -".mjs".length);
-    const source = readFileSync(path.join(iconsDir, file), "utf8");
-    const nodeMatch = source.match(/^const __iconNode = (.+);$/m);
-    const variantMatch = source.match(
-      /createReactComponent\("(outline|filled)"/,
-    );
-    if (!nodeMatch || !variantMatch) {
+    const entry = icons.get(name);
+    if (!entry) {
       throw new Error(
         `tablerIconData: unexpected icon module shape in ${file}`,
       );
     }
-    const nodes = nodeMatch[1].replace(/ "key": "svg-\d+",?/g, "");
-    entries.push(
-      `${JSON.stringify(name)}:[${JSON.stringify(variantMatch[1])},${nodes}]`,
-    );
+    entries.push(entry);
   }
 
   return `export default {${entries.join(",")}};`;

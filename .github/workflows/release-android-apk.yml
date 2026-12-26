@@ -414,6 +414,13 @@ jobs:
           if [ -z "$changed" ]; then
             echo "No release paths changed."
             echo "should_release=false" >> "$GITHUB_OUTPUT"
+          elif [ "$changed" = "$APP_DIR/package.json" ] &&
+            git show "$base:$changed" | jq -e --slurpfile head "$changed" '
+              def app: del(.scripts.test, .scripts["test:logging"], .scripts["test:babel"]);
+              (app == ($head[0] | app)) and (.scripts != $head[0].scripts)
+            ' >/dev/null; then
+            echo "Only mobile test commands changed."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
           else
             echo "Release paths changed:"
             echo "$changed"

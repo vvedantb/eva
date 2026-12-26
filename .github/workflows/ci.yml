@@ -72,15 +72,15 @@ jobs:
         env:
           VITE_CLERK_PUBLISHABLE_KEY: pk_test_c2FtcGxlLmNsZXJrLmFjY291bnRzLmRldiQ
           VITE_CONVEX_URL: https://sample.convex.cloud
-        run: pnpm --filter @eva/web build
+        run: node --run build
       - name: Measure app start and bundle sizes
         if: matrix.suite == 'startup'
         env:
           EVA_BUNDLE_DIR: apps/web/dist
-        run: pnpm bench:startup --suite startup --output "$RUNNER_TEMP/head.json"
+        run: node --run bench:startup -- --suite startup --output "$RUNNER_TEMP/head.json"
       - name: Measure link handoff, previews or interactions
         if: contains(fromJSON('["handoff", "previews", "interactions"]'), matrix.suite)
-        run: pnpm bench:startup --suite ${{ matrix.suite }} --output "$RUNNER_TEMP/head.json"
+        run: node --run bench:startup -- --suite ${{ matrix.suite }} --output "$RUNNER_TEMP/head.json"
       - name: Test Android release budgets
         if: matrix.suite == 'requests'
         run: python3 scripts/test-apk-budgets.py
@@ -89,13 +89,13 @@ jobs:
         run: node --test packages/backend/scripts/startup/report.test.mjs
       - name: Exercise 10k tasks and 100k messages
         if: matrix.suite == 'requests'
-        run: pnpm bench:scale
+        run: node --run bench:scale
       - name: Replay concurrent agent streams
         if: matrix.suite == 'requests'
-        run: pnpm bench:agents
+        run: node --run bench:agents
       - name: Measure Reviews and MCP requests, or backend builds
         if: ${{ !cancelled() && (matrix.suite == 'requests' || matrix.suite == 'builds') }}
-        run: pnpm bench:backend --suite ${{ matrix.suite }} --output "$RUNNER_TEMP/head.json"
+        run: node --run bench:backend -- --suite ${{ matrix.suite }} --output "$RUNNER_TEMP/head.json"
       # A result can be too small to regress against any base: a timing must rise
       # by more than 50 ms (3 ms for MCP and Reviews). compare.mjs decides, and
       # the base is measured only when it can change the outcome.
@@ -106,7 +106,7 @@ jobs:
       # measured here, in this job, and never read from another run. The first
       # parent is main for a pull request's merge commit and for a push. A base
       # that cannot be measured leaves the fixed limits alone. It is checked out
-      # in place: with an unchanged lockfile the install takes about 2 s.
+      # in place and reuses the install when all dependency inputs match.
       - name: Measure the base commit on this runner
         if: steps.base.outputs.needed == 'true'
         continue-on-error: true
@@ -116,7 +116,10 @@ jobs:
           VITE_CONVEX_URL: https://sample.convex.cloud
         run: |
           git checkout --quiet --force --detach HEAD^1
-          pnpm install --frozen-lockfile --prefer-offline
+          if ! git diff --quiet HEAD "$GITHUB_SHA" -- pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs patches package.json '**/package.json'; then
+            echo 'BASE_REINSTALL=true' >> "$GITHUB_ENV"
+            pnpm install --frozen-lockfile --prefer-offline
+          fi
           unset GITHUB_STEP_SUMMARY
           output="$RUNNER_TEMP/base.json"
           case "$SUITE" in
@@ -143,7 +146,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ vars.EVA_BENCH_PROJECT_ID }}
         # Measuring the base left its packages installed. Restore this commit's.
         run: |
-          pnpm install --frozen-lockfile --prefer-offline
+          if [ -n "${BASE_REINSTALL:-}" ]; then pnpm install --frozen-lockfile --prefer-offline; fi
           pnpm bench:remote
 
   # The tests run beside check on their own runner: the commands
@@ -154,7 +157,7 @@ jobs:
     with:
       runs_on: ubuntu-latest
       node_version: "24"
-      fetch_depth: 0
+      fetch_depth: ${{ github.event_name == 'push' && 1 || 0 }}
       parallel: true
       max_parallel: 2
       budget_seconds: ${{ github.event_name == 'pull_request' && 120 || 0 }}
@@ -171,7 +174,7 @@ jobs:
         # convex/ functions that convex-test loads through a runtime file scan.
         scripts/test-affected.sh apps/web packages/shared packages/backend
         scripts/test-affected.sh packages/backend packages/shared packages/backend/convex packages/backend/tests/_helpers
-        node --test scripts/check-no-comments-exemptions.test.mjs
+        node --test scripts/check-no-comments-exemptions.test.mjs scripts/oxlint/*.test.mjs scripts/check-scroll-fade-motion.test.mjs
         # sourceEncoding scans every git-tracked text file for control bytes. It
         # imports nothing from the repo, so --changed never selects it, and
         # narrowing would hide a bad byte added to any file. It runs on every PR.
@@ -186,6 +189,7 @@ jobs:
       node_version: "24"
       # The schema gate diffs against the merge base, so it needs full history.
       fetch_depth: 0
+      cache_compiler: true
       # Run the command lines together in the one Check job. max_parallel caps
       # how many run at once. This runner has 4 vCPUs and 16 GB. On the old
       # 8-core runner 2 and 4 both ran the Checks step in 25 s while all-at-once
@@ -207,12 +211,12 @@ jobs:
         # tsrs only. `convex codegen` must never run in automation because
         # it uploads to the linked deployment. convex/_generated is checked in,
         # so the convex project resolves without it.
-        pnpm typecheck
-        pnpm lint
+        node --run typecheck
+        node --run lint
         # Fails when a vvedantb/no-comments exemption lists a missing file or a
         # file that no longer has a banned comment, so the allowlist cannot rot.
         node scripts/check-no-comments-exemptions.mjs
-        pnpm deadcode
+        node --run deadcode
         # The schema-gate node test is not bun test and reads the schema from
         # disk, so --changed cannot select it. On a PR it and the check below
         # skip when no schema, migration or schema-gate script file changed.
