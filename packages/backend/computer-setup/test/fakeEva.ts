@@ -14,16 +14,19 @@ if (mode[0] === "command") {
 const RUNNER = `
 const { existsSync, writeFileSync } = await import("node:fs");
 const { request } = await import("node:http");
+const { hostname } = await import("node:os");
 const site = process.env.EVA_SITE;
-const docker = await new Promise((resolve, reject) => {
-  request({ socketPath: "/var/run/docker.sock", path: "/version" }, (answer) => resolve(answer.statusCode))
+const docker = (method, path) => new Promise((resolve, reject) => {
+  request({ socketPath: "/var/run/docker.sock", method, path }, (answer) => resolve(answer.statusCode))
     .on("error", reject).end();
 });
-await fetch(site + "/started?docker=" + docker + "&eva=" + existsSync("/eva"), { method: "POST" });
-setInterval(async () => {
-  const { removed } = await (await fetch(site + "/state")).json();
-  if (removed) writeFileSync("/eva/removed", "");
-}, 1000);
+const query = "?docker=" + (await docker("GET", "/version")) + "&eva=" + existsSync("/eva");
+await fetch(site + "/started" + query, { method: "POST" });
+while (!(await (await fetch(site + "/state")).json()).removed) {
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+}
+writeFileSync("/eva/removed", "");
+await docker("DELETE", "/containers/" + hostname() + "?force=true");
 `;
 
 const state = { progress: Array<string>(), starts: Array<string>(), removed: false };
