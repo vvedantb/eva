@@ -77,16 +77,16 @@ main() {
     mount='-v /var/lib/eva:/eva'
   fi
 
-  linked=$($docker inspect eva -f '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^EVA_TOKEN=//p')
+  linked=$($docker inspect __CONNECTOR__ -f '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^EVA_TOKEN=//p')
   [ -z "$linked" ] || [ "$linked" = "$token" ] ||
-    fail 'This computer is already in Eva. Remove it there, wait a minute, then run this command again.'
+    fail 'This computer is already linked to this Eva. Remove it there, wait a minute, then run this command again.'
 
   if [ -d /run/systemd/system ]; then stay_awake; fi
 
   step=connect
   echo '- Connecting to Eva'
   report
-  $docker rm -f eva >/dev/null 2>&1 || true
+  $docker rm -f __CONNECTOR__ >/dev/null 2>&1 || true
   output=$($docker run $mount __RUN_ARGS__ 2>&1) || fail "The connector did not start. $output"
   echo 'Done. Eva shows this computer as Online after some minutes.'
 }

@@ -1,4 +1,4 @@
-import { RUNNER_PATH, SETUP_PATH_PREFIX } from "./runnerPath";
+import { RUNNER_PATH, SETUP_PATH_PREFIX, connectorName } from "./runnerPath";
 import { SETUP_SCRIPTS } from "./setupScripts.generated";
 
 export interface SetupTarget {
@@ -17,7 +17,7 @@ const LOAD_NEWEST_RUNNER = [
 
 function runArgs({ cloudUrl, siteUrl, token }: SetupTarget): string {
   return [
-    "-d --name eva --restart unless-stopped",
+    `-d --name ${connectorName(siteUrl)} --restart unless-stopped`,
     "-v /var/run/docker.sock:/var/run/docker.sock",
     `-e EVA_URL=${cloudUrl} -e EVA_SITE=${siteUrl} -e EVA_TOKEN=${token}`,
     `node:24-slim node --input-type=module -e "${LOAD_NEWEST_RUNNER}"`,
@@ -30,6 +30,7 @@ export function setupScript(name: string, target: SetupTarget): string | null {
   if (script === undefined) return null;
   return script
     .replaceAll("__RUN_ARGS__", () => runArgs(target))
+    .replaceAll("__CONNECTOR__", connectorName(target.siteUrl))
     .replaceAll("__SITE__", target.siteUrl)
     .replaceAll("__TOKEN__", target.token);
 }
