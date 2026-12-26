@@ -135,9 +135,9 @@ export default function ComputersSettingsScreen() {
           <SheetHeader>
             <SheetTitle>{COMPUTER_COPY.add}</SheetTitle>
           </SheetHeader>
-          <SheetBody contentContainerClassName="gap-3">
+          <SheetBody>
             {open.kind === "install" ? (
-              <>
+              <View className="gap-3">
                 <SegmentedTabs
                   value={open.system}
                   options={SETUP_SYSTEMS}
@@ -149,12 +149,12 @@ export default function ComputersSettingsScreen() {
                 <Text selectable className="font-mono text-xs" style={textColor(scheme)}>
                   {open.commands[open.system]}
                 </Text>
-              </>
-            ) : null}
-            {added && addedStatus ? (
-              <Text accessibilityLiveRegion="polite" style={textColor(scheme)}>
-                {addedStatus.kind === "unlinked" ? addedStatus.label : `${added.name}: ${addedStatus.label}`}
-              </Text>
+                {added && addedStatus ? (
+                  <Text accessibilityLiveRegion="polite" className="text-sm" style={textColor(scheme)}>
+                    {addedStatus.kind === "unlinked" ? addedStatus.label : `${added.name}: ${addedStatus.label}`}
+                  </Text>
+                ) : null}
+              </View>
             ) : null}
           </SheetBody>
           <SheetFooter>
