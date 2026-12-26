@@ -21,3 +21,5 @@
 - An app keeps its last base snapshot for each provider, so switching back starts fast and sibling apps that share the snapshot are not affected.
 - A sweep stops when one provider cannot list its sandboxes, so an outage never looks like a deleted sandbox.
 - No choice per chat and no failover between providers.
+- A provider key stays out of sandboxes until someone allows it there, whichever screen saves it.
+- A sibling app that shares a snapshot config with an app on another provider keeps its last base snapshot, but only a manual build refreshes it.

@@ -238,7 +238,9 @@ export async function resolveSandboxCredentialsOnly(
  * sandbox-eligible env vars passed into the sandbox.
  *
  * `VERCEL_PROJECT_ID` always comes from the target app repo so eprocurement
- * never creates sandboxes under apps/web's Vercel project.
+ * never creates sandboxes under apps/web's Vercel project. One usable key is
+ * enough, so an existing chat resumes on its old provider; a create on a
+ * provider without a key fails in the client.
  */
 export async function resolveSandboxCredentials(
   ctx: GenericActionCtx<DataModel>,
@@ -247,13 +249,16 @@ export async function resolveSandboxCredentials(
   credentials: SandboxCredentials;
   sandboxEnvVars: Record<string, string>;
 }> {
-  const resolved = await tryResolveSandboxCredentials(ctx, repoId);
-  if (!resolved.ok) {
-    throw new Error(resolved.error);
+  const { credentials, missing, credentialRepoId } = await resolveSandboxAccess(
+    ctx,
+    repoId,
+  );
+  if (missing !== null && credentials.available.length === 0) {
+    throw new Error(missing);
   }
   return {
-    credentials: resolved.credentials,
-    sandboxEnvVars: resolved.sandboxEnvVars,
+    credentials,
+    sandboxEnvVars: await resolveEnvVars(ctx, credentialRepoId),
   };
 }
 
