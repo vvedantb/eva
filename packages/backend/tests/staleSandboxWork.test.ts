@@ -7,6 +7,7 @@ import schema from "../convex/schema";
 import * as EnvVarResolver from "../convex/envVarResolver";
 import * as RuntimeGit from "../convex/_sandbox_runtime/git";
 import * as RuntimeHelpers from "../convex/_sandbox_runtime/helpers";
+import * as Async from "../convex/_shared/async";
 import {
   requestSessionSandboxStart,
   requestSessionSandboxStop,
@@ -103,6 +104,7 @@ beforeEach(() => {
   vercel.opened = [];
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -441,12 +443,16 @@ describe("cancelling an automation run while its VM is created", () => {
 test(
   "a sandbox prepared for a first turn ends with its services settled",
   async () => {
-    vi.useRealTimers();
+    vi.spyOn(Async, "sleep").mockImplementation(async (ms) => {
+      vi.advanceTimersByTime(ms);
+    });
     const f = await fixture("active");
     vercel.reachable = true;
     vercel.resumes = true;
     const { startAttempt: _, ...args } = f.start(0);
+    const startedAt = Date.now();
     await f.t.action(internal.sandbox.prepareSessionSandbox, args);
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(3000);
     const session = await f.session();
     expect(session?.status).toBe("active");
     expect(session?.sandboxServicesPending).toBeUndefined();

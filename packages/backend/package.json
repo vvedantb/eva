@@ -17,7 +17,7 @@
     "build:annotation": "node scripts/build-annotation-script.mjs",
     "sync:prod-to-dev": "node scripts/sync-prod-to-dev.mjs",
     "sync:prod-to-local": "node scripts/sync-to-local.mjs",
-    "test": "bun test --parallel=4 --timings=test-timings.json",
+    "test": "bun ../../scripts/run-tests.mjs backend",
     "test:watch": "bun test --isolate --watch",
     "predeploy": "pnpm run build:callback && pnpm run build:annotation",
     "deploy": "convex deploy"
