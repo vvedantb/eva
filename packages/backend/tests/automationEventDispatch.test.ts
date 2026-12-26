@@ -1,6 +1,14 @@
 import { convexTest } from "convex-test";
 import workflowTest from "@convex-dev/workflow/test";
-import { afterEach, beforeEach, describe, expect, jest, test, vi } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  test,
+  vi,
+} from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { recordPullRequest } from "../convex/_pullRequests/store";
@@ -12,6 +20,7 @@ import type {
 } from "../convex/_automationEvents/events";
 import {
   ALERT_DEDUPE_WINDOW_MS,
+  EVENT_DEBOUNCE_MS,
   EVENT_RUN_MAX_WAIT_MS,
 } from "../convex/_automationEvents/events";
 import { collectFeedback } from "../convex/_automationEvents/messages";
@@ -27,6 +36,7 @@ beforeEach(() => {
   vi.useFakeTimers();
 });
 afterEach(() => {
+  setSystemTime();
   vi.useRealTimers();
 });
 
@@ -615,13 +625,15 @@ describe("alert webhook", () => {
       await t.run((ctx) =>
         ctx.db.patch(first._id, { status: "success", finishedAt: Date.now() }),
       );
+      vi.advanceTimersByTime(EVENT_DEBOUNCE_MS.production_alert);
+      await t.finishInProgressScheduledFunctions();
 
       expect(await receive(secretHash)).toBe("deduped");
       expect(await receive(secretHash, { ...alert, monitorId: "mon_2" })).toBe(
         "queued",
       );
 
-      jest.setSystemTime(Date.now() + ALERT_DEDUPE_WINDOW_MS + 1);
+      setSystemTime(Date.now() + ALERT_DEDUPE_WINDOW_MS + 1);
       expect(await receive(secretHash)).toBe("queued");
       expect(await runsOf(automationId)).toHaveLength(3);
     },
