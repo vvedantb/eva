@@ -16,6 +16,8 @@ const sandboxPrivateJwkSchema = z
   .object({ kid: z.string().optional() })
   .passthrough();
 
+const WARM_DAEMON_LIFETIME_SECONDS = 24 * 60 * 60;
+
 /**
  * `vm`: the daemon's CONVEX_TOKEN (24h, no claim). `mcp`: the MCP `runAsUser`
  * token (15 minutes) marked with EVA_MCP_CLAIM, so the backend can tell the two apart
@@ -117,9 +119,7 @@ export const mintSandboxSessionTokens = internalAction({
         const internalSecret = process.env.MCP_INTERNAL_SECRET;
         if (internalSecret) {
           const secret = new TextEncoder().encode(internalSecret);
-          // Minted once per daemon launch and never renewed, so it must outlast
-          // turns that start late in a warm daemon's life.
-          const expiresIn = 24 * 60 * 60;
+          const expiresIn = WARM_DAEMON_LIFETIME_SECONDS;
           const token = await new SignJWT({
             sub: clerkId,
             iss: "eva",
