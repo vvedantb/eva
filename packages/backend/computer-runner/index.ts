@@ -17,8 +17,7 @@ import { messageOf, perform } from "./perform";
 
 declare const RUNNER_VERSION: string;
 
-/** The set-up mounts it. `removed` in it tells the computer to undo the set-up. */
-const HOST_DIR = "/eva";
+const UNDO_SETUP_DIR = "/eva";
 
 const INLINE_REPLY_BYTES = 900_000;
 const FIRST_RETRY_MS = 60_000;
@@ -113,7 +112,7 @@ async function onInbox(inbox: Inbox): Promise<void> {
   if (!inbox) {
     console.log("This computer was removed from Eva. Everything of Eva is deleted.");
     await docker.removeEverything();
-    if (existsSync(HOST_DIR)) writeFileSync(`${HOST_DIR}/removed`, "");
+    if (existsSync(UNDO_SETUP_DIR)) writeFileSync(`${UNDO_SETUP_DIR}/removed`, "");
     await docker.removeSelf(self);
     return;
   }

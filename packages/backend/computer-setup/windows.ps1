@@ -8,7 +8,6 @@ $site = '__SITE__'
 $token = '__TOKEN__'
 $auth = @{ Authorization = "Bearer $token" }
 $folder = Join-Path $env:LOCALAPPDATA 'Eva'
-$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $restarted = Join-Path $folder 'restarted'
 $lidFile = Join-Path $folder 'lid'
 $archive = Join-Path $folder 'linux.tar.gz'
@@ -90,11 +89,18 @@ function Import-EvaLinux {
   Remove-Item $archive -Force
 }
 
+# A new Windows account does not have these keys yet.
+function Start-AtSignIn([string]$key, [string]$command) {
+  $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\$key"
+  if (-not (Test-Path $path)) { $null = New-Item $path -Force }
+  Set-ItemProperty $path 'Eva' $command
+}
+
 function Restart-ToContinue {
   $setup = Join-Path $folder 'setup.ps1'
   Invoke-WebRequest "$site/computer/setup/windows" -Headers $auth -OutFile $setup -UseBasicParsing
   New-Item $restarted -ItemType File -Force | Out-Null
-  Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' 'Eva' "powershell -ExecutionPolicy Bypass -File `"$setup`""
+  Start-AtSignIn 'RunOnce' "powershell -ExecutionPolicy Bypass -File `"$setup`""
   Start-Step 'restart' 'Windows must restart. The setup continues by itself after you sign in.'
   $null = Read-Host '  Save your work, then press Enter to restart'
   Restart-Computer -Force
@@ -139,7 +145,7 @@ function Start-Eva {
   $script = Join-Path $folder 'keep-running.ps1'
   Invoke-WebRequest "$site/computer/setup/keep-running" -Headers $auth -OutFile $script -UseBasicParsing
   $arguments = "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$script`""
-  Set-ItemProperty $runKey 'Eva' "conhost.exe $arguments"
+  Start-AtSignIn 'Run' "conhost.exe $arguments"
   Start-Process conhost.exe -ArgumentList $arguments -WindowStyle Hidden
 }
 
