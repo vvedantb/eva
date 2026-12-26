@@ -3,7 +3,13 @@ import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_share
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
-import { authQuery, hasRepoAccess, hasTaskAccess, hasSessionAccess } from "../functions";
+import {
+  authQuery,
+  hasRepoAccess,
+  hasSessionAccess,
+  hasTaskAccess,
+  isOnSomeoneElsesComputer,
+} from "../functions";
 import { entityVisible, filterActiveEntities } from "../numId";
 import { firstUserMessagePreview } from "../_messages/preview";
 import { findMainChat } from "../_sessionChats/helpers";
@@ -410,6 +416,16 @@ export const countActive = authQuery({
   },
 });
 
+/** Whether the caller may open the session. */
+export const canOpen = authQuery({
+  args: { id: v.id("sessions") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.id);
+    return session !== null && (await hasSessionAccess(ctx.db, session, ctx.userId));
+  },
+});
+
 /** Retrieves a single session by ID, returning null if not found or unauthorized. */
 export const get = authQuery({
   args: { id: v.id("sessions") },
@@ -514,6 +530,7 @@ export const getByNumId = authQuery({
         q.eq("repoId", args.repoId).eq("numId", args.numId),
       )
       .first();
+    if (session && isOnSomeoneElsesComputer(session, ctx.userId)) return null;
     return entityVisible(session);
   },
 });

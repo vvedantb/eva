@@ -110,6 +110,16 @@ export async function assertActionSandboxAccess(
   if (!allowed) throw new Error("Not authorized to access this sandbox");
 }
 
+/** Throws unless the caller may open the session. */
+export async function assertActionSessionAccess(
+  ctx: Pick<ActionCtx, "runQuery">,
+  sessionId: Id<"sessions">,
+): Promise<void> {
+  if (!(await ctx.runQuery(api.sessions.canOpen, { id: sessionId }))) {
+    throw new Error("Not authorized");
+  }
+}
+
 export async function assertActionTeamAccess(
   ctx: Pick<ActionCtx, "runQuery">,
   teamId: Id<"teams">,
@@ -191,6 +201,17 @@ export async function hasSessionChatAccess(
   if (chat.userId === userId) return hasRepoAccess(db, chat.repoId, userId);
   const session = await db.get(chat.sessionId);
   return session !== null && (await hasSessionAccess(db, session, userId));
+}
+
+/** Whether the user may act in a chat, from any row that a message or question hangs on. */
+export async function hasChatParentAccess(
+  db: GenericDatabaseReader<DataModel>,
+  parent: Doc<"sessionChats"> | Doc<"sessions"> | Doc<"projects">,
+  userId: Id<"users">,
+): Promise<boolean> {
+  if ("sessionId" in parent) return hasSessionChatAccess(db, parent, userId);
+  if ("computerId" in parent && isOnSomeoneElsesComputer(parent, userId)) return false;
+  return hasRepoAccess(db, parent.repoId, userId);
 }
 
 type VisibilityFields = ComputerFields &

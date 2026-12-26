@@ -10,12 +10,15 @@ import {
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { ANSWER_PATH } from "../convex/_computers/runnerPath";
 import * as docker from "./docker";
 import { messageOf, perform } from "./perform";
 
 declare const RUNNER_VERSION: string;
 
 const INLINE_REPLY_BYTES = 900_000;
+const FIRST_RETRY_MS = 60_000;
+const MAX_RETRY_MS = 30 * 60_000;
 
 type Inbox = FunctionReturnType<typeof api.computers.inbox>;
 type Setup =
@@ -30,15 +33,16 @@ function required(name: string): string {
 }
 
 const token = required("EVA_TOKEN");
+const site = required("EVA_SITE");
 const self = hostname();
 const client = new ConvexClient(required("EVA_URL"));
 const seen = new Set<Id<"computerCommands">>();
 let running = 0;
 let setup: Setup = { kind: "preparing" };
+let retryMs = FIRST_RETRY_MS;
 
 async function prepare(): Promise<void> {
   try {
-    await docker.joinNetwork(self);
     console.log("Preparing the sandbox image. The first time takes some minutes.");
     await docker.ensureImage();
     setup = { kind: "ready" };
@@ -46,11 +50,15 @@ async function prepare(): Promise<void> {
   } catch (error) {
     setup = { kind: "failed", error: messageOf(error).slice(0, 500) };
     console.error(setup.error);
+    setTimeout(() => {
+      prepared = prepare();
+    }, retryMs);
+    retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
   }
   await beat();
 }
 
-const prepared = prepare();
+let prepared = prepare();
 
 async function beat(): Promise<void> {
   try {
@@ -80,21 +88,15 @@ async function handle(id: Id<"computerCommands">, sealed: ArrayBuffer): Promise<
     if (!(await client.mutation(api.computers.claim, { token, id }))) return;
     const reply = await sealForComputer(token, await replyTo(sealed));
     if (reply.byteLength <= INLINE_REPLY_BYTES) {
-      await client.mutation(api.computers.answer, {
-        token,
-        id,
-        reply: { kind: "answered", reply },
-      });
+      await client.mutation(api.computers.answer, { token, id, reply });
       return;
     }
-    const url = await client.mutation(api.computers.uploadUrl, { token });
-    const response = await fetch(url, { method: "POST", body: reply });
-    const { storageId } = await response.json();
-    await client.mutation(api.computers.answer, {
-      token,
-      id,
-      reply: { kind: "answeredInFile", file: storageId },
+    const response = await fetch(`${site}${ANSWER_PATH}?command=${id}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: reply,
     });
+    if (!response.ok) throw new Error(`Eva answered ${response.status}`);
   } catch (error) {
     console.error(`command ${id}: ${messageOf(error)}`);
   } finally {

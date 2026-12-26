@@ -9,11 +9,14 @@ import { computerFields } from "./_validators/tableFields";
 import { getOwnComputer } from "./_computers/access";
 import { findMainChat } from "./_sessionChats/helpers";
 import { isSessionArchived } from "./_sessions/archive";
-import { requestSessionSandboxStart } from "./_sessions/sandbox";
+import { requestSessionSandboxStart, requestSessionSandboxStop } from "./_sessions/sandbox";
+import { hasOpenChatTurn } from "./_chat/turnProjection";
 import { computerIdOf } from "./_sandbox/sandboxRef";
 import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
 
 const MAX_CHATS_TO_START = 50;
+const MAX_CHATS_TO_STOP = 100;
+const MAX_COMPUTERS = 500;
 const COMMAND_KEEP_MS = 60 * 60_000;
 
 async function byToken(
@@ -88,7 +91,27 @@ export const rename = authMutation({
   },
 });
 
-/** Ends the computer's access at once: its token stops working. */
+async function chatsAwakeOn(
+  ctx: MutationCtx,
+  computerId: Id<"computers">,
+): Promise<Doc<"sessions">[]> {
+  const perStatus = await Promise.all(
+    (["active", "starting"] as const).map((status) =>
+      ctx.db
+        .query("sessions")
+        .withIndex("by_computer_and_status", (q) =>
+          q.eq("computerId", computerId).eq("status", status),
+        )
+        .take(MAX_CHATS_TO_STOP),
+    ),
+  );
+  return perStatus.flat();
+}
+
+/**
+ * Ends the computer's access at once: its token stops working, and its chats
+ * stop, which ends the Git and Eva access that their containers hold.
+ */
 export const remove = authMutation({
   args: { computerId: v.id("computers") },
   returns: v.null(),
@@ -99,6 +122,9 @@ export const remove = authMutation({
       .withIndex("by_computer_and_state", (q) => q.eq("computerId", computerId))
       .take(500);
     for (const command of commands) await deleteCommand(ctx, command);
+    for (const { _id } of await chatsAwakeOn(ctx, computerId)) {
+      await requestSessionSandboxStop(ctx, _id);
+    }
     await ctx.db.delete(computerId);
     return null;
   },
@@ -145,14 +171,13 @@ export const inbox = query({
 });
 
 async function commandOf(
-  ctx: MutationCtx,
+  db: GenericDatabaseReader<DataModel>,
   token: string,
-  id: Id<"computerCommands">,
+  rawId: string,
 ): Promise<Doc<"computerCommands"> | null> {
-  const [computer, command] = await Promise.all([
-    byToken(ctx.db, token),
-    ctx.db.get(id),
-  ]);
+  const id = db.normalizeId("computerCommands", rawId);
+  if (!id) return null;
+  const [computer, command] = await Promise.all([byToken(db, token), db.get(id)]);
   return computer && command?.computerId === computer._id ? command : null;
 }
 
@@ -161,38 +186,44 @@ export const claim = mutation({
   args: { token: v.string(), id: v.id("computerCommands") },
   returns: v.boolean(),
   handler: async (ctx, { token, id }) => {
-    const command = await commandOf(ctx, token, id);
+    const command = await commandOf(ctx.db, token, id);
     if (command?.state.kind !== "waiting") return false;
     await ctx.db.patch(id, { state: { kind: "running" } });
     return true;
   },
 });
 
-export const uploadUrl = mutation({
-  args: { token: v.string() },
-  returns: v.string(),
-  handler: async (ctx, { token }) => {
-    if (!(await byToken(ctx.db, token))) throw new Error("Unknown computer");
-    return await ctx.storage.generateUploadUrl();
+export const answer = mutation({
+  args: { token: v.string(), id: v.id("computerCommands"), reply: v.bytes() },
+  returns: v.null(),
+  handler: async (ctx, { token, id, reply }) => {
+    const command = await commandOf(ctx.db, token, id);
+    if (command?.state.kind === "running") {
+      await ctx.db.patch(id, { state: { kind: "answered", reply } });
+    }
+    return null;
   },
 });
 
-export const answer = mutation({
-  args: {
-    token: v.string(),
-    id: v.id("computerCommands"),
-    reply: v.union(
-      v.object({ kind: v.literal("answered"), reply: v.bytes() }),
-      v.object({ kind: v.literal("answeredInFile"), file: v.id("_storage") }),
-    ),
-  },
+const largeAnswerArgs = { token: v.string(), id: v.string() };
+
+export const awaitsAnswer = internalQuery({
+  args: largeAnswerArgs,
+  returns: v.boolean(),
+  handler: async (ctx, { token, id }) =>
+    (await commandOf(ctx.db, token, id))?.state.kind === "running",
+});
+
+/** The HTTP route stored `file` itself, so no computer can name another file. */
+export const answerInFile = internalMutation({
+  args: { ...largeAnswerArgs, file: v.id("_storage") },
   returns: v.null(),
-  handler: async (ctx, { token, id, reply }) => {
-    const command = await commandOf(ctx, token, id);
+  handler: async (ctx, { token, id, file }) => {
+    const command = await commandOf(ctx.db, token, id);
     if (command?.state.kind === "running") {
-      await ctx.db.patch(id, { state: reply });
-    } else if (reply.kind === "answeredInFile") {
-      await ctx.storage.delete(reply.file);
+      await ctx.db.patch(command._id, { state: { kind: "answeredInFile", file } });
+    } else {
+      await ctx.storage.delete(file);
     }
     return null;
   },
@@ -315,6 +346,28 @@ export const expireCommands = internalMutation({
       )
       .take(200);
     for (const command of old) await deleteCommand(ctx, command);
+    return null;
+  },
+});
+
+/**
+ * Puts idle chats to sleep on computers that went offline, so a new message
+ * waits for the computer. A chat that works keeps its turn: the agent in the
+ * container goes on through a short network break.
+ */
+export const closeOfflineChats = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const offlineSince = Date.now() - COMPUTER_OFFLINE_MS;
+    const computers = await ctx.db.query("computers").take(MAX_COMPUTERS);
+    const offline = computers.filter(({ lastSeenAt }) => (lastSeenAt ?? 0) < offlineSince);
+    const chats = await Promise.all(offline.map(({ _id }) => chatsAwakeOn(ctx, _id)));
+    for (const { _id, status } of chats.flat()) {
+      if (status === "active" && !(await hasOpenChatTurn(ctx.db, _id))) {
+        await requestSessionSandboxStop(ctx, _id);
+      }
+    }
     return null;
   },
 });

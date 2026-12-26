@@ -15,7 +15,7 @@ import {
   getPullRequest,
   patchPullRequest,
 } from "./_github/pullRequestWrite";
-import { getActionRepoWithAccess } from "./functions";
+import { assertActionSessionAccess, getActionRepoWithAccess } from "./functions";
 import {
   buildPrBody,
   buildTaskPrSections,
@@ -84,7 +84,7 @@ export const createTaskPr = action({
         internal.taskWorkflow.getTaskPrCreationData,
         { sessionId: args.sessionId },
       );
-      await getActionRepoWithAccess(ctx, data.repoId);
+      await assertActionSessionAccess(ctx, args.sessionId);
       return {
         url: await openTaskPr(ctx, args.sessionId, data, data.isQuickTask),
       };

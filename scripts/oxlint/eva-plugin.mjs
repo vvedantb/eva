@@ -59,7 +59,7 @@ function apiPath(node) {
 const sessionAccessMessage =
   "Repo access does not open a session: one on a person's own computer is theirs alone. Use `hasSessionAccess`, `hasSessionChatAccess` or `hasTaskAccess` (convex/functions.ts).";
 
-const SESSION_NAME = /(session|chat)$/i;
+const SESSION_NAME = /(session|chat|parent|resolved)$/i;
 
 function namesSession(node) {
   if (node?.type === "Identifier") return SESSION_NAME.test(node.name);

@@ -3,10 +3,11 @@ import {
   authMutation,
   authQuery,
   hasRepoAccess,
+  isOnSomeoneElsesComputer,
 } from "./functions";
 import { stopChat } from "./_sessions/stop";
 import { ensureOwnerChat } from "./_sessions/ownedSession";
-import { mobileChatValidator, resolveMobileChat } from "./_mobile/chatTarget";
+import { mobileChatValidator, resolveMobileChat, type ResolvedMobileChat } from "./_mobile/chatTarget";
 import {
   sendSessionChatMessage,
   stickyTurnSettings,
@@ -19,7 +20,8 @@ import {
   setSessionChatModel,
   setSessionChatTraits,
 } from "./_sessionChats/mutations";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { DatabaseReader } from "./_generated/server";
 import { isValidTimeZone } from "@eva/shared/timeZone";
 import {
   aiModelValidator,
@@ -35,17 +37,26 @@ export const get = authQuery({
   handler: async (ctx, args) => {
     const resolved = await resolveMobileChat(ctx.db, args.target);
     if (!resolved) return null;
-    if (!(await hasRepoAccess(ctx.db, resolved.repoId, ctx.userId)))
-      return null;
+    if (!(await canOpenChat(ctx.db, resolved, ctx.userId))) return null;
     return resolved.chat;
   },
 });
 
+async function canOpenChat(
+  db: DatabaseReader,
+  { entity, repoId }: ResolvedMobileChat,
+  userId: Id<"users">,
+): Promise<boolean> {
+  if (entity.kind === "session" && isOnSomeoneElsesComputer(entity.context.session, userId)) {
+    return false;
+  }
+  return hasRepoAccess(db, repoId, userId);
+}
+
 async function resolveWritableChat(ctx: AuthMutationCtx, target: string) {
   const resolved = await resolveMobileChat(ctx.db, target);
   if (!resolved) throw new Error("Chat not found");
-  if (!(await hasRepoAccess(ctx.db, resolved.repoId, ctx.userId)))
-    throw new Error("Not authorized");
+  if (!(await canOpenChat(ctx.db, resolved, ctx.userId))) throw new Error("Not authorized");
   return resolved;
 }
 

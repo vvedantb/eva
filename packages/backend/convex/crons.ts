@@ -9,6 +9,8 @@ crons.interval("expire performance samples", { hours: 1 }, internal.performanceM
 
 crons.interval("expire computer commands", { hours: 1 }, internal.computers.expireCommands, {});
 
+crons.interval("close chats on offline computers", { minutes: 1 }, internal.computers.closeOfflineChats, {});
+
 crons.cron(
   "daily notification digest",
   DIGEST_CRON,
