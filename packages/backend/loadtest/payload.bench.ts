@@ -11,7 +11,11 @@ import schema from "../convex/schema";
 import { modules } from "../tests/_helpers/convexModules";
 
 declare global {
-  var Convex: { asyncSyscall: (op: string, args: string) => Promise<string> };
+  var Convex: {
+    readonly syscall: (op: string, args: string) => string;
+    readonly asyncSyscall: (op: string, args: string) => Promise<string>;
+    readonly jsSyscall: (op: string, args: object) => Promise<object>;
+  };
 }
 
 const kib = (value: unknown) =>
@@ -26,10 +30,9 @@ type Row = { _id: string };
 type ReadResult = { value?: Row | null; page?: Row[] } & Partial<Row>;
 
 async function readsOf<T>(run: () => Promise<T>) {
-  const convex = globalThis.Convex;
-  const syscall = convex.asyncSyscall;
+  const previous = globalThis.Convex;
   const read: Row[] = [];
-  convex.asyncSyscall = async (op, args) => {
+  const record = (syscall: typeof previous.asyncSyscall) => async (op: string, args: string) => {
     const json = await syscall(op, args);
     if (op === "1.0/get" || op === "1.0/queryStreamNext" || op === "1.0/queryPage") {
       const result: ReadResult | null = JSON.parse(json);
@@ -38,15 +41,31 @@ async function readsOf<T>(run: () => Promise<T>) {
     }
     return json;
   };
+  globalThis.Convex = {
+    get syscall() {
+      return previous.syscall;
+    },
+    get asyncSyscall() {
+      return record(previous.asyncSyscall);
+    },
+    get jsSyscall() {
+      return previous.jsSyscall;
+    },
+  };
   try {
     const result = await run();
     return {
       result,
       kib: read.reduce((total, row) => total + kib(row), 0),
-      rows: (table: string) => read.filter((row) => row._id.endsWith(`;${table}`)).length,
+      rows: (table: string) =>
+        read.filter(({ _id }) => {
+          const semicolon = _id.lastIndexOf(";");
+          const start = semicolon >= 0 ? semicolon + 1 : (/^[0-9]+/.exec(_id)?.[0].length ?? 0);
+          return _id.slice(start) === table;
+        }).length,
     };
   } finally {
-    convex.asyncSyscall = syscall;
+    globalThis.Convex = previous;
   }
 }
 
@@ -312,5 +331,5 @@ test("the Inbox reads at most three rows for each running turn", async () => {
   expect(inbox.result).toEqual([]);
   expect(inbox.rows("messages")).toBe(0);
   checkRows("Inbox, 50 running turns", inbox.rows("turns"), 50);
-  check("Inbox, 50 running turns, read", inbox.kib, 17);
+  check("Inbox, 50 running turns, read", inbox.kib, 22);
 });

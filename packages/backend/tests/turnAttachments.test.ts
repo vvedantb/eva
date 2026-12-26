@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
+import { spyGlobalFetch } from "./_helpers/spyGlobalFetch";
 import { materializeTurnAttachments } from "../callback-src/runtime/turnAttachments.js";
 import {
   attachmentExtensionForMimeType,
@@ -15,7 +16,7 @@ type StubReply =
 function stubFetch(replies: readonly StubReply[]): string[] {
   const requested: string[] = [];
   let next = 0;
-  spyOn(globalThis, "fetch").mockImplementation((input) => {
+  spyGlobalFetch().mockImplementation((input) => {
     requested.push(input instanceof Request ? input.url : String(input));
     const reply = replies[next] ?? { status: 404 };
     next += 1;
