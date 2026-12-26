@@ -13,7 +13,7 @@ import { mkdirSync as mkdirSync10, unlinkSync as unlinkSync3 } from "fs";
 import { existsSync } from "fs";
 
 // packages/shared/src/agentTurnLimits.ts
-var TURN_MAX_RUNTIME_MS = 3 * 60 * 60 * 1e3;
+var TURN_MAX_RUNTIME_MS = 8 * 60 * 60 * 1e3;
 var TURN_BACKSTOP_MS = TURN_MAX_RUNTIME_MS + 30 * 60 * 1e3;
 var TURN_MAX_RUNTIME_HOURS = TURN_MAX_RUNTIME_MS / 36e5;
 var TURN_BACKSTOP_ERROR = \`Turn exceeded the \${TURN_BACKSTOP_MS / 36e5}-hour limit\`;

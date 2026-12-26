@@ -117,7 +117,9 @@ export const mintSandboxSessionTokens = internalAction({
         const internalSecret = process.env.MCP_INTERNAL_SECRET;
         if (internalSecret) {
           const secret = new TextEncoder().encode(internalSecret);
-          const expiresIn = 28800;
+          // Minted once per daemon launch and never renewed, so it must outlast
+          // turns that start late in a warm daemon's life.
+          const expiresIn = 24 * 60 * 60;
           const token = await new SignJWT({
             sub: clerkId,
             iss: "eva",

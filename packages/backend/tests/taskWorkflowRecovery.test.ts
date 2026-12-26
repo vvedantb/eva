@@ -41,7 +41,7 @@ test("isUsageLimitError matches Claude usage/rate limit copy", () => {
     isUsageLimitError("You've hit your 5-hour limit · resets 1pm (UTC)"),
   ).toBe(true);
   expect(isUsageLimitError("sandbox timed out")).toBe(false);
-  expect(isUsageLimitError("Turn exceeded the 3.5-hour limit")).toBe(false);
+  expect(isUsageLimitError("Turn exceeded the 8.5-hour limit")).toBe(false);
 });
 
 test("parseUsageLimitResetTime parses UTC reset clock and advances past times", () => {
