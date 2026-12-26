@@ -36,8 +36,12 @@ export function setupScript(name: string, target: SetupTarget): string | null {
 
 const COMPUTER_IS_GONE_EXIT_CODE = 42;
 
-/** For a computer that the person removed, or a token that never existed. */
+/**
+ * For a computer that the person removed, or a token that never existed. The
+ * script that also does the clean-up on Windows stays the same.
+ */
 export function expiredSetupScript(name: string): string {
+  if (name === "keep-running") return SETUP_SCRIPTS["keep-running"];
   const message = "This command has expired. In Eva, select Add computer again.";
   if (name === "windows") return `Write-Host '${message}'`;
   return `echo '${message}'; exit ${COMPUTER_IS_GONE_EXIT_CODE}`;

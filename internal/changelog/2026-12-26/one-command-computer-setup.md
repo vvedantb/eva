@@ -6,12 +6,14 @@
 - On Windows, that meant Docker Desktop: 8 GB of memory, a licence screen and a window of its own.
 - The page showed nothing until the connector ran. A failed install gave no sign in Eva.
 - Remove left the chats' containers, networks and images on the computer.
+- In a "My folder" chat on a Windows drive, Git refused every command of the agent ("dubious ownership").
 
 ## After
 
 - Settings > Computers > Add computer shows one command for Windows and one for macOS or Linux, on web and phone. There is no name to enter.
 - The command installs what is missing, takes the computer's own name, and shows each step in Eva until the computer is online. A failure shows its reason in the terminal and in Eva.
 - The computer starts Eva by itself after a restart (on Windows, after sign-in). While it is plugged in, it does not go to sleep, also with its lid closed.
+- Git works in a "My folder" chat on a Windows drive.
 - Remove deletes everything of Eva from the computer, also when the computer was offline at that moment. The dialog says that work that is not pushed is lost.
 
 ## Decisions

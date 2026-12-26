@@ -311,6 +311,8 @@ describe("chats on a person's own computer", () => {
     await owner.mutation(api.computers.remove, { computerId });
     expect(await script()).not.toContain(TOKEN);
     expect(await script()).toContain("expired");
+    const cleanUp = await t.fetch("/computer/setup/keep-running", { headers });
+    expect(await cleanUp.text()).toContain("--unregister Eva");
   });
 
   test("a computer whose set-up nobody ran disappears after a day, and a used one stays", async () => {
@@ -331,5 +333,6 @@ describe("chats on a person's own computer", () => {
     await t.mutation(internal.computers.expireCommands, {});
     const names = (await owner.query(api.computers.list, {})).map(({ name }) => name);
     expect(names.sort()).toEqual(["Just added", "Used"]);
+    expect(await t.query(api.computers.inbox, { token: TOKEN })).toMatchObject({ kind: "removed" });
   });
 });

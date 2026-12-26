@@ -17,7 +17,14 @@ as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
 # in Eva. Then the service deletes itself.
 stay_awake() {
   as_root tee /var/lib/eva/awake.sh >/dev/null <<'AWAKE'
-plugged_in() { ! grep -qs Discharging /sys/class/power_supply/*/status; }
+# The battery of a wireless mouse also shows here, with the scope "Device".
+plugged_in() {
+  for supply in /sys/class/power_supply/*; do
+    grep -qs Device "$supply/scope" && continue
+    grep -qs Discharging "$supply/status" && return 1
+  done
+  return 0
+}
 removed() { [ -f /var/lib/eva/removed ]; }
 if [ "${1:-}" = hold ]; then
   while plugged_in && ! removed; do sleep 10; done
@@ -71,7 +78,7 @@ main() {
 
   linked=$($docker inspect eva -f '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^EVA_TOKEN=//p')
   [ -z "$linked" ] || [ "$linked" = "$token" ] ||
-    fail 'This computer is already in Eva. Remove it there first, then run this command again.'
+    fail 'This computer is already in Eva. Remove it there, wait a minute, then run this command again.'
 
   if [ -d /run/systemd/system ]; then stay_awake; fi
 

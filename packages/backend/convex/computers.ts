@@ -116,6 +116,11 @@ async function chatsAwakeOn(
   return perStatus.flat();
 }
 
+async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash }: Doc<"computers">): Promise<void> {
+  await ctx.db.insert("removedComputers", { tokenHash, computerId: _id });
+  await ctx.db.delete(_id);
+}
+
 /**
  * Ends the computer's access at once: its token stops working, and its chats
  * stop, which ends the Git and Eva access that their containers hold.
@@ -133,8 +138,7 @@ export const remove = authMutation({
     for (const { _id } of await chatsAwakeOn(ctx, computerId)) {
       await requestSessionSandboxStop(ctx, _id);
     }
-    await ctx.db.insert("removedComputers", { tokenHash: computer.tokenHash, computerId });
-    await ctx.db.delete(computerId);
+    await unlinkAndTellConnector(ctx, computer);
     return null;
   },
 });
@@ -417,8 +421,9 @@ export const expireCommands = internalMutation({
       .take(200);
     for (const command of old) await deleteCommand(ctx, command);
     const computers = await ctx.db.query("computers").take(MAX_COMPUTERS);
-    for (const { _id, lastSeenAt, createdAt } of computers) {
-      if (lastSeenAt === undefined && createdAt < Date.now() - UNUSED_COMPUTER_KEEP_MS) await ctx.db.delete(_id);
+    for (const computer of computers) {
+      const { lastSeenAt, createdAt } = computer;
+      if (lastSeenAt === undefined && createdAt < Date.now() - UNUSED_COMPUTER_KEEP_MS) await unlinkAndTellConnector(ctx, computer);
     }
     return null;
   },

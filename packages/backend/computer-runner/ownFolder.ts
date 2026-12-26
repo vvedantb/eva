@@ -68,7 +68,8 @@ export function readFolderLook(output: string): string[] {
 
 /**
  * Marks the container, so that nothing in it commits or pushes by itself, and
- * gives its user the folder owner's id when only that person can write.
+ * gives its user the folder owner's id when only that person can write. Files
+ * on a Windows drive all belong to root, which Git refuses without the setting.
  */
 export function setUpFolderScript({ path }: OwnFolder, mounts: Mount[]): string {
   const volumes = mounts.flatMap(({ Type, Target }) =>
@@ -77,6 +78,7 @@ export function setUpFolderScript({ path }: OwnFolder, mounts: Mount[]): string 
   return `
 set -e
 touch ${OWN_FOLDER_MARKER}
+git config --system --add safe.directory ${REPO_DIR}
 writable() { sudo -u ${USER} test -w ${REPO_DIR} && sudo -u ${USER} test -w ${REPO_DIR}/.git; }
 if ! writable; then
   old=$(id -u ${USER}); new=$(stat -c %u ${REPO_DIR})
