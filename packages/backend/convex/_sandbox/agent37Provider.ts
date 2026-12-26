@@ -349,7 +349,7 @@ class Agent37SandboxHandle implements SandboxHandle {
         `code=$(cat ${file}.code); rm -f ${file}.code`,
         `size=$(stat -c %s ${file})`,
         `if [ "$size" -le ${MAX_REPLY_BYTES} ]; then echo; cat ${file}; rm -f ${file}; else echo "$size"; fi`,
-        "exit $code",
+        "exit ${code:-1}",
       ].join("\n"),
       seconds,
     );
