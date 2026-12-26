@@ -1219,7 +1219,7 @@ function rewriteHtml(html, injects, tabPrefix, pings) {
 // dev-server port) would otherwise send the browser to a DIFFERENT port's
 // subdomain than the one it loaded the page from, which Vercel's edge then
 // rejects as "port is not exposed" for that host/path combination.
-const PREVIEW_HOST_SUFFIXES = [".vercel.run", ".agent37.app", ".on.boat.dev"];
+const PREVIEW_HOST_SUFFIXES = [".vercel.run", ".agent37.app", ".on.boat.dev", ".trycloudflare.com"];
 
 function rewriteLocationHeader(value, route) {
   try {
