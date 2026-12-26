@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { api, type Id } from "@eva/backend";
-import { COMPUTER_COPY } from "@eva/shared/computers";
+import {
+  COMPUTER_COPY,
+  SETUP_SYSTEMS,
+  computerStatus,
+  type ComputerFacts,
+  type SetupSystem,
+} from "@eva/shared/computers";
 import {
   Button,
   Dialog,
@@ -10,26 +16,30 @@ import {
   DialogTitle,
   Input,
   Spinner,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   toast,
 } from "@vvedantb/ui";
-import { IconCopy } from "@tabler/icons-react";
-import { useAction, useMutation } from "convex/react";
+import { IconCircleCheck, IconCopy } from "@tabler/icons-react";
+import { useMutation } from "convex/react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
 export type ComputerDialogState =
   | { kind: "closed" }
-  | { kind: "add" }
-  | { kind: "install"; command: string }
+  | { kind: "adding" }
+  | { kind: "install"; id: Id<"computers">; commands: Record<SetupSystem, string> }
   | { kind: "rename"; id: Id<"computers">; name: string }
   | { kind: "remove"; id: Id<"computers">; name: string };
 
 interface ComputerDialogProps {
   state: ComputerDialogState;
   onStateChange: (state: ComputerDialogState) => void;
+  computers: ReadonlyArray<ComputerFacts & { _id: Id<"computers"> }>;
+  now: number;
 }
 
-export function ComputerDialog({ state, onStateChange }: ComputerDialogProps) {
-  const link = useAction(api.computersNode.link);
+export function ComputerDialog({ state, onStateChange, computers, now }: ComputerDialogProps) {
   const rename = useMutation(api.computers.rename);
   const remove = useMutation(api.computers.remove);
   const close = () => onStateChange({ kind: "closed" });
@@ -37,21 +47,15 @@ export function ComputerDialog({ state, onStateChange }: ComputerDialogProps) {
   return (
     <Dialog open={state.kind !== "closed"} onOpenChange={(open) => !open && close()}>
       <DialogContent>
-        {state.kind === "add" ? (
-          <NameForm
-            title={COMPUTER_COPY.add}
-            submitLabel="Next"
-            initialName=""
-            onCancel={close}
-            onSubmit={async (name) => {
-              const { command } = await catchMutationError(
-                link({ name }),
-                "Couldn't add the computer",
-                "computer-add",
-              );
-              onStateChange({ kind: "install", command });
-            }}
-          />
+        {state.kind === "adding" ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>{COMPUTER_COPY.add}</DialogTitle>
+            </DialogHeader>
+            <div className="flex justify-center py-8">
+              <Spinner size="lg" />
+            </div>
+          </>
         ) : null}
         {state.kind === "rename" ? (
           <NameForm
@@ -70,32 +74,12 @@ export function ComputerDialog({ state, onStateChange }: ComputerDialogProps) {
           />
         ) : null}
         {state.kind === "install" ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>Install on the computer</DialogTitle>
-            </DialogHeader>
-            <p className="text-sm text-muted-foreground">{COMPUTER_COPY.install}</p>
-            <pre className="max-h-48 overflow-y-auto [scrollbar-gutter:stable] rounded-control bg-surface-secondary p-3 font-mono text-xs break-all whitespace-pre-wrap">
-              {state.command}
-            </pre>
-            <DialogFooter>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  void navigator.clipboard
-                    .writeText(state.command)
-                    .then(() => toast.success("Command copied"));
-                }}
-              >
-                <IconCopy size={14} className="mr-1.5" />
-                Copy
-              </Button>
-              <Button size="sm" onClick={close}>
-                Done
-              </Button>
-            </DialogFooter>
-          </>
+          <InstallSteps
+            commands={state.commands}
+            computer={computers.find(({ _id }) => _id === state.id)}
+            now={now}
+            onClose={close}
+          />
         ) : null}
         {state.kind === "remove" ? (
           <>
@@ -128,6 +112,84 @@ export function ComputerDialog({ state, onStateChange }: ComputerDialogProps) {
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function thisSystem(): SetupSystem {
+  return /mac|linux|x11|cros/i.test(navigator.userAgent) &&
+    !/iphone|ipad|android/i.test(navigator.userAgent)
+    ? "unix"
+    : "windows";
+}
+
+function InstallSteps({
+  commands,
+  computer,
+  now,
+  onClose,
+}: {
+  commands: Record<SetupSystem, string>;
+  computer: ComputerFacts | undefined;
+  now: number;
+  onClose: () => void;
+}) {
+  const [picked, setPicked] = useState(thisSystem);
+  const system = SETUP_SYSTEMS.find(({ value }) => value === picked) ?? SETUP_SYSTEMS[0];
+  const command = commands[system.value];
+  const status = computer && computerStatus(computer, now);
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{COMPUTER_COPY.add}</DialogTitle>
+      </DialogHeader>
+      <Tabs
+        value={system.value}
+        onValueChange={(value) =>
+          setPicked(SETUP_SYSTEMS.find((option) => option.value === value)?.value ?? picked)
+        }
+      >
+        <TabsList size="sm">
+          {SETUP_SYSTEMS.map(({ value, label }) => (
+            <TabsTrigger key={value} value={value}>
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      <p className="text-sm text-muted-foreground">{system.steps}</p>
+      <pre className="max-h-48 overflow-y-auto [scrollbar-gutter:stable] rounded-control bg-surface-secondary p-3 font-mono text-xs break-all whitespace-pre-wrap">
+        {command}
+      </pre>
+      {computer && status ? (
+        <div role="status" className="flex items-center gap-2 text-sm">
+          {status.kind === "ready" ? (
+            <IconCircleCheck size={16} className="shrink-0 text-success" />
+          ) : status.kind === "failed" ? null : (
+            <Spinner size="sm" />
+          )}
+          <span className={status.kind === "failed" ? "text-destructive" : undefined}>
+            {status.kind === "unlinked" ? status.label : `${computer.name}: ${status.label}`}
+          </span>
+        </div>
+      ) : null}
+      <DialogFooter>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            void navigator.clipboard
+              .writeText(command)
+              .then(() => toast.success("Command copied"));
+          }}
+        >
+          <IconCopy size={14} className="mr-1.5" />
+          Copy
+        </Button>
+        <Button size="sm" onClick={onClose}>
+          Done
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 

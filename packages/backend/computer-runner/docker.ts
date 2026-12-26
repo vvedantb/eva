@@ -44,6 +44,7 @@ const infoSchema = z.object({
   NCPU: z.number(),
   MemTotal: z.number(),
   OperatingSystem: z.string(),
+  KernelVersion: z.string(),
   OSType: z.string(),
   Architecture: z.string(),
 });
@@ -209,10 +210,18 @@ export async function joinNetwork(name: string): Promise<void> {
   }
 }
 
+async function dockerInfo(): Promise<z.infer<typeof infoSchema>> {
+  return infoSchema.parse(JSON.parse(await call("GET", "/info")));
+}
+
+const isDockerDesktop = (info: { OperatingSystem: string }) =>
+  info.OperatingSystem === "Docker Desktop";
+
 export async function systemInfo() {
-  const info = infoSchema.parse(JSON.parse(await call("GET", "/info")));
+  const info = await dockerInfo();
+  const inWindows = info.KernelVersion.includes("microsoft") && !isDockerDesktop(info);
   return {
-    platform: `${info.OperatingSystem} (${info.Architecture})`,
+    platform: `${inWindows ? "Windows" : info.OperatingSystem} (${info.Architecture})`,
     vcpus: info.NCPU,
     memoryGb: Math.round(info.MemTotal / 1024 ** 3),
   };
@@ -255,9 +264,7 @@ export async function create(options: {
   copyOf?: string;
   ownFolder?: OwnFolder;
 }): Promise<ComputerContainer> {
-  const { NCPU, MemTotal } = infoSchema.parse(
-    JSON.parse(await call("GET", "/info")),
-  );
+  const { NCPU, MemTotal } = await dockerInfo();
   const image = options.copyOf ? await copyImage(options.copyOf) : IMAGE;
   const mounts = options.ownFolder ? await lookAtFolder(options.ownFolder) : [];
   const limits = {
@@ -281,7 +288,8 @@ export async function create(options: {
 }
 
 async function lookAtFolder(folder: OwnFolder): Promise<Mount[]> {
-  const mounts = ownFolderMounts(folder, []);
+  const drives = isDockerDesktop(await dockerInfo()) ? "/run/desktop/mnt/host" : "/mnt";
+  const mounts = ownFolderMounts(folder, drives, []);
   const { Id } = idSchema.parse(
     JSON.parse(
       await call("POST", "/containers/create", {
@@ -302,7 +310,7 @@ async function lookAtFolder(folder: OwnFolder): Promise<Mount[]> {
     const logs = await open("GET", `/containers/${Id}/logs?stdout=true&stderr=true`);
     const output = joinFrames(await readAll(logs)).trim();
     if (StatusCode !== 0) throw new Error(output);
-    return ownFolderMounts(folder, readFolderLook(output));
+    return ownFolderMounts(folder, drives, readFolderLook(output));
   } finally {
     await call("DELETE", `/containers/${Id}?force=true&v=true`).catch(() => undefined);
   }

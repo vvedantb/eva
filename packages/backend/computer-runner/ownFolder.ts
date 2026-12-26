@@ -14,18 +14,23 @@ const shellQuote = (text: string) => `'${text.replace(/'/g, "'\\''")}'`;
 
 const isWindowsPath = (path: string) => /^[a-z]:[\\/]/i.test(path);
 
-function dockerDesktopSource(path: string): string {
+/** `drives` is where Docker's Linux shows the drives of a Windows computer. */
+function mountSource(path: string, drives: string): string {
   if (!isWindowsPath(path)) return path;
-  return `/run/desktop/mnt/host/${path[0]?.toLowerCase()}/${path.slice(3).replace(/\\/g, "/")}`;
+  return `${drives}/${path[0]?.toLowerCase()}/${path.slice(3).replace(/\\/g, "/")}`;
 }
 
 /**
  * The folder itself, and a volume over each part that must not be shared: a
  * package installed on macOS or Windows does not run in the container.
  */
-export function ownFolderMounts(folder: OwnFolder, overlays: string[]): Mount[] {
+export function ownFolderMounts(
+  folder: OwnFolder,
+  drives: string,
+  overlays: string[],
+): Mount[] {
   return [
-    { Type: "bind", Source: dockerDesktopSource(folder.path), Target: REPO_DIR },
+    { Type: "bind", Source: mountSource(folder.path, drives), Target: REPO_DIR },
     ...overlays.map((path): Mount => ({ Type: "volume", Target: `${REPO_DIR}/${path}` })),
   ];
 }

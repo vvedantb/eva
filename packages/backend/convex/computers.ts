@@ -23,6 +23,7 @@ const MAX_CHATS_TO_STOP = 100;
 const MAX_CHATS_TO_REST = 200;
 const MAX_COMPUTERS = 500;
 const COMMAND_KEEP_MS = 60 * 60_000;
+const UNUSED_COMPUTER_KEEP_MS = 24 * 60 * 60_000;
 
 async function byToken(
   db: GenericDatabaseReader<DataModel>,
@@ -389,7 +390,10 @@ export const discard = internalMutation({
   },
 });
 
-/** Removes commands whose sender died before it read the answer. */
+/**
+ * Removes commands whose sender died before it read the answer, and computers
+ * whose set-up command nobody ran.
+ */
 export const expireCommands = internalMutation({
   args: {},
   returns: v.null(),
@@ -401,6 +405,11 @@ export const expireCommands = internalMutation({
       )
       .take(200);
     for (const command of old) await deleteCommand(ctx, command);
+    const computers = await ctx.db.query("computers").take(MAX_COMPUTERS);
+    for (const { _id, lastSeenAt, setup, createdAt } of computers) {
+      const unused = lastSeenAt === undefined && setup === undefined;
+      if (unused && createdAt < Date.now() - UNUSED_COMPUTER_KEEP_MS) await ctx.db.delete(_id);
+    }
     return null;
   },
 });

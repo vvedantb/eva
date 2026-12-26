@@ -1,12 +1,13 @@
 import type { Id } from "@eva/backend";
 import dayjs from "./utils/dayjs";
-import { COMPUTER_OFFLINE_MS } from "./computerProtocol";
+import { COMPUTER_OFFLINE_MS, type ComputerInstallStep } from "./computerProtocol";
 
 export interface ComputerFacts {
   name: string;
   lastSeenAt?: number;
   system?: { platform: string; vcpus: number; memoryGb: number };
   setup?:
+    | { kind: "installing"; step: ComputerInstallStep }
     | { kind: "preparing" }
     | { kind: "ready" }
     | { kind: "failed"; error: string };
@@ -19,14 +20,26 @@ export type ComputerStatus =
   | { kind: "failed"; label: string }
   | { kind: "ready"; label: string };
 
+const INSTALL_STEP_LABELS: Record<ComputerInstallStep, string> = {
+  linux: "Setting up Linux",
+  restart: "Waiting for Windows to restart",
+  docker: "Installing Docker",
+  connect: "Connecting",
+};
+
 /** What a computer can do now. Only a `ready` one can take a new chat. */
 export function computerStatus(
   computer: ComputerFacts,
   now: number,
 ): ComputerStatus {
   const { lastSeenAt, setup } = computer;
+  if (setup?.kind === "installing") {
+    return { kind: "preparing", label: INSTALL_STEP_LABELS[setup.step] };
+  }
   if (lastSeenAt === undefined) {
-    return { kind: "unlinked", label: "Not connected yet" };
+    return setup?.kind === "failed"
+      ? { kind: "failed", label: `Set-up failed: ${setup.error}` }
+      : { kind: "unlinked", label: "Not connected yet" };
   }
   if (now - lastSeenAt > COMPUTER_OFFLINE_MS) {
     return { kind: "offline", label: `Offline, last seen ${dayjs(lastSeenAt).fromNow()}` };
@@ -47,10 +60,24 @@ export function computerSystemLabel(computer: ComputerFacts): string | undefined
 export const COMPUTER_COPY = {
   add: "Add computer",
   empty: "No computers yet",
-  install: "Install Docker on the computer. Then run this command there. It is shown once.",
   remove: (name: string) =>
-    `Eva loses access to ${name} at once. Chats on it can no longer run. Their files stay on the computer.`,
+    `Eva deletes its chats and their files from ${name}. Work that is not pushed is lost. Your own folders stay.`,
 } as const;
+
+/** The computers that the set-up knows, and how a person starts it on each. */
+export const SETUP_SYSTEMS = [
+  {
+    value: "windows",
+    label: "Windows",
+    steps: "On that computer, open PowerShell, paste this command and press Enter.",
+  },
+  {
+    value: "unix",
+    label: "Mac or Linux",
+    steps: "On that computer, open a terminal, paste this command and press Enter.",
+  },
+] as const;
+export type SetupSystem = (typeof SETUP_SYSTEMS)[number]["value"];
 
 /** The computer picker's entry for no computer. */
 export const CLOUD_LABEL = "Cloud";

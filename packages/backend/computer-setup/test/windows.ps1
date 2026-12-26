@@ -31,6 +31,8 @@ function Invoke-Setup {
   if ($LASTEXITCODE -ne 0) { throw "The setup ended with code $LASTEXITCODE" }
 }
 
+# Linux reaches the fake Eva through the firewall of this computer. The real Eva is on the internet.
+$null = New-NetFirewallRule -DisplayName 'Fake Eva' -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow
 $fake = Start-Process bun -ArgumentList $server, $address -NoNewWindow -PassThru
 try {
   Wait-Until 'the fake Eva answers' 30 { try { Get-State } catch { $false } }

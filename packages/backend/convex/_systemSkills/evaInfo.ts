@@ -134,7 +134,7 @@ The sandbox is the machine behind a chat, in the cloud unless the user picked th
 
 ### Your own computers
 A chat can run on the user's own computer instead of in the cloud.
-- Add one in [Computers](/settings/computers): select Add computer, name it, and run the command it shows on that computer. The computer needs Docker (macOS, Linux or Windows). The command is shown once. The first set-up takes some minutes; the row then says Online.
+- Add one in [Computers](/settings/computers): select Add computer, then paste the command it shows into PowerShell (Windows) or a terminal (macOS, Linux) on that computer. The command installs what is missing, gives the computer its own name and shows each step in Eva until the row says Online. The first set-up takes some minutes. Windows may ask for permission and one restart; the set-up continues after sign-in. On a Mac, install Docker Desktop when the set-up opens its page. The command works for one day.
 - To use it, pick the computer in the New dialog, in the chip that says Cloud. The chip shows once a computer is added. An offline computer is greyed out.
 - The chat stays on that computer. Only its owner can see or open the chat, and it cannot join a project, the board or a schedule.
 - The chip beside the computer says where the agent works. Fresh copy: a new clone in the chat's own container, so it does not touch the user's files. My folder: the user's own folder with this repository; write its full path once, and the computer remembers it for that repository.
@@ -144,8 +144,8 @@ A chat can run on the user's own computer instead of in the cloud.
 - My folder needs the top folder of a normal clone, not a Git worktree. The agent can open only that folder. Its packages are for Linux and stay in the container, so the user's \`node_modules\` do not change. Environment variables set in Eva win over the same name in a \`.env\` file.
 - A chat on a computer uses the AI account chosen in Eva, and gets the app's environment variables. It can reach the computer's local network, but not another chat. Docker does not work inside such a chat. Previews and the terminal use free Cloudflare tunnels: when many are opened in a short time, Cloudflare refuses new ones for some minutes.
 - A fresh copy starts with no snapshot, so the first start is slower. An app that limits which hosts its sandboxes can reach cannot use a computer.
-- If the computer is offline, the chat says so, and a waiting message runs when the computer is back. If the set-up fails, the computer tries again by itself. Keep the computer awake while the agent works.
-- Remove ends Eva's access at once and stops the chats on that computer. Their files stay in Docker containers whose names start with \`eva-\`.
+- If the computer is offline, the chat says so, and a waiting message runs when the computer is back. If the set-up fails, the computer tries again by itself. The set-up keeps a Windows or Linux computer awake while it is plugged in, also with its lid closed. After a restart, someone must sign in to Windows before the computer is online again.
+- Remove ends Eva's access at once. The computer then deletes its chats, their files and everything that the set-up made, also when it was offline at that moment. Work that is not pushed is lost. Folders used with My folder stay, and so does Docker on macOS and Linux.
 
 Tabs beside the chat:
 - Properties: the session's status, priority, base branch, labels and project. On the phone it is a tab above the chat.

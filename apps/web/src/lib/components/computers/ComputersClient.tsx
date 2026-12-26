@@ -21,7 +21,7 @@ import {
 } from "@vvedantb/ui";
 import { IconDeviceLaptop, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useMutation } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { ComputerDialog, type ComputerDialogState } from "./ComputerDialog";
@@ -31,7 +31,18 @@ export function ComputersClient() {
   const computers = useQuery(api.computers.list, {});
   const now = useNow(COMPUTER_CLOCK_MS);
   const remove = useMutation(api.computers.remove);
+  const link = useAction(api.computersNode.link);
   const [dialog, setDialog] = useState<ComputerDialogState>({ kind: "closed" });
+  const add = () => {
+    setDialog({ kind: "adding" });
+    void catchMutationError(link({}), "Couldn't add the computer", "computer-add").then(
+      ({ computerId, commands }) =>
+        setDialog((current) =>
+          current.kind === "adding" ? { kind: "install", id: computerId, commands } : current,
+        ),
+      () => setDialog({ kind: "closed" }),
+    );
+  };
   const { request: requestConfirm } = useRequestConfirm();
 
   return (
@@ -39,7 +50,7 @@ export function ComputersClient() {
       <SettingsSection
         title="Your computers"
         action={
-          <Button size="sm" onClick={() => setDialog({ kind: "add" })}>
+          <Button size="sm" onClick={add}>
             <IconPlus size={16} className="mr-1.5" />
             {COMPUTER_COPY.add}
           </Button>
@@ -125,7 +136,12 @@ export function ComputersClient() {
           </div>
         )}
       </SettingsSection>
-      <ComputerDialog state={dialog} onStateChange={setDialog} />
+      <ComputerDialog
+        state={dialog}
+        onStateChange={setDialog}
+        computers={computers ?? []}
+        now={now}
+      />
     </SettingsPage>
   );
 }
