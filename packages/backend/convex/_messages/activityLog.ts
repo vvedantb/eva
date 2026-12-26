@@ -1,3 +1,4 @@
+import { isCompactionStep } from "@eva/shared/contextCompaction";
 import { z } from "zod";
 
 const activityStepSchema = z
@@ -61,7 +62,7 @@ function questionsAndAgentRows(steps: StoredStep[]): object[] {
     steps.flatMap((step) => (step.type === "subtask" && step.toolUseId ? [step.toolUseId] : [])),
   );
   return steps.flatMap((step): object[] => {
-    if (step.type === "question") return [step];
+    if (step.type === "question" || isCompactionStep(step)) return [step];
     if (step.type === "subtask") {
       const { output: _output, edits: _edits, contentPreview: _preview, ...row } = step;
       return [row];

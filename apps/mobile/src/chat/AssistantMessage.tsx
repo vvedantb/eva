@@ -5,6 +5,7 @@ import { api } from "@eva/backend";
 import { isOpenQuestionStep, logWithRowAnswers } from "@eva/shared/pendingQuestion";
 import { useQuery } from "convex/react";
 import { parseActivityLog, type ActivityLogStep } from "@eva/shared/activityTrace";
+import { compactionLines } from "@eva/shared/contextCompaction";
 import {
   IconAlertTriangle,
   IconAnchor,
@@ -69,6 +70,7 @@ import { copyText } from "@/ui/copyText";
 import { textColor, useScheme } from "@/ui/theme";
 import { AgentMedia } from "./media/AgentMedia";
 import { StepDetail } from "./StepDetail";
+import { SystemAlertRow } from "./SystemAlertRow";
 import { TypingBubble } from "./TypingIndicator";
 import { useStreamingActivity } from "./useStreamingActivity";
 
@@ -402,6 +404,9 @@ export function AssistantMessage({
   const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
   return (
     <>
+      {duration === undefined
+        ? null
+        : compactionLines(steps).map((line, index) => <SystemAlertRow key={`${index}:${line}`} content={line} />)}
       {hideTrace ? null : segments.length === 0 && !stepsFolded ? (
         live ? (
           <AgentTrace>

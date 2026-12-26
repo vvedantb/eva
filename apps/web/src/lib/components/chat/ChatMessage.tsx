@@ -82,6 +82,8 @@ import {
 } from "@/lib/components/chat/chatBodyUtils";
 import { AssistantQuestionCards } from "@/lib/components/chat/_components/AssistantQuestionCards";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
+import { parseActivityLog } from "@eva/shared/activityTrace";
+import { compactionLines } from "@eva/shared/contextCompaction";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import { PreviewCommentContent } from "@/lib/components/previewComments/PreviewCommentContent";
@@ -748,6 +750,9 @@ function AssistantTurnContent({
       ) : (
         <>
           {message.replyQuote ? <ReplyQuote quote={message.replyQuote} /> : null}
+          {compactionLines(parseActivityLog(message.activityLog)).map((line, index) => (
+            <SystemAlertMessage key={`${index}:${line}`} content={line} />
+          ))}
           {message.activityLog && !bubble && (
             <ActivityLogDisplay
               activityLog={message.activityLog}

@@ -2955,6 +2955,17 @@ async function flushBackgroundShellQueue() {
   drain = { phase: "idle" };
 }
 
+// packages/shared/src/contextCompaction.ts
+var CONTEXT_COMPACTED_LABEL = "Context compacted";
+function shortTokens(count) {
+  if (count >= 1e6) return \`\${Number((count / 1e6).toFixed(1))}M\`;
+  if (count >= 1e3) return \`\${Number((count / 1e3).toFixed(1))}k\`;
+  return String(count);
+}
+function compactionTokenChange(before, after) {
+  return \`\${shortTokens(before)} \\u2192 \${shortTokens(after)}\`;
+}
+
 // packages/backend/callback-src/runtime/usageLimits.ts
 var REPORT_MUTATION = "usageLimits:report";
 var NOTE_REFRESH_MUTATION = "usageLimits:noteRefreshAttempt";
@@ -3256,6 +3267,12 @@ async function waitForPendingClaudeUsageReport() {
 // packages/backend/callback-src/parse/sdkTaxonomy.ts
 var loggedUnknownKinds = /* @__PURE__ */ new Set();
 var knownBackgroundTaskIds = /* @__PURE__ */ new Set();
+function readCompactionChange(metadata) {
+  if (!isJsonObject(metadata)) return void 0;
+  const { pre_tokens: before, post_tokens: after } = metadata;
+  if (typeof before !== "number" || typeof after !== "number") return void 0;
+  return compactionTokenChange(before, after);
+}
 function readStringArray(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
@@ -3476,7 +3493,7 @@ function parseClaudeSdkTaxonomy(event) {
   }
   completeActiveStatusStep();
   if (subtype === "compact_boundary") {
-    return pushNoticeStep2("Context compacted");
+    return pushNoticeStep2(CONTEXT_COMPACTED_LABEL, readCompactionChange(event.compact_metadata));
   }
   if (subtype === "files_persisted") {
     const names = readFileNamesFromPersisted(event);
