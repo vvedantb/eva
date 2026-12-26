@@ -74,7 +74,7 @@ export function UsageLimitsIndicator() {
       <PopoverContent
         side="right"
         align="end"
-        className="w-72 overflow-hidden p-0"
+        className="w-72 overflow-hidden p-0 sm:w-auto sm:min-w-72 sm:max-w-(--radix-popover-content-available-width) sm:overflow-x-auto"
       >
         <UsageLimitsDetails entries={entries} now={now} refreshing={pending} />
       </PopoverContent>
