@@ -7,7 +7,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { authQuery, hasRepoAccess } from "./functions";
+import { authQuery, hasRepoAccess, hasSessionChatAccess } from "./functions";
 import { cancelledMessageOutcome } from "./_chat/cancelledMessage";
 import {
   AUTOMATION_RUN_STREAM_PREFIX,
@@ -248,7 +248,7 @@ async function canReadStream(
       );
     case "sessionChat": {
       const chat = await db.get(owner.chatId);
-      return chat !== null && (await hasRepoAccess(db, chat.repoId, userId));
+      return chat !== null && (await hasSessionChatAccess(db, chat, userId));
     }
     case "doc":
       return (await findDocWithAccess(db, owner.docId, userId)) !== null;

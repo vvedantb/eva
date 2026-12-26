@@ -33,7 +33,7 @@ import { Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import type { Chat } from "@/chat/useChatModelPick";
-import { useNow } from "@/ui/clock";
+import { useNow } from "@eva/shared/clock";
 import { useScheme } from "@/ui/theme";
 
 type Aggregated = NonNullable<FunctionReturnType<typeof api.logs.contextUsage>>;

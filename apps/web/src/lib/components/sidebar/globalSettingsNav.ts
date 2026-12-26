@@ -2,6 +2,7 @@ import {
   IconActivity,
   IconBell,
   IconCode,
+  IconDeviceLaptop,
   IconFlask,
   IconKey,
   IconKeyboard,
@@ -41,6 +42,11 @@ export const GLOBAL_SETTINGS_NAV = [
     name: "Notifications",
     href: "/settings/notifications",
     icon: IconBell,
+  },
+  {
+    name: "Computers",
+    href: "/settings/computers",
+    icon: IconDeviceLaptop,
   },
   {
     name: "Sandboxes",

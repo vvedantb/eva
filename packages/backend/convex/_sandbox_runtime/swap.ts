@@ -1,3 +1,4 @@
+import { sandboxProviderOf } from "../_sandbox/sandboxRef";
 import type { SandboxHandle } from "../_sandbox/provider";
 import {
   lowDiskCleanupLines,
@@ -178,7 +179,7 @@ async function runSwapScript(
 }
 
 export async function ensureSwapFile(sandbox: SandboxHandle): Promise<string> {
-  if (swapProvisioningDisabled()) return "";
+  if (swapProvisioningDisabled() || sandboxProviderOf(sandbox.id) === "computer") return "";
   return await runSwapScript(
     sandbox,
     "ensureSwapFile",

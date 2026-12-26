@@ -75,6 +75,7 @@ export function toUserFacingSandboxError(raw: string): string {
     .replace(/\[Request ID:[^\]]*\]/g, "")
     .replace(/\[CONVEX[^\]]*\]/g, "")
     .replace(/^(Uncaught\s+)?[A-Za-z]*Error:\s*/, "")
+    .replace(/^([a-z]+[A-Z][A-Za-z.]*:\s+)+/, "")
     .replace(/\s+at\s+\S+\s*\(.*$/, "")
     .replace(/\s+/g, " ")
     .trim();

@@ -42,6 +42,7 @@ import { Route as GlobalProjectsTimelineRouteImport } from './routes/_global/pro
 import { Route as GlobalSessionsBoardRouteImport } from './routes/_global/sessions_.board'
 import { Route as GlobalSettingsIndexRouteImport } from './routes/_global/settings/index'
 import { Route as GlobalSettingsAccountsRouteImport } from './routes/_global/settings/accounts'
+import { Route as GlobalSettingsComputersRouteImport } from './routes/_global/settings/computers'
 import { Route as GlobalSettingsExperimentalRouteImport } from './routes/_global/settings/experimental'
 import { Route as GlobalSettingsGrokBotRouteImport } from './routes/_global/settings/grok-bot'
 import { Route as GlobalSettingsNotificationsRouteImport } from './routes/_global/settings/notifications'
@@ -308,6 +309,11 @@ const GlobalSettingsIndexRoute = GlobalSettingsIndexRouteImport.update({
 const GlobalSettingsAccountsRoute = GlobalSettingsAccountsRouteImport.update({
   id: '/accounts',
   path: '/accounts',
+  getParentRoute: () => GlobalSettingsRouteRoute,
+} as any)
+const GlobalSettingsComputersRoute = GlobalSettingsComputersRouteImport.update({
+  id: '/computers',
+  path: '/computers',
   getParentRoute: () => GlobalSettingsRouteRoute,
 } as any)
 const GlobalSettingsExperimentalRoute =
@@ -945,6 +951,7 @@ export interface FileRoutesByFullPath {
   '/projects/timeline': typeof GlobalProjectsTimelineRoute
   '/sessions/board': typeof GlobalSessionsBoardRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
+  '/settings/computers': typeof GlobalSettingsComputersRoute
   '/settings/experimental': typeof GlobalSettingsExperimentalRoute
   '/settings/grok-bot': typeof GlobalSettingsGrokBotRoute
   '/settings/notifications': typeof GlobalSettingsNotificationsRoute
@@ -1079,6 +1086,7 @@ export interface FileRoutesByTo {
   '/projects/timeline': typeof GlobalProjectsTimelineRoute
   '/sessions/board': typeof GlobalSessionsBoardRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
+  '/settings/computers': typeof GlobalSettingsComputersRoute
   '/settings/experimental': typeof GlobalSettingsExperimentalRoute
   '/settings/grok-bot': typeof GlobalSettingsGrokBotRoute
   '/settings/notifications': typeof GlobalSettingsNotificationsRoute
@@ -1199,6 +1207,7 @@ export interface FileRoutesById {
   '/_global/projects_/timeline': typeof GlobalProjectsTimelineRoute
   '/_global/sessions_/board': typeof GlobalSessionsBoardRoute
   '/_global/settings/accounts': typeof GlobalSettingsAccountsRoute
+  '/_global/settings/computers': typeof GlobalSettingsComputersRoute
   '/_global/settings/experimental': typeof GlobalSettingsExperimentalRoute
   '/_global/settings/grok-bot': typeof GlobalSettingsGrokBotRoute
   '/_global/settings/notifications': typeof GlobalSettingsNotificationsRoute
@@ -1337,6 +1346,7 @@ export interface FileRouteTypes {
     | '/projects/timeline'
     | '/sessions/board'
     | '/settings/accounts'
+    | '/settings/computers'
     | '/settings/experimental'
     | '/settings/grok-bot'
     | '/settings/notifications'
@@ -1471,6 +1481,7 @@ export interface FileRouteTypes {
     | '/projects/timeline'
     | '/sessions/board'
     | '/settings/accounts'
+    | '/settings/computers'
     | '/settings/experimental'
     | '/settings/grok-bot'
     | '/settings/notifications'
@@ -1590,6 +1601,7 @@ export interface FileRouteTypes {
     | '/_global/projects_/timeline'
     | '/_global/sessions_/board'
     | '/_global/settings/accounts'
+    | '/_global/settings/computers'
     | '/_global/settings/experimental'
     | '/_global/settings/grok-bot'
     | '/_global/settings/notifications'
@@ -1938,6 +1950,13 @@ declare module '@tanstack/react-router' {
       path: '/accounts'
       fullPath: '/settings/accounts'
       preLoaderRoute: typeof GlobalSettingsAccountsRouteImport
+      parentRoute: typeof GlobalSettingsRouteRoute
+    }
+    '/_global/settings/computers': {
+      id: '/_global/settings/computers'
+      path: '/computers'
+      fullPath: '/settings/computers'
+      preLoaderRoute: typeof GlobalSettingsComputersRouteImport
       parentRoute: typeof GlobalSettingsRouteRoute
     }
     '/_global/settings/experimental': {
@@ -2666,6 +2685,7 @@ declare module '@tanstack/react-router' {
 
 interface GlobalSettingsRouteRouteChildren {
   GlobalSettingsAccountsRoute: typeof GlobalSettingsAccountsRoute
+  GlobalSettingsComputersRoute: typeof GlobalSettingsComputersRoute
   GlobalSettingsExperimentalRoute: typeof GlobalSettingsExperimentalRoute
   GlobalSettingsGrokBotRoute: typeof GlobalSettingsGrokBotRoute
   GlobalSettingsNotificationsRoute: typeof GlobalSettingsNotificationsRoute
@@ -2679,6 +2699,7 @@ interface GlobalSettingsRouteRouteChildren {
 
 const GlobalSettingsRouteRouteChildren: GlobalSettingsRouteRouteChildren = {
   GlobalSettingsAccountsRoute: GlobalSettingsAccountsRoute,
+  GlobalSettingsComputersRoute: GlobalSettingsComputersRoute,
   GlobalSettingsExperimentalRoute: GlobalSettingsExperimentalRoute,
   GlobalSettingsGrokBotRoute: GlobalSettingsGrokBotRoute,
   GlobalSettingsNotificationsRoute: GlobalSettingsNotificationsRoute,

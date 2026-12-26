@@ -53,6 +53,7 @@
     "vvedantb/no-href-redirect": "error",
     "eva/no-async-route-loader": "error",
     "eva/no-live-picker-query": "error",
+    "eva/no-repo-access-for-session": "error",
     "vvedantb/convex-no-collect-in-query": "error",
     "vvedantb/convex-no-filter-in-query": "error",
     "vvedantb/convex-no-time-or-random-in-queries": "error",
@@ -116,6 +117,10 @@
     "complexity": ["warn", { "max": 20 }]
   },
   "overrides": [
+    {
+      "files": ["packages/backend/convex/functions.ts"],
+      "rules": { "eva/no-repo-access-for-session": "off" }
+    },
     {
       "files": ["apps/web/src/**", "apps/mobile/src/**", "apps/mobile/app/**", "packages/shared/src/**"],
       "rules": { "vvedantb/no-manual-memo": "error" }

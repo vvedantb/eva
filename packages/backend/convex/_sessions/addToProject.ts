@@ -7,9 +7,9 @@ import {
   authMutation,
   authQuery,
   getProjectWithAccess,
-  hasRepoAccess,
   getSessionWithAccess,
   onProjectTasksChanged,
+  hasSessionAccess,
 } from "../functions";
 import { isEntityArchived, isEntityDeleted } from "../numId";
 import { buildSessionBranchName } from "../_git/branchNames";
@@ -63,6 +63,9 @@ export async function assertSessionMovable(
   const user = await ctx.db.get(userId);
   if (creator !== userId && user?.isAdmin !== true) {
     throw new Error("Only the session's creator can add it to a project.");
+  }
+  if (session.computerId !== undefined) {
+    throw new Error("A chat on your computer is private to you, so it cannot join a project.");
   }
   if (isEntityDeleted(session) || session.archive !== undefined) {
     throw new Error("Unarchive the session first.");
@@ -197,7 +200,7 @@ export const ownerPageHref = authQuery({
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session || !(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
+    if (!session || !(await hasSessionAccess(ctx.db, session, ctx.userId))) {
       return null;
     }
     return await ownedSessionHref(ctx.db, session);

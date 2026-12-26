@@ -1,5 +1,6 @@
 "use node";
 
+import { ComputerUnreachableError } from "../_sandbox/provider";
 import { v } from "convex/values";
 import type { GenericActionCtx } from "convex/server";
 import { redactSecrets } from "@eva/shared/redactSecrets";
@@ -207,6 +208,7 @@ export const stopSandbox = internalAction({
       const message = errorMessage(error);
       const benign =
         isSandboxGoneError(error) ||
+        error instanceof ComputerUnreachableError ||
         (/already.?stopped|not found|does not exist|no active session|destroyed|gone/i.test(
           message,
         ) &&

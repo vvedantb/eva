@@ -17,7 +17,7 @@ import { Pressable, Text, View } from "react-native";
 import { projectStageAppearance, taskDisplayStatusAppearance } from "@/projects/phaseAppearance";
 import { ProjectStageCounts } from "@/projects/ProjectProgress";
 import { useProjectLedger, type ProjectTaskListRow } from "@/projects/useProjectStatus";
-import { useNow } from "@/ui/clock";
+import { useNow } from "@eva/shared/clock";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { useScheme } from "@/ui/theme";
 

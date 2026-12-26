@@ -124,13 +124,23 @@ A merged PR does not close a session. Select "Mark as Done" when finished. A new
 - When Eva needs a secret, she shows a card. Paste the value there, never in a message.
 
 ## Sandbox
-The sandbox is the cloud machine behind a chat. Eva calls it awake or asleep.
+The sandbox is the machine behind a chat, in the cloud unless the user picked their own computer. Eva calls it awake or asleep.
 - A message wakes it. "Wake up Eva" and "Put Eva to sleep" do it by hand.
 - By default it sleeps when nobody uses it: at least ${IDLE_PAUSE_DEFAULTS.afterAgentMinutes} minutes after the agent finishes and ${IDLE_PAUSE_DEFAULTS.afterInteractionMinutes} minutes after the last interaction. It stays awake while the agent works or someone is active with a sandbox tab open, such as Preview or Browser. Reading the chat with the panel closed does not keep it awake.
 - Files survive sleep. Running processes do not, so the dev server starts again on wake.
 - An Eva admin sets the idle times and an optional daily stop in [Sandboxes](/settings/sandboxes). [Sandbox status](/settings/sandbox-status) lists what is awake.
 - Sizes: ${sandboxSizes}. Change the size in [Repository](${appSettings}/config). It applies to new sandboxes.
 - Provider: the service that runs the app's sandboxes. Choose ${sandboxProviders} in [Repository](${appSettings}/config). It applies to new sandboxes, and existing chats stay on the provider they started on. A change rebuilds the snapshot; until that build ends, new sandboxes start more slowly. Agent37 needs \`AGENT37_API_KEY\` on the app or its team in environment variables.
+
+### Your own computers
+A chat can run on the user's own computer instead of in the cloud.
+- Add one in [Computers](/settings/computers): select Add computer, name it, and run the command it shows on that computer. The computer needs Docker (macOS, Linux or Windows). The command is shown once. The first set-up takes some minutes; the row then says Online.
+- To use it, pick the computer in the New dialog, in the chip that says Cloud. The chip shows once a computer is added. An offline computer is greyed out.
+- The chat stays on that computer. Only its owner can see or open the chat, and it cannot join a project, the board or a schedule.
+- Each chat has its own container with its own clone, so it does not touch the user's files. It uses the AI account chosen in Eva, and gets the app's environment variables. It can reach the computer's local network, but not another chat. Docker does not work inside such a chat. Previews and the terminal use free Cloudflare tunnels: when many are opened in a short time, Cloudflare refuses new ones for some minutes.
+- It starts from a clean clone, with no snapshot, so the first start is slower. An app that limits which hosts its sandboxes can reach cannot use a computer.
+- If the computer is offline, the chat says so, and a waiting message runs when the computer is back. If the set-up fails, the computer tries again by itself. Keep the computer awake while the agent works.
+- Remove ends Eva's access at once and stops the chats on that computer. Their files stay in Docker containers whose names start with \`eva-\`.
 
 Tabs beside the chat:
 - Properties: the session's status, priority, base branch, labels and project. On the phone it is a tab above the chat.

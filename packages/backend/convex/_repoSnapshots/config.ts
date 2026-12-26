@@ -14,6 +14,7 @@ import {
   type SandboxProviderKind,
 } from "@eva/shared";
 import { findSiblingsOf } from "../_githubRepos/helpers";
+import type { SandboxKind } from "../_sandbox/provider";
 import { sandboxProviderOf } from "../_sandbox/sandboxRef";
 
 function resolveCronspec(schedule: string): string | null {
@@ -34,7 +35,7 @@ function allBaseSnapshotIds(config: Doc<"repoSnapshots">): string[] {
 
 function baseSnapshotOn(
   config: Doc<"repoSnapshots">,
-  provider: SandboxProviderKind,
+  provider: SandboxKind,
 ): string | undefined {
   return allBaseSnapshotIds(config).find(
     (id) => sandboxProviderOf(id) === provider,

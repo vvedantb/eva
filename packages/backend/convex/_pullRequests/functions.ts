@@ -8,6 +8,7 @@ import {
   authQuery,
   hasRepoAccess,
   listProjectTasksForUser,
+  hasSessionAccess,
 } from "../functions";
 import { prOwnerRefValidator } from "../_validators/tableFields";
 import {
@@ -64,7 +65,7 @@ async function canReadOwner(
 ): Promise<boolean> {
   if (owner.kind === "session") {
     const session = await db.get(owner.sessionId);
-    return session !== null && (await hasRepoAccess(db, session.repoId, userId));
+    return session !== null && (await hasSessionAccess(db, session, userId));
   }
   const project = await db.get(owner.projectId);
   return project !== null && (await hasRepoAccess(db, project.repoId, userId));

@@ -720,6 +720,7 @@ export const sessionFields = {
   forkedFromSessionId: v.optional(v.id("sessions")),
   forkSourceSandboxId: v.optional(v.string()),
   forkRestartsSource: v.optional(v.boolean()),
+  computerId: v.optional(v.id("computers")),
   groupingProjectId: v.optional(v.id("projects")),
 };
 
@@ -1791,6 +1792,41 @@ export const repoSnapshotFields = {
   otherBaseSnapshotIds: v.optional(v.array(v.string())),
   createdAt: v.number(),
   updatedAt: v.number(),
+};
+
+export const computerFields = {
+  userId: v.id("users"),
+  name: v.string(),
+  tokenHash: v.string(),
+  sealedToken: v.string(),
+  system: v.optional(
+    v.object({
+      platform: v.string(),
+      vcpus: v.number(),
+      memoryGb: v.number(),
+    }),
+  ),
+  setup: v.optional(
+    v.union(
+      v.object({ kind: v.literal("preparing") }),
+      v.object({ kind: v.literal("ready") }),
+      v.object({ kind: v.literal("failed"), error: v.string() }),
+    ),
+  ),
+  lastSeenAt: v.optional(v.number()),
+  createdAt: v.number(),
+};
+
+export const computerCommandFields = {
+  computerId: v.id("computers"),
+  createdAt: v.number(),
+  request: v.bytes(),
+  state: v.union(
+    v.object({ kind: v.literal("waiting") }),
+    v.object({ kind: v.literal("running") }),
+    v.object({ kind: v.literal("answered"), reply: v.bytes() }),
+    v.object({ kind: v.literal("answeredInFile"), file: v.id("_storage") }),
+  ),
 };
 
 export const teamMemberFields = {

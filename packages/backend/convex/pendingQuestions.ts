@@ -4,7 +4,7 @@ import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import type { DatabaseWriter, MutationCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
-import { authQuery, authMutation, hasRepoAccess } from "./functions";
+import { authQuery, authMutation, hasChatParentAccess } from "./functions";
 import { recordAnsweredQuestion } from "./chatLog";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { resolveMobileChat } from "./_mobile/chatTarget";
@@ -93,25 +93,18 @@ export const clearForEntity = internalMutation({
   },
 });
 
-async function repoIdForQuestionEntity(
-  db: GenericDatabaseReader<DataModel>,
-  entityId: string,
-): Promise<Id<"githubRepos"> | undefined> {
-  const chatId = db.normalizeId("sessionChats", entityId);
-  if (chatId) return (await db.get(chatId))?.repoId;
-  const sessionId = db.normalizeId("sessions", entityId);
-  if (sessionId) return (await db.get(sessionId))?.repoId;
-  return undefined;
-}
-
 async function questionEntityAccess(
   db: GenericDatabaseReader<DataModel>,
   entityId: string,
   userId: Id<"users">,
 ): Promise<"allowed" | "denied" | "unknown"> {
-  const repoId = await repoIdForQuestionEntity(db, entityId);
-  if (repoId === undefined) return "unknown";
-  return (await hasRepoAccess(db, repoId, userId)) ? "allowed" : "denied";
+  const chatId = db.normalizeId("sessionChats", entityId);
+  const sessionId = db.normalizeId("sessions", entityId);
+  const parent = chatId
+    ? await db.get(chatId)
+    : sessionId && (await db.get(sessionId));
+  if (!parent) return "unknown";
+  return (await hasChatParentAccess(db, parent, userId)) ? "allowed" : "denied";
 }
 
 const activeQuestionValidator = v.union(

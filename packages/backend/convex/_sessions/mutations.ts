@@ -43,6 +43,7 @@ import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
 } from "./owner";
+import { getOwnComputer } from "../_computers/access";
 import { ensureOwnerChat } from "./ownedSession";
 import { loadOwnerEntityWithAccess, ownerChatRefValidator } from "./queries";
 import {
@@ -72,6 +73,7 @@ const createSessionArgs = v.object({
   fromSessionId: v.optional(v.id("sessions")),
   priority: v.optional(priorityValidator),
   tags: v.optional(v.array(v.string())),
+  computerId: v.optional(v.id("computers")),
 });
 
 type CreateSessionArgs = Infer<typeof createSessionArgs>;
@@ -125,6 +127,9 @@ export async function createSession(
   }
   const installDependencies =
     args.installDependencies ?? group?.installDependencies ?? true;
+  if (args.computerId !== undefined) {
+    await getOwnComputer(ctx.db, args.computerId, ctx.userId);
+  }
   const spawnedFrom =
     args.fromSessionId === undefined
       ? null
@@ -161,6 +166,7 @@ export async function createSession(
     updatedAt: now,
     numId,
     baseBranch,
+    computerId: args.computerId,
     ...(args.stackOnPrNumber !== undefined
       ? { stackOnPrNumber: args.stackOnPrNumber }
       : {}),

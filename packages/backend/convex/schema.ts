@@ -73,6 +73,8 @@ import {
   repoEnvVarFields,
   repoSnapshotFields,
   teamMemberFields,
+  computerCommandFields,
+  computerFields,
   teamEnvVarFields,
   routedThreadFields,
   routedParticipantFields,
@@ -219,6 +221,7 @@ const schema = defineSchema({
     .index("by_status", ["status"])
     .index("by_repo_and_numId", ["repoId", "numId"])
     .index("by_sandbox", ["sandboxId"])
+    .index("by_computer_and_status", ["computerId", "status"])
     .index("by_forked_from", ["forkedFromSessionId"])
     .index("by_repo_project_deleted_archived", [
       "repoId",
@@ -512,6 +515,12 @@ const schema = defineSchema({
   connectorOauthStates: defineTable(connectorOauthStateFields)
     .index("by_nonce", ["nonce"])
     .index("by_expires_at", ["expiresAt"]),
+  computers: defineTable(computerFields)
+    .index("by_user", ["userId"])
+    .index("by_token_hash", ["tokenHash"]),
+  computerCommands: defineTable(computerCommandFields)
+    .index("by_computer_and_state", ["computerId", "state.kind"])
+    .index("by_created", ["createdAt"]),
   teamEnvVars: defineTable(teamEnvVarFields).index("by_team", ["teamId"]),
   automations: defineTable(automationFields)
     .index("by_repo", ["repoId"])

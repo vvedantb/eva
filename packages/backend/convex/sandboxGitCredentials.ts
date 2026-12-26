@@ -11,7 +11,7 @@ import {
   parseRepoPath,
 } from "./_sandbox_runtime/gitCredentialsPath";
 import { canUseSessionSandbox, isReadOnlySandboxOwner, sessionOwner } from "./_sessions/owner";
-import { hasRepoAccess } from "./functions";
+import { hasRepoAccess, hasSessionAccess } from "./functions";
 import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 export const activeSessionAccess = internalQuery({
@@ -34,7 +34,7 @@ export const activeSessionAccess = internalQuery({
         session.sandboxId !== args.sandboxId || (session.sandboxStartAttempt ?? 0) !== args.attempt ||
         (session.status !== "active" && session.status !== "starting")) return false;
     return canUseSessionSandbox(session, user._id, () =>
-      hasRepoAccess(ctx.db, session.repoId, user._id),
+      hasSessionAccess(ctx.db, session, user._id),
     );
   },
 });

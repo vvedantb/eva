@@ -9,11 +9,7 @@ import {
   type MutationCtx,
 } from "../_generated/server";
 import { workflow } from "../workflowManager";
-import {
-  authAction,
-  authMutation,
-  hasRepoAccess,
-} from "../functions";
+import { authAction, authMutation, hasSessionAccess } from "../functions";
 import {
   aiModelValidator,
   coordinatorTaskArgValidator,
@@ -269,6 +265,17 @@ async function threadTurnMessage(
   };
 }
 
+/**
+ * The person a turn runs as. On a computer it is always the owner: a turn that
+ * a teammate caused must not put the teammate's access on the owner's machine.
+ */
+export function turnUserId(
+  session: Pick<Doc<"sessions">, "computerId" | "userId">,
+  userId: Id<"users">,
+): Id<"users"> {
+  return session.computerId ? session.userId : userId;
+}
+
 async function enqueueChatMessage(
   ctx: MutationCtx,
   params: {
@@ -305,7 +312,7 @@ async function enqueueChatMessage(
     annotation: params.annotation,
     createdAt: now,
     order: now,
-    userId: params.userId,
+    userId: turnUserId(session, params.userId),
     model: settings.model,
     reasoningLevel: settings.reasoningLevel,
     thinkingEnabled: settings.thinkingEnabled,
@@ -483,7 +490,7 @@ export const prewarmDaemon = authMutation({
     const sandboxId = session.sandboxId;
     if (!sandboxId) return null;
     if (isSandboxClosingStatus(session.status)) return null;
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
       throw new Error("Not authorized");
     const credentialOwnerUserId = await sessionAccountHolder(
       ctx.db,
@@ -565,7 +572,7 @@ export const getDaemonPrewarmData = internalQuery({
     const { chat, session } = await getSessionChatOrThrow(ctx.db, args.chatId);
     if (
       !(await canUseSessionSandbox(session, args.userId, () =>
-        hasRepoAccess(ctx.db, session.repoId, args.userId),
+        hasSessionAccess(ctx.db, session, args.userId),
       ))
     ) {
       throw new Error("Not authorized");
@@ -807,7 +814,7 @@ export async function sendSessionChatMessage(
   await reopenDoneSession(ctx, revived);
   const routed = await routePersonChatMessage(ctx, {
     context: params.context,
-    userId: params.userId,
+    userId: turnUserId(session, params.userId),
     message: params.content,
     attachmentStorageIds: params.settings.attachmentStorageIds,
   });
@@ -968,7 +975,7 @@ export const cancelSessionExecution = authMutation({
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) throw new Error("Session not found");
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
       throw new Error("Not authorized");
     const chat = await findMainChat(ctx.db, session._id);
     if (chat) {

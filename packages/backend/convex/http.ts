@@ -1,3 +1,5 @@
+import { COMPUTER_RUNNER_SCRIPT } from "./_computers/runnerScript.generated";
+import { ANSWER_PATH, RUNNER_PATH } from "./_computers/runnerPath";
 import { httpRouter } from "convex/server";
 import {
   extractBearerToken,
@@ -140,6 +142,34 @@ http.route({
       await ctx.runMutation(internal.performanceMetrics.backend, { name, value }).catch(() => null);
     }
     return Response.json({ ok: true, lease });
+  }),
+});
+
+http.route({
+  path: RUNNER_PATH,
+  method: "GET",
+  handler: httpAction(
+    async () =>
+      new Response(COMPUTER_RUNNER_SCRIPT, {
+        headers: { "content-type": "text/javascript; charset=utf-8" },
+      }),
+  ),
+});
+
+http.route({
+  path: ANSWER_PATH,
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const command = {
+      token: extractBearerToken(request.headers.get("Authorization")) ?? "",
+      id: new URL(request.url).searchParams.get("command") ?? "",
+    };
+    if (!(await ctx.runQuery(internal.computers.awaitsAnswer, command))) {
+      return new Response("Unknown command", { status: 404 });
+    }
+    const file = await ctx.storage.store(await request.blob());
+    await ctx.runMutation(internal.computers.answerInFile, { ...command, file });
+    return new Response(null, { status: 204 });
   }),
 });
 

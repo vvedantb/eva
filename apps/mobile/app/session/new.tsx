@@ -29,6 +29,7 @@ import { useAttachments } from "@/chat/useAttachments";
 import { ModelChip } from "@/chat/ModelChip";
 import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
+import { ComputerChip } from "@/computers/ComputerChip";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 import { useRepoTags } from "@eva/shared/pointInTimeQuery";
 import { newWorkButtons, newWorkMoreChips, type NewWorkSubmit } from "@eva/shared/newWork";
@@ -106,6 +107,7 @@ function NewWorkForm({
 
   const [priority, setPriority] = useState<Priority | undefined>(initialDraft?.priority);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
+  const [pickedComputerId, setComputerId] = useState<Id<"computers"> | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [tags, setTags] = useState<string[]>(initialDraft?.tags ?? []);
   const attachments = useAttachments();
@@ -133,10 +135,13 @@ function NewWorkForm({
   const branchLocked = projectId !== undefined;
   const displayBranch = branchLocked ? (project?.baseBranch ?? repoBranch) : baseBranch;
   const stackOnPrNumber = stack !== null && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
-  const buttons = newWorkButtons({ scheduledAt, stacksOnPr: stackOnPrNumber !== null });
+  const canUseComputer = projectId === undefined && scheduledAt === null;
+  const computerId = canUseComputer ? pickedComputerId : null;
+  const buttons = newWorkButtons({ scheduledAt, stacksOnPr: stackOnPrNumber !== null, onComputer: computerId !== null });
   const [moreExpanded, setMoreExpanded] = useState(false);
   const moreChips = newWorkMoreChips({
     expanded: moreExpanded,
+    onComputer: computerId !== null,
     set: {
       priority: priority !== undefined,
       tags: tags.length > 0,
@@ -195,6 +200,7 @@ function NewWorkForm({
     setPickedBranch(null);
     setActiveDraft(null);
     setScheduledAt(null);
+    setComputerId(null);
     setMoreExpanded(false);
     attachments.clear();
   };
@@ -224,6 +230,7 @@ function NewWorkForm({
         attachmentStorageIds,
         ...codebases.startArgs(),
         ...(stackOnPrNumber === null ? {} : { stackOnPrNumber }),
+        computerId: computerId ?? undefined,
         submit: choice,
       });
       if (session) router.replace({ pathname: "/chat/[target]", params: { target: session.id } });
@@ -294,6 +301,7 @@ function NewWorkForm({
                 disabled={branchLocked}
               />
             </OptionPillFrame>
+            {canUseComputer ? <ComputerChip value={computerId} onChange={setComputerId} /> : null}
             {moreChips.shown.priority ? <PriorityChip value={priority} onChange={setPriority} /> : null}
             {moreChips.shown.tags ? <TagsChip allTags={allTags} value={tags} onChange={setTags} /> : null}
             {moreChips.shown.project ? <ProjectChip projects={projects} value={projectId} onChange={setProjectId} /> : null}

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
-import { authQuery, hasRepoAccess } from "../functions";
+import { authQuery, hasSessionAccess, hasSessionChatAccess } from "../functions";
 import { sessionValidator } from "../_sessions/helpers";
 import {
   findMainChat,
@@ -15,7 +15,7 @@ export const get = authQuery({
   handler: async (ctx, args) => {
     const chat = await ctx.db.get(args.chatId);
     if (!chat) return null;
-    if (!(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId))) return null;
+    if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId))) return null;
     return chat;
   },
 });
@@ -30,7 +30,7 @@ export const resolveForSession = authQuery({
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId))) return null;
     return await findMainChat(ctx.db, args.sessionId);
   },
 });
@@ -59,7 +59,7 @@ export const resolveDeliveryChat = authQuery({
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId))) return null;
     const chat = await findMainChat(ctx.db, args.sessionId);
     if (!chat) return null;
     return { chatId: chat._id, lastModel: chat.lastModel };

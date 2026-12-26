@@ -6,6 +6,7 @@ import {
   authMutation,
   authQuery,
   hasRepoAccess,
+  isOnSomeoneElsesComputer,
   normalizeIdOrThrow,
 } from "./functions";
 import { sendChatMessage } from "./chats";
@@ -219,6 +220,7 @@ export const linkTarget = internalQuery({
       .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
       .first();
     if (!session || session.repoId !== args.repoId) return null;
+    if (isOnSomeoneElsesComputer(session, user._id)) return null;
     const owner = sessionOwner(session);
     const chatSession =
       owner.kind === "projectPreview"

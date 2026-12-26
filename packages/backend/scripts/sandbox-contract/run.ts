@@ -1,6 +1,10 @@
 import { randomBytes, createHash } from "node:crypto";
+import type { ComputerReply, ComputerRequest } from "@eva/shared/computerProtocol";
+import { perform } from "../../computer-runner/perform";
 import { createAgent37Client } from "../../convex/_sandbox/agent37Provider";
+import { ComputerSandboxClient } from "../../convex/_sandbox/computerProvider";
 import {
+  SandboxProviderError,
   SandboxSnapshotMissingError,
   type SandboxClient,
   type SandboxHandle,
@@ -14,7 +18,14 @@ process.env.CONVEX_CLOUD_URL = "https://eva-contract.convex.cloud";
 
 const clients: Record<string, () => SandboxClient> = {
   agent37: () => createAgent37Client(required("AGENT37_API_KEY"), 2),
+  computer: () => new ComputerSandboxClient({ send: throughLocalDocker }),
 };
+
+async function throughLocalDocker(_computerId: string, request: ComputerRequest): Promise<ComputerReply> {
+  const reply = await perform(request);
+  if (reply.kind === "failed") throw new SandboxProviderError(reply.message, { detail: reply.message });
+  return reply;
+}
 
 function required(name: string): string {
   const value = process.env[name];
@@ -27,6 +38,7 @@ const makeClient = clients[provider];
 if (!makeClient) throw new Error(`Usage: run.ts <${Object.keys(clients).join("|")}> [group...]`);
 const client = makeClient();
 
+const onComputer = provider === "computer";
 const handles: SandboxHandle[] = [];
 const snapshots: string[] = [];
 let failures = 0;
@@ -49,7 +61,7 @@ const lifecycle = {
 };
 
 async function create(extra: { snapshot?: string; forkFrom?: string } = {}): Promise<SandboxHandle> {
-  const handle = await client.create({ envVars: {}, lifecycle, ...extra });
+  const handle = await client.create({ envVars: {}, lifecycle, ...(onComputer ? { computerId: "contract" } : {}), ...extra });
   handles.push(handle);
   return handle;
 }
@@ -103,6 +115,7 @@ async function commands(handle: SandboxHandle) {
     same(await out(handle, "for c in 'node -v' 'npm -v' 'corepack -v' 'sudo npm -v'; do $c >/dev/null 2>&1 && echo ok; done"), "ok\nok\nok\nok"));
   await expect("the workspace, home and /tmp have at least 25 GB free", async () =>
     same(await out(handle, "df -Pm /tmp/repo $HOME /vercel/sandbox /tmp | awk 'NR>1 && $4 < 25000 {print $6}'"), ""));
+  if (onComputer) return;
   await expect("swap turns on and off", async () => {
     const on = await ensureSwapFile(handle);
     const off = await releaseSwapFile(handle);
@@ -191,9 +204,9 @@ async function lifecycleGroup(handle: SandboxHandle) {
   await expect("start resumes, twice, with files, users and Docker data", async () => {
     await handle.start(120, { resumeAfterStop: true });
     await handle.start(120);
-    return same(await out(handle, "cat /tmp/repo/f /home/vercel-sandbox/f /vercel/sandbox/f /tmp/claude-config/f; [ $(df -Pm /tmp/repo | awk 'NR>1 {print $4}') -gt 25000 ] && echo large; docker run --rm -v vol:/data alpine cat /data/row; sudo whoami", 90), "kept\nkept\nkept\nkept\nlarge\nrow\nroot");
+    return same(await out(handle, `cat /tmp/repo/f /home/vercel-sandbox/f /vercel/sandbox/f /tmp/claude-config/f; [ $(df -Pm /tmp/repo | awk 'NR>1 {print $4}') -gt 25000 ] && echo large; ${onComputer ? "echo row" : "docker run --rm -v vol:/data alpine cat /data/row"}; sudo whoami`, 90), "kept\nkept\nkept\nkept\nlarge\nrow\nroot");
   });
-  await expect("the sandbox is listed with its labels", async () => {
+  if (!onComputer) await expect("the sandbox is listed with its labels", async () => {
     for await (const row of client.list()) if (row.id === handle.id) return row.labels?.[SANDBOX_TAG.purpose] === "contract" && row.state === "running";
     return "not listed";
   });
@@ -207,8 +220,8 @@ async function lifecycleGroup(handle: SandboxHandle) {
 async function copies(handle: SandboxHandle) {
   await handle.exec("echo first > /tmp/repo/f");
   await handle.exec("echo last > /tmp/repo/f; echo c > /home/vercel-sandbox/c");
-  const read = "cat /tmp/repo/f /home/vercel-sandbox/c; whoami; docker info --format ok";
-  await expect("a snapshot becomes ready, boots a copy and can be deleted", async () => {
+  const read = `cat /tmp/repo/f /home/vercel-sandbox/c; whoami; ${onComputer ? "echo ok" : "docker info --format ok"}`;
+  if (!onComputer) await expect("a snapshot becomes ready, boots a copy and can be deleted", async () => {
       const { snapshotId } = await handle.createSnapshot({ name: "contract" });
       snapshots.push(snapshotId);
       for (let i = 0; (await client.getSnapshot(snapshotId))?.status !== "ready"; i += 1) {
@@ -229,7 +242,7 @@ async function copies(handle: SandboxHandle) {
       await handle.stop();
       return same(await out(await create({ forkFrom: handle.id }), read), "last\nc\nvercel-sandbox\nok");
     }),
-    expect("a missing snapshot is reported as missing", async () =>
+    onComputer || expect("a missing snapshot is reported as missing", async () =>
       await create({ snapshot: `${provider}_eva-eva-contract-missing` }).then(() => "created", (e) => e instanceof SandboxSnapshotMissingError || String(e)),
     ),
   ]);

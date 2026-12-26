@@ -9,9 +9,9 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { AppState, Text, View } from "react-native";
+import { useNow } from "@eva/shared/clock";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { type ChipBlurTarget, GlassChip } from "@/chat/GlassChip";
-import { useNow } from "@/ui/clock";
 import { useScheme } from "@/ui/theme";
 
 const RECONCILE_MS = 15_000;

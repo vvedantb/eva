@@ -1,7 +1,8 @@
-import type { SandboxProviderKind } from "./provider";
+import type { SandboxKind, SandboxProviderKind } from "./provider";
 
-const PREFIXES: Record<Exclude<SandboxProviderKind, "vercel">, string> = {
+const PREFIXES: Record<Exclude<SandboxKind, "vercel">, string> = {
   agent37: "agent37_",
+  computer: "computer_",
 };
 
 /**
@@ -9,8 +10,9 @@ const PREFIXES: Record<Exclude<SandboxProviderKind, "vercel">, string> = {
  * bare, as they always were; every other provider's id carries its prefix. So
  * a sandbox stays on its provider when the app's setting changes.
  */
-export function sandboxProviderOf(ref: string): SandboxProviderKind {
-  return ref.startsWith(PREFIXES.agent37) ? "agent37" : "vercel";
+export function sandboxProviderOf(ref: string): SandboxKind {
+  if (ref.startsWith(PREFIXES.agent37)) return "agent37";
+  return ref.startsWith(PREFIXES.computer) ? "computer" : "vercel";
 }
 
 export function toSandboxRef(
@@ -28,6 +30,16 @@ export function fromSandboxRef(
     throw new Error(`${ref} is not a ${kind} id`);
   }
   return ref.slice(PREFIXES[kind].length);
+}
+
+/** The computer that holds a sandbox: its id is `computer_<computer>_<name>`. */
+export function computerIdOf(ref: string): string {
+  return fromSandboxRef("computer", ref).split("_")[0] ?? "";
+}
+
+/** The name of the container that holds a sandbox on its computer. */
+export function computerSandboxName(ref: string): string {
+  return fromSandboxRef("computer", ref).split("_")[1] ?? "";
 }
 
 export function missingProviderMessage(kind: SandboxProviderKind): string {

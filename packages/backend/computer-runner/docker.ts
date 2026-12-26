@@ -1,0 +1,380 @@
+import { createHash, randomInt } from "node:crypto";
+import { hostname } from "node:os";
+import { request, type IncomingMessage } from "node:http";
+import { z } from "zod";
+import {
+  COMPUTER_CONTAINER_LABEL,
+  type ComputerContainer,
+} from "@eva/shared/computerProtocol";
+import { DOCKERFILE } from "./image";
+
+const SOCKET = "/var/run/docker.sock";
+const SUBNET_TRIES = 12;
+const TAR_BLOCK = 512;
+const EXEC_FRAME_HEADER = 8;
+
+/**
+ * The container that a command names is not on this computer, or Eva did not
+ * make it. Every command goes through `ownContainer`, so none can reach
+ * another container on the computer.
+ */
+export class ContainerGoneError extends Error {}
+
+class DockerError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const messageSchema = z.object({ message: z.string() });
+const idSchema = z.object({ Id: z.string() });
+const infoSchema = z.object({
+  NCPU: z.number(),
+  MemTotal: z.number(),
+  OperatingSystem: z.string(),
+  OSType: z.string(),
+  Architecture: z.string(),
+});
+const containerSchema = z.object({
+  Id: z.string(),
+  State: z.object({ Running: z.boolean() }),
+  Config: z.object({
+    Labels: z.record(z.string(), z.string()).nullable(),
+  }),
+  HostConfig: z.object({ NanoCpus: z.number(), Memory: z.number() }),
+});
+const imagesSchema = z.array(z.object({ RepoTags: z.array(z.string()) }));
+const listSchema = z.array(z.object({ Names: z.array(z.string()) }));
+const execStateSchema = z.object({ ExitCode: z.number().nullable() });
+
+async function readAll(response: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of response) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
+function open(
+  method: string,
+  path: string,
+  body?: object | Buffer,
+): Promise<IncomingMessage> {
+  const payload = Buffer.isBuffer(body)
+    ? body
+    : body && Buffer.from(JSON.stringify(body));
+  return new Promise((resolve, reject) => {
+    const req = request(
+      {
+        socketPath: SOCKET,
+        method,
+        path,
+        headers: payload
+          ? {
+              "content-type": Buffer.isBuffer(body)
+                ? "application/x-tar"
+                : "application/json",
+              "content-length": payload.length,
+            }
+          : {},
+      },
+      resolve,
+    );
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+
+async function call(
+  method: string,
+  path: string,
+  body?: object | Buffer,
+): Promise<string> {
+  const response = await open(method, path, body);
+  const text = (await readAll(response)).toString("utf8");
+  const status = response.statusCode ?? 0;
+  if (status < 400) return text;
+  let message = text;
+  try {
+    message = messageSchema.parse(JSON.parse(text)).message;
+  } catch {}
+  throw new DockerError(status, message);
+}
+
+function isStatus(error: unknown, status: number): boolean {
+  return error instanceof DockerError && error.status === status;
+}
+
+function oneFileTar(name: string, content: Buffer): Buffer {
+  const header = Buffer.alloc(TAR_BLOCK);
+  header.write(name, 0);
+  header.write("0000644\0", 100);
+  header.write("0000000\0", 108);
+  header.write("0000000\0", 116);
+  header.write(`${content.length.toString(8).padStart(11, "0")}\0`, 124);
+  header.write("00000000000\0", 136);
+  header.write("        ", 148);
+  header.write("0", 156);
+  header.write("ustar\u000000", 257);
+  const sum = header.reduce((total, byte) => total + byte, 0);
+  header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
+  const padding = Buffer.alloc((TAR_BLOCK - (content.length % TAR_BLOCK)) % TAR_BLOCK);
+  return Buffer.concat([header, content, padding, Buffer.alloc(TAR_BLOCK * 2)]);
+}
+
+const IMAGE = `eva-chat:${createHash("sha256").update(DOCKERFILE).digest("hex").slice(0, 12)}`;
+
+/** Builds the image unless this computer has it. */
+export async function ensureImage(): Promise<void> {
+  try {
+    await call("GET", `/images/${IMAGE}/json`);
+    return;
+  } catch (error) {
+    if (!isStatus(error, 404)) throw error;
+  }
+  const log = await call(
+    "POST",
+    `/build?t=${IMAGE}&rm=true&forcerm=true`,
+    oneFileTar("Dockerfile", Buffer.from(DOCKERFILE)),
+  );
+  try {
+    await call("GET", `/images/${IMAGE}/json`);
+  } catch {
+    throw new Error(`The image did not build: ${log.slice(-600)}`);
+  }
+  await removeOldImages();
+}
+
+async function removeOldImages(): Promise<void> {
+  const filters = encodeURIComponent(JSON.stringify({ reference: ["eva-chat"] }));
+  const images = imagesSchema.parse(
+    JSON.parse(await call("GET", `/images/json?filters=${filters}`)),
+  );
+  const old = images.flatMap((image) => image.RepoTags).filter((tag) => tag !== IMAGE);
+  for (const tag of old) {
+    await call("DELETE", `/images/${tag}`).catch(() => undefined);
+  }
+}
+
+async function createNetwork(name: string): Promise<void> {
+  for (let tries = 1; ; tries += 1) {
+    const Subnet = `10.${randomInt(200, 250)}.${randomInt(256)}.${randomInt(32) * 8}/29`;
+    try {
+      await call("POST", "/networks/create", {
+        Name: name,
+        Labels: { [COMPUTER_CONTAINER_LABEL]: "true" },
+        IPAM: { Config: [{ Subnet }] },
+      });
+      return;
+    } catch (error) {
+      if (tries === SUBNET_TRIES || !isOverlapError(error)) throw error;
+    }
+  }
+}
+
+function isOverlapError(error: unknown): boolean {
+  return error instanceof DockerError && /overlap/i.test(error.message);
+}
+
+async function removeNetwork(name: string): Promise<void> {
+  await call("POST", `/networks/${name}/disconnect`, {
+    Container: hostname(),
+    Force: true,
+  }).catch(() => undefined);
+  await call("DELETE", `/networks/${name}`).catch(() => undefined);
+}
+
+/**
+ * Puts the runner on a chat's network, to reach the ports of that chat. Each
+ * chat has a network of its own, so no chat can reach another. Docker's own
+ * address pool ends after about 30 networks, so each one takes a small range.
+ */
+export async function joinNetwork(name: string): Promise<void> {
+  await ownContainer(name);
+  try {
+    await call("POST", `/networks/${name}/connect`, { Container: hostname() });
+  } catch (error) {
+    if (!isStatus(error, 403) && !isStatus(error, 409)) throw error;
+  }
+}
+
+export async function systemInfo() {
+  const info = infoSchema.parse(JSON.parse(await call("GET", "/info")));
+  return {
+    platform: `${info.OperatingSystem} (${info.Architecture})`,
+    vcpus: info.NCPU,
+    memoryGb: Math.round(info.MemTotal / 1024 ** 3),
+  };
+}
+
+export async function removeSelf(self: string): Promise<void> {
+  await call("DELETE", `/containers/${self}?force=true`);
+}
+
+async function ownContainer(name: string): Promise<z.infer<typeof containerSchema>> {
+  let text: string;
+  try {
+    text = await call("GET", `/containers/${name}/json`);
+  } catch (error) {
+    if (isStatus(error, 404)) throw new ContainerGoneError(name);
+    throw error;
+  }
+  const container = containerSchema.parse(JSON.parse(text));
+  if (!container.Config.Labels?.[COMPUTER_CONTAINER_LABEL]) {
+    throw new ContainerGoneError(name);
+  }
+  return container;
+}
+
+export async function inspect(name: string): Promise<ComputerContainer> {
+  const container = await ownContainer(name);
+  return {
+    running: container.State.Running,
+    labels: container.Config.Labels ?? {},
+    vcpus: Math.round(container.HostConfig.NanoCpus / 1e9),
+    memoryMb: Math.round(container.HostConfig.Memory / 1024 ** 2),
+  };
+}
+
+export async function create(options: {
+  name: string;
+  vcpus: number;
+  memoryGb: number;
+  labels: Record<string, string>;
+  copyOf?: string;
+}): Promise<ComputerContainer> {
+  const { NCPU, MemTotal } = infoSchema.parse(
+    JSON.parse(await call("GET", "/info")),
+  );
+  const image = options.copyOf ? await copyImage(options.copyOf) : IMAGE;
+  const limits = {
+    NanoCpus: Math.min(options.vcpus, NCPU) * 1e9,
+    Memory: Math.min(options.memoryGb * 1024 ** 3, Math.floor(MemTotal * 0.8)),
+  };
+  try {
+    try {
+      await createStarted(options, image, limits);
+    } catch (error) {
+      if (!isCgroupError(error)) throw error;
+      await createStarted(options, image, {});
+    }
+  } finally {
+    if (options.copyOf) {
+      await call("DELETE", `/images/${image}?noprune=true`).catch(() => undefined);
+    }
+  }
+  return await inspect(options.name);
+}
+
+function isCgroupError(error: unknown): boolean {
+  return error instanceof DockerError && error.message.includes("cgroup");
+}
+
+async function createStarted(
+  { name, labels }: { name: string; labels: Record<string, string> },
+  image: string,
+  limits: { NanoCpus?: number; Memory?: number },
+): Promise<void> {
+  await createNetwork(name);
+  try {
+    await call("POST", `/containers/create?name=${name}`, {
+      Image: image,
+      Cmd: ["sleep", "infinity"],
+      Labels: labels,
+      HostConfig: {
+        Init: true,
+        NetworkMode: name,
+        ShmSize: 1024 ** 3,
+        ...limits,
+      },
+    });
+    await start(name);
+  } catch (error) {
+    await call("DELETE", `/containers/${name}?force=true&v=true`).catch(() => undefined);
+    await removeNetwork(name);
+    throw error;
+  }
+}
+
+async function copyImage(source: string): Promise<string> {
+  await ownContainer(source);
+  const { Id } = idSchema.parse(
+    JSON.parse(await call("POST", `/commit?container=${source}&pause=true`, {})),
+  );
+  return Id;
+}
+
+export async function start(name: string): Promise<void> {
+  await ownContainer(name);
+  await call("POST", `/containers/${name}/start`);
+}
+
+export async function stop(name: string): Promise<void> {
+  await ownContainer(name);
+  await call("POST", `/containers/${name}/stop?t=5`);
+}
+
+/** Stops the running chats whose container name passes the test. */
+export async function stopChats(test: (name: string) => boolean): Promise<void> {
+  const filters = encodeURIComponent(JSON.stringify({ label: [COMPUTER_CONTAINER_LABEL] }));
+  const running = listSchema.parse(
+    JSON.parse(await call("GET", `/containers/json?filters=${filters}`)),
+  );
+  const names = running.map(({ Names }) => (Names[0] ?? "").replace(/^\//, ""));
+  await Promise.all(
+    names.filter(test).map((name) =>
+      stop(name).catch((error) => console.error(`stop ${name}: ${error}`)),
+    ),
+  );
+}
+
+export async function remove(name: string): Promise<void> {
+  await ownContainer(name);
+  await call("DELETE", `/containers/${name}?force=true&v=true`);
+  await removeNetwork(name);
+}
+
+function joinFrames(stream: Buffer): string {
+  const parts: Buffer[] = [];
+  let at = 0;
+  while (at + EXEC_FRAME_HEADER <= stream.length) {
+    const size = stream.readUInt32BE(at + 4);
+    at += EXEC_FRAME_HEADER;
+    parts.push(stream.subarray(at, at + size));
+    at += size;
+  }
+  return Buffer.concat(parts).toString("utf8");
+}
+
+export async function exec(
+  name: string,
+  script: string,
+  options: { timeoutSeconds: number; detached: boolean },
+): Promise<{ exitCode: number; output: string }> {
+  const container = await ownContainer(name);
+  if (!container.State.Running) throw new Error("the sandbox is stopped");
+  const { Id } = idSchema.parse(
+    JSON.parse(
+      await call("POST", `/containers/${name}/exec`, {
+        User: "root",
+        AttachStdout: !options.detached,
+        AttachStderr: !options.detached,
+        Cmd: options.detached
+          ? ["bash", "-c", script]
+          : ["timeout", "-k", "5", String(options.timeoutSeconds), "bash", "-c", script],
+      }),
+    ),
+  );
+  const response = await open("POST", `/exec/${Id}/start`, {
+    Detach: options.detached,
+    Tty: false,
+  });
+  const stream = await readAll(response);
+  if ((response.statusCode ?? 0) >= 400) throw new Error(stream.toString("utf8"));
+  if (options.detached) return { exitCode: 0, output: "" };
+  const { ExitCode } = execStateSchema.parse(
+    JSON.parse(await call("GET", `/exec/${Id}/json`)),
+  );
+  return { exitCode: ExitCode ?? -1, output: joinFrames(stream) };
+}

@@ -1,6 +1,6 @@
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { hasRepoAccess, isTaskVisibleTo } from "../functions";
+import { hasRepoAccess, isOnSomeoneElsesComputer, isTaskVisibleTo } from "../functions";
 import { entityVisible } from "../numId";
 import { isProjectSession, asWorkSession, type WorkSession } from "../_sessions/record";
 
@@ -23,7 +23,7 @@ async function findMentionEntity(
   const sessionId = db.normalizeId("sessions", rawId);
   if (sessionId) {
     const session = entityVisible(await db.get(sessionId));
-    if (!session) return null;
+    if (!session || isOnSomeoneElsesComputer(session, userId)) return null;
     const work = asWorkSession(session);
     if (!work) return { kind: "session", row: session, repoId: session.repoId };
     if (work.deletedAt !== undefined || !isTaskVisibleTo(work, userId)) return null;

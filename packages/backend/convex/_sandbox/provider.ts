@@ -1,3 +1,4 @@
+import type { ComputerReply, ComputerRequest } from "@eva/shared/computerProtocol";
 import type { DesktopStreamer } from "./desktopStreamer";
 
 import {
@@ -8,6 +9,9 @@ import {
 } from "@eva/shared";
 
 export type { SandboxProviderKind };
+
+/** Every place a sandbox can run: an app's cloud provider, or a linked computer. */
+export type SandboxKind = SandboxProviderKind | "computer";
 
 export type SandboxState =
   | "running"
@@ -67,6 +71,7 @@ export const DEFAULT_EXPOSED_PORTS: ReadonlyArray<number> = [
 export interface SandboxCreateParams {
   snapshot?: string;
   forkFrom?: string;
+  computerId?: string;
   image?: string;
   envVars: Record<string, string>;
   lifecycle: SandboxLifecycleParams;
@@ -199,7 +204,7 @@ export interface SandboxPolicyAudit {
  *   fails, and returns false when the snapshot is not ready.
  */
 export interface SandboxClient {
-  readonly kind: SandboxProviderKind;
+  readonly kind: SandboxKind;
   readonly accountKey: string;
 
   create(params: SandboxCreateParams): Promise<SandboxHandle>;
@@ -218,6 +223,15 @@ export type SandboxProviderCredentials =
   | { kind: "vercel"; token: string; teamId: string; projectId: string }
   | { kind: "agent37"; apiKey: string };
 
+/** Sends one request to a computer and waits for its answer. */
+export interface ComputerTransport {
+  send(
+    computerId: string,
+    request: ComputerRequest,
+    timeoutMs: number,
+  ): Promise<ComputerReply>;
+}
+
 /**
  * Keys for every provider an app can reach. New sandboxes go to `newOn`; the
  * other keys serve sandboxes made before the app's setting changed. `newOn`
@@ -226,6 +240,7 @@ export type SandboxProviderCredentials =
 export interface SandboxCredentials {
   newOn: SandboxProviderKind;
   available: SandboxProviderCredentials[];
+  computers: ComputerTransport | null;
   vcpus: number;
 }
 
@@ -264,5 +279,16 @@ export class SandboxProviderError extends Error {
     this.name = "SandboxProviderError";
     this.httpStatus = options.httpStatus;
     this.detail = options.detail;
+  }
+}
+
+/**
+ * A person's computer that is off or was removed from Eva. Nothing on it can be
+ * reached now, so there is nothing for Eva to stop.
+ */
+export class ComputerUnreachableError extends SandboxProviderError {
+  constructor(detail: string) {
+    super(detail, { detail });
+    this.name = "ComputerUnreachableError";
   }
 }

@@ -126,7 +126,7 @@ import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
 import { useAddToBoard } from "@/work/useAddToBoard";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
-import { useNow } from "@/ui/clock";
+import { useNow } from "@eva/shared/clock";
 import { useMessageMenu } from "@/chat/MessageHoldMenu";
 import { TurnChangesChip, useTurnRestore, type TurnChangesTarget } from "@/chat/TurnChangesChip";
 import { UsageLimitRecoveryCard } from "@/chat/UsageLimitRecovery";
@@ -354,7 +354,7 @@ export default function ChatScreen() {
     try {
       const prefix = await forkPrefix(messageId);
       if (!prefix) return;
-      const { sessionId } = await startSession({ repoId: chat.repoId, prompt: formatForkPrompt(prefix), title: forkThreadTitle(prefix) });
+      const { sessionId } = await startSession({ repoId: chat.repoId, prompt: formatForkPrompt(prefix), title: forkThreadTitle(prefix), computerId: sessionRow?.computerId });
       router.push({ pathname: "/chat/[target]", params: { target: sessionId } });
     } catch {
       toast.error("Couldn't fork the chat");

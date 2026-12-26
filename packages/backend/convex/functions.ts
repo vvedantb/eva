@@ -1,3 +1,4 @@
+import { sandboxProviderOf } from "./_sandbox/sandboxRef";
 import { hasActiveTaskRun } from "./_agentTasks/taskRunStatus";
 import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
 import {
@@ -102,7 +103,21 @@ export async function assertActionSandboxAccess(
     repoId,
     sandboxId,
   });
-  if (!isBound) throw new Error("Not authorized to access this sandbox");
+  const allowed =
+    isBound &&
+    (sandboxProviderOf(sandboxId) !== "computer" ||
+      (await ctx.runQuery(api.computers.ownsSandbox, { sandboxId })));
+  if (!allowed) throw new Error("Not authorized to access this sandbox");
+}
+
+/** Throws unless the caller may open the session. */
+export async function assertActionSessionAccess(
+  ctx: Pick<ActionCtx, "runQuery">,
+  sessionId: Id<"sessions">,
+): Promise<void> {
+  if (!(await ctx.runQuery(api.sessions.canOpen, { id: sessionId }))) {
+    throw new Error("Not authorized");
+  }
 }
 
 export async function assertActionTeamAccess(
@@ -157,13 +172,57 @@ export async function requireTeamOwner(
   }
 }
 
-type VisibilityFields = Pick<Doc<"sessions">, "workStatus" | "createdBy" | "userId">;
+type ComputerFields = Pick<Doc<"sessions">, "computerId" | "userId">;
 
-/** A Draft is private to its creator; every other piece of work is shared. */
+/** A chat on a person's own computer is theirs alone: teammates may not list, open or drive it. */
+export function isOnSomeoneElsesComputer(
+  session: ComputerFields,
+  userId: Id<"users">,
+): boolean {
+  return session.computerId !== undefined && session.userId !== userId;
+}
+
+/** Whether the user may open a session: its repo, and its computer when it runs on one. */
+export async function hasSessionAccess(
+  db: GenericDatabaseReader<DataModel>,
+  session: ComputerFields & Pick<Doc<"sessions">, "repoId">,
+  userId: Id<"users">,
+): Promise<boolean> {
+  if (isOnSomeoneElsesComputer(session, userId)) return false;
+  return hasRepoAccess(db, session.repoId, userId);
+}
+
+/** `hasSessionAccess` from a chat. The chat's own user started its session, so only others need the session read. */
+export async function hasSessionChatAccess(
+  db: GenericDatabaseReader<DataModel>,
+  chat: Pick<Doc<"sessionChats">, "sessionId" | "repoId" | "userId">,
+  userId: Id<"users">,
+): Promise<boolean> {
+  if (chat.userId === userId) return hasRepoAccess(db, chat.repoId, userId);
+  const session = await db.get(chat.sessionId);
+  return session !== null && (await hasSessionAccess(db, session, userId));
+}
+
+/** Whether the user may act in a chat, from any row that a message or question hangs on. */
+export async function hasChatParentAccess(
+  db: GenericDatabaseReader<DataModel>,
+  parent: Doc<"sessionChats"> | Doc<"sessions"> | Doc<"projects">,
+  userId: Id<"users">,
+): Promise<boolean> {
+  if ("sessionId" in parent) return hasSessionChatAccess(db, parent, userId);
+  if ("computerId" in parent && isOnSomeoneElsesComputer(parent, userId)) return false;
+  return hasRepoAccess(db, parent.repoId, userId);
+}
+
+type VisibilityFields = ComputerFields &
+  Pick<Doc<"sessions">, "workStatus" | "createdBy">;
+
+/** A Draft is private to its creator, and a chat on a computer to its owner; other work is shared. */
 export function isTaskVisibleTo(
   session: VisibilityFields,
   userId: Id<"users">,
 ): boolean {
+  if (isOnSomeoneElsesComputer(session, userId)) return false;
   return session.workStatus !== "draft" || (session.createdBy ?? session.userId) === userId;
 }
 
@@ -236,7 +295,7 @@ export async function getSessionWithAccess(
 ): Promise<Doc<"sessions">> {
   const session = await db.get(sessionId);
   if (!session) throw new Error("Session not found");
-  if (!(await hasRepoAccess(db, session.repoId, userId))) {
+  if (!(await hasSessionAccess(db, session, userId))) {
     throw new Error("Not authorized");
   }
   return session;

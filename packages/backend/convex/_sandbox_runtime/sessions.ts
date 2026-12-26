@@ -669,7 +669,11 @@ async function prepareSessionSandboxInternal(
     ),
   ]);
   const rootDir = repo?.rootDirectory ?? "";
-  const profile = sessionSandboxProfile(launchSession ? sessionOwner(launchSession) : undefined);
+  const computerId = launchSession?.computerId;
+  const profile = {
+    ...sessionSandboxProfile(launchSession ? sessionOwner(launchSession) : undefined),
+    computerId,
+  };
   const readOnly =
     launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession));
   completedSteps.push({
@@ -904,7 +908,10 @@ async function prepareSessionSandboxInternal(
       }),
   );
   const { sandboxEnvVars, snapshotName } = profile.holdsRepo
-    ? resolvedContext
+    ? {
+        sandboxEnvVars: resolvedContext.sandboxEnvVars,
+        snapshotName: computerId ? undefined : resolvedContext.snapshotName,
+      }
     : {
         sandboxEnvVars: aveSandboxEnv(resolvedContext.sandboxEnvVars),
         snapshotName: undefined,

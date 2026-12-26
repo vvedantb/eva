@@ -27,7 +27,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { UsageBar, useToneColor } from "@/chat/UsageSheet";
 import type { Chat } from "@/chat/useChatModelPick";
-import { useNow } from "@/ui/clock";
+import { useNow } from "@eva/shared/clock";
 import { useScheme } from "@/ui/theme";
 
 type AccountId = Id<"userProviderAccounts">;

@@ -1,7 +1,7 @@
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
-import { authQuery, hasRepoAccess } from "../functions";
+import { authQuery, hasSessionAccess } from "../functions";
 import { prStateValidator, sessionRepoFields } from "../validators";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { resolveLogoUrl } from "../_githubRepos/logo";
@@ -43,7 +43,7 @@ export const listRepos = authQuery({
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return [];
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return [];
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId))) return [];
 
     const repo = await ctx.db.get(session.repoId);
     if (!repo) return [];

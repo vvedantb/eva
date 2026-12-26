@@ -69,7 +69,7 @@ export function sessionWebPath(repo: Doc<"githubRepos">, session: Doc<"sessions"
   return entityHref("session", repo, session.numId);
 }
 
-type ResolvedMobileChat = {
+export type ResolvedMobileChat = {
   chat: MobileChat;
   entity: MobileChatEntity;
   repoId: Id<"githubRepos">;

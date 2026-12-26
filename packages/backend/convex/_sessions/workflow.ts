@@ -18,7 +18,12 @@ import {
   prepareLinkedRepoSteps,
   publishLinkedRepoSteps,
 } from "./linkedRepoSteps";
-import { authMutation, authQuery, hasRepoAccess } from "../functions";
+import {
+  authMutation,
+  authQuery,
+  hasSessionAccess,
+  hasSessionChatAccess,
+} from "../functions";
 import {
   aiModelValidator,
   DEFAULT_AI_MODEL,
@@ -1063,7 +1068,7 @@ export const hasPendingClaim = authQuery({
     if (!chat) return false;
     if (
       chat.userId !== ctx.userId &&
-      !(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId))
+      !(await hasSessionChatAccess(ctx.db, chat, ctx.userId))
     ) {
       throw new Error("Not authorized");
     }
@@ -1128,7 +1133,7 @@ export const claimPendingTurn = authMutation({
     const chat = await ctx.db.get(chatId);
     if (!chat) return emptyClaim;
     if (chat.userId !== ctx.userId) {
-      if (!(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId)))
+      if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId)))
         throw new Error("Not authorized");
     }
 
@@ -1287,7 +1292,7 @@ export const updateBackgroundAgents = authMutation({
     if (chatId === null) return null;
     const chat = await ctx.db.get(chatId);
     if (!chat) throw new Error("Chat not found");
-    if (!(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId)))
+    if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId)))
       throw new Error("Not authorized");
     if (args.agents.length === 0) return null;
 
@@ -1316,7 +1321,7 @@ export const updateGoal = authMutation({
     if (chatId === null) return null;
     const chat = await ctx.db.get(chatId);
     if (!chat) throw new Error("Chat not found");
-    if (!(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId)))
+    if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId)))
       throw new Error("Not authorized");
     const patch = agentGoalPatch(chat.goal, args.goal);
     if (patch) await ctx.db.patch(chat._id, patch);
@@ -1333,7 +1338,7 @@ export const requestStopBackgroundAgent = authMutation({
   handler: async (ctx, args) => {
     const chat = await ctx.db.get(args.chatId);
     if (!chat) throw new Error("Chat not found");
-    if (!(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId)))
+    if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId)))
       throw new Error("Not authorized");
 
     const pending = chat.pendingTaskStops ?? [];
@@ -1515,7 +1520,7 @@ export const openSyntheticTurn = authMutation({
     const chatId = await resolveDaemonChatId(ctx.db, args);
     if (chatId === null) throw new Error("Chat not found");
     const { chat, session } = await getSessionChatOrThrow(ctx.db, chatId);
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
       throw new Error("Not authorized");
     const waiting = await findOpenTurn(ctx, chat._id);
     if (waiting !== null && !isTurnClaimed(waiting)) return null;
@@ -1575,7 +1580,7 @@ export const completeSyntheticTurn = authMutation({
     const chatId = await resolveDaemonChatId(ctx.db, args);
     if (chatId === null) return null;
     const { chat, session } = await getSessionChatOrThrow(ctx.db, chatId);
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
       throw new Error("Not authorized");
     const streamingEntityId = sessionChatStreamingEntityId(chat._id);
     const turnResolution = await resolveCompletionTurn(ctx, {
@@ -1703,7 +1708,7 @@ export const handleCompletion = authMutation({
     const { chat, session } = context;
     const activeWorkflowId = await openTurnWorkflowId(ctx, chat._id);
     if (activeWorkflowId === undefined) return null;
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
       throw new Error("Not authorized");
 
     const turnResolution = await resolveCompletionTurn(ctx, {
@@ -1743,7 +1748,7 @@ export const handleCompletion = authMutation({
     await recordCompletionLog(ctx, {
       entityType: "session",
       entityId: String(chat._id),
-      entityTitle: session.title,
+      entityTitle: session.computerId ? "Chat on a computer" : session.title,
       repoId: session.repoId,
       rawResultEvent: args.rawResultEvent,
     });

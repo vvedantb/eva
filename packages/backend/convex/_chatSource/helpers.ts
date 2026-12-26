@@ -6,6 +6,7 @@ import {
   hasRepoAccess,
   hasTaskAccess,
   listProjectTasksForUser,
+  hasSessionAccess,
 } from "../functions";
 import { isEntityDeleted } from "../numId";
 import { coordinatorProjectId, asWorkSession } from "../_sessions/record";
@@ -135,7 +136,7 @@ async function canSeeSession(
   const work = asWorkSession(session);
   return work
     ? await hasTaskAccess(db, work, userId)
-    : await hasRepoAccess(db, session.repoId, userId);
+    : await hasSessionAccess(db, session, userId);
 }
 
 export async function callerCanSeeChatSource(
