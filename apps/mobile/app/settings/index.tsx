@@ -9,6 +9,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
+import { EnvironmentSection } from "@/env/EnvironmentSwitcher";
 import { clearAppBadge, getPushToken } from "@/push/push";
 import { AccentSwatches, AppearanceTiles } from "@/settings/AppearanceTiles";
 import { SettingsSwitch } from "@/settings/SettingsSwitch";
@@ -34,6 +35,11 @@ export default function SettingsScreen() {
   const toggleProductUpdates = (productUpdates: boolean) => void setPrefs({ productUpdates });
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const changelog = useQuery(api.changelog.getLatestChangelog, {});
+
+  const leaveEnvironmentRoutes = () => {
+    if (router.canDismiss()) router.dismissAll();
+    router.replace("/");
+  };
 
   const handleSignOut = async () => {
     const token = await getPushToken({ ask: false });
@@ -117,6 +123,7 @@ export default function SettingsScreen() {
               action={<SettingsSwitch checked={pushOn} disabled={prefs === undefined} onCheckedChange={togglePush} />}
             />
           </SettingsSection>
+          <EnvironmentSection onBeforeSwitch={leaveEnvironmentRoutes} />
           <SettingsSection title="Account" description={user?.primaryEmailAddress?.emailAddress ?? "Signed in"}>
             <Button variant="outline" size="lg" onPress={() => setConfirmSignOut(true)}>
               Sign out

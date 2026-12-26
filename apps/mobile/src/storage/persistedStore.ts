@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 import { z } from "zod";
 
-const device =
+export const deviceStorage =
   Platform.OS === "web"
     ? {
         get: async (key: string) => globalThis.localStorage?.getItem(key) ?? null,
@@ -36,7 +36,7 @@ export function persistedStore<T>(name: string, fallback: T, parse: (raw: string
   const restore = (key: string) => {
     if (restored.has(key)) return;
     restored.add(key);
-    device
+    deviceStorage
       .get(storageKey(key))
       .then((raw) => {
         const value = raw === null ? null : parse(raw);
@@ -48,7 +48,7 @@ export function persistedStore<T>(name: string, fallback: T, parse: (raw: string
     get: store.get,
     set: (key: string, value: T) => {
       store.set(key, value);
-      device.set(storageKey(key), JSON.stringify(value)).catch(() => undefined);
+      deviceStorage.set(storageKey(key), JSON.stringify(value)).catch(() => undefined);
     },
     useValue: (key: string) =>
       useSyncExternalStore(
