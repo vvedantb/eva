@@ -11,11 +11,12 @@ import { findMainChat } from "./_sessionChats/helpers";
 import { isSessionArchived } from "./_sessions/archive";
 import { requestSessionSandboxStart, requestSessionSandboxStop } from "./_sessions/sandbox";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
-import { computerIdOf } from "./_sandbox/sandboxRef";
+import { computerIdOf, computerSandboxName } from "./_sandbox/sandboxRef";
 import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
 
 const MAX_CHATS_TO_START = 50;
 const MAX_CHATS_TO_STOP = 100;
+const MAX_CHATS_TO_REST = 200;
 const MAX_COMPUTERS = 500;
 const COMMAND_KEEP_MS = 60 * 60_000;
 
@@ -231,7 +232,8 @@ export const answerInFile = internalMutation({
 
 /**
  * The runner's sign of life. When the computer comes back, its chats that could
- * not start and still hold a message start now.
+ * not start and still hold a message start now. The answer names the sandboxes
+ * of the chats that closed while it was away: the runner stops those.
  */
 export const heartbeat = mutation({
   args: {
@@ -239,20 +241,35 @@ export const heartbeat = mutation({
     system: computerFields.system,
     setup: computerFields.setup,
   },
-  returns: v.null(),
+  returns: v.array(v.string()),
   handler: async (ctx, { token, ...report }) => {
     const computer = await byToken(ctx.db, token);
-    if (!computer) return null;
-    const wasUsable =
-      computer.setup?.kind === "ready" &&
-      Date.now() - (computer.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
+    if (!computer) return [];
+    const wasOnline = Date.now() - (computer.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
+    const wasUsable = computer.setup?.kind === "ready" && wasOnline;
     await ctx.db.patch(computer._id, { ...report, lastSeenAt: Date.now() });
     if (!wasUsable && report.setup?.kind === "ready") {
       await startWaitingChats(ctx, computer._id);
     }
-    return null;
+    return wasOnline ? [] : await closedSandboxesOn(ctx, computer._id);
   },
 });
+
+async function closedSandboxesOn(
+  ctx: MutationCtx,
+  computerId: Id<"computers">,
+): Promise<string[]> {
+  const closed = await ctx.db
+    .query("sessions")
+    .withIndex("by_computer_and_status", (q) =>
+      q.eq("computerId", computerId).eq("status", "closed"),
+    )
+    .order("desc")
+    .take(MAX_CHATS_TO_REST);
+  return closed.flatMap(({ sandboxId }) =>
+    sandboxId ? [computerSandboxName(sandboxId)] : [],
+  );
+}
 
 async function startWaitingChats(
   ctx: MutationCtx,

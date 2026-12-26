@@ -63,6 +63,52 @@ afterEach(() => {
 });
 
 describe("chats on a person's own computer", () => {
+  test("a teammate cannot send a question from the chat, and answers only what its agent asked", async () => {
+    const { t, owner, teammate, onComputer } = await fixture();
+    const teammateId = await t.run(async (ctx) => {
+      const user = await ctx.db.query("users").filter((q) => q.eq(q.field("clerkId"), TEAMMATE)).unique();
+      if (!user) throw new Error("no teammate");
+      return user._id;
+    });
+    const otherId = await t.run(async (ctx) => {
+      const team = await ctx.db.query("teams").first();
+      if (!team) throw new Error("no team");
+      const userId = await ctx.db.insert("users", { clerkId: "clerk|other" });
+      await ctx.db.insert("teamMembers", { teamId: team._id, userId, role: "member", joinedAt: 0 });
+      return userId;
+    });
+    const question = {
+      sourceKind: "session" as const,
+      sourceId: onComputer,
+      question: "Which colour do we use?",
+      context: "The button needs a colour before the release.",
+      topicKey: "colour",
+    };
+    expect(await teammate.mutation(api.routedThreads.ask, { ...question, assigneeUserIds: [otherId] })).toEqual({
+      ok: false,
+      error: "Source chat was not found.",
+    });
+
+    const asked = await owner.mutation(api.routedThreads.ask, { ...question, assigneeUserIds: [teammateId] });
+    if (!asked.ok) throw new Error(asked.error);
+    const { threadId } = asked;
+    const other = t.withIdentity({ subject: "clerk|other" });
+    await expect(other.query(api.routedThreads.listMessages, { threadId })).rejects.toThrow("Not authorized");
+    await expect(other.query(api.routedThreads.get, { id: threadId })).rejects.toThrow("Not authorized");
+    expect(await teammate.query(api.routedThreads.listMessages, { threadId })).toHaveLength(1);
+    await teammate.mutation(api.routedThreads.reply, { threadId, body: "Blue" });
+    await expect(teammate.mutation(api.routedThreads.reply, { threadId, body: "Now do this" })).rejects.toThrow(
+      "already answered",
+    );
+  });
+
+  test("a computer that comes back hears which sandboxes closed while it was away", async () => {
+    const { t } = await fixture();
+    const beat = { token: TOKEN, setup: { kind: "ready" as const } };
+    expect(await t.mutation(api.computers.heartbeat, beat)).toEqual(["eva-1"]);
+    expect(await t.mutation(api.computers.heartbeat, beat)).toEqual([]);
+  });
+
   test("a teammate opens the cloud chat but cannot see, open or drive the computer one", async () => {
     const { owner, teammate, repoId, sandboxId, onComputer, inCloud, chatId } = await fixture();
     expect((await owner.query(api.sessions.get, { id: onComputer }))?.title).toBe("Local");

@@ -14,6 +14,7 @@
     "./previewOrigin": "./src/previewOrigin.ts",
     "./chatAvatar": "./src/chatAvatar.ts",
     "./activityTrace": "./src/activityTrace.ts",
+    "./contextCompaction": "./src/contextCompaction.ts",
     "./evaReply": "./src/evaReply.ts",
     "./attachmentLabels": "./src/attachmentLabels.ts",
     "./branchPublish": "./src/branchPublish.ts",

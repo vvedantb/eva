@@ -37,6 +37,11 @@ export function computerIdOf(ref: string): string {
   return fromSandboxRef("computer", ref).split("_")[0] ?? "";
 }
 
+/** The name of the container that holds a sandbox on its computer. */
+export function computerSandboxName(ref: string): string {
+  return fromSandboxRef("computer", ref).split("_")[1] ?? "";
+}
+
 export function missingProviderMessage(kind: SandboxProviderKind): string {
   return kind === "vercel"
     ? "Vercel sandbox keys missing: set VERCEL_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID."
