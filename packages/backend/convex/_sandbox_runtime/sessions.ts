@@ -626,10 +626,11 @@ const STAGED_TURN_POLL_MS = 100;
 async function launchStagedChatDaemons(
   ctx: GenericActionCtx<DataModel>,
   sessionId: Id<"sessions">,
+  waitMs = STAGED_TURN_WAIT_MS,
 ): Promise<void> {
   const startedAt = Date.now();
   try {
-    while (Date.now() - startedAt < STAGED_TURN_WAIT_MS) {
+    do {
       const staged = await ctx.runQuery(
         internal.sessions.stagedChatDaemonPrewarms,
         { sessionId },
@@ -646,7 +647,7 @@ async function launchStagedChatDaemons(
         return;
       }
       await sleep(STAGED_TURN_POLL_MS);
-    }
+    } while (Date.now() - startedAt < waitMs);
   } catch (error) {
     logSession(
       `launchStagedChatDaemons failed sessionId=${sessionId}: ${errorMessage(error, "launch failed")}`,
@@ -1014,6 +1015,7 @@ async function prepareSessionSandboxInternal(
               ? { devCommand: configured.devCommand }
               : {}),
           });
+          stagedDaemonLaunch = launchStagedChatDaemons(ctx, args.sessionId);
         },
         undefined,
         { mode: "none" },
@@ -1032,7 +1034,10 @@ async function prepareSessionSandboxInternal(
               }
             : SANDBOX_GIT_WRITE,
       ),
-  );
+  ).catch(async (error) => {
+    await stagedDaemonLaunch;
+    throw error;
+  });
   const prepared = forkFrom
     ? await preparing.finally(() =>
         ctx.runMutation(internal.sessions.settleForkSource, {
@@ -1341,6 +1346,12 @@ async function prepareSessionSandboxInternal(
     );
     await deleteSandboxAndCredentials(ctx, handle);
     throw setupError;
+  } finally {
+    await stagedDaemonLaunch;
+    // A launch tried during a cold boot can fail, and nothing else retries it.
+    if (earlyReadyEmitted) {
+      await launchStagedChatDaemons(ctx, args.sessionId, 0);
+    }
   }
 }
 
