@@ -82,10 +82,10 @@ export function isTarballExtractError(error: unknown): boolean {
   );
 }
 
-export function buildReclaimDiskScript(): string {
+export function buildReclaimDiskScript(swapFile = SWAP_FILE_PATH): string {
   return [
     "set -u",
-    `SWAP=${SWAP_FILE_PATH}`,
+    `SWAP=${swapFile}`,
     "free_mib() { df -Pm / 2>/dev/null | awk 'NR==2 {print $4}'; }",
     "free_inodes() { df -Pi / 2>/dev/null | awk 'NR==2 {print $4}'; }",
     "BEFORE=$(free_mib)",
@@ -138,7 +138,7 @@ async function reclaimSandboxDisk(
   sandbox: SandboxHandle,
 ): Promise<DiskReclaimReport | null> {
   try {
-    const result = await sandbox.exec(buildReclaimDiskScript(), {
+    const result = await sandbox.exec(buildReclaimDiskScript(sandbox.swapFilePath), {
       cwd: "/",
       timeoutSeconds: 30,
     });

@@ -5,7 +5,7 @@ import { Snapshot, Sandbox } from "@vercel/sandbox";
 import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { resolveSandboxCredentialsOnly } from "../envVarResolver";
+import { resolveVercelCredentialsForRepo } from "../envVarResolver";
 import { getSandboxHandle, ensureSandboxRunning } from "../_sandbox_runtime/helpers";
 import { unwrapVercelSandbox } from "./vercelProvider";
 import {
@@ -127,7 +127,7 @@ export const inspectSnapshotRetention = internalAction({
       for (const candidate of page.candidates) {
         if (samples.length >= limit) break;
         try {
-          const credentials = await resolveSandboxCredentialsOnly(
+          const credentials = await resolveVercelCredentialsForRepo(
             ctx,
             candidate.repoId,
           );
@@ -324,7 +324,7 @@ export const bulkUpdateSnapshotRetention = internalAction({
       candidate: Candidate,
     ): Promise<CandidateResult> => {
       try {
-        const credentials = await resolveSandboxCredentialsOnly(
+        const credentials = await resolveVercelCredentialsForRepo(
           ctx,
           candidate.repoId,
         );
@@ -481,7 +481,7 @@ export const purgeDeletedSnapshotTombstones = internalAction({
     }
 
     try {
-      const credentials = await resolveSandboxCredentialsOnly(ctx, repoId);
+      const credentials = await resolveVercelCredentialsForRepo(ctx, repoId);
       const projectKey = `${credentials.teamId}:${credentials.projectId}`;
       if (!projectsSeen.has(projectKey)) {
         projectsSeen.add(projectKey);
@@ -600,7 +600,7 @@ export const inspectSnapshotsByIds = internalAction({
       if (remaining.size === 0) break;
       let credentials;
       try {
-        credentials = await resolveSandboxCredentialsOnly(ctx, repoId);
+        credentials = await resolveVercelCredentialsForRepo(ctx, repoId);
       } catch (err) {
         console.warn(
           `[inspectSnapshotsByIds] skip repo=${repoId}: ${

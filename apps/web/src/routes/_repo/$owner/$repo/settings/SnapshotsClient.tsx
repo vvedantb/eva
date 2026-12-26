@@ -24,7 +24,7 @@ import {
   SettingsEmptyState,
 } from "@vvedantb/ui";
 import { EvaConfigSection } from "@/lib/components/evaConfig/EvaConfigSection";
-import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import { DEFAULT_SANDBOX_PROVIDER, FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { CronScheduleCard } from "@/lib/components/CronScheduleCard";
 import { IconCamera, IconTrash } from "@tabler/icons-react";
 import { formatBuildDuration } from "@eva/shared/snapshotStatus";
@@ -257,13 +257,15 @@ function SnapshotConfigurationTab({
 
       <EvaConfigSection />
 
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        Requires Vercel Sandbox credentials:{" "}
-        <code className="font-mono">VERCEL_TOKEN</code> and{" "}
-        <code className="font-mono">VERCEL_TEAM_ID</code> (team or repo), and{" "}
-        <code className="font-mono">VERCEL_PROJECT_ID</code> on this app — not
-        borrowed from a sibling repo.
-      </p>
+      {(repo.sandboxProvider ?? DEFAULT_SANDBOX_PROVIDER) === "vercel" ? (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Requires Vercel Sandbox credentials:{" "}
+          <code className="font-mono">VERCEL_TOKEN</code> and{" "}
+          <code className="font-mono">VERCEL_TEAM_ID</code> (team or repo), and{" "}
+          <code className="font-mono">VERCEL_PROJECT_ID</code> on this app — not
+          borrowed from a sibling repo.
+        </p>
+      ) : null}
     </>
   );
 }

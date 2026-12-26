@@ -1813,7 +1813,7 @@ server.listen(proxyPort, "0.0.0.0", function handleListen() {
 }
 
 export async function verifyWarmPreview(origin: string, targetPort: number, secret: string): Promise<boolean> {
-  if (!/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(origin)) return false;
+  if (!/^https:\/\/[a-z0-9-]+\.(?:vercel\.run|agent37\.app)$/.test(origin)) return false;
   const nonce = Date.now() + "-" + randomBytes(16).toString("hex");
   const mac = (message: string) => createHmac("sha256", Buffer.from(secret, "hex")).update(message).digest("hex");
   try {

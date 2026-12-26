@@ -271,7 +271,7 @@ Standard iframe security. Not Eva-specific.
 | `convex/_sandbox/`                      | Sandbox contract and implementation                               |
 | `convex/_sandbox_runtime/`              | Orchestration: launch, git, sessions, exec, proof, desktop, proxy |
 | `convex/sandbox.ts`, `sandboxDaemon.ts` | Public action entrypoints (`internal.sandbox.*`)                  |
-| `convex/_pty/vercel.ts`                 | Terminals (tmux over Vercel's `openInteractive` WebSocket)        |
+| `convex/_pty/sharedTerminal.ts`         | Terminals (one shared tmux session per sandbox)                   |
 
 Terminals, desktop, computer use all work. Vercel exposes client-connect WebSocket (not push-callback), so terminals dispatched from `convex/pty.ts` outside sandbox contract. Desktop: TigerVNC + noVNC.
 

@@ -25,6 +25,7 @@ import type { DataModel, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { aveSandboxEnv } from "../_ave/sandboxEnv";
 import { resolveSandboxCredentials } from "../envVarResolver";
+import { SandboxSnapshotMissingError } from "../_sandbox/provider";
 import type {
   SandboxClient,
   SandboxHandle,
@@ -1585,6 +1586,7 @@ export async function forcePushBranchToOrigin(
 }
 
 function isSnapshotUnusableError(err: unknown): boolean {
+  if (err instanceof SandboxSnapshotMissingError) return true;
   const msg = errorMessage(err);
   const requestedASnapshot =
     msg.includes("vercel create failed (snapshot=") &&

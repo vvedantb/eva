@@ -223,8 +223,8 @@
           {
             "patterns": [
               {
-                "group": ["@vercel/sandbox", "**/vercelProvider", "**/vercelRegion", "**/vercelSnapshotOptions"],
-                "message": "Sandbox providers are pluggable: use SandboxClient and SandboxHandle from _sandbox/provider.ts. Only _sandbox/vercel*.ts and _sandbox/factory.ts may use the Vercel provider."
+                "group": ["@vercel/sandbox", "**/vercelProvider", "**/agent37Provider", "**/vercelRegion", "**/vercelSnapshotOptions"],
+                "message": "Sandbox providers are pluggable: use SandboxClient and SandboxHandle from _sandbox/provider.ts. Only _sandbox/vercel*.ts and _sandbox/factory.ts may use a provider directly."
               }
             ]
           }

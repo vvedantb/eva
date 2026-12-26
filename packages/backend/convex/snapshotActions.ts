@@ -20,6 +20,7 @@ import {
   SESSION_LIFECYCLE,
 } from "./_sandbox_runtime/git";
 import { getSandboxClient } from "./_sandbox/factory";
+import { sandboxProviderOf } from "./_sandbox/sandboxRef";
 import { computeStartupFingerprint } from "./_evaConfig/config";
 import { STARTUP_MARKER_PATH } from "./_sandbox_runtime/startupMarker";
 import { FFMPEG_INSTALL_SCRIPT } from "./_sandbox/ffmpegInstall";
@@ -508,7 +509,9 @@ export const createSeedPrepSandbox = internalAction({
       repo.name,
       { ...sandboxEnvVars, REPO_ID: args.repoId },
       seedPrepLifecycle,
-      args.imageSnapshot,
+      args.imageSnapshot && sandboxProviderOf(args.imageSnapshot) === client.kind
+        ? args.imageSnapshot
+        : undefined,
       undefined,
       undefined,
       { mode: "all" },
