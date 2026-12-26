@@ -2,6 +2,7 @@ import { SignInButton } from "@clerk/react";
 import { cn, Button, FloatingBar } from "@vvedantb/ui";
 import { LandingBrand } from "./LandingBrand";
 import { LandingHero } from "./LandingHero";
+import { LandingUltraSilkBackdrop } from "./LandingUltraSilkBackdrop";
 import { markLandingRoot } from "./markLandingRoot";
 import { LANDING_PILLARS } from "./landingContent";
 import { LANDING_CARD, LandingEyebrow } from "./LandingPrimitives";
@@ -11,19 +12,25 @@ export function LandingCompact() {
     <div
       id="top"
       ref={markLandingRoot}
-      className="flex min-h-dvh flex-col bg-background"
+      // design-check-ignore-next-line — Lutz Ultra Silk page base matches reference fade to #060606
+      className="flex min-h-dvh flex-col bg-[#060606]"
     >
-      <div className="landing-atmosphere landing-grain relative overflow-hidden">
-        <div aria-hidden className="landing-grid" />
+      <FloatingBar barClassName="justify-between gap-4 pl-5">
+        <LandingBrand />
+        <SignInButton mode="modal">
+          <Button size="sm" className="rounded-full px-4">
+            Sign in
+          </Button>
+        </SignInButton>
+      </FloatingBar>
 
-        <FloatingBar barClassName="justify-between gap-4 pl-5">
-          <LandingBrand />
-          <SignInButton mode="modal">
-            <Button size="sm" className="rounded-full px-4">
-              Sign in
-            </Button>
-          </SignInButton>
-        </FloatingBar>
+      <div className="relative -mt-[4.25rem] pt-[4.25rem] sm:-mt-[4.5rem] sm:pt-[4.5rem]">
+        <LandingUltraSilkBackdrop />
+        <div
+          aria-hidden
+          // design-check-ignore-next-line — fades the silk into the #060606 page base
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-b from-transparent to-[#060606]"
+        />
 
         <div className="relative z-10">
           <LandingHero compact />
