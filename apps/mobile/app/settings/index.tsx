@@ -36,8 +36,7 @@ export default function SettingsScreen() {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const changelog = useQuery(api.changelog.getLatestChangelog, {});
 
-  // Route params hold ids from the environment being left.
-  const leaveRoutes = () => {
+  const leaveEnvironmentRoutes = () => {
     if (router.canDismiss()) router.dismissAll();
     router.replace("/");
   };
@@ -124,7 +123,7 @@ export default function SettingsScreen() {
               action={<SettingsSwitch checked={pushOn} disabled={prefs === undefined} onCheckedChange={togglePush} />}
             />
           </SettingsSection>
-          <EnvironmentSection onBeforeSwitch={leaveRoutes} />
+          <EnvironmentSection onBeforeSwitch={leaveEnvironmentRoutes} />
           <SettingsSection title="Account" description={user?.primaryEmailAddress?.emailAddress ?? "Signed in"}>
             <Button variant="outline" size="lg" onPress={() => setConfirmSignOut(true)}>
               Sign out

@@ -13,7 +13,6 @@ const ENSURE_USER_TIMEOUT_MS = 20_000;
 
 type State = { kind: "pending" } | { kind: "ready" } | { kind: "error"; code: string; message: string };
 
-// Per client: another environment has its own users table.
 const ensuredByClient = new WeakMap<ConvexReactClient, Promise<void>>();
 let convexAuthSeen = false;
 

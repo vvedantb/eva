@@ -8,15 +8,14 @@ import { switchProfile, useEnvState } from "@/env/envStore";
 import { DEFAULT_PROFILE_ID, type EnvProfile, type ProfileId, PROFILES } from "@/env/profile";
 import { clearAppBadge, forgetNotificationTap } from "@/push/push";
 
+const reloadToDiscardOldClerk = () => reloadAppAsync();
+
 async function switchEnvironment(next: ProfileId) {
   try {
-    // Both belong to the environment being left.
     forgetNotificationTap();
     await clearAppBadge();
     await switchProfile(next);
-    // A remount is not enough: web keeps Clerk on `window.Clerk`, and on native
-    // the old instance's refresh timer writes into the new token cache.
-    await reloadAppAsync();
+    await reloadToDiscardOldClerk();
   } catch {
     toast.error("Couldn't switch environment");
   }

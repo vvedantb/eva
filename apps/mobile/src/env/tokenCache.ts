@@ -6,12 +6,7 @@ import type { ProfileId } from "@/env/profile";
 
 const OPTIONS = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
 
-/**
- * Clerk calls `clearToken` only when the publishable key changes, and it calls
- * it on the cache of the instance it is changing to. Here that is an
- * environment switch, so deleting would sign the user out of the target.
- */
-const keepToken = () => {};
+const keepTokenOnKeyChange = () => {};
 
 function prefixedTokenCache(prefix: string): TokenCache {
   return {
@@ -20,21 +15,22 @@ function prefixedTokenCache(prefix: string): TokenCache {
       try {
         return await SecureStore.getItemAsync(prefix + key, OPTIONS);
       } catch (error) {
-        // A locked iOS keychain is not a corrupt entry.
-        if (Platform.OS === "ios" && (!startedWhileActive || AppState.currentState !== "active")) throw error;
+        const keychainMayBeLocked =
+          Platform.OS === "ios" && (!startedWhileActive || AppState.currentState !== "active");
+        if (keychainMayBeLocked) throw error;
         await SecureStore.deleteItemAsync(prefix + key, OPTIONS);
         return null;
       }
     },
     saveToken: (key, token) => SecureStore.setItemAsync(prefix + key, token, OPTIONS),
-    clearToken: keepToken,
+    clearToken: keepTokenOnKeyChange,
   };
 }
 
-// Evalucom keeps Clerk's own keys, so an upgrade does not sign anyone out.
-// `defaultTokenCache` is undefined on web, and so are both caches there.
+const upgradeSafeCache = defaultTokenCache && { ...defaultTokenCache, clearToken: keepTokenOnKeyChange };
+
 const caches: Record<ProfileId, TokenCache | undefined> = {
-  evalucom: defaultTokenCache && { ...defaultTokenCache, clearToken: keepToken },
+  evalucom: upgradeSafeCache,
   personal: defaultTokenCache && prefixedTokenCache("eva.personal."),
 };
 

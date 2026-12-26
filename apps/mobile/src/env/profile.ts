@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const profileIdSchema = z.enum(["evalucom", "personal"]);
+const profileIdSchema = z.enum(["evalucom", "personal"]);
 export type ProfileId = z.infer<typeof profileIdSchema>;
 
 export const DEFAULT_PROFILE_ID: ProfileId = "evalucom";
@@ -45,9 +45,7 @@ export function parseProfileId(raw: string | null): ProfileId {
 
 let active = PROFILES[DEFAULT_PROFILE_ID];
 
-// Live bindings: read these when you use them, never copy them at module load.
 export let PUBLISHABLE_KEY = active.clerkPublishableKey;
-export let CONVEX_URL = active.convexUrl;
 export let WEB_URL = active.webUrl;
 
 export function getActiveProfile(): EnvProfile {
@@ -57,7 +55,6 @@ export function getActiveProfile(): EnvProfile {
 export function setActiveProfile(id: ProfileId): EnvProfile {
   active = PROFILES[id];
   PUBLISHABLE_KEY = active.clerkPublishableKey;
-  CONVEX_URL = active.convexUrl;
   WEB_URL = active.webUrl;
   return active;
 }

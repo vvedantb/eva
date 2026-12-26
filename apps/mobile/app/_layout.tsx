@@ -71,6 +71,10 @@ function useTimedOut(ms: number): boolean {
   return timedOut;
 }
 
+function useCloseAfterProvidersUnmount(close: (() => void) | undefined) {
+  useEffect(() => close?.(), [close]);
+}
+
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const leave = <BackToDefaultEnvironment onSwitched={() => void retry()} />;
   return (
@@ -133,8 +137,7 @@ export default function RootLayout() {
   });
   const env = useEnvState();
   const closePrevious = env.kind === "loading" ? undefined : env.closePrevious;
-  // Runs after the previous environment's providers have unmounted.
-  useEffect(() => closePrevious?.(), [closePrevious]);
+  useCloseAfterProvidersUnmount(closePrevious);
   if (env.kind === "loading" || (!fontsLoaded && !fontError && !fontsTimedOut)) return null;
   const { profile } = env;
 
