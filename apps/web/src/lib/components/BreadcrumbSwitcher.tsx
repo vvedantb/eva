@@ -29,7 +29,6 @@ function capItems(items: BreadcrumbSwitcherItem[]): BreadcrumbSwitcherItem[] {
 }
 
 export interface BreadcrumbSwitcherProps {
-  /** Drawn inside the trigger, before the label. */
   leading?: ReactNode;
   label: string;
   ariaLabel: string;

@@ -194,7 +194,6 @@ export async function queueRunEmail(
   const title = resolveAutomationDoc(automation).title;
   const edition = await countSuccessfulRuns(ctx.db, automation._id);
   const repo = await ctx.db.get(automation.repoId);
-  /** The app leads, so the same automation in two apps sends two subjects. */
   const app = repo ? `${repoDisplayLabel(repo)}: ` : "";
   const email: RunEmail = {
     status: "draft",

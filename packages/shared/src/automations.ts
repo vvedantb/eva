@@ -161,7 +161,6 @@ export function groupAutomations<T extends { title: string; systemKey?: string }
 
 export interface HubAutomation<App, Entry> {
   entry: Entry;
-  /** The apps that have it, each with that app's copy of the entry. */
   installs: { app: App; entry: Entry }[];
   missing: App[];
 }

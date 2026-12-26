@@ -166,7 +166,6 @@ function AutomationGroupRow({
 }: GlobalAutomationsSidebarProps & {
   group: AutomationGroup<AutomationWithApp>;
 }) {
-  /** `null` until clicked: the group of the open automation starts open. */
   const [toggled, setToggled] = useState<boolean | null>(null);
   const open =
     toggled ??
@@ -235,7 +234,6 @@ function SystemIcon() {
   );
 }
 
-/** One app's automation. Inside a group the label is the app, so the group carries the System icon. */
 function AutomationRow({
   automation,
   label,

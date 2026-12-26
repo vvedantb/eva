@@ -81,7 +81,6 @@ export default function AutomationsHubScreen() {
   );
 }
 
-/** The built-in automations of the app filter's apps. */
 function HubCards({ apps }: { apps: App[] }) {
   const insets = useSafeAreaInsets();
   const theme = EVA_THEME[useScheme()];

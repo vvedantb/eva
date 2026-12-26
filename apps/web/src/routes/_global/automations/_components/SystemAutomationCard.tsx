@@ -65,7 +65,6 @@ export type HubEntry = HubAutomation<RepoWithLogo, SystemEntry>;
 
 interface SystemAutomationCardProps {
   automation: HubEntry;
-  /** Whether the Hub shows a single app, so the card need not name it. */
   oneApp: boolean;
   onInstall: (app: RepoWithLogo) => void;
   onUninstall: (app: RepoWithLogo) => void;
@@ -82,7 +81,6 @@ export function SystemAutomationCard({
 }: SystemAutomationCardProps) {
   const { entry, installs, missing } = automation;
   const installed = installs.length > 0;
-  /** The one app's copy, whose schedule and buttons the card can show. */
   const only = oneApp ? installs[0] : undefined;
   const schedule = describeCron(only?.entry.cronSchedule ?? entry.cronSchedule);
   const eventText = describeTrigger(entry.trigger);
@@ -204,7 +202,6 @@ export function SystemAutomationCard({
   );
 }
 
-/** Installs straight into the only app, else asks which one. */
 function InstallButton({
   missing,
   oneApp,
