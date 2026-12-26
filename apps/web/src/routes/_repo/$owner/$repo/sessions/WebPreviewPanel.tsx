@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { mountPreviewSelectGlow } from "@eva/shared/previewSelectGlow";
 import {
   cn,
   Spinner,
@@ -39,7 +40,6 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
   nextPreviewSelectMode,
-  PREVIEW_SELECT_GLOW_SHADOW,
   previewPagePathname,
   type PreviewSelectEvent,
   type PreviewSelectMode,
@@ -77,6 +77,9 @@ import {
   type PreviewFramingChange,
   type PreviewViewport,
 } from "./_utils/previewViewport";
+
+const selectGlowRef = (host: HTMLDivElement | null) =>
+  host ? mountPreviewSelectGlow(host) : undefined;
 
 interface PreviewInfo {
   url: string;
@@ -480,8 +483,8 @@ export function WebPreviewPanel({
           {selectMode !== "off" ? (
             <div
               aria-hidden
+              ref={selectGlowRef}
               className="pointer-events-none absolute inset-0 z-20"
-              style={{ boxShadow: PREVIEW_SELECT_GLOW_SHADOW }}
             />
           ) : null}
           {sketchMode ? (
