@@ -12,6 +12,7 @@ import { authHints } from "./vite/authHints";
 import { staleDeployReload } from "@vvedantb/ui/vite";
 import { convexDevProxy } from "./vite/convexDevProxy";
 import { redline } from "@vvedantb/redline/vite";
+import { wgslVitePlugin } from "@vgpu/wgsl/loader-vite";
 
 function agentLoginPlugin(): Plugin {
   let env: Record<string, string>;
@@ -116,6 +117,7 @@ const COMPILER_EXCLUDE = [
 
 export default defineConfig({
   plugins: [
+    wgslVitePlugin(),
     tailwindcss(),
     tanstackRouter({
       routesDirectory: "./src/routes",

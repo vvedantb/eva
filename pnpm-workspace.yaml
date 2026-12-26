@@ -43,3 +43,6 @@ minimumReleaseAgeExclude:
   # linting works with oxlint 1.99. Drop after 2026-12-25.
   - tsrs
   - "@tsrs/*"
+  # vgpu 0.7.1 published 2026-12-22; 7-day soak would block this PR until ~2026-12-29.
+  - vgpu
+  - "@vgpu/*"
