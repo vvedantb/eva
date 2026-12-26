@@ -6,7 +6,7 @@ import {
   type QueryCtx,
 } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { hasRepoAccess } from "../functions";
+import { hasChatParentAccess } from "../functions";
 import { authorDisplayName } from "../_mentions/mentionRecipients";
 import { ASKS_VIA_EVA } from "../_mentions/asks";
 import { matchTeammates } from "../_mentions/matchTeammates";
@@ -108,7 +108,7 @@ export const listPendingQuestionsForUser = internalQuery({
         const projectId =
           hit.kind === "session" ? hit.doc.projectId : undefined;
         const [hasAccess, repo, project] = await Promise.all([
-          hasRepoAccess(ctx.db, repoId, userId),
+          hasChatParentAccess(ctx.db, hit.doc, userId),
           ctx.db.get(repoId),
           projectId === undefined ? null : ctx.db.get(projectId),
         ]);

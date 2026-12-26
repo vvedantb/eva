@@ -7,6 +7,7 @@ export {
   getFirstMessagePreview,
   recordStatus,
   getForkLinks,
+  canOpen,
   countActive,
   getOwnedWithSeed,
 } from "./_sessions/queries";

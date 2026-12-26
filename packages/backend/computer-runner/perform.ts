@@ -60,6 +60,7 @@ async function run(request: ComputerRequest): Promise<ComputerReply> {
     case "tunnel": {
       const { running: up } = await docker.inspect(request.name);
       if (!up) throw new Error("the sandbox is stopped");
+      await docker.joinNetwork(request.name);
       return { kind: "tunnel", url: await openTunnel(request.name, request.port) };
     }
   }

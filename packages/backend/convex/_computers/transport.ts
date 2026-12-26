@@ -13,6 +13,7 @@ import { internal } from "../_generated/api";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { decryptValue } from "../encryption";
 import {
+  ComputerUnreachableError,
   SandboxProviderError,
   type ComputerTransport,
 } from "../_sandbox/provider";
@@ -22,13 +23,10 @@ const PICK_UP_MS = 20_000;
 const FIRST_POLL_MS = 60;
 const MAX_POLL_MS = 1_000;
 
-/** The computer cannot be reached now. Its containers and files still exist. */
-export class ComputerOfflineError extends SandboxProviderError {
-  constructor(name: string) {
-    const detail = `${name} is offline. This chat continues when the computer is on and Docker runs.`;
-    super(detail, { detail });
-    this.name = "ComputerOfflineError";
-  }
+function offline(name: string): ComputerUnreachableError {
+  return new ComputerUnreachableError(
+    `${name} is offline. This chat continues when the computer is on and Docker runs.`,
+  );
 }
 
 /** Sends one encrypted command to a linked computer and waits for its answer. */
@@ -45,10 +43,12 @@ export class ConvexComputerTransport implements ComputerTransport {
       { id: computerId },
     );
     if (!computer) {
-      throw new Error("This chat's computer was removed from Eva.");
+      throw new ComputerUnreachableError(
+        "This chat's computer was removed from Eva.",
+      );
     }
     if (Date.now() - (computer.lastSeenAt ?? 0) > COMPUTER_OFFLINE_MS) {
-      throw new ComputerOfflineError(computer.name);
+      throw offline(computer.name);
     }
     if (request.op === "create" && computer.setup?.kind === "failed") {
       throw new Error(
@@ -92,7 +92,7 @@ export class ConvexComputerTransport implements ComputerTransport {
       const state = await this.ctx.runQuery(internal.computers.commandState, {
         id,
       });
-      if (!state) throw new ComputerOfflineError(name);
+      if (!state) throw offline(name);
       if (state.kind === "answered") return state.reply;
       if (state.kind === "answeredInFile") {
         const file = await this.ctx.storage.get(state.file);
@@ -101,7 +101,7 @@ export class ConvexComputerTransport implements ComputerTransport {
       }
       const waited = Date.now() - sentAt;
       if (state.kind === "waiting" && waited > PICK_UP_MS) {
-        throw new ComputerOfflineError(name);
+        throw offline(name);
       }
       if (waited > timeoutMs) {
         const detail = `${name}: no answer after ${Math.round(timeoutMs / 1000)} s`;

@@ -36,7 +36,13 @@ function ready(child: ChildProcess): Promise<string> {
     const fail = (reason: string) => {
       clearTimeout(timer);
       child.kill();
-      reject(new Error(`The tunnel did not start (${reason}): ${log.slice(-300)}`));
+      reject(
+        new Error(
+          /\b429\b/.test(log)
+            ? "Cloudflare refuses new tunnels from this network for now. Try again in some minutes."
+            : `The tunnel did not start (${reason}): ${log.slice(-1_000)}`,
+        ),
+      );
     };
     child.on("error", (error) => fail(error.message));
     child.on("exit", (code) => fail(`exit ${code}`));

@@ -5,7 +5,7 @@ import { action } from "./_generated/server";
 import { resolveSandboxCredentials } from "./envVarResolver";
 import { getSandboxHandle } from "./_sandbox_runtime/helpers";
 import { ownerArg, resolveOwner } from "./_pty/owners";
-import { getActionRepoWithAccess } from "./functions";
+import { assertActionSandboxAccess } from "./functions";
 import { internal } from "./_generated/api";
 import { ensureSharedTerminal } from "./_pty/sharedTerminal";
 
@@ -42,7 +42,7 @@ export const connectPty = action({
     if (!identity) throw new Error("Not authenticated");
 
     const resolved = await resolveOwner(ctx, args.owner);
-    await getActionRepoWithAccess(ctx, resolved.repoId);
+    await assertActionSandboxAccess(ctx, resolved.repoId, resolved.sandboxId);
     if (resolved.isStoppingOrClosed) {
       throw new Error("Sandbox is not running. Start the sandbox first.");
     }
@@ -87,7 +87,7 @@ export const resizePty = action({
     if (!identity) throw new Error("Not authenticated");
 
     const resolved = await resolveOwner(ctx, args.owner);
-    await getActionRepoWithAccess(ctx, resolved.repoId);
+    await assertActionSandboxAccess(ctx, resolved.repoId, resolved.sandboxId);
     return null;
   },
 });
@@ -103,7 +103,7 @@ export const disconnectPty = action({
     if (!identity) throw new Error("Not authenticated");
 
     const resolved = await resolveOwner(ctx, args.owner);
-    await getActionRepoWithAccess(ctx, resolved.repoId);
+    await assertActionSandboxAccess(ctx, resolved.repoId, resolved.sandboxId);
     return null;
   },
 });

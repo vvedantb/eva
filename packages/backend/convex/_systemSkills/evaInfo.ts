@@ -136,10 +136,10 @@ A chat can run on the user's own computer instead of in the cloud.
 - Add one in [Computers](/settings/computers): select Add computer, name it, and run the command it shows on that computer. The computer needs Docker (macOS, Linux or Windows). The command is shown once. The first set-up takes some minutes; the row then says Online.
 - To use it, pick the computer in the New dialog, in the chip that says Cloud. The chip shows once a computer is added. An offline computer is greyed out.
 - The chat stays on that computer. Only its owner can see or open the chat, and it cannot join a project, the board or a schedule.
-- Each chat has its own container with its own clone, so it does not touch the user's files. It uses the AI account chosen in Eva, and gets the app's environment variables. It can reach the computer's local network. Docker does not work inside such a chat.
+- Each chat has its own container with its own clone, so it does not touch the user's files. It uses the AI account chosen in Eva, and gets the app's environment variables. It can reach the computer's local network, but not another chat. Docker does not work inside such a chat. Previews and the terminal use free Cloudflare tunnels: when many are opened in a short time, Cloudflare refuses new ones for some minutes.
 - It starts from a clean clone, with no snapshot, so the first start is slower. An app that limits which hosts its sandboxes can reach cannot use a computer.
-- If the computer is offline, the chat says so, and a waiting message runs when the computer is back. Keep the computer awake while the agent works.
-- Remove ends Eva's access at once. Chats on that computer can no longer run. Their files stay in Docker containers whose names start with \`eva-\`.
+- If the computer is offline, the chat says so, and a waiting message runs when the computer is back. If the set-up fails, the computer tries again by itself. Keep the computer awake while the agent works.
+- Remove ends Eva's access at once and stops the chats on that computer. Their files stay in Docker containers whose names start with \`eva-\`.
 
 Tabs beside the chat:
 - Properties: the session's status, priority, base branch, labels and project. On the phone it is a tab above the chat.

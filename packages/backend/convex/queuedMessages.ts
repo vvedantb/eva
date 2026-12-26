@@ -1,7 +1,7 @@
 import { v, type Infer } from "convex/values";
 import { isAutomaticSend } from "@eva/shared";
 import { reclaimQueuedAttachments } from "./_queues/attachments";
-import { authMutation, authQuery, hasRepoAccess } from "./functions";
+import { authMutation, authQuery, hasChatParentAccess } from "./functions";
 import { aiModelValidator, queuedMessageFields } from "./validators";
 import { drainChatQueueQuietly } from "./_queues/helpers";
 import { steerQueuedMessage } from "./_chat/steer";
@@ -48,7 +48,7 @@ export const listByParent = authQuery({
     if (!parent || !parent.repoId) {
       return [];
     }
-    if (!(await hasRepoAccess(ctx.db, parent.repoId, ctx.userId))) {
+    if (!(await hasChatParentAccess(ctx.db, parent, ctx.userId))) {
       return [];
     }
     const rows = await ctx.db
@@ -79,7 +79,7 @@ export const update = authMutation({
     if (!parent || !parent.repoId) {
       throw new Error("Queued message parent not found");
     }
-    if (!(await hasRepoAccess(ctx.db, parent.repoId, ctx.userId))) {
+    if (!(await hasChatParentAccess(ctx.db, parent, ctx.userId))) {
       throw new Error("Not authorized");
     }
 
@@ -117,7 +117,7 @@ export const steer = authMutation({
     if (!parent || !parent.repoId) {
       return null;
     }
-    if (!(await hasRepoAccess(ctx.db, parent.repoId, ctx.userId))) {
+    if (!(await hasChatParentAccess(ctx.db, parent, ctx.userId))) {
       throw new Error("Not authorized");
     }
     await steerQueuedMessage(ctx, queuedMessage);
@@ -146,7 +146,7 @@ export const remove = authMutation({
     if (!parent || !parent.repoId) {
       return false;
     }
-    if (!(await hasRepoAccess(ctx.db, parent.repoId, ctx.userId))) {
+    if (!(await hasChatParentAccess(ctx.db, parent, ctx.userId))) {
       throw new Error("Not authorized");
     }
 
@@ -178,7 +178,7 @@ export const switchCredential = authMutation({
     if (!parent || !parent.repoId) {
       throw new Error("Queued message parent not found");
     }
-    if (!(await hasRepoAccess(ctx.db, parent.repoId, ctx.userId))) {
+    if (!(await hasChatParentAccess(ctx.db, parent, ctx.userId))) {
       throw new Error("Not authorized");
     }
 
@@ -217,7 +217,7 @@ export const reorder = authMutation({
     if (!parent || !parent.repoId) {
       throw new Error("Queued message parent not found");
     }
-    if (!(await hasRepoAccess(ctx.db, parent.repoId, ctx.userId))) {
+    if (!(await hasChatParentAccess(ctx.db, parent, ctx.userId))) {
       throw new Error("Not authorized");
     }
 

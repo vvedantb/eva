@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
+import { hostname } from "node:os";
 import { request, type IncomingMessage } from "node:http";
 import { z } from "zod";
 import {
@@ -8,7 +9,7 @@ import {
 import { DOCKERFILE } from "./image";
 
 const SOCKET = "/var/run/docker.sock";
-const NETWORK = "eva";
+const SUBNET_TRIES = 12;
 const TAR_BLOCK = 512;
 const EXEC_FRAME_HEADER = 8;
 
@@ -67,7 +68,7 @@ function open(
       {
         socketPath: SOCKET,
         method,
-        path: `/v1.44${path}`,
+        path,
         headers: payload
           ? {
               "content-type": Buffer.isBuffer(body)
@@ -155,15 +156,43 @@ async function removeOldImages(): Promise<void> {
   }
 }
 
-/** Puts the runner on the same network as the chats, to reach their ports. */
-export async function joinNetwork(self: string): Promise<void> {
-  try {
-    await call("POST", "/networks/create", { Name: NETWORK, CheckDuplicate: true });
-  } catch (error) {
-    if (!isStatus(error, 409)) throw error;
+async function createNetwork(name: string): Promise<void> {
+  for (let tries = 1; ; tries += 1) {
+    const Subnet = `10.${randomInt(200, 250)}.${randomInt(256)}.${randomInt(32) * 8}/29`;
+    try {
+      await call("POST", "/networks/create", {
+        Name: name,
+        Labels: { [COMPUTER_CONTAINER_LABEL]: "true" },
+        IPAM: { Config: [{ Subnet }] },
+      });
+      return;
+    } catch (error) {
+      if (tries === SUBNET_TRIES || !isOverlapError(error)) throw error;
+    }
   }
+}
+
+function isOverlapError(error: unknown): boolean {
+  return error instanceof DockerError && /overlap/i.test(error.message);
+}
+
+async function removeNetwork(name: string): Promise<void> {
+  await call("POST", `/networks/${name}/disconnect`, {
+    Container: hostname(),
+    Force: true,
+  }).catch(() => undefined);
+  await call("DELETE", `/networks/${name}`).catch(() => undefined);
+}
+
+/**
+ * Puts the runner on a chat's network, to reach the ports of that chat. Each
+ * chat has a network of its own, so no chat can reach another. Docker's own
+ * address pool ends after about 30 networks, so each one takes a small range.
+ */
+export async function joinNetwork(name: string): Promise<void> {
+  await ownContainer(name);
   try {
-    await call("POST", `/networks/${NETWORK}/connect`, { Container: self });
+    await call("POST", `/networks/${name}/connect`, { Container: hostname() });
   } catch (error) {
     if (!isStatus(error, 403) && !isStatus(error, 409)) throw error;
   }
@@ -246,21 +275,23 @@ async function createStarted(
   image: string,
   limits: { NanoCpus?: number; Memory?: number },
 ): Promise<void> {
-  await call("POST", `/containers/create?name=${name}`, {
-    Image: image,
-    Cmd: ["sleep", "infinity"],
-    Labels: labels,
-    HostConfig: {
-      Init: true,
-      NetworkMode: NETWORK,
-      ShmSize: 1024 ** 3,
-      ...limits,
-    },
-  });
+  await createNetwork(name);
   try {
+    await call("POST", `/containers/create?name=${name}`, {
+      Image: image,
+      Cmd: ["sleep", "infinity"],
+      Labels: labels,
+      HostConfig: {
+        Init: true,
+        NetworkMode: name,
+        ShmSize: 1024 ** 3,
+        ...limits,
+      },
+    });
     await start(name);
   } catch (error) {
-    await remove(name);
+    await call("DELETE", `/containers/${name}?force=true&v=true`).catch(() => undefined);
+    await removeNetwork(name);
     throw error;
   }
 }
@@ -286,6 +317,7 @@ export async function stop(name: string): Promise<void> {
 export async function remove(name: string): Promise<void> {
   await ownContainer(name);
   await call("DELETE", `/containers/${name}?force=true&v=true`);
+  await removeNetwork(name);
 }
 
 function joinFrames(stream: Buffer): string {

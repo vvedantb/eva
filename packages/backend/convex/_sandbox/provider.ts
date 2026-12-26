@@ -281,3 +281,14 @@ export class SandboxProviderError extends Error {
     this.detail = options.detail;
   }
 }
+
+/**
+ * A person's computer that is off or was removed from Eva. Nothing on it can be
+ * reached now, so there is nothing for Eva to stop.
+ */
+export class ComputerUnreachableError extends SandboxProviderError {
+  constructor(detail: string) {
+    super(detail, { detail });
+    this.name = "ComputerUnreachableError";
+  }
+}

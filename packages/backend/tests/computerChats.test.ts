@@ -1,5 +1,5 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { hashComputerToken } from "@eva/shared/computerProtocol";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
@@ -44,7 +44,7 @@ async function fixture() {
     });
     const inCloud = await insertStandaloneSession(ctx.db, { ...shared, title: "Cloud", numId: 2 });
     const chatId = await ctx.db.insert("sessionChats", { sessionId: onComputer, repoId, userId: ownerId });
-    return { repoId, computerId, sandboxId, onComputer, inCloud, chatId };
+    return { ownerId, repoId, computerId, sandboxId, onComputer, inCloud, chatId };
   });
   return {
     t,
@@ -53,6 +53,14 @@ async function fixture() {
     teammate: t.withIdentity({ subject: TEAMMATE }),
   };
 }
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("chats on a person's own computer", () => {
   test("a teammate opens the cloud chat but cannot see, open or drive the computer one", async () => {
@@ -72,6 +80,56 @@ describe("chats on a person's own computer", () => {
     expect(await owner.query(api.computers.ownsSandbox, { sandboxId })).toBe(true);
   });
 
+  test("no other door to the chat opens for a teammate: its number, messages, queue, questions, title or preview", async () => {
+    const { t, owner, teammate, ownerId, repoId, sandboxId, onComputer, chatId } = await fixture();
+    const queuedId = await t.run(async (ctx) => {
+      await ctx.db.insert("pendingQuestions", {
+        entityId: chatId,
+        toolUseId: "ask",
+        payload: "[]",
+        createdAt: 0,
+      });
+      return await ctx.db.insert("queuedMessages", {
+        parentId: chatId,
+        content: "next",
+        createdAt: 0,
+        order: 0,
+        userId: ownerId,
+      });
+    });
+    const target = String(onComputer);
+    const reads = (person: typeof owner) => [
+      person.query(api.sessions.getByNumId, { repoId, numId: 1 }),
+      person.query(api.chats.get, { target }),
+      person.query(api.queuedMessages.listByParent, { parentId: chatId }).then((rows) => rows[0] ?? null),
+      person.query(api.pendingQuestions.getActive, { entityId: chatId }),
+      person.query(api.sandboxWake.getWakeTarget, { kind: "session", id: target }),
+      person.query(api.sessions.canOpen, { id: onComputer }).then((allowed) => allowed || null),
+    ];
+    for (const seen of await Promise.all(reads(owner))) expect(seen).not.toBeNull();
+    for (const seen of await Promise.all(reads(teammate))) expect(seen).toBeNull();
+
+    const refused = [
+      () => teammate.mutation(api.chats.send, { target, message: "hi", timeZone: "UTC" }),
+      () => teammate.mutation(api.queuedMessages.update, { id: queuedId, content: "mine" }),
+      () => teammate.mutation(api.queuedMessages.remove, { id: queuedId }),
+      () =>
+        teammate.mutation(api.sandboxGit.reportBranch, {
+          target: { kind: "session", sessionId: onComputer },
+          branch: "mine",
+        }),
+      () => teammate.action(api.textGen.regenerateSessionTitle, { sessionId: onComputer }),
+      () =>
+        teammate.action(api.pty.connectPty, {
+          owner: { kind: "session", sessionId: onComputer },
+          cols: 80,
+          rows: 24,
+        }),
+      () => teammate.query(api.sandboxWake.iframeAccess, { sandboxId, repoId }),
+    ];
+    for (const call of refused) await expect(call()).rejects.toThrow("Not authorized");
+  });
+
   test("a teammate cannot see, use, rename or remove the computer", async () => {
     const { owner, teammate, repoId, computerId } = await fixture();
     expect(await teammate.query(api.computers.list, {})).toEqual([]);
@@ -83,6 +141,55 @@ describe("chats on a person's own computer", () => {
     ];
     for (const call of refused) await expect(call()).rejects.toThrow("Computer not found");
     expect(await owner.query(api.computers.list, {})).toHaveLength(1);
+  });
+
+  test("an answer without the computer's token, or to no command, leaves stored files alone", async () => {
+    const { t, computerId } = await fixture();
+    const file = await t.run((ctx) => ctx.storage.store(new Blob(["someone's file"])));
+    const id = await t.mutation(internal.computers.enqueue, { computerId, request: new ArrayBuffer(1) });
+    const reply = new ArrayBuffer(1);
+    await t.mutation(api.computers.answer, { token: "b".repeat(64), id, reply });
+    await t.mutation(api.computers.answer, { token: TOKEN, id, reply });
+    expect(await t.query(internal.computers.commandState, { id })).toEqual({ kind: "waiting" });
+
+    const post = (token: string) =>
+      t.fetch(`/computer/answer?command=${id}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: "sealed",
+      });
+    expect((await post(TOKEN)).status).toBe(404);
+    await t.mutation(api.computers.claim, { token: TOKEN, id });
+    expect((await post("b".repeat(64))).status).toBe(404);
+    expect((await post(TOKEN)).status).toBe(204);
+    expect((await t.query(internal.computers.commandState, { id }))?.kind).toBe("answeredInFile");
+    expect(await t.run((ctx) => ctx.db.system.get("_storage", file))).not.toBeNull();
+  });
+
+  test("removing a computer stops its chats, so their containers lose Git and Eva access", async () => {
+    const { t, owner, computerId, onComputer, inCloud } = await fixture();
+    await t.run(async (ctx) => {
+      await ctx.db.patch(onComputer, { status: "active" });
+      await ctx.db.patch(inCloud, { status: "active" });
+    });
+    await owner.mutation(api.computers.remove, { computerId });
+    const status = (id: typeof onComputer) => t.run(async (ctx) => (await ctx.db.get(id))?.status);
+    expect(await status(onComputer)).toBe("stopping");
+    expect(await status(inCloud)).toBe("active");
+  });
+
+  test("a chat sleeps when its computer goes offline, and stays awake while it answers", async () => {
+    const { t, computerId, onComputer } = await fixture();
+    const status = () => t.run(async (ctx) => (await ctx.db.get(onComputer))?.status);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(onComputer, { status: "active" });
+      await ctx.db.patch(computerId, { lastSeenAt: Date.now() });
+    });
+    await t.mutation(internal.computers.closeOfflineChats, {});
+    expect(await status()).toBe("active");
+    await t.run((ctx) => ctx.db.patch(computerId, { lastSeenAt: 0 }));
+    await t.mutation(internal.computers.closeOfflineChats, {});
+    expect(await status()).toBe("stopping");
   });
 
   test("removing a computer ends its access and drops its waiting commands", async () => {

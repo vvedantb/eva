@@ -1748,7 +1748,7 @@ export const handleCompletion = authMutation({
     await recordCompletionLog(ctx, {
       entityType: "session",
       entityId: String(chat._id),
-      entityTitle: session.title,
+      entityTitle: session.computerId ? "Chat on a computer" : session.title,
       repoId: session.repoId,
       rawResultEvent: args.rawResultEvent,
     });
