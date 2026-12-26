@@ -99,6 +99,10 @@ async function commands(handle: SandboxHandle) {
     await new Promise((resolve) => setTimeout(resolve, 3_500));
     return same(await out(handle, "cat /tmp/late"), "late");
   });
+  await expect("node, npm and corepack work, also with sudo", async () =>
+    same(await out(handle, "for c in 'node -v' 'npm -v' 'corepack -v' 'sudo npm -v'; do $c >/dev/null 2>&1 && echo ok; done"), "ok\nok\nok\nok"));
+  await expect("the workspace, home and /tmp have at least 25 GB free", async () =>
+    same(await out(handle, "df -Pm /tmp/repo $HOME /vercel/sandbox /tmp | awk 'NR>1 && $4 < 25000 {print $6}'"), ""));
   await expect("swap turns on and off", async () => {
     const on = await ensureSwapFile(handle);
     const off = await releaseSwapFile(handle);
@@ -187,7 +191,7 @@ async function lifecycleGroup(handle: SandboxHandle) {
   await expect("start resumes, twice, with files, users and Docker data", async () => {
     await handle.start(120, { resumeAfterStop: true });
     await handle.start(120);
-    return same(await out(handle, "cat /tmp/repo/f /home/vercel-sandbox/f /vercel/sandbox/f /tmp/claude-config/f; docker run --rm -v vol:/data alpine cat /data/row; sudo whoami", 90), "kept\nkept\nkept\nkept\nrow\nroot");
+    return same(await out(handle, "cat /tmp/repo/f /home/vercel-sandbox/f /vercel/sandbox/f /tmp/claude-config/f; [ $(df -Pm /tmp/repo | awk 'NR>1 {print $4}') -gt 25000 ] && echo large; docker run --rm -v vol:/data alpine cat /data/row; sudo whoami", 90), "kept\nkept\nkept\nkept\nlarge\nrow\nroot");
   });
   await expect("the sandbox is listed with its labels", async () => {
     for await (const row of client.list()) if (row.id === handle.id) return row.labels?.[SANDBOX_TAG.purpose] === "contract" && row.state === "running";

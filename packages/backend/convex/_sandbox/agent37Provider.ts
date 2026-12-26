@@ -50,6 +50,10 @@ const EVA_MARKER = "eva.sandbox";
 const SNAPSHOT_PREFIX = "eva-";
 
 const USER = "vercel-sandbox";
+const START_FILE = "/root/eva-start.sh";
+const READY_FILE = "/run/eva-ready";
+const NODE_VERSION = "v24.24.0";
+const DATA_DIR = "/root/eva-disk";
 const SWAP_FILE = "/root/eva-swapfile";
 
 const POLL_MS = 500;
@@ -271,14 +275,31 @@ const STOP_IMAGE_DESKTOP = [
   "true",
 ];
 
-const START_SCRIPT = [...WAIT_FOR_IMAGE_DOCKER, ...STOP_IMAGE_DESKTOP].join(
-  "\n",
-);
+const USE_LARGE_DISK = [
+  `for d in /tmp /vercel /home/${USER}; do`,
+  '  mountpoint -q "$d" && continue',
+  `  mkdir -p "$d" "${DATA_DIR}$d"`,
+  `  chown --reference="$d" "${DATA_DIR}$d" && chmod --reference="$d" "${DATA_DIR}$d"`,
+  `  [ -e "${DATA_DIR}$d/.eva-moved" ] || { cp -a "$d/." "${DATA_DIR}$d/" && touch "${DATA_DIR}$d/.eva-moved"; } || exit 1`,
+  `  mount --bind "${DATA_DIR}$d" "$d" || exit 1`,
+  "done",
+];
+
+const START_SCRIPT = [
+  ...WAIT_FOR_IMAGE_DOCKER,
+  ...STOP_IMAGE_DESKTOP,
+  ...USE_LARGE_DISK,
+  `touch ${READY_FILE}`,
+].join("\n");
+
+const ENSURE_STARTED = `[ -e ${READY_FILE} ] || flock /run/eva-start.lock sh ${START_FILE} >&2 || exit 1`;
 
 const FIRST_START_SCRIPT = [
   `id ${USER} >/dev/null 2>&1 || useradd -m -s /bin/bash ${USER}`,
   `echo '${USER} ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/eva && chmod 440 /etc/sudoers.d/eva`,
   `install -d -o ${USER} -g ${USER} /vercel /vercel/sandbox /tmp/repo`,
+  `command -v npm >/dev/null 2>&1 || { curl -fsSL --retry 3 https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-x64.tar.gz | tar -xz -C /usr/local --strip-components=1 --no-same-owner && command -v npm >/dev/null; }`,
+  `printf %s ${quote(START_SCRIPT)} > ${START_FILE}`,
 ].join(" && ");
 
 class Agent37SandboxHandle implements SandboxHandle {
@@ -366,7 +387,7 @@ class Agent37SandboxHandle implements SandboxHandle {
   ): Promise<SandboxExecResult> {
     const seconds = opts?.timeoutSeconds ?? DEFAULT_EXEC_SECONDS;
     return await this.runAsRoot(
-      `timeout -k 5 ${seconds} ${this.shell(cmd, opts)} </dev/null`,
+      `${ENSURE_STARTED}; timeout -k 5 ${seconds} ${this.shell(cmd, opts)} </dev/null`,
       seconds,
     );
   }
@@ -379,7 +400,7 @@ class Agent37SandboxHandle implements SandboxHandle {
       {
         exec: true,
         body: {
-          command: `${this.shell(cmd, opts)} </dev/null >/dev/null 2>&1`,
+          command: `${ENSURE_STARTED}; ${this.shell(cmd, opts)} </dev/null >/dev/null 2>&1`,
           user: "root",
           background: true,
           name: randomUUID(),
@@ -401,6 +422,7 @@ class Agent37SandboxHandle implements SandboxHandle {
         [
           ...(first
             ? [
+                ENSURE_STARTED,
                 `[ -d ${folder} ] || sudo -u ${USER} mkdir -p ${folder} 2>/dev/null || mkdir -p ${folder}`,
               ]
             : []),
@@ -490,7 +512,7 @@ class Agent37SandboxHandle implements SandboxHandle {
       );
     }
     await this.waitFor("running", Math.max(1_000, deadline - Date.now()));
-    await this.prepare(START_SCRIPT);
+    await this.prepare(ENSURE_STARTED);
   }
 
   async stop(): Promise<void> {
@@ -644,7 +666,7 @@ class Agent37SandboxClient implements SandboxClient {
       }
       await handle.waitFor("running", CREATE_TIMEOUT_MS);
       await handle.prepare(FIRST_START_SCRIPT);
-      await handle.prepare(START_SCRIPT);
+      await handle.prepare(ENSURE_STARTED);
     } catch (error) {
       await handle.delete();
       throw error;
@@ -793,6 +815,10 @@ class Agent37SandboxClient implements SandboxClient {
  *   calls repeat until their time limit.
  * - The image runs its own Docker and desktop. Eva keeps the first and
  *   replaces the second.
+ * - The disk that an instance asks for is mounted on `/root`; the root file
+ *   system has 10 GB. The folders that grow are bind-mounted from `/root` at
+ *   every start, also when the host restarted the instance by itself.
+ * - The image's Node has no `npm`, so the first start installs Eva's own.
  * - Commands run as the user and home that Eva's shared scripts know from
  *   Vercel. The image default is root.
  * - A sweep sees only sandboxes that carry Eva's marker and snapshots that
