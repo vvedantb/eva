@@ -1,4 +1,5 @@
 import { api } from "@eva/backend";
+import { repoDisplayLabel } from "@eva/shared";
 import { inboxRows, type InboxRow } from "@eva/shared/inbox";
 import { IconInbox } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
@@ -74,7 +75,7 @@ function InboxSection() {
   const rows: InboxRow[] | undefined = waiting && inboxRows(waiting);
   const repos = useQuery(api.githubRepos.list, {});
   const repoById = new Map<string, InboxRepo>(
-    (repos ?? []).map((repo) => [String(repo._id), { label: repo.label ?? repo.name, logoUrl: repo.logoUrl }]),
+    (repos ?? []).map((repo) => [String(repo._id), { label: repoDisplayLabel(repo), logoUrl: repo.logoUrl }]),
   );
   const dismiss = useDismissNotification();
   const largerText = useLargerText();
