@@ -5,6 +5,7 @@ import type { Plugin } from "vite";
  * features (drag, layout projection) land in the initial bundle. Its underlying
  * `framer-motion` entry has the same exports the app uses and splits correctly.
  * Build only, because dev pre-bundles `motion/react` and has no size budget.
+ * framer-motion is resolved from the facade: only `motion` depends on it.
  */
 export function motionEntry(): Plugin {
   return {
@@ -17,7 +18,6 @@ export function motionEntry(): Plugin {
         ...options,
         skipSelf: true,
       });
-      // Resolved from the facade: only `motion` depends on framer-motion.
       return facade && this.resolve("framer-motion", facade.id, options);
     },
   };
