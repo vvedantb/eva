@@ -6,5 +6,5 @@
 
 ## After
 
-- Eva keeps the output in a file in the sandbox and reads a long one in parts. If a part is missing, the command fails with a clear error.
-- `scripts/sandbox-contract/run.ts` checks 3 MB of output on every provider.
+- Eva keeps the output in the sandbox's memory, up to 20 MB, and reads a long one in parts. If a part is missing, the command fails with a clear error.
+- `scripts/sandbox-contract/run.ts` checks 3 MB of output on every provider, and a command on a full disk.

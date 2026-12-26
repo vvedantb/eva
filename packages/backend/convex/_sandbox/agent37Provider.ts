@@ -70,6 +70,7 @@ const EXEC_GRACE_MS = 10_000;
 const MAX_REQUEST_BYTES = 1_000_000;
 const MAX_REPLY_BYTES = 400_000;
 const READ_CHUNK_BYTES = 300_000;
+const MAX_OUTPUT_BYTES = 20_000_000;
 const WRITE_CHUNK_CHARS = MAX_REQUEST_BYTES * 0.7;
 
 const instanceSchema = z.object({
@@ -321,7 +322,7 @@ class Agent37SandboxHandle implements SandboxHandle {
     const parts: Buffer[] = [];
     for (const start of starts) {
       const part = await this.runAsRoot(
-        `set -o pipefail; tail -c +${start + 1} ${file} | head -c ${Math.min(READ_CHUNK_BYTES, bytes - start)} | base64 -w0`,
+        `tail -c +${start + 1} ${file} | head -c ${Math.min(READ_CHUNK_BYTES, bytes - start)} | base64 -w0`,
         60,
       );
       parts.push(Buffer.from(part.output, "base64"));
@@ -340,12 +341,12 @@ class Agent37SandboxHandle implements SandboxHandle {
     opts?: SandboxExecOptions,
   ): Promise<SandboxExecResult> {
     const seconds = opts?.timeoutSeconds ?? DEFAULT_EXEC_SECONDS;
-    const file = `/root/.eva-output-${randomUUID()}`;
+    const file = `/dev/shm/.eva-output-${randomUUID()}`;
     const { exitCode, output } = await this.runAsRoot(
       [
         ENSURE_STARTED,
-        `timeout -k 5 ${seconds} ${asSandboxUser(cmd, opts)} </dev/null >${file} 2>&1`,
-        "code=$?",
+        `{ timeout -k 5 ${seconds} ${asSandboxUser(cmd, opts)} </dev/null 2>&1; echo $? >${file}.code; } | (umask 077; head -c ${MAX_OUTPUT_BYTES + 1} >${file}; cat >/dev/null)`,
+        `code=$(cat ${file}.code); rm -f ${file}.code`,
         `size=$(stat -c %s ${file})`,
         `if [ "$size" -le ${MAX_REPLY_BYTES} ]; then echo; cat ${file}; rm -f ${file}; else echo "$size"; fi`,
         "exit $code",
@@ -357,6 +358,11 @@ class Agent37SandboxHandle implements SandboxHandle {
     const longBytes = Number(header[1]);
     if (!longBytes) return { exitCode, output: output.slice(1) };
     try {
+      if (longBytes > MAX_OUTPUT_BYTES) {
+        throw new Error(
+          `a command on ${this.id} wrote more than ${MAX_OUTPUT_BYTES / 1e6} MB of output`,
+        );
+      }
       return { exitCode, output: await this.readOutput(file, longBytes) };
     } finally {
       await this.runAsRoot(`rm -f ${file}`, 30).catch(() => null);
