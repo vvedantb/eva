@@ -115,6 +115,8 @@ async function commands(handle: SandboxHandle) {
   });
   await expect("node, npm and corepack work, also with sudo", async () =>
     same(await out(handle, "for c in 'node -v' 'npm -v' 'corepack -v' 'sudo npm -v'; do $c >/dev/null 2>&1 && echo ok; done"), "ok\nok\nok\nok"));
+  await expect("the user installs global npm packages, as Eva's clone step does", async () =>
+    same((await out(handle, "npm install -g pnpm && npm install -g yarn && pnpm -v >/dev/null && yarn -v >/dev/null && echo ok", 90)).split("\n").at(-1), "ok"));
   await expect("the workspace, home and /tmp have at least 25 GB free", async () =>
     same(await out(handle, "df -Pm /tmp/repo $HOME /vercel/sandbox /tmp | awk 'NR>1 && $4 < 25000 {print $6}'"), ""));
   if (onComputer) return;

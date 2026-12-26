@@ -26,12 +26,16 @@ export function asSandboxUser(cmd: string, opts?: SandboxExecOptions): string {
 
 const NODE_VERSION = "v24.24.0";
 
-/** Turns a plain Ubuntu image into one that has Vercel's user, folders and Node. */
+/**
+ * Turns a plain Ubuntu image into one that has Vercel's user, folders and Node.
+ * As on Vercel, the user may install global npm packages: Eva's clone step does.
+ */
 export const PREPARE_IMAGE = [
   `id ${SANDBOX_USER} >/dev/null 2>&1 || useradd -m -s /bin/bash ${SANDBOX_USER}`,
   `echo '${SANDBOX_USER} ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/eva && chmod 440 /etc/sudoers.d/eva`,
   `install -d -o ${SANDBOX_USER} -g ${SANDBOX_USER} /vercel /vercel/sandbox /tmp/repo`,
   `command -v npm >/dev/null 2>&1 || { curl -fsSL --retry 3 https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-x64.tar.gz | tar -xz -C /usr/local --strip-components=1 --no-same-owner && command -v npm >/dev/null; }`,
+  `NPM_DIR=$(cd / && sudo -H -u ${SANDBOX_USER} bash -lc "npm prefix -g") && mkdir -p "$NPM_DIR/lib/node_modules" "$NPM_DIR/bin" && chown -R ${SANDBOX_USER}: "$NPM_DIR/lib/node_modules" && chown ${SANDBOX_USER}: "$NPM_DIR/bin"`,
 ].join(" && ");
 
 export const OPEN_DOCKER_SOCKET = [

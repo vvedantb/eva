@@ -8,6 +8,7 @@
 
 - "Sandbox provider" in the app's Repository settings also offers boat, once `BOAT_API_KEY` is set on the app or its team. Existing chats stay on their provider.
 - The key has its own slot in environment variables and stays out of sandboxes.
+- Agent37: a chat on an app that uses pnpm or yarn starts. Its user could not install global npm packages, so the clone step failed and the sandbox was deleted.
 
 ## Decisions
 
