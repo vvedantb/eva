@@ -8,8 +8,6 @@ on:
       - "packages/backend/computer-setup/**"
       - "packages/backend/convex/_computers/setupScript.ts"
       - ".github/workflows/computer-setup.yml"
-  push:
-    branches: ["eva/session-n976x42ak382qexht521yybrmn8mv9wf-2-one-command-setup"]
 
 permissions:
   contents: read
