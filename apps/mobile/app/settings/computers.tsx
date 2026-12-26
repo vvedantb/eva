@@ -1,5 +1,11 @@
 import { api, type Id } from "@eva/backend";
-import { COMPUTER_COPY, computerStatus, computerSystemLabel } from "@eva/shared/computers";
+import {
+  COMPUTER_COPY,
+  SETUP_SYSTEMS,
+  computerStatus,
+  computerSystemLabel,
+  type SetupSystem,
+} from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
 import { IconDeviceLaptop, IconPencil, IconTrash } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/button";
@@ -25,13 +31,14 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { COMPUTER_CLOCK_MS } from "@/computers/clock";
 import { TextEntrySheet } from "@/settings/TextEntrySheet";
+import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { textColor, useScheme } from "@/ui/theme";
 
 type Target = { id: Id<"computers">; name: string };
 type Open =
   | { kind: "none" }
-  | { kind: "add" }
-  | { kind: "install"; command: string }
+  | { kind: "adding" }
+  | { kind: "install"; id: Id<"computers">; commands: Record<SetupSystem, string>; system: SetupSystem }
   | { kind: "menu" | "rename" | "remove"; target: Target };
 
 export default function ComputersSettingsScreen() {
@@ -46,6 +53,21 @@ export default function ComputersSettingsScreen() {
     if (!next) setOpen((current) => (current.kind === kind ? { kind: "none" } : current));
   };
   const target = "target" in open ? open.target : null;
+  const added = open.kind === "install" ? computers?.find(({ _id }) => _id === open.id) : undefined;
+  const addedStatus = added && computerStatus(added, now);
+  const add = () => {
+    setOpen({ kind: "adding" });
+    link({}).then(
+      ({ computerId, commands }) =>
+        setOpen((current) =>
+          current.kind === "adding" ? { kind: "install", id: computerId, commands, system: "windows" } : current,
+        ),
+      () => {
+        setOpen({ kind: "none" });
+        toast.error("Couldn't add the computer", { id: "computer-add" });
+      },
+    );
+  };
 
   return (
     <View className="flex-1">
@@ -54,7 +76,7 @@ export default function ComputersSettingsScreen() {
         <SettingsSection
           title="Your computers"
           action={
-            <Button size="sm" fullWidth={false} onPress={() => setOpen({ kind: "add" })}>
+            <Button size="sm" fullWidth={false} loading={open.kind === "adding"} onPress={add}>
               {COMPUTER_COPY.add}
             </Button>
           }
@@ -91,24 +113,6 @@ export default function ComputersSettingsScreen() {
         </SettingsSection>
       </ScreenContainer>
       <TextEntrySheet
-        open={open.kind === "add"}
-        onOpenChange={closeIf("add")}
-        title={COMPUTER_COPY.add}
-        placeholder="Old MacBook"
-        submitLabel="Next"
-        busyLabel="Adding…"
-        emptyError="Give it a name"
-        onSubmit={(name) =>
-          link({ name }).then(
-            ({ command }) => {
-              setOpen({ kind: "install", command });
-              return null;
-            },
-            () => "Couldn't add the computer",
-          )
-        }
-      />
-      <TextEntrySheet
         open={open.kind === "rename"}
         onOpenChange={closeIf("rename")}
         title="Rename computer"
@@ -129,22 +133,36 @@ export default function ComputersSettingsScreen() {
       <Sheet open={open.kind === "install"} onOpenChange={closeIf("install")}>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle>Install on the computer</SheetTitle>
+            <SheetTitle>{COMPUTER_COPY.add}</SheetTitle>
           </SheetHeader>
-          <SheetBody contentContainerClassName="gap-3">
-            <Text variant="muted" style={textColor(scheme, "muted")}>
-              {COMPUTER_COPY.install}
-            </Text>
-            <Text selectable className="font-mono text-xs" style={textColor(scheme)}>
-              {open.kind === "install" ? open.command : ""}
-            </Text>
+          <SheetBody>
+            {open.kind === "install" ? (
+              <View className="gap-3">
+                <SegmentedTabs
+                  value={open.system}
+                  options={SETUP_SYSTEMS}
+                  onChange={(system) => setOpen({ ...open, system })}
+                />
+                <Text variant="muted" style={textColor(scheme, "muted")}>
+                  {SETUP_SYSTEMS.find(({ value }) => value === open.system)?.steps}
+                </Text>
+                <Text selectable className="font-mono text-xs" style={textColor(scheme)}>
+                  {open.commands[open.system]}
+                </Text>
+                {added && addedStatus ? (
+                  <Text accessibilityLiveRegion="polite" className="text-sm" style={textColor(scheme)}>
+                    {addedStatus.kind === "unlinked" ? addedStatus.label : `${added.name}: ${addedStatus.label}`}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
           </SheetBody>
           <SheetFooter>
             <Button
               variant="outline"
               onPress={() => {
                 if (open.kind !== "install") return;
-                void Clipboard.setStringAsync(open.command).then(
+                void Clipboard.setStringAsync(open.commands[open.system]).then(
                   () => toast.success("Command copied"),
                   () => toast.error("Couldn't copy"),
                 );

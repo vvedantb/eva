@@ -8,6 +8,17 @@ export const COMPUTER_OFFLINE_MS = 70_000;
 
 export const COMPUTER_HEARTBEAT_MS = 25_000;
 
+/** A computer has this name until its set-up sends the name of the machine. */
+export const NEW_COMPUTER_NAME = "New computer";
+
+/** What the set-up command reports. An empty `problem` means that all is well. */
+export const computerProgressSchema = z.object({
+  name: z.string().transform((name) => name.trim().slice(0, 60)),
+  step: z.enum(["linux", "restart", "docker", "connect"]),
+  problem: z.string().transform((problem) => problem.trim().slice(0, 500)),
+});
+export type ComputerInstallStep = z.infer<typeof computerProgressSchema>["step"];
+
 const target = { name: z.string().regex(/^eva-(folder-)?[a-z0-9]+$/) };
 
 /** A folder of the computer, and the `owner/name` that it must be a clone of. */

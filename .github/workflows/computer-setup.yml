@@ -1,0 +1,45 @@
+# Runs the real set-up of a person's own computer, start to removal. Only for a
+# change to the set-up, because it installs WSL and Docker.
+name: Computer set-up
+
+on:
+  pull_request:
+    paths:
+      - "packages/backend/computer-setup/**"
+      - "packages/backend/convex/_computers/setupScript.ts"
+      - ".github/workflows/computer-setup.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.4"
+      - name: Remove WSL, so that the set-up must install it
+        run: |
+          $wsl = Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq 'Windows Subsystem for Linux'
+          Start-Process msiexec.exe -ArgumentList '/x', $wsl.PSChildName, '/qn', '/norestart' -Wait
+          if (Test-Path "$env:ProgramFiles\WSL\wsl.exe") { throw 'WSL is still there' }
+        shell: powershell
+      - run: packages/backend/computer-setup/test/windows.ps1
+        shell: powershell
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.4"
+      - name: Remove Docker, so that the set-up must install it
+        run: sudo apt-get purge -qq -y docker-ce docker-ce-cli containerd.io >/dev/null
+      - run: packages/backend/computer-setup/test/linux.sh

@@ -1,7 +1,7 @@
 import { convexTest } from "convex-test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { hashComputerToken } from "@eva/shared/computerProtocol";
+import { NEW_COMPUTER_NAME, hashComputerToken } from "@eva/shared/computerProtocol";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
@@ -271,14 +271,68 @@ describe("chats on a person's own computer", () => {
     expect(await status()).toBe("stopping");
   });
 
-  test("removing a computer ends its access and drops its waiting commands", async () => {
+  test("removing a computer ends its access, drops its waiting commands and tells it to clean up", async () => {
     const { t, owner, computerId } = await fixture();
     await t.mutation(internal.computers.enqueue, { computerId, request: new ArrayBuffer(1) });
     const before = await t.query(api.computers.inbox, { token: TOKEN });
-    expect(before?.commands).toHaveLength(1);
+    expect(before).toMatchObject({ kind: "linked", commands: [{}] });
     expect(await t.query(api.computers.inbox, { token: "b".repeat(64) })).toBeNull();
     await owner.mutation(api.computers.remove, { computerId });
-    expect(await t.query(api.computers.inbox, { token: TOKEN })).toBeNull();
+    expect(await t.query(api.computers.inbox, { token: TOKEN })).toEqual({ kind: "removed", computerId });
     expect(await t.run((ctx) => ctx.db.query("computerCommands").collect())).toEqual([]);
+  });
+
+  test("the set-up command reports its steps, names the computer once, and stops working after a removal", async () => {
+    const { t, owner, computerId } = await fixture();
+    process.env.CONVEX_CLOUD_URL ??= "https://eva.convex.cloud";
+    process.env.CONVEX_SITE_URL ??= "https://eva.convex.site";
+    await t.run((ctx) => ctx.db.patch(computerId, { name: NEW_COMPUTER_NAME }));
+    const headers = { Authorization: `Bearer ${TOKEN}` };
+    const report = (body: { name: string; step: string; problem: string }) =>
+      t.fetch("/computer/progress", { method: "POST", headers, body: JSON.stringify(body) });
+    const computer = async () => (await owner.query(api.computers.list, {}))[0];
+
+    expect((await report({ name: "OLD-LAPTOP", step: "docker", problem: "" })).status).toBe(204);
+    expect(await computer()).toMatchObject({
+      name: "OLD-LAPTOP",
+      setup: { kind: "installing", step: "docker" },
+    });
+    await owner.mutation(api.computers.rename, { computerId, name: "Shelf" });
+    await report({ name: "OLD-LAPTOP", step: "docker", problem: "No network" });
+    expect(await computer()).toMatchObject({
+      name: "Shelf",
+      setup: { kind: "failed", error: "No network" },
+    });
+    expect((await report({ name: "x", step: "format-disk", problem: "" })).status).toBe(400);
+
+    const script = async () => await (await t.fetch("/computer/setup/windows", { headers })).text();
+    expect(await script()).toContain(TOKEN);
+    expect(await script()).not.toMatch(/__[A-Z_]+__/);
+    await owner.mutation(api.computers.remove, { computerId });
+    expect(await script()).not.toContain(TOKEN);
+    expect(await script()).toContain("expired");
+    const cleanUp = await t.fetch("/computer/setup/keep-running", { headers });
+    expect(await cleanUp.text()).toContain("--unregister Eva");
+  });
+
+  test("a computer whose set-up nobody ran disappears after a day, and a used one stays", async () => {
+    const { t, owner, ownerId } = await fixture();
+    const add = (name: string, createdAt: number, lastSeenAt?: number) =>
+      t.run((ctx) =>
+        ctx.db.insert("computers", {
+          userId: ownerId,
+          name,
+          tokenHash: name,
+          sealedToken: "sealed",
+          createdAt,
+          lastSeenAt,
+        }),
+      );
+    await add("Just added", Date.now());
+    await add("Used", 0, 1);
+    await t.mutation(internal.computers.expireCommands, {});
+    const names = (await owner.query(api.computers.list, {})).map(({ name }) => name);
+    expect(names.sort()).toEqual(["Just added", "Used"]);
+    expect(await t.query(api.computers.inbox, { token: TOKEN })).toMatchObject({ kind: "removed" });
   });
 });

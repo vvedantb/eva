@@ -1,0 +1,37 @@
+# Keeps Eva's Linux running while the person is signed in, and the computer
+# awake while it is plugged in. When the person removes the computer in Eva,
+# this deletes everything that the setup made.
+$env:WSL_UTF8 = '1'
+$folder = Join-Path $env:LOCALAPPDATA 'Eva'
+$lidFile = Join-Path $folder 'lid'
+$wsl = Join-Path $env:ProgramFiles 'WSL\wsl.exe'
+$removed = 42
+
+$onlyOne = New-Object Threading.Mutex($false, 'EvaKeepRunning')
+if (-not $onlyOne.WaitOne(0)) { exit }
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -Namespace Eva -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);'
+$allowSleep = [uint32]2147483648
+$stayAwake = [uint32]2147483649
+
+function Remove-Eva {
+  & $wsl --unregister Eva
+  if (Test-Path $lidFile) {
+    powercfg.exe /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION (Get-Content $lidFile)
+    powercfg.exe /setactive SCHEME_CURRENT
+  }
+  Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'Eva' -ErrorAction SilentlyContinue
+  Remove-Item $folder -Recurse -Force
+}
+
+while ($true) {
+  $eva = Start-Process $wsl -ArgumentList '-d Eva -u root --exec /usr/local/bin/eva-run' -NoNewWindow -PassThru
+  $null = $eva.Handle
+  do {
+    $pluggedIn = [Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -ne 'Offline'
+    $null = [Eva.Power]::SetThreadExecutionState($(if ($pluggedIn) { $stayAwake } else { $allowSleep }))
+  } until ($eva.WaitForExit(30000))
+  if ($eva.ExitCode -eq $removed) { Remove-Eva; exit }
+  Start-Sleep 10
+}

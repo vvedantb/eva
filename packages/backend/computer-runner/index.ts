@@ -1,3 +1,4 @@
+import { existsSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { ConvexClient } from "convex/browser";
 import {
@@ -15,6 +16,8 @@ import * as docker from "./docker";
 import { messageOf, perform } from "./perform";
 
 declare const RUNNER_VERSION: string;
+
+const UNDO_SETUP_DIR = "/eva";
 
 const INLINE_REPLY_BYTES = 900_000;
 const FIRST_RETRY_MS = 60_000;
@@ -107,8 +110,14 @@ async function handle(id: Id<"computerCommands">, sealed: ArrayBuffer): Promise<
 
 async function onInbox(inbox: Inbox): Promise<void> {
   if (!inbox) {
-    console.log("This computer was removed from Eva. The runner and its chats stop.");
+    console.log("Eva does not know this computer. Its chats stop, and their files stay.");
     await docker.stopChats(() => true);
+    return;
+  }
+  if (inbox.kind === "removed") {
+    console.log("This computer was removed from Eva. Its chats and their files are deleted.");
+    await docker.removeEverything(inbox.computerId);
+    if (existsSync(UNDO_SETUP_DIR)) writeFileSync(`${UNDO_SETUP_DIR}/removed`, "");
     await docker.removeSelf(self);
     return;
   }

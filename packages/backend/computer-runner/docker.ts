@@ -44,6 +44,7 @@ const infoSchema = z.object({
   NCPU: z.number(),
   MemTotal: z.number(),
   OperatingSystem: z.string(),
+  KernelVersion: z.string(),
   OSType: z.string(),
   Architecture: z.string(),
 });
@@ -153,15 +154,15 @@ export async function ensureImage(): Promise<void> {
   } catch {
     throw new Error(`The image did not build: ${log.slice(-600)}`);
   }
-  await removeOldImages();
+  await removeImages(IMAGE);
 }
 
-async function removeOldImages(): Promise<void> {
+async function removeImages(except?: string): Promise<void> {
   const filters = encodeURIComponent(JSON.stringify({ reference: ["eva-chat"] }));
   const images = imagesSchema.parse(
     JSON.parse(await call("GET", `/images/json?filters=${filters}`)),
   );
-  const old = images.flatMap((image) => image.RepoTags).filter((tag) => tag !== IMAGE);
+  const old = images.flatMap((image) => image.RepoTags).filter((tag) => tag !== except);
   for (const tag of old) {
     await call("DELETE", `/images/${tag}`).catch(() => undefined);
   }
@@ -209,10 +210,18 @@ export async function joinNetwork(name: string): Promise<void> {
   }
 }
 
+async function dockerInfo(): Promise<z.infer<typeof infoSchema>> {
+  return infoSchema.parse(JSON.parse(await call("GET", "/info")));
+}
+
+const isDockerDesktop = (info: { OperatingSystem: string }) =>
+  info.OperatingSystem === "Docker Desktop";
+
 export async function systemInfo() {
-  const info = infoSchema.parse(JSON.parse(await call("GET", "/info")));
+  const info = await dockerInfo();
+  const inWindows = info.KernelVersion.includes("microsoft") && !isDockerDesktop(info);
   return {
-    platform: `${info.OperatingSystem} (${info.Architecture})`,
+    platform: `${inWindows ? "Windows" : info.OperatingSystem} (${info.Architecture})`,
     vcpus: info.NCPU,
     memoryGb: Math.round(info.MemTotal / 1024 ** 3),
   };
@@ -255,9 +264,7 @@ export async function create(options: {
   copyOf?: string;
   ownFolder?: OwnFolder;
 }): Promise<ComputerContainer> {
-  const { NCPU, MemTotal } = infoSchema.parse(
-    JSON.parse(await call("GET", "/info")),
-  );
+  const { NCPU, MemTotal } = await dockerInfo();
   const image = options.copyOf ? await copyImage(options.copyOf) : IMAGE;
   const mounts = options.ownFolder ? await lookAtFolder(options.ownFolder) : [];
   const limits = {
@@ -281,7 +288,8 @@ export async function create(options: {
 }
 
 async function lookAtFolder(folder: OwnFolder): Promise<Mount[]> {
-  const mounts = ownFolderMounts(folder, []);
+  const windowsDrives = isDockerDesktop(await dockerInfo()) ? "/run/desktop/mnt/host" : "/mnt";
+  const mounts = ownFolderMounts(folder, windowsDrives, []);
   const { Id } = idSchema.parse(
     JSON.parse(
       await call("POST", "/containers/create", {
@@ -302,7 +310,7 @@ async function lookAtFolder(folder: OwnFolder): Promise<Mount[]> {
     const logs = await open("GET", `/containers/${Id}/logs?stdout=true&stderr=true`);
     const output = joinFrames(await readAll(logs)).trim();
     if (StatusCode !== 0) throw new Error(output);
-    return ownFolderMounts(folder, readFolderLook(output));
+    return ownFolderMounts(folder, windowsDrives, readFolderLook(output));
   } finally {
     await call("DELETE", `/containers/${Id}?force=true&v=true`).catch(() => undefined);
   }
@@ -371,13 +379,28 @@ export async function stop(name: string): Promise<void> {
   await call("POST", `/containers/${name}/stop?t=5`);
 }
 
+async function chatNames(label: string, which: "running" | "all"): Promise<string[]> {
+  const filters = encodeURIComponent(JSON.stringify({ label: [label] }));
+  const chats = listSchema.parse(
+    JSON.parse(await call("GET", `/containers/json?all=${which === "all"}&filters=${filters}`)),
+  );
+  return chats.map(({ Names }) => (Names[0] ?? "").replace(/^\//, ""));
+}
+
+/**
+ * Deletes the chats of one linked computer with their files, and the images. A
+ * folder of the person stays: Docker only shows it to a chat.
+ */
+export async function removeEverything(computerId: string): Promise<void> {
+  for (const name of await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "all")) {
+    await remove(name).catch((error) => console.error(`remove ${name}: ${error}`));
+  }
+  await removeImages();
+}
+
 /** Stops the running chats whose container name passes the test. */
 export async function stopChats(test: (name: string) => boolean): Promise<void> {
-  const filters = encodeURIComponent(JSON.stringify({ label: [COMPUTER_CONTAINER_LABEL] }));
-  const running = listSchema.parse(
-    JSON.parse(await call("GET", `/containers/json?filters=${filters}`)),
-  );
-  const names = running.map(({ Names }) => (Names[0] ?? "").replace(/^\//, ""));
+  const names = await chatNames(COMPUTER_CONTAINER_LABEL, "running");
   await Promise.all(
     names.filter(test).map((name) =>
       stop(name).catch((error) => console.error(`stop ${name}: ${error}`)),

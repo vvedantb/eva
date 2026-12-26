@@ -75,6 +75,7 @@ import {
   teamMemberFields,
   computerCommandFields,
   computerFields,
+  removedComputerFields,
   teamEnvVarFields,
   routedThreadFields,
   routedParticipantFields,
@@ -515,6 +516,7 @@ const schema = defineSchema({
   connectorOauthStates: defineTable(connectorOauthStateFields)
     .index("by_nonce", ["nonce"])
     .index("by_expires_at", ["expiresAt"]),
+  removedComputers: defineTable(removedComputerFields).index("by_token_hash", ["tokenHash"]),
   computers: defineTable(computerFields)
     .index("by_user", ["userId"])
     .index("by_token_hash", ["tokenHash"]),

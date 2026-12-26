@@ -1802,6 +1802,14 @@ export const computerFolderValidator = v.object({
   path: v.string(),
 });
 
+/** What the set-up command does, in order, before the runner reports itself. */
+export const computerInstallStepValidator = v.union(
+  v.literal("linux"),
+  v.literal("restart"),
+  v.literal("docker"),
+  v.literal("connect"),
+);
+
 export const computerFields = {
   userId: v.id("users"),
   name: v.string(),
@@ -1816,6 +1824,11 @@ export const computerFields = {
   ),
   setup: v.optional(
     v.union(
+      v.object({
+        kind: v.literal("installing"),
+        step: computerInstallStepValidator,
+        at: v.number(),
+      }),
       v.object({ kind: v.literal("preparing") }),
       v.object({ kind: v.literal("ready") }),
       v.object({ kind: v.literal("failed"), error: v.string() }),
@@ -1824,6 +1837,12 @@ export const computerFields = {
   lastSeenAt: v.optional(v.number()),
   createdAt: v.number(),
   folders: v.optional(v.array(computerFolderValidator)),
+};
+
+/** Tells a computer that its owner removed it. Only this makes it delete its chats. */
+export const removedComputerFields = {
+  tokenHash: v.string(),
+  computerId: v.string(),
 };
 
 export const computerCommandFields = {

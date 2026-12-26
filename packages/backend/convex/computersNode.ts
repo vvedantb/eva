@@ -8,24 +8,30 @@ import { internal } from "./_generated/api";
 import { authAction } from "./functions";
 import { encryptValue } from "./encryption";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
-import { buildInstallCommand } from "./_computers/installCommand";
+import { setupCommands } from "./_computers/setupScript";
+import { computerServer } from "./_computers/server";
 
-/** Adds a computer and returns the command that links it. Shown once. */
+/** Adds a computer and returns the commands that link it. Shown once. */
 export const link = authAction({
-  args: { name: v.string() },
-  returns: v.object({ computerId: v.id("computers"), command: v.string() }),
+  args: {},
+  returns: v.object({
+    computerId: v.id("computers"),
+    commands: v.object({ windows: v.string(), unix: v.string() }),
+  }),
   handler: async (
     ctx,
-    args,
-  ): Promise<{ computerId: Id<"computers">; command: string }> => {
+  ): Promise<{
+    computerId: Id<"computers">;
+    commands: { windows: string; unix: string };
+  }> => {
     await rejectSandboxCaller(ctx);
     const token = randomBytes(32).toString("hex");
     const computerId = await ctx.runMutation(internal.computers.insertLinked, {
       userId: ctx.userId,
-      name: args.name.trim().slice(0, 60) || "Computer",
       tokenHash: await hashComputerToken(token),
       sealedToken: await encryptValue(token),
     });
-    return { computerId, command: buildInstallCommand(token) };
+    const { siteUrl } = computerServer();
+    return { computerId, commands: setupCommands({ siteUrl, token }) };
   },
 });

@@ -1,11 +1,15 @@
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
-import { COMPUTER_OFFLINE_MS, hashComputerToken } from "@eva/shared/computerProtocol";
+import {
+  COMPUTER_OFFLINE_MS,
+  NEW_COMPUTER_NAME,
+  hashComputerToken,
+} from "@eva/shared/computerProtocol";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { authMutation, authQuery } from "./functions";
-import { computerFields } from "./_validators/tableFields";
+import { computerFields, computerInstallStepValidator } from "./_validators/tableFields";
 import { getOwnComputer } from "./_computers/access";
 import { findMainChat } from "./_sessionChats/helpers";
 import { isSessionArchived } from "./_sessions/archive";
@@ -19,6 +23,7 @@ const MAX_CHATS_TO_STOP = 100;
 const MAX_CHATS_TO_REST = 200;
 const MAX_COMPUTERS = 500;
 const COMMAND_KEEP_MS = 60 * 60_000;
+const UNUSED_COMPUTER_KEEP_MS = 24 * 60 * 60_000;
 
 async function byToken(
   db: GenericDatabaseReader<DataModel>,
@@ -111,6 +116,11 @@ async function chatsAwakeOn(
   return perStatus.flat();
 }
 
+async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash }: Doc<"computers">): Promise<void> {
+  await ctx.db.insert("removedComputers", { tokenHash, computerId: _id });
+  await ctx.db.delete(_id);
+}
+
 /**
  * Ends the computer's access at once: its token stops working, and its chats
  * stop, which ends the Git and Eva access that their containers hold.
@@ -119,7 +129,7 @@ export const remove = authMutation({
   args: { computerId: v.id("computers") },
   returns: v.null(),
   handler: async (ctx, { computerId }) => {
-    await getOwnComputer(ctx.db, computerId, ctx.userId);
+    const computer = await getOwnComputer(ctx.db, computerId, ctx.userId);
     const commands = await ctx.db
       .query("computerCommands")
       .withIndex("by_computer_and_state", (q) => q.eq("computerId", computerId))
@@ -128,7 +138,7 @@ export const remove = authMutation({
     for (const { _id } of await chatsAwakeOn(ctx, computerId)) {
       await requestSessionSandboxStop(ctx, _id);
     }
-    await ctx.db.delete(computerId);
+    await unlinkAndTellConnector(ctx, computer);
     return null;
   },
 });
@@ -136,30 +146,71 @@ export const remove = authMutation({
 export const insertLinked = internalMutation({
   args: {
     userId: v.id("users"),
-    name: v.string(),
     tokenHash: v.string(),
     sealedToken: v.string(),
   },
   returns: v.id("computers"),
   handler: async (ctx, args) =>
-    await ctx.db.insert("computers", { ...args, createdAt: Date.now() }),
+    await ctx.db.insert("computers", {
+      ...args,
+      name: NEW_COMPUTER_NAME,
+      createdAt: Date.now(),
+    }),
 });
 
-/** The runner's subscription. Null tells it that its access has ended. */
+export const isLinked = internalQuery({
+  args: { token: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { token }) => (await byToken(ctx.db, token)) !== null,
+});
+
+/**
+ * A step of the set-up command. It also gives the computer its own name, unless
+ * the person already chose one.
+ */
+export const reportInstall = internalMutation({
+  args: {
+    token: v.string(),
+    name: v.string(),
+    step: computerInstallStepValidator,
+    problem: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { token, name, step, problem }) => {
+    const computer = await byToken(ctx.db, token);
+    if (!computer) return null;
+    await ctx.db.patch(computer._id, {
+      ...(computer.name === NEW_COMPUTER_NAME && name ? { name } : {}),
+      setup: problem ? { kind: "failed", error: problem } : { kind: "installing", step, at: Date.now() },
+    });
+    return null;
+  },
+});
+
+/** The runner's subscription. Null means that Eva does not know the token. */
 export const inbox = query({
   args: { token: v.string() },
   returns: v.union(
     v.object({
+      kind: v.literal("linked"),
       version: v.string(),
       commands: v.array(
         v.object({ id: v.id("computerCommands"), request: v.bytes() }),
       ),
     }),
+    v.object({ kind: v.literal("removed"), computerId: v.string() }),
     v.null(),
   ),
   handler: async (ctx, { token }) => {
     const computer = await byToken(ctx.db, token);
-    if (!computer) return null;
+    if (!computer) {
+      const tokenHash = await hashComputerToken(token);
+      const removed = await ctx.db
+        .query("removedComputers")
+        .withIndex("by_token_hash", (q) => q.eq("tokenHash", tokenHash))
+        .first();
+      return removed && { kind: "removed" as const, computerId: removed.computerId };
+    }
     const waiting = await ctx.db
       .query("computerCommands")
       .withIndex("by_computer_and_state", (q) =>
@@ -167,6 +218,7 @@ export const inbox = query({
       )
       .take(8);
     return {
+      kind: "linked" as const,
       version: COMPUTER_RUNNER_VERSION,
       commands: waiting.map(({ _id, request }) => ({ id: _id, request })),
     };
@@ -353,7 +405,10 @@ export const discard = internalMutation({
   },
 });
 
-/** Removes commands whose sender died before it read the answer. */
+/**
+ * Removes commands whose sender died before it read the answer, and computers
+ * whose set-up never came to an end.
+ */
 export const expireCommands = internalMutation({
   args: {},
   returns: v.null(),
@@ -365,6 +420,11 @@ export const expireCommands = internalMutation({
       )
       .take(200);
     for (const command of old) await deleteCommand(ctx, command);
+    const computers = await ctx.db.query("computers").take(MAX_COMPUTERS);
+    for (const computer of computers) {
+      const { lastSeenAt, createdAt } = computer;
+      if (lastSeenAt === undefined && createdAt < Date.now() - UNUSED_COMPUTER_KEEP_MS) await unlinkAndTellConnector(ctx, computer);
+    }
     return null;
   },
 });
