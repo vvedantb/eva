@@ -24,7 +24,9 @@ exit 1
 RUN
 chmod +x /usr/local/bin/eva-run
 
-/usr/local/bin/eva-run >/dev/null 2>&1 &
+# On a second run of the setup, Docker already runs.
+started=
+pgrep -x dockerd >/dev/null || { /usr/local/bin/eva-run >/dev/null 2>&1 & started=1; }
 tries=0
 until docker info >/dev/null 2>&1; do
   tries=$((tries + 1))
@@ -34,5 +36,4 @@ done
 docker rm -f eva >/dev/null 2>&1 || true
 docker run -v /eva:/eva __RUN_ARGS__ >/dev/null
 
-kill "$(cat /var/run/docker.pid)"
-wait
+[ -z "$started" ] || { kill "$(cat /var/run/docker.pid)"; wait; }
