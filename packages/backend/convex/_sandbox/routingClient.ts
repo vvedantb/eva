@@ -18,20 +18,32 @@ import { missingProviderMessage, sandboxProviderOf } from "./sandboxRef";
  * `kind`; anything that names an existing sandbox or snapshot goes to the
  * provider that owns the id, and fails when the app has no key for it. A fork
  * stays with its source. A listing fails when one provider fails: a sweep must
- * never take a missing row for a deleted sandbox.
+ * never take a missing row for a deleted sandbox. For the same reason, an app
+ * with no key fails on a listing and on `accountKey`; its computers still work.
  */
 export class RoutingSandboxClient implements SandboxClient {
-  readonly accountKey: string;
-
   constructor(
     readonly kind: SandboxProviderKind,
-    private readonly clients: ReadonlyArray<SandboxClient>,
+    private readonly keyed: ReadonlyArray<SandboxClient>,
     private readonly computers: SandboxClient | null = null,
-  ) {
-    this.accountKey = clients
+    private readonly missing: string | null = null,
+  ) {}
+
+  get accountKey(): string {
+    return this.clients
       .map((client) => client.accountKey)
       .sort()
       .join("+");
+  }
+
+  private get clients(): ReadonlyArray<SandboxClient> {
+    if (this.keyed.length === 0) throw this.noKey(this.kind);
+    return this.keyed;
+  }
+
+  private noKey(kind: SandboxProviderKind): Error {
+    const known = kind === this.kind ? this.missing : null;
+    return new Error(known ?? missingProviderMessage(kind));
   }
 
   private on(kind: SandboxKind): SandboxClient {
@@ -39,8 +51,8 @@ export class RoutingSandboxClient implements SandboxClient {
       if (!this.computers) throw new Error("Computers cannot be reached here");
       return this.computers;
     }
-    const client = this.clients.find((candidate) => candidate.kind === kind);
-    if (!client) throw new Error(missingProviderMessage(kind));
+    const client = this.keyed.find((candidate) => candidate.kind === kind);
+    if (!client) throw this.noKey(kind);
     return client;
   }
 

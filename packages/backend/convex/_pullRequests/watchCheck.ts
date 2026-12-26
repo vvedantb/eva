@@ -307,6 +307,7 @@ export const check = internalAction({
             baseBranch: claimed.baseBranch,
             headSha: pr.headSha,
             report,
+            ownFolder: target.ownFolder,
           }),
           sentViaOrchestrator: true,
           systemSender: { kind: "prCheck" },

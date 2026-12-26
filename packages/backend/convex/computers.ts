@@ -52,6 +52,7 @@ export const list = authQuery({
       setup: computerFields.setup,
       lastSeenAt: v.optional(v.number()),
       createdAt: v.number(),
+      folders: computerFields.folders,
     }),
   ),
   handler: async (ctx) => {
@@ -59,13 +60,14 @@ export const list = authQuery({
       .query("computers")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
       .take(100);
-    return rows.map(({ _id, name, system, setup, lastSeenAt, createdAt }) => ({
+    return rows.map(({ _id, name, system, setup, lastSeenAt, createdAt, folders }) => ({
       _id,
       name,
       system,
       setup,
       lastSeenAt,
       createdAt,
+      folders,
     }));
   },
 });

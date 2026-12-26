@@ -163,7 +163,8 @@ export const launchSeedRun = internalAction({
   },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    await resolveSandboxCredentials(ctx, args.repoId);
+    const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
+    if (credentials.missing !== null) throw new Error(credentials.missing);
     const [
       claudeCliVersion,
       codexCliVersion,

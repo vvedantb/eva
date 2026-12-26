@@ -332,6 +332,7 @@ export default function ChatScreen() {
         board: sessionRow ?? undefined,
         hasUnpushedWork:
           sessionRow?.status === "active" &&
+          sessionRow.ownFolder === undefined &&
           ((sessionRow.sandboxGitSync?.uncommittedFiles ?? 0) > 0 || (sessionRow.sandboxGitSync?.unpushedCommits ?? 0) > 0),
       }
     : null;
@@ -354,7 +355,7 @@ export default function ChatScreen() {
     try {
       const prefix = await forkPrefix(messageId);
       if (!prefix) return;
-      const { sessionId } = await startSession({ repoId: chat.repoId, prompt: formatForkPrompt(prefix), title: forkThreadTitle(prefix), computerId: sessionRow?.computerId });
+      const { sessionId } = await startSession({ repoId: chat.repoId, prompt: formatForkPrompt(prefix), title: forkThreadTitle(prefix), computerId: sessionRow?.computerId, ownFolder: sessionRow?.ownFolder });
       router.push({ pathname: "/chat/[target]", params: { target: sessionId } });
     } catch {
       toast.error("Couldn't fork the chat");

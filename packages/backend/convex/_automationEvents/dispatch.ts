@@ -10,6 +10,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { filterActiveEntities } from "../numId";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findChatForPrUrl, type PrChat } from "../_github/evaPrOwnership";
+import { OWN_FOLDER_STEPS } from "../_pullRequests/watchEvaluate";
 import {
   automationAction,
   automationTrigger,
@@ -431,7 +432,7 @@ export const getFlushContext = internalQuery({
     return {
       action,
       title: automation.title,
-      instructions: automation.description,
+      instructions: chat?.ownFolder ? OWN_FOLDER_STEPS : automation.description,
       installationId: repo.installationId,
       repoOwner: repo.owner,
       repoName: repo.name,

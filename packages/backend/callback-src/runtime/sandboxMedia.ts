@@ -18,6 +18,17 @@ export function mediaCandidateRoots(
   return roots;
 }
 
+/**
+ * The folders that are their own mount in `/proc/self/mountinfo`. In a chat that
+ * works in a person's own folder, only those hold no files of that person.
+ */
+export function mountedDirs(dirs: string[], mountInfo: string): string[] {
+  const mounts = new Set(
+    mountInfo.split("\n").map((line) => line.split(" ")[4]),
+  );
+  return dirs.filter((dir) => mounts.has(dir));
+}
+
 export function mediaSearchDirs(
   workDir: string,
   rootDirectory: string | null | undefined,

@@ -7,6 +7,7 @@ import {
   type ComputerReply,
   type ComputerRequest,
 } from "@eva/shared/computerProtocol";
+import { OWN_FOLDER_CONTAINER_PREFIX } from "@eva/shared/ownFolder";
 import { sandboxNetworkPolicy } from "./networkPolicy";
 import {
   SandboxProviderError,
@@ -251,7 +252,8 @@ class ComputerSandboxHandle implements SandboxHandle {
  * out to Eva and answers encrypted commands (`_computers/transport.ts`); the
  * other side is `computer-runner/`. How it differs from a cloud provider:
  *
- * - It has no snapshots: a chat starts from the runner's image and a clone.
+ * - It has no snapshots: a chat starts from the runner's image and a clone, or
+ *   works in a folder of the computer (`isOwnFolderSandbox`).
  * - Previews and the terminal go through a Cloudflare quick tunnel, so the
  *   computer opens no port.
  * - It cannot apply an egress allowlist, so it refuses an app that has one.
@@ -275,13 +277,17 @@ export class ComputerSandboxClient implements SandboxClient {
       );
     }
     const vcpus = params.vcpus ?? DEFAULT_VCPUS;
-    const place = { computerId, name: `eva-${randomBytes(6).toString("hex")}` };
+    const { ownFolder } = params;
+    if (source && ownFolder) throw new Error("A chat in a folder cannot be a copy");
+    const prefix = ownFolder ? OWN_FOLDER_CONTAINER_PREFIX : "eva-";
+    const place = { computerId, name: `${prefix}${randomBytes(6).toString("hex")}` };
     const handle = new ComputerSandboxHandle(place, this.transport);
     await handle.create({
       vcpus,
       memoryGb: vcpus * 2,
       labels: { ...labels, [COMPUTER_CONTAINER_LABEL]: computerId },
       ...(source ? { copyOf: source.name } : {}),
+      ...(ownFolder ? { ownFolder } : {}),
     });
     return handle;
   }

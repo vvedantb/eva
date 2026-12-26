@@ -43,7 +43,7 @@ import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
 } from "./owner";
-import { getOwnComputer } from "../_computers/access";
+import { claimComputer } from "../_computers/access";
 import { ensureOwnerChat } from "./ownedSession";
 import { loadOwnerEntityWithAccess, ownerChatRefValidator } from "./queries";
 import {
@@ -74,13 +74,14 @@ const createSessionArgs = v.object({
   priority: v.optional(priorityValidator),
   tags: v.optional(v.array(v.string())),
   computerId: v.optional(v.id("computers")),
+  ownFolder: v.optional(v.string()),
 });
 
 type CreateSessionArgs = Infer<typeof createSessionArgs>;
 
 export interface CreateSessionFork {
   sourceSessionId: Id<"sessions">;
-  sourceSandboxId: string;
+  sourceSandboxId?: string;
   restartSource: boolean;
 }
 
@@ -127,9 +128,7 @@ export async function createSession(
   }
   const installDependencies =
     args.installDependencies ?? group?.installDependencies ?? true;
-  if (args.computerId !== undefined) {
-    await getOwnComputer(ctx.db, args.computerId, ctx.userId);
-  }
+  const ownFolder = await claimComputer(ctx, args, repo);
   const spawnedFrom =
     args.fromSessionId === undefined
       ? null
@@ -167,6 +166,7 @@ export async function createSession(
     numId,
     baseBranch,
     computerId: args.computerId,
+    ownFolder,
     ...(args.stackOnPrNumber !== undefined
       ? { stackOnPrNumber: args.stackOnPrNumber }
       : {}),

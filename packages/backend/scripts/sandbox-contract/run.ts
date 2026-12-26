@@ -1,5 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { randomBytes, createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { build } from "esbuild";
 import type { ComputerReply, ComputerRequest } from "@eva/shared/computerProtocol";
+import { mountedDirs } from "../../callback-src/runtime/sandboxMedia";
 import { perform } from "../../computer-runner/perform";
 import { createAgent37Client } from "../../convex/_sandbox/agent37Provider";
 import { createBoatClient } from "../../convex/_sandbox/boatProvider";
@@ -10,7 +14,22 @@ import {
   type SandboxClient,
   type SandboxHandle,
 } from "../../convex/_sandbox/provider";
+import { isOwnFolderSandbox } from "../../convex/_sandbox/sandboxRef";
 import { SANDBOX_TAG } from "../../convex/_sandbox/tags";
+import {
+  checkoutSessionBranch,
+  cloneRepoInto,
+  commitWorkingTree,
+  forcePushBranchToOrigin,
+  normalizeSnapshotWorktree,
+  NO_HOOK_INSTALL,
+  OWN_FOLDER_ENV,
+  ownFolderGitConfig,
+  pushBranchToOrigin,
+  recoverUnresolvedGitIndex,
+  setupBranch,
+  writeBranchPublishPolicy,
+} from "../../convex/_sandbox_runtime/git";
 import { bootstrapVercelDocker } from "../../convex/_sandbox_runtime/helpers";
 import { isSandboxGoneError } from "../../convex/_sandbox_runtime/sandboxErrors";
 import { ensureSwapFile, releaseSwapFile } from "../../convex/_sandbox_runtime/swap";
@@ -262,7 +281,110 @@ async function copies(handle: SandboxHandle) {
   ]);
 }
 
-const groups = { commands, screens, lifecycle: lifecycleGroup, copies };
+function makeFolderWithUnsavedWork(): string {
+  const path = mkdtempSync("/tmp/eva-own-folder-");
+  const run = (script: string) => execFileSync("bash", ["-ec", script], { cwd: path });
+  run(`git init -qb work; git config user.name Me; git config user.email me@example.com
+git remote add origin github-work:acme/Shop.git
+mkdir -p packages/ui node_modules/host; echo '{"name":"shop","scripts":{"prepare":"husky && lefthook install"},"dependencies":{"is-odd":"3.0.1","husky":"9.1.7","lefthook":"2.3.3"}}' > package.json; echo '{"name":"ui"}' > packages/ui/package.json
+echo node_modules > .gitignore; echo 'pre-commit: { commands: { a: { run: echo } } }' > lefthook.yml; echo one > tracked; git add -A; git commit -qm first
+echo mine >> tracked; echo new > untracked; echo SECRET=1 > .env; : > .git/info/exclude; echo host > node_modules/host/file`);
+  return path;
+}
+
+async function folder() {
+  const path = makeFolderWithUnsavedWork();
+  const here = (script: string) => execFileSync("bash", ["-c", script], { cwd: path, encoding: "utf8" }).trim();
+  const state = () => here("git status --porcelain; git log --oneline | wc -l; git branch --show-current; cat tracked .git/config .git/HEAD; cat .git/info/exclude; ls node_modules/host .git/hooks");
+  const before = state();
+  const volumes = () => here("docker volume ls -q | sort");
+  const volumesBefore = volumes();
+  const refuses = async (ownFolder: { path: string; repo: string }, message: string) =>
+    client.create({ envVars: {}, lifecycle, computerId: "contract", ownFolder }).then(
+      (handle) => (handles.push(handle), "created"),
+      (error) => String(error).includes(message) || String(error),
+    );
+  const repo = "acme/shop";
+  await expect("a missing folder is refused by name", () => refuses({ path: "/no/such/folder", repo }, "There is no folder /no/such/folder on this computer."));
+  await expect("a clone of another repository is refused", () => refuses({ path, repo: "acme/shop-admin" }, "is not a clone of acme/shop-admin"));
+  await expect("a folder inside the repository is refused", () => refuses({ path: `${path}/packages/ui`, repo }, "is not the top folder of a Git repository"));
+  const handle = await client.create({ envVars: {}, lifecycle, computerId: "contract", ownFolder: { path, repo } });
+  handles.push(handle);
+  const run = (cmd: string, timeoutSeconds = 60) => handle.exec(cmd, { cwd: "/tmp/repo", timeoutSeconds });
+  const seen = async (cmd: string) => (await run(cmd)).output.trim();
+  await expect("the chat sees uncommitted work and is marked", async () =>
+    (isOwnFolderSandbox(handle.id) && same(await seen("tail -1 tracked; cat untracked .env; git branch --show-current; test -f /etc/eva-own-folder && echo marked"), "mine\nnew\nSECRET=1\nwork\nmarked")));
+  await expect("its edits are in the folder, owned by the folder's owner", async () => {
+    await run("echo agent > made-by-agent");
+    const made = here("cat made-by-agent; stat -c %u made-by-agent; stat -c %u .; rm made-by-agent").split("\n");
+    return (made[0] === "agent" && made[1] === made[2]) || made.join(" ");
+  });
+  await expect("its packages and captures stay out of the folder", async () => {
+    const r = await run("ls node_modules; mkdir node_modules/linux packages/ui/node_modules/linux && touch recordings/a.webm screenshots/a.png");
+    return (r.exitCode === 0 && same(`${r.output}|${here("ls node_modules packages/ui/node_modules recordings screenshots | grep -cE 'linux|a\\.' || true")}`, "|0")) || r.output;
+  });
+  await expect("a pnpm install leaves nothing in the folder", async () => {
+    const store = OWN_FOLDER_ENV.pnpm_config_store_dir;
+    const r = await run(`npm install -g pnpm >/dev/null 2>&1; sudo mkdir -pm 777 ${store}; ${NO_HOOK_INSTALL}; export pnpm_config_store_dir=${store}; [ "$(dirname "$(pnpm store path)")" = ${store} ] || echo wrong store; pnpm install --no-lockfile --config.confirm-modules-purge=false 2>&1 | tail -5; node -e "console.log(require('is-odd')(3))"`, 60);
+    return (!r.output.includes("wrong store") && r.output.trim().endsWith("true") && same(here("ls -A | tr '\\n' ' '"), ".env .git .gitignore lefthook.yml node_modules package.json packages recordings screenshots tracked untracked")) || r.output;
+  });
+  await expect("Git uses HTTPS for the person's own SSH host name, and does not tidy up their repository", async () =>
+    same(await seen(`${ownFolderGitConfig({ owner: "acme", name: "shop" })} && git ls-remote --get-url origin && git ls-remote --get-url git@github.com:a/b.git && git config gc.auto`), "https://github.com/acme/Shop.git\nhttps://github.com/a/b.git\n0"));
+  await expect("only Eva's own picture folders are posted", async () => {
+    const mountInfo = await seen("cat /proc/self/mountinfo");
+    return same(mountedDirs(["/tmp/repo/recordings", "/tmp/repo/packages/recordings", "/tmp/repo"], mountInfo).join(" "), "/tmp/repo/recordings /tmp/repo");
+  });
+  await expect("the end of a turn commits nothing, and Eva's skills stay out", async () => {
+    here("git switch -qc eva/session-x");
+    const { outputFiles } = await build({
+      stdin: { contents: 'import { persistTurnWork } from "./runtime/turnPersist"; import { materializeSystemSkills } from "./runtime/systemSkills"; materializeSystemSkills(); persistTurnWork();', resolveDir: "callback-src" },
+      bundle: true, platform: "node", format: "cjs", write: false,
+    });
+    await handle.writeFile("/tmp/turn-end.cjs", outputFiles[0]?.text ?? "");
+    await handle.writeFile("/tmp/eva-system-skills.json", JSON.stringify({ skills: [{ name: "eva-test", stub: "<!-- eva:system-skill -->" }] }));
+    const turnEnd = async () => {
+      await run("git config --global user.name Eva; git config --global user.email eva@example.com; node /tmp/turn-end.cjs");
+      return here("git log --oneline | wc -l; ls .claude 2>/dev/null || true");
+    };
+    const inFolder = await turnEnd();
+    const skill = await seen("ls ~/.claude/skills");
+    await handle.exec("rm /etc/eva-own-folder", { sudo: true });
+    const withoutMarker = await turnEnd();
+    await handle.exec("touch /etc/eva-own-folder", { sudo: true });
+    here("git reset -q --mixed HEAD~1; rm -rf .claude .agents; git switch -q work; git branch -qD eva/session-x; : > .git/info/exclude");
+    return same(`${inFolder}|${skill}|${withoutMarker}`, "1|eva-test|2\nskills");
+  });
+  await expect("Eva's own steps refuse to change its Git state", async () => {
+    const steps = [
+      () => checkoutSessionBranch(handle, "eva/x", "work"),
+      () => setupBranch(handle, "eva/x", "work"),
+      () => normalizeSnapshotWorktree(handle),
+      () => recoverUnresolvedGitIndex(handle),
+      () => commitWorkingTree(handle, "/tmp/repo", "x"),
+      () => pushBranchToOrigin(handle, "acme", "shop", "eva/x"),
+      () => forcePushBranchToOrigin(handle, "acme", "shop", "eva/x"),
+      () => cloneRepoInto(handle, 1, "acme", "shop", "/tmp/repo"),
+      () => writeBranchPublishPolicy(handle, { mode: "publish", chatBranch: "eva/x", pinned: false }),
+    ];
+    const ran = await Promise.all(steps.map((step) => step().then(() => true, (error) => !String(error).includes("own folder"))));
+    return ran.every((didRun) => !didRun) || JSON.stringify(ran);
+  });
+  await expect("a stop and a start keep the folder and the packages", async () => {
+    await handle.stop();
+    await handle.start(60);
+    return same(await seen("cat untracked; ls node_modules"), "new\nhusky\nis-odd\nlefthook\nlinux");
+  });
+  await expect("the folder is as it was, also after the chat is deleted", async () => {
+    const during = state();
+    await handle.delete();
+    handles.splice(handles.indexOf(handle), 1);
+    return (before === during && same(state(), before)) || during;
+  });
+  await expect("no volume is left behind", async () => same(volumes(), volumesBefore));
+  rmSync(path, { recursive: true });
+}
+
+const groups = { commands, screens, lifecycle: lifecycleGroup, copies, ...(onComputer ? { folder } : {}) };
 async function cleanUp() {
   await Promise.all([...handles.map((handle) => handle.delete()), ...snapshots.map((ref) => client.deleteSnapshot(ref))]);
   console.log(`cleaned up ${handles.length} sandboxes, ${snapshots.length} snapshots`);

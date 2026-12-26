@@ -167,7 +167,6 @@ async function resolveSandboxAccess(
 ): Promise<{
   credentials: SandboxCredentials;
   credentialRepoId: Id<"githubRepos">;
-  missing: string | null;
 }> {
   const [{ credentialRepoId, selected }, repo, own] = await Promise.all([
     selectVercelCredentialsForRepo(ctx, repoId),
@@ -193,11 +192,11 @@ async function resolveSandboxAccess(
     credentials: {
       newOn,
       available,
+      missing,
       computers: new ConvexComputerTransport(ctx),
       vcpus: sandboxVcpus(repo?.sandboxSize),
     },
     credentialRepoId,
-    missing,
   };
 }
 
@@ -217,7 +216,8 @@ export async function tryResolveSandboxCredentials(
   | { ok: false; error: string }
 > {
   const access = await resolveSandboxAccess(ctx, repoId);
-  if (access.missing !== null) return { ok: false, error: access.missing };
+  const { missing } = access.credentials;
+  if (missing !== null) return { ok: false, error: missing };
   return {
     ok: true,
     credentials: access.credentials,
@@ -227,18 +227,14 @@ export async function tryResolveSandboxCredentials(
 
 /**
  * Resolves the sandbox provider credentials (no full sandbox env map). Used
- * by paths that only call the provider for a sandbox that exists, so one
- * usable key is enough.
+ * by paths that only call the provider for a sandbox that exists. A missing key
+ * fails in the client, when a call needs it.
  */
 export async function resolveSandboxCredentialsOnly(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<SandboxCredentials> {
-  const { credentials, missing } = await resolveSandboxAccess(ctx, repoId);
-  if (missing !== null && credentials.available.length === 0) {
-    throw new Error(missing);
-  }
-  return credentials;
+  return (await resolveSandboxAccess(ctx, repoId)).credentials;
 }
 
 /**
@@ -246,9 +242,9 @@ export async function resolveSandboxCredentialsOnly(
  * sandbox-eligible env vars passed into the sandbox.
  *
  * `VERCEL_PROJECT_ID` always comes from the target app repo so eprocurement
- * never creates sandboxes under apps/web's Vercel project. One usable key is
- * enough, so an existing chat resumes on its old provider; a create on a
- * provider without a key fails in the client.
+ * never creates sandboxes under apps/web's Vercel project. A missing key fails
+ * in the client, when a call needs it: a chat on its old provider or on a
+ * person's computer still resumes.
  */
 export async function resolveSandboxCredentials(
   ctx: GenericActionCtx<DataModel>,
@@ -257,13 +253,10 @@ export async function resolveSandboxCredentials(
   credentials: SandboxCredentials;
   sandboxEnvVars: Record<string, string>;
 }> {
-  const { credentials, missing, credentialRepoId } = await resolveSandboxAccess(
+  const { credentials, credentialRepoId } = await resolveSandboxAccess(
     ctx,
     repoId,
   );
-  if (missing !== null && credentials.available.length === 0) {
-    throw new Error(missing);
-  }
   return {
     credentials,
     sandboxEnvVars: await resolveEnvVars(ctx, credentialRepoId),

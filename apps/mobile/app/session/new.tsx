@@ -30,6 +30,8 @@ import { ModelChip } from "@/chat/ModelChip";
 import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
 import { ComputerChip } from "@/computers/ComputerChip";
+import { FolderChip } from "@/computers/FolderChip";
+import { IN_CLOUD, livePlace, runPlaceArgs, type RunPlace } from "@eva/shared/computers";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 import { useRepoTags } from "@eva/shared/pointInTimeQuery";
 import { newWorkButtons, newWorkMoreChips, type NewWorkSubmit } from "@eva/shared/newWork";
@@ -107,7 +109,7 @@ function NewWorkForm({
 
   const [priority, setPriority] = useState<Priority | undefined>(initialDraft?.priority);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
-  const [pickedComputerId, setComputerId] = useState<Id<"computers"> | null>(null);
+  const [pickedPlace, setPlace] = useState<RunPlace>(IN_CLOUD);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [tags, setTags] = useState<string[]>(initialDraft?.tags ?? []);
   const attachments = useAttachments();
@@ -134,14 +136,17 @@ function NewWorkForm({
   const baseBranch = pickedBranch?.repoId === repo._id ? pickedBranch.branch : repoBranch;
   const branchLocked = projectId !== undefined;
   const displayBranch = branchLocked ? (project?.baseBranch ?? repoBranch) : baseBranch;
-  const stackOnPrNumber = stack !== null && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
   const canUseComputer = projectId === undefined && scheduledAt === null;
-  const computerId = canUseComputer ? pickedComputerId : null;
-  const buttons = newWorkButtons({ scheduledAt, stacksOnPr: stackOnPrNumber !== null, onComputer: computerId !== null });
+  const computers = useQuery(api.computers.list, {});
+  const place = canUseComputer ? livePlace(pickedPlace, computers) : IN_CLOUD;
+  const inOwnFolder = place.kind === "computer" && place.folder !== null;
+  const stackOnPrNumber =
+    stack !== null && !inOwnFolder && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
+  const buttons = newWorkButtons({ scheduledAt, stacksOnPr: stackOnPrNumber !== null, onComputer: place.kind === "computer" });
   const [moreExpanded, setMoreExpanded] = useState(false);
   const moreChips = newWorkMoreChips({
     expanded: moreExpanded,
-    onComputer: computerId !== null,
+    onComputer: place.kind === "computer",
     set: {
       priority: priority !== undefined,
       tags: tags.length > 0,
@@ -178,6 +183,7 @@ function NewWorkForm({
     rememberRepo(repoId);
     setProjectId(undefined);
     setActiveDraft(null);
+    setPlace((prev) => (prev.kind === "computer" ? { ...prev, folder: null } : prev));
     codebases.clear();
   };
 
@@ -200,7 +206,7 @@ function NewWorkForm({
     setPickedBranch(null);
     setActiveDraft(null);
     setScheduledAt(null);
-    setComputerId(null);
+    setPlace(IN_CLOUD);
     setMoreExpanded(false);
     attachments.clear();
   };
@@ -217,7 +223,7 @@ function NewWorkForm({
         repoId: repo._id,
         draftId: activeDraftId ?? undefined,
         prompt: description,
-        baseBranch: branchLocked ? undefined : baseBranch,
+        baseBranch: branchLocked || inOwnFolder ? undefined : baseBranch,
         model,
         providerAccountId: account.account.value,
         reasoningLevel: traits.effortLevel,
@@ -230,7 +236,7 @@ function NewWorkForm({
         attachmentStorageIds,
         ...codebases.startArgs(),
         ...(stackOnPrNumber === null ? {} : { stackOnPrNumber }),
-        computerId: computerId ?? undefined,
+        ...runPlaceArgs(place),
         submit: choice,
       });
       if (session) router.replace({ pathname: "/chat/[target]", params: { target: session.id } });
@@ -293,15 +299,32 @@ function NewWorkForm({
                 />
               </OptionPillFrame>
             )}
-            <OptionPillFrame>
-              <BaseBranchChip
-                repoId={repo._id}
-                value={displayBranch}
-                onChange={(branch) => setPickedBranch({ repoId: repo._id, branch })}
-                disabled={branchLocked}
+            {inOwnFolder ? null : (
+              <OptionPillFrame>
+                <BaseBranchChip
+                  repoId={repo._id}
+                  value={displayBranch}
+                  onChange={(branch) => setPickedBranch({ repoId: repo._id, branch })}
+                  disabled={branchLocked}
+                />
+              </OptionPillFrame>
+            )}
+            {canUseComputer ? (
+              <ComputerChip
+                value={place.kind === "computer" ? place.computerId : null}
+                onChange={(computerId) =>
+                  setPlace(computerId === null ? IN_CLOUD : { kind: "computer", computerId, folder: null })
+                }
               />
-            </OptionPillFrame>
-            {canUseComputer ? <ComputerChip value={computerId} onChange={setComputerId} /> : null}
+            ) : null}
+            {place.kind === "computer" ? (
+              <FolderChip
+                computerId={place.computerId}
+                repo={repo}
+                value={place.folder}
+                onChange={(folder) => setPlace({ ...place, folder })}
+              />
+            ) : null}
             {moreChips.shown.priority ? <PriorityChip value={priority} onChange={setPriority} /> : null}
             {moreChips.shown.tags ? <TagsChip allTags={allTags} value={tags} onChange={setTags} /> : null}
             {moreChips.shown.project ? <ProjectChip projects={projects} value={projectId} onChange={setProjectId} /> : null}

@@ -721,6 +721,7 @@ export const sessionFields = {
   forkSourceSandboxId: v.optional(v.string()),
   forkRestartsSource: v.optional(v.boolean()),
   computerId: v.optional(v.id("computers")),
+  ownFolder: v.optional(v.string()),
   groupingProjectId: v.optional(v.id("projects")),
 };
 
@@ -1795,6 +1796,12 @@ export const repoSnapshotFields = {
   updatedAt: v.number(),
 };
 
+/** A folder that a chat on the computer used. `repo` is `owner/name`. */
+export const computerFolderValidator = v.object({
+  repo: v.string(),
+  path: v.string(),
+});
+
 export const computerFields = {
   userId: v.id("users"),
   name: v.string(),
@@ -1816,6 +1823,7 @@ export const computerFields = {
   ),
   lastSeenAt: v.optional(v.number()),
   createdAt: v.number(),
+  folders: v.optional(v.array(computerFolderValidator)),
 };
 
 export const computerCommandFields = {

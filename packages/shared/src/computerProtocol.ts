@@ -8,9 +8,16 @@ export const COMPUTER_OFFLINE_MS = 70_000;
 
 export const COMPUTER_HEARTBEAT_MS = 25_000;
 
-const target = { name: z.string().regex(/^eva-[a-z0-9]+$/) };
+const target = { name: z.string().regex(/^eva-(folder-)?[a-z0-9]+$/) };
 
-/** What Eva can ask a computer to do. Everything happens in one container. */
+/** A folder of the computer, and the `owner/name` that it must be a clone of. */
+export const ownFolderSchema = z.object({ path: z.string(), repo: z.string() });
+export type OwnFolder = z.infer<typeof ownFolderSchema>;
+
+/**
+ * What Eva can ask a computer to do. Everything happens in one container. Only
+ * `ownFolder` opens a folder of the computer in it.
+ */
 export const computerRequestSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("create"),
@@ -19,6 +26,7 @@ export const computerRequestSchema = z.discriminatedUnion("op", [
     memoryGb: z.number(),
     labels: z.record(z.string(), z.string()),
     copyOf: z.string().optional(),
+    ownFolder: ownFolderSchema.optional(),
   }),
   z.object({ op: z.literal("inspect"), ...target }),
   z.object({ op: z.literal("start"), ...target }),

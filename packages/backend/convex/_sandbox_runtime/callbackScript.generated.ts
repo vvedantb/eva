@@ -26,6 +26,9 @@ function isUsageLimitError(text) {
   return USAGE_LIMIT_PATTERN.test(text.toLowerCase());
 }
 
+// packages/shared/src/ownFolder.ts
+var OWN_FOLDER_MARKER = "/etc/eva-own-folder";
+
 // packages/backend/callback-src/jsonGuards.ts
 function isJsonObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -164,6 +167,7 @@ var IS_CURSOR_TURN_WORKER = CURSOR_TURN_WORKER_PROMPT_FILE.length > 0;
 var SYSTEM_PROMPT = process.env.SYSTEM_PROMPT || "";
 var PROMPT_FILE = "/tmp/design-prompt.txt";
 var WORK_DIR = existsSync("/tmp/repo") ? "/tmp/repo" : existsSync("/workspace/repo") ? "/workspace/repo" : "/tmp/repo";
+var IN_OWN_FOLDER = existsSync(OWN_FOLDER_MARKER);
 var WORKSPACE_ROOT = process.env.EVA_WORKSPACE_ROOT || null;
 var LINKED_REPOS = parseLinkedReposEnv(process.env.EVA_LINKED_REPOS);
 var REPO_CHECKOUT_DIRS = [
@@ -483,7 +487,11 @@ function git(args, {
   const result = spawnSync("git", ["-C", cwd, ...args], {
     encoding: "utf8",
     timeout: timeoutMs,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }
+    env: {
+      ...process.env,
+      GIT_TERMINAL_PROMPT: "0",
+      ...IN_OWN_FOLDER ? { GIT_OPTIONAL_LOCKS: "0" } : {}
+    }
   });
   const stdout = (result.stdout || "").trim();
   const out = ((result.stdout || "") + (result.stderr || "")).trim();
@@ -2373,6 +2381,12 @@ function mediaCandidateRoots(workDir, rootDirectory) {
     }
   }
   return roots;
+}
+function mountedDirs(dirs, mountInfo) {
+  const mounts = new Set(
+    mountInfo.split("\\n").map((line) => line.split(" ")[4])
+  );
+  return dirs.filter((dir) => mounts.has(dir));
 }
 function mediaSearchDirs(workDir, rootDirectory) {
   const roots = mediaCandidateRoots(workDir, rootDirectory);
@@ -5053,6 +5067,7 @@ function tipAlreadyPublished(exclusion) {
 function persistTurnWork() {
   if (RUN_ID) return;
   try {
+    if (IN_OWN_FOLDER) return;
     if (isReadOnlyCheckout()) {
       restoreReadOnlyCheckout();
     } else {
@@ -6118,7 +6133,10 @@ async function uploadAndAttachSandboxMedia(target2) {
     seenDigests.add(digest);
     return false;
   };
-  const { recordings, screenshots } = mediaSearchDirs(WORK_DIR, ROOT_DIRECTORY);
+  const found = mediaSearchDirs(WORK_DIR, ROOT_DIRECTORY);
+  const evaDirs = (dirs) => IN_OWN_FOLDER ? mountedDirs(dirs, readFileSync7("/proc/self/mountinfo", "utf8")) : dirs;
+  const recordings = evaDirs(found.recordings);
+  const screenshots = evaDirs(found.screenshots);
   for (const recDir of recordings) {
     if (!existsSync6(recDir)) continue;
     for (const file of readdirSync3(recDir)) {
@@ -6862,10 +6880,10 @@ async function materializeTurnAttachments(turn) {
   turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/index.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/index.js
 var version = "1.40.0";
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/base64.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/base64.js
 var base64_exports = {};
 __export(base64_exports, {
   byteLength: () => byteLength,
@@ -6972,7 +6990,7 @@ function fromByteArrayUrlSafeNoPadding(uint8) {
   return fromByteArray(uint8).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=/g, "");
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/common/index.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/common/index.js
 function parseArgs(args) {
   if (args === void 0) {
     return {};
@@ -7022,7 +7040,7 @@ function isSimpleObject(value) {
   return isObject && isSimple;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/value.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/value.js
 var LITTLE_ENDIAN = true;
 var MIN_INT64 = BigInt("-9223372036854775808");
 var MAX_INT64 = BigInt("9223372036854775807");
@@ -7305,7 +7323,7 @@ function convexToJson(value) {
   return convexToJsonInternal(value, value, "", false);
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/errors.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/errors.js
 var __defProp2 = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp2(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7322,12 +7340,12 @@ var ConvexError = class extends (_b = Error, _a = IDENTIFYING_FIELD, _b) {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/compare_utf8.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/compare_utf8.js
 var arr = () => Array.from({ length: 4 }, () => 0);
 var aBytes = arr();
 var bBytes = arr();
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/logging.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/logging.js
 var __defProp3 = Object.defineProperty;
 var __defNormalProp2 = (obj, key, value) => key in obj ? __defProp3(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField2 = (obj, key, value) => __defNormalProp2(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7449,7 +7467,7 @@ function forwardData(result, error) {
   return error;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/udf_path_utils.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/udf_path_utils.js
 function canonicalizeUdfPath(udfPath) {
   const pieces = udfPath.split(":");
   let moduleName;
@@ -7473,7 +7491,7 @@ function serializePathAndArgs(udfPath, args) {
   });
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/local_state.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/local_state.js
 var __defProp4 = Object.defineProperty;
 var __defNormalProp3 = (obj, key, value) => key in obj ? __defProp4(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField3 = (obj, key, value) => __defNormalProp3(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7762,7 +7780,7 @@ var LocalSyncState = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/request_manager.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/request_manager.js
 var __defProp5 = Object.defineProperty;
 var __defNormalProp4 = (obj, key, value) => key in obj ? __defProp5(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField4 = (obj, key, value) => __defNormalProp4(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7969,10 +7987,10 @@ var RequestManager = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/functionName.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/server/functionName.js
 var functionName = Symbol.for("functionName");
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/components/paths.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/server/components/paths.js
 var toReferencePath = Symbol.for("toReferencePath");
 function extractReferencePath(reference) {
   return reference[toReferencePath] ?? null;
@@ -8000,7 +8018,7 @@ function getFunctionAddress(functionReference) {
   return functionAddress;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/api.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/server/api.js
 function getFunctionName(functionReference) {
   const address = getFunctionAddress(functionReference);
   if (address.name === void 0) {
@@ -8055,7 +8073,7 @@ function createApi(pathParts = []) {
 }
 var anyApi = createApi();
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/optimistic_updates_impl.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/optimistic_updates_impl.js
 var __defProp6 = Object.defineProperty;
 var __defNormalProp5 = (obj, key, value) => key in obj ? __defProp6(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField5 = (obj, key, value) => __defNormalProp5(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -8210,7 +8228,7 @@ var OptimisticQueryResults = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/vendor/long.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/vendor/long.js
 var __defProp7 = Object.defineProperty;
 var __defNormalProp6 = (obj, key, value) => key in obj ? __defProp7(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField6 = (obj, key, value) => __defNormalProp6(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -8287,7 +8305,7 @@ var TWO_PWR_32_DBL = TWO_PWR_16_DBL * TWO_PWR_16_DBL;
 var TWO_PWR_64_DBL = TWO_PWR_32_DBL * TWO_PWR_32_DBL;
 var MAX_UNSIGNED_VALUE = new Long(4294967295 | 0, 4294967295 | 0);
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/remote_query_set.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/remote_query_set.js
 var __defProp8 = Object.defineProperty;
 var __defNormalProp7 = (obj, key, value) => key in obj ? __defProp8(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField7 = (obj, key, value) => __defNormalProp7(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -8362,7 +8380,7 @@ var RemoteQuerySet = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/protocol.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/protocol.js
 function u64ToLong(encoded) {
   const integerBytes = base64_exports.toByteArray(encoded);
   return Long.fromBytesLE(Array.from(integerBytes));
@@ -8432,7 +8450,7 @@ function encodeClientMessage(message) {
   return void 0;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/web_socket_manager.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/web_socket_manager.js
 var __defProp9 = Object.defineProperty;
 var __defNormalProp8 = (obj, key, value) => key in obj ? __defProp9(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField8 = (obj, key, value) => __defNormalProp8(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -9072,7 +9090,7 @@ var WebSocketManager = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/session.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/session.js
 function newSessionId() {
   return uuidv4();
 }
@@ -9083,7 +9101,7 @@ function uuidv4() {
   });
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/vendor/jwt-decode/index.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/vendor/jwt-decode/index.js
 var InvalidTokenError = class extends Error {
 };
 InvalidTokenError.prototype.name = "InvalidTokenError";
@@ -9147,7 +9165,7 @@ function jwtDecode(token, options) {
   }
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/authentication_manager.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/authentication_manager.js
 var __defProp10 = Object.defineProperty;
 var __defNormalProp9 = (obj, key, value) => key in obj ? __defProp10(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField9 = (obj, key, value) => __defNormalProp9(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -9486,7 +9504,7 @@ var AuthenticationManager = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/metrics.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/metrics.js
 var markNames = [
   "convexClientConstructed",
   "convexWebSocketOpen",
@@ -9517,7 +9535,7 @@ function getMarksReport(sessionId) {
   return allMarks.map(performanceMarkToJson);
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/client.js
+// node_modules/.pnpm/convex@1.40.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/client.js
 var __defProp11 = Object.defineProperty;
 var __defNormalProp10 = (obj, key, value) => key in obj ? __defProp11(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField10 = (obj, key, value) => __defNormalProp10(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -13884,6 +13902,7 @@ import {
   rmSync,
   writeFileSync as writeFileSync13
 } from "fs";
+import { homedir as homedir2 } from "os";
 var SYSTEM_SKILLS_STATE_FILE = "/tmp/eva-system-skills.json";
 var SYSTEM_SKILL_MARKER = "<!-- eva:system-skill -->";
 var EXCLUDE_BEGIN = "# >>> eva-system-skills >>>";
@@ -13936,6 +13955,12 @@ function renderExcludeContent(existing, names) {
   return \`\${preserved}\${block}\`;
 }
 function skillsRoots() {
+  if (IN_OWN_FOLDER) {
+    return [
+      \`\${CLAUDE_RUNTIME_CONFIG_DIR}/skills\`,
+      ...SKILL_ROOTS.map((root) => \`\${homedir2()}/\${root}\`)
+    ];
+  }
   return SKILL_ROOTS.map((root) => \`\${WORK_DIR}/\${root}\`);
 }
 function isEvaStub(directory) {
@@ -14000,7 +14025,7 @@ function reconcileSystemSkills(skills) {
     }
   }
   pruneStaleStubs(new Set(written));
-  updateGitExclude(written);
+  if (!IN_OWN_FOLDER) updateGitExclude(written);
   log(
     \`[system-skills] materialized \${written.length}/\${skills.length}\` + (written.length > 0 ? \` (\${written.join(", ")})\` : "")
   );

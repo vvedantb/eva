@@ -100,6 +100,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
 import { ComputerPicker } from "@/lib/components/computers/ComputerPicker";
+import { FolderPicker } from "@/lib/components/computers/FolderPicker";
+import { IN_CLOUD, livePlace, runPlaceArgs, type RunPlace } from "@eva/shared/computers";
 import { EvaAurora } from "@/lib/components/EvaAurora";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
@@ -577,8 +579,6 @@ export function NewWorkForm({
     setBaseBranch,
     repoDefaultBranch: defaultBranch,
   } = useBaseBranchState(initialDraft?.baseBranch ?? stack?.headRef);
-  const stackOnPrNumber =
-    stack !== null && baseBranch === stack.headRef ? stack.prNumber : null;
   const codebases = useCodebasesSelection();
   const projects = useQuery(api.projects.list, { repoId: repo._id });
   const [description, setDescription] = useState(() =>
@@ -604,11 +604,13 @@ export function NewWorkForm({
   );
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  const [pickedPlace, setPlace] = useState<RunPlace>(IN_CLOUD);
   const [formRepoId, setFormRepoId] = useState(repo._id);
   if (repo._id !== formRepoId) {
     setFormRepoId(repo._id);
     setSelectedProjectId(undefined);
     setActiveDraft(null);
+    setPlace((prev) => (prev.kind === "computer" ? { ...prev, folder: null } : prev));
   }
   const editorRef = useRef<DescriptionMentionEditorHandle>(null);
   const flags = useQuery(api.auth.getExperimentalFlags);
@@ -630,18 +632,23 @@ export function NewWorkForm({
   const submitNewWork = useMutation(api.sessions.submitNewWork);
   const saveDraft = useMutation(api.sessions.saveDraft);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
-  const [pickedComputerId, setComputerId] = useState<Id<"computers"> | null>(null);
   const canUseComputer = selectedProjectId === undefined && scheduledAt === null;
-  const computerId = canUseComputer ? pickedComputerId : null;
+  const computers = useQuery(api.computers.list, {});
+  const place = canUseComputer ? livePlace(pickedPlace, computers) : IN_CLOUD;
+  const inOwnFolder = place.kind === "computer" && place.folder !== null;
+  const stackOnPrNumber =
+    stack !== null && !inOwnFolder && baseBranch === stack.headRef
+      ? stack.prNumber
+      : null;
   const buttons = newWorkButtons({
     scheduledAt,
     stacksOnPr: stackOnPrNumber !== null,
-    onComputer: computerId !== null,
+    onComputer: place.kind === "computer",
   });
   const [moreExpanded, setMoreExpanded] = useState(false);
   const moreChips = newWorkMoreChips({
     expanded: moreExpanded,
-    onComputer: computerId !== null,
+    onComputer: place.kind === "computer",
     set: {
       priority: priority !== undefined,
       tags: selectedTags.length > 0,
@@ -697,7 +704,7 @@ export function NewWorkForm({
     setTagSearch("");
     setPriority(undefined);
     setScheduledAt(null);
-    setComputerId(null);
+    setPlace(IN_CLOUD);
     setMoreExpanded(false);
     setHydratedDraftId(null);
     attachments.reset();
@@ -757,7 +764,7 @@ export function NewWorkForm({
       repoId: repo._id,
       draftId: activeDraftId ?? undefined,
       prompt: getDescription(),
-      baseBranch: branchLockedToProject ? undefined : baseBranch,
+      baseBranch: branchLockedToProject || inOwnFolder ? undefined : baseBranch,
       model,
       providerAccountId: resolveAccountId(providerAccountId) ?? null,
       ...toRunTraitArgs(traits),
@@ -766,7 +773,7 @@ export function NewWorkForm({
       priority,
       ...linkedCodebases,
       ...(stackOnPrNumber === null ? {} : { stackOnPrNumber }),
-      computerId: computerId ?? undefined,
+      ...runPlaceArgs(place),
       submit,
     };
     const errorMessage =
@@ -964,14 +971,33 @@ export function NewWorkForm({
               />
             )}
 
-            <BaseBranchBadge
-              branchLockedToProject={branchLockedToProject}
-              displayBaseBranch={displayBaseBranch}
-              baseBranch={baseBranch}
-              setBaseBranch={setBaseBranch}
-            />
+            {inOwnFolder ? null : (
+              <BaseBranchBadge
+                branchLockedToProject={branchLockedToProject}
+                displayBaseBranch={displayBaseBranch}
+                baseBranch={baseBranch}
+                setBaseBranch={setBaseBranch}
+              />
+            )}
             {canUseComputer ? (
-              <ComputerPicker value={computerId} onChange={setComputerId} />
+              <ComputerPicker
+                value={place.kind === "computer" ? place.computerId : null}
+                onChange={(computerId) =>
+                  setPlace(
+                    computerId === null
+                      ? IN_CLOUD
+                      : { kind: "computer", computerId, folder: null },
+                  )
+                }
+              />
+            ) : null}
+            {place.kind === "computer" ? (
+              <FolderPicker
+                computerId={place.computerId}
+                repo={repo}
+                value={place.folder}
+                onChange={(folder) => setPlace({ ...place, folder })}
+              />
             ) : null}
             {moreChips.shown.priority ? (
               <PriorityPicker

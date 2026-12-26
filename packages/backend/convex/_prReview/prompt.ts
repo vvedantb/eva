@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Infer } from "convex/values";
-import { SHORT_REPLY, SILENT_WHEN_NOTHING } from "../_pullRequests/watchEvaluate";
+import { OWN_FOLDER_STEPS, SHORT_REPLY, SILENT_WHEN_NOTHING } from "../_pullRequests/watchEvaluate";
 import { capLength } from "../_automationEvents/messages";
 import type { prReviewFindingValidator } from "../_validators/tableFields";
 
@@ -119,20 +119,26 @@ const OPEN_PR_STEPS = `- A real fault that this pull request adds, or a missed r
 const MERGED_PR_STEPS = `- This pull request is already merged, so change no code. Tell the person each real fault, with your recommendation.
 - A wrong claim, a fault that was there before, or a choice the person already agreed to: leave it out.`;
 
+function reviewSteps({ merged, ownFolder }: { merged: boolean; ownFolder?: boolean }): string {
+  if (merged) return MERGED_PR_STEPS;
+  return ownFolder ? `- ${OWN_FOLDER_STEPS}` : OPEN_PR_STEPS;
+}
+
 export function buildPrReviewMessage(params: {
   prNumber: number;
   prUrl: string;
   headSha: string;
   merged: boolean;
+  ownFolder?: boolean;
   findings: readonly PrReviewFinding[];
 }): string {
-  const { prNumber, prUrl, headSha, merged, findings } = params;
+  const { prNumber, prUrl, headSha, findings } = params;
   const count = `${findings.length} possible ${findings.length === 1 ? "fault" : "faults"}`;
   return capLength(
     [
       `**Eva's review of #${prNumber}** (${prUrl}) found ${count} on \`${headSha.slice(0, 7)}\`. A second model read the requests and the diff, without your notes. It ran nothing.`,
       findings.map(findingText).join("\n"),
-      `Check each one against the code before you act: about one in four is wrong.\n${merged ? MERGED_PR_STEPS : OPEN_PR_STEPS}\n- Then call \`settle_pr_review\` with how many were real and how many were not. Eva reviews each pull request once, so no second review follows.`,
+      `Check each one against the code before you act: about one in four is wrong.\n${reviewSteps(params)}\n- Then call \`settle_pr_review\` with how many were real and how many were not. Eva reviews each pull request once, so no second review follows.`,
       `${SILENT_WHEN_NOTHING}\n${SHORT_REPLY}`,
     ].join("\n\n"),
   );

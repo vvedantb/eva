@@ -19,6 +19,7 @@ const revertResultValidator = v.union(
   v.object({ status: v.literal("turn_open") }),
   v.object({ status: v.literal("dirty_worktree") }),
   v.object({ status: v.literal("sha_missing") }),
+  v.object({ status: v.literal("own_folder") }),
 );
 
 type RevertResult = Infer<typeof revertResultValidator>;

@@ -1,5 +1,6 @@
 import { existsSync } from "fs";
 import { TURN_MAX_RUNTIME_MS } from "@eva/shared/agentTurnLimits";
+import { OWN_FOLDER_MARKER } from "@eva/shared/ownFolder";
 import { parseLinkedReposEnv, resolveAgentCwd } from "./linkedRepos.js";
 
 export const CONVEX_URL = process.env.CONVEX_URL;
@@ -60,6 +61,9 @@ export const WORK_DIR = existsSync("/tmp/repo")
   : existsSync("/workspace/repo")
     ? "/workspace/repo"
     : "/tmp/repo";
+
+/** The checkout is a folder of the person's computer: Eva never commits or pushes it by itself. */
+export const IN_OWN_FOLDER = existsSync(OWN_FOLDER_MARKER);
 
 export const WORKSPACE_ROOT = process.env.EVA_WORKSPACE_ROOT || null;
 export const LINKED_REPOS = parseLinkedReposEnv(process.env.EVA_LINKED_REPOS);

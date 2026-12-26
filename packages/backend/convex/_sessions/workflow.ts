@@ -332,7 +332,7 @@ async function runSessionTurn(
   if (sandboxId === null) {
     throw new Error("sessionExecuteWorkflow: sandbox was not resolved");
   }
-  if (freshBranch !== null) {
+  if (freshBranch !== null && !data.ownFolder) {
     await checkOutFreshTaskBranch(step, {
       sandboxId,
       installationId: args.installationId,
@@ -348,13 +348,15 @@ async function runSessionTurn(
     turnId: args.turnId,
     sandboxId,
   });
-  await step.runAction(internal.sandbox.applyBranchPublishPolicy, {
-    sandboxId,
-    repoId: data.repoId,
-    userId: args.userId,
-    branchName: data.branchName ?? buildSessionBranchName(sessionId),
-    readOnly: data.readOnlyGit,
-  });
+  if (!data.ownFolder) {
+    await step.runAction(internal.sandbox.applyBranchPublishPolicy, {
+      sandboxId,
+      repoId: data.repoId,
+      userId: args.userId,
+      branchName: data.branchName ?? buildSessionBranchName(sessionId),
+      readOnly: data.readOnlyGit,
+    });
+  }
   await step.runMutation(internal.sessionWorkflow.clearSessionClosedStatus, {
     sessionId,
   });
@@ -471,7 +473,12 @@ async function runSessionTurn(
   let pushSucceeded = false;
   let pushedCommits = false;
   let branchPublished = false;
-  if (result.success && data.branchName && !data.readOnlyGit) {
+  if (
+    result.success &&
+    data.branchName &&
+    !data.readOnlyGit &&
+    !data.ownFolder
+  ) {
     try {
       const pushResult = await step.runAction(
         internal.sandbox.pushSandboxBranch,
@@ -788,6 +795,7 @@ export const getSessionData = internalQuery({
     ownsPullRequests: v.optional(v.boolean()),
     projectTask: v.boolean(),
     readOnlyGit: v.boolean(),
+    ownFolder: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const [{ chat, session }, user, triggeringUserMessage] = await Promise.all([
@@ -836,6 +844,7 @@ export const getSessionData = internalQuery({
       ownsPullRequests: isStandaloneSession(session),
       projectTask: sessionOwner(session).kind === "task",
       readOnlyGit: isReadOnlySandboxOwner(sessionOwner(session)),
+      ownFolder: session.ownFolder !== undefined,
     };
   },
 });

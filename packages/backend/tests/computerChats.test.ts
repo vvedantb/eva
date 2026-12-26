@@ -1,4 +1,5 @@
 import { convexTest } from "convex-test";
+import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { hashComputerToken } from "@eva/shared/computerProtocol";
 import { api, internal } from "../convex/_generated/api";
@@ -12,6 +13,7 @@ const TOKEN = "a".repeat(64);
 
 async function fixture() {
   const t = convexTest(schema, modules);
+  workflow.register(t);
   const ids = await t.run(async (ctx) => {
     const ownerId = await ctx.db.insert("users", { clerkId: OWNER });
     const teammateId = await ctx.db.insert("users", { clerkId: TEAMMATE });
@@ -189,6 +191,35 @@ describe("chats on a person's own computer", () => {
     ];
     for (const call of refused) await expect(call()).rejects.toThrow("Computer not found");
     expect(await owner.query(api.computers.list, {})).toHaveLength(1);
+  });
+
+  test("a chat in a folder keeps it, the computer remembers it for that repository, and a fork stays in it", async () => {
+    const { t, owner, repoId, computerId } = await fixture();
+    const create = (ownFolder: string) =>
+      owner.mutation(api.sessions.submitNewWork, { repoId, prompt: "hi", computerId, ownFolder, submit: { kind: "run" } });
+    for (const path of ["code/eva", "/", "/code/../etc"]) {
+      await expect(create(path)).rejects.toThrow("Write the full path of the folder");
+    }
+    await expect(
+      owner.mutation(api.sessions.submitNewWork, { repoId, prompt: "hi", ownFolder: "/code/eva", submit: { kind: "run" } }),
+    ).rejects.toThrow("Choose the computer that has the folder");
+    await create("/code/other");
+    await create("/code/eva");
+    const { sessionId } = await create("/code/other/");
+    const [computer] = await owner.query(api.computers.list, {});
+    expect(computer?.folders).toEqual([
+      { repo: "vvedantb/eva", path: "/code/other" },
+      { repo: "vvedantb/eva", path: "/code/eva" },
+    ]);
+
+    const fork = await owner.mutation(internal.sessions.createForkedSession, {
+      sourceSessionId: sessionId,
+      restartSource: false,
+      stackOnSource: false,
+    });
+    const rows = await t.run((ctx) => Promise.all([ctx.db.get(sessionId), ctx.db.get(fork.sessionId)]));
+    for (const row of rows) expect(row).toMatchObject({ computerId, ownFolder: "/code/other" });
+    expect(rows[1]?.forkSourceSandboxId).toBeUndefined();
   });
 
   test("an answer without the computer's token, or to no command, leaves stored files alone", async () => {

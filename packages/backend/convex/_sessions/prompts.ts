@@ -28,6 +28,7 @@ export interface ChatRuntimeFacts {
   devCommand?: string;
   startupCommands?: readonly string[];
   backgroundCommands?: readonly string[];
+  ownFolder?: string;
   agentMemoryEnabled?: boolean;
   askTeammatesEnabled?: boolean;
 }
@@ -42,13 +43,15 @@ function commandList(commands: readonly string[] | undefined): string {
   return commands.map((command) => `\`${command}\``).join(", ");
 }
 
+const OWN_FOLDER_COMMANDS = " The startup and background commands did not run in the user's folder, because they can overwrite `.env` files. Ask before you run one, or call `restart_background_commands` or `rerun_startup_commands`.";
+
 function devServerLines(
   runtime: ChatRuntimeFacts,
   consoleSession: string,
   devPortText: string,
 ): string {
   return `- Dev server: \`${runtime.devCommand ?? "auto-detected"}\` on port ${devPortText}. Startup commands: ${commandList(runtime.startupCommands)}. Background commands: ${commandList(runtime.backgroundCommands)}.
-- Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To start or restart it, call eva MCP \`start_dev_server\` (\`restart: true\` to relaunch) — never kill it or launch your own. A dead daemon (e.g. a database or worker process) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.
+- Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To start or restart it, call eva MCP \`start_dev_server\` (\`restart: true\` to relaunch) — never kill it or launch your own.${runtime.ownFolder ? OWN_FOLDER_COMMANDS : ` A dead daemon (e.g. a database or worker process) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.`}
 `;
 }
 
@@ -57,15 +60,35 @@ const PROJECT_PREVIEW_SECTION = `
 ## App preview (project preview sandbox):
 Your sandbox never runs the app: it is too small, and a dev server here starves your own turn. Never start a dev server, background command or startup command in it. The app runs in the project preview sandbox: start it with eva MCP \`start_project_preview\`, run a command there with \`run_project_preview_command\`, read its logs with \`get_project_preview_logs\` and relaunch its background commands with \`restart_project_preview\`. When someone asks you to run, test or sign in to the app, use that sandbox. For a preview link, paste only the \`previewUrl\` from eva MCP \`get_preview_url\`; never share a URL of your own sandbox.`;
 
+function evaPublishLines(runtime: ChatRuntimeFacts, branchName: string): string {
+  const prLine = runtime.prUrl
+    ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR.`
+    : `- Pull request: none yet. Eva pushes "${branchName}" after your turn and opens the PR through its own flow.`;
+  return `${prLine} When the user asks you to open or merge a PR, push and run \`gh pr create\` yourself; Eva reuses a PR that is already open. A chat can hold several PRs: open an extra one from a side branch named \`${branchName}-<short-slug>\`. Eva links PRs from this branch or that prefix to this chat; a PR from any other branch name is not linked.`;
+}
+
+function ownFolderRules(
+  repo: { owner: string; name: string },
+  ownFolder: string,
+  branchName: string,
+): string {
+  return `Eva session (${repo.owner}/${repo.name}, in the user's own folder):
+- ${PRIMARY_REPO_DIR} is the user's own folder, \`${ownFolder}\` on their computer. Your edits are in it at once, beside work of theirs that may not be committed. Stay on the branch that is checked out.
+- Never commit, push, switch branch, reset, restore, stash or clean, and never delete a file that you did not make, unless the user asks for exactly that. Eva does none of these after your turn either.
+- When the user asks for a commit, add only the files that you changed for them. When they ask for a pull request, commit, run \`git push origin HEAD:refs/heads/${branchName}\`, then \`gh pr create --head ${branchName}\`. Eva links the PR of that branch to this chat. The PR also holds the other commits of the user's branch: if there are any, say so first.
+- \`node_modules\` in this sandbox is separate from the user's. Install with the lock file unchanged (\`pnpm install --frozen-lockfile\`, \`npm ci\`). A package that you add changes \`package.json\` for the user too: tell them to install it.
+- When a \`package.json\` file was added after this chat started, run no install at all: it would write Linux packages into the user's folder. Ask the user to install, or to start a new chat.`;
+}
+
 function buildChatRuntimeSection(
   runtime: ChatRuntimeFacts,
   branchName: string,
   devPortText: string,
 ): string {
   const consoleSession = previewConsoleSessionName(runtime.ownerKey);
-  const prLine = runtime.prUrl
-    ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR.`
-    : `- Pull request: none yet. Eva pushes "${branchName}" after your turn and opens the PR through its own flow.`;
+  const publishLines = runtime.ownFolder
+    ? `- Pull request: ${runtime.prUrl ?? "none yet"}. Nothing is pushed after your turn.`
+    : evaPublishLines(runtime, branchName);
   const standaloneControls =
     runtime.inProject === true
       ? ""
@@ -73,7 +96,7 @@ function buildChatRuntimeSection(
   return `
 
 ## This chat (from Eva):
-${prLine} When the user asks you to open or merge a PR, push and run \`gh pr create\` yourself; Eva reuses a PR that is already open. A chat can hold several PRs: open an extra one from a side branch named \`${branchName}-<short-slug>\`. Eva links PRs from this branch or that prefix to this chat; a PR from any other branch name is not linked.
+${publishLines}
 ${runtime.runsServices ? devServerLines(runtime, consoleSession, devPortText) : ""}- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked; \`notify_teammate\` when the user asks you to tag, tell or ask another person — a name in your reply or a Linear tag sends them nothing in Eva, so say who you notified and who you could not;${standaloneControls}${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
 - Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.`;
 }
@@ -170,8 +193,7 @@ The dev server is reachable from outside the sandbox, and opening the link start
   return {
     appSections: `${devServerSection}${runtimeSection}`,
     sessionRules: `
-- To ship this chat's work as a separate PR that merges on its own, load the \`eva-extract-pr\` skill first.
-- Questions only: answer without unnecessary edits. No build/lint/test unless asked.${runtime?.askTeammatesEnabled === true ? ASK_TEAMMATES_INSTRUCTION : ""}`,
+${runtime?.ownFolder ? "" : "- To ship this chat's work as a separate PR that merges on its own, load the `eva-extract-pr` skill first.\n"}- Questions only: answer without unnecessary edits. No build/lint/test unless asked.${runtime?.askTeammatesEnabled === true ? ASK_TEAMMATES_INSTRUCTION : ""}`,
     reference: `${buildAgentMemoryBlock(runtime?.agentMemoryEnabled)}${staticInSystemPrompt ? "" : CHAT_STATIC_INSTRUCTIONS}`,
   };
 }
@@ -225,7 +247,10 @@ export function buildEditPrompt({
   runtime?: ChatRuntimeFacts;
 }): string {
   const baseBranch = repo.baseBranch ?? FALLBACK_GIT_BASE_BRANCH;
-  const guardRails = `Eva session (${repo.owner}/${repo.name}, branch "${branchName}"):
+  const ownFolder = runtime?.ownFolder;
+  const guardRails = ownFolder
+    ? ownFolderRules(repo, ownFolder, branchName)
+    : `Eva session (${repo.owner}/${repo.name}, branch "${branchName}"):
 - Do all work on "${branchName}". Do not commit or push to "${baseBranch}" unless the user asks for that explicitly. Fetching/merging/rebasing/pulling from "${baseBranch}" into this branch is allowed when the user asks.`;
   const linkedReposSection = buildLinkedReposSection(
     { owner: repo.owner, name: repo.name, branchName },
@@ -245,10 +270,13 @@ export function buildEditPrompt({
     const heldLine = platformHeld
       ? `The full Eva session instructions from earlier in this conversation still apply${instructionsHeld ? `, including ${settingsNames}, which have not changed` : ""}.`
       : `The app, chat and session rules in this message are current: they replace the copies earlier in this conversation.${instructionsHeld ? ` Still in force, unchanged: ${settingsNames}.` : ""}`;
+    const publishRule = ownFolder
+      ? ""
+      : ` Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR.`;
     return `${message}${platformHeld ? "" : appSections}
 
 ${guardRails}${platformHeld ? "" : sessionRules}
-- Never commit images/video or \`plan.md\`. Eva opens this branch's PR after your turn; run \`gh pr create\` yourself only when the user asks you to open or merge one. When the chat's PR is already merged, Eva does not open a second one from the same branch: put the new work on a side branch from the latest base, push it, run \`gh pr create\` yourself and link that PR. ${heldLine}${platformHeld ? "" : reference}${instructionsHeld ? linkedReposSection : ownedInstructions("")}${REPLY_SIZE_REMINDER}`;
+- Never commit images/video or \`plan.md\`.${publishRule} ${heldLine}${platformHeld ? "" : reference}${instructionsHeld ? linkedReposSection : ownedInstructions("")}${REPLY_SIZE_REMINDER}`;
   }
   return `${message}${appSections}
 

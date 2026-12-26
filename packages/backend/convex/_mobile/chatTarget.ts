@@ -150,7 +150,7 @@ export async function resolveMobileChat(
         traits: storedComposerTraits(chat),
         sandboxActive,
         sandboxBranch: sandboxActive ? session.sandboxBranch : undefined,
-        intendedBranch: session.branchName,
+        intendedBranch: session.ownFolder ? undefined : session.branchName,
         prUrl: session.prUrl,
         webPath: await taskHref(db, repo, session, project),
         session: {
@@ -194,7 +194,7 @@ export async function resolveMobileChat(
           traits: storedComposerTraits(chat),
           sandboxActive: ownedSandboxActive,
           sandboxBranch: ownedSandboxActive ? session.sandboxBranch : undefined,
-          intendedBranch: session.branchName,
+          intendedBranch: session.ownFolder ? undefined : session.branchName,
           prUrl: project.prUrl,
           webPath: entityHref("project", repo, project.numId),
         },

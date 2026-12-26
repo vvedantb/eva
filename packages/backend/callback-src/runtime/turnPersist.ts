@@ -8,7 +8,7 @@ import {
   CHAT_BRANCH_GIT_CONFIG,
   COMMIT_EXCLUDE_PATHSPECS,
 } from "@eva/shared/gitDefaults";
-import { RUN_ID } from "../config.js";
+import { IN_OWN_FOLDER, RUN_ID } from "../config.js";
 import { log } from "../utils.js";
 import { requestGitStateCheck } from "./branchWatcher.js";
 import {
@@ -129,6 +129,7 @@ function tipAlreadyPublished(exclusion: readonly string[]): boolean {
 export function persistTurnWork(): void {
   if (RUN_ID) return;
   try {
+    if (IN_OWN_FOLDER) return;
     if (isReadOnlyCheckout()) {
       restoreReadOnlyCheckout();
     } else {

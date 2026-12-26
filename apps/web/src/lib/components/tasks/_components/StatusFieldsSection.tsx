@@ -86,7 +86,7 @@ export function StatusFieldsSection({
         />
 
         {task?.computerId === undefined ? null : (
-          <ComputerRow computerId={task.computerId} />
+          <ComputerRow computerId={task.computerId} ownFolder={task.ownFolder} />
         )}
 
         <DeploymentRow

@@ -16,6 +16,7 @@ export const TURN_RESTORE_BLOCKED_REASON: Record<Exclude<RevertStatus, "restored
   turn_open: "Wait for the current turn to finish",
   dirty_worktree: "Commit or discard local changes first",
   sha_missing: "Checkpoint commit not found",
+  own_folder: "Eva does not undo changes in your own folder",
 };
 
 export function turnRestoredLabel(pushed: boolean): string {

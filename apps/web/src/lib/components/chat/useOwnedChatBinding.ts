@@ -71,7 +71,7 @@ export function useOwnedChatBinding({
           goal: chat?.goal,
           providerAccountId: chat?.providerAccountId,
         },
-    intendedBranch: session?.branchName,
+    intendedBranch: session?.ownFolder ? undefined : session?.branchName,
     model,
     modelPending: owned === undefined || chatModel.isLoading,
     setModel: chatModel.setModel,
