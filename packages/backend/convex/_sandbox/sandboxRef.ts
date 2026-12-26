@@ -2,6 +2,7 @@ import type { SandboxKind, SandboxProviderKind } from "./provider";
 
 const PREFIXES: Record<Exclude<SandboxKind, "vercel">, string> = {
   agent37: "agent37_",
+  boat: "boat_",
   computer: "computer_",
 };
 
@@ -12,6 +13,7 @@ const PREFIXES: Record<Exclude<SandboxKind, "vercel">, string> = {
  */
 export function sandboxProviderOf(ref: string): SandboxKind {
   if (ref.startsWith(PREFIXES.agent37)) return "agent37";
+  if (ref.startsWith(PREFIXES.boat)) return "boat";
   return ref.startsWith(PREFIXES.computer) ? "computer" : "vercel";
 }
 
@@ -38,7 +40,12 @@ export function computerIdOf(ref: string): string {
 }
 
 export function missingProviderMessage(kind: SandboxProviderKind): string {
-  return kind === "vercel"
-    ? "Vercel sandbox keys missing: set VERCEL_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID."
-    : "Agent37 sandbox key missing: set AGENT37_API_KEY on this app or its team.";
+  switch (kind) {
+    case "vercel":
+      return "Vercel sandbox keys missing: set VERCEL_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID.";
+    case "agent37":
+      return "Agent37 sandbox key missing: set AGENT37_API_KEY on this app or its team.";
+    case "boat":
+      return "boat sandbox key missing: set BOAT_API_KEY on this app or its team.";
+  }
 }

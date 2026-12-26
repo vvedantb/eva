@@ -1,11 +1,10 @@
 "use node";
 
 import { createHash, randomBytes, randomUUID } from "crypto";
-import { request } from "https";
 import { z } from "zod";
 import { errorMessage } from "@vvedantb/server";
 import { driveCacheTeardownScript } from "./driveCache";
-import { EVA_ENV_SOURCE_CMD } from "./evaEnvFile";
+import { httpsCall, parseJson } from "./httpsCall";
 import { sandboxNetworkPolicy } from "./networkPolicy";
 import {
   DEFAULT_EXPOSED_PORTS,
@@ -30,6 +29,14 @@ import type {
   SandboxTerminal,
 } from "./provider";
 import { fromSandboxRef, toSandboxRef } from "./sandboxRef";
+import {
+  OPEN_DOCKER_SOCKET,
+  PREPARE_IMAGE,
+  SANDBOX_USER,
+  asSandboxUser,
+  bindFolders,
+  shellQuote,
+} from "./sandboxShell";
 import { ShellGit } from "./shellGit";
 import { snapshotPruneScript } from "./snapshotPrune";
 import {
@@ -49,10 +56,8 @@ const DISK_GB = 40;
 const EVA_MARKER = "eva.sandbox";
 const SNAPSHOT_PREFIX = "eva-";
 
-const USER = "vercel-sandbox";
 const START_FILE = "/root/eva-start.sh";
 const READY_FILE = "/run/eva-ready";
-const NODE_VERSION = "v24.24.0";
 const DATA_DIR = "/root/eva-disk";
 const SWAP_FILE = "/root/eva-swapfile";
 
@@ -139,52 +144,6 @@ function normalizeSnapshotStatus(status: string): SandboxSnapshotInfo["status"] 
   return status === "failed" || status === "error" ? "error" : "pending";
 }
 
-function quote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
-
-interface Reply {
-  status: number;
-  body: string;
-}
-
-function send(
-  method: string,
-  url: string,
-  headers: Record<string, string>,
-  body: string | undefined,
-  timeoutMs: number,
-): Promise<Reply> {
-  return new Promise((resolve, reject) => {
-    const req = request(
-      url,
-      { method, headers, signal: AbortSignal.timeout(timeoutMs) },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
-        res.on("error", reject);
-        res.on("end", () =>
-          resolve({
-            status: res.statusCode ?? 0,
-            body: Buffer.concat(chunks).toString("utf8"),
-          }),
-        );
-      },
-    );
-    req.on("socket", (socket) => socket.setKeepAlive(true, 15_000));
-    req.on("error", reject);
-    req.end(body);
-  });
-}
-
-function parseJson(body: string) {
-  try {
-    return JSON.parse(body);
-  } catch {
-    return null;
-  }
-}
-
 class Agent37Api {
   constructor(private readonly apiKey: string) {}
 
@@ -205,7 +164,7 @@ class Agent37Api {
       let failure: SandboxProviderError;
       let retry: boolean;
       try {
-        const reply = await send(
+        const reply = await httpsCall(
           method,
           url,
           {
@@ -263,11 +222,6 @@ class Agent37Api {
   }
 }
 
-const WAIT_FOR_IMAGE_DOCKER = [
-  "for i in $(seq 1 40); do [ -S /var/run/docker.sock ] && docker info >/dev/null 2>&1 && break; sleep 0.5; done",
-  "chmod 666 /var/run/docker.sock 2>/dev/null || true",
-];
-
 const STOP_IMAGE_DESKTOP = [
   "pkill -f '^/bin/bash /usr/local/bin/agent37-entrypoint.sh'",
   "pkill -x Xtigervnc; pkill -x websockify; pkill -f '[w]ebsockify --web /usr/share/novnc'; pkill -x xfce4-session",
@@ -275,32 +229,16 @@ const STOP_IMAGE_DESKTOP = [
   "true",
 ];
 
-const USE_LARGE_DISK = [
-  `for d in /tmp /vercel /home/${USER}; do`,
-  '  mountpoint -q "$d" && continue',
-  `  mkdir -p "$d" "${DATA_DIR}$d"`,
-  `  chown --reference="$d" "${DATA_DIR}$d" && chmod --reference="$d" "${DATA_DIR}$d"`,
-  `  [ -e "${DATA_DIR}$d/.eva-moved" ] || { cp -a "$d/." "${DATA_DIR}$d/" && touch "${DATA_DIR}$d/.eva-moved"; } || exit 1`,
-  `  mount --bind "${DATA_DIR}$d" "$d" || exit 1`,
-  "done",
-];
-
 const START_SCRIPT = [
-  ...WAIT_FOR_IMAGE_DOCKER,
+  ...OPEN_DOCKER_SOCKET,
   ...STOP_IMAGE_DESKTOP,
-  ...USE_LARGE_DISK,
+  ...bindFolders(DATA_DIR, ["/tmp", "/vercel", `/home/${SANDBOX_USER}`]),
   `touch ${READY_FILE}`,
 ].join("\n");
 
 const ENSURE_STARTED = `[ -e ${READY_FILE} ] || flock /run/eva-start.lock sh ${START_FILE} >&2 || exit 1`;
 
-const FIRST_START_SCRIPT = [
-  `id ${USER} >/dev/null 2>&1 || useradd -m -s /bin/bash ${USER}`,
-  `echo '${USER} ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/eva && chmod 440 /etc/sudoers.d/eva`,
-  `install -d -o ${USER} -g ${USER} /vercel /vercel/sandbox /tmp/repo`,
-  `command -v npm >/dev/null 2>&1 || { curl -fsSL --retry 3 https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-x64.tar.gz | tar -xz -C /usr/local --strip-components=1 --no-same-owner && command -v npm >/dev/null; }`,
-  `printf %s ${quote(START_SCRIPT)} > ${START_FILE}`,
-].join(" && ");
+const FIRST_START_SCRIPT = `${PREPARE_IMAGE} && printf %s ${shellQuote(START_SCRIPT)} > ${START_FILE}`;
 
 class Agent37SandboxHandle implements SandboxHandle {
   readonly desktop: SandboxDesktop;
@@ -369,25 +307,13 @@ class Agent37SandboxHandle implements SandboxHandle {
     };
   }
 
-  private shell(cmd: string, opts?: SandboxExecOptions): string {
-    const script = [
-      ...Object.entries(opts?.env ?? {}).map(
-        ([key, value]) => `export ${key}=${quote(value)}`,
-      ),
-      `cd ${quote(opts?.cwd ?? "/vercel/sandbox")} || exit 1`,
-      "exec 2>&1",
-      `${EVA_ENV_SOURCE_CMD}; ${cmd}`,
-    ].join("\n");
-    return `sudo -H -u ${opts?.sudo ? "root" : USER} bash -lc ${quote(script)}`;
-  }
-
   async exec(
     cmd: string,
     opts?: SandboxExecOptions,
   ): Promise<SandboxExecResult> {
     const seconds = opts?.timeoutSeconds ?? DEFAULT_EXEC_SECONDS;
     return await this.runAsRoot(
-      `${ENSURE_STARTED}; timeout -k 5 ${seconds} ${this.shell(cmd, opts)} </dev/null`,
+      `${ENSURE_STARTED}; timeout -k 5 ${seconds} ${asSandboxUser(cmd, opts)} </dev/null`,
       seconds,
     );
   }
@@ -400,7 +326,7 @@ class Agent37SandboxHandle implements SandboxHandle {
       {
         exec: true,
         body: {
-          command: `${ENSURE_STARTED}; ${this.shell(cmd, opts)} </dev/null >/dev/null 2>&1`,
+          command: `${ENSURE_STARTED}; ${asSandboxUser(cmd, opts)} </dev/null >/dev/null 2>&1`,
           user: "root",
           background: true,
           name: randomUUID(),
@@ -412,8 +338,8 @@ class Agent37SandboxHandle implements SandboxHandle {
 
   async writeFile(path: string, content: string | Uint8Array): Promise<void> {
     const encoded = Buffer.from(content).toString("base64");
-    const target = quote(path);
-    const partial = quote(`${path}.eva-${randomBytes(4).toString("hex")}`);
+    const target = shellQuote(path);
+    const partial = shellQuote(`${path}.eva-${randomBytes(4).toString("hex")}`);
     const folder = `"$(dirname ${target})"`;
     const chunks = encoded.match(new RegExp(`.{1,${WRITE_CHUNK_CHARS}}`, "g"));
     let first = true;
@@ -423,10 +349,10 @@ class Agent37SandboxHandle implements SandboxHandle {
           ...(first
             ? [
                 ENSURE_STARTED,
-                `[ -d ${folder} ] || sudo -u ${USER} mkdir -p ${folder} 2>/dev/null || mkdir -p ${folder}`,
+                `[ -d ${folder} ] || sudo -u ${SANDBOX_USER} mkdir -p ${folder} 2>/dev/null || mkdir -p ${folder}`,
               ]
             : []),
-          `printf %s ${quote(chunk)} | base64 -d ${first ? ">" : ">>"} ${partial}`,
+          `printf %s ${shellQuote(chunk)} | base64 -d ${first ? ">" : ">>"} ${partial}`,
         ].join("\n"),
         60,
       );
@@ -438,7 +364,7 @@ class Agent37SandboxHandle implements SandboxHandle {
       first = false;
     }
     const moved = await this.runAsRoot(
-      `[ -e ${target} ] && chmod --reference=${target} ${partial}; chown ${USER}: ${partial} && mv -f ${partial} ${target}`,
+      `[ -e ${target} ] && chmod --reference=${target} ${partial}; chown ${SANDBOX_USER}: ${partial} && mv -f ${partial} ${target}`,
       30,
     );
     if (moved.exitCode !== 0) {
@@ -810,9 +736,8 @@ class Agent37SandboxClient implements SandboxClient {
  * Vercel, from the live trial in `scripts/agent37-sandbox-spike`:
  *
  * - It never stops a sandbox by itself, so there is no time limit to extend.
- * - Commands go through `https.request`: `fetch` gives up on a quiet reply
- *   after 300 s. `try_again` and a full host mean that nothing ran, so those
- *   calls repeat until their time limit.
+ * - `try_again` and a full host mean that nothing ran, so those calls repeat
+ *   until their time limit.
  * - The image runs its own Docker and desktop. Eva keeps the first and
  *   replaces the second.
  * - The disk that an instance asks for is mounted on `/root`; the root file

@@ -172,16 +172,18 @@ async function resolveSandboxAccess(
   const [{ credentialRepoId, selected }, repo, own] = await Promise.all([
     selectVercelCredentialsForRepo(ctx, repoId),
     ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
-    resolveAllEnvVars(ctx, repoId, ["AGENT37_API_KEY"]),
+    resolveAllEnvVars(ctx, repoId, ["AGENT37_API_KEY", "BOAT_API_KEY"]),
   ]);
   const newOn = repo?.sandboxProvider ?? DEFAULT_SANDBOX_PROVIDER;
-  const apiKey = presentEnv(own.AGENT37_API_KEY);
+  const agent37Key = presentEnv(own.AGENT37_API_KEY);
+  const boatKey = presentEnv(own.BOAT_API_KEY);
   const available: SandboxProviderCredentials[] = [];
   if (selected.ok) {
     const { token, teamId, projectId } = selected;
     available.push({ kind: "vercel", token, teamId, projectId });
   }
-  if (apiKey) available.push({ kind: "agent37", apiKey });
+  if (agent37Key) available.push({ kind: "agent37", apiKey: agent37Key });
+  if (boatKey) available.push({ kind: "boat", apiKey: boatKey });
   const missing = available.some(({ kind }) => kind === newOn)
     ? null
     : newOn === "vercel" && !selected.ok

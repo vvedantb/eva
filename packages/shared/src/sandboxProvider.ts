@@ -1,5 +1,5 @@
 /** The service that runs an app's sandboxes. */
-export type SandboxProviderKind = "vercel" | "agent37";
+export type SandboxProviderKind = "vercel" | "agent37" | "boat";
 
 export const DEFAULT_SANDBOX_PROVIDER: SandboxProviderKind = "vercel";
 
@@ -14,4 +14,5 @@ export const SANDBOX_PROVIDER_OPTIONS: ReadonlyArray<{
 }> = [
   { value: "vercel", label: "Vercel Sandbox" },
   { value: "agent37", label: "Agent37", envKey: "AGENT37_API_KEY" },
+  { value: "boat", label: "boat", envKey: "BOAT_API_KEY" },
 ];
