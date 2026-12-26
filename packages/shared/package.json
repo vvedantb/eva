@@ -15,6 +15,7 @@
     "./branchPublish": "./src/branchPublish.ts",
     "./commentOrder": "./src/commentOrder.ts",
     "./previewComments": "./src/previewComments.ts",
+    "./previewSelectGlow": "./src/previewSelectGlow.ts",
     "./previewCommentsApi": "./src/previewCommentsApi.ts",
     "./previewCommentsUi": "./src/previewCommentsUi.ts",
     "./previewOverlay": "./src/previewOverlay.ts",

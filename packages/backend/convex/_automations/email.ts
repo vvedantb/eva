@@ -28,6 +28,7 @@ import {
   collectProductUpdateRecipients,
 } from "../users";
 import { loadRunWithAccess } from "./helpers";
+import { repoDisplayLabel } from "../_githubRepos/helpers";
 import { canResendRunEmail, type RunEmail } from "./emailStatus";
 import { resolveAutomationDoc } from "./systemAutomations";
 
@@ -192,9 +193,11 @@ export async function queueRunEmail(
   if (!run.resultSummary || run.email !== undefined) return;
   const title = resolveAutomationDoc(automation).title;
   const edition = await countSuccessfulRuns(ctx.db, automation._id);
+  const repo = await ctx.db.get(automation.repoId);
+  const app = repo ? `${repoDisplayLabel(repo)}: ` : "";
   const email: RunEmail = {
     status: "draft",
-    subject: `${title} #${edition}`,
+    subject: `${app}${title} #${edition}`,
     body: run.resultSummary,
   };
 
@@ -204,7 +207,6 @@ export async function queueRunEmail(
   }
 
   await ctx.db.patch(run._id, { email });
-  const repo = await ctx.db.get(automation.repoId);
   await createNotification(ctx, {
     userId: automation.createdBy,
     title: `Email draft ready: ${title}`,

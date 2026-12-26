@@ -132,3 +132,51 @@ export function runEmailStatusLabel(email: RunEmail): string {
       return "Email discarded";
   }
 }
+
+export interface AutomationGroup<T> {
+  key: string;
+  title: string;
+  members: [T, ...T[]];
+}
+
+/**
+ * The same automation across apps as one group: built-ins by their system key,
+ * the rest by title. Groups and their members keep the order of `automations`.
+ */
+export function groupAutomations<T extends { title: string; systemKey?: string }>(
+  automations: readonly T[],
+): AutomationGroup<T>[] {
+  const groups = new Map<string, AutomationGroup<T>>();
+  for (const automation of automations) {
+    const key =
+      automation.systemKey !== undefined
+        ? `system:${automation.systemKey}`
+        : `title:${automation.title.trim().toLowerCase()}`;
+    const group = groups.get(key);
+    if (group) group.members.push(automation);
+    else groups.set(key, { key, title: automation.title, members: [automation] });
+  }
+  return [...groups.values()];
+}
+
+export interface HubAutomation<App, Entry> {
+  entry: Entry;
+  installs: { app: App; entry: Entry }[];
+  missing: App[];
+}
+
+/** The built-in automations of several apps as one catalog, in the first app's order. */
+export function mergeSystemAutomations<App, Entry extends { key: string; installed: boolean }>(
+  perApp: readonly { app: App; entries: readonly Entry[] }[],
+): HubAutomation<App, Entry>[] {
+  const hub = new Map<string, HubAutomation<App, Entry>>();
+  for (const { app, entries } of perApp) {
+    for (const entry of entries) {
+      const found = hub.get(entry.key) ?? { entry, installs: [], missing: [] };
+      hub.set(entry.key, found);
+      if (entry.installed) found.installs.push({ app, entry });
+      else found.missing.push(app);
+    }
+  }
+  return [...hub.values()];
+}

@@ -167,11 +167,13 @@ In the Work sidebar, open the arrow beside New session and select New project. D
 ## Repeat work
 Routines run inside one chat. Ask in the chat ("every weekday at 9, check the error log") or see the Routines tab. A routine runs on a schedule, or when a PR merges, CI fails or a PR gets review comments. A chat can have ${MAX_ENABLED_ROUTINES} routines on. A session inside a project has none, because its coordinator owns them.
 
-[Automations](${repoPath}/automations) run for a codebase, on a schedule or on a GitHub event. Each run has its own history. Options: Report only (no code changes), Actions (turn findings into sessions), Send email, Share across apps. Run Now works for scheduled automations, not for event ones.
+[Automations](${repoPath}/automations) run for a codebase, on a schedule or on a GitHub event. Each run has its own history. Options: Report only (no code changes), Actions (turn findings into sessions), Send email, Share across apps. Run Now works for scheduled automations, not for event ones. An email's subject starts with the app's name.
 
 "Fix red main" has the setting "Merge safe fixes automatically", off by default. When it is on, Eva merges a fix PR after every check passes and Eva's review of it has no open findings. A person must merge a fix that touches the schema, migrations, CI, or a check and its limits, or that removes or skips a test: Eva sends a notification. Eva also stops and notifies after two fixes in a day for the same check.
 
-The Automations Hub, first in the Automations sidebar, installs built-in ones. Pick the app at the top of the page:
+An automation with the same name in several apps is one row in the Automations sidebar, on web and phone. Select it to see its apps. Right-click an automation (long-press on the phone) to run, disable, delete or uninstall it.
+
+The [Automations Hub](/automations), a button under New automation in the Automations sidebar, installs built-in ones. Each card names the apps that have it: select an app to open or uninstall it. Install asks which app:
 ${systemAutomationLines()}
 
 ## Documents, Testing Arena and artifacts

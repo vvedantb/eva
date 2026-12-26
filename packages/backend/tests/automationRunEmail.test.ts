@@ -117,7 +117,7 @@ describe("automation run email", () => {
       const f = await succeededRun();
       expect(await f.email()).toEqual({
         status: "draft",
-        subject: "Nightly audit #1",
+        subject: "eva: Nightly audit #1",
         body: "All **green**",
       });
       expect(await f.deliveries()).toBe(0);
@@ -269,7 +269,7 @@ describe("automation run email", () => {
       expect((await f.email())?.status).toBe("sending");
       expect(await f.deliveries()).toBe(1);
       expect(await f.forDelivery()).toMatchObject({
-        subject: "Nightly audit #1",
+        subject: "eva: Nightly audit #1",
       });
     },
     TIMEOUT_MS,

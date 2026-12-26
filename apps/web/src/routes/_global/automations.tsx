@@ -1,29 +1,16 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { EmptyState } from "@vvedantb/ui";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { IconPlayerPlay } from "@tabler/icons-react";
-import { OpenNavigationButton } from "@/lib/components/sidebar/OpenNavigationButton";
+import { AutomationsHubClient } from "./automations/AutomationsHubClient";
 
 export const Route = createFileRoute("/_global/automations")({
-  staticData: { title: "Automations" },
-  component: AutomationsGlobalPage,
+  staticData: { title: "Automations Hub" },
+  component: AutomationsHubPage,
 });
 
-function AutomationsGlobalPage() {
+function AutomationsHubPage() {
   const simpleNavigation = useSimpleViewPart("navigation");
   if (simpleNavigation) {
     return <Navigate to="/home" replace />;
   }
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6">
-      <EmptyState.Root>
-        <EmptyState.Icon icon={IconPlayerPlay} size={28} />
-        <EmptyState.Title>Select an automation</EmptyState.Title>
-        <EmptyState.Actions>
-          {<OpenNavigationButton label="Browse automations" className="mt-6" />}
-        </EmptyState.Actions>
-      </EmptyState.Root>
-    </div>
-  );
+  return <AutomationsHubClient />;
 }
