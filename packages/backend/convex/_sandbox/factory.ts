@@ -1,6 +1,7 @@
 "use node";
 
 import { createAgent37Client } from "./agent37Provider";
+import { createBoatClient } from "./boatProvider";
 import { ComputerSandboxClient } from "./computerProvider";
 import type {
   SandboxClient,
@@ -26,6 +27,8 @@ function providerClient(
       );
     case "agent37":
       return createAgent37Client(credentials.apiKey, vcpus);
+    case "boat":
+      return createBoatClient(credentials.apiKey, vcpus);
   }
 }
 

@@ -839,6 +839,7 @@ export const sandboxSizeValidator = v.union(
 export const sandboxProviderValidator = v.union(
   v.literal("vercel"),
   v.literal("agent37"),
+  v.literal("boat"),
 );
 
 export const githubRepoFields = {

@@ -130,7 +130,7 @@ The sandbox is the machine behind a chat, in the cloud unless the user picked th
 - Files survive sleep. Running processes do not, so the dev server starts again on wake.
 - An Eva admin sets the idle times and an optional daily stop in [Sandboxes](/settings/sandboxes). [Sandbox status](/settings/sandbox-status) lists what is awake.
 - Sizes: ${sandboxSizes}. Change the size in [Repository](${appSettings}/config). It applies to new sandboxes.
-- Provider: the service that runs the app's sandboxes. Choose ${sandboxProviders} in [Repository](${appSettings}/config). It applies to new sandboxes, and existing chats stay on the provider they started on. A change rebuilds the snapshot; until that build ends, new sandboxes start more slowly. Agent37 needs \`AGENT37_API_KEY\` on the app or its team in environment variables.
+- Provider: the service that runs the app's sandboxes. Choose ${sandboxProviders} in [Repository](${appSettings}/config). It applies to new sandboxes, and existing chats stay on the provider they started on. A change rebuilds the snapshot; until that build ends, new sandboxes start more slowly. Agent37 needs \`AGENT37_API_KEY\` and boat needs \`BOAT_API_KEY\` on the app or its team in environment variables.
 
 ### Your own computers
 A chat can run on the user's own computer instead of in the cloud.

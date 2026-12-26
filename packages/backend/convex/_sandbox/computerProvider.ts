@@ -7,7 +7,6 @@ import {
   type ComputerReply,
   type ComputerRequest,
 } from "@eva/shared/computerProtocol";
-import { EVA_ENV_SOURCE_CMD } from "./evaEnvFile";
 import { sandboxNetworkPolicy } from "./networkPolicy";
 import {
   SandboxProviderError,
@@ -28,12 +27,12 @@ import {
   type SandboxTerminal,
 } from "./provider";
 import { fromSandboxRef, toSandboxRef } from "./sandboxRef";
+import { SANDBOX_USER, asSandboxUser, shellQuote } from "./sandboxShell";
 import { ShellGit } from "./shellGit";
 import { foreignSandboxDeployment } from "./tags";
 import { openServerTerminal } from "./terminalServer";
 import { XvncDesktop } from "./xvncDesktop";
 
-const USER = "vercel-sandbox";
 const CREATE_TIMEOUT_MS = 9 * 60_000;
 const CONTROL_TIMEOUT_MS = 90_000;
 const TUNNEL_TIMEOUT_MS = 60_000;
@@ -41,10 +40,6 @@ const DEFAULT_EXEC_SECONDS = 540;
 const EXEC_GRACE_MS = 15_000;
 const WRITE_CHUNK_BYTES = 480_000;
 const DEFAULT_VCPUS = 4;
-
-function quote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
 
 interface Place {
   computerId: string;
@@ -139,18 +134,6 @@ class ComputerSandboxHandle implements SandboxHandle {
     return this.container.running ? "alive" : "dead";
   }
 
-  private shell(cmd: string, opts?: SandboxExecOptions): string {
-    const script = [
-      ...Object.entries(opts?.env ?? {}).map(
-        ([key, value]) => `export ${key}=${quote(value)}`,
-      ),
-      `cd ${quote(opts?.cwd ?? "/vercel/sandbox")} || exit 1`,
-      "exec 2>&1",
-      `${EVA_ENV_SOURCE_CMD}; ${cmd}`,
-    ].join("\n");
-    return `sudo -H -u ${opts?.sudo ? "root" : USER} bash -lc ${quote(script)}`;
-  }
-
   private async runAsRoot(
     script: string,
     timeoutSeconds: number,
@@ -174,7 +157,7 @@ class ComputerSandboxHandle implements SandboxHandle {
     opts?: SandboxExecOptions,
   ): Promise<SandboxExecResult> {
     return await this.runAsRoot(
-      this.shell(cmd, opts),
+      asSandboxUser(cmd, opts),
       opts?.timeoutSeconds ?? DEFAULT_EXEC_SECONDS,
     );
   }
@@ -184,7 +167,7 @@ class ComputerSandboxHandle implements SandboxHandle {
       {
         op: "exec",
         name: this.place.name,
-        script: `${this.shell(cmd, opts)} </dev/null >/dev/null 2>&1`,
+        script: `${asSandboxUser(cmd, opts)} </dev/null >/dev/null 2>&1`,
         timeoutSeconds: 0,
         detached: true,
       },
@@ -206,13 +189,13 @@ class ComputerSandboxHandle implements SandboxHandle {
         CONTROL_TIMEOUT_MS,
       );
     }
-    const target = quote(path);
+    const target = shellQuote(path);
     const folder = `"$(dirname ${target})"`;
     const moved = await this.runAsRoot(
       [
-        `[ -d ${folder} ] || sudo -u ${USER} mkdir -p ${folder} 2>/dev/null || mkdir -p ${folder} || exit 1`,
+        `[ -d ${folder} ] || sudo -u ${SANDBOX_USER} mkdir -p ${folder} 2>/dev/null || mkdir -p ${folder} || exit 1`,
         `chmod 644 ${partial}; [ -e ${target} ] && chmod --reference=${target} ${partial}`,
-        `chown ${USER}: ${partial} && mv -f ${partial} ${target}`,
+        `chown ${SANDBOX_USER}: ${partial} && mv -f ${partial} ${target}`,
       ].join("\n"),
       30,
     );

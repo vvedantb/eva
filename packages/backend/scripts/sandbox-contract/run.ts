@@ -2,6 +2,7 @@ import { randomBytes, createHash } from "node:crypto";
 import type { ComputerReply, ComputerRequest } from "@eva/shared/computerProtocol";
 import { perform } from "../../computer-runner/perform";
 import { createAgent37Client } from "../../convex/_sandbox/agent37Provider";
+import { createBoatClient } from "../../convex/_sandbox/boatProvider";
 import { ComputerSandboxClient } from "../../convex/_sandbox/computerProvider";
 import {
   SandboxProviderError,
@@ -18,6 +19,7 @@ process.env.CONVEX_CLOUD_URL = "https://eva-contract.convex.cloud";
 
 const clients: Record<string, () => SandboxClient> = {
   agent37: () => createAgent37Client(required("AGENT37_API_KEY"), 2),
+  boat: () => createBoatClient(required("BOAT_API_KEY"), 2),
   computer: () => new ComputerSandboxClient({ send: throughLocalDocker }),
 };
 
@@ -88,7 +90,7 @@ async function commands(handle: SandboxHandle) {
     const r = await handle.exec("sleep 60", { timeoutSeconds: 3 });
     return (r.exitCode !== 0 && Date.now() - startedAt < 12_000) || JSON.stringify(r);
   });
-  await expect("the account's own variables stay out", async () => same(await out(handle, "env | grep -c '^AGENT37_' || true"), "0"));
+  await expect("the account's own variables stay out", async () => same(await out(handle, "env | grep -cE '^(AGENT37|BOAT|ASCII)_' || true"), "0"));
   await expect("writeFile keeps a 2 MB binary exact and user-owned", async () => {
     const data = randomBytes(2_000_000);
     await handle.writeFile("/tmp/new folder/a'b.bin", data);
@@ -113,6 +115,8 @@ async function commands(handle: SandboxHandle) {
   });
   await expect("node, npm and corepack work, also with sudo", async () =>
     same(await out(handle, "for c in 'node -v' 'npm -v' 'corepack -v' 'sudo npm -v'; do $c >/dev/null 2>&1 && echo ok; done"), "ok\nok\nok\nok"));
+  await expect("the user installs global npm packages, as Eva's clone step does", async () =>
+    same((await out(handle, "npm install -g pnpm && npm install -g yarn && pnpm -v >/dev/null && yarn -v >/dev/null && echo ok", 90)).split("\n").at(-1), "ok"));
   await expect("the workspace, home and /tmp have at least 25 GB free", async () =>
     same(await out(handle, "df -Pm /tmp/repo $HOME /vercel/sandbox /tmp | awk 'NR>1 && $4 < 25000 {print $6}'"), ""));
   if (onComputer) return;
@@ -219,8 +223,8 @@ async function lifecycleGroup(handle: SandboxHandle) {
 
 async function copies(handle: SandboxHandle) {
   await handle.exec("echo first > /tmp/repo/f");
-  await handle.exec("echo last > /tmp/repo/f; echo c > /home/vercel-sandbox/c");
-  const read = `cat /tmp/repo/f /home/vercel-sandbox/c; whoami; ${onComputer ? "echo ok" : "docker info --format ok"}`;
+  await handle.exec("echo last > /tmp/repo/f; echo c > /home/vercel-sandbox/c; mkdir -p ~/.cache/x; echo k > ~/.cache/x/k");
+  const read = `cat /tmp/repo/f /home/vercel-sandbox/c ~/.cache/x/k; whoami; ${onComputer ? "echo ok" : "docker info --format ok"}`;
   if (!onComputer) await expect("a snapshot becomes ready, boots a copy and can be deleted", async () => {
       const { snapshotId } = await handle.createSnapshot({ name: "contract" });
       snapshots.push(snapshotId);
@@ -235,12 +239,12 @@ async function copies(handle: SandboxHandle) {
       const deleted = await client.deleteReadySnapshot(snapshotId);
       snapshots.pop();
       if (!deleted || (await client.getSnapshot(snapshotId)) !== null) return "not deleted";
-      return same(seen, "last\nc\nvercel-sandbox\nok");
+      return same(seen, "last\nc\nk\nvercel-sandbox\nok");
   });
   await Promise.all([
     expect("a fork has the last write", async () => {
       await handle.stop();
-      return same(await out(await create({ forkFrom: handle.id }), read), "last\nc\nvercel-sandbox\nok");
+      return same(await out(await create({ forkFrom: handle.id }), read), "last\nc\nk\nvercel-sandbox\nok");
     }),
     onComputer || expect("a missing snapshot is reported as missing", async () =>
       await create({ snapshot: `${provider}_eva-eva-contract-missing` }).then(() => "created", (e) => e instanceof SandboxSnapshotMissingError || String(e)),

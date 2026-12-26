@@ -46,9 +46,12 @@ test("an existing sandbox goes to the provider in its id, whatever the app uses 
   const both = new RoutingSandboxClient("vercel", [
     provider("vercel", []),
     provider("agent37", []),
+    provider("boat", []),
   ]);
   await expect(both.get("agent37_x")).rejects.toThrow("agent37 was asked");
+  await expect(both.get("boat_bx_x")).rejects.toThrow("boat was asked");
   await expect(both.get("sbx_x")).rejects.toThrow("vercel was asked");
   const noKey = new RoutingSandboxClient("vercel", [provider("vercel", [])]);
   await expect(noKey.get("agent37_x")).rejects.toThrow("AGENT37_API_KEY");
+  await expect(noKey.get("boat_bx_x")).rejects.toThrow("BOAT_API_KEY");
 });

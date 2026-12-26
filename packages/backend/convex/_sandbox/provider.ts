@@ -221,7 +221,7 @@ export interface SandboxClient {
 
 export type SandboxProviderCredentials =
   | { kind: "vercel"; token: string; teamId: string; projectId: string }
-  | { kind: "agent37"; apiKey: string };
+  | { kind: "agent37" | "boat"; apiKey: string };
 
 /** Sends one request to a computer and waits for its answer. */
 export interface ComputerTransport {
