@@ -22,6 +22,7 @@ export const submitNewWork = authMutation({
     repoGroupId: v.optional(v.id("repoGroups")),
     installDependencies: v.optional(v.boolean()),
     stackOnPrNumber: v.optional(v.number()),
+    computerId: v.optional(v.id("computers")),
     submit: taskSubmissionValidator,
   },
   returns: v.object({
@@ -40,6 +41,7 @@ export const submitNewWork = authMutation({
       repoGroupId,
       installDependencies,
       stackOnPrNumber,
+      computerId,
       ...fields
     },
   ) => {
@@ -57,11 +59,15 @@ export const submitNewWork = authMutation({
         repoGroupId,
         installDependencies,
         stackOnPrNumber,
+        computerId,
       });
       if (draft) await deleteDraftRow(ctx, draft._id);
       return { sessionId, session: { id: sessionId, numId } };
     }
 
+    if (computerId !== undefined) {
+      throw new Error("Only a chat that runs now can use your computer");
+    }
     if (draft) {
       await activateDraftTask(
         ctx,

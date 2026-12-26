@@ -10,6 +10,7 @@ export function TextEntrySheet({
   onOpenChange,
   title,
   placeholder,
+  initialValue = "",
   submitLabel,
   busyLabel,
   emptyError,
@@ -20,6 +21,7 @@ export function TextEntrySheet({
   onOpenChange: (open: boolean) => void;
   title: string;
   placeholder: string;
+  initialValue?: string;
   submitLabel: string;
   busyLabel: string;
   emptyError: string;
@@ -33,6 +35,7 @@ export function TextEntrySheet({
           <EntryForm
             title={title}
             placeholder={placeholder}
+            initialValue={initialValue}
             submitLabel={submitLabel}
             busyLabel={busyLabel}
             emptyError={emptyError}
@@ -49,6 +52,7 @@ export function TextEntrySheet({
 function EntryForm({
   title,
   placeholder,
+  initialValue = "",
   submitLabel,
   busyLabel,
   emptyError,
@@ -58,6 +62,7 @@ function EntryForm({
 }: {
   title: string;
   placeholder: string;
+  initialValue?: string;
   submitLabel: string;
   busyLabel: string;
   emptyError: string;
@@ -66,7 +71,7 @@ function EntryForm({
   onDone: () => void;
 }) {
   const destructive = EVA_THEME[useScheme()].destructive;
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(initialValue);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const finish = useWhileMounted(onDone);

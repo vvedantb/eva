@@ -12,6 +12,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ComputerRow } from "@/computers/ComputerRow";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import {
   PrioritySheet,
@@ -169,6 +170,7 @@ function TaskProperties({
           color={project ? undefined : muted}
           onPress={openField("project")}
         />
+        {task.computerId === undefined ? null : <ComputerRow computerId={task.computerId} />}
       </FieldGroup>
       <FooterSheet
         open={field === "status"}

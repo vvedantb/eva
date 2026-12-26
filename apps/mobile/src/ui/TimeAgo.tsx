@@ -1,5 +1,5 @@
 import { Text, type TextStyle } from "react-native";
-import { useNow } from "@/ui/clock";
+import { useNow } from "@eva/shared/clock";
 import { timeAgo } from "@/ui/format";
 
 export function TimeAgo({ at, className, style }: { at: number; className?: string; style?: TextStyle }) {

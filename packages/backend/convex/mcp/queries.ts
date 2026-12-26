@@ -3,7 +3,11 @@ import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { gatherAccessibleRepos } from "../_githubRepos/helpers";
-import { hasRepoAccess } from "../functions";
+import {
+  hasRepoAccess,
+  hasSessionAccess,
+  isOnSomeoneElsesComputer,
+} from "../functions";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import { PROJECT_STAGES } from "@eva/shared/projectView";
 import { projectStageValidator } from "../_validators/enums";
@@ -282,7 +286,11 @@ export const resolveChatTargetForUser = internalQuery({
     const hit = await findChatTargetByRef(ctx, args);
     if (!hit) return null;
     const repoId = hit.doc.repoId;
-    if (!(await hasRepoAccess(ctx.db, repoId, userId))) return null;
+    const allowed =
+      hit.kind === "session"
+        ? await hasSessionAccess(ctx.db, hit.doc, userId)
+        : await hasRepoAccess(ctx.db, repoId, userId);
+    if (!allowed) return null;
     const repo = await ctx.db.get(repoId);
     if (!repo) return null;
     const repoColumns = {
@@ -534,7 +542,9 @@ export const listEntitiesForUser = internalQuery({
         await Promise.all(
           kinds.map(async (kind) => {
             if (kind === "session") {
-              const docs = await scanSessions(ctx, repoId, args.status, take);
+              const docs = (
+                await scanSessions(ctx, repoId, args.status, take)
+              ).filter((doc) => !isOnSomeoneElsesComputer(doc, userId));
               const sessionRows = await Promise.all(
                 docs.map(async (doc) => ({
                   kind,
@@ -647,7 +657,8 @@ export const listAgentSessions = internalQuery({
             (row) =>
               isWorkSession(row) &&
               !isEntityDeleted(row) &&
-              !isSessionArchived(row),
+              !isSessionArchived(row) &&
+              !isOnSomeoneElsesComputer(row, userId),
             AGENT_SCAN_PER_REPO,
           ),
           archivedProjectIds(ctx.db, repoId),

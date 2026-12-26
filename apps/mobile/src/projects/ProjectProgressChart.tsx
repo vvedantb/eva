@@ -11,7 +11,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Svg, { G, Line, Polyline, Rect } from "react-native-svg";
-import { useNow } from "@/ui/clock";
+import { useNow } from "@eva/shared/clock";
 import { useScheme } from "@/ui/theme";
 
 const CHART_HEIGHT = 140;

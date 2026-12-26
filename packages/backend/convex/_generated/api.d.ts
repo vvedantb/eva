@@ -111,6 +111,7 @@ import type * as _chat_turnLease from "../_chat/turnLease.js";
 import type * as _chat_turnProjection from "../_chat/turnProjection.js";
 import type * as _chat_turnStore from "../_chat/turnStore.js";
 import type * as _chatSource_helpers from "../_chatSource/helpers.js";
+import type * as _computers_access from "../_computers/access.js";
 import type * as _computers_installCommand from "../_computers/installCommand.js";
 import type * as _computers_runnerPath from "../_computers/runnerPath.js";
 import type * as _computers_transport from "../_computers/transport.js";
@@ -797,6 +798,7 @@ declare const fullApi: ApiFromModules<{
   "_chat/turnProjection": typeof _chat_turnProjection;
   "_chat/turnStore": typeof _chat_turnStore;
   "_chatSource/helpers": typeof _chatSource_helpers;
+  "_computers/access": typeof _computers_access;
   "_computers/installCommand": typeof _computers_installCommand;
   "_computers/runnerPath": typeof _computers_runnerPath;
   "_computers/transport": typeof _computers_transport;

@@ -6,18 +6,16 @@ import {
   openFromComputer,
   sealForComputer,
   type ComputerReply,
-  type ComputerRequest,
 } from "@eva/shared/computerProtocol";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import * as docker from "./docker";
-import { closeTunnels, openTunnel } from "./tunnels";
+import { messageOf, perform } from "./perform";
 
 declare const RUNNER_VERSION: string;
 
 const INLINE_REPLY_BYTES = 900_000;
-const APPEND_CHUNK_CHARS = 96_000;
 
 type Inbox = FunctionReturnType<typeof api.computers.inbox>;
 type Setup =
@@ -37,10 +35,6 @@ const client = new ConvexClient(required("EVA_URL"));
 const seen = new Set<Id<"computerCommands">>();
 let running = 0;
 let setup: Setup = { kind: "preparing" };
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 async function prepare(): Promise<void> {
   try {
@@ -70,62 +64,12 @@ async function beat(): Promise<void> {
   }
 }
 
-async function perform(request: ComputerRequest): Promise<ComputerReply> {
-  switch (request.op) {
-    case "create":
-      await prepared;
-      if (setup.kind === "failed") throw new Error(setup.error);
-      return { kind: "container", container: await docker.create(request) };
-    case "inspect":
-      return { kind: "container", container: await docker.inspect(request.name) };
-    case "start":
-      await docker.start(request.name);
-      return { kind: "container", container: await docker.inspect(request.name) };
-    case "stop":
-      closeTunnels(request.name);
-      await docker.stop(request.name);
-      return { kind: "container", container: await docker.inspect(request.name) };
-    case "remove":
-      closeTunnels(request.name);
-      await docker.remove(request.name);
-      return { kind: "done" };
-    case "exec":
-      return {
-        kind: "exec",
-        ...(await docker.exec(request.name, request.script, request)),
-      };
-    case "append": {
-      const path = `'${request.path.replace(/'/g, "'\\''")}'`;
-      for (
-        let at = 0;
-        at === 0 || at < request.base64.length;
-        at += APPEND_CHUNK_CHARS
-      ) {
-        const chunk = request.base64.slice(at, at + APPEND_CHUNK_CHARS);
-        const result = await docker.exec(
-          request.name,
-          `umask 077; printf %s '${chunk}' | base64 -d >> ${path}`,
-          { timeoutSeconds: 60, detached: false },
-        );
-        if (result.exitCode !== 0) throw new Error(result.output);
-      }
-      return { kind: "done" };
-    }
-    case "tunnel": {
-      const { running: up } = await docker.inspect(request.name);
-      if (!up) throw new Error("the sandbox is stopped");
-      return { kind: "tunnel", url: await openTunnel(request.name, request.port) };
-    }
-  }
-}
-
 async function replyTo(sealed: ArrayBuffer): Promise<ComputerReply> {
   try {
-    return await perform(
-      await openFromComputer(token, sealed, computerRequestSchema),
-    );
+    const request = await openFromComputer(token, sealed, computerRequestSchema);
+    if (request.op === "create") await prepared;
+    return await perform(request);
   } catch (error) {
-    if (error instanceof docker.ContainerGoneError) return { kind: "gone" };
     return { kind: "failed", message: messageOf(error).slice(0, 4_000) };
   }
 }

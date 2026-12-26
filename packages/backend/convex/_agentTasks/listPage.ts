@@ -85,6 +85,7 @@ function filterable(session: Task, lastRunStartedAt?: number) {
 }
 
 function shows(session: Task, args: ColumnArgs, now: number): boolean {
+  if (session.computerId !== undefined) return false;
   return quickTaskMatches(filterable(session), { ...args, statuses: [args.column] }, now);
 }
 

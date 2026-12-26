@@ -78,6 +78,7 @@ export interface SessionSandboxProfile {
   runsServices: boolean;
   ports: readonly number[] | undefined;
   holdsRepo: boolean;
+  computerId?: Id<"computers">;
 }
 
 /**

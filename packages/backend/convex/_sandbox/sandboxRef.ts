@@ -32,6 +32,11 @@ export function fromSandboxRef(
   return ref.slice(PREFIXES[kind].length);
 }
 
+/** The computer that holds a sandbox: its id is `computer_<computer>_<name>`. */
+export function computerIdOf(ref: string): string {
+  return fromSandboxRef("computer", ref).split("_")[0] ?? "";
+}
+
 export function missingProviderMessage(kind: SandboxProviderKind): string {
   return kind === "vercel"
     ? "Vercel sandbox keys missing: set VERCEL_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID."

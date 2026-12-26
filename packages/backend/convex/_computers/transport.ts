@@ -12,7 +12,10 @@ import {
 import { internal } from "../_generated/api";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { decryptValue } from "../encryption";
-import { SandboxProviderError } from "../_sandbox/provider";
+import {
+  SandboxProviderError,
+  type ComputerTransport,
+} from "../_sandbox/provider";
 import { sleep } from "../_shared/async";
 
 const PICK_UP_MS = 20_000;
@@ -22,14 +25,14 @@ const MAX_POLL_MS = 1_000;
 /** The computer cannot be reached now. Its containers and files still exist. */
 export class ComputerOfflineError extends SandboxProviderError {
   constructor(name: string) {
-    const detail = `${name} is offline. Turn it on, check that Docker runs, and try again.`;
+    const detail = `${name} is offline. This chat continues when the computer is on and Docker runs.`;
     super(detail, { detail });
     this.name = "ComputerOfflineError";
   }
 }
 
 /** Sends one encrypted command to a linked computer and waits for its answer. */
-export class ComputerTransport {
+export class ConvexComputerTransport implements ComputerTransport {
   constructor(private readonly ctx: GenericActionCtx<DataModel>) {}
 
   async send(
@@ -51,6 +54,10 @@ export class ComputerTransport {
       throw new Error(
         `${computer.name} could not finish its set-up: ${computer.setup.error}`,
       );
+    }
+    if (request.op === "create" && computer.setup?.kind !== "ready") {
+      const detail = `${computer.name} is still getting ready. This chat starts when it is done.`;
+      throw new SandboxProviderError(detail, { detail });
     }
     const token = await decryptValue(computer.sealedToken);
     const id = await this.ctx.runMutation(internal.computers.enqueue, {

@@ -1,8 +1,16 @@
+import { Resolver } from "node:dns/promises";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmod, rename, stat, writeFile } from "node:fs/promises";
+import { setTimeout } from "node:timers/promises";
+import { rootCertificates } from "node:tls";
 
 const BINARY = "/tmp/cloudflared";
 const RELEASE = "https://github.com/cloudflare/cloudflared/releases/latest/download";
+const CERTIFICATES = "/tmp/eva-certificates.pem";
+const TUNNEL_ZONE = "trycloudflare.com";
+const NAME_USUAL_MS = 2_500;
+const NAME_POLL_MS = 400;
+const NAME_KNOWN_MS = 12_000;
 const READY_MS = 45_000;
 
 type Tunnel = { process: ChildProcess; url: Promise<string> };
@@ -15,6 +23,7 @@ async function downloadBinary(): Promise<void> {
   const arch = process.arch === "arm64" ? "arm64" : "amd64";
   const response = await fetch(`${RELEASE}/cloudflared-linux-${arch}`);
   if (!response.ok) throw new Error(`cloudflared download: ${response.status}`);
+  await writeFile(CERTIFICATES, rootCertificates.join("\n"));
   await writeFile(`${BINARY}.part`, Buffer.from(await response.arrayBuffer()));
   await chmod(`${BINARY}.part`, 0o755);
   await rename(`${BINARY}.part`, BINARY);
@@ -23,7 +32,7 @@ async function downloadBinary(): Promise<void> {
 function ready(child: ChildProcess): Promise<string> {
   return new Promise((resolve, reject) => {
     let log = "";
-    const timer = setTimeout(() => fail("no answer in time"), READY_MS);
+    const timer = globalThis.setTimeout(() => fail("no answer in time"), READY_MS);
     const fail = (reason: string) => {
       clearTimeout(timer);
       child.kill();
@@ -42,9 +51,34 @@ function ready(child: ChildProcess): Promise<string> {
   });
 }
 
+async function zoneResolver(): Promise<Resolver> {
+  const resolver = new Resolver({ timeout: 2_000, tries: 1 });
+  const [nameServer] = await resolver.resolveNs(TUNNEL_ZONE);
+  if (nameServer) resolver.setServers(await resolver.resolve4(nameServer));
+  return resolver;
+}
+
+async function waitForName(host: string): Promise<void> {
+  const giveUpAt = Date.now() + NAME_KNOWN_MS;
+  const resolver = await zoneResolver();
+  await setTimeout(NAME_USUAL_MS);
+  while (Date.now() < giveUpAt) {
+    if (await resolver.resolve4(host).then(() => true, () => false)) return;
+    await setTimeout(NAME_POLL_MS);
+  }
+}
+
+async function openedUrl(child: ChildProcess): Promise<string> {
+  const url = await ready(child);
+  await waitForName(new URL(url).host).catch(() => undefined);
+  return url;
+}
+
 /**
  * A public address for one port of one chat. It lives as long as the runner
- * and the container; Eva's own proxy or token guards what is behind it.
+ * and the container; Eva's own proxy or token guards what is behind it. It is
+ * returned once the zone's own name server knows it: any resolver that is
+ * asked too early keeps the failed lookup for a minute.
  */
 export async function openTunnel(name: string, port: number): Promise<string> {
   const key = `${name}:${port}`;
@@ -60,10 +94,13 @@ export async function openTunnel(name: string, port: number): Promise<string> {
   const child = spawn(
     BINARY,
     ["tunnel", "--no-autoupdate", "--url", `http://${name}:${port}`],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    {
+      stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, SSL_CERT_FILE: CERTIFICATES },
+    },
   );
   child.on("exit", () => tunnels.delete(key));
-  const tunnel = { process: child, url: ready(child) };
+  const tunnel = { process: child, url: openedUrl(child) };
   tunnels.set(key, tunnel);
   return await tunnel.url;
 }

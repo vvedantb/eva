@@ -10,6 +10,7 @@ import { FieldsSection } from "@/lib/components/fields/FieldsSection";
 import { LabelsField } from "@/lib/components/labels/LabelsField";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { useViewVercelDeployment } from "@/lib/hooks/useViewVercelDeployment";
+import { ComputerRow } from "@/lib/components/computers/ComputerRow";
 import {
   BaseBranchRow,
   DeploymentRow,
@@ -83,6 +84,10 @@ export function StatusFieldsSection({
           updateTask={updateTask}
           disabled={readOnly}
         />
+
+        {task?.computerId === undefined ? null : (
+          <ComputerRow computerId={task.computerId} />
+        )}
 
         <DeploymentRow
           viewVercelDeployment={viewVercelDeployment}

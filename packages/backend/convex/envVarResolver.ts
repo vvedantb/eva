@@ -7,7 +7,7 @@ import type {
   SandboxCredentials,
   SandboxProviderCredentials,
 } from "./_sandbox/provider";
-import { ComputerTransport } from "./_computers/transport";
+import { ConvexComputerTransport } from "./_computers/transport";
 import { missingProviderMessage } from "./_sandbox/sandboxRef";
 import { DEFAULT_SANDBOX_PROVIDER, sandboxVcpus } from "@eva/shared";
 import {
@@ -191,7 +191,7 @@ async function resolveSandboxAccess(
     credentials: {
       newOn,
       available,
-      computers: new ComputerTransport(ctx),
+      computers: new ConvexComputerTransport(ctx),
       vcpus: sandboxVcpus(repo?.sandboxSize),
     },
     credentialRepoId,

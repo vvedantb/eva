@@ -9,11 +9,7 @@ import {
   type MutationCtx,
 } from "../_generated/server";
 import { workflow } from "../workflowManager";
-import {
-  authAction,
-  authMutation,
-  hasRepoAccess,
-} from "../functions";
+import { authAction, authMutation, hasSessionAccess } from "../functions";
 import {
   aiModelValidator,
   coordinatorTaskArgValidator,
@@ -483,7 +479,7 @@ export const prewarmDaemon = authMutation({
     const sandboxId = session.sandboxId;
     if (!sandboxId) return null;
     if (isSandboxClosingStatus(session.status)) return null;
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
       throw new Error("Not authorized");
     const credentialOwnerUserId = await sessionAccountHolder(
       ctx.db,
@@ -565,7 +561,7 @@ export const getDaemonPrewarmData = internalQuery({
     const { chat, session } = await getSessionChatOrThrow(ctx.db, args.chatId);
     if (
       !(await canUseSessionSandbox(session, args.userId, () =>
-        hasRepoAccess(ctx.db, session.repoId, args.userId),
+        hasSessionAccess(ctx.db, session, args.userId),
       ))
     ) {
       throw new Error("Not authorized");
@@ -968,7 +964,7 @@ export const cancelSessionExecution = authMutation({
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) throw new Error("Session not found");
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
       throw new Error("Not authorized");
     const chat = await findMainChat(ctx.db, session._id);
     if (chat) {

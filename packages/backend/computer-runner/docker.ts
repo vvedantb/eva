@@ -12,7 +12,11 @@ const NETWORK = "eva";
 const TAR_BLOCK = 512;
 const EXEC_FRAME_HEADER = 8;
 
-/** The container that a command names is not on this computer. */
+/**
+ * The container that a command names is not on this computer, or Eva did not
+ * make it. Every command goes through `ownContainer`, so none can reach
+ * another container on the computer.
+ */
 export class ContainerGoneError extends Error {}
 
 class DockerError extends Error {
@@ -41,6 +45,7 @@ const containerSchema = z.object({
   }),
   HostConfig: z.object({ NanoCpus: z.number(), Memory: z.number() }),
 });
+const imagesSchema = z.array(z.object({ RepoTags: z.array(z.string()) }));
 const execStateSchema = z.object({ ExitCode: z.number().nullable() });
 
 async function readAll(response: IncomingMessage): Promise<Buffer> {
@@ -109,7 +114,7 @@ function oneFileTar(name: string, content: Buffer): Buffer {
   header.write("00000000000\0", 136);
   header.write("        ", 148);
   header.write("0", 156);
-  header.write("ustar\0" + "00", 257);
+  header.write("ustar\u000000", 257);
   const sum = header.reduce((total, byte) => total + byte, 0);
   header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
   const padding = Buffer.alloc((TAR_BLOCK - (content.length % TAR_BLOCK)) % TAR_BLOCK);
@@ -135,6 +140,18 @@ export async function ensureImage(): Promise<void> {
     await call("GET", `/images/${IMAGE}/json`);
   } catch {
     throw new Error(`The image did not build: ${log.slice(-600)}`);
+  }
+  await removeOldImages();
+}
+
+async function removeOldImages(): Promise<void> {
+  const filters = encodeURIComponent(JSON.stringify({ reference: ["eva-chat"] }));
+  const images = imagesSchema.parse(
+    JSON.parse(await call("GET", `/images/json?filters=${filters}`)),
+  );
+  const old = images.flatMap((image) => image.RepoTags).filter((tag) => tag !== IMAGE);
+  for (const tag of old) {
+    await call("DELETE", `/images/${tag}`).catch(() => undefined);
   }
 }
 
@@ -165,10 +182,6 @@ export async function removeSelf(self: string): Promise<void> {
   await call("DELETE", `/containers/${self}?force=true`);
 }
 
-/**
- * The container, if Eva made it. Everything below goes through this check, so
- * a command can never reach another container on the computer.
- */
 async function ownContainer(name: string): Promise<z.infer<typeof containerSchema>> {
   let text: string;
   try {
@@ -205,29 +218,51 @@ export async function create(options: {
     JSON.parse(await call("GET", "/info")),
   );
   const image = options.copyOf ? await copyImage(options.copyOf) : IMAGE;
+  const limits = {
+    NanoCpus: Math.min(options.vcpus, NCPU) * 1e9,
+    Memory: Math.min(options.memoryGb * 1024 ** 3, Math.floor(MemTotal * 0.8)),
+  };
   try {
-    await call("POST", `/containers/create?name=${options.name}`, {
-      Image: image,
-      Cmd: ["sleep", "infinity"],
-      Labels: options.labels,
-      HostConfig: {
-        Init: true,
-        NetworkMode: NETWORK,
-        NanoCpus: Math.min(options.vcpus, NCPU) * 1e9,
-        Memory: Math.min(
-          options.memoryGb * 1024 ** 3,
-          Math.floor(MemTotal * 0.8),
-        ),
-        ShmSize: 1024 ** 3,
-      },
-    });
-    await start(options.name);
+    try {
+      await createStarted(options, image, limits);
+    } catch (error) {
+      if (!isCgroupError(error)) throw error;
+      await createStarted(options, image, {});
+    }
   } finally {
     if (options.copyOf) {
       await call("DELETE", `/images/${image}?noprune=true`).catch(() => undefined);
     }
   }
   return await inspect(options.name);
+}
+
+function isCgroupError(error: unknown): boolean {
+  return error instanceof DockerError && error.message.includes("cgroup");
+}
+
+async function createStarted(
+  { name, labels }: { name: string; labels: Record<string, string> },
+  image: string,
+  limits: { NanoCpus?: number; Memory?: number },
+): Promise<void> {
+  await call("POST", `/containers/create?name=${name}`, {
+    Image: image,
+    Cmd: ["sleep", "infinity"],
+    Labels: labels,
+    HostConfig: {
+      Init: true,
+      NetworkMode: NETWORK,
+      ShmSize: 1024 ** 3,
+      ...limits,
+    },
+  });
+  try {
+    await start(name);
+  } catch (error) {
+    await remove(name);
+    throw error;
+  }
 }
 
 async function copyImage(source: string): Promise<string> {

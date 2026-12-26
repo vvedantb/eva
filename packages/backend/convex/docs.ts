@@ -7,6 +7,7 @@ import {
   authMutation,
   getSessionWithAccess,
   hasRepoAccess,
+  hasSessionAccess,
 } from "./functions";
 import { findDocWithAccess, getDocWithAccess } from "./_docs/access";
 import { replaceDocBody } from "./_docs/body";
@@ -496,7 +497,7 @@ export const getBySession = authQuery({
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId))) return null;
     return await ctx.db
       .query("docs")
       .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))

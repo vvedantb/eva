@@ -82,6 +82,7 @@ export const createForkedSession = internalAuthMutation({
       ctx,
       {
         repoId: source.repoId,
+        computerId: source.computerId,
         title: `Fork · ${source.title}`,
         model: picks.lastModel,
         reasoningLevel: picks.lastReasoningLevel,

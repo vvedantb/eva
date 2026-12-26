@@ -8,6 +8,7 @@ export interface BoardWork {
   projectId?: string;
   workStatus?: string;
   archivedAt?: number;
+  computerId?: string;
 }
 
 export type BoardAction = "add" | "remove";
@@ -20,7 +21,7 @@ function ownsWork(work: BoardWork, viewerId: string | undefined): boolean {
 /**
  * How the viewer may change where a session or project shows: the person who
  * started it, a project's lead, or whoever manages its app's Board (a team
- * owner or an Eva admin). A Draft is always private, a Done session always
+ * owner or an Eva admin). A Draft and a chat on a computer are always private, a Done session always
  * shows on the Board, a project's session follows its project, and an archived
  * project stays as it is.
  */
@@ -29,6 +30,7 @@ export function boardAction(
   viewer: { id: string | undefined; managesBoard: boolean },
 ): BoardAction | null {
   if (!viewer.managesBoard && !ownsWork(work, viewer.id)) return null;
+  if (work.computerId !== undefined) return null;
   if (work.projectId !== undefined || work.archivedAt !== undefined) return null;
   if (work.workStatus === "draft" || work.workStatus === "done") return null;
   return work.personal ? "add" : "remove";
@@ -37,9 +39,10 @@ export function boardAction(
 /**
  * True for personal work that is not the viewer's. The Board shows no personal
  * work at all; lists and search leave out only this. It is no access rule: the
- * link opens for everyone with repo access.
+ * link opens for everyone with repo access, except for a chat on a computer.
  */
 export function isSomeoneElsesPersonal(work: BoardWork, viewerId: string | undefined): boolean {
+  if (work.computerId !== undefined && !ownsWork(work, viewerId)) return true;
   return work.personal === true && !ownsWork(work, viewerId);
 }
 

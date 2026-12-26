@@ -471,6 +471,7 @@ async function createSandbox(
       },
       readyTimeoutSeconds: timeoutSeconds,
       ...(profile?.vcpus !== undefined ? { vcpus: profile.vcpus } : {}),
+      computerId: profile?.computerId,
       mounts: repoId
         ? [
             {

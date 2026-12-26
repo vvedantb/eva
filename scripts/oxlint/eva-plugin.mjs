@@ -56,9 +56,32 @@ function apiPath(node) {
   return object.type === "Identifier" && object.name === "api" ? `${property.name}.${node.property.name}` : null;
 }
 
+const sessionAccessMessage =
+  "Repo access does not open a session: one on a person's own computer is theirs alone. Use `hasSessionAccess`, `hasSessionChatAccess` or `hasTaskAccess` (convex/functions.ts).";
+
+const SESSION_NAME = /(session|chat)$/i;
+
+function namesSession(node) {
+  if (node?.type === "Identifier") return SESSION_NAME.test(node.name);
+  return node?.type === "MemberExpression" && !node.computed && SESSION_NAME.test(node.property.name);
+}
+
 export default {
   meta: { name: "eva" },
   rules: {
+    "no-repo-access-for-session": {
+      meta: { type: "problem", docs: { description: sessionAccessMessage } },
+      create(context) {
+        return {
+          CallExpression(node) {
+            if (node.callee.type !== "Identifier" || node.callee.name !== "hasRepoAccess") return;
+            const repoId = node.arguments[1];
+            if (repoId?.type !== "MemberExpression" || repoId.property.name !== "repoId") return;
+            if (namesSession(repoId.object)) context.report({ node, message: sessionAccessMessage });
+          },
+        };
+      },
+    },
     "no-live-picker-query": {
       meta: { type: "problem", docs: { description: livePickerMessage } },
       create(context) {

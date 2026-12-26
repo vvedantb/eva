@@ -63,6 +63,7 @@ export function ChatPanel({
         repoId: repo._id,
         title: input.title,
         prompt: input.prompt,
+        computerId: session.computerId,
         ...settings,
       });
       await navigate({

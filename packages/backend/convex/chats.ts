@@ -226,6 +226,7 @@ export const start = authMutation({
     installDependencies: v.optional(v.boolean()),
     fromSessionId: v.optional(v.id("sessions")),
     sentViaOrchestrator: v.optional(v.boolean()),
+    computerId: v.optional(v.id("computers")),
   },
   returns: v.object({ sessionId: v.id("sessions"), numId: v.number() }),
   handler: async (ctx, { prompt: rawPrompt, ...args }) => {

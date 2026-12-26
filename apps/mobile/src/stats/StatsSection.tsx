@@ -32,7 +32,7 @@ import { useQuery } from "convex/react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
-import { useNow } from "@/ui/clock";
+import { useNow } from "@eva/shared/clock";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { repoName } from "@/ui/RepoPicker";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";

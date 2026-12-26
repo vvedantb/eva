@@ -221,6 +221,7 @@ const schema = defineSchema({
     .index("by_status", ["status"])
     .index("by_repo_and_numId", ["repoId", "numId"])
     .index("by_sandbox", ["sandboxId"])
+    .index("by_computer_and_status", ["computerId", "status"])
     .index("by_forked_from", ["forkedFromSessionId"])
     .index("by_repo_project_deleted_archived", [
       "repoId",

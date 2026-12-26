@@ -94,6 +94,7 @@ export async function execHandle(
 export async function ensureDockerDaemon(
   sandbox: SandboxHandle,
 ): Promise<boolean> {
+  if (sandboxProviderOf(sandbox.id) === "computer") return false;
   try {
     await execHandle(sandbox, "docker info >/dev/null 2>&1", 5);
     console.log(
@@ -142,6 +143,7 @@ export async function ensureDockerDaemon(
 export async function bootstrapVercelDocker(
   sandbox: SandboxHandle,
 ): Promise<boolean> {
+  if (sandboxProviderOf(sandbox.id) === "computer") return false;
   try {
     await execHandle(sandbox, "docker info >/dev/null 2>&1", 5);
     return true;

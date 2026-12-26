@@ -1,24 +1,20 @@
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
-import { hashComputerToken } from "@eva/shared/computerProtocol";
+import { COMPUTER_OFFLINE_MS, hashComputerToken } from "@eva/shared/computerProtocol";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { authMutation, authQuery } from "./functions";
 import { computerFields } from "./_validators/tableFields";
+import { getOwnComputer } from "./_computers/access";
+import { findMainChat } from "./_sessionChats/helpers";
+import { isSessionArchived } from "./_sessions/archive";
+import { requestSessionSandboxStart } from "./_sessions/sandbox";
+import { computerIdOf } from "./_sandbox/sandboxRef";
 import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
 
+const MAX_CHATS_TO_START = 50;
 const COMMAND_KEEP_MS = 60 * 60_000;
-
-async function ownComputer(
-  db: GenericDatabaseReader<DataModel>,
-  computerId: Id<"computers">,
-  userId: Id<"users">,
-): Promise<Doc<"computers">> {
-  const computer = await db.get(computerId);
-  if (computer?.userId !== userId) throw new Error("Computer not found");
-  return computer;
-}
 
 async function byToken(
   db: GenericDatabaseReader<DataModel>,
@@ -70,11 +66,22 @@ export const list = authQuery({
   },
 });
 
+/** Whether a sandbox runs on one of the caller's own computers. */
+export const ownsSandbox = authQuery({
+  args: { sandboxId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { sandboxId }) => {
+    const computerId = ctx.db.normalizeId("computers", computerIdOf(sandboxId));
+    const computer = computerId ? await ctx.db.get(computerId) : null;
+    return computer?.userId === ctx.userId;
+  },
+});
+
 export const rename = authMutation({
   args: { computerId: v.id("computers"), name: v.string() },
   returns: v.null(),
   handler: async (ctx, { computerId, name }) => {
-    await ownComputer(ctx.db, computerId, ctx.userId);
+    await getOwnComputer(ctx.db, computerId, ctx.userId);
     const trimmed = name.trim().slice(0, 60);
     if (trimmed) await ctx.db.patch(computerId, { name: trimmed });
     return null;
@@ -86,7 +93,7 @@ export const remove = authMutation({
   args: { computerId: v.id("computers") },
   returns: v.null(),
   handler: async (ctx, { computerId }) => {
-    await ownComputer(ctx.db, computerId, ctx.userId);
+    await getOwnComputer(ctx.db, computerId, ctx.userId);
     const commands = await ctx.db
       .query("computerCommands")
       .withIndex("by_computer_and_state", (q) => q.eq("computerId", computerId))
@@ -191,6 +198,10 @@ export const answer = mutation({
   },
 });
 
+/**
+ * The runner's sign of life. When the computer comes back, its chats that could
+ * not start and still hold a message start now.
+ */
 export const heartbeat = mutation({
   args: {
     token: v.string(),
@@ -200,12 +211,43 @@ export const heartbeat = mutation({
   returns: v.null(),
   handler: async (ctx, { token, ...report }) => {
     const computer = await byToken(ctx.db, token);
-    if (computer) {
-      await ctx.db.patch(computer._id, { ...report, lastSeenAt: Date.now() });
+    if (!computer) return null;
+    const wasUsable =
+      computer.setup?.kind === "ready" &&
+      Date.now() - (computer.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
+    await ctx.db.patch(computer._id, { ...report, lastSeenAt: Date.now() });
+    if (!wasUsable && report.setup?.kind === "ready") {
+      await startWaitingChats(ctx, computer._id);
     }
     return null;
   },
 });
+
+async function startWaitingChats(
+  ctx: MutationCtx,
+  computerId: Id<"computers">,
+): Promise<void> {
+  const closed = await ctx.db
+    .query("sessions")
+    .withIndex("by_computer_and_status", (q) =>
+      q.eq("computerId", computerId).eq("status", "closed"),
+    )
+    .order("desc")
+    .take(MAX_CHATS_TO_START);
+  await Promise.all(
+    closed.map(async (session) => {
+      if (session.sandboxError === undefined || isSessionArchived(session)) return;
+      const chat = await findMainChat(ctx.db, session._id);
+      const queued =
+        chat &&
+        (await ctx.db
+          .query("queuedMessages")
+          .withIndex("by_parent_and_order", (q) => q.eq("parentId", chat._id))
+          .first());
+      if (queued) await requestSessionSandboxStart(ctx, session);
+    }),
+  );
+}
 
 export const getForTransport = internalQuery({
   args: { id: v.string() },

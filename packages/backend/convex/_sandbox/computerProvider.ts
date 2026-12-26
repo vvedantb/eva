@@ -7,11 +7,11 @@ import {
   type ComputerReply,
   type ComputerRequest,
 } from "@eva/shared/computerProtocol";
-import type { ComputerTransport } from "../_computers/transport";
 import { EVA_ENV_SOURCE_CMD } from "./evaEnvFile";
 import { sandboxNetworkPolicy } from "./networkPolicy";
 import {
   SandboxProviderError,
+  type ComputerTransport,
   type PreviewUrl,
   type SandboxClient,
   type SandboxCreateParams,

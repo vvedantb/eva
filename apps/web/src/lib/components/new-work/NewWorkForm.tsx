@@ -99,6 +99,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
+import { ComputerPicker } from "@/lib/components/computers/ComputerPicker";
 import { EvaAurora } from "@/lib/components/EvaAurora";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
@@ -629,13 +630,18 @@ export function NewWorkForm({
   const submitNewWork = useMutation(api.sessions.submitNewWork);
   const saveDraft = useMutation(api.sessions.saveDraft);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
+  const [pickedComputerId, setComputerId] = useState<Id<"computers"> | null>(null);
+  const canUseComputer = selectedProjectId === undefined && scheduledAt === null;
+  const computerId = canUseComputer ? pickedComputerId : null;
   const buttons = newWorkButtons({
     scheduledAt,
     stacksOnPr: stackOnPrNumber !== null,
+    onComputer: computerId !== null,
   });
   const [moreExpanded, setMoreExpanded] = useState(false);
   const moreChips = newWorkMoreChips({
     expanded: moreExpanded,
+    onComputer: computerId !== null,
     set: {
       priority: priority !== undefined,
       tags: selectedTags.length > 0,
@@ -691,6 +697,7 @@ export function NewWorkForm({
     setTagSearch("");
     setPriority(undefined);
     setScheduledAt(null);
+    setComputerId(null);
     setMoreExpanded(false);
     setHydratedDraftId(null);
     attachments.reset();
@@ -759,6 +766,7 @@ export function NewWorkForm({
       priority,
       ...linkedCodebases,
       ...(stackOnPrNumber === null ? {} : { stackOnPrNumber }),
+      computerId: computerId ?? undefined,
       submit,
     };
     const errorMessage =
@@ -962,6 +970,9 @@ export function NewWorkForm({
               baseBranch={baseBranch}
               setBaseBranch={setBaseBranch}
             />
+            {canUseComputer ? (
+              <ComputerPicker value={computerId} onChange={setComputerId} />
+            ) : null}
             {moreChips.shown.priority ? (
               <PriorityPicker
                 value={priority}

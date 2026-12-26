@@ -1,4 +1,4 @@
-import type { ComputerTransport } from "../_computers/transport";
+import type { ComputerReply, ComputerRequest } from "@eva/shared/computerProtocol";
 import type { DesktopStreamer } from "./desktopStreamer";
 
 import {
@@ -222,6 +222,15 @@ export interface SandboxClient {
 export type SandboxProviderCredentials =
   | { kind: "vercel"; token: string; teamId: string; projectId: string }
   | { kind: "agent37"; apiKey: string };
+
+/** Sends one request to a computer and waits for its answer. */
+export interface ComputerTransport {
+  send(
+    computerId: string,
+    request: ComputerRequest,
+    timeoutMs: number,
+  ): Promise<ComputerReply>;
+}
 
 /**
  * Keys for every provider an app can reach. New sandboxes go to `newOn`; the

@@ -71,3 +71,10 @@ test("passes a one-time read of a picker list and other live queries", () => {
   const output = lint(pickerRule, "client.query(api.sessions.listTags, { repoId });\nuseQuery(api.sessions.list, {});\n");
   assert.doesNotMatch(output, new RegExp(pickerRule));
 });
+
+test("flags a session opened by repo access alone", () => {
+  const sessionRule = "no-repo-access-for-session";
+  assert.match(lint(sessionRule, "hasRepoAccess(db, context.session.repoId, userId);\n"), new RegExp(sessionRule));
+  assert.match(lint(sessionRule, "hasRepoAccess(ctx.db, chat.repoId, ctx.userId);\n"), new RegExp(sessionRule));
+  assert.equal(lint(sessionRule, "hasRepoAccess(ctx.db, project.repoId, ctx.userId);\n"), "");
+});
