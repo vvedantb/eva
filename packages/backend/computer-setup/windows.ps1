@@ -10,6 +10,8 @@ $auth = @{ Authorization = "Bearer $token" }
 $folder = Join-Path $env:LOCALAPPDATA 'Eva'
 $restarted = Join-Path $folder 'restarted'
 $lidFile = Join-Path $folder 'lid'
+# Not the wsl.exe on the path: without WSL that one waits for a key press.
+$wsl = Join-Path $env:ProgramFiles 'WSL\wsl.exe'
 $archive = Join-Path $folder 'linux.tar.gz'
 $minFreeGb = 20
 
@@ -40,7 +42,7 @@ function Start-Step([string]$name, [string]$text) {
 # Native errors on stderr would end the script under 'Stop' in PowerShell 5.1.
 function Invoke-Wsl {
   $ErrorActionPreference = 'Continue'
-  & wsl.exe @args 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ }
+  & $wsl @args 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ }
 }
 
 function Test-EvaLinux {
@@ -113,11 +115,11 @@ function Test-Restarted {
 }
 
 function Install-EvaLinux {
-  if (Test-EvaLinux) { return }
+  $hasWsl = Test-Path $wsl
+  if ($hasWsl -and (Test-EvaLinux)) { return }
   Get-Verified $linux $archive $linuxHash
   $problem = 'WSL is not installed.'
-  $null = Invoke-Wsl --version
-  if ($LASTEXITCODE -eq 0) {
+  if ($hasWsl) {
     $problem = Import-EvaLinux
     if (-not $problem) { return }
   }

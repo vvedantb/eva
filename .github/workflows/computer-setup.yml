@@ -24,6 +24,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: "1.4.4"
+      - name: Remove WSL, so that the set-up must install it
+        run: |
+          $wsl = Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq 'Windows Subsystem for Linux'
+          Start-Process msiexec.exe -ArgumentList '/x', $wsl.PSChildName, '/qn', '/norestart' -Wait
+          if (Test-Path "$env:ProgramFiles\WSL\wsl.exe") { throw 'WSL is still there' }
+        shell: powershell
       - run: packages/backend/computer-setup/test/windows.ps1
         shell: powershell
 
