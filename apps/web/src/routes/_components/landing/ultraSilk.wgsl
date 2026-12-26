@@ -2,6 +2,8 @@ struct Params {
   resolution: vec2f,
   mouse: vec2f,
   time: f32,
+  // Pointer influence: 0 once the pointer leaves the canvas, 1 while over it.
+  cursor: f32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -27,8 +29,8 @@ fn span(x: f32) -> f32 {
 
 fn wave(x: f32, base: f32, slope: f32, amplitude: f32, phase: f32, t: f32) -> f32 {
   return base - slope * (x - 720.0)
-    + amplitude * sin(x * 0.0061 + phase + t * 0.16)
-    + amplitude * 0.35 * sin(x * 0.0029 - phase - t * 0.11);
+    + amplitude * sin(x * 0.0061 + phase + t * 0.26)
+    + amplitude * 0.35 * sin(x * 0.0029 - phase - t * 0.18);
 }
 
 fn hash(p: vec2f) -> f32 {
@@ -54,41 +56,47 @@ fn tilt(p: vec2f) -> vec2f {
 fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   let t = params.time;
   let p = viewBox(uv);
-  let q = tilt(p);
+  let fromMouse = p - viewBox(params.mouse);
+  let reach = fromMouse / vec2f(360.0, 260.0);
+  let glow = params.cursor * exp(-dot(reach, reach));
+  // Sampling nearer the pointer makes the folds swell gently around it.
+  let q = tilt(p - fromMouse * 0.22 * glow);
   let x = q.x;
 
   var color = mix(NIGHT, DEEP, smoothstep(0.0, 0.45, p.y / 900.0));
   color = mix(color, NIGHT, smoothstep(0.45, 0.8, p.y / 900.0));
   color = mix(color, VOID, smoothstep(0.8, 1.0, p.y / 900.0));
 
-  let body = wave(x, 640.0, 0.07, 55.0, 0.4, t);
+  let body = wave(x, 640.0, 0.07, 72.0, 0.4, t);
   color = mix(color, mix(VIOLET, PLUM, span(x)), band(q.y - body, 130.0) * 0.6 * span(x));
 
-  let upper = wave(x, 205.0, 0.02, 55.0, 2.1, t * 0.8);
+  let upper = wave(x, 205.0, 0.02, 72.0, 2.1, t * 0.8);
   color = mix(color, mix(MAGENTA, LAVENDER, span(x)), band(q.y - upper, 62.0) * 0.36 * span(x));
 
-  let shade = wave(x, 405.0, 0.03, 65.0, 1.2, t * 0.9);
+  let shade = wave(x, 405.0, 0.03, 85.0, 1.2, t * 0.9);
   color = mix(color, NIGHT, band(q.y - shade, 80.0) * 0.6 * span(x));
 
-  let main = wave(x, 575.0, 0.08, 68.0, 0.9, t);
-  let sweep = 0.5 + 0.5 * sin(x * 0.0035 - t * 0.13);
+  let main = wave(x, 575.0, 0.08, 90.0, 0.9, t);
+  let sweep = 0.5 + 0.5 * sin(x * 0.0035 - t * 0.21);
   let silk = mix(MAGENTA, LILAC, sweep * span(x));
   color = mix(color, silk, band(q.y - main, 74.0) * 0.72 * span(x));
   color = mix(color, LAVENDER, band(q.y - main + 14.0, 30.0) * 0.45 * span(x));
 
-  let highlight = main - 38.0 + 6.0 * sin(x * 0.009 + t * 0.21);
+  let highlight = main - 38.0 + 8.0 * sin(x * 0.009 + t * 0.34);
   color = mix(color, PEARL, band(q.y - highlight, 7.0) * 0.55 * span(x));
 
-  let lower = wave(x, 835.0, 0.02, 48.0, 3.3, t * 0.7);
+  let lower = wave(x, 835.0, 0.02, 63.0, 3.3, t * 0.7);
   color = mix(color, PLUM, band(q.y - lower, 48.0) * 0.38 * span(x));
 
   let ribbons = max(
     band(q.y - main, 90.0),
     max(band(q.y - upper, 70.0) * 0.6, band(q.y - body, 110.0) * 0.4),
   );
-  let offset = (p - viewBox(params.mouse)) / vec2f(300.0, 200.0);
-  let sheen = exp(-dot(offset, offset));
-  color += LILAC * sheen * ribbons * 0.13;
+  // Strongest on the ribbons, faint between them so the glide reads across folds.
+  // Held back behind the headline and subhead so white text stays crisp.
+  let copy = length((p - vec2f(720.0, 280.0)) / vec2f(520.0, 240.0));
+  let hush = mix(0.25, 1.0, smoothstep(0.7, 1.3, copy));
+  color += LILAC * glow * mix(0.22, 1.0, ribbons) * hush * 0.32;
 
   let top = length((p - vec2f(720.0, 230.0)) / vec2f(560.0, 230.0));
   color = mix(color, VOID, 0.72 * (1.0 - smoothstep(0.0, 1.0, top)));
