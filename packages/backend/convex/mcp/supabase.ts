@@ -310,7 +310,6 @@ async function supabaseEnvVars(
   return vars;
 }
 
-/** The team's Supabase connection wins over a pasted token, as for every connector. */
 async function resolveCredentials(
   ctx: ActionCtx,
   repoId: string,

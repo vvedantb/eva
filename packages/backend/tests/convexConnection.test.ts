@@ -14,7 +14,6 @@ afterEach(() => {
   mock.restore();
 });
 
-/** Convex's Management API with one prod and one dev deployment. */
 function convexApi(seen: string[], refuse: () => boolean) {
   const deployment = (name: string, reference: string) => ({
     name,

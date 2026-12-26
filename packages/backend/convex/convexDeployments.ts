@@ -56,10 +56,6 @@ export const ownedTeam = internalQuery({
   },
 });
 
-/**
- * Owners only: the sign-in reaches every project of the Convex team, so who
- * picks a deployment decides what data the app's members can read.
- */
 async function ownerDeployments(
   ctx: ActionCtx,
   args: { repoId: Id<"githubRepos">; userId: Id<"users"> },

@@ -64,7 +64,6 @@ interface ConnectorOAuth {
 
 interface ConnectorSpec {
   label: string;
-  /** Null when the connection serves only Eva's own tools and agents get no MCP server from it. */
   mcpUrl: string | null;
   writes: ConnectorWrites;
   scope: ConnectorScope | null;

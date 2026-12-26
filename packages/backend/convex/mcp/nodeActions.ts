@@ -264,7 +264,6 @@ interface EnvVar {
   value: string;
 }
 
-/** The deployment picked for the app, read through the team's Convex connection. */
 async function connectedConvexCredentials(
   ctx: ActionCtx,
   repoId: string,

@@ -4,8 +4,7 @@ import { customerConvexOrigin } from "../_env/publicConvexUrls";
 const MANAGEMENT_API = "https://api.convex.dev/v1";
 const REQUEST_TIMEOUT_MS = 15_000;
 const DEPLOY_KEY_TTL_MS = 5 * 60 * 1000;
-/** Previews are left out: they are short-lived. */
-const LISTED_TYPES = ["prod", "dev", "custom"] as const;
+const LONG_LIVED_TYPES = ["prod", "dev", "custom"] as const;
 
 export class ConvexApiError extends Error {
   constructor(
@@ -102,7 +101,7 @@ export async function listConvexDeployments(
   const teamId = await convexTeamId(token);
   const [projects, ...byType] = await Promise.all([
     listAll(token, `/teams/${teamId}/projects`, projectSchema),
-    ...LISTED_TYPES.map((deploymentType) =>
+    ...LONG_LIVED_TYPES.map((deploymentType) =>
       listAll(token, `/teams/${teamId}/list_deployments`, deploymentSchema, {
         deploymentType,
       }),
