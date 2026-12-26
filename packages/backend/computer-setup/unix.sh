@@ -63,7 +63,8 @@ main() {
         echo '  Install Docker Desktop from the page that opens. The setup continues by itself.'
         open https://docs.docker.com/desktop/setup/install/mac-install/
       }
-      until docker info >/dev/null 2>&1; do sleep 5; done
+      # Eva shows a set-up without news as stopped, and this one waits for a person.
+      until docker info >/dev/null 2>&1; do report; sleep 15; done
     fi
     mount=
   else

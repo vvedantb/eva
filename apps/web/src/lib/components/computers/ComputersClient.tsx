@@ -36,10 +36,7 @@ export function ComputersClient() {
   const add = () => {
     setDialog({ kind: "adding" });
     void catchMutationError(link({}), "Couldn't add the computer", "computer-add").then(
-      ({ computerId, commands }) =>
-        setDialog((current) =>
-          current.kind === "adding" ? { kind: "install", id: computerId, commands } : current,
-        ),
+      ({ computerId, commands }) => setDialog({ kind: "install", id: computerId, commands }),
       () => setDialog({ kind: "closed" }),
     );
   };
