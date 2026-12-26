@@ -87,7 +87,6 @@ export async function startUltraSilkGpu(
         if (rect.width === 0 || rect.height === 0) return;
         const x = (event.clientX - rect.left) / rect.width;
         const y = (event.clientY - rect.top) / rect.height;
-        // Outside the canvas the glow fades where it was, without chasing.
         const inside = x >= 0 && x <= 1 && y >= 0 && y <= 1;
         target.cursor = inside ? 1 : 0;
         if (!inside) return;
@@ -99,7 +98,6 @@ export async function startUltraSilkGpu(
     window.addEventListener(
       "pointerout",
       (event) => {
-        // No related target means the pointer left the window or a touch ended.
         if (event.relatedTarget === null) target.cursor = 0;
       },
       { passive: true, signal: listeners.signal },
