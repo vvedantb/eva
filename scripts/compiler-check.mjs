@@ -1,4 +1,5 @@
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -13,7 +14,7 @@ const BASELINE_PATH = path.join(
 const UPDATE = process.argv.includes("--update");
 
 const req = createRequire(path.join(WEB, "package.json"));
-const { transformSync } = await import(req.resolve("oxc-transform-react"));
+const { transformSync } = req("oxc-transform-react");
 
 const CODE_FILTER = /forwardRef|memo|\b(?:[A-Z]|use[A-Z0-9])/;
 
@@ -37,12 +38,37 @@ function lineAt(code, offset) {
 }
 
 const found = new Map();
+const cache = path.join(ROOT, ".turbo", "compiler-check", "clean");
+const version = createHash("sha256")
+  .update(readFileSync(new URL(import.meta.url)))
+  .update(readFileSync(path.join(ROOT, "pnpm-lock.yaml")))
+  .update(JSON.stringify([process.version, process.platform, process.arch]))
+  .digest("hex");
+const clean = [];
+let previous = new Set();
+if (!UPDATE) {
+  try {
+    previous = new Set(readFileSync(cache, "utf8").split("\n"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+}
 
 for (const file of walk(path.join(WEB, "src"))) {
   const code = readFileSync(file, "utf8");
   if (code.includes('"use no memo"')) continue;
   if (!CODE_FILTER.test(code)) continue;
   const rel = path.relative(ROOT, file).split(path.sep).join("/");
+  const fingerprint = createHash("sha256")
+    .update(version)
+    .update(rel)
+    .update("\0")
+    .update(code)
+    .digest("hex");
+  if (previous.has(fingerprint)) {
+    clean.push(fingerprint);
+    continue;
+  }
 
   const result = transformSync(file, code, {
     reactCompiler: {},
@@ -50,6 +76,7 @@ for (const file of walk(path.join(WEB, "src"))) {
     sourcemap: false,
   });
 
+  if (!result.errors?.length) clean.push(fingerprint);
   for (const error of result.errors ?? []) {
     const key = `${rel} :: ${error.message}`;
     const lines = found.get(key) ?? [];
@@ -63,6 +90,10 @@ for (const file of walk(path.join(WEB, "src"))) {
 }
 
 const keys = [...found.keys()].sort();
+mkdirSync(path.dirname(cache), { recursive: true });
+const temporary = cache + "." + process.pid;
+writeFileSync(temporary, clean.join("\n"));
+renameSync(temporary, cache);
 
 if (UPDATE) {
   writeFileSync(BASELINE_PATH, JSON.stringify(keys, null, 2) + "\n");
