@@ -57,7 +57,7 @@ overrides:
   axios: "1.22.0"
   body-parser: "2.4.0"
   brace-expansion@1.1.15: "1.1.18"
-  convex-helpers: "0.1.114"
+  convex-helpers: "0.1.140"
   cross-spawn: "7.1.1"
   fast-uri: "3.1.9"
   form-data: "4.0.6"

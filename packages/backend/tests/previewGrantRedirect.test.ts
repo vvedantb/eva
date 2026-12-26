@@ -12,10 +12,10 @@ import {
   expect,
   jest,
   mock,
-  spyOn,
   test,
 } from "bun:test";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
+import { restoreGlobalFetch, spyGlobalFetch } from "./_helpers/spyGlobalFetch";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import * as Helpers from "../convex/_sandbox_runtime/helpers";
@@ -183,7 +183,7 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
     extractFunctionSource("function checkWarmPreview(") +
       "\nreturn checkWarmPreview;",
   );
-  const request = spyOn(globalThis, "fetch").mockImplementation(
+  const request = spyGlobalFetch().mockImplementation(
     async (url, init) => {
       expect(String(url)).toBe(SANDBOX_ORIGIN + "/__eva_preview_proxy/health");
       const header = new Headers(init?.headers).get("x-eva-probe");
@@ -257,6 +257,6 @@ test("verified repeat opens skip the provider, but stale or unavailable apps fal
     expect(request).toHaveBeenCalledTimes(6);
     expect(providerCalls).toBe(4);
   } finally {
-    request.mockRestore();
+    restoreGlobalFetch();
   }
 }, 30000);

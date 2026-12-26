@@ -192,7 +192,7 @@ overrides:
   axios: 1.22.0
   body-parser: 2.4.0
   brace-expansion@1.1.15: 1.1.18
-  convex-helpers: 0.1.114
+  convex-helpers: 0.1.140
   cross-spawn: 7.1.1
   fast-uri: 3.1.9
   form-data: 4.0.6
@@ -242,7 +242,7 @@ importers:
         version: 4.16.0(17ef325eaa0c0bc825c96c79e2dc8401)
       '@convex-dev/presence':
         specifier: ^0.3.0
-        version: 0.3.0(patch_hash=9b089f5e7446910aca816481b3c9c100f74ef40eb895d5360d26c7c20b7975eb)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(expo-crypto@58.0.8(5a939f89f50982cebd63e1221d622060))(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+        version: 0.3.0(patch_hash=9b089f5e7446910aca816481b3c9c100f74ef40eb895d5360d26c7c20b7975eb)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(expo-crypto@58.0.8(5a939f89f50982cebd63e1221d622060))(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       '@eva/backend':
         specifier: workspace:*
         version: link:../../packages/backend
@@ -284,10 +284,10 @@ importers:
         version: 3.52.0(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react@19.3.0)
       '@vvedantb/native-ui':
         specifier: 1.1.2
-        version: 1.1.2(262def1a685157e92396c0c5a6daa143)
+        version: 1.1.2(117a72cfb4473312c1bb1ab9a22bd76c)
       '@vvedantb/server':
         specifier: 0.29.0
-        version: 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
+        version: 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -295,8 +295,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
       convex:
-        specifier: ^1.40.0
-        version: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        specifier: ^1.52.0
+        version: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       cron-parser:
         specifier: ^5.10.7
         version: 5.10.7
@@ -462,10 +462,10 @@ importers:
         version: 6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@convex-dev/presence':
         specifier: ^0.3.0
-        version: 0.3.0(patch_hash=9b089f5e7446910aca816481b3c9c100f74ef40eb895d5360d26c7c20b7975eb)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(expo-crypto@58.0.8(5a939f89f50982cebd63e1221d622060))(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+        version: 0.3.0(patch_hash=9b089f5e7446910aca816481b3c9c100f74ef40eb895d5360d26c7c20b7975eb)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(expo-crypto@58.0.8(5a939f89f50982cebd63e1221d622060))(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       '@convex-dev/prosemirror-sync':
         specifier: ^0.2.1
-        version: 0.2.3(@tiptap/core@3.22.3(@tiptap/pm@3.22.3))(@tiptap/pm@3.22.3)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(decode-named-character-reference@1.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 0.2.3(@tiptap/core@3.22.3(@tiptap/pm@3.22.3))(@tiptap/pm@3.22.3)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(decode-named-character-reference@1.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -588,10 +588,10 @@ importers:
         version: 1.6.1(react@19.3.0)
       '@vvedantb/server':
         specifier: 0.29.0
-        version: 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
+        version: 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
       '@vvedantb/ui':
         specifier: 1.5.1
-        version: 1.5.1(ef1045f8c7f08ec38a70e5a06ae45311)
+        version: 1.5.1(a49de27ff1051b21571264bb1ac7bbb6)
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -620,11 +620,11 @@ importers:
         specifier: ^1.1.1
         version: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       convex:
-        specifier: ^1.40.0
-        version: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        specifier: ^1.52.0
+        version: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       convex-helpers:
-        specifier: 0.1.114
-        version: 0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
+        specifier: 0.1.140
+        version: 0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
       cron-parser:
         specifier: ^5.10.7
         version: 5.10.7
@@ -772,22 +772,22 @@ importers:
         version: 2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@convex-dev/action-cache':
         specifier: ^0.3.1
-        version: 0.3.1(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
+        version: 0.3.1(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
       '@convex-dev/crons':
         specifier: ^0.2.0
-        version: 0.2.0(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
+        version: 0.2.0(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
       '@convex-dev/migrations':
         specifier: 0.3.5
-        version: 0.3.5(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
+        version: 0.3.5(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
       '@convex-dev/presence':
         specifier: ^0.3.0
-        version: 0.3.0(patch_hash=9b089f5e7446910aca816481b3c9c100f74ef40eb895d5360d26c7c20b7975eb)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(expo-crypto@58.0.8(5a939f89f50982cebd63e1221d622060))(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+        version: 0.3.0(patch_hash=9b089f5e7446910aca816481b3c9c100f74ef40eb895d5360d26c7c20b7975eb)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(expo-crypto@58.0.8(5a939f89f50982cebd63e1221d622060))(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       '@convex-dev/prosemirror-sync':
         specifier: ^0.2.1
-        version: 0.2.3(@tiptap/core@3.22.3(@tiptap/pm@3.22.3))(@tiptap/pm@3.22.3)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(decode-named-character-reference@1.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 0.2.3(@tiptap/core@3.22.3(@tiptap/pm@3.22.3))(@tiptap/pm@3.22.3)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(decode-named-character-reference@1.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@convex-dev/workflow':
         specifier: ^0.3.4
-        version: 0.3.10(@convex-dev/workpool@0.4.6(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
+        version: 0.3.10(@convex-dev/workpool@0.4.6(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)))(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
       '@cursor/sdk':
         specifier: 1.0.28
         version: 1.0.28
@@ -832,16 +832,16 @@ importers:
         version: 3.8.0(patch_hash=fa921e07e5f53281f9079d36cf2a9fdd25ea4986ee518790819e1bbe70c3a9f1)
       '@vvedantb/server':
         specifier: 0.29.0
-        version: 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
+        version: 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
       ai:
         specifier: ^7.0.159
         version: 7.0.161(zod@4.6.7)
       convex:
-        specifier: ^1.40.0
-        version: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        specifier: ^1.52.0
+        version: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       convex-helpers:
-        specifier: 0.1.114
-        version: 0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
+        specifier: 0.1.140
+        version: 0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
       cron-parser:
         specifier: ^5.10.7
         version: 5.10.7
@@ -886,8 +886,8 @@ importers:
         specifier: ^9.1.2
         version: 9.2.1
       convex-test:
-        specifier: ^0.0.41
-        version: 0.0.41(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
+        specifier: ^0.0.76
+        version: 0.0.76(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
       cross-env:
         specifier: ^7.0.3
         version: 7.0.3
@@ -914,10 +914,10 @@ importers:
         version: link:../backend
       convex:
         specifier: '>=1.0.0'
-        version: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        version: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       convex-helpers:
-        specifier: 0.1.114
-        version: 0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
+        specifier: 0.1.140
+        version: 0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
       dayjs:
         specifier: '>=1.0.0'
         version: 1.11.20
@@ -936,7 +936,7 @@ importers:
         version: 19.3.0
       '@vvedantb/ui':
         specifier: 1.5.1
-        version: 1.5.1(b5b575600e18f17720ccdd578a67b719)
+        version: 1.5.1(e3bbc3b4bf2dcc87dc8fbe0128d80a1d)
       cron-parser:
         specifier: ^5.10.7
         version: 5.10.7
@@ -1617,7 +1617,7 @@ packages:
     resolution: {integrity: sha512-vj5qjY5XB8laX9WvvxeIFZe8sNW8DGvJ5cPo1zvpjJzYnPLqs5C+VG9HP6sSkEW2QGhsfYOZv56FUNkHiLe1wA==}
     peerDependencies:
       convex: ^1.35.0
-      convex-helpers: 0.1.114
+      convex-helpers: 0.1.140
 
   '@convex-dev/presence@0.3.0':
     resolution: {integrity: sha512-adV+ao1L77u+egobyJabNwuai/0y/VgzMbqZiy+Q49JmX6fbSaiYg6FpFVACqPaq3giOfjrN2k+5mK2jTAUG0g==}
@@ -1658,13 +1658,13 @@ packages:
     peerDependencies:
       '@convex-dev/workpool': ^0.3.0 || ^0.4.0
       convex: ^1.31.7
-      convex-helpers: 0.1.114
+      convex-helpers: 0.1.140
 
   '@convex-dev/workpool@0.4.6':
     resolution: {integrity: sha512-e+cIgQePx5rrGizvzaYocWQCsDFbFlYqR1ZbtFPLa909izwc5GvoasPJPANeFhHRWaA5NBipNVqNtfHySi7Ldw==}
     peerDependencies:
       convex: ^1.31.7
-      convex-helpers: 0.1.114
+      convex-helpers: 0.1.140
 
   '@cursor/sdk-darwin-arm64@1.0.28':
     resolution: {integrity: sha512-P9k17dHzyYirjvMIkdxGtIWFEpkC1lB0TSbNE3AEusr5UwYTHFt13+MK5j9GK8Tg3r9ncg4IeSDQgx7HvA2VAw==}
@@ -6138,7 +6138,7 @@ packages:
       '@modelcontextprotocol/sdk': ^1.29.0
       ai: ^7
       convex: ^1.24.0
-      convex-helpers: 0.1.114
+      convex-helpers: 0.1.140
       quickjs-emscripten-core: ^0.32.0
       zod: ^4.0.0
     peerDependenciesMeta:
@@ -6815,20 +6815,23 @@ packages:
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
 
-  convex-helpers@0.1.114:
-    resolution: {integrity: sha512-elEdh+gG6BDv2dWIWVvBeJPbHnDQS5+WexUuwlGVJXz1EbMkXz/UIQwFIfLMZIXUwW6ot4JYf/1JJKNStrE6lg==}
+  convex-helpers@0.1.140:
+    resolution: {integrity: sha512-EUFf8lQGig2OrmA+wSmJpSSj97Z4lyA1EdsqAWpotZMUSSPmeqORaf/rrRkDnajGAVH7rZGxP7eQqU7e3WO2RA==}
     hasBin: true
     peerDependencies:
       '@standard-schema/spec': ^1.0.0
-      convex: ^1.32.0
+      convex: ^1.49.0
       hono: 4.13.27
+      prettier: ^3.0.0
       react: 19.3.0
-      typescript: ^5.5
+      typescript: ^5.5 || ^6.0.0 || ^7.0.0
       zod: ^3.25.0 || ^4.0.0
     peerDependenciesMeta:
       '@standard-schema/spec':
         optional: true
       hono:
+        optional: true
+      prettier:
         optional: true
       react:
         optional: true
@@ -6837,14 +6840,14 @@ packages:
       zod:
         optional: true
 
-  convex-test@0.0.41:
-    resolution: {integrity: sha512-GPHeYFOi70n7UtW0eCEQFVhzl/+m8PvbWkDCbKpHLybI1MrScf4sVpGeM0cC2qmtxiduxa2nLPbehPalhh9oyQ==}
+  convex-test@0.0.76:
+    resolution: {integrity: sha512-I0btEK1YAdqUMm056EEJOQk5IMmQvWlOg5jvPH7Q/yuw0M0RNQSmS+14s8VpAy5Lt3Ww9xUwt9JZtS7b6oAvPQ==}
     peerDependencies:
-      convex: ^1.16.4
+      convex: ^1.46.0
 
-  convex@1.40.0:
-    resolution: {integrity: sha512-jChWEB45q+9Ibryc7hg0l6hB1xA4zwE2y6ZhkhGP6oJkqYeiURkMagA2ZQZYMy1/T8PZ9ztoVJJtbL/+Ob851Q==}
-    engines: {node: '>=18.0.0', npm: '>=7.0.0'}
+  convex@1.52.0:
+    resolution: {integrity: sha512-2EXZvzLKsXIXqe9nA+1P51aDBw4E1pKIaR6MxrkwVQyqcXpei/6xY804Js60smYjX+bregNbL3LN64OQWyHuHw==}
+    engines: {node: '>=22.0.0', npm: '>=7.0.0'}
     hasBin: true
     peerDependencies:
       '@auth0/auth0-react': ^2.0.1
@@ -11606,49 +11609,49 @@ snapshots:
     dependencies:
       '@bufbuild/protobuf': 1.10.0
 
-  '@convex-dev/action-cache@0.3.1(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
+  '@convex-dev/action-cache@0.3.1(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
     dependencies:
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
 
-  '@convex-dev/crons@0.2.0(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
+  '@convex-dev/crons@0.2.0(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
     dependencies:
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       cron-parser: 4.9.0
 
-  '@convex-dev/migrations@0.3.5(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
+  '@convex-dev/migrations@0.3.5(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
     dependencies:
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
-      convex-helpers: 0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      convex-helpers: 0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
 
-  '@convex-dev/presence@0.3.0(patch_hash=9b089f5e7446910aca816481b3c9c100f74ef40eb895d5360d26c7c20b7975eb)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(expo-crypto@58.0.8(5a939f89f50982cebd63e1221d622060))(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
+  '@convex-dev/presence@0.3.0(patch_hash=9b089f5e7446910aca816481b3c9c100f74ef40eb895d5360d26c7c20b7975eb)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(expo-crypto@58.0.8(5a939f89f50982cebd63e1221d622060))(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
     dependencies:
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
     optionalDependencies:
       expo-crypto: 58.0.8(5a939f89f50982cebd63e1221d622060)
       react-native: 0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
 
-  '@convex-dev/prosemirror-sync@0.2.3(@tiptap/core@3.22.3(@tiptap/pm@3.22.3))(@tiptap/pm@3.22.3)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(decode-named-character-reference@1.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@convex-dev/prosemirror-sync@0.2.3(@tiptap/core@3.22.3(@tiptap/pm@3.22.3))(@tiptap/pm@3.22.3)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(decode-named-character-reference@1.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@tiptap/core': 3.22.3(@tiptap/pm@3.22.3)
       '@tiptap/pm': 3.22.3
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       decode-named-character-reference: 1.3.0
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
 
-  '@convex-dev/workflow@0.3.10(@convex-dev/workpool@0.4.6(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
+  '@convex-dev/workflow@0.3.10(@convex-dev/workpool@0.4.6(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)))(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
     dependencies:
-      '@convex-dev/workpool': 0.4.6(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
+      '@convex-dev/workpool': 0.4.6(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
       async-channel: 0.2.0
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
-      convex-helpers: 0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      convex-helpers: 0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
 
-  '@convex-dev/workpool@0.4.6(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
+  '@convex-dev/workpool@0.4.6(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
     dependencies:
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
-      convex-helpers: 0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      convex-helpers: 0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
 
   '@cursor/sdk-darwin-arm64@1.0.28':
     optional: true
@@ -15783,7 +15786,7 @@ snapshots:
     optionalDependencies:
       '@expo/config-plugins': 58.0.13(supports-color@8.1.1)(typescript@7.1.2)
 
-  '@vvedantb/native-ui@1.1.2(262def1a685157e92396c0c5a6daa143)':
+  '@vvedantb/native-ui@1.1.2(117a72cfb4473312c1bb1ab9a22bd76c)':
     dependencies:
       '@expo/vector-icons': 15.1.1(expo-font@58.0.12(cebd3a7c4bdea81dd07c2b6524ccf4a2))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       '@rn-primitives/select': 1.5.2(@rn-primitives/portal@1.5.3(@types/react@19.3.0)(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(use-sync-external-store@1.6.0(react@19.3.0)))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
@@ -15805,8 +15808,8 @@ snapshots:
       '@json-render/core': 0.21.0(zod@4.6.7)
       '@json-render/react-native': 0.21.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(zod@4.6.7)
       '@react-native-community/datetimepicker': 9.2.1(cebd3a7c4bdea81dd07c2b6524ccf4a2)
-      '@vvedantb/server': 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      '@vvedantb/server': 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       dayjs: 1.11.20
       expo-auth-session: 58.0.19(2a1ad526aa5b1eaf12762436b470a8c2)
       expo-blur: 58.0.6(cebd3a7c4bdea81dd07c2b6524ccf4a2)
@@ -15846,7 +15849,7 @@ snapshots:
       react-dom: 19.3.0(react@19.3.0)
       vite: 8.4.6(@types/node@24.12.2)(esbuild@0.27.0)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.0)
 
-  '@vvedantb/server@0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)':
+  '@vvedantb/server@0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)':
     optionalDependencies:
       '@ai-sdk/gateway': 4.0.134(zod@4.6.7)
       '@clerk/backend': 2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -15854,83 +15857,12 @@ snapshots:
       '@json-render/core': 0.21.0(zod@4.6.7)
       '@modelcontextprotocol/sdk': 1.32.3(supports-color@8.1.1)(zod@4.6.7)
       ai: 7.0.161(zod@4.6.7)
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
-      convex-helpers: 0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      convex-helpers: 0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7)
       quickjs-emscripten-core: 0.32.0
       zod: 4.6.7
 
-  '@vvedantb/server@0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)':
-    optionalDependencies:
-      '@ai-sdk/gateway': 4.0.134(zod@4.6.7)
-      '@jitl/quickjs-singlefile-cjs-release-sync': 0.32.0
-      '@json-render/core': 0.21.0(zod@4.6.7)
-      '@modelcontextprotocol/sdk': 1.32.3(supports-color@8.1.1)(zod@4.6.7)
-      ai: 7.0.161(zod@4.6.7)
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
-      quickjs-emscripten-core: 0.32.0
-      zod: 4.6.7
-
-  '@vvedantb/ui@1.5.1(b5b575600e18f17720ccdd578a67b719)':
-    dependencies:
-      '@clerk/shared': 4.53.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
-      '@dnd-kit/sortable': 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
-      '@dnd-kit/utilities': 3.2.2(react@19.3.0)
-      '@radix-ui/react-accordion': 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-checkbox': 1.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-collapsible': 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-context-menu': 2.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-dialog': 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-dropdown-menu': 2.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-hover-card': 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-label': 2.1.17(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-popover': 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-progress': 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-scroll-area': 1.4.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-select': 2.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-separator': 1.2.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-slider': 1.6.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-slot': 1.5.0(@types/react@19.3.0)(react@19.3.0)
-      '@radix-ui/react-switch': 1.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-tabs': 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-tooltip': 1.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@radix-ui/react-use-controllable-state': 1.3.0(@types/react@19.3.0)(react@19.3.0)
-      '@radix-ui/react-visually-hidden': 1.2.13(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@streamdown/cjk': 1.0.3(@types/mdast@4.0.4)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@8.1.1))(react@19.3.0)(unified@11.0.5)
-      '@streamdown/code': 2.0.1(react@19.3.0)
-      '@streamdown/math': 1.0.2(react@19.3.0)(supports-color@8.1.1)
-      '@streamdown/mermaid': 1.0.2(react@19.3.0)
-      '@tabler/icons-react': 3.60.0(react@19.3.0)
-      '@web-kits/motion-blur': 0.1.0(react@19.3.0)
-      ai: 7.0.161(zod@4.6.7)
-      class-variance-authority: 0.7.1
-      clsx: 2.1.1
-      cmdk: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      dayjs: 1.11.23
-      embla-carousel-react: 8.6.0(react@19.3.0)
-      katex: 0.16.45
-      media-chrome: 4.19.0(react@19.3.0)
-      nanoid: 5.1.16
-      radix-ui: 1.8.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      react: 19.3.0
-      react-day-picker: 9.14.0(react@19.3.0)
-      react-dom: 19.3.0(react@19.3.0)
-      shiki: 4.6.1
-      sonner: 2.0.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      streamdown: 2.5.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)
-      tailwind-merge: 3.5.0
-      use-stick-to-bottom: 1.1.3(react@19.3.0)
-      vaul: 1.1.2(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-    optionalDependencies:
-      '@clerk/react': 6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@json-render/core': 0.21.0(zod@4.6.7)
-      '@json-render/react': 0.21.0(react@19.3.0)(zod@4.6.7)
-      '@vvedantb/server': 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
-      zod: 4.6.7
-
-  '@vvedantb/ui@1.5.1(ef1045f8c7f08ec38a70e5a06ae45311)':
+  '@vvedantb/ui@1.5.1(a49de27ff1051b21571264bb1ac7bbb6)':
     dependencies:
       '@clerk/shared': 4.53.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -15987,9 +15919,69 @@ snapshots:
       '@json-render/core': 0.21.0(zod@4.6.7)
       '@json-render/react': 0.21.0(react@19.3.0)(zod@4.6.7)
       '@tanstack/react-hotkeys': 0.3.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@vvedantb/server': 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      '@vvedantb/server': 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       motion: 15.0.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      zod: 4.6.7
+
+  '@vvedantb/ui@1.5.1(e3bbc3b4bf2dcc87dc8fbe0128d80a1d)':
+    dependencies:
+      '@clerk/shared': 4.53.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      '@dnd-kit/sortable': 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      '@dnd-kit/utilities': 3.2.2(react@19.3.0)
+      '@radix-ui/react-accordion': 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-checkbox': 1.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-collapsible': 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-context-menu': 2.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-dialog': 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-dropdown-menu': 2.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-hover-card': 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-label': 2.1.17(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-popover': 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-progress': 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-scroll-area': 1.4.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-select': 2.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-separator': 1.2.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-slider': 1.6.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-slot': 1.5.0(@types/react@19.3.0)(react@19.3.0)
+      '@radix-ui/react-switch': 1.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-tabs': 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-tooltip': 1.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@radix-ui/react-use-controllable-state': 1.3.0(@types/react@19.3.0)(react@19.3.0)
+      '@radix-ui/react-visually-hidden': 1.2.13(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@streamdown/cjk': 1.0.3(@types/mdast@4.0.4)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@8.1.1))(react@19.3.0)(unified@11.0.5)
+      '@streamdown/code': 2.0.1(react@19.3.0)
+      '@streamdown/math': 1.0.2(react@19.3.0)(supports-color@8.1.1)
+      '@streamdown/mermaid': 1.0.2(react@19.3.0)
+      '@tabler/icons-react': 3.60.0(react@19.3.0)
+      '@web-kits/motion-blur': 0.1.0(react@19.3.0)
+      ai: 7.0.161(zod@4.6.7)
+      class-variance-authority: 0.7.1
+      clsx: 2.1.1
+      cmdk: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      dayjs: 1.11.23
+      embla-carousel-react: 8.6.0(react@19.3.0)
+      katex: 0.16.45
+      media-chrome: 4.19.0(react@19.3.0)
+      nanoid: 5.1.16
+      radix-ui: 1.8.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      react: 19.3.0
+      react-day-picker: 9.14.0(react@19.3.0)
+      react-dom: 19.3.0(react@19.3.0)
+      shiki: 4.6.1
+      sonner: 2.0.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      streamdown: 2.5.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(supports-color@8.1.1)
+      tailwind-merge: 3.5.0
+      use-stick-to-bottom: 1.1.3(react@19.3.0)
+      vaul: 1.1.2(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+    optionalDependencies:
+      '@clerk/react': 6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@json-render/core': 0.21.0(zod@4.6.7)
+      '@json-render/react': 0.21.0(react@19.3.0)(zod@4.6.7)
+      '@vvedantb/server': 0.29.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7))(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       zod: 4.6.7
 
   '@wallet-standard/app@1.1.0':
@@ -16634,21 +16626,22 @@ snapshots:
 
   convert-source-map@2.0.0: {}
 
-  convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7):
+  convex-helpers@0.1.140(@standard-schema/spec@1.1.0)(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(hono@4.13.27)(prettier@3.8.4)(react@19.3.0)(typescript@7.1.2)(zod@4.6.7):
     dependencies:
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
     optionalDependencies:
       '@standard-schema/spec': 1.1.0
       hono: 4.13.27
+      prettier: 3.8.4
       react: 19.3.0
       typescript: 7.1.2
       zod: 4.6.7
 
-  convex-test@0.0.41(convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)):
+  convex-test@0.0.76(convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)):
     dependencies:
-      convex: 1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      convex: 1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
 
-  convex@1.40.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
+  convex@1.52.0(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
     dependencies:
       esbuild: 0.27.0
       prettier: 3.8.4

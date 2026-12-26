@@ -161,7 +161,7 @@
     "@json-render/react": "0.21.0",
     "@vvedantb/ui": ">=0.18.0",
     "convex": ">=1.0.0",
-    "convex-helpers": "0.1.114",
+    "convex-helpers": "0.1.140",
     "cron-parser": ">=5.0.0",
     "cronstrue": ">=3.0.0",
     "dayjs": ">=1.0.0",

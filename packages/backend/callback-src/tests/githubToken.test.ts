@@ -5,9 +5,9 @@ import {
   expect,
   it,
   mock,
-  spyOn,
 } from "bun:test";
 import { stubEnv, unstubAllEnvs } from "../../tests/_helpers/env";
+import { spyGlobalFetch } from "../../tests/_helpers/spyGlobalFetch";
 import { ensureGithubToken } from "../providers/githubToken.js";
 
 const CREDENTIALS = {
@@ -16,8 +16,8 @@ const CREDENTIALS = {
   repoId: "repo-1",
 };
 
-function respondWith(body: string, status = 200): void {
-  spyOn(globalThis, "fetch").mockResolvedValue(new Response(body, { status }));
+function respondWith(body: string, status = 200) {
+  return spyGlobalFetch().mockResolvedValue(new Response(body, { status }));
 }
 
 beforeEach(() => {
@@ -42,11 +42,11 @@ describe("ensureGithubToken", () => {
   });
 
   it("asks Convex for this repo's installation token with the sandbox token", async () => {
-    respondWith(JSON.stringify({ value: { token: "ghs_x" } }));
+    const request = respondWith(JSON.stringify({ value: { token: "ghs_x" } }));
 
     await ensureGithubToken(CREDENTIALS);
 
-    expect(fetch).toHaveBeenCalledWith(
+    expect(request).toHaveBeenCalledWith(
       "https://example.convex.cloud/api/action",
       expect.objectContaining({
         method: "POST",
@@ -63,7 +63,7 @@ describe("ensureGithubToken", () => {
   });
 
   it("does not call Convex when a credential is missing", async () => {
-    respondWith("{}");
+    const request = respondWith("{}");
 
     for (const params of [
       { ...CREDENTIALS, convexUrl: undefined },
@@ -74,7 +74,7 @@ describe("ensureGithubToken", () => {
         refreshed: false,
       });
     }
-    expect(fetch).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -98,7 +98,7 @@ describe("ensureGithubToken", () => {
   });
 
   it("keeps the existing token when the network fails", async () => {
-    spyOn(globalThis, "fetch").mockRejectedValue(new Error("socket closed"));
+    spyGlobalFetch().mockRejectedValue(new Error("socket closed"));
 
     await expect(ensureGithubToken(CREDENTIALS)).resolves.toEqual({
       refreshed: false,
