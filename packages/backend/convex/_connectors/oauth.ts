@@ -7,6 +7,7 @@ import { internalAction } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { decryptValue, encryptValue } from "../encryption";
+import { revokeConvexToken } from "./convexApi";
 import { refreshOnce } from "../_shared/tokenRefresh";
 import { readLogin, type storedTokenValidator } from "./tokens";
 import {
@@ -332,6 +333,10 @@ export const revokeAndDelete = internalAction({
       { teamId: args.teamId, provider: args.provider },
     );
     if (accessToken === null) return null;
+    if (args.provider === "convex") {
+      await revokeConvexToken(await decryptValue(accessToken)).catch(() => {});
+      return null;
+    }
     const endpoint = CONNECTORS[args.provider].oauth?.revokeUrl;
     if (endpoint) {
       try {

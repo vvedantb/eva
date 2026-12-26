@@ -1,7 +1,7 @@
 "use node";
 
 import { v, type Infer } from "convex/values";
-import { internalAction } from "../_generated/server";
+import { internalAction, type ActionCtx } from "../_generated/server";
 import { createClerkClient } from "@clerk/backend";
 import { z } from "zod";
 import { agentTranscriptTail } from "@eva/shared";
@@ -45,6 +45,11 @@ import {
 } from "./queries";
 import type { McpEntityKind } from "./projectScope";
 import { chatSourceArg, type McpCredentials } from "./toolShared";
+import { convexDeployKey } from "../_connectors/convexApi";
+import {
+  withConvexToken,
+  type ConvexEnvironment,
+} from "../_connectors/convexToken";
 import {
   customerConvexOrigin,
   resolvePublicConvexCloudUrl,
@@ -259,6 +264,26 @@ interface EnvVar {
   value: string;
 }
 
+/** The deployment picked for the app, read through the team's Convex connection. */
+async function connectedConvexCredentials(
+  ctx: ActionCtx,
+  repoId: string,
+  environment: ConvexEnvironment,
+): Promise<{ convexUrl: string; deployKey: string } | null> {
+  const picked = await ctx.runQuery(internal.convexDeployments.getPicked, {
+    repoId,
+    environment,
+  });
+  if (!picked) return null;
+  const { teamId, deployment } = picked;
+  const deployKey = await withConvexToken(ctx, teamId, (token) =>
+    convexDeployKey(token, deployment.name),
+  );
+  return deployKey === null
+    ? null
+    : { convexUrl: customerConvexOrigin(deployment.url), deployKey };
+}
+
 const CONVEX_CRED_KEYS = {
   staging: {
     url: ["NEXT_PUBLIC_CONVEX_URL", "VITE_CONVEX_URL", "CONVEX_URL"],
@@ -285,6 +310,9 @@ export const getRepoConvexCredentials = internalAction({
     { repoId, userId, environment },
   ): Promise<{ convexUrl: string; deployKey: string } | null> => {
     const env = environment ?? "prod";
+    const connected = await connectedConvexCredentials(ctx, repoId, env);
+    if (connected) return connected;
+
     const cacheKey = `${userId}:${repoId}:${env}`;
     const cached = repoCredentialsCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {

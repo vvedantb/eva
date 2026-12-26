@@ -72,6 +72,12 @@ export function connectorUpstream(
   const spec = CONNECTORS[provider];
   if (token.source === "env" && !spec.mcpAcceptsEnvKey) return null;
   const readOnly = isConnectorReadOnly(provider, settings);
+  const url = connectorMcpUrl(
+    provider,
+    settingFor(provider, settings)?.scope ?? null,
+    readOnly,
+  );
+  if (url === null) return null;
   const gate =
     readOnly &&
     spec.writes.kind === "optIn" &&
@@ -79,11 +85,7 @@ export function connectorUpstream(
       ? spec.writes.readOnlyVia
       : null;
   return {
-    url: connectorMcpUrl(
-      provider,
-      settingFor(provider, settings)?.scope ?? null,
-      readOnly,
-    ),
+    url,
     auth: token.token,
     readTools: gate ? [...gate.readTools] : null,
   };

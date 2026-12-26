@@ -20,7 +20,7 @@ import {
   type ConnectorUpstream,
 } from "./launchEntry";
 
-type ConnectorCtx = Pick<ActionCtx, "runAction" | "runQuery">;
+export type ConnectorCtx = Pick<ActionCtx, "runAction" | "runQuery">;
 
 async function repoEnvVars(
   ctx: ConnectorCtx,
@@ -29,7 +29,8 @@ async function repoEnvVars(
   return repoId ? await resolveAllEnvVars(ctx, repoId) : {};
 }
 
-async function accessTokenOrNull(
+/** The team's sign-in token. Pass the token the provider just refused as `rejected`. */
+export async function accessTokenOrNull(
   ctx: ConnectorCtx,
   teamId: Id<"teams">,
   provider: ConnectorProvider,

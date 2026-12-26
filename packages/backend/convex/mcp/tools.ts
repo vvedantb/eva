@@ -151,7 +151,7 @@ export function buildTools(
           ? "PROD_CONVEX_URL and PROD_CONVEX_DEPLOY_KEY"
           : "CONVEX_URL (or NEXT_PUBLIC_CONVEX_URL/VITE_CONVEX_URL) and CONVEX_DEPLOY_KEY";
       throw new Error(
-        `Repo ${repoId} has no Convex credentials for environment "${environment}". Ensure ${expected} are set in its env vars in Eva.`,
+        `Repo ${repoId} has no Convex credentials for environment "${environment}". A team owner can connect Convex on the team's Connections tab and pick the deployment in the app's MCP Config, or set ${expected} in its env vars in Eva.`,
       );
     }
     return repoCreds;

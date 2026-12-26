@@ -1,6 +1,7 @@
 import type { ConnectorProviderId } from "@eva/shared/connectorStatus";
 import {
   AxiomLogo,
+  ConvexLogo,
   FigmaLogo,
   GitHubLogo,
   LinearLogo,
@@ -21,4 +22,5 @@ export const CONNECTOR_LOGOS: Record<ConnectorProviderId, typeof LinearLogo> = {
   axiom: AxiomLogo,
   supabase: SupabaseLogo,
   github: GitHubLogo,
+  convex: ConvexLogo,
 };
