@@ -332,6 +332,12 @@
     /* Reserve scrollbar space so appearing/disappearing overflow does not shift layout. */
     scrollbar-gutter: stable;
   }
+
+  /* The reserved space stays while a dialog hides the page scrollbar, so cancel
+   * the margin Radix adds for it; both together move the page sideways. */
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
 }
 
 @layer base {

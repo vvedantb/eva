@@ -87,7 +87,6 @@ export function AutomationsHubClient() {
           </NewAutomationPopover>
         </>
       }
-      stableScrollbarGutter
     >
       <div className="flex flex-col gap-5">
         {automations !== undefined && (
