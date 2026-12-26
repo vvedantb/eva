@@ -183,6 +183,7 @@ export function WebPreviewPanel({
 
   usePreviewToolbarBridge({
     iframeElement,
+    panelRef: containerRef,
     shown: isShown && isActive && sandboxId !== undefined && !isFloating,
     state: {
       selectMode,
@@ -384,9 +385,10 @@ export function WebPreviewPanel({
   return (
     <WebPreview
       ref={containerRef}
+      tabIndex={-1}
       defaultUrl={iframeSrc ?? ""}
       className={cn(
-        "h-full rounded-none border-0",
+        "h-full rounded-none border-0 outline-none",
         isFullscreen && "fixed inset-0 z-40 h-auto bg-background",
       )}
     >

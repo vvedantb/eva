@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type RefObject } from "react";
 import { toast } from "@vvedantb/ui";
 import { z } from "zod";
 import {
@@ -62,11 +62,13 @@ function showPreviewToast(data: object) {
 
 export function usePreviewToolbarBridge({
   iframeElement,
+  panelRef,
   shown,
   state,
   actions,
 }: {
   iframeElement: HTMLIFrameElement | null;
+  panelRef: RefObject<HTMLDivElement | null>;
   shown: boolean;
   state: PreviewToolbarState & { selectMode: PreviewSelectMode };
   actions: PreviewToolbarActions;
@@ -95,6 +97,7 @@ export function usePreviewToolbarBridge({
 
   useShortcut("previewSelectElement", () => select("shortcut"), {
     enabled: shown && selectEnabled,
+    target: panelRef,
   });
   useHotkey("Escape", () => select("exit"), {
     enabled: shown && state.selectMode !== "off",
