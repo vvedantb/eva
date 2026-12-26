@@ -29,7 +29,7 @@ import {
   CODEX_CLI_INSTALL_DIR,
   EVA_ENV_SOURCE_CMD,
   RUNTIME_DIR,
-} from "../_sandbox/vercelEnvFile";
+} from "../_sandbox/evaEnvFile";
 import { CALLBACK_SCRIPT } from "./callbackScript";
 import { CALLBACK_SCRIPT_FINGERPRINT } from "./callbackScriptFingerprint";
 import { buildLinkedReposEnv, type LinkedRepoEnvRow } from "./linkedReposEnv";

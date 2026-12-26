@@ -5,7 +5,7 @@ import {
   ensureEvaEnvInteractiveHookScript,
   renderEvaEnvFile,
   tmuxNewSessionWithEvaEnv,
-} from "../convex/_sandbox/vercelEnvFile";
+} from "../convex/_sandbox/evaEnvFile";
 
 test("renderEvaEnvFile escapes single quotes for shell sourcing", () => {
   expect(

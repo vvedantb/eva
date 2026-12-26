@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import schema from "../convex/schema";
 import type { SandboxHandle } from "../convex/_sandbox/provider";
-import { EVA_ENV_FILE, RUNTIME_ENV } from "../convex/_sandbox/vercelEnvFile";
+import { EVA_ENV_FILE, RUNTIME_ENV } from "../convex/_sandbox/evaEnvFile";
 import { HELPER_CONFIG_PATH } from "../convex/_sandbox_runtime/gitCredentials";
 import { restoreRuntimeCredentials } from "../convex/_sandbox_runtime/git";
 import { internalAction } from "../convex/_generated/server";

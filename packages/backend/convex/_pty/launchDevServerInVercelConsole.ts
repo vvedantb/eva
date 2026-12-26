@@ -18,7 +18,7 @@ import {
 import {
   EVA_ENV_SOURCE_CMD,
   tmuxNewSessionWithEvaEnv,
-} from "../_sandbox/vercelEnvFile";
+} from "../_sandbox/evaEnvFile";
 import { previewConsoleSessionName } from "./consoleSessionName";
 
 function consoleLaunchScriptPath(sessionName: string): string {

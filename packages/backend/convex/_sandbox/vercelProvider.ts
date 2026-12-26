@@ -15,12 +15,17 @@ import type {
   SandboxDesktop,
   SandboxGit,
   SandboxHandle,
+  SandboxListing,
   SandboxMount,
+  SandboxPolicyAudit,
   SandboxProviderKind,
   SandboxSnapshotInfo,
+  SandboxSnapshotListing,
   SandboxState,
+  SandboxTerminal,
 } from "./provider";
 import {
+  EPHEMERAL_SNAPSHOT_TTL_MS,
   KEEP_LAST_SNAPSHOTS,
   vercelSnapshotCreateOptions,
 } from "./vercelSnapshotOptions";
@@ -31,23 +36,16 @@ import type { DesktopStreamer } from "./desktopStreamer";
 import { VOXL_INSTALL_SCRIPT } from "./voxlInstall";
 import { VERCEL_DESKTOP_INTERNAL_PORT } from "../_sandbox_runtime/previewProxy";
 import { snapshotPruneScript } from "./snapshotPrune";
-import { sandboxNetworkPolicy } from "./networkPolicy";
-import { foreignSandboxDeployment } from "./tags";
-import { EVA_ENV_SOURCE_CMD } from "./vercelEnvFile";
-import { SANDBOX_REGION, sandboxPlacement } from "./vercelRegion";
+import { networkDrift, sandboxNetworkPolicy } from "./networkPolicy";
+import { SANDBOX_TAG, foreignSandboxDeployment } from "./tags";
+import { EVA_ENV_SOURCE_CMD } from "./evaEnvFile";
+import { SANDBOX_REGION, driveName, sandboxPlacement } from "./vercelRegion";
 import {
   CHROME_RUNTIME_LIBRARY_PACKAGES,
   PACKAGE_HELPER_SCRIPT,
   pkgInstall,
 } from "../_sandbox_runtime/packageManager";
 import { errorMessage } from "@vvedantb/server";
-
-export {
-  EVA_ENV_FILE,
-  ensureEvaEnvInteractiveHookScript,
-  renderEvaEnvFile,
-  tmuxNewSessionWithEvaEnv,
-} from "./vercelEnvFile";
 
 interface VercelCredentials {
   token: string;
@@ -62,7 +60,7 @@ const MAX_PORTS = 4;
 const STOP_CONFIRMATION_TIMEOUT_MS = 180_000;
 const STOP_CONFIRMATION_POLL_MS = 1_000;
 const SNAPSHOT_REQUEST_TIMEOUT_MS = 120_000;
-export const VERCEL_DEFAULT_EXPOSED_PORTS: ReadonlyArray<number> = [
+const VERCEL_DEFAULT_EXPOSED_PORTS: ReadonlyArray<number> = [
   DEFAULT_PREVIEW_PORT,
   EDITOR_PORT,
   DESKTOP_PORT,
@@ -942,6 +940,13 @@ class VercelSandboxHandle implements SandboxHandle {
     }
   }
 
+  async openTerminal(): Promise<SandboxTerminal> {
+    const { url, token } = await this.sandbox.openInteractive();
+    const wsUrl = new URL(url);
+    wsUrl.searchParams.set("token", token);
+    return { protocol: "vercel", wsUrl: wsUrl.toString(), authToken: token };
+  }
+
   async createSnapshot(
     params: CreateSnapshotParams,
   ): Promise<{ snapshotId: string }> {
@@ -999,6 +1004,10 @@ class VercelSandboxClient implements SandboxClient {
     private readonly vcpus: number,
   ) {}
 
+  get accountKey(): string {
+    return `${this.creds.teamId}:${this.creds.projectId}`;
+  }
+
   private async resolveMounts(
     mounts: ReadonlyArray<SandboxMount>,
   ): Promise<SandboxMounts | undefined> {
@@ -1008,7 +1017,7 @@ class VercelSandboxClient implements SandboxClient {
         try {
           const drive = await Drive.getOrCreate({
             ...this.creds,
-            name: mount.volumeName,
+            name: driveName(mount.volumeKey),
             region: SANDBOX_REGION,
             maxSize: DRIVE_MAX_SIZE_BYTES,
           });
@@ -1016,7 +1025,7 @@ class VercelSandboxClient implements SandboxClient {
             mount.mode === "read-write" ? drive : drive.snapshot();
         } catch (e) {
           console.warn(
-            `[vercel] drive mount skipped name=${mount.volumeName} path=${mount.path} mode=${mount.mode}: ${extractApiErrorDetail(e)}`,
+            `[vercel] drive mount skipped name=${driveName(mount.volumeKey)} path=${mount.path} mode=${mount.mode}: ${extractApiErrorDetail(e)}`,
           );
         }
       }),
@@ -1153,6 +1162,52 @@ class VercelSandboxClient implements SandboxClient {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  async *list(): AsyncGenerator<SandboxListing> {
+    for await (const sandbox of await Sandbox.list(this.creds)) {
+      yield {
+        id: sandbox.name,
+        state: normalizeState(sandbox.status),
+        labels: sandbox.tags,
+        stateChangedAt: sandbox.statusUpdatedAt ?? sandbox.updatedAt,
+        currentSnapshotId: sandbox.currentSnapshotId || undefined,
+      };
+    }
+  }
+
+  async *listSnapshots(): AsyncGenerator<SandboxSnapshotListing> {
+    const { Snapshot } = await import("@vercel/sandbox");
+    for await (const meta of await Snapshot.list(this.creds)) {
+      yield {
+        id: meta.id,
+        status: normalizeSnapshotStatus(String(meta.status)),
+        lastUsedAt: Math.max(meta.createdAt, meta.lastUsedAt ?? 0),
+      };
+    }
+  }
+
+  async deleteReadySnapshot(ref: string): Promise<boolean> {
+    const { Snapshot } = await import("@vercel/sandbox");
+    const snap = await Snapshot.get({ ...this.creds, snapshotId: ref });
+    if (normalizeSnapshotStatus(String(snap.status)) !== "ready") return false;
+    await snap.delete();
+    return true;
+  }
+
+  async *auditPolicies(deployment: string): AsyncGenerator<SandboxPolicyAudit> {
+    for await (const vm of await Sandbox.list(this.creds)) {
+      if (vm.tags?.[SANDBOX_TAG.deployment] !== deployment) continue;
+      yield {
+        sandboxId: vm.name,
+        network: networkDrift(vm.tags, vm.networkPolicy),
+        retentionDrift: vm.persistent
+          ? vm.snapshotExpiration !== 0 ||
+            vm.keepLastSnapshots?.count !== 1 ||
+            vm.keepLastSnapshots.deleteEvicted !== true
+          : vm.snapshotExpiration !== EPHEMERAL_SNAPSHOT_TTL_MS,
+      };
     }
   }
 }

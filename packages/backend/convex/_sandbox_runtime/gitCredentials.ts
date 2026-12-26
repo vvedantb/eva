@@ -6,7 +6,7 @@ import { internal } from "../_generated/api";
 import type { DataModel } from "../_generated/dataModel";
 import type { SandboxHandle } from "../_sandbox/provider";
 import { execHandle, LEGACY_WORKSPACE_DIR, WORKSPACE_DIR } from "./helpers";
-import { RUNTIME_DIR } from "../_sandbox/vercelEnvFile";
+import { RUNTIME_DIR } from "../_sandbox/evaEnvFile";
 import { writeSandboxFile } from "./sandboxFiles";
 import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
 

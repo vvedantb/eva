@@ -8,7 +8,7 @@ import {
   CLAUDE_CLI_INSTALL_DIR,
   CODEX_CLI_INSTALL_DIR,
   renderEvaEnvFile,
-} from "../convex/_sandbox/vercelEnvFile";
+} from "../convex/_sandbox/evaEnvFile";
 
 function pathAfterSourcing(envFile: string): string[] {
   const file = join(mkdtempSync(join(tmpdir(), "eva-env-")), ".eva-env.sh");

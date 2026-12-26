@@ -3,7 +3,7 @@ import { reopenProject } from "../_projects/completion";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
-import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
+import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/deleteGrace";
 import { syncSessionWorkArchive } from "./sessionTask";
 import { coordinatorProjectId, isStandaloneWork } from "./record";
 

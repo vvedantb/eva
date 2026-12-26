@@ -11,7 +11,7 @@ import {
 } from "./helpers";
 import { writeSandboxFile } from "./sandboxFiles";
 import { ensureSwapFile } from "./swap";
-import { EVA_ENV_SOURCE_CMD } from "../_sandbox/vercelEnvFile";
+import { EVA_ENV_SOURCE_CMD } from "../_sandbox/evaEnvFile";
 import { buildFreePortLines } from "./httpReadyProbe";
 import { errorMessage } from "@vvedantb/server";
 

@@ -12,7 +12,7 @@ export {
   inspectSnapshotRetention,
   inspectSnapshotsByIds,
   purgeDeletedSnapshotTombstones,
-} from "./_sandbox_runtime/bulkSnapshotRetention";
+} from "./_sandbox/vercelSnapshotMaintenance";
 
 export {
   restoreSeededRuntimeState,

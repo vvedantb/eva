@@ -2,8 +2,6 @@
 
 import type { SnapshotState } from "./_sandbox_runtime/snapshotStates";
 import { v } from "convex/values";
-import { networkDrift } from "./_sandbox/networkPolicy";
-import { EPHEMERAL_SNAPSHOT_TTL_MS } from "./_sandbox/vercelSnapshotOptions";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { quote } from "shell-quote";
@@ -31,7 +29,7 @@ import { writeSandboxFile } from "./_sandbox_runtime/sandboxFiles";
 import {
   COREPACK_SANDBOX_ENV,
   renderEvaEnvFile,
-} from "./_sandbox/vercelEnvFile";
+} from "./_sandbox/evaEnvFile";
 import {
   buildConvexBackendWatchdogLines,
   buildConvexBackgroundScriptBody,
@@ -52,7 +50,6 @@ import {
   resolveClaudeCliVersion,
   resolveCodexCliVersion,
 } from "./_sandbox_runtime/launch";
-import { Sandbox, Snapshot } from "@vercel/sandbox";
 import { SANDBOX_TAG, foreignSandboxDeployment, resolveConvexDeploymentSlug } from "./_sandbox/tags";
 import {
   CHROME_RUNTIME_LIBRARY_PACKAGES,
@@ -643,34 +640,29 @@ export const stopAllRepoSandboxes = internalAction({
         primaryRepoId,
       );
       const seedableSet = new Set<string>(args.seedableRepoIds);
-      const list = await Sandbox.list({
-        token: credentials.token,
-        teamId: credentials.teamId,
-        projectId: credentials.projectId,
-      });
       const client = getSandboxClient(credentials);
       let deleted = 0;
-      for await (const meta of list) {
-        const tags: Record<string, string> = meta.tags ?? {};
+      for await (const meta of client.list()) {
+        const tags: Record<string, string> = meta.labels ?? {};
         if (tags[SEED_PREP_LABEL_KEY] !== SEED_PREP_LABEL_VALUE) continue;
         const sandboxRepoId = tags[SANDBOX_TAG.repoId];
         if (sandboxRepoId === undefined || !seedableSet.has(sandboxRepoId)) {
           continue;
         }
         try {
-          const handle = await client.get(meta.name);
+          const handle = await client.get(meta.id);
           await handle.delete();
           deleted++;
         } catch (err) {
           console.warn(
-            `[snapshot] stopAllRepoSandboxes: failed to delete ${meta.name}: ${errorMessage(
+            `[snapshot] stopAllRepoSandboxes: failed to delete ${meta.id}: ${errorMessage(
               err,
             )}`,
           );
         }
       }
       console.log(
-        `[snapshot] stopAllRepoSandboxes: deleted ${deleted} vercel seed-prep sandbox(es)`,
+        `[snapshot] stopAllRepoSandboxes: deleted ${deleted} ${client.kind} seed-prep sandbox(es)`,
       );
     } catch (e) {
       console.error(
@@ -745,11 +737,7 @@ export const purgeUnreferencedVercelSnapshots = internalAction({
     skippedCount: number;
   }> => {
     const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
-    const creds = {
-      token: credentials.token,
-      teamId: credentials.teamId,
-      projectId: credentials.projectId,
-    };
+    const client = getSandboxClient(credentials);
     const protectedIds = new Set(
       await ctx.runQuery(
         internal.repoSnapshots.listAllProtectedSnapshotIds,
@@ -767,15 +755,11 @@ export const purgeUnreferencedVercelSnapshots = internalAction({
       foreign: boolean;
       currentSnapshotId: string | undefined;
     }> = [];
-    for await (const sandbox of await Sandbox.list(creds)) {
-      const currentId = sandbox.currentSnapshotId;
+    for await (const sandbox of client.list()) {
       listedSandboxes.push({
-        name: sandbox.name,
-        foreign: foreignSandboxDeployment(sandbox.tags) !== null,
-        currentSnapshotId:
-          typeof currentId === "string" && currentId.length > 0
-            ? currentId
-            : undefined,
+        name: sandbox.id,
+        foreign: foreignSandboxDeployment(sandbox.labels) !== null,
+        currentSnapshotId: sandbox.currentSnapshotId,
       });
     }
     const knownSandboxIds = new Set<string>();
@@ -799,34 +783,25 @@ export const purgeUnreferencedVercelSnapshots = internalAction({
       }
     }
 
-    const listed = await Snapshot.list(creds);
     const idleCutoff = Date.now() - (args.minIdleMs ?? 0);
     let deletedCount = 0;
     let skippedCount = 0;
-    for await (const meta of listed) {
+    for await (const meta of client.listSnapshots()) {
       if (protectedIds.has(meta.id)) {
         skippedCount += 1;
         continue;
       }
-      if (Math.max(meta.createdAt, meta.lastUsedAt ?? 0) > idleCutoff) {
+      if (meta.lastUsedAt > idleCutoff) {
         skippedCount += 1;
         continue;
       }
-      if (String(meta.status) !== "created") {
+      if (meta.status !== "ready") {
         skippedCount += 1;
         continue;
       }
       try {
-        const snap = await Snapshot.get({
-          ...creds,
-          snapshotId: meta.id,
-        });
-        if (String(snap.status) !== "created") {
-          skippedCount += 1;
-          continue;
-        }
-        await snap.delete();
-        deletedCount += 1;
+        if (await client.deleteReadySnapshot(meta.id)) deletedCount += 1;
+        else skippedCount += 1;
       } catch (error) {
         console.warn(
           `[snapshot] purgeUnreferencedVercelSnapshots: failed ${meta.id}: ${errorMessage(
@@ -910,9 +885,9 @@ export const purgeUnreferencedVercelSnapshotsAll = internalAction({
 
     try {
       const { credentials } = await resolveSandboxCredentials(ctx, repoId);
-      const projectKey = `${credentials.teamId}:${credentials.projectId}`;
-      if (!projectsSeen.has(projectKey)) {
-        projectsSeen.add(projectKey);
+      const { accountKey } = getSandboxClient(credentials);
+      if (!projectsSeen.has(accountKey)) {
+        projectsSeen.add(accountKey);
         const result = await ctx.runAction(
           internal.snapshotActions.purgeUnreferencedVercelSnapshots,
           { repoId, minIdleMs: args.minIdleMs },
@@ -1012,25 +987,19 @@ export const auditSandboxSecurity = internalAction({
       let stage = "credentials";
       try {
         const { credentials } = await resolveSandboxCredentials(ctx, repoId);
-        const { token, teamId, projectId } = credentials;
-        const key = teamId + ":" + projectId;
-        if (projects.has(key)) continue;
+        const client = getSandboxClient(credentials);
+        if (projects.has(client.accountKey)) continue;
         stage = "inventory";
-        for await (const vm of await Sandbox.list({ token, teamId, projectId })) {
-          if (vm.tags?.[SANDBOX_TAG.deployment] !== deployment) continue;
+        for await (const audited of client.auditPolicies(deployment)) {
+          const { sandboxId, network, retentionDrift: retention } = audited;
           checked++;
-          const network = networkDrift(vm.tags, vm.networkPolicy);
           if (network === "not-enforced") staged++;
-          const retention = vm.persistent
-            ? vm.snapshotExpiration !== 0 || vm.keepLastSnapshots?.count !== 1 ||
-              vm.keepLastSnapshots.deleteEvicted !== true
-            : vm.snapshotExpiration !== EPHEMERAL_SNAPSHOT_TTL_MS;
           if (retention || (network && network !== "not-enforced")) {
             drift++;
-            console.error("[sandbox-security] drift", vm.name, { network, retention });
+            console.error("[sandbox-security] drift", sandboxId, { network, retention });
           }
         }
-        projects.add(key);
+        projects.add(client.accountKey);
       } catch {
         console.error("[sandbox-security] audit unavailable", { repoId, stage });
         failures++;

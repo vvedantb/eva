@@ -66,25 +66,21 @@ import { ensureSwapFile } from "./swap";
 import { PACKAGE_HELPER_SCRIPT, pkgInstall } from "./packageManager";
 import {
   AGENT_CLI_PATH_LINE,
+  COREPACK_SANDBOX_ENV,
+  EVA_ENV_FILE,
   RUNTIME_ENV,
   RUNTIME_ENV_LOADER,
-  COREPACK_SANDBOX_ENV,
-} from "../_sandbox/vercelEnvFile";
+  ensureEvaEnvInteractiveHookScript,
+  renderEvaEnvFile,
+} from "../_sandbox/evaEnvFile";
 import {
   DRIVE_CACHE_ENV,
   DRIVE_CACHE_READER,
   DRIVE_CACHE_WRITER,
   DRIVE_MOUNT_PATH,
-  driveCacheName,
   driveCacheSetupScript,
   type DriveCacheRole,
 } from "../_sandbox/driveCache";
-import {
-  EVA_ENV_FILE,
-  ensureEvaEnvInteractiveHookScript,
-  renderEvaEnvFile,
-  VERCEL_DEFAULT_EXPOSED_PORTS,
-} from "../_sandbox/vercelProvider";
 import { buildSandboxLabels } from "../_sandbox/tags";
 import type { SessionSandboxProfile } from "../_sessions/owner";
 import { errorMessage } from "@vvedantb/server";
@@ -456,7 +452,7 @@ async function createSandbox(
     const sandbox = await client.create({
       snapshot: snapshotName,
       ...(forkFrom ? { forkFrom } : {}),
-      ports: [...(profile?.ports ?? VERCEL_DEFAULT_EXPOSED_PORTS)],
+      ports: profile?.ports ? [...profile.ports] : undefined,
       envVars: {
         VNC_RESOLUTION: "1920x1080",
         ...sandboxEnvVars,
@@ -478,7 +474,7 @@ async function createSandbox(
         ? [
             {
               path: DRIVE_MOUNT_PATH,
-              volumeName: driveCacheName(repoId),
+              volumeKey: repoId,
               mode: driveMountMode,
             },
           ]

@@ -38,11 +38,12 @@ export interface SandboxLifecycleParams {
  * `read-write` takes an exclusive lock on the volume — at most one sandbox may
  * hold it. `snapshot` mounts a read-only view frozen at mount time and has no
  * such limit. Vercel fulfils these with Drives; see `./driveCache.ts` for the
- * policy that decides which role a sandbox gets.
+ * policy that decides which role a sandbox gets. `volumeKey` is stable per
+ * volume; the provider derives its own volume name from it.
  */
 export interface SandboxMount {
   path: string;
-  volumeName: string;
+  volumeKey: string;
   mode: "read-write" | "snapshot";
 }
 
@@ -74,6 +75,13 @@ export interface CreateSnapshotParams {
 export interface PreviewUrl {
   url: string;
   port: number;
+}
+
+/** A new interactive shell that the browser connects to directly. */
+export interface SandboxTerminal {
+  protocol: "vercel";
+  wsUrl: string;
+  authToken: string;
 }
 
 export interface SandboxGit {
@@ -123,6 +131,8 @@ export interface SandboxHandle {
 
   previewUrl(port: number, ttlSeconds?: number): Promise<PreviewUrl>;
 
+  openTerminal(): Promise<SandboxTerminal>;
+
   createSnapshot(params: CreateSnapshotParams): Promise<{ snapshotId: string }>;
 
   readonly git: SandboxGit;
@@ -130,14 +140,55 @@ export interface SandboxHandle {
   readonly desktop?: SandboxDesktop;
 }
 
+export interface SandboxListing {
+  id: string;
+  state: SandboxState;
+  labels: Record<string, string> | undefined;
+  stateChangedAt: number;
+  currentSnapshotId: string | undefined;
+}
+
+export interface SandboxSnapshotListing {
+  id: string;
+  status: SandboxSnapshotInfo["status"];
+  lastUsedAt: number;
+}
+
+/**
+ * One sandbox compared with Eva's network and snapshot rules. `network` is
+ * `null` when it matches and `not-enforced` when no allowlist is configured yet.
+ */
+export interface SandboxPolicyAudit {
+  sandboxId: string;
+  network: string | null;
+  retentionDrift: boolean;
+}
+
+/**
+ * Everything Eva needs from a sandbox provider. Code outside `_sandbox/` works
+ * with this and {@link SandboxHandle} only, never with a provider SDK. To add a
+ * provider: implement both, add its credentials to {@link SandboxCredentials},
+ * and return it from `./factory.ts`.
+ *
+ * - `accountKey` is equal for two clients that see the same sandboxes, so a
+ *   sweep over many repos visits an account once.
+ * - `deleteSnapshot` never throws. `deleteReadySnapshot` throws when the delete
+ *   fails, and returns false when the snapshot is not ready.
+ */
 export interface SandboxClient {
   readonly kind: SandboxProviderKind;
+  readonly accountKey: string;
 
   create(params: SandboxCreateParams): Promise<SandboxHandle>;
   get(sandboxId: string): Promise<SandboxHandle>;
 
   getSnapshot(ref: string): Promise<SandboxSnapshotInfo | null>;
   deleteSnapshot(ref: string): Promise<boolean>;
+
+  list(): AsyncIterable<SandboxListing>;
+  listSnapshots(): AsyncIterable<SandboxSnapshotListing>;
+  deleteReadySnapshot(ref: string): Promise<boolean>;
+  auditPolicies(deployment: string): AsyncIterable<SandboxPolicyAudit>;
 }
 
 export type SandboxCredentials = {
