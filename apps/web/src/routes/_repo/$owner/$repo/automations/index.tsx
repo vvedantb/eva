@@ -114,7 +114,7 @@ function AutomationsHubPage() {
         {systemAutomations === undefined ? (
           <CenteredSpinner label="Loading automations" />
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid auto-rows-fr gap-3 sm:grid-cols-2">
             {systemAutomations.map((entry, index) => (
               <m.div
                 key={entry.key}

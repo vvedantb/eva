@@ -82,7 +82,7 @@ export function SystemAutomationCard({
     <Surface
       density="none"
       className={cn(
-        "group flex flex-col overflow-hidden transition-colors",
+        "group flex h-full flex-col overflow-hidden transition-colors",
         installed ? "bg-card" : "bg-card hover:bg-surface-secondary/40",
       )}
     >
