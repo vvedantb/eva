@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { useQueries, useQuery } from "convex-helpers/react/cache/hooks";
 import { Link } from "@tanstack/react-router";
-import { IconChevronDown } from "@tabler/icons-react";
+import {
+  IconChevronDown,
+  IconSettingsAutomation,
+} from "@tabler/icons-react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import {
@@ -195,7 +198,7 @@ function AutomationGroupRow({
           >
             {group.title}
           </span>
-          {group.members[0].systemKey !== undefined && <SystemBadge />}
+          {group.members[0].systemKey !== undefined && <SystemIcon />}
           <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
             {appCount}
           </span>
@@ -218,15 +221,20 @@ function AutomationGroupRow({
   );
 }
 
-function SystemBadge() {
+function SystemIcon() {
   return (
-    <span className="shrink-0 rounded-full bg-surface-secondary px-1.5 text-3xs text-muted-foreground">
-      System
+    <span
+      role="img"
+      aria-label="System automation"
+      title="System automation"
+      className="shrink-0 text-muted-foreground"
+    >
+      <IconSettingsAutomation size={14} />
     </span>
   );
 }
 
-/** One app's automation. Inside a group the label is the app, so the group carries the System badge. */
+/** One app's automation. Inside a group the label is the app, so the group carries the System icon. */
 function AutomationRow({
   automation,
   label,
@@ -273,7 +281,7 @@ function AutomationRow({
             {label}
           </span>
           {label === automation.title && automation.systemKey !== undefined && (
-            <SystemBadge />
+            <SystemIcon />
           )}
         </Link>
       </SidebarListHoverCard>
