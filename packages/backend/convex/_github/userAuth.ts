@@ -1,6 +1,6 @@
 "use node";
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { App } from "octokit";
 import { z } from "zod";
 import { internal } from "../_generated/api";
@@ -157,7 +157,7 @@ export async function listInstallationReposForUser(
 ): Promise<InstallationRepo[]> {
   const accessToken = await resolveUserAccessToken(ctx, userId);
   if (!accessToken) {
-    throw new Error(GITHUB_AUTH_REQUIRED);
+    throw new ConvexError(GITHUB_AUTH_REQUIRED);
   }
   const octokit = createOctokit({ auth: accessToken });
   const repos = await octokit

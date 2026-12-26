@@ -2,7 +2,7 @@ import { pendingRoots, repoAdditionKey, updateAddition } from "./repoAdditions";
 import { useEffect, useReducer, useState, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
-import { api, GITHUB_AUTH_REQUIRED } from "@eva/backend";
+import { api, isGitHubAuthRequiredError } from "@eva/backend";
 import { Container } from "@/lib/components/ui/Container";
 import { Button, Spinner, toast, userFacingErrorMessage } from "@vvedantb/ui";
 import { RepoSetupList } from "./_components/RepoSetupList";
@@ -58,8 +58,7 @@ export function RepoSetupClient({
         setLoading(false);
       })
       .catch((err) => {
-        const message = err instanceof Error ? err.message : "";
-        if (message.includes(GITHUB_AUTH_REQUIRED)) {
+        if (isGitHubAuthRequiredError(err)) {
           setNeedsGitHubAuth(true);
         } else {
           setError(
