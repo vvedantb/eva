@@ -17,3 +17,14 @@
 - `preferOffline` replaces `prefer-offline` in `.npmrc`.
 - The Dockerfile uses Node 22, which pnpm 12 requires.
 - The drive cache sets both `npm_config_*` and `pnpm_config_*` paths.
+
+## Vercel deploy
+
+### Before
+
+- The `apps/web` root directory hid the root `packageManager` field, so Vercel ran pnpm 10 for the install and the production Convex deploy.
+
+### After
+
+- `installCommand` pins `pnpm@12.30.1` through `npx`.
+- The production Convex deploy runs the workspace `convex` binary in `packages/backend`, not global pnpm.

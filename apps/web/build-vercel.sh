@@ -1,7 +1,7 @@
 set -e
 deployed=
 if [ "$VERCEL_ENV" = production ] && [ -n "$CONVEX_DEPLOY_KEY" ]; then
-  (cd ../../packages/backend && pnpm exec convex deploy -y)
+  (cd ../../packages/backend && ./node_modules/.bin/convex deploy -y)
   deployed=$(date +%s)
 fi
 # Vercel's VITE_VERCEL_* values change on every deploy. Vite would write them
