@@ -1,3 +1,4 @@
+import type { ComputerTransport } from "../_computers/transport";
 import type { DesktopStreamer } from "./desktopStreamer";
 
 import {
@@ -8,6 +9,9 @@ import {
 } from "@eva/shared";
 
 export type { SandboxProviderKind };
+
+/** Every place a sandbox can run: an app's cloud provider, or a linked computer. */
+export type SandboxKind = SandboxProviderKind | "computer";
 
 export type SandboxState =
   | "running"
@@ -67,6 +71,7 @@ export const DEFAULT_EXPOSED_PORTS: ReadonlyArray<number> = [
 export interface SandboxCreateParams {
   snapshot?: string;
   forkFrom?: string;
+  computerId?: string;
   image?: string;
   envVars: Record<string, string>;
   lifecycle: SandboxLifecycleParams;
@@ -199,7 +204,7 @@ export interface SandboxPolicyAudit {
  *   fails, and returns false when the snapshot is not ready.
  */
 export interface SandboxClient {
-  readonly kind: SandboxProviderKind;
+  readonly kind: SandboxKind;
   readonly accountKey: string;
 
   create(params: SandboxCreateParams): Promise<SandboxHandle>;
@@ -226,6 +231,7 @@ export type SandboxProviderCredentials =
 export interface SandboxCredentials {
   newOn: SandboxProviderKind;
   available: SandboxProviderCredentials[];
+  computers: ComputerTransport | null;
   vcpus: number;
 }
 

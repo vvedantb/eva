@@ -8,6 +8,7 @@
     "./performanceMetrics": "./src/performanceMetrics.ts",
     "./boardAction": "./src/boardAction.ts",
     "./sandboxPorts": "./src/sandboxPorts.ts",
+    "./computerProtocol": "./src/computerProtocol.ts",
     "./previewOrigin": "./src/previewOrigin.ts",
     "./chatAvatar": "./src/chatAvatar.ts",
     "./activityTrace": "./src/activityTrace.ts",

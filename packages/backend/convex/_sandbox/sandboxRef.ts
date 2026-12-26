@@ -1,7 +1,8 @@
-import type { SandboxProviderKind } from "./provider";
+import type { SandboxKind, SandboxProviderKind } from "./provider";
 
-const PREFIXES: Record<Exclude<SandboxProviderKind, "vercel">, string> = {
+const PREFIXES: Record<Exclude<SandboxKind, "vercel">, string> = {
   agent37: "agent37_",
+  computer: "computer_",
 };
 
 /**
@@ -9,8 +10,9 @@ const PREFIXES: Record<Exclude<SandboxProviderKind, "vercel">, string> = {
  * bare, as they always were; every other provider's id carries its prefix. So
  * a sandbox stays on its provider when the app's setting changes.
  */
-export function sandboxProviderOf(ref: string): SandboxProviderKind {
-  return ref.startsWith(PREFIXES.agent37) ? "agent37" : "vercel";
+export function sandboxProviderOf(ref: string): SandboxKind {
+  if (ref.startsWith(PREFIXES.agent37)) return "agent37";
+  return ref.startsWith(PREFIXES.computer) ? "computer" : "vercel";
 }
 
 export function toSandboxRef(

@@ -4,6 +4,7 @@ import type {
   SandboxClient,
   SandboxCreateParams,
   SandboxHandle,
+  SandboxKind,
   SandboxListing,
   SandboxPolicyAudit,
   SandboxProviderKind,
@@ -25,6 +26,7 @@ export class RoutingSandboxClient implements SandboxClient {
   constructor(
     readonly kind: SandboxProviderKind,
     private readonly clients: ReadonlyArray<SandboxClient>,
+    private readonly computers: SandboxClient | null = null,
   ) {
     this.accountKey = clients
       .map((client) => client.accountKey)
@@ -32,7 +34,11 @@ export class RoutingSandboxClient implements SandboxClient {
       .join("+");
   }
 
-  private on(kind: SandboxProviderKind): SandboxClient {
+  private on(kind: SandboxKind): SandboxClient {
+    if (kind === "computer") {
+      if (!this.computers) throw new Error("Computers cannot be reached here");
+      return this.computers;
+    }
     const client = this.clients.find((candidate) => candidate.kind === kind);
     if (!client) throw new Error(missingProviderMessage(kind));
     return client;
@@ -44,9 +50,10 @@ export class RoutingSandboxClient implements SandboxClient {
 
   async create(params: SandboxCreateParams): Promise<SandboxHandle> {
     const source = params.forkFrom ?? params.snapshot;
-    return await (source ? this.owner(source) : this.on(this.kind)).create(
-      params,
-    );
+    const client = source
+      ? this.owner(source)
+      : this.on(params.computerId ? "computer" : this.kind);
+    return await client.create(params);
   }
 
   async get(sandboxId: string): Promise<SandboxHandle> {

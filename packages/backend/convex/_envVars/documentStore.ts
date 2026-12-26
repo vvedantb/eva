@@ -49,7 +49,11 @@ export function upsertEnvVarEntry(
     existing?.seedOnly === true && entry.sandboxExclude === true;
   if (keepSeedOnly) next.push({ ...entry, seedOnly: true });
   else if (isSandboxProviderKey(entry.key)) {
-    next.push({ ...entry, sandboxExclude: existing?.sandboxExclude ?? true });
+    next.push({
+      ...entry,
+      sandboxExclude:
+        entry.sandboxExclude || (existing?.sandboxExclude ?? true),
+    });
   } else next.push(entry);
   return next;
 }

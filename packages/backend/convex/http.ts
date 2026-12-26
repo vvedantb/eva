@@ -1,3 +1,5 @@
+import { COMPUTER_RUNNER_SCRIPT } from "./_computers/runnerScript.generated";
+import { RUNNER_PATH } from "./_computers/runnerPath";
 import { httpRouter } from "convex/server";
 import {
   extractBearerToken,
@@ -141,6 +143,17 @@ http.route({
     }
     return Response.json({ ok: true, lease });
   }),
+});
+
+http.route({
+  path: RUNNER_PATH,
+  method: "GET",
+  handler: httpAction(
+    async () =>
+      new Response(COMPUTER_RUNNER_SCRIPT, {
+        headers: { "content-type": "text/javascript; charset=utf-8" },
+      }),
+  ),
 });
 
 http.route({

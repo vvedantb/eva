@@ -79,6 +79,7 @@ mock.module("../convex/envVarResolver", () => ({
   ...realResolver,
   resolveSandboxCredentialsOnly: async () => ({
     newOn: "vercel",
+    computers: null,
     available: [
       { kind: "vercel", token: "t", teamId: "team", projectId: "project" },
     ],

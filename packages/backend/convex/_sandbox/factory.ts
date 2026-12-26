@@ -1,6 +1,7 @@
 "use node";
 
 import { createAgent37Client } from "./agent37Provider";
+import { ComputerSandboxClient } from "./computerProvider";
 import type {
   SandboxClient,
   SandboxCredentials,
@@ -37,5 +38,6 @@ export function getSandboxClient(
     credentials.available.map((entry) =>
       providerClient(entry, credentials.vcpus),
     ),
+    credentials.computers && new ComputerSandboxClient(credentials.computers),
   );
 }
