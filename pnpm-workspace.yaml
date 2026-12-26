@@ -32,3 +32,9 @@ minimumReleaseAgeExclude:
   # vgpu 0.7.1 published 2026-12-22; 7-day soak would block this PR until ~2026-12-29.
   - vgpu
   - "@vgpu/*"
+  # vite 8.4.6 published 2026-12-24; rolldown 1.6.0 published 2026-12-23
+  # (pulls @oxc-project/types 0.164.0 from 2026-12-21). Drop after 2026-12-31.
+  - vite
+  - rolldown
+  - "@rolldown/*"
+  - "@oxc-project/types"
