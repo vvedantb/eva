@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, mock, test, vi } from "bun:tes
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ConvexError } from "convex/values";
 import * as Octokit from "octokit";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
+import { GITHUB_AUTH_REQUIRED, isGitHubAuthRequiredError } from "../convex/_github/authErrors";
 import * as Contents from "../convex/_github/contents";
 import * as GithubAuth from "../convex/githubAuth";
 import * as Factory from "../convex/_sandbox/factory";
@@ -524,7 +526,14 @@ describe("a single-use refresh token", () => {
       const f = await fixture();
       const listRepos = await githubLogin(f);
       github.rejection = "The refresh token is incorrect (bad_refresh_token)";
-      await expect(listRepos()).rejects.toThrow("GitHub authorization required");
+      const rejection = await listRepos().then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+      expect(rejection).toBeInstanceOf(ConvexError);
+      if (!(rejection instanceof ConvexError)) throw new Error("expected ConvexError");
+      expect(rejection.data).toBe(GITHUB_AUTH_REQUIRED);
+      expect(isGitHubAuthRequiredError(rejection)).toBe(true);
     },
     TIMEOUT_MS,
   );
