@@ -3,22 +3,33 @@ import { api, type Doc, type Id } from "@eva/backend";
 import { formatDurationMs } from "@eva/shared/duration";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconPlayerStop, IconTerminal2 } from "@tabler/icons-react-native";
-import { MONO_FONT, PROMPT_INPUT_CHIP, PromptInputChip } from "@vvedantb/native-ui/ai";
+import { MONO_FONT } from "@vvedantb/native-ui/ai";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { AppState, Text, View } from "react-native";
-import { FOOTER_CHIP, FooterSheet, useFooterChipColor } from "@/chat/ComposerFooter";
 import { useNow } from "@eva/shared/clock";
+import { FooterSheet } from "@/chat/ComposerFooter";
+import { type ChipBlurTarget, GlassChip } from "@/chat/GlassChip";
 import { useScheme } from "@/ui/theme";
 
 const RECONCILE_MS = 15_000;
 
-export function BackgroundProcessesChip({ sessionId }: { sessionId: Id<"sessions"> | undefined }) {
-  const color = useFooterChipColor();
+export function useRunningProcesses(sessionId: Id<"sessions"> | undefined) {
   const hideBackgroundChips = useSimpleViewPart("backgroundChips");
   const rows = useQuery(api.backgroundProcesses.listRunning, sessionId && !hideBackgroundChips ? { sessionId } : "skip") ?? [];
+  return rows;
+}
+
+export function BackgroundProcessesChip({
+  sessionId,
+  blurTarget,
+}: {
+  sessionId: Id<"sessions"> | undefined;
+  blurTarget: ChipBlurTarget;
+}) {
+  const rows = useRunningProcesses(sessionId);
   const reconcile = useAction(api.sandbox.reconcileBackgroundProcesses);
   const kill = useAction(api.sandbox.killBackgroundProcess);
   const [open, setOpen] = useState(false);
@@ -55,16 +66,13 @@ export function BackgroundProcessesChip({ sessionId }: { sessionId: Id<"sessions
 
   return (
     <>
-      <PromptInputChip
-        icon={<IconTerminal2 size={PROMPT_INPUT_CHIP.iconSize} color={color} />}
-        label={rows.length === 1 ? "Process" : "Processes"}
-        count={rows.length}
-        chevron={false}
-        {...FOOTER_CHIP}
-        color={color}
+      <GlassChip
+        icon={IconTerminal2}
+        label={`${rows.length} ${rows.length === 1 ? "process" : "processes"}`}
         accessibilityLabel={`${rows.length} background ${rows.length === 1 ? "process" : "processes"}`}
-        expanded={open}
         onPress={() => setOpen(true)}
+        blurTarget={blurTarget}
+        testID="background-processes-chip"
       />
       <FooterSheet open={open} onOpenChange={setOpen} title="Background processes">
         {rows.map((row) => (

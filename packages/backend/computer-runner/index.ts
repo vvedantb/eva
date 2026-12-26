@@ -62,11 +62,12 @@ let prepared = prepare();
 
 async function beat(): Promise<void> {
   try {
-    await client.mutation(api.computers.heartbeat, {
+    const closed = await client.mutation(api.computers.heartbeat, {
       token,
       system: await docker.systemInfo(),
       setup,
     });
+    if (closed.length > 0) await docker.stopChats((name) => closed.includes(name));
   } catch (error) {
     console.error(`heartbeat: ${messageOf(error)}`);
   }
@@ -106,7 +107,8 @@ async function handle(id: Id<"computerCommands">, sealed: ArrayBuffer): Promise<
 
 async function onInbox(inbox: Inbox): Promise<void> {
   if (!inbox) {
-    console.log("This computer was removed from Eva. The runner stops.");
+    console.log("This computer was removed from Eva. The runner and its chats stop.");
+    await docker.stopChats(() => true);
     await docker.removeSelf(self);
     return;
   }

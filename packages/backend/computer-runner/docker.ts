@@ -47,6 +47,7 @@ const containerSchema = z.object({
   HostConfig: z.object({ NanoCpus: z.number(), Memory: z.number() }),
 });
 const imagesSchema = z.array(z.object({ RepoTags: z.array(z.string()) }));
+const listSchema = z.array(z.object({ Names: z.array(z.string()) }));
 const execStateSchema = z.object({ ExitCode: z.number().nullable() });
 
 async function readAll(response: IncomingMessage): Promise<Buffer> {
@@ -312,6 +313,20 @@ export async function start(name: string): Promise<void> {
 export async function stop(name: string): Promise<void> {
   await ownContainer(name);
   await call("POST", `/containers/${name}/stop?t=5`);
+}
+
+/** Stops the running chats whose container name passes the test. */
+export async function stopChats(test: (name: string) => boolean): Promise<void> {
+  const filters = encodeURIComponent(JSON.stringify({ label: [COMPUTER_CONTAINER_LABEL] }));
+  const running = listSchema.parse(
+    JSON.parse(await call("GET", `/containers/json?filters=${filters}`)),
+  );
+  const names = running.map(({ Names }) => (Names[0] ?? "").replace(/^\//, ""));
+  await Promise.all(
+    names.filter(test).map((name) =>
+      stop(name).catch((error) => console.error(`stop ${name}: ${error}`)),
+    ),
+  );
 }
 
 export async function remove(name: string): Promise<void> {

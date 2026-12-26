@@ -118,7 +118,7 @@ import { ChatHeader, type MenuEntry } from "@/chat/ChatHeader";
 import { ThreadFindBar } from "@/chat/ThreadFindBar";
 import { SandboxControl, SandboxErrorBanner, useSessionSandbox } from "@/chat/SandboxControl";
 import { UsageButton } from "@/chat/UsageSheet";
-import { BackgroundAgentsChip } from "@/chat/BackgroundAgentsChip";
+import { BackgroundAgentsChip, useVisibleBackgroundAgents } from "@/chat/BackgroundAgentsChip";
 import { QueuedMessagesPanel } from "@/chat/QueuedMessagesPanel";
 import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
@@ -139,7 +139,7 @@ import { FloatingChips } from "@/chat/FloatingChips";
 import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
 import type { ChipBlurTarget } from "@/chat/GlassChip";
 import { PendingReviewCommentChips } from "@/chat/PendingReviewCommentChips";
-import { BackgroundProcessesChip } from "@/chat/BackgroundProcessesChip";
+import { BackgroundProcessesChip, useRunningProcesses } from "@/chat/BackgroundProcessesChip";
 import { useSkillSuggestions } from "@/chat/useSkillSuggestions";
 import { toReviewComment, usePendingLineComments } from "@/diff/prDiffStore";
 import { useAttachments } from "@/chat/useAttachments";
@@ -779,6 +779,9 @@ function ChatDock({
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
   const ownSession = standaloneSession(chat);
+  const backgroundChatId = chat.session?.chatId ?? chat.project?.sessionChatId;
+  const backgroundAgents = useVisibleBackgroundAgents(backgroundChatId);
+  const runningProcesses = useRunningProcesses(ownSession?.id);
   const onAddToBoard = useAddToBoard({ sessionId: ownSession?.id, projectId: chat.project?.id });
   const draft = useDraftSync(
     ownSession ? { kind: "sessionChat", sessionId: ownSession.id, chatId: ownSession.chatId } : null,
@@ -959,15 +962,6 @@ function ChatDock({
                 <SandboxBranchChip branch={chat.sandboxBranch} intendedBranch={chat.intendedBranch} />
               ) : undefined
             }
-            status={
-              <>
-                <BackgroundAgentsChip
-                  chatId={chat.session?.chatId ?? chat.project?.sessionChatId}
-                  readOnly={!canReply}
-                />
-                <BackgroundProcessesChip sessionId={ownSession?.id} />
-              </>
-            }
             model={queueGuard.pick ? <ModelChip repoId={chat.repoId} {...queueGuard.pick} /> : undefined}
           />
         }
@@ -1008,6 +1002,13 @@ function ChatDock({
             }
             onAddToBoard={onAddToBoard}
             onMarkDone={onMarkDone}
+            hasStatus={backgroundAgents.length + runningProcesses.length > 0}
+            status={
+              <>
+                <BackgroundAgentsChip chatId={backgroundChatId} readOnly={!canReply} blurTarget={chipBlurTarget} />
+                <BackgroundProcessesChip sessionId={ownSession?.id} blurTarget={chipBlurTarget} />
+              </>
+            }
             completion={completion.suggestion}
             onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
           />
