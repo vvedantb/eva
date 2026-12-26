@@ -46,8 +46,8 @@ export async function startUltraSilkGpu(
     });
     const silk = effect(gpu, silkShader);
     const time = clock(gpu);
-    const target = { x: 0.5, y: 0.5 };
-    const mouse = { x: 0.5, y: 0.5 };
+    const target = { x: 0.5, y: 0.5, cursor: 0 };
+    const mouse = { ...target };
 
     const setUniforms = () => {
       silk.set({
@@ -55,6 +55,7 @@ export async function startUltraSilkGpu(
           resolution: canvasSurface.size,
           mouse: [mouse.x, mouse.y],
           time: time.time,
+          cursor: mouse.cursor,
         },
       });
     };
@@ -66,9 +67,10 @@ export async function startUltraSilkGpu(
       if (document.hidden) return;
       loop = frameLoop(gpu, (frame) => {
         try {
-          const ease = 1 - Math.exp(-Math.min(time.deltaTime, 0.1) * 3);
+          const ease = 1 - Math.exp(-Math.min(time.deltaTime, 0.1) * 8);
           mouse.x += (target.x - mouse.x) * ease;
           mouse.y += (target.y - mouse.y) * ease;
+          mouse.cursor += (target.cursor - mouse.cursor) * ease;
           setUniforms();
           frame.pass(canvasSurface, silk);
           revealFrame ??= requestAnimationFrame(() => onVisibleChange(true));
@@ -83,8 +85,20 @@ export async function startUltraSilkGpu(
       (event) => {
         const rect = canvas.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return;
-        target.x = (event.clientX - rect.left) / rect.width;
-        target.y = (event.clientY - rect.top) / rect.height;
+        const x = (event.clientX - rect.left) / rect.width;
+        const y = (event.clientY - rect.top) / rect.height;
+        const inside = x >= 0 && x <= 1 && y >= 0 && y <= 1;
+        target.cursor = inside ? 1 : 0;
+        if (!inside) return;
+        target.x = x;
+        target.y = y;
+      },
+      { passive: true, signal: listeners.signal },
+    );
+    window.addEventListener(
+      "pointerout",
+      (event) => {
+        if (event.relatedTarget === null) target.cursor = 0;
       },
       { passive: true, signal: listeners.signal },
     );
