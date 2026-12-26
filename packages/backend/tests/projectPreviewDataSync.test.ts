@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -316,11 +315,13 @@ test("a repair that overlaps a relaunch leaves one copy of each background comma
       }
     });
   const waitForStarts = (count: number) => {
-    for (let tries = 0; tries < 100; tries += 1) {
-      if (runs("started").length >= count && alive().length > 0) break;
-      execFileSync("sleep", ["0.1"]);
+    const deadline = performance.now() + 10_000;
+    while (performance.now() < deadline) {
+      const pid = runs("started")[count - 1];
+      if (pid && alive().includes(pid)) return;
+      Bun.sleepSync(10);
     }
-    execFileSync("sleep", ["1"]);
+    throw new Error(`Background command ${count} did not start`);
   };
   try {
     await preview.launchBackground(false);

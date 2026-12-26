@@ -74,9 +74,12 @@ mock.module("../convex/_sandbox_runtime/helpers", () => ({
     world.probes += 1;
     const command = args[1].replaceAll("/tmp/bg-", `${world.dir}/bg-`);
     const run = Bun.spawnSync(["bash", "-c", command]);
+    if (!run.success) throw new Error(run.stderr.toString());
     return run.stdout.toString();
   },
 }));
+
+await import("../convex/sandbox");
 
 beforeEach(() => {
   world.active = true;
