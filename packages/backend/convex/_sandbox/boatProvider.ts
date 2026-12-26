@@ -435,7 +435,11 @@ class BoatSandboxHandle implements SandboxHandle {
 
   async stop(): Promise<void> {
     await this.refresh();
-    if (this.state === "stopped") return;
+    if (this.sandbox.state === "archived") return;
+    if (this.sandbox.state === "error") {
+      await this.api.call("POST", `${this.path}/stop`, z.object({})).catch(() => null);
+      return;
+    }
     if (this.sandbox.state !== "archiving") {
       await this.runAsRoot("sync", 60).catch(() => null);
       await this.api.call("POST", `${this.path}/stop`, z.object({}), {
@@ -617,6 +621,8 @@ class BoatSandboxClient implements SandboxClient {
       await this.api.call("PATCH", `/sandboxes/${sandbox.id}`, z.object({}), {
         body: { ttlSeconds: null },
         safeToRepeat: true,
+      }).catch((error) => {
+        console.warn(`[boat] time limit stays on ${sandboxId}: ${errorMessage(error)}`);
       });
     }
     return new BoatSandboxHandle(sandbox, this.api);
