@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $env:WSL_UTF8 = '1'
 $server = Join-Path $PSScriptRoot 'fakeEva.ts'
-$address = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).IPv4Address.IPAddress
+$address = (Find-NetRoute -RemoteIPAddress '1.1.1.1')[0].IPAddress
 $site = "http://${address}:8787"
 $folder = Join-Path $env:LOCALAPPDATA 'Eva'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'

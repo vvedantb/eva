@@ -153,15 +153,15 @@ export async function ensureImage(): Promise<void> {
   } catch {
     throw new Error(`The image did not build: ${log.slice(-600)}`);
   }
-  await removeOldImages();
+  await removeImages(IMAGE);
 }
 
-async function removeOldImages(): Promise<void> {
+async function removeImages(except?: string): Promise<void> {
   const filters = encodeURIComponent(JSON.stringify({ reference: ["eva-chat"] }));
   const images = imagesSchema.parse(
     JSON.parse(await call("GET", `/images/json?filters=${filters}`)),
   );
-  const old = images.flatMap((image) => image.RepoTags).filter((tag) => tag !== IMAGE);
+  const old = images.flatMap((image) => image.RepoTags).filter((tag) => tag !== except);
   for (const tag of old) {
     await call("DELETE", `/images/${tag}`).catch(() => undefined);
   }
@@ -371,13 +371,28 @@ export async function stop(name: string): Promise<void> {
   await call("POST", `/containers/${name}/stop?t=5`);
 }
 
+async function chatNames(which: "running" | "all"): Promise<string[]> {
+  const filters = encodeURIComponent(JSON.stringify({ label: [COMPUTER_CONTAINER_LABEL] }));
+  const chats = listSchema.parse(
+    JSON.parse(await call("GET", `/containers/json?all=${which === "all"}&filters=${filters}`)),
+  );
+  return chats.map(({ Names }) => (Names[0] ?? "").replace(/^\//, ""));
+}
+
+/**
+ * Deletes the chats with their files, and the images. A folder of the person
+ * stays: Docker only shows it to a chat.
+ */
+export async function removeEverything(): Promise<void> {
+  for (const name of await chatNames("all")) {
+    await remove(name).catch((error) => console.error(`remove ${name}: ${error}`));
+  }
+  await removeImages();
+}
+
 /** Stops the running chats whose container name passes the test. */
 export async function stopChats(test: (name: string) => boolean): Promise<void> {
-  const filters = encodeURIComponent(JSON.stringify({ label: [COMPUTER_CONTAINER_LABEL] }));
-  const running = listSchema.parse(
-    JSON.parse(await call("GET", `/containers/json?filters=${filters}`)),
-  );
-  const names = running.map(({ Names }) => (Names[0] ?? "").replace(/^\//, ""));
+  const names = await chatNames("running");
   await Promise.all(
     names.filter(test).map((name) =>
       stop(name).catch((error) => console.error(`stop ${name}: ${error}`)),

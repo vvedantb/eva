@@ -1802,6 +1802,14 @@ export const computerFolderValidator = v.object({
   path: v.string(),
 });
 
+/** What the set-up command does, in order, before the runner reports itself. */
+export const computerInstallStepValidator = v.union(
+  v.literal("linux"),
+  v.literal("restart"),
+  v.literal("docker"),
+  v.literal("connect"),
+);
+
 export const computerFields = {
   userId: v.id("users"),
   name: v.string(),
@@ -1816,6 +1824,7 @@ export const computerFields = {
   ),
   setup: v.optional(
     v.union(
+      v.object({ kind: v.literal("installing"), step: computerInstallStepValidator }),
       v.object({ kind: v.literal("preparing") }),
       v.object({ kind: v.literal("ready") }),
       v.object({ kind: v.literal("failed"), error: v.string() }),

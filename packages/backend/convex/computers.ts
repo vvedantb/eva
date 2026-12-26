@@ -1,11 +1,15 @@
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
-import { COMPUTER_OFFLINE_MS, hashComputerToken } from "@eva/shared/computerProtocol";
+import {
+  COMPUTER_OFFLINE_MS,
+  NEW_COMPUTER_NAME,
+  hashComputerToken,
+} from "@eva/shared/computerProtocol";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { authMutation, authQuery } from "./functions";
-import { computerFields } from "./_validators/tableFields";
+import { computerFields, computerInstallStepValidator } from "./_validators/tableFields";
 import { getOwnComputer } from "./_computers/access";
 import { findMainChat } from "./_sessionChats/helpers";
 import { isSessionArchived } from "./_sessions/archive";
@@ -136,13 +140,45 @@ export const remove = authMutation({
 export const insertLinked = internalMutation({
   args: {
     userId: v.id("users"),
-    name: v.string(),
     tokenHash: v.string(),
     sealedToken: v.string(),
   },
   returns: v.id("computers"),
   handler: async (ctx, args) =>
-    await ctx.db.insert("computers", { ...args, createdAt: Date.now() }),
+    await ctx.db.insert("computers", {
+      ...args,
+      name: NEW_COMPUTER_NAME,
+      createdAt: Date.now(),
+    }),
+});
+
+export const isLinked = internalQuery({
+  args: { token: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { token }) => (await byToken(ctx.db, token)) !== null,
+});
+
+/**
+ * A step of the set-up command. It also gives the computer its own name, unless
+ * the person already chose one.
+ */
+export const reportInstall = internalMutation({
+  args: {
+    token: v.string(),
+    name: v.string(),
+    step: computerInstallStepValidator,
+    problem: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { token, name, step, problem }) => {
+    const computer = await byToken(ctx.db, token);
+    if (!computer) return null;
+    await ctx.db.patch(computer._id, {
+      ...(computer.name === NEW_COMPUTER_NAME && name ? { name } : {}),
+      setup: problem ? { kind: "failed", error: problem } : { kind: "installing", step },
+    });
+    return null;
+  },
 });
 
 /** The runner's subscription. Null tells it that its access has ended. */
