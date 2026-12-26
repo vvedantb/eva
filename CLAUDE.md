@@ -40,6 +40,8 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Frontend / UI work → `docs/eva-ui.md` (tone-based surfaces, no decorative hairlines; components, router, vite, nuqs)
 - Convex / schema / migrations → `docs/eva-convex.md`
 - agent-browser on eva app → navigate to `/?agent` to auto sign in as the agent user
+- Product, design or security decisions → `docs/PRODUCT.md`, `docs/DESIGN.md`, `docs/SECURITY.md`
+- Verifying a change → `.claude/skills/verify/SKILL.md` (symlinked at `.cursor/skills/verify/`)
 
 ## Product facts
 
