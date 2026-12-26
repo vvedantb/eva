@@ -184,14 +184,11 @@ function HubCard({
             </View>
           </>
         ) : (
-          <>
-            <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-              Not installed
-            </Text>
+          <View className="flex-1 items-end">
             <Button size="sm" fullWidth={false} onPress={onInstall}>
               Install
             </Button>
-          </>
+          </View>
         )}
       </View>
     </View>

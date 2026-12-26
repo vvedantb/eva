@@ -157,15 +157,12 @@ export function SystemAutomationCard({
           ) : (
             <m.div
               key="available"
-              className="flex w-full items-center justify-between gap-2"
+              className="flex w-full justify-end"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={tokenTransition.fast}
             >
-              <span className="text-2xs text-muted-foreground">
-                Not installed
-              </span>
               <Button size="sm" onClick={onInstall}>
                 Install
               </Button>
