@@ -4,14 +4,12 @@ import { normalizePath } from "../repoUtils";
 export const EVA_CONFIG_PATH = ".eva/config.json";
 export const EVA_MCP_PATH = ".eva/mcp.json";
 
-const commandsSchema = z.array(z.string().trim().min(1));
-const commandListSchema = commandsSchema.default([]);
+const commandListSchema = z.array(z.string().trim().min(1)).default([]);
 
 const snapshotCommandsSchema = z
   .object({
     build: commandListSchema,
     seed: commandListSchema,
-    computerSeed: commandsSchema.optional(),
   })
   .strict();
 
@@ -225,7 +223,6 @@ export type ConvexAppCommands = {
   stopCommands?: string[];
   buildCommands?: string[];
   seedCommands?: string[];
-  computerSeedCommands?: string[];
 };
 
 export function buildEvaConfigDraft(
@@ -246,16 +243,11 @@ export function buildEvaConfigDraft(
       sync: [],
       background: app.backgroundCommands ?? [],
       stop: app.stopCommands ?? [],
-      ...(app.buildCommands?.length ||
-      app.seedCommands?.length ||
-      app.computerSeedCommands?.length
+      ...(app.buildCommands?.length || app.seedCommands?.length
         ? {
             snapshot: {
               build: app.buildCommands ?? [],
               seed: app.seedCommands ?? [],
-              ...(app.computerSeedCommands?.length
-                ? { computerSeed: app.computerSeedCommands }
-                : {}),
             },
           }
         : {}),

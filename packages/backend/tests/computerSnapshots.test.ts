@@ -18,7 +18,7 @@ async function fixture() {
     const repo = { owner: "example", installationId: 1, connectedBy: userId };
     const repoId = await ctx.db.insert("githubRepos", { ...repo, name: "shop", backgroundCommands: ["npx convex dev"] });
     const otherRepoId = await ctx.db.insert("githubRepos", { ...repo, name: "help" });
-    await ctx.db.insert("repoSnapshots", {
+    const cloudSnapshotId = await ctx.db.insert("repoSnapshots", {
       repoId,
       schedule: "manual",
       buildCommands: ["pnpm build"],
@@ -36,7 +36,7 @@ async function fixture() {
       createdAt: 0,
     });
     const sessionId = await insertStandaloneSession(ctx.db, { repoId, userId, computerId, title: "Chat", status: "starting" });
-    return { userId, repoId, otherRepoId, computerId, sessionId };
+    return { userId, repoId, otherRepoId, cloudSnapshotId, computerId, sessionId };
   });
   const place = { computerId: ids.computerId, repoId: ids.repoId };
   const rows = () => t.run((ctx) => ctx.db.query("computerSnapshots").collect());
@@ -89,25 +89,25 @@ describe("repos that a person's computer prepares", () => {
 
     await chatEnds();
     const target = await build("snap-1");
-    expect(target).toMatchObject({ buildCommands: ["pnpm build"], seedCommands: [] });
+    expect(target).toMatchObject({ buildCommands: ["pnpm build"], seedCommands: ["copy-real-data"] });
     expect(await newChat()).toBe("snap-1");
     expect((await row()).build.kind).toBe("idle");
     expect(await cleaned()).toEqual(["container-of-snap-1"]);
   });
 
   test("changed commands bring a new build, and chats use the old snapshot until it is there", async () => {
-    const { t, repoId, row, chatEnds, newChat, cleaned, build } = await fixture();
+    const { t, cloudSnapshotId, row, chatEnds, newChat, cleaned, build } = await fixture();
     await newChat();
     await chatEnds();
     await build("snap-1");
     await cleaned();
-    const computerCommands = { build: ["pnpm build --all"], seed: ["make-sample-data"] };
-    await t.run((ctx) => ctx.db.patch(repoId, { computerCommands }));
+    const commands = { buildCommands: ["pnpm build --all"], seedCommands: ["copy-more-data"] };
+    await t.run((ctx) => ctx.db.patch(cloudSnapshotId, commands));
     expect(await newChat()).toBe("snap-1");
     expect((await row()).build.kind).toBe("waiting");
 
     const target = await build("snap-2");
-    expect(target).toMatchObject({ buildCommands: ["pnpm build --all"], seedCommands: ["make-sample-data"] });
+    expect(target).toMatchObject(commands);
     expect(await newChat()).toBe("snap-2");
     expect(await cleaned()).toEqual(["container-of-snap-2", "snap-1"]);
   });
@@ -195,21 +195,5 @@ describe("repos that a person's computer prepares", () => {
     expect(await shown()).toEqual([{ label: "shop", state: "ready" }]);
     await owner.mutation(api.computers.remove, { computerId });
     expect(await rows()).toEqual([]);
-  });
-});
-
-describe("the made-up data for a computer", () => {
-  test("gives the person who signs in a team with chats, and never touches a database that has data", async () => {
-    const t = convexTest(schema, modules);
-    expect(await t.mutation(internal.sampleData.fill, { ownerClerkId: OWNER })).toBe(true);
-    const signedIn = t.withIdentity({ subject: OWNER });
-    const repoId = await t.run(async (ctx) => (await ctx.db.query("githubRepos").first())?._id);
-    if (!repoId) throw new Error("No repo");
-    const chats = await signedIn.query(api.sessions.list, { repoId });
-    expect(chats.length).toBeGreaterThan(0);
-    const count = () => t.run(async (ctx) => (await ctx.db.query("sessions").collect()).length);
-    const before = await count();
-    expect(await t.mutation(internal.sampleData.fill, {})).toBe(false);
-    expect(await count()).toBe(before);
   });
 });

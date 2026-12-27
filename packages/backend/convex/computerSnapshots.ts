@@ -28,16 +28,14 @@ function buildSoon(): Row["build"] {
 }
 
 async function commandsOf(db: GenericDatabaseReader<DataModel>, repo: Doc<"githubRepos">) {
-  const { build, seed } = repo.computerCommands ?? {
-    build: (await findSnapshotForRepo(db, repo._id))?.buildCommands ?? [],
-    seed: [],
-  };
+  const { buildCommands = [], seedCommands = [] } =
+    (await findSnapshotForRepo(db, repo._id)) ?? {};
   return {
-    buildCommands: build,
-    seedCommands: seed,
+    buildCommands,
+    seedCommands,
     fingerprint: computeSeedFingerprint({
-      build,
-      seed,
+      build: buildCommands,
+      seed: seedCommands,
       background: repo.backgroundCommands ?? [],
       stop: repo.stopCommands ?? [],
     }),
