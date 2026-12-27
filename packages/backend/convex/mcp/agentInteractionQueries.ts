@@ -106,6 +106,7 @@ export const listPendingQuestionsForUser = internalQuery({
         const hit = await findChat(ctx, row.entityId);
         if (!hit) return null;
         if (hit.kind === "session" && !args.seesPrivate && isPrivateSession(hit.doc)) return null;
+        if (hit.kind === "session" && hit.doc.controlsComputer === true) return null;
         const repoId = hit.doc.repoId;
         const projectId =
           hit.kind === "session" ? hit.doc.projectId : undefined;

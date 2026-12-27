@@ -28,12 +28,14 @@ export function taskCanCreatePr({
   latestPrUrl,
   hasRuns,
   hasActiveRun,
+  controlsComputer,
 }: {
   latestPrUrl: string | undefined;
   hasRuns: boolean;
   hasActiveRun: boolean;
+  controlsComputer: boolean | undefined;
 }): boolean {
-  return !latestPrUrl && hasRuns && !hasActiveRun;
+  return !latestPrUrl && hasRuns && !hasActiveRun && controlsComputer !== true;
 }
 
 export function sandboxAutoWakeEligible({

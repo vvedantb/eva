@@ -167,6 +167,24 @@ describe("repos that a person's computer prepares", () => {
     expect(await cleaned()).toEqual(["container-of-snap-2", "snap-1"]);
   });
 
+  test("a snapshot that an earlier Eva prepared in another way is built again without a new chat", async () => {
+    const { t, row, chatEnds, newChat, advance, cleaned, build } = await fixture();
+    await newChat();
+    await chatEnds();
+    await build("snap-1");
+    await cleaned();
+    await advance();
+    expect((await row()).build.kind).toBe("idle");
+
+    const { _id, ready } = await row();
+    if (!ready) throw new Error("nothing is ready");
+    await t.run((ctx) => ctx.db.patch(_id, { ready: { ...ready, fingerprint: "an-older-way:commands" } }));
+    await advance();
+    expect((await row()).build.kind).toBe("waiting");
+    await advance();
+    expect(await row()).toMatchObject({ build: { kind: "running" }, ready: { ref: "snap-1" } });
+  });
+
   test("a snapshot that lacks something is built again after a day, not after a week", async () => {
     const { t, row, chatEnds, newChat, build } = await fixture();
     await newChat();

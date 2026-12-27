@@ -14,7 +14,7 @@ export const COMPUTER_SECONDS_CLOCK_MS = 5_000;
 export interface ComputerFacts {
   name: string;
   lastSeenAt?: number;
-  system?: { platform: string; vcpus: number; memoryGb: number };
+  system?: { platform: string; vcpus: number; memoryGb: number; controllable?: boolean };
   setup?:
     | { kind: "installing"; step: ComputerInstallStep; at: number }
     | { kind: "preparing" }
@@ -122,6 +122,16 @@ export function computerRoom(
   return { kind: "full", label: `Full · ${sandboxesRunningLabel(computer.awakeChats ?? 0)}` };
 }
 
+/**
+ * Why no chat can start work on this computer itself now, or null. A full computer is
+ * no reason: the person may want the agent to free it.
+ */
+export function controlBlockedReason(computer: ComputerFacts, now: number): string | null {
+  const { kind, label } = computerStatus(computer, now);
+  if (kind !== "ready") return label;
+  return computer.system?.controllable === true ? null : "Cannot run commands";
+}
+
 /** The computer that gets the next chat, so that all of them share the work. */
 export function leastLoaded<Computer extends ComputerFacts>(
   computers: ReadonlyArray<Computer>,
@@ -208,6 +218,8 @@ export const COMPUTER_COPY = {
   makeDefault: "Make default",
   clearDefault: "Stop using as default",
   startOnAny: "Start new chats on any of my computers",
+  pickerSection: "Computers · no app",
+  control: (name: string) => `The agent can do everything that you can do on ${name}. There is no undo.`,
 } as const;
 
 /** The computers that the set-up knows, and how a person starts it on each. */

@@ -24,7 +24,7 @@ declare const RUNNER_VERSION: string;
 const INLINE_REPLY_BYTES = 900_000;
 const FIRST_RETRY_MS = 60_000;
 const MAX_RETRY_MS = 30 * 60_000;
-const SHRINK_CHECK_MS = 10 * 60_000;
+const IDLE_WORK_MS = 10 * 60_000;
 
 type Inbox = FunctionReturnType<typeof api.computers.inbox>;
 type Setup =
@@ -123,10 +123,15 @@ async function cleanUp(id: string): Promise<void> {
   }
 }
 
-async function shrinkDiskWhenIdle(): Promise<void> {
-  if (setup.kind !== "ready" || !(await hasLargeFreeFile()) || !(await docker.isIdle()) || running > 0) return;
-  console.log("Much of the disk file is free. Linux stops for some minutes to make it smaller.");
+async function workWhenIdle(): Promise<void> {
+  if (setup.kind !== "ready" || !(docker.needsRestart() || (await hasLargeFreeFile()))) return;
+  if (!(await docker.isIdle()) || running > 0) return;
   leavesCommandsInEva = true;
+  if (docker.needsRestart()) {
+    await docker.restartLinux();
+    process.exit(0);
+  }
+  console.log("Much of the disk file is free. Linux stops for some minutes to make it smaller.");
   await shrinkFile();
 }
 
@@ -167,5 +172,5 @@ void beat();
 setInterval(() => void beat(), COMPUTER_HEARTBEAT_MS);
 keepMeasuringDisk();
 setInterval(() => {
-  shrinkDiskWhenIdle().catch((error) => console.error(`disk file: ${messageOf(error)}`));
-}, SHRINK_CHECK_MS);
+  workWhenIdle().catch((error) => console.error(`idle work: ${messageOf(error)}`));
+}, IDLE_WORK_MS);

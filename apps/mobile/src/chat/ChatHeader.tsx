@@ -105,6 +105,7 @@ export function ChatHeader({
         <View className="min-w-0 flex-row items-center gap-1.5" accessibilityRole="header" accessibilityLabel={`${repoLabel}, ${displayTitle(title)}`}>
           <RepoLogo
             logoUrl={logoUrl}
+            computerId={repo?.computerId}
             size={16}
             bordered={false}
             fallback={

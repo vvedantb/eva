@@ -14,7 +14,7 @@ import { AVE_HREF, questionsWaitingFor } from "./routedThreads";
 import { isSessionArchived } from "./_sessions/archive";
 import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { gatherAccessibleRepos } from "./_githubRepos/helpers";
+import { gatherAppsAndComputers } from "./_githubRepos/helpers";
 import {
   loadProjectFactsContext,
   projectTaskFacts,
@@ -96,7 +96,7 @@ async function inboxRepos(
   userId: Id<"users">,
   repoId: Id<"githubRepos"> | undefined,
 ): Promise<Doc<"githubRepos">[]> {
-  if (repoId === undefined) return await gatherAccessibleRepos(db, userId, false);
+  if (repoId === undefined) return await gatherAppsAndComputers(db, userId, false);
   const repo = await db.get(repoId);
   return repo && await userCanAccessRepo(db, repo, userId) ? [repo] : [];
 }

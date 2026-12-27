@@ -712,7 +712,9 @@ async function buildPreviewUrl(
   ]);
   if (session && !sessionSandboxProfile(sessionOwner(session)).runsServices) {
     throw new Error(
-      "A project coordinator's sandbox never runs the app. Open the project preview instead.",
+      session.controlsComputer === true
+        ? "This chat works on your computer itself, so it has no app to show."
+        : "A project coordinator's sandbox never runs the app. Open the project preview instead.",
     );
   }
 

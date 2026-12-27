@@ -10,6 +10,7 @@ import {
 } from "../_generated/server";
 import { workflow } from "../workflowManager";
 import { authAction, authMutation, hasSessionAccess } from "../functions";
+import { assertMayInstruct, refuseControlChat } from "../_auth/computerControl";
 import { isPersonCalling } from "../_auth/sandboxIdentity";
 import { isFromPerson } from "../_messages/chatPost";
 import {
@@ -305,6 +306,7 @@ async function enqueueChatMessage(
   },
 ): Promise<Id<"queuedMessages">> {
   const { chat, session } = params.context;
+  await assertMayInstruct(ctx, session);
   const { settings } = params;
   const providerAccountId = await resolveTurnProviderAccountId(ctx.db, {
     requestedAccountId: settings.providerAccountId,
@@ -642,6 +644,7 @@ export const sendFromMcp = internalMutation({
     const chatId = ctx.db.normalizeId("sessionChats", args.chatId);
     if (!chatId) throw new Error("Chat not found");
     const context = await getSessionChatWithAccess(ctx.db, chatId, user._id);
+    refuseControlChat(context.session);
     const coordinatorLink = args.coordinatorTask
       ? await coordinatorLinkToTask(ctx.db, args.coordinatorTask)
       : undefined;
@@ -793,6 +796,7 @@ export async function sendSessionChatMessage(
   },
 ): Promise<Infer<typeof sendOutcomeValidator>> {
   const { chat, session } = params.context;
+  await assertMayInstruct(ctx, session);
   const shownContent = params.displayContent ?? params.content;
   await touchUserActivity(ctx, sessionActivityRef(session), {
     source: "chat",

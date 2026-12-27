@@ -196,7 +196,7 @@ export function SessionHoverCardBody({
           {preview}
         </p>
       ) : null}
-      {baseBranch ? (
+      {baseBranch && app.computerId === undefined ? (
         <div
           className="mt-3 flex min-w-0 items-center gap-1.5"
           title={`Base branch: ${baseBranch}`}

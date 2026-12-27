@@ -1,4 +1,5 @@
 import { buildAveTurnPrompt } from "../_ave/prompt";
+import { buildComputerTurnPrompt, COMPUTER_RULES } from "../_computers/prompt";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
@@ -296,6 +297,21 @@ export async function buildSessionPrompt(
 
   const bareCommand = bareHarnessCommandPrompt(resolvedMessage, args.model);
   if (bareCommand !== null) return { prompt: bareCommand, branchName };
+  const message = prefixBlock ? `${prefixBlock}\n\n${resolvedMessage}` : resolvedMessage;
+  if (session.controlsComputer === true) {
+    const [computer, history] = await Promise.all([
+      session.computerId ? ctx.db.get(session.computerId) : null,
+      readHandoffHistory(ctx, chat._id, { kind: "prompt", incomingModel: args.model }),
+    ]);
+    const prompt = buildComputerTurnPrompt({
+      computer,
+      rules: sessionSystemPrompt(args.model, "computer") === undefined ? COMPUTER_RULES : undefined,
+      user,
+      message,
+    });
+    const handoff = detectModelHandoffFromMessages(history, args.model, chat.provider);
+    return { prompt: await prependModelHandoffContext(ctx, chat._id, handoff, prompt), branchName };
+  }
   if (sessionOwner(session).kind === "ave") {
     return {
       prompt: buildAveTurnPrompt({
@@ -309,7 +325,7 @@ export async function buildSessionPrompt(
         },
         role: user?.role ?? undefined,
         customInstructions: user?.customInstructions ?? undefined,
-        message: prefixBlock ? `${prefixBlock}\n\n${resolvedMessage}` : resolvedMessage,
+        message,
       }),
       branchName,
     };

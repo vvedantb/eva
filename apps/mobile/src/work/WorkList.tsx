@@ -43,7 +43,7 @@ type ListSection =
  * start open, and an app with no work is left out.
  */
 export function WorkList({ onViewChange }: { onViewChange: (view: WorkView) => void }) {
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
   const users = useQuery(api.users.listAll, {});
   const [settings] = useWorkListSettings();
   const rows = useWorkRows(repos, settings.showAll);

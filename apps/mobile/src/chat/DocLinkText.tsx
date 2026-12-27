@@ -36,7 +36,7 @@ export function renderChatLink(href: string, text: string) {
 }
 
 function useOpenEvaLink(href: string) {
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
   return () => {
     const path = href.startsWith("/") ? href : new URL(href).pathname;
     openAppLink({ href: path, repoId: repos ? repoForHref(repos, path)?._id : undefined });

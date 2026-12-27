@@ -69,7 +69,8 @@ const chatPlace = { computerId: v.id("computers"), repoId: v.id("githubRepos") }
  * The snapshot from which a new chat on the computer starts. Null means that the
  * chat clones. It also asks for a build when there is no snapshot, or when the
  * snapshot is old or its commands changed. One that lacks something, for example
- * the data, is old after a day. Chats use the old one until then.
+ * the data, is old after a day. Chats use the old one until then. A snapshot that an
+ * earlier Eva prepared in another way does not wait for a chat: see `settle`.
  */
 export const forNewChat = internalMutation({
   args: chatPlace,
@@ -271,6 +272,8 @@ async function settle(ctx: MutationCtx, row: Row): Promise<Step> {
     await forgetPreparedContents(ctx, row.repoId, row.computerId);
   } else if (Date.now() - ready.builtAt > DROP_UNUSED_AFTER_MS) {
     await ctx.db.patch(row._id, withoutReady(row));
+  } else if (!ready.fingerprint.startsWith(`${COPY_FORMAT}:`)) {
+    await ctx.db.patch(row._id, { build: buildSoon() });
   }
   return "done";
 }

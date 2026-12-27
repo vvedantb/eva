@@ -19,7 +19,7 @@ import {
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { ASK_TEAMMATE_TOOL_NAMES, buildVisibleTools } from "./tools";
-import { withoutPrivateChats } from "./privateChats";
+import { withoutHiddenChats } from "./privateChats";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
   SUPABASE_PREFIX,
@@ -1325,7 +1325,11 @@ export const handleMcpRequest = internalAction({
           return server;
         }
         const visible = buildVisibleTools(credentials, ctx, resolveExperimentalFlags(user).askTeammates);
-        const tools = seesPrivate ? visible : withoutPrivateChats(visible, ctx);
+        const tools = withoutHiddenChats(visible, ctx, {
+          seesPrivate,
+          ownSessionId: entityId,
+          ownRepoId: scopedRepoId,
+        });
         const allTools = [...tools, ...supabase];
         if (catalog) {
           mountFlat(server, [...allTools, ...codeModeTools(allTools)]);

@@ -6,7 +6,6 @@ import {
   customQuery,
   customAction,
 } from "convex-helpers/server/customFunctions";
-import { createAuthFunctions } from "@vvedantb/server";
 import type { GenericDatabaseReader } from "convex/server";
 import { makeFunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -19,9 +18,10 @@ import {
   internalMutation,
   internalAction,
 } from "./_generated/server";
-import type { ActionCtx, MutationCtx } from "./_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { requireCurrentUserId } from "./_auth/currentUser";
+import { readerFor, writerFor } from "./_auth/computerControl";
 import { assertNotInMaintenance } from "./maintenance";
 import type {
   DataModel,
@@ -428,20 +428,36 @@ async function resolveActionUserId(ctx: ActionCtx): Promise<Id<"users">> {
   return userId;
 }
 
+const queryCaller = async (ctx: QueryCtx) => ({
+  db: await readerFor(ctx),
+  userId: await requireCurrentUserId(ctx),
+});
+const mutationCaller = async (ctx: MutationCtx) => ({
+  db: await writerFor(ctx),
+  userId: await requireCurrentUserId(ctx),
+});
+const actionCaller = async (ctx: ActionCtx) => ({ userId: await resolveActionUserId(ctx) });
+
 /**
  * Authenticated function wrappers — inject `userId` into the handler context,
  * throw if not authenticated, and throw while maintenance mode is on (see
- * `maintenance.ts`). Actions resolve the userId through a query roundtrip.
+ * `maintenance.ts`). `db` holds only what the caller may know of (`readerFor`).
+ * Actions resolve the userId through a query roundtrip.
  */
-export const { authQuery, authMutation, authAction } = createAuthFunctions({
-  customFunctions: { customQuery, customMutation, customAction, customCtx },
-  query,
-  mutation,
-  action,
-  resolveUserId: (ctx) => requireCurrentUserId(ctx),
-  resolveActionUserId: (ctx) => resolveActionUserId(ctx),
-  beforeEach: () => assertNotInMaintenance(),
-});
+export const authQuery = customQuery(query, customCtx(async (ctx) => {
+  assertNotInMaintenance();
+  return await queryCaller(ctx);
+}));
+/** See `authQuery`. */
+export const authMutation = customMutation(mutation, customCtx(async (ctx) => {
+  assertNotInMaintenance();
+  return await mutationCaller(ctx);
+}));
+/** See `authQuery`. */
+export const authAction = customAction(action, customCtx(async (ctx) => {
+  assertNotInMaintenance();
+  return await actionCaller(ctx);
+}));
 
 /**
  * Keeps live lists independent of unrelated profile changes. Clerk rebindings
@@ -454,7 +470,7 @@ export const scopedListQuery = customQuery(query, customCtx(async (ctx) => {
     ? await ctx.db.query("inboxScopes").withIndex("by_clerk", q => q.eq("clerkId", identity.subject)).unique()
     : null;
   const userId = scope?.userId ?? await requireCurrentUserId(ctx);
-  return { userId, scope };
+  return { db: await readerFor(ctx), userId, scope };
 }));
 
 /**
@@ -462,18 +478,11 @@ export const scopedListQuery = customQuery(query, customCtx(async (ctx) => {
  * internal builders and with no maintenance gate, so they run during
  * maintenance.
  */
-export const {
-  authQuery: internalAuthQuery,
-  authMutation: internalAuthMutation,
-  authAction: internalAuthAction,
-} = createAuthFunctions({
-  customFunctions: { customQuery, customMutation, customAction, customCtx },
-  query: internalQuery,
-  mutation: internalMutation,
-  action: internalAction,
-  resolveUserId: (ctx) => requireCurrentUserId(ctx),
-  resolveActionUserId: (ctx) => resolveActionUserId(ctx),
-});
+export const internalAuthQuery = customQuery(internalQuery, customCtx(queryCaller));
+/** See `internalAuthQuery`. */
+export const internalAuthMutation = customMutation(internalMutation, customCtx(mutationCaller));
+/** See `internalAuthQuery`. */
+export const internalAuthAction = customAction(internalAction, customCtx(actionCaller));
 
 /**
  * A string id from outside Convex's validators (an MCP tool's argument),

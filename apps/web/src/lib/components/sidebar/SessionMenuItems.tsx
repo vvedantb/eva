@@ -3,6 +3,7 @@ import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
 import {
   archiveCopy,
+  canJoinProject,
   DONE_LABELS,
   isTitleRegenerating,
   sessionForkBlockedReason,
@@ -61,6 +62,7 @@ export interface SessionMenuSession extends BoardWork {
   titleRegeneration?: { startedAt: number };
   sandboxId?: string;
   isExecuting?: boolean;
+  controlsComputer?: boolean;
 }
 
 export function useIsRegeneratingTitle(session: SessionMenuSession): boolean {
@@ -108,7 +110,8 @@ export function SessionMenuItems({
   const iconSize = variant === "context" ? 16 : 14;
   const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
-  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const simpleGitDetails = useSimpleViewPart("gitDetails");
+  const hideGitDetails = simpleGitDetails || session.controlsComputer === true;
   const branchName = hideGitDetails ? undefined : session.branchName;
   const prUrl = hideGitDetails ? undefined : session.prUrl;
   const prs = useOwnerPullRequests({ kind: "session", sessionId: session._id });
@@ -117,6 +120,10 @@ export function SessionMenuItems({
     session,
   );
   const forkBlockedReason = sessionForkBlockedReason(session);
+  const showFork = onForkNavigate !== undefined && session.controlsComputer !== true;
+  const showProject =
+    onGroupIntoProject !== undefined &&
+    canJoinProject({ archived: false, computerId: session.computerId });
 
   const showOpenPr = prs.length === 0 && prUrl !== undefined;
   const showSendForReview = onSendForReview !== undefined && !hideGitDetails;
@@ -155,7 +162,7 @@ export function SessionMenuItems({
           </Item>
         </>
       ) : null}
-      {onForkNavigate ? (
+      {showFork ? (
         <Item
           disabled={forkBlockedReason !== null}
           onSelect={() => {
@@ -242,7 +249,7 @@ export function SessionMenuItems({
           <ConfirmSkipHint />
         </Item>
       ) : null}
-      {onGroupIntoProject ? (
+      {showProject ? (
         <>
           <Separator />
           <Sub>
@@ -266,7 +273,7 @@ export function SessionMenuItems({
       ) : null}
       {boardAction !== null ? (
         <>
-          {onGroupIntoProject ? null : <Separator />}
+          {showProject ? null : <Separator />}
           <Item onSelect={() => void runBoardAction(boardAction)}>
             <IconLayoutKanban size={iconSize} />
             {BOARD_COPY[boardAction].label}

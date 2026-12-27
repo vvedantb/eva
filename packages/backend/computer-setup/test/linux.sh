@@ -45,6 +45,7 @@ setup $two
 wait_until 'the connector of another Eva starts' "[ \$(starts $two) = 1 ]"
 [ "$(starts $one)" = 2 ] && [ "$(connectors)" = 2 ]
 [ -e /etc/apparmor.d/eva-chat ] && sudo test -e /var/lib/eva/apparmor
+[ "$(sudo cat /var/lib/eva/person)" = "$(id -u)" ]
 
 remove_link $one
 wait_until 'only the connector of the other Eva is left' '[ "$(connectors)" = 1 ]'

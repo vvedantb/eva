@@ -165,9 +165,11 @@ function CachedSessionShellInner({
                 to="/$owner/$repo/sessions/$numId/$sandboxTab"
                 params={{
                   ...sessionParams,
-                  sandboxTab: sessionAwaitsStart(sessionDoc)
-                    ? SESSION_PROPERTIES_TAB
-                    : "preview",
+                  sandboxTab:
+                    sessionAwaitsStart(sessionDoc) ||
+                    sessionDoc.controlsComputer === true
+                      ? SESSION_PROPERTIES_TAB
+                      : "preview",
                 }}
                 search={true}
                 replace

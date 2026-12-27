@@ -72,6 +72,7 @@ export interface SandboxCreateParams {
   snapshot?: string;
   forkFrom?: string;
   computerId?: string;
+  controlsComputer?: boolean;
   image?: string;
   envVars: Record<string, string>;
   lifecycle: SandboxLifecycleParams;

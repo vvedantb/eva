@@ -52,7 +52,7 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
   const { settings } = useSessionsSidebarSettings();
   const { request: requestConfirm } = useRequestConfirm();
   const { markDone } = useMarkSessionDone();
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
   const { isGroupOpen, setGroupOpen } = useSidebarAppGroupOpen(pathname, {
     storageKey: SESSIONS_APP_GROUPS_OPEN_KEY,
     sectionSegments: ["/sessions"],
@@ -83,7 +83,14 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
   const orderedRepos =
     repos === undefined
       ? undefined
-      : sortAppsForSidebar(repos, settings.appSortOrder, latestActivityByAppId);
+      : sortAppsForSidebar(
+          repos.filter(
+            ({ _id, computerId }) =>
+              computerId === undefined || latestActivityByAppId.has(_id),
+          ),
+          settings.appSortOrder,
+          latestActivityByAppId,
+        );
 
   const overflowGroups: OverflowGroup[] = [];
   const archivedGroups: ArchivedMenuGroup[] = [];

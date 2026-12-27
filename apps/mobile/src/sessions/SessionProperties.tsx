@@ -163,13 +163,15 @@ function TaskProperties({
           color={task.tags && task.tags.length > 0 ? undefined : muted}
           onPress={openField("tags")}
         />
-        <FieldRow
-          label="Project"
-          icon={<IconFolder size={16} color={muted} />}
-          value={project ? project.title : "Project"}
-          color={project ? undefined : muted}
-          onPress={openField("project")}
-        />
+        {task.computerId === undefined ? (
+          <FieldRow
+            label="Project"
+            icon={<IconFolder size={16} color={muted} />}
+            value={project ? project.title : "Project"}
+            color={project ? undefined : muted}
+            onPress={openField("project")}
+          />
+        ) : null}
         <MachineRow id={task._id} />
       </FieldGroup>
       <FooterSheet

@@ -30,6 +30,8 @@ import { ModelChip } from "@/chat/ModelChip";
 import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
 import { ComputerChip } from "@/computers/ComputerChip";
+import { ComputerControlNote } from "@/computers/ComputerControlNote";
+import { useControlledComputer } from "@eva/shared/computerApps";
 import {
   choiceOfPlace,
   COMPUTER_CLOCK_MS,
@@ -62,10 +64,14 @@ export default function NewWorkScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ repoId?: string; draftId?: string; stackOn?: string; stackBase?: string }>();
   const leave = () => goBackOrReplace(router, "/sessions");
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
+  const apps = repos?.filter(({ computerId }) => computerId === undefined);
   const lastRepoId = useLastRepoId();
   const first =
-    repos?.find((candidate) => candidate._id === params.repoId) ?? repos?.find((candidate) => candidate._id === lastRepoId) ?? repos?.[0];
+    repos?.find((candidate) => candidate._id === params.repoId) ??
+    apps?.find((candidate) => candidate._id === lastRepoId) ??
+    apps?.[0] ??
+    repos?.[0];
   const linkedDrafts = useQuery(api.sessions.listDrafts, params.draftId && first ? { repoId: first._id } : "skip");
   const initialDraft = linkedDrafts?.find((draft) => draft._id === params.draftId);
   const stackOn = Number(params.stackOn);
@@ -111,7 +117,8 @@ function NewWorkForm({
   const projects = useQuery(api.projects.list, repoArgs);
   const submitNewWork = useMutation(api.sessions.submitNewWork);
   const saveDraft = useMutation(api.sessions.saveDraft);
-  const codebases = useCodebases(repos);
+  const apps = repos.filter(({ computerId }) => computerId === undefined);
+  const codebases = useCodebases(apps);
   const [pickingRepo, setPickingRepo] = useState(false);
   const drafts = useQuery(api.sessions.listDrafts, repoArgs);
   const navigation = useNavigation();
@@ -145,19 +152,26 @@ function NewWorkForm({
   const baseBranch = pickedBranch?.repoId === repo._id ? pickedBranch.branch : repoBranch;
   const branchLocked = projectId !== undefined;
   const displayBranch = branchLocked ? (project?.baseBranch ?? repoBranch) : baseBranch;
-  const canUseComputer = projectId === undefined && scheduledAt === null;
+  const controlsComputer = repo.computerId !== undefined;
+  const controlled = useControlledComputer(repo);
+  const canUseComputer = !controlsComputer && projectId === undefined && scheduledAt === null;
   const computers = useQuery(api.computers.list, {});
   const defaultChoice = useQuery(api.computers.defaultChoice, {});
   const now = useNow(COMPUTER_CLOCK_MS);
   const knownPlace = canUseComputer ? livePlace(pickedPlace, computers, defaultChoice, now) : IN_CLOUD;
   const place = knownPlace ?? IN_CLOUD;
+  const onComputer = controlsComputer || place.kind !== "cloud";
   const stackOnPrNumber =
     stack !== null && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
-  const buttons = newWorkButtons({ scheduledAt, stacksOnPr: stackOnPrNumber !== null, onComputer: place.kind !== "cloud" });
+  const buttons = newWorkButtons({
+    scheduledAt: controlsComputer ? null : scheduledAt,
+    stacksOnPr: stackOnPrNumber !== null,
+    onComputer,
+  });
   const [moreExpanded, setMoreExpanded] = useState(false);
   const moreChips = newWorkMoreChips({
     expanded: moreExpanded,
-    onComputer: place.kind !== "cloud",
+    onComputer,
     set: {
       priority: priority !== undefined,
       tags: tags.length > 0,
@@ -188,14 +202,17 @@ function NewWorkForm({
 
   const allTags = [...new Set([...TASK_TAGS, ...(repoTags ?? [])])].sort();
   const canSubmit =
-    saving === null && prompt.trim().length > 0 && displayBranch.length > 0 && knownPlace !== null;
+    saving === null &&
+    prompt.trim().length > 0 &&
+    displayBranch.length > 0 &&
+    knownPlace !== null &&
+    (!controlsComputer || controlled?.blocked === null);
 
   const changeRepo = (repoId: Id<"githubRepos">) => {
     setPicked(repoId);
-    rememberRepo(repoId);
+    if (apps.some((app) => app._id === repoId)) rememberRepo(repoId);
     setProjectId(undefined);
     setActiveDraft(null);
-    setPlace((prev) => (prev?.kind === "computer" ? { ...prev, folder: null } : prev));
     codebases.clear();
   };
 
@@ -267,7 +284,7 @@ function NewWorkForm({
           <CodebasesSheet
             open={pickingRepo}
             onOpenChange={setPickingRepo}
-            repos={repos}
+            repos={apps}
             primary={repo}
             codebases={codebases}
             onPickPrimary={changeRepo}
@@ -294,6 +311,7 @@ function NewWorkForm({
               ))}
             </Attachments>
           ) : null}
+          {controlled ? <ComputerControlNote computer={controlled} /> : null}
           <View className="flex-row flex-wrap items-center gap-1.5 pt-2">
             <AttachButton attachments={attachments} />
             {simpleModelPicker ? null : (
@@ -311,14 +329,16 @@ function NewWorkForm({
                 />
               </OptionPillFrame>
             )}
-            <OptionPillFrame>
-              <BaseBranchChip
-                repoId={repo._id}
-                value={displayBranch}
-                onChange={(branch) => setPickedBranch({ repoId: repo._id, branch })}
-                disabled={branchLocked}
-              />
-            </OptionPillFrame>
+            {controlsComputer ? null : (
+              <OptionPillFrame>
+                <BaseBranchChip
+                  repoId={repo._id}
+                  value={displayBranch}
+                  onChange={(branch) => setPickedBranch({ repoId: repo._id, branch })}
+                  disabled={branchLocked}
+                />
+              </OptionPillFrame>
+            )}
             {canUseComputer ? (
               <ComputerChip
                 value={choiceOfPlace(place)}

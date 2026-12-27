@@ -172,6 +172,8 @@ const SESSION_TABS = [
   { value: ROUTINES_TAB, label: ROUTINES_TAB_LABEL },
 ] as const;
 
+const COMPUTER_CHAT_TABS = SESSION_TABS.filter(({ value }) => value !== ROUTINES_TAB);
+
 export default function ChatScreen() {
   const params = useLocalSearchParams<{ target: string; tab: string }>();
   const { target, tab: tabParam } = params;
@@ -327,6 +329,8 @@ export default function ChatScreen() {
         repoId: chat.repoId,
         sandboxId: sessionRow?.sandboxId,
         isExecuting: working,
+        computerId: sessionRow?.computerId,
+        controlsComputer: sessionRow?.controlsComputer,
         board: sessionRow ?? undefined,
         hasUnpushedWork:
           sessionRow?.status === "active" &&
@@ -420,7 +424,8 @@ export default function ChatScreen() {
         router.push(projectHref({ projectId: tasksProjectId, repo: chat.repoId, tab: "coordinator" })),
     });
   }
-  const openPreviewPage = chatPreviewOpener(chat);
+  const controlsComputer = sessionTask.kind === "task" && sessionTask.task.controlsComputer === true;
+  const openPreviewPage = controlsComputer ? undefined : chatPreviewOpener(chat);
   if (openPreviewPage) {
     leadingMenu.push({
       label: "Open preview",
@@ -473,7 +478,7 @@ export default function ChatScreen() {
         <View className="px-4 pb-2">
           <SegmentedTabs
             value={tab}
-            options={SESSION_TABS}
+            options={controlsComputer ? COMPUTER_CHAT_TABS : SESSION_TABS}
             onChange={(next) => switchScreenTab(router, { pathname: "/chat/[target]/[tab]", params: { ...params, tab: next } }, "target")}
           />
         </View>
@@ -481,7 +486,7 @@ export default function ChatScreen() {
       {sessionActions.dialogs}
       {sessionTask.kind === "task" && tab === SESSION_PROPERTIES_TAB ? (
         <SessionProperties task={sessionTask.task} repoId={chat.repoId} />
-      ) : sessionTask.kind === "task" && tab === ROUTINES_TAB ? (
+      ) : sessionTask.kind === "task" && tab === ROUTINES_TAB && !controlsComputer ? (
         <Routines owner={{ kind: "work", sessionId: sessionTask.task._id }} />
       ) : (
       <Conversation>

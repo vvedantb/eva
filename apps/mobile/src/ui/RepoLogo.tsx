@@ -1,4 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { IconDeviceLaptop } from "@vvedantb/native-ui/icons";
 import { useState, type ReactNode } from "react";
 import { Image, View } from "react-native";
 import { SvgUri } from "react-native-svg";
@@ -8,12 +9,16 @@ const ROUNDED_MD = 14;
 
 type RepoLogoProps = {
   logoUrl: string | null | undefined;
+  computerId?: string;
   size: number;
   bordered?: boolean;
   fallback?: ReactNode;
 };
 
-export function RepoLogo({ logoUrl, ...props }: RepoLogoProps) {
+/** The logo of an app. A computer has no app, so it shows as a laptop. */
+export function RepoLogo({ logoUrl, computerId, ...props }: RepoLogoProps) {
+  const theme = EVA_THEME[useScheme()];
+  if (computerId !== undefined) return <IconDeviceLaptop size={props.size} color={theme.mutedForeground} />;
   if (!logoUrl) return props.fallback ?? null;
   return <LoadedRepoLogo key={logoUrl} logoUrl={logoUrl} {...props} />;
 }

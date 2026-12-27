@@ -96,6 +96,8 @@ const sessionListItemValidator = v.object({
   forkedFromSessionId: v.optional(v.id("sessions")),
   personal: sessionFields.personal,
   workStatus: sessionFields.workStatus,
+  computerId: sessionFields.computerId,
+  controlsComputer: sessionFields.controlsComputer,
   scheduledAt: v.optional(v.number()),
 });
 
@@ -112,6 +114,8 @@ function toSessionListItem(
     forkedFromSessionId: session.forkedFromSessionId,
     personal: session.personal,
     workStatus: session.workStatus,
+    computerId: session.computerId,
+    controlsComputer: session.controlsComputer,
     scheduledAt: taskScheduledAt(session),
     _id: session._id,
     _creationTime: session._creationTime,

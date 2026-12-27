@@ -13,6 +13,7 @@ import { buildTaskRunPrompt } from "../_agentTasks/workflowQueries";
 import { evaChatSettings, takesEvaSettings } from "../_projects/projectAccount";
 import { setTaskLastRunStartedAt, taskLastRunStartedAt } from "./runSummary";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { refuseControlChat } from "../_auth/computerControl";
 import { hasActiveTaskRun } from "./taskRunStatus";
 import type { CoordinatorLink } from "../_projects/exchange";
 
@@ -67,6 +68,7 @@ export async function startTaskRunTurn(
     coordinatorLink?: CoordinatorLink;
   },
 ): Promise<void> {
+  refuseControlChat(session);
   if (await hasActiveTaskRun(ctx.db, session)) {
     throw new Error("Task already has an active execution");
   }

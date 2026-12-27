@@ -117,6 +117,7 @@ main() {
     if [ -d /run/systemd/system ]; then as_root systemctl enable --now docker >/dev/null 2>&1 || true; fi
     $docker info >/dev/null 2>&1 || fail 'Docker does not run. Start it, then run the command again.'
     as_root mkdir -p /var/lib/eva
+    echo "${SUDO_UID:-$(id -u)}" | as_root tee /var/lib/eva/person >/dev/null
     mount=/var/lib/eva
     allow_docker_in_chats
   fi

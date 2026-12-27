@@ -1,6 +1,6 @@
 import { toolErrorResult } from "@vvedantb/server";
 import { computerRoom } from "@eva/shared/computers";
-import { v } from "convex/values";
+import { v, type ObjectType } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { internalQuery, type ActionCtx, type QueryCtx } from "../_generated/server";
@@ -53,13 +53,32 @@ async function sessionOf(ctx: QueryCtx, id: string): Promise<Doc<"sessions"> | n
   return message && (await sessionOf(ctx, message.parentId));
 }
 
-/** Whether an id is a private session, or a chat, message or question in one. */
-export const namesPrivateChat = internalQuery({
-  args: { ids: v.array(v.string()) },
+const callerFields = {
+  seesPrivate: v.boolean(),
+  ownSessionId: v.optional(v.string()),
+  ownRepoId: v.optional(v.string()),
+};
+
+/**
+ * Whether an id is a private session, or a chat, message or question in one, that the
+ * caller may not reach. A chat that works on a computer itself, and that computer's
+ * entry, exist for no agent but the one in that chat, also when it works for the owner.
+ */
+export const namesHiddenChat = internalQuery({
+  args: { ids: v.array(v.string()), ...callerFields },
   returns: v.boolean(),
-  handler: async (ctx, { ids }) => {
-    const sessions = await Promise.all(ids.map((id) => sessionOf(ctx, id)));
-    return sessions.some((session) => session !== null && isPrivateSession(session));
+  handler: async (ctx, { ids, seesPrivate, ownSessionId, ownRepoId }) => {
+    const hidden = await Promise.all(
+      ids.map(async (id) => {
+        const repoId = ctx.db.normalizeId("githubRepos", id);
+        if (repoId) return repoId !== ownRepoId && (await ctx.db.get(repoId))?.computerId !== undefined;
+        const session = await sessionOf(ctx, id);
+        if (session === null) return false;
+        if (session.controlsComputer === true) return session._id !== ownSessionId;
+        return !seesPrivate && isPrivateSession(session);
+      }),
+    );
+    return hidden.includes(true);
   },
 });
 
@@ -71,14 +90,18 @@ function stringsIn(value: JsonValue): string[] {
   return Object.values(value).flatMap(stringsIn);
 }
 
-/** The tools for an agent that does not work for the user now: an id of a private chat does not exist for it. */
-export function withoutPrivateChats(tools: EvaTool[], ctx: Pick<ActionCtx, "runQuery">): EvaTool[] {
+/** The tools for an agent, for which the id of a chat that it may not reach does not exist. */
+export function withoutHiddenChats(
+  tools: EvaTool[],
+  ctx: Pick<ActionCtx, "runQuery">,
+  caller: ObjectType<typeof callerFields>,
+): EvaTool[] {
   return tools.map((tool) => {
     const invoke = async (argsJson: string) => {
       const ids = [...new Set(stringsIn(jsonValue.parse(JSON.parse(argsJson))))];
-      if (ids.length > 0 && (await ctx.runQuery(internal.mcp.privateChats.namesPrivateChat, { ids }))) {
+      if (ids.length > 0 && (await ctx.runQuery(internal.mcp.privateChats.namesHiddenChat, { ids, ...caller }))) {
         return toolErrorResult(
-          "Chat not found. An agent reaches a person's own computer and Manager Ave only when that person asked.",
+          "Chat not found. An agent reaches a person's chats on their own computer, and Manager Ave, only when that person asked. No agent reaches a chat that works on the computer itself: only the person can write there.",
         );
       }
       return await tool.invoke(argsJson);

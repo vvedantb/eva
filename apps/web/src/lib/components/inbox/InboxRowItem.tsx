@@ -70,6 +70,7 @@ function InboxSourceAvatar({ repo }: { repo: RepoWithLogo | undefined }) {
     <span className="size-7 shrink-0">
       <RepoLogo
         logoUrl={repo.logoUrl}
+        computerId={repo.computerId}
         size={28}
         fallback={
           <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-secondary text-xs font-medium text-muted-foreground">

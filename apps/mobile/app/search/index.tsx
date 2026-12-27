@@ -93,7 +93,7 @@ export default function SearchScreen() {
   const [search, setSearch] = useState("");
   const query = useDeferredValue(search);
   const results = useQuery(api.spotlight.search, query.trim() === "" ? "skip" : { query, limit: 40 });
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
   const recents = recentsStore.useValue("all");
 
   const open = (row: Row) => {

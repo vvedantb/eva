@@ -23,7 +23,7 @@ import {
 } from "../githubAuth";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { aveSandboxEnv } from "../_ave/sandboxEnv";
+import { loginEnv } from "../_sandbox/loginEnv";
 import { resolveSandboxCredentials } from "../envVarResolver";
 import { SandboxSnapshotMissingError } from "../_sandbox/provider";
 import type {
@@ -83,7 +83,12 @@ import {
   type DriveCacheRole,
 } from "../_sandbox/driveCache";
 import { buildSandboxLabels } from "../_sandbox/tags";
-import type { SessionSandboxProfile } from "../_sessions/owner";
+import {
+  sessionOwner,
+  sessionSandboxProfile,
+  type SessionOwner,
+  type SessionSandboxProfile,
+} from "../_sessions/owner";
 import { errorMessage } from "@vvedantb/server";
 import { sleep } from "../_shared/async";
 
@@ -383,11 +388,12 @@ async function writeRuntimeEnvFiles(
   ]);
 }
 
-async function sandboxHoldsRepo(
+async function sandboxOwner(
   ctx: ActionCtx,
   sandboxId: string,
-): Promise<boolean> {
-  return !(await ctx.runQuery(internal._ave.session.isAveSandbox, { sandboxId }));
+): Promise<SessionOwner | undefined> {
+  const session = await ctx.runQuery(internal.sessions.getBySandboxInternal, { sandboxId });
+  return session ? sessionOwner(session) : undefined;
 }
 
 export async function restoreRuntimeCredentials(
@@ -395,17 +401,17 @@ export async function restoreRuntimeCredentials(
   sandbox: SandboxHandle,
   repoId: Id<"githubRepos">,
 ) {
-  const [repo, { sandboxEnvVars }, holdsRepo] = await Promise.all([
+  const [repo, { sandboxEnvVars }, owner] = await Promise.all([
     ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
     resolveSandboxCredentials(ctx, repoId),
-    sandboxHoldsRepo(ctx, sandbox.id),
+    sandboxOwner(ctx, sandbox.id),
   ]);
   if (!repo) throw new Error("Missing sandbox repository");
-  if (!holdsRepo) {
+  if (!sessionSandboxProfile(owner).holdsRepo) {
     await installRuntimeEnv(
       sandbox,
       repo.installationId,
-      aveSandboxEnv(sandboxEnvVars),
+      loginEnv(sandboxEnvVars, owner?.kind),
     );
     return;
   }
@@ -472,6 +478,7 @@ async function createSandbox(
       readyTimeoutSeconds: timeoutSeconds,
       ...(profile?.vcpus !== undefined ? { vcpus: profile.vcpus } : {}),
       computerId: profile?.computerId,
+      controlsComputer: profile?.controlsComputer,
       mounts: repoId
         ? [
             {
@@ -1894,11 +1901,12 @@ async function tryResumeSandbox(
           ? () => onProgress("Resuming sandbox...")
           : undefined,
       });
-      if (!(await sandboxHoldsRepo(ctx, sandbox.id))) {
+      const boundTo = await sandboxOwner(ctx, sandbox.id);
+      if (!sessionSandboxProfile(boundTo).holdsRepo) {
         await installRuntimeEnv(
           sandbox,
           installationId,
-          aveSandboxEnv(sandboxEnvVars),
+          loginEnv(sandboxEnvVars, boundTo?.kind),
         );
         return sandbox;
       }

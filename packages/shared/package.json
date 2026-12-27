@@ -10,6 +10,7 @@
     "./sandboxPorts": "./src/sandboxPorts.ts",
     "./clock": "./src/clock.ts",
     "./computers": "./src/computers.ts",
+    "./computerApps": "./src/computerApps.ts",
     "./computerProtocol": "./src/computerProtocol.ts",
     "./previewOrigin": "./src/previewOrigin.ts",
     "./chatAvatar": "./src/chatAvatar.ts",
