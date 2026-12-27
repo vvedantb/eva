@@ -77,6 +77,7 @@ export async function sendInstantly(
   if (previous) {
     await ctx.db.patch(previous._id, {
       content: merged.content,
+      fromPerson: merged.fromPerson,
       attachmentStorageIds: merged.attachmentStorageIds,
       model: merged.model,
       providerAccountId: merged.providerAccountId,
@@ -139,6 +140,7 @@ function mergeRows(
   return {
     ...previous,
     content: joinInstantSends(previous.content, next.content),
+    fromPerson: previous.fromPerson === true && next.fromPerson === true && previous.userId === next.userId,
     attachmentStorageIds: attachments.length > 0 ? attachments : undefined,
     model: next.model,
     providerAccountId: next.providerAccountId,
