@@ -868,7 +868,6 @@ export const githubRepoFields = {
   defaultFastMode: v.optional(v.boolean()),
   sessionsVncEnabled: v.optional(v.boolean()),
   sessionsVscodeEnabled: v.optional(v.boolean()),
-  sandboxReadExcluded: v.optional(v.boolean()),
   agentMemoryEnabled: v.optional(v.boolean()),
   sandboxSize: v.optional(sandboxSizeValidator),
   sandboxProvider: v.optional(sandboxProviderValidator),

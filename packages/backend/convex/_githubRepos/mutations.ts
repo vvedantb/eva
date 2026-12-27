@@ -201,7 +201,6 @@ export const updateConfig = authMutation({
     defaultFastMode: v.optional(v.boolean()),
     sessionsVncEnabled: v.optional(v.boolean()),
     sessionsVscodeEnabled: v.optional(v.boolean()),
-    sandboxReadExcluded: v.optional(v.boolean()),
     agentMemoryEnabled: v.optional(v.boolean()),
     sandboxSize: v.optional(sandboxSizeValidator),
     deploymentProjectName: v.optional(v.string()),
@@ -230,8 +229,6 @@ export const updateConfig = authMutation({
       sharedPatch.sessionsVncEnabled = args.sessionsVncEnabled;
     if (args.sessionsVscodeEnabled !== undefined)
       sharedPatch.sessionsVscodeEnabled = args.sessionsVscodeEnabled;
-    if (args.sandboxReadExcluded !== undefined)
-      sharedPatch.sandboxReadExcluded = args.sandboxReadExcluded;
     if (args.agentMemoryEnabled !== undefined)
       sharedPatch.agentMemoryEnabled = args.agentMemoryEnabled;
 

@@ -115,11 +115,6 @@ function RepositorySettings({ repo }: { repo: Repo }) {
       </SettingsSection>
       <SettingsSection title="Sandboxes" bodyVariant="list">
         <SwitchRow
-          title="Usable by other sandboxes"
-          checked={repo.sandboxReadExcluded !== true}
-          onCheckedChange={(on) => commit({ sandboxReadExcluded: !on })}
-        />
-        <SwitchRow
           title="Agent memory"
           checked={repo.agentMemoryEnabled === true}
           onCheckedChange={(on) => commit({ agentMemoryEnabled: on })}
