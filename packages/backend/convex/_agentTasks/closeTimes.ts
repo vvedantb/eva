@@ -51,8 +51,10 @@ function doneProject(session: Pick<Doc<"sessions">, "workStatus" | "deletedAt" |
   return session.workStatus === "done" && session.deletedAt === undefined ? session.projectId : undefined;
 }
 
-// Use for changes that can add or remove a completed task from a project.
-// Read the current row because a retry or reopen may already have changed it in this mutation.
+/**
+ * Use for changes that can add or remove a completed task from a project.
+ * Read the current row because a retry or reopen may already have changed it in this mutation.
+ */
 export async function patchTaskState(
   ctx: MutationCtx,
   id: Id<"sessions">,

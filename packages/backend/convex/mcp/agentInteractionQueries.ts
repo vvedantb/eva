@@ -6,7 +6,7 @@ import {
   type QueryCtx,
 } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { hasChatParentAccess } from "../functions";
+import { hasChatParentAccess, isPrivateSession } from "../functions";
 import { authorDisplayName } from "../_mentions/mentionRecipients";
 import { ASKS_VIA_EVA } from "../_mentions/asks";
 import { matchTeammates } from "../_mentions/matchTeammates";
@@ -57,6 +57,7 @@ export const listPendingQuestionsForUser = internalQuery({
     userId: v.string(),
     entityId: v.optional(v.string()),
     questionId: v.optional(v.string()),
+    seesPrivate: v.optional(v.boolean()),
   },
   returns: v.array(
     v.object({
@@ -104,6 +105,7 @@ export const listPendingQuestionsForUser = internalQuery({
         if (row.answer !== undefined) return null;
         const hit = await findChat(ctx, row.entityId);
         if (!hit) return null;
+        if (hit.kind === "session" && !args.seesPrivate && isPrivateSession(hit.doc)) return null;
         const repoId = hit.doc.repoId;
         const projectId =
           hit.kind === "session" ? hit.doc.projectId : undefined;

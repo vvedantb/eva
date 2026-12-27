@@ -328,6 +328,7 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
         numId,
         prUrl: canonicalPr,
         repoId: scopeRepoId,
+        seesPrivate: credentials.seesPrivate,
         includeDeleted,
       },
     );

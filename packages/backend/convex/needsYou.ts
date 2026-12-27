@@ -69,6 +69,7 @@ export type NeedsYouRow = typeof needsYouRowValidator.type;
 
 const PER_KIND_LIMIT = 100;
 
+/** A repository asked for by id can be hidden but accessible, so a miss in the scope checks it directly. */
 export const list = query({
   args: { repoId: v.optional(v.id("githubRepos")) },
   returns: v.array(needsYouRowValidator),
@@ -79,7 +80,6 @@ export const list = query({
       ? await ctx.db.query("inboxScopes").withIndex("by_clerk", q => q.eq("clerkId", identity.subject)).unique()
       : null;
     const userId = scope?.userId ?? await requireCurrentUserId(ctx);
-    // A specific repository can be hidden but accessible. Check it directly on a miss.
     const sources: InboxRepo[] = scope && (!args.repoId || scope.repoIds.includes(args.repoId))
       ? (args.repoId ? [args.repoId] : scope.repoIds).map(repoId => ({
           repoId, emails: scope.emails.filter(email => email.repoId === repoId),
