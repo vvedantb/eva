@@ -35,7 +35,7 @@ try {
 } finally {
   clearTimeout(timeout);
   clearTimeout(idle);
-  cli.kill();
+  cli.kill("SIGKILL");
 }
 const cutoff = Number(values.deployment ?? 0);
 const report = profile(entries.filter(row => row.executionTimestamp >= cutoff), { price });
@@ -68,4 +68,4 @@ if (values.deployment) {
   for (const row of ranked.slice(0, 10)) console.log("Query I/O", row.name, row.readBytes, "bytes");
   for (const alert of alerts) console.warn("Performance warning", alert);
 } else console.log(JSON.stringify(summary, null, 2));
-if (values.strict && alerts.length) process.exitCode = 1;
+process.exit(values.strict && alerts.length ? 1 : 0);

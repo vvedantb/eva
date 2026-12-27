@@ -11,5 +11,5 @@ for name in $(env | sed -n 's/^\(VITE_VERCEL_[A-Z0-9_]*\)=.*/\1/p'); do
 done
 vite build
 if [ -n "$deployed" ]; then
-  node ../../packages/backend/scripts/startup/database.mjs --deployment "$deployed" || echo "Performance sample unavailable"
+  timeout 60 node ../../packages/backend/scripts/startup/database.mjs --deployment "$deployed" || echo "Performance sample unavailable"
 fi
