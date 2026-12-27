@@ -7,7 +7,7 @@
     },
     "apps/web": {
       "entry": ["src/previewAuth/main.tsx", "src/previewCommentsEmbed/main.tsx"],
-      "ignoreDependencies": ["react-day-picker"],
+      "ignoreDependencies": ["@tabler/icons-react", "react-day-picker"],
       "project": ["src/**/*.{ts,tsx}"],
       "ignore": ["src/lib/stageshow/**"]
     },
