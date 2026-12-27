@@ -17,7 +17,7 @@ const cli = spawn(process.execPath, ["node_modules/convex/bin/main.js", "logs", 
   cwd: backend, stdio: ["ignore", "pipe", "pipe"],
 });
 const entries = [];
-const timeout = setTimeout(() => cli.kill(), values.deployment ? 5000 : 15000);
+const timeout = setTimeout(() => cli.kill("SIGKILL"), values.deployment ? 5000 : 15000);
 let idle;
 let events = 0;
 const lines = createInterface({ input: cli.stdout });
@@ -27,7 +27,7 @@ try {
     if (!line.startsWith("{")) continue;
     const { kind, identifier, usageStats, executionTime, executionTimestamp, requestId, parentExecutionId, cachedResult, error, udfType } = JSON.parse(line);
     clearTimeout(idle);
-    idle = setTimeout(() => cli.kill(), 1000);
+    idle = setTimeout(() => cli.kill("SIGKILL"), 1000);
     events++;
     if (kind === "Completion") entries.push({ kind, identifier, usageStats, executionTime, executionTimestamp, requestId, parentExecutionId, cachedResult, error: Boolean(error), udfType });
     if (events >= limit) break;
@@ -46,7 +46,7 @@ if (!Number.isFinite(activeUsers)) {
     const start = Math.floor(report.first * 1000);
     const query = "const users=await ctx.db.query('userPresence').take(5001); return users.length>5000?null:users.filter(u=>u.lastSeenAt>=" + start + ").length";
     const result = execFileSync(process.execPath, ["node_modules/convex/bin/main.js", "run", "--prod", "--inline-query", query],
-      { cwd: backend, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"] });
+      { cwd: backend, encoding: "utf8", timeout: 5000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "pipe"] });
     activeUsers = Number(result.trim());
   } catch {
     activeUsers = NaN;
@@ -68,4 +68,4 @@ if (values.deployment) {
   for (const row of ranked.slice(0, 10)) console.log("Query I/O", row.name, row.readBytes, "bytes");
   for (const alert of alerts) console.warn("Performance warning", alert);
 } else console.log(JSON.stringify(summary, null, 2));
-process.exit(values.strict && alerts.length ? 1 : 0);
+if (values.strict && alerts.length) process.exitCode = 1;
