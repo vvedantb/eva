@@ -61,13 +61,14 @@ const SECTIONS: Record<(typeof SECTION_NAMES)[number], () => ReactNode> = {
   markdown: MarkdownSection,
 };
 
+const sectionSchema = z.enum(SECTION_NAMES).catch("feedback");
+
 const searchSchema = z.object({
-  section: z.enum(SECTION_NAMES).catch("feedback"),
   theme: z.enum(["light", "dark"]).catch("light"),
   config: z.enum(["eva", "package"]).catch("eva"),
 });
 
-export const Route = createFileRoute("/dev/ui-gallery")({
+export const Route = createFileRoute("/dev/ui-gallery/{-$section}")({
   validateSearch: searchSchema,
   beforeLoad: () => {
     if (!import.meta.env.DEV) {
@@ -86,7 +87,8 @@ function useGalleryTheme(theme: "light" | "dark") {
 }
 
 function UiGalleryPage() {
-  const { section, theme, config } = Route.useSearch();
+  const section = sectionSchema.parse(Route.useParams().section);
+  const { theme, config } = Route.useSearch();
   useGalleryTheme(theme);
   const Section = SECTIONS[section];
   return (

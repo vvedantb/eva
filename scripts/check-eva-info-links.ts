@@ -10,7 +10,12 @@ function webRoutes(): string[] {
     "utf8",
   );
   const block = tree.match(/interface FileRoutesByTo \{\n([\s\S]*?)\n\}/)?.[1] ?? "";
-  return [...block.matchAll(/^ {2}'([^']+)'/gm)].map((match) => match[1]);
+  return [...block.matchAll(/^ {2}'([^']+)'/gm)].flatMap(([, route]) => {
+    const optional = /\/\{-(\$[^}]+)\}/;
+    return optional.test(route)
+      ? [route.replace(optional, ""), route.replace(optional, "/$1")]
+      : [route];
+  });
 }
 
 function matchesRoute(link: string, route: string): boolean {

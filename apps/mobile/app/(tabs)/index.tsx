@@ -13,7 +13,6 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
-import { useLocalSearchParams, useRouter } from "expo-router";
 import { FlatList, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -35,14 +34,11 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
 ];
 
 export default function InboxScreen() {
-  const router = useRouter();
-  const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
   const sections = SECTIONS;
   const lastSection = lastTabSection.useValue("inbox");
-  const index = sectionIndex(sections, sectionParam ?? lastSection ?? undefined);
+  const index = sectionIndex(sections, lastSection ?? undefined);
   const showSection = (next: string | undefined) => {
     if (next) lastTabSection.set("inbox", next);
-    router.setParams({ section: next });
   };
   const section = sections[index] ?? { id: "inbox", label: "Inbox" };
   useMarkStandupsRead(section.id === "today");

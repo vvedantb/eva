@@ -54,6 +54,7 @@ import { useMentionComposer } from "@/chat/useMentionComposer";
 import { FieldCompletion } from "@/chat/ComposerSuggestions";
 import { useCompletionHint } from "@/chat/useCompletionHint";
 import { useNewWorkAccount } from "@/chat/useNewWorkAccount";
+import { chatHref } from "@/ui/screenTabs";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
@@ -250,7 +251,7 @@ function NewWorkForm({
         ...runPlaceArgs(place),
         submit: choice,
       });
-      if (session) router.replace({ pathname: "/chat/[target]", params: { target: session.id } });
+      if (session) router.replace(chatHref(session.id));
       else leave();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : choice.kind === "run" ? "Couldn't start" : "Couldn't create task");

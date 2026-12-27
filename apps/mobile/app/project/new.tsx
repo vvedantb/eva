@@ -21,6 +21,7 @@ import { useScheme } from "@/ui/theme";
 import { FieldCompletion } from "@/chat/ComposerSuggestions";
 import { useCompletionHint } from "@/chat/useCompletionHint";
 import { EvaAurora } from "@/ui/EvaAurora";
+import { chatHref } from "@/ui/screenTabs";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
@@ -78,7 +79,7 @@ function NewProjectForm({ repos, initialRepo, onLeave: leave }: { repos: Repo[];
         priority,
         run,
       });
-      router.replace({ pathname: "/chat/[target]", params: { target: projectId } });
+      router.replace(chatHref(projectId));
     } catch {
       toast.error("Couldn't create project");
       setSaving(null);

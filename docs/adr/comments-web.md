@@ -1208,8 +1208,8 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/routes/dev/_components/ui-gallery/MenuSections.tsx | openContextMenuOnMount | A synthetic contextmenu event opens the menu on load because Radix ContextMenu has no open prop.
 - apps/web/src/routes/dev/feature-previews.tsx | PreviewToolsPreview | The path input reads repo history, so the preview borrows a real repo's context.
 - apps/web/src/routes/dev/landing-demos.tsx | searchSchema (width default) | The default width of 666px is the showcase column at the widest landing page.
-- apps/web/src/routes/dev/ui-gallery.tsx | SECTION_NAMES | The gallery renders one section per page load so the UI migration can be proven pixel-identical with before and after captures.
-- apps/web/src/routes/dev/ui-gallery.tsx | useGalleryTheme | The ?theme= preview is held in memory, not saved to Convex, so it overrides the saved theme without persisting it.
+- apps/web/src/routes/dev/ui-gallery.{-$section}.tsx | SECTION_NAMES | The gallery renders one section per page load so the UI migration can be proven pixel-identical with before and after captures.
+- apps/web/src/routes/dev/ui-gallery.{-$section}.tsx | useGalleryTheme | The ?theme= preview is held in memory, not saved to Convex, so it overrides the saved theme without persisting it.
 - apps/web/src/routes/index.tsx | Route (beforeLoad) | The agent-login redirect is skipped for preloads, because a preload must not navigate the whole page.
 - apps/web/src/routes/p.$kind.$id.tsx | PreviewWake (openActive) | An active sandbox skips the wake and readiness probe, because getPreviewUrl without checkReady still starts the auth proxy after a resume; retries always run the full wake.
 - apps/web/src/routes/p.$kind.$id.tsx | PreviewWake (poll loop) | Each poll reads the target afresh, because a dead sandbox can be recreated during the wake and change its id.

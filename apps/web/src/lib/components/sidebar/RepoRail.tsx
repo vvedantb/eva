@@ -209,7 +209,7 @@ function RepoRailView({
         peek={false}
       >
         <Link
-          to={`/${tile.section}`}
+          to={tile.section === "stats" ? "/stats/{-$view}" : `/${tile.section}`}
           onPointerEnter={reviews ? (event) => {
             if (event.pointerType !== "mouse") return;
             cancelReviewIntent();

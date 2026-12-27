@@ -25,6 +25,7 @@ import { ArchivedBar } from "@/ui/ArchivedBar";
 import { ProjectReplies } from "@/projects/ProjectReplies";
 import { Routines } from "@/routines/Routines";
 import { ProjectPreview } from "@/projects/ProjectPreview";
+import { chatHref, switchScreenTab } from "@/ui/screenTabs";
 
 type Tab = "overview" | "coordinator" | "preview" | "documents" | "replies" | "routines";
 
@@ -85,7 +86,7 @@ export default function ProjectScreen() {
             { value: "replies", label: "Replies" },
             { value: "routines", label: ROUTINES_TAB_LABEL },
           ]}
-          onChange={(next) => router.setParams({ tab: next })}
+          onChange={(next) => switchScreenTab(router, { pathname: "/project/[projectId]/[tab]", params: { ...params, tab: next } }, "projectId")}
         />
       </View>
       <ProjectTab
@@ -163,7 +164,7 @@ function ProjectDock({ project }: { project: Project }) {
           variant="secondary"
           accessibilityLabel={unread ? "Chat, unread reply" : "Chat"}
           leftIcon={<IconMessage size={16} color={theme.secondaryForeground} />}
-          onPress={() => router.push({ pathname: "/chat/[target]", params: { target: project._id } })}
+          onPress={() => router.push(chatHref(project._id))}
         >
           Chat
         </Button>

@@ -9,6 +9,7 @@ import { chatPreviewOpener } from "@/chat/chatPreview";
 import { ThreadFollowButton } from "@/chat/ThreadFollowButton";
 import { ThreadComposer, ThreadPosts } from "@/chat/ThreadView";
 import { useAppActive } from "@/ui/appState";
+import { chatHref } from "@/ui/screenTabs";
 
 /** A reply thread, full screen: the shared thread posts and composer under the native header, with Follow. */
 export default function ReplyThreadScreen() {
@@ -22,7 +23,7 @@ export default function ReplyThreadScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }}>
       <RouterStackPageHeader
         title="Replies"
-        fallbackHref={{ pathname: "/chat/[target]", params: { target } }}
+        fallbackHref={chatHref(target)}
         headerRight={<ThreadFollowButton rootId={rootId} />}
       />
       {chat === undefined ? (

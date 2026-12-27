@@ -238,11 +238,6 @@ export const designVariationParser = parseAsString
   .withDefault("0")
   .withOptions(tabOptions);
 
-const viewModes = ["desktop", "mobile"] as const;
-export const viewModeParser = parseAsStringLiteral(viewModes)
-  .withDefault("desktop")
-  .withOptions(tabOptions);
-
 export const snapshotSettingsTabs = ["configuration", "status", "builds"] as const;
 export type SnapshotSettingsTab = (typeof snapshotSettingsTabs)[number];
 
@@ -336,12 +331,6 @@ export function isTeamDetailTab(s: string): s is TeamDetailTab {
 }
 
 export const runGroupParser = parseAsString.withOptions(searchOptions);
-
-const statsViews = ["impact", "usage", "runs"] as const;
-export type StatsView = (typeof statsViews)[number];
-export const statsViewParser = parseAsStringLiteral(statsViews)
-  .withDefault("impact")
-  .withOptions(searchOptions);
 
 export const linkedRepoIdsParser = parseAsArrayOf(parseAsString)
   .withDefault([])

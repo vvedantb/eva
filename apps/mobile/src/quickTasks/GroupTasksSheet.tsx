@@ -9,6 +9,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
+import { projectHref } from "@/ui/screenTabs";
 
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 type Mode = "new" | "existing";
@@ -53,7 +54,7 @@ export function GroupTasksSheet({
       .then((projectId) => {
         close(false);
         onDone();
-        router.push({ pathname: "/project/[projectId]", params: { projectId } });
+        router.push(projectHref({ projectId }));
       })
       .catch(() => toast.error("Couldn't create project", { id: "project-create-from-tasks" }))
       .then(() => setBusy(false));

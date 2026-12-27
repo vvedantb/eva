@@ -3,13 +3,13 @@ import { automationRunTone, automationWhenText, canRunByHand, isAutomationRunAct
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { formatDuration } from "@eva/shared/duration";
 import { IconChevronDown, IconChevronRight, IconGitPullRequest, IconPlayerPlay, IconPlayerStop, IconRobot } from "@tabler/icons-react-native";
-import { goBackOrReplace, RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
+import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Badge, Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -24,6 +24,8 @@ import { useScheme } from "@/ui/theme";
 import { RunEmail } from "@/automations/RunEmail";
 import { LiveActivityStatus } from "@/chat/AssistantMessage";
 import { useStreamingActivity } from "@/chat/useStreamingActivity";
+import { switchScreenTab } from "@/ui/screenTabs";
+import { goBackOrShowSection } from "@/ui/sectionIndex";
 
 type Run = FunctionReturnType<typeof api.automations.listRuns>[number];
 type Tab = "runs" | "settings";
@@ -34,7 +36,7 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
 ];
 
 export default function AutomationScreen() {
-  const params = useLocalSearchParams<{ automationId: string; repo?: string; tab?: string }>();
+  const params = useLocalSearchParams<{ automationId: string; repo?: string; tab: string }>();
   const router = useRouter();
   const tab: Tab = params.tab === "settings" ? "settings" : "runs";
   const insets = useSafeAreaInsets();
@@ -48,8 +50,8 @@ export default function AutomationScreen() {
   const runNow = useMutation(api.automations.runNow);
   const [starting, setStarting] = useState(false);
 
-  const listHref: Href = { pathname: "/more", params: { section: "automations" } };
-  const header = <RouterStackPageHeader title={automation?.title ?? "Automation"} fallbackHref={listHref} />;
+  const leave = () => goBackOrShowSection(router, { tab: "more", section: "automations" });
+  const header = <StackPageHeader title={automation?.title ?? "Automation"} onBack={leave} />;
   if (!automation || !repo) {
     const missing = repos !== undefined && (!repo || automations !== undefined);
     return (
@@ -101,9 +103,9 @@ export default function AutomationScreen() {
             Run now
           </Button>
         ) : null}
-        <SegmentedTabs value={tab} options={TABS} onChange={(next) => router.setParams({ tab: next })} />
+        <SegmentedTabs value={tab} options={TABS} onChange={(next) => switchScreenTab(router, { pathname: "/automation/[automationId]/[tab]", params: { ...params, tab: next } }, "automationId")} />
         {tab === "settings" ? (
-          <AutomationSettings automation={automation} repo={repo} onRemoved={() => goBackOrReplace(router, listHref)} />
+          <AutomationSettings automation={automation} repo={repo} onRemoved={leave} />
         ) : (
           <>
         <View className="gap-2">

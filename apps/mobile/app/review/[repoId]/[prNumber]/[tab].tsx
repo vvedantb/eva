@@ -55,6 +55,7 @@ import { ReviewTimeline } from "@/reviews/ReviewTimeline";
 import { useActionResult } from "@/reviews/useActionResult";
 import { useStartReviewSession } from "@/reviews/useStartReviewSession";
 import { type Scheme, useScheme } from "@/ui/theme";
+import { switchScreenTab } from "@/ui/screenTabs";
 
 const REVIEW_TABS = ["summary", "timeline", "code"] as const;
 type ReviewTab = (typeof REVIEW_TABS)[number];
@@ -112,7 +113,7 @@ export default function ReviewScreen() {
       repo={repo}
       overview={state.data}
       tab={tab}
-      onTabChange={(tab) => router.setParams({ tab })}
+      onTabChange={(next) => switchScreenTab(router, { pathname: "/review/[repoId]/[prNumber]/[tab]", params: { ...params, tab: next } }, "repoId", "prNumber")}
       refreshing={state.refreshing}
       onRefresh={reload}
       onBack={back}

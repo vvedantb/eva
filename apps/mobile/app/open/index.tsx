@@ -12,6 +12,7 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { View } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
 import { WEB_URL } from "@/config";
+import { chatHref, projectHref } from "@/ui/screenTabs";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
@@ -56,10 +57,10 @@ export default function OpenLinkScreen() {
   const session = useQuery(api.sessions.getByNumId, args("session"));
   const doc = useQuery(api.docs.getByNumId, args("doc"));
 
-  if (work?.kind === "chat") return <Redirect href={{ pathname: "/chat/[target]", params: { target: work.target } }} />;
+  if (work?.kind === "chat") return <Redirect href={chatHref(work.target)} />;
   if (repo && work?.kind === "href") return <Redirect href={{ pathname: "/open", params: { href: work.href, repo: repo._id } }} />;
-  if (repo && project) return <Redirect href={{ pathname: "/project/[projectId]", params: { projectId: project._id, repo: repo._id } }} />;
-  if (session) return <Redirect href={{ pathname: "/chat/[target]", params: { target: session._id } }} />;
+  if (repo && project) return <Redirect href={projectHref({ projectId: project._id, repo: repo._id })} />;
+  if (session) return <Redirect href={chatHref(session._id)} />;
   if (repo && doc) return <Redirect href={{ pathname: "/doc/[docId]", params: { docId: doc._id, repo: repo._id } }} />;
 
   const looked =
