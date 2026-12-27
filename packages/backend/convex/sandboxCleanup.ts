@@ -4,6 +4,7 @@ import {
   internalMutation,
   internalQuery,
 } from "./_generated/server";
+import { isEntityDeleted } from "./numId";
 import { SANDBOX_DELETE_GRACE_MS } from "./_sandbox/deleteGrace";
 import {
   READ_PAGE_SIZE,
@@ -61,7 +62,7 @@ export const maybeDeleteSessionSandbox = internalMutation({
 
 /**
  * One-off backlog sweep + weekly cron body. Deletes the sandboxes of archived
- * sessions whose grace has elapsed (a task's or project's sandbox is its
+ * or deleted sessions whose grace has elapsed (a task's or project's sandbox is its
  * session's).
  *
  * Pass `{ skipGrace: true }` for an immediate one-off backlog clear (ignores
@@ -87,7 +88,7 @@ export const sweepDeadSandboxes = internalMutation({
     let staggerIndex = 0;
     for (const session of page.page) {
       if (!session.sandboxId) continue;
-      if (!isSessionArchived(session)) continue;
+      if (!isSessionArchived(session) && !isEntityDeleted(session)) continue;
       if (!skipGrace && session.status !== "closed") continue;
       if (
         !skipGrace &&

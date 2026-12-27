@@ -194,6 +194,44 @@ describe("a deleted chat's sandbox", () => {
   );
 
   test(
+    "goes in the weekly sweep when the delete itself archived nothing",
+    async () => {
+      const f = await deletedChat();
+      await f.t.run((ctx) =>
+        ctx.db.patch(f.sessionId, { archive: undefined, status: "closed" }),
+      );
+      const sweep = () => f.t.mutation(internal.sandboxCleanup.sweepDeadSandboxes, {});
+      await sweep();
+      expect((await f.row())?.sandboxId).toBe("sbx_deleted");
+      jest.setSystemTime(Date.now() + SANDBOX_DELETE_GRACE_MS + 1);
+      await sweep();
+      expect((await f.row())?.sandboxId).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "is not woken by a message that still waits",
+    async () => {
+      const f = await deletedChat();
+      const drains = async () => {
+        const jobs = await f.t.run((ctx) =>
+          ctx.db.system.query("_scheduled_functions").collect(),
+        );
+        return jobs.filter((job) => /drain/i.test(job.name)).length;
+      };
+      const before = await drains();
+      await f.t.mutation(internal._sessions.sandbox.markSandboxClosed, {
+        sessionId: f.sessionId,
+        stopReason: { kind: "task" },
+      });
+      expect((await f.row())?.status).toBe("closed");
+      expect(await drains()).toBe(before);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "stays when the chat is restored, which comes back as it was",
     async () => {
       const f = await deletedChat();

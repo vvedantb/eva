@@ -16,6 +16,7 @@ import {
   authMutation,
   getSessionWithAccess,
 } from "../functions";
+import { isEntityDeleted } from "../numId";
 import { workflow } from "../workflowManager";
 import { chatDaemonPrewarmArgs } from "./daemonTurn";
 import { chatDaemonPrewarmArgsFields } from "./daemonPrewarmArgs";
@@ -436,7 +437,7 @@ export const markSandboxClosed = internalMutation({
     if (!session) return null;
     if (!ownsSandboxStop(session, args.startAttempt)) return null;
     const markedDone = session.archive !== undefined && isStandaloneWork(session);
-    if (!markedDone) {
+    if (!markedDone && !isEntityDeleted(session)) {
       await scheduleDrainAfterStopSettles(ctx, args.sessionId);
     }
     const mainChat = await ensureMainChat(ctx, session);
