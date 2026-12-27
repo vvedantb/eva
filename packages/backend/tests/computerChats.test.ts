@@ -337,6 +337,7 @@ describe("chats on a person's own computer", () => {
       );
     await t.mutation(api.computers.heartbeat, { token: TOKEN, setup: { kind: "ready" } });
     expect(await startsOn(Date.now())).toEqual({ kind: "cloud" });
+    expect(livePlace(null, await owner.query(api.computers.list, {}), undefined, Date.now())).toBeNull();
 
     await expect(teammate.mutation(api.computers.setDefault, { computerId })).rejects.toThrow("Computer not found");
     await owner.mutation(api.computers.setDefault, { computerId });
@@ -382,7 +383,7 @@ describe("chats on a person's own computer", () => {
     expect(await start(teammate)).toBeNull();
 
     const picks = async (picked: RunPlace) =>
-      livePlace(picked, await owner.query(api.computers.list, {}), null, Date.now()).kind;
+      livePlace(picked, await owner.query(api.computers.list, {}), null, Date.now())?.kind;
     expect(await picks({ kind: "anyComputer" })).toBe("cloud");
     expect(await picks({ kind: "computer", computerId: small, folder: null })).toBe("cloud");
     expect(await picks({ kind: "computer", computerId: small, folder: "/code/eva" })).toBe("computer");
@@ -398,6 +399,19 @@ describe("chats on a person's own computer", () => {
     });
     const together = [await start(owner), await start(owner), await start(owner), await start(owner)];
     expect(together).toEqual([small, big, small, big]);
+
+    const reported = async (sinceStart: number) => {
+      await t.run(async (ctx) => {
+        for (const chat of await ctx.db.query("sessions").collect()) {
+          if (chat.computerId === small && chat.status === "starting") await ctx.db.patch(chat._id, { status: "active" });
+          if (chat.computerId === small) await ctx.db.patch(chat._id, { createdAt: Date.now() - sinceStart });
+        }
+        await ctx.db.patch(small, { system: { ...system, memoryGb: 12 }, usage: { cpuPercent: 5, memoryUsedGb: 6 } });
+      });
+      return (await room(small))?.kind;
+    };
+    expect(await reported(40_000)).toBe("open");
+    expect(await reported(5_000)).toBe("full");
   });
 
   test("removing a computer stops its chats, so their containers lose Git and Eva access", async () => {

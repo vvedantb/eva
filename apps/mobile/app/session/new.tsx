@@ -149,7 +149,8 @@ function NewWorkForm({
   const computers = useQuery(api.computers.list, {});
   const defaultChoice = useQuery(api.computers.defaultChoice, {});
   const now = useNow(COMPUTER_CLOCK_MS);
-  const place = canUseComputer ? livePlace(pickedPlace, computers, defaultChoice, now) : IN_CLOUD;
+  const knownPlace = canUseComputer ? livePlace(pickedPlace, computers, defaultChoice, now) : IN_CLOUD;
+  const place = knownPlace ?? IN_CLOUD;
   const inOwnFolder = place.kind === "computer" && place.folder !== null;
   const stackOnPrNumber =
     stack !== null && !inOwnFolder && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
@@ -187,7 +188,8 @@ function NewWorkForm({
   }, [navigation, draftToSave, saveDraft]);
 
   const allTags = [...new Set([...TASK_TAGS, ...(repoTags ?? [])])].sort();
-  const canSubmit = saving === null && prompt.trim().length > 0 && displayBranch.length > 0;
+  const canSubmit =
+    saving === null && prompt.trim().length > 0 && displayBranch.length > 0 && knownPlace !== null;
 
   const changeRepo = (repoId: Id<"githubRepos">) => {
     setPicked(repoId);

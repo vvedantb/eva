@@ -5,7 +5,7 @@ import { folderRepoKey, leastLoaded, parseFolderPath } from "@eva/shared/compute
 
 const MAX_REMEMBERED_FOLDERS = 30;
 const MAX_AWAKE_CHATS = 100;
-const NEW_CHAT_MS = 60_000;
+const CHAT_SETTLES_MS = 30_000;
 
 /** Loads a computer for its owner. For anyone else it does not exist. */
 export async function getOwnComputer(
@@ -46,15 +46,16 @@ export async function chatsAwakeOn(
 }
 
 /**
- * How many chats are awake on a computer. `newChats` are those that started so
- * recently that the memory in the computer's last report does not hold them.
+ * How many chats are awake on a computer. `newChats` are those that still start,
+ * or did so shortly before the computer's last report: the memory in that report
+ * does not hold them yet.
  */
 export async function chatCounts(
   ctx: QueryCtx,
-  computerId: Id<"computers">,
+  { _id, lastSeenAt = 0 }: Pick<Doc<"computers">, "_id" | "lastSeenAt">,
 ): Promise<{ awakeChats: number; newChats: number }> {
-  const awake = await chatsAwakeOn(ctx, computerId);
-  const since = Date.now() - NEW_CHAT_MS;
+  const awake = await chatsAwakeOn(ctx, _id);
+  const since = lastSeenAt - CHAT_SETTLES_MS;
   const fresh = awake.filter(({ status, createdAt }) => status === "starting" || (createdAt ?? 0) > since);
   return { awakeChats: awake.length, newChats: fresh.length };
 }
@@ -67,7 +68,7 @@ async function leastLoadedOf(
   const counted = await Promise.all(
     computers.map(async (computer) => ({
       ...computer,
-      ...(await chatCounts(ctx, computer._id)),
+      ...(await chatCounts(ctx, computer)),
     })),
   );
   return leastLoaded(counted, Date.now())?._id;
