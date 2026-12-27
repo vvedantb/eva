@@ -114,12 +114,8 @@ async function handle(id: Id<"computerCommands">, sealed: ArrayBuffer): Promise<
 }
 
 async function cleanUp(id: string): Promise<void> {
-  try {
-    await docker.removeChatsInFolders(id);
-    await docker.cleanUpCopies(id);
-  } catch (error) {
-    cleanedUp = undefined;
-    throw error;
+  for (const step of [docker.removeChatsInFolders, docker.cleanUpCopies]) {
+    await step(id).catch((error) => console.error(`clean-up: ${messageOf(error)}`));
   }
 }
 

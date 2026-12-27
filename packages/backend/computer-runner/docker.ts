@@ -74,6 +74,7 @@ const IMAGE = `${IMAGE_NAME}:${IMAGE_VERSION}`;
 const IMAGE_NAME_BEFORE_LINKS = "eva-chat";
 const SNAPSHOT_IMAGE = `${IMAGE_NAME}-repos`;
 const SNAPSHOT_LABEL = `eva.snapshot=${LINK_KEY}`;
+const forkImage = (name: string) => `${SNAPSHOT_IMAGE}:${name}`;
 const snapshotVolume = (snapshot: string) => `${SNAPSHOT_IMAGE}-${snapshot}`;
 
 async function chatImages(): Promise<string[]> {
@@ -278,26 +279,31 @@ async function whilePaused<T>(name: string, work: () => Promise<T>): Promise<T> 
 
 /**
  * A connector that ended in the middle of a copy left that chat paused, the copy at
- * work, and volumes that no chat has.
+ * work, and volumes and images that no chat has.
  */
 export async function cleanUpCopies(computerId: string): Promise<void> {
   const label = `${COMPUTER_CONTAINER_LABEL}=${computerId}`;
   await removeChats((await chatNames(label, "all")).filter((name) => name.startsWith(COPY_PREFIX)));
   const unused = await volumesWith({ label: [label], dangling: ["true"] });
   for (const name of unused) if (!name.startsWith(SNAPSHOT_IMAGE)) await removeVolume(name);
+  const forks = (await chatImages()).filter((tag) => tag.startsWith(forkImage("eva-")));
+  for (const image of forks) await removeForkImage(image);
   await freeSnapshots();
   for (const name of await chatNames(label, "paused")) {
     await call("POST", `/containers/${name}/unpause`).catch((error) => console.error(`resume ${name}: ${error}`));
   }
 }
 
+async function removeForkImage(image: string): Promise<void> {
+  await call("DELETE", `/images/${image}?force=true`).catch((error) => console.error(`remove ${image}: ${error}`));
+}
+
 async function copyChat(source: string, { name, labels }: NewContainer): Promise<Start> {
   const { Image, Mounts } = await ownContainer(source);
   return await whilePaused(source, async () => {
     await copyData({ from: source, to: name, labels, image: Image, shareLayers: false });
-    const commit = call("POST", `/commit?container=${source}&pause=false`, {});
-    const { Id } = idSchema.parse(JSON.parse(await orRemoveVolume(name, commit)));
-    return { image: Id, layersVolume: Mounts.find(({ Destination }) => Destination === SHARED_LAYERS)?.Name };
+    await orRemoveVolume(name, commitAs(source, name));
+    return { image: forkImage(name), layersVolume: Mounts.find(({ Destination }) => Destination === SHARED_LAYERS)?.Name };
   });
 }
 
@@ -309,7 +315,7 @@ export async function create(
     await orRemoveVolume(options.name, createLimited(options, from));
   } finally {
     if (options.copyOf) {
-      await call("DELETE", `/images/${from.image}?noprune=true`).catch(() => undefined);
+      await removeForkImage(from.image);
     }
   }
   return await inspect(options.name);
@@ -339,21 +345,25 @@ export async function saveSnapshot(name: string, snapshot: string): Promise<void
   await saving;
 }
 
+async function commitAs(name: string, tag: string): Promise<void> {
+  const query = new URLSearchParams({
+    container: name,
+    repo: SNAPSHOT_IMAGE,
+    tag,
+    changes: `LABEL ${SNAPSHOT_LABEL}`,
+    pause: "false",
+  });
+  await call("POST", `/commit?${query}`, {});
+}
+
 async function commit(name: string, snapshot: string): Promise<void> {
   if ((await chatImages()).includes(`${SNAPSHOT_IMAGE}:${snapshot}`)) return;
   const { Image: image, Config } = await ownContainer(name);
   const [key = "", value = ""] = SNAPSHOT_LABEL.split("=");
   const labels = { ...Config.Labels, [key]: value };
-  const query = new URLSearchParams({
-    container: name,
-    repo: SNAPSHOT_IMAGE,
-    tag: snapshot,
-    changes: `LABEL ${SNAPSHOT_LABEL}`,
-    pause: "false",
-  });
   await whilePaused(name, async () => {
     await copyData({ from: name, to: snapshotVolume(snapshot), labels, image, shareLayers: false });
-    await call("POST", `/commit?${query}`, {});
+    await commitAs(name, snapshot);
   });
 }
 

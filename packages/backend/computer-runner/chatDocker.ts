@@ -42,6 +42,7 @@ start() {
   exec 9>$run/lock
   flock 9
   ! runs || return 0
+  rm -f $run/ready
   sudo -H -u vercel-sandbox env XDG_RUNTIME_DIR=$run PATH=${TOOLS}:/usr/sbin:/usr/bin:/sbin:/bin setsid sh -c '
     rm -rf $XDG_RUNTIME_DIR/kit
     rootlesskit --state-dir=$XDG_RUNTIME_DIR/kit --net=slirp4netns --mtu=65520 --port-driver=builtin \\
