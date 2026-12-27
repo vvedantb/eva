@@ -25,9 +25,7 @@ export { moveProjectsOffSeededTeam } from "./_migrations/projectPersonalAccounts
 export { backfillTaskFailures } from "./_migrations/taskFailures";
 export { backfillInboxEmails, backfillInboxProjects, backfillInboxScopes, refreshInboxScope } from "./_migrations/inbox";
 
-/**
- * One bounded page for chats still open at rollout. Cold history stays inline.
- */
+/** One bounded page for chats still open at rollout. Cold history stays inline. */
 export const foldRecentActivity = internalMutation({
   args: {},
   returns: v.object({ scanned: v.number(), folded: v.number() }),

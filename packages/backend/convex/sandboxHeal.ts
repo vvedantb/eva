@@ -1,14 +1,16 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 import { findSandboxOwnerBySandboxId } from "./_sandbox/owner";
+import { internalAuthQuery, isPrivateToSomeoneElse } from "./functions";
 
-export const isBoundToRepo = internalQuery({
+/** Whether the caller may drive a sandbox. The action checks access to the repo. */
+export const canReach = internalAuthQuery({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.boolean(),
   handler: async (ctx, args) => {
     const owner = await findSandboxOwnerBySandboxId(ctx.db, args.sandboxId);
-    return owner?.doc.repoId === args.repoId;
+    return owner?.doc.repoId === args.repoId && !isPrivateToSomeoneElse(owner.doc, ctx.userId);
   },
 });
 

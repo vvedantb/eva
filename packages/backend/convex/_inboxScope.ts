@@ -28,9 +28,7 @@ export async function buildInboxScope(db: DatabaseWriter, userId: Id<"users">) {
   });
 }
 
-/**
- * Revoke synchronously with any change to the user's Clerk binding or repo access.
- */
+/** Revoke synchronously with any change to the user's Clerk binding or repo access. */
 export async function invalidateInboxScope(ctx: ScopeWriter, userId: Id<"users">) {
   const scope = await scopeFor(ctx.db, userId);
   if (!scope) return;
