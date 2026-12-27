@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { PrAvatar } from "@/lib/components/reviews/_components/prReviewParts";
 import { relativeTime } from "@/lib/components/artifacts/_format";
+import { AppTag } from "@/lib/components/AppLogo";
 
 export function LinkPreviewCard({
+  app,
   pill,
   reference,
   updatedAt,
@@ -11,6 +13,7 @@ export function LinkPreviewCard({
   author,
   children,
 }: {
+  app?: ComponentProps<typeof AppTag>["repo"];
   pill: { label: string; className: string; icon: ReactNode };
   reference: string | null;
   updatedAt: number | null;
@@ -36,6 +39,7 @@ export function LinkPreviewCard({
         ) : null}
       </div>
       <div className="flex flex-col gap-1">
+        {app !== undefined ? <AppTag repo={app} /> : null}
         <p className="line-clamp-3 text-sm font-medium leading-snug text-foreground">
           {title}
         </p>
