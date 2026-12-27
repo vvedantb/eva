@@ -6,9 +6,9 @@ import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import { needsYouGroupForProjectTask } from "@eva/shared/needsYou";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { isNeedsYouNotification, NEEDS_YOU_TYPES } from "@eva/shared/notificationRouting";
-import { authQuery, hasRepoAccess, hasTaskAccess, isTaskVisibleTo } from "./functions";
+import { authQuery, userCanAccessRepo, hasTaskAccess, isTaskVisibleTo } from "./functions";
 import { askerName, askText } from "./_mentions/asks";
-import { waitingRunEmail } from "./_automations/email";
+import { latestWaitingEmail } from "./_automations/email";
 import { resolveAutomationDoc } from "./_automations/systemAutomations";
 import { AVE_HREF, questionsWaitingFor } from "./routedThreads";
 import { isSessionArchived } from "./_sessions/archive";
@@ -70,10 +70,11 @@ export const list = authQuery({
   returns: v.array(needsYouRowValidator),
   handler: async (ctx, args) => {
     const repos = await inboxRepos(ctx.db, ctx.userId, args.repoId);
+    const repoIds = new Set(repos.map(repo => repo._id));
     const [perRepo, notifications, routed] = await Promise.all([
       Promise.all(repos.map((repo) => repoRows(ctx.db, repo, ctx.userId))),
-      notificationRows(ctx.db, new Set(repos.map((repo) => repo._id)), ctx.userId),
-      routedQuestionRows(ctx.db, new Set(repos.map((repo) => repo._id)), ctx.userId),
+      notificationRows(ctx.db, repoIds, ctx.userId),
+      routedQuestionRows(ctx.db, repoIds, ctx.userId),
     ]);
     const byKey = new Map<string, NeedsYouRow>();
     for (const row of [...perRepo.flat(), ...notifications, ...routed]) {
@@ -89,9 +90,8 @@ async function inboxRepos(
   repoId: Id<"githubRepos"> | undefined,
 ): Promise<Doc<"githubRepos">[]> {
   if (repoId === undefined) return await gatherAccessibleRepos(db, userId, false);
-  if (!(await hasRepoAccess(db, repoId, userId))) return [];
   const repo = await db.get(repoId);
-  return repo ? [repo] : [];
+  return repo && await userCanAccessRepo(db, repo, userId) ? [repo] : [];
 }
 
 async function repoRows(
@@ -121,7 +121,9 @@ async function emailRows(
     .take(LIST_LIMIT);
   const rows = await Promise.all(
     automations.map(async (automation): Promise<NeedsYouRow | null> => {
-      const email = await waitingRunEmail(db, automation._id);
+      const email = automation.inboxEmail === undefined
+        ? await latestWaitingEmail(db, automation._id)
+        : automation.inboxEmail;
       if (!email) return null;
       return {
         key: `email:${automation._id}`,
@@ -189,10 +191,7 @@ async function notificationRows(
   repoIds: ReadonlySet<Id<"githubRepos">>,
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
-  const [person, notifications] = await Promise.all([
-    db.get(userId),
-    unreadNotifications(db, userId),
-  ]);
+  const notifications = await unreadNotifications(db, userId);
   const unread = notifications.filter(
     (row) =>
       isNeedsYouNotification(row) &&
@@ -200,6 +199,7 @@ async function notificationRows(
       row.repoId !== undefined &&
       repoIds.has(row.repoId),
   );
+  const person = unread.some(row => row.type === "mention") ? await db.get(userId) : null;
   const sources = new Map<string, ReturnType<typeof chatSource>>();
   const rows = await Promise.all(
     unread.map(async (row): Promise<NeedsYouRow | null> => {
@@ -293,12 +293,14 @@ async function projectRows(
   repo: Doc<"githubRepos">,
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
-  const projects = await db
-    .query("projects")
-    .withIndex("by_repo_and_archived", (q) =>
-      q.eq("repoId", repo._id).eq("archivedAt", undefined),
-    )
-    .take(LIST_LIMIT);
+  const groups = await Promise.all([true, undefined].map(hasInboxSources =>
+    db.query("projects")
+      .withIndex("by_inbox_sources", q =>
+        q.eq("hasInboxSources", hasInboxSources).eq("archivedAt", undefined).eq("repoId", repo._id),
+      )
+      .take(LIST_LIMIT),
+  ));
+  const projects = groups.flat().sort((a, b) => a._creationTime - b._creationTime);
   const base = repoBasePath(repo);
   const perProject = await Promise.all(
     projects.map(async (project) => {
@@ -390,7 +392,7 @@ async function questionRows(
   repo: Doc<"githubRepos">,
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
-  const turns = (await openActivity(db, { repoId: repo._id })).filter(turn => turn.sessionId !== undefined);
+  const turns = (await openActivity(db, { repoId: repo._id, questionsOnly: true })).filter(turn => turn.sessionId !== undefined);
   const base = repoBasePath(repo);
   const perTurn = await Promise.all(
     turns.map(async (turn): Promise<NeedsYouRow | null> => {

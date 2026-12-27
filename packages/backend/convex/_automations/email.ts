@@ -114,7 +114,7 @@ async function countSuccessfulRuns(
 const EMAIL_STATUSES = ["draft", "sending", "sent", "failed", "discarded"] as const satisfies readonly RunEmail["status"][];
 
 /** The automation's newest email, when it still waits for a person: a draft to send, or one that failed to send. */
-export async function waitingRunEmail(
+export async function latestWaitingEmail(
   db: DatabaseReader,
   automationId: Id<"automations">,
 ): Promise<{ status: "draft" | "failed"; at: number } | null> {
@@ -138,14 +138,25 @@ export async function waitingRunEmail(
     : null;
 }
 
+export async function syncInboxEmail(ctx: MutationCtx, automationId: Id<"automations">) {
+  const inboxEmail = await latestWaitingEmail(ctx.db, automationId);
+  await ctx.db.patch(automationId, { inboxEmail });
+}
+
+async function saveEmail(ctx: MutationCtx, run: Doc<"automationRuns">, email: RunEmail) {
+  await ctx.db.patch(run._id, { email });
+  await syncInboxEmail(ctx, run.automationId);
+}
+
 async function sendEmail(
   ctx: MutationCtx,
-  runId: Id<"automationRuns">,
+  run: Doc<"automationRuns">,
   email: RunEmail,
 ): Promise<void> {
+  const runId = run._id;
   const attempt = (email.attempt ?? 0) + 1;
   const reachedSomeone = email.status === "sent";
-  await ctx.db.patch(runId, { email: { ...email, status: "sending", attempt } });
+  await saveEmail(ctx, run, { ...email, status: "sending", attempt });
   await ctx.scheduler.runAfter(
     0,
     internal.automationEmail.sendAutomationEmail,
@@ -178,9 +189,7 @@ export const finishRunEmail = internalMutation({
     if (run?.email?.status !== "sending" || run.email.attempt !== args.attempt) {
       return null;
     }
-    await ctx.db.patch(args.runId, {
-      email: { ...run.email, undeliveredUserIds: undefined, ...args.outcome },
-    });
+    await saveEmail(ctx, run, { ...run.email, undeliveredUserIds: undefined, ...args.outcome });
     return null;
   },
 });
@@ -192,8 +201,10 @@ export async function queueRunEmail(
 ): Promise<void> {
   if (!run.resultSummary || run.email !== undefined) return;
   const title = resolveAutomationDoc(automation).title;
-  const edition = await countSuccessfulRuns(ctx.db, automation._id);
-  const repo = await ctx.db.get(automation.repoId);
+  const [edition, repo] = await Promise.all([
+    countSuccessfulRuns(ctx.db, automation._id),
+    ctx.db.get(automation.repoId),
+  ]);
   const app = repo ? `${repoDisplayLabel(repo)}: ` : "";
   const email: RunEmail = {
     status: "draft",
@@ -202,11 +213,11 @@ export async function queueRunEmail(
   };
 
   if (automation.emailAutoSend === true) {
-    await sendEmail(ctx, run._id, email);
+    await sendEmail(ctx, run, email);
     return;
   }
 
-  await ctx.db.patch(run._id, { email });
+  await saveEmail(ctx, run, email);
   await createNotification(ctx, {
     userId: automation.createdBy,
     title: `Email draft ready: ${title}`,
@@ -223,12 +234,12 @@ async function loadDraft(
   db: DatabaseReader,
   userId: Id<"users">,
   runId: Id<"automationRuns">,
-): Promise<RunEmail> {
+) {
   const { run } = await loadRunWithAccess(db, userId, runId);
   if (run.email?.status !== "draft") {
     throw new Error("This email is no longer a draft");
   }
-  return run.email;
+  return { run, draft: run.email };
 }
 
 /** Changes only the fields it is given: subject and body save on their own. */
@@ -240,7 +251,7 @@ export const updateRunEmail = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const draft = await loadDraft(ctx.db, ctx.userId, args.runId);
+    const { draft } = await loadDraft(ctx.db, ctx.userId, args.runId);
     const subject = args.subject?.trim() ?? draft.subject;
     const body = args.body ?? draft.body;
     if (subject.length === 0) throw new Error("The subject is empty");
@@ -259,8 +270,8 @@ export const sendRunEmail = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const draft = await loadDraft(ctx.db, ctx.userId, args.runId);
-    await sendEmail(ctx, args.runId, draft);
+    const { run, draft } = await loadDraft(ctx.db, ctx.userId, args.runId);
+    await sendEmail(ctx, run, draft);
     return null;
   },
 });
@@ -274,7 +285,7 @@ export const resendRunEmail = authMutation({
     if (!run.email || !canResendRunEmail(run.email)) {
       throw new Error("This email has nobody left to send to");
     }
-    await sendEmail(ctx, args.runId, run.email);
+    await sendEmail(ctx, run, run.email);
     return null;
   },
 });
@@ -283,10 +294,8 @@ export const discardRunEmail = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const draft = await loadDraft(ctx.db, ctx.userId, args.runId);
-    await ctx.db.patch(args.runId, {
-      email: { ...draft, status: "discarded" },
-    });
+    const { run, draft } = await loadDraft(ctx.db, ctx.userId, args.runId);
+    await saveEmail(ctx, run, { ...draft, status: "discarded" });
     return null;
   },
 });

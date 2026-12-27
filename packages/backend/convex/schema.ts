@@ -113,6 +113,7 @@ const schema = defineSchema({
   projects: defineTable(projectFields)
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
+    .index("by_inbox_sources", ["hasInboxSources", "archivedAt", "repoId"])
     .index("by_repo_and_archived", ["repoId", "archivedAt"])
     .index("by_user", ["userId"])
     .index("by_repo_and_numId", ["repoId", "numId"]),
@@ -160,7 +161,9 @@ const schema = defineSchema({
     .index("by_installation", ["installationId"])
     .index("by_owner_and_name", ["owner", "name"])
     .index("by_team", ["teamId"])
-    .index("by_connected_by", ["connectedBy"]),
+    .index("by_connected_by", ["connectedBy"])
+    .index("by_team_hidden", ["teamId", "hidden"])
+    .index("by_connector_hidden", ["connectedBy", "hidden"]),
 
   threadParticipants: defineTable(threadParticipantFields)
     .index("by_root", ["rootId"])
@@ -277,6 +280,7 @@ const schema = defineSchema({
       "personal",
       "createdAt",
     ])
+    .index("by_project_retries", ["projectId", "coordinatorRetries"])
     .index("by_project_workStatus_deleted_retries", [
       "projectId",
       "workStatus",
@@ -308,8 +312,9 @@ const schema = defineSchema({
     sessionId: turnFields.sessionId,
     repoId: turnFields.repoId,
     taskRun: turnFields.taskRun,
+    unasked: v.optional(v.literal(true)),
   })
-    .index("by_repo", ["repoId"])
+    .index("by_repo_unasked", ["repoId", "unasked"])
     .index("by_session", ["sessionId"]),
   turns: defineTable(turnFields)
     .index("by_entity_open", ["entityId", "open"])
@@ -547,6 +552,7 @@ const schema = defineSchema({
     .index("by_created", ["createdAt"]),
   teamEnvVars: defineTable(teamEnvVarFields).index("by_team", ["teamId"]),
   automations: defineTable(automationFields)
+    .index("by_send_email_inbox", ["sendEmail", "inboxEmail"])
     .index("by_repo_deleted_creator_email", ["repoId", "deletedAt", "createdBy", "sendEmail"])
     .index("by_repo", ["repoId"])
     .index("by_repo_and_enabled", ["repoId", "enabled"])

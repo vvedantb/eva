@@ -186,38 +186,6 @@ export function commitDiffQuery(
   });
 }
 
-type CompareDiffPayload = FunctionReturnType<typeof api.github.getCompareDiff>;
-
-export type CompareDiffRunner = (args: {
-  repoId: Id<"githubRepos">;
-  baseSha: string;
-  headSha: string;
-}) => Promise<CompareDiffPayload>;
-
-export interface CompareDiffData {
-  readonly entries: readonly DiffFileEntry[];
-  readonly truncated: boolean;
-  readonly unavailable: boolean;
-}
-
-export function compareDiffQuery(
-  run: CompareDiffRunner,
-  repoId: Id<"githubRepos">,
-  baseSha: string,
-  headSha: string,
-) {
-  return queryOptions({
-    queryKey: ["compare", "diff", repoId, baseSha, headSha] as const,
-    queryFn: (): Promise<CompareDiffData> =>
-      run({ repoId, baseSha, headSha }).then((payload) => ({
-        entries: buildDiffFileEntries(payload.diff),
-        truncated: payload.truncated,
-        unavailable: payload.unavailable,
-      })),
-    staleTime: Infinity,
-  });
-}
-
 export function prErrorMessage(error: Error | null, fallback: string): string {
   return error === null ? fallback : readableServerError(error, fallback);
 }

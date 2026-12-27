@@ -42,7 +42,7 @@ import { openExternalUrl } from "@/openExternalUrl";
 import { StepButton } from "@/ui/StepButton";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { textColor, useScheme } from "@/ui/theme";
-import { usePendingLineComments, useViewedFiles, type DiffRef, type PrDiffState } from "./prDiffStore";
+import { usePendingLineComments, useViewedFiles, type PrRef, type PrDiffState } from "./prDiffStore";
 
 type ReadyDiff = Extract<PrDiffState, { status: "ready" }>;
 
@@ -100,13 +100,11 @@ export function PrFileDiff({
   diff,
   path,
   onPathChange,
-  commentable,
 }: {
-  pr: DiffRef;
+  pr: PrRef;
   diff: ReadyDiff;
   path: string | undefined;
   onPathChange: (path: string) => void;
-  commentable: boolean;
 }) {
   const scheme = useScheme();
   const insets = useSafeAreaInsets();
@@ -205,7 +203,7 @@ export function PrFileDiff({
           <>
             <UnifiedDiff
               lines={hidden > 0 ? lines.slice(0, shown) : lines}
-              onLinePress={commentable ? pressLine : undefined}
+              onLinePress={pressLine}
               linePressHint={rangeAnchor === null ? "Comments on this line" : "Ends the range here"}
               markedLines={marked}
             />
@@ -262,20 +260,18 @@ export function PrFileDiff({
         path={entry.path}
         githubUrl={`${diff.repoUrl}/blob/${diff.headSha}/${entry.path}`}
       />
-      {commentable ? (
-        <LineCommentSheet
-          target={commentTarget}
-          comments={commentRange === null ? [] : commentsAt(Math.max(commentRange.from, commentRange.to))}
-          onClose={() => setCommentRange(null)}
-          onSelectRange={() => {
-            if (commentRange === null) return;
-            setRangeAnchor(commentRange.from);
-            setCommentRange(null);
-          }}
-          onAdd={(target, body) => pending.add({ path: entry.path, ...target, body })}
-          onRemove={pending.remove}
-        />
-      ) : null}
+      <LineCommentSheet
+        target={commentTarget}
+        comments={commentRange === null ? [] : commentsAt(Math.max(commentRange.from, commentRange.to))}
+        onClose={() => setCommentRange(null)}
+        onSelectRange={() => {
+          if (commentRange === null) return;
+          setRangeAnchor(commentRange.from);
+          setCommentRange(null);
+        }}
+        onAdd={(target, body) => pending.add({ path: entry.path, ...target, body })}
+        onRemove={pending.remove}
+      />
     </View>
   );
 }

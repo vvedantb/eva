@@ -76,7 +76,6 @@ import {
   PendingPullRequestsProvider,
   usePendingPullRequests,
 } from "@/lib/contexts/PendingPullRequestsContext";
-import type { TurnCheckpointContext } from "@/lib/components/chat/_components/useTurnCheckpointActions";
 import { OpenQuestionShownElsewhereContext } from "@/lib/components/chat/_components/AssistantQuestionCards";
 import {
   ChatInlineQuestion,
@@ -208,8 +207,6 @@ export interface ChatBodyProps {
   onOpenFile?: (path: string) => void;
   hasPendingContext?: boolean;
   onOpenDocument?: (docId: string) => void;
-  sandboxRunning?: boolean;
-  turnCheckpoint?: TurnCheckpointContext;
   allowEmptySubmit?: boolean;
   onForkTranscript?: (input: {
     throughMessageId: string;
@@ -285,8 +282,6 @@ function ChatBodyInner({
   onOpenFile,
   hasPendingContext,
   onOpenDocument,
-  sandboxRunning,
-  turnCheckpoint,
   allowEmptySubmit,
   onForkTranscript,
   hideJumpRail = false,
@@ -340,7 +335,6 @@ function ChatBodyInner({
     (webmcp?.items.length ?? 0) > 0 ||
     (pullRequests?.items.length ?? 0) > 0;
   const simpleChatActivity = useSimpleViewPart("chatActivity");
-  const hideGitDetails = useSimpleViewPart("gitDetails");
   const displayMessages = visibleChatMessages(messages, simpleChatActivity);
   const experimentalFlags = useQuery(api.auth.getExperimentalFlags);
   const showJumpRail =
@@ -994,8 +988,6 @@ function ChatBodyInner({
           }
           streamingContent={isStreamingTarget ? streamingContent : undefined}
           onOpenFile={onOpenFile}
-          sandboxRunning={sandboxRunning}
-          turnCheckpoint={hideGitDetails ? undefined : turnCheckpoint}
           onRetryTurn={
             hasInlineRetry(message.errorType) ? handleRetryTurn : undefined
           }

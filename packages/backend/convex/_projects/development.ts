@@ -28,6 +28,7 @@ export const createFromTasks = authMutation({
     }
     const projectNumId = await allocateNumId(ctx.db, args.repoId, "projects");
     const projectId = await ctx.db.insert("projects", {
+      hasInboxSources: sessions.some(session => session?.coordinatorRetries !== undefined),
       repoId: args.repoId,
       userId: ctx.userId,
       personal: sessions.every((session) => session?.personal !== undefined) ? true : undefined,

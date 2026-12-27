@@ -95,6 +95,9 @@ async function joinProject(
     await moveSessionIntoProject(ctx, { session, project });
     return false;
   }
+  if (session.coordinatorRetries !== undefined && !project.hasInboxSources) {
+    await ctx.db.patch(project._id, { hasInboxSources: true });
+  }
   await ctx.db.patch(session._id, { projectId: project._id, updatedAt: Date.now() });
   await retagTaskLogs(ctx.db, session, project._id);
   return true;

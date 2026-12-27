@@ -44,10 +44,6 @@ import {
   type ChatMessageActionItem,
 } from "@/lib/components/chat/ChatMessageContextMenu";
 import {
-  useTurnCheckpointActions,
-  type TurnCheckpointContext,
-} from "@/lib/components/chat/_components/useTurnCheckpointActions";
-import {
   StreamingActivityDisplay,
   ActivityLogDisplay,
 } from "@/lib/components/StreamingActivityDisplay";
@@ -141,8 +137,6 @@ interface ChatMessageProps {
   streamingActivity?: string;
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
-  sandboxRunning?: boolean;
-  turnCheckpoint?: TurnCheckpointContext;
   citeHighlight?: boolean;
   linkHighlight?: boolean;
   onFork?: (messageId: string) => void;
@@ -182,8 +176,6 @@ export function ChatMessage({
   streamingActivity,
   streamingContent,
   onOpenFile,
-  sandboxRunning,
-  turnCheckpoint,
   citeHighlight = false,
   linkHighlight = false,
   onFork,
@@ -202,11 +194,6 @@ export function ChatMessage({
   const reactionsFor = useMessageReactions(viewerId, () =>
     toast.error("Could not save the reaction"),
   );
-  const checkpoint = useTurnCheckpointActions({
-    message,
-    context: turnCheckpoint,
-    sandboxRunning: sandboxRunning === true,
-  });
   if (message.isSystemAlert) {
     return (
       <SystemAlertMessage
@@ -226,7 +213,6 @@ export function ChatMessage({
     buildForkAction(onFork, message._id),
     streaming ? undefined : buildQuoteReplyAction(onQuoteReply, message),
     streaming ? undefined : buildReplyAction(onReply, message._id),
-    ...checkpoint.items,
   ].filter((action): action is ChatMessageActionItem => action !== undefined);
   const rating =
     message.role === "assistant" && canRate && !streaming
@@ -383,7 +369,6 @@ export function ChatMessage({
           ) : null}
         </m.div>
       </ChatMessageContextMenu>
-      {checkpoint.dialogs}
     </>
   );
 }

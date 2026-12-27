@@ -96,6 +96,9 @@ export async function moveSessionIntoProject(
   },
 ): Promise<Id<"sessions">> {
   const { session, project } = params;
+  if (session.coordinatorRetries !== undefined && !project.hasInboxSources) {
+    await ctx.db.patch(project._id, { hasInboxSources: true });
+  }
   const chat = await findMainChat(ctx.db, session._id);
   const description = chat ? await firstPersonMessage(ctx, chat._id) : undefined;
   const now = Date.now();

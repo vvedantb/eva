@@ -1,7 +1,7 @@
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { userCanAccessRepo } from "../functions";
-import { findReposByOwnerAndName, gatherAccessibleRepos } from "./helpers";
+import { gatherAccessibleRepos } from "./helpers";
 
 export type ReadableSiblingRepo = {
   owner: string;
@@ -19,25 +19,6 @@ export function isSameGitHubRepo(
   b: { owner: string; name: string },
 ): boolean {
   return repoKey(a) === repoKey(b);
-}
-
-async function collectGroupRows(
-  db: GenericDatabaseReader<DataModel>,
-  rows: Array<Doc<"githubRepos">>,
-): Promise<Array<Doc<"githubRepos">>> {
-  const byId = new Map<string, Doc<"githubRepos">>();
-  const pairs = new Map<string, { owner: string; name: string }>();
-  for (const row of rows) {
-    byId.set(String(row._id), row);
-    pairs.set(`${row.owner}/${row.name}`, { owner: row.owner, name: row.name });
-  }
-  const siblingGroups = await Promise.all(
-    [...pairs.values()].map((pair) => findReposByOwnerAndName(db, pair)),
-  );
-  for (const sibling of siblingGroups.flat()) {
-    byId.set(String(sibling._id), sibling);
-  }
-  return [...byId.values()];
 }
 
 export async function listReadableSiblingRepos(
@@ -63,14 +44,8 @@ export async function listReadableSiblingRepos(
     else groups.set(key, [repo]);
   });
 
-  const groupList = [...groups.values()];
-  const groupRowsList = await Promise.all(
-    groupList.map((accessibleRows) => collectGroupRows(db, accessibleRows)),
-  );
   const readable: ReadableSiblingRepo[] = [];
-  for (const [i, accessibleRows] of groupList.entries()) {
-    const groupRows = groupRowsList[i];
-    if (groupRows.some((row) => row.sandboxReadExcluded === true)) continue;
+  for (const accessibleRows of groups.values()) {
     const representative = accessibleRows.find(
       (row) => row.hidden !== true && row.connected !== false,
     );

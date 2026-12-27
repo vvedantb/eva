@@ -43,6 +43,7 @@ export const create = authMutation({
     const { title } = initialTitle(undefined, prompt);
     const numId = await allocateNumId(ctx.db, args.repoId, "projects");
     const projectId = await ctx.db.insert("projects", {
+      hasInboxSources: false,
       repoId: args.repoId,
       userId: ctx.userId,
       personal: true,
