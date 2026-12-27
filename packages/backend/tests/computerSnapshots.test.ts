@@ -236,6 +236,21 @@ describe("repos that a person's computer prepares", () => {
     expect((await row()).build.kind).toBe("failed");
   });
 
+  test("a build that failed is tried again at once when the app's commands changed", async () => {
+    const { t, cloudSnapshotId, row, chatEnds, newChat, advance } = await fixture();
+    await newChat();
+    await chatEnds();
+    await advance();
+    const { _id: id } = await row();
+    await t.mutation(internal.computerSnapshots.fail, { id, error: "a build command failed", tryAgain: false });
+    await newChat();
+    expect((await row()).build.kind).toBe("failed");
+
+    await t.run((ctx) => ctx.db.patch(cloudSnapshotId, { buildCommands: ["pnpm build --fixed"] }));
+    await newChat();
+    expect((await row()).build.kind).toBe("waiting");
+  });
+
   test("an app that the owner can no longer open is not built, and its snapshot goes", async () => {
     const { t, repoId, rows, chatEnds, newChat, advance, cleaned, build } = await fixture();
     await newChat();
