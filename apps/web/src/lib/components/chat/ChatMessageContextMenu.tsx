@@ -218,7 +218,7 @@ export function ChatMessageContextMenu({
             </div>
           </ContextMenuTrigger>
           <ContextMenuContent
-            className="w-56"
+            className="w-64"
             onCloseAutoFocus={menu.runQueued}
           >
             <MessageMenuItems variant="context" menu={menu} />
@@ -288,7 +288,7 @@ export function ChatMessageToolbar({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="w-56"
+          className="w-64"
           onCloseAutoFocus={menu.runQueued}
         >
           <MessageMenuItems variant="dropdown" menu={rest} />
@@ -324,12 +324,12 @@ function MessageMenuItems({
                 role="menuitemcheckbox"
                 aria-checked={mine}
                 aria-label={label}
-                className={cn("p-0", mine && "bg-accent-soft")}
+                className={cn("flex-1 justify-center p-0", mine && "bg-accent-soft")}
                 onSelect={() => reactions.onToggle(key)}
               >
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className="flex px-2 py-1.5 text-base leading-none">
+                    <span className="flex py-1.5 text-2xl leading-none">
                       {emoji}
                     </span>
                   </TooltipTrigger>

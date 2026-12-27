@@ -58,7 +58,7 @@ export function ReactionPicker({
                   variant="ghost"
                   aria-label={label}
                   aria-pressed={mine}
-                  className={cn("text-base leading-none", mine && "bg-accent-soft")}
+                  className={cn("size-10 text-2xl leading-none", mine && "bg-accent-soft")}
                   onClick={() => {
                     reactions.onToggle(key);
                     setOpen(false);
