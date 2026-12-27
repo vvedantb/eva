@@ -17,7 +17,7 @@ try {
   $run = '-v /var/run/docker.sock:/var/run/docker.sock -v /eva:/eva -v /root/chat-tests.mjs:/chat-tests.mjs -e EVA_SITE=https://eva-contract.example node:24-slim node /chat-tests.mjs computer' -split ' '
   wsl.exe -d Eva -u root --exec sh -c $waitForDocker
   cmd.exe /c 'wsl.exe -d Eva -u root --exec sh -c "cat >/root/chat-tests.mjs" < chat-tests.mjs'
-  wsl.exe -d Eva -u root --exec sed -i 's/^.clean dockerd/dockerd/' /usr/local/bin/eva-run
+  wsl.exe -d Eva -u root --exec sed -i 's/^start unshare.*/start dockerd/' /usr/local/bin/eva-run
   wsl.exe --terminate Eva
   Start-Sleep 15
   wsl.exe -d Eva -u root --exec sh -c $waitForDocker
@@ -25,7 +25,7 @@ try {
   Start-Sleep 15
   wsl.exe -d Eva -u root --exec sh -c $waitForDocker
   wsl.exe -d Eva -u root --exec docker logs repair
-  wsl.exe -d Eva -u root --exec grep -x '.clean dockerd.*' /usr/local/bin/eva-run
+  wsl.exe -d Eva -u root --exec grep '^start unshare' /usr/local/bin/eva-run
   if ($LASTEXITCODE -ne 0) { throw 'The connector did not repair the start of Docker' }
   wsl.exe -d Eva -u root --exec docker run --rm @run docker lifecycle
   if ($LASTEXITCODE -ne 0) { throw 'The chat tests failed' }

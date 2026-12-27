@@ -37,7 +37,11 @@ const containerSchema = z.object({
   Config: z.object({
     Labels: z.record(z.string(), z.string()).nullable(),
   }),
-  HostConfig: z.object({ NanoCpus: z.number(), Memory: z.number() }),
+  HostConfig: z.object({
+    NanoCpus: z.number(),
+    Memory: z.number(),
+    SecurityOpt: z.array(z.string()).nullish(),
+  }),
   Mounts: z.array(z.object({ Name: z.string().optional(), Destination: z.string() })),
 });
 const imagesSchema = z.array(z.object({ RepoTags: z.array(z.string()) }));
@@ -106,10 +110,19 @@ export async function ensureImage(): Promise<void> {
  * when no chat is awake, or else with the computer.
  */
 export async function prepareWalls(): Promise<void> {
-  const allowed = Object.keys(await chatWalls(IMAGE)).length > 0;
-  if (allowed || !isWslLinux(await dockerInfo()) || !(await updateWslLinux(IMAGE))) return;
+  if (await allowsDocker(IMAGE)) return;
+  if (!isWslLinux(await dockerInfo()) || !(await updateWslLinux(IMAGE))) return;
+  restart = restartWhenIdle().finally(() => (restart = undefined));
+  await restart;
+}
+
+let restart: Promise<void> | undefined;
+
+async function restartWhenIdle(): Promise<void> {
   if ((await chatNames(COMPUTER_CONTAINER_LABEL, "running")).length === 0) await restartWslLinux(IMAGE);
 }
+
+const allowsDocker = async (image: string) => Object.keys(await chatWalls(image)).length > 0;
 
 async function buildImage(): Promise<void> {
   const log = await call(
@@ -441,8 +454,11 @@ async function createStarted(
 }
 
 export async function start(name: string): Promise<void> {
-  await afterCopy(name);
-  await ownContainer(name);
+  await Promise.all([afterCopy(name), restart]);
+  const { Image, HostConfig } = await ownContainer(name);
+  if (HostConfig.SecurityOpt?.length && !(await allowsDocker(Image))) {
+    throw new Error("This chat has its own Docker, and the computer cannot keep it inside now. Restart the computer, then try again.");
+  }
   await call("POST", `/containers/${name}/start`);
 }
 

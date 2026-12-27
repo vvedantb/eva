@@ -37,31 +37,33 @@ async function testWalls(image: string): Promise<object> {
   return exitCode === 0 ? options : {};
 }
 
-async function runOnComputer(image: string, script: string): Promise<number> {
+async function runOnComputer(image: string, script: string, options: { AutoRemove?: boolean } = {}): Promise<number> {
   return await runToEnd({
     Image: image,
     User: "root",
     WorkingDir: "/",
     Cmd: ["chroot", "/host", "sh", "-euc", script],
     Labels: { [COMPUTER_CONTAINER_LABEL]: "update" },
-    HostConfig: { NetworkMode: "host", PidMode: "host", Binds: ["/:/host"] },
+    HostConfig: { NetworkMode: "host", PidMode: "host", Binds: ["/:/host"], ...options },
   });
 }
 
-const FILES = "/usr/local/bin/eva-run /usr/local/bin/eva-clean-mounts";
-const NOTHING_NEW = 3;
-const UPDATE = `old=$(cat ${FILES} 2>/dev/null | md5sum)
+const NOTHING_TO_DO = 3;
+const UPDATE = `[ -e /usr/local/bin/eva-run ] || exit ${NOTHING_TO_DO}
 ${WSL_LINUX}
-[ "$old" != "$(cat ${FILES} | md5sum)" ] || exit ${NOTHING_NEW}`;
+find /usr/local/bin/eva-* -newer /var/run/docker.pid | grep -q . || exit ${NOTHING_TO_DO}`;
 
-/** Gives Eva's own Linux on Windows its newest scripts. True when they changed. */
+/**
+ * Gives Eva's own Linux on Windows its newest scripts. True when Docker started before
+ * them, so a new start can help. A person's own Linux there does not have them.
+ */
 export async function updateWslLinux(image: string): Promise<boolean> {
   const exitCode = await runOnComputer(image, UPDATE);
-  if (exitCode !== 0 && exitCode !== NOTHING_NEW) console.error(`The update of Linux failed (exit ${exitCode})`);
+  if (exitCode !== 0 && exitCode !== NOTHING_TO_DO) console.error(`The update of Linux failed (exit ${exitCode})`);
   return exitCode === 0;
 }
 
 /** Ends Docker there, and so this program too. keep-running.ps1 starts both again. */
 export async function restartWslLinux(image: string): Promise<void> {
-  await runOnComputer(image, "kill $(cat /var/run/docker.pid)");
+  await runOnComputer(image, "kill $(cat /var/run/docker.pid)", { AutoRemove: true });
 }

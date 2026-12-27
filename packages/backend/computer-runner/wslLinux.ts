@@ -21,10 +21,14 @@ exec @ARGV or die "exec: $!";
 `;
 
 const RUN = `#!/bin/sh
-rm -f /var/run/docker.pid
-clean='unshare -m perl /usr/local/bin/eva-clean-mounts'
-$clean true || clean=
-$clean dockerd >/var/log/dockerd.log 2>&1 &
+start() { rm -f /var/run/docker.pid; "$@" >/var/log/dockerd.log 2>&1 & }
+
+start unshare -m perl /usr/local/bin/eva-clean-mounts dockerd
+until docker info >/dev/null 2>&1; do
+  # Better a start as before, without Docker in chats, than no Docker at all.
+  kill -0 $! 2>/dev/null || { cp /var/log/dockerd.log /var/log/dockerd-clean.log; start dockerd; break; }
+  sleep 1
+done
 while kill -0 $! 2>/dev/null; do
   [ -f /eva/removed ] && exit 42
   sleep 5
@@ -35,7 +39,8 @@ exit 1
 /**
  * Prepares Eva's own Linux on Windows to run Docker. The set-up does this, and the
  * connector on a computer whose set-up was before the last change here. A script can
- * be in use, so each new one takes the place of the old one whole.
+ * be in use, so a new one takes the place of the old one whole, and only when it differs:
+ * the connector compares their times with the start of Docker.
  */
 export const WSL_LINUX = `apk add --no-cache docker-engine docker-cli perl >/dev/null
 cat >/usr/local/bin/eva-clean-mounts.new <<'CLEAN'
@@ -44,5 +49,7 @@ ${CLEAN_MOUNTS}CLEAN
 cat >/usr/local/bin/eva-run.new <<'RUN'
 ${RUN}RUN
 chmod +x /usr/local/bin/eva-run.new
-for name in clean-mounts run; do mv /usr/local/bin/eva-$name.new /usr/local/bin/eva-$name; done
+for file in /usr/local/bin/eva-clean-mounts /usr/local/bin/eva-run; do
+  if cmp -s $file.new $file; then rm $file.new; else mv $file.new $file; fi
+done
 `;
