@@ -120,13 +120,14 @@ export const startDevServer = internalAction({
     console.log(
       `[mcp] start_dev_server: launching sandbox=${args.sandboxId} port=${args.devPort} restart=${args.restart}`,
     );
-    await launchPreviewDevServer(
-      handle,
-      args.ownerKey,
-      args.devCommand,
-      args.devPort,
-      args.rootDirectory,
-    );
+    await launchPreviewDevServer(handle, {
+      sandboxId: args.sandboxId,
+      repoId: args.repoId,
+      ownerKey: args.ownerKey,
+      devCommand: args.devCommand,
+      devPort: args.devPort,
+      rootDir: args.rootDirectory,
+    });
     return { started: true, listenPort, alreadyRunning: false };
   },
 });
