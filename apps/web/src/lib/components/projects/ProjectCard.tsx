@@ -28,6 +28,7 @@ import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import {
   projectListNeedsYouLabel,
+  projectPeopleIds,
   type ProjectListStatus,
 } from "@eva/shared/projectView";
 import { ProjectProgressBar } from "./ProjectProgressBar";
@@ -63,6 +64,7 @@ interface ProjectCardProps {
   accentColor: string;
   members?: Array<Id<"users">>;
   projectLead?: Id<"users">;
+  personName?: string;
   status?: ProjectListStatus;
   sandboxStatus?: SandboxStatus;
   hasUnread?: boolean;
@@ -94,6 +96,7 @@ export function ProjectCard({
   accentColor,
   members,
   projectLead,
+  personName,
   status,
   sandboxStatus,
   hasUnread = false,
@@ -125,18 +128,11 @@ export function ProjectCard({
     completed,
     onArchive,
   });
-  const memberIds = [
-    ...new Set(
-      [projectLead, ...(members ?? [])].filter(
-        (id): id is Id<"users"> => id !== undefined,
-      ),
-    ),
-  ];
   const previewText = description ?? rawInput;
   const needsYouLabel = status ? projectListNeedsYouLabel(status) : undefined;
 
   const MAX_AVATARS = 3;
-  const allAvatarIds = memberIds.length > 0 ? memberIds : [userId];
+  const allAvatarIds = projectPeopleIds({ userId, projectLead, members });
   const shownAvatarIds = allAvatarIds.slice(0, MAX_AVATARS);
   const hiddenCount = allAvatarIds.length - MAX_AVATARS;
 
@@ -265,6 +261,11 @@ export function ProjectCard({
               <span className="text-2xs font-medium tabular-nums text-muted-foreground">
                 +{hiddenCount}
               </span>
+            ) : null}
+            {personName ? (
+              <MarqueeOnHover className="min-w-0 text-2xs text-muted-foreground/75">
+                <span data-pii>{personName}</span>
+              </MarqueeOnHover>
             ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">

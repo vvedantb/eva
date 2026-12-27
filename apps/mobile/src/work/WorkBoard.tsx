@@ -343,6 +343,7 @@ function BoardColumns({
                         <View pointerEvents={selecting ? "none" : "auto"} style={{ opacity: selecting ? 0.5 : 1 }}>
                           <ProjectBoardCard
                             row={card.row}
+                            users={users}
                             stage={status}
                             awaitingHint={needsYouHint(card.review, currentUserId, nameOf)}
                             app={appOf?.(project.repoId)}
