@@ -24,7 +24,7 @@ const DROP_UNUSED_AFTER_MS = 30 * DAY_MS;
 const TRY_AGAIN_AFTER_MS = 15 * 60_000;
 const MAX_TRIES = 3;
 const MAX_ROWS = 1_000;
-const COPY_FORMAT = "with-docker";
+const COPY_FORMAT = "with-docker-2";
 
 type Row = Doc<"computerSnapshots">;
 
@@ -65,7 +65,8 @@ const chatPlace = { computerId: v.id("computers"), repoId: v.id("githubRepos") }
 /**
  * The snapshot from which a new chat on the computer starts. Null means that the
  * chat clones. It also asks for a build when there is no snapshot, or when the
- * snapshot is old or its commands changed. Chats use the old one until then.
+ * snapshot is old or its commands changed. One that lacks something, for example
+ * the data, is old after a day. Chats use the old one until then.
  */
 export const forNewChat = internalMutation({
   args: chatPlace,
@@ -84,7 +85,7 @@ export const forNewChat = internalMutation({
     const now = Date.now();
     const current =
       ready !== undefined &&
-      now - ready.builtAt < REBUILD_AFTER_MS &&
+      now - ready.builtAt < (ready.warning ? RETRY_AFTER_MS : REBUILD_AFTER_MS) &&
       ready.fingerprint === (await commandsOf(ctx.db, repo)).fingerprint;
     const mayBuild =
       build.kind === "idle" || (build.kind === "failed" && now - build.at > RETRY_AFTER_MS);
