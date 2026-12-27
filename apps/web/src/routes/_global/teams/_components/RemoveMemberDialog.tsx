@@ -9,7 +9,7 @@ import {
   CrossfadeIcon,
   Spinner,
 } from "@vvedantb/ui";
-import { IconTrash } from "@tabler/icons-react";
+import { IconTrash } from "@vvedantb/ui/icons";
 
 export interface RemoveMemberTarget {
   label: string;

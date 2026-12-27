@@ -8,7 +8,7 @@ import {
   IconSettings,
   IconSun,
   IconUserCog,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { USER_SETTINGS_HREF } from "@/lib/components/sidebar/globalSettingsNav";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
 import {

@@ -3,7 +3,7 @@ import { repoForHref } from "@eva/shared/appHref";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { GROUP_LABEL, groupHits, isHitType, SPOTLIGHT_PLACEHOLDER, type HitType } from "@eva/shared/spotlight";
 import {
-  IconBox,
+  IconCube,
   IconChecklist,
   IconChevronLeft,
   IconFileCode,
@@ -17,7 +17,7 @@ import {
   IconTerminal2,
   IconUsers,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { Input, SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
@@ -35,7 +35,7 @@ type Row = { type: string; title: string; subtitle: string; href: string };
 
 const TYPE_ICON: Record<HitType, ComponentType<IconProps>> = {
   page: IconFolder,
-  repo: IconBox,
+  repo: IconCube,
   team: IconUsers,
   project: IconLayoutKanban,
   task: IconChecklist,

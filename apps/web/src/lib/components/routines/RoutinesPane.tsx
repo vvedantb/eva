@@ -11,7 +11,7 @@ import {
   routineStartLabel,
   routineTitle,
 } from "@eva/shared/projectView";
-import { IconCalendarRepeat, IconDots, IconTrash } from "@tabler/icons-react";
+import { IconCalendarRepeat, IconDots, IconTrash } from "@vvedantb/ui/icons";
 import {
   Button,
   DropdownMenu,

@@ -3,7 +3,7 @@ import { workItemMark, workItemSandbox } from "@eva/shared";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { WorkApp, WorkProject, WorkProjectRow } from "@eva/shared/workRows";
 import { Link } from "@tanstack/react-router";
-import { IconFolder } from "@tabler/icons-react";
+import { IconFolder } from "@vvedantb/ui/icons";
 import { m } from "motion/react";
 import { useState } from "react";
 import {

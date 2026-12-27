@@ -5,7 +5,7 @@ import {
   type ComponentType,
   type LazyExoticComponent,
 } from "react";
-import { IconLayoutGrid } from "@tabler/icons-react";
+import { IconLayoutGrid } from "@vvedantb/ui/icons";
 
 interface TablerIconByNameProps {
   name: string;

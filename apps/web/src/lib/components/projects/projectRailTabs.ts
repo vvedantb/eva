@@ -1,5 +1,5 @@
 import { PROJECT_FIXED_TAB_LABEL } from "@eva/shared/projectView";
-import { IconInfoCircle, IconChecklist } from "@tabler/icons-react";
+import { IconInfoCircle, IconChecklist } from "@vvedantb/ui/icons";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
 import { PROJECT_DETAILS_TAB } from "./projectSandboxTabs";
 

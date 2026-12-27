@@ -10,7 +10,7 @@ import {
 } from "@eva/backend";
 import { draftPrompt, TASK_TAGS, type Priority } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconCalendarClock, IconDots, IconStack2 } from "@tabler/icons-react-native";
+import { IconCalendarClock, IconDots, IconStack2 } from "@vvedantb/native-ui/icons";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared/gitDefaults";
 import { Attachment, Attachments } from "@vvedantb/native-ui/ai";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";

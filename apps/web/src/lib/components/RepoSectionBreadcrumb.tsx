@@ -1,4 +1,4 @@
-import { IconChevronRight } from "@tabler/icons-react";
+import { IconChevronRight } from "@vvedantb/ui/icons";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 
 interface RepoSectionBreadcrumbProps {

@@ -7,7 +7,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@vvedantb/ui";
-import { IconList } from "@tabler/icons-react";
+import { IconList } from "@vvedantb/ui/icons";
 import {
   AUTOMATION_SORT_LABELS,
   AUTOMATION_SORT_ORDERS,

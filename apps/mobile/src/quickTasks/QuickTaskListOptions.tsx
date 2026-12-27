@@ -25,7 +25,7 @@ import {
   IconTag,
   IconUser,
   IconX,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";

@@ -14,7 +14,7 @@ import {
   SettingsEmptyState,
   SettingsSection,
 } from "@vvedantb/ui";
-import { IconFileOff } from "@tabler/icons-react";
+import { IconFileOff } from "@vvedantb/ui/icons";
 import { runGroupParser } from "@/lib/search-params";
 import {
   SharedLayoutNav,

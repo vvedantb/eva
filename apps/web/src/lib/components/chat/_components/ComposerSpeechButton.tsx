@@ -1,4 +1,4 @@
-import { IconMicrophone, IconPlayerStop } from "@tabler/icons-react";
+import { IconMicrophone, IconPlayerStop } from "@vvedantb/ui/icons";
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
 import {

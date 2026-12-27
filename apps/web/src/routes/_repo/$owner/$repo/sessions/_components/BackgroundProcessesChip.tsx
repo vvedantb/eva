@@ -13,7 +13,7 @@ import {
   tokenTransition,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconPlayerStop, IconTerminal2 } from "@tabler/icons-react";
+import { IconPlayerStop, IconTerminal2 } from "@vvedantb/ui/icons";
 import { api } from "@eva/backend";
 import { formatDurationMs } from "@eva/shared/duration";
 import type { Id } from "@eva/backend";

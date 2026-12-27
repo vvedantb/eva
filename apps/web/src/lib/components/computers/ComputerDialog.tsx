@@ -22,7 +22,7 @@ import {
   TabsTrigger,
   toast,
 } from "@vvedantb/ui";
-import { IconCircleCheck, IconCopy } from "@tabler/icons-react";
+import { IconCircleCheck, IconCopy } from "@vvedantb/ui/icons";
 import { useMutation } from "convex/react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 

@@ -1,7 +1,14 @@
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { participantNames, ROUTED_COPY, routedSourceLabel } from "@eva/shared/routedThreads";
-import { IconArrowUp, IconArrowUpRight, IconCheck, IconChevronLeft, IconChevronRight, IconInfoCircle } from "@tabler/icons-react-native";
+import {
+  IconArrowUp,
+  IconArrowUpRight,
+  IconCheck,
+  IconChevronLeft,
+  IconChevronRight,
+  IconInfoCircle,
+} from "@vvedantb/native-ui/icons";
 import { Spinner } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";

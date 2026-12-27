@@ -12,7 +12,7 @@ import {
   motionEase,
   RelativeDateTime,
 } from "@vvedantb/ui";
-import { IconX } from "@tabler/icons-react";
+import { IconX } from "@vvedantb/ui/icons";
 import { AnimatePresence, m } from "motion/react";
 import { playNotificationBell } from "@/lib/utils/notificationBell";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";

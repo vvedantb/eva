@@ -4,7 +4,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useRepoTags } from "@eva/shared/pointInTimeQuery";
 import { isPendingSession } from "@eva/shared/quickTaskSessionPage";
 import { canEditTaskText } from "@eva/shared/taskDetail";
-import { IconFolder, IconTag } from "@tabler/icons-react-native";
+import { IconFolder, IconTag } from "@vvedantb/native-ui/icons";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";

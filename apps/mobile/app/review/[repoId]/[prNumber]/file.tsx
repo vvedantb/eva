@@ -1,5 +1,5 @@
 import { api } from "@eva/backend";
-import { IconAlertTriangle } from "@tabler/icons-react-native";
+import { IconAlertTriangle } from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";

@@ -1,6 +1,6 @@
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck } from "@vvedantb/ui/icons";
 import { Button, toast } from "@vvedantb/ui";
 import { api } from "@eva/backend";
 

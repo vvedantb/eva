@@ -1,6 +1,6 @@
 import { Badge, Button, Spinner, tokenTransition } from "@vvedantb/ui";
 import type { AgentGoal } from "@eva/backend";
-import { IconTargetArrow, IconX } from "@tabler/icons-react";
+import { IconTargetArrow, IconX } from "@vvedantb/ui/icons";
 import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
 import {

@@ -1,4 +1,4 @@
-import { IconWorld, IconX } from "@tabler/icons-react";
+import { IconWorld, IconX } from "@vvedantb/ui/icons";
 import { cn, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 

@@ -7,7 +7,7 @@ import {
   routineStartLabel,
   routineTitle,
 } from "@eva/shared/projectView";
-import { IconCalendarRepeat, IconDots, IconTrash } from "@tabler/icons-react-native";
+import { IconCalendarRepeat, IconDots, IconTrash } from "@vvedantb/native-ui/icons";
 import { Button, CenteredSpinner, EmptyState, MenuSheet, SheetRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";

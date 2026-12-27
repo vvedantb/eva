@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Button, ErrorBoundary } from "@vvedantb/ui";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@vvedantb/ui/icons";
 
 interface SandboxPaneBoundaryProps {
   label: string;

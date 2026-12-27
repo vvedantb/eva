@@ -19,7 +19,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconInfoCircle,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { participantNames, sourceLabel } from "@/lib/components/routed/status";
 import {
   catchMutationError,

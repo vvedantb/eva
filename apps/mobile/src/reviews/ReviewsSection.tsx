@@ -1,7 +1,7 @@
 import { api } from "@eva/backend";
 import { githubRepoPrimaryApp, groupByGithubRepo, PR_LIST_STATES, type PullRequestListState, readableServerError } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconGitPullRequest } from "@tabler/icons-react-native";
+import { IconGitPullRequest } from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { Button, EmptyState, ListDivider } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";

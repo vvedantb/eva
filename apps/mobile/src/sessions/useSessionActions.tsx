@@ -34,7 +34,7 @@ import {
   IconSparkles,
   IconTrash,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import {
   Button,
   ConfirmDialog,

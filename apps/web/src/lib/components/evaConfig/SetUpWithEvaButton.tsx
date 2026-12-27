@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import { Button, Spinner, toast } from "@vvedantb/ui";
-import { IconSparkles } from "@tabler/icons-react";
+import { IconSparkles } from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { systemSkillTokenId } from "@/lib/components/mentions";
 import { formatChipToken } from "@eva/shared";

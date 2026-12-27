@@ -19,12 +19,7 @@ import {
   TooltipContent,
   toast,
 } from "@vvedantb/ui";
-import {
-  IconUsers,
-  IconUser,
-  IconGitBranch,
-  IconInfoCircle,
-} from "@tabler/icons-react";
+import { IconUsers, IconUser, IconGitBranch, IconInfoCircle } from "@vvedantb/ui/icons";
 import dayjs from "@eva/shared/dates";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import {

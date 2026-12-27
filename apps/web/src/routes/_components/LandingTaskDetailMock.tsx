@@ -1,11 +1,5 @@
 // design-check-ignore-file — Lutz Ultra Silk hero mock: exact hex/radius/glass from 02-eva.html
-import {
-  IconCheck,
-  IconEdit,
-  IconEye,
-  IconFileText,
-  IconTerminal2,
-} from "@tabler/icons-react";
+import { IconCheck, IconEdit, IconEye, IconFileText, IconTerminal2 } from "@vvedantb/ui/icons";
 import { Badge, cn } from "@vvedantb/ui";
 import {
   LANDING_MOCK_REPO,

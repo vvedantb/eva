@@ -5,7 +5,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import { projectListLeadingMark, projectPeopleIds } from "@eva/shared/projectView";
 import type { AppProjectRow } from "@eva/shared/workRows";
-import { IconFolder } from "@tabler/icons-react-native";
+import { IconFolder } from "@vvedantb/native-ui/icons";
 import { SurfaceRow, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { FunctionReturnType } from "convex/server";

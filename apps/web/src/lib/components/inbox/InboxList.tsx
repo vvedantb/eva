@@ -1,5 +1,5 @@
 import { CenteredSpinner, EmptyState } from "@vvedantb/ui";
-import { IconInbox } from "@tabler/icons-react";
+import { IconInbox } from "@vvedantb/ui/icons";
 import type { Id } from "@eva/backend";
 import { InboxRowItem } from "@/lib/components/inbox/InboxRowItem";
 import type { InboxRow } from "@eva/shared/inbox";

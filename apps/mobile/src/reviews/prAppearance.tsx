@@ -9,7 +9,7 @@ import {
   IconGitPullRequestDraft,
   IconMinus,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { Spinner } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { ComponentType } from "react";

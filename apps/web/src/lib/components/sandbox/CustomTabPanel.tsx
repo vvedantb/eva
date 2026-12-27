@@ -3,11 +3,7 @@ import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { Spinner, Button } from "@vvedantb/ui";
-import {
-  IconRefresh,
-  IconMaximize,
-  IconExternalLink,
-} from "@tabler/icons-react";
+import { IconRefresh, IconMaximize, IconExternalLink } from "@vvedantb/ui/icons";
 import { ensureHttps } from "@/lib/utils/ensureHttps";
 import { stripPreviewGrant } from "@/lib/utils/previewGrant";
 import {

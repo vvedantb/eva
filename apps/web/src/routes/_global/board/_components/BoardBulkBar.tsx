@@ -5,7 +5,7 @@ import {
   IconRefresh,
   IconTags,
   IconTrash,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import {
   useRequestConfirm,
   BulkActionBar,

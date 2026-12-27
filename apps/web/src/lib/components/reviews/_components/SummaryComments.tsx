@@ -6,7 +6,7 @@ import {
   CollapsibleTrigger,
   RelativeDateTime,
 } from "@vvedantb/ui";
-import { IconChevronRight } from "@tabler/icons-react";
+import { IconChevronRight } from "@vvedantb/ui/icons";
 import { COMMENT_ORDER_KEYS } from "@eva/shared/commentOrder";
 import {
   CommentOrderButton,

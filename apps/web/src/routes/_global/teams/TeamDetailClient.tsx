@@ -20,7 +20,7 @@ import {
   Button,
   CenteredSpinner,
 } from "@vvedantb/ui";
-import { IconUsers, IconPhoto, IconPhotoOff } from "@tabler/icons-react";
+import { IconUsers, IconPhoto, IconPhotoOff } from "@vvedantb/ui/icons";
 import { TeamActivityTab } from "./_components/TeamActivityTab";
 import { TeamMembersTab } from "./_components/TeamMembersTab";
 import { TeamReposTab } from "./_components/TeamReposTab";

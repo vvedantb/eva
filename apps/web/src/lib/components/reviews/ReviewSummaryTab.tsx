@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { isViewableRecap, type api, type Id } from "@eva/backend";
 import { Button, Markdown } from "@vvedantb/ui";
-import { IconPencil } from "@tabler/icons-react";
+import { IconPencil } from "@vvedantb/ui/icons";
 import { PrRecapPanel } from "@/lib/components/sandbox/PrRecapPanel";
 import { usePrEdit } from "./usePrEdit";
 import { PrCheckRow } from "./_components/PrCheckRow";

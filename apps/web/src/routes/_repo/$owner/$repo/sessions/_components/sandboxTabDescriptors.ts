@@ -1,22 +1,24 @@
 import {
   IconClipboardList,
-  IconClipboardListFilled,
   IconCode,
   IconDeviceDesktop,
-  IconDeviceDesktopFilled,
   IconFileText,
-  IconFileTextFilled,
   IconFile,
-  IconFileFilled,
   IconLayoutDashboard,
-  IconLayoutDashboardFilled,
   IconPalette,
-  IconPaletteFilled,
-} from "@tabler/icons-react";
+  solid,
+} from "@vvedantb/ui/icons";
 import type { Doc } from "@eva/backend";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
 import type { SandboxCommandTab } from "@/lib/components/sandbox/sandboxPaletteCommands";
 import type { SandboxTabDescriptor } from "./SandboxTabTrigger";
+
+const IconClipboardListSolid = solid(IconClipboardList);
+const IconDeviceDesktopSolid = solid(IconDeviceDesktop);
+const IconFileTextSolid = solid(IconFileText);
+const IconFileSolid = solid(IconFile);
+const IconLayoutDashboardSolid = solid(IconLayoutDashboard);
+const IconPaletteSolid = solid(IconPalette);
 
 interface BuildSandboxTabDescriptorsArgs {
   baseTabs: ReadonlyArray<SandboxCommandTab>;
@@ -77,7 +79,7 @@ export function buildSandboxTabDescriptors({
       icon: {
         kind: "component",
         Icon: IconDeviceDesktop,
-        ActiveIcon: IconDeviceDesktopFilled,
+        ActiveIcon: IconDeviceDesktopSolid,
       },
     });
   }
@@ -89,7 +91,7 @@ export function buildSandboxTabDescriptors({
       icon: {
         kind: "component",
         Icon: IconFileText,
-        ActiveIcon: IconFileTextFilled,
+        ActiveIcon: IconFileTextSolid,
       },
     });
   }
@@ -101,7 +103,7 @@ export function buildSandboxTabDescriptors({
       icon: {
         kind: "component",
         Icon: IconClipboardList,
-        ActiveIcon: IconClipboardListFilled,
+        ActiveIcon: IconClipboardListSolid,
       },
       indicator: hasPrdContent ? "content" : undefined,
       indicatorLabel: hasPrdContent ? "Plan available" : undefined,
@@ -115,7 +117,7 @@ export function buildSandboxTabDescriptors({
       icon: {
         kind: "component",
         Icon: IconPalette,
-        ActiveIcon: IconPaletteFilled,
+        ActiveIcon: IconPaletteSolid,
       },
       indicator: hasDesignsContent ? "content" : undefined,
       indicatorLabel: hasDesignsContent
@@ -131,7 +133,7 @@ export function buildSandboxTabDescriptors({
       icon: {
         kind: "component",
         Icon: IconLayoutDashboard,
-        ActiveIcon: IconLayoutDashboardFilled,
+        ActiveIcon: IconLayoutDashboardSolid,
       },
       count: artifactCount,
       indicatorLabel: artifactCount
@@ -147,7 +149,7 @@ export function buildSandboxTabDescriptors({
       icon: {
         kind: "component",
         Icon: IconFile,
-        ActiveIcon: IconFileFilled,
+        ActiveIcon: IconFileSolid,
       },
       count: documentCount,
       indicatorLabel: documentCount

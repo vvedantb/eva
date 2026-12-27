@@ -25,11 +25,7 @@ import {
   TabsTrigger,
   Markdown,
 } from "@vvedantb/ui";
-import {
-  IconAlertTriangle,
-  IconExternalLink,
-  IconGitPullRequest,
-} from "@tabler/icons-react";
+import { IconAlertTriangle, IconExternalLink, IconGitPullRequest } from "@vvedantb/ui/icons";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { RecapGenerateControls } from "@/lib/components/sandbox/_components/RecapGenerateControls";
 import { RecapRunBadge } from "@/lib/components/sandbox/_components/RecapRunBadge";

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "@vvedantb/ui/icons";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { CenteredSpinner } from "@vvedantb/ui";

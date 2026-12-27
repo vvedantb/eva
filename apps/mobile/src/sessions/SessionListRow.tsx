@@ -1,7 +1,7 @@
 import { entityHref, prStateLabel, prStateTone, sessionActivityAt, type PrState, type PrStateTone } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { WorkSessionRow } from "@eva/shared/workRows";
-import { IconGitPullRequest, IconPencil } from "@tabler/icons-react-native";
+import { IconGitPullRequest, IconPencil } from "@vvedantb/native-ui/icons";
 import { SwipeableRow, swipeActionsAccessibility, type SwipeAction } from "@vvedantb/native-ui/primitives";
 import { useRouter } from "expo-router";
 import { Pressable, Text, View } from "react-native";
@@ -95,7 +95,7 @@ export function SessionListRow({
         {session.hasUnread && !session.isExecuting ? (
           <View accessibilityLabel="Unread" className="size-1.5 rounded-full" style={{ backgroundColor: EVA_THEME[scheme].primary }} />
         ) : hasDraft ? (
-          <IconPencil size={12} color={muted} accessibilityLabel="Unsent message" />
+          <IconPencil size={12} color={muted} title="Unsent message" />
         ) : null}
         {session.prUrl ? <PrIcon state={session.prState} scheme={scheme} /> : null}
         {session.scheduledAt === undefined ? (
@@ -113,7 +113,7 @@ export function PrIcon({ state, scheme, size = 14 }: { state: PrState | undefine
     <IconGitPullRequest
       size={size}
       color={EVA_THEME[scheme][PR_TONE_COLOUR[prStateTone(state)]]}
-      accessibilityLabel={`PR: ${prStateLabel(state)}`}
+      title={`PR: ${prStateLabel(state)}`}
     />
   );
 }

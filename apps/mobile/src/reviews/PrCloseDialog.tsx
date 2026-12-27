@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { readableServerError } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconGitPullRequestClosed } from "@tabler/icons-react-native";
+import { IconGitPullRequestClosed } from "@vvedantb/native-ui/icons";
 import {
   Button,
   Dialog,

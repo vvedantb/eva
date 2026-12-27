@@ -9,7 +9,7 @@ import {
 } from "@eva/shared/codebases";
 import { repoDisplayLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconBrandGithub, IconStack2, IconX } from "@tabler/icons-react-native";
+import { IconBrandGithub, IconStack2, IconX } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { ConfirmDialog, Input, MenuDivider, SectionLabel, SheetRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";

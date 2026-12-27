@@ -9,7 +9,7 @@ import {
   prHasConflicts,
   taskCanResolveConflicts,
 } from "@eva/shared";
-import { IconHammer } from "@tabler/icons-react";
+import { IconHammer } from "@vvedantb/ui/icons";
 import { skipConfirmTitle, useRequestConfirm } from "@vvedantb/ui";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 import { ResolveConfirmDialog } from "@/lib/components/tasks/_components/TaskConfirmDialogs";

@@ -5,7 +5,7 @@ import {
   tokenTransition,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconMessage, IconX } from "@tabler/icons-react";
+import { IconMessage, IconX } from "@vvedantb/ui/icons";
 import { usePendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
 import { useDiffSearchParams } from "@/lib/components/sandbox/useDiffSearchParams";
 

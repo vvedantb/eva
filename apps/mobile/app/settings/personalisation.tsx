@@ -1,6 +1,6 @@
 import { api, PERSONALISATION_PRESETS } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconChevronUp } from "@tabler/icons-react-native";
+import { IconChevronDown, IconChevronUp } from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsField, SettingsSection } from "@vvedantb/native-ui/layout";
 import { CenteredSpinner, Input, Textarea } from "@vvedantb/native-ui/primitives";

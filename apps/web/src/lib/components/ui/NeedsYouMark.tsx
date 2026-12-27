@@ -1,5 +1,5 @@
 import { cn } from "@vvedantb/ui";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@vvedantb/ui/icons";
 
 export function NeedsYouMark({ className }: { className?: string }) {
   return (

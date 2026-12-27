@@ -21,10 +21,10 @@ import {
 import {
   IconCircleCheck,
   IconCircleDot,
-  IconCircleOff,
+  IconBan,
   IconMessageCircle,
-  type Icon as TablerIcon,
-} from "@tabler/icons-react";
+  type Icon as IconComponent,
+} from "@vvedantb/ui/icons";
 import { statusMeta } from "@/lib/components/reviews/_components/prOverviewMeta";
 import { PrDiffStat } from "@/lib/components/reviews/_components/prReviewParts";
 import {
@@ -303,7 +303,7 @@ function IssueCardBody({ link }: { link: GithubItemLink }) {
 
 const ISSUE_STATUS: Record<
   "open" | "completed" | "not_planned",
-  { label: string; className: string; icon: TablerIcon }
+  { label: string; className: string; icon: IconComponent }
 > = {
   open: {
     label: "Open",
@@ -318,14 +318,14 @@ const ISSUE_STATUS: Record<
   not_planned: {
     label: "Not planned",
     className: "bg-surface-secondary/60 text-muted-foreground",
-    icon: IconCircleOff,
+    icon: IconBan,
   },
 };
 
 function githubPill(status: {
   label: string;
   className: string;
-  icon: TablerIcon;
+  icon: IconComponent;
 }) {
   const StatusIcon = status.icon;
   return {

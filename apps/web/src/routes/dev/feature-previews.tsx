@@ -4,7 +4,7 @@ import { HashPickerPreview } from "./_components/HashPickerPreview";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ActivityTasks, Button, WebPreview } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
-import { IconFileText, IconGitFork } from "@tabler/icons-react";
+import { IconFileText, IconGitFork } from "@vvedantb/ui/icons";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
 import { DEMO_ASSISTANT_CITATION } from "@eva/shared/assistantCitation";
 import { PendingQuotesPanel } from "@/lib/components/chat/PendingQuotesPanel";

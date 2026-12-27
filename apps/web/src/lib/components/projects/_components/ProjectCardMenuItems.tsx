@@ -42,7 +42,7 @@ import {
   IconSparkles,
   IconTrash,
   IconUserPlus,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useBoardAction } from "@/lib/hooks/useBoardAction";
 import { useSetProjectCompleted } from "@/lib/components/projects/useSetProjectCompleted";

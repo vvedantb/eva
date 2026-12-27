@@ -11,12 +11,7 @@ import {
   SelectValue,
   WebPreviewNavigationButton,
 } from "@vvedantb/ui";
-import {
-  IconLink,
-  IconLinkOff,
-  IconRotateClockwise,
-  IconX,
-} from "@tabler/icons-react";
+import { IconLink, IconLinkOff, IconRotateClockwise, IconX } from "@vvedantb/ui/icons";
 import {
   findPreviewViewportPreset,
   PREVIEW_VIEWPORT_MAX,

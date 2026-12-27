@@ -2,7 +2,7 @@ import { BUBBLE_CHAT_NAME, type UserInitialsFields, type ViewedMessageSender } f
 import { EVA_TEAMMATE_NAME, isPlainTextReply } from "@eva/shared/evaReply";
 import { CHAT_AVATAR_SIZE, CHAT_BUBBLE_PADDING_X, CHAT_NAME_INSET } from "@eva/shared/chatAvatar";
 import { formatClockTime } from "@eva/shared/dayLabel";
-import { IconChecklist } from "@tabler/icons-react-native";
+import { IconChecklist } from "@vvedantb/native-ui/icons";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { MessageContent } from "@vvedantb/native-ui/ai";
 import { Markdown } from "@vvedantb/native-ui/markdown";

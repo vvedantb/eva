@@ -1,5 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconHelpCircle } from "@tabler/icons-react-native";
+import { IconHelpCircle } from "@vvedantb/native-ui/icons";
 import { LoadingState, StatusDot, type StatusTone } from "@vvedantb/native-ui/primitives";
 import { useIsFocused } from "expo-router";
 import { View } from "react-native";
@@ -12,7 +12,7 @@ export function AwaitingAnswerMark() {
       size={18}
       strokeWidth={2}
       color={EVA_THEME[scheme].warning}
-      accessibilityLabel="Waiting for your answer"
+      title="Waiting for your answer"
     />
   );
 }

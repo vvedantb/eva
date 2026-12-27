@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { m } from "motion/react";
 import { api, type Doc } from "@eva/backend";
 import { Button, tokenTransition, Surface } from "@vvedantb/ui";
-import { IconArrowUpRight, IconCornerDownRight } from "@tabler/icons-react";
+import { IconArrowUpRight, IconCornerDownRight } from "@vvedantb/ui/icons";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 

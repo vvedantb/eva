@@ -5,7 +5,7 @@ import type { Id } from "@eva/backend";
 import type { MouseEvent, SyntheticEvent } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { IconDots, IconFolder } from "@tabler/icons-react";
+import { IconDots, IconFolder } from "@vvedantb/ui/icons";
 import {
   cn,
   AvatarStack,

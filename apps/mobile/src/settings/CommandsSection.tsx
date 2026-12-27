@@ -1,7 +1,7 @@
 import { api, type Doc } from "@eva/backend";
 import { formatChipToken, systemSkillTokenId } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconSparkles } from "@tabler/icons-react-native";
+import { IconSparkles } from "@vvedantb/native-ui/icons";
 import { SettingsSection } from "@vvedantb/native-ui/layout";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";

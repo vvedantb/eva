@@ -60,7 +60,7 @@ import {
   IconPlayerStop,
   IconStack2,
   IconDots,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { useGatewayDictation } from "@/lib/hooks/useGatewayDictation";

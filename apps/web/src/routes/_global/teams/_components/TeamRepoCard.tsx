@@ -13,12 +13,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import {
-  IconDots,
-  IconGitBranch,
-  IconTrash,
-  IconPencil,
-} from "@tabler/icons-react";
+import { IconDots, IconGitBranch, IconTrash, IconPencil } from "@vvedantb/ui/icons";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { RepoLabelDialog } from "@/lib/components/RepoLabelDialog";
 import { appLeafName, repoDisplayLabel } from "@/lib/utils/repoGrouping";

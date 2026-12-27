@@ -8,7 +8,7 @@ import {
   IconClock,
   IconPlayerStop,
   IconX,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 
 type SeededAppResult = {
   repoId: Id<"githubRepos">;

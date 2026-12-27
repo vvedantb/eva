@@ -4,7 +4,7 @@ import {
   feedbackSourceLabel,
   type FeedbackListRow,
 } from "@eva/shared/chatFeedback";
-import { IconThumbDown, IconThumbUp } from "@tabler/icons-react";
+import { IconThumbDown, IconThumbUp } from "@vvedantb/ui/icons";
 import dayjs from "dayjs";
 import { chatSourceRoute } from "@/lib/components/sandbox/chatSource";
 

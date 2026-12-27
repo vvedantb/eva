@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconBookmark, IconBookmarkPlus, IconFileText, IconX } from "@tabler/icons-react-native";
+import { IconBookmark, IconBookmarkPlus, IconFileText, IconX } from "@vvedantb/native-ui/icons";
 import { Attachment, Attachments, PROMPT_INPUT_CHIP, PromptInputChip } from "@vvedantb/native-ui/ai";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetRow, SheetTitle } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";

@@ -1,5 +1,5 @@
 import { SignInButton, SignUpButton } from "@clerk/react";
-import { IconBrandGithub } from "@tabler/icons-react";
+import { IconBrandGithub } from "@vvedantb/ui/icons";
 import { Button } from "@vvedantb/ui";
 import { LandingTaskDetailMock } from "../LandingTaskDetailMock";
 import { EVA_GITHUB_URL, LANDING_AGENTS, LANDING_HERO } from "./landingContent";

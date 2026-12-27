@@ -1,5 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconX } from "@tabler/icons-react-native";
+import { IconX } from "@vvedantb/native-ui/icons";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { Pressable, Text, View } from "react-native";
 import { useScheme, XS_TRACKING } from "@/ui/theme";

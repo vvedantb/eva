@@ -1,5 +1,5 @@
 import { cn } from "@vvedantb/ui";
-import { IconHelpCircle } from "@tabler/icons-react";
+import { IconHelpCircle } from "@vvedantb/ui/icons";
 
 export function AwaitingAnswerMark({ className }: { className?: string }) {
   return (

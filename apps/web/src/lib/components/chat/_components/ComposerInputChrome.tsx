@@ -32,7 +32,7 @@ import {
   MentionTextarea,
   type MentionTextareaHandle,
 } from "@/lib/components/chat/MentionTextarea";
-import { IconPlayerStop } from "@tabler/icons-react";
+import { IconPlayerStop } from "@vvedantb/ui/icons";
 import { composerBeamActive } from "@eva/shared/instantSend";
 import { useId, type RefObject } from "react";
 import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";

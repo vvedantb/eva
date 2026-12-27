@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Button, Popover, PopoverContent, PopoverTrigger, cn } from "@vvedantb/ui";
-import { IconStack2 } from "@tabler/icons-react";
+import { IconStack2 } from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { TONE_TEXT_CLASS } from "./prOverviewMeta";

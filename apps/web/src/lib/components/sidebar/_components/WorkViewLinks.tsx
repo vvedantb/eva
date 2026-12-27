@@ -1,4 +1,4 @@
-import { IconLayoutKanban, IconTimeline } from "@tabler/icons-react";
+import { IconLayoutKanban, IconTimeline } from "@vvedantb/ui/icons";
 import { PinnedViewLink } from "@/lib/components/sidebar/_components/PinnedViewLink";
 import { useWorkView } from "@/lib/components/sidebar/useWorkView";
 import {

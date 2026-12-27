@@ -10,11 +10,7 @@ import {
   UnreadDot,
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
-import {
-  IconGitFork,
-  IconGitPullRequest,
-  IconPencil,
-} from "@tabler/icons-react";
+import { IconGitFork, IconGitPullRequest, IconPencil } from "@vvedantb/ui/icons";
 import { prStateLabel, type PrState } from "@eva/shared";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import {

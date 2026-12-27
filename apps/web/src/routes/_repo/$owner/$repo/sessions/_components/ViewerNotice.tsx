@@ -1,4 +1,4 @@
-import { IconFileText } from "@tabler/icons-react";
+import { IconFileText } from "@vvedantb/ui/icons";
 
 export function ViewerNotice({ message }: { message: string }) {
   return (

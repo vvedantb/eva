@@ -3,7 +3,7 @@ import { patchLoadedQuery } from "@vvedantb/server";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { Button, Input, SettingsField, SettingsSection } from "@vvedantb/ui";
-import { IconPhoto } from "@tabler/icons-react";
+import { IconPhoto } from "@vvedantb/ui/icons";
 import { useDraftField } from "@eva/shared/draftField";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { useRepo } from "@/lib/contexts/RepoContext";

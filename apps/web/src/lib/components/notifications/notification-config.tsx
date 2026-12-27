@@ -12,7 +12,7 @@ import {
   IconGitMerge,
   IconGitPullRequestClosed,
   IconMessageQuestion,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { Avatar, AvatarFallback } from "@vvedantb/ui";
 import type { BadgeProps } from "@vvedantb/ui";
 import type { FunctionReturnType } from "convex/server";

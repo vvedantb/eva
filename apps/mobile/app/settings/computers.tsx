@@ -9,7 +9,7 @@ import {
   type SetupSystem,
 } from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
-import { IconDeviceLaptop, IconPencil, IconStar, IconStarOff, IconTrash } from "@tabler/icons-react-native";
+import { IconDeviceLaptop, IconPencil, IconStar, IconStarOff, IconTrash } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsSection, SettingsToggleRow } from "@vvedantb/native-ui/layout";

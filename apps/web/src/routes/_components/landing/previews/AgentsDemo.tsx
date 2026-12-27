@@ -1,4 +1,4 @@
-import { IconCheck, IconChevronDown, IconKey } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown, IconKey } from "@vvedantb/ui/icons";
 import {
   Badge,
   Bar,

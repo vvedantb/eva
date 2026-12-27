@@ -26,10 +26,10 @@ import {
   IconTicket,
   IconTool,
   IconTrash,
-} from "@tabler/icons-react";
+  type Icon,
+} from "@vvedantb/ui/icons";
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import type { Icon } from "@tabler/icons-react";
 import {
   describeTrigger,
   type HubAutomation,

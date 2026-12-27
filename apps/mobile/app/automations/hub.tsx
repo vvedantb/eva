@@ -23,7 +23,7 @@ import {
   IconTool,
   IconTrash,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { goBackOrShowSection } from "@/ui/sectionIndex";
 import { Button, CenteredSpinner, EmptyState, HeaderIconButton, SheetRow } from "@vvedantb/native-ui/primitives";

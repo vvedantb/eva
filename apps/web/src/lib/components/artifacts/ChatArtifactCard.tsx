@@ -2,11 +2,7 @@ import { useRef, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { Button, Spinner, Surface, tokenTransition } from "@vvedantb/ui";
-import {
-  IconExternalLink,
-  IconLayoutDashboard,
-  IconMaximize,
-} from "@tabler/icons-react";
+import { IconExternalLink, IconLayoutDashboard, IconMaximize } from "@vvedantb/ui/icons";
 import { m } from "motion/react";
 import { ArtifactContent } from "./ArtifactViewer";
 import { openArtifactInNewTab } from "./_open";

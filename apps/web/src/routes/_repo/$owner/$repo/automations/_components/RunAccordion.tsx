@@ -23,7 +23,7 @@ import {
   IconChevronRight,
   IconExternalLink,
   IconPlayerStop,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import dayjs from "@eva/shared/dates";
 import { formatDuration } from "@eva/shared/duration";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";

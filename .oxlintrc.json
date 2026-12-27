@@ -52,6 +52,7 @@
     "vvedantb/no-tab-search-param": "error",
     "vvedantb/no-href-redirect": "error",
     "eva/no-async-route-loader": "error",
+    "eva/own-icons": "error",
     "eva/no-live-picker-query": "error",
     "eva/no-repo-access-for-session": "error",
     "vvedantb/convex-no-collect-in-query": "error",

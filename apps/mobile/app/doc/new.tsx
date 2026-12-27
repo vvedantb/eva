@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { PRD_UPLOAD_EXTENSIONS, prdTitleFromContent, prdTitleFromFileName } from "@eva/shared/docAuthoring";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconUpload } from "@tabler/icons-react-native";
+import { IconUpload } from "@vvedantb/native-ui/icons";
 import { goBackOrShowSection } from "@/ui/sectionIndex";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, EmptyState, KeyboardAvoidingView, Textarea } from "@vvedantb/native-ui/primitives";

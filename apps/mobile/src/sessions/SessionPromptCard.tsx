@@ -4,7 +4,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { WITH_COORDINATOR_LABEL, type ProjectTaskRow } from "@eva/shared/projectView";
 import { promptCardAction } from "@eva/shared/quickTaskSessionPage";
 import { canEditTaskText, taskTextLockReason } from "@eva/shared/taskDetail";
-import { IconCalendarClock } from "@tabler/icons-react-native";
+import { IconCalendarClock } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";

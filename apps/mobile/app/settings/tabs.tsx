@@ -2,7 +2,7 @@ import { api, type Doc, type Id } from "@eva/backend";
 import { appTabNameError, parseAppTabPort, slugifyAppTabName } from "@eva/shared/appTabSlug";
 import { useDraftField } from "@eva/shared/draftField";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconLayoutNavbar, IconTrash } from "@tabler/icons-react-native";
+import { IconLayoutNavbar, IconTrash } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsField, SettingsSection } from "@vvedantb/native-ui/layout";

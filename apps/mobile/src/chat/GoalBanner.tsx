@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { CLEAR_GOAL_COMMAND, goalDetail, goalStatusLabel } from "@eva/shared/agentGoal";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconTargetArrow, IconX } from "@tabler/icons-react-native";
+import { IconTargetArrow, IconX } from "@vvedantb/native-ui/icons";
 import { Badge, Button } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";

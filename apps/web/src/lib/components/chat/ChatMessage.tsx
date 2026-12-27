@@ -50,13 +50,7 @@ import {
 import { SystemAlertMessage } from "@/lib/components/SystemAlertMessage";
 import { UserMessageAttachments } from "@/lib/components/chat/imageAttachments";
 import { IconEva } from "@vvedantb/ui/brand";
-import {
-  IconGitFork,
-  IconMessages,
-  IconLink,
-  IconQuote,
-  IconPlayerStop,
-} from "@tabler/icons-react";
+import { IconGitFork, IconMessages, IconLink, IconQuote, IconPlayerStop } from "@vvedantb/ui/icons";
 import {
   copyMessageLink,
   useShowMessage,
