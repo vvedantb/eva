@@ -15,7 +15,6 @@ async function fixture(options: {
   entity?: "session" | "task" | "project";
   siblingHidden?: boolean;
   siblingConnectedFalse?: boolean;
-  siblingExcluded?: boolean;
   siblingOwnedByConnector?: boolean;
   ownerInTeam?: boolean;
 }) {
@@ -65,7 +64,6 @@ async function fixture(options: {
         : { teamId }),
       ...(options.siblingHidden ? { hidden: true } : {}),
       ...(options.siblingConnectedFalse ? { connected: false } : {}),
-      ...(options.siblingExcluded ? { sandboxReadExcluded: true } : {}),
     });
 
     await ctx.db.insert("sandboxGitCredentials", {
@@ -224,30 +222,6 @@ describe("resolveCredentialRequest — sibling repositories", () => {
       kind: "denied",
       reason: "no access to AcmeOrg/design-system",
     });
-  });
-
-  test("sandboxReadExcluded on any app row denies the whole repository", async () => {
-    const { t, ids } = await fixture({});
-    await t.run(async (ctx) => {
-      await ctx.db.insert("githubRepos", {
-        owner: "AcmeOrg",
-        name: "design-system",
-        installationId: 2,
-        githubId: 222,
-        rootDirectory: "packages/tokens",
-        teamId: ids.teamId,
-        sandboxReadExcluded: true,
-      });
-    });
-    expect(await resolve(t, "AcmeOrg/design-system.git")).toEqual({
-      kind: "denied",
-      reason: "no access to AcmeOrg/design-system",
-    });
-  });
-
-  test("opt-out set on the requested row itself is denied", async () => {
-    const { t } = await fixture({ siblingExcluded: true });
-    expect((await resolve(t, "AcmeOrg/design-system")).kind).toBe("denied");
   });
 
   test("hidden-only sibling is denied", async () => {

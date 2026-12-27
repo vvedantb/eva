@@ -44,7 +44,7 @@ export default function DiffScreen() {
       />
       <PrDiffGate state={state}>
         {(diff) => (
-          <PrFileDiff pr={pr} diff={diff} path={file} onPathChange={(path) => router.setParams({ file: path })} commentable />
+          <PrFileDiff pr={pr} diff={diff} path={file} onPathChange={(path) => router.setParams({ file: path })} />
         )}
       </PrDiffGate>
     </View>

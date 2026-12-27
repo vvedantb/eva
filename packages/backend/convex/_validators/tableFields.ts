@@ -717,7 +717,6 @@ export const sessionFields = {
   lastPersonMessageAt: v.optional(v.number()),
   agentBrowsingAt: v.optional(v.number()),
   sandboxSetupPending: v.optional(v.boolean()),
-  restoringUntil: v.optional(v.number()),
   sandboxServicesPending: v.optional(v.boolean()),
   watchedByAve: v.optional(v.id("aveThreads")),
   sandboxBranch: v.optional(v.string()),
@@ -868,7 +867,6 @@ export const githubRepoFields = {
   defaultFastMode: v.optional(v.boolean()),
   sessionsVncEnabled: v.optional(v.boolean()),
   sessionsVscodeEnabled: v.optional(v.boolean()),
-  sandboxReadExcluded: v.optional(v.boolean()),
   agentMemoryEnabled: v.optional(v.boolean()),
   sandboxSize: v.optional(sandboxSizeValidator),
   sandboxProvider: v.optional(sandboxProviderValidator),
@@ -978,6 +976,7 @@ export const projectEstimateFields = {
 };
 
 export const projectFields = {
+  hasInboxSources: v.optional(v.boolean()),
   ...entityNumIdFields,
   personal: v.optional(v.literal(true)),
   archivedAt: v.optional(v.number()),
@@ -1037,6 +1036,10 @@ export const automationTriggerValidator = v.union(
 );
 
 export const automationFields = {
+  inboxEmail: v.optional(v.union(v.null(), v.object({
+    status: v.union(v.literal("draft"), v.literal("failed")),
+    at: v.number(),
+  }))),
   ...entityNumIdFields,
   ...softDeleteFields,
   repoId: v.id("githubRepos"),

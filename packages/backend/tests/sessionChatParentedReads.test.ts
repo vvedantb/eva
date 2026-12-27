@@ -2,7 +2,6 @@ import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
 
@@ -47,7 +46,7 @@ async function fixture() {
       content: "Seed the invoices table",
       timestamp: 1_000,
     });
-    const mainReplyId = await ctx.db.insert("messages", {
+    await ctx.db.insert("messages", {
       parentId: mainChatId,
       role: "assistant",
       content: "Seeded 12 invoices.",
@@ -61,7 +60,7 @@ async function fixture() {
       content: "Add a test",
       timestamp: 3_000,
     });
-    const sideReplyId = await ctx.db.insert("messages", {
+    await ctx.db.insert("messages", {
       parentId: sideChatId,
       role: "assistant",
       content: "Added a test.",
@@ -69,84 +68,12 @@ async function fixture() {
       beforeSha: "bbb",
       afterSha: "ccc",
     });
-    return { userId, repoId, sessionId, mainChatId, sideChatId, mainReplyId, sideReplyId };
+    return { userId, repoId, sessionId, mainChatId, sideChatId };
   });
   return { t, asUser: t.withIdentity({ subject: CLERK_ID }), ...ids };
 }
 
 describe("session reads go through its chats", () => {
-  test(
-    "restore accepts a reply from any chat of the session and numbers it within that chat",
-    async () => {
-      const f = await fixture();
-      const main = await f.t.query(internal.sessions.getRevertContext, {
-        sessionId: f.sessionId,
-        messageId: f.mainReplyId,
-      });
-      expect(main).toMatchObject({
-        status: "ok",
-        beforeSha: "aaa",
-        turnNumber: 1,
-        chatId: f.mainChatId,
-      });
-      const side = await f.t.query(internal.sessions.getRevertContext, {
-        sessionId: f.sessionId,
-        messageId: f.sideReplyId,
-      });
-      expect(side).toMatchObject({
-        status: "ok",
-        turnNumber: 1,
-        chatId: f.sideChatId,
-      });
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "restore refuses while any chat of the session has a turn open",
-    async () => {
-      const f = await fixture();
-      await f.t.run(async (ctx) =>
-        openSessionChatTurn(ctx, {
-          chatId: f.sideChatId,
-          sessionId: f.sessionId,
-          streamingEntityId: String(f.sideChatId),
-          model: "claude:sonnet",
-          repoId: f.repoId,
-        }),
-      );
-      const context = await f.t.query(internal.sessions.getRevertContext, {
-        sessionId: f.sessionId,
-        messageId: f.mainReplyId,
-      });
-      expect(context.status).toBe("turn_open");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "restore rejects a message from another session",
-    async () => {
-      const f = await fixture();
-      const otherSessionId = await f.t.run(async (ctx) =>
-        insertStandaloneSession(ctx.db, {
-          repoId: f.repoId,
-          userId: f.userId,
-          title: "Other",
-          status: "active",
-          numId: 2,
-        }),
-      );
-      await expect(
-        f.t.query(internal.sessions.getRevertContext, {
-          sessionId: otherSessionId,
-          messageId: f.mainReplyId,
-        }),
-      ).rejects.toThrow("Message not found");
-    },
-    TIMEOUT_MS,
-  );
-
   test(
     "title regeneration reads the Main chat",
     async () => {

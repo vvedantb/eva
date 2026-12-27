@@ -220,48 +220,6 @@ test(
   TIMEOUT_MS,
 );
 
-describe("while the workspace is restored", () => {
-  test(
-    "an agent without a daemon waits for the files",
-    async () => {
-      vi.useRealTimers();
-      const f = await fixture();
-      const args = { sessionId: f.sessionId };
-      await f.t.mutation(internal.sessions.beginRestore, {
-        ...args,
-        repoCount: 1,
-      });
-      let waiting = true;
-      const wait = f.t
-        .action(internal.sessionWorkflow.waitForSessionSetup, args)
-        .then(() => {
-          waiting = false;
-        });
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      const waitedForFiles = waiting;
-      await f.t.mutation(internal.sessions.finishRestore, args);
-      await wait;
-      expect(waitedForFiles).toBe(true);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "a restore of several repos keeps its hold until the last one can finish",
-    async () => {
-      vi.useFakeTimers();
-      const f = await fixture();
-      const args = { sessionId: f.sessionId, repoCount: 4 };
-      expect(await f.t.mutation(internal.sessions.beginRestore, args)).toBe(true);
-      vi.advanceTimersByTime(4 * 2 * 60_000);
-      expect(await f.t.mutation(internal.sessions.beginRestore, args)).toBe(false);
-      vi.advanceTimersByTime(2 * 60_000);
-      expect(await f.t.mutation(internal.sessions.beginRestore, args)).toBe(true);
-    },
-    TIMEOUT_MS,
-  );
-});
-
 test(
   "a recap whose writer died can be asked for again",
   async () => {

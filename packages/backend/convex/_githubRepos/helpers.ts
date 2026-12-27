@@ -141,7 +141,10 @@ export async function gatherAccessibleRepos(
           readAllPages((cursor) =>
             pagedReader(db)
               .query("githubRepos")
-              .withIndex("by_team", (q) => q.eq("teamId", m.teamId))
+              .withIndex("by_team_hidden", (q) => {
+                const team = q.eq("teamId", m.teamId);
+                return includeHidden ? team : team.lt("hidden", true);
+              })
               .paginate({ cursor, numItems: READ_PAGE_SIZE }),
           ),
         ),
@@ -150,7 +153,10 @@ export async function gatherAccessibleRepos(
     readAllPages((cursor) =>
       pagedReader(db)
         .query("githubRepos")
-        .withIndex("by_connected_by", (q) => q.eq("connectedBy", userId))
+        .withIndex("by_connector_hidden", (q) => {
+          const owner = q.eq("connectedBy", userId);
+          return includeHidden ? owner : owner.lt("hidden", true);
+        })
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     ),
   ]);
@@ -160,7 +166,6 @@ export async function gatherAccessibleRepos(
   for (const repo of [...connectedRepos, ...teamRepoResults.flat()]) {
     if (seen.has(String(repo._id))) continue;
     seen.add(String(repo._id));
-    if (!includeHidden && repo.hidden === true) continue;
     repos.push(repo);
   }
   return repos;

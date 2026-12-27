@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
+import { WSL_LINUX } from "../computer-runner/wslLinux.ts";
 import { checkBuildTypes } from "./check-build-types.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -52,7 +53,9 @@ const SETUP_FILES = {
 const scripts = Object.fromEntries(
   Object.entries(SETUP_FILES).map(([name, file]) => [
     name,
-    readFileSync(`${root}computer-setup/${file}`, "utf8").replace(/\r\n?/g, "\n"),
+    readFileSync(`${root}computer-setup/${file}`, "utf8")
+      .replace(/\r\n?/g, "\n")
+      .replace("__WSL_LINUX__\n", () => WSL_LINUX),
   ]),
 );
 writeFileSync(

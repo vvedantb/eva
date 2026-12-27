@@ -57,6 +57,7 @@ import {
   CHROME_RUNTIME_LIBRARY_PACKAGES,
   CORE_TOOLCHAIN_PACKAGES,
   PACKAGE_HELPER_SCRIPT,
+  SUPABASE_CLI_VERSION,
   pkgInstall,
 } from "./_sandbox_runtime/packageManager";
 import { errorMessage } from "@vvedantb/server";
@@ -64,7 +65,6 @@ import { errorMessage } from "@vvedantb/server";
 const SEED_PREP_LABEL_KEY = SANDBOX_TAG.purpose;
 const SEED_PREP_LABEL_VALUE = "snapshot-seed-prep";
 
-const SUPABASE_CLI_VERSION = "2.90.0";
 const GH_CLI_VERSION = "2.72.0";
 const GITHUB_RELEASE_CURL =
   "curl -fSL --http1.1 --retry 5 --retry-delay 5 --retry-all-errors";
@@ -207,8 +207,9 @@ const CLOUD_DOCKER_LINES = [
  *
  * `onComputer` is for a person's own computer. It runs the same commands with the
  * same seed-only variables, so its owner can read those and the data. Its image
- * has the tools already and no Docker. So a startup or seed command that needs
- * Docker fails there, which leaves only the data out.
+ * has the tools already, and its Docker starts with the first command that uses it.
+ * The save copies what Docker holds, so nothing needs a dump. A startup or seed
+ * command that fails there leaves only the data out.
  */
 export const launchSeedRun = internalAction({
   args: {

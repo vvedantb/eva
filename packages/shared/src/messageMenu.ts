@@ -1,5 +1,4 @@
 import type { FeedbackSentiment } from "./chatFeedback";
-import { DIFF_TURN_LABEL, restoreTurnLabel } from "./turnCheckpoint";
 
 export const MESSAGE_MENU_ACTIONS = [
   "quote-reply",
@@ -12,8 +11,6 @@ export const MESSAGE_MENU_ACTIONS = [
   "copy-link",
   "fork",
   "retry",
-  "turn-diff",
-  "turn-restore",
   "delete",
 ] as const;
 
@@ -21,7 +18,7 @@ export const MESSAGE_MENU_BUTTON_LABEL = "Message actions";
 
 export type MessageMenuActionKey = (typeof MESSAGE_MENU_ACTIONS)[number];
 
-const LABELS: Record<Exclude<MessageMenuActionKey, "turn-restore">, string> = {
+const LABELS: Record<MessageMenuActionKey, string> = {
   "quote-reply": "Reply",
   reply: "Reply in thread",
   "rate-positive": "Good reply",
@@ -33,11 +30,10 @@ const LABELS: Record<Exclude<MessageMenuActionKey, "turn-restore">, string> = {
   fork: "Fork from here",
   retry: "Retry",
   delete: "Delete",
-  "turn-diff": DIFF_TURN_LABEL,
 };
 
-export function messageMenuLabel(key: MessageMenuActionKey, sandboxRunning = true): string {
-  return key === "turn-restore" ? restoreTurnLabel(sandboxRunning) : LABELS[key];
+export function messageMenuLabel(key: MessageMenuActionKey): string {
+  return LABELS[key];
 }
 
 export function sortMessageMenuActions<T extends { key: MessageMenuActionKey }>(actions: readonly T[]): T[] {

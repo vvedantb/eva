@@ -187,6 +187,9 @@ export const post = authMutation({
     for (const row of stale) {
       await ctx.db.delete(row._id);
     }
+    const parent = chatMessageParentId(ctx.db, args.entityId);
+    const turn = parent && await findOpenTurn(ctx, parent);
+    if (turn?.activityId) await ctx.db.patch(turn.activityId, { unasked: undefined });
     await ctx.db.insert("pendingQuestions", {
       entityId: args.entityId,
       toolUseId: args.toolUseId,

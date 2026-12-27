@@ -86,6 +86,10 @@ interface MessageMenu {
 
 const NO_ITEMS: ChatMessageActionItem[] = [];
 
+function isRating(item: ChatMessageActionItem): boolean {
+  return MESSAGE_RATINGS.some((rating) => rating.action === item.key);
+}
+
 const MessageMenuContext = createContext<MessageMenu | null>(null);
 
 const TOOLBAR_CLASS =
@@ -230,9 +234,9 @@ export function ChatMessageContextMenu({
 }
 
 /**
- * A message's buttons: react, reply, and the dots for the other actions. They
- * show on hover or focus. Right-click opens every action in one menu, and
- * touch screens open it with a long press.
+ * A message's buttons: rate, react, reply, and the dots for the other actions.
+ * They show on hover or focus. Right-click opens the other actions in one menu.
+ * Touch screens have no hover, so their long-press menu also has the ratings.
  */
 export function ChatMessageToolbar({
   className,
@@ -245,15 +249,40 @@ export function ChatMessageToolbar({
   if (!menu) return null;
   const buttonClass = cn(TOOLBAR_BUTTON_CLASS, buttonClassName);
   const reply = menu.items.find((item) => item.key === "quote-reply");
+  const ratings = menu.items.filter(isRating);
   const rest = {
     ...menu,
     reactions: undefined,
-    items: menu.items.filter((item) => item !== reply),
+    items: menu.items.filter((item) => item !== reply && !isRating(item)),
   };
   const anchorAtButton = (event: SyntheticEvent<HTMLElement>) =>
     menu.anchorAt(event.currentTarget.getBoundingClientRect());
   return (
     <div className={cn(TOOLBAR_CLASS, className)}>
+      {ratings.map((item) => {
+        const label = item.checked ? "Remove rating" : item.label;
+        return (
+          <Tooltip key={item.key}>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={item.label}
+                aria-pressed={item.checked}
+                className={cn(buttonClass, item.checked && "text-foreground")}
+                onPointerDownCapture={anchorAtButton}
+                onKeyDownCapture={anchorAtButton}
+                onClick={item.onClick}
+              >
+                <span className="[&>svg]:size-3.5" aria-hidden>
+                  {item.icon}
+                </span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+          </Tooltip>
+        );
+      })}
       {menu.reactions ? (
         <ReactionPicker reactions={menu.reactions} buttonClassName={buttonClass} />
       ) : null}
@@ -348,7 +377,10 @@ function MessageMenuItems({
           {...(item.checked === undefined
             ? {}
             : { role: "menuitemcheckbox", "aria-checked": item.checked })}
-          className={item.key === "delete" ? "text-destructive" : undefined}
+          className={cn(
+            item.key === "delete" && "text-destructive",
+            isRating(item) && "pointer-fine:hidden",
+          )}
           onSelect={() => {
             if (item.movesFocus) menu.queueUntilMenuCloses(item.onClick);
             else item.onClick();

@@ -1,12 +1,15 @@
 import { createHash, randomInt } from "node:crypto";
 import { hostname } from "node:os";
-import { request, type IncomingMessage } from "node:http";
 import { z } from "zod";
 import { COMPUTER_CONTAINER_LABEL, type ComputerContainer } from "@eva/shared/computerProtocol";
+import { CHAT_COMMAND, DOCKER_DATA, SHARED_LAYERS } from "./chatDocker";
+import { afterCopy, inTurn } from "./copyTurns";
+import { DockerError, call, isStatus, open, readAll } from "./dockerApi";
+import { COPY_PREFIX, copyData, hasVolume, removeUnusedImages, removeVolume, volumesWith } from "./dockerData";
 import { DOCKERFILE } from "./image";
 import { LINK_KEY, hasOldConnector } from "./link";
+import { chatWalls, restartWslLinux, updateWslLinux } from "./walls";
 
-const SOCKET = "/var/run/docker.sock";
 const SUBNET_TRIES = 12;
 const TAR_BLOCK = 512;
 const EXEC_FRAME_HEADER = 8;
@@ -18,16 +21,6 @@ const EXEC_FRAME_HEADER = 8;
  */
 export class ContainerGoneError extends Error {}
 
-class DockerError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-const messageSchema = z.object({ message: z.string() });
 const idSchema = z.object({ Id: z.string() });
 const infoSchema = z.object({
   NCPU: z.number(),
@@ -39,11 +32,17 @@ const infoSchema = z.object({
 });
 const containerSchema = z.object({
   Id: z.string(),
+  Image: z.string(),
   State: z.object({ Running: z.boolean() }),
   Config: z.object({
     Labels: z.record(z.string(), z.string()).nullable(),
   }),
-  HostConfig: z.object({ NanoCpus: z.number(), Memory: z.number() }),
+  HostConfig: z.object({
+    NanoCpus: z.number(),
+    Memory: z.number(),
+    SecurityOpt: z.array(z.string()).nullish(),
+  }),
+  Mounts: z.array(z.object({ Name: z.string().optional(), Destination: z.string() })),
 });
 const imagesSchema = z.array(z.object({ RepoTags: z.array(z.string()) }));
 const listSchema = z.array(z.object({ Names: z.array(z.string()) }));
@@ -56,62 +55,6 @@ const diskSchema = z.object({
   BuildCache: z.array(z.object({ Size: z.number(), Shared: z.boolean() })).nullable(),
 });
 const execStateSchema = z.object({ ExitCode: z.number().nullable() });
-
-async function readAll(response: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of response) chunks.push(chunk);
-  return Buffer.concat(chunks);
-}
-
-function open(
-  method: string,
-  path: string,
-  body?: object | Buffer,
-): Promise<IncomingMessage> {
-  const payload = Buffer.isBuffer(body)
-    ? body
-    : body && Buffer.from(JSON.stringify(body));
-  return new Promise((resolve, reject) => {
-    const req = request(
-      {
-        socketPath: SOCKET,
-        method,
-        path,
-        headers: payload
-          ? {
-              "content-type": Buffer.isBuffer(body)
-                ? "application/x-tar"
-                : "application/json",
-              "content-length": payload.length,
-            }
-          : {},
-      },
-      resolve,
-    );
-    req.on("error", reject);
-    req.end(payload);
-  });
-}
-
-export async function call(
-  method: string,
-  path: string,
-  body?: object | Buffer,
-): Promise<string> {
-  const response = await open(method, path, body);
-  const text = (await readAll(response)).toString("utf8");
-  const status = response.statusCode ?? 0;
-  if (status < 400) return text;
-  let message = text;
-  try {
-    message = messageSchema.parse(JSON.parse(text)).message;
-  } catch {}
-  throw new DockerError(status, message);
-}
-
-function isStatus(error: unknown, status: number): boolean {
-  return error instanceof DockerError && error.status === status;
-}
 
 function oneFileTar(name: string, content: Buffer): Buffer {
   const header = Buffer.alloc(TAR_BLOCK);
@@ -136,6 +79,8 @@ const IMAGE = `${IMAGE_NAME}:${IMAGE_VERSION}`;
 const IMAGE_NAME_BEFORE_LINKS = "eva-chat";
 const SNAPSHOT_IMAGE = `${IMAGE_NAME}-repos`;
 const SNAPSHOT_LABEL = `eva.snapshot=${LINK_KEY}`;
+const forkImage = (name: string) => `${SNAPSHOT_IMAGE}:${name}`;
+const snapshotVolume = (snapshot: string) => `${SNAPSHOT_IMAGE}-${snapshot}`;
 
 async function chatImages(): Promise<string[]> {
   const filters = encodeURIComponent(JSON.stringify({ reference: ["eva-chat*"] }));
@@ -158,6 +103,33 @@ export async function ensureImage(): Promise<void> {
   }
   await removeImages(IMAGE);
 }
+
+async function builtImage(): Promise<string> {
+  const built = (await chatImages()).filter((tag) => tag.startsWith(`${IMAGE_NAME}:`));
+  const image = built.includes(IMAGE) ? IMAGE : built[0];
+  if (!image) throw new Error("The computer still prepares the sandbox image. Try again in some minutes.");
+  return image;
+}
+
+/**
+ * Tries if chats can have a Docker of their own here. Eva's Linux on Windows from an
+ * older set-up is not ready for that: it gets the new scripts, and starts again at once
+ * when no chat is awake, or else with the computer.
+ */
+export async function prepareWalls(): Promise<void> {
+  if (await allowsDocker()) return;
+  if (!isWslLinux(await dockerInfo()) || !(await updateWslLinux(IMAGE))) return;
+  restart = restartWhenIdle().finally(() => (restart = undefined));
+  await restart;
+}
+
+let restart: Promise<void> | undefined;
+
+async function restartWhenIdle(): Promise<void> {
+  if ((await chatNames(COMPUTER_CONTAINER_LABEL, "running")).length === 0) await restartWslLinux(IMAGE);
+}
+
+const allowsDocker = async () => Object.keys(await chatWalls(builtImage)).length > 0;
 
 async function buildImage(): Promise<void> {
   const log = await call(
@@ -229,12 +201,14 @@ async function dockerInfo(): Promise<z.infer<typeof infoSchema>> {
 const isDockerDesktop = (info: { OperatingSystem: string }) =>
   info.OperatingSystem === "Docker Desktop";
 
+const isWslLinux = (info: { OperatingSystem: string; KernelVersion: string }) =>
+  info.KernelVersion.includes("microsoft") && info.OperatingSystem.startsWith("Alpine");
+
 function platformName(info: { OperatingSystem: string; KernelVersion: string }): string {
-  if (isDockerDesktop(info) || !info.KernelVersion.includes("microsoft")) {
-    return info.OperatingSystem;
-  }
-  const inLinuxOfSetUp = info.OperatingSystem.startsWith("Alpine");
-  return inLinuxOfSetUp ? "Windows" : `${info.OperatingSystem} on Windows`;
+  if (isWslLinux(info)) return "Windows";
+  return isDockerDesktop(info) || !info.KernelVersion.includes("microsoft")
+    ? info.OperatingSystem
+    : `${info.OperatingSystem} on Windows`;
 }
 
 export async function systemInfo() {
@@ -297,29 +271,85 @@ interface NewContainer {
   labels: Record<string, string>;
 }
 
-async function createLimited(options: NewContainer, image: string): Promise<void> {
+interface Start {
+  image: string;
+  layersVolume?: string;
+}
+
+async function createLimited(options: NewContainer, from: Start): Promise<void> {
   const { NCPU, MemTotal } = await dockerInfo();
   const limits = {
     NanoCpus: Math.min(options.vcpus, NCPU) * 1e9,
     Memory: Math.min(options.memoryGb * 1024 ** 3, Math.floor(MemTotal * 0.8)),
   };
   try {
-    await createStarted(options, image, limits);
+    await createStarted(options, from, limits);
   } catch (error) {
     if (!isCgroupError(error)) throw error;
-    await createStarted(options, image, {});
+    await createStarted(options, from, {});
   }
+}
+
+async function orRemoveVolume<T>(name: string, work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    await removeVolume(name);
+    throw error;
+  }
+}
+
+async function whilePaused<T>(name: string, work: () => Promise<T>): Promise<T> {
+  return await inTurn(name, async () => {
+    if (!(await ownContainer(name)).State.Running) return await work();
+    await call("POST", `/containers/${name}/pause`);
+    try {
+      return await work();
+    } finally {
+      await call("POST", `/containers/${name}/unpause`);
+    }
+  });
+}
+
+/**
+ * A connector that ended in the middle of a copy left that chat paused, the copy at
+ * work, and volumes and images that no chat has.
+ */
+export async function cleanUpCopies(computerId: string): Promise<void> {
+  const label = `${COMPUTER_CONTAINER_LABEL}=${computerId}`;
+  await removeChats((await chatNames(label, "all")).filter((name) => name.startsWith(COPY_PREFIX)));
+  const unused = await volumesWith({ label: [label], dangling: ["true"] });
+  for (const name of unused) if (!name.startsWith(SNAPSHOT_IMAGE)) await removeVolume(name);
+  const forks = (await chatImages()).filter((tag) => tag.startsWith(forkImage("eva-")));
+  for (const image of forks) await removeForkImage(image);
+  await freeSnapshots();
+  for (const name of await chatNames(label, "paused")) {
+    await call("POST", `/containers/${name}/unpause`).catch((error) => console.error(`resume ${name}: ${error}`));
+  }
+}
+
+async function removeForkImage(image: string): Promise<void> {
+  await call("DELETE", `/images/${image}?force=true`).catch((error) => console.error(`remove ${image}: ${error}`));
+}
+
+async function copyChat(source: string, { name, labels }: NewContainer): Promise<Start> {
+  const { Image, Mounts } = await ownContainer(source);
+  return await whilePaused(source, async () => {
+    await copyData({ from: source, to: name, labels, image: Image, shareLayers: false });
+    await orRemoveVolume(name, commitAs(source, name));
+    return { image: forkImage(name), layersVolume: Mounts.find(({ Destination }) => Destination === SHARED_LAYERS)?.Name };
+  });
 }
 
 export async function create(
   options: NewContainer & { copyOf?: string },
 ): Promise<ComputerContainer> {
-  const image = options.copyOf ? await copyImage(options.copyOf) : IMAGE;
+  const from = options.copyOf ? await copyChat(options.copyOf, options) : { image: IMAGE };
   try {
-    await createLimited(options, image);
+    await orRemoveVolume(options.name, createLimited(options, from));
   } finally {
     if (options.copyOf) {
-      await call("DELETE", `/images/${image}?noprune=true`).catch(() => undefined);
+      await removeForkImage(from.image);
     }
   }
   return await inspect(options.name);
@@ -328,7 +358,12 @@ export async function create(
 export async function restore(
   options: NewContainer & { snapshot: string },
 ): Promise<ComputerContainer> {
-  await createLimited(options, `${SNAPSHOT_IMAGE}:${options.snapshot}`);
+  const { name, labels, snapshot } = options;
+  const image = `${SNAPSHOT_IMAGE}:${snapshot}`;
+  const layersVolume = snapshotVolume(snapshot);
+  const hasDocker = await hasVolume(layersVolume);
+  if (hasDocker) await copyData({ from: layersVolume, to: name, labels, image, shareLayers: true });
+  await orRemoveVolume(name, createLimited(options, hasDocker ? { image, layersVolume } : { image }));
   return await inspect(options.name);
 }
 
@@ -344,21 +379,32 @@ export async function saveSnapshot(name: string, snapshot: string): Promise<void
   await saving;
 }
 
-async function commit(name: string, snapshot: string): Promise<void> {
-  if ((await chatImages()).includes(`${SNAPSHOT_IMAGE}:${snapshot}`)) return;
-  await ownContainer(name);
+async function commitAs(name: string, tag: string): Promise<void> {
   const query = new URLSearchParams({
     container: name,
     repo: SNAPSHOT_IMAGE,
-    tag: snapshot,
+    tag,
     changes: `LABEL ${SNAPSHOT_LABEL}`,
+    pause: "false",
   });
   await call("POST", `/commit?${query}`, {});
 }
 
+async function commit(name: string, snapshot: string): Promise<void> {
+  if ((await chatImages()).includes(`${SNAPSHOT_IMAGE}:${snapshot}`)) return;
+  const { Image: image, Config } = await ownContainer(name);
+  const [key = "", value = ""] = SNAPSHOT_LABEL.split("=");
+  const labels = { ...Config.Labels, [key]: value };
+  await whilePaused(name, async () => {
+    await copyData({ from: name, to: snapshotVolume(snapshot), labels, image, shareLayers: false });
+    await commitAs(name, snapshot);
+  });
+}
+
 /**
  * Chats that started from the snapshot go on. Its disk space comes back after the
- * last one. Eva can stop to wait for a slow save, so that one ends first.
+ * last one. Eva can stop to wait for a slow save, so that one ends first. Another save
+ * can end during the clean-up, so the list of volumes comes before that of the saves.
  */
 export async function forgetSnapshot(snapshot: string): Promise<void> {
   await saves.get(snapshot)?.catch(() => undefined);
@@ -369,10 +415,14 @@ export async function forgetSnapshot(snapshot: string): Promise<void> {
 }
 
 async function freeSnapshots(): Promise<void> {
-  const filters = JSON.stringify({ dangling: ["true"], label: [SNAPSHOT_LABEL] });
-  await call("POST", `/images/prune?filters=${encodeURIComponent(filters)}`).catch((error) =>
-    console.error(`free snapshots: ${error}`),
-  );
+  const unused = { label: [SNAPSHOT_LABEL], dangling: ["true"] };
+  await removeUnusedImages(unused);
+  const volumes = await volumesWith(unused);
+  const saving = [...saves.keys()].map(snapshotVolume);
+  const saved = (await chatImages()).map((tag) => tag.replace(":", "-"));
+  for (const volume of volumes) {
+    if (!saving.includes(volume) && !saved.includes(volume)) await removeVolume(volume);
+  }
 }
 
 function isCgroupError(error: unknown): boolean {
@@ -381,19 +431,24 @@ function isCgroupError(error: unknown): boolean {
 
 async function createStarted(
   { name, labels }: { name: string; labels: Record<string, string> },
-  image: string,
+  { image, layersVolume }: Start,
   limits: { NanoCpus?: number; Memory?: number },
 ): Promise<void> {
   await createNetwork(name);
   try {
     await call("POST", `/containers/create?name=${name}`, {
       Image: image,
-      Cmd: ["sleep", "infinity"],
+      Cmd: CHAT_COMMAND,
       Labels: labels,
       HostConfig: {
         Init: true,
         NetworkMode: name,
         ShmSize: 1024 ** 3,
+        Mounts: [
+          { Type: "volume", Source: name, Target: DOCKER_DATA, VolumeOptions: { Labels: labels } },
+          ...(layersVolume ? [{ Type: "volume", Source: layersVolume, Target: SHARED_LAYERS, ReadOnly: true }] : []),
+        ],
+        ...(await chatWalls(builtImage)),
         ...limits,
       },
     });
@@ -405,28 +460,26 @@ async function createStarted(
   }
 }
 
-async function copyImage(source: string): Promise<string> {
-  await ownContainer(source);
-  const { Id } = idSchema.parse(
-    JSON.parse(await call("POST", `/commit?container=${source}&pause=true`, {})),
-  );
-  return Id;
-}
-
 export async function start(name: string): Promise<void> {
-  await ownContainer(name);
+  await Promise.all([afterCopy(name), restart]);
+  const { HostConfig } = await ownContainer(name);
+  if (HostConfig.SecurityOpt?.length && !(await allowsDocker())) {
+    throw new Error("This chat has its own Docker, and the computer cannot keep it inside now. Restart the computer, then try again.");
+  }
   await call("POST", `/containers/${name}/start`);
 }
 
 export async function stop(name: string): Promise<void> {
+  await afterCopy(name);
   await ownContainer(name);
-  await call("POST", `/containers/${name}/stop?t=5`);
+  await call("POST", `/containers/${name}/stop?t=20`);
 }
 
-async function chatNames(label: string, which: "running" | "all"): Promise<string[]> {
-  const filters = encodeURIComponent(JSON.stringify({ label: [label] }));
+async function chatNames(label: string, which: "running" | "paused" | "all"): Promise<string[]> {
+  const status = which === "all" ? {} : { status: [which] };
+  const filters = encodeURIComponent(JSON.stringify({ label: [label], ...status }));
   const chats = listSchema.parse(
-    JSON.parse(await call("GET", `/containers/json?all=${which === "all"}&filters=${filters}`)),
+    JSON.parse(await call("GET", `/containers/json?all=true&filters=${filters}`)),
   );
   return chats.map(({ Names }) => (Names[0] ?? "").replace(/^\//, ""));
 }
@@ -449,7 +502,9 @@ export async function removeChatsInFolders(computerId: string): Promise<void> {
 
 /** Deletes the chats of one linked computer with their files, and the images. */
 export async function removeEverything(computerId: string): Promise<void> {
-  await removeChats(await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "all"));
+  const label = `${COMPUTER_CONTAINER_LABEL}=${computerId}`;
+  await removeChats(await chatNames(label, "all"));
+  for (const volume of await volumesWith({ label: [label] })) await removeVolume(volume);
   await removeImages();
   const snapshots = (await chatImages()).filter((tag) => tag.startsWith(`${SNAPSHOT_IMAGE}:`));
   for (const tag of snapshots) {
@@ -473,9 +528,10 @@ export async function stopChats(names: string[]): Promise<void> {
 }
 
 export async function remove(name: string): Promise<void> {
+  await afterCopy(name);
   await ownContainer(name);
   await call("DELETE", `/containers/${name}?force=true&v=true`);
-  await removeNetwork(name);
+  await Promise.all([removeVolume(name), removeNetwork(name)]);
   await freeSnapshots();
 }
 
@@ -491,11 +547,29 @@ function joinFrames(stream: Buffer): string {
   return Buffer.concat(parts).toString("utf8");
 }
 
-export async function exec(
-  name: string,
-  script: string,
-  options: { timeoutSeconds: number; detached: boolean },
-): Promise<{ exitCode: number; output: string }> {
+interface ExecOptions {
+  timeoutSeconds: number;
+  detached: boolean;
+}
+
+interface ExecResult {
+  exitCode: number;
+  output: string;
+}
+
+/** A copy can pause the chat just before the command. Docker then refuses it, so it starts after the copy. */
+export async function exec(name: string, script: string, options: ExecOptions): Promise<ExecResult> {
+  await afterCopy(name);
+  try {
+    return await execOnce(name, script, options);
+  } catch (error) {
+    if (!isStatus(error, 409)) throw error;
+    await afterCopy(name);
+    return await execOnce(name, script, options);
+  }
+}
+
+async function execOnce(name: string, script: string, options: ExecOptions): Promise<ExecResult> {
   const container = await ownContainer(name);
   if (!container.State.Running) throw new Error("the sandbox is stopped");
   const { Id } = idSchema.parse(
@@ -515,7 +589,8 @@ export async function exec(
     Tty: false,
   });
   const stream = await readAll(response);
-  if ((response.statusCode ?? 0) >= 400) throw new Error(stream.toString("utf8"));
+  const status = response.statusCode ?? 0;
+  if (status >= 400) throw new DockerError(status, stream.toString("utf8"));
   if (options.detached) return { exitCode: 0, output: "" };
   const { ExitCode } = execStateSchema.parse(
     JSON.parse(await call("GET", `/exec/${Id}/json`)),

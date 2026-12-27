@@ -253,6 +253,7 @@ import type * as _migrations_backfillSessionChats from "../_migrations/backfillS
 import type * as _migrations_deleteRepos from "../_migrations/deleteRepos.js";
 import type * as _migrations_excludeConvexUrlFromSandbox from "../_migrations/excludeConvexUrlFromSandbox.js";
 import type * as _migrations_handTriageToEva from "../_migrations/handTriageToEva.js";
+import type * as _migrations_inbox from "../_migrations/inbox.js";
 import type * as _migrations_moveLegacyChatRows from "../_migrations/moveLegacyChatRows.js";
 import type * as _migrations_projectPersonalAccounts from "../_migrations/projectPersonalAccounts.js";
 import type * as _migrations_removeProjectIdField from "../_migrations/removeProjectIdField.js";
@@ -416,7 +417,6 @@ import type * as _sandbox_runtime_snapshotStates from "../_sandbox_runtime/snaps
 import type * as _sandbox_runtime_startupMarker from "../_sandbox_runtime/startupMarker.js";
 import type * as _sandbox_runtime_startupProgress from "../_sandbox_runtime/startupProgress.js";
 import type * as _sandbox_runtime_swap from "../_sandbox_runtime/swap.js";
-import type * as _sandbox_runtime_turnRevert from "../_sandbox_runtime/turnRevert.js";
 import type * as _sandbox_runtime_typecheckCommand from "../_sandbox_runtime/typecheckCommand.js";
 import type * as _sandbox_runtime_vercelAppPorts from "../_sandbox_runtime/vercelAppPorts.js";
 import type * as _sandbox_runtime_workspaceLayout from "../_sandbox_runtime/workspaceLayout.js";
@@ -952,6 +952,7 @@ declare const fullApi: ApiFromModules<{
   "_migrations/deleteRepos": typeof _migrations_deleteRepos;
   "_migrations/excludeConvexUrlFromSandbox": typeof _migrations_excludeConvexUrlFromSandbox;
   "_migrations/handTriageToEva": typeof _migrations_handTriageToEva;
+  "_migrations/inbox": typeof _migrations_inbox;
   "_migrations/moveLegacyChatRows": typeof _migrations_moveLegacyChatRows;
   "_migrations/projectPersonalAccounts": typeof _migrations_projectPersonalAccounts;
   "_migrations/removeProjectIdField": typeof _migrations_removeProjectIdField;
@@ -1115,7 +1116,6 @@ declare const fullApi: ApiFromModules<{
   "_sandbox_runtime/startupMarker": typeof _sandbox_runtime_startupMarker;
   "_sandbox_runtime/startupProgress": typeof _sandbox_runtime_startupProgress;
   "_sandbox_runtime/swap": typeof _sandbox_runtime_swap;
-  "_sandbox_runtime/turnRevert": typeof _sandbox_runtime_turnRevert;
   "_sandbox_runtime/typecheckCommand": typeof _sandbox_runtime_typecheckCommand;
   "_sandbox_runtime/vercelAppPorts": typeof _sandbox_runtime_vercelAppPorts;
   "_sandbox_runtime/workspaceLayout": typeof _sandbox_runtime_workspaceLayout;

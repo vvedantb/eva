@@ -6,13 +6,16 @@ export type OpenActivity = Pick<Doc<"turns">, "entityId" | "sessionId" | "repoId
 
 export async function openActivity(
   db: DatabaseReader,
-  scope: { repoId: Id<"githubRepos"> } | { sessionId: Id<"sessions"> },
+  scope: { repoId: Id<"githubRepos">; questionsOnly?: boolean } | { sessionId: Id<"sessions"> },
 ): Promise<OpenActivity[]> {
   const reader = pagedReader(db);
   const activity = reader.query("openTurnActivity");
   const turns = reader.query("turns");
   const current = "repoId" in scope
-    ? activity.withIndex("by_repo", q => q.eq("repoId", scope.repoId))
+    ? activity.withIndex("by_repo_unasked", q => {
+        const repo = q.eq("repoId", scope.repoId);
+        return scope.questionsOnly ? repo.eq("unasked", undefined) : repo;
+      })
     : activity.withIndex("by_session", q => q.eq("sessionId", scope.sessionId));
   const legacy = "repoId" in scope
     ? turns.withIndex("by_repo_open", q =>

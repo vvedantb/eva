@@ -468,6 +468,7 @@ export async function retryFailedTask(
   if (facts.halted !== "failed") {
     throw new Error("Only a task whose last run failed can be retried");
   }
+  if (!project.hasInboxSources) await ctx.db.patch(project._id, { hasInboxSources: true });
   await ctx.db.patch(sessionId, {
     coordinatorRetries: (session.coordinatorRetries ?? 0) + 1,
   });

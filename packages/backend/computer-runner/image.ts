@@ -1,3 +1,6 @@
+import { INSTALL_DOCKER } from "./chatDocker";
+import { SUPABASE_CLI_VERSION } from "../convex/_sandbox_runtime/packageManager";
+
 const NODE_VERSION = "v24.24.0";
 
 const PACKAGES = [
@@ -20,7 +23,8 @@ RUN arch=$(dpkg --print-architecture | sed s/amd64/x64/) \\
 RUN mkdir -p -m 755 /etc/apt/keyrings \\
  && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/github.gpg \\
  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/github.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \\
- && apt-get update && apt-get install -y --no-install-recommends gh && rm -rf /var/lib/apt/lists/*
+ && apt-get update && apt-get install -y --no-install-recommends gh && rm -rf /var/lib/apt/lists/*${INSTALL_DOCKER}
+RUN curl -fsSL https://github.com/supabase/cli/releases/download/v${SUPABASE_CLI_VERSION}/supabase_linux_$(dpkg --print-architecture).tar.gz | tar -xz -C /usr/bin supabase
 RUN python3 -m pip install --break-system-packages websockify \\
  && git clone -q --depth 1 https://github.com/novnc/noVNC.git /opt/novnc
 RUN sudo -H -u vercel-sandbox bash -c 'npm install -g pnpm yarn @anthropic-ai/claude-code @openai/codex agent-browser && npm cache clean --force'

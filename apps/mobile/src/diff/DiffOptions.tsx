@@ -4,9 +4,9 @@ import { HeaderIconButton, SheetRow, Spinner, MenuSheet } from "@vvedantb/native
 import { toast } from "@vvedantb/native-ui/toast";
 import { useState } from "react";
 import { useScheme } from "@/ui/theme";
-import { useIgnoreWhitespace, usePendingLineComments, type DiffRef } from "./prDiffStore";
+import { useIgnoreWhitespace, usePendingLineComments, type PrRef } from "./prDiffStore";
 
-export function DiffOptions({ pr, refreshing, onRefresh }: { pr: DiffRef; refreshing: boolean; onRefresh: () => void }) {
+export function DiffOptions({ pr, refreshing, onRefresh }: { pr: PrRef; refreshing: boolean; onRefresh: () => void }) {
   const scheme = useScheme();
   const [open, setOpen] = useState(false);
   const [ignoreWhitespace, setIgnoreWhitespace] = useIgnoreWhitespace();
