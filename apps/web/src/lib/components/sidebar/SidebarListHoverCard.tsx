@@ -5,7 +5,7 @@ import type { Id } from "@eva/backend";
 import { UserInitials } from "@eva/shared/user-initials";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
-import { IconGitBranch, IconGitFork } from "@tabler/icons-react";
+import { IconGitBranch, IconGitFork } from "@vvedantb/ui/icons";
 import { AppTag } from "@/lib/components/AppLogo";
 import { MachineLine } from "@/lib/components/computers/MachineLine";
 import { DynamicLink } from "@/lib/components/DynamicLink";

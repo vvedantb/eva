@@ -19,7 +19,8 @@ export async function awaitingAnswerEntityIdsForRepo(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
 ): Promise<ReadonlySet<string>> {
-  return awaitingAnswerIdsOf(db, await openActivity(db, { repoId }));
+  const turns = await openActivity(db, { repoId, questionsOnly: true });
+  return idsOfTurns(db, await askingTurns(db, turns));
 }
 
 export async function chatTurnFlagsForRepos(
@@ -52,42 +53,37 @@ export async function chatTurnFlagsForSessions(
   return flagsForTurns(db, turns);
 }
 
+// List consumers only display session flags. Resolving coordinator projects
+// would reread the full session for each running chat.
 async function flagsForTurns(db: DatabaseReader, turns: OpenActivity[]) {
-  const [openIds, awaitingAnswerIds] = await Promise.all([
-    idsOfTurns(db, turns),
-    awaitingAnswerIdsOf(db, turns),
-  ]);
-  return { openIds, awaitingAnswerIds };
+  const asking = await askingTurns(db, turns);
+  return { openIds: turnIds(turns), awaitingAnswerIds: turnIds(asking) };
 }
 
-async function awaitingAnswerIdsOf(
-  db: DatabaseReader,
-  turns: ReadonlyArray<OpenActivity>,
-): Promise<ReadonlySet<string>> {
+function turnIds(turns: ReadonlyArray<OpenActivity>) {
+  const ids = new Set<string>();
+  for (const turn of turns) {
+    ids.add(turn.entityId);
+    if (turn.sessionId) ids.add(turn.sessionId);
+  }
+  return ids;
+}
+
+async function askingTurns(db: DatabaseReader, turns: ReadonlyArray<OpenActivity>) {
   const asking = await Promise.all(
-    turns.map(async (turn) => {
-      return (await openQuestion(db, String(turn.entityId))) ? turn : null;
-    }),
+    turns.filter((turn) => !turn.unasked).map(async (turn) =>
+      (await openQuestion(db, String(turn.entityId))) ? turn : null,
+    ),
   );
-  return idsOfTurns(
-    db,
-    asking.filter((turn) => turn !== null),
-  );
+  return asking.filter((turn) => turn !== null);
 }
 
 async function idsOfTurns(
   db: DatabaseReader,
   turns: ReadonlyArray<OpenActivity>,
 ): Promise<ReadonlySet<string>> {
-  const ids = new Set<string>();
-  const sessionIds = new Set<Id<"sessions">>();
-  for (const turn of turns) {
-    ids.add(String(turn.entityId));
-    if (turn.sessionId !== undefined) {
-      ids.add(String(turn.sessionId));
-      sessionIds.add(turn.sessionId);
-    }
-  }
+  const ids = turnIds(turns);
+  const sessionIds = new Set(turns.flatMap((turn) => turn.sessionId ? [turn.sessionId] : []));
   const sessions = new Map(
     (await Promise.all([...sessionIds].map((id) => db.get(id))))
       .filter((session) => session !== null)

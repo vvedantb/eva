@@ -11,7 +11,7 @@ import { useSessionStorage } from "usehooks-ts";
 import { PREVIEW_ASLEEP_LABEL, PREVIEW_WAITING_LABEL } from "@eva/shared";
 import { usePopOutPreview } from "@/lib/hooks/usePopOutPreview";
 import { SandboxAsleepState } from "@/lib/components/sandbox/SandboxAsleepState";
-import { IconRefresh, IconWorld } from "@tabler/icons-react";
+import { IconRefresh, IconWorld } from "@vvedantb/ui/icons";
 import {
   buildUrlWithPath,
   navigatePreviewIframe,

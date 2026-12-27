@@ -12,7 +12,7 @@ import {
   PopoverTrigger,
   Switch,
 } from "@vvedantb/ui";
-import { IconBrandGithub, IconChevronDown, IconX } from "@tabler/icons-react";
+import { IconBrandGithub, IconChevronDown, IconX } from "@vvedantb/ui/icons";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";

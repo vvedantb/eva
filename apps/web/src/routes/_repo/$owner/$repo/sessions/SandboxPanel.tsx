@@ -10,7 +10,7 @@ import {
   sandboxTabIdFromParam,
 } from "@/lib/search-params";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
-import { IconClipboardList } from "@tabler/icons-react";
+import { IconClipboardList } from "@vvedantb/ui/icons";
 import { SandboxTabBar } from "./_components/SandboxTabBar";
 import { SessionPlanCard } from "./_components/SessionPlanCard";
 import { useSessionPlanImplementation } from "./_components/useSessionPlanImplementation";

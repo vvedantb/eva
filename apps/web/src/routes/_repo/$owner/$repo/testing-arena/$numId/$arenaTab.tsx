@@ -17,7 +17,7 @@ import {
   TabsTransition,
   TabsTrigger,
 } from "@vvedantb/ui";
-import { IconPlayerPlay } from "@tabler/icons-react";
+import { IconPlayerPlay } from "@vvedantb/ui/icons";
 import { BranchSelect } from "@/lib/components/BranchSelect";
 import { CodeTestingContent } from "../_components/CodeTestingContent";
 import { BrowserTestingContent } from "../_components/BrowserTestingContent";

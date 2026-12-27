@@ -5,7 +5,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import { IconEye, IconGitPullRequest } from "@tabler/icons-react";
+import { IconEye, IconGitPullRequest } from "@vvedantb/ui/icons";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 import { useViewPrsChip } from "@/lib/hooks/useViewPrsChip";

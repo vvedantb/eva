@@ -11,7 +11,7 @@ import {
   useCountUpDisplay,
 } from "@vvedantb/ui";
 import type { ContributionGraphActivity } from "@vvedantb/ui";
-import { IconFlame } from "@tabler/icons-react";
+import { IconFlame } from "@vvedantb/ui/icons";
 import { Widget } from "@/lib/components/Widget";
 import { activityStreaks, heatmapLevels } from "@eva/shared/statsCharts";
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Input, Button, tokenTransition, SettingsField } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import type { Id } from "@eva/backend";
-import { IconPlus, IconX } from "@tabler/icons-react";
+import { IconPlus, IconX } from "@vvedantb/ui/icons";
 import { withAddedDomain } from "@eva/shared/repoSettings";
 
 type UpdateRepoConfig = (args: {

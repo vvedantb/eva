@@ -30,7 +30,7 @@ import {
   IconTool,
   IconWorld,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import {
   ACTIVITY_MAX_VISIBLE_BLOCKS,
   ActivityQuestionCard,

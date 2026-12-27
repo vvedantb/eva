@@ -1,6 +1,6 @@
 import { useLocalStorage } from "usehooks-ts";
 import { Button } from "@vvedantb/ui";
-import { IconArrowsSort } from "@tabler/icons-react";
+import { IconArrowsSort } from "@vvedantb/ui/icons";
 import {
   COMMENT_ORDER_COPY,
   parseCommentOrder,

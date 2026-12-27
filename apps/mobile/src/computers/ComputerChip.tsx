@@ -9,7 +9,7 @@ import {
 } from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconCloud, IconDeviceLaptop, IconDevices } from "@tabler/icons-react-native";
+import { IconCloud, IconDeviceLaptop, IconDevices } from "@vvedantb/native-ui/icons";
 import { SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useState } from "react";

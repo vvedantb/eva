@@ -1,7 +1,7 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { ComponentType, ReactNode } from "react";
-import type { IconProps } from "@tabler/icons-react-native";
+import type { IconProps } from "@vvedantb/native-ui/icons";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 

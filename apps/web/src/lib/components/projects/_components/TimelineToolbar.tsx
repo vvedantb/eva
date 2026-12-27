@@ -8,11 +8,7 @@ import {
   TooltipContent,
 } from "@vvedantb/ui";
 import type { GanttRange } from "@vvedantb/ui";
-import {
-  IconZoomIn,
-  IconZoomOut,
-  IconCalendarEvent,
-} from "@tabler/icons-react";
+import { IconZoomIn, IconZoomOut, IconCalendarEvent } from "@vvedantb/ui/icons";
 
 const RANGE_OPTIONS: { value: GanttRange; label: string }[] = [
   { value: "quarterly", label: "Quarter" },

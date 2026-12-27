@@ -14,7 +14,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@vvedantb/ui";
-import { IconMoodSmile } from "@tabler/icons-react";
+import { IconMoodSmile } from "@vvedantb/ui/icons";
 
 const REACT_LABEL = "Add reaction";
 

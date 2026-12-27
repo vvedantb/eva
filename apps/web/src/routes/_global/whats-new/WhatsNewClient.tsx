@@ -10,7 +10,7 @@ import {
   EmptyState,
 } from "@vvedantb/ui";
 import { m } from "motion/react";
-import { IconSparkles } from "@tabler/icons-react";
+import { IconSparkles } from "@vvedantb/ui/icons";
 import dayjs from "dayjs";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 

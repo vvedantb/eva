@@ -175,42 +175,6 @@ const appResolution = {
   },
 };
 
-const tabler = {
-  name: "named-tabler-icons",
-  setup(build) {
-    const barrels = new Map();
-    build.onResolve({ filter: /^@tabler\/icons-react$/ }, async args => {
-      if (args.pluginData === "icons" || args.namespace !== "file" || !args.importer) return;
-      const text = readFileSync(args.importer, "utf8");
-      const imports = [...text.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']@tabler\/icons-react["']/g)];
-      if (!imports.length || imports.length !== text.split(args.path).length - 1) return;
-      const names = imports.flatMap(match => match[1].split(",")
-        .map(item => item.trim().split(/\s+/)[0]).filter(name => name && name !== "type"));
-      const entry = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, pluginData: "icons" });
-      if (entry.errors.length || !entry.path.endsWith(".mjs")) return;
-      if (!barrels.has(entry.path)) {
-        dependencies.add(entry.path);
-        const lines = new Map();
-        for (const line of readFileSync(entry.path, "utf8").split("\n")) {
-          if (!line.startsWith("export { default as ")) continue;
-          for (const match of line.matchAll(/default as (\w+)/g)) lines.set(match[1], line);
-        }
-        barrels.set(entry.path, lines);
-      }
-      const lines = barrels.get(entry.path);
-      if (!names.length || !names.every(name => lines.has(name))) return;
-      const contents = [...new Set(names.map(name => lines.get(name)))].join("\n");
-      return {
-        path: entry.path + ":" + names.join(","),
-        namespace: "icons",
-        sideEffects: false,
-        pluginData: { contents, resolveDir: dirname(entry.path) },
-      };
-    });
-    build.onLoad({ filter: /.*/, namespace: "icons" }, args => args.pluginData);
-  },
-};
-
 const embedCss = {
   name: "embed-css",
   setup(build) {
@@ -252,7 +216,7 @@ function bundle(external, plugins = []) {
       "import.meta.env.MODE": '"production"',
     },
     loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
-    plugins: [...plugins, embedCss, radixPortal, radixOutsidePress, radixEscape, staticMotion, tabler, appResolution],
+    plugins: [...plugins, embedCss, radixPortal, radixOutsidePress, radixEscape, staticMotion, appResolution],
     logLevel: "warning",
   });
 }

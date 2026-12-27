@@ -13,7 +13,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { IconCheck, IconDots, IconLink } from "@tabler/icons-react";
+import { IconCheck, IconDots, IconLink } from "@vvedantb/ui/icons";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { repoTileColor } from "@/lib/utils/repoTileColor";

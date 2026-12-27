@@ -1,6 +1,6 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconGitBranch } from "@tabler/icons-react-native";
+import { IconGitBranch } from "@vvedantb/native-ui/icons";
 import { PROMPT_INPUT_CHIP, PromptInputChip } from "@vvedantb/native-ui/ai";
 import { Spinner, SheetRow, Text } from "@vvedantb/native-ui/primitives";
 import { SearchInput } from "@vvedantb/native-ui/search-input";

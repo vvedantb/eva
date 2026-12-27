@@ -20,7 +20,7 @@ import {
   IconMessage,
   IconPencil,
   IconTrash,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import {
   chatSourceKindLabel,
   chatSourceRoute,

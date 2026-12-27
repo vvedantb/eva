@@ -1,7 +1,7 @@
 import { api } from "@eva/backend";
 import { coordinatorExchangeSender } from "@eva/shared/coordinatorExchange";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
-import { IconMessages } from "@tabler/icons-react-native";
+import { IconMessages } from "@vvedantb/native-ui/icons";
 import { useQuery } from "convex/react";
 import { View } from "react-native";
 import { ViewedMessage } from "@/chat/TeammateTurn";

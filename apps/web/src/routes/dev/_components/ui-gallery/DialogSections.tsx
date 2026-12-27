@@ -22,13 +22,7 @@ import {
   Input,
   Label,
 } from "@vvedantb/ui";
-import {
-  IconFile,
-  IconGitBranch,
-  IconHome,
-  IconSettings,
-  IconUser,
-} from "@tabler/icons-react";
+import { IconFile, IconGitBranch, IconHome, IconSettings, IconUser } from "@vvedantb/ui/icons";
 import { GalleryGroup, GalleryItem } from "./GalleryItem";
 
 const noop = () => {};

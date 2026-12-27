@@ -47,7 +47,7 @@ import { appendCitationsToPrompt, canQuoteMessage, citeMessage } from "@eva/shar
 import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { formatQuestionAnswers, type ParsedQuestion } from "@eva/shared/questionAnswers";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
-import { IconChevronDown, IconLayoutList, IconMessageCircle, IconSearch, IconWorld, IconMessages } from "@tabler/icons-react-native";
+import { IconChevronDown, IconLayoutList, IconMessageCircle, IconSearch, IconWorld, IconMessages } from "@vvedantb/native-ui/icons";
 import {
   ChoiceQuestion,
   Conversation,

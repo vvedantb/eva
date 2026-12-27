@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { IconMessageReply } from "@tabler/icons-react";
+import { IconMessageReply } from "@vvedantb/ui/icons";
 import { Button } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
 import { PREVIEW_COMMENTS_COPY, type PreviewCommentStatus } from "@eva/shared/previewComments";

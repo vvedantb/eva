@@ -1,5 +1,5 @@
 import { ContextMenuItem, DropdownMenuItem } from "@vvedantb/ui";
-import { IconEyeOff, IconPencil } from "@tabler/icons-react";
+import { IconEyeOff, IconPencil } from "@vvedantb/ui/icons";
 
 export interface RepoCardMenuItemsProps {
   variant: "context" | "dropdown";

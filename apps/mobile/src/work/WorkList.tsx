@@ -2,7 +2,12 @@ import { api, type Id } from "@eva/backend";
 import { liveUnread, perRepoQueryCache, repoDisplayLabel, WORK_SECTION_LABELS, workAppGroups, workItemSandbox, workSections, type WorkSection } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useWorkRows, type WorkApp, type WorkRow, type WorkSessionRow } from "@eva/shared/workRows";
-import { IconChevronDown, IconDots, IconLayoutKanban, IconTerminal2 } from "@tabler/icons-react-native";
+import {
+  IconChevronDown,
+  IconDots,
+  IconLayoutKanban,
+  IconTerminal2,
+} from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { closeSwipeRows, EmptyState, ListDivider } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";

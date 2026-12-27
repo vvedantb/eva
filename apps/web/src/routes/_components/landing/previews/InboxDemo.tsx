@@ -1,9 +1,4 @@
-import {
-  IconExclamationCircle,
-  IconGitPullRequest,
-  IconMessage,
-  type Icon,
-} from "@tabler/icons-react";
+import { IconAlertCircle, IconGitPullRequest, IconMessage, type Icon } from "@vvedantb/ui/icons";
 import {
   Bar,
   Collapse,
@@ -20,7 +15,7 @@ type Kind = "pr" | "run" | "question";
 
 const KINDS: Record<Kind, { icon: Icon; tone: string }> = {
   pr: { icon: IconGitPullRequest, tone: "accent" },
-  run: { icon: IconExclamationCircle, tone: "danger" },
+  run: { icon: IconAlertCircle, tone: "danger" },
   question: { icon: IconMessage, tone: "neutral" },
 };
 

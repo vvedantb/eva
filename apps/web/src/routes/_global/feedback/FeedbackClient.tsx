@@ -8,7 +8,7 @@ import {
   tokenTransition,
 } from "@vvedantb/ui";
 import { m } from "motion/react";
-import { IconThumbUp } from "@tabler/icons-react";
+import { IconThumbUp } from "@vvedantb/ui/icons";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import {
   feedbackAuthorParser,

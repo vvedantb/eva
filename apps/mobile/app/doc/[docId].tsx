@@ -5,7 +5,7 @@ import {
   IconDots,
   IconFileText,
   IconPencil,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { goBackOrShowSection } from "@/ui/sectionIndex";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Markdown } from "@vvedantb/native-ui/markdown";

@@ -10,7 +10,7 @@ import {
   IconMail,
   IconTerminal2,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { SettingsSection } from "@vvedantb/native-ui/layout";
 import {

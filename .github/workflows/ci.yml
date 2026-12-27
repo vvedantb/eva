@@ -343,7 +343,6 @@ jobs:
       # no per-app part, so any dependency bump in the repo would ship an APK. A real
       # mobile dependency change edits apps/mobile/package.json.
       pathspecs: |
-        :(glob)scripts/mobile-icons.cjs
         :(glob)apps/mobile/**
         :(exclude,glob)apps/mobile/**/*.md
         :(exclude,glob)apps/mobile/.env.example

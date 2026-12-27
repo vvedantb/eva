@@ -2,7 +2,7 @@ import { api } from "@eva/backend";
 import { automationRunTone, automationWhenText, canRunByHand, isAutomationRunActive } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { formatDuration } from "@eva/shared/duration";
-import { IconChevronDown, IconChevronRight, IconGitPullRequest, IconPlayerPlay, IconPlayerStop, IconRobot } from "@tabler/icons-react-native";
+import { IconChevronDown, IconChevronRight, IconGitPullRequest, IconPlayerPlay, IconPlayerStop, IconRobot } from "@vvedantb/native-ui/icons";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Badge, Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";

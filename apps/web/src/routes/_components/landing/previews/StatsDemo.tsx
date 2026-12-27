@@ -1,4 +1,4 @@
-import { IconCalendar, IconCheck, IconChevronDown } from "@tabler/icons-react";
+import { IconCalendar, IconCheck, IconChevronDown } from "@vvedantb/ui/icons";
 import {
   Avatar,
   Count,

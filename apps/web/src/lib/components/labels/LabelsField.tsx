@@ -12,7 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@vvedantb/ui";
-import { IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "@vvedantb/ui/icons";
 import {
   FIELD_ROW_CLASS,
   FIELD_TEXT_CLASS,

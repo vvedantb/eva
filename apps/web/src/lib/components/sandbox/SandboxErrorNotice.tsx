@@ -1,7 +1,7 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { Button } from "@vvedantb/ui";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@vvedantb/ui/icons";
 import { sandboxDisplayStatus } from "./sandboxStatusStyles";
 
 export function useSessionSandboxError(

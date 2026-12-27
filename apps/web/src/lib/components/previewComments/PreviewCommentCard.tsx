@@ -11,12 +11,7 @@ import { previewCommentImages } from "@eva/shared/attachmentLabels";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { Button } from "@vvedantb/ui";
-import {
-  IconArrowBackUp,
-  IconArrowUpRight,
-  IconCheck,
-  IconLink,
-} from "@tabler/icons-react";
+import { IconArrowBackUp, IconArrowUpRight, IconCheck, IconLink } from "@vvedantb/ui/icons";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
 import { copyLink } from "@/lib/utils/copyLink";
 import { previewCommentLinkHref } from "@eva/shared/messageLink";

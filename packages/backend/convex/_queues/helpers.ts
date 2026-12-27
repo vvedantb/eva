@@ -592,7 +592,9 @@ const sessionChatQueueConfig: ChatQueueConfig<
       use1mContext: next.use1mContext,
       fastMode: next.fastMode,
     });
-    if (usesChatDaemon(model)) {
+    const daemon = usesChatDaemon(model);
+    const awaitingBranch = daemon && await needsFreshBranch(ctx.db, session);
+    if (daemon) {
       const { prompt, coordinatorContext } = await buildSessionPrompt(ctx, {
         session,
         chat,
@@ -608,7 +610,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
           attachmentStorageIds: next.attachmentStorageIds,
           model,
           coordinatorContext,
-          awaitingBranch: await needsFreshBranch(ctx.db, session),
+          awaitingBranch,
         }),
       });
       await scheduleChatDaemonPrewarm(ctx, {
@@ -626,7 +628,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
         internal.sessionWorkflow.sessionExecuteWorkflow,
         {
           chatId: id,
-          message: next.content,
+          message: daemon && !awaitingBranch ? undefined : next.content,
           model: prepared.model,
           ...launchTraits,
           providerAccountId: prepared.providerAccountId,

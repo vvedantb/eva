@@ -1,4 +1,4 @@
-import { IconArrowDownRight } from "@tabler/icons-react";
+import { IconArrowDownRight } from "@vvedantb/ui/icons";
 import { cn } from "@vvedantb/ui";
 import { LANDING_PILLARS } from "./landingContent";
 import {

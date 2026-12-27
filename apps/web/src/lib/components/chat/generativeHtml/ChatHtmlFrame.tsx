@@ -11,7 +11,7 @@ import {
   type HtmlRenderAppearance,
   type HtmlRenderHostContext,
 } from "@eva/shared/htmlRender";
-import { IconMaximize } from "@tabler/icons-react";
+import { IconMaximize } from "@vvedantb/ui/icons";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { m } from "motion/react";
 import { useEffect, useRef, useState } from "react";

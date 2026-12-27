@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { repoDisplayLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconBrandGithub, IconChevronDown } from "@tabler/icons-react-native";
+import { IconBrandGithub, IconChevronDown } from "@vvedantb/native-ui/icons";
 import { SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";

@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { IconArrowBackUp } from "@tabler/icons-react";
+import { IconArrowBackUp } from "@vvedantb/ui/icons";
 import { Button, PromptInputProvider, chatInputContainerClass, cn, toast } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
 import { EVA_MENTION_ITEM } from "@eva/shared";

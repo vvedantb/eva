@@ -14,7 +14,7 @@ import {
   staggerDelay,
   CountPop,
 } from "@vvedantb/ui";
-import { IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "@vvedantb/ui/icons";
 import { m } from "motion/react";
 import { NewAutomationPopover } from "@/lib/components/automations/NewAutomationPopover";
 import { PageWrapper } from "@/lib/components/PageWrapper";

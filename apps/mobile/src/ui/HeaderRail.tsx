@@ -1,4 +1,4 @@
-import { IconDots } from "@tabler/icons-react-native";
+import { IconDots } from "@vvedantb/native-ui/icons";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { palette } from "@vvedantb/native-ui/theme";
 import type { ReactNode } from "react";

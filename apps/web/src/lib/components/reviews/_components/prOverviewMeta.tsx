@@ -13,8 +13,8 @@ import {
   IconGitPullRequestDraft,
   IconMessageCircle,
   IconMinus,
-  type Icon as TablerIcon,
-} from "@tabler/icons-react";
+  type Icon as IconComponent,
+} from "@vvedantb/ui/icons";
 
 export {
   checkTone,
@@ -73,7 +73,7 @@ export function statusMeta(
   label: string;
   className: string;
   textClassName: string;
-  icon: TablerIcon;
+  icon: IconComponent;
 } {
   if (status === "merged") {
     return {

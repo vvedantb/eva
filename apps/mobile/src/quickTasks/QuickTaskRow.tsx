@@ -2,7 +2,13 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { taskScheduledAt, type api } from "@eva/backend";
 import { BOARD_COLUMN_LABELS, firstNameFromUser, formatEntityNumLabel, prStateLabel, type BoardColumn } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconClock, IconFileText, IconGitPullRequest, IconTag, type IconProps } from "@tabler/icons-react-native";
+import {
+  IconClock,
+  IconFileText,
+  IconGitPullRequest,
+  IconTag,
+  type IconProps,
+} from "@vvedantb/native-ui/icons";
 import { Checkbox, SurfaceRow, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { FunctionReturnType } from "convex/server";

@@ -1,5 +1,5 @@
 import {
-  IconContrast,
+  IconCircleHalf,
   IconDeviceDesktop,
   IconKeyboard,
   IconLayoutSidebar,
@@ -7,7 +7,7 @@ import {
   IconSettings,
   IconSun,
   IconTerminal2,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import type { SpotlightIcon } from "@/lib/components/_components/spotlightGroups";
 import type { ThemeMode } from "@/lib/hooks/useThemeMode";
 import type { ShortcutId } from "@/lib/hotkeys/registry";
@@ -33,7 +33,7 @@ const THEME_ACTIONS: Array<{ mode: ThemeMode; label: string; icon: SpotlightIcon
   [
     { mode: "light", label: "Light", icon: IconSun },
     { mode: "dark", label: "Dark", icon: IconMoon },
-    { mode: "neutral", label: "Neutral", icon: IconContrast },
+    { mode: "neutral", label: "Neutral", icon: IconCircleHalf },
     { mode: "system", label: "System", icon: IconDeviceDesktop },
   ];
 

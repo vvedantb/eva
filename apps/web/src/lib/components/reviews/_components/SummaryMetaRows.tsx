@@ -5,12 +5,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import {
-  IconRocket,
-  IconTag,
-  IconUserCheck,
-  IconUsers,
-} from "@tabler/icons-react";
+import { IconRocket, IconTag, IconUserCheck, IconUsers } from "@vvedantb/ui/icons";
 import { usePrMetaEdit } from "../usePrMetaEdit";
 import { PrMetaEditor, type PrMetaOption } from "./PrMetaEditor";
 import { PrPreviewList } from "./PrPreviewList";

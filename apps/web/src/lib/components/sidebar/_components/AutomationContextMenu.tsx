@@ -19,7 +19,7 @@ import {
   IconPlayerPlay,
   IconPower,
   IconTrash,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { AutomationDeleteDialog } from "@/routes/_repo/$owner/$repo/automations/_components/AutomationDeleteDialog";
 

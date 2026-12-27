@@ -1,6 +1,38 @@
 import type { CSSProperties } from 'react'
 import './Icon.css'
-import { IconArchive, IconArrowRight, IconArrowUpRight, IconBell, IconBolt, IconCalendar, IconCheck, IconChevronDown, IconChevronRight, IconClock, IconCreditCard, IconDots, IconFaceId, IconFile, IconGripVertical, IconHeart, IconHome, IconLock, IconMail, IconPlayerPause, IconPlayerPlay, IconPlus, IconSearch, IconSend, IconSettings, IconStar, IconTrash, IconUser, IconWifi, IconWorld, IconX } from '@tabler/icons-react'
+import {
+  IconArchive,
+  IconArrowRight,
+  IconArrowUpRight,
+  IconBell,
+  IconBolt,
+  IconCalendar,
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconClock,
+  IconCreditCard,
+  IconDots,
+  IconFaceId,
+  IconFile,
+  IconGripVertical,
+  IconHeart,
+  IconHome,
+  IconLock,
+  IconMail,
+  IconPlayerPause,
+  IconPlayerPlay,
+  IconPlus,
+  IconSearch,
+  IconSend,
+  IconSettings,
+  IconStar,
+  IconTrash,
+  IconUser,
+  IconWifi,
+  IconWorld,
+  IconX,
+} from '@vvedantb/ui/icons';
 
 const LUCIDE = {
   check: IconCheck, plus: IconPlus, close: IconX, 'chevron-right': IconChevronRight, 'chevron-down': IconChevronDown, search: IconSearch, globe: IconWorld,
@@ -35,7 +67,7 @@ const FILLED: Partial<Record<IconName, string>> = {
 }
 
 /**
- * A small icon in currentColor, drawn by Tabler at one stroke so every
+ * A small icon in currentColor, drawn at one stroke so every
  * glyph in a row shares one weight. `filled` gives a solid glyph, which reads
  * better at 14px and under and inside tinted tiles. These cover basics only:
  * use the product's own icon pack for the rest.

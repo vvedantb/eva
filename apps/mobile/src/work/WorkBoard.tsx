@@ -29,7 +29,7 @@ import {
   type QuickTaskPageRow,
 } from "@eva/shared/quickTaskColumns";
 import type { PagedColumn } from "@eva/shared/pagedColumns";
-import { IconLayoutKanban, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
+import { IconLayoutKanban, IconPlayerPlay, IconPlus } from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { impactHaptic } from "@vvedantb/native-ui/haptics";
 import { Button, ConfirmDialog, EmptyState } from "@vvedantb/native-ui/primitives";

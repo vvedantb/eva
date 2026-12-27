@@ -1,5 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconSettings } from "@tabler/icons-react-native";
+import { IconSettings } from "@vvedantb/native-ui/icons";
 import { HeaderIconButton } from "@vvedantb/native-ui/primitives";
 import { useRouter } from "expo-router";
 import { useScheme } from "@/ui/theme";

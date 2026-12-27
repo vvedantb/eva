@@ -7,7 +7,7 @@ import {
   type ProjectTaskRowLine,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
-import { IconLock } from "@tabler/icons-react-native";
+import { IconLock } from "@vvedantb/native-ui/icons";
 import { SurfaceRow } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";

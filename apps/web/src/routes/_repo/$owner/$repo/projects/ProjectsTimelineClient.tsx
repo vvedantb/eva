@@ -35,7 +35,7 @@ import {
   IconSettings,
   IconSortDescending,
   IconX,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { projectStageConfig } from "@/lib/components/projects/ProjectPhaseBadge";
 import {
   PROJECT_SORT_FIELDS,

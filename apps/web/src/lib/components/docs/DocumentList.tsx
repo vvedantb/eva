@@ -2,7 +2,7 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
 import { asProjectTaskSource } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { IconFile } from "@tabler/icons-react";
+import { IconFile } from "@vvedantb/ui/icons";
 import {
   SessionSourceEmpty,
   SessionSourceList,

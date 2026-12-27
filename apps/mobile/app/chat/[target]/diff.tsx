@@ -1,6 +1,6 @@
 import { api } from "@eva/backend";
 import { prNumberFromGithubUrl } from "@eva/shared";
-import { IconAlertTriangle, IconGitPullRequest } from "@tabler/icons-react-native";
+import { IconAlertTriangle, IconGitPullRequest } from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";

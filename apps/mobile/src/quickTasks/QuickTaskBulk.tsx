@@ -8,7 +8,7 @@ import {
   IconRefresh,
   IconTags,
   IconTrash,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { BulkActionBar, ConfirmDialog } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";

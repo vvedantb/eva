@@ -1,7 +1,7 @@
 import { AVE_COPY } from "@eva/shared/ave";
 import { BUBBLE_CHAT_NAME, isSystemSentMessage, QUEUE_PANEL_LABEL, systemMessageLabel, systemMessageSender } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconPlus } from "@tabler/icons-react-native";
+import { IconChevronDown, IconPlus } from "@vvedantb/native-ui/icons";
 import {
   Conversation,
   ConversationDock,

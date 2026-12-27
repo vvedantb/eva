@@ -2,7 +2,7 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useState } from "react";
 import { useAction } from "convex/react";
 import type { FunctionArgs } from "convex/server";
-import { IconUpload } from "@tabler/icons-react";
+import { IconUpload } from "@vvedantb/ui/icons";
 import { api, type Doc } from "@eva/backend";
 import {
   Button,

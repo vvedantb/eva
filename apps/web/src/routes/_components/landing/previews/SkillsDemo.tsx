@@ -1,4 +1,4 @@
-import { IconFileText, IconGitCommit } from "@tabler/icons-react";
+import { IconFileText, IconGitCommit } from "@vvedantb/ui/icons";
 import {
   Avatar,
   Badge,

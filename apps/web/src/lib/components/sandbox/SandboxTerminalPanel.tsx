@@ -1,11 +1,5 @@
 import { Suspense } from "react";
-import {
-  IconCheck,
-  IconChevronDown,
-  IconPlus,
-  IconTerminal2,
-  IconX,
-} from "@tabler/icons-react";
+import { IconCheck, IconChevronDown, IconPlus, IconTerminal2, IconX } from "@vvedantb/ui/icons";
 import {
   cn,
   DropdownMenu,

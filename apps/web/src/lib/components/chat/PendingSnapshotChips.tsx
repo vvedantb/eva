@@ -1,4 +1,4 @@
-import { IconCamera } from "@tabler/icons-react";
+import { IconCamera } from "@vvedantb/ui/icons";
 import {
   PendingContextChip,
   PendingContextChipRow,

@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { cn, Button } from "@vvedantb/ui";
-import { IconPencil } from "@tabler/icons-react";
+import { IconPencil } from "@vvedantb/ui/icons";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";

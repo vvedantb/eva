@@ -10,7 +10,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import { IconArchive, IconArrowBackUp } from "@tabler/icons-react";
+import { IconArchive, IconArrowBackUp } from "@vvedantb/ui/icons";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import {

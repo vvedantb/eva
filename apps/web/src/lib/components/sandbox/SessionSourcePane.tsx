@@ -3,11 +3,7 @@ import { cn, CenteredSpinner } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { Link } from "@tanstack/react-router";
 import { useQueryState } from "nuqs";
-import {
-  IconArrowUpRight,
-  IconChevronLeft,
-  IconChevronRight,
-} from "@tabler/icons-react";
+import { IconArrowUpRight, IconChevronLeft, IconChevronRight } from "@vvedantb/ui/icons";
 import {
   forwardRef,
   type ComponentPropsWithoutRef,

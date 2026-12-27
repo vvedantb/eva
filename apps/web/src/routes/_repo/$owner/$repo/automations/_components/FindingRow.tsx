@@ -10,11 +10,7 @@ import {
   CrossfadeIcon,
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
-import {
-  IconChevronDown,
-  IconChevronRight,
-  IconExternalLink,
-} from "@tabler/icons-react";
+import { IconChevronDown, IconChevronRight, IconExternalLink } from "@vvedantb/ui/icons";
 import { entityPathSegment } from "@/lib/numId";
 import {
   effectiveSeverity,

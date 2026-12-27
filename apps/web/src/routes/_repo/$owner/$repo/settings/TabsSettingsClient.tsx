@@ -20,7 +20,7 @@ import {
 } from "@eva/shared/appTabSlug";
 import { TablerIconByName } from "@/lib/components/TablerIconByName";
 import { CustomTabRow } from "./_components/CustomTabRow";
-import { IconLayoutNavbar } from "@tabler/icons-react";
+import { IconLayoutNavbar } from "@vvedantb/ui/icons";
 
 function TabIconPreview({ icon }: { icon: string }) {
   return (

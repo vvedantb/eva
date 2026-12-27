@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { ENV_VAR_MODE_LABELS, ENV_VAR_SCOPE_DESCRIPTIONS, envVarMode, groupEnvVars, nextSandboxScope, type EnvVarRow } from "@eva/shared/envVars";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconUsers, IconVariable } from "@tabler/icons-react-native";
+import { IconUsers, IconVariable } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsField } from "@vvedantb/native-ui/layout";

@@ -1,6 +1,6 @@
 import type { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconPlus } from "@tabler/icons-react-native";
+import { IconChevronDown, IconPlus } from "@vvedantb/native-ui/icons";
 import type { FunctionReturnType } from "convex/server";
 import { Pressable, Text, View } from "react-native";
 import { RepoLogo } from "@/ui/RepoLogo";

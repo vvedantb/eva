@@ -7,7 +7,7 @@ import {
   PopoverTrigger,
   PopoverContent,
 } from "@vvedantb/ui";
-import { IconTags } from "@tabler/icons-react";
+import { IconTags } from "@vvedantb/ui/icons";
 import { FIELD_TEXT_CLASS } from "@/lib/components/fields/FieldsSection";
 
 interface ProjectTagsPopoverProps {

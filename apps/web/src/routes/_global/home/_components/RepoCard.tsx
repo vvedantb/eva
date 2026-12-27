@@ -23,11 +23,7 @@ import {
   tokenTransition,
   staggerDelay,
 } from "@vvedantb/ui";
-import {
-  IconBrandGithub,
-  IconDots,
-  IconPlugConnectedX,
-} from "@tabler/icons-react";
+import { IconBrandGithub, IconDots, IconPlugConnectedX } from "@vvedantb/ui/icons";
 import { RepoCardMenuItems } from "./RepoCardMenuItems";
 import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
 

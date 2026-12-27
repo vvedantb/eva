@@ -1,4 +1,4 @@
-import { IconBrandGithub } from "@tabler/icons-react";
+import { IconBrandGithub } from "@vvedantb/ui/icons";
 import {
   EVA_GITHUB_URL,
   EVA_SETUP_URL,

@@ -26,7 +26,7 @@ import {
 import { EvaConfigSection } from "@/lib/components/evaConfig/EvaConfigSection";
 import { DEFAULT_SANDBOX_PROVIDER, FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { CronScheduleCard } from "@/lib/components/CronScheduleCard";
-import { IconCamera, IconTrash } from "@tabler/icons-react";
+import { IconCamera, IconTrash } from "@vvedantb/ui/icons";
 import { formatBuildDuration } from "@eva/shared/snapshotStatus";
 import { RebuildRequiredWarning } from "./_components/RebuildRequiredWarning";
 import { BuildRow } from "./_components/BuildRow";

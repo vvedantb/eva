@@ -1,10 +1,10 @@
 import {
   IconFile,
   IconFileTypeTxt,
-  IconHtml,
+  IconFileCode,
   IconMarkdown,
   type Icon,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { toast } from "@vvedantb/ui";
 import {
   attachmentFileKind,
@@ -35,7 +35,7 @@ export function iconForAttachment(
 
 const ATTACHMENT_ICONS: Record<AttachmentFileKind, Icon> = {
   markdown: IconMarkdown,
-  html: IconHtml,
+  html: IconFileCode,
   text: IconFileTypeTxt,
   file: IconFile,
 };

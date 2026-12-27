@@ -4,12 +4,7 @@ import { useSessionStorage } from "usehooks-ts";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { Spinner, Button } from "@vvedantb/ui";
-import {
-  IconRefresh,
-  IconMaximize,
-  IconExternalLink,
-  IconPlayerStop,
-} from "@tabler/icons-react";
+import { IconRefresh, IconMaximize, IconExternalLink, IconPlayerStop } from "@vvedantb/ui/icons";
 import { ensureHttps } from "@/lib/utils/ensureHttps";
 import { stripPreviewGrant } from "@/lib/utils/previewGrant";
 import {

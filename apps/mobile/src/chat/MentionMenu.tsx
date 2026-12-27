@@ -1,6 +1,12 @@
 import { MENTION_TRIGGERS, type MentionItem, type MentionKind } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChecklist, IconFileText, IconLayoutKanban, IconTerminal2, type IconProps } from "@tabler/icons-react-native";
+import {
+  IconChecklist,
+  IconFileText,
+  IconLayoutKanban,
+  IconTerminal2,
+  type IconProps,
+} from "@vvedantb/native-ui/icons";
 import { PromptInputMenu, PromptInputMenuItem } from "@vvedantb/native-ui/ai";
 import { ProviderIcon } from "@vvedantb/native-ui/brand";
 import { Spinner, UserAvatar } from "@vvedantb/native-ui/primitives";

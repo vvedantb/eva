@@ -6,7 +6,7 @@ import {
   IconPlus,
   IconTrash,
   IconX,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import {
   Collapse,
   Facepile,

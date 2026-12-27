@@ -19,7 +19,7 @@ import {
   IconUsers,
   IconVariable,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import type { Href } from "expo-router";
 import type { ComponentType } from "react";
 

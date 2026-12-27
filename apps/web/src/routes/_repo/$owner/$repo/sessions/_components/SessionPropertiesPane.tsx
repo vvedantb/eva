@@ -4,7 +4,7 @@ import {
   isPendingSession,
   SESSION_PROPERTIES_TAB,
 } from "@eva/shared/quickTaskSessionPage";
-import { IconInfoCircle } from "@tabler/icons-react";
+import { IconInfoCircle } from "@vvedantb/ui/icons";
 import { CenteredSpinner } from "@vvedantb/ui";
 import { FieldsSection } from "@/lib/components/fields/FieldsSection";
 import { KeepAlivePane } from "@/lib/components/sandbox/KeepAlivePane";

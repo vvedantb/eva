@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";
-import { IconX } from "@tabler/icons-react";
+import { IconX } from "@vvedantb/ui/icons";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { Button } from "@vvedantb/ui";

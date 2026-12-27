@@ -9,7 +9,7 @@ import {
   Surface,
   tokenTransition,
 } from "@vvedantb/ui";
-import { IconExternalLink, IconFileText } from "@tabler/icons-react";
+import { IconExternalLink, IconFileText } from "@vvedantb/ui/icons";
 import { m } from "motion/react";
 import { CHAT_MARKDOWN_COMPONENTS } from "@/lib/components/chat/ChatMarkdownLink";
 import { entityPathSegment } from "@/lib/numId";

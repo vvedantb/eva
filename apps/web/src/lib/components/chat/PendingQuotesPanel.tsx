@@ -1,6 +1,6 @@
 import { Button, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconX } from "@tabler/icons-react";
+import { IconX } from "@vvedantb/ui/icons";
 import { citationPreview } from "@eva/shared/assistantCitation";
 import { QuoteCard } from "@/lib/components/chat/QuoteCard";
 import { usePendingCitations } from "@/lib/contexts/PendingCitationsContext";

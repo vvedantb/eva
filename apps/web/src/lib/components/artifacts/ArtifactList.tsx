@@ -1,6 +1,6 @@
 import type { FunctionReturnType } from "convex/server";
 import { type api } from "@eva/backend";
-import { IconLayoutDashboard } from "@tabler/icons-react";
+import { IconLayoutDashboard } from "@vvedantb/ui/icons";
 import { SessionSourceEmpty } from "@/lib/components/sandbox/SessionSourcePane";
 import { ArtifactCard } from "./ArtifactCard";
 import { ListEnter, EmptyState } from "@vvedantb/ui";

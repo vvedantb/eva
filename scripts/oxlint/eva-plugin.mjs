@@ -30,7 +30,7 @@ const viewInTextMessage =
   "Do not put a native view (View, Pressable, Image, Svg, an icon) inside <Text>. When that <Text> is nested in another <Text> (a markdown paragraph), Android Fabric has no native parent for the view and crashes with `Unable to find parentView for tag` when it unmounts. Render the view beside the <Text>, or use text only.";
 
 const TEXT_SOURCES = new Set(["react-native", "@vvedantb/native-ui/primitives"]);
-const VIEW_SOURCES = new Set(["react-native-svg", "@tabler/icons-react-native", "lucide-react-native", "expo-image"]);
+const VIEW_SOURCES = new Set(["react-native-svg", "@vvedantb/native-ui/icons", "lucide-react-native", "expo-image"]);
 const ANIMATED_SOURCES = new Set(["react-native", "react-native-reanimated"]);
 
 function jsxName(name) {
@@ -65,6 +65,9 @@ function namesSession(node) {
   if (node?.type === "Identifier") return SESSION_NAME.test(node.name);
   return node?.type === "MemberExpression" && !node.computed && SESSION_NAME.test(node.property.name);
 }
+
+const ownIconsMessage =
+  "Do not import icons from Tabler. Use `@vvedantb/ui/icons` on web and `@vvedantb/native-ui/icons` on mobile: the names and props match.";
 
 export default {
   meta: { name: "eva" },
@@ -135,6 +138,18 @@ export default {
                 context.report({ node: node.openingElement, message: viewInTextMessage });
                 return;
               }
+            }
+          },
+        };
+      },
+    },
+    "own-icons": {
+      meta: { type: "problem", docs: { description: ownIconsMessage } },
+      create(context) {
+        return {
+          ImportDeclaration(node) {
+            if (node.source.value.startsWith("@tabler/")) {
+              context.report({ node, message: ownIconsMessage });
             }
           },
         };

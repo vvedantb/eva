@@ -1,4 +1,4 @@
-import { IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "@vvedantb/ui/icons";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";
 
 export function SessionTabsNewMenu() {

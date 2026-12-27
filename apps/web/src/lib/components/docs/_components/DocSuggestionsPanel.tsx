@@ -15,7 +15,7 @@ import {
   ListEnter,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconX, IconCheck, IconArrowBackUp } from "@tabler/icons-react";
+import { IconX, IconCheck, IconArrowBackUp } from "@vvedantb/ui/icons";
 import {
   collectSuggestions,
   acceptSuggestion,

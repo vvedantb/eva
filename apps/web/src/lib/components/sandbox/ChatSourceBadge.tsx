@@ -1,9 +1,4 @@
-import {
-  IconCode,
-  IconLayoutKanban,
-  IconTerminal2,
-  type Icon,
-} from "@tabler/icons-react";
+import { IconCode, IconLayoutKanban, IconTerminal2, type Icon } from "@vvedantb/ui/icons";
 import { Link } from "@tanstack/react-router";
 import { cn, LIST_ROW_CONTROL_CLASS } from "@vvedantb/ui";
 import {

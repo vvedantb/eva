@@ -9,15 +9,15 @@ import {
   useCountUpDisplay,
 } from "@vvedantb/ui";
 import {
-  type Icon as TablerIcon,
+  type Icon as IconComponent,
   IconTrendingUp,
   IconTrendingDown,
   IconMinus,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { trendPercent } from "@eva/shared/statsRange";
 
 interface KpiProps {
-  icon?: TablerIcon;
+  icon?: IconComponent;
   label: string;
   value: string | number;
   subtitle?: string;

@@ -1228,14 +1228,12 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/vite.config.ts | defineConfig (react compiler) | The React Compiler runs in both dev and build so the local runtime matches production memoisation.
 - apps/web/vite.config.ts | defineConfig (resolve.dedupe) | @vvedantb/ui is deduplicated, because a second copy splits the UiConfig context and components lose eva's config.
 - apps/web/vite.config.ts | defineConfig (resolve.dedupe) | Packages that use React Context are deduplicated, so each has one context instance at bundle time.
-- apps/web/vite.config.ts | defineConfig (tablerDeepImports) | Icon imports are rewritten to deep paths so the icon barrel never loads, and icon-by-name reads raw path data from a virtual module.
+- apps/web/vite.config.ts | defineConfig (tablerIconData) | Icon-by-name reads raw path data from a virtual module, so the Tabler barrel never loads.
 - apps/web/vite.config.ts | defineConfig (worker) | The worker uses ES format, because the iife format cannot code-split and would inline about 1 MB of wasm.
 - apps/web/vite.config.ts | previewAuthEntryPlugin | The dev server rewrites /preview-auth to its HTML entry to match the Vercel rewrite in production.
 - apps/web/vite.config.ts | tanstackRouter (routeFileIgnorePattern) | Bare directory-entry names are tested, so a plain _utils pattern excludes both the helper file and the folder.
 - apps/web/vite/convexDevProxy.ts | CONVEX_PATH | The path must match the sandbox preview proxy and the frontend Convex URL helper, so the two stay in sync.
 - apps/web/vite/convexDevProxy.ts | convexDevProxy | The proxy runs only for a loopback Convex URL, because a hosted deployment is reachable from the browser directly.
-- apps/web/vite/deepImports.ts | IMPORT_RE (tablerDeepImports) | The barrel rewrite uses a regex, not a parser plugin, because import clauses cannot nest braces; it is build-only so dev optimizer entries do not re-bundle on each route visit, and TanStack code-split ids must stay matched.
-- apps/web/vite/deepImports.ts | tablerDeepImports | Node_modules is excluded from the rewrite, because nothing there imports the barrel and excluding it keeps about 3,000 modules on the native side.
 - apps/web/vite/originHints.ts | clerkFrontendOrigin | The Clerk origin is derived from the publishable key, so the preconnect hint cannot point at a different Clerk instance than the app uses.
 - apps/web/vite/tablerIconData.ts | buildModuleSource | Matched Tabler array literals are spliced in verbatim, because parsing and re-serialising 6,000 of them dominated the build.
 - apps/web/vite/tablerIconData.ts | buildModuleSource | The virtual icon module exists so TablerIconByName avoids the barrel, and names come from the react package so they match the react exports exactly.
