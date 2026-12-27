@@ -144,10 +144,11 @@ export const listStatusesForRepo = authQuery({
     return await Promise.all(
       projects.map(async (project) => {
         const { facts, review, coordinatorTurnOpen } = await projectDisplayFacts(ctx.db, project);
-        const status = projectStatus(facts, {
-          completedAt: project.completedAt,
-          waitsOnPerson: review !== undefined,
-        });
+        const status = projectStatus(
+          facts,
+          { completedAt: project.completedAt, waitsOnPerson: review !== undefined },
+          project.doneTaskCount,
+        );
         return {
           projectId: project._id,
           stage: status.stage,

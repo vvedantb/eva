@@ -1,7 +1,7 @@
 import { reopenProject } from "../_projects/completion";
 import { retagTaskLogs } from "../_logs/resolveProjectId";
 import { ConvexError, v, type ObjectType } from "convex/values";
-import { reconcileTaskCloseTimes } from "./closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "./closeTimes";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -127,7 +127,6 @@ export const update = authMutation({
     if (targetProject) assertProjectNotArchived(targetProject);
     await ctx.db.patch(args.id, buildTaskUpdates(args));
     if (args.projectId === null && session.projectId !== undefined) {
-      await ctx.db.patch(args.id, { projectId: undefined, inboxProjectRepoId: undefined });
       await retagTaskLogs(ctx.db, session, undefined);
       await taskLeavesProject(ctx, args.id, session.projectId);
       await onProjectTasksChanged(ctx, session.projectId);
@@ -154,7 +153,7 @@ export const updateStatus = authMutation({
     const session = await editableWork(ctx, args.id);
     if (args.status !== "todo") await cancelTaskRunSchedule(ctx, args.id);
     const previousStatus = session.workStatus;
-    await ctx.db.patch(args.id, {
+    await patchTaskState(ctx, args.id, {
       workStatus: args.status,
       updatedAt: Date.now(),
     });
@@ -262,7 +261,7 @@ export const unarchive = authMutation({
   handler: async (ctx, args) => {
     const session = await getTaskWithAccess(ctx.db, args.id, ctx.userId);
     if (session.deletedAt === undefined) return null;
-    await ctx.db.patch(args.id, {
+    await patchTaskState(ctx, args.id, {
       deletedAt: undefined,
       updatedAt: Date.now(),
     });

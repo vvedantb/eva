@@ -9,7 +9,7 @@ import {
 } from "@eva/shared/projectStatus";
 import { reviewFromAsks } from "@eva/shared/taskMeta";
 import { projectChatReview } from "../_sessions/review";
-import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ChatSettingsSource } from "../_sessionChats/helpers";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
@@ -153,9 +153,19 @@ export async function projectTaskFacts(
   };
 }
 
+async function displayTasks(db: DatabaseReader, project: Doc<"projects">) {
+  if (project.doneTaskCount === undefined) return listProjectTasks(db, project._id);
+  const groups = await Promise.all((["draft", "todo", "in_progress"] as const).map(status =>
+    readAllPages(cursor => pagedReader(db).query("sessions")
+      .withIndex("by_project_workStatus_deleted_retries", q =>
+        q.eq("projectId", project._id).eq("workStatus", status).eq("deletedAt", undefined))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }))));
+  return workSessionsByNumber(groups.flat());
+}
+
 export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"projects">) {
   const [sessions, chatReview, activity, asks] = await Promise.all([
-    listProjectTasks(db, project._id),
+    displayTasks(db, project),
     projectChatReview({ db }, project._id),
     ownedSessionActivity(db, { kind: "project", projectId: project._id }),
     readAllPages(cursor => pagedReader(db).query("projectTaskReports")
@@ -436,7 +446,7 @@ export async function mergeHandedTask(
       "The target task is finished. Pick an open task, or start this one with start_session.",
     );
   }
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session._id, {
     workStatus: "done",
     mergedIntoSessionId: into._id,
     handedToCoordinatorAt: undefined,
