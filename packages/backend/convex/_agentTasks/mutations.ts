@@ -95,10 +95,11 @@ async function joinProject(
     await moveSessionIntoProject(ctx, { session, project });
     return false;
   }
-  if (session.coordinatorRetries !== undefined && !project.hasInboxSources) {
-    await ctx.db.patch(project._id, { hasInboxSources: true });
-  }
-  await ctx.db.patch(session._id, { projectId: project._id, updatedAt: Date.now() });
+  await ctx.db.patch(session._id, {
+    projectId: project._id,
+    inboxProjectRepoId: session.coordinatorRetries !== undefined ? project.repoId : undefined,
+    updatedAt: Date.now(),
+  });
   await retagTaskLogs(ctx.db, session, project._id);
   return true;
 }
@@ -126,7 +127,7 @@ export const update = authMutation({
     if (targetProject) assertProjectNotArchived(targetProject);
     await ctx.db.patch(args.id, buildTaskUpdates(args));
     if (args.projectId === null && session.projectId !== undefined) {
-      await ctx.db.patch(args.id, { projectId: undefined });
+      await ctx.db.patch(args.id, { projectId: undefined, inboxProjectRepoId: undefined });
       await retagTaskLogs(ctx.db, session, undefined);
       await taskLeavesProject(ctx, args.id, session.projectId);
       await onProjectTasksChanged(ctx, session.projectId);

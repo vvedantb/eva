@@ -7,6 +7,7 @@ import {
   authMutation,
   getSessionWithAccess,
   hasRepoAccess,
+  userCanAccessRepo,
   hasSessionAccess,
 } from "./functions";
 import { findDocWithAccess, getDocWithAccess } from "./_docs/access";
@@ -149,6 +150,26 @@ async function toDocListItemWithSource(
     source: await resolveChatSource(ctx, doc, repoCache, doc.sessionId),
   };
 }
+
+/** Documents excludes PR recaps, the only documents shared across sibling apps. */
+export const listDocuments = authQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.array(docListItemValidator),
+  handler: async (ctx, { repoId }) => {
+    const repo = await ctx.db.get(repoId);
+    if (!repo || !(await userCanAccessRepo(ctx.db, repo, ctx.userId))) return [];
+    const groups = await Promise.all(([undefined, "document"] as const).map(kind =>
+      ctx.db.query("docs")
+        .withIndex("by_repo_deleted_kind", q =>
+          q.eq("repoId", repoId).eq("deletedAt", undefined).eq("kind", kind))
+        .order("desc")
+        .take(LIST_LIMIT),
+    ));
+    const docs = groups.flat().sort((a, b) => b._creationTime - a._creationTime).slice(0, LIST_LIMIT);
+    const repoCache: RepoCache = new Map([[repoId, repo]]);
+    return Promise.all(docs.map(doc => toDocListItemWithSource(ctx, doc, repoCache)));
+  },
+});
 
 /** Lists all docs for a given repo, filtered by user access. PR recaps are shared across monorepo apps. */
 export const list = authQuery({

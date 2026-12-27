@@ -1,3 +1,4 @@
+import { invalidateInboxScope } from "../_inboxScope";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { authQuery, authMutation, hasRepoAccess } from "../functions";
@@ -139,6 +140,7 @@ export const installSystemAutomation = authMutation({
         args: { automationId: id },
       }),
     });
+    if (revived.sendEmail) await invalidateInboxScope(ctx, revived.createdBy);
     return null;
   },
 });
@@ -160,6 +162,7 @@ export const uninstallSystemAutomation = authMutation({
       deletedAt: now,
       updatedAt: now,
     });
+    if (install.sendEmail) await invalidateInboxScope(ctx, install.createdBy);
     return null;
   },
 });

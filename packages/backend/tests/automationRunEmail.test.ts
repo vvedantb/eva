@@ -143,6 +143,9 @@ describe("automation run email", () => {
       expect(await f.t.mutation(internal.migrations.backfillInboxEmails, {})).toBe(true);
       expect(await waiting()).toEqual(draft);
       expect(await waiting(f.t.withIdentity({ subject: "clerk|teammate" }))).toEqual([]);
+      const userId = await f.owner.query(api.auth.me, {});
+      await f.t.mutation(internal.migrations.refreshInboxScope, { userId });
+      expect(await waiting()).toEqual(draft);
 
       const newerRunId = await f.t.run(async (ctx) => {
         const run = await ctx.db.get(f.runId);

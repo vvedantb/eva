@@ -1,3 +1,5 @@
+import { latestWaitingEmail } from "./inbox";
+import { updateInboxEmails } from "../_inboxScope";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
@@ -111,36 +113,15 @@ async function countSuccessfulRuns(
   return runs.length;
 }
 
-const EMAIL_STATUSES = ["draft", "sending", "sent", "failed", "discarded"] as const satisfies readonly RunEmail["status"][];
-
-/** The automation's newest email, when it still waits for a person: a draft to send, or one that failed to send. */
-export async function latestWaitingEmail(
-  db: DatabaseReader,
-  automationId: Id<"automations">,
-): Promise<{ status: "draft" | "failed"; at: number } | null> {
-  const newestByStatus = await Promise.all(
-    EMAIL_STATUSES.map((status) =>
-      db
-        .query("automationRuns")
-        .withIndex("by_automation_and_email_status", (q) =>
-          q.eq("automationId", automationId).eq("email.status", status),
-        )
-        .order("desc")
-        .first(),
-    ),
-  );
-  const newest = newestByStatus
-    .filter((run) => run !== null)
-    .sort((a, b) => b._creationTime - a._creationTime)[0];
-  const status = newest?.email?.status;
-  return newest && (status === "draft" || status === "failed")
-    ? { status, at: newest.finishedAt ?? newest.startedAt }
-    : null;
-}
-
 export async function syncInboxEmail(ctx: MutationCtx, automationId: Id<"automations">) {
-  const inboxEmail = await latestWaitingEmail(ctx.db, automationId);
+  const [inboxEmail, automation] = await Promise.all([
+    latestWaitingEmail(ctx.db, automationId),
+    ctx.db.get(automationId),
+  ]);
+  if (!automation || (automation.inboxEmail !== undefined &&
+      automation.inboxEmail?.at === inboxEmail?.at && automation.inboxEmail?.status === inboxEmail?.status)) return;
   await ctx.db.patch(automationId, { inboxEmail });
+  if (automation.sendEmail) await updateInboxEmails(ctx.db, automation.createdBy, automation.repoId);
 }
 
 async function saveEmail(ctx: MutationCtx, run: Doc<"automationRuns">, email: RunEmail) {

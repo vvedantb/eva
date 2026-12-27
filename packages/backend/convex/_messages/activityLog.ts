@@ -1,3 +1,5 @@
+import type { Doc } from "../_generated/dataModel";
+import type { DatabaseReader, DatabaseWriter } from "../_generated/server";
 import { isCompactionStep } from "@eva/shared/contextCompaction";
 import { z } from "zod";
 
@@ -110,4 +112,47 @@ function parseSteps(activityLog: string): StoredStep[] | null {
   } catch {
     return null;
   }
+}
+
+type StoredActivity = Pick<Doc<"messages">, "activityLog" | "foldedActivity" | "finishedAt">;
+
+export function lostActivityContext(message: StoredActivity): boolean {
+  const log = message.activityLog;
+  return message.foldedActivity?.contextLost === true ||
+    Boolean(log?.includes("Context compacted") || log?.includes("Earlier context lost"));
+}
+
+// Only move detail that the default transcript would already hide. Keep small,
+// unfinished and unrecognized logs inline, including pre-split messages.
+export async function storeActivity(
+  db: DatabaseWriter,
+  message: StoredActivity,
+  activityLog: string | undefined,
+  finishedAt = message.finishedAt,
+): Promise<Pick<StoredActivity, "activityLog" | "foldedActivity">> {
+  if (activityLog === undefined) return {};
+  if (message.foldedActivity) await db.delete(message.foldedActivity.id);
+  if (finishedAt && activityLog.length >= 2048) {
+    const summary = transcriptLogFields({ activityLog, finishedAt }, false);
+    if (summary.stepsFolded && summary.activityLog !== undefined &&
+        activityLog.length - summary.activityLog.length >= 1024) {
+      const id = await db.insert("messageActivityLogs", { log: activityLog });
+      return {
+        activityLog: summary.activityLog,
+        foldedActivity: { id, contextLost: lostActivityContext({ activityLog }) ? true : undefined },
+      };
+    }
+  }
+  return { activityLog, foldedActivity: undefined };
+}
+
+export async function fullActivity(db: DatabaseReader, message: StoredActivity) {
+  if (!message.foldedActivity) return message.activityLog;
+  return (await db.get(message.foldedActivity.id))?.log;
+}
+
+export async function transcriptActivity(db: DatabaseReader, message: StoredActivity, showsSteps: boolean) {
+  if (!message.foldedActivity) return transcriptLogFields(message, showsSteps);
+  if (!showsSteps) return { activityLog: message.activityLog, stepsFolded: true as const };
+  return { activityLog: trimActivityLogForTranscript(await fullActivity(db, message)) };
 }

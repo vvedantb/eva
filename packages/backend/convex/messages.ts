@@ -14,7 +14,7 @@ import {
   messageMediaStorageIds,
   messageNeedsUrlResolution,
 } from "./_messages/media";
-import { transcriptLogFields } from "./_messages/activityLog";
+import { fullActivity, storeActivity, transcriptActivity } from "./_messages/activityLog";
 import { resolveExperimentalFlags } from "./_auth/experimentalFlags";
 import { resolveStorageEntries } from "./_chat/storageUrls";
 import {
@@ -284,10 +284,10 @@ export const listByParent = authQuery({
       ctx.db.get(ctx.userId),
     ]);
     const showsSteps = resolveExperimentalFlags(user).claudeStyleActivity;
-    return messages.map((message) => ({
+    return Promise.all(messages.map(async ({ foldedActivity, ...message }) => ({
       ...message,
-      ...transcriptLogFields(message, showsSteps),
-    }));
+      ...await transcriptActivity(ctx.db, { ...message, foldedActivity }, showsSteps),
+    })));
   },
 });
 
@@ -708,7 +708,7 @@ export const activityLogById = authQuery({
     const message = await ctx.db.get(messageId);
     if (!message) return null;
     await assertMessageParentAccess(ctx.db, message.parentId, ctx.userId);
-    return message.activityLog ?? null;
+    return (await fullActivity(ctx.db, message)) ?? null;
   },
 });
 
@@ -761,12 +761,15 @@ export const updateLastInternal = internalMutation({
     const patch: {
       content?: string;
       activityLog?: string;
+      foldedActivity?: Doc<"messages">["foldedActivity"];
       variations?: (typeof variationValidator.type)[];
       mediaStorageIds?: Id<"_storage">[];
       mediaNames?: Record<Id<"_storage">, string>;
     } = {};
     if (args.content !== undefined) patch.content = args.content;
-    if (args.activityLog !== undefined) patch.activityLog = args.activityLog;
+    if (args.activityLog !== undefined) {
+      Object.assign(patch, await storeActivity(ctx.db, target, args.activityLog));
+    }
     if (args.variations !== undefined) patch.variations = args.variations;
 
     const mediaStorageIds = appendMediaStorageIds(target.mediaStorageIds, args);

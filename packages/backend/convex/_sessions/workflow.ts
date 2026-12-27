@@ -1,3 +1,4 @@
+import { storeActivity } from "../_messages/activityLog";
 import { deploymentTarget, POLL_INTERVAL_MS, startDeploymentPoll } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
@@ -1610,7 +1611,11 @@ export const completeSyntheticTurn = authMutation({
       return null;
     }
 
-    await ctx.db.patch(args.messageId, syntheticTurnCompletionPatch(args));
+    const patch = syntheticTurnCompletionPatch(args);
+    await ctx.db.patch(args.messageId, {
+      ...patch,
+      ...await storeActivity(ctx.db, message, patch.activityLog, patch.finishedAt),
+    });
 
     await ctx.db.patch(chat._id, {
       syntheticTurnMessageId: undefined,
