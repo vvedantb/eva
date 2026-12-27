@@ -45,7 +45,8 @@ async function jobLogTitle(
  * The one completion every one-shot agent posts (`runOneShotAgent`), called
  * by the sandbox via the Convex HTTP API (Clerk JWT). A completion without
  * the current turn lease is dropped. The event goes to the workflow bound to
- * the turn, so a late reply never reaches a newer job on the same owner.
+ * the turn, so a late reply never reaches a newer job on the same owner. It
+ * carries no activity log: only automations show one, and their run owns it.
  */
 export const handleCompletion = authMutation({
   args: {
@@ -82,7 +83,6 @@ export const handleCompletion = authMutation({
         success: args.success,
         result: args.result,
         error: args.error,
-        // Only automations display these steps. Their run already owns the log.
         activityLog: null,
       },
     });

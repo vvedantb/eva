@@ -12,8 +12,7 @@ const RELEASES = {
     `https://github.com/vvedantb/eva/releases/download/eva-apk-${version}/eva-${version}-android.apk`,
 };
 
-/** V Store installs the update over Eva and reopens it. Without V Store the link fails, so the browser downloads the APK. */
-function installUpdate(apkUrl: string): Promise<void> {
+function updateInVStoreOrDownload(apkUrl: string): Promise<void> {
   return openExternalUrl(V_STORE_UPDATE_URL).catch(() => openExternalUrl(apkUrl));
 }
 
@@ -28,7 +27,7 @@ export function UpdateDialog() {
       downloadLabel="Update"
       storage={secureStoreStorage}
       storageKey="eva.updateDismissed"
-      openUrl={installUpdate}
+      openUrl={updateInVStoreOrDownload}
       description={(update) => `Eva ${update.version} is ready. Install it to keep the app working with the latest Eva.`}
     />
   );
