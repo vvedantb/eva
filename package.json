@@ -43,7 +43,7 @@
     "sync:prod-to-local": "pnpm --filter @eva/backend run sync:prod-to-local"
   },
   "devDependencies": {
-    "@vvedantb/config": "^0.34.0",
+    "@vvedantb/config": "^0.35.0",
     "knip": "6.27.0",
     "oxlint": "1.99.0",
     "tsrs": "7.1.0",

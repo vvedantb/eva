@@ -1100,11 +1100,11 @@ html[data-page-hidden] .question-nudge,
 }
 
 /*
- * This app does not implement `prefers-reduced-motion`, globally or per
+ * This app ignores the OS reduced-motion setting, globally and per
  * component. Motion here is feedback rather than decoration — press states,
  * scroll-fade masks and panel travel all carry meaning — and the per-component
  * gates that used to exist only produced a second code path nobody exercised.
- * Do not reintroduce the media query or `useReducedMotion`.
+ * Do not reintroduce the reduced-motion media query or `useReducedMotion`.
  */
 
 @media (prefers-reduced-transparency: reduce) {
