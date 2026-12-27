@@ -1,9 +1,7 @@
 import { WORK_STATUSES, type TaskStatus } from "@eva/shared/taskMeta";
-import { computerRoom } from "@eva/shared/computers";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { chatCounts, computersOf } from "../_computers/access";
 import { gatherAccessibleRepos } from "../_githubRepos/helpers";
 import {
   hasRepoAccess,
@@ -933,67 +931,6 @@ export const resolveMcpProviderAccount = internalQuery({
           ? `Several ${provider} accounts belong to "${account}". Pass one by id: ${choices}.`
           : `No ${provider} account "${account}" you can use. Choose one of: ${choices}.`,
     };
-  },
-});
-
-/**
- * Finds one of the user's own computers for a new chat. Teammates can open a
- * cloud sandbox and use the token in it, so an agent there cannot pick one. A chat
- * that runs on the user's computer is open to the user alone.
- */
-export const resolveMcpComputer = internalQuery({
-  args: {
-    computer: v.string(),
-    userId: v.string(),
-    caller: v.union(
-      v.object({ kind: v.literal("person") }),
-      v.object({ kind: v.literal("sandbox"), sessionId: v.optional(v.string()) }),
-    ),
-    now: v.number(),
-  },
-  returns: v.union(
-    v.object({ ok: v.literal(true), computerId: v.id("computers") }),
-    v.object({ ok: v.literal(false), error: v.string() }),
-  ),
-  handler: async (
-    ctx,
-    { computer, userId: rawUserId, caller, now },
-  ): Promise<
-    { ok: true; computerId: Id<"computers"> } | { ok: false; error: string }
-  > => {
-    const userId = ctx.db.normalizeId("users", rawUserId);
-    if (!userId) return { ok: false, error: "User not found." };
-    if (caller.kind === "sandbox") {
-      const sessionId = ctx.db.normalizeId("sessions", caller.sessionId ?? "");
-      const session = sessionId ? await ctx.db.get(sessionId) : null;
-      if (session?.computerId === undefined || session.userId !== userId) {
-        return {
-          ok: false,
-          error:
-            "An agent in the cloud cannot put a chat on the user's computer. Ask the user to pick the computer in the New dialog.",
-        };
-      }
-    }
-
-    const wanted = computer.trim();
-    const own = await computersOf(ctx.db, userId);
-    const matches = own.filter(
-      ({ _id, name }) => _id === wanted || name.trim().toLowerCase() === wanted.toLowerCase(),
-    );
-    const [found] = matches;
-    if (!found || matches.length > 1) {
-      const choices = own.map(({ _id, name }) => `"${name}" (id ${_id})`).join(", ") || "(none)";
-      return {
-        ok: false,
-        error: found
-          ? `Several computers are named "${computer}". Pass one by id: ${choices}.`
-          : `No computer "${computer}". The user's computers: ${choices}.`,
-      };
-    }
-    const room = computerRoom({ ...found, ...(await chatCounts(ctx, found)) }, now);
-    return room.kind === "open"
-      ? { ok: true, computerId: found._id }
-      : { ok: false, error: `"${found.name}" cannot take a new chat now: ${room.label}.` };
   },
 });
 

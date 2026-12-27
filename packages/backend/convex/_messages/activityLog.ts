@@ -122,8 +122,10 @@ export function lostActivityContext(message: StoredActivity): boolean {
     Boolean(log?.includes("Context compacted") || log?.includes("Earlier context lost"));
 }
 
-// Only move detail that the default transcript would already hide. Keep small,
-// unfinished and unrecognized logs inline, including pre-split messages.
+/**
+ * Only move detail that the default transcript would already hide. Keep small,
+ * unfinished and unrecognized logs inline, including pre-split messages.
+ */
 export async function storeActivity(
   db: DatabaseWriter,
   message: StoredActivity,

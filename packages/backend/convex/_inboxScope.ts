@@ -11,8 +11,10 @@ function scopeFor(db: DatabaseWriter, userId: Id<"users">) {
   return db.query("inboxScopes").withIndex("by_user", q => q.eq("userId", userId)).unique();
 }
 
-// Rebuild from current permissions in a separate transaction. A missing scope always
-// takes the live authorization path, including while this job is queued or retrying.
+/**
+ * Rebuild from current permissions in a separate transaction. A missing scope always
+ * takes the live authorization path, including while this job is queued or retrying.
+ */
 export async function buildInboxScope(db: DatabaseWriter, userId: Id<"users">) {
   const [user, existing] = await Promise.all([db.get(userId), scopeFor(db, userId)]);
   if (!user?.clerkId || existing) return;
@@ -26,7 +28,7 @@ export async function buildInboxScope(db: DatabaseWriter, userId: Id<"users">) {
   });
 }
 
-// Revoke synchronously with any change to the user's Clerk binding or repo access.
+/** Revoke synchronously with any change to the user's Clerk binding or repo access. */
 export async function invalidateInboxScope(ctx: ScopeWriter, userId: Id<"users">) {
   const scope = await scopeFor(ctx.db, userId);
   if (!scope) return;
