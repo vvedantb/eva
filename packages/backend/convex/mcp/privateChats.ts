@@ -56,7 +56,7 @@ export const namesPrivateChat = internalQuery({
 const LONGEST_ID = 64;
 
 function stringsIn(value: JsonValue): string[] {
-  if (typeof value === "string") return value.length <= LONGEST_ID ? [value.trim()] : [];
+  if (typeof value === "string") return [value.trim()].filter((text) => text.length <= LONGEST_ID);
   if (value === null || typeof value !== "object") return [];
   return Object.values(value).flatMap(stringsIn);
 }

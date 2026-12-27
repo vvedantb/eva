@@ -47,8 +47,10 @@ export const foldRecentActivity = internalMutation({
   },
 });
 
-// Only publish a count when the entire project fits in one bounded read.
-// Larger projects retain the existing calculation.
+/**
+ * Only publish a count when the entire project fits in one bounded read.
+ * Larger projects retain the existing calculation.
+ */
 export const backfillProjectDoneCounts = internalMutation({
   args: { cursor: v.optional(v.string()) },
   returns: v.boolean(),
