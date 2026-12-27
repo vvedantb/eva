@@ -19,6 +19,7 @@ import { SITE, endLink, required, takeLinkName } from "./link";
 import { messageOf, perform } from "./perform";
 import { startProxy } from "./proxy";
 import { keepLastingTunnel } from "./tunnels";
+import { currentUsage, keepMeasuringDisk, measureDisk } from "./usage";
 import { isRefused, trust } from "./versions";
 
 declare const RUNNER_VERSION: string;
@@ -53,6 +54,7 @@ async function prepare(): Promise<void> {
     await docker.ensureImage();
     setup = { kind: "ready" };
     console.log("Ready.");
+    void measureDisk();
   } catch (error) {
     setup = { kind: "failed", error: messageOf(error).slice(0, 500) };
     console.error(setup.error);
@@ -68,10 +70,13 @@ let prepared = prepare();
 
 async function beat(): Promise<void> {
   try {
+    const [system, usage] = await Promise.all([docker.systemInfo(), currentUsage()]);
     const closed = await client.mutation(api.computers.heartbeat, {
       token,
-      system: await docker.systemInfo(),
+      system,
       setup,
+      connectorVersion: RUNNER_VERSION,
+      usage,
       refusedVersion: refused,
     });
     if (heardFromEva) trust(RUNNER_VERSION);
@@ -172,3 +177,4 @@ client.onUpdate(api.computers.inbox, { token }, (inbox) => {
 });
 void beat();
 setInterval(() => void beat(), COMPUTER_HEARTBEAT_MS);
+keepMeasuringDisk();

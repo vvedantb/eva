@@ -114,6 +114,7 @@ export const userFields = {
   grokBotWebhookUrl: v.optional(v.string()),
   grokBotWebhookKey: v.optional(v.string()),
   timeZone: v.optional(v.string()),
+  defaultComputerId: v.optional(v.id("computers")),
 };
 
 export const userPresenceFields = {
@@ -1844,6 +1845,14 @@ export const computerFields = {
     ),
   ),
   lastSeenAt: v.optional(v.number()),
+  connectorVersion: v.optional(v.string()),
+  usage: v.optional(
+    v.object({
+      cpuPercent: v.number(),
+      memoryUsedGb: v.number(),
+      diskUsedGb: v.optional(v.number()),
+    }),
+  ),
   createdAt: v.number(),
   folders: v.optional(v.array(computerFolderValidator)),
   refusedVersion: v.optional(v.string()),

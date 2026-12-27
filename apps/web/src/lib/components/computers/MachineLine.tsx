@@ -1,9 +1,8 @@
 import { api, type Id } from "@eva/backend";
 import { useNow } from "@eva/shared/clock";
-import { machineLabel } from "@eva/shared/computers";
+import { machineLabel, COMPUTER_CLOCK_MS } from "@eva/shared/computers";
 import { IconCloud, IconDeviceLaptop } from "@tabler/icons-react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { COMPUTER_CLOCK_MS } from "./_utils";
 
 /** The machine that a session or project runs on, for its hover card. */
 export function MachineLine({ id }: { id: Id<"sessions"> | Id<"projects"> }) {

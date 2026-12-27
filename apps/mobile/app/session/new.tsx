@@ -31,7 +31,8 @@ import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
 import { ComputerChip } from "@/computers/ComputerChip";
 import { FolderChip } from "@/computers/FolderChip";
-import { IN_CLOUD, livePlace, runPlaceArgs, type RunPlace } from "@eva/shared/computers";
+import { IN_CLOUD, livePlace, runPlaceArgs, type RunPlace, COMPUTER_CLOCK_MS } from "@eva/shared/computers";
+import { useNow } from "@eva/shared/clock";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 import { useRepoTags } from "@eva/shared/pointInTimeQuery";
 import { newWorkButtons, newWorkMoreChips, type NewWorkSubmit } from "@eva/shared/newWork";
@@ -109,7 +110,7 @@ function NewWorkForm({
 
   const [priority, setPriority] = useState<Priority | undefined>(initialDraft?.priority);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
-  const [pickedPlace, setPlace] = useState<RunPlace>(IN_CLOUD);
+  const [pickedPlace, setPlace] = useState<RunPlace | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [tags, setTags] = useState<string[]>(initialDraft?.tags ?? []);
   const attachments = useAttachments();
@@ -138,7 +139,8 @@ function NewWorkForm({
   const displayBranch = branchLocked ? (project?.baseBranch ?? repoBranch) : baseBranch;
   const canUseComputer = projectId === undefined && scheduledAt === null;
   const computers = useQuery(api.computers.list, {});
-  const place = canUseComputer ? livePlace(pickedPlace, computers) : IN_CLOUD;
+  const now = useNow(COMPUTER_CLOCK_MS);
+  const place = canUseComputer ? livePlace(pickedPlace, computers, now) : IN_CLOUD;
   const inOwnFolder = place.kind === "computer" && place.folder !== null;
   const stackOnPrNumber =
     stack !== null && !inOwnFolder && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
@@ -183,7 +185,7 @@ function NewWorkForm({
     rememberRepo(repoId);
     setProjectId(undefined);
     setActiveDraft(null);
-    setPlace((prev) => (prev.kind === "computer" ? { ...prev, folder: null } : prev));
+    setPlace((prev) => (prev?.kind === "computer" ? { ...prev, folder: null } : prev));
     codebases.clear();
   };
 
@@ -206,7 +208,7 @@ function NewWorkForm({
     setPickedBranch(null);
     setActiveDraft(null);
     setScheduledAt(null);
-    setPlace(IN_CLOUD);
+    setPlace(null);
     setMoreExpanded(false);
     attachments.clear();
   };

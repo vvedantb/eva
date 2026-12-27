@@ -137,6 +137,7 @@ const awakeSandboxValidator = v.object({
   entityId: v.string(),
   title: v.string(),
   repoLabel: v.string(),
+  computerName: v.optional(v.string()),
   repoId: v.id("githubRepos"),
   href: v.optional(v.string()),
   busy: v.boolean(),
@@ -173,12 +174,17 @@ export const listAwakeSandboxes = authQuery({
           entities.map(async (entity) => {
             const candidate = await inspectEntity(ctx, entity);
             if (!candidate) return null;
-            const shown = await shownSandboxOwner(ctx, entity.doc, repo);
+            const { computerId } = entity.doc;
+            const [shown, computer] = await Promise.all([
+              shownSandboxOwner(ctx, entity.doc, repo),
+              computerId ? ctx.db.get(computerId) : null,
+            ]);
             return {
               kind: shown.kind,
               entityId: String(entity.doc._id),
               title: shown.title,
               repoLabel: repoDisplayLabel(repo),
+              computerName: computer?.name,
               repoId: repo._id,
               href: shown.href,
               busy: candidate.busy,

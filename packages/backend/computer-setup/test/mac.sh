@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs the real Mac setup on this computer, against a fake Eva and a stand-in for
 # Docker, because the Macs of GitHub cannot run it. It checks that the Mac stays
-# awake, and that nothing is left after the last removal.
+# awake, and that nothing is left after the uninstall command. It leaves the same
+# file as the last removal.
 set -euo pipefail
 server="$(dirname "$0")/fakeEva.ts"
 address=127.0.0.1
@@ -40,6 +41,6 @@ setup
 wait_until 'the agent still runs after a second setup' "launchctl print $agent"
 [ ! -e "$folder/removed" ]
 
-touch "$folder/removed"
-wait_until 'nothing is left after the last removal' "[ ! -e $folder ] && [ ! -e $plist ] && ! launchctl print $agent"
+bash -c "$(bun "$server" "$address" uninstall unix)"
+wait_until 'nothing is left after the uninstall command' "[ ! -e $folder ] && [ ! -e $plist ] && ! launchctl print $agent"
 wait_until 'the Mac can sleep again' "! pmset -g assertions | grep -q caffeinate"

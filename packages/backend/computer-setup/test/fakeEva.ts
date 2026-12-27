@@ -1,4 +1,5 @@
 import { PROGRESS_PATH, RUNNER_PATH, SETUP_PATH_PREFIX } from "../../convex/_computers/runnerPath";
+import { uninstallCommand } from "../../../shared/src/computerUninstall";
 import { expiredSetupScript, setupCommands, setupScript } from "../../convex/_computers/setupScript";
 
 const PORT = Number(process.env.FAKE_EVA_PORT ?? 8787);
@@ -9,6 +10,11 @@ const token = letter.repeat(64);
 
 if (mode === "command") {
   console.log(setupCommands({ siteUrl, token })[system === "unix" ? "unix" : "windows"]);
+  process.exit(0);
+}
+
+if (mode === "uninstall") {
+  console.log(uninstallCommand(system === "unix" ? "Linux" : "Windows"));
   process.exit(0);
 }
 

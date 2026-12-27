@@ -1,7 +1,9 @@
 import { convexTest } from "convex-test";
+import presence from "@convex-dev/presence/test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { NEW_COMPUTER_NAME, hashComputerToken } from "@eva/shared/computerProtocol";
+import { COMPUTER_OFFLINE_MS, NEW_COMPUTER_NAME, hashComputerToken } from "@eva/shared/computerProtocol";
+import { livePlace } from "@eva/shared/computers";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
@@ -14,6 +16,7 @@ const TOKEN = "a".repeat(64);
 async function fixture() {
   const t = convexTest(schema, modules);
   workflow.register(t);
+  presence.register(t);
   const ids = await t.run(async (ctx) => {
     const ownerId = await ctx.db.insert("users", { clerkId: OWNER });
     const teammateId = await ctx.db.insert("users", { clerkId: TEAMMATE });
@@ -270,6 +273,73 @@ describe("chats on a person's own computer", () => {
     expect((await post(TOKEN)).status).toBe(204);
     expect((await t.query(internal.computers.commandState, { id }))?.kind).toBe("answeredInFile");
     expect(await t.run((ctx) => ctx.db.system.get("_storage", file))).not.toBeNull();
+  });
+
+  test("the owner sees the awake chats of a computer with its live name, and a teammate sees none", async () => {
+    const { t, owner, teammate, repoId, computerId, onComputer, inCloud } = await fixture();
+    await t.run(async (ctx) => {
+      await ctx.db.patch(onComputer, { status: "active" });
+      await ctx.db.patch(inCloud, { status: "active", sandboxId: "cloud" });
+    });
+    await owner.mutation(api.computers.rename, { computerId, name: "hp" });
+    expect(await owner.query(api.computers.awakeChats, {})).toEqual([
+      {
+        computerId,
+        sessionId: onComputer,
+        title: "Local",
+        repoId,
+        repoLabel: "eva",
+        href: "/vvedantb/eva/sessions/1",
+        working: false,
+      },
+    ]);
+    expect(await teammate.query(api.computers.awakeChats, {})).toEqual([]);
+
+    const awake = async (user: typeof owner) => {
+      const { sandboxes } = await user.query(api.sandboxIdlePause.listAwakeSandboxes, {});
+      return sandboxes.map(({ title, computerName }) => ({ title, computerName })).toSorted((a, b) => a.title.localeCompare(b.title));
+    };
+    expect(await awake(owner)).toEqual([
+      { title: "Cloud", computerName: undefined },
+      { title: "Local", computerName: "hp" },
+    ]);
+    expect(await awake(teammate)).toEqual([{ title: "Cloud", computerName: undefined }]);
+  });
+
+  test("a heartbeat reports use and version, and one from an older connector still counts", async () => {
+    const { t, owner } = await fixture();
+    const usage = { cpuPercent: 12, memoryUsedGb: 5.2, diskUsedGb: 38 };
+    const only = async () => (await owner.query(api.computers.list, {}))[0];
+
+    await t.mutation(api.computers.heartbeat, { token: TOKEN });
+    expect(await only()).toMatchObject({ isDefault: false });
+    expect((await only())?.connector).toBeUndefined();
+
+    await t.mutation(api.computers.heartbeat, { token: TOKEN, usage, connectorVersion: "old" });
+    expect(await only()).toMatchObject({ usage, connector: { version: "old", update: "waiting" } });
+
+    const inbox = await t.query(api.computers.inbox, { token: TOKEN });
+    if (inbox?.kind !== "linked") throw new Error("Not linked");
+    const refused = { token: TOKEN, connectorVersion: "old", refusedVersion: inbox.version };
+    await t.mutation(api.computers.heartbeat, refused);
+    expect((await only())?.connector?.update).toBe("failed");
+    await t.mutation(api.computers.heartbeat, { token: TOKEN, connectorVersion: inbox.version });
+    expect((await only())?.connector?.update).toBe("none");
+  });
+
+  test("the New dialog starts on the default computer only while that is online", async () => {
+    const { t, owner, teammate, computerId } = await fixture();
+    const startsOn = async (now: number) => livePlace(null, await owner.query(api.computers.list, {}), now);
+    await t.mutation(api.computers.heartbeat, { token: TOKEN, setup: { kind: "ready" } });
+    expect(await startsOn(Date.now())).toEqual({ kind: "cloud" });
+
+    await expect(teammate.mutation(api.computers.setDefault, { computerId })).rejects.toThrow("Computer not found");
+    await owner.mutation(api.computers.setDefault, { computerId });
+    expect(await startsOn(Date.now())).toEqual({ kind: "computer", computerId, folder: null });
+    expect(await startsOn(Date.now() + 2 * COMPUTER_OFFLINE_MS)).toEqual({ kind: "cloud" });
+
+    await owner.mutation(api.computers.setDefault, { computerId: null });
+    expect(await startsOn(Date.now())).toEqual({ kind: "cloud" });
   });
 
   test("removing a computer stops its chats, so their containers lose Git and Eva access", async () => {
