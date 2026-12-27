@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { isAutomaticSend } from "@eva/shared";
+import { isPersonCalling } from "./_auth/sandboxIdentity";
 import { reclaimQueuedAttachments } from "./_queues/attachments";
 import { authMutation, authQuery, hasChatParentAccess } from "./functions";
 import { aiModelValidator, queuedMessageFields } from "./validators";
@@ -92,6 +93,7 @@ export const update = authMutation({
       content,
       displayContent: undefined,
       annotation: undefined,
+      fromPerson: queuedMessage.userId === ctx.userId && (await isPersonCalling(ctx)),
     });
     await ctx.db.patch(queuedMessage.parentId, { updatedAt: Date.now() });
     return null;

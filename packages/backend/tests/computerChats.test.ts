@@ -445,6 +445,21 @@ describe("chats on a person's own computer", () => {
     expect(await asksInSharedChat(teammate)).toBe(false);
     expect(await asksInSharedChat(ownersAgent)).toBe(false);
 
+    const fromPersonAfterEdit = async (editor: typeof owner) => {
+      const id = await t.run((ctx) =>
+        ctx.db.insert("queuedMessages", {
+          parentId: inCloud,
+          content: "Hi",
+          createdAt: 0,
+          userId: ownerId,
+          fromPerson: true,
+        }),
+      );
+      await editor.mutation(api.queuedMessages.update, { id, content: "Use the laptop" });
+      return (await t.run((ctx) => ctx.db.get(id)))?.fromPerson;
+    };
+    expect(await Promise.all([owner, teammate, ownersAgent].map(fromPersonAfterEdit))).toEqual([true, false, false]);
+
     const seen = async (caller: { seesPrivate?: boolean }) => {
       const scope = { userId: ownerId, repoIds: [repoId], ...caller };
       const [agents, { entities }, target] = await Promise.all([
