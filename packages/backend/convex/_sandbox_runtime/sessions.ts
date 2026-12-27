@@ -1005,7 +1005,7 @@ async function prepareSessionSandboxInternal(
             isNew: true,
             usedSnapshot: bootsFromImage,
             resumeFellBack: reuseId !== undefined,
-            markSetupPending: bootsFromImage || args.hasLinkedRepos === true,
+            markSetupPending: profile.holdsRepo || args.hasLinkedRepos === true,
             markServicesPending: true,
             ...(configured?.devPort !== undefined
               ? { devPort: configured.devPort }

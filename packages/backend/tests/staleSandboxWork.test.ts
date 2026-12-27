@@ -27,6 +27,7 @@ const vercel = {
   duringCreate: nothing,
   reachable: false,
   resumes: false,
+  announces: false,
   opened: new Array<string>(),
 };
 
@@ -68,7 +69,11 @@ mock.module("../convex/_sandbox_runtime/helpers", () => ({
 const realGit = { ...RuntimeGit };
 mock.module("../convex/_sandbox_runtime/git", () => ({
   ...realGit,
-  createSandboxAndPrepareRepo: async () => {
+  createSandboxAndPrepareRepo: async (
+    ...args: Parameters<typeof realGit.createSandboxAndPrepareRepo>
+  ) => {
+    const onSandboxAcquired: ((sandbox: { id: string }) => Promise<void>) | undefined = args[8];
+    if (vercel.announces) await onSandboxAcquired?.({ id: "sbx_job" });
     await vercel.duringCreate();
     return { sandbox: handle("sbx_job") };
   },
@@ -101,6 +106,7 @@ beforeEach(() => {
   vercel.duringCreate = nothing;
   vercel.reachable = false;
   vercel.resumes = false;
+  vercel.announces = false;
   vercel.opened = [];
 });
 afterEach(() => {
@@ -363,6 +369,31 @@ test(
     expect(created).toBe(0);
     expect(vercel.opened).toEqual(["sbx_1"]);
     expect((await f.session())?.sandboxId).toBe("sbx_1");
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  "the agent of a cloned chat waits until its branch is checked out",
+  async () => {
+    vi.spyOn(Async, "sleep").mockImplementation(async (ms) => {
+      vi.advanceTimersByTime(ms);
+    });
+    const f = await fixture("closed");
+    await f.t.run((ctx) => ctx.db.patch(f.sessionId, { sandboxId: undefined }));
+    await f.pressStart();
+    vercel.reachable = true;
+    vercel.announces = true;
+    let whileCloning: boolean | undefined;
+    vercel.duringCreate = async () => {
+      whileCloning = (await f.session())?.sandboxSetupPending;
+    };
+    await f.t.action(internal.sandbox.startSessionSandbox, {
+      ...f.start(1),
+      existingSandboxId: undefined,
+    });
+    expect(whileCloning).toBe(true);
+    expect((await f.session())?.sandboxSetupPending).toBeUndefined();
   },
   TIMEOUT_MS,
 );
