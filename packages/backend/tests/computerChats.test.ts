@@ -130,6 +130,33 @@ describe("chats on a person's own computer", () => {
     expect(await owner.query(api.computers.ownsSandbox, { sandboxId })).toBe(true);
   });
 
+  test("a chat and a project say which machine they run on, but not to a teammate of the computer's owner", async () => {
+    const { t, owner, teammate, ownerId, repoId, onComputer, inCloud } = await fixture();
+    const projectId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("projects", { repoId, userId: ownerId, title: "Project", rawInput: "" });
+      await ctx.db.insert("sessions", {
+        repoId,
+        userId: ownerId,
+        title: "Project",
+        status: "active",
+        coordinatorOf: id,
+        sandboxId: "boat_1",
+      });
+      return id;
+    });
+    const seenBy = (user: typeof owner, id: typeof onComputer | typeof projectId) =>
+      user.query(api.sessions.machine, { id });
+
+    expect(await seenBy(owner, onComputer)).toEqual({ kind: "computer", computer: { name: "Old laptop" } });
+    expect(await seenBy(teammate, onComputer)).toBeNull();
+    expect(await seenBy(owner, projectId)).toEqual({ kind: "cloud", provider: "boat" });
+
+    await t.run((ctx) => ctx.db.patch(repoId, { sandboxProvider: "agent37" }));
+    expect(await seenBy(teammate, inCloud)).toEqual({ kind: "cloud", provider: "agent37" });
+    await t.run((ctx) => ctx.db.patch(inCloud, { sandboxId: "made-before-the-change" }));
+    expect(await seenBy(owner, inCloud)).toEqual({ kind: "cloud", provider: "vercel" });
+  });
+
   test("no other door to the chat opens for a teammate: its number, messages, queue, questions, title or preview", async () => {
     const { t, owner, teammate, ownerId, repoId, sandboxId, onComputer, chatId } = await fixture();
     const queuedId = await t.run(async (ctx) => {

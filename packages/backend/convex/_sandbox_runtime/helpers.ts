@@ -104,7 +104,7 @@ export async function ensureDockerDaemon(
   } catch {
   }
 
-  if (await bootstrapVercelDocker(sandbox)) {
+  if (await bootstrapDocker(sandbox)) {
     return true;
   }
 
@@ -140,7 +140,7 @@ export async function ensureDockerDaemon(
   return false;
 }
 
-export async function bootstrapVercelDocker(
+export async function bootstrapDocker(
   sandbox: SandboxHandle,
 ): Promise<boolean> {
   if (sandboxProviderOf(sandbox.id) === "computer") return false;
@@ -175,12 +175,12 @@ export async function bootstrapVercelDocker(
       180,
     );
     console.log(
-      `[sandbox] bootstrapVercelDocker: Docker daemon started on ${sandbox.id}`,
+      `[sandbox] bootstrapDocker: Docker daemon started on ${sandbox.id}`,
     );
     return true;
   } catch (error) {
     console.log(
-      `[sandbox] bootstrapVercelDocker failed on ${sandbox.id}: ${error instanceof Error ? error.message : String(error)}`,
+      `[sandbox] bootstrapDocker failed on ${sandbox.id}: ${error instanceof Error ? error.message : String(error)}`,
     );
     return false;
   }

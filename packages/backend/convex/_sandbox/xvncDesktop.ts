@@ -1,10 +1,13 @@
 "use node";
 
+import { sandboxProviderLabel } from "@eva/shared";
 import { z } from "zod";
 import type { SandboxDesktop, SandboxHandle } from "./provider";
 import { FFMPEG_INSTALL_SCRIPT } from "./ffmpegInstall";
 import { configuredDesktopStreamer } from "./desktopStreamer";
 import type { DesktopStreamer } from "./desktopStreamer";
+import { sandboxProviderOf } from "./sandboxRef";
+import { shellQuote } from "./sandboxShell";
 import { VOXL_INSTALL_SCRIPT } from "./voxlInstall";
 import { VERCEL_DESKTOP_INTERNAL_PORT } from "../_sandbox_runtime/previewProxy";
 import {
@@ -36,6 +39,11 @@ const STOP_VIEWERS = [
 
 const desktopProbeSchema = z.enum(["down", "display", "novnc", "voxl"]);
 type DesktopProbe = z.infer<typeof desktopProbeSchema>;
+
+function nameAfterConnectedTo(sandboxId: string): string {
+  const kind = sandboxProviderOf(sandboxId);
+  return kind === "computer" ? "your computer" : sandboxProviderLabel(kind);
+}
 
 /** The Xvnc desktop, driven by shell commands, so every provider shares it. */
 export class XvncDesktop implements SandboxDesktop {
@@ -109,7 +117,7 @@ export class XvncDesktop implements SandboxDesktop {
     );
 
     await this.handle.execDetached(
-      "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 2>/dev/null || true; Xvnc :1 -geometry ${VNC_RESOLUTION:-1920x1080} -depth 24 -SecurityTypes None -AlwaysShared=1 >/tmp/xvnc.log 2>&1",
+      `rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 2>/dev/null || true; Xvnc :1 -desktop ${shellQuote(nameAfterConnectedTo(this.handle.id))} -geometry \${VNC_RESOLUTION:-1920x1080} -depth 24 -SecurityTypes None -AlwaysShared=1 >/tmp/xvnc.log 2>&1`,
     );
 
     await this.handle.exec(

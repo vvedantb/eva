@@ -1,6 +1,7 @@
 import type { Id } from "@eva/backend";
 import dayjs from "./utils/dayjs";
 import { COMPUTER_OFFLINE_MS, type ComputerInstallStep } from "./computerProtocol";
+import { sandboxProviderLabel, type SandboxProviderKind } from "./sandboxProvider";
 
 export interface ComputerFacts {
   name: string;
@@ -86,6 +87,21 @@ export type SetupSystem = (typeof SETUP_SYSTEMS)[number]["value"];
 
 /** The computer picker's entry for no computer. */
 export const CLOUD_LABEL = "Cloud";
+
+/** The machine behind a chat. `computer` is null when its owner removed it from Eva. */
+export type Machine =
+  | { kind: "cloud"; provider: SandboxProviderKind }
+  | { kind: "computer"; computer: ComputerFacts | null };
+
+export function machineLabel(machine: Machine, now: number): string {
+  if (machine.kind === "cloud") {
+    return `${CLOUD_LABEL} · ${sandboxProviderLabel(machine.provider)}`;
+  }
+  const { computer } = machine;
+  return computer
+    ? `${computer.name} · ${computerStatus(computer, now).label}`
+    : "Removed computer";
+}
 
 /** Where a new chat runs. `folder` null means a fresh clone on that computer. */
 export type RunPlace =

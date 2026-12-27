@@ -45,18 +45,27 @@ export function tmuxNewSessionWithEvaEnv(
   return `tmux new-session -d -s ${sessionName} -c ${cwd} -- bash -c '${EVA_ENV_SOURCE_CMD}; exec bash -i'`;
 }
 
+const BASHRC_HOOKS = [
+  { marker: "# eva-sandbox-env", line: EVA_ENV_SOURCE_CMD },
+  { marker: "# eva-prompt", line: '[ -z "${PS1-}" ] || PS1="${PS1//\\\\u@\\\\h/eva}"' },
+];
+
 /**
- * Installs login + interactive hooks so new bash shells source sandbox env.
- * Idempotent (marker-guarded for bashrc).
+ * Installs login + interactive hooks so new bash shells source sandbox env, and
+ * so their prompt says "eva": the Linux user has Vercel's name on every
+ * provider. Idempotent (marker-guarded for bashrc).
  *
  * Must stay valid when vercel exec runs `bash -lc "${SOURCE_ENV} ${cmd}"` —
  * never split `for …; do` across `;` joins (`do;` is a bash syntax error).
  */
 export function ensureEvaEnvInteractiveHookScript(): string {
-  const marker = "# eva-sandbox-env";
+  const addHooks = BASHRC_HOOKS.map(
+    ({ marker, line }) =>
+      `grep -qF '${marker}' "$rc" 2>/dev/null || printf '%s\\n' '' '${marker}' '${line}' >> "$rc" 2>/dev/null || true`,
+  ).join("; ");
   return [
     `printf '%s\\n' '${EVA_ENV_SOURCE_CMD}' | sudo tee /etc/profile.d/eva-sandbox-env.sh >/dev/null`,
     `sudo chmod 644 /etc/profile.d/eva-sandbox-env.sh`,
-    `for rc in "$HOME/.bashrc" /home/eva/.bashrc /root/.bashrc; do grep -qF '${marker}' "$rc" 2>/dev/null || printf '%s\\n' '' '${marker}' '${EVA_ENV_SOURCE_CMD}' >> "$rc" 2>/dev/null || true; done`,
+    `for rc in "$HOME/.bashrc" /home/eva/.bashrc /root/.bashrc; do ${addHooks}; done`,
   ].join("; ");
 }
