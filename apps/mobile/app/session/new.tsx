@@ -31,7 +31,7 @@ import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
 import { ComputerChip } from "@/computers/ComputerChip";
 import { ComputerControlNote } from "@/computers/ComputerControlNote";
-import { useComputerApps } from "@eva/shared/computerApps";
+import { useControlledComputer } from "@eva/shared/computerApps";
 import {
   choiceOfPlace,
   COMPUTER_CLOCK_MS,
@@ -68,7 +68,10 @@ export default function NewWorkScreen() {
   const apps = repos?.filter(({ computerId }) => computerId === undefined);
   const lastRepoId = useLastRepoId();
   const first =
-    repos?.find((candidate) => candidate._id === params.repoId) ?? apps?.find((candidate) => candidate._id === lastRepoId) ?? apps?.[0];
+    repos?.find((candidate) => candidate._id === params.repoId) ??
+    apps?.find((candidate) => candidate._id === lastRepoId) ??
+    apps?.[0] ??
+    repos?.[0];
   const linkedDrafts = useQuery(api.sessions.listDrafts, params.draftId && first ? { repoId: first._id } : "skip");
   const initialDraft = linkedDrafts?.find((draft) => draft._id === params.draftId);
   const stackOn = Number(params.stackOn);
@@ -150,7 +153,7 @@ function NewWorkForm({
   const branchLocked = projectId !== undefined;
   const displayBranch = branchLocked ? (project?.baseBranch ?? repoBranch) : baseBranch;
   const controlsComputer = repo.computerId !== undefined;
-  const controlled = useComputerApps().find(({ repoId }) => repoId === repo._id);
+  const controlled = useControlledComputer(repo);
   const canUseComputer = !controlsComputer && projectId === undefined && scheduledAt === null;
   const computers = useQuery(api.computers.list, {});
   const defaultChoice = useQuery(api.computers.defaultChoice, {});

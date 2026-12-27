@@ -28,7 +28,8 @@ export function NewWorkDialog() {
     repos?.find((row) => row._id === params.newRepo) ??
     apps?.find((row) => row._id === lastPicked.appId) ??
     appFilter.selected ??
-    apps?.[0];
+    apps?.[0] ??
+    repos?.[0];
   const draftId = params.new === "1" ? null : params.new;
   const drafts = useQuery(
     api.sessions.listDrafts,

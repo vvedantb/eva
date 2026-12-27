@@ -110,7 +110,7 @@ import {
   runPlaceArgs,
   type RunPlace,
 } from "@eva/shared/computers";
-import { useComputerApps } from "@eva/shared/computerApps";
+import { useControlledComputer } from "@eva/shared/computerApps";
 import { useNow } from "@eva/shared/clock";
 import { EvaAurora } from "@/lib/components/EvaAurora";
 import { catchMutationError } from "@/lib/utils/mutationToast";
@@ -642,7 +642,7 @@ export function NewWorkForm({
   const saveDraft = useMutation(api.sessions.saveDraft);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
   const controlsComputer = repo.computerId !== undefined;
-  const controlled = useComputerApps().find(({ repoId }) => repoId === repo._id);
+  const controlled = useControlledComputer(repo);
   const canUseComputer =
     !controlsComputer && selectedProjectId === undefined && scheduledAt === null;
   const computers = useQuery(api.computers.list, {});

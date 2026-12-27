@@ -95,8 +95,8 @@ export function SandboxPanel({
   const sessionId = session._id;
   const { sandboxId, repoId, planContent } = session;
   const hasCode = session.controlsComputer !== true;
-  const activeTab =
-    hasCode || !isCodeOnlyTab(tabFromUrl) ? tabFromUrl : SESSION_PROPERTIES_TAB;
+  const isAppTab = isCodeOnlyTab(tabFromUrl) || tabFromUrl === ROUTINES_TAB;
+  const activeTab = hasCode || !isAppTab ? tabFromUrl : SESSION_PROPERTIES_TAB;
   const binding = useSessionChatBinding({ session, chat, isRouteActive });
   const rail = useSandboxRail({
     owner,

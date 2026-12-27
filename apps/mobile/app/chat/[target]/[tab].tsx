@@ -424,7 +424,8 @@ export default function ChatScreen() {
         router.push(projectHref({ projectId: tasksProjectId, repo: chat.repoId, tab: "coordinator" })),
     });
   }
-  const openPreviewPage = chatPreviewOpener(chat);
+  const controlsComputer = sessionTask.kind === "task" && sessionTask.task.controlsComputer === true;
+  const openPreviewPage = controlsComputer ? undefined : chatPreviewOpener(chat);
   if (openPreviewPage) {
     leadingMenu.push({
       label: "Open preview",
@@ -477,7 +478,7 @@ export default function ChatScreen() {
         <View className="px-4 pb-2">
           <SegmentedTabs
             value={tab}
-            options={sessionTask.task.controlsComputer === true ? COMPUTER_CHAT_TABS : SESSION_TABS}
+            options={controlsComputer ? COMPUTER_CHAT_TABS : SESSION_TABS}
             onChange={(next) => switchScreenTab(router, { pathname: "/chat/[target]/[tab]", params: { ...params, tab: next } }, "target")}
           />
         </View>
@@ -485,7 +486,7 @@ export default function ChatScreen() {
       {sessionActions.dialogs}
       {sessionTask.kind === "task" && tab === SESSION_PROPERTIES_TAB ? (
         <SessionProperties task={sessionTask.task} repoId={chat.repoId} />
-      ) : sessionTask.kind === "task" && tab === ROUTINES_TAB ? (
+      ) : sessionTask.kind === "task" && tab === ROUTINES_TAB && !controlsComputer ? (
         <Routines owner={{ kind: "work", sessionId: sessionTask.task._id }} />
       ) : (
       <Conversation>
