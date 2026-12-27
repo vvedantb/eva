@@ -13,13 +13,11 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuLabel,
   ContextMenuSeparator,
   ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   PopoverAnchor,
@@ -72,7 +70,6 @@ interface ChatMessageContextMenuProps {
   extraItems?: ChatMessageActionItem[];
   rating?: ChatMessageRating;
   reactions?: MessageReactionControl;
-  meta?: ReactNode;
   menuButton?: "floating" | "inChild" | "none";
   children: ReactElement;
 }
@@ -82,7 +79,6 @@ type MenuVariant = "context" | "dropdown";
 interface MessageMenu {
   items: ChatMessageActionItem[];
   reactions: MessageReactionControl | undefined;
-  meta: ReactNode;
   queueUntilMenuCloses: (run: () => void) => void;
   runQueued: (event: Event) => void;
   anchorAt: (rect: DOMRect) => void;
@@ -127,7 +123,6 @@ export function ChatMessageContextMenu({
   extraItems = NO_ITEMS,
   rating,
   reactions,
-  meta,
   menuButton = "floating",
   children,
 }: ChatMessageContextMenuProps) {
@@ -178,7 +173,6 @@ export function ChatMessageContextMenu({
   const menu: MessageMenu = {
     items: sortMessageMenuActions([...copyItems, ...ratingItems, ...extraItems]),
     reactions,
-    meta,
     queueUntilMenuCloses: (run) => {
       queued.current = run;
     },
@@ -314,8 +308,7 @@ function MessageMenuItems({
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Separator =
     variant === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
-  const Label = variant === "context" ? ContextMenuLabel : DropdownMenuLabel;
-  const { items, reactions, meta } = menu;
+  const { items, reactions } = menu;
   return (
     <>
       {reactions ? (
@@ -367,14 +360,6 @@ function MessageMenuItems({
           {item.label}
         </Item>
       ))}
-      {meta ? (
-        <>
-          <Separator />
-          <Label className="flex items-center gap-1.5 text-2xs font-normal tabular-nums text-muted-foreground">
-            {meta}
-          </Label>
-        </>
-      ) : null}
     </>
   );
 }
