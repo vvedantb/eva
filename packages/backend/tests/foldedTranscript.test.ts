@@ -7,11 +7,10 @@ import { logWithRowAnswers } from "@eva/shared/pendingQuestion";
 import type { FunctionReturnType } from "convex/server";
 import { deleteChatRows } from "../convex/_sessionChats/purge";
 import { writeAssistantTurnResult } from "../convex/_chat/chatResult";
-import { lostActivityContext } from "../convex/_messages/activityLog";
+import { lostActivityContext, transcriptLogFields } from "../convex/_messages/activityLog";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import { transcriptLogFields } from "../convex/_messages/activityLog";
 import { modules } from "./_helpers/convexModules";
 
 const agentId = fc.constantFrom("agent-a", "agent-b", "agent-c");

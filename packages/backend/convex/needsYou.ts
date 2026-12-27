@@ -79,8 +79,8 @@ export const list = query({
       ? await ctx.db.query("inboxScopes").withIndex("by_clerk", q => q.eq("clerkId", identity.subject)).unique()
       : null;
     const userId = scope?.userId ?? await requireCurrentUserId(ctx);
-    // A specific repository can be hidden but accessible. Check it directly on a miss.
-    const sources: InboxRepo[] = scope && (!args.repoId || scope.repoIds.includes(args.repoId))
+    const scopeCoversRequest = !args.repoId || scope?.repoIds.includes(args.repoId);
+    const sources: InboxRepo[] = scope && scopeCoversRequest
       ? (args.repoId ? [args.repoId] : scope.repoIds).map(repoId => ({
           repoId, emails: scope.emails.filter(email => email.repoId === repoId),
         }))
