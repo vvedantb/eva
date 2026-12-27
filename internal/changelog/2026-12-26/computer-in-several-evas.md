@@ -15,6 +15,6 @@
 ## Decisions
 
 - Each Eva has its own connector container, named after its address (`eva-link-<address>`). One Eva still accepts one link per computer.
-- Each connector keeps a file in `/eva/links`. The connector that takes the last file away writes the `/eva/removed` mark, so the installed Windows and Linux parts did not change.
+- A connector that ends asks Docker if another connector is left, old or new. Only the last one writes the `/eva/removed` mark, so the installed Windows and Linux parts did not change.
 - Each connector has its own name for the shared chat image, so that no Eva deletes the image of another.
 - The chats of all Evas share the computer's memory and processor. Eva does not divide them.

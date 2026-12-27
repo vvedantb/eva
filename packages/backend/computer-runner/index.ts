@@ -12,7 +12,7 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { ANSWER_PATH } from "../convex/_computers/runnerPath";
 import * as docker from "./docker";
-import { SITE, endLink, registerLink, required } from "./link";
+import { SITE, endLink, required, takeLinkName } from "./link";
 import { messageOf, perform } from "./perform";
 
 declare const RUNNER_VERSION: string;
@@ -38,6 +38,7 @@ let retryMs = FIRST_RETRY_MS;
 
 async function prepare(): Promise<void> {
   try {
+    await takeLinkName(docker.call, self);
     console.log("Preparing the sandbox image. The first time takes some minutes.");
     await docker.ensureImage();
     setup = { kind: "ready" };
@@ -109,7 +110,7 @@ async function onInbox(inbox: Inbox): Promise<void> {
   if (inbox.kind === "removed") {
     console.log("This computer was removed from Eva. Its chats and their files are deleted.");
     await docker.removeEverything(inbox.computerId);
-    endLink();
+    await endLink(docker.call, self);
     await docker.removeSelf(self);
     return;
   }
@@ -125,8 +126,6 @@ async function onInbox(inbox: Inbox): Promise<void> {
   }
 }
 
-registerLink();
-void docker.takeLinkName(self).catch((error) => console.error(`name: ${messageOf(error)}`));
 client.onUpdate(api.computers.inbox, { token }, (inbox) => {
   void onInbox(inbox).catch((error) => console.error(messageOf(error)));
 });

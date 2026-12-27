@@ -1,8 +1,11 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { connectorName, linkKey } from "../convex/_computers/runnerPath";
 
 const SETUP_DIR = "/eva";
-const LINKS_DIR = `${SETUP_DIR}/links`;
+const NAME_BEFORE_LINKS = "^/eva$";
+const LINK_NAMES = "^/eva-link-";
+
+type Call = (method: string, path: string) => Promise<string>;
 
 export function required(name: string): string {
   const value = process.env[name];
@@ -14,18 +17,30 @@ export const SITE = required("EVA_SITE");
 
 /** Tells this link apart from links of the same computer to other Evas. */
 export const LINK_KEY = linkKey(SITE);
-export const CONNECTOR_NAME = connectorName(SITE);
 
-/** The set-up shares its folder with the connector, except on macOS. */
-export function registerLink(): void {
-  if (!existsSync(SETUP_DIR)) return;
-  mkdirSync(LINKS_DIR, { recursive: true });
-  writeFileSync(`${LINKS_DIR}/${LINK_KEY}`, "");
+async function anyContainer(call: Call, filters: { name: string[]; id?: string[] }): Promise<boolean> {
+  const query = encodeURIComponent(JSON.stringify(filters));
+  return (await call("GET", `/containers/json?all=true&filters=${query}`)).trim() !== "[]";
 }
 
-/** The last link to end tells the computer to undo the set-up. */
-export function endLink(): void {
+/** A connector had one fixed name before a computer could have several links. */
+export async function hasOldConnector(call: Call): Promise<boolean> {
+  return await anyContainer(call, { name: [NAME_BEFORE_LINKS] });
+}
+
+export async function takeLinkName(call: Call, self: string): Promise<void> {
+  if (!(await anyContainer(call, { name: [NAME_BEFORE_LINKS], id: [self] }))) return;
+  await call("POST", `/containers/${self}/rename?name=${connectorName(SITE)}`);
+}
+
+/**
+ * The last link to end tells the computer to undo the set-up; macOS has nothing
+ * to undo. Each link gives up its name before it looks, so that of two links
+ * that end together at least one sees that no other is left.
+ */
+export async function endLink(call: Call, self: string): Promise<void> {
+  await call("POST", `/containers/${self}/rename?name=eva-removed-${self}`).catch(() => undefined);
   if (!existsSync(SETUP_DIR)) return;
-  rmSync(`${LINKS_DIR}/${LINK_KEY}`, { force: true });
-  if (readdirSync(LINKS_DIR).length === 0) writeFileSync(`${SETUP_DIR}/removed`, "");
+  if (await anyContainer(call, { name: [NAME_BEFORE_LINKS, LINK_NAMES] })) return;
+  writeFileSync(`${SETUP_DIR}/removed`, "");
 }

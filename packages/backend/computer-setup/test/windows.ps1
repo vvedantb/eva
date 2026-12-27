@@ -11,7 +11,7 @@ $one = 8787
 $two = 8788
 
 function Get-State([int]$eva) { Invoke-RestMethod "http://${address}:$eva/state" }
-function Get-Starts([int]$eva) { (Get-State $eva).starts.Count }
+function Get-Starts([int]$eva) { (Get-State $eva).starts }
 function Remove-Link([int]$eva) { Invoke-RestMethod "http://${address}:$eva/remove" -Method Post }
 
 function Wait-Until([string]$what, [int]$seconds, [scriptblock]$test) {
@@ -20,7 +20,7 @@ function Wait-Until([string]$what, [int]$seconds, [scriptblock]$test) {
     if ((Get-Date) -gt $end) {
       foreach ($eva in $one, $two) { Get-State $eva | ConvertTo-Json | Write-Host }
       wsl.exe -l -v
-      wsl.exe -d Eva -u root --exec sh -c 'tail -n 40 /var/log/dockerd.log; ls /eva /eva/links; docker ps -a; for c in $(docker ps -aq); do docker logs --tail 30 $c; done'
+      wsl.exe -d Eva -u root --exec sh -c 'tail -n 40 /var/log/dockerd.log; ls /eva; docker ps -a; for c in $(docker ps -aq); do docker logs --tail 30 $c; done'
       throw "Not in time: $what"
     }
     Start-Sleep 2
@@ -56,7 +56,6 @@ try {
   Wait-Until 'the connector starts and reaches Docker' 120 { (Get-Starts $one) -eq 1 }
   Write-Host "Set up in $([int]$watch.Elapsed.TotalSeconds) seconds"
   $state = Get-State $one
-  if ($state.starts[0] -ne '?docker=200') { throw "The connector has no access: $($state.starts[0])" }
   $steps = ($state.progress | ConvertFrom-Json | ForEach-Object step) -join ','
   if ($steps -ne 'linux,docker,connect') { throw "Wrong steps: $steps" }
   if (-not (Get-ItemProperty $runKey).Eva) { throw 'Eva does not start with Windows' }

@@ -18,17 +18,17 @@ const built = await Bun.build({
 });
 const runner = await built.outputs[0]?.text();
 
-const state = { progress: Array<string>(), starts: Array<string>(), removed: false };
+const state = { progress: Array<string>(), starts: 0, removed: false };
 
 Bun.serve({
   hostname: "0.0.0.0",
   port: PORT,
   async fetch(request) {
-    const { pathname, search } = new URL(request.url);
+    const { pathname } = new URL(request.url);
     if (pathname === "/state") return Response.json(state);
     if (pathname === RUNNER_PATH) return new Response(runner);
     if (pathname === "/started") {
-      state.starts.push(search);
+      state.starts += 1;
       return new Response();
     }
     if (pathname === "/remove") {

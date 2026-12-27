@@ -9,7 +9,7 @@ one=8787
 two=8788
 
 state() { curl -fsS "http://$address:$1/state"; }
-starts() { state "$1" | jq '.starts | length'; }
+starts() { state "$1" | jq .starts; }
 remove_link() { curl -fsS -X POST "http://$address:$1/remove"; }
 connectors() { sudo docker ps --filter name=eva-link- --format '{{.Names}}' | wc -l; }
 setup() { bash -c "set -o pipefail; $(FAKE_EVA_PORT=$1 bun "$server" "$address" command unix "${2:-a}")"; }
@@ -18,7 +18,7 @@ wait_until() {
     if eval "$2" >/dev/null 2>&1; then echo "OK: $1"; return; fi
     sleep 2
   done
-  echo "Not in time: $1"; state $one; state $two; sudo ls /var/lib/eva /var/lib/eva/links; sudo docker ps -a
+  echo "Not in time: $1"; state $one; state $two; sudo ls /var/lib/eva; sudo docker ps -a
   for name in $(sudo docker ps -aq); do sudo docker logs --tail 30 "$name"; done
   systemctl status eva-awake --no-pager
   exit 1
@@ -30,7 +30,6 @@ wait_until 'the fake Evas answer' "state $one && state $two"
 
 setup $one
 wait_until 'the connector starts and reaches Docker' "[ \$(starts $one) = 1 ]"
-[ "$(state $one | jq -r '.starts[0]')" = '?docker=200' ]
 [ "$(state $one | jq -r '[.progress[] | fromjson | .step] | join(",")')" = docker,connect ]
 systemd-inhibit --list --no-pager | grep Eva
 

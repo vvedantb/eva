@@ -8,7 +8,7 @@ import {
   type OwnFolder,
 } from "@eva/shared/computerProtocol";
 import { DOCKERFILE } from "./image";
-import { CONNECTOR_NAME, LINK_KEY } from "./link";
+import { LINK_KEY, hasOldConnector } from "./link";
 import {
   lookAtFolderScript,
   ownFolderMounts,
@@ -41,7 +41,6 @@ class DockerError extends Error {
 
 const messageSchema = z.object({ message: z.string() });
 const idSchema = z.object({ Id: z.string() });
-const nameSchema = z.object({ Name: z.string() });
 const infoSchema = z.object({
   NCPU: z.number(),
   MemTotal: z.number(),
@@ -99,7 +98,7 @@ function open(
   });
 }
 
-async function call(
+export async function call(
   method: string,
   path: string,
   body?: object | Buffer,
@@ -139,7 +138,7 @@ function oneFileTar(name: string, content: Buffer): Buffer {
 const IMAGE_VERSION = createHash("sha256").update(DOCKERFILE).digest("hex").slice(0, 12);
 const IMAGE_NAME = `eva-chat-${LINK_KEY}`;
 const IMAGE = `${IMAGE_NAME}:${IMAGE_VERSION}`;
-const NAME_BEFORE_LINKS = { image: "eva-chat", connector: "/eva" };
+const IMAGE_NAME_BEFORE_LINKS = "eva-chat";
 
 async function chatImages(): Promise<string[]> {
   const filters = encodeURIComponent(JSON.stringify({ reference: ["eva-chat*"] }));
@@ -177,7 +176,7 @@ async function buildImage(): Promise<void> {
 }
 
 async function removeImages(except?: string): Promise<void> {
-  const own = [IMAGE_NAME, NAME_BEFORE_LINKS.image];
+  const own = (await hasOldConnector(call)) ? [IMAGE_NAME] : [IMAGE_NAME, IMAGE_NAME_BEFORE_LINKS];
   for (const tag of await chatImages()) {
     if (tag === except || !own.includes(tag.split(":")[0] ?? "")) continue;
     await call("DELETE", `/images/${tag}`).catch(() => undefined);
@@ -241,13 +240,6 @@ export async function systemInfo() {
     vcpus: info.NCPU,
     memoryGb: Math.round(info.MemTotal / 1024 ** 3),
   };
-}
-
-/** Gives a connector from before a computer could have several links its new name. */
-export async function takeLinkName(self: string): Promise<void> {
-  const { Name } = nameSchema.parse(JSON.parse(await call("GET", `/containers/${self}/json`)));
-  if (Name !== NAME_BEFORE_LINKS.connector) return;
-  await call("POST", `/containers/${self}/rename?name=${CONNECTOR_NAME}`);
 }
 
 export async function removeSelf(self: string): Promise<void> {

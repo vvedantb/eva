@@ -73,21 +73,23 @@ main() {
     if [ -d /run/systemd/system ]; then as_root systemctl enable --now docker >/dev/null 2>&1 || true; fi
     $docker info >/dev/null 2>&1 || fail 'Docker does not run. Start it, then run the command again.'
     as_root mkdir -p /var/lib/eva
-    as_root rm -f /var/lib/eva/removed
     mount='-v /var/lib/eva:/eva'
   fi
 
+  # The connector had this name before a computer could be linked to several Evas.
+  $docker inspect eva -f '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep -qx 'EVA_SITE=__SITE__' && $docker rename eva __CONNECTOR__ || true
   linked=$($docker inspect __CONNECTOR__ -f '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^EVA_TOKEN=//p')
   [ -z "$linked" ] || [ "$linked" = "$token" ] ||
     fail 'This computer is already linked to this Eva. Remove it there, wait a minute, then run this command again.'
-
-  if [ -d /run/systemd/system ]; then stay_awake; fi
 
   step=connect
   echo '- Connecting to Eva'
   report
   $docker rm -f __CONNECTOR__ >/dev/null 2>&1 || true
   output=$($docker run $mount __RUN_ARGS__ 2>&1) || fail "The connector did not start. $output"
+  # Another Eva can have ended its link just before this one was there.
+  [ -z "$mount" ] || as_root rm -f /var/lib/eva/removed
+  if [ -d /run/systemd/system ]; then stay_awake; fi
   echo 'Done. Eva shows this computer as Online after some minutes.'
 }
 
