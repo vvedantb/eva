@@ -76,7 +76,7 @@ export const computerSnapshotWorkflow = workflow.define({
         await step.runMutation(internal.computerSnapshots.fail, {
           id,
           error: whyNotDone(run.state),
-          computerWentAway: run.state === "away",
+          tryAgain: run.state === "away",
         });
         return;
       }
@@ -99,7 +99,7 @@ export const computerSnapshotWorkflow = workflow.define({
       await step.runMutation(internal.computerSnapshots.fail, {
         id,
         error: error instanceof Error ? textOf(error) : "it stopped early",
-        computerWentAway: true,
+        tryAgain: true,
       });
     }
   },

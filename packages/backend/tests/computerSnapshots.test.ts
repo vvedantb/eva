@@ -134,23 +134,23 @@ describe("repos that a person's computer prepares", () => {
     expect(await cleaned()).toEqual(["snap-1"]);
   });
 
-  test("a build that lost its computer tries again soon, and one that failed rests for a day", async () => {
+  test("a build that lost its computer tries again soon and says why, and one that failed rests for a day", async () => {
     const { t, row, chatEnds, newChat, advance } = await fixture();
     await newChat();
     await chatEnds();
     const { _id: id } = await row();
-    const fail = (computerWentAway: boolean) =>
-      t.mutation(internal.computerSnapshots.fail, { id, error: "the packages did not install", computerWentAway });
+    const fail = (tryAgain: boolean) =>
+      t.mutation(internal.computerSnapshots.fail, { id, error: "the packages did not install", tryAgain });
     const wait = (build: Partial<{ from: number; at: number }>) =>
       t.run(async (ctx) => {
         const now = await ctx.db.get(id);
         if (now) await ctx.db.patch(id, { build: { ...now.build, ...build } });
       });
-    for (let tries = 1; tries < 5; tries += 1) {
+    for (let tries = 1; tries < 3; tries += 1) {
       await advance();
       await fail(true);
       await advance();
-      expect((await row()).build).toMatchObject({ kind: "waiting", tries });
+      expect((await row()).build).toMatchObject({ kind: "waiting", tries, error: "the packages did not install" });
       await wait({ from: 0 });
     }
     await advance();

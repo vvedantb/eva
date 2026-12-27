@@ -18,7 +18,7 @@ const REBUILD_AFTER_MS = 7 * DAY_MS;
 const RETRY_AFTER_MS = DAY_MS;
 const DROP_UNUSED_AFTER_MS = 30 * DAY_MS;
 const TRY_AGAIN_AFTER_MS = 15 * 60_000;
-const MAX_TRIES = 5;
+const MAX_TRIES = 3;
 const MAX_ROWS = 1_000;
 
 type Row = Doc<"computerSnapshots">;
@@ -27,7 +27,6 @@ function buildSoon(): Row["build"] {
   return { kind: "waiting", from: Date.now(), tries: 0 };
 }
 
-/** What `.eva/config.json` lists, or else the build commands of the app's cloud snapshot. */
 async function commandsOf(db: GenericDatabaseReader<DataModel>, repo: Doc<"githubRepos">) {
   const { build, seed } = repo.computerCommands ?? {
     build: (await findSnapshotForRepo(db, repo._id))?.buildCommands ?? [],
@@ -160,7 +159,7 @@ export const advanceComputer = internalMutation({
     let building = false;
     for (const row of rows) {
       const allowed = await hasRepoAccess(ctx.db, row.repoId, computer.userId);
-      const step = allowed ? await settle(ctx, row) : await release(ctx, row);
+      const step = allowed ? await settle(ctx, row) : await releaseWithoutAccess(ctx, row);
       if (step === "building") building = true;
       if (step === "ready to build") next.push(row);
     }
@@ -177,7 +176,7 @@ async function settle(ctx: MutationCtx, row: Row): Promise<Step> {
   const { build, ready, leftovers } = row;
   if (build.kind === "running") {
     if (await isTrackedWorkflowRunning(ctx, build.workflowId)) return "building";
-    await endBuild(ctx, row, { error: "the preparation stopped", computerWentAway: true });
+    await endBuild(ctx, row, { error: "the preparation stopped", tryAgain: true });
     return "done";
   }
   if (leftovers.length > 0) {
@@ -196,8 +195,7 @@ async function settle(ctx: MutationCtx, row: Row): Promise<Step> {
   return "done";
 }
 
-/** The owner of the computer can no longer open the app, or the app is gone. */
-async function release(ctx: MutationCtx, row: Row): Promise<Step> {
+async function releaseWithoutAccess(ctx: MutationCtx, row: Row): Promise<Step> {
   if (row.build.kind === "running") await cancelTrackedWorkflow(ctx, row.build.workflowId);
   if (row.ready || row.build.kind !== "idle") {
     await ctx.db.patch(row._id, { ...withoutReady(row), build: { kind: "idle" } });
@@ -294,8 +292,9 @@ export const publish = internalMutation({
   },
 });
 
-const buildEnd = { error: v.string(), computerWentAway: v.boolean() };
+const buildEnd = { error: v.string(), tryAgain: v.boolean() };
 
+/** For example, the computer slept or restarted: such a build may `tryAgain`. */
 export const fail = internalMutation({
   args: { id: v.id("computerSnapshots"), ...buildEnd },
   returns: v.null(),
@@ -306,19 +305,18 @@ export const fail = internalMutation({
   },
 });
 
-/** A build that lost its computer, by sleep or a restart, tries again some times. */
 async function endBuild(
   ctx: MutationCtx,
   { _id, build }: Row,
-  { error, computerWentAway }: { error: string; computerWentAway: boolean },
+  { error, tryAgain }: { error: string; tryAgain: boolean },
 ): Promise<void> {
   if (build.kind !== "running") return;
   const tries = build.tries + 1;
   const now = Date.now();
   await ctx.db.patch(_id, {
     build:
-      computerWentAway && tries < MAX_TRIES
-        ? { kind: "waiting", from: now + TRY_AGAIN_AFTER_MS, tries }
+      tryAgain && tries < MAX_TRIES
+        ? { kind: "waiting", from: now + TRY_AGAIN_AFTER_MS, tries, error }
         : { kind: "failed", at: now, error },
   });
 }

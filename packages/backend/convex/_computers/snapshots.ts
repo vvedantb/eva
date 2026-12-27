@@ -35,7 +35,7 @@ function stateOf({ ready, build }: Doc<"computerSnapshots">): Omit<PreparedRepo,
     case "idle":
       return null;
     case "waiting":
-      return { state: "waiting" };
+      return { state: "waiting", problem: build.error };
     case "running":
       return { state: "preparing" };
     case "failed":

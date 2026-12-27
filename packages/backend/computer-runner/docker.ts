@@ -347,8 +347,20 @@ export async function restore(
   return await inspect(options.name);
 }
 
-/** Keeps the files of a container as an image, from which new chats start. */
+const saves = new Map<string, Promise<void>>();
+
+/**
+ * Keeps the files of a container as an image, from which new chats start. This
+ * takes minutes on a slow disk, and Eva asks again when it had to stop waiting.
+ */
 export async function saveSnapshot(name: string, snapshot: string): Promise<void> {
+  const saving = saves.get(snapshot) ?? commit(name, snapshot).finally(() => saves.delete(snapshot));
+  saves.set(snapshot, saving);
+  await saving;
+}
+
+async function commit(name: string, snapshot: string): Promise<void> {
+  if ((await chatImages()).includes(`${SNAPSHOT_IMAGE}:${snapshot}`)) return;
   await ownContainer(name);
   const query = new URLSearchParams({
     container: name,
@@ -359,8 +371,12 @@ export async function saveSnapshot(name: string, snapshot: string): Promise<void
   await call("POST", `/commit?${query}`, {});
 }
 
-/** Chats that started from the snapshot go on. Its disk space comes back after the last one. */
+/**
+ * Chats that started from the snapshot go on. Its disk space comes back after the
+ * last one. Eva can stop to wait for a slow save, so that one ends first.
+ */
 export async function forgetSnapshot(snapshot: string): Promise<void> {
+  await saves.get(snapshot)?.catch(() => undefined);
   await call("DELETE", `/images/${SNAPSHOT_IMAGE}:${snapshot}?force=true`).catch((error) => {
     if (!isStatus(error, 404)) throw error;
   });

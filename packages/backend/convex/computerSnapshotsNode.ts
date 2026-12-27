@@ -5,7 +5,8 @@ import { errorMessage } from "@vvedantb/server";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { ConvexComputerTransport } from "./_computers/transport";
-import { ComputerSandboxClient } from "./_sandbox/computerProvider";
+import { getComputerClient } from "./_sandbox/factory";
+import type { SandboxClient } from "./_sandbox/provider";
 import { resolveSandboxContext } from "./_sandbox_runtime/helpers";
 import { createSandboxAndPrepareRepo, SESSION_LIFECYCLE } from "./_sandbox_runtime/git";
 import { isSandboxGoneError } from "./_sandbox_runtime/sandboxErrors";
@@ -55,11 +56,12 @@ export const removeLeftovers = internalAction({
   args: { id: v.id("computerSnapshots"), leftovers: v.array(computerLeftoverValidator) },
   returns: v.null(),
   handler: async (ctx, { id, leftovers }): Promise<null> => {
-    const client = new ComputerSandboxClient(new ConvexComputerTransport(ctx));
+    const client = getComputerClient(new ConvexComputerTransport(ctx));
     for (const { kind, ref } of leftovers) {
       try {
-        if (kind === "snapshot") await client.deleteSnapshot(ref);
-        else {
+        if (kind === "snapshot") {
+          if (!(await client.deleteSnapshot(ref))) continue;
+        } else {
           await removeContainer(client, ref);
           await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, { sandboxId: ref });
         }
@@ -72,7 +74,7 @@ export const removeLeftovers = internalAction({
   },
 });
 
-async function removeContainer(client: ComputerSandboxClient, ref: string): Promise<void> {
+async function removeContainer(client: SandboxClient, ref: string): Promise<void> {
   try {
     const container = await client.get(ref);
     await container.delete();

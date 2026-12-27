@@ -94,7 +94,8 @@ const REPO_STATE_LABELS = {
 function preparedReposLabel(repos: NonNullable<ComputerFacts["repos"]>): string {
   return repos
     .map(({ label, state, problem }) => {
-      const detail = [REPO_STATE_LABELS[state], problem].filter(Boolean).join(": ");
+      const text = state === "waiting" && problem ? "tries again" : REPO_STATE_LABELS[state];
+      const detail = [text, problem].filter(Boolean).join(": ");
       return detail ? `${label} (${detail})` : label;
     })
     .join(", ");

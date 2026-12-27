@@ -4,6 +4,7 @@ import { createAgent37Client } from "./agent37Provider";
 import { createBoatClient } from "./boatProvider";
 import { ComputerSandboxClient } from "./computerProvider";
 import type {
+  ComputerTransport,
   SandboxClient,
   SandboxCredentials,
   SandboxProviderCredentials,
@@ -30,6 +31,11 @@ function providerClient(
     case "boat":
       return createBoatClient(credentials.apiKey, vcpus);
   }
+}
+
+/** A client for computers only: it needs no provider key. */
+export function getComputerClient(transport: ComputerTransport): SandboxClient {
+  return new ComputerSandboxClient(transport);
 }
 
 /** One client over every provider the app has keys for. */

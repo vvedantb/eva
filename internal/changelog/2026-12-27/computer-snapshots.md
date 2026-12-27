@@ -17,6 +17,6 @@
 - Names cannot be cleaned out of a real copy: chat text and logs also hold them.
 - The build reuses the cloud's seed run (`launchSeedRun`), without the cloud's tools, Docker and secrets. The image is a `docker commit` on the computer.
 - `computerSnapshots` holds one state for each app and computer. One job each minute starts the builds that wait and deletes what is left over. Each container and image is recorded before it exists, so a computer that goes away in the middle leaves nothing on its disk.
-- A build that loses its computer tries again after 15 minutes, five times at most. A build whose own commands fail rests for a day.
+- A build that loses its computer tries again after 15 minutes, three times at most. A build whose own commands fail rests for a day.
 - An app that the owner can no longer open is not built, and its copy goes.
 - A snapshot that Docker lost is forgotten, and that chat clones.

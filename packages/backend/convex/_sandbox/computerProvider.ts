@@ -128,10 +128,6 @@ class ComputerSandboxHandle implements SandboxHandle {
     if (reply.kind === "container") this.container = reply.container;
   }
 
-  /**
-   * Starts from a snapshot. When the computer cannot, because Docker lost the
-   * image or an older connector runs, the caller clones instead.
-   */
   async restore(
     params: Omit<Extract<ComputerRequest, { op: "restore" }>, "op" | "name">,
   ): Promise<void> {
@@ -278,8 +274,9 @@ class ComputerSandboxHandle implements SandboxHandle {
  * other side is `computer-runner/`. How it differs from a cloud provider:
  *
  * - Its snapshots stay on it, and the computer makes them itself
- *   (`computerSnapshots.ts`). Without one, a chat starts from the runner's image
- *   and a clone, or works in a folder of the computer (`isOwnFolderSandbox`).
+ *   (`computerSnapshots.ts`). Without one, or when Docker lost it, a chat starts
+ *   from the runner's image and a clone, or works in a folder of the computer
+ *   (`isOwnFolderSandbox`).
  * - Previews and the terminal go through a Cloudflare quick tunnel, so the
  *   computer opens no port.
  * - It cannot apply an egress allowlist, so it refuses an app that has one.
@@ -345,8 +342,13 @@ export class ComputerSandboxClient implements SandboxClient {
   }
   async deleteSnapshot(ref: string): Promise<boolean> {
     const { computerId, name: snapshot } = placeOf(ref);
-    await this.transport.send(computerId, { op: "forget", snapshot }, CONTROL_TIMEOUT_MS);
-    return true;
+    try {
+      await this.transport.send(computerId, { op: "forget", snapshot }, CONTROL_TIMEOUT_MS);
+      return true;
+    } catch (error) {
+      console.error(`[computers] ${ref} was not deleted`, error);
+      return false;
+    }
   }
   async deleteReadySnapshot(): Promise<boolean> {
     return false;
