@@ -1,3 +1,4 @@
+import { patchTaskState } from "../_agentTasks/closeTimes";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { loadWorkSession } from "./record";
@@ -18,8 +19,9 @@ export async function taskLeavesProject(
   ]);
   if (!session) return;
   const becomesSession = session.workStatus !== "draft" && session.origin !== "session";
-  await ctx.db.patch(sessionId, {
+  await patchTaskState(ctx, sessionId, {
     projectId: undefined,
+    inboxProjectRepoId: undefined,
     personal:
       session.workStatus === "todo" || session.workStatus === "in_progress"
         ? project?.personal

@@ -977,6 +977,7 @@ export const projectEstimateFields = {
 };
 
 export const projectFields = {
+  doneTaskCount: v.optional(v.number()),
   hasInboxSources: v.optional(v.boolean()),
   inboxIndexed: v.optional(v.literal(true)),
   ...entityNumIdFields,

@@ -13,7 +13,7 @@ import {
 } from "../functions";
 import { isEntityArchived, isEntityDeleted } from "../numId";
 import { buildSessionBranchName } from "../_git/branchNames";
-import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findOpenTurn } from "../_chat/turnStore";
 import { requestCoordinatorWake } from "../_projects/coordinatorWake";
@@ -99,7 +99,7 @@ export async function moveSessionIntoProject(
   const chat = await findMainChat(ctx.db, session._id);
   const description = chat ? await firstPersonMessage(ctx, chat._id) : undefined;
   const now = Date.now();
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session._id, {
     projectId: project._id,
     inboxProjectRepoId: session.coordinatorRetries !== undefined ? project.repoId : undefined,
     workStatus: addedTaskStatus(session.prState),

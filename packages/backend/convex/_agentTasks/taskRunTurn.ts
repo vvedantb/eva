@@ -4,7 +4,7 @@ import type { runModeValidator } from "../validators";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
-import { reconcileTaskCloseTimes } from "./closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "./closeTimes";
 import { ensureMainChat, findMainChat } from "../_sessionChats/helpers";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
@@ -92,7 +92,7 @@ export async function startTaskRunTurn(
   const isFirstRun = previousRunStartedAt === undefined;
   const now = Date.now();
   await setTaskLastRunStartedAt(ctx, session._id, session.repoId, now);
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session._id, {
     workStatus: "in_progress",
     updatedAt: now,
   });

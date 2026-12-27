@@ -1,5 +1,5 @@
 import { hasActiveTaskRun } from "./_agentTasks/taskRunStatus";
-import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
 import {
   customCtx,
   customMutation,
@@ -410,7 +410,7 @@ export async function archiveAgentTask(
   const session = await loadWorkSession(ctx.db, sessionId);
   if (!session || session.deletedAt !== undefined) return;
   await cancelTaskRunSchedule(ctx, sessionId);
-  await ctx.db.patch(sessionId, { deletedAt: Date.now() });
+  await patchTaskState(ctx, sessionId, { deletedAt: Date.now() });
   await reconcileTaskCloseTimes(ctx, sessionId);
 }
 
