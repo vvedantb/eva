@@ -5,13 +5,14 @@ import {
   SETUP_SYSTEMS,
   computerStatus,
   uninstallCommand,
+  type ComputerChoice,
   type SetupSystem,
 } from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
 import { IconDeviceLaptop, IconPencil, IconStar, IconStarOff, IconTrash } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
-import { ScreenContainer, SettingsEmptyState, SettingsSection } from "@vvedantb/native-ui/layout";
+import { ScreenContainer, SettingsEmptyState, SettingsSection, SettingsToggleRow } from "@vvedantb/native-ui/layout";
 import {
   CenteredSpinner,
   MenuSheet,
@@ -31,6 +32,7 @@ import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
 import { View } from "react-native";
 import { ComputerCard } from "@/computers/ComputerCard";
+import { SettingsSwitch } from "@/settings/SettingsSwitch";
 import { TextEntrySheet } from "@/settings/TextEntrySheet";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { textColor, useScheme } from "@/ui/theme";
@@ -52,17 +54,25 @@ function copyCommand(command: string) {
 export default function ComputersSettingsScreen() {
   const scheme = useScheme();
   const computers = useQuery(api.computers.list, {});
+  const defaultChoice = useQuery(api.computers.defaultChoice, {});
   const chats = useQuery(api.computers.awakeChats, {});
   const now = useNow(COMPUTER_SECONDS_CLOCK_MS);
   const link = useAction(api.computersNode.link);
   const rename = useMutation(api.computers.rename);
   const remove = useMutation(api.computers.remove);
   const setDefault = useMutation(api.computers.setDefault);
+  const changeDefault = (computerId: ComputerChoice) => {
+    setDefault({ computerId }).catch(() =>
+      toast.error("Couldn't change the default", { id: "computer-default" }),
+    );
+  };
+  const startsOnAny = defaultChoice === "any";
   const [open, setOpen] = useState<Open>({ kind: "none" });
   const closeIf = (kind: Open["kind"]) => (next: boolean) => {
     if (!next) setOpen((current) => (current.kind === kind ? { kind: "none" } : current));
   };
   const target = "target" in open ? open.target : null;
+  const targetIsDefault = target !== null && defaultChoice === target._id;
   const added = open.kind === "install" ? computers?.find(({ _id }) => _id === open.id) : undefined;
   const addedStatus = added && computerStatus(added, now);
   const add = () => {
@@ -99,11 +109,26 @@ export default function ComputersSettingsScreen() {
                 <ComputerCard
                   key={computer._id}
                   computer={computer}
+                  isDefault={defaultChoice === computer._id}
                   chats={chats?.filter(({ computerId }) => computerId === computer._id) ?? []}
                   now={now}
                   onOpenMenu={() => setOpen({ kind: "menu", target: computer })}
                 />
               ))}
+              {computers.length > 1 || startsOnAny ? (
+                <SettingsToggleRow
+                  title={COMPUTER_COPY.startOnAny}
+                  checked={startsOnAny}
+                  onCheckedChange={(checked) => changeDefault(checked ? "any" : null)}
+                  action={
+                    <SettingsSwitch
+                      checked={startsOnAny}
+                      onCheckedChange={(checked) => changeDefault(checked ? "any" : null)}
+                      label={COMPUTER_COPY.startOnAny}
+                    />
+                  }
+                />
+              ) : null}
             </View>
           )}
         </SettingsSection>
@@ -170,13 +195,11 @@ export default function ComputersSettingsScreen() {
       <MenuSheet open={open.kind === "menu"} onOpenChange={closeIf("menu")} title={target?.name ?? ""}>
         <SheetRow icon={IconPencil} title="Rename" onPress={() => target && setOpen({ kind: "rename", target })} />
         <SheetRow
-          icon={target?.isDefault ? IconStarOff : IconStar}
-          title={target?.isDefault ? COMPUTER_COPY.clearDefault : COMPUTER_COPY.makeDefault}
+          icon={targetIsDefault ? IconStarOff : IconStar}
+          title={targetIsDefault ? COMPUTER_COPY.clearDefault : COMPUTER_COPY.makeDefault}
           onPress={() => {
             if (!target) return;
-            setDefault({ computerId: target.isDefault ? null : target._id }).catch(() =>
-              toast.error("Couldn't change the default computer", { id: "computer-default" }),
-            );
+            changeDefault(targetIsDefault ? null : target._id);
             setOpen({ kind: "none" });
           }}
         />

@@ -29,6 +29,7 @@ import {
   previewAnnotationValidator,
   reasoningLevelValidator,
 } from "./validators";
+import { computerChoiceValidator } from "./_validators/tableFields";
 
 /** One chat by target, for the chat screen. Null when missing or not allowed. */
 export const get = authQuery({
@@ -237,7 +238,7 @@ export const start = authMutation({
     installDependencies: v.optional(v.boolean()),
     fromSessionId: v.optional(v.id("sessions")),
     sentViaOrchestrator: v.optional(v.boolean()),
-    computerId: v.optional(v.id("computers")),
+    computerId: v.optional(computerChoiceValidator),
     ownFolder: v.optional(v.string()),
   },
   returns: v.object({ sessionId: v.id("sessions"), numId: v.number() }),
