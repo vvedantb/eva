@@ -267,7 +267,7 @@ export function fleetTools(
           .string()
           .optional()
           .describe(
-            'Run the chat on one of the user\'s own computers: its name in Settings, Computers, or "any" for the one with the least load (the cloud when none has room). Use it only when the user asks for it. The chat is private to them and joins no project. Omit for the cloud.',
+            "Name or id of one of the user's own computers, to run the chat there. Only for an MCP client of the user, or an agent whose own chat runs on their computer: any other agent asks the user to pick the computer in the New dialog. The chat is private to the user and joins no project. Omit for the cloud.",
           ),
         account: mcpAccountArg(
           "Omit to use your own account for the repo's default model.",
@@ -352,15 +352,18 @@ export function fleetTools(
 
         let computerId: string | undefined;
         if (computer !== undefined) {
+          const inSandbox =
+            credentials.scopedRepoId !== undefined ||
+            aveThreadId !== undefined ||
+            entityId !== undefined;
           const resolved = await ctx.runQuery(
             internal.mcp.queries.resolveMcpComputer,
             {
               computer,
               userId,
-              sharedChat:
-                credentials.scopedRepoId === undefined
-                  ? undefined
-                  : { chatId: credentials.chatId },
+              caller: inSandbox
+                ? { kind: "sandbox", sessionId: entityId }
+                : { kind: "person" },
               now: Date.now(),
             },
           );

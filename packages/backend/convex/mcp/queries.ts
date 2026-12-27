@@ -4,7 +4,6 @@ import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { chatCounts, computersOf } from "../_computers/access";
-import { computerChoiceValidator } from "../_validators/tableFields";
 import { gatherAccessibleRepos } from "../_githubRepos/helpers";
 import {
   hasRepoAccess,
@@ -66,14 +65,6 @@ export const checkRepoAccessForUser = internalQuery({
   },
 });
 
-async function turnPeople(ctx: QueryCtx, id: string) {
-  const chatId = ctx.db.normalizeId("sessionChats", id);
-  const turn = chatId ? await findOpenTurn(ctx, chatId) : null;
-  return turn?.askedBy === undefined
-    ? null
-    : { askedBy: turn.askedBy, steeredBy: turn.steeredBy ?? [] };
-}
-
 /** Who wrote in the chat's open turn: the person it answers, then anyone who steered it. */
 export const openTurnPeople = internalQuery({
   args: { chatId: v.string() },
@@ -81,7 +72,13 @@ export const openTurnPeople = internalQuery({
     v.object({ askedBy: v.id("users"), steeredBy: v.array(v.id("users")) }),
     v.null(),
   ),
-  handler: (ctx, args) => turnPeople(ctx, args.chatId),
+  handler: async (ctx, args) => {
+    const chatId = ctx.db.normalizeId("sessionChats", args.chatId);
+    const turn = chatId ? await findOpenTurn(ctx, chatId) : null;
+    return turn?.askedBy === undefined
+      ? null
+      : { askedBy: turn.askedBy, steeredBy: turn.steeredBy ?? [] };
+  },
 });
 
 export const getUserByClerkId = internalQuery({
@@ -940,56 +937,57 @@ export const resolveMcpProviderAccount = internalQuery({
 });
 
 /**
- * Finds one of the user's own computers for a new chat. In a chat that teammates
- * can write in, only a turn that the user alone wrote may use their computer.
+ * Finds one of the user's own computers for a new chat. Teammates can open a
+ * cloud sandbox and use the token in it, so an agent there cannot pick one. A chat
+ * that runs on the user's computer is open to the user alone.
  */
 export const resolveMcpComputer = internalQuery({
   args: {
     computer: v.string(),
     userId: v.string(),
-    sharedChat: v.optional(v.object({ chatId: v.optional(v.string()) })),
+    caller: v.union(
+      v.object({ kind: v.literal("person") }),
+      v.object({ kind: v.literal("sandbox"), sessionId: v.optional(v.string()) }),
+    ),
     now: v.number(),
   },
   returns: v.union(
-    v.object({ ok: v.literal(true), computerId: computerChoiceValidator }),
+    v.object({ ok: v.literal(true), computerId: v.id("computers") }),
     v.object({ ok: v.literal(false), error: v.string() }),
   ),
   handler: async (
     ctx,
-    { computer, userId: rawUserId, sharedChat, now },
+    { computer, userId: rawUserId, caller, now },
   ): Promise<
-    { ok: true; computerId: Id<"computers"> | "any" } | { ok: false; error: string }
+    { ok: true; computerId: Id<"computers"> } | { ok: false; error: string }
   > => {
     const userId = ctx.db.normalizeId("users", rawUserId);
     if (!userId) return { ok: false, error: "User not found." };
-    if (sharedChat) {
-      const people = sharedChat.chatId === undefined ? null : await turnPeople(ctx, sharedChat.chatId);
-      const writers = people ? [people.askedBy, ...people.steeredBy] : [];
-      if (writers.length === 0 || writers.some((id) => id !== userId)) {
+    if (caller.kind === "sandbox") {
+      const sessionId = ctx.db.normalizeId("sessions", caller.sessionId ?? "");
+      const session = sessionId ? await ctx.db.get(sessionId) : null;
+      if (session?.computerId === undefined || session.userId !== userId) {
         return {
           ok: false,
-          error: "Only the owner of a computer can start a chat on it, with their own message in this chat.",
+          error:
+            "An agent in the cloud cannot put a chat on the user's computer. Ask the user to pick the computer in the New dialog.",
         };
       }
     }
 
-    const wanted = computer.trim().toLowerCase();
+    const wanted = computer.trim();
     const own = await computersOf(ctx.db, userId);
-    if (own.length === 0) {
-      return { ok: false, error: "The user has no computer in Eva. They can add one in Settings, Computers." };
-    }
-    if (wanted === "any") return { ok: true, computerId: "any" };
     const matches = own.filter(
-      ({ _id, name }) => _id === computer.trim() || name.trim().toLowerCase() === wanted,
+      ({ _id, name }) => _id === wanted || name.trim().toLowerCase() === wanted.toLowerCase(),
     );
     const [found] = matches;
     if (!found || matches.length > 1) {
-      const choices = own.map(({ _id, name }) => `"${name}" (id ${_id})`).join(", ");
+      const choices = own.map(({ _id, name }) => `"${name}" (id ${_id})`).join(", ") || "(none)";
       return {
         ok: false,
         error: found
           ? `Several computers are named "${computer}". Pass one by id: ${choices}.`
-          : `No computer "${computer}". Choose one of: ${choices}, "any".`,
+          : `No computer "${computer}". The user's computers: ${choices}.`,
       };
     }
     const room = computerRoom({ ...found, ...(await chatCounts(ctx, found)) }, now);
