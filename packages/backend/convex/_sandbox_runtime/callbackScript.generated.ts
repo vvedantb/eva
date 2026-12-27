@@ -5206,10 +5206,10 @@ function buildStreamingPayload() {
     callbackState.transientThinkingStep ? [...callbackState.accumulatedSteps, callbackState.transientThinkingStep] : callbackState.accumulatedSteps
   );
 }
-function markHeartbeatSuccess(payload) {
+function markHeartbeatSuccess(payload, shape, content) {
   callbackState.lastSentPayload = payload;
-  lastSentShape = streamingShape();
-  callbackState.lastSentContent = callbackState.currentStreamedContent;
+  lastSentShape = shape;
+  callbackState.lastSentContent = content;
   callbackState.lastStreamingSentAt = Date.now();
   if (callbackState.consecutiveHeartbeatFailures > 0) {
     console.error(
@@ -5248,15 +5248,13 @@ function noteHeartbeatFailure(error) {
 async function sendStreamingHeartbeatUpdate(payload) {
   if (!ownsHeartbeatLease()) return true;
   try {
+    const shape = streamingShape();
+    const content = callbackState.currentStreamedContent;
+    const question = callbackState.pendingQuestionData || void 0;
     await oneAtATime(
-      () => callStreamingHeartbeat(
-        STREAMING_ENTITY_ID ?? "",
-        payload,
-        callbackState.currentStreamedContent,
-        callbackState.pendingQuestionData || void 0
-      )
+      () => callStreamingHeartbeat(STREAMING_ENTITY_ID ?? "", payload, content, question)
     );
-    markHeartbeatSuccess(payload);
+    markHeartbeatSuccess(payload, shape, content);
     return true;
   } catch (error) {
     noteHeartbeatFailure(error instanceof Error ? error : String(error));
@@ -5268,7 +5266,6 @@ async function flushStreamingPass(force) {
     void flushBackgroundShellQueue();
     return;
   }
-  let hasNew = false;
   if (callbackState.rawOutput.length > callbackState.lastProcessed) {
     const pending = callbackState.rawOutput.slice(callbackState.lastProcessed);
     const lastNewline = pending.lastIndexOf("\\n");
@@ -5278,7 +5275,6 @@ async function flushStreamingPass(force) {
         const clean = line.trim();
         if (!clean) continue;
         if (parseStreamEvent(clean)) {
-          hasNew = true;
           callbackState.parsedStreamEventCount++;
         }
       }
@@ -5287,8 +5283,9 @@ async function flushStreamingPass(force) {
   const payload = buildStreamingPayload();
   const contentChanged = callbackState.currentStreamedContent !== callbackState.lastSentContent;
   const activityChanged = payload !== callbackState.lastSentPayload;
-  if (hasNew || contentChanged || activityChanged) {
-    if (force || streamingShape() !== lastSentShape || Date.now() - callbackState.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS) {
+  const shapeChanged = streamingShape() !== lastSentShape;
+  if (shapeChanged || contentChanged || activityChanged) {
+    if (force || shapeChanged || Date.now() - callbackState.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS) {
       await sendStreamingHeartbeatUpdate(payload);
     }
   } else if (callbackState.inFlightToolUses > 0 && Date.now() - callbackState.lastStreamingSentAt > 15e3) {
@@ -5344,12 +5341,13 @@ async function heartbeatPing() {
     if (callbackState.waitingForFirstAssistantEvent) {
       const startupStep = buildClaudeStartupStep();
       updateThinkingStep(startupStep.label, startupStep.detail);
-      await sendStreamingHeartbeatUpdate(buildStreamingPayload());
-      return;
     }
-    if (callbackState.transientThinkingStep) {
-      await sendStreamingHeartbeatUpdate(buildStreamingPayload());
-      return;
+    if (callbackState.waitingForFirstAssistantEvent || callbackState.transientThinkingStep) {
+      const payload = buildStreamingPayload();
+      if (payload !== callbackState.lastSentPayload || callbackState.currentStreamedContent !== callbackState.lastSentContent || streamingShape() !== lastSentShape) {
+        await sendStreamingHeartbeatUpdate(payload);
+        return;
+      }
     }
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (!entityId) return;
@@ -5374,13 +5372,15 @@ async function initialHeartbeat() {
   while (attempt <= 1) {
     try {
       const payload = buildStreamingPayload();
+      const shape = streamingShape();
+      const content = callbackState.currentStreamedContent;
       await callStreamingHeartbeat(
         STREAMING_ENTITY_ID ?? "",
         payload,
         callbackState.currentStreamedContent,
         callbackState.pendingQuestionData || void 0
       );
-      markHeartbeatSuccess(payload);
+      markHeartbeatSuccess(payload, shape, content);
       log(
         "initialHeartbeat succeeded in " + String(Date.now() - startedAt) + "ms attempts=" + String(attempt + 1)
       );
