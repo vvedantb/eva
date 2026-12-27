@@ -64,6 +64,7 @@ export async function launchDevServerInConsole(
     `export INIT_CWD="$(pwd)"`,
     ...buildFreePortLines(port),
     'export NODE_OPTIONS="--max-old-space-size=6144${NODE_OPTIONS:+ $NODE_OPTIONS}"',
+    `export PORT=${port}`,
     devCommand,
   ].join("\n");
   const scriptPath = consoleLaunchScriptPath(sessionName);

@@ -75,8 +75,6 @@ export async function discardUntrackedSandbox(
 
 export const STUCK_STARTING_EXPIRE_MS = 20 * 60_000;
 
-const STUCK_STARTING_ERROR = "Sandbox start timed out. Press Start to retry.";
-
 export async function scheduleStuckStartExpiry(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -84,7 +82,7 @@ export async function scheduleStuckStartExpiry(
 ): Promise<void> {
   await ctx.scheduler.runAfter(
     STUCK_STARTING_EXPIRE_MS,
-    internal.sessions.sandboxError,
-    { sessionId, error: STUCK_STARTING_ERROR, startAttempt },
+    internal.sessions.expireStuckStart,
+    { sessionId, startAttempt },
   );
 }

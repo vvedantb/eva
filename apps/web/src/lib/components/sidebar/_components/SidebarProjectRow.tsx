@@ -155,6 +155,7 @@ export function SidebarProjectRow({
                 </Link>
               ) : (
                 <SidebarListHoverCard
+                  app={repo}
                   title={project.title}
                   preview={project.description}
                   createdAt={project._creationTime}
@@ -224,7 +225,7 @@ function ProjectStatusLeading({
         className={SESSIONS_LEADING_SLOT}
         title={repoDisplayLabel(row.repo)}
       >
-        <AppLogo repo={row.repo} size={14} />
+        <AppLogo repo={row.repo} size={18} />
       </span>
     );
   }

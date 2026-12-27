@@ -1,15 +1,19 @@
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import { COMPUTER_OFFLINE_MS } from "@eva/shared/computerProtocol";
-import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { FALLBACK_GIT_BASE_BRANCH, sandboxStartupEntityId } from "@eva/shared";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { chatsAwakeOn } from "./_computers/access";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
 import { computeSeedFingerprint } from "./_evaConfig/config";
 import { hasRepoAccess } from "./functions";
+import { repoDisplayLabel } from "./_githubRepos/helpers";
 import { findSnapshotForRepo } from "./_repoSnapshots/config";
+import { seedSandboxStartupActivity } from "./_sandbox/startupActivity";
+import { isSupersededStart } from "./_sandbox/transitions";
+import { sessionOwner, sessionSandboxProfile } from "./_sessions/owner";
 import { computerLeftoverValidator } from "./_validators/tableFields";
 import { cancelTrackedWorkflow, isTrackedWorkflowRunning, workflow } from "./workflowManager";
 
@@ -73,12 +77,7 @@ export const forNewChat = internalMutation({
     ]);
     if (!repo) return null;
     if (!row) {
-      await ctx.db.insert("computerSnapshots", {
-        computerId,
-        repoId,
-        build: buildSoon(),
-        leftovers: [],
-      });
+      await askForFirst(ctx, { computerId, repoId });
       return null;
     }
     const { ready, build } = row;
@@ -93,6 +92,76 @@ export const forNewChat = internalMutation({
     return ready?.ref ?? null;
   },
 });
+
+async function askForFirst(
+  ctx: MutationCtx,
+  place: { computerId: Id<"computers">; repoId: Id<"githubRepos"> },
+): Promise<Id<"computerSnapshots">> {
+  return await ctx.db.insert("computerSnapshots", {
+    ...place,
+    build: buildSoon(),
+    leftovers: [],
+  });
+}
+
+async function awaitedSnapshot(ctx: QueryCtx, session: Doc<"sessions">) {
+  const { computerId, repoId, sandboxId, forkSourceSandboxId } = session;
+  if (session.status !== "starting" || !computerId || sandboxId || forkSourceSandboxId) return null;
+  if (!sessionSandboxProfile(sessionOwner(session)).holdsRepo) return null;
+  const [repo, computer, row] = await Promise.all([
+    ctx.db.get(repoId),
+    ctx.db.get(computerId),
+    rowOf(ctx.db, computerId, repoId),
+  ]);
+  if (!repo || !computer || row?.ready) return null;
+  if (row?.build.kind === "failed") return null;
+  if (!(await hasRepoAccess(ctx.db, repoId, computer.userId))) return null;
+  if ((await commandsOf(ctx.db, repo)).seedCommands.length === 0) return null;
+  return { repo, computer, row };
+}
+
+/** True while the chat waits for a first snapshot that the computer builds now. */
+export async function waitsForBuild(ctx: QueryCtx, session: Doc<"sessions">): Promise<boolean> {
+  const awaited = await awaitedSnapshot(ctx, session);
+  return awaited !== null && (await isBuilding(ctx, awaited.computer._id));
+}
+
+/**
+ * True while a chat must wait for the first snapshot: only a snapshot holds what the
+ * app's seed commands bring, its data and its settings. The build starts at once, also
+ * when agents work on the computer, because a person waits for it. After a failed
+ * build, and for an app without seed commands, the chat clones.
+ */
+export const holdFirstChat = internalMutation({
+  args: { sessionId: v.id("sessions"), startAttempt: v.number() },
+  returns: v.boolean(),
+  handler: async (ctx, { sessionId, startAttempt }) => {
+    const session = await ctx.db.get(sessionId);
+    if (!session || isSupersededStart(session.sandboxStartAttempt, startAttempt)) return false;
+    const awaited = await awaitedSnapshot(ctx, session);
+    if (!awaited) return false;
+    const { repo, computer, row } = awaited;
+    const place = { computerId: computer._id, repoId: repo._id };
+    if (isOnline(computer) && !(await isBuilding(ctx, computer._id))) {
+      const next = row ?? (await ctx.db.get(await askForFirst(ctx, place)));
+      if (next) await startBuild(ctx, next);
+    }
+    await seedSandboxStartupActivity(
+      ctx,
+      sandboxStartupEntityId({ kind: "session", sessionId }),
+      `Preparing ${repoDisplayLabel(repo)} on ${computer.name}. Later chats start without this wait`,
+    );
+    return true;
+  },
+});
+
+async function isBuilding(ctx: QueryCtx, computerId: Id<"computers">): Promise<boolean> {
+  const rows = await ctx.db
+    .query("computerSnapshots")
+    .withIndex("by_computer_and_repo", (q) => q.eq("computerId", computerId))
+    .take(MAX_ROWS);
+  return rows.some(({ build }) => build.kind === "running");
+}
 
 /** The computer could not start this snapshot, so the next chats must not ask for it. */
 export const markLost = internalMutation({
@@ -116,6 +185,10 @@ function withoutReady({ ready, leftovers }: Row): Pick<Row, "ready" | "leftovers
   };
 }
 
+function isOnline({ lastSeenAt = 0 }: Doc<"computers">): boolean {
+  return Date.now() - lastSeenAt <= COMPUTER_OFFLINE_MS;
+}
+
 async function isQuiet(ctx: MutationCtx, computerId: Id<"computers">): Promise<boolean> {
   const chats = await chatsAwakeOn(ctx, computerId);
   const working = await Promise.all(
@@ -132,8 +205,7 @@ export const advance = internalMutation({
     const rows = await ctx.db.query("computerSnapshots").take(MAX_ROWS);
     for (const computerId of new Set(rows.map((row) => row.computerId))) {
       const computer = await ctx.db.get(computerId);
-      const online = Date.now() - (computer?.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
-      if (!online || computer?.setup?.kind !== "ready") continue;
+      if (!computer || !isOnline(computer) || computer.setup?.kind !== "ready") continue;
       await ctx.scheduler.runAfter(0, internal.computerSnapshots.advanceComputer, { computerId });
     }
     return null;
