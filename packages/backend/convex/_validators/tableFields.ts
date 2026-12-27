@@ -1882,7 +1882,8 @@ export const computerLeftoverValidator = v.object({
 /**
  * One app on one computer. New chats start from `ready`; a set-up command that
  * failed is its `warning`. A build waits until no agent works on the computer,
- * and `tries` counts how often one ended for a reason that can pass.
+ * and `tries` counts how often one ended for a reason that can pass. One that failed
+ * rests, unless its `fingerprint` shows that the app's commands changed since.
  * `leftovers` is what the computer has to delete when no build runs: each
  * container and image is in it from before it exists.
  */
@@ -1905,8 +1906,18 @@ export const computerSnapshotFields = {
       tries: v.number(),
       error: v.optional(v.string()),
     }),
-    v.object({ kind: v.literal("running"), workflowId: v.string(), tries: v.number() }),
-    v.object({ kind: v.literal("failed"), at: v.number(), error: v.string() }),
+    v.object({
+      kind: v.literal("running"),
+      workflowId: v.string(),
+      tries: v.number(),
+      fingerprint: v.optional(v.string()),
+    }),
+    v.object({
+      kind: v.literal("failed"),
+      at: v.number(),
+      error: v.string(),
+      fingerprint: v.optional(v.string()),
+    }),
   ),
   leftovers: v.array(computerLeftoverValidator),
 };

@@ -346,20 +346,13 @@ describe("a poll of the seed run", () => {
   );
 });
 
-describe("a startup command that fails while an app is prepared", () => {
-  const prepare = async (
-    database: string,
-    { onComputer = true, tookSeconds = 0 }: { onComputer?: boolean; tookSeconds?: number } = {},
+describe("a command that fails while an app is prepared", () => {
+  const writeScript = async (
+    commands: { backgroundCommands?: string[]; startupCommands?: string[]; stopCommands?: string[] },
+    onComputer: boolean,
   ) => {
     const f = await fixture();
-    const waitForDatabase =
-      'for i in $(seq 1 50); do grep -q "database ready" /tmp/bg-0.log && exit 0; grep -q "start failed" /tmp/bg-0.log && exit 1; sleep 0.1; done; exit 1';
-    await f.t.run((ctx) =>
-      ctx.db.patch(f.repoId, {
-        backgroundCommands: [database, "echo again >> /tmp/finished"],
-        startupCommands: [waitForDatabase],
-      }),
-    );
+    await f.t.run((ctx) => ctx.db.patch(f.repoId, commands));
     vercel.exec = async () => "WROTE";
     await f.t.action(internal.snapshotActions.launchSeedRun, {
       repoId: f.repoId,
@@ -369,14 +362,29 @@ describe("a startup command that fails while an app is prepared", () => {
       seedCommands: [],
       onComputer,
     });
+    return vercel.script;
+  };
+  const prepare = async (
+    database: string,
+    { onComputer = true, tookSeconds = 0 }: { onComputer?: boolean; tookSeconds?: number } = {},
+  ) => {
+    const waitForDatabase =
+      'for i in $(seq 1 50); do grep -q "database ready" /tmp/bg-0.log && exit 0; grep -q "start failed" /tmp/bg-0.log && exit 1; sleep 0.1; done; exit 1';
+    const script = await writeScript(
+      {
+        backgroundCommands: [database, "echo again >> /tmp/finished"],
+        startupCommands: [waitForDatabase],
+      },
+      onComputer,
+    );
     const dir = mkdtempSync(join(tmpdir(), "startup-retry-"));
     writeFileSync(join(dir, "bg-cmd-0.sh"), `echo start >> ${dir}/starts\n${database}\n`);
     writeFileSync(join(dir, "bg-0.exit"), "1\n");
     writeFileSync(join(dir, "bg-0.log"), "database start failed\n");
     writeFileSync(join(dir, "bg-1.exit"), "0\n");
     writeFileSync(join(dir, "starts"), "");
-    const stage = (name: string) => vercel.script.indexOf(`echo "SEEDRUN-STAGE:${name}"`);
-    const startup = vercel.script
+    const stage = (name: string) => script.indexOf(`echo "SEEDRUN-STAGE:${name}"`);
+    const startup = script
       .slice(stage("startup-post-daemon"), stage("seed-commands"))
       .replaceAll("/tmp/", `${dir}/`)
       .replace(/sleep 30/g, "sleep 0.2");
@@ -428,6 +436,20 @@ describe("a startup command that fails while an app is prepared", () => {
       expect(starts).toBe(0);
       expect(log).toContain("SEEDRUN-FAILED:startup-post-0");
       expect(log).not.toContain("NEXT-STEP");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a stop command ends a build in the cloud, but not the preparation of a computer",
+    async () => {
+      for (const onComputer of [true, false]) {
+        const script = await writeScript({ stopCommands: ["exit 1"] }, onComputer);
+        const dir = mkdtempSync(join(tmpdir(), "stop-fails-"));
+        const end = script.slice(script.indexOf("( exit 1 )")).replaceAll("/tmp/", `${dir}/`);
+        Bun.spawnSync(["bash", "-c", end]);
+        expect(existsSync(join(dir, ".seedrun-done"))).toBe(onComputer);
+      }
     },
     TIMEOUT_MS,
   );

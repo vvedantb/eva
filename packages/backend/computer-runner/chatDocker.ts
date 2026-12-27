@@ -72,7 +72,8 @@ rm -rf $run /var/run/docker.sock
 install -d -o vercel-sandbox $run
 [ -e /dev/net/tun ] || { mkdir -p /dev/net && mknod -m 666 /dev/net/tun c 10 200; }
 [ ! -d $data/overlay2 ] || start &
-socat -t 86400 UNIX-LISTEN:/var/run/docker.sock,fork,mode=666 EXEC:"${TOOLS}/serve connect" &
+# By default only 5 programs may wait to connect. More at once, and the rest get an error.
+socat -t 86400 UNIX-LISTEN:/var/run/docker.sock,fork,backlog=1024,mode=666 EXEC:"${TOOLS}/serve connect" &
 while :; do wait; sleep 1; done
 `;
 

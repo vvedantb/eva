@@ -210,7 +210,8 @@ const CLOUD_DOCKER_LINES = [
  * same seed-only variables, so its owner can read those and the data. Its image
  * has the tools already, and its Docker starts with the first command that uses it.
  * The save copies what Docker holds, so nothing needs a dump. A startup or seed
- * command that fails there leaves only the data out.
+ * command that fails there leaves only the data out. A stop command that fails
+ * leaves nothing out, because the save pauses the container.
  */
 export const launchSeedRun = internalAction({
   args: {
@@ -348,7 +349,7 @@ export const launchSeedRun = internalAction({
     if (runsConvex) lines.push(STOP_CONVEX_BACKEND_WATCHDOG_LINE);
     (stopCommands ?? []).forEach((command, i) => {
       lines.push(
-        `( ${command} ) || { echo "SEEDRUN-FAILED:stop-${i}"; exit 1; }`,
+        `( ${command} ) ${orGiveUp(`stop-${i}`)}`,
       );
     });
     lines.push('echo "SEEDRUN-DONE"', "touch /tmp/.seedrun-done");

@@ -18,7 +18,6 @@ const FAILED_STEPS: ReadonlyArray<[prefix: string, text: string]> = [
   ["install", "the packages did not install"],
   ["build-", "a build command failed"],
   ["convex-", "the local database did not start"],
-  ["stop-", "a stop command failed"],
   ["git-reset", "the branch did not check out"],
 ];
 

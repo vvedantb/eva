@@ -83,12 +83,15 @@ export const forNewChat = internalMutation({
     }
     const { ready, build } = row;
     const now = Date.now();
+    const { fingerprint } = await commandsOf(ctx.db, repo);
     const current =
       ready !== undefined &&
       now - ready.builtAt < (ready.warning ? RETRY_AFTER_MS : REBUILD_AFTER_MS) &&
-      ready.fingerprint === (await commandsOf(ctx.db, repo)).fingerprint;
+      ready.fingerprint === fingerprint;
     const mayBuild =
-      build.kind === "idle" || (build.kind === "failed" && now - build.at > RETRY_AFTER_MS);
+      build.kind === "idle" ||
+      (build.kind === "failed" &&
+        (now - build.at > RETRY_AFTER_MS || build.fingerprint !== fingerprint));
     if (!current && mayBuild) await ctx.db.patch(row._id, { build: buildSoon() });
     return ready?.ref ?? null;
   },
@@ -276,14 +279,16 @@ async function releaseWithoutAccess(ctx: MutationCtx, row: Row): Promise<Step> {
   return await settle(ctx, row);
 }
 
-async function startBuild(ctx: MutationCtx, { _id: id, build }: Row): Promise<void> {
+async function startBuild(ctx: MutationCtx, { _id: id, build, repoId }: Row): Promise<void> {
+  const repo = await ctx.db.get(repoId);
+  const fingerprint = repo ? (await commandsOf(ctx.db, repo)).fingerprint : undefined;
   const workflowId = await workflow.start(
     ctx,
     internal.computerSnapshotWorkflow.computerSnapshotWorkflow,
     { id },
   );
   const tries = build.kind === "waiting" ? build.tries : 0;
-  await ctx.db.patch(id, { build: { kind: "running", workflowId, tries } });
+  await ctx.db.patch(id, { build: { kind: "running", workflowId, tries, fingerprint } });
 }
 
 export const removedLeftover = internalMutation({
@@ -389,6 +394,6 @@ async function endBuild(
     build:
       tryAgain && tries < MAX_TRIES
         ? { kind: "waiting", from: now + TRY_AGAIN_AFTER_MS, tries, error }
-        : { kind: "failed", at: now, error },
+        : { kind: "failed", at: now, error, fingerprint: build.fingerprint },
   });
 }
