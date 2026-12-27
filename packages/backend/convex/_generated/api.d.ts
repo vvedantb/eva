@@ -111,7 +111,6 @@ import type * as _chat_storageUrls from "../_chat/storageUrls.js";
 import type * as _chat_surfaceAdapters from "../_chat/surfaceAdapters.js";
 import type * as _chat_turnLease from "../_chat/turnLease.js";
 import type * as _chat_turnProjection from "../_chat/turnProjection.js";
-import type * as _chat_turnPrompt from "../_chat/turnPrompt.js";
 import type * as _chat_turnStore from "../_chat/turnStore.js";
 import type * as _chatSource_helpers from "../_chatSource/helpers.js";
 import type * as _computers_access from "../_computers/access.js";
@@ -259,7 +258,6 @@ import type * as _migrations_removeProjectIdField from "../_migrations/removePro
 import type * as _migrations_removeSessionStartupRequestedAt from "../_migrations/removeSessionStartupRequestedAt.js";
 import type * as _migrations_removeSnapshotWarmupFields from "../_migrations/removeSnapshotWarmupFields.js";
 import type * as _migrations_repoSkills from "../_migrations/repoSkills.js";
-import type * as _migrations_taskFailures from "../_migrations/taskFailures.js";
 import type * as _mobile_chatTarget from "../_mobile/chatTarget.js";
 import type * as _notifications_digestWindow from "../_notifications/digestWindow.js";
 import type * as _notifications_reminders from "../_notifications/reminders.js";
@@ -811,7 +809,6 @@ declare const fullApi: ApiFromModules<{
   "_chat/surfaceAdapters": typeof _chat_surfaceAdapters;
   "_chat/turnLease": typeof _chat_turnLease;
   "_chat/turnProjection": typeof _chat_turnProjection;
-  "_chat/turnPrompt": typeof _chat_turnPrompt;
   "_chat/turnStore": typeof _chat_turnStore;
   "_chatSource/helpers": typeof _chatSource_helpers;
   "_computers/access": typeof _computers_access;
@@ -959,7 +956,6 @@ declare const fullApi: ApiFromModules<{
   "_migrations/removeSessionStartupRequestedAt": typeof _migrations_removeSessionStartupRequestedAt;
   "_migrations/removeSnapshotWarmupFields": typeof _migrations_removeSnapshotWarmupFields;
   "_migrations/repoSkills": typeof _migrations_repoSkills;
-  "_migrations/taskFailures": typeof _migrations_taskFailures;
   "_mobile/chatTarget": typeof _mobile_chatTarget;
   "_notifications/digestWindow": typeof _notifications_digestWindow;
   "_notifications/reminders": typeof _notifications_reminders;

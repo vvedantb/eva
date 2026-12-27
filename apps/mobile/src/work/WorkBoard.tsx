@@ -303,7 +303,7 @@ function BoardColumns({
             const sessionsHidden = split && folded.has(`${status}:sessions`);
             const rows: ListItem[] =
               status === "in_review"
-                ? reviewItems(cards, currentUserId, nameOf)
+                ? reviewItems(cards, currentUserId, nameOf, folded)
                 : [
                     ...section("projects", String(projectCards.length), projectCards.map(cardItem)),
                     ...section("sessions", quickTaskCountLabel(sessionSize), [
@@ -351,7 +351,7 @@ function BoardColumns({
                   ItemSeparatorComponent={CardGap}
                   renderItem={({ item }) => {
                     if (item.kind === "draft") return <QuickTaskDraftRow draft={item.draft} app={appOf?.(item.draft.repoId)} />;
-                    if (item.kind === "reviewer") return <ReviewerHeader item={item} />;
+                    if (item.kind === "reviewer") return <ReviewerHeader item={item} onToggle={() => toggleFold(`in_review:${item.key}`)} />;
                     if (item.kind === "section") {
                       return <FoldBandHeader label={item.label} count={item.count} noun="item" open={item.open} onToggle={() => toggleFold(item.key)} />;
                     }
@@ -426,11 +426,12 @@ function reviewItems(
   cards: Card[],
   viewerId: string | undefined,
   nameOf: (userId: string) => string | undefined,
+  folded: ReadonlySet<string>,
 ): ListItem[] {
-  return boardReviewGroups(cards, viewerId).flatMap((group): ListItem[] => [
-    reviewerItem(group, viewerId, nameOf),
-    ...group.rows.map(cardItem),
-  ]);
+  return boardReviewGroups(cards, viewerId).flatMap((group): ListItem[] => {
+    const open = !folded.has(`in_review:waiting-on-${group.userId}`);
+    return [reviewerItem(group, viewerId, nameOf, open), ...(open ? group.rows.map(cardItem) : [])];
+  });
 }
 
 function LoadMoreTasks({ column }: { column: PagedColumn<QuickTask> }) {

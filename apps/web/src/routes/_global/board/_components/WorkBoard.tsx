@@ -81,13 +81,23 @@ export function WorkBoard({
 
   const groupsOf = (column: BoardColumn): KanbanGroup<Card>[] => {
     if (column === "in_review") {
-      return boardReviewGroups(cards, viewerId).map((group) => ({
-        key: `waiting-on-${group.userId}`,
-        items: group.rows,
-        header: (
-          <ReviewGroupHeader group={group} viewerId={viewerId} nameOf={nameOf} />
-        ),
-      }));
+      return boardReviewGroups(cards, viewerId).map((group) => {
+        const key = `in_review:waiting-on-${group.userId}`;
+        const open = !folded.includes(key);
+        return {
+          key: `waiting-on-${group.userId}`,
+          items: open ? group.rows : [],
+          header: (
+            <ReviewGroupHeader
+              group={group}
+              viewerId={viewerId}
+              nameOf={nameOf}
+              open={open}
+              onToggle={() => toggleFold(key)}
+            />
+          ),
+        };
+      });
     }
     const shown = cards.filter((card) => card.column === column);
     const projectCards = shown.filter((card) => card.kind === "project");
