@@ -13,7 +13,7 @@ three=8789
 state() { curl -fsS "http://$address:$1/state"; }
 starts() { state "$1" | jq .starts; }
 remove_link() { curl -fsS -X POST "http://$address:$1/remove"; }
-connectors() { sudo docker ps --filter name=eva-link- --format '{{.Names}}' | wc -l; }
+connectors() { sudo docker ps --filter name=^/eva-link- --format '{{.Names}}' | wc -l; }
 setup() { bash -c "set -o pipefail; $(FAKE_EVA_PORT=$1 bun "$server" "$address" command unix "${2:-a}")"; }
 wait_until() {
   for _ in $(seq 60); do
