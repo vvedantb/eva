@@ -1,5 +1,6 @@
 import { setTimeout } from "node:timers/promises";
 import { COMPUTER_CONTAINER_LABEL } from "@eva/shared/computerProtocol";
+import { SETUP_SCRIPTS } from "../convex/_computers/setupScripts.generated";
 import { dockerInChat } from "./chatDocker";
 import { runToEnd } from "./dockerApi";
 import { WSL_LINUX } from "./wslLinux";
@@ -53,11 +54,17 @@ async function runOnComputer(image: string, script: string, options: { AutoRemov
 const NOTHING_TO_DO = 3;
 const UPDATE = `[ -e /usr/local/bin/eva-run ] || exit ${NOTHING_TO_DO}
 ${WSL_LINUX}
+# The script on the Windows side. A new one loads at the next sign-in.
+cat >/tmp/keep-running.ps1 <<'KEEP_RUNNING'
+${SETUP_SCRIPTS["keep-running"]}KEEP_RUNNING
+for file in /mnt/?/Users/*/AppData/Local/Eva/keep-running.ps1; do
+  [ ! -f "$file" ] || cmp -s /tmp/keep-running.ps1 "$file" || { cp /tmp/keep-running.ps1 "$file.new" && mv "$file.new" "$file"; } || true
+done
 find /usr/local/bin/eva-* -newer /var/run/docker.pid | grep -q . || exit ${NOTHING_TO_DO}`;
 
 /**
- * Gives Eva's own Linux on Windows its newest scripts. True when Docker started before
- * them, so a new start can help. A person's own Linux there does not have them.
+ * Gives Eva's own Linux on Windows, and Eva's script beside it, the newest version. True
+ * when Docker started before the change in that Linux, so a new start can help. A person's own Linux there does not have them.
  */
 export async function updateWslLinux(image: string): Promise<boolean> {
   const exitCode = await runOnComputer(image, UPDATE);

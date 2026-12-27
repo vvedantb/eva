@@ -12,6 +12,7 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { ANSWER_PATH } from "../convex/_computers/runnerPath";
 import * as docker from "./docker";
+import { hasLargeFreeFile, shrinkFile } from "./diskFile";
 import { call } from "./dockerApi";
 import { SITE, endLink, required, takeLinkName } from "./link";
 import { messageOf, perform } from "./perform";
@@ -23,6 +24,7 @@ declare const RUNNER_VERSION: string;
 const INLINE_REPLY_BYTES = 900_000;
 const FIRST_RETRY_MS = 60_000;
 const MAX_RETRY_MS = 30 * 60_000;
+const SHRINK_CHECK_MS = 10 * 60_000;
 
 type Inbox = FunctionReturnType<typeof api.computers.inbox>;
 type Setup =
@@ -40,6 +42,7 @@ let cleanedUp: Promise<void> | undefined;
 let setup: Setup = { kind: "preparing" };
 let retryMs = FIRST_RETRY_MS;
 let heardFromEva = false;
+let leavesCommandsInEva = false;
 let refused: string | undefined;
 
 async function prepare(): Promise<void> {
@@ -120,7 +123,15 @@ async function cleanUp(id: string): Promise<void> {
   }
 }
 
+async function shrinkDiskWhenIdle(): Promise<void> {
+  if (setup.kind !== "ready" || !(await hasLargeFreeFile()) || !(await docker.isIdle()) || running > 0) return;
+  console.log("Much of the disk file is free. Linux stops for some minutes to make it smaller.");
+  leavesCommandsInEva = true;
+  await shrinkFile();
+}
+
 async function onInbox(inbox: Inbox): Promise<void> {
+  if (leavesCommandsInEva) return;
   heardFromEva = true;
   if (!inbox) {
     console.log("Eva does not know this computer. Its chats stop, and their files stay.");
@@ -155,3 +166,6 @@ client.onUpdate(api.computers.inbox, { token }, (inbox) => {
 void beat();
 setInterval(() => void beat(), COMPUTER_HEARTBEAT_MS);
 keepMeasuringDisk();
+setInterval(() => {
+  shrinkDiskWhenIdle().catch((error) => console.error(`disk file: ${messageOf(error)}`));
+}, SHRINK_CHECK_MS);

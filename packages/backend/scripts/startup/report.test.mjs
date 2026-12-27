@@ -53,6 +53,9 @@ test("MCP checks catch latency and catalog growth below fixed budgets", () => {
   assert.equal(checkMetric([144], [150, 150], 136, "mcp.catalogKiB").fail, true);
   assert.equal(checkMetric([144], [150, 150], undefined, "mcp.catalogKiB").fail, false);
   assert.equal(checkMetric([400, 500, 1801], [900, 1800], 480, "build.callback").fail, true);
+  const build = (ms) => checkMetric([ms, ms], [900, 1800], 240, "build.callback").fail;
+  assert.equal(build(480), false);
+  assert.equal(build(500), true);
 });
 
 test("Reviews rejects regressions even below its fixed list budget", () => {

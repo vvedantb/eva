@@ -21,6 +21,9 @@ exec @ARGV or die "exec: $!";
 `;
 
 const RUN = `#!/bin/sh
+# Only a keep-running.ps1 that can shrink the disk file of this Linux gives its size.
+if [ -n "$1" ]; then echo "$1" >/eva/disk-size; else rm -f /eva/disk-size; fi
+rm -f /eva/shrink
 start() { rm -f /var/run/docker.pid; "$@" >/var/log/dockerd.log 2>&1 & }
 
 start unshare -m perl /usr/local/bin/eva-clean-mounts dockerd
@@ -31,6 +34,7 @@ until docker info >/dev/null 2>&1; do
 done
 while kill -0 $! 2>/dev/null; do
   [ -f /eva/removed ] && exit 42
+  [ -f /eva/shrink ] && { kill "$(cat /var/run/docker.pid)"; wait; exit 43; }
   sleep 5
 done
 exit 1
@@ -42,7 +46,9 @@ exit 1
  * be in use, so a new one takes the place of the old one whole, and only when it differs:
  * the connector compares their times with the start of Docker.
  */
-export const WSL_LINUX = `apk add --no-cache docker-engine docker-cli perl >/dev/null
+export const WSL_LINUX = `for tool in dockerd docker perl; do
+  command -v $tool >/dev/null || { apk add --no-cache docker-engine docker-cli perl >/dev/null; break; }
+done
 cat >/usr/local/bin/eva-clean-mounts.new <<'CLEAN'
 ${CLEAN_MOUNTS}CLEAN
 # WSL stops a distribution with no process, so this one stays in the foreground.
