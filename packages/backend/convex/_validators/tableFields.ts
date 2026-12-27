@@ -717,7 +717,6 @@ export const sessionFields = {
   lastPersonMessageAt: v.optional(v.number()),
   agentBrowsingAt: v.optional(v.number()),
   sandboxSetupPending: v.optional(v.boolean()),
-  restoringUntil: v.optional(v.number()),
   sandboxServicesPending: v.optional(v.boolean()),
   watchedByAve: v.optional(v.id("aveThreads")),
   sandboxBranch: v.optional(v.string()),

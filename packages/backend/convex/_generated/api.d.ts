@@ -416,7 +416,6 @@ import type * as _sandbox_runtime_snapshotStates from "../_sandbox_runtime/snaps
 import type * as _sandbox_runtime_startupMarker from "../_sandbox_runtime/startupMarker.js";
 import type * as _sandbox_runtime_startupProgress from "../_sandbox_runtime/startupProgress.js";
 import type * as _sandbox_runtime_swap from "../_sandbox_runtime/swap.js";
-import type * as _sandbox_runtime_turnRevert from "../_sandbox_runtime/turnRevert.js";
 import type * as _sandbox_runtime_typecheckCommand from "../_sandbox_runtime/typecheckCommand.js";
 import type * as _sandbox_runtime_vercelAppPorts from "../_sandbox_runtime/vercelAppPorts.js";
 import type * as _sandbox_runtime_workspaceLayout from "../_sandbox_runtime/workspaceLayout.js";
@@ -1115,7 +1114,6 @@ declare const fullApi: ApiFromModules<{
   "_sandbox_runtime/startupMarker": typeof _sandbox_runtime_startupMarker;
   "_sandbox_runtime/startupProgress": typeof _sandbox_runtime_startupProgress;
   "_sandbox_runtime/swap": typeof _sandbox_runtime_swap;
-  "_sandbox_runtime/turnRevert": typeof _sandbox_runtime_turnRevert;
   "_sandbox_runtime/typecheckCommand": typeof _sandbox_runtime_typecheckCommand;
   "_sandbox_runtime/vercelAppPorts": typeof _sandbox_runtime_vercelAppPorts;
   "_sandbox_runtime/workspaceLayout": typeof _sandbox_runtime_workspaceLayout;
