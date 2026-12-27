@@ -59,34 +59,28 @@ export function backgroundLaunchLine(i: number): string {
 }
 
 const STARTUP_TRIES = 3;
+const STARTUP_PAUSE_SECONDS = 30;
+const NO_NEW_TRY_AFTER_SECONDS = 45 * 60;
 
 /**
  * A startup command in the preparation of a person's own computer. When it fails,
- * the background commands that ended start again and it gets another try: mostly the
+ * the background commands that failed start again and it gets another try: mostly the
  * internet let the first one down, such as an image registry with a rate limit.
  * Only a warning is left after the last try, so the copy is saved without that part.
+ * A preparation that is slow already gets no new try, because its time is limited.
  */
-export function startupLinesWithRetry({
-  step,
-  command,
-  daemons,
-  pauseSeconds = 60,
-}: {
-  step: string;
-  command: string;
-  daemons: number[];
-  pauseSeconds?: number;
-}): string[] {
+export function startupLinesWithRetry(step: string, command: string, daemons: number[]): string[] {
   return [
     `for eva_try in $(seq 1 ${STARTUP_TRIES}); do`,
     `  ( ${command} ) && break`,
-    `  if [ "$eva_try" = ${STARTUP_TRIES} ]; then echo "SEEDRUN-WARN:${step}"; break; fi`,
+    `  if [ "$eva_try" = ${STARTUP_TRIES} ] || [ "$SECONDS" -gt ${NO_NEW_TRY_AFTER_SECONDS} ]; then echo "SEEDRUN-WARN:${step}"; break; fi`,
     `  echo "${step}: attempt $eva_try failed"`,
-    `  sleep ${pauseSeconds}`,
+    `  sleep ${STARTUP_PAUSE_SECONDS}`,
     ...daemons.map(
       (i) =>
-        `  if [ -f /tmp/bg-${i}.exit ]; then rm -f /tmp/bg-${i}.log; ${backgroundLaunchLine(i)}; fi`,
+        `  if grep -qvx 0 /tmp/bg-${i}.exit 2>/dev/null; then rm -f /tmp/bg-${i}.log; ${backgroundLaunchLine(i)}; fi`,
     ),
+    `  sleep ${STARTUP_PAUSE_SECONDS}`,
     "done",
   ];
 }

@@ -329,7 +329,7 @@ export const launchSeedRun = internalAction({
     );
     (startupCommands ?? []).forEach((command, i) => {
       const step = `startup-post-${i}`;
-      if (onComputer) lines.push(...startupLinesWithRetry({ step, command, daemons }));
+      if (onComputer) lines.push(...startupLinesWithRetry(step, command, daemons));
       else lines.push(`( ${command} ) ${orGiveUp(step)}`);
     });
     lines.push('echo "SEEDRUN-STAGE:seed-commands"');
