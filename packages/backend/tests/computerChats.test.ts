@@ -388,7 +388,7 @@ describe("chats on a person's own computer", () => {
     expect(await reported(5_000)).toBe("full");
   });
 
-  test("an agent in a cloud chat cannot reach the owner's computer or private chats, and their Manager Ave can", async () => {
+  test("an agent reaches the owner's computer and private chats when the owner asks, not when a teammate does", async () => {
     const { t, owner, teammate, teammateId, repoId, ownerId, computerId, onComputer, inCloud, chatId } =
       await fixture();
     const { ave, aveSandbox, message, question } = await t.run(async (ctx) => {
@@ -413,15 +413,38 @@ describe("chats on a person's own computer", () => {
       return { ave, aveSandbox: "ave-1", message, question };
     });
 
-    const seesPrivate = (sessionId: string, clerkUserId = OWNER) =>
-      t.query(internal.mcp.privateChats.isPrivateCaller, { sessionId, clerkUserId });
-    expect(await Promise.all([ave, onComputer, inCloud, "junk"].map((id) => seesPrivate(id)))).toEqual([
+    const worksFor = (sessionId: string, clerkUserId = OWNER, chat?: string) =>
+      t.query(internal.mcp.privateChats.worksForUser, { sessionId, chatId: chat, clerkUserId });
+    expect(await Promise.all([ave, onComputer, inCloud, "junk"].map((id) => worksFor(id)))).toEqual([
       true,
       true,
       false,
       false,
     ]);
-    expect(await seesPrivate(onComputer, TEAMMATE)).toBe(false);
+    expect(await worksFor(onComputer, TEAMMATE)).toBe(false);
+
+    const { sharedChat, turnId } = await t.run(async (ctx) => {
+      const sharedChat = await ctx.db.insert("sessionChats", { sessionId: inCloud, repoId, userId: ownerId });
+      const turnId = await ctx.db.insert("turns", {
+        entityId: sharedChat,
+        sessionId: inCloud,
+        streamingEntityId: sharedChat,
+        state: "running",
+        open: true,
+        turnStartedAt: 0,
+        leaseExpiresAt: 0,
+        leaseGeneration: 1,
+        model: "sonnet",
+        repoId,
+        askedBy: ownerId,
+      });
+      return { sharedChat, turnId };
+    });
+    expect(await worksFor(inCloud, OWNER, sharedChat)).toBe(true);
+    await t.run((ctx) => ctx.db.patch(turnId, { askedBy: teammateId }));
+    expect(await worksFor(inCloud, OWNER, sharedChat)).toBe(false);
+    await t.run((ctx) => ctx.db.patch(turnId, { askedBy: ownerId, open: false }));
+    expect(await worksFor(inCloud, OWNER, sharedChat)).toBe(false);
 
     const seen = async (caller: { seesPrivate?: boolean }) => {
       const scope = { userId: ownerId, repoIds: [repoId], ...caller };
