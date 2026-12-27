@@ -155,7 +155,7 @@ async function startLastingTunnel(token: string): Promise<{ ended: Promise<void>
 export function keepLastingTunnel(token: string): void {
   const started = startLastingTunnel(token);
   lastingTunnel = started.then(() => undefined);
-  started
+  void started
     .then(({ ended }) => ended)
     .catch((error) => console.error(`tunnel: ${error}`))
     .then(() => setTimeout(RESTART_MS))
