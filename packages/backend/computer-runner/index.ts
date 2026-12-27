@@ -47,6 +47,7 @@ async function prepare(): Promise<void> {
     await takeLinkName(call, self);
     console.log("Preparing the sandbox image. The first time takes some minutes.");
     await docker.ensureImage();
+    await docker.prepareWalls();
     setup = { kind: "ready" };
     console.log("Ready.");
     void measureDisk();

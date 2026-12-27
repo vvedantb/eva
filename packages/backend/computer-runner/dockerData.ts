@@ -1,10 +1,8 @@
 import { z } from "zod";
 import { SHARED_LAYERS } from "./chatDocker";
-import { call, isStatus } from "./dockerApi";
+import { call, isStatus, runToEnd } from "./dockerApi";
 
-const idSchema = z.object({ Id: z.string() });
-const idsSchema = z.array(idSchema);
-const exitSchema = z.object({ StatusCode: z.number() });
+const idsSchema = z.array(z.object({ Id: z.string() }));
 const volumesSchema = z.object({ Volumes: z.array(z.object({ Name: z.string() })).nullable() });
 
 interface Filters {
@@ -77,32 +75,25 @@ export async function copyData(copy: {
   if (!(await hasVolume(copy.from))) return;
   await removeVolume(copy.to);
   await call("POST", "/volumes/create", { Name: copy.to, Labels: copy.labels });
-  const { Id } = idSchema.parse(
-    JSON.parse(
-      await call("POST", `/containers/create?name=${COPY_PREFIX}${copy.to}`, {
-        Image: copy.image,
-        Labels: copy.labels,
-        User: "root",
-        WorkingDir: "/",
-        Cmd: ["bash", "-c", copy.shareLayers ? COPY_BUT_SHARE_LAYERS : COPY_ALL],
-        HostConfig: {
-          NetworkMode: "none",
-          Mounts: [
-            { Type: "volume", Source: copy.from, Target: "/from", ReadOnly: true },
-            { Type: "volume", Source: copy.to, Target: "/to" },
-          ],
-        },
-      }),
-    ),
-  );
+  const container = {
+    Image: copy.image,
+    Labels: copy.labels,
+    User: "root",
+    WorkingDir: "/",
+    Cmd: ["bash", "-c", copy.shareLayers ? COPY_BUT_SHARE_LAYERS : COPY_ALL],
+    HostConfig: {
+      NetworkMode: "none",
+      Mounts: [
+        { Type: "volume", Source: copy.from, Target: "/from", ReadOnly: true },
+        { Type: "volume", Source: copy.to, Target: "/to" },
+      ],
+    },
+  };
   try {
-    await call("POST", `/containers/${Id}/start`);
-    const { StatusCode } = exitSchema.parse(JSON.parse(await call("POST", `/containers/${Id}/wait`)));
-    if (StatusCode !== 0) throw new Error(`The Docker data did not copy (exit ${StatusCode})`);
+    const exitCode = await runToEnd(container, `${COPY_PREFIX}${copy.to}`);
+    if (exitCode !== 0) throw new Error(`The Docker data did not copy (exit ${exitCode})`);
   } catch (error) {
-    await call("DELETE", `/containers/${Id}?force=true`).catch(() => undefined);
     await removeVolume(copy.to);
     throw error;
   }
-  await call("DELETE", `/containers/${Id}?force=true`);
 }

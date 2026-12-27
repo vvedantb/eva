@@ -1,5 +1,6 @@
 # Sets this computer up with the real script, then runs a real chat with its own
-# Docker in Eva's Linux, in a container like that of the connector.
+# Docker in Eva's Linux, in a container like that of the connector. Before that it puts
+# back the start of Docker from an older set-up, which the connector must repair.
 $ErrorActionPreference = 'Stop'
 $env:WSL_UTF8 = '1'
 $server = Join-Path $PSScriptRoot 'fakeEva.ts'
@@ -12,9 +13,21 @@ try {
   Set-Content $file "@$(bun $server $address command windows)" -Encoding Ascii
   cmd.exe /c $file | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'The setup failed' }
-  wsl.exe -d Eva -u root --exec sh -c 'uname -r; until docker info >/dev/null 2>&1; do sleep 1; done'
+  $waitForDocker = 'uname -r; until docker info >/dev/null 2>&1; do sleep 1; done; ps -o args | grep [d]ockerd'
+  $run = '-v /var/run/docker.sock:/var/run/docker.sock -v /eva:/eva -v /root/chat-tests.mjs:/chat-tests.mjs -e EVA_SITE=https://eva-contract.example node:24-slim node /chat-tests.mjs computer' -split ' '
+  wsl.exe -d Eva -u root --exec sh -c $waitForDocker
   cmd.exe /c 'wsl.exe -d Eva -u root --exec sh -c "cat >/root/chat-tests.mjs" < chat-tests.mjs'
-  wsl.exe -d Eva -u root --exec docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /eva:/eva -v /root/chat-tests.mjs:/chat-tests.mjs -e EVA_SITE=https://eva-contract.example node:24-slim node /chat-tests.mjs computer docker lifecycle
+  wsl.exe -d Eva -u root --exec sed -i 's/^.clean dockerd/dockerd/' /usr/local/bin/eva-run
+  wsl.exe --terminate Eva
+  Start-Sleep 15
+  wsl.exe -d Eva -u root --exec sh -c $waitForDocker
+  wsl.exe -d Eva -u root --exec docker run --name repair @run no-tests
+  Start-Sleep 15
+  wsl.exe -d Eva -u root --exec sh -c $waitForDocker
+  wsl.exe -d Eva -u root --exec docker logs repair
+  wsl.exe -d Eva -u root --exec grep -x '.clean dockerd.*' /usr/local/bin/eva-run
+  if ($LASTEXITCODE -ne 0) { throw 'The connector did not repair the start of Docker' }
+  wsl.exe -d Eva -u root --exec docker run --rm @run docker lifecycle
   if ($LASTEXITCODE -ne 0) { throw 'The chat tests failed' }
 } finally {
   $fake | Stop-Process -Force

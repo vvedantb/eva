@@ -2,12 +2,13 @@ import { createHash, randomInt } from "node:crypto";
 import { hostname } from "node:os";
 import { z } from "zod";
 import { COMPUTER_CONTAINER_LABEL, type ComputerContainer } from "@eva/shared/computerProtocol";
-import { CHAT_COMMAND, DOCKER_DATA, SHARED_LAYERS, dockerInChat } from "./chatDocker";
+import { CHAT_COMMAND, DOCKER_DATA, SHARED_LAYERS } from "./chatDocker";
 import { afterCopy, inTurn } from "./copyTurns";
 import { DockerError, call, isStatus, open, readAll } from "./dockerApi";
 import { COPY_PREFIX, copyData, hasVolume, removeUnusedImages, removeVolume, volumesWith } from "./dockerData";
 import { DOCKERFILE } from "./image";
 import { LINK_KEY, hasOldConnector } from "./link";
+import { chatWalls, restartWslLinux, updateWslLinux } from "./walls";
 
 const SUBNET_TRIES = 12;
 const TAR_BLOCK = 512;
@@ -99,6 +100,17 @@ export async function ensureImage(): Promise<void> {
   await removeImages(IMAGE);
 }
 
+/**
+ * Tries if chats can have a Docker of their own here. Eva's Linux on Windows from an
+ * older set-up is not ready for that: it gets the new scripts, and starts again at once
+ * when no chat is awake, or else with the computer.
+ */
+export async function prepareWalls(): Promise<void> {
+  const allowed = Object.keys(await chatWalls(IMAGE)).length > 0;
+  if (allowed || !isWslLinux(await dockerInfo()) || !(await updateWslLinux(IMAGE))) return;
+  if ((await chatNames(COMPUTER_CONTAINER_LABEL, "running")).length === 0) await restartWslLinux(IMAGE);
+}
+
 async function buildImage(): Promise<void> {
   const log = await call(
     "POST",
@@ -169,12 +181,14 @@ async function dockerInfo(): Promise<z.infer<typeof infoSchema>> {
 const isDockerDesktop = (info: { OperatingSystem: string }) =>
   info.OperatingSystem === "Docker Desktop";
 
+const isWslLinux = (info: { OperatingSystem: string; KernelVersion: string }) =>
+  info.KernelVersion.includes("microsoft") && info.OperatingSystem.startsWith("Alpine");
+
 function platformName(info: { OperatingSystem: string; KernelVersion: string }): string {
-  if (isDockerDesktop(info) || !info.KernelVersion.includes("microsoft")) {
-    return info.OperatingSystem;
-  }
-  const inLinuxOfSetUp = info.OperatingSystem.startsWith("Alpine");
-  return inLinuxOfSetUp ? "Windows" : `${info.OperatingSystem} on Windows`;
+  if (isWslLinux(info)) return "Windows";
+  return isDockerDesktop(info) || !info.KernelVersion.includes("microsoft")
+    ? info.OperatingSystem
+    : `${info.OperatingSystem} on Windows`;
 }
 
 export async function systemInfo() {
@@ -414,7 +428,7 @@ async function createStarted(
           { Type: "volume", Source: name, Target: DOCKER_DATA, VolumeOptions: { Labels: labels } },
           ...(layersVolume ? [{ Type: "volume", Source: layersVolume, Target: SHARED_LAYERS, ReadOnly: true }] : []),
         ],
-        ...dockerInChat(),
+        ...(await chatWalls(IMAGE)),
         ...limits,
       },
     });
@@ -510,12 +524,29 @@ function joinFrames(stream: Buffer): string {
   return Buffer.concat(parts).toString("utf8");
 }
 
-export async function exec(
-  name: string,
-  script: string,
-  options: { timeoutSeconds: number; detached: boolean },
-): Promise<{ exitCode: number; output: string }> {
+interface ExecOptions {
+  timeoutSeconds: number;
+  detached: boolean;
+}
+
+interface ExecResult {
+  exitCode: number;
+  output: string;
+}
+
+/** A copy can pause the chat just before the command. Docker then refuses it, so it starts after the copy. */
+export async function exec(name: string, script: string, options: ExecOptions): Promise<ExecResult> {
   await afterCopy(name);
+  try {
+    return await execOnce(name, script, options);
+  } catch (error) {
+    if (!isStatus(error, 409)) throw error;
+    await afterCopy(name);
+    return await execOnce(name, script, options);
+  }
+}
+
+async function execOnce(name: string, script: string, options: ExecOptions): Promise<ExecResult> {
   const container = await ownContainer(name);
   if (!container.State.Running) throw new Error("the sandbox is stopped");
   const { Id } = idSchema.parse(
@@ -535,7 +566,8 @@ export async function exec(
     Tty: false,
   });
   const stream = await readAll(response);
-  if ((response.statusCode ?? 0) >= 400) throw new Error(stream.toString("utf8"));
+  const status = response.statusCode ?? 0;
+  if (status >= 400) throw new DockerError(status, stream.toString("utf8"));
   if (options.detached) return { exitCode: 0, output: "" };
   const { ExitCode } = execStateSchema.parse(
     JSON.parse(await call("GET", `/exec/${Id}/json`)),

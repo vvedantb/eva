@@ -1,0 +1,67 @@
+import { COMPUTER_CONTAINER_LABEL } from "@eva/shared/computerProtocol";
+import { dockerInChat } from "./chatDocker";
+import { runToEnd } from "./dockerApi";
+import { WSL_LINUX } from "./wslLinux";
+
+const TEST = `unshare -Urmpfn true || exit 1
+for type in proc sysfs; do unshare -Urmpfn mount -t $type new /mnt 2>/dev/null && exit 1; done; true`;
+
+let walls: Promise<object> | undefined;
+
+/**
+ * What a chat gets for its own Docker, or nothing when this computer cannot keep such
+ * a chat inside. Then its chats have the usual walls and no Docker. The settings of the
+ * computer are closed in the /proc and /sys of a chat. But with namespaces of its own,
+ * a chat could mount new ones where the kernel does not refuse that, so this tries it.
+ */
+export async function chatWalls(image: string): Promise<object> {
+  walls ??= testWalls(image).catch((error) => {
+    walls = undefined;
+    throw error;
+  });
+  return await walls;
+}
+
+async function testWalls(image: string): Promise<object> {
+  const options = dockerInChat();
+  if (Object.keys(options).length === 0) return options;
+  const exitCode = await runToEnd({
+    Image: image,
+    User: "root",
+    WorkingDir: "/",
+    Cmd: ["bash", "-c", TEST],
+    Labels: { [COMPUTER_CONTAINER_LABEL]: "test" },
+    HostConfig: { NetworkMode: "none", ...options },
+  });
+  console.log(exitCode === 0 ? "Docker works in chats." : "Chats get no Docker: this computer cannot keep it inside.");
+  return exitCode === 0 ? options : {};
+}
+
+async function runOnComputer(image: string, script: string): Promise<number> {
+  return await runToEnd({
+    Image: image,
+    User: "root",
+    WorkingDir: "/",
+    Cmd: ["chroot", "/host", "sh", "-euc", script],
+    Labels: { [COMPUTER_CONTAINER_LABEL]: "update" },
+    HostConfig: { NetworkMode: "host", PidMode: "host", Binds: ["/:/host"] },
+  });
+}
+
+const FILES = "/usr/local/bin/eva-run /usr/local/bin/eva-clean-mounts";
+const NOTHING_NEW = 3;
+const UPDATE = `old=$(cat ${FILES} 2>/dev/null | md5sum)
+${WSL_LINUX}
+[ "$old" != "$(cat ${FILES} | md5sum)" ] || exit ${NOTHING_NEW}`;
+
+/** Gives Eva's own Linux on Windows its newest scripts. True when they changed. */
+export async function updateWslLinux(image: string): Promise<boolean> {
+  const exitCode = await runOnComputer(image, UPDATE);
+  if (exitCode !== 0 && exitCode !== NOTHING_NEW) console.error(`The update of Linux failed (exit ${exitCode})`);
+  return exitCode === 0;
+}
+
+/** Ends Docker there, and so this program too. keep-running.ps1 starts both again. */
+export async function restartWslLinux(image: string): Promise<void> {
+  await runOnComputer(image, "kill $(cat /var/run/docker.pid)");
+}

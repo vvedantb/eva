@@ -69,3 +69,18 @@ export async function call(
 export function isStatus(error: unknown, status: number): boolean {
   return error instanceof DockerError && error.status === status;
 }
+
+const idSchema = z.object({ Id: z.string() });
+const exitSchema = z.object({ StatusCode: z.number() });
+
+/** Runs a new container to its end, removes it, and returns its exit code. */
+export async function runToEnd(container: object, name?: string): Promise<number> {
+  const query = name ? `?name=${name}` : "";
+  const { Id } = idSchema.parse(JSON.parse(await call("POST", `/containers/create${query}`, container)));
+  try {
+    await call("POST", `/containers/${Id}/start`);
+    return exitSchema.parse(JSON.parse(await call("POST", `/containers/${Id}/wait`))).StatusCode;
+  } finally {
+    await call("DELETE", `/containers/${Id}?force=true`).catch(() => undefined);
+  }
+}

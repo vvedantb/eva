@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
 import type { ComputerReply, ComputerRequest } from "@eva/shared/computerProtocol";
-import { ensureImage } from "../../computer-runner/docker";
+import { ensureImage, prepareWalls } from "../../computer-runner/docker";
 import { perform } from "../../computer-runner/perform";
 import { createAgent37Client } from "../../convex/_sandbox/agent37Provider";
 import { createBoatClient } from "../../convex/_sandbox/boatProvider";
@@ -275,10 +275,12 @@ async function dockerOnComputer(handle: SandboxHandle) {
     const works = same(seen, "from the repo\nfrom the repo\nopen\n83");
     return works === true || `${works} ${await out(handle, "docker ps -a; docker logs db 2>&1 | tail -30; tail -30 /tmp/dockerd.log; uptime")}`;
   });
+  await expect("a container that is quiet for a while still gives its output and exit code", async () =>
+    same(await out(handle, "docker exec db sh -c 'sleep 1; echo hi; exit 3'; echo $?; docker run --rm mine sh -c 'sleep 1; echo hi; exit 3'; echo $?"), "hi\n3\nhi\n3"));
   await expect("root in a chat cannot change the computer, also not in new namespaces", async () => {
-    const open = "for f in kernel/core_pattern vm/drop_caches fs/suid_dumpable; do (: >> /proc/sys/$f) 2>/dev/null && echo open $f; done; (: >> /proc/sysrq-trigger) 2>/dev/null && echo open sysrq; mkdir -p /tmp/p; mount -t proc p /tmp/p 2>/dev/null && echo fresh proc; umount /proc/sys/kernel 2>/dev/null && echo unmasked; true";
+    const open = "for f in kernel/core_pattern vm/drop_caches fs/suid_dumpable; do (: >> /proc/sys/$f) 2>/dev/null && echo open $f; done; (: >> /proc/sysrq-trigger) 2>/dev/null && echo open sysrq; mkdir -p /tmp/p; mount -t proc p /tmp/p 2>/dev/null && echo fresh proc; mount -t sysfs s /tmp/p 2>/dev/null && echo fresh sys; umount /proc/sys/kernel 2>/dev/null && echo unmasked; true";
     const quoted = `'${open}'`;
-    const run = await handle.exec(`sh -c ${quoted}; unshare -Urmpf sh -c ${quoted}; unshare -Um --map-users=0:0:65536 --map-groups=0:0:65536 sh -c ${quoted}; docker run -q --rm --privileged --pid host -v /proc:/host alpine sh -c '(: >> /host/sys/kernel/core_pattern) 2>/dev/null && echo open; echo tried'`, { sudo: true, timeoutSeconds: 60 });
+    const run = await handle.exec(`sh -c ${quoted}; unshare -Urmpfn sh -c ${quoted}; unshare -Um --map-users=0:0:65536 --map-groups=0:0:65536 sh -c ${quoted}; docker run -q --rm --privileged --pid host -v /proc:/host alpine sh -c '(: >> /host/sys/kernel/core_pattern) 2>/dev/null && echo open; echo tried'`, { sudo: true, timeoutSeconds: 60 });
     return same(run.output, "tried\n");
   });
   await expect("a chat opens no way to the computer below it, and its containers cannot read it", async () => {
@@ -322,7 +324,10 @@ async function cleanUp() {
   process.exit(failures === 0 ? 0 : 1);
 }
 process.once("SIGTERM", cleanUp);
-if (onComputer) await ensureImage();
+if (onComputer) {
+  await ensureImage();
+  await prepareWalls();
+}
 await Promise.all(
   Object.entries(groups)
     .filter(([name]) => wanted.length === 0 || wanted.includes(name))
