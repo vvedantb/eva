@@ -1,11 +1,11 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { AppTag } from "@/lib/components/AppLogo";
+import { AppCardLogo } from "@/lib/components/AppLogo";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { Id } from "@eva/backend";
 import type { MouseEvent, SyntheticEvent } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { IconDots, IconFolderFilled } from "@tabler/icons-react";
+import { IconDots, IconFolder } from "@tabler/icons-react";
 import {
   cn,
   AvatarStack,
@@ -29,10 +29,8 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import {
   projectListNeedsYouLabel,
   projectPeopleIds,
-  projectSessionCountLabel,
   type ProjectListStatus,
 } from "@eva/shared/projectView";
-import { ProjectProgressBar } from "./ProjectProgressBar";
 import { ProjectCardMenuItems } from "./_components/ProjectCardMenuItems";
 import { useProjectMenu } from "./_components/useProjectMenu";
 import {
@@ -58,11 +56,10 @@ interface ProjectCardProps {
   userId: Id<"users">;
   title: string;
   description?: string;
-  rawInput?: string;
   branchName?: string;
   numId?: number;
   createdAt: number;
-  headerColor: string;
+  accentColor: string;
   members?: Array<Id<"users">>;
   projectLead?: Id<"users">;
   personName?: string;
@@ -90,11 +87,10 @@ export function ProjectCard({
   userId,
   title,
   description,
-  rawInput,
   branchName,
   numId,
   createdAt,
-  headerColor,
+  accentColor,
   members,
   projectLead,
   personName,
@@ -129,9 +125,7 @@ export function ProjectCard({
     completed,
     onArchive,
   });
-  const previewText = description ?? rawInput;
   const needsYouLabel = status ? projectListNeedsYouLabel(status) : undefined;
-  const sessionCountLabel = projectSessionCountLabel(status);
 
   const MAX_AVATARS = 3;
   const allAvatarIds = projectPeopleIds({ userId, projectLead, members });
@@ -141,23 +135,7 @@ export function ProjectCard({
   const cardContent = (
     <ListRow
       className={cn("shrink-0", isSelected && "ring-2 ring-primary/40")}
-      decoration={
-        <div
-          className={cn(
-            // design-check-ignore-next-line — stage colours are light; white text is unreadable on them
-            "flex items-center gap-1.5 px-3 py-1.5 text-2xs font-medium text-black",
-            headerColor,
-          )}
-        >
-          <IconFolderFilled size={13} className="shrink-0" />
-          Project
-          {sessionCountLabel ? (
-            <span className="ml-auto font-medium tabular-nums">
-              {sessionCountLabel}
-            </span>
-          ) : null}
-        </div>
-      }
+      accentClassName={accentColor}
       selected={isActive}
       link={
         href ? (
@@ -181,7 +159,7 @@ export function ProjectCard({
           : undefined
       }
       aria-label={title}
-      contentClassName="flex flex-col gap-1.5 px-3 py-2.5"
+      contentClassName="flex flex-col gap-1.5 px-3 py-2.5 pl-3.5"
     >
       <div className="flex min-w-0 items-start gap-2">
         {isSelecting ? (
@@ -196,29 +174,18 @@ export function ProjectCard({
           />
         ) : null}
         <div className="min-w-0 flex-1">
-          {app ? (
-            <div className="mb-1">
-              <AppTag repo={app} />
-            </div>
-          ) : null}
           <div className="flex min-w-0 items-baseline gap-1.5">
+            {app ? <AppCardLogo repo={app} /> : null}
+            <IconFolder
+              size={14}
+              aria-label="Project"
+              className="shrink-0 self-center text-muted-foreground"
+            />
             <EntityNumLabel numId={numId} />
             <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
               {title}
             </MarqueeOnHover>
           </div>
-          {previewText ? (
-            <p
-              className={cn(
-                "mt-1 line-clamp-2 text-xs leading-relaxed text-pretty",
-                description
-                  ? "text-muted-foreground"
-                  : "italic text-muted-foreground/80",
-              )}
-            >
-              {previewText}
-            </p>
-          ) : null}
         </div>
         {isAwaitingAnswer ? (
           <Tooltip>
@@ -256,11 +223,6 @@ export function ProjectCard({
         ) : null}
         <UnreadDot show={hasUnread} className="mt-[7px]" />
       </div>
-
-      <ProjectProgressBar
-        status={status}
-        className={cn("h-1", LIST_ROW_CONTROL_CLASS)}
-      />
 
       <div className="mt-0.5 pt-0.5">
         <div className="flex items-center justify-between gap-2">
