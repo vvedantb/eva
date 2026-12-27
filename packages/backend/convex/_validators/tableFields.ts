@@ -398,6 +398,7 @@ export const coordinatorTaskArgValidator = v.object({
 });
 
 export const turnFields = {
+  activityId: v.optional(v.id("openTurnActivity")),
   entityId: turnEntityIdValidator,
   sessionId: v.optional(v.id("sessions")),
   streamingEntityId: v.string(),

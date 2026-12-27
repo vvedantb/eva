@@ -230,6 +230,29 @@ export function projectListStage(
   return status?.stage ?? projectStage([], project);
 }
 
+/** "5 sessions" for a project card; undefined when it has none to count. */
+export function projectSessionCountLabel(
+  status: Pick<ProjectListStatus, "counts"> | undefined,
+): string | undefined {
+  if (!status) return undefined;
+  const { working, blocked, idle } = status.counts;
+  const count = working + blocked + idle;
+  if (count === 0) return undefined;
+  return count === 1 ? "1 session" : `${count} sessions`;
+}
+
+/** Who a project card shows: the lead first, then members; else the creator. */
+export function projectPeopleIds<TUserId extends string>(project: {
+  userId: TUserId;
+  projectLead?: TUserId;
+  members?: ReadonlyArray<TUserId>;
+}): TUserId[] {
+  const ids = [project.projectLead, ...(project.members ?? [])].filter(
+    (id): id is TUserId => id !== undefined,
+  );
+  return ids.length > 0 ? [...new Set(ids)] : [project.userId];
+}
+
 /** The mark for Eva's question or a teammate's open ask to the viewer, then for Eva's turn. */
 export function projectListLeadingMark(
   project: { isAwaitingAnswer: boolean },

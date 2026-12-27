@@ -1,3 +1,5 @@
+import { openQuestion } from "./_chat/openQuestion";
+import { openActivity } from "./_chat/openActivity";
 import { taskRunFailure } from "./_agentTasks/taskRunStatus";
 import { v } from "convex/values";
 import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
@@ -27,7 +29,7 @@ import {
   asWorkSessions,
 } from "./_sessions/record";
 import { OPEN_TASK_STATUSES } from "./_validators/enums";
-import { LIST_LIMIT, SMALL_SET_LIMIT, pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
+import { LIST_LIMIT, pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
 const needsYouRowValidator = v.object({
   key: v.string(),
@@ -113,16 +115,12 @@ async function emailRows(
 ): Promise<NeedsYouRow[]> {
   const automations = await db
     .query("automations")
-    .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
+    .withIndex("by_repo_deleted_creator_email", (q) =>
+      q.eq("repoId", repo._id).eq("deletedAt", undefined).eq("createdBy", userId).eq("sendEmail", true),
+    )
     .take(LIST_LIMIT);
-  const mine = automations.filter(
-    (automation) =>
-      automation.createdBy === userId &&
-      automation.sendEmail === true &&
-      automation.deletedAt === undefined,
-  );
   const rows = await Promise.all(
-    mine.map(async (automation): Promise<NeedsYouRow | null> => {
+    automations.map(async (automation): Promise<NeedsYouRow | null> => {
       const email = await waitingRunEmail(db, automation._id);
       if (!email) return null;
       return {
@@ -391,24 +389,11 @@ async function questionRows(
   repo: Doc<"githubRepos">,
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
-  const turns = (
-    await db
-      .query("turns")
-      .withIndex("by_repo_open", (q) =>
-        q.eq("repoId", repo._id).eq("open", true),
-      )
-      .take(LIST_LIMIT)
-  ).filter((turn) => turn.sessionId !== undefined);
+  const turns = (await openActivity(db, { repoId: repo._id })).filter(turn => turn.sessionId !== undefined);
   const base = repoBasePath(repo);
   const perTurn = await Promise.all(
     turns.map(async (turn): Promise<NeedsYouRow | null> => {
-      const pending = await db
-        .query("pendingQuestions")
-        .withIndex("by_entity", (q) =>
-          q.eq("entityId", String(turn.entityId)),
-        )
-        .take(SMALL_SET_LIMIT);
-      const open = pending.find((row) => row.answer === undefined);
+      const open = await openQuestion(db, String(turn.entityId));
       if (!open || !turn.sessionId) return null;
       const session = await db.get(turn.sessionId);
       if (!session) return null;

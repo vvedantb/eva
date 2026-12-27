@@ -5,7 +5,7 @@ import type { Id } from "@eva/backend";
 import type { MouseEvent, SyntheticEvent } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { IconDots, IconFolder } from "@tabler/icons-react";
+import { IconDots, IconFolderFilled } from "@tabler/icons-react";
 import {
   cn,
   AvatarStack,
@@ -28,6 +28,8 @@ import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import {
   projectListNeedsYouLabel,
+  projectPeopleIds,
+  projectSessionCountLabel,
   type ProjectListStatus,
 } from "@eva/shared/projectView";
 import { ProjectProgressBar } from "./ProjectProgressBar";
@@ -60,9 +62,10 @@ interface ProjectCardProps {
   branchName?: string;
   numId?: number;
   createdAt: number;
-  accentColor: string;
+  headerColor: string;
   members?: Array<Id<"users">>;
   projectLead?: Id<"users">;
+  personName?: string;
   status?: ProjectListStatus;
   sandboxStatus?: SandboxStatus;
   hasUnread?: boolean;
@@ -91,9 +94,10 @@ export function ProjectCard({
   branchName,
   numId,
   createdAt,
-  accentColor,
+  headerColor,
   members,
   projectLead,
+  personName,
   status,
   sandboxStatus,
   hasUnread = false,
@@ -125,25 +129,35 @@ export function ProjectCard({
     completed,
     onArchive,
   });
-  const memberIds = [
-    ...new Set(
-      [projectLead, ...(members ?? [])].filter(
-        (id): id is Id<"users"> => id !== undefined,
-      ),
-    ),
-  ];
   const previewText = description ?? rawInput;
   const needsYouLabel = status ? projectListNeedsYouLabel(status) : undefined;
+  const sessionCountLabel = projectSessionCountLabel(status);
 
   const MAX_AVATARS = 3;
-  const allAvatarIds = memberIds.length > 0 ? memberIds : [userId];
+  const allAvatarIds = projectPeopleIds({ userId, projectLead, members });
   const shownAvatarIds = allAvatarIds.slice(0, MAX_AVATARS);
   const hiddenCount = allAvatarIds.length - MAX_AVATARS;
 
   const cardContent = (
     <ListRow
       className={cn("shrink-0", isSelected && "ring-2 ring-primary/40")}
-      accentClassName={accentColor}
+      decoration={
+        <div
+          className={cn(
+            // design-check-ignore-next-line — stage colours are light; white text is unreadable on them
+            "flex items-center gap-1.5 px-3 py-1.5 text-2xs font-medium text-black",
+            headerColor,
+          )}
+        >
+          <IconFolderFilled size={13} className="shrink-0" />
+          Project
+          {sessionCountLabel ? (
+            <span className="ml-auto font-medium tabular-nums">
+              {sessionCountLabel}
+            </span>
+          ) : null}
+        </div>
+      }
       selected={isActive}
       link={
         href ? (
@@ -167,7 +181,7 @@ export function ProjectCard({
           : undefined
       }
       aria-label={title}
-      contentClassName="flex flex-col gap-1.5 px-3 py-2.5 pl-3.5"
+      contentClassName="flex flex-col gap-1.5 px-3 py-2.5"
     >
       <div className="flex min-w-0 items-start gap-2">
         {isSelecting ? (
@@ -188,11 +202,6 @@ export function ProjectCard({
             </div>
           ) : null}
           <div className="flex min-w-0 items-baseline gap-1.5">
-            <IconFolder
-              size={14}
-              aria-label="Project"
-              className="shrink-0 self-center text-muted-foreground"
-            />
             <EntityNumLabel numId={numId} />
             <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
               {title}
@@ -265,6 +274,11 @@ export function ProjectCard({
               <span className="text-2xs font-medium tabular-nums text-muted-foreground">
                 +{hiddenCount}
               </span>
+            ) : null}
+            {personName ? (
+              <MarqueeOnHover className="min-w-0 text-2xs text-muted-foreground/75">
+                <span data-pii>{personName}</span>
+              </MarqueeOnHover>
             ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">

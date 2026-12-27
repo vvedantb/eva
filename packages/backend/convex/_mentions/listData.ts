@@ -13,6 +13,7 @@ import {
   gatherAccessibleRepos,
   repoDisplayLabel,
 } from "../_githubRepos/helpers";
+import { resolveLogoUrl } from "../_githubRepos/logo";
 import { OPEN_TASK_STATUSES } from "../_validators/enums";
 import type { TaskStatus } from "@eva/shared/taskMeta";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
@@ -334,8 +335,29 @@ export const searchOtherRepos = authQuery({
  */
 export const getEntity = authQuery({
   args: { id: v.string() },
-  returns: v.union(entityValidator, v.null()),
-  handler: (ctx, args) => readableEntity(ctx.db, args.id, ctx.userId),
+  returns: v.union(
+    v.object({
+      ...entityValidator.fields,
+      app: v.object({
+        name: v.string(),
+        logoUrl: v.union(v.string(), v.null()),
+      }),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const entity = await readableEntity(ctx.db, args.id, ctx.userId);
+    if (!entity) return null;
+    const repo = await ctx.db.get(entity.repoId);
+    if (!repo) return null;
+    return {
+      ...entity,
+      app: {
+        name: repoDisplayLabel(repo),
+        logoUrl: await resolveLogoUrl(ctx.storage, repo),
+      },
+    };
+  },
 });
 
 /** `getEntity` for `userId`; `inRepo` limits it to one repo's entities. */

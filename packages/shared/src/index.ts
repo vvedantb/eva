@@ -530,6 +530,7 @@ export {
   nextTranscriptFeed,
   olderTranscriptArgs,
   transcriptOpenArgs,
+  transcriptRanges,
   type TranscriptFeed,
 } from "./chatTranscript";
 export {

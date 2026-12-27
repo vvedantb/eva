@@ -7,7 +7,10 @@ import {
   type BoardColumn,
 } from "@eva/shared";
 import type { QuickTaskPageRow } from "@eva/shared/quickTaskColumns";
-import { projectListLeadingMark } from "@eva/shared/projectView";
+import {
+  projectListLeadingMark,
+  projectPeopleIds,
+} from "@eva/shared/projectView";
 import type { AppProjectRow } from "@eva/shared/workRows";
 import { ProjectCard } from "@/lib/components/projects/ProjectCard";
 import { projectStageConfig } from "@/lib/components/projects/ProjectPhaseBadge";
@@ -97,9 +100,10 @@ export function BoardProjectCard({
       branchName={project.branchName}
       numId={project.numId}
       createdAt={project._creationTime}
-      accentColor={projectStageConfig[column].bar}
+      headerColor={projectStageConfig[column].bar}
       members={project.members}
       projectLead={project.projectLead}
+      personName={nameOf(projectPeopleIds(project)[0])}
       status={status}
       sandboxStatus={project.sandboxStatus}
       hasUnread={project.hasUnread}

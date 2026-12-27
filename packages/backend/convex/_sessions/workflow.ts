@@ -103,6 +103,7 @@ import {
   getSessionChatOrThrow,
   loadSessionChat,
   resolveDaemonChatId,
+  findMainChat,
   sessionChatPersistenceId,
   sessionChatPersistenceIdValidator,
   sessionChatStreamingEntityId,
@@ -1128,9 +1129,9 @@ export const claimPendingTurn = authMutation({
       cancelRequested: boolean;
       usageRefreshRequested: boolean;
     };
-    const chatId = await resolveDaemonChatId(ctx.db, args);
-    if (chatId === null) return emptyClaim;
-    const chat = await ctx.db.get(chatId);
+    const chat = args.chatId !== undefined
+      ? await ctx.db.get(args.chatId)
+      : args.sessionId !== undefined ? await findMainChat(ctx.db, args.sessionId) : null;
     if (!chat) return emptyClaim;
     if (chat.userId !== ctx.userId) {
       if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId)))
@@ -1219,11 +1220,10 @@ export const claimPendingTurn = authMutation({
       return drained;
     }
 
+    if (args.acceptTurn === false) return drained;
     const session = await ctx.db.get(chat.sessionId);
     if (session?.sandboxSetupPending === true) return drained;
     if (session !== null && isRestoring(session)) return drained;
-
-    if (args.acceptTurn === false) return drained;
 
     const pendingModel = chat.pendingTurn.model;
     if (pendingModel !== undefined) {

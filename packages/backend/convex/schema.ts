@@ -219,6 +219,10 @@ const schema = defineSchema({
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
     .index("by_user", ["userId"])
+    .index("by_active_standalone", [
+      "repoId", "status", "deletedAt", "archive.archivedAt", "projectId",
+      "coordinatorOf", "previewOf", "aveThreadOf",
+    ])
     .index("by_repo_and_status", ["repoId", "status"])
     .index("by_status", ["status"])
     .index("by_repo_and_numId", ["repoId", "numId"])
@@ -294,10 +298,20 @@ const schema = defineSchema({
   repoGroups: defineTable(repoGroupFields)
     .index("by_created_by", ["createdBy"])
     .index("by_team", ["teamId"]),
+  openTurnActivity: defineTable({
+    entityId: turnFields.entityId,
+    sessionId: turnFields.sessionId,
+    repoId: turnFields.repoId,
+    taskRun: turnFields.taskRun,
+  })
+    .index("by_repo", ["repoId"])
+    .index("by_session", ["sessionId"]),
   turns: defineTable(turnFields)
     .index("by_entity_open", ["entityId", "open"])
-    .index("by_session_open", ["sessionId", "open"])
-    .index("by_repo_open", ["repoId", "open"])
+    .index("by_session_open", ["sessionId", "open", "activityId"])
+    .index("by_session_open_mode", ["sessionId", "open", "taskRun.mode"])
+    .index("by_session_state_run", ["sessionId", "state", "taskRun.mode"])
+    .index("by_repo_open", ["repoId", "open", "activityId"])
     .index("by_open_lease", ["open", "leaseExpiresAt"])
     .index("by_workflow", ["workflowId"]),
   chatUiPanels: defineTable(chatUiPanelFields).index("by_parent", ["parentId"]),
@@ -378,6 +392,7 @@ const schema = defineSchema({
     createdAt: v.number(),
   })
     .index("by_entity", ["entityId"])
+    .index("by_entity_answered_created", ["entityId", "answeredAt", "createdAt"])
     .index("by_entity_tool", ["entityId", "toolUseId"]),
   docs: defineTable(docFields)
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
@@ -530,6 +545,7 @@ const schema = defineSchema({
     .index("by_created", ["createdAt"]),
   teamEnvVars: defineTable(teamEnvVarFields).index("by_team", ["teamId"]),
   automations: defineTable(automationFields)
+    .index("by_repo_deleted_creator_email", ["repoId", "deletedAt", "createdBy", "sendEmail"])
     .index("by_repo", ["repoId"])
     .index("by_repo_and_enabled", ["repoId", "enabled"])
     .index("by_repo_and_numId", ["repoId", "numId"]),

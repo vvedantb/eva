@@ -68,3 +68,43 @@ describe("feedback from outside Eva", () => {
     expect(await send()).toEqual({ status: "rate_limited" });
   });
 });
+
+test("an admin sees feedback from a chat they cannot open", async () => {
+  const { t } = await fixture();
+  await t.run(async (ctx) => {
+    const sender = await ctx.db
+      .query("users")
+      .filter((q) => q.eq(q.field("clerkId"), SENDER))
+      .unique();
+    if (!sender) throw new Error("no sender");
+    const repoId = await ctx.db.insert("githubRepos", {
+      owner: "acme",
+      name: "web",
+      installationId: 1,
+      connectedBy: sender._id,
+    });
+    const sessionId = await ctx.db.insert("sessions", {
+      repoId,
+      userId: sender._id,
+      title: "Private chat",
+      status: "active",
+    });
+    await ctx.db.insert("feedback", {
+      sourceKind: "session",
+      sourceSessionId: sessionId,
+      parentId: sessionId,
+      repoId,
+      userId: sender._id,
+      author: "agent",
+      sentiment: "negative",
+      createdAt: Date.now(),
+    });
+  });
+
+  const seenBy = async (clerkId: string) =>
+    (await t.withIdentity({ subject: clerkId }).query(api.feedback.list, {}))
+      .map((row) => row.canOpen);
+  expect(await seenBy(SENDER)).toEqual([true]);
+  expect(await seenBy(ADMIN)).toEqual([false]);
+  expect(await seenBy(OTHER)).toEqual([]);
+});

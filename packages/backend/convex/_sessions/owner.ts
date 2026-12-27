@@ -174,3 +174,11 @@ export type OwnerChat = {
   session: Doc<"sessions">;
   chat: Doc<"sessionChats">;
 };
+
+export function activeStandaloneSessions(db: DatabaseReader, repoId: Id<"githubRepos">) {
+  return db.query("sessions").withIndex("by_active_standalone", q =>
+    q.eq("repoId", repoId).eq("status", "active").eq("deletedAt", undefined)
+      .eq("archive.archivedAt", undefined).eq("projectId", undefined)
+      .eq("coordinatorOf", undefined).eq("previewOf", undefined).eq("aveThreadOf", undefined),
+  );
+}
