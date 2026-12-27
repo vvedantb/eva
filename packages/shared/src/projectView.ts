@@ -230,6 +230,17 @@ export function projectListStage(
   return status?.stage ?? projectStage([], project);
 }
 
+/** "5 sessions" for a project card; undefined when it has none to count. */
+export function projectSessionCountLabel(
+  status: Pick<ProjectListStatus, "counts"> | undefined,
+): string | undefined {
+  if (!status) return undefined;
+  const { working, blocked, idle } = status.counts;
+  const count = working + blocked + idle;
+  if (count === 0) return undefined;
+  return count === 1 ? "1 session" : `${count} sessions`;
+}
+
 /** Who a project card shows: the lead first, then members; else the creator. */
 export function projectPeopleIds<TUserId extends string>(project: {
   userId: TUserId;

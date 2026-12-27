@@ -100,7 +100,7 @@ export function BoardProjectCard({
       branchName={project.branchName}
       numId={project.numId}
       createdAt={project._creationTime}
-      accentColor={projectStageConfig[column].bar}
+      headerColor={projectStageConfig[column].bar}
       members={project.members}
       projectLead={project.projectLead}
       personName={nameOf(projectPeopleIds(project)[0])}
