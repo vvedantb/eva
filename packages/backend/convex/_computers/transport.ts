@@ -11,8 +11,6 @@ import {
 } from "@eva/shared/computerProtocol";
 import { internal } from "../_generated/api";
 import type { DataModel, Id } from "../_generated/dataModel";
-import { cloudflareAccess } from "./cloudflare";
-import { openLastingHost } from "./lastingHost";
 import { decryptValue } from "../encryption";
 import {
   ComputerUnreachableError,
@@ -31,7 +29,7 @@ function offline(name: string): ComputerUnreachableError {
   );
 }
 
-/** Sends encrypted commands to a linked computer through the database. */
+/** Sends one encrypted command to a linked computer and waits for its answer. */
 export class ConvexComputerTransport implements ComputerTransport {
   constructor(private readonly ctx: GenericActionCtx<DataModel>) {}
 
@@ -52,12 +50,13 @@ export class ConvexComputerTransport implements ComputerTransport {
     if (Date.now() - (computer.lastSeenAt ?? 0) > COMPUTER_OFFLINE_MS) {
       throw offline(computer.name);
     }
-    if (request.op === "create" && computer.setup?.kind === "failed") {
+    const makesContainer = request.op === "create" || request.op === "restore";
+    if (makesContainer && computer.setup?.kind === "failed") {
       throw new Error(
         `${computer.name} could not finish its set-up: ${computer.setup.error}`,
       );
     }
-    if (request.op === "create" && computer.setup?.kind !== "ready") {
+    if (makesContainer && computer.setup?.kind !== "ready") {
       const detail = `${computer.name} is still getting ready. This chat starts when it is done.`;
       throw new SandboxProviderError(detail, { detail });
     }
@@ -79,25 +78,6 @@ export class ConvexComputerTransport implements ComputerTransport {
     } finally {
       await this.ctx.runMutation(internal.computers.discard, { id });
     }
-  }
-
-  async lastingHost(
-    computerId: string,
-    sandboxName: string,
-    port: number,
-  ): Promise<string | null> {
-    const access = cloudflareAccess();
-    if (!access) return null;
-    try {
-      return await openLastingHost(this.ctx, access, { computerId, sandboxName, port });
-    } catch (error) {
-      console.error(`[computers] no lasting address for ${sandboxName}:${port}, using one for now`, error);
-      return null;
-    }
-  }
-
-  async dropHosts(computerId: string, sandboxName: string): Promise<void> {
-    await this.ctx.scheduler.runAfter(0, internal.computersNode.closeTunnel, { computerId, sandboxName });
   }
 
   private async waitForAnswer(

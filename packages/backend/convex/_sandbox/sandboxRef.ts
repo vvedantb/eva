@@ -45,6 +45,11 @@ export function computerSandboxName(ref: string): string {
   return fromSandboxRef("computer", ref).split("_")[1] ?? "";
 }
 
+/** The snapshot that is taken of a container. Its name is known before it exists. */
+export function computerSnapshotRef(containerRef: string): string {
+  return `${PREFIXES.computer}${computerIdOf(containerRef)}_${computerSandboxName(containerRef).replace("eva-", "snap")}`;
+}
+
 /**
  * Whether a sandbox works in a folder of a person's computer. Its files and its
  * Git state belong to that person, so Eva's own steps never change them.

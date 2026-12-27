@@ -5,7 +5,6 @@ import {
   NEW_COMPUTER_NAME,
   hashComputerToken,
 } from "@eva/shared/computerProtocol";
-import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
@@ -14,6 +13,7 @@ import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import { repoDisplayLabel } from "./_githubRepos/helpers";
 import { computerFields, computerInstallStepValidator } from "./_validators/tableFields";
 import { getOwnComputer } from "./_computers/access";
+import { dropSnapshots, preparedRepoValidator, preparedRepos } from "./_computers/snapshots";
 import { findMainChat } from "./_sessionChats/helpers";
 import { isSessionArchived } from "./_sessions/archive";
 import { requestSessionSandboxStart, requestSessionSandboxStop } from "./_sessions/sandbox";
@@ -86,6 +86,7 @@ export const list = authQuery({
       isDefault: v.boolean(),
       createdAt: v.number(),
       folders: computerFields.folders,
+      repos: v.array(preparedRepoValidator),
     }),
   ),
   handler: async (ctx) => {
@@ -93,7 +94,7 @@ export const list = authQuery({
       computersOf(ctx.db, ctx.userId),
       ctx.db.get(ctx.userId),
     ]);
-    return rows.map((computer) => {
+    return await Promise.all(rows.map(async (computer) => {
       const { _id, name, system, setup, lastSeenAt, usage, createdAt, folders } = computer;
       return {
         _id,
@@ -106,8 +107,9 @@ export const list = authQuery({
         isDefault: _id === user?.defaultComputerId,
         createdAt,
         folders,
+        repos: await preparedRepos(ctx, _id),
       };
-    });
+    }));
   },
 });
 
@@ -188,7 +190,7 @@ export const rename = authMutation({
   },
 });
 
-async function chatsAwakeOn(
+export async function chatsAwakeOn(
   ctx: QueryCtx,
   computerId: Id<"computers">,
 ): Promise<Doc<"sessions">[]> {
@@ -205,14 +207,8 @@ async function chatsAwakeOn(
   return perStatus.flat();
 }
 
-async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash, tunnel }: Doc<"computers">): Promise<void> {
-  if (tunnel) {
-    const { accountId, tunnelId } = tunnel;
-    await ctx.scheduler.runAfter(0, internal.computersNode.closeTunnel, {
-      computerId: _id,
-      tunnel: { accountId, tunnelId },
-    });
-  }
+async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash }: Doc<"computers">): Promise<void> {
+  await dropSnapshots(ctx, _id);
   await ctx.db.insert("removedComputers", { tokenHash, computerId: _id });
   await ctx.db.delete(_id);
 }
@@ -291,7 +287,6 @@ export const inbox = query({
       kind: v.literal("linked"),
       computerId: v.string(),
       version: v.string(),
-      tunnel: v.optional(v.bytes()),
       commands: v.array(
         v.object({ id: v.id("computerCommands"), request: v.bytes() }),
       ),
@@ -319,7 +314,6 @@ export const inbox = query({
       kind: "linked" as const,
       computerId: computer._id,
       version: COMPUTER_RUNNER_VERSION,
-      tunnel: computer.tunnel?.sealedKey,
       commands: waiting.map(({ _id, request }) => ({ id: _id, request })),
     };
   },

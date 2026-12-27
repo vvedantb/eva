@@ -10,7 +10,9 @@ import {
 import { OWN_FOLDER_CONTAINER_PREFIX } from "@eva/shared/ownFolder";
 import { sandboxNetworkPolicy } from "./networkPolicy";
 import {
+  ComputerUnreachableError,
   SandboxProviderError,
+  SandboxSnapshotMissingError,
   type ComputerTransport,
   type PreviewUrl,
   type SandboxClient,
@@ -27,7 +29,7 @@ import {
   type SandboxState,
   type SandboxTerminal,
 } from "./provider";
-import { fromSandboxRef, toSandboxRef } from "./sandboxRef";
+import { computerSnapshotRef, fromSandboxRef, toSandboxRef } from "./sandboxRef";
 import { SANDBOX_USER, asSandboxUser, shellQuote } from "./sandboxShell";
 import { ShellGit } from "./shellGit";
 import { foreignSandboxDeployment } from "./tags";
@@ -124,6 +126,22 @@ class ComputerSandboxHandle implements SandboxHandle {
       CREATE_TIMEOUT_MS,
     );
     if (reply.kind === "container") this.container = reply.container;
+  }
+
+  async restore(
+    params: Omit<Extract<ComputerRequest, { op: "restore" }>, "op" | "name">,
+  ): Promise<void> {
+    try {
+      const reply = await this.send(
+        { op: "restore", name: this.place.name, ...params },
+        CREATE_TIMEOUT_MS,
+      );
+      if (reply.kind === "container") this.container = reply.container;
+    } catch (error) {
+      if (error instanceof ComputerUnreachableError) throw error;
+      console.error(`[computers] ${params.snapshot} did not start`, error);
+      throw new SandboxSnapshotMissingError(params.snapshot);
+    }
   }
 
   async refresh(): Promise<void> {
@@ -227,14 +245,11 @@ class ComputerSandboxHandle implements SandboxHandle {
       { op: "remove", name: this.place.name },
       CONTROL_TIMEOUT_MS,
     );
-    await this.transport.dropHosts(this.place.computerId, this.place.name);
   }
 
   async previewUrl(port: number): Promise<PreviewUrl> {
-    const { computerId, name } = this.place;
-    const host = await this.transport.lastingHost(computerId, name, port);
     const reply = await this.send(
-      { op: "tunnel", name, port, ...(host ? { host } : {}) },
+      { op: "tunnel", name: this.place.name, port },
       TUNNEL_TIMEOUT_MS,
     );
     if (reply.kind !== "tunnel") throw new Error("Unexpected answer to a tunnel");
@@ -246,7 +261,10 @@ class ComputerSandboxHandle implements SandboxHandle {
   }
 
   async createSnapshot(): Promise<{ snapshotId: string }> {
-    throw new Error("Snapshots do not exist on a computer");
+    const snapshotId = computerSnapshotRef(this.id);
+    const { name: snapshot } = placeOf(snapshotId);
+    await this.send({ op: "save", name: this.place.name, snapshot }, CREATE_TIMEOUT_MS);
+    return { snapshotId };
   }
 }
 
@@ -255,11 +273,12 @@ class ComputerSandboxHandle implements SandboxHandle {
  * out to Eva and answers encrypted commands (`_computers/transport.ts`); the
  * other side is `computer-runner/`. How it differs from a cloud provider:
  *
- * - It has no snapshots: a chat starts from the runner's image and a clone, or
- *   works in a folder of the computer (`isOwnFolderSandbox`).
- * - Previews and the terminal go through a Cloudflare tunnel, so the computer
- *   opens no port. With `COMPUTER_PREVIEW_DOMAIN` set, each port keeps its
- *   address; without it, a restart of the connector gives a new one.
+ * - Its snapshots stay on it, and the computer makes them itself
+ *   (`computerSnapshots.ts`). Without one, or when Docker lost it, a chat starts
+ *   from the runner's image and a clone, or works in a folder of the computer
+ *   (`isOwnFolderSandbox`).
+ * - Previews and the terminal go through a Cloudflare quick tunnel, so the
+ *   computer opens no port.
  * - It cannot apply an egress allowlist, so it refuses an app that has one.
  * - It is never part of a sweep: `list` is empty, and an offline computer is
  *   an error, never a missing sandbox.
@@ -272,7 +291,8 @@ export class ComputerSandboxClient implements SandboxClient {
 
   async create(params: SandboxCreateParams): Promise<SandboxHandle> {
     const source = params.forkFrom ? placeOf(params.forkFrom) : null;
-    const computerId = source?.computerId ?? params.computerId;
+    const snapshot = params.snapshot && !source ? placeOf(params.snapshot) : null;
+    const computerId = source?.computerId ?? snapshot?.computerId ?? params.computerId;
     if (!computerId) throw new Error("No computer was chosen");
     const labels = params.lifecycle.labels ?? {};
     if (sandboxNetworkPolicy(labels)) {
@@ -286,10 +306,17 @@ export class ComputerSandboxClient implements SandboxClient {
     const prefix = ownFolder ? OWN_FOLDER_CONTAINER_PREFIX : "eva-";
     const place = { computerId, name: `${prefix}${randomBytes(6).toString("hex")}` };
     const handle = new ComputerSandboxHandle(place, this.transport);
-    await handle.create({
+    const container = {
       vcpus,
       memoryGb: vcpus * 2,
       labels: { ...labels, [COMPUTER_CONTAINER_LABEL]: computerId },
+    };
+    if (snapshot) {
+      await handle.restore({ ...container, snapshot: snapshot.name });
+      return handle;
+    }
+    await handle.create({
+      ...container,
       ...(source ? { copyOf: source.name } : {}),
       ...(ownFolder ? { ownFolder } : {}),
     });
@@ -313,8 +340,15 @@ export class ComputerSandboxClient implements SandboxClient {
   async getSnapshot(): Promise<SandboxSnapshotInfo | null> {
     return null;
   }
-  async deleteSnapshot(): Promise<boolean> {
-    return false;
+  async deleteSnapshot(ref: string): Promise<boolean> {
+    const { computerId, name: snapshot } = placeOf(ref);
+    try {
+      await this.transport.send(computerId, { op: "forget", snapshot }, CONTROL_TIMEOUT_MS);
+      return true;
+    } catch (error) {
+      console.error(`[computers] ${ref} was not deleted`, error);
+      return false;
+    }
   }
   async deleteReadySnapshot(): Promise<boolean> {
     return false;

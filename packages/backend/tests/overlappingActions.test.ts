@@ -68,6 +68,17 @@ const octokit = {
     },
     repos: {
       compareCommitsWithBasehead: async () => ({ data: { ahead_by: 1 } }),
+      getBranch: async () => ({
+        data: { commit: { commit: { tree: { sha: "tree" } } } },
+      }),
+    },
+    git: {
+      getTree: async () => ({
+        data: {
+          truncated: false,
+          tree: [{ path: "public/favicon.svg", type: "blob" }],
+        },
+      }),
     },
     issues: {
       addLabels: async () => {},

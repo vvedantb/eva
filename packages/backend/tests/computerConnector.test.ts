@@ -1,12 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, request, type Server } from "node:http";
-import { connect } from "node:net";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { computerHostLabel, readComputerHost } from "@eva/shared/computerProtocol";
-import { startProxy } from "../computer-runner/proxy";
 import { RUNNER_CODE_PATH } from "../convex/_computers/runnerPath";
 import {
   COMPUTER_RUNNER_LOADER,
@@ -95,82 +92,4 @@ describe("a new version of the connector", () => {
     expect(output).toContain("damaged");
     expect(output).not.toContain("works");
   }, 30_000);
-});
-
-describe("the lasting address of a port", () => {
-  const TOKEN = "a".repeat(64);
-  const seen: string[] = [];
-  const app = createServer((incoming, outgoing) => {
-    seen.push(incoming.headers.host ?? "");
-    outgoing.setHeader("set-cookie", ["a=1", "b=2"]);
-    incoming.on("data", (chunk) => outgoing.write(chunk));
-    incoming.on("end", () => outgoing.end("!"));
-  });
-  app.on("upgrade", (_incoming, socket) => {
-    socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: echo\r\nConnection: Upgrade\r\n\r\n");
-    socket.on("data", (chunk) => socket.write(chunk));
-    socket.on("end", () => socket.end());
-  });
-  let host = "";
-  let proxyPort = 0;
-
-  beforeAll(async () => {
-    const appPort = await listen(app);
-    host = `${await computerHostLabel(TOKEN, "eva-folder-abc123", appPort)}.example.dev`;
-    const free = createServer();
-    proxyPort = await listen(free);
-    await new Promise((done) => free.close(done));
-    await startProxy(async (given) => {
-      const target = await readComputerHost(TOKEN, given);
-      return target && { host: "127.0.0.1", port: target.port };
-    }, proxyPort);
-  });
-  afterAll(() => {
-    app.close();
-  });
-
-  function send(to: string, body: string) {
-    return new Promise<{ status?: number; cookies?: string[]; text: string }>((done, fail) => {
-      const call = request(
-        { host: "127.0.0.1", port: proxyPort, method: "POST", headers: { host: to } },
-        async (answer) => {
-          let text = "";
-          for await (const chunk of answer) text += chunk;
-          done({ status: answer.statusCode, cookies: answer.headers["set-cookie"], text });
-        },
-      );
-      call.on("error", fail);
-      call.end(body);
-    });
-  }
-
-  test("carries requests and WebSockets to the port that Eva signed", async () => {
-    expect(await send(host, "hello")).toEqual({ status: 200, cookies: ["a=1", "b=2"], text: "hello!" });
-    expect(seen).toEqual([host]);
-
-    const echoed = await new Promise<string>((done, fail) => {
-      let text = "";
-      const socket = connect(proxyPort, "127.0.0.1", () => {
-        socket.write(`GET / HTTP/1.1\r\nHost: ${host}\r\nUpgrade: echo\r\nConnection: Upgrade\r\n\r\n`);
-      });
-      socket.on("error", fail);
-      socket.on("data", (chunk) => {
-        text += chunk;
-        if (text.endsWith("\r\n\r\n")) socket.write("ping");
-        if (text.endsWith("ping")) socket.end();
-      });
-      socket.on("close", () => done(text));
-    });
-    expect(echoed).toStartWith("HTTP/1.1 101");
-    expect(echoed).toEndWith("ping");
-  });
-
-  test("opens no port that Eva did not sign", async () => {
-    const otherPort = host.replace(/-\d+-/, "-22-");
-    const otherToken = `${await computerHostLabel("b".repeat(64), "eva-folder-abc123", 22)}.example.dev`;
-    for (const wrong of [otherPort, otherToken, "localhost"]) {
-      expect((await send(wrong, "")).status).toBe(404);
-    }
-    expect(seen).toEqual([host]);
-  });
 });

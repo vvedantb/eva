@@ -1,6 +1,6 @@
 import type { ComputerReply, ComputerRequest } from "@eva/shared/computerProtocol";
 import * as docker from "./docker";
-import { closeTunnels, openLastingAddress, openTunnel } from "./tunnels";
+import { closeTunnels, openTunnel } from "./tunnels";
 
 const APPEND_CHUNK_CHARS = 96_000;
 
@@ -22,6 +22,14 @@ async function run(request: ComputerRequest): Promise<ComputerReply> {
   switch (request.op) {
     case "create":
       return { kind: "container", container: await docker.create(request) };
+    case "restore":
+      return { kind: "container", container: await docker.restore(request) };
+    case "save":
+      await docker.saveSnapshot(request.name, request.snapshot);
+      return { kind: "done" };
+    case "forget":
+      await docker.forgetSnapshot(request.snapshot);
+      return { kind: "done" };
     case "inspect":
       return { kind: "container", container: await docker.inspect(request.name) };
     case "start":
@@ -61,10 +69,7 @@ async function run(request: ComputerRequest): Promise<ComputerReply> {
       const { running: up } = await docker.inspect(request.name);
       if (!up) throw new Error("the sandbox is stopped");
       await docker.joinNetwork(request.name);
-      const url = request.host
-        ? await openLastingAddress(request.host)
-        : await openTunnel(request.name, request.port);
-      return { kind: "tunnel", url };
+      return { kind: "tunnel", url: await openTunnel(request.name, request.port) };
     }
   }
 }

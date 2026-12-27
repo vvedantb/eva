@@ -19,8 +19,14 @@ export const computerProgressSchema = z.object({
 });
 export type ComputerInstallStep = z.infer<typeof computerProgressSchema>["step"];
 
-const CONTAINER_NAME = /^eva-(folder-)?[a-z0-9]+$/;
-const target = { name: z.string().regex(CONTAINER_NAME) };
+const target = { name: z.string().regex(/^eva-(folder-)?[a-z0-9]+$/) };
+const newContainer = {
+  ...target,
+  vcpus: z.number(),
+  memoryGb: z.number(),
+  labels: z.record(z.string(), z.string()),
+};
+const snapshot = z.string().regex(/^snap[a-f0-9]+$/);
 
 /** A folder of the computer, and the `owner/name` that it must be a clone of. */
 export const ownFolderSchema = z.object({ path: z.string(), repo: z.string() });
@@ -28,19 +34,19 @@ export type OwnFolder = z.infer<typeof ownFolderSchema>;
 
 /**
  * What Eva can ask a computer to do. Everything happens in one container. Only
- * `ownFolder` opens a folder of the computer in it. A `tunnel` with a `host` uses
- * that lasting address, and without one gets an address for now.
+ * `ownFolder` opens a folder of the computer in it. `save` keeps the files of a
+ * container as a snapshot, and `restore` makes a container that starts from one.
  */
 export const computerRequestSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("create"),
-    ...target,
-    vcpus: z.number(),
-    memoryGb: z.number(),
-    labels: z.record(z.string(), z.string()),
+    ...newContainer,
     copyOf: z.string().optional(),
     ownFolder: ownFolderSchema.optional(),
   }),
+  z.object({ op: z.literal("restore"), ...newContainer, snapshot }),
+  z.object({ op: z.literal("save"), ...target, snapshot }),
+  z.object({ op: z.literal("forget"), snapshot }),
   z.object({ op: z.literal("inspect"), ...target }),
   z.object({ op: z.literal("start"), ...target }),
   z.object({ op: z.literal("stop"), ...target }),
@@ -58,7 +64,7 @@ export const computerRequestSchema = z.discriminatedUnion("op", [
     path: z.string(),
     base64: z.string(),
   }),
-  z.object({ op: z.literal("tunnel"), ...target, port: z.number(), host: z.string().optional() }),
+  z.object({ op: z.literal("tunnel"), ...target, port: z.number() }),
 ]);
 export type ComputerRequest = z.infer<typeof computerRequestSchema>;
 
@@ -88,49 +94,6 @@ export const computerReplySchema = z.discriminatedUnion("kind", [
 ]);
 export type ComputerReply = z.infer<typeof computerReplySchema>;
 
-/** Where the connector takes the traffic of its lasting addresses, inside its own container. */
-export const COMPUTER_PROXY_PORT = 8790;
-
-/** Lets a computer serve the lasting addresses of its chats. */
-export const computerTunnelKeySchema = z.object({ tunnelToken: z.string() });
-export type ComputerTunnelKey = z.infer<typeof computerTunnelKeySchema>;
-
-const HOST_SIGNATURE_CHARS = 16;
-
-function toHex(bytes: ArrayBuffer): string {
-  return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-/**
- * The first part of the lasting address of one port of one chat. The computer
- * reads the container and port from it, so an address works as soon as the
- * computer is back. The signature keeps ports closed that Eva did not open.
- */
-export async function computerHostLabel(token: string, name: string, port: number): Promise<string> {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(`eva-computer-host:${token}`),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = toHex(await crypto.subtle.sign("HMAC", key, encoder.encode(`${name}:${port}`)));
-  return `${name}-${port}-${signature.slice(0, HOST_SIGNATURE_CHARS)}`;
-}
-
-/** The container and port that a lasting address names, or null when Eva did not make it. */
-export async function readComputerHost(
-  token: string,
-  host: string,
-): Promise<{ name: string; port: number } | null> {
-  const label = host.split(".")[0] ?? "";
-  const [, name, port] = /^(.+)-(\d{1,5})-[0-9a-f]+$/.exec(label) ?? [];
-  if (!name || !port || !CONTAINER_NAME.test(name)) return null;
-  const isSigned = (await computerHostLabel(token, name, Number(port))) === label;
-  return isSigned ? { name, port: Number(port) } : null;
-}
-
 const IV_BYTES = 12;
 
 async function keyFor(token: string): Promise<CryptoKey> {
@@ -158,16 +121,18 @@ export async function hashComputerToken(token: string): Promise<string> {
     "SHA-256",
     new TextEncoder().encode(`eva-computer-login:${token}`),
   );
-  return toHex(digest);
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 /**
- * Compresses and encrypts a message. Commands carry secrets, and the
+ * Compresses and encrypts a request or reply. Commands carry secrets, and the
  * database row between the two sides must not show them.
  */
 export async function sealForComputer(
   token: string,
-  message: ComputerRequest | ComputerReply | ComputerTunnelKey,
+  message: ComputerRequest | ComputerReply,
 ): Promise<ArrayBuffer> {
   const packed = await pipe(
     new TextEncoder().encode(JSON.stringify(message)),

@@ -29,6 +29,8 @@ Sync a cloud Convex deployment into the local Convex backend.
   --include-env             Copy the source deployment's env vars onto the local one.
   --sandbox-env             Set only the vars .eva/sandbox-env.json allows for this
                             app, and remove every other one (an Eva sandbox).
+  --sample                  Fill the empty local database with made-up data instead.
+                            Needs no deploy key and copies nothing.
   --skip-components         Do not import component data at all. Off by default:
                             each component subtree is imported with --component,
                             except ${DROPPED_COMPONENTS.join(", ")} (and its child components):
@@ -55,6 +57,7 @@ try {
       "include-storage": { type: "boolean", default: false },
       "include-env": { type: "boolean", default: false },
       "sandbox-env": { type: "boolean", default: false },
+      sample: { type: "boolean", default: false },
       "skip-components": { type: "boolean", default: false },
       "local-url": { type: "string" },
       "local-admin-key": { type: "string" },
@@ -74,6 +77,9 @@ if (values.help) {
 }
 if (values["include-env"] && values["sandbox-env"]) {
   fail("Pass --include-env or --sandbox-env, not both.");
+}
+if (values.sample && values["include-env"]) {
+  fail("--sample copies nothing, so it cannot go with --include-env.");
 }
 
 const appName = values.app ?? (appNames.length === 1 ? appNames[0] : undefined);
@@ -108,10 +114,10 @@ function readSourceKey() {
   );
 }
 
-const sourceKey = readSourceKey();
+const sourceKey = values.sample ? "" : readSourceKey();
 const keyPrefix = sourceKey.slice(0, sourceKey.indexOf("|"));
 
-if (!/^(dev|prod):[^|]+$/.test(keyPrefix)) {
+if (!values.sample && !/^(dev|prod):[^|]+$/.test(keyPrefix)) {
   const kind = sourceKey.startsWith("project:")
     ? "a project deploy key"
     : sourceKey.startsWith("preview:")
@@ -459,37 +465,43 @@ const zipPath =
     : resolve(values.out);
 
 console.log(`Syncing ${appName}`);
-console.log(`  source: ${sourceName} (from the deploy key)`);
-console.log(`  target: ${target.url} — ${target.name} (${target.from})`);
 console.log(
+  `  source: ${values.sample ? "made-up sample data" : `${sourceName} (from the deploy key)`}`,
+);
+console.log(`  target: ${target.url} — ${target.name} (${target.from})`);
+if (!values.sample) console.log(
   `  file storage: ${values["include-storage"] ? "included" : "skipped"}`,
 );
 console.log(
   `  env vars: ${values["include-env"] ? "copied" : values["sandbox-env"] ? "sandbox allowlist" : "left alone"}`,
 );
-console.log(
-  `  components: ${values["skip-components"] ? "skipped" : "imported one at a time, with --component"}`,
-);
-console.log(`  snapshot: ${zipPath}`);
 
-mkdirSync(dirname(zipPath), { recursive: true });
-rmSync(zipPath, { force: true });
+function exportSource() {
+  console.log(
+    `  components: ${values["skip-components"] ? "skipped" : "imported one at a time, with --component"}`,
+  );
+  console.log(`  snapshot: ${zipPath}`);
 
-const exportArgs = ["export", "--path", zipPath];
-if (values["include-storage"]) {
-  exportArgs.push("--include-file-storage");
+  mkdirSync(dirname(zipPath), { recursive: true });
+  rmSync(zipPath, { force: true });
+
+  const exportArgs = ["export", "--path", zipPath];
+  if (values["include-storage"]) {
+    exportArgs.push("--include-file-storage");
+  }
+  runConvex(exportArgs, {
+    label: `export ${sourceName}`,
+    env: { CONVEX_DEPLOY_KEY: sourceKey },
+    secrets: [sourceKey],
+  });
+
+  return splitComponents(
+    zipPath,
+    dirname(zipPath),
+    values["skip-components"] ? "strip" : "split",
+  );
 }
-runConvex(exportArgs, {
-  label: `export ${sourceName}`,
-  env: { CONVEX_DEPLOY_KEY: sourceKey },
-  secrets: [sourceKey],
-});
-
-const componentZips = splitComponents(
-  zipPath,
-  dirname(zipPath),
-  values["skip-components"] ? "strip" : "split",
-);
+const componentZips = values.sample ? [] : exportSource();
 
 const targetFlags = ["--url", target.url, "--admin-key", target.adminKey];
 
@@ -568,7 +580,9 @@ if (values["include-env"]) {
 
 if (values["sandbox-env"]) {
   const rules = loadSandboxEnv(appDir);
-  const sourceNames = listEnvNames(`env list ${sourceName}`, [], sourceAuth);
+  const sourceNames = values.sample
+    ? []
+    : listEnvNames(`env list ${sourceName}`, [], sourceAuth);
   const { values: env, missing } = await resolveSandboxEnv(rules, (name) =>
     sourceNames.includes(name) ? readSourceEnv(name) : undefined,
   );
@@ -612,6 +626,17 @@ function installComponents() {
     secrets: [target.adminKey],
     unset: ["CONVEX_AGENT_MODE"],
   });
+}
+
+if (values.sample) {
+  installComponents();
+  const ownerClerkId = process.env.AGENT_CLERK_USER_ID;
+  runConvex(
+    ["run", ...targetFlags, "sampleData:fill", JSON.stringify(ownerClerkId ? { ownerClerkId } : {})],
+    { label: `sample data into ${target.name}`, secrets: [target.adminKey] },
+  );
+  console.log(`\nDone. ${target.name} (${target.url}) holds made-up sample data.`);
+  process.exit(0);
 }
 
 const emptyZip = join(dirname(zipPath), `${appName}-empty.zip`);
