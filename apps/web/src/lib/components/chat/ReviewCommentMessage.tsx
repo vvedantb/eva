@@ -1,4 +1,4 @@
-import { IconMessage } from "@tabler/icons-react";
+import { IconMessage } from "@vvedantb/ui/icons";
 import { Surface, ListEnter } from "@vvedantb/ui";
 import { QuoteCard } from "@/lib/components/chat/QuoteCard";
 import {

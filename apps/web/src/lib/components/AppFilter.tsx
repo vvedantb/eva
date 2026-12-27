@@ -7,7 +7,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@vvedantb/ui";
-import { IconApps } from "@tabler/icons-react";
+import { IconApps } from "@vvedantb/ui/icons";
 import { AppLogo } from "@/lib/components/AppLogo";
 import { ALL_APPS } from "@eva/shared/appFilter";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";

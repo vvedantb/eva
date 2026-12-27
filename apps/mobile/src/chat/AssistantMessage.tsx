@@ -29,8 +29,8 @@ import {
   IconTerminal2,
   IconTool,
   IconWorld,
-  type Icon as TablerIcon,
-} from "@tabler/icons-react-native";
+  type IconProps,
+} from "@vvedantb/native-ui/icons";
 import {
   ACTIVITY_MAX_VISIBLE_BLOCKS,
   ActivityQuestionCard,
@@ -64,7 +64,7 @@ import { renderChatLink } from "@/chat/DocLinkText";
 import { Button, Spinner, Text } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { ResolvedMediaEntry } from "@eva/shared";
-import { useDeferredValue, useState, type ReactNode } from "react";
+import { useDeferredValue, useState, type ComponentType, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { copyText } from "@/ui/copyText";
 import { textColor, useScheme } from "@/ui/theme";
@@ -74,7 +74,7 @@ import { SystemAlertRow } from "./SystemAlertRow";
 import { TypingBubble } from "./TypingIndicator";
 import { useStreamingActivity } from "./useStreamingActivity";
 
-const STEP_ICONS: Record<Exclude<ActivityLogStep["type"], "status">, TablerIcon> = {
+const STEP_ICONS: Record<Exclude<ActivityLogStep["type"], "status">, ComponentType<IconProps>> = {
   read: IconFileSearch,
   edit: IconPencil,
   write: IconFilePlus,

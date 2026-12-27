@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { InboxRow } from "@eva/shared/inbox";
-import { IconX } from "@tabler/icons-react-native";
+import { IconX } from "@vvedantb/native-ui/icons";
 import {
   Button,
   SwipeableRow,

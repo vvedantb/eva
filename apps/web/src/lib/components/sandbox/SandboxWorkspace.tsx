@@ -8,7 +8,7 @@ import {
   Separator,
   usePanelRef,
 } from "react-resizable-panels";
-import { IconGripHorizontal } from "@tabler/icons-react";
+import { IconGripHorizontal } from "@vvedantb/ui/icons";
 import type { SandboxOwner } from "@eva/backend";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import {

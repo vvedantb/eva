@@ -13,7 +13,7 @@ import {
   CommandList,
   Spinner,
 } from "@vvedantb/ui";
-import { IconGitBranch, IconCheck, IconChevronDown } from "@tabler/icons-react";
+import { IconGitBranch, IconCheck, IconChevronDown } from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { useBranches } from "@/lib/hooks/useBranches";
 

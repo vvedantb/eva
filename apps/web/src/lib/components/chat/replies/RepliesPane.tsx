@@ -1,4 +1,4 @@
-import { IconMessages } from "@tabler/icons-react";
+import { IconMessages } from "@vvedantb/ui/icons";
 import { useQueryState } from "nuqs";
 import {
   MESSAGE_LINK_PARAM,

@@ -6,7 +6,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { IconPencil } from "@tabler/icons-react";
+import { IconPencil } from "@vvedantb/ui/icons";
 import {
   FileViewerToolbarButton,
   VIEWER_ICON_BUTTON_CLASS,

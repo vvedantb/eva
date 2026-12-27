@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
-import { IconX } from "@tabler/icons-react";
+import { IconX } from "@vvedantb/ui/icons";
 
 export function PendingContextChipRow({
   testId,

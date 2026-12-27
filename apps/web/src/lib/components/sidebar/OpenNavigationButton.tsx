@@ -1,5 +1,5 @@
 import { cn, Button } from "@vvedantb/ui";
-import { IconMenu2 } from "@tabler/icons-react";
+import { IconMenu2 } from "@vvedantb/ui/icons";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 
 export function OpenNavigationButton({

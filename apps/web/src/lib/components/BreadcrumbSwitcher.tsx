@@ -6,7 +6,7 @@ import {
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
-import { IconCheck, IconChevronDown } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown } from "@vvedantb/ui/icons";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 
 export interface BreadcrumbSwitcherItem {

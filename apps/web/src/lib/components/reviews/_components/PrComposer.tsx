@@ -10,7 +10,7 @@ import {
   TabsTrigger,
   TabsTransition,
 } from "@vvedantb/ui";
-import { IconMessage, IconTrash, IconX } from "@tabler/icons-react";
+import { IconMessage, IconTrash, IconX } from "@vvedantb/ui/icons";
 import { usePendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
 import { PrCommentForm } from "./PrCommentForm";
 import type { ReviewEvent } from "@eva/shared";

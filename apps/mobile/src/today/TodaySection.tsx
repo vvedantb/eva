@@ -2,7 +2,7 @@ import { api, DAILY_STANDUP_KEY, type Id } from "@eva/backend";
 import { standupEntryHeading, standupEntryTime } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useStandupStatuses, useStandupTimeline } from "@eva/shared/standupTimeline";
-import { IconBrandGithub, IconPlus, IconSunrise } from "@tabler/icons-react-native";
+import { IconBrandGithub, IconPlus, IconSunrise } from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Button, EmptyState } from "@vvedantb/native-ui/primitives";

@@ -7,12 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import {
-  IconChevronDown,
-  IconFolder,
-  IconPlus,
-  IconSparkles,
-} from "@tabler/icons-react";
+import { IconChevronDown, IconFolder, IconPlus, IconSparkles } from "@vvedantb/ui/icons";
 import { NewAutomationPopover } from "@/lib/components/automations/NewAutomationPopover";
 import { NewDocumentPopover } from "@/lib/components/docs/NewDocumentPopover";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";

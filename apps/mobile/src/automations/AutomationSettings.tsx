@@ -14,7 +14,7 @@ import {
 } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { CRON_GUIDE_FIELDS, CRON_GUIDE_SYMBOLS, nextCronDate } from "@eva/shared/cronSchedule";
-import { IconCopy, IconTrash } from "@tabler/icons-react-native";
+import { IconCopy, IconTrash } from "@vvedantb/native-ui/icons";
 import { SettingsField, SettingsSection, SettingsStack } from "@vvedantb/native-ui/layout";
 import { Button, ConfirmDialog, Input, Textarea } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";

@@ -1,10 +1,5 @@
 import { useDeferredValue, useState } from "react";
-import {
-  IconChevronDown,
-  IconChevronUp,
-  IconSearch,
-  IconX,
-} from "@tabler/icons-react";
+import { IconChevronDown, IconChevronUp, IconSearch, IconX } from "@vvedantb/ui/icons";
 import {
   chatFindScopeOf,
   FIND_QUERY_MAX_LENGTH,

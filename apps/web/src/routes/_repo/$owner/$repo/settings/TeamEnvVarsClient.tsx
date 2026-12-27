@@ -4,7 +4,7 @@ import { patchLoadedQuery } from "@vvedantb/server";
 import { api } from "@eva/backend";
 import { ENV_VAR_SCOPE_DESCRIPTIONS } from "@eva/shared/envVars";
 import { Link } from "@tanstack/react-router";
-import { IconUsers } from "@tabler/icons-react";
+import { IconUsers } from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { EnvVarsTable } from "@/lib/components/EnvVarsTable";
 import { SettingsEmptyState } from "@vvedantb/ui";

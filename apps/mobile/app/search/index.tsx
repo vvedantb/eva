@@ -3,7 +3,7 @@ import { repoForHref } from "@eva/shared/appHref";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { GROUP_LABEL, groupHits, isHitType, SPOTLIGHT_PLACEHOLDER, type HitType } from "@eva/shared/spotlight";
 import {
-  IconBox,
+  IconCube,
   IconChecklist,
   IconChevronLeft,
   IconFileCode,
@@ -16,13 +16,13 @@ import {
   IconSearch,
   IconTerminal2,
   IconUsers,
-  type Icon as TablerIcon,
-} from "@tabler/icons-react-native";
+  type IconProps,
+} from "@vvedantb/native-ui/icons";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { Input, SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useRouter, type Href } from "expo-router";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useState, type ComponentType } from "react";
 import { Pressable, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { z } from "zod";
@@ -33,9 +33,9 @@ import { useScheme } from "@/ui/theme";
 
 type Row = { type: string; title: string; subtitle: string; href: string };
 
-const TYPE_ICON: Record<HitType, TablerIcon> = {
+const TYPE_ICON: Record<HitType, ComponentType<IconProps>> = {
   page: IconFolder,
-  repo: IconBox,
+  repo: IconCube,
   team: IconUsers,
   project: IconLayoutKanban,
   task: IconChecklist,

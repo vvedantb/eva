@@ -3,7 +3,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryState } from "nuqs";
-import { IconInbox } from "@tabler/icons-react";
+import { IconInbox } from "@vvedantb/ui/icons";
 import {
   inboxChatRefFromHref,
   inboxRows,

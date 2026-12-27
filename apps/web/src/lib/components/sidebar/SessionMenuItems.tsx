@@ -41,7 +41,7 @@ import {
   IconPencil,
   IconSparkles,
   IconTrash,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { useAction, useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";

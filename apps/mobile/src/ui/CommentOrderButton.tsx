@@ -7,7 +7,7 @@ import {
   type CommentOrderKey,
 } from "@eva/shared/commentOrder";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconArrowsSort } from "@tabler/icons-react-native";
+import { IconArrowsSort } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { useScheme } from "@/ui/theme";

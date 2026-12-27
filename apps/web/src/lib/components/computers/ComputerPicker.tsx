@@ -8,7 +8,7 @@ import {
   type ComputerChoice,
 } from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
-import { IconCheck, IconCloud, IconDeviceLaptop, IconDevices } from "@tabler/icons-react";
+import { IconCheck, IconCloud, IconDeviceLaptop, IconDevices } from "@vvedantb/ui/icons";
 import {
   DropdownMenu,
   DropdownMenuContent,

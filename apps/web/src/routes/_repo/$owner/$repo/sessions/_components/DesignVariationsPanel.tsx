@@ -18,7 +18,7 @@ import {
   IconDeviceMobile,
   IconPalette,
   IconPlayerPlay,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { PreviewNavBar } from "@/lib/components/PreviewNavBar";
 import {
   type DesignVariation,

@@ -1,6 +1,6 @@
 import { m } from "motion/react";
 import { Button, Card, CardContent, tokenTransition } from "@vvedantb/ui";
-import { IconX, IconSparkles } from "@tabler/icons-react";
+import { IconX, IconSparkles } from "@vvedantb/ui/icons";
 import { PLATFORM_SECTIONS } from "@/lib/content/platformSections";
 
 export function WelcomeBanner({ onDismiss }: { onDismiss: () => void }) {

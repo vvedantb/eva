@@ -1,6 +1,6 @@
 import { api } from "@eva/backend";
 import { useAuth } from "@clerk/expo";
-import { IconAlertTriangle } from "@tabler/icons-react-native";
+import { IconAlertTriangle } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { type ConvexReactClient, useConvex, useConvexAuth, useMutation } from "convex/react";

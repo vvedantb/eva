@@ -5,7 +5,7 @@ import {
   CrossfadeIconSlot,
   Spinner,
 } from "@vvedantb/ui";
-import { IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
+import { IconPlayerPlay, IconPlayerStop } from "@vvedantb/ui/icons";
 import { api } from "@eva/backend";
 import { useQuery } from "convex/react";
 import {

@@ -25,8 +25,10 @@ describe("preview proxy script delivery", () => {
       "/health", "test", () => "",
     );
     await launch({ execDetached: (cmd: string) => calls.push(cmd) }, 3000, 9000, {});
-    expect(calls[0]).toBe("/tmp/eva-preview-proxy-3000.mjs.gz");
+    expect(calls[0]).toMatch(/^\/tmp\/eva-preview-proxy-3000\.mjs\..+\.gz$/);
     expect(calls[1]).toContain("gzip -dc '" + calls[0] + "'");
     expect(calls[2]).toContain("node '/tmp/eva-preview-proxy-3000.mjs'");
+    await launch({ execDetached: (cmd: string) => calls.push(cmd) }, 3000, 9000, {});
+    expect(calls[4]).not.toBe(calls[0]);
   });
 });

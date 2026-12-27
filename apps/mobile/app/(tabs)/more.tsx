@@ -1,7 +1,7 @@
 import { api } from "@eva/backend";
 import { useQuery } from "convex/react";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconPlus } from "@tabler/icons-react-native";
+import { IconPlus } from "@vvedantb/native-ui/icons";
 import { PageHeader } from "@vvedantb/native-ui/layout";
 import { HeaderIconButton, Pager, PillTabs } from "@vvedantb/native-ui/primitives";
 import { useRouter } from "expo-router";

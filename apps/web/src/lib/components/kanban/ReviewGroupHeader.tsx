@@ -1,5 +1,5 @@
 import { reviewGroupLabel, type ReviewGroup } from "@eva/shared";
-import { IconChevronRight } from "@tabler/icons-react";
+import { IconChevronRight } from "@vvedantb/ui/icons";
 import { cn } from "@vvedantb/ui";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 

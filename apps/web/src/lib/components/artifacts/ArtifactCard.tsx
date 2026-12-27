@@ -21,7 +21,7 @@ import {
   LIST_ROW_CONTROL_CLASS,
   useRequestConfirm,
 } from "@vvedantb/ui";
-import { IconDots, IconLayoutDashboard } from "@tabler/icons-react";
+import { IconDots, IconLayoutDashboard } from "@vvedantb/ui/icons";
 import { asProjectTaskSource } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { SessionSourceRow } from "@/lib/components/sandbox/SessionSourcePane";

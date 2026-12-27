@@ -1,4 +1,4 @@
-import { IconPlayerStop } from "@tabler/icons-react";
+import { IconPlayerStop } from "@vvedantb/ui/icons";
 import { Button } from "@vvedantb/ui";
 import type { RequestAgentStop } from "@/lib/components/chat/useStopBackgroundAgent";
 

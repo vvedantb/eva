@@ -1,6 +1,6 @@
 import { COMPOSER_PLUS_MENU_COPY } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFile, IconPlus } from "@tabler/icons-react-native";
+import { IconFile, IconPlus } from "@vvedantb/native-ui/icons";
 import { PromptInputButton } from "@vvedantb/native-ui/ai";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@vvedantb/native-ui/primitives";
 import type { useAttachments } from "@/chat/useAttachments";

@@ -3,7 +3,16 @@ import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB } from "@eva/shared/projectView";
 import { buildArtifactSrcDoc, loadArtifactHtml, useArtifactBridge } from "@eva/shared/artifactBridge";
-import { IconExternalLink, IconFileText, IconLayoutDashboard, IconMaximize, IconThumbDown, IconThumbUp, IconTrash, IconX } from "@tabler/icons-react-native";
+import {
+  IconExternalLink,
+  IconFileText,
+  IconLayoutDashboard,
+  IconMaximize,
+  IconThumbDown,
+  IconThumbUp,
+  IconTrash,
+  IconX,
+} from "@vvedantb/native-ui/icons";
 import { MessageAction } from "@vvedantb/native-ui/ai";
 import { CenteredSpinner, MediaCard, Text } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";

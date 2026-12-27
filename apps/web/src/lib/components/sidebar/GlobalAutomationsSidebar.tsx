@@ -1,10 +1,7 @@
 import { useState } from "react";
 import { useQueries, useQuery } from "convex-helpers/react/cache/hooks";
 import { Link } from "@tanstack/react-router";
-import {
-  IconChevronDown,
-  IconSettingsAutomation,
-} from "@tabler/icons-react";
+import { IconChevronDown, IconSettings2 } from "@vvedantb/ui/icons";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import {
@@ -229,7 +226,7 @@ function SystemIcon() {
       title="System automation"
       className="shrink-0 text-muted-foreground"
     >
-      <IconSettingsAutomation size={14} />
+      <IconSettings2 size={14} />
     </span>
   );
 }

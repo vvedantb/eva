@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import { parseProjectTaskHref, repoBasePath, type ProjectTaskLink } from "@eva/shared";
 import { parseAppHref } from "@eva/shared/appHref";
 import { legacyTaskPageHref, needsLegacyTaskLookup, projectHasSession, resolveProjectTaskRoute } from "@eva/shared/workRoute";
-import { IconExternalLink, IconLinkOff } from "@tabler/icons-react-native";
+import { IconExternalLink, IconLinkOff } from "@vvedantb/native-ui/icons";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";

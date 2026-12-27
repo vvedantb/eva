@@ -29,7 +29,6 @@
     "@rn-primitives/select": "^1.5.2",
     "@rn-primitives/slot": "^1.5.2",
     "@rn-primitives/switch": "^1.5.2",
-    "@tabler/icons-react-native": "^3.52.0",
     "@vvedantb/native-ui": "^1.8.0",
     "@vvedantb/server": "^0.32.1",
     "class-variance-authority": "^0.7.1",

@@ -1,4 +1,4 @@
-import { IconStack2 } from "@tabler/icons-react";
+import { IconStack2 } from "@vvedantb/ui/icons";
 import {
   Bar,
   Check,

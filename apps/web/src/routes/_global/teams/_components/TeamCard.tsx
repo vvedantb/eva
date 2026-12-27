@@ -14,7 +14,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import { IconDots, IconUsers } from "@tabler/icons-react";
+import { IconDots, IconUsers } from "@vvedantb/ui/icons";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { useTeamLogoUpload } from "@/lib/hooks/useTeamLogoUpload";
 import { TeamCardMenuItems } from "./TeamCardMenuItems";

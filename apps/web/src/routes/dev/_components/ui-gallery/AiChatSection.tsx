@@ -42,7 +42,7 @@ import {
   IconThumbDown,
   IconThumbUp,
   IconWorld,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { AiChatParts, SAMPLE_ATTACHMENTS } from "./AiChatParts";
 import { GalleryGroup, GalleryItem } from "./GalleryItem";
 

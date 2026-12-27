@@ -1,8 +1,4 @@
-import {
-  IconArrowsDiagonal,
-  IconGripHorizontal,
-  IconX,
-} from "@tabler/icons-react";
+import { IconArrowsDiagonal, IconGripHorizontal, IconX } from "@vvedantb/ui/icons";
 import {
   cn,
   Tooltip,

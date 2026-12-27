@@ -13,7 +13,7 @@ import {
 } from "@eva/shared/quickTaskColumns";
 import type { AppProjectRow } from "@eva/shared/workRows";
 import { Button, ConfirmSkipHint, skipConfirmTitle, Spinner, toast } from "@vvedantb/ui";
-import { IconPlayerPlay } from "@tabler/icons-react";
+import { IconPlayerPlay } from "@vvedantb/ui/icons";
 import { useLocalStorage } from "usehooks-ts";
 import { BoardSectionHeader } from "@/lib/components/kanban/BoardSectionHeader";
 import type { KanbanGroup } from "@/lib/components/kanban/columnRows";

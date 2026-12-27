@@ -6,7 +6,7 @@ import {
   ConfirmSkipHint,
   skipConfirmTitle,
 } from "@vvedantb/ui";
-import { IconPhoto, IconPhotoOff, IconTrash } from "@tabler/icons-react";
+import { IconPhoto, IconPhotoOff, IconTrash } from "@vvedantb/ui/icons";
 
 export interface TeamCardMenuItemsProps {
   variant: "context" | "dropdown";

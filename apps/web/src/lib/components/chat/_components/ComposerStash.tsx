@@ -20,7 +20,7 @@ import {
   usePromptInputController,
   ListEnter,
 } from "@vvedantb/ui";
-import { IconBookmark, IconChevronDown } from "@tabler/icons-react";
+import { IconBookmark, IconChevronDown } from "@vvedantb/ui/icons";
 import type { Id } from "@eva/backend";
 import type { MentionTextareaHandle } from "@/lib/components/chat/MentionTextarea";
 import { ComposerStashItem } from "@/lib/components/chat/_components/ComposerStashItem";

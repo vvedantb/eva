@@ -3,7 +3,7 @@ import { archiveCopy, entityHref, projectTaskPath, repoBasePath } from "@eva/sha
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { BOARD_COPY } from "@eva/shared/boardAction";
 import {
-  IconArrowMoveRight,
+  IconArrowRight,
   IconClipboard,
   IconFolder,
   IconLayoutKanban,
@@ -11,7 +11,7 @@ import {
   IconPlayerPlay,
   IconSquareCheck,
   IconTrash,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { ConfirmDialog, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
@@ -173,7 +173,7 @@ export function useQuickTaskActions({
             ) : null}
             <SubmenuRow icon={IconFolder} title="Project" onPress={() => setPage("project")} />
             {moveTargets(task).length > 0 ? (
-              <SubmenuRow icon={IconArrowMoveRight} title="Move to codebase" onPress={() => setPage("move")} />
+              <SubmenuRow icon={IconArrowRight} title="Move to codebase" onPress={() => setPage("move")} />
             ) : null}
             <MenuDivider />
             {copyRows(task)}

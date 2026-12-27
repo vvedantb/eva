@@ -15,7 +15,7 @@ import {
   tokenTransition,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconClock, IconX } from "@tabler/icons-react";
+import { IconClock, IconX } from "@vvedantb/ui/icons";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { USAGE_LIMIT_RESUME_PROMPT } from "@eva/shared/agentTurnLimits";
 import {

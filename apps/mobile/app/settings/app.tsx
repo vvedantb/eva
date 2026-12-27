@@ -1,7 +1,7 @@
 import { api, type Doc } from "@eva/backend";
 import { repoDisplayLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconPhoto, IconTerminal2 } from "@tabler/icons-react-native";
+import { IconPhoto, IconTerminal2 } from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsField, SettingsSection } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, Input, Textarea } from "@vvedantb/native-ui/primitives";

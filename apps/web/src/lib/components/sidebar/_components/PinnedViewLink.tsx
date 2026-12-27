@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { Icon } from "@tabler/icons-react";
+import type { Icon } from "@vvedantb/ui/icons";
 import { Button, cn } from "@vvedantb/ui";
 
 /** A page button under a sidebar panel's New button, lit while its page is open. */

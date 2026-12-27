@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { IconFolder } from "@tabler/icons-react-native";
+import { IconFolder } from "@vvedantb/native-ui/icons";
 import { Button, Input, SheetRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";

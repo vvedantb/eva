@@ -1,9 +1,4 @@
-import {
-  IconFileText,
-  IconLayoutKanban,
-  IconListCheck,
-  IconNotes,
-} from "@tabler/icons-react";
+import { IconFileText, IconLayoutKanban, IconListCheck, IconNotes } from "@vvedantb/ui/icons";
 import {
   Bar,
   Collapse,

@@ -3,9 +3,10 @@ import {
   IconDots,
   IconExternalLink,
   IconLink,
-  IconPlayerStopFilled,
-  type Icon as TablerIcon,
-} from "@tabler/icons-react-native";
+  IconPlayerStop,
+  type IconProps,
+  solid,
+} from "@vvedantb/native-ui/icons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +20,7 @@ import { repoDisplayLabel, repoTileSlot, type SessionMenuAction } from "@eva/sha
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ComponentType, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SESSION_ACTION_ITEMS } from "@/sessions/useSessionActions";
@@ -28,11 +29,13 @@ import { RepoLogo } from "@/ui/RepoLogo";
 import { displayTitle } from "@/ui/format";
 import { useScheme } from "@/ui/theme";
 
+const IconPlayerStopSolid = solid(IconPlayerStop);
+
 const NO_ITEMS: MenuEntry[] = [];
 
 export type MenuEntry = {
   label: string;
-  icon: TablerIcon;
+  icon: ComponentType<IconProps>;
   warning?: boolean;
   destructive?: boolean;
   disabled?: boolean;
@@ -63,7 +66,7 @@ export function ChatHeader({
   sessionMenu?: {
     groups: SessionMenuAction[][];
     onSelect: (action: SessionMenuAction) => void;
-    itemFor: (action: SessionMenuAction) => { label: string; icon: TablerIcon; warning?: boolean };
+    itemFor: (action: SessionMenuAction) => { label: string; icon: ComponentType<IconProps>; warning?: boolean };
   };
   leadingItems?: MenuEntry[];
   usage?: ReactNode;
@@ -91,7 +94,7 @@ export function ChatHeader({
       { label: "Open on web", icon: IconExternalLink, onSelect: onOpenWeb },
     ],
     ...sessionRest.map(sessionItems),
-    onStop ? [{ label: "Stop", icon: IconPlayerStopFilled, destructive: true, onSelect: onStop }] : [],
+    onStop ? [{ label: "Stop", icon: IconPlayerStopSolid, destructive: true, onSelect: onStop }] : [],
   ].filter((group) => group.length > 0);
   return (
     <View className="flex-row items-center gap-2 px-3 pb-2" style={{ paddingTop: insets.top + 8 }}>

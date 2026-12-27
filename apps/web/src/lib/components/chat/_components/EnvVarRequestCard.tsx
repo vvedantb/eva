@@ -4,7 +4,7 @@ import { m } from "motion/react";
 import { api, type Doc } from "@eva/backend";
 import { envVarRequestDestination } from "@eva/shared/envVars";
 import { Button, Input, tokenTransition, Surface } from "@vvedantb/ui";
-import { IconCheck, IconMinus, IconShieldCheck } from "@tabler/icons-react";
+import { IconCheck, IconMinus, IconShieldCheck } from "@vvedantb/ui/icons";
 
 type EnvVarRequest = Pick<
   Doc<"envVarRequests">,

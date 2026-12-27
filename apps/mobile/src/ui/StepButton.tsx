@@ -1,5 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react-native";
+import { IconChevronLeft, IconChevronRight } from "@vvedantb/native-ui/icons";
 import { Pressable } from "react-native";
 import { useScheme } from "@/ui/theme";
 

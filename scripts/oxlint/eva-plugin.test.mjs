@@ -78,3 +78,8 @@ test("flags a session opened by repo access alone", () => {
   assert.match(lint(sessionRule, "hasRepoAccess(ctx.db, chat.repoId, ctx.userId);\n"), new RegExp(sessionRule));
   assert.equal(lint(sessionRule, "hasRepoAccess(ctx.db, project.repoId, ctx.userId);\n"), "");
 });
+
+test("flags Tabler imports and passes our own icons", () => {
+  assert.match(lint("own-icons", 'import { IconCheck } from "@tabler/icons-react";\nexport const icon = IconCheck;\n'), /own-icons/);
+  assert.equal(lint("own-icons", 'import { IconCheck } from "@vvedantb/ui/icons";\nexport const icon = IconCheck;\n'), "");
+});

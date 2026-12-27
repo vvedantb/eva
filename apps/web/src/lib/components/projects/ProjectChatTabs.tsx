@@ -13,7 +13,7 @@ import {
   UnreadDot,
 } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
-import { IconPlus, IconX } from "@tabler/icons-react";
+import { IconPlus, IconX } from "@vvedantb/ui/icons";
 import type { ProjectTaskTabRow } from "./useProjectTaskTabs";
 
 export type ProjectChatTabSelection = "eva" | number;

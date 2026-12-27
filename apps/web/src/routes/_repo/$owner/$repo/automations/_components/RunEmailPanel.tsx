@@ -19,7 +19,7 @@ import {
   Textarea,
   TabsTransition,
 } from "@vvedantb/ui";
-import { IconMail, IconSend, IconTrash } from "@tabler/icons-react";
+import { IconMail, IconSend, IconTrash } from "@vvedantb/ui/icons";
 import { HtmlPreviewFrame } from "@/lib/components/docs/_components/HtmlPreviewFrame";
 import { catchMutationError, withMutationToast } from "@/lib/utils/mutationToast";
 

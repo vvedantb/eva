@@ -22,7 +22,7 @@ import {
   IconUserCheck,
   IconUsers,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Avatar, AvatarFallback, AvatarImage, Button, ListDivider } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";

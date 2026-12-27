@@ -1,4 +1,4 @@
-import { IconGitPullRequest, IconRepeat } from "@tabler/icons-react";
+import { IconGitPullRequest, IconRepeat } from "@vvedantb/ui/icons";
 import {
   Bar,
   Check,

@@ -11,7 +11,13 @@ import {
   previewCommentHeldText,
   previewCommentStatus,
 } from "@eva/shared/previewComments";
-import { IconArrowBackUp, IconArrowDown, IconCheck, IconChevronLeft, IconTrash } from "@tabler/icons-react-native";
+import {
+  IconArrowBackUp,
+  IconArrowDown,
+  IconCheck,
+  IconChevronLeft,
+  IconTrash,
+} from "@vvedantb/native-ui/icons";
 import { Button, ConfirmDialog, HeaderIconButton, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";

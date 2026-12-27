@@ -10,7 +10,7 @@ import {
   IconPencil,
   IconSteeringWheel,
   IconTrash,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import {
   Button,
   ConfirmDialog,

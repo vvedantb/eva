@@ -9,7 +9,7 @@ import {
   HoverCardTrigger,
   LoadingState,
 } from "@vvedantb/ui";
-import { IconGitPullRequest, IconX } from "@tabler/icons-react";
+import { IconGitPullRequest, IconX } from "@vvedantb/ui/icons";
 import type { PrState } from "@eva/shared";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import { DynamicLink } from "@/lib/components/DynamicLink";

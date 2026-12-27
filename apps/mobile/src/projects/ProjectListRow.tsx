@@ -3,7 +3,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { projectActivityAt } from "@eva/shared/projectView";
 import type { WorkProjectRow } from "@eva/shared/workRows";
-import { IconFolder } from "@tabler/icons-react-native";
+import { IconFolder } from "@vvedantb/native-ui/icons";
 import { useRouter } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { displayTitle } from "@/ui/format";

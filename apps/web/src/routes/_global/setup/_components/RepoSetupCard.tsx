@@ -1,10 +1,5 @@
 import { Button, Spinner } from "@vvedantb/ui";
-import {
-  IconBrandGithub,
-  IconCheck,
-  IconChevronDown,
-  IconChevronRight,
-} from "@tabler/icons-react";
+import { IconBrandGithub, IconCheck, IconChevronDown, IconChevronRight } from "@vvedantb/ui/icons";
 
 export interface GitHubRepo {
   id: number;

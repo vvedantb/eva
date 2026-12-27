@@ -3,7 +3,7 @@ import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
 import { Button, Input, Switch } from "@vvedantb/ui";
-import { IconTrash } from "@tabler/icons-react";
+import { IconTrash } from "@vvedantb/ui/icons";
 import { useDraftField } from "@eva/shared/draftField";
 import {
   appTabNameError,

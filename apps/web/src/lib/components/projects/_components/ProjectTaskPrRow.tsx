@@ -4,7 +4,7 @@ import {
   projectPullRequestTitle,
   type ProjectPullRequest,
 } from "@eva/shared/projectView";
-import { IconGitPullRequest } from "@tabler/icons-react";
+import { IconGitPullRequest } from "@vvedantb/ui/icons";
 import { ListRow } from "@vvedantb/ui";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import {
