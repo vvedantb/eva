@@ -111,4 +111,11 @@ crons.cron(
   {},
 );
 
+crons.interval(
+  "drop the own folders of chats",
+  { hours: 24 },
+  internal.dataMigrations.dropOwnFolders,
+  {},
+);
+
 export default crons;

@@ -23,11 +23,13 @@ type AwakeChat = FunctionReturnType<typeof api.computers.awakeChats>[number];
 
 export function ComputerCard({
   computer,
+  isDefault,
   chats,
   now,
   onOpenMenu,
 }: {
   computer: FunctionReturnType<typeof api.computers.list>[number];
+  isDefault: boolean;
   chats: AwakeChat[];
   now: number;
   onOpenMenu: () => void;
@@ -57,7 +59,7 @@ export function ComputerCard({
             >
               {computer.name}
             </Text>
-            {computer.isDefault ? <Badge variant="secondary" textClassName="text-xs">Default</Badge> : null}
+            {isDefault ? <Badge variant="secondary" textClassName="text-xs">Default</Badge> : null}
           </View>
           <Text
             className="font-instrument-sans text-xs"

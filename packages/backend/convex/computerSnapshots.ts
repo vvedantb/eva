@@ -5,7 +5,7 @@ import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
-import { chatsAwakeOn } from "./computers";
+import { chatsAwakeOn } from "./_computers/access";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
 import { computeSeedFingerprint } from "./_evaConfig/config";
 import { hasRepoAccess } from "./functions";

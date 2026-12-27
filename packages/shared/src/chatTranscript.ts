@@ -22,6 +22,21 @@ export function transcriptRanges<P>({ parentId, tail, openedAt }: ReturnType<typ
   };
 }
 
+/**
+ * The rows of both ranges, or undefined while one loads or when `shown` already
+ * has them. A hook can so set its state during render without a loop.
+ */
+export function newTranscriptRows<R>(
+  shown: R[] | undefined,
+  history: R[] | undefined,
+  live: R[] | undefined,
+): R[] | undefined {
+  if (!history || !live) return undefined;
+  const rows = [...history, ...live];
+  const same = shown?.length === rows.length && rows.every((row, index) => row === shown[index]);
+  return same ? undefined : rows;
+}
+
 export interface TranscriptFeed<P, R> {
   args: ReturnType<typeof transcriptOpenArgs<P>>;
   rows: R[] | undefined;

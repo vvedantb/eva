@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useHeldResult } from "@vvedantb/ui";
 import {
+  newTranscriptRows,
   nextTranscriptFeed,
   olderTranscriptArgs,
   transcriptOpenArgs,
@@ -75,11 +76,8 @@ export function useChatTranscript(parentId: TranscriptParentId | "skip") {
   const ranges = !skipped && own ? transcriptRanges(own.args) : undefined;
   const history = useQuery(api.messages.listByParent, ranges?.history ?? "skip");
   const live = useQuery(api.messages.listByParent, ranges?.live ?? "skip");
-  const rows = useMemo(
-    () => history && live ? [...history, ...live] : undefined,
-    [history, live],
-  );
-  if (own && rows !== undefined && rows !== own.rows) {
+  const rows = newTranscriptRows(own?.rows, history, live);
+  if (own && rows !== undefined) {
     const next = nextTranscriptFeed(own, rows);
     if (next.args !== own.args) shareOpening(next.args);
     setFeed(next);

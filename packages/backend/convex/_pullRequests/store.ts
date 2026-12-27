@@ -359,26 +359,19 @@ export async function startPullRequestWatch(
 export async function activePrChat(
   ctx: { db: DatabaseReader },
   owner: PrOwner,
-): Promise<{
-  kind: "session" | "project";
-  id: string;
-  user: Doc<"users">;
-  ownFolder: boolean;
-} | null> {
+): Promise<{ kind: "session" | "project"; id: string; user: Doc<"users"> } | null> {
   if (owner.kind === "session") {
     const session = await ctx.db.get(owner.sessionId);
     if (!session || isSessionArchived(session) || isEntityDeleted(session)) {
       return null;
     }
     const user = await ctx.db.get(session.userId);
-    if (user === null) return null;
-    const ownFolder = session.ownFolder !== undefined;
-    return { kind: "session", id: session._id, user, ownFolder };
+    return user === null ? null : { kind: "session", id: session._id, user };
   }
   const project = await ctx.db.get(owner.projectId);
   if (!project || isEntityArchived(project)) return null;
   const user = await ctx.db.get(project.userId);
-  return user === null ? null : { kind: "project", id: project._id, user, ownFolder: false };
+  return user === null ? null : { kind: "project", id: project._id, user };
 }
 
 export async function setPullRequestState(

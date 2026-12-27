@@ -170,7 +170,6 @@ const deliveryValidator = v.object({
   prUrl: v.string(),
   headSha: v.string(),
   merged: v.boolean(),
-  ownFolder: v.boolean(),
 });
 
 /** The chat that gets the findings. Null when it is archived or the PR was closed without a merge. */
@@ -191,7 +190,6 @@ export const getDelivery = internalQuery({
       prUrl: pr.prUrl,
       headSha: review.headSha,
       merged: pr.state === "merged",
-      ownFolder: chat.ownFolder,
     };
   },
 });

@@ -1,4 +1,4 @@
-import type { ComputerReply, ComputerRequest, OwnFolder } from "@eva/shared/computerProtocol";
+import type { ComputerReply, ComputerRequest } from "@eva/shared/computerProtocol";
 import type { DesktopStreamer } from "./desktopStreamer";
 
 import {
@@ -72,7 +72,6 @@ export interface SandboxCreateParams {
   snapshot?: string;
   forkFrom?: string;
   computerId?: string;
-  ownFolder?: OwnFolder;
   image?: string;
   envVars: Record<string, string>;
   lifecycle: SandboxLifecycleParams;

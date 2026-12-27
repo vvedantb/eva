@@ -21,6 +21,8 @@ export interface ComputerFacts {
     | { kind: "ready" }
     | { kind: "failed"; error: string };
   usage?: { cpuPercent: number; memoryUsedGb: number; diskUsedGb?: number };
+  awakeChats?: number;
+  newChats?: number;
   connector?: { version: string; update: "none" | "waiting" | "failed" };
   repos?: Array<{
     label: string;
@@ -82,6 +84,53 @@ export const COMPUTER_DOT_TONE = {
 
 function isOnline({ lastSeenAt = 0 }: ComputerFacts, now: number): boolean {
   return now - lastSeenAt <= COMPUTER_OFFLINE_MS;
+}
+
+const CHAT_GB = 2;
+const BUILD_GB = 3;
+
+function memoryTakenGb({ usage, awakeChats = 0, newChats = 0 }: ComputerFacts): number {
+  return Math.max((usage?.memoryUsedGb ?? 0) + newChats * CHAT_GB, awakeChats * CHAT_GB);
+}
+
+function isFull(computer: ComputerFacts): boolean {
+  const { system, awakeChats = 0 } = computer;
+  if (!system || awakeChats === 0) return false;
+  return system.memoryGb - memoryTakenGb(computer) < CHAT_GB + BUILD_GB;
+}
+
+function loadOf(computer: ComputerFacts): number {
+  const { system, usage } = computer;
+  return Math.max(
+    system ? memoryTakenGb(computer) / system.memoryGb : 0,
+    (usage?.cpuPercent ?? 0) / 100,
+  );
+}
+
+/**
+ * Whether a computer can take a new chat. It is full when a new chat would leave
+ * too little memory for one build. Quiet chats count, because each can start to
+ * work again. A computer without chats takes its first one at any size.
+ */
+export function computerRoom(
+  computer: ComputerFacts,
+  now: number,
+): { kind: "open" | "full" | "unavailable"; label: string } {
+  const { kind, label } = computerStatus(computer, now);
+  if (kind !== "ready") return { kind: "unavailable", label };
+  if (!isFull(computer)) return { kind: "open", label };
+  return { kind: "full", label: `Full · ${sandboxesRunningLabel(computer.awakeChats ?? 0)}` };
+}
+
+/** The computer that gets the next chat, so that all of them share the work. */
+export function leastLoaded<Computer extends ComputerFacts>(
+  computers: ReadonlyArray<Computer>,
+  now: number,
+): Computer | null {
+  const [first] = computers
+    .filter((computer) => computerRoom(computer, now).kind === "open")
+    .sort((a, b) => loadOf(a) - loadOf(b));
+  return first ?? null;
 }
 
 const REPO_STATE_LABELS = {
@@ -153,11 +202,12 @@ export const COMPUTER_COPY = {
   add: "Add computer",
   empty: "No computers yet",
   remove: (name: string) =>
-    `Eva deletes its chats and their files from ${name}. Work that is not pushed is lost. Your own folders stay.`,
+    `Eva deletes its chats and their files from ${name}. Work that is not pushed is lost.`,
   uninstall: (name: string) =>
     `If ${name} cannot reach Eva, run this on it too. It removes every Eva from that computer.`,
   makeDefault: "Make default",
   clearDefault: "Stop using as default",
+  startOnAny: "Start new chats on any of my computers",
 } as const;
 
 /** The computers that the set-up knows, and how a person starts it on each. */
@@ -179,6 +229,22 @@ export type SetupSystem = (typeof SETUP_SYSTEMS)[number]["value"];
 /** The computer picker's entry for no computer. */
 export const CLOUD_LABEL = "Cloud";
 
+/** The entry that lets Eva choose the computer. */
+export const ANY_COMPUTER_LABEL = "Any of my computers";
+
+/** What a person can pick: one computer, any of theirs, or null for the cloud. */
+export type ComputerChoice = Id<"computers"> | "any" | null;
+
+/** What the entry for any computer says beside its name. */
+export function anyComputerRoom(
+  computers: ReadonlyArray<ComputerFacts>,
+  now: number,
+): { open: boolean; label: string } {
+  if (leastLoaded(computers, now)) return { open: true, label: "" };
+  const online = computers.some((computer) => computerRoom(computer, now).kind === "full");
+  return { open: false, label: online ? "Full" : "None online" };
+}
+
 /** The machine behind a chat. `computer` is null when its owner removed it from Eva. */
 export type Machine =
   | { kind: "cloud"; provider: SandboxProviderKind }
@@ -194,74 +260,48 @@ export function machineLabel(machine: Machine, now: number): string {
     : "Removed computer";
 }
 
-/** Where a new chat runs. `folder` null means a fresh clone on that computer. */
+/** Where a new chat runs. */
 export type RunPlace =
   | { kind: "cloud" }
-  | { kind: "computer"; computerId: Id<"computers">; folder: string | null };
+  | { kind: "anyComputer" }
+  | { kind: "computer"; computerId: Id<"computers"> };
 
 export const IN_CLOUD: RunPlace = { kind: "cloud" };
 
+export function placeOfChoice(choice: ComputerChoice): RunPlace {
+  if (choice === null) return IN_CLOUD;
+  if (choice === "any") return { kind: "anyComputer" };
+  return { kind: "computer", computerId: choice };
+}
+
+export function choiceOfPlace(place: RunPlace): ComputerChoice {
+  if (place.kind === "cloud") return null;
+  return place.kind === "anyComputer" ? "any" : place.computerId;
+}
+
 /**
- * The picked place, or the cloud when the person removed that computer. Before
- * the person picks (null), it is their default computer while that is online.
+ * The picked place, or the cloud while no computer can take the chat. Before the
+ * person picks (null), it is their default, and null while that still loads. A
+ * picked computer that is offline stays: the chat waits for it.
  */
 export function livePlace(
   picked: RunPlace | null,
-  computers: ReadonlyArray<ComputerFacts & { _id: Id<"computers">; isDefault: boolean }> | undefined,
+  computers: ReadonlyArray<ComputerFacts & { _id: Id<"computers"> }> | undefined,
+  defaultChoice: ComputerChoice | undefined,
   now: number,
-): RunPlace {
-  if (picked === null) {
-    const own = computers?.find(({ isDefault }) => isDefault);
-    return own && computerStatus(own, now).kind === "ready"
-      ? { kind: "computer", computerId: own._id, folder: null }
-      : IN_CLOUD;
-  }
-  if (picked.kind === "cloud" || computers === undefined) return picked;
-  return computers.some(({ _id }) => _id === picked.computerId) ? picked : IN_CLOUD;
+): RunPlace | null {
+  if (computers === undefined) return picked;
+  if (picked === null && defaultChoice === undefined) return null;
+  const place = picked ?? placeOfChoice(defaultChoice ?? null);
+  if (place.kind === "cloud") return place;
+  if (place.kind === "anyComputer") return leastLoaded(computers, now) ? place : IN_CLOUD;
+  const computer = computers.find(({ _id }) => _id === place.computerId);
+  if (!computer) return IN_CLOUD;
+  const { kind } = computerRoom(computer, now);
+  const stays = kind === "open" || (picked !== null && kind !== "full");
+  return stays ? place : IN_CLOUD;
 }
 
-export function runPlaceArgs(place: RunPlace): {
-  computerId?: Id<"computers">;
-  ownFolder?: string;
-} {
-  if (place.kind === "cloud") return {};
-  return {
-    computerId: place.computerId,
-    ...(place.folder === null ? {} : { ownFolder: place.folder }),
-  };
-}
-
-export const FOLDER_COPY = {
-  freshCopy: "Fresh copy",
-  ownFolder: "My folder",
-  pathLabel: "Path of the folder",
-  pathPlaceholder: "/Users/you/code/app",
-  invalid: "Write the full path, for example /Users/you/code/app or C:\\code\\app",
-  writePath: "Write its path above",
-  note: "the agent works on your own files and branch. It commits or pushes only when you ask.",
-} as const;
-
-/** The full path in its one stored form, or null when it is not a full path. */
-export function parseFolderPath(text: string): string | null {
-  const path = text.trim().replace(/^(['"])(.*)\1$/, "$2").replace(/[\\/]+$/, "");
-  const isFull = /^\/[^/]/.test(path) || /^[a-z]:[\\/][^\\/]/i.test(path);
-  const climbs = path.split(/[\\/]/).includes("..");
-  return isFull && !climbs && path.length <= 1_000 ? path : null;
-}
-
-export function folderName(path: string): string {
-  return path.split(/[\\/]/).at(-1) ?? path;
-}
-
-/** The folders that chats of this repository used on the computer, newest first. */
-export function foldersFor(
-  computer: { folders?: ReadonlyArray<{ repo: string; path: string }> },
-  repo: { owner: string; name: string },
-): string[] {
-  const key = folderRepoKey(repo);
-  return (computer.folders ?? []).flatMap((folder) => (folder.repo === key ? [folder.path] : []));
-}
-
-export function folderRepoKey({ owner, name }: { owner: string; name: string }): string {
-  return `${owner}/${name}`.toLowerCase();
+export function runPlaceArgs(place: RunPlace): { computerId?: Id<"computers"> | "any" } {
+  return { computerId: choiceOfPlace(place) ?? undefined };
 }

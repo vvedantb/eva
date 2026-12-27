@@ -16,6 +16,7 @@ import {
   priorityValidator,
   reasoningLevelValidator,
 } from "../validators";
+import { computerChoiceValidator } from "../_validators/tableFields";
 import { workflow } from "../workflowManager";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { scheduleStuckStartExpiry } from "../_sandbox/transitions";
@@ -73,15 +74,14 @@ const createSessionArgs = v.object({
   fromSessionId: v.optional(v.id("sessions")),
   priority: v.optional(priorityValidator),
   tags: v.optional(v.array(v.string())),
-  computerId: v.optional(v.id("computers")),
-  ownFolder: v.optional(v.string()),
+  computerId: v.optional(computerChoiceValidator),
 });
 
 type CreateSessionArgs = Infer<typeof createSessionArgs>;
 
 export interface CreateSessionFork {
   sourceSessionId: Id<"sessions">;
-  sourceSandboxId?: string;
+  sourceSandboxId: string;
   restartSource: boolean;
 }
 
@@ -128,7 +128,7 @@ export async function createSession(
   }
   const installDependencies =
     args.installDependencies ?? group?.installDependencies ?? true;
-  const ownFolder = await claimComputer(ctx, args, repo);
+  const computerId = await claimComputer(ctx, args.computerId);
   const spawnedFrom =
     args.fromSessionId === undefined
       ? null
@@ -165,8 +165,7 @@ export async function createSession(
     updatedAt: now,
     numId,
     baseBranch,
-    computerId: args.computerId,
-    ownFolder,
+    computerId,
     ...(args.stackOnPrNumber !== undefined
       ? { stackOnPrNumber: args.stackOnPrNumber }
       : {}),
