@@ -168,3 +168,16 @@ describe("doc source linkage", () => {
     TIMEOUT_MS,
   );
 });
+
+test("Documents includes both document kinds and skips PR recaps and deleted docs", async () => {
+  const { t, repoId, asUser, asStranger } = await fixture();
+  await t.run(async ({ db }) => {
+    const fields = { repoId, content: "content", createdAt: 1, updatedAt: 1 };
+    await db.insert("docs", { ...fields, title: "Explicit", kind: "document" });
+    await db.insert("docs", { ...fields, title: "Recap", kind: "pr-recap" });
+    await db.insert("docs", { ...fields, title: "Deleted", deletedAt: 1 });
+  });
+  const all = await asUser.query(api.docs.list, { repoId });
+  expect(await asUser.query(api.docs.listDocuments, { repoId })).toEqual(all.filter(doc => doc.kind !== "pr-recap"));
+  expect(await asStranger.query(api.docs.listDocuments, { repoId })).toEqual([]);
+});

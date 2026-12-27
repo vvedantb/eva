@@ -10,7 +10,7 @@ import {
   hasRepoAccess,
   hasSessionAccess,
   hasTaskAccess,
-  isOnSomeoneElsesComputer,
+  isPrivateToSomeoneElse,
 } from "../functions";
 import { entityVisible } from "../numId";
 import { firstUserMessagePreview } from "../_messages/preview";
@@ -576,7 +576,7 @@ export const getByNumId = authQuery({
         q.eq("repoId", args.repoId).eq("numId", args.numId),
       )
       .first();
-    if (session && isOnSomeoneElsesComputer(session, ctx.userId)) return null;
+    if (session && isPrivateToSomeoneElse(session, ctx.userId)) return null;
     return entityVisible(session);
   },
 });

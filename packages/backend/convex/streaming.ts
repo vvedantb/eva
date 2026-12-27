@@ -8,6 +8,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { authQuery, hasRepoAccess, hasSessionChatAccess } from "./functions";
+import { storeActivity } from "./_messages/activityLog";
 import { cancelledMessageOutcome } from "./_chat/cancelledMessage";
 import {
   AUTOMATION_RUN_STREAM_PREFIX,
@@ -43,12 +44,11 @@ export async function finalizeCancelledAssistantMessage(
     await ctx.db.delete(message._id);
     return;
   }
+  const finishedAt = Date.now();
   await ctx.db.patch(message._id, {
     ...(outcome.content !== undefined ? { content: outcome.content } : {}),
-    ...(outcome.activityLog !== undefined
-      ? { activityLog: outcome.activityLog }
-      : {}),
-    finishedAt: Date.now(),
+    ...await storeActivity(ctx.db, message, outcome.activityLog, finishedAt),
+    finishedAt,
     stopped: true,
   });
 }

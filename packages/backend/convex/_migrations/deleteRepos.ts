@@ -1,3 +1,4 @@
+import { invalidateRepoInboxes, invalidateInboxScope } from "../_inboxScope";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -235,6 +236,7 @@ export const deleteRepoStep = internalMutation({
             deleted++;
           }
           await ctx.db.delete(automation._id);
+          if (automation.sendEmail) await invalidateInboxScope(ctx, automation.createdBy);
           deleted++;
         }
         break;
@@ -366,6 +368,7 @@ export const deleteRepoStep = internalMutation({
       case "repo": {
         if (repo !== null) {
           await ctx.db.delete(repoId);
+          await invalidateRepoInboxes(ctx, repo);
           deleted++;
         }
         const grand = totalDeleted + deleted;

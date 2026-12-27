@@ -1,6 +1,5 @@
-import { sandboxProviderOf } from "./_sandbox/sandboxRef";
 import { hasActiveTaskRun } from "./_agentTasks/taskRunStatus";
-import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
 import {
   customCtx,
   customMutation,
@@ -99,15 +98,9 @@ export async function assertActionSandboxAccess(
   sandboxId: string,
 ): Promise<void> {
   await getActionRepoWithAccess(ctx, repoId);
-  const isBound = await ctx.runQuery(internal.sandboxHeal.isBoundToRepo, {
-    repoId,
-    sandboxId,
-  });
-  const allowed =
-    isBound &&
-    (sandboxProviderOf(sandboxId) !== "computer" ||
-      (await ctx.runQuery(api.computers.ownsSandbox, { sandboxId })));
-  if (!allowed) throw new Error("Not authorized to access this sandbox");
+  if (!(await ctx.runQuery(internal.sandboxHeal.canReach, { repoId, sandboxId }))) {
+    throw new Error("Not authorized to access this sandbox");
+  }
 }
 
 /** Throws unless the caller may open the session. */
@@ -172,23 +165,30 @@ export async function requireTeamOwner(
   }
 }
 
-type ComputerFields = Pick<Doc<"sessions">, "computerId" | "userId">;
+type PrivacyFields = Pick<Doc<"sessions">, "computerId" | "aveThreadOf" | "userId">;
 
-/** A chat on a person's own computer is theirs alone: teammates may not list, open or drive it. */
-export function isOnSomeoneElsesComputer(
-  session: ComputerFields,
-  userId: Id<"users">,
-): boolean {
-  return session.computerId !== undefined && session.userId !== userId;
+/**
+ * A chat on a person's own computer, and their Manager Ave, are theirs alone:
+ * teammates may not list, open or drive them.
+ */
+export function isPrivateSession(session: PrivacyFields): boolean {
+  return session.computerId !== undefined || session.aveThreadOf !== undefined;
 }
 
-/** Whether the user may open a session: its repo, and its computer when it runs on one. */
+export function isPrivateToSomeoneElse(
+  session: PrivacyFields,
+  userId: Id<"users">,
+): boolean {
+  return isPrivateSession(session) && session.userId !== userId;
+}
+
+/** Whether the user may open a session: its repo, and its owner when it is private. */
 export async function hasSessionAccess(
   db: GenericDatabaseReader<DataModel>,
-  session: ComputerFields & Pick<Doc<"sessions">, "repoId">,
+  session: PrivacyFields & Pick<Doc<"sessions">, "repoId">,
   userId: Id<"users">,
 ): Promise<boolean> {
-  if (isOnSomeoneElsesComputer(session, userId)) return false;
+  if (isPrivateToSomeoneElse(session, userId)) return false;
   return hasRepoAccess(db, session.repoId, userId);
 }
 
@@ -210,19 +210,19 @@ export async function hasChatParentAccess(
   userId: Id<"users">,
 ): Promise<boolean> {
   if ("sessionId" in parent) return hasSessionChatAccess(db, parent, userId);
-  if ("computerId" in parent && isOnSomeoneElsesComputer(parent, userId)) return false;
+  if (("computerId" in parent || "aveThreadOf" in parent) && isPrivateToSomeoneElse(parent, userId)) return false;
   return hasRepoAccess(db, parent.repoId, userId);
 }
 
-type VisibilityFields = ComputerFields &
+type VisibilityFields = PrivacyFields &
   Pick<Doc<"sessions">, "workStatus" | "createdBy">;
 
-/** A Draft is private to its creator, and a chat on a computer to its owner; other work is shared. */
+/** A Draft is private to its creator, and a private session to its owner; other work is shared. */
 export function isTaskVisibleTo(
   session: VisibilityFields,
   userId: Id<"users">,
 ): boolean {
-  if (isOnSomeoneElsesComputer(session, userId)) return false;
+  if (isPrivateToSomeoneElse(session, userId)) return false;
   return session.workStatus !== "draft" || (session.createdBy ?? session.userId) === userId;
 }
 
@@ -410,7 +410,7 @@ export async function archiveAgentTask(
   const session = await loadWorkSession(ctx.db, sessionId);
   if (!session || session.deletedAt !== undefined) return;
   await cancelTaskRunSchedule(ctx, sessionId);
-  await ctx.db.patch(sessionId, { deletedAt: Date.now() });
+  await patchTaskState(ctx, sessionId, { deletedAt: Date.now() });
   await reconcileTaskCloseTimes(ctx, sessionId);
 }
 

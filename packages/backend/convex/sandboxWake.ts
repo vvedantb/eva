@@ -12,7 +12,7 @@ import {
 } from "./_generated/server";
 import { BG_HEAL_MIN_INTERVAL_MS } from "./sandboxHeal";
 import { findSandboxOwnerBySandboxId } from "./_sandbox/owner";
-import { authQuery, hasRepoAccess, isOnSomeoneElsesComputer } from "./functions";
+import { authQuery, hasRepoAccess, isPrivateToSomeoneElse } from "./functions";
 import type { PreviewWakeKind } from "@eva/shared/previewWake";
 import { previewWakeKindValidator } from "./_validators/enums";
 import { awaitSandboxActive } from "./mcp/orchestratorDelivery";
@@ -71,7 +71,7 @@ export const getWakeTarget = authQuery({
     if (!target) return null;
     if (target.kind === "session") {
       const session = await ctx.db.get(target.id);
-      if (!session || isOnSomeoneElsesComputer(session, ctx.userId)) return null;
+      if (!session || isPrivateToSomeoneElse(session, ctx.userId)) return null;
       return await sessionWakeView(ctx, ctx.userId, session);
     }
     const project = await ctx.db.get(target.projectId);
@@ -242,7 +242,7 @@ async function readPreviewAccess(
   ]);
   if (!allowed || (sandboxId !== undefined && owner?.doc.repoId !== repoId))
     return null;
-  if (owner && isOnSomeoneElsesComputer(owner.doc, userId)) return null;
+  if (owner && isPrivateToSomeoneElse(owner.doc, userId)) return null;
   const now = Date.now();
   return {
     origin:

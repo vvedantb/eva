@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { needsYouGroupForProjectTask } from "@eva/shared/needsYou";
 import { modules } from "./_helpers/convexModules";
@@ -148,7 +148,72 @@ test("large projects list a teammate's escalated asks and retry failures, withou
   });
   const user = t.withIdentity({ subject: CLERK_ID });
   const rows = await user.query(api.needsYou.list, {});
+  await t.mutation(internal.migrations.backfillInboxProjects, {});
+  expect(await user.query(api.needsYou.list, {})).toEqual(rows);
   expect(rows.map(row => [row.title, row.group])).toEqual([
     ["Asks", "question"], ["Asks with a PR", "question"], ["Failed", "failed"],
   ]);
+});
+
+test("the five-repo inbox with two drafts reads under 1 KB", async () => {
+  const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 999 } });
+  await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: CLERK_ID });
+    const repoIds = await Promise.all([1, 2, 3, 4, 5].map(installationId =>
+      db.insert("githubRepos", { owner: "test", name: "repo", installationId, connectedBy: userId })));
+    const emails = await Promise.all([1, 2].map(async numId => {
+      const repoId = repoIds[0];
+      const title = "Weekly activity report";
+      const id = await db.insert("automations", {
+        repoId, title, createdBy: userId, numId, createdAt: 1, updatedAt: 1, cronSchedule: "",
+        enabled: true, description: "x".repeat(5000), sendEmail: true, inboxEmail: { status: "draft", at: 1 },
+      });
+      return { id, repoId, title, href: "/test/repo/automations/" + numId + "/latest", at: 1 };
+    }));
+    await db.insert("inboxScopes", { clerkId: CLERK_ID, userId, repoIds, emails });
+  });
+  const rows = await t.withIdentity({ subject: CLERK_ID }).query(api.needsYou.list, {});
+  expect(rows.map(row => row.group)).toEqual(["email", "email"]);
+});
+
+test("a cached inbox follows team membership, hidden repositories and Clerk rebinding", async () => {
+  const t = convexTest(schema, modules);
+  const email = "test@example.org";
+  const { userId, teamId, repoId } = await t.run(async ({ db }) => {
+    const owner = await db.insert("users", { clerkId: OTHER_CLERK_ID });
+    const userId = await db.insert("users", { clerkId: CLERK_ID, email });
+    const teamId = await db.insert("teams", { name: "team", createdBy: owner, createdAt: 1 });
+    await db.insert("teamMembers", { teamId, userId: owner, role: "owner", joinedAt: 1 });
+    await db.insert("teamMembers", { teamId, userId, role: "member", joinedAt: 1 });
+    const repoId = await db.insert("githubRepos", { teamId, owner: "team", name: "repo", installationId: 1 });
+    await db.insert("automations", {
+      repoId, title: "Report", createdBy: userId, createdAt: 1, updatedAt: 1, cronSchedule: "",
+      enabled: true, description: "", sendEmail: true, inboxEmail: { status: "draft", at: 1 },
+    });
+    return { userId, teamId, repoId };
+  });
+  const user = t.withIdentity({ subject: CLERK_ID });
+  const owner = t.withIdentity({ subject: OTHER_CLERK_ID });
+  const refresh = () => t.mutation(internal.migrations.refreshInboxScope, { userId });
+  const rows = () => user.query(api.needsYou.list, {});
+  const expected = await rows();
+  expect(expected).toHaveLength(1);
+  await refresh();
+  expect(await rows()).toEqual(expected);
+  await owner.mutation(api.githubRepos.toggleHidden, { repoId, hidden: true });
+  expect(await rows()).toEqual([]);
+  await refresh();
+  await owner.mutation(api.githubRepos.toggleHidden, { repoId, hidden: false });
+  expect(await rows()).toEqual(expected);
+  await refresh();
+  await owner.mutation(api.teamMembers.remove, { teamId, userId });
+  expect(await rows()).toEqual([]);
+  await refresh();
+  await owner.mutation(api.teamMembers.add, { teamId, userEmail: email });
+  await refresh();
+  expect(await rows()).toEqual(expected);
+  const rebound = t.withIdentity({ subject: "new-clerk", email, emailVerified: true });
+  await rebound.mutation(api.auth.ensureUserExists, {});
+  await expect(rows()).rejects.toThrow();
+  expect(await rebound.query(api.needsYou.list, {})).toEqual(expected);
 });

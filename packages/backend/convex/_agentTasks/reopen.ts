@@ -12,7 +12,7 @@ import { requestSessionSandboxStop } from "../_sessions/sandbox";
 import { getSessionChatOrThrow } from "../_sessionChats/helpers";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import type { CoordinatorLink } from "../_projects/exchange";
-import { reconcileTaskCloseTimes } from "./closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "./closeTimes";
 import { needsFreshBranch, taskRunPending } from "./settle";
 import { startTaskRunTurn } from "./taskRunTurn";
 
@@ -21,7 +21,7 @@ async function moveToFreshBranch(
   session: WorkSession,
 ): Promise<string> {
   const branchName = nextTaskBranchName(session);
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session._id, {
     workStatus: "in_progress",
     branchName,
     updatedAt: Date.now(),

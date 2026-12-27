@@ -669,6 +669,7 @@ export const sessionWorkFields = {
   approvedAt: v.optional(v.number()),
   handedToCoordinatorAt: v.optional(v.number()),
   mergedIntoSessionId: v.optional(v.id("sessions")),
+  inboxProjectRepoId: v.optional(v.id("githubRepos")),
   coordinatorRetries: v.optional(v.number()),
   phaseLabel: v.optional(v.string()),
   legacyTaskNumber: v.optional(v.number()),
@@ -976,7 +977,9 @@ export const projectEstimateFields = {
 };
 
 export const projectFields = {
+  doneTaskCount: v.optional(v.number()),
   hasInboxSources: v.optional(v.boolean()),
+  inboxIndexed: v.optional(v.literal(true)),
   ...entityNumIdFields,
   personal: v.optional(v.literal(true)),
   archivedAt: v.optional(v.number()),
@@ -1188,6 +1191,10 @@ export const storedPreviewAnnotationValidator = v.object({
 });
 
 export const messageFields = {
+  foldedActivity: v.optional(v.object({
+    id: v.id("messageActivityLogs"),
+    contextLost: v.optional(v.literal(true)),
+  })),
   role: roleValidator,
   content: v.string(),
   timestamp: v.number(),

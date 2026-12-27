@@ -8,7 +8,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { authMutation, authQuery, isOnSomeoneElsesComputer, requireAppAdmin } from "./functions";
+import { authMutation, authQuery, isPrivateToSomeoneElse, requireAppAdmin } from "./functions";
 import {
   gatherAccessibleRepos,
   repoDisplayLabel,
@@ -168,7 +168,7 @@ export const listAwakeSandboxes = authQuery({
     const perRepo = await Promise.all(
       repos.map(async (repo) => {
         const entities = (await awakeEntitiesInRepo(ctx, repo._id)).filter(
-          ({ doc }) => !isOnSomeoneElsesComputer(doc, ctx.userId),
+          ({ doc }) => !isPrivateToSomeoneElse(doc, ctx.userId),
         );
         const rows = await Promise.all(
           entities.map(async (entity) => {

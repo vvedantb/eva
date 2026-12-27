@@ -6,10 +6,13 @@ import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import { needsYouGroupForProjectTask } from "@eva/shared/needsYou";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { isNeedsYouNotification, NEEDS_YOU_TYPES } from "@eva/shared/notificationRouting";
-import { authQuery, userCanAccessRepo, hasTaskAccess, isTaskVisibleTo } from "./functions";
+import { userCanAccessRepo, hasTaskAccess, isTaskVisibleTo } from "./functions";
+import { query } from "./_generated/server";
+import { requireCurrentUserId } from "./_auth/currentUser";
+import { assertNotInMaintenance } from "./maintenance";
 import { askerName, askText } from "./_mentions/asks";
-import { latestWaitingEmail } from "./_automations/email";
-import { resolveAutomationDoc } from "./_automations/systemAutomations";
+import { inboxEmails, type InboxEmail } from "./_automations/inbox";
+import { getSystemAutomation } from "./_automations/systemAutomations";
 import { AVE_HREF, questionsWaitingFor } from "./routedThreads";
 import { isSessionArchived } from "./_sessions/archive";
 import type { DatabaseReader } from "./_generated/server";
@@ -27,6 +30,7 @@ import {
   loadWorkSession,
   asWorkSession,
   asWorkSessions,
+  type WorkSession,
 } from "./_sessions/record";
 import { OPEN_TASK_STATUSES } from "./_validators/enums";
 import { LIST_LIMIT, pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
@@ -65,16 +69,27 @@ export type NeedsYouRow = typeof needsYouRowValidator.type;
 
 const PER_KIND_LIMIT = 100;
 
-export const list = authQuery({
+/** A repository asked for by id can be hidden but accessible, so a miss in the scope checks it directly. */
+export const list = query({
   args: { repoId: v.optional(v.id("githubRepos")) },
   returns: v.array(needsYouRowValidator),
   handler: async (ctx, args) => {
-    const repos = await inboxRepos(ctx.db, ctx.userId, args.repoId);
-    const repoIds = new Set(repos.map(repo => repo._id));
+    assertNotInMaintenance();
+    const identity = await ctx.auth.getUserIdentity();
+    const scope = identity?.subject
+      ? await ctx.db.query("inboxScopes").withIndex("by_clerk", q => q.eq("clerkId", identity.subject)).unique()
+      : null;
+    const userId = scope?.userId ?? await requireCurrentUserId(ctx);
+    const sources: InboxRepo[] = scope && (!args.repoId || scope.repoIds.includes(args.repoId))
+      ? (args.repoId ? [args.repoId] : scope.repoIds).map(repoId => ({
+          repoId, emails: scope.emails.filter(email => email.repoId === repoId),
+        }))
+      : (await inboxRepos(ctx.db, userId, args.repoId)).map(repo => ({ repoId: repo._id, repo }));
+    const repoIds = new Set(sources.map(source => source.repoId));
     const [perRepo, notifications, routed] = await Promise.all([
-      Promise.all(repos.map((repo) => repoRows(ctx.db, repo, ctx.userId))),
-      notificationRows(ctx.db, repoIds, ctx.userId),
-      routedQuestionRows(ctx.db, repoIds, ctx.userId),
+      Promise.all(sources.map(source => repoRows(ctx.db, source, userId))),
+      notificationRows(ctx.db, repoIds, userId),
+      routedQuestionRows(ctx.db, repoIds, userId),
     ]);
     const byKey = new Map<string, NeedsYouRow>();
     for (const row of [...perRepo.flat(), ...notifications, ...routed]) {
@@ -94,53 +109,39 @@ async function inboxRepos(
   return repo && await userCanAccessRepo(db, repo, userId) ? [repo] : [];
 }
 
+type InboxRepo =
+  | { repoId: Id<"githubRepos">; emails: InboxEmail[] }
+  | { repoId: Id<"githubRepos">; repo: Doc<"githubRepos"> };
+
 async function repoRows(
   db: DatabaseReader,
-  repo: Doc<"githubRepos">,
+  source: InboxRepo,
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
+  const { repoId } = source;
+  let pending: Promise<Doc<"githubRepos"> | null> | undefined;
+  const loadRepo = () => pending ??= "repo" in source ? Promise.resolve(source.repo) : db.get(repoId);
   const [projects, failures, questions, emails] = await Promise.all([
-    projectRows(db, repo, userId),
-    failedRunRows(db, repo, userId),
-    questionRows(db, repo, userId),
-    emailRows(db, repo, userId),
+    projectRows(db, repoId, userId, loadRepo),
+    failedRunRows(db, repoId, userId, loadRepo),
+    questionRows(db, repoId, userId, loadRepo),
+    "emails" in source ? source.emails : inboxEmails(db, source.repo, userId),
   ]);
-  return [...projects, ...failures, ...questions, ...emails];
+  return [...projects, ...failures, ...questions, ...emails.map(emailRow)];
 }
 
-async function emailRows(
-  db: DatabaseReader,
-  repo: Doc<"githubRepos">,
-  userId: Id<"users">,
-): Promise<NeedsYouRow[]> {
-  const automations = await db
-    .query("automations")
-    .withIndex("by_repo_deleted_creator_email", (q) =>
-      q.eq("repoId", repo._id).eq("deletedAt", undefined).eq("createdBy", userId).eq("sendEmail", true),
-    )
-    .take(LIST_LIMIT);
-  const rows = await Promise.all(
-    automations.map(async (automation): Promise<NeedsYouRow | null> => {
-      const email = automation.inboxEmail === undefined
-        ? await latestWaitingEmail(db, automation._id)
-        : automation.inboxEmail;
-      if (!email) return null;
-      return {
-        key: `email:${automation._id}`,
-        group: "email",
-        title: resolveAutomationDoc(automation).title,
-        detail: email.status === "draft" ? "Email draft ready to send" : "Email failed to send",
-        source: "automation",
-        href:
-          automation.numId !== undefined
-            ? `${repoBasePath(repo)}/automations/${automation.numId}/latest`
-            : undefined,
-        repoId: repo._id,
-        at: email.at,
-      };
-    }),
-  );
-  return rows.filter((row) => row !== null);
+function emailRow(email: InboxEmail): NeedsYouRow {
+  const system = email.systemKey === undefined ? undefined : getSystemAutomation(email.systemKey);
+  return {
+    key: `email:${email.id}`,
+    group: "email",
+    title: system?.title ?? email.title,
+    detail: email.failed ? "Email failed to send" : "Email draft ready to send",
+    source: "automation",
+    href: email.href,
+    repoId: email.repoId,
+    at: email.at,
+  };
 }
 
 async function routedQuestionRows(
@@ -262,9 +263,13 @@ async function chatSource(
   };
 }
 
-async function projectCandidates(db: DatabaseReader, projectId: Id<"projects">) {
+async function projectCandidates(
+  db: DatabaseReader,
+  projectId: Id<"projects">,
+  indexed: WorkSession[] | undefined,
+) {
   const [retries, reports] = await Promise.all([
-    readAllPages(cursor => pagedReader(db).query("sessions")
+    indexed ?? readAllPages(cursor => pagedReader(db).query("sessions")
       .withIndex("by_project_workStatus_deleted_retries", q =>
         q.eq("projectId", projectId).eq("workStatus", "todo").eq("deletedAt", undefined)
           .gte("coordinatorRetries", MAX_COORDINATOR_RETRIES))
@@ -281,30 +286,54 @@ async function projectCandidates(db: DatabaseReader, projectId: Id<"projects">) 
   for (const report of reports) {
     if (report.sessionId !== undefined && !asks.has(report.sessionId)) asks.set(report.sessionId, report);
   }
-  const missing = [...asks.keys()].filter(id => !sessions.has(id));
+  const missing = indexed ? [] : [...asks.keys()].filter(id => !sessions.has(id));
   for (const session of await Promise.all(missing.map(id => loadWorkSession(db, id)))) {
     if (session?.projectId === projectId && session.deletedAt === undefined) sessions.set(session._id, session);
   }
-  return { asks, sessions: [...sessions.values()].sort((a, b) => a._creationTime - b._creationTime) };
+  const active = [...sessions.values()].filter(session =>
+    asks.has(session._id) ||
+    (session.workStatus === "todo" && (session.coordinatorRetries ?? 0) >= MAX_COORDINATOR_RETRIES));
+  return { asks, sessions: active.sort((a, b) => a._creationTime - b._creationTime) };
 }
 
 async function projectRows(
   db: DatabaseReader,
-  repo: Doc<"githubRepos">,
+  repoId: Id<"githubRepos">,
   userId: Id<"users">,
+  loadRepo: () => Promise<Doc<"githubRepos"> | null>,
 ): Promise<NeedsYouRow[]> {
-  const groups = await Promise.all([true, undefined].map(hasInboxSources =>
-    db.query("projects")
-      .withIndex("by_inbox_sources", q =>
-        q.eq("hasInboxSources", hasInboxSources).eq("archivedAt", undefined).eq("repoId", repo._id),
-      )
-      .take(LIST_LIMIT),
-  ));
-  const projects = groups.flat().sort((a, b) => a._creationTime - b._creationTime);
+  const [legacy, ...groups] = await Promise.all([
+    db.query("projects").withIndex("by_inbox_unindexed", q =>
+      q.eq("inboxIndexed", undefined).eq("archivedAt", undefined).eq("repoId", repoId),
+    ).take(LIST_LIMIT),
+    ...(["draft", ...OPEN_TASK_STATUSES] as const).map(status =>
+      readAllPages(cursor => pagedReader(db).query("sessions")
+        .withIndex("by_inbox_project_repo", q =>
+          q.eq("inboxProjectRepoId", repoId).eq("deletedAt", undefined).eq("workStatus", status))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }))),
+  ]);
+  const indexed = new Map<Id<"projects">, WorkSession[]>();
+  for (const session of asWorkSessions(groups.flat())) {
+    if (!session.projectId) continue;
+    const tasks = indexed.get(session.projectId) ?? [];
+    tasks.push(session);
+    indexed.set(session.projectId, tasks);
+  }
+  const byId = new Map(legacy.map(project => [project._id, project]));
+  if (!byId.size && !indexed.size) return [];
+  const current = [...indexed.keys()].filter(id => !byId.has(id));
+  const [repo, candidates] = await Promise.all([loadRepo(), Promise.all(current.map(id => db.get(id)))]);
+  if (!repo) return [];
+  for (const project of candidates) {
+    if (project?.repoId === repoId && project.archivedAt === undefined) byId.set(project._id, project);
+  }
+  const projects = [...byId.values()].sort((a, b) => a._creationTime - b._creationTime);
   const base = repoBasePath(repo);
   const perProject = await Promise.all(
     projects.map(async (project) => {
-      const { sessions, asks } = await projectCandidates(db, project._id);
+      const { sessions, asks } = await projectCandidates(
+        db, project._id, project.inboxIndexed ? indexed.get(project._id) : undefined,
+      );
       let context: ReturnType<typeof loadProjectFactsContext> | undefined;
       const rows = await Promise.all(
         sessions.map(async (session): Promise<NeedsYouRow | null> => {
@@ -349,8 +378,9 @@ async function projectRows(
 
 async function failedRunRows(
   db: DatabaseReader,
-  repo: Doc<"githubRepos">,
+  repoId: Id<"githubRepos">,
   userId: Id<"users">,
+  loadRepo: () => Promise<Doc<"githubRepos"> | null>,
 ): Promise<NeedsYouRow[]> {
   const perStatus = await Promise.all(
     OPEN_TASK_STATUSES.flatMap(status =>
@@ -358,7 +388,7 @@ async function failedRunRows(
         db.query("sessions")
           .withIndex("by_open_task_failure", q =>
             q.eq("projectId", undefined).eq("deletedAt", undefined).eq("workStatus", status)
-              .eq("lastReplyFailedRun", lastReplyFailedRun).eq("createdBy", userId).eq("repoId", repo._id),
+              .eq("lastReplyFailedRun", lastReplyFailedRun).eq("createdBy", userId).eq("repoId", repoId),
           )
           .order("desc")
           .take(PER_KIND_LIMIT),
@@ -369,6 +399,8 @@ async function failedRunRows(
     perStatus.flat().map(async (session): Promise<NeedsYouRow | null> => {
       const failure = await taskRunFailure(db, session);
       if (!failure) return null;
+      const repo = await loadRepo();
+      if (!repo) return null;
       return {
         key: `failed:${session._id}`,
         group: "failed",
@@ -389,10 +421,14 @@ async function failedRunRows(
 
 async function questionRows(
   db: DatabaseReader,
-  repo: Doc<"githubRepos">,
+  repoId: Id<"githubRepos">,
   userId: Id<"users">,
+  loadRepo: () => Promise<Doc<"githubRepos"> | null>,
 ): Promise<NeedsYouRow[]> {
-  const turns = (await openActivity(db, { repoId: repo._id, questionsOnly: true })).filter(turn => turn.sessionId !== undefined);
+  const turns = (await openActivity(db, { repoId, questionsOnly: true })).filter(turn => turn.sessionId !== undefined);
+  if (!turns.length) return [];
+  const repo = await loadRepo();
+  if (!repo) return [];
   const base = repoBasePath(repo);
   const perTurn = await Promise.all(
     turns.map(async (turn): Promise<NeedsYouRow | null> => {
