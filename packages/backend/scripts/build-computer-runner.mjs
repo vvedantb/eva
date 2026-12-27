@@ -30,7 +30,7 @@ writeFileSync(
 );
 writeFileSync(
   `${out}runnerScript.generated.ts`,
-  `export const COMPUTER_RUNNER_SCRIPT = ${JSON.stringify(code.replace("__RUNNER_VERSION__", version))};\n`,
+  `export const COMPUTER_RUNNER_SCRIPT = ${JSON.stringify(code.replaceAll("__RUNNER_VERSION__", version))};\n`,
 );
 
 const SETUP_FILES = {

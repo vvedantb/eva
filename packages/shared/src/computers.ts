@@ -3,6 +3,14 @@ import dayjs from "./utils/dayjs";
 import { COMPUTER_OFFLINE_MS, type ComputerInstallStep } from "./computerProtocol";
 import { sandboxProviderLabel, type SandboxProviderKind } from "./sandboxProvider";
 
+export { uninstallCommand } from "./computerUninstall";
+
+/** How often a view checks again whether a computer is still online. */
+export const COMPUTER_CLOCK_MS = 15_000;
+
+/** The same for the settings page, which counts the seconds. */
+export const COMPUTER_SECONDS_CLOCK_MS = 5_000;
+
 export interface ComputerFacts {
   name: string;
   lastSeenAt?: number;
@@ -12,6 +20,8 @@ export interface ComputerFacts {
     | { kind: "preparing" }
     | { kind: "ready" }
     | { kind: "failed"; error: string };
+  usage?: { cpuPercent: number; memoryUsedGb: number; diskUsedGb?: number };
+  connector?: { version: string; isNewest: boolean };
 }
 
 export type ComputerStatus =
@@ -47,7 +57,7 @@ export function computerStatus(
       ? { kind: "failed", label: `Set-up failed: ${setup.error}` }
       : { kind: "unlinked", label: "Not connected yet" };
   }
-  if (now - lastSeenAt > COMPUTER_OFFLINE_MS) {
+  if (!isOnline(computer, now)) {
     return { kind: "offline", label: `Offline, last seen ${dayjs(lastSeenAt).fromNow()}` };
   }
   if (setup?.kind === "failed") {
@@ -57,10 +67,57 @@ export function computerStatus(
   return { kind: "preparing", label: "Getting ready" };
 }
 
-export function computerSystemLabel(computer: ComputerFacts): string | undefined {
-  if (!computer.system) return undefined;
-  const { platform, vcpus, memoryGb } = computer.system;
-  return `${platform} · ${vcpus} CPUs · ${memoryGb} GB`;
+export const COMPUTER_DOT_TONE = {
+  unlinked: "cancelled",
+  offline: "cancelled",
+  preparing: "progress",
+  failed: "critical",
+  ready: "active",
+} as const satisfies Record<ComputerStatus["kind"], string>;
+
+function isOnline({ lastSeenAt = 0 }: ComputerFacts, now: number): boolean {
+  return now - lastSeenAt <= COMPUTER_OFFLINE_MS;
+}
+
+/** The live numbers of a computer that is online. An older connector sends no usage. */
+export function computerStats(
+  computer: ComputerFacts,
+  now: number,
+): Array<{ label: string; value: string }> {
+  if (!isOnline(computer, now)) return [];
+  const { lastSeenAt = now, usage, system } = computer;
+  const seconds = Math.max(0, Math.round((now - lastSeenAt) / 1000));
+  return [
+    ...(usage && system
+      ? [
+          { label: "CPU", value: `${usage.cpuPercent}%` },
+          { label: "RAM", value: `${usage.memoryUsedGb} of ${system.memoryGb} GB` },
+        ]
+      : []),
+    ...(usage?.diskUsedGb === undefined
+      ? []
+      : [{ label: "Docker disk", value: `${usage.diskUsedGb} GB` }]),
+    { label: "Last seen", value: seconds < 5 ? "just now" : `${seconds}s ago` },
+  ];
+}
+
+export function computerSystemLabel(computer: ComputerFacts, now: number): string | undefined {
+  const { system, usage, connector } = computer;
+  if (!system) return undefined;
+  return [
+    system.platform,
+    `${system.vcpus} CPUs`,
+    ...(usage && isOnline(computer, now) ? [] : [`${system.memoryGb} GB`]),
+    ...(connector
+      ? [
+          `eva-runner ${connector.version.slice(0, 7)} (${connector.isNewest ? "up to date" : "update waiting"})`,
+        ]
+      : []),
+  ].join(" · ");
+}
+
+export function sandboxesRunningLabel(count: number): string {
+  return `${count} ${count === 1 ? "sandbox" : "sandboxes"} running`;
 }
 
 export const COMPUTER_COPY = {
@@ -68,6 +125,10 @@ export const COMPUTER_COPY = {
   empty: "No computers yet",
   remove: (name: string) =>
     `Eva deletes its chats and their files from ${name}. Work that is not pushed is lost. Your own folders stay.`,
+  uninstall: (name: string) =>
+    `If ${name} cannot reach Eva, run this on it too. It removes every Eva from that computer.`,
+  makeDefault: "Make default",
+  clearDefault: "Stop using as default",
 } as const;
 
 /** The computers that the set-up knows, and how a person starts it on each. */
@@ -110,13 +171,23 @@ export type RunPlace =
 
 export const IN_CLOUD: RunPlace = { kind: "cloud" };
 
-/** The picked place, or the cloud when the person removed that computer. */
+/**
+ * The picked place, or the cloud when the person removed that computer. Before
+ * the person picks (null), it is their default computer while that is online.
+ */
 export function livePlace(
-  place: RunPlace,
-  computers: ReadonlyArray<{ _id: Id<"computers"> }> | undefined,
+  picked: RunPlace | null,
+  computers: ReadonlyArray<ComputerFacts & { _id: Id<"computers">; isDefault: boolean }> | undefined,
+  now: number,
 ): RunPlace {
-  if (place.kind === "cloud" || computers === undefined) return place;
-  return computers.some(({ _id }) => _id === place.computerId) ? place : IN_CLOUD;
+  if (picked === null) {
+    const own = computers?.find(({ isDefault }) => isDefault);
+    return own && computerStatus(own, now).kind === "ready"
+      ? { kind: "computer", computerId: own._id, folder: null }
+      : IN_CLOUD;
+  }
+  if (picked.kind === "cloud" || computers === undefined) return picked;
+  return computers.some(({ _id }) => _id === picked.computerId) ? picked : IN_CLOUD;
 }
 
 export function runPlaceArgs(place: RunPlace): {

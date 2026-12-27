@@ -4,6 +4,7 @@ import {
   COMPUTER_COPY,
   SETUP_SYSTEMS,
   computerStatus,
+  uninstallCommand,
   type ComputerFacts,
   type SetupSystem,
 } from "@eva/shared/computers";
@@ -30,7 +31,7 @@ export type ComputerDialogState =
   | { kind: "adding" }
   | { kind: "install"; id: Id<"computers">; commands: Record<SetupSystem, string> }
   | { kind: "rename"; id: Id<"computers">; name: string }
-  | { kind: "remove"; id: Id<"computers">; name: string };
+  | { kind: "remove"; id: Id<"computers">; name: string; platform: string | undefined };
 
 interface ComputerDialogProps {
   state: ComputerDialogState;
@@ -89,6 +90,14 @@ export function ComputerDialog({ state, onStateChange, computers, now }: Compute
             <p className="text-sm text-muted-foreground">
               {COMPUTER_COPY.remove(state.name)}
             </p>
+            {state.platform === undefined ? null : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  {COMPUTER_COPY.uninstall(state.name)}
+                </p>
+                <UninstallCommand command={uninstallCommand(state.platform)} />
+              </>
+            )}
             <DialogFooter>
               <Button size="sm" variant="outline" onClick={close}>
                 Cancel
@@ -157,9 +166,7 @@ function InstallSteps({
         </TabsList>
       </Tabs>
       <p className="text-sm text-muted-foreground">{system.steps}</p>
-      <pre className="max-h-48 overflow-y-auto [scrollbar-gutter:stable] rounded-control bg-surface-secondary p-3 font-mono text-xs break-all whitespace-pre-wrap">
-        {command}
-      </pre>
+      <Command text={command} />
       {computer && status ? (
         <div role="status" className="flex items-center gap-2 text-sm">
           {status.kind === "ready" ? (
@@ -173,15 +180,7 @@ function InstallSteps({
         </div>
       ) : null}
       <DialogFooter>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            void navigator.clipboard
-              .writeText(command)
-              .then(() => toast.success("Command copied"));
-          }}
-        >
+        <Button size="sm" variant="outline" onClick={() => copyCommand(command)}>
           <IconCopy size={14} className="mr-1.5" />
           Copy
         </Button>
@@ -190,6 +189,38 @@ function InstallSteps({
         </Button>
       </DialogFooter>
     </>
+  );
+}
+
+function copyCommand(command: string) {
+  void navigator.clipboard.writeText(command).then(
+    () => toast.success("Command copied"),
+    () => toast.error("Couldn't copy"),
+  );
+}
+
+function Command({ text }: { text: string }) {
+  return (
+    <pre className="max-h-48 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] rounded-control bg-surface-secondary p-3 font-mono text-xs break-all whitespace-pre-wrap">
+      {text}
+    </pre>
+  );
+}
+
+function UninstallCommand({ command }: { command: string }) {
+  return (
+    <div className="flex items-start gap-1">
+      <Command text={command} />
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        className="max-sm:size-10"
+        aria-label="Copy command"
+        onClick={() => copyCommand(command)}
+      >
+        <IconCopy size={14} />
+      </Button>
+    </div>
   );
 }
 

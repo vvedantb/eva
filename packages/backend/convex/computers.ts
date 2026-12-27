@@ -6,9 +6,11 @@ import {
   hashComputerToken,
 } from "@eva/shared/computerProtocol";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
-import { authMutation, authQuery } from "./functions";
+import { entityHref } from "@eva/shared";
+import { authMutation, authQuery, hasRepoAccess } from "./functions";
+import { repoDisplayLabel } from "./_githubRepos/helpers";
 import { computerFields, computerInstallStepValidator } from "./_validators/tableFields";
 import { getOwnComputer } from "./_computers/access";
 import { findMainChat } from "./_sessionChats/helpers";
@@ -46,6 +48,16 @@ async function deleteCommand(
   await ctx.db.delete(command._id);
 }
 
+async function computersOf(
+  db: GenericDatabaseReader<DataModel>,
+  userId: Id<"users">,
+): Promise<Doc<"computers">[]> {
+  return await db
+    .query("computers")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(100);
+}
+
 /** The signed-in person's own computers. Nobody else can see them. */
 export const list = authQuery({
   args: {},
@@ -56,24 +68,90 @@ export const list = authQuery({
       system: computerFields.system,
       setup: computerFields.setup,
       lastSeenAt: v.optional(v.number()),
+      usage: computerFields.usage,
+      connector: v.optional(v.object({ version: v.string(), isNewest: v.boolean() })),
+      isDefault: v.boolean(),
       createdAt: v.number(),
       folders: computerFields.folders,
     }),
   ),
   handler: async (ctx) => {
-    const rows = await ctx.db
-      .query("computers")
-      .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .take(100);
-    return rows.map(({ _id, name, system, setup, lastSeenAt, createdAt, folders }) => ({
-      _id,
-      name,
-      system,
-      setup,
-      lastSeenAt,
-      createdAt,
-      folders,
-    }));
+    const [rows, user] = await Promise.all([
+      computersOf(ctx.db, ctx.userId),
+      ctx.db.get(ctx.userId),
+    ]);
+    return rows.map(
+      ({ _id, name, system, setup, lastSeenAt, usage, connectorVersion: version, createdAt, folders }) => ({
+        _id,
+        name,
+        system,
+        setup,
+        lastSeenAt,
+        usage,
+        connector:
+          version === undefined
+            ? undefined
+            : { version, isNewest: version === COMPUTER_RUNNER_VERSION },
+        isDefault: _id === user?.defaultComputerId,
+        createdAt,
+        folders,
+      }),
+    );
+  },
+});
+
+/** The awake chats on the signed-in person's own computers. */
+export const awakeChats = authQuery({
+  args: {},
+  returns: v.array(
+    v.object({
+      computerId: v.id("computers"),
+      sessionId: v.id("sessions"),
+      title: v.string(),
+      repoId: v.id("githubRepos"),
+      repoLabel: v.string(),
+      href: v.optional(v.string()),
+      working: v.boolean(),
+    }),
+  ),
+  handler: async (ctx) => {
+    const computers = await computersOf(ctx.db, ctx.userId);
+    const perComputer = await Promise.all(
+      computers.map(async ({ _id: computerId }) => {
+        const sessions = await chatsAwakeOn(ctx, computerId);
+        return await Promise.all(
+          sessions.map(async ({ _id: sessionId, title, repoId, numId }) => {
+            const [repo, allowed, working] = await Promise.all([
+              ctx.db.get(repoId),
+              hasRepoAccess(ctx.db, repoId, ctx.userId),
+              hasOpenChatTurn(ctx.db, sessionId),
+            ]);
+            if (!repo || !allowed) return null;
+            return {
+              computerId,
+              sessionId,
+              title,
+              repoId,
+              repoLabel: repoDisplayLabel(repo),
+              href: numId === undefined ? undefined : entityHref("session", repo, numId),
+              working,
+            };
+          }),
+        );
+      }),
+    );
+    return perComputer.flat().filter((chat) => chat !== null);
+  },
+});
+
+/** The computer on which the person's New dialog starts. Null means the cloud. */
+export const setDefault = authMutation({
+  args: { computerId: v.union(v.id("computers"), v.null()) },
+  returns: v.null(),
+  handler: async (ctx, { computerId }) => {
+    if (computerId) await getOwnComputer(ctx.db, computerId, ctx.userId);
+    await ctx.db.patch(ctx.userId, { defaultComputerId: computerId ?? undefined });
+    return null;
   },
 });
 
@@ -100,7 +178,7 @@ export const rename = authMutation({
 });
 
 async function chatsAwakeOn(
-  ctx: MutationCtx,
+  ctx: QueryCtx,
   computerId: Id<"computers">,
 ): Promise<Doc<"sessions">[]> {
   const perStatus = await Promise.all(
@@ -296,6 +374,8 @@ export const heartbeat = mutation({
     token: v.string(),
     system: computerFields.system,
     setup: computerFields.setup,
+    connectorVersion: computerFields.connectorVersion,
+    usage: computerFields.usage,
   },
   returns: v.array(v.string()),
   handler: async (ctx, { token, ...report }) => {

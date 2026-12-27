@@ -59,6 +59,14 @@ const containerSchema = z.object({
 });
 const imagesSchema = z.array(z.object({ RepoTags: z.array(z.string()) }));
 const listSchema = z.array(z.object({ Names: z.array(z.string()) }));
+const diskSchema = z.object({
+  LayersSize: z.number().default(0),
+  Containers: z.array(z.object({ SizeRw: z.number().default(0) })).nullable(),
+  Volumes: z
+    .array(z.object({ UsageData: z.object({ Size: z.number() }).nullish() }))
+    .nullable(),
+  BuildCache: z.array(z.object({ Size: z.number(), Shared: z.boolean() })).nullable(),
+});
 const execStateSchema = z.object({ ExitCode: z.number().nullable() });
 const waitSchema = z.object({ StatusCode: z.number() });
 
@@ -240,6 +248,21 @@ export async function systemInfo() {
     vcpus: info.NCPU,
     memoryGb: Math.round(info.MemTotal / 1024 ** 3),
   };
+}
+
+/**
+ * What images, containers, volumes and the build cache take on the disk. The
+ * version in the path keeps the shape of the answer, which newer ones change.
+ */
+export async function diskUsedBytes(): Promise<number> {
+  const disk = diskSchema.parse(JSON.parse(await call("GET", "/v1.44/system/df")));
+  const sizes = [
+    disk.LayersSize,
+    ...(disk.Containers ?? []).map(({ SizeRw }) => SizeRw),
+    ...(disk.Volumes ?? []).map(({ UsageData }) => Math.max(0, UsageData?.Size ?? 0)),
+    ...(disk.BuildCache ?? []).map(({ Size, Shared }) => (Shared ? 0 : Size)),
+  ];
+  return sizes.reduce((total, size) => total + size, 0);
 }
 
 export async function removeSelf(self: string): Promise<void> {

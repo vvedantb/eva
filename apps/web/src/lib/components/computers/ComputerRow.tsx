@@ -1,10 +1,9 @@
 import { api, type Id } from "@eva/backend";
-import { computerStatus } from "@eva/shared/computers";
+import { computerStatus, COMPUTER_CLOCK_MS } from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
 import { IconDeviceLaptop, IconFolder } from "@tabler/icons-react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { FIELD_ROW_CLASS, FIELD_TEXT_CLASS } from "@/lib/components/fields/FieldsSection";
-import { COMPUTER_CLOCK_MS } from "./_utils";
 
 export function ComputerRow({
   computerId,
