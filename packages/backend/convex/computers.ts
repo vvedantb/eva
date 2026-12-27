@@ -16,7 +16,7 @@ import {
   computerFields,
   computerInstallStepValidator,
 } from "./_validators/tableFields";
-import { chatsAwakeOn, computersOf, getOwnComputer } from "./_computers/access";
+import { chatCounts, chatsAwakeOn, computersOf, getOwnComputer } from "./_computers/access";
 import { dropSnapshots, preparedRepoValidator, preparedRepos } from "./_computers/snapshots";
 import { findMainChat } from "./_sessionChats/helpers";
 import { isSessionArchived } from "./_sessions/archive";
@@ -77,6 +77,7 @@ export const list = authQuery({
         }),
       ),
       awakeChats: v.number(),
+      newChats: v.number(),
       createdAt: v.number(),
       folders: computerFields.folders,
       repos: v.array(preparedRepoValidator),
@@ -86,7 +87,7 @@ export const list = authQuery({
     const rows = await computersOf(ctx.db, ctx.userId);
     return await Promise.all(rows.map(async (computer) => {
       const { _id, name, system, setup, lastSeenAt, usage, createdAt, folders } = computer;
-      const [awake, repos] = await Promise.all([chatsAwakeOn(ctx, _id), preparedRepos(ctx, _id)]);
+      const [counts, repos] = await Promise.all([chatCounts(ctx, _id), preparedRepos(ctx, _id)]);
       return {
         _id,
         name,
@@ -95,7 +96,7 @@ export const list = authQuery({
         lastSeenAt,
         usage,
         connector: connectorOf(computer),
-        awakeChats: awake.length,
+        ...counts,
         createdAt,
         folders,
         repos,

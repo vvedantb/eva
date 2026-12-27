@@ -22,6 +22,7 @@ export interface ComputerFacts {
     | { kind: "failed"; error: string };
   usage?: { cpuPercent: number; memoryUsedGb: number; diskUsedGb?: number };
   awakeChats?: number;
+  newChats?: number;
   connector?: { version: string; update: "none" | "waiting" | "failed" };
   repos?: Array<{
     label: string;
@@ -88,8 +89,8 @@ function isOnline({ lastSeenAt = 0 }: ComputerFacts, now: number): boolean {
 const CHAT_GB = 2;
 const BUILD_GB = 3;
 
-function memoryTakenGb({ usage, awakeChats = 0 }: ComputerFacts): number {
-  return Math.max(usage?.memoryUsedGb ?? 0, awakeChats * CHAT_GB);
+function memoryTakenGb({ usage, awakeChats = 0, newChats = 0 }: ComputerFacts): number {
+  return Math.max((usage?.memoryUsedGb ?? 0) + newChats * CHAT_GB, awakeChats * CHAT_GB);
 }
 
 function isFull(computer: ComputerFacts): boolean {

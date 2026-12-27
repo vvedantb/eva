@@ -5,6 +5,7 @@ import { folderRepoKey, leastLoaded, parseFolderPath } from "@eva/shared/compute
 
 const MAX_REMEMBERED_FOLDERS = 30;
 const MAX_AWAKE_CHATS = 100;
+const NEW_CHAT_MS = 60_000;
 
 /** Loads a computer for its owner. For anyone else it does not exist. */
 export async function getOwnComputer(
@@ -44,6 +45,20 @@ export async function chatsAwakeOn(
   return perStatus.flat();
 }
 
+/**
+ * How many chats are awake on a computer. `newChats` are those that started so
+ * recently that the memory in the computer's last report does not hold them.
+ */
+export async function chatCounts(
+  ctx: QueryCtx,
+  computerId: Id<"computers">,
+): Promise<{ awakeChats: number; newChats: number }> {
+  const awake = await chatsAwakeOn(ctx, computerId);
+  const since = Date.now() - NEW_CHAT_MS;
+  const fresh = awake.filter(({ status, createdAt }) => status === "starting" || (createdAt ?? 0) > since);
+  return { awakeChats: awake.length, newChats: fresh.length };
+}
+
 async function leastLoadedOf(
   ctx: MutationCtx,
   userId: Id<"users">,
@@ -52,7 +67,7 @@ async function leastLoadedOf(
   const counted = await Promise.all(
     computers.map(async (computer) => ({
       ...computer,
-      awakeChats: (await chatsAwakeOn(ctx, computer._id)).length,
+      ...(await chatCounts(ctx, computer._id)),
     })),
   );
   return leastLoaded(counted, Date.now())?._id;

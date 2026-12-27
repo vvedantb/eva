@@ -390,6 +390,14 @@ describe("chats on a person's own computer", () => {
     expect(await start(owner)).toBe(big);
     await t.run((ctx) => ctx.db.patch(big, { usage: { cpuPercent: 5, memoryUsedGb: 62 } }));
     expect(await start(owner)).toBeNull();
+
+    await t.run(async (ctx) => {
+      for (const chat of await ctx.db.query("sessions").collect()) await ctx.db.patch(chat._id, { status: "closed" });
+      await ctx.db.patch(small, { system: { ...system, memoryGb: 32 }, usage: { cpuPercent: 5, memoryUsedGb: 16 } });
+      await ctx.db.patch(big, { system: { ...system, memoryGb: 32 }, usage: { cpuPercent: 5, memoryUsedGb: 17 } });
+    });
+    const together = [await start(owner), await start(owner), await start(owner), await start(owner)];
+    expect(together).toEqual([small, big, small, big]);
   });
 
   test("removing a computer stops its chats, so their containers lose Git and Eva access", async () => {
