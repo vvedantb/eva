@@ -6,6 +6,7 @@ import { CHAT_COMMAND, DOCKER_DATA, SHARED_LAYERS } from "./chatDocker";
 import { afterCopy, inTurn } from "./copyTurns";
 import { DockerError, call, isStatus, open, readAll } from "./dockerApi";
 import { COPY_PREFIX, copyData, hasVolume, removeUnusedImages, removeVolume, volumesWith } from "./dockerData";
+import { CONTROL, PREPARE_CONTROL, testControl } from "./control";
 import { DOCKERFILE } from "./image";
 import { LINK_KEY, hasOldConnector } from "./link";
 import { chatWalls, restartWslLinux, updateWslLinux } from "./walls";
@@ -44,6 +45,7 @@ const containerSchema = z.object({
     NanoCpus: z.number(),
     Memory: z.number(),
     SecurityOpt: z.array(z.string()).nullish(),
+    Privileged: z.boolean(),
   }),
   Mounts: z.array(z.object({ Name: z.string().optional(), Destination: z.string() })),
 });
@@ -115,21 +117,27 @@ async function builtImage(): Promise<string> {
 }
 
 /**
- * Tries if chats can have a Docker of their own here. Eva's Linux on Windows from an
- * older set-up is not ready for that: it gets the new scripts, and starts again at once
- * when no chat is awake, or else with the computer.
+ * Tries what this computer allows: chats with a Docker of their own, and chats that
+ * control the computer. Eva's Linux on Windows from an older set-up is not ready for
+ * that: it gets the new scripts, and starts again when no chat is awake.
  */
 export async function prepareWalls(): Promise<void> {
   const canChange = isWslLinux(await dockerInfo()) && (await updateWslLinux(IMAGE));
-  if ((await allowsDocker()) || !canChange) return;
-  restart = restartWhenIdle().finally(() => (restart = undefined));
-  await restart;
+  controllable = await testControl(IMAGE);
+  restartHelps = canChange && !(controllable && (await allowsDocker()));
+  if (restartHelps && (await isIdle())) await restartLinux();
 }
 
+let controllable = false;
+let restartHelps = false;
 let restart: Promise<void> | undefined;
 
-async function restartWhenIdle(): Promise<void> {
-  if (await isIdle()) await restartWslLinux(IMAGE);
+/** True when chats were awake at the start, so that Eva's Linux on Windows still waits for its restart. */
+export const needsRestart = () => restartHelps;
+
+export async function restartLinux(): Promise<void> {
+  restart = restartWslLinux(IMAGE).finally(() => (restart = undefined));
+  await restart;
 }
 
 const allowsDocker = async () => Object.keys(await chatWalls(builtImage)).length > 0;
@@ -220,6 +228,7 @@ export async function systemInfo() {
     platform: `${platformName(info)} (${info.Architecture})`,
     vcpus: info.NCPU,
     memoryGb: Math.round(info.MemTotal / 1024 ** 3),
+    controllable,
   };
 }
 
@@ -270,6 +279,7 @@ export async function inspect(name: string): Promise<ComputerContainer> {
 interface NewContainer {
   name: string;
   labels: Record<string, string>;
+  controlsComputer?: boolean;
 }
 
 interface Start {
@@ -432,7 +442,7 @@ function isCgroupError(error: unknown): boolean {
 }
 
 async function createStarted(
-  { name, labels }: { name: string; labels: Record<string, string> },
+  { name, labels, controlsComputer }: NewContainer,
   { image, layersVolume }: Start,
   limits: Partial<Awaited<ReturnType<typeof chatLimits>>>,
 ): Promise<void> {
@@ -451,7 +461,7 @@ async function createStarted(
           { Type: "volume", Source: name, Target: DOCKER_DATA, VolumeOptions: { Labels: labels } },
           ...(layersVolume ? [{ Type: "volume", Source: layersVolume, Target: SHARED_LAYERS, ReadOnly: true }] : []),
         ],
-        ...(await chatWalls(builtImage)),
+        ...(controlsComputer ? CONTROL : await chatWalls(builtImage)),
         ...limits,
       },
     });
@@ -473,6 +483,9 @@ export async function start(name: string): Promise<void> {
     await call("POST", `/containers/${name}/update`, await chatLimits()).catch((error) => console.error(`limits of ${name}: ${error}`));
   }
   await call("POST", `/containers/${name}/start`);
+  if (!HostConfig.Privileged) return;
+  const { exitCode, output } = await execInside(name, PREPARE_CONTROL);
+  if (exitCode !== 0) throw new Error(`The way to the computer did not open: ${output}`);
 }
 
 export async function stop(name: string): Promise<void> {
@@ -587,26 +600,27 @@ export async function exec(name: string, script: string, options: ExecOptions): 
 async function execOnce(name: string, script: string, options: ExecOptions): Promise<ExecResult> {
   const container = await ownContainer(name);
   if (!container.State.Running) throw new Error("the sandbox is stopped");
+  return options.detached
+    ? await execInside(name, ["bash", "-c", script], true)
+    : await execInside(name, ["timeout", "-k", "5", String(options.timeoutSeconds), "bash", "-c", script]);
+}
+
+async function execInside(name: string, Cmd: string[], detached = false): Promise<ExecResult> {
   const { Id } = idSchema.parse(
     JSON.parse(
       await call("POST", `/containers/${name}/exec`, {
         User: "root",
-        AttachStdout: !options.detached,
-        AttachStderr: !options.detached,
-        Cmd: options.detached
-          ? ["bash", "-c", script]
-          : ["timeout", "-k", "5", String(options.timeoutSeconds), "bash", "-c", script],
+        AttachStdout: !detached,
+        AttachStderr: !detached,
+        Cmd,
       }),
     ),
   );
-  const response = await open("POST", `/exec/${Id}/start`, {
-    Detach: options.detached,
-    Tty: false,
-  });
+  const response = await open("POST", `/exec/${Id}/start`, { Detach: detached, Tty: false });
   const stream = await readAll(response);
   const status = response.statusCode ?? 0;
   if (status >= 400) throw new DockerError(status, stream.toString("utf8"));
-  if (options.detached) return { exitCode: 0, output: "" };
+  if (detached) return { exitCode: 0, output: "" };
   const { ExitCode } = execStateSchema.parse(
     JSON.parse(await call("GET", `/exec/${Id}/json`)),
   );

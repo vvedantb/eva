@@ -67,7 +67,7 @@ const lifecycle = {
   labels: { [SANDBOX_TAG.deployment]: "eva-contract", [SANDBOX_TAG.purpose]: "contract" },
 };
 
-async function create(extra: { snapshot?: string; forkFrom?: string } = {}): Promise<SandboxHandle> {
+async function create(extra: { snapshot?: string; forkFrom?: string; controlsComputer?: boolean } = {}): Promise<SandboxHandle> {
   const handle = await client.create({ envVars: {}, lifecycle, ...(onComputer ? { computerId: "contract" } : {}), ...extra });
   handles.push(handle);
   return handle;
@@ -365,7 +365,47 @@ async function dockerOnComputer(handle: SandboxHandle) {
   });
 }
 
-const groups = { commands, screens, lifecycle: lifecycleGroup, copies, docker: dockerOnComputer };
+async function control(appChat: SandboxHandle) {
+  if (!onComputer) return;
+  const handle = await create({ controlsComputer: true });
+  const onWindows = (await out(handle, "ls -d /mnt/c/Windows 2>/dev/null")) !== "";
+  await expect("a chat controls the computer as its person, not as root", async () => {
+    const person = await out(handle, onWindows ? "pc '$env:USERNAME; Test-Path $HOME'" : "pc 'whoami; test -d ~ && echo True'");
+    return /^(?!root)\S+\s+True$/.test(person) || person;
+  });
+  await expect("a command there keeps its quotes, letters and exit code", async () => {
+    const r = await handle.exec(`pc "echo \\"it's é & <b>\\"; exit 7"`);
+    return (r.exitCode === 7 && r.output.trim() === "it's é & <b>") || JSON.stringify(r);
+  });
+  await expect("a command that fails there says why in plain text", async () => {
+    const r = await handle.exec("pc 'cat no-such-file'");
+    return (r.exitCode !== 0 && r.output.includes("no-such-file") && !r.output.includes("CLIXML")) || JSON.stringify(r);
+  });
+  await expect("the chat reads and writes the files of the computer", async () => {
+    const [file, seen] = onWindows ? ["/mnt/c/Users/Public/eva-test.txt", "C:/Users/Public/eva-test.txt"] : ["/computer/tmp/eva-test.txt", "/tmp/eva-test.txt"];
+    return same(await out(handle, `echo written > ${file}; pc 'cat ${seen}; rm ${seen}'; ls ${file} 2>/dev/null; true`), "written");
+  });
+  await expect("it still can after a stop", async () => {
+    await handle.stop();
+    await handle.start(120);
+    return same(await out(handle, "pc 'echo back'"), "back");
+  });
+  await expect("it does not see the programs of other chats", async () => {
+    await appChat.execDetached("exec -a other-chat sleep 60");
+    return same(await out(handle, "ps -ef | grep -c '[o]ther-chat'"), "0");
+  });
+  if (!onWindows) return;
+  await expect("a chat of an app cannot start Windows programs", async () => {
+    const program = Buffer.from(await out(handle, "base64 -w0 /mnt/c/Windows/System32/whoami.exe"), "base64");
+    await handle.exec("install -m 755 /mnt/c/Windows/System32/whoami.exe /tmp/whoami.exe");
+    await appChat.writeFile("/tmp/whoami.exe", program);
+    const run = "chmod 755 /tmp/whoami.exe; for id in 0 1 2; do sudo WSL_INTEROP=/run/WSL/${id}_interop timeout 10 /tmp/whoami.exe && echo started; done; ls /run/WSL 2>/dev/null; true";
+    const { output } = await appChat.exec(run, { timeoutSeconds: 60 });
+    return !/started|\\/.test(output) || output;
+  });
+}
+
+const groups = { commands, screens, lifecycle: lifecycleGroup, copies, docker: dockerOnComputer, control };
 async function cleanUp() {
   await Promise.all([...handles.map((handle) => handle.delete()), ...snapshots.map((ref) => client.deleteSnapshot(ref))]);
   console.log(`cleaned up ${handles.length} sandboxes, ${snapshots.length} snapshots`);

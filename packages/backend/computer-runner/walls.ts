@@ -60,7 +60,7 @@ ${SETUP_SCRIPTS["keep-running"]}KEEP_RUNNING
 for file in /mnt/?/Users/*/AppData/Local/Eva/keep-running.ps1; do
   [ ! -f "$file" ] || cmp -s /tmp/keep-running.ps1 "$file" || { cp /tmp/keep-running.ps1 "$file.new" && mv "$file.new" "$file"; } || true
 done
-find /usr/local/bin/eva-* -newer /var/run/docker.pid | grep -q . || exit ${NOTHING_TO_DO}`;
+find /usr/local/bin/eva-* /etc/wsl.conf -newer /var/run/docker.pid | grep -q . || exit ${NOTHING_TO_DO}`;
 
 /**
  * Gives Eva's own Linux on Windows, and Eva's script beside it, the newest version. True

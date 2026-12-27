@@ -3,13 +3,8 @@ set -eu
 __WSL_LINUX__
 mkdir -p /eva
 rm -f /eva/removed
-
-# Linux programs in this distribution cannot start Windows programs.
-cat >/etc/wsl.conf <<'CONF'
-[interop]
-enabled=false
-appendWindowsPath=false
-CONF
+# The set-up starts this Linux again itself, so eva-run must not do it now.
+touch /eva/started-again
 
 # On a second run of the setup, Docker already runs.
 started=

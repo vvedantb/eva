@@ -72,6 +72,8 @@ export interface SandboxCreateParams {
   snapshot?: string;
   forkFrom?: string;
   computerId?: string;
+  /** The chat may do on that computer what its person may do. Only for a chat of its owner. */
+  controlsComputer?: boolean;
   image?: string;
   envVars: Record<string, string>;
   lifecycle: SandboxLifecycleParams;

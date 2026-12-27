@@ -320,6 +320,7 @@ export class ComputerSandboxClient implements SandboxClient {
     await handle.create({
       ...container,
       ...(source ? { copyOf: source.name } : {}),
+      ...(params.controlsComputer ? { controlsComputer: true } : {}),
     });
     return handle;
   }

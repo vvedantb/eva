@@ -1841,7 +1841,7 @@ export const computerInstallStepValidator = v.union(
 
 /**
  * `refusedVersion` is a connector version that did not work there, so an older
- * one runs.
+ * one runs. `controllable` means that a chat can run commands on the computer itself.
  */
 export const computerFields = {
   userId: v.id("users"),
@@ -1853,6 +1853,7 @@ export const computerFields = {
       platform: v.string(),
       vcpus: v.number(),
       memoryGb: v.number(),
+      controllable: v.optional(v.boolean()),
     }),
   ),
   setup: v.optional(

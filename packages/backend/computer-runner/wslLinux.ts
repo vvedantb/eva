@@ -24,6 +24,17 @@ const RUN = `#!/bin/sh
 # Only a keep-running.ps1 that can shrink the disk file of this Linux gives its size.
 if [ -n "$1" ]; then echo "$1" >/eva/disk-size; else rm -f /eva/disk-size; fi
 rm -f /eva/shrink
+
+# A chat that controls the computer starts Windows programs through this socket. WSL
+# reads wsl.conf only when this Linux starts, so after a change it starts again, once.
+if [ -S "$WSL_INTEROP" ]; then
+  echo "$WSL_INTEROP" >/eva/interop
+  rm -f /eva/started-again
+else
+  rm -f /eva/interop
+  [ -f /eva/started-again ] || { touch /eva/started-again; sync; reboot -f; }
+fi
+
 start() { rm -f /var/run/docker.pid; "$@" >/var/log/dockerd.log 2>&1 & }
 
 start unshare -m perl /usr/local/bin/eva-clean-mounts dockerd
@@ -49,13 +60,15 @@ exit 1
 export const WSL_LINUX = `for tool in dockerd docker perl; do
   command -v $tool >/dev/null || { apk add --no-cache docker-engine docker-cli perl >/dev/null; break; }
 done
+# Only a program with the socket of WSL can start Windows programs. A chat does not see it.
+printf '[interop]\nenabled=true\nappendWindowsPath=false\n' >/etc/wsl.conf.new
 cat >/usr/local/bin/eva-clean-mounts.new <<'CLEAN'
 ${CLEAN_MOUNTS}CLEAN
 # WSL stops a distribution with no process, so this one stays in the foreground.
 cat >/usr/local/bin/eva-run.new <<'RUN'
 ${RUN}RUN
 chmod +x /usr/local/bin/eva-run.new
-for file in /usr/local/bin/eva-clean-mounts /usr/local/bin/eva-run; do
+for file in /usr/local/bin/eva-clean-mounts /usr/local/bin/eva-run /etc/wsl.conf; do
   if cmp -s $file.new $file; then rm $file.new; else mv $file.new $file; fi
 done
 `;
