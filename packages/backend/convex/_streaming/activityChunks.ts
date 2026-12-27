@@ -17,7 +17,9 @@ function parseSteps(activity: string) {
 /**
  * Splits a serialized step list into full chunks and the steps after them.
  * Chunks follow step positions, so a new, changed or trimmed step alters only
- * its own chunk. Text that is not a step list stays whole in `tail`.
+ * its own chunk. Only the oversized start of the last group becomes chunks too,
+ * so a small new step leaves the large one untouched. Text that is not a step
+ * list stays whole in `tail`.
  */
 export function splitActivity(activity: string): {
   chunks: string[];
@@ -32,8 +34,6 @@ export function splitActivity(activity: string): {
   for (let at = 0; at < settled; at += STEPS_PER_CHUNK) {
     chunks.push(JSON.stringify(steps.slice(at, at + STEPS_PER_CHUNK)));
   }
-  // Keep full groups stable. Spill only the oversized prefix of the last
-  // group, so appending a small step leaves the large one untouched.
   let start = settled;
   let bytes = 2;
   for (let i = settled; i < steps.length; i++) {
