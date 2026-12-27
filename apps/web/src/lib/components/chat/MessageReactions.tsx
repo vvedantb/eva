@@ -1,7 +1,13 @@
 import { api, type Id } from "@eva/backend";
 import type { MessageReactionControl } from "@eva/shared/messageReactionMutations";
-import { EVA_REACTOR, type MessageReactionGroup } from "@eva/shared/messageReactions";
+import {
+  EVA_REACTOR,
+  orderedReactors,
+  type MessageReactionGroup,
+} from "@eva/shared/messageReactions";
+import { UserInitials } from "@eva/shared/user-initials";
 import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@vvedantb/ui";
+import { IconEva } from "@vvedantb/ui/brand";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 
 /** The reactions on a message, one chip each. A click adds or removes your own. */
@@ -36,7 +42,7 @@ export function MessageReactions({
             </button>
           </TooltipTrigger>
           <TooltipContent>
-            <ReactorNames group={group} />
+            <ReactorList group={group} />
           </TooltipContent>
         </Tooltip>
       ))}
@@ -44,17 +50,40 @@ export function MessageReactions({
   );
 }
 
-function ReactorNames({ group }: { group: MessageReactionGroup<Id<"users">> }) {
+function ReactorList({ group }: { group: MessageReactionGroup<Id<"users">> }) {
   const viewerId = useQuery(api.auth.me);
-  const ids = group.by.flatMap((id) =>
-    id === EVA_REACTOR || id === viewerId ? [] : [id],
-  );
+  const ids = group.by.flatMap((id) => (id === EVA_REACTOR ? [] : [id]));
   const people = useQuery(api.users.getMany, ids.length > 0 ? { ids } : "skip");
-  if (ids.length > 0 && people === undefined) return group.label;
-  const names = [
-    ...(group.mine ? ["You"] : []),
-    ...(group.by.includes(EVA_REACTOR) ? ["Eva"] : []),
-    ...(people ?? []).map((user) => user.fullName ?? user.firstName ?? "Someone"),
-  ];
-  return <span data-pii>{new Intl.ListFormat("en").format(names)}</span>;
+
+  return (
+    <div className="flex flex-col gap-1.5 py-0.5 text-xs">
+      <span className="font-medium">Reactions</span>
+      {orderedReactors(group.by, viewerId).map((id) => {
+        const person = people?.find((user) => user._id === id);
+        const name =
+          id === EVA_REACTOR
+            ? "Eva"
+            : id === viewerId
+              ? "You"
+              : (person?.fullName ?? person?.firstName ?? "Someone");
+        return (
+          <span key={id} className="flex items-center gap-2">
+            <span className="flex size-5 shrink-0 items-center justify-center">
+              {id === EVA_REACTOR ? (
+                <IconEva title="Eva" size={20} />
+              ) : person ? (
+                <UserInitials
+                  user={person}
+                  size="sm"
+                  hideLastSeen
+                  disableProfileCard
+                />
+              ) : null}
+            </span>
+            <span data-pii={id === EVA_REACTOR ? undefined : true}>{name}</span>
+          </span>
+        );
+      })}
+    </div>
+  );
 }
