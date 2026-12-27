@@ -41,6 +41,7 @@ const TUNNEL_TIMEOUT_MS = 60_000;
 const DEFAULT_EXEC_SECONDS = 540;
 const EXEC_GRACE_MS = 15_000;
 const WRITE_CHUNK_BYTES = 480_000;
+const DEFAULT_VCPUS = 4;
 const IN_OWN_FOLDER_PREFIX = "eva-folder-";
 
 interface Place {
@@ -304,9 +305,14 @@ export class ComputerSandboxClient implements SandboxClient {
         "This app limits which hosts its sandboxes can reach, and Eva cannot apply that limit on a computer. Use a cloud sandbox.",
       );
     }
+    const vcpus = params.vcpus ?? DEFAULT_VCPUS;
     const place = { computerId, name: `eva-${randomBytes(6).toString("hex")}` };
     const handle = new ComputerSandboxHandle(place, this.transport);
-    const container = { labels: { ...labels, [COMPUTER_CONTAINER_LABEL]: computerId } };
+    const container = {
+      vcpus,
+      memoryGb: vcpus * 2,
+      labels: { ...labels, [COMPUTER_CONTAINER_LABEL]: computerId },
+    };
     if (snapshot) {
       await handle.restore({ ...container, snapshot: snapshot.name });
       return handle;

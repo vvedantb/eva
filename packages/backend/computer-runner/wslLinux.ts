@@ -46,7 +46,9 @@ exit 1
  * be in use, so a new one takes the place of the old one whole, and only when it differs:
  * the connector compares their times with the start of Docker.
  */
-export const WSL_LINUX = `apk add --no-cache docker-engine docker-cli perl >/dev/null
+export const WSL_LINUX = `for tool in dockerd docker perl; do
+  command -v $tool >/dev/null || { apk add --no-cache docker-engine docker-cli perl >/dev/null; break; }
+done
 cat >/usr/local/bin/eva-clean-mounts.new <<'CLEAN'
 ${CLEAN_MOUNTS}CLEAN
 # WSL stops a distribution with no process, so this one stays in the foreground.

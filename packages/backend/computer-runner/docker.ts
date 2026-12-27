@@ -13,6 +13,7 @@ import { chatWalls, restartWslLinux, updateWslLinux } from "./walls";
 const SUBNET_TRIES = 12;
 const PROCESSORS_KEPT_FREE = 1;
 const MEMORY_FOR_CHATS = 0.8;
+const ENDS_BEFORE_DOCKER = 500;
 const TAR_BLOCK = 512;
 const EXEC_FRAME_HEADER = 8;
 
@@ -445,6 +446,7 @@ async function createStarted(
         Init: true,
         NetworkMode: name,
         ShmSize: 1024 ** 3,
+        OomScoreAdj: ENDS_BEFORE_DOCKER,
         Mounts: [
           { Type: "volume", Source: name, Target: DOCKER_DATA, VolumeOptions: { Labels: labels } },
           ...(layersVolume ? [{ Type: "volume", Source: layersVolume, Target: SHARED_LAYERS, ReadOnly: true }] : []),
@@ -467,7 +469,9 @@ export async function start(name: string): Promise<void> {
   if (HostConfig.SecurityOpt?.length && !(await allowsDocker())) {
     throw new Error("This chat has its own Docker, and the computer cannot keep it inside now. Restart the computer, then try again.");
   }
-  if (HostConfig.Memory > 0 && !State.Running) await call("POST", `/containers/${name}/update`, await chatLimits());
+  if (HostConfig.Memory > 0 && !State.Running) {
+    await call("POST", `/containers/${name}/update`, await chatLimits()).catch((error) => console.error(`limits of ${name}: ${error}`));
+  }
   await call("POST", `/containers/${name}/start`);
 }
 

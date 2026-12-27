@@ -22,6 +22,8 @@ export type ComputerInstallStep = z.infer<typeof computerProgressSchema>["step"]
 const target = { name: z.string().regex(/^eva-[a-z0-9]+$/) };
 const newContainer = {
   ...target,
+  vcpus: z.number(),
+  memoryGb: z.number(),
   labels: z.record(z.string(), z.string()),
 };
 const snapshot = z.string().regex(/^snap[a-f0-9]+$/);

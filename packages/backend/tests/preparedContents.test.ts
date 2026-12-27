@@ -48,7 +48,7 @@ function collect(): PreparedContents | null {
   const output = join(folder, "contents.json");
   writeFileSync(script, CONTENTS_COLLECTOR);
   const { exitCode, stderr } = Bun.spawnSync([Bun.which("node") ?? "node", "--no-warnings", script, join(folder, "repo"), output], {
-    env: { HOME: folder, PATH: `${join(folder, "bin")}:/usr/bin:/bin` },
+    env: { HOME: folder, PATH: join(folder, "bin") },
   });
   if (exitCode !== 0) throw new Error(stderr.toString());
   return parseContents(readFileSync(output, "utf8"));

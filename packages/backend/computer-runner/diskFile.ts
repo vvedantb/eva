@@ -1,4 +1,4 @@
-import { readFile, statfs, writeFile } from "node:fs/promises";
+import { readFile, rm, statfs, writeFile } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 
 const FOLDER = "/eva";
@@ -20,9 +20,13 @@ export async function hasLargeFreeFile(folder = FOLDER): Promise<boolean> {
   return Number(told) - used > WORTH_IT_BYTES;
 }
 
-/** Ends Eva's Linux, and so this program too. Both are back when the file is smaller. */
+/**
+ * Ends Eva's Linux, and so this program too. Both are back when the file is smaller. When
+ * nothing ends, the scripts there are older than they said, so this does not ask again.
+ */
 export async function shrinkFile(): Promise<never> {
   await writeFile(`${FOLDER}/shrink`, "");
   await wait(ANSWER_MS);
+  await rm(`${FOLDER}/disk-size`, { force: true });
   process.exit(0);
 }

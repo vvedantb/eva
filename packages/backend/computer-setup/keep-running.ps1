@@ -33,13 +33,13 @@ function Remove-Eva {
 function Compress-Disk {
   & $wsl --terminate Eva
   & $wsl --manage Eva --compact
-  Set-Content $shrunk (Get-Date)
+  Set-Content $shrunk $(if ($LASTEXITCODE -eq 0) { '0' } else { '' })
 }
 
-# Linux counts from this size. After a try it counts from zero for a week, because a
-# try takes minutes, and an old WSL cannot do it.
+# Linux counts from this size, and does not ask when there is none. For a week after a
+# try it counts from zero. When the try failed, for example with an old WSL, it rests.
 function Get-DiskSize {
-  if ((Test-Path $shrunk) -and (Get-Item $shrunk).LastWriteTime -gt (Get-Date).AddDays(-7)) { return 0 }
+  if ((Test-Path $shrunk) -and (Get-Item $shrunk).LastWriteTime -gt (Get-Date).AddDays(-7)) { return Get-Content $shrunk }
   (Get-Item $disk).Length
 }
 
