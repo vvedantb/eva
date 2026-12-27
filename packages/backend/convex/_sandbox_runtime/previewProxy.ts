@@ -52,7 +52,7 @@ export const SCRIPT_VERSION = createHash("sha256")
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
-interface PreviewProxyAuthParams {
+export interface PreviewProxyAuthParams {
   publicKeyJwk: JWK;
   sandboxId: string;
   repoId: string;
@@ -1886,7 +1886,8 @@ export async function stopPreviewNavigationProxy(
   await execHandle(sandbox, stopProxyCommand(proxyPort), 15, "/tmp");
 }
 
-async function launchProxy(
+/** Ends whatever holds the proxy port, and starts the proxy there. */
+export async function launchProxy(
   sandbox: SandboxHandle,
   targetPort: number,
   proxyPort: number,

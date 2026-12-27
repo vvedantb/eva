@@ -57,6 +57,7 @@ import {
   runStartupCommandsDirect,
   type StartupRerun,
 } from "./execution";
+import { guardAppPort } from "./previewGuard";
 import { resolveVercelConsoleDevCommand } from "./vercelAppPorts";
 import type { GenericActionCtx } from "convex/server";
 import { startDesktopWithChrome } from "./desktop";
@@ -70,24 +71,28 @@ import {
 
 export async function launchPreviewDevServer(
   handle: SandboxHandle,
-  ownerKey: string,
-  devCommand: string,
-  devPort: number,
-  rootDir: string,
-  dir: string = WORKSPACE_DIR,
+  app: {
+    sandboxId: string;
+    repoId: Id<"githubRepos">;
+    ownerKey: string;
+    devCommand: string;
+    devPort: number;
+    rootDir: string;
+  },
 ): Promise<void> {
   const resolved = await resolveVercelConsoleDevCommand(
     handle,
-    rootDir,
-    devPort,
-    devCommand,
+    app.rootDir,
+    app.devPort,
+    app.devCommand,
   );
+  await guardAppPort(handle, app, app.devPort, resolved.listenPort);
   await launchDevServerInConsole(
     handle,
-    ownerKey,
+    app.ownerKey,
     resolved.devCommand,
     resolved.listenPort,
-    dir,
+    WORKSPACE_DIR,
   );
 }
 
