@@ -5,7 +5,7 @@ import {
   chatTurnFlagsForRepos,
   sessionIsExecuting,
 } from "./_chat/turnProjection";
-import { gatherAccessibleRepos } from "./_githubRepos/helpers";
+import { gatherAppsAndComputers } from "./_githubRepos/helpers";
 import { repoLabel, sessionWebPath } from "./_mobile/chatTarget";
 import { listRepoSessionsByArchive } from "./_sessions/archive";
 import { prStateValidator, sessionStatusValidator } from "./validators";
@@ -55,7 +55,7 @@ export const listChats = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
+    const repos = await gatherAppsAndComputers(ctx.db, ctx.userId, false);
     const perRepo = await Promise.all(
       repos.map(async (repo) => {
         const sessions = await listRepoSessionsByArchive(

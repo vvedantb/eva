@@ -738,6 +738,7 @@ export const sessionFields = {
   forkSourceSandboxId: v.optional(v.string()),
   forkRestartsSource: v.optional(v.boolean()),
   computerId: v.optional(v.id("computers")),
+  controlsComputer: v.optional(v.boolean()),
   ownFolder: v.optional(v.string()),
   groupingProjectId: v.optional(v.id("projects")),
 };
@@ -916,6 +917,7 @@ export const githubRepoFields = {
   logoReadAt: v.optional(v.number()),
   label: v.optional(v.string()),
   connectors: v.optional(v.array(repoConnectorSettingValidator)),
+  computerId: v.optional(v.id("computers")),
 };
 
 export const teamFields = {
@@ -1878,6 +1880,7 @@ export const computerFields = {
     }),
   ),
   createdAt: v.number(),
+  repoId: v.optional(v.id("githubRepos")),
   folders: v.optional(v.array(computerFolderValidator)),
   refusedVersion: v.optional(v.string()),
 };

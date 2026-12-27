@@ -7,6 +7,7 @@ import { internal } from "./_generated/api";
 import { importJWK, jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
 import { SANDBOX_JWT_ISSUER } from "./sandboxAuthConfig";
+import { EVA_CONTROLS_COMPUTER_CLAIM } from "./_auth/computerControl";
 import {
   EVA_MCP_CLAIM,
   EVA_READ_ONLY_GIT_CLAIM,
@@ -33,8 +34,11 @@ export type SandboxJwtPurpose = "vm" | "mcp";
 export async function signSandboxUserJwt(
   clerkId: string,
   purpose: SandboxJwtPurpose,
-  readOnlyGit = false,
-  renewable = false,
+  { readOnlyGit, controlsComputer, renewable }: {
+    readOnlyGit?: boolean;
+    controlsComputer?: string;
+    renewable?: boolean;
+  } = {},
 ): Promise<string> {
   const privateKeyJwk = sandboxPrivateJwkSchema.parse(
     JSON.parse(requiredEnv("SANDBOX_JWT_PRIVATE_KEY")),
@@ -45,6 +49,7 @@ export async function signSandboxUserJwt(
     sub: clerkId,
     ...(purpose === "mcp" ? { [EVA_MCP_CLAIM]: true } : {}),
     ...(readOnlyGit ? { [EVA_READ_ONLY_GIT_CLAIM]: true } : {}),
+    ...(controlsComputer ? { [EVA_CONTROLS_COMPUTER_CLAIM]: controlsComputer } : {}),
   };
   return await new SignJWT(claims)
     .setProtectedHeader({ alg: "ES256", kid })
@@ -65,6 +70,7 @@ export const mintSandboxSessionTokens = internalAction({
     entityKind: v.optional(v.literal("session")),
     chatId: v.optional(v.string()),
     readOnlyGit: v.optional(v.boolean()),
+    controlsComputer: v.optional(v.id("computers")),
   },
   returns: v.object({
     sandboxToken: v.string(),
@@ -92,8 +98,11 @@ export const mintSandboxSessionTokens = internalAction({
     const sandboxToken = await signSandboxUserJwt(
       clerkId,
       "vm",
-      args.readOnlyGit === true,
-      Boolean(args.session && args.entityId),
+      {
+        readOnlyGit: args.readOnlyGit,
+        controlsComputer: args.controlsComputer,
+        renewable: Boolean(args.session && args.entityId),
+      },
     );
     let renewal: string | undefined;
     if (args.session && args.entityId) {
@@ -102,7 +111,7 @@ export const mintSandboxSessionTokens = internalAction({
       ), "ES256");
       renewal = await new SignJWT({
         ...args.session, repoId: args.repoId, sessionId: args.entityId,
-        readOnlyGit: args.readOnlyGit === true,
+        readOnlyGit: args.readOnlyGit === true, controlsComputer: args.controlsComputer,
       })
         .setSubject(clerkId)
         .setProtectedHeader({ alg: "ES256" })
@@ -156,6 +165,7 @@ const renewalClaims = z.object({
   repoId: z.string(),
   attempt: z.number(),
   readOnlyGit: z.boolean(),
+  controlsComputer: z.string().optional(),
   exp: z.number(),
 });
 
@@ -175,6 +185,6 @@ export const renewVm = action({
       attempt: claims.attempt, clerkId: claims.sub,
     });
     if (!allowed) throw new Error("Sandbox session has ended");
-    return signSandboxUserJwt(claims.sub, "vm", claims.readOnlyGit, true);
+    return signSandboxUserJwt(claims.sub, "vm", { ...claims, renewable: true });
   },
 });

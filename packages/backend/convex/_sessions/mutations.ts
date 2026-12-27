@@ -46,6 +46,7 @@ import {
 } from "./owner";
 import { isPersonCalling } from "../_auth/sandboxIdentity";
 import { claimComputer } from "../_computers/access";
+import { claimControl } from "../_computers/ownApp";
 import { ensureOwnerChat } from "./ownedSession";
 import { loadOwnerEntityWithAccess, ownerChatRefValidator } from "./queries";
 import {
@@ -129,7 +130,13 @@ export async function createSession(
   }
   const installDependencies =
     args.installDependencies ?? group?.installDependencies ?? true;
-  const computerId = await claimComputer(ctx, args.computerId);
+  if (repo.computerId !== undefined && linkedRepos.length > 0) {
+    throw new Error("A chat that works on your computer itself has no other apps.");
+  }
+  const computerId =
+    repo.computerId === undefined
+      ? await claimComputer(ctx, args.computerId)
+      : await claimControl(ctx, repo.computerId);
   const spawnedFrom =
     args.fromSessionId === undefined
       ? null
@@ -168,6 +175,7 @@ export async function createSession(
     numId,
     baseBranch,
     computerId,
+    ...(repo.computerId === undefined ? {} : { controlsComputer: true }),
     ...(args.stackOnPrNumber !== undefined
       ? { stackOnPrNumber: args.stackOnPrNumber }
       : {}),

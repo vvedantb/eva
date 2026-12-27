@@ -116,7 +116,6 @@ import { insertTurnFollowUp } from "../_messages/replies";
 import { showLimitedAnswerInChat } from "../_messages/commentAnswers";
 import {
   isReadOnlySandboxOwner,
-  isStandaloneSession,
   sessionOwner,
 } from "./owner";
 import { newestChatRow, newestChatRows } from "../_messages/taskEvents";
@@ -855,7 +854,7 @@ export const getSessionData = internalQuery({
       attachmentStorageIds: triggeringUserMessage?.attachmentStorageIds,
       linkedRepoCount: session.linkedRepoCount,
       sandboxSetupPending: session.sandboxSetupPending === true,
-      ownsPullRequests: isStandaloneSession(session),
+      ownsPullRequests: sessionOwner(session).kind === "standalone",
       projectTask: sessionOwner(session).kind === "task",
       readOnlyGit: isReadOnlySandboxOwner(sessionOwner(session)),
     };

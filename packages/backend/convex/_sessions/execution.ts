@@ -10,6 +10,7 @@ import {
 } from "../_generated/server";
 import { workflow } from "../workflowManager";
 import { authAction, authMutation, hasSessionAccess } from "../functions";
+import { assertMayInstruct } from "../_auth/computerControl";
 import { isPersonCalling } from "../_auth/sandboxIdentity";
 import { isFromPerson } from "../_messages/chatPost";
 import {
@@ -642,6 +643,7 @@ export const sendFromMcp = internalMutation({
     const chatId = ctx.db.normalizeId("sessionChats", args.chatId);
     if (!chatId) throw new Error("Chat not found");
     const context = await getSessionChatWithAccess(ctx.db, chatId, user._id);
+    if (args.systemSender === undefined) await assertMayInstruct(ctx, context.session);
     const coordinatorLink = args.coordinatorTask
       ? await coordinatorLinkToTask(ctx.db, args.coordinatorTask)
       : undefined;

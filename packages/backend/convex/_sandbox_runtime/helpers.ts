@@ -630,6 +630,8 @@ export async function signAndLaunchScript(
       readOnlyGit:
         opts.readOnlyGit === true ||
         (launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession))),
+      controlsComputer:
+        launchSession?.controlsComputer === true ? launchSession.computerId : undefined,
       ...(launchSession ? { entityKind: "session" as const } : {}),
     },
   );

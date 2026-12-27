@@ -9,6 +9,7 @@ import {
   findSiblingRepos,
   findSiblingsOf,
   gatherAccessibleRepos,
+  gatherAppsAndComputers,
   githubRepoValidator,
   githubRepoWithLogoValidator,
   findRepoByPath,
@@ -17,6 +18,7 @@ import {
   getAIProviderAvailability,
   PROVIDER_PRIMARY_AUTH_KEY,
 } from "../validators";
+import { teamForKeys } from "./teamForKeys";
 import { resolveLogoUrl } from "./logo";
 import { activeStandaloneSessions } from "../_sessions/owner";
 import { listTeammateUserIds } from "../_userProviderAccounts/sharing";
@@ -55,6 +57,14 @@ export const list = authQuery({
   },
 });
 
+/** `list`, and the user's own computers, for everything that shows or starts chats. */
+export const listWithComputers = authQuery({
+  args: {},
+  returns: v.array(githubRepoWithLogoValidator),
+  handler: async (ctx) =>
+    await attachLogoUrls(ctx.storage, await gatherAppsAndComputers(ctx.db, ctx.userId, false)),
+});
+
 export const listActiveSessionStarters = authQuery({
   args: {},
   returns: v.array(
@@ -64,7 +74,7 @@ export const listActiveSessionStarters = authQuery({
     }),
   ),
   handler: async (ctx) => {
-    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
+    const repos = await gatherAppsAndComputers(ctx.db, ctx.userId, false);
     const perRepo = await Promise.all(
       repos.map(async (repo) => {
         const sessions = await activeStandaloneSessions(ctx.db, repo._id).take(64);
@@ -139,7 +149,7 @@ export const getProviderAvailability = authQuery({
       .query("repoEnvVars")
       .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
       .first();
-    const { teamId } = repo;
+    const teamId = await teamForKeys(ctx.db, repo);
     const teamEnvDoc = teamId
       ? await ctx.db
           .query("teamEnvVars")
@@ -214,7 +224,7 @@ export const getTeamIdForRepo = internalQuery({
     const repo = await ctx.db.get(normalizedId);
     if (!repo) return null;
 
-    return repo.teamId ?? null;
+    return (await teamForKeys(ctx.db, repo)) ?? null;
   },
 });
 

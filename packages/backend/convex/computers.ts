@@ -19,6 +19,7 @@ import {
 import { chatCounts, chatsAwakeOn, computersOf, getOwnComputer } from "./_computers/access";
 import { awaitsUpdate, connectorOf } from "./_computers/connector";
 import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
+import { ensureOwnApp } from "./_computers/ownApp";
 import { dropSnapshots, preparedRepoValidator, preparedRepos } from "./_computers/snapshots";
 import { findMainChat } from "./_sessionChats/helpers";
 import { isSessionArchived } from "./_sessions/archive";
@@ -60,6 +61,7 @@ export const list = authQuery({
     v.object({
       _id: v.id("computers"),
       name: v.string(),
+      repoId: computerFields.repoId,
       system: computerFields.system,
       setup: computerFields.setup,
       lastSeenAt: v.optional(v.number()),
@@ -79,11 +81,12 @@ export const list = authQuery({
   handler: async (ctx) => {
     const rows = await computersOf(ctx.db, ctx.userId);
     return await Promise.all(rows.map(async (computer) => {
-      const { _id, name, system, setup, lastSeenAt, usage, createdAt } = computer;
+      const { _id, name, repoId, system, setup, lastSeenAt, usage, createdAt } = computer;
       const [counts, repos] = await Promise.all([chatCounts(ctx, computer), preparedRepos(ctx, _id)]);
       return {
         _id,
         name,
+        repoId,
         system,
         setup,
         lastSeenAt,
@@ -162,9 +165,11 @@ export const rename = authMutation({
   args: { computerId: v.id("computers"), name: v.string() },
   returns: v.null(),
   handler: async (ctx, { computerId, name }) => {
-    await getOwnComputer(ctx.db, computerId, ctx.userId);
+    const { repoId } = await getOwnComputer(ctx.db, computerId, ctx.userId);
     const trimmed = name.trim().slice(0, 60);
-    if (trimmed) await ctx.db.patch(computerId, { name: trimmed });
+    if (!trimmed) return null;
+    await ctx.db.patch(computerId, { name: trimmed });
+    if (repoId) await ctx.db.patch(repoId, { label: trimmed });
     return null;
   },
 });
@@ -372,8 +377,9 @@ export const heartbeat = mutation({
     const wasOnline = Date.now() - (computer.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
     const wasUsable = computer.setup?.kind === "ready" && wasOnline;
     await ctx.db.patch(computer._id, { ...report, lastSeenAt: Date.now() });
-    if (!wasUsable && report.setup?.kind === "ready") {
-      await startWaitingChats(ctx, computer._id);
+    if (report.setup?.kind === "ready") {
+      if (report.system?.controllable === true) await ensureOwnApp(ctx, computer);
+      if (!wasUsable) await startWaitingChats(ctx, computer._id);
     }
     return wasOnline ? [] : await closedSandboxesOn(ctx, computer._id);
   },

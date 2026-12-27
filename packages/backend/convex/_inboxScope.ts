@@ -1,7 +1,7 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { DatabaseWriter, MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { gatherAccessibleRepos } from "./_githubRepos/helpers";
+import { gatherAppsAndComputers } from "./_githubRepos/helpers";
 import { inboxEmails } from "./_automations/inbox";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
@@ -18,7 +18,7 @@ function scopeFor(db: DatabaseWriter, userId: Id<"users">) {
 export async function buildInboxScope(db: DatabaseWriter, userId: Id<"users">) {
   const [user, existing] = await Promise.all([db.get(userId), scopeFor(db, userId)]);
   if (!user?.clerkId || existing) return;
-  const repos = await gatherAccessibleRepos(db, userId, false);
+  const repos = await gatherAppsAndComputers(db, userId, false);
   const emails = await Promise.all(repos.map(repo => inboxEmails(db, repo, userId)));
   await db.insert("inboxScopes", {
     userId,

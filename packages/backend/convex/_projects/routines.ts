@@ -27,6 +27,7 @@ import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits
 import { ensureOwnerChat, loadOwnerEntity } from "../_sessions/ownedSession";
 import {
   assertStandaloneSession,
+  assertWorksOnCode,
   ownedSessionOwnerValidator,
   type OwnedSessionOwner,
   type OwnerEntity,
@@ -112,6 +113,7 @@ async function assertRoutinesEditable(
     return;
   }
   assertStandaloneSession(entity.session, "have its own routines");
+  assertWorksOnCode(entity.session, "have routines");
   await assertTaskNotArchived(db, entity.session);
 }
 

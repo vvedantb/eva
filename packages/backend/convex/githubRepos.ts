@@ -8,6 +8,7 @@ export {
   getByOwnerAndName,
   findAccessibleIdByOwnerAndName,
   getTeamIdForRepo,
+  listWithComputers,
   getLogoUrl,
   listByTeam,
   listSiblingApps,

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import {
   internalMutation,
   internalQuery,
@@ -192,6 +193,9 @@ export const countDeadSandboxes = internalQuery({
   },
 });
 
+const isApp = ({ computerId }: Doc<"githubRepos">) => computerId === undefined;
+
+/** Every app that Eva can keep sandboxes and snapshots for. */
 export const listGithubRepoIds = internalQuery({
   args: {},
   returns: v.array(v.id("githubRepos")),
@@ -201,7 +205,7 @@ export const listGithubRepoIds = internalQuery({
         .query("githubRepos")
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    return repos.map((repo) => repo._id);
+    return repos.filter(isApp).map((repo) => repo._id);
   },
 });
 
@@ -220,6 +224,6 @@ export const listVisibleGithubRepoIds = internalQuery({
         .query("githubRepos")
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    return repos.filter((repo) => repo.hidden !== true).map((repo) => repo._id);
+    return repos.filter((repo) => isApp(repo) && repo.hidden !== true).map((repo) => repo._id);
   },
 });

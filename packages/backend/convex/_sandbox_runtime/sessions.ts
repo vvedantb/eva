@@ -1,6 +1,6 @@
 "use node";
 
-import { aveSandboxEnv } from "../_ave/sandboxEnv";
+import { loginEnv } from "../_sandbox/loginEnv";
 import { measureServer } from "../_measure";
 import { v } from "convex/values";
 import { formatDurationMsShort } from "@eva/shared/duration";
@@ -689,12 +689,9 @@ async function prepareSessionSandboxInternal(
   ]);
   const rootDir = repo?.rootDirectory ?? "";
   const computerId = launchSession?.computerId;
-  const profile = {
-    ...sessionSandboxProfile(launchSession ? sessionOwner(launchSession) : undefined),
-    computerId,
-  };
-  const readOnly =
-    launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession));
+  const owner = launchSession ? sessionOwner(launchSession) : undefined;
+  const profile = { ...sessionSandboxProfile(owner), computerId };
+  const readOnly = owner !== undefined && isReadOnlySandboxOwner(owner);
   completedSteps.push({
     type: "tool",
     label: "Loading repository config...",
@@ -939,7 +936,7 @@ async function prepareSessionSandboxInternal(
         snapshotName: computerId ? (computerSnapshot ?? undefined) : resolvedContext.snapshotName,
       }
     : {
-        sandboxEnvVars: aveSandboxEnv(resolvedContext.sandboxEnvVars),
+        sandboxEnvVars: loginEnv(resolvedContext.sandboxEnvVars, owner?.kind),
         snapshotName: undefined,
       };
   const forkFrom =
