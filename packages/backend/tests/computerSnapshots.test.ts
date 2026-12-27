@@ -165,6 +165,23 @@ describe("repos that a person's computer prepares", () => {
     expect(await cleaned()).toEqual(["container-of-snap-2", "snap-1"]);
   });
 
+  test("a snapshot that lacks something is built again after a day, not after a week", async () => {
+    const { t, row, chatEnds, newChat, build } = await fixture();
+    await newChat();
+    await chatEnds();
+    await build("snap-1");
+    const nextChatAfterTwoDays = async (warning?: string) => {
+      const { _id: id, ready } = await row();
+      if (!ready) throw new Error("No snapshot");
+      const builtAt = Date.now() - 2 * DAY_MS;
+      await t.run((ctx) => ctx.db.patch(id, { ready: { ...ready, builtAt, warning } }));
+      expect(await newChat()).toBe("snap-1");
+      return (await row()).build.kind;
+    };
+    expect(await nextChatAfterTwoDays()).toBe("idle");
+    expect(await nextChatAfterTwoDays("a start command failed")).toBe("waiting");
+  });
+
   test("a computer builds one repo at a time", async () => {
     const { rows, otherRepoId, chatEnds, newChat, advance } = await fixture();
     await newChat();
