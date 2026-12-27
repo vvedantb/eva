@@ -100,7 +100,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
 import { ComputerPicker } from "@/lib/components/computers/ComputerPicker";
-import { FolderPicker } from "@/lib/components/computers/FolderPicker";
 import {
   choiceOfPlace,
   COMPUTER_CLOCK_MS,
@@ -647,9 +646,8 @@ export function NewWorkForm({
   const now = useNow(COMPUTER_CLOCK_MS);
   const knownPlace = canUseComputer ? livePlace(pickedPlace, computers, defaultChoice, now) : IN_CLOUD;
   const place = knownPlace ?? IN_CLOUD;
-  const inOwnFolder = place.kind === "computer" && place.folder !== null;
   const stackOnPrNumber =
-    stack !== null && !inOwnFolder && baseBranch === stack.headRef
+    stack !== null && baseBranch === stack.headRef
       ? stack.prNumber
       : null;
   const buttons = newWorkButtons({
@@ -776,7 +774,7 @@ export function NewWorkForm({
       repoId: repo._id,
       draftId: activeDraftId ?? undefined,
       prompt: getDescription(),
-      baseBranch: branchLockedToProject || inOwnFolder ? undefined : baseBranch,
+      baseBranch: branchLockedToProject ? undefined : baseBranch,
       model,
       providerAccountId: resolveAccountId(providerAccountId) ?? null,
       ...toRunTraitArgs(traits),
@@ -984,26 +982,16 @@ export function NewWorkForm({
               />
             )}
 
-            {inOwnFolder ? null : (
-              <BaseBranchBadge
-                branchLockedToProject={branchLockedToProject}
-                displayBaseBranch={displayBaseBranch}
-                baseBranch={baseBranch}
-                setBaseBranch={setBaseBranch}
-              />
-            )}
+            <BaseBranchBadge
+              branchLockedToProject={branchLockedToProject}
+              displayBaseBranch={displayBaseBranch}
+              baseBranch={baseBranch}
+              setBaseBranch={setBaseBranch}
+            />
             {canUseComputer ? (
               <ComputerPicker
                 value={choiceOfPlace(place)}
                 onChange={(choice) => setPlace(placeOfChoice(choice))}
-              />
-            ) : null}
-            {place.kind === "computer" ? (
-              <FolderPicker
-                computerId={place.computerId}
-                repo={repo}
-                value={place.folder}
-                onChange={(folder) => setPlace({ ...place, folder })}
               />
             ) : null}
             {moreChips.shown.priority ? (

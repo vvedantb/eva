@@ -79,14 +79,13 @@ export const list = authQuery({
       awakeChats: v.number(),
       newChats: v.number(),
       createdAt: v.number(),
-      folders: computerFields.folders,
       repos: v.array(preparedRepoValidator),
     }),
   ),
   handler: async (ctx) => {
     const rows = await computersOf(ctx.db, ctx.userId);
     return await Promise.all(rows.map(async (computer) => {
-      const { _id, name, system, setup, lastSeenAt, usage, createdAt, folders } = computer;
+      const { _id, name, system, setup, lastSeenAt, usage, createdAt } = computer;
       const [counts, repos] = await Promise.all([chatCounts(ctx, computer), preparedRepos(ctx, _id)]);
       return {
         _id,
@@ -98,7 +97,6 @@ export const list = authQuery({
         connector: connectorOf(computer),
         ...counts,
         createdAt,
-        folders,
         repos,
       };
     }));

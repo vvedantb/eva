@@ -239,7 +239,6 @@ export const start = authMutation({
     fromSessionId: v.optional(v.id("sessions")),
     sentViaOrchestrator: v.optional(v.boolean()),
     computerId: v.optional(computerChoiceValidator),
-    ownFolder: v.optional(v.string()),
   },
   returns: v.object({ sessionId: v.id("sessions"), numId: v.number() }),
   handler: async (ctx, { prompt: rawPrompt, ...args }) => {

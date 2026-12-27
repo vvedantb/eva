@@ -51,7 +51,7 @@ export function useSessionChatBinding({
       goal: chat.goal,
       providerAccountId: providerAccountId ?? undefined,
     },
-    intendedBranch: session.ownFolder ? undefined : session.branchName,
+    intendedBranch: session.branchName,
     model,
     modelPending: chatModel.isLoading,
     setModel: chatModel.setModel,

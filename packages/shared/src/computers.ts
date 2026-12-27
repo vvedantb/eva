@@ -202,7 +202,7 @@ export const COMPUTER_COPY = {
   add: "Add computer",
   empty: "No computers yet",
   remove: (name: string) =>
-    `Eva deletes its chats and their files from ${name}. Work that is not pushed is lost. Your own folders stay.`,
+    `Eva deletes its chats and their files from ${name}. Work that is not pushed is lost.`,
   uninstall: (name: string) =>
     `If ${name} cannot reach Eva, run this on it too. It removes every Eva from that computer.`,
   makeDefault: "Make default",
@@ -260,18 +260,18 @@ export function machineLabel(machine: Machine, now: number): string {
     : "Removed computer";
 }
 
-/** Where a new chat runs. `folder` null means a fresh clone on that computer. */
+/** Where a new chat runs. */
 export type RunPlace =
   | { kind: "cloud" }
   | { kind: "anyComputer" }
-  | { kind: "computer"; computerId: Id<"computers">; folder: string | null };
+  | { kind: "computer"; computerId: Id<"computers"> };
 
 export const IN_CLOUD: RunPlace = { kind: "cloud" };
 
 export function placeOfChoice(choice: ComputerChoice): RunPlace {
   if (choice === null) return IN_CLOUD;
   if (choice === "any") return { kind: "anyComputer" };
-  return { kind: "computer", computerId: choice, folder: null };
+  return { kind: "computer", computerId: choice };
 }
 
 export function choiceOfPlace(place: RunPlace): ComputerChoice {
@@ -281,8 +281,8 @@ export function choiceOfPlace(place: RunPlace): ComputerChoice {
 
 /**
  * The picked place, or the cloud while no computer can take the chat. Before the
- * person picks (null), it is their default, and null while that still loads. A picked computer that is offline
- * stays: the chat waits for it. So does a picked folder, which is only there.
+ * person picks (null), it is their default, and null while that still loads. A
+ * picked computer that is offline stays: the chat waits for it.
  */
 export function livePlace(
   picked: RunPlace | null,
@@ -298,51 +298,10 @@ export function livePlace(
   const computer = computers.find(({ _id }) => _id === place.computerId);
   if (!computer) return IN_CLOUD;
   const { kind } = computerRoom(computer, now);
-  const stays = kind === "open" || place.folder !== null || (picked !== null && kind !== "full");
+  const stays = kind === "open" || (picked !== null && kind !== "full");
   return stays ? place : IN_CLOUD;
 }
 
-export function runPlaceArgs(place: RunPlace): {
-  computerId?: Id<"computers"> | "any";
-  ownFolder?: string;
-} {
-  return {
-    computerId: choiceOfPlace(place) ?? undefined,
-    ...(place.kind === "computer" && place.folder !== null ? { ownFolder: place.folder } : {}),
-  };
-}
-
-export const FOLDER_COPY = {
-  freshCopy: "Fresh copy",
-  ownFolder: "My folder",
-  pathLabel: "Path of the folder",
-  pathPlaceholder: "/Users/you/code/app",
-  invalid: "Write the full path, for example /Users/you/code/app or C:\\code\\app",
-  writePath: "Write its path above",
-  note: "the agent works on your own files and branch. It commits or pushes only when you ask.",
-} as const;
-
-/** The full path in its one stored form, or null when it is not a full path. */
-export function parseFolderPath(text: string): string | null {
-  const path = text.trim().replace(/^(['"])(.*)\1$/, "$2").replace(/[\\/]+$/, "");
-  const isFull = /^\/[^/]/.test(path) || /^[a-z]:[\\/][^\\/]/i.test(path);
-  const climbs = path.split(/[\\/]/).includes("..");
-  return isFull && !climbs && path.length <= 1_000 ? path : null;
-}
-
-export function folderName(path: string): string {
-  return path.split(/[\\/]/).at(-1) ?? path;
-}
-
-/** The folders that chats of this repository used on the computer, newest first. */
-export function foldersFor(
-  computer: { folders?: ReadonlyArray<{ repo: string; path: string }> },
-  repo: { owner: string; name: string },
-): string[] {
-  const key = folderRepoKey(repo);
-  return (computer.folders ?? []).flatMap((folder) => (folder.repo === key ? [folder.path] : []));
-}
-
-export function folderRepoKey({ owner, name }: { owner: string; name: string }): string {
-  return `${owner}/${name}`.toLowerCase();
+export function runPlaceArgs(place: RunPlace): { computerId?: Id<"computers"> | "any" } {
+  return { computerId: choiceOfPlace(place) ?? undefined };
 }

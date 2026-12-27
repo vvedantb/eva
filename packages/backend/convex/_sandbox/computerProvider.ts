@@ -7,7 +7,6 @@ import {
   type ComputerReply,
   type ComputerRequest,
 } from "@eva/shared/computerProtocol";
-import { OWN_FOLDER_CONTAINER_PREFIX } from "@eva/shared/ownFolder";
 import { sandboxNetworkPolicy } from "./networkPolicy";
 import {
   ComputerUnreachableError,
@@ -43,6 +42,7 @@ const DEFAULT_EXEC_SECONDS = 540;
 const EXEC_GRACE_MS = 15_000;
 const WRITE_CHUNK_BYTES = 480_000;
 const DEFAULT_VCPUS = 4;
+const IN_OWN_FOLDER_PREFIX = "eva-folder-";
 
 interface Place {
   computerId: string;
@@ -57,6 +57,10 @@ function placeOf(ref: string): Place {
   const [computerId, name, ...rest] = fromSandboxRef("computer", ref).split("_");
   if (!computerId || !name || rest.length > 0) {
     throw new Error(`${ref} is malformed`);
+  }
+  if (name.startsWith(IN_OWN_FOLDER_PREFIX)) {
+    const detail = `sandbox ${ref} worked in a person's own folder, which Eva must not change`;
+    throw new SandboxProviderError(detail, { httpStatus: 404, detail });
   }
   return { computerId, name };
 }
@@ -275,13 +279,14 @@ class ComputerSandboxHandle implements SandboxHandle {
  *
  * - Its snapshots stay on it, and the computer makes them itself
  *   (`computerSnapshots.ts`). Without one, or when Docker lost it, a chat starts
- *   from the runner's image and a clone, or works in a folder of the computer
- *   (`isOwnFolderSandbox`).
+ *   from the runner's image and a clone.
  * - Previews and the terminal go through a Cloudflare quick tunnel, so the
  *   computer opens no port.
  * - It cannot apply an egress allowlist, so it refuses an app that has one.
  * - It is never part of a sweep: `list` is empty, and an offline computer is
  *   an error, never a missing sandbox.
+ * - A container from when chats could work in a person's own folder counts as
+ *   missing: the next message then makes a fresh one, and the folder stays as it is.
  */
 export class ComputerSandboxClient implements SandboxClient {
   readonly kind = "computer";
@@ -301,10 +306,7 @@ export class ComputerSandboxClient implements SandboxClient {
       );
     }
     const vcpus = params.vcpus ?? DEFAULT_VCPUS;
-    const { ownFolder } = params;
-    if (source && ownFolder) throw new Error("A chat in a folder cannot be a copy");
-    const prefix = ownFolder ? OWN_FOLDER_CONTAINER_PREFIX : "eva-";
-    const place = { computerId, name: `${prefix}${randomBytes(6).toString("hex")}` };
+    const place = { computerId, name: `eva-${randomBytes(6).toString("hex")}` };
     const handle = new ComputerSandboxHandle(place, this.transport);
     const container = {
       vcpus,
@@ -318,7 +320,6 @@ export class ComputerSandboxClient implements SandboxClient {
     await handle.create({
       ...container,
       ...(source ? { copyOf: source.name } : {}),
-      ...(ownFolder ? { ownFolder } : {}),
     });
     return handle;
   }

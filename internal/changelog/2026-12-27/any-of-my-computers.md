@@ -18,5 +18,4 @@
 - A computer without awake chats is never full, so an old laptop with little memory can still run one.
 - Load is the larger of the memory share and the CPU. A share, not free GB, so that a small computer gets work beside a big one.
 - `claimComputer` picks in the same transaction that creates the chat. When the last room went a moment before, the chat goes to the cloud, as the dialog would show.
-- A picked "My folder" stays on its full computer, because the folder is only there.
 - `defaultComputerId` holds a computer or "any". `computers.defaultChoice` replaces `isDefault` on each row.

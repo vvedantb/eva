@@ -11,7 +11,6 @@
     "./clock": "./src/clock.ts",
     "./computers": "./src/computers.ts",
     "./computerProtocol": "./src/computerProtocol.ts",
-    "./ownFolder": "./src/ownFolder.ts",
     "./previewOrigin": "./src/previewOrigin.ts",
     "./chatAvatar": "./src/chatAvatar.ts",
     "./activityTrace": "./src/activityTrace.ts",
