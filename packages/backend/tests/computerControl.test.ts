@@ -196,7 +196,11 @@ describe("chats that work on a person's computer itself", () => {
     await owner.mutation(api.sessions.updateStatus, { id, status: "todo" });
     await expect(owner.mutation(api.sessions.scheduleExecution, { id, scheduledAt: Date.now() + 60_000 })).rejects.toThrow("Only the person");
     await expect(owner.mutation(api.sessions.startExecution, { id })).rejects.toThrow("Only the person");
+    await expect(owner.mutation(api.sessions.updateScheduledExecution, { id, scheduledAt: Date.now() + 60_000 })).rejects.toThrow("Only the person");
     await expect(owner.mutation(api.sessions.updateWork, { id, projectId })).rejects.toThrow("cannot join a project");
+    const chatId = await t.run(async (ctx) => (await ctx.db.query("sessionChats").withIndex("by_session", (q) => q.eq("sessionId", id)).first())?._id ?? "none");
+    await owner.mutation(api.chats.send, { target: chatId, message: "Go on", timeZone: "UTC" });
+    expect((await t.run((ctx) => ctx.db.query("queuedMessages").collect())).map(({ content }) => content)).toEqual(["Hi", "Go on"]);
     const inApp = await owner.mutation(api.sessions.saveDraft, { repoId: appId, description: "Hi" });
     await expect(owner.mutation(api.sessions.updateWork, { id: inApp, repoId })).rejects.toThrow("stays there");
   });

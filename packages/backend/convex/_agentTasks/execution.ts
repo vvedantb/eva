@@ -133,6 +133,7 @@ export const updateScheduledExecution = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await editableWork(ctx, args.id);
+    refuseControlChat(session);
     if (session.projectId !== undefined && taskScheduledAt(session) === undefined) {
       throw new Error(
         "Only a scheduled project task can be moved. Ask the coordinator to create a task with a start time.",

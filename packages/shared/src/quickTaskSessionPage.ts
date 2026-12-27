@@ -40,13 +40,14 @@ export function sessionAwaitsStart(session: SessionRoleShape): boolean {
 
 /**
  * True for a standalone session that has never run: its chat shows the saved
- * prompt as a pending card, and the first message sent starts it.
+ * prompt as a pending card, and the first message sent starts it. A chat that works on
+ * a computer itself starts with its first message, so it never waits.
  */
 export function isPendingSession(
-  session: SessionRoleShape,
+  session: SessionRoleShape & { controlsComputer?: boolean },
   hasRuns: boolean | undefined,
 ): boolean {
-  return hasRuns === false && sessionAwaitsStart(session);
+  return hasRuns === false && session.controlsComputer !== true && sessionAwaitsStart(session);
 }
 
 /** What the pending prompt card offers: start it, or wait for the project's Eva. */
