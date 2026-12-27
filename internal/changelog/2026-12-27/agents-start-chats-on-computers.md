@@ -1,16 +1,23 @@
-# An agent on the user's computer can start more chats there
+# Manager Ave can start chats on the user's own computer, and cloud chats cannot reach them
 
 ## Before
 
-- Only the New dialog could pick a computer. An agent in a chat on a computer could start new chats in the cloud only.
+- Only the New dialog could pick a computer. Manager Ave could not start a chat there.
+- A teammate's message in a shared cloud chat could make its agent read, message or stop the owner's chats on a computer. The agent keeps the token of the person who started it (`_sandbox_runtime/helpers.ts`), and the tools checked only that person's access.
+- A teammate with access to the app that Manager Ave runs in could open another person's Manager Ave by its number.
 
 ## After
 
-- `launch_session` has a new input, `computer`: the name or id of one of the user's own computers.
-- An unknown name gets an error with the names to choose from. An offline or full computer gets an error too, because the New dialog greys it out.
+- `launch_session` has a new input, `computer`: the name or id of one of the user's own computers. An unknown name gets an error with the names to choose from. An offline or full computer gets an error too, because the New dialog greys it out.
+- Manager Ave, the user's own MCP clients and the agents in chats on the user's computer can use it. They can also see and message those chats.
+- For an agent in a cloud chat, the chats on a computer and Manager Ave do not exist: not in a list, and not by id, number or pull request.
+- Only its owner can open a Manager Ave.
 
 ## Decisions
 
-- An agent in the cloud, Manager Ave included, cannot use it (`resolveMcpComputer`). Teammates with access to the app can open a cloud sandbox and use the token in it, so only the user's own click puts the first chat on their computer. A chat on that computer is open to the user alone, so its agent may start more.
+- One rule, `isPrivateSession`: a chat on a computer and a Manager Ave are private. Only a private session may reach private sessions and computers (`mcp/privateChats.ts`).
+- The rule does not look at who wrote the message. A teammate can also open the terminal of a cloud chat and use the token there during the owner's turn.
+- The check on ids wraps every tool in one place (`withoutPrivateChats`), so a new tool gets it too.
+- `sandboxHeal.canReach` replaces `isBoundToRepo` and `ownsSandbox`: one question for "may this person drive this sandbox".
 - A program in a sandbox can no longer pick a computer with the sandbox's own token (`claimComputer`).
-- No `any` here: it can fall back to the cloud, and the agent would not know.
+- Known limit: the sandbox's own token (`CONVEX_TOKEN`) still acts as its owner in Eva's normal functions, as before. A teammate who takes it out of a shared sandbox can read what the owner can read.

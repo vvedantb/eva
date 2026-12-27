@@ -137,6 +137,7 @@ export function fleetTools(
             userId,
             repoIds: repoScope.repos.map((repo) => repo.id),
             includeIdle,
+            seesPrivate: credentials.seesPrivate,
           },
         );
         const agents = sessions
@@ -267,7 +268,7 @@ export function fleetTools(
           .string()
           .optional()
           .describe(
-            "Name or id of one of the user's own computers, to run the chat there. Only for an MCP client of the user, or an agent whose own chat runs on their computer: any other agent asks the user to pick the computer in the New dialog. The chat is private to the user and joins no project. Omit for the cloud.",
+            "Name or id of one of the user's own computers, to run the chat there. Only for Manager Ave, an MCP client of the user, and an agent whose own chat runs on their computer. The chat is private to the user and joins no project. Omit for the cloud.",
           ),
         account: mcpAccountArg(
           "Omit to use your own account for the repo's default model.",
@@ -352,20 +353,14 @@ export function fleetTools(
 
         let computerId: string | undefined;
         if (computer !== undefined) {
-          const inSandbox =
-            credentials.scopedRepoId !== undefined ||
-            aveThreadId !== undefined ||
-            entityId !== undefined;
+          if (!credentials.seesPrivate) {
+            return toolErrorResult(
+              "An agent in a cloud chat cannot put a chat on the user's computer. Ask the user to pick the computer in the New dialog, or to ask Manager Ave.",
+            );
+          }
           const resolved = await ctx.runQuery(
-            internal.mcp.queries.resolveMcpComputer,
-            {
-              computer,
-              userId,
-              caller: inSandbox
-                ? { kind: "sandbox", sessionId: entityId }
-                : { kind: "person" },
-              now: Date.now(),
-            },
+            internal.mcp.privateChats.findComputer,
+            { computer, userId, now: Date.now() },
           );
           if (!resolved.ok) return toolErrorResult(resolved.error);
           computerId = resolved.computerId;

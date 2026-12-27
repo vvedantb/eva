@@ -22,7 +22,7 @@ import { findMainChat } from "./_sessionChats/helpers";
 import { isSessionArchived } from "./_sessions/archive";
 import { requestSessionSandboxStart, requestSessionSandboxStop } from "./_sessions/sandbox";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
-import { computerIdOf, computerSandboxName } from "./_sandbox/sandboxRef";
+import { computerSandboxName } from "./_sandbox/sandboxRef";
 import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
 
 const MAX_CHATS_TO_START = 50;
@@ -161,17 +161,6 @@ export const setDefault = authMutation({
     if (computerId && computerId !== "any") await getOwnComputer(ctx.db, computerId, ctx.userId);
     await ctx.db.patch(ctx.userId, { defaultComputerId: computerId ?? undefined });
     return null;
-  },
-});
-
-/** Whether a sandbox runs on one of the caller's own computers. */
-export const ownsSandbox = authQuery({
-  args: { sandboxId: v.string() },
-  returns: v.boolean(),
-  handler: async (ctx, { sandboxId }) => {
-    const computerId = ctx.db.normalizeId("computers", computerIdOf(sandboxId));
-    const computer = computerId ? await ctx.db.get(computerId) : null;
-    return computer?.userId === ctx.userId;
   },
 });
 

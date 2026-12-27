@@ -19,6 +19,7 @@ import {
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { ASK_TEAMMATE_TOOL_NAMES, buildVisibleTools } from "./tools";
+import { withoutPrivateChats } from "./privateChats";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
   SUPABASE_PREFIX,
@@ -1281,13 +1282,16 @@ export const handleMcpRequest = internalAction({
         const catalog =
           !handshake && (name === undefined || name === "execute" || name === "search_tools");
         const discover = catalog || name?.startsWith(SUPABASE_PREFIX);
-        const [owner, user] = await Promise.all([
+        const [owner, user, seesPrivate] = await Promise.all([
           !handshake && (entityId !== undefined || chatId !== undefined)
             ? ctx.runQuery(internal.mcp.projectQueries.resolveCallerOwner, { entityId, chatId })
             : null,
           catalog || (name !== undefined && ASK_TEAMMATE_TOOL_NAMES.has(name))
             ? ctx.runQuery(internal.auth.getUserByClerkId, { clerkId: clerkUserId })
             : null,
+          scopedRepoId === undefined ||
+            (!handshake &&
+              ctx.runQuery(internal.mcp.privateChats.isPrivateCaller, { sessionId: entityId, clerkUserId })),
         ]);
         const aveThreadId = owner?.kind === "ave" ? owner.threadId : undefined;
         const credentials: McpCredentials = {
@@ -1296,6 +1300,7 @@ export const handleMcpRequest = internalAction({
           entityId,
           entityKind,
           chatId,
+          seesPrivate,
           ...(client !== undefined ? { client } : {}),
           ...(aveThreadId !== undefined ? { aveThreadId } : {}),
           ...(owner !== null && owner.kind !== "ave" ? { owner } : {}),
@@ -1319,7 +1324,8 @@ export const handleMcpRequest = internalAction({
           server.server.registerCapabilities({ tools: { listChanged: true } });
           return server;
         }
-        const tools = buildVisibleTools(credentials, ctx, resolveExperimentalFlags(user).askTeammates);
+        const visible = buildVisibleTools(credentials, ctx, resolveExperimentalFlags(user).askTeammates);
+        const tools = seesPrivate ? visible : withoutPrivateChats(visible, ctx);
         const allTools = [...tools, ...supabase];
         if (catalog) {
           mountFlat(server, [...allTools, ...codeModeTools(allTools)]);

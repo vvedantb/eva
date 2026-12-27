@@ -2,7 +2,7 @@ import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { v } from "convex/values";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { authQuery, hasRepoAccess, isOnSomeoneElsesComputer } from "../functions";
+import { authQuery, hasRepoAccess, isPrivateToSomeoneElse } from "../functions";
 import { archivedProjectIds, filterLiveTasks } from "../numId";
 import { listRepoSessionsByArchive } from "../_sessions/archive";
 import { isProjectSession, isStandaloneWork } from "../_sessions/record";
@@ -504,7 +504,7 @@ export const getEntityByPath = authQuery({
       return null;
     }
     const row = await findByNumId(ctx.db, args.section, repo._id, args.numId);
-    if (!row || ("computerId" in row && isOnSomeoneElsesComputer(row, ctx.userId))) return null;
+    if (!row || ("computerId" in row && isPrivateToSomeoneElse(row, ctx.userId))) return null;
     return { repoId: repo._id, entityId: row._id };
   },
 });

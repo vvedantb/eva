@@ -130,8 +130,8 @@ describe("chats on a person's own computer", () => {
     await expect(teammate.mutation(api.sessions.startSandbox, { sessionId: onComputer })).rejects.toThrow(
       "Not authorized",
     );
-    expect(await teammate.query(api.computers.ownsSandbox, { sandboxId })).toBe(false);
-    expect(await owner.query(api.computers.ownsSandbox, { sandboxId })).toBe(true);
+    expect(await teammate.query(internal.sandboxHeal.canReach, { sandboxId, repoId })).toBe(false);
+    expect(await owner.query(internal.sandboxHeal.canReach, { sandboxId, repoId })).toBe(true);
   });
 
   test("a chat and a project say which machine they run on, but not to a teammate of the computer's owner", async () => {
@@ -385,35 +385,65 @@ describe("chats on a person's own computer", () => {
     expect(await reported(5_000)).toBe("full");
   });
 
-  test("an agent starts a chat on a computer only from a chat that already runs on one of its owner's", async () => {
-    const { t, repoId, ownerId, computerId, onComputer, inCloud } = await fixture();
-    const teammateId = await t.run(async (ctx) => {
+  test("an agent in a cloud chat cannot reach the owner's computer or private chats, and their Manager Ave can", async () => {
+    const { t, owner, teammate, repoId, ownerId, computerId, onComputer, inCloud, chatId } = await fixture();
+    const { ave, aveSandbox, message } = await t.run(async (ctx) => {
       await ctx.db.patch(computerId, { setup: { kind: "ready" }, lastSeenAt: Date.now() });
-      const teammate = await ctx.db.query("users").filter((q) => q.eq(q.field("clerkId"), TEAMMATE)).unique();
-      if (!teammate) throw new Error("no teammate");
-      return teammate._id;
-    });
-    const pick = (computer: string, sessionId?: string, userId = ownerId) =>
-      t.query(internal.mcp.queries.resolveMcpComputer, {
-        computer,
-        userId,
-        caller: { kind: "sandbox", sessionId },
-        now: Date.now(),
+      const threadId = await ctx.db.insert("aveThreads", { userId: ownerId, updatedAt: 0 });
+      const ave = await ctx.db.insert("sessions", {
+        repoId,
+        userId: ownerId,
+        title: "Manager Ave",
+        status: "active",
+        numId: 9,
+        aveThreadOf: threadId,
+        sandboxId: "ave-1",
       });
-    const refused = { ok: false as const, error: expect.stringContaining("An agent in the cloud cannot") };
+      const message = await ctx.db.insert("messages", { parentId: chatId, role: "user", content: "Hi", timestamp: 0 });
+      return { ave, aveSandbox: "ave-1", message };
+    });
 
-    expect(await pick("old LAPTOP", onComputer)).toEqual({ ok: true, computerId });
-    expect(await pick("Laptop 2", onComputer)).toEqual({ ok: false, error: expect.stringContaining('"Old laptop"') });
-    expect(await pick("Old laptop", inCloud)).toEqual(refused);
-    expect(await pick("Old laptop")).toEqual(refused);
-    expect(await pick("Old laptop", onComputer, teammateId)).toEqual(refused);
+    const seesPrivate = (sessionId: string, clerkUserId = OWNER) =>
+      t.query(internal.mcp.privateChats.isPrivateCaller, { sessionId, clerkUserId });
+    expect(await Promise.all([ave, onComputer, inCloud, "junk"].map((id) => seesPrivate(id)))).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(await seesPrivate(onComputer, TEAMMATE)).toBe(false);
+
+    const seen = async (caller: { seesPrivate?: boolean }) => {
+      const scope = { userId: ownerId, repoIds: [repoId], ...caller };
+      const [agents, { entities }, target] = await Promise.all([
+        t.query(internal.mcp.queries.listAgentSessions, { ...scope, includeIdle: true }),
+        t.query(internal.mcp.queries.listEntitiesForUser, { ...scope, limit: 50 }),
+        t.query(internal.mcp.queries.resolveChatTargetForUser, { userId: ownerId, id: onComputer, ...caller }),
+      ]);
+      return [...agents, ...entities].some(({ id }) => id === onComputer) || target !== null;
+    };
+    expect(await seen({ seesPrivate: true })).toBe(true);
+    expect(await seen({})).toBe(false);
+    const named = (id: string) => t.query(internal.mcp.privateChats.namesPrivateChat, { ids: [inCloud, id] });
+    expect(await Promise.all([onComputer, chatId, message, ave].map(named))).toEqual([true, true, true, true]);
+    expect(await named(repoId)).toBe(false);
+
+    const find = (computer: string) =>
+      t.query(internal.mcp.privateChats.findComputer, { computer, userId: ownerId, now: Date.now() });
+    expect(await find("old LAPTOP")).toEqual({ ok: true, computerId });
+    expect(await find("Laptop 2")).toEqual({ ok: false, error: expect.stringContaining('"Old laptop"') });
     await t.run((ctx) => ctx.db.patch(computerId, { lastSeenAt: 1 }));
-    expect(await pick("Old laptop", onComputer)).toEqual({ ok: false, error: expect.stringContaining("Offline") });
-
+    expect(await find("Old laptop")).toEqual({ ok: false, error: expect.stringContaining("Offline") });
     const program = t.withIdentity({ subject: OWNER, issuer: SANDBOX_JWT_ISSUER });
     await expect(program.mutation(api.chats.start, { repoId, prompt: "Hi", computerId })).rejects.toThrow(
       "Not available from a sandbox",
     );
+
+    expect(await teammate.query(api.sessions.getByNumId, { repoId, numId: 9 })).toBeNull();
+    expect((await owner.query(api.sessions.getByNumId, { repoId, numId: 9 }))?.title).toBe("Manager Ave");
+    const reach = { repoId, sandboxId: aveSandbox };
+    expect(await teammate.query(internal.sandboxHeal.canReach, reach)).toBe(false);
+    expect(await owner.query(internal.sandboxHeal.canReach, reach)).toBe(true);
   });
 
   test("removing a computer stops its chats, so their containers lose Git and Eva access", async () => {
