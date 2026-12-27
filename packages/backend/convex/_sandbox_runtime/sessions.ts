@@ -32,6 +32,8 @@ import {
   recoverUnresolvedGitIndex,
   retryGitNetworkOperation,
   dependencyInstallCommand,
+  attemptInstall,
+  openInstallError,
   SESSION_LIFECYCLE,
 } from "./git";
 import { SandboxGoneError, isSandboxGoneError } from "./sandboxErrors";
@@ -1132,6 +1134,7 @@ async function prepareSessionSandboxInternal(
       });
     }
 
+    let { installError } = prepared;
     if (prepared.usedSnapshot && profile.runsServices) {
       await emitSessionProgress(
         ctx,
@@ -1148,10 +1151,12 @@ async function prepareSessionSandboxInternal(
         );
       }
       if (drift.node) {
-        await runLoggedSessionStep(
-          "newSessionSandbox.installDependencies",
-          sandboxDetails,
-          () => installSnapshotDependenciesWithRetry(handle, rootDir),
+        installError = await attemptInstall(handle, () =>
+          runLoggedSessionStep(
+            "newSessionSandbox.installDependencies",
+            sandboxDetails,
+            () => installSnapshotDependenciesWithRetry(handle, rootDir),
+          ),
         );
       }
       if (drift.python) {
@@ -1278,11 +1283,16 @@ async function prepareSessionSandboxInternal(
         rerun: prepared.usedSnapshot ? "always" : "whenChanged",
       },
     );
-    if (startupCommandErrors.length > 0) {
+    const openError = await openInstallError(handle, installError, [
+      WORKSPACE_DIR,
+      ...(rootDir ? [`${WORKSPACE_DIR}/${rootDir}`] : []),
+    ]);
+    const startErrors = [...(openError ? [openError] : []), ...startupCommandErrors];
+    if (startErrors.length > 0) {
       await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
         sessionId: args.sessionId,
         startAttempt: args.startAttempt,
-        error: startupCommandErrors
+        error: startErrors
           .map((e) => (e.length > 500 ? `${e.slice(0, 500)}…` : e))
           .join("\n")
           .slice(0, 4000),
