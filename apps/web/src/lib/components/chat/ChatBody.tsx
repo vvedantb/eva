@@ -9,6 +9,7 @@ import {
   ConversationScrollButton,
   buildChatJumpRailTicks,
   tokenTransition,
+  getProviderLabel,
 } from "@vvedantb/ui";
 import { findNewMessageIds, useChatRecap } from "@eva/shared/chatReadState";
 import { GenerativeUiPanel } from "@vvedantb/ui/generative-ui";
@@ -56,6 +57,7 @@ import {
   hasInlineRetry,
   placeChatUiPanels,
   SANDBOX_CHAT_COPY,
+  findModelSwitchLabels,
 } from "@eva/shared";
 import { tokenizedToDisplayText } from "@/lib/components/mentions";
 import {
@@ -103,7 +105,6 @@ import {
   buildPrecedingUserTurns,
   type BubbleChat,
   type ChatParentId,
-  findHandoffBoundaryIds,
   findLastUserMessageIndex,
   findBubbleGroups,
   findStreamingTargetMessage,
@@ -474,7 +475,10 @@ function ChatBodyInner({
 
   const lastUserMessageIndex = findLastUserMessageIndex(displayMessages);
 
-  const handoffBoundaryIds = findHandoffBoundaryIds(displayMessages);
+  const modelSwitchLabels = findModelSwitchLabels(
+    displayMessages,
+    getProviderLabel,
+  );
   const dayBoundaryIds = findDayBoundaryIds(displayMessages);
   const findDocuments = collectThreadFindDocuments(
     displayMessages.map((message) => ({
@@ -979,7 +983,7 @@ function ChatBodyInner({
               : undefined
           }
           bubbleChat={bubbleChat}
-          isHandoffBoundary={handoffBoundaryIds.has(message._id)}
+          modelSwitchLabel={modelSwitchLabels.get(message._id)}
           turnModel={precedingUser?.model}
           turnReasoningLevel={precedingUser?.reasoningLevel}
           turnCredentialSourceLabel={precedingUser?.credentialSourceLabel}

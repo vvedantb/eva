@@ -27,6 +27,7 @@ import {
   visibleChatMessages,
   findBubbleGroups,
   findUpdateFolds,
+  findModelSwitchLabels,
   foldDividerRow,
   type TaskThread,
   isSystemSentMessage,
@@ -294,6 +295,7 @@ export default function ChatScreen() {
   const newestFirst = [...visible].reverse();
   const transcriptLoading = parentId !== undefined && (messages === undefined || cardsLoading || feedbackRows === undefined || teammates.loading);
   const listRows = transcriptLoading ? [] : newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
+  const modelSwitchLabels = findModelSwitchLabels(visible, providerLabel);
   const precedingUserTurns = buildPrecedingUserTurns(messages ?? []);
   const questions = pending ? parsePendingQuestion(pending.payload) : null;
   const pinnedQuestions = pinned ? parsePendingQuestion(pinned.payload) : null;
@@ -596,6 +598,7 @@ export default function ChatScreen() {
                 teammate={fromTeammate && message.userId ? teammates.byId.get(message.userId) : undefined}
                 live={message._id === liveReplyId ? streamingEntityId : undefined}
                 turn={message.role === "assistant" ? precedingUserTurns.get(message._id) : undefined}
+                modelSwitchLabel={modelSwitchLabels.get(message._id)}
                 menuFor={menuFor}
                 reactions={reactionsFor(message)}
                 cards={cards.byMessageId.get(message._id)}
@@ -1025,6 +1028,7 @@ function ChatMessageRow({
   teammate,
   live,
   turn,
+  modelSwitchLabel,
   menuFor,
   reactions,
   cards,
@@ -1052,6 +1056,7 @@ function ChatMessageRow({
   live: string | undefined;
   onRetryTurn?: () => void;
   turn: ComponentProps<typeof MessageDetails>["turn"];
+  modelSwitchLabel: string | undefined;
   menuFor: (messageId: string) => MessageMenu;
   reactions: MessageReactionControl | undefined;
   cards: readonly InlineCard[] | undefined;
@@ -1206,6 +1211,9 @@ function ChatMessageRow({
             {isUser ? userBody : replyBody}
           </MessageContent>
         )}
+        {modelSwitchLabel ? (
+          <Text className={`text-xs text-muted-foreground ${fromTeammate ? TEAMMATE_FOOTER_INSET : "self-end px-1"}`}>{modelSwitchLabel}</Text>
+        ) : null}
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
         {!isUser && cardList ? <View className="mt-2">{cardList}</View> : null}
