@@ -10,7 +10,8 @@ import { useNewWork } from "./useNewWork";
 /**
  * The one New dialog, mounted once in the app shell and opened from any page
  * through the URL (`useNewWork`). The app is the link's (`newRepo`), else the
- * last picked one, else the saved app filter's, else the first app. Its shortcut works on every page.
+ * last picked one, else the saved app filter's, else the first app. A computer opens only
+ * when the person picks it, because its agent has all their rights. Its shortcut works on every page.
  */
 export function NewWorkDialog() {
   const newWork = useNewWork();
@@ -19,14 +20,15 @@ export function NewWorkDialog() {
     e.preventDefault();
     newWork.open();
   });
-  const repos = useQuery(api.githubRepos.list, {});
-  const appFilter = useAppFilter(repos);
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
+  const apps = repos?.filter(({ computerId }) => computerId === undefined);
+  const appFilter = useAppFilter(apps);
   const lastPicked = useLastPickedApp();
   const repo =
     repos?.find((row) => row._id === params.newRepo) ??
-    repos?.find((row) => row._id === lastPicked.appId) ??
+    apps?.find((row) => row._id === lastPicked.appId) ??
     appFilter.selected ??
-    repos?.[0];
+    apps?.[0];
   const draftId = params.new === "1" ? null : params.new;
   const drafts = useQuery(
     api.sessions.listDrafts,
@@ -49,7 +51,7 @@ export function NewWorkDialog() {
         stack={stack}
         onClose={newWork.close}
         onSwitchRepo={(repoId) => {
-          lastPicked.remember(repoId);
+          if (apps?.some((app) => app._id === repoId)) lastPicked.remember(repoId);
           newWork.switchRepo(repoId);
         }}
       />

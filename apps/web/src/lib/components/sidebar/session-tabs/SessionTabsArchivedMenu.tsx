@@ -79,6 +79,7 @@ export function SessionTabsArchivedMenu({
                 <DropdownMenuSubTrigger>
                   <RepoLogo
                     logoUrl={group.repo.logoUrl}
+                    computerId={group.repo.computerId}
                     size={16}
                     fallback={
                       <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-surface-secondary text-[9px] font-medium text-muted-foreground">

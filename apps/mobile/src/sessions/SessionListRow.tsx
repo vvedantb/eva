@@ -27,6 +27,8 @@ export function sessionActionTarget({ session, repo }: WorkSessionRow): SessionA
     repoId: repo._id,
     sandboxId: session.sandboxId,
     isExecuting: session.isExecuting,
+    computerId: session.computerId,
+    controlsComputer: session.controlsComputer,
     board: session,
   };
 }
@@ -76,7 +78,7 @@ export function SessionListRow({
       >
         {showApp && !session.isAwaitingAnswer && !session.isExecuting ? (
           <View className="w-[18px] items-center">
-            <RepoLogo logoUrl={row.repo.logoUrl} size={18} />
+            <RepoLogo logoUrl={row.repo.logoUrl} computerId={row.repo.computerId} size={18} />
           </View>
         ) : (
           <RowStatus

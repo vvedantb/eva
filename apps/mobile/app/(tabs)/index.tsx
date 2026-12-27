@@ -69,9 +69,9 @@ export default function InboxScreen() {
 function InboxSection() {
   const waiting = useQuery(api.needsYou.list, {});
   const rows: InboxRow[] | undefined = waiting && inboxRows(waiting);
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
   const repoById = new Map<string, InboxRepo>(
-    (repos ?? []).map((repo) => [String(repo._id), { label: repoDisplayLabel(repo), logoUrl: repo.logoUrl }]),
+    (repos ?? []).map((repo) => [String(repo._id), { label: repoDisplayLabel(repo), logoUrl: repo.logoUrl, computerId: repo.computerId }]),
   );
   const dismiss = useDismissNotification();
   const largerText = useLargerText();

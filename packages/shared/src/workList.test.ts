@@ -95,3 +95,11 @@ test("by app: apps by latest work, each with its projects and sessions", () => {
     ["web", [], ["s-web"]],
   ]);
 });
+
+test("by app: a computer shows only while it has chats, and an app always", () => {
+  const laptop = { _id: "laptop", _creationTime: 3, computerId: "computer" };
+  const shown = (items: Parameters<typeof workSections>[0]) =>
+    workAppGroups([web, laptop], items, { appOrder: "updated_at", order: "updated_at" }).map(({ repo }) => repo._id);
+  expect(shown([])).toEqual(["web"]);
+  expect(shown([session("s-laptop", 5, {}, laptop)])).toEqual(["laptop", "web"]);
+});

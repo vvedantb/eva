@@ -1,19 +1,26 @@
 import type { ReactNode } from "react";
 import { cn } from "@vvedantb/ui";
+import { IconDeviceLaptop } from "@vvedantb/ui/icons";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { repoTileColor } from "@/lib/utils/repoTileColor";
 
+/** The logo of an app. A computer has no app, so it shows as a laptop. */
 export function RepoLogo({
   logoUrl,
+  computerId,
   fallback,
   size = 28,
   className,
 }: {
   logoUrl?: string | null;
+  computerId?: string;
   fallback: ReactNode;
   size?: number;
   className?: string;
 }) {
+  if (computerId !== undefined) {
+    return <IconDeviceLaptop size={size} className="shrink-0 text-muted-foreground" />;
+  }
   if (!logoUrl) return <>{fallback}</>;
   return (
     <img

@@ -19,6 +19,7 @@ import { type SandboxPanesApi } from "@/lib/components/sandbox/useSandboxPanes";
 import type { TerminalPanelApi } from "@/lib/components/sandbox/SandboxWorkspace";
 import { useSandboxFileList } from "@/lib/components/sandbox/useSandboxFileList";
 import { useSandboxRail } from "@/lib/components/sandbox/useSandboxRail";
+import { isCodeOnlyTab } from "@/lib/components/sandbox/codeOnlyTabs";
 import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { SandboxRailPanes } from "@/lib/components/sandbox/SandboxRailPanes";
@@ -37,7 +38,6 @@ import { ProjectPreviewTab } from "./ProjectPreviewTab";
 import { PROJECT_PREVIEW_TAB_LABEL } from "@eva/shared/projectPreview";
 import { ROUTINES_TAB } from "@eva/shared/projectView";
 import {
-  isCoordinatorHiddenTab,
   isProjectSandboxTab,
   isProjectTaskTab,
   PROJECT_DETAILS_TAB,
@@ -178,7 +178,7 @@ export function ProjectSandboxPanel({
   };
 
   const enabledTabs = withBrowserTab(panes.enabledTabs).filter(
-    (tab) => !isCoordinatorHiddenTab(tab),
+    (tab) => !isCodeOnlyTab(tab),
   );
   const { owner: ownerParam, repo: repoParam } = useParams({ strict: false });
 

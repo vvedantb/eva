@@ -25,6 +25,7 @@ export function useSessionWorkMenu(sessionId: Id<"sessions">): ReactNode {
       latestPrUrl: work.prUrl,
       hasRuns: runFacts.hasRuns,
       hasActiveRun: runFacts.hasActiveRun,
+      controlsComputer: work.controlsComputer,
     });
   if (!canCreatePr) return null;
 

@@ -13,7 +13,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { IconCheck, IconDots, IconLink } from "@vvedantb/ui/icons";
+import { IconCheck, IconDeviceLaptop, IconDots, IconLink } from "@vvedantb/ui/icons";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { repoTileColor } from "@/lib/utils/repoTileColor";
@@ -22,6 +22,7 @@ import {
   type CodebaseGroup,
   type CodebaseRepoRow,
 } from "@eva/shared/codebases";
+import type { ComputerApp } from "@eva/shared/computerApps";
 
 function RowIdentity({
   logoUrl,
@@ -241,6 +242,41 @@ export function AppRow({
         checkbox
       )}
     </div>
+  );
+}
+
+export function ComputerAppRow({
+  computer,
+  active,
+  onPick,
+}: {
+  computer: ComputerApp;
+  active: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      disabled={computer.blocked !== null}
+      className={cn(
+        "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm disabled:opacity-45",
+        active
+          ? "bg-surface-secondary"
+          : "enabled:hover:bg-surface-secondary/60",
+      )}
+    >
+      <IconDeviceLaptop size={20} className="shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">{computer.name}</span>
+      {computer.blocked === null ? null : (
+        <span className="truncate text-xs text-muted-foreground">
+          {computer.blocked}
+        </span>
+      )}
+      {active ? (
+        <IconCheck size={14} className="shrink-0 text-primary" />
+      ) : null}
+    </button>
   );
 }
 

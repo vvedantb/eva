@@ -80,7 +80,12 @@ function deriveRunSummary({
     canEditTaskText: !isArchived && canEditTaskText(status, hasActiveRun),
     latestPrUrl,
     deploymentStatus: runFacts?.deploymentStatus,
-    canCreatePr: taskCanCreatePr({ latestPrUrl, hasRuns, hasActiveRun }),
+    canCreatePr: taskCanCreatePr({
+      latestPrUrl,
+      hasRuns,
+      hasActiveRun,
+      controlsComputer: task?.controlsComputer,
+    }),
   };
 }
 

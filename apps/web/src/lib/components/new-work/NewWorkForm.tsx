@@ -99,6 +99,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
+import { ComputerControlNote } from "./ComputerControlNote";
 import { ComputerPicker } from "@/lib/components/computers/ComputerPicker";
 import {
   choiceOfPlace,
@@ -109,6 +110,7 @@ import {
   runPlaceArgs,
   type RunPlace,
 } from "@eva/shared/computers";
+import { useComputerApps } from "@eva/shared/computerApps";
 import { useNow } from "@eva/shared/clock";
 import { EvaAurora } from "@/lib/components/EvaAurora";
 import { catchMutationError } from "@/lib/utils/mutationToast";
@@ -618,7 +620,6 @@ export function NewWorkForm({
     setFormRepoId(repo._id);
     setSelectedProjectId(undefined);
     setActiveDraft(null);
-    setPlace((prev) => (prev?.kind === "computer" ? { ...prev, folder: null } : prev));
   }
   const editorRef = useRef<DescriptionMentionEditorHandle>(null);
   const flags = useQuery(api.auth.getExperimentalFlags);
@@ -640,25 +641,29 @@ export function NewWorkForm({
   const submitNewWork = useMutation(api.sessions.submitNewWork);
   const saveDraft = useMutation(api.sessions.saveDraft);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
-  const canUseComputer = selectedProjectId === undefined && scheduledAt === null;
+  const controlsComputer = repo.computerId !== undefined;
+  const controlled = useComputerApps().find(({ repoId }) => repoId === repo._id);
+  const canUseComputer =
+    !controlsComputer && selectedProjectId === undefined && scheduledAt === null;
   const computers = useQuery(api.computers.list, {});
   const defaultChoice = useQuery(api.computers.defaultChoice, {});
   const now = useNow(COMPUTER_CLOCK_MS);
   const knownPlace = canUseComputer ? livePlace(pickedPlace, computers, defaultChoice, now) : IN_CLOUD;
   const place = knownPlace ?? IN_CLOUD;
+  const onComputer = controlsComputer || place.kind !== "cloud";
   const stackOnPrNumber =
     stack !== null && baseBranch === stack.headRef
       ? stack.prNumber
       : null;
   const buttons = newWorkButtons({
-    scheduledAt,
+    scheduledAt: controlsComputer ? null : scheduledAt,
     stacksOnPr: stackOnPrNumber !== null,
-    onComputer: place.kind !== "cloud",
+    onComputer,
   });
   const [moreExpanded, setMoreExpanded] = useState(false);
   const moreChips = newWorkMoreChips({
     expanded: moreExpanded,
-    onComputer: place.kind !== "cloud",
+    onComputer,
     set: {
       priority: priority !== undefined,
       tags: selectedTags.length > 0,
@@ -853,7 +858,11 @@ export function NewWorkForm({
   };
 
   const canSubmit =
-    busy === null && !!description.trim() && !!displayBaseBranch && knownPlace !== null;
+    busy === null &&
+    !!description.trim() &&
+    !!displayBaseBranch &&
+    knownPlace !== null &&
+    (!controlsComputer || controlled?.blocked === null);
 
   useShortcut("submitComposerForm", (e) => {
     e.preventDefault();
@@ -935,6 +944,8 @@ export function NewWorkForm({
               className="mx-5 mb-2"
             />
 
+            {controlled ? <ComputerControlNote computer={controlled} /> : null}
+
             <TaskFilesSection
               attachments={attachments.attachments}
               onRemove={attachments.remove}
@@ -982,12 +993,14 @@ export function NewWorkForm({
               />
             )}
 
-            <BaseBranchBadge
-              branchLockedToProject={branchLockedToProject}
-              displayBaseBranch={displayBaseBranch}
-              baseBranch={baseBranch}
-              setBaseBranch={setBaseBranch}
-            />
+            {controlsComputer ? null : (
+              <BaseBranchBadge
+                branchLockedToProject={branchLockedToProject}
+                displayBaseBranch={displayBaseBranch}
+                baseBranch={baseBranch}
+                setBaseBranch={setBaseBranch}
+              />
+            )}
             {canUseComputer ? (
               <ComputerPicker
                 value={choiceOfPlace(place)}

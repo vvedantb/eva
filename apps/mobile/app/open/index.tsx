@@ -49,7 +49,7 @@ export default function OpenLinkScreen() {
   const href = params.href ?? "";
   const projectTask = parseProjectTaskHref(href);
   const target = projectTask ? null : parseAppHref(href);
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
   const repo = repos?.find((candidate) => candidate._id === params.repo);
   const args = (kind: string) => (repo && target?.kind === kind && "numId" in target ? { repoId: repo._id, numId: target.numId } : "skip");
   const work = useWorkLink(repo, projectTask, target?.kind === "task" ? target.numId : undefined);

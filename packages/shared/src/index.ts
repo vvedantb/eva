@@ -238,6 +238,7 @@ export {
   type PrStateTone,
 } from "./prState";
 export {
+  canJoinProject,
   canSendSessionForReview,
   sessionForkBlockedReason,
   sessionMenuActions,

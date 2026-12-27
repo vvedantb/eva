@@ -72,6 +72,8 @@ export type SessionActionTarget = {
   hasUnpushedWork?: boolean;
   sandboxId?: string;
   isExecuting?: boolean;
+  computerId?: string;
+  controlsComputer?: boolean;
   board?: BoardWork;
 };
 

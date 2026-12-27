@@ -40,6 +40,7 @@ export function AppGroupHeader({
       >
         <RepoLogo
           logoUrl={repo.logoUrl}
+          computerId={repo.computerId}
           size={18}
           fallback={
             <View

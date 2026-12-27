@@ -111,6 +111,7 @@ export function SessionChromeTabGroup({
         >
           <RepoLogo
             logoUrl={repo.logoUrl}
+            computerId={repo.computerId}
             size={14}
             className="border-0"
             fallback={

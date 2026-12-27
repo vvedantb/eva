@@ -130,8 +130,14 @@ export function workSections<Item extends AnyWorkItem>(
   });
 }
 
-/** The Work list grouped by app, apps sorted by `appOrder`: each app's projects, then its sessions. */
-export function workAppGroups<Item extends AnyWorkItem, R extends { _id: string; _creationTime: number }>(
+/**
+ * The Work list grouped by app, apps sorted by `appOrder`: each app's projects, then its
+ * sessions. A computer is no app: it shows only while it has sessions.
+ */
+export function workAppGroups<
+  Item extends AnyWorkItem,
+  R extends { _id: string; _creationTime: number; computerId?: string },
+>(
   repos: readonly R[],
   items: readonly Item[],
   { appOrder, order }: { appOrder: AppSortOrder; order: SessionSortOrder },
@@ -141,7 +147,8 @@ export function workAppGroups<Item extends AnyWorkItem, R extends { _id: string;
     latestByAppId.set(item.repo._id, Math.max(latestByAppId.get(item.repo._id) ?? 0, workItemActivityAt(item)));
   }
   const sorted = sortWorkItems(items, order);
-  return sortAppsForSidebar([...repos], appOrder, latestByAppId).map((repo) => {
+  const listed = repos.filter(({ _id, computerId }) => computerId === undefined || latestByAppId.has(_id));
+  return sortAppsForSidebar(listed, appOrder, latestByAppId).map((repo) => {
     const own = sorted.filter((item) => item.repo._id === repo._id);
     return {
       repo,

@@ -54,6 +54,8 @@ interface SessionItem {
   forkedFromSessionId?: Id<"sessions">;
   workStatus?: string;
   scheduledAt?: number;
+  computerId?: Id<"computers">;
+  controlsComputer?: boolean;
 }
 
 interface SidebarSessionRowProps<T extends SessionItem> {
