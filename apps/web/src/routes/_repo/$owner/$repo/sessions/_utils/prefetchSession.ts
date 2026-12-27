@@ -1,5 +1,5 @@
 import { api } from "@eva/backend";
-import { chatStreamingEntityId } from "@eva/shared";
+import { chatStreamingEntityId, transcriptRanges } from "@eva/shared";
 import { convex } from "@/lib/convex";
 import { prefetchRepo, prewarm } from "@/lib/convexPrefetch";
 import { openTranscript } from "@/lib/hooks/useChatTranscript";
@@ -34,6 +34,8 @@ export async function prefetchSession(params: {
   });
   if (!chat) return;
   prewarm(api.queuedMessages.listByParent, { parentId: chat._id });
-  prewarm(api.messages.listByParent, openTranscript(chat._id));
+  const { history, live } = transcriptRanges(openTranscript(chat._id));
+  prewarm(api.messages.listByParent, history);
+  prewarm(api.messages.listByParent, live);
   await prefetchStream(chatStreamingEntityId(chat._id));
 }

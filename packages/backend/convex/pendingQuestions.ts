@@ -1,3 +1,4 @@
+import { openQuestion } from "./_chat/openQuestion";
 import { coordinatorProjectId } from "./_sessions/record";
 import { ConvexError, v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
@@ -249,10 +250,7 @@ export const getActive = authQuery({
       ctx.userId,
     );
     if (access !== "allowed") return null;
-    const rows = await listEntityQuestions(ctx.db, args.entityId);
-    const pending = rows
-      .filter((row) => row.answer === undefined)
-      .sort((a, b) => a.createdAt - b.createdAt)[0];
+    const pending = await openQuestion(ctx.db, args.entityId);
     if (!pending) return null;
     return { toolUseId: pending.toolUseId, payload: pending.payload };
   },
