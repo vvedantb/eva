@@ -239,6 +239,9 @@ jobs:
         # Fails on a minimumReleaseAgeExclude entry in pnpm-workspace.yaml that
         # has no permanent or expiry comment, or whose date has passed.
         pnpm exec vvedantb-check-minimum-release-age
+        # Fails on an OS prefers-reduced-motion gate in CSS. Motion is turned
+        # off only by the in-app Disable page animations toggle.
+        pnpm exec vvedantb-check-no-reduced-motion
 
   # Installed APKs keep their code: warns (never fails) when this backend change
   # would break the newest published APK, so the merge can say what old phones
