@@ -578,8 +578,7 @@ if (values["include-env"]) {
   }
 }
 
-/** Stand-ins for source values that pages cannot open without. */
-const SAMPLE_ENV = { GITHUB_APP_SLUG: "eva-sample" };
+const STAND_INS_FOR_SOURCE_ENV = { GITHUB_APP_SLUG: "eva-sample" };
 
 if (values["sandbox-env"]) {
   const rules = loadSandboxEnv(appDir);
@@ -587,7 +586,7 @@ if (values["sandbox-env"]) {
     ? []
     : listEnvNames(`env list ${sourceName}`, [], sourceAuth);
   const { values: env, missing } = await resolveSandboxEnv(rules, (name) => {
-    if (values.sample) return SAMPLE_ENV[name];
+    if (values.sample) return STAND_INS_FOR_SOURCE_ENV[name];
     return sourceNames.includes(name) ? readSourceEnv(name) : undefined;
   });
   for (const [name, value] of env) setTargetEnv(name, value);
