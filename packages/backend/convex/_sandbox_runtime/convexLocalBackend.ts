@@ -67,16 +67,22 @@ function readLocalDeploymentField(field: string): string {
  * The app directory is discovered from the local deployment config the daemon
  * wrote, which keeps this repo-agnostic. Tracing is off around the admin key so
  * it stays out of the stored build log; it is a loopback-only key, but free to
- * withhold. `repoDir` is the seed script's cwd.
+ * withhold. `repoDir` is the seed script's cwd. A push that is not `required`
+ * leaves a warning in the log, and the build goes on.
  */
-export function buildConvexPostSeedPushLines(repoDir: string): string[] {
+export function buildConvexPostSeedPushLines(
+  repoDir: string,
+  { required }: { required: boolean },
+): string[] {
+  const giveUp = required
+    ? 'echo "SEEDRUN-FAILED:convex-push"; exit 1'
+    : 'echo "SEEDRUN-WARN:convex-push"';
   return [
     'echo "SEEDRUN-STAGE:convex-push"',
     `eva_cfg=$(${findLocalDeploymentConfig(repoDir)} 2>/dev/null | head -1)`,
     'if [ -z "$eva_cfg" ]; then',
     `  echo "convex-push: no local deployment config under ${repoDir}"`,
-    '  echo "SEEDRUN-FAILED:convex-push"',
-    "  exit 1",
+    `  ${giveUp}`,
     "else",
     `  eva_app=$(cd "$(dirname "$eva_cfg")/../../.." && pwd)`,
     `  eva_port=$(${readLocalDeploymentField('["ports"]["cloud"]')})`,
@@ -91,7 +97,7 @@ export function buildConvexPostSeedPushLines(repoDir: string): string[] {
     "  done",
     "  unset eva_key",
     "  set -x",
-    '  [ "$eva_pushed" = 1 ] || { echo "SEEDRUN-FAILED:convex-push"; exit 1; }',
+    `  [ "$eva_pushed" = 1 ] || { ${giveUp}; }`,
     "fi",
   ];
 }

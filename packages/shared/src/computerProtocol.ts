@@ -20,6 +20,13 @@ export const computerProgressSchema = z.object({
 export type ComputerInstallStep = z.infer<typeof computerProgressSchema>["step"];
 
 const target = { name: z.string().regex(/^eva-(folder-)?[a-z0-9]+$/) };
+const newContainer = {
+  ...target,
+  vcpus: z.number(),
+  memoryGb: z.number(),
+  labels: z.record(z.string(), z.string()),
+};
+const snapshot = z.string().regex(/^snap[a-f0-9]+$/);
 
 /** A folder of the computer, and the `owner/name` that it must be a clone of. */
 export const ownFolderSchema = z.object({ path: z.string(), repo: z.string() });
@@ -27,18 +34,19 @@ export type OwnFolder = z.infer<typeof ownFolderSchema>;
 
 /**
  * What Eva can ask a computer to do. Everything happens in one container. Only
- * `ownFolder` opens a folder of the computer in it.
+ * `ownFolder` opens a folder of the computer in it. `save` keeps the files of a
+ * container as a snapshot, and `restore` makes a container that starts from one.
  */
 export const computerRequestSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("create"),
-    ...target,
-    vcpus: z.number(),
-    memoryGb: z.number(),
-    labels: z.record(z.string(), z.string()),
+    ...newContainer,
     copyOf: z.string().optional(),
     ownFolder: ownFolderSchema.optional(),
   }),
+  z.object({ op: z.literal("restore"), ...newContainer, snapshot }),
+  z.object({ op: z.literal("save"), ...target, snapshot }),
+  z.object({ op: z.literal("forget"), snapshot }),
   z.object({ op: z.literal("inspect"), ...target }),
   z.object({ op: z.literal("start"), ...target }),
   z.object({ op: z.literal("stop"), ...target }),

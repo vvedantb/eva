@@ -50,12 +50,13 @@ export class ConvexComputerTransport implements ComputerTransport {
     if (Date.now() - (computer.lastSeenAt ?? 0) > COMPUTER_OFFLINE_MS) {
       throw offline(computer.name);
     }
-    if (request.op === "create" && computer.setup?.kind === "failed") {
+    const makesContainer = request.op === "create" || request.op === "restore";
+    if (makesContainer && computer.setup?.kind === "failed") {
       throw new Error(
         `${computer.name} could not finish its set-up: ${computer.setup.error}`,
       );
     }
-    if (request.op === "create" && computer.setup?.kind !== "ready") {
+    if (makesContainer && computer.setup?.kind !== "ready") {
       const detail = `${computer.name} is still getting ready. This chat starts when it is done.`;
       throw new SandboxProviderError(detail, { detail });
     }

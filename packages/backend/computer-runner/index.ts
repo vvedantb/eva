@@ -82,7 +82,7 @@ async function beat(): Promise<void> {
 async function replyTo(sealed: ArrayBuffer): Promise<ComputerReply> {
   try {
     const request = await openFromComputer(token, sealed, computerRequestSchema);
-    if (request.op === "create") await prepared;
+    if (request.op === "create" || request.op === "restore") await prepared;
     return await perform(request);
   } catch (error) {
     return { kind: "failed", message: messageOf(error).slice(0, 4_000) };

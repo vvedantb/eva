@@ -929,10 +929,17 @@ async function prepareSessionSandboxInternal(
         branch: args.branchName,
       }),
   );
+  const computerSnapshot =
+    computerId && profile.holdsRepo && !profile.ownFolder
+      ? await ctx.runMutation(internal.computerSnapshots.forNewChat, {
+          computerId,
+          repoId: args.repoId,
+        })
+      : null;
   const { sandboxEnvVars, snapshotName } = profile.holdsRepo
     ? {
         sandboxEnvVars: resolvedContext.sandboxEnvVars,
-        snapshotName: computerId ? undefined : resolvedContext.snapshotName,
+        snapshotName: computerId ? (computerSnapshot ?? undefined) : resolvedContext.snapshotName,
       }
     : {
         sandboxEnvVars: aveSandboxEnv(resolvedContext.sandboxEnvVars),
@@ -1046,6 +1053,13 @@ async function prepareSessionSandboxInternal(
         }),
       )
     : await preparing;
+  if (computerId && computerSnapshot && !prepared.usedSnapshot) {
+    await ctx.runMutation(internal.computerSnapshots.markLost, {
+      computerId,
+      repoId: args.repoId,
+      ref: computerSnapshot,
+    });
+  }
   await measureServer(ctx, "workspacePrepare", preparingAt);
   const handle = prepared.sandbox;
   const sandboxDetails = `${actionDetails}, sandboxId=${handle.id}, usedSnapshot=${prepared.usedSnapshot ? "true" : "false"}`;
