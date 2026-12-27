@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import { useNow } from "@eva/shared/clock";
 import { machineLabel, COMPUTER_CLOCK_MS } from "@eva/shared/computers";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconCloud, IconDeviceLaptop } from "@tabler/icons-react-native";
+import { IconCloud, IconDeviceLaptop } from "@vvedantb/native-ui/icons";
 import { useQuery } from "convex/react";
 import { FieldRow } from "@/ui/FieldRows";
 import { useScheme } from "@/ui/theme";

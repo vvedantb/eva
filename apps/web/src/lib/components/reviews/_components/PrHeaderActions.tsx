@@ -20,7 +20,7 @@ import {
   IconLink,
   IconRefresh,
   IconStack2,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { PrCloseDialog } from "./PrCloseDialog";
 import { PrPrimaryAction } from "./PrPrimaryAction";
 import type { PrOverview } from "./prOverviewMeta";

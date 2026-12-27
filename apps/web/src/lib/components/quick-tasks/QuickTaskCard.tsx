@@ -22,12 +22,7 @@ import {
   showsSandboxStatusDot,
   type SandboxStatus,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
-import {
-  IconClock,
-  IconDots,
-  IconGitPullRequest,
-  IconTag,
-} from "@tabler/icons-react";
+import { IconClock, IconDots, IconGitPullRequest, IconTag } from "@vvedantb/ui/icons";
 import {
   statusConfig,
   type DisplayStatus,

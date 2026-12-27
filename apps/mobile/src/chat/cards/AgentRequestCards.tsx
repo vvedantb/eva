@@ -1,7 +1,13 @@
 import { api, type Doc } from "@eva/backend";
 import { envVarRequestDestination } from "@eva/shared/envVars";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconArrowUpRight, IconCheck, IconCornerDownRight, IconMinus, IconShieldCheck } from "@tabler/icons-react-native";
+import {
+  IconArrowUpRight,
+  IconCheck,
+  IconCornerDownRight,
+  IconMinus,
+  IconShieldCheck,
+} from "@vvedantb/native-ui/icons";
 import { Button, Input } from "@vvedantb/native-ui/primitives";
 import { useAction, useMutation } from "convex/react";
 import { useRouter } from "expo-router";

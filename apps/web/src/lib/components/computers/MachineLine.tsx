@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { useNow } from "@eva/shared/clock";
 import { machineLabel, COMPUTER_CLOCK_MS } from "@eva/shared/computers";
-import { IconCloud, IconDeviceLaptop } from "@tabler/icons-react";
+import { IconCloud, IconDeviceLaptop } from "@vvedantb/ui/icons";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 
 /** The machine that a session or project runs on, for its hover card. */

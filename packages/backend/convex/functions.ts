@@ -444,6 +444,20 @@ export const { authQuery, authMutation, authAction } = createAuthFunctions({
 });
 
 /**
+ * Keep live lists independent of unrelated profile changes. Clerk rebindings
+ * synchronously remove this scope. A missing row falls back to normal auth.
+ */
+export const scopedListQuery = customQuery(query, customCtx(async (ctx) => {
+  assertNotInMaintenance();
+  const identity = await ctx.auth.getUserIdentity();
+  const scope = identity?.subject
+    ? await ctx.db.query("inboxScopes").withIndex("by_clerk", q => q.eq("clerkId", identity.subject)).unique()
+    : null;
+  const userId = scope?.userId ?? await requireCurrentUserId(ctx);
+  return { userId, scope };
+}));
+
+/**
  * Internal authenticated wrappers — same as the public ones but on the
  * internal builders and with no maintenance gate, so they run during
  * maintenance.

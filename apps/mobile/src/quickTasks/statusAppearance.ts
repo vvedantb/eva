@@ -6,7 +6,7 @@ import {
   IconClock,
   IconEye,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import type { ComponentType } from "react";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { Scheme } from "@/ui/theme";

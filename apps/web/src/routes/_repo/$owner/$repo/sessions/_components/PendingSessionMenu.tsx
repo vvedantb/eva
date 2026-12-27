@@ -8,7 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import { IconDots } from "@tabler/icons-react";
+import { IconDots } from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { BOARD_PATH } from "@/lib/components/sidebar/workViewPaths";
 import { TaskCardMenuItems } from "@/lib/components/quick-tasks/_components/TaskCardMenuItems";

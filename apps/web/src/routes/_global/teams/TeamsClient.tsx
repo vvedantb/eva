@@ -19,7 +19,7 @@ import {
   userFacingErrorMessage,
   EmptyState,
 } from "@vvedantb/ui";
-import { IconPlus, IconUsers } from "@tabler/icons-react";
+import { IconPlus, IconUsers } from "@vvedantb/ui/icons";
 import { TeamDeleteDialog } from "./_components/TeamDeleteDialog";
 import { TeamCard } from "./_components/TeamCard";
 import { catchMutationError } from "@/lib/utils/mutationToast";

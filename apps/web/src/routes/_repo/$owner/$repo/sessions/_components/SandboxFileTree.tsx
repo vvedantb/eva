@@ -15,7 +15,7 @@ import {
   IconLayoutSidebar,
   IconLayoutSidebarRight,
   IconSearch,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
 import {
   TREE_UNSAFE_CSS,

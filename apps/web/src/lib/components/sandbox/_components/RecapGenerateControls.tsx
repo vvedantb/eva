@@ -5,7 +5,7 @@ import {
   type StoredModelTraits,
 } from "@eva/backend";
 import { Button, CrossfadeIcon, Spinner } from "@vvedantb/ui";
-import { IconRefresh } from "@tabler/icons-react";
+import { IconRefresh } from "@vvedantb/ui/icons";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
 import { useAvailableAiModels } from "@/lib/hooks/useAvailableAiModels";
 

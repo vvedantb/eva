@@ -1,5 +1,5 @@
 import { Button, EmptyState } from "@vvedantb/ui";
-import { IconLayoutKanban, IconPlus } from "@tabler/icons-react";
+import { IconLayoutKanban, IconPlus } from "@vvedantb/ui/icons";
 import type { BoardShow } from "@eva/shared";
 
 const EMPTY: Record<BoardShow, { none: string; noMatch: string }> = {

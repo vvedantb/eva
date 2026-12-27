@@ -17,7 +17,7 @@ import {
   IconGitPullRequestClosed,
   IconLink,
   IconStack2,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";

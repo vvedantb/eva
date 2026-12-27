@@ -1,5 +1,5 @@
 import { ContextMenuItem, DropdownMenuItem } from "@vvedantb/ui";
-import { IconPencil, IconTrash } from "@tabler/icons-react";
+import { IconPencil, IconTrash } from "@vvedantb/ui/icons";
 
 export interface TeamRepoCardMenuItemsProps {
   variant: "context" | "dropdown";

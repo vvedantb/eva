@@ -8,7 +8,7 @@ import {
   sandboxesRunningLabel,
 } from "@eva/shared/computers";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconChevronRight, IconDots, IconPlayerStop } from "@tabler/icons-react-native";
+import { IconChevronDown, IconChevronRight, IconDots, IconPlayerStop } from "@vvedantb/native-ui/icons";
 import { Badge, StatusDot } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";

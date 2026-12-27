@@ -1,6 +1,7 @@
 import { toolErrorResult, toolJsonResult } from "@vvedantb/server";
 import { z } from "zod";
 import type { ActionCtx } from "../_generated/server";
+import { APP_TAB_ICON_NAMES, DEFAULT_APP_TAB_ICON } from "@eva/shared/appTabIcons";
 import { RESERVED_APP_TAB_SLUGS, slugifyAppTabName } from "@eva/shared/appTabSlug";
 import {
   entityAccess,
@@ -50,16 +51,9 @@ type AppTabRow = z.infer<typeof appTabRow>;
 
 type ToolError = ReturnType<typeof toolErrorResult>;
 
-const tablerIconArg = z
-  .string()
-  .trim()
-  .regex(
-    /^Icon[A-Z0-9][A-Za-z0-9]*$/,
-    'Use a Tabler icon component name in PascalCase, e.g. "IconBolt" or "IconDatabase" (see https://tabler.io/icons).',
-  )
-  .describe(
-    'Tabler icon component name, e.g. "IconBolt", "IconDatabase", "IconBrandSupabase" (see https://tabler.io/icons). An unknown name shows a placeholder icon.',
-  );
+const tabIconArg = z
+  .enum(APP_TAB_ICON_NAMES)
+  .describe("Icon for the tab, from Eva's own icon list.");
 
 const tabPortArg = z
   .number()
@@ -443,7 +437,7 @@ The tab shows a port inside the sandbox (e.g. a database studio or storybook the
       input: {
         ...repoRefArgs,
         name: tabNameArg,
-        icon: tablerIconArg,
+        icon: tabIconArg.default(DEFAULT_APP_TAB_ICON),
         port: tabPortArg,
         enabled: z
           .boolean()
@@ -497,7 +491,7 @@ Name no repo and it looks for the tab on the repo of the chat you are running in
         ...repoRefArgs,
         tabId: appTabIdArg,
         name: tabNameArg.optional(),
-        icon: tablerIconArg.optional(),
+        icon: tabIconArg.optional(),
         port: tabPortArg.optional(),
       },
       handler: async ({ tabId, name, icon, port, ...ref }) => {

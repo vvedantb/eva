@@ -11,7 +11,7 @@ import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import { filterProjectsOwnedBy } from "@eva/shared/projectView";
 import { filterSessionsStartedBy } from "@eva/shared";
-import { IconSearch } from "@tabler/icons-react";
+import { IconSearch } from "@vvedantb/ui/icons";
 import {
   cn,
   DropdownMenuItem,

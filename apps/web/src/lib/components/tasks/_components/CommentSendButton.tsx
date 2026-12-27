@@ -4,7 +4,7 @@ import {
   CrossfadeIcon,
   Spinner,
 } from "@vvedantb/ui";
-import { IconArrowUp } from "@tabler/icons-react";
+import { IconArrowUp } from "@vvedantb/ui/icons";
 
 interface CommentSendButtonProps {
   onClick: () => void;

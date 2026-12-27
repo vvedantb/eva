@@ -3,7 +3,7 @@ import { asProjectTaskSource, type ChatSourceLabelFields } from "@eva/shared";
 import { PROJECT_DOCUMENT_PARAM } from "@eva/shared/projectView";
 import { CHAT_LOG_KIND_LABELS } from "@eva/shared/chatLog";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronLeft, IconFile } from "@tabler/icons-react-native";
+import { IconChevronLeft, IconFile } from "@vvedantb/native-ui/icons";
 import { CenteredSpinner, EmptyState, ListDivider } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { Redirect, useRouter } from "expo-router";

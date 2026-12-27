@@ -14,7 +14,7 @@ import {
   toast,
   useRequestConfirm,
 } from "@vvedantb/ui";
-import { IconGitMerge } from "@tabler/icons-react";
+import { IconGitMerge } from "@vvedantb/ui/icons";
 import {
   MERGE_METHODS,
   stackMergeTargets,

@@ -1,5 +1,5 @@
 import { Button, Spinner, EmptyState } from "@vvedantb/ui";
-import { IconBrandGithub } from "@tabler/icons-react";
+import { IconBrandGithub } from "@vvedantb/ui/icons";
 import { Container } from "@/lib/components/ui/Container";
 
 const GITHUB_INSTALLATIONS_URL = "https://github.com/settings/installations";

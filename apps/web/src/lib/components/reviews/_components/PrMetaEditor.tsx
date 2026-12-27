@@ -13,7 +13,7 @@ import {
   CrossfadeIcon,
   Spinner,
 } from "@vvedantb/ui";
-import { IconCheck, IconPencil } from "@tabler/icons-react";
+import { IconCheck, IconPencil } from "@vvedantb/ui/icons";
 
 export interface PrMetaOption {
   value: string;

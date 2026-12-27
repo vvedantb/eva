@@ -1,1 +1,1 @@
-export { IconHistory as ChatLogIcon } from "@tabler/icons-react";
+export { IconHistory as ChatLogIcon } from "@vvedantb/ui/icons";

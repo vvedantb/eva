@@ -1,6 +1,6 @@
 import { api } from "@eva/backend";
 import { useMutation } from "convex/react";
-import { IconSparkles } from "@tabler/icons-react";
+import { IconSparkles } from "@vvedantb/ui/icons";
 import type { ChatReadParentId } from "@eva/shared/chatReadState";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { ComposerChip } from "./ComposerChip";

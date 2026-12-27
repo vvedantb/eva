@@ -17,7 +17,7 @@ import {
   IconCircleCheck,
   IconCircleX,
   IconEye,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 
 export interface PhaseStyle {
   bg: string;

@@ -18,7 +18,7 @@ import {
   IconExternalLink,
   IconFileText,
   IconMessage,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { useState } from "react";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";

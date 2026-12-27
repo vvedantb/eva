@@ -1,5 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconAlertTriangle } from "@tabler/icons-react-native";
+import { IconAlertTriangle } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { EmptyState } from "@vvedantb/native-ui/primitives";
 import type { ReactNode } from "react";

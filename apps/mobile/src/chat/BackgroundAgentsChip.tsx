@@ -9,7 +9,7 @@ import {
   isVisibleBackgroundAgent,
 } from "@eva/shared/backgroundAgents";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconPlayerStop, IconRobot } from "@tabler/icons-react-native";
+import { IconPlayerStop, IconRobot } from "@vvedantb/native-ui/icons";
 import { Button, ConfirmDialog } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";

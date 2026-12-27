@@ -1,6 +1,6 @@
 import type { Id } from "@eva/backend";
 import { Button, Spinner } from "@vvedantb/ui";
-import { IconGitPullRequest } from "@tabler/icons-react";
+import { IconGitPullRequest } from "@vvedantb/ui/icons";
 import { usePrCommits } from "./usePrOverview";
 import { NOTICE_CLASS, type PrOverview } from "./_components/prOverviewMeta";
 import {

@@ -9,7 +9,7 @@ import {
   CommandGroup,
   CommandItem,
 } from "@vvedantb/ui";
-import { IconFolder, IconFolderPlus, IconCheck } from "@tabler/icons-react";
+import { IconFolder, IconFolderPlus, IconCheck } from "@vvedantb/ui/icons";
 import type { FunctionReturnType } from "convex/server";
 import type { api, Id } from "@eva/backend";
 import { QUICK_TASK_OPTION_BADGE_CLASS } from "@/lib/components/quick-tasks/_utils/optionBadge";

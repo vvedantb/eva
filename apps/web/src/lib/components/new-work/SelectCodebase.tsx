@@ -8,7 +8,7 @@ import {
   EmptyState,
   ListEnter,
 } from "@vvedantb/ui";
-import { IconBrandGithub, IconTerminal2 } from "@tabler/icons-react";
+import { IconBrandGithub, IconTerminal2 } from "@vvedantb/ui/icons";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { useNewWork } from "./useNewWork";

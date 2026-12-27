@@ -3,7 +3,7 @@ import { githubPrUrl, headerBlocker, type PrOverview } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconAlertTriangle,
-  IconArrowNarrowRight,
+  IconArrowRight,
   IconArrowUpRight,
   IconChevronLeft,
   IconDots,
@@ -14,7 +14,7 @@ import {
   IconPencil,
   IconRefresh,
   IconStack2,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import {
   Button,
   CenteredSpinner,
@@ -317,7 +317,7 @@ function ReviewHeader({
           <Text numberOfLines={1} className="font-instrument-sans min-w-0 shrink text-sm" style={{ color: theme.mutedForeground }}>
             {overview.headRef}
           </Text>
-          <IconArrowNarrowRight size={14} color={theme.mutedForeground} />
+          <IconArrowRight size={14} color={theme.mutedForeground} />
           <Text numberOfLines={1} className="font-instrument-sans shrink-0 text-sm" style={{ color: theme.mutedForeground, maxWidth: "50%" }}>
             {overview.baseRef}
           </Text>

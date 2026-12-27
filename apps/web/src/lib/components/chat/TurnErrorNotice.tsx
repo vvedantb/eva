@@ -1,5 +1,5 @@
 import { Button } from "@vvedantb/ui";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@vvedantb/ui/icons";
 
 interface TurnErrorNoticeProps {
   title: string;

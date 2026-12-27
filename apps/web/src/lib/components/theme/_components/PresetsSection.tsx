@@ -1,5 +1,5 @@
 import type { CustomTheme } from "@/lib/contexts/ThemeContext";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck } from "@vvedantb/ui/icons";
 import { cn, ListEnter } from "@vvedantb/ui";
 
 interface Preset {

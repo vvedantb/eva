@@ -2,7 +2,7 @@ import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { PROJECT_PREVIEW_TAB, PROJECT_PREVIEW_TAB_LABEL, projectPreviewCanStart } from "@eva/shared/projectPreview";
 import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB, PROJECT_FIXED_TAB_LABEL, ROUTINES_TAB, ROUTINES_TAB_LABEL } from "@eva/shared/projectView";
-import { IconLayoutKanban, IconMessage } from "@tabler/icons-react-native";
+import { IconLayoutKanban, IconMessage } from "@vvedantb/native-ui/icons";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";

@@ -1,4 +1,4 @@
-import { IconArrowUp, IconFileText } from "@tabler/icons-react";
+import { IconArrowUp, IconFileText } from "@vvedantb/ui/icons";
 import {
   Bar,
   Check,

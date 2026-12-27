@@ -15,7 +15,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { IconCalendar, IconInfoCircle } from "@tabler/icons-react";
+import { IconCalendar, IconInfoCircle } from "@vvedantb/ui/icons";
 import { GalleryGroup, GalleryItem } from "./GalleryItem";
 
 const noop = () => {};

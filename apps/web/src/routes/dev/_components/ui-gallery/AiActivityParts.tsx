@@ -46,7 +46,7 @@ import {
   IconFileSearch,
   IconRefresh,
   IconTerminal2,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { GalleryItem } from "./GalleryItem";
 import { CONSOLE_LOGS, PREVIEW_SRC_DOC } from "./aiActivityFixtures";
 

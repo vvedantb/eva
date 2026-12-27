@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Id } from "@eva/backend";
 import { cn } from "@vvedantb/ui";
-import { IconArrowNarrowRight, IconArrowUpRight } from "@tabler/icons-react";
+import { IconArrowRight, IconArrowUpRight } from "@vvedantb/ui/icons";
 import { headerBlocker } from "@eva/shared";
 import { PrHeaderActions } from "./PrHeaderActions";
 import { PrRemedyButton } from "./PrRemedyButton";
@@ -49,7 +49,7 @@ export function ReviewHeader({
             <span className="min-w-0 truncate" title={overview.headRef}>
               {overview.headRef}
             </span>
-            <IconArrowNarrowRight
+            <IconArrowRight
               size={14}
               aria-label="merges into"
               className="shrink-0"

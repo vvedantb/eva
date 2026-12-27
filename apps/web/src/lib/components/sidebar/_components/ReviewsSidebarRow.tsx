@@ -9,7 +9,7 @@ import {
   RelativeDateTime,
 } from "@vvedantb/ui";
 import { m } from "motion/react";
-import { IconGitPullRequest, IconPencil } from "@tabler/icons-react";
+import { IconGitPullRequest, IconPencil } from "@vvedantb/ui/icons";
 import { AppLogo } from "@/lib/components/AppLogo";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {

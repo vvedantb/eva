@@ -12,7 +12,7 @@ import {
   SettingsSection,
 } from "@vvedantb/ui";
 import { useState } from "react";
-import { IconChevronDown } from "@tabler/icons-react";
+import { IconChevronDown } from "@vvedantb/ui/icons";
 import { RolePresetPicker } from "./RolePresetPicker";
 import { WorkProfileSection } from "./WorkProfileSection";
 import { useAskTeammates } from "@/lib/hooks/useAskTeammates";

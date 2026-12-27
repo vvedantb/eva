@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Id, SandboxOwner } from "@eva/backend";
-import { IconWorld, IconWorldFilled } from "@tabler/icons-react";
+import { IconWorld, solid } from "@vvedantb/ui/icons";
 import {
   REPLIES_TAB,
   RepliesPane,
@@ -55,10 +55,12 @@ import { ProjectTaskPane } from "./ProjectTaskPane";
 import { PROJECT_DETAILS_RAIL_TAB, projectTasksRailTab } from "./projectRailTabs";
 import { projectTaskRailTab } from "./useProjectTaskTabs";
 
+const IconWorldSolid = solid(IconWorld);
+
 const PREVIEW_TAB: SandboxTabDescriptor = {
   value: PROJECT_PREVIEW_PANEL_TAB,
   label: PROJECT_PREVIEW_TAB_LABEL,
-  icon: { kind: "component", Icon: IconWorld, ActiveIcon: IconWorldFilled },
+  icon: { Icon: IconWorld, ActiveIcon: IconWorldSolid },
 };
 
 interface ProjectSandboxPanelProps {

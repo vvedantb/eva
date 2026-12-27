@@ -3,7 +3,7 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { WorkApp, WorkRow } from "@eva/shared/workRows";
 import { useState } from "react";
 import { CountPop, countLabel } from "@vvedantb/ui";
-import { IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "@vvedantb/ui/icons";
 import { useNewWork } from "@/lib/components/new-work/useNewWork";
 import {
   RepoSectionGroup,

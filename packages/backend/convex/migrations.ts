@@ -2,6 +2,7 @@ import { internal } from "./_generated/api";
 import { pagedReader } from "./_shared/readLimits";
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
+import { storeRunActivity } from "./_automations/helpers";
 import { storeActivity } from "./_messages/activityLog";
 
 export {
@@ -24,6 +25,26 @@ export { backfillExperimentalFlags } from "./_migrations/backfillExperimentalFla
 export { moveProjectsOffSeededTeam } from "./_migrations/projectPersonalAccounts";
 export { backfillTaskFailures } from "./_migrations/taskFailures";
 export { backfillInboxEmails, backfillInboxProjects, backfillInboxScopes, refreshInboxScope } from "./_migrations/inbox";
+
+/** Move recent run logs once. Older history remains readable inline. */
+export const foldRecentRunActivity = internalMutation({
+  args: {},
+  returns: v.object({ scanned: v.number(), moved: v.number(), characters: v.number() }),
+  handler: async ({ db }) => {
+    const { page } = await db.query("automationRuns").order("desc").paginate({
+      cursor: null, numItems: 150, maximumBytesRead: 4_000_000,
+    });
+    let moved = 0;
+    let characters = 0;
+    for (const run of page) {
+      if (!run.activityLog || run.activityLogId) continue;
+      await storeRunActivity(db, run, run.activityLog);
+      moved++;
+      characters += run.activityLog.length;
+    }
+    return { scanned: page.length, moved, characters };
+  },
+});
 
 /** One bounded page for chats still open at rollout. Cold history stays inline. */
 export const foldRecentActivity = internalMutation({

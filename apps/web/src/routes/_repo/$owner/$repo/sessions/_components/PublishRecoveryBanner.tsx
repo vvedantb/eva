@@ -27,7 +27,7 @@ import {
   useRequestConfirm,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconAlertTriangle, IconUpload } from "@tabler/icons-react";
+import { IconAlertTriangle, IconUpload } from "@vvedantb/ui/icons";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import type { TranscriptMessage } from "@/lib/hooks/useChatTranscript";
 

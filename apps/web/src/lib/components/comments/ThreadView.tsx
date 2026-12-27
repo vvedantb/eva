@@ -8,7 +8,7 @@ import {
   IconChevronUp,
   IconMessages,
   IconX,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import {
   Button,
   Conversation,

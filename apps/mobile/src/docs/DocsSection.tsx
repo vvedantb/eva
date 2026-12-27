@@ -13,7 +13,7 @@ import {
   IconTerminal2,
   IconTrash,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import {
   Button,

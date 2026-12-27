@@ -34,7 +34,7 @@ import {
   toast,
 } from "@vvedantb/ui";
 import type { StatusTone } from "@vvedantb/ui";
-import { IconCheck, IconCopy } from "@tabler/icons-react";
+import { IconCheck, IconCopy } from "@vvedantb/ui/icons";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
 import { GalleryGroup, GalleryItem } from "./GalleryItem";
 

@@ -20,8 +20,8 @@ import {
   IconFolderPlus,
   IconGitBranch,
   IconInfoCircle,
-  IconBrandVercelFilled,
-} from "@tabler/icons-react";
+  IconBrandVercel,
+} from "@vvedantb/ui/icons";
 import {
   statusConfig,
   TASK_STATUSES,
@@ -278,7 +278,7 @@ export function DeploymentRow({
           exit={{ opacity: 0 }}
           transition={tokenTransition.fast}
         >
-          <IconBrandVercelFilled
+          <IconBrandVercel active
             size={14}
             className={
               DEPLOYMENT_STATUS_CONFIG[deploymentStatus]

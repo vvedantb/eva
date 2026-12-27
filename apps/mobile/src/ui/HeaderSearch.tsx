@@ -1,5 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconSearch } from "@tabler/icons-react-native";
+import { IconSearch } from "@vvedantb/native-ui/icons";
 import { HeaderIconButton } from "@vvedantb/native-ui/primitives";
 import { SearchInput } from "@vvedantb/native-ui/search-input";
 import { View } from "react-native";

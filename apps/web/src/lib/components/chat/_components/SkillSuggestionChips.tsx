@@ -4,7 +4,7 @@ import {
   TooltipTrigger,
   tokenTransition,
 } from "@vvedantb/ui";
-import { IconSparkles } from "@tabler/icons-react";
+import { IconSparkles } from "@vvedantb/ui/icons";
 import { AnimatePresence, m } from "motion/react";
 import type { SlashItem } from "@/lib/components/mentions";
 import { ComposerChip } from "../ComposerChip";

@@ -4,8 +4,6 @@ import tailwindcss from "@tailwindcss/vite";
 import tanstackRouter from "@tanstack/router-plugin/vite";
 import { visualizer } from "rollup-plugin-visualizer";
 import path from "path";
-import { tablerDeepImports } from "./vite/deepImports";
-import { tablerIconData } from "./vite/tablerIconData";
 import { shikiTrim } from "./vite/shikiTrim";
 import { originHints } from "@vvedantb/config";
 import { authHints } from "./vite/authHints";
@@ -127,8 +125,6 @@ export default defineConfig({
     }),
     redline(),
     react({ compiler: true, exclude: COMPILER_EXCLUDE }),
-    tablerDeepImports(),
-    tablerIconData(),
     shikiTrim(),
     authHints(originHints()),
     staleDeployReload({ appName: "Eva" }),
@@ -174,7 +170,6 @@ export default defineConfig({
       "@vvedantb/ui > @streamdown/code",
       "@vvedantb/ui > @streamdown/math",
       "@vvedantb/ui > @streamdown/mermaid",
-      "@vvedantb/ui > @tabler/icons-react",
       "@vvedantb/ui > @tanstack/react-hotkeys",
       "@vvedantb/ui > @vvedantb/server",
       "@vvedantb/ui > ai",

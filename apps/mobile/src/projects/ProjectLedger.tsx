@@ -7,7 +7,14 @@ import {
   type LedgerEvent,
 } from "@eva/shared/projectLedger";
 import { prShortLabel } from "@eva/shared/projectView";
-import { IconCheck, IconChevronDown, IconChevronRight, IconCircle, IconCircleDot, IconClock } from "@tabler/icons-react-native";
+import {
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconCircle,
+  IconCircleDot,
+  IconClock,
+} from "@vvedantb/native-ui/icons";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import dayjs from "dayjs";

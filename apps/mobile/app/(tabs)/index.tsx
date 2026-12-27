@@ -1,7 +1,7 @@
 import { api } from "@eva/backend";
 import { repoDisplayLabel } from "@eva/shared";
 import { inboxRows, type InboxRow } from "@eva/shared/inbox";
-import { IconInbox } from "@tabler/icons-react-native";
+import { IconInbox } from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { PageHeader } from "@vvedantb/native-ui/layout";
 import {

@@ -29,7 +29,7 @@ import {
   IconGitPullRequestClosed,
   IconLink,
   IconStack2,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { PrRow } from "./PrRow";
 import { requestPrClose } from "./prCloseRequest";
 import { preloadPrCloseDialog } from "./PrCloseDialogHost";

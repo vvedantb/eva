@@ -1,7 +1,7 @@
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import { Button, Surface, toast, tokenTransition } from "@vvedantb/ui";
-import { IconThumbDown, IconThumbUp, IconTrash } from "@tabler/icons-react";
+import { IconThumbDown, IconThumbUp, IconTrash } from "@vvedantb/ui/icons";
 import { m } from "motion/react";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 

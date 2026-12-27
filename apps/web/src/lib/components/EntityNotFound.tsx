@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { IconAlertCircle } from "@tabler/icons-react";
+import { IconAlertCircle } from "@vvedantb/ui/icons";
 import { Button, EmptyState } from "@vvedantb/ui";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 

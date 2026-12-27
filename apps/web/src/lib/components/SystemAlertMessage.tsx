@@ -11,7 +11,7 @@ import {
   tokenTransition,
   RelativeDateTime,
 } from "@vvedantb/ui";
-import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertCircle, IconAlertTriangle } from "@vvedantb/ui/icons";
 
 interface SystemAlertMessageProps {
   content: string;

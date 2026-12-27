@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from "motion/react";
-import { IconPictureInPicture } from "@tabler/icons-react";
+import { IconPictureInPicture } from "@vvedantb/ui/icons";
 import { Button, tokenTransition } from "@vvedantb/ui";
 import { closePreviewMiniPlayer } from "@/lib/components/sandbox/previewMiniPlayerStore";
 

@@ -12,7 +12,7 @@ import {
   type FindingSeverity,
 } from "@eva/shared/automationFindings";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconChevronRight, IconExternalLink } from "@tabler/icons-react-native";
+import { IconChevronDown, IconChevronRight, IconExternalLink } from "@vvedantb/native-ui/icons";
 import { Button, Checkbox } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";

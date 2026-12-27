@@ -1,5 +1,5 @@
 import type { WorkRow } from "@eva/shared/workRows";
-import { IconChevronDown } from "@tabler/icons-react";
+import { IconChevronDown } from "@vvedantb/ui/icons";
 import { cn } from "@vvedantb/ui";
 import {
   isWorkRowOpen,

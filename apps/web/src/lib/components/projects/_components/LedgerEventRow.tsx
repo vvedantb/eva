@@ -1,13 +1,7 @@
 import type { ReactNode } from "react";
 import type { LedgerEvent } from "@eva/shared/projectLedger";
 import dayjs from "@eva/shared/dates";
-import {
-  IconCheck,
-  IconChevronRight,
-  IconCircle,
-  IconCircleFilled,
-  IconClock,
-} from "@tabler/icons-react";
+import { IconCheck, IconChevronRight, IconCircle, IconClock } from "@vvedantb/ui/icons";
 import { Markdown } from "@vvedantb/ui";
 import type { ProjectTaskListRow } from "../useProjectStatus";
 import { LedgerRow } from "./LedgerRow";
@@ -25,7 +19,7 @@ function eventMark(event: Event): ReactNode {
   return event.logKind === "decision" || event.logKind === "question" ? (
     <IconCircle size={10} stroke={3} className="text-foreground" aria-hidden />
   ) : (
-    <IconCircleFilled size={6} className="text-muted-foreground" aria-hidden />
+    <IconCircle active size={6} className="text-muted-foreground" aria-hidden />
   );
 }
 

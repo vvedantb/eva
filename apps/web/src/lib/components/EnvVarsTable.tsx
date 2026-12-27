@@ -9,7 +9,7 @@ import {
   Spinner,
   Textarea,
 } from "@vvedantb/ui";
-import { IconClipboard, IconPlus } from "@tabler/icons-react";
+import { IconClipboard, IconPlus } from "@vvedantb/ui/icons";
 import { groupEnvVars } from "@eva/shared/envVars";
 import { EnvVarProviderSlots } from "@/lib/components/EnvVarProviderSlots";
 import { EnvVarRows } from "@/lib/components/EnvVarRows";

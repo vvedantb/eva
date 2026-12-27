@@ -1,11 +1,6 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useAuth } from "@clerk/expo";
-import {
-  IconDots,
-  IconGitPullRequest,
-  IconInbox,
-  IconTerminal2,
-} from "@tabler/icons-react-native";
+import { IconDots, IconGitPullRequest, IconInbox, IconTerminal2 } from "@vvedantb/native-ui/icons";
 import { GlassBlurProvider } from "@vvedantb/native-ui/floating";
 import {
   FloatingTabBar,

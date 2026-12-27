@@ -3,7 +3,12 @@ import { sortSessionsForSidebar } from "@eva/shared";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import { groupAutomations, type AutomationGroup } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconChevronRight, IconRobot, IconSparkles } from "@tabler/icons-react-native";
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconRobot,
+  IconSparkles,
+} from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { EmptyState, ListDivider } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";

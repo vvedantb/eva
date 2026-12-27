@@ -1,7 +1,7 @@
 import { api } from "@eva/backend";
 import { appLeafName } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconRefresh } from "@tabler/icons-react-native";
+import { IconRefresh } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsSection } from "@vvedantb/native-ui/layout";

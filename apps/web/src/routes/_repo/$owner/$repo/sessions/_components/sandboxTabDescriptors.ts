@@ -1,22 +1,25 @@
 import {
   IconClipboardList,
-  IconClipboardListFilled,
   IconCode,
   IconDeviceDesktop,
-  IconDeviceDesktopFilled,
   IconFileText,
-  IconFileTextFilled,
   IconFile,
-  IconFileFilled,
   IconLayoutDashboard,
-  IconLayoutDashboardFilled,
   IconPalette,
-  IconPaletteFilled,
-} from "@tabler/icons-react";
+  solid,
+} from "@vvedantb/ui/icons";
 import type { Doc } from "@eva/backend";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
+import { appTabIcon } from "@/lib/components/appTabs/appTabIcons";
 import type { SandboxCommandTab } from "@/lib/components/sandbox/sandboxPaletteCommands";
 import type { SandboxTabDescriptor } from "./SandboxTabTrigger";
+
+const IconClipboardListSolid = solid(IconClipboardList);
+const IconDeviceDesktopSolid = solid(IconDeviceDesktop);
+const IconFileTextSolid = solid(IconFileText);
+const IconFileSolid = solid(IconFile);
+const IconLayoutDashboardSolid = solid(IconLayoutDashboard);
+const IconPaletteSolid = solid(IconPalette);
 
 interface BuildSandboxTabDescriptorsArgs {
   baseTabs: ReadonlyArray<SandboxCommandTab>;
@@ -56,7 +59,7 @@ export function buildSandboxTabDescriptors({
     return {
       value: tab.value,
       label: tab.label,
-      icon: { kind: "component", Icon: tab.icon, ActiveIcon: tab.activeIcon },
+      icon: { Icon: tab.icon, ActiveIcon: tab.activeIcon },
       indicator: live ? "activity" : undefined,
       indicatorLabel: live ? "Agent is browsing" : undefined,
     };
@@ -66,7 +69,7 @@ export function buildSandboxTabDescriptors({
     descriptors.push({
       value: "editor",
       label: "Editor",
-      icon: { kind: "component", Icon: IconCode },
+      icon: { Icon: IconCode },
     });
   }
 
@@ -75,9 +78,8 @@ export function buildSandboxTabDescriptors({
       value: "computer",
       label: "Computer",
       icon: {
-        kind: "component",
         Icon: IconDeviceDesktop,
-        ActiveIcon: IconDeviceDesktopFilled,
+        ActiveIcon: IconDeviceDesktopSolid,
       },
     });
   }
@@ -87,9 +89,8 @@ export function buildSandboxTabDescriptors({
       value: "files",
       label: "Files",
       icon: {
-        kind: "component",
         Icon: IconFileText,
-        ActiveIcon: IconFileTextFilled,
+        ActiveIcon: IconFileTextSolid,
       },
     });
   }
@@ -99,9 +100,8 @@ export function buildSandboxTabDescriptors({
       value: "prd",
       label: "Plan",
       icon: {
-        kind: "component",
         Icon: IconClipboardList,
-        ActiveIcon: IconClipboardListFilled,
+        ActiveIcon: IconClipboardListSolid,
       },
       indicator: hasPrdContent ? "content" : undefined,
       indicatorLabel: hasPrdContent ? "Plan available" : undefined,
@@ -113,9 +113,8 @@ export function buildSandboxTabDescriptors({
       value: "designs",
       label: "Designs",
       icon: {
-        kind: "component",
         Icon: IconPalette,
-        ActiveIcon: IconPaletteFilled,
+        ActiveIcon: IconPaletteSolid,
       },
       indicator: hasDesignsContent ? "content" : undefined,
       indicatorLabel: hasDesignsContent
@@ -129,9 +128,8 @@ export function buildSandboxTabDescriptors({
       value: "artifacts",
       label: "Artifacts",
       icon: {
-        kind: "component",
         Icon: IconLayoutDashboard,
-        ActiveIcon: IconLayoutDashboardFilled,
+        ActiveIcon: IconLayoutDashboardSolid,
       },
       count: artifactCount,
       indicatorLabel: artifactCount
@@ -145,9 +143,8 @@ export function buildSandboxTabDescriptors({
       value: "documents",
       label: "Documents",
       icon: {
-        kind: "component",
         Icon: IconFile,
-        ActiveIcon: IconFileFilled,
+        ActiveIcon: IconFileSolid,
       },
       count: documentCount,
       indicatorLabel: documentCount
@@ -160,7 +157,7 @@ export function buildSandboxTabDescriptors({
     descriptors.push({
       value: slugifyAppTabName(tab.name),
       label: tab.name,
-      icon: { kind: "name", name: tab.icon },
+      icon: appTabIcon(tab.icon),
     });
   }
 

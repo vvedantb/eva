@@ -11,7 +11,7 @@ import {
   Button,
   Surface,
 } from "@vvedantb/ui";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@vvedantb/ui/icons";
 import { Link } from "@tanstack/react-router";
 
 const REQUIRED_KEYS: Array<{

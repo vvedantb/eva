@@ -1,4 +1,4 @@
-import { IconCheck, IconCircleXFilled } from "@tabler/icons-react";
+import { IconCheck, IconCircleX } from "@vvedantb/ui/icons";
 import {
   Badge,
   Check,
@@ -116,7 +116,7 @@ function Status({ index, s }: { index: number; s: S }) {
             size={16}
           />
         ),
-        fail: <IconCircleXFilled size={20} className="ar-fail" aria-hidden />,
+        fail: <IconCircleX active size={20} className="ar-fail" aria-hidden />,
       }}
     />
   );

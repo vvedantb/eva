@@ -4,12 +4,7 @@ import { preparePreview } from "@/lib/components/sandbox/previewPrefetch";
 import { useAuth } from "@clerk/react";
 import { startPreviewOpen } from "@/lib/utils/previewTiming";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import {
-  IconWorld,
-  IconWorldFilled,
-  IconBrowser,
-  IconGitPullRequest,
-} from "@tabler/icons-react";
+import { IconWorld, IconBrowser, IconGitPullRequest, solid } from "@vvedantb/ui/icons";
 import { isAgentBrowsingActive } from "@eva/shared";
 import { useCycleSandboxTabHotkey } from "@/lib/components/sandbox/useCycleSandboxTabHotkey";
 import { useSandboxViewHotkeys } from "@/lib/components/sandbox/useSandboxViewHotkeys";
@@ -41,6 +36,8 @@ import {
 import { buildSandboxTabDescriptors } from "./sandboxTabDescriptors";
 import { SandboxTabBarTools } from "./SandboxTabBarTools";
 
+const IconWorldSolid = solid(IconWorld);
+
 const MAX_LABELLED_TABS = 6;
 
 const allTabs: ReadonlyArray<SandboxCommandTab> = [
@@ -48,7 +45,7 @@ const allTabs: ReadonlyArray<SandboxCommandTab> = [
     value: "preview",
     label: "Preview",
     icon: IconWorld,
-    activeIcon: IconWorldFilled,
+    activeIcon: IconWorldSolid,
   },
   { value: "browser", label: "Browser", icon: IconBrowser },
   { value: "review", label: "Review", icon: IconGitPullRequest },

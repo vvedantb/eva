@@ -15,7 +15,7 @@ import {
   IconExternalLink,
   IconMessage,
   IconTrash,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { DiffStat, UnifiedDiff } from "@vvedantb/native-ui/ai";
 import {
   Button,

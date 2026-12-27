@@ -1,5 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconMessage, IconX } from "@tabler/icons-react-native";
+import { IconMessage, IconX } from "@vvedantb/native-ui/icons";
 import { Pressable, Text, View } from "react-native";
 import type { PendingLineComment } from "@/diff/prDiffStore";
 import { useScheme } from "@/ui/theme";

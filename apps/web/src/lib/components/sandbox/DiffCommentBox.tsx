@@ -1,5 +1,5 @@
 import { Button, Textarea, tokenTransition } from "@vvedantb/ui";
-import { IconMessage, IconTrash } from "@tabler/icons-react";
+import { IconMessage, IconTrash } from "@vvedantb/ui/icons";
 import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
 

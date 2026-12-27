@@ -1,6 +1,6 @@
 import { reviewGroupLabel, type ReviewGroup } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronRight } from "@tabler/icons-react-native";
+import { IconChevronRight } from "@vvedantb/native-ui/icons";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { Pressable, Text, View } from "react-native";
 import { META_TEXT } from "@/quickTasks/QuickTaskRow";

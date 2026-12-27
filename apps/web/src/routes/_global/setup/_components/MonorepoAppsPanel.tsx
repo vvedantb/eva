@@ -1,7 +1,7 @@
 import { repoAdditionKey, type RepoAdditions } from "../repoAdditions";
 import { useState } from "react";
 import { Button, Input, Spinner, Surface } from "@vvedantb/ui";
-import { IconCheck, IconFolder } from "@tabler/icons-react";
+import { IconCheck, IconFolder } from "@vvedantb/ui/icons";
 
 export interface MonorepoApp {
   name: string;

@@ -1,5 +1,5 @@
 import { Button, Shimmer, tokenTransition } from "@vvedantb/ui";
-import { IconX } from "@tabler/icons-react";
+import { IconX } from "@vvedantb/ui/icons";
 import { m } from "motion/react";
 import { MarkdownMentionText } from "@/lib/components/chat/MarkdownMentionText";
 import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";
