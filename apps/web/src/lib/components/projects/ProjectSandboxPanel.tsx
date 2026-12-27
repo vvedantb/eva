@@ -60,7 +60,7 @@ const IconWorldSolid = solid(IconWorld);
 const PREVIEW_TAB: SandboxTabDescriptor = {
   value: PROJECT_PREVIEW_PANEL_TAB,
   label: PROJECT_PREVIEW_TAB_LABEL,
-  icon: { kind: "component", Icon: IconWorld, ActiveIcon: IconWorldSolid },
+  icon: { Icon: IconWorld, ActiveIcon: IconWorldSolid },
 };
 
 interface ProjectSandboxPanelProps {

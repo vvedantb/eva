@@ -6,7 +6,7 @@ import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { workflow } from "./workflowManager";
-import { authMutation, hasRepoAccess } from "./functions";
+import { authMutation, userCanAccessRepo } from "./functions";
 import { llmJson } from "./_shared/llmJson";
 import { buildReadOnlyRootDirectoryInstruction } from "./prompts";
 import { buildEvaArenaUrl } from "./_env/webAppUrl";
@@ -363,11 +363,10 @@ export const startManualRun = authMutation({
     if (!doc || doc.repoId !== args.repoId) {
       throw new Error("Document not found");
     }
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
+    const repo = await ctx.db.get(args.repoId);
+    if (!repo || !(await userCanAccessRepo(ctx.db, repo, ctx.userId))) {
       throw new Error("Document not found");
     }
-    const repo = await ctx.db.get(args.repoId);
-    if (!repo) throw new Error("Repository not found");
     if (!(await hasScenarios(ctx, doc._id))) {
       throw new Error("Add a browser scenario before running a test");
     }
@@ -416,8 +415,8 @@ export const startPrRuns = internalMutation({
       const docs = await readAllPages((cursor) =>
         pagedReader(ctx.db)
           .query("docs")
-          .withIndex("by_repo_and_deleted", (q) =>
-            q.eq("repoId", repo._id).eq("deletedAt", undefined),
+          .withIndex("by_repo_deleted_pr_runs", (q) =>
+            q.eq("repoId", repo._id).eq("deletedAt", undefined).gt("arenaPrRunsUserId", undefined),
           )
           .paginate({ cursor, numItems: READ_PAGE_SIZE }),
       );
@@ -425,16 +424,12 @@ export const startPrRuns = internalMutation({
       for (const doc of docs) {
         const userId = doc.arenaPrRunsUserId;
         if (userId === undefined) continue;
-        if (!(await hasRepoAccess(ctx.db, repo._id, userId))) continue;
-        if (!(await hasScenarios(ctx, doc._id))) continue;
-
-        const reports = await readAllPages((cursor) =>
-          pagedReader(ctx.db)
-            .query("evaluationReports")
-            .withIndex("by_doc", (q) => q.eq("docId", doc._id))
-            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-        );
-        if (reports.some((r) => r.headSha === args.headSha)) continue;
+        if (!(await userCanAccessRepo(ctx.db, repo, userId))) continue;
+        const existing = await ctx.db
+          .query("evaluationReports")
+          .withIndex("by_doc_head", (q) => q.eq("docId", doc._id).eq("headSha", args.headSha))
+          .first();
+        if (existing || !(await hasScenarios(ctx, doc._id))) continue;
 
         await startBrowserRun(ctx, {
           doc,

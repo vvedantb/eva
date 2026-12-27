@@ -69,6 +69,7 @@
     "./linearImport": "./src/linearImport.ts",
     "./appHref": "./src/appHref.ts",
     "./spotlight": "./src/spotlight.ts",
+    "./appTabIcons": "./src/appTabIcons.ts",
     "./appTabSlug": "./src/appTabSlug.ts",
     "./repoSettings": "./src/repoSettings.ts",
     "./chatFeedback": "./src/chatFeedback.ts",

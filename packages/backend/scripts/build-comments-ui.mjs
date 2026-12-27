@@ -175,7 +175,7 @@ const appResolution = {
   },
 };
 
-const ICON_BARRELS = /^(@tabler\/icons-react|@vvedantb\/ui\/icons)$|\/icons\/set\/index\.js$/;
+const ICON_BARRELS = /^@vvedantb\/ui\/icons$|\/icons\/set\/index\.js$/;
 const IMPORT = /import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g;
 
 function barrelExports(path, found = new Map()) {

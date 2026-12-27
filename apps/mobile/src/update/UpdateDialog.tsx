@@ -12,7 +12,7 @@ const RELEASES = {
     `https://github.com/vvedantb/eva/releases/download/eva-apk-${version}/eva-${version}-android.apk`,
 };
 
-function openVStoreUpdateOrApk(apkUrl: string): Promise<void> {
+function installThroughVStoreOrDownload(apkUrl: string): Promise<void> {
   return openExternalUrl(V_STORE_UPDATE_URL).catch(() => openExternalUrl(apkUrl));
 }
 
@@ -27,7 +27,7 @@ export function UpdateDialog() {
       downloadLabel="Update"
       storage={secureStoreStorage}
       storageKey="eva.updateDismissed"
-      openUrl={openVStoreUpdateOrApk}
+      openUrl={installThroughVStoreOrDownload}
       description={(update) => `Eva ${update.version} is ready. Install it to keep the app working with the latest Eva.`}
     />
   );

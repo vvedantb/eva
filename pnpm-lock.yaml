@@ -553,9 +553,6 @@ importers:
       '@t3-oss/env-core':
         specifier: ^0.13.8
         version: 0.13.11(typescript@7.1.2)(zod@4.6.7)
-      '@tabler/icons-react':
-        specifier: ^3.33.0
-        version: 3.41.1(react@19.3.0)
       '@tanstack/react-hotkeys':
         specifier: ^0.3.2
         version: 0.3.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -5156,14 +5153,6 @@ packages:
   '@tabby_ai/hijri-converter@1.0.5':
     resolution: {integrity: sha512-r5bClKrcIusDoo049dSL8CawnHR6mRdDwhlQuIgZRNty68q0x8k3Lf1BtPAMxRf/GgnHBnIO4ujd3+GQdLWzxQ==}
     engines: {node: '>=16.0.0'}
-
-  '@tabler/icons-react@3.41.1':
-    resolution: {integrity: sha512-kUgweE+DJtAlMZVIns1FTDdcbpRVnkK7ZpUOXmoxy3JAF0rSHj0TcP4VHF14+gMJGnF+psH2Zt26BLT6owetBA==}
-    peerDependencies:
-      react: 19.3.0
-
-  '@tabler/icons@3.41.1':
-    resolution: {integrity: sha512-OaRnVbRmH2nHtFeg+RmMJ/7m2oBIF9XCJAUD5gQnMrpK9f05ydj8MZrAf3NZQqOXyxGN1UBL0D5IKLLEUfr74Q==}
 
   '@tailwindcss/node@4.3.3':
     resolution: {integrity: sha512-/T8IKEsf9VTU6tLjgC7+sv2mOPtQxzE2jMw7u4Tt40Tx+QSZxpzh95/H6cMKoja9XuW7iMdLJYBB0o9G1CaAgg==}
@@ -14928,13 +14917,6 @@ snapshots:
       zod: 4.6.7
 
   '@tabby_ai/hijri-converter@1.0.5': {}
-
-  '@tabler/icons-react@3.41.1(react@19.3.0)':
-    dependencies:
-      '@tabler/icons': 3.41.1
-      react: 19.3.0
-
-  '@tabler/icons@3.41.1': {}
 
   '@tailwindcss/node@4.3.3':
     dependencies:
