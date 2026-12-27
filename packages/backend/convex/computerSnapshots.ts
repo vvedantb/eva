@@ -115,6 +115,7 @@ async function awaitedSnapshot(ctx: QueryCtx, session: Doc<"sessions">) {
   ]);
   if (!repo || !computer || row?.ready) return null;
   if (row?.build.kind === "failed") return null;
+  if (!(await hasRepoAccess(ctx.db, repoId, computer.userId))) return null;
   if ((await commandsOf(ctx.db, repo)).seedCommands.length === 0) return null;
   return { repo, computer, row };
 }
