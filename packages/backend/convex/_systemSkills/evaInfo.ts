@@ -234,6 +234,7 @@ A snapshot is a prebuilt sandbox image with the tools and dependencies. Rebuild 
 - To notify a teammate, pick their name from the \`@\` list in a chat, or ask Eva to notify them ("ask Kezia to review this session"). A name typed as plain text notifies nobody.
 - [Today](/today): the daily standup. It needs the Daily standup automation.
 - [Stats](/stats): Impact (PRs), Usage (tokens and API-equivalent cost) and Runs.
+- [Feedback](/feedback): thumbs on replies and recaps, and reports agents send. Users see reports from chats they can open and their own from outside Eva. Eva admins see all.
 
 ## Personal settings
 Open them from the avatar menu. App settings are behind the gear in the left rail.

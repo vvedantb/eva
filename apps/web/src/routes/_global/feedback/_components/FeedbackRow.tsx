@@ -12,7 +12,9 @@ export function FeedbackRow({ row }: { row: FeedbackListRow }) {
   const Icon = row.sentiment === "positive" ? IconThumbUp : IconThumbDown;
   const { source } = row;
   const route =
-    source.kind === "external" ? null : chatSourceRoute(source, "documents");
+    row.canOpen && source.kind !== "external"
+      ? chatSourceRoute(source, "documents")
+      : null;
 
   return (
     <article className="flex gap-3 rounded-surface bg-card px-4 py-3">
@@ -40,11 +42,7 @@ export function FeedbackRow({ row }: { row: FeedbackListRow }) {
               <span aria-hidden>·</span>
             </>
           ) : null}
-          {source.kind === "external" ? (
-            <span className="min-w-0 truncate">
-              {feedbackSourceLabel(source)}
-            </span>
-          ) : route ? (
+          {route ? (
             <Link
               to={route.to}
               params={route.params}
@@ -53,7 +51,11 @@ export function FeedbackRow({ row }: { row: FeedbackListRow }) {
             >
               {feedbackSourceLabel(source)}
             </Link>
-          ) : null}
+          ) : (
+            <span className="min-w-0 truncate">
+              {feedbackSourceLabel(source)}
+            </span>
+          )}
           <span aria-hidden>·</span>
           <time dateTime={new Date(row.createdAt).toISOString()}>
             {dayjs(row.createdAt).format("MMM D, h:mm A")}
