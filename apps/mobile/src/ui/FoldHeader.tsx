@@ -14,7 +14,7 @@ export function FoldBandHeader({
   trailing,
 }: {
   label: string;
-  count: number;
+  count: number | string;
   noun: string;
   open: boolean;
   onToggle: () => void;
@@ -26,7 +26,7 @@ export function FoldBandHeader({
     <View className="flex-row items-center rounded-lg" style={{ backgroundColor: withAlpha(theme.muted, 0.6) }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${label}, ${count} ${count === 1 ? noun : `${noun}s`}`}
+        accessibilityLabel={`${label}, ${count} ${Number(count) === 1 ? noun : `${noun}s`}`}
         accessibilityState={{ expanded: open }}
         onPress={onToggle}
         className="min-h-11 flex-1 flex-row items-center gap-1.5 px-2 active:opacity-70"
