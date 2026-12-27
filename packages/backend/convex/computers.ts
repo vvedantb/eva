@@ -17,13 +17,14 @@ import {
   computerInstallStepValidator,
 } from "./_validators/tableFields";
 import { chatCounts, chatsAwakeOn, computersOf, getOwnComputer } from "./_computers/access";
+import { awaitsUpdate, connectorOf } from "./_computers/connector";
+import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
 import { dropSnapshots, preparedRepoValidator, preparedRepos } from "./_computers/snapshots";
 import { findMainChat } from "./_sessionChats/helpers";
 import { isSessionArchived } from "./_sessions/archive";
 import { requestSessionSandboxStart, requestSessionSandboxStop } from "./_sessions/sandbox";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
 import { computerSandboxName } from "./_sandbox/sandboxRef";
-import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
 
 const MAX_CHATS_TO_START = 50;
 const MAX_CHATS_TO_REST = 200;
@@ -50,13 +51,6 @@ async function deleteCommand(
     await ctx.storage.delete(command.state.file);
   }
   await ctx.db.delete(command._id);
-}
-
-function connectorOf({ connectorVersion: version, refusedVersion }: Doc<"computers">) {
-  if (version === undefined) return undefined;
-  if (version === COMPUTER_RUNNER_VERSION) return { version, update: "none" as const };
-  const update = refusedVersion === COMPUTER_RUNNER_VERSION ? ("failed" as const) : ("waiting" as const);
-  return { version, update };
 }
 
 /** The signed-in person's own computers. Nobody else can see them. */
@@ -247,7 +241,11 @@ export const reportInstall = internalMutation({
   },
 });
 
-/** The runner's subscription. Null means that Eva does not know the token. */
+/**
+ * The runner's subscription. Null means that Eva does not know the token. A runner looks
+ * at the version only on news and when it is idle, so `askedAgainAt` is news at each
+ * heartbeat until the update.
+ */
 export const inbox = query({
   args: { token: v.string() },
   returns: v.union(
@@ -255,6 +253,7 @@ export const inbox = query({
       kind: v.literal("linked"),
       computerId: v.string(),
       version: v.string(),
+      askedAgainAt: v.optional(v.number()),
       commands: v.array(
         v.object({ id: v.id("computerCommands"), request: v.bytes() }),
       ),
@@ -282,6 +281,7 @@ export const inbox = query({
       kind: "linked" as const,
       computerId: computer._id,
       version: COMPUTER_RUNNER_VERSION,
+      askedAgainAt: awaitsUpdate(computer) ? computer.lastSeenAt : undefined,
       commands: waiting.map(({ _id, request }) => ({ id: _id, request })),
     };
   },

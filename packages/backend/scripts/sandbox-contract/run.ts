@@ -12,6 +12,9 @@ import {
   type SandboxHandle,
 } from "../../convex/_sandbox/provider";
 import { SANDBOX_TAG } from "../../convex/_sandbox/tags";
+import { READ_CONTENTS_COMMAND, TOOLS, parseContents, recordContentsLines } from "../../convex/_repoSnapshots/contents";
+import { INSTALL_CLAUDE_PLUGINS } from "../../convex/_sandbox_runtime/agentTools";
+import { dependencyInstallCommand } from "../../convex/_sandbox_runtime/git";
 import { bootstrapDocker } from "../../convex/_sandbox_runtime/helpers";
 import { isSandboxGoneError } from "../../convex/_sandbox_runtime/sandboxErrors";
 import { ensureSwapFile, releaseSwapFile } from "../../convex/_sandbox_runtime/swap";
@@ -120,15 +123,32 @@ async function commands(handle: SandboxHandle) {
   });
   await expect("node, npm and corepack work, also with sudo", async () =>
     same(await out(handle, "for c in 'node -v' 'npm -v' 'corepack -v' 'sudo npm -v'; do $c >/dev/null 2>&1 && echo ok; done"), "ok\nok\nok\nok"));
-  await expect("the user installs global npm packages, as Eva's clone step does", async () =>
-    same((await out(handle, "npm install -g pnpm && npm install -g yarn && pnpm -v >/dev/null && yarn -v >/dev/null && echo ok", 90)).split("\n").at(-1), "ok"));
+  await expect("the user installs global npm packages, and Eva's clone step finds pnpm and yarn", async () =>
+    same((await out(handle, `npm install -g semver && semver 1.2.3 && ${["pnpm", "yarn"].map((pm) => dependencyInstallCommand(pm, "/tmp").split(" && ")[0]).join(" && ")} && pnpm -v >/dev/null && yarn -v >/dev/null && echo ok`, 90)).split("\n").at(-1), "ok"));
   await expect("the workspace, home and /tmp have at least 25 GB free", async () =>
     same(await out(handle, "df -Pm /tmp/repo $HOME /vercel/sandbox /tmp | awk 'NR>1 && $4 < 25000 {print $6}'"), ""));
+  if (onComputer) {
+    await expect("the comparison with the cloud does not start docker", async () => {
+      await handle.exec(recordContentsLines("/tmp/repo").join("\n"), { timeoutSeconds: 130 });
+      const contents = parseContents(await out(handle, READ_CONTENTS_COMMAND));
+      return same(`${JSON.stringify(contents?.containers)} ${await out(handle, "pgrep -x dockerd || echo none")}`, "[] none");
+    });
+  }
   await expect("docker runs without sudo", async () => {
     if (!onComputer && !(await bootstrapDocker(handle))) return "docker did not start";
     return (await out(handle, "docker run --rm hello-world 2>&1", 90)).includes("Hello from Docker");
   });
-  if (onComputer) return;
+  if (onComputer) {
+    await expect("a chat on a computer has the tools of the cloud", async () =>
+      same(await out(handle, `for tool in ${TOOLS.join(" ")}; do command -v $tool >/dev/null || echo $tool; done`), ""));
+    await expect("the editor starts on a computer", async () => {
+      await handle.execDetached("code-server --port 8449 --auth none --bind-addr 127.0.0.1 /tmp/repo > /tmp/code-server.log 2>&1");
+      return same(await out(handle, "for i in $(seq 1 40); do curl -fsSL http://127.0.0.1:8449/ >/dev/null 2>&1 && echo up && exit; sleep 0.5; done; tail -5 /tmp/code-server.log"), "up");
+    });
+    await expect("the Claude plugins of the cloud are on a computer", async () =>
+      same(await out(handle, `${INSTALL_CLAUDE_PLUGINS} && ls /home/eva/.claude/plugins/marketplaces | wc -l`), "3"));
+    return;
+  }
   await expect("a command still answers when the disk is full", async () => {
     await handle.exec("fallocate -l $(( $(df -B1 --output=avail /vercel/sandbox | tail -1) - 1000000 )) ~/fill; cat /dev/zero > ~/fill2 2>/dev/null; true", { sudo: true });
     const r = await handle.exec("echo still here; exit 4");
@@ -274,6 +294,11 @@ async function dockerOnComputer(handle: SandboxHandle) {
     const seen = await out(handle, `docker build -q -t mine /tmp/repo/d >/dev/null && docker run --rm mine cat /f; docker run --rm -v /tmp/repo/d:/d mine cat /d/f; (exec 3<>/dev/tcp/127.0.0.1/5432) && echo open; ${query("select sum(x) from t")}`, 120);
     const works = same(seen, "from the repo\nfrom the repo\nopen\n83");
     return works === true || `${works} ${await out(handle, "docker ps -a; docker logs db 2>&1 | tail -30; tail -30 /tmp/dockerd.log; uptime")}`;
+  });
+  await expect("the comparison with the cloud sees the containers and the rows", async () => {
+    await handle.exec(recordContentsLines("/tmp/repo").join("\n"), { timeoutSeconds: 120 });
+    const contents = parseContents(await out(handle, READ_CONTENTS_COMMAND));
+    return same(JSON.stringify([contents?.containers, contents?.tables]), '[["postgres:14-alpine"],[{"name":"public.t","rows":2}]]');
   });
   await expect("a container that is quiet for a while still gives its output and exit code", async () =>
     same(await out(handle, "docker exec db sh -c 'sleep 1; echo hi; exit 3'; echo $?; docker run --rm mine sh -c 'sleep 1; echo hi; exit 3'; echo $?"), "hi\n3\nhi\n3"));

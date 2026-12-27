@@ -3,7 +3,9 @@ import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import type { PreparedContents } from "../convex/_repoSnapshots/contents";
 import schema from "../convex/schema";
+import { COMPUTER_RUNNER_VERSION } from "../convex/_computers/runnerVersion.generated";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
 
@@ -55,7 +57,7 @@ async function fixture() {
     for (const { ref } of leftovers) await t.mutation(internal.computerSnapshots.removedLeftover, { id, ref });
     return leftovers.map(({ ref }) => ref);
   };
-  const build = async (ref: string) => {
+  const build = async (ref: string, contents?: PreparedContents) => {
     await advance();
     const { _id: id } = await row();
     const target = await t.query(internal.computerSnapshots.buildTarget, { id });
@@ -66,7 +68,7 @@ async function fixture() {
     ]) {
       expect(await t.mutation(internal.computerSnapshots.recordLeftover, { id, leftover })).toBe(true);
     }
-    await t.mutation(internal.computerSnapshots.publish, { id, ref, fingerprint: target.fingerprint });
+    await t.mutation(internal.computerSnapshots.publish, { id, ref, fingerprint: target.fingerprint, contents });
     return target;
   };
   return { t, ...ids, place, rows, row, chatEnds, newChat, advance, cleaned, build };
@@ -182,6 +184,22 @@ describe("repos that a person's computer prepares", () => {
     expect(await nextChatAfterTwoDays("a start command failed")).toBe("waiting");
   });
 
+  test("a computer updates its connector first, because the new one brings a new image", async () => {
+    const { t, computerId, sessionId, row, rows, chatEnds, newChat, advance } = await fixture();
+    const connector = (connectorVersion: string, refusedVersion?: string) =>
+      t.run((ctx) => ctx.db.patch(computerId, { connectorVersion, refusedVersion }));
+    await connector("old");
+    expect(await t.mutation(internal.computerSnapshots.holdFirstChat, { sessionId, startAttempt: 1 })).toBe(true);
+    expect(await rows()).toHaveLength(0);
+    await newChat();
+    await chatEnds();
+    await advance();
+    expect((await row()).build.kind).toBe("waiting");
+    await connector("old", COMPUTER_RUNNER_VERSION);
+    await advance();
+    expect((await row()).build.kind).toBe("running");
+  });
+
   test("a computer builds one repo at a time", async () => {
     const { rows, otherRepoId, chatEnds, newChat, advance } = await fixture();
     await newChat();
@@ -267,6 +285,40 @@ describe("repos that a person's computer prepares", () => {
     await newChat();
     await advance();
     expect((await rows()).map(({ build: { kind } }) => kind)).not.toContain("running");
+  });
+
+  test("the owner sees how a copy differs from the cloud's, until both are the same again", async () => {
+    const { t, repoId, cloudSnapshotId, computerId, chatEnds, newChat, build } = await fixture();
+    const contents = (rows: number): PreparedContents => ({ tools: [], containers: [], tables: [{ name: "orders", rows }] });
+    const buildInCloud = async (name: string, rows: number, commands?: string) => {
+      const buildId = await t.run((ctx) =>
+        ctx.db.insert("snapshotBuilds", { repoSnapshotId: cloudSnapshotId, status: "running", triggeredBy: "manual", logs: "", startedAt: 0 }),
+      );
+      await t.mutation(internal.repoSnapshots.setSeededSnapshotName, {
+        buildId,
+        repoId,
+        seededSnapshotName: name,
+        seededFingerprint: commands ?? (await t.query(internal.repoSnapshots.getCurrentSeedFingerprint, { repoId })) ?? "",
+        contents: contents(rows),
+      });
+    };
+    const owner = t.withIdentity({ subject: OWNER });
+    const problem = async () => (await owner.query(api.computers.list, {}))[0]?.repos[0]?.problem;
+
+    await newChat();
+    await chatEnds();
+    await build("snap-1", contents(0));
+    expect(await problem()).toBeUndefined();
+    await buildInCloud("cloud-1", 500);
+    expect(await problem()).toBe("not the same as in the cloud: no data in orders");
+    await buildInCloud("cloud-2", 500, "other commands");
+    expect(await problem()).toBeUndefined();
+    await buildInCloud("cloud-3", 0);
+    expect(await problem()).toBeUndefined();
+
+    await buildInCloud("cloud-4", 500);
+    await owner.mutation(api.computers.remove, { computerId });
+    expect(await t.run((ctx) => ctx.db.query("preparedContents").collect())).toMatchObject([{ repoId, tables: [{ rows: 500 }] }]);
   });
 
   test("the owner sees the state on the computer, and removing the computer forgets it", async () => {

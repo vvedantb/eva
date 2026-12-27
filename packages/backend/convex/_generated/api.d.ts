@@ -116,6 +116,7 @@ import type * as _chat_turnPrompt from "../_chat/turnPrompt.js";
 import type * as _chat_turnStore from "../_chat/turnStore.js";
 import type * as _chatSource_helpers from "../_chatSource/helpers.js";
 import type * as _computers_access from "../_computers/access.js";
+import type * as _computers_connector from "../_computers/connector.js";
 import type * as _computers_runnerPath from "../_computers/runnerPath.js";
 import type * as _computers_server from "../_computers/server.js";
 import type * as _computers_setupScript from "../_computers/setupScript.js";
@@ -335,7 +336,9 @@ import type * as _repoSkills_decodeGitHubContent from "../_repoSkills/decodeGitH
 import type * as _repoSkills_skillMarkdown from "../_repoSkills/skillMarkdown.js";
 import type * as _repoSkills_sync from "../_repoSkills/sync.js";
 import type * as _repoSnapshots_builds from "../_repoSnapshots/builds.js";
+import type * as _repoSnapshots_comparison from "../_repoSnapshots/comparison.js";
 import type * as _repoSnapshots_config from "../_repoSnapshots/config.js";
+import type * as _repoSnapshots_contents from "../_repoSnapshots/contents.js";
 import type * as _repoSnapshots_repoMetadata from "../_repoSnapshots/repoMetadata.js";
 import type * as _repoSnapshots_sanitizeSeededApps from "../_repoSnapshots/sanitizeSeededApps.js";
 import type * as _routedThreads_participantPicking from "../_routedThreads/participantPicking.js";
@@ -376,6 +379,7 @@ import type * as _sandbox_vercelSnapshotMaintenance from "../_sandbox/vercelSnap
 import type * as _sandbox_vercelSnapshotOptions from "../_sandbox/vercelSnapshotOptions.js";
 import type * as _sandbox_voxlInstall from "../_sandbox/voxlInstall.js";
 import type * as _sandbox_xvncDesktop from "../_sandbox/xvncDesktop.js";
+import type * as _sandbox_runtime_agentTools from "../_sandbox_runtime/agentTools.js";
 import type * as _sandbox_runtime_attachments from "../_sandbox_runtime/attachments.js";
 import type * as _sandbox_runtime_backgroundProcesses from "../_sandbox_runtime/backgroundProcesses.js";
 import type * as _sandbox_runtime_callbackAuth from "../_sandbox_runtime/callbackAuth.js";
@@ -819,6 +823,7 @@ declare const fullApi: ApiFromModules<{
   "_chat/turnStore": typeof _chat_turnStore;
   "_chatSource/helpers": typeof _chatSource_helpers;
   "_computers/access": typeof _computers_access;
+  "_computers/connector": typeof _computers_connector;
   "_computers/runnerPath": typeof _computers_runnerPath;
   "_computers/server": typeof _computers_server;
   "_computers/setupScript": typeof _computers_setupScript;
@@ -1038,7 +1043,9 @@ declare const fullApi: ApiFromModules<{
   "_repoSkills/skillMarkdown": typeof _repoSkills_skillMarkdown;
   "_repoSkills/sync": typeof _repoSkills_sync;
   "_repoSnapshots/builds": typeof _repoSnapshots_builds;
+  "_repoSnapshots/comparison": typeof _repoSnapshots_comparison;
   "_repoSnapshots/config": typeof _repoSnapshots_config;
+  "_repoSnapshots/contents": typeof _repoSnapshots_contents;
   "_repoSnapshots/repoMetadata": typeof _repoSnapshots_repoMetadata;
   "_repoSnapshots/sanitizeSeededApps": typeof _repoSnapshots_sanitizeSeededApps;
   "_routedThreads/participantPicking": typeof _routedThreads_participantPicking;
@@ -1079,6 +1086,7 @@ declare const fullApi: ApiFromModules<{
   "_sandbox/vercelSnapshotOptions": typeof _sandbox_vercelSnapshotOptions;
   "_sandbox/voxlInstall": typeof _sandbox_voxlInstall;
   "_sandbox/xvncDesktop": typeof _sandbox_xvncDesktop;
+  "_sandbox_runtime/agentTools": typeof _sandbox_runtime_agentTools;
   "_sandbox_runtime/attachments": typeof _sandbox_runtime_attachments;
   "_sandbox_runtime/backgroundProcesses": typeof _sandbox_runtime_backgroundProcesses;
   "_sandbox_runtime/callbackAuth": typeof _sandbox_runtime_callbackAuth;

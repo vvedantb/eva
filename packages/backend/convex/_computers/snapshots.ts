@@ -2,6 +2,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { hasRepoAccess } from "../functions";
+import { forgetPreparedContents } from "../_repoSnapshots/comparison";
 import { repoDisplayLabel } from "../_githubRepos/helpers";
 import { cancelTrackedWorkflow } from "../workflowManager";
 
@@ -30,7 +31,11 @@ async function rowsOf(
 }
 
 function stateOf({ ready, build }: Doc<"computerSnapshots">): Omit<PreparedRepo, "label"> | null {
-  if (ready) return { state: "ready", problem: ready.warning };
+  if (ready) {
+    const { warning, differences } = ready;
+    const problem = [warning, differences && `not the same as in the cloud: ${differences}`];
+    return { state: "ready", problem: problem.filter(Boolean).join("; ") || undefined };
+  }
   switch (build.kind) {
     case "idle":
       return null;
@@ -67,8 +72,9 @@ export async function dropSnapshots(
   ctx: MutationCtx,
   computerId: Id<"computers">,
 ): Promise<void> {
-  for (const { _id, build } of await rowsOf(ctx, computerId)) {
+  for (const { _id, build, repoId } of await rowsOf(ctx, computerId)) {
     if (build.kind === "running") await cancelTrackedWorkflow(ctx, build.workflowId);
     await ctx.db.delete(_id);
+    await forgetPreparedContents(ctx, repoId, computerId);
   }
 }
