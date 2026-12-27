@@ -31,7 +31,15 @@ import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
 import { ComputerChip } from "@/computers/ComputerChip";
 import { FolderChip } from "@/computers/FolderChip";
-import { IN_CLOUD, livePlace, runPlaceArgs, type RunPlace, COMPUTER_CLOCK_MS } from "@eva/shared/computers";
+import {
+  choiceOfPlace,
+  COMPUTER_CLOCK_MS,
+  IN_CLOUD,
+  livePlace,
+  placeOfChoice,
+  runPlaceArgs,
+  type RunPlace,
+} from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 import { useRepoTags } from "@eva/shared/pointInTimeQuery";
@@ -139,16 +147,17 @@ function NewWorkForm({
   const displayBranch = branchLocked ? (project?.baseBranch ?? repoBranch) : baseBranch;
   const canUseComputer = projectId === undefined && scheduledAt === null;
   const computers = useQuery(api.computers.list, {});
+  const defaultChoice = useQuery(api.computers.defaultChoice, {});
   const now = useNow(COMPUTER_CLOCK_MS);
-  const place = canUseComputer ? livePlace(pickedPlace, computers, now) : IN_CLOUD;
+  const place = canUseComputer ? livePlace(pickedPlace, computers, defaultChoice, now) : IN_CLOUD;
   const inOwnFolder = place.kind === "computer" && place.folder !== null;
   const stackOnPrNumber =
     stack !== null && !inOwnFolder && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
-  const buttons = newWorkButtons({ scheduledAt, stacksOnPr: stackOnPrNumber !== null, onComputer: place.kind === "computer" });
+  const buttons = newWorkButtons({ scheduledAt, stacksOnPr: stackOnPrNumber !== null, onComputer: place.kind !== "cloud" });
   const [moreExpanded, setMoreExpanded] = useState(false);
   const moreChips = newWorkMoreChips({
     expanded: moreExpanded,
-    onComputer: place.kind === "computer",
+    onComputer: place.kind !== "cloud",
     set: {
       priority: priority !== undefined,
       tags: tags.length > 0,
@@ -313,10 +322,8 @@ function NewWorkForm({
             )}
             {canUseComputer ? (
               <ComputerChip
-                value={place.kind === "computer" ? place.computerId : null}
-                onChange={(computerId) =>
-                  setPlace(computerId === null ? IN_CLOUD : { kind: "computer", computerId, folder: null })
-                }
+                value={choiceOfPlace(place)}
+                onChange={(choice) => setPlace(placeOfChoice(choice))}
               />
             ) : null}
             {place.kind === "computer" ? (
