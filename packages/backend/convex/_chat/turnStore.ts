@@ -124,7 +124,14 @@ export async function openTurn(
       error: "Superseded by a newer turn",
     });
   }
+  const activityId = await ctx.db.insert("openTurnActivity", {
+    entityId: params.entityId,
+    sessionId: params.sessionId,
+    repoId: params.repoId,
+    taskRun: params.taskRun,
+  });
   return await ctx.db.insert("turns", {
+    activityId,
     entityId: params.entityId,
     sessionId: params.sessionId,
     streamingEntityId: params.streamingEntityId,
@@ -407,9 +414,11 @@ export async function closeTurn(
   const closed = {
     state,
     open: false,
+    activityId: undefined,
     finishedAt,
     ...(patch.error !== undefined ? { error: patch.error } : {}),
   };
+  if (current.activityId) await ctx.db.delete(current.activityId);
   await ctx.db.patch(turn._id, closed);
   const ended = { ...current, ...closed };
   if (ended.taskRun !== undefined) {

@@ -8,6 +8,7 @@ import {
   authQuery,
   hasRepoAccess,
   listProjectTasksForUser,
+  userCanAccessRepo,
   hasSessionAccess,
 } from "../functions";
 import { prOwnerRefValidator } from "../_validators/tableFields";
@@ -186,33 +187,27 @@ export const listForProject = authQuery({
       return [];
     const listed = await listProjectTasksForUser(ctx.db, args.projectId, ctx.userId, "all");
     listed.sort((a, b) => Number(a.deletedAt !== undefined) - Number(b.deletedAt !== undefined));
-    const access = new Map<Id<"githubRepos">, Promise<boolean>>();
-    const readableRepo = (repoId: Id<"githubRepos">) => {
-      const known = access.get(repoId);
+    const repoNames = new Map<Id<"githubRepos">, Promise<string | undefined>>();
+    const repoNameOf = (repoId: Id<"githubRepos">) => {
+      const known = repoNames.get(repoId);
       if (known) return known;
-      const result = hasRepoAccess(ctx.db, repoId, ctx.userId);
-      access.set(repoId, result);
-      return result;
+      const name = ctx.db.get(repoId).then(async repo =>
+        repo && await userCanAccessRepo(ctx.db, repo, ctx.userId) ? repo.name : undefined,
+      );
+      repoNames.set(repoId, name);
+      return name;
     };
     const perTask = await Promise.all(
       listed.map(async (task) => {
         const rows = await listOwnerPullRequests(ctx.db, { kind: "session", sessionId: task._id });
         const readable = await Promise.all(
-          rows.map((row) => row.repoId === task.repoId || readableRepo(row.repoId)),
+          rows.map(async (row) => row.repoId === project.repoId || (await repoNameOf(row.repoId)) !== undefined),
         );
         return rows
           .filter((_, index) => readable[index])
           .map((row) => ({ row, task }));
       }),
     );
-    const repoNames = new Map<Id<"githubRepos">, Promise<string | undefined>>();
-    const repoNameOf = (repoId: Id<"githubRepos">) => {
-      const known = repoNames.get(repoId);
-      if (known) return known;
-      const name = ctx.db.get(repoId).then(repo => repo?.name);
-      repoNames.set(repoId, name);
-      return name;
-    };
     return await Promise.all(
       perTask.flat().map(async ({ row, task }) => ({
         _id: row._id,

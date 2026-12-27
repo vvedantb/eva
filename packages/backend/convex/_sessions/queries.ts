@@ -12,7 +12,7 @@ import {
   hasTaskAccess,
   isOnSomeoneElsesComputer,
 } from "../functions";
-import { entityVisible, filterActiveEntities } from "../numId";
+import { entityVisible } from "../numId";
 import { firstUserMessagePreview } from "../_messages/preview";
 import { findMainChat } from "../_sessionChats/helpers";
 import {
@@ -39,6 +39,7 @@ import { taskScheduledAt } from "../_agentTasks/runState";
 import { unreadLookupForList } from "../chatReads";
 import {
   findCoordinatorSession,
+  activeStandaloneSessions,
   isStandaloneSession,
   ownedSessionOwnerValidator,
   type OwnedSessionOwner,
@@ -453,19 +454,11 @@ export const countActive = authQuery({
   returns: v.number(),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return 0;
-    const sessions = filterActiveEntities(
-      await readAllPages((cursor) =>
-        pagedReader(ctx.db)
-          .query("sessions")
-          .withIndex("by_repo_and_status", (q) =>
-            q.eq("repoId", args.repoId).eq("status", "active"),
-          )
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      ),
+    const sessions = await readAllPages((cursor) =>
+      activeStandaloneSessions(pagedReader(ctx.db), args.repoId)
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    return sessions.filter(
-      (session) => isStandaloneSession(session) && !isSessionArchived(session),
-    ).length;
+    return sessions.length;
   },
 });
 
