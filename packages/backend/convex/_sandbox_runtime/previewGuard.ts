@@ -85,7 +85,7 @@ export async function guardAppPort(
     await launchProxy(handle, listenPort, proxyPort, params);
   } catch (error) {
     console.warn(
-      `[sandbox] preview proxy did not start before the app on ${sandbox.sandboxId}: ${errorMessage(error)}`,
+      `[sandbox] preview proxy did not start on ${sandbox.sandboxId}: ${errorMessage(error)}`,
     );
   }
 }
