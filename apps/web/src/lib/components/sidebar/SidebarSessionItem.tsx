@@ -66,7 +66,8 @@ interface SidebarSessionItemProps {
   linkedRepoCount?: number;
   linkedFrom?: SessionLinkedFrom;
   forkedFromSessionId?: Id<"sessions">;
-  app?: RepoWithLogo;
+  repo: RepoWithLogo;
+  showApp?: boolean;
   scheduledAt?: number;
 }
 
@@ -189,9 +190,11 @@ export function SidebarSessionItem({
   linkedRepoCount,
   linkedFrom,
   forkedFromSessionId,
-  app,
+  repo,
+  showApp = false,
   scheduledAt,
 }: SidebarSessionItemProps) {
+  const app = showApp ? repo : undefined;
   const isFork = forkedFromSessionId !== undefined;
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const { settings } = useSessionsSidebarSettings();
@@ -314,6 +317,7 @@ export function SidebarSessionItem({
         className="w-64 p-3"
       >
         <SessionHoverCardBody
+          app={repo}
           title={title}
           sessionId={sessionId}
           createdAt={createdAt}

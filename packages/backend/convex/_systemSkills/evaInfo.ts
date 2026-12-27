@@ -125,7 +125,7 @@ A merged PR does not close a session. Select "Mark as Done" when finished. A new
 
 ## Sandbox
 The sandbox is the machine behind a chat, in the cloud unless the user picked their own computer. Eva calls it awake or asleep.
-- Hover a session or project in the sidebar, or a session on the board, to see its machine: the computer's name, or Cloud and the provider. On the phone it is under Properties.
+- Hover a session or project in the sidebar, or a session on the board, to see its machine: the computer's name, or Cloud and the provider. In the web sidebar and session tabs, that card also shows the app's logo and name. On the phone it is under Properties.
 - A message wakes it. "Wake up Eva" and "Put Eva to sleep" do it by hand.
 - By default it sleeps when nobody uses it: at least ${IDLE_PAUSE_DEFAULTS.afterAgentMinutes} minutes after the agent finishes and ${IDLE_PAUSE_DEFAULTS.afterInteractionMinutes} minutes after the last interaction. It stays awake while the agent works or someone is active with a sandbox tab open, such as Preview or Browser. Reading the chat with the panel closed does not keep it awake.
 - Files survive sleep. Running processes do not, so the dev server starts again on wake.

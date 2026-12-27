@@ -155,6 +155,7 @@ export function SidebarProjectRow({
                 </Link>
               ) : (
                 <SidebarListHoverCard
+                  app={repo}
                   title={project.title}
                   preview={project.description}
                   createdAt={project._creationTime}
