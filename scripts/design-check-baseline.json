@@ -163,8 +163,6 @@
   "apps/web/src/lib/components/sandbox/ConsoleDock.tsx :: raw-button",
   "apps/web/src/lib/components/sandbox/DiffCommentBox.tsx :: raw-radius",
   "apps/web/src/lib/components/sandbox/DiffFileAccordionItem.tsx :: raw-radius",
-  "apps/web/src/lib/components/sandbox/DiffFileBadges.tsx :: raw-palette-colour",
-  "apps/web/src/lib/components/sandbox/DiffFileBadges.tsx :: raw-radius",
   "apps/web/src/lib/components/sandbox/DiffsPanel.tsx :: raw-radius",
   "apps/web/src/lib/components/sandbox/PreviewMiniPlayer.tsx :: text-white-black",
   "apps/web/src/lib/components/sandbox/PreviewSnapshotDialog.tsx :: raw-radius",
