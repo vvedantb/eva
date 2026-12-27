@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import dockerDefault from "./seccomp.json";
 
 /** Where the Docker in a chat keeps its images, containers and volumes. */
 export const DOCKER_DATA = "/var/lib/eva-docker";
@@ -35,10 +36,12 @@ const SERVE = `#!/bin/bash
 # chats never use it. In a chat that has used it, it starts at once.
 data=${DOCKER_DATA} run=/run/eva-docker
 
+runs() { [ -e $run/ready ] && pgrep -x rootlesskit >/dev/null; }
+
 start() {
   exec 9>$run/lock
   flock 9
-  [ ! -e $run/ready ] || return 0
+  ! runs || return 0
   sudo -H -u vercel-sandbox env XDG_RUNTIME_DIR=$run PATH=${TOOLS}:/usr/sbin:/usr/bin:/sbin:/bin setsid sh -c '
     rm -rf $XDG_RUNTIME_DIR/kit
     rootlesskit --state-dir=$XDG_RUNTIME_DIR/kit --net=slirp4netns --mtu=65520 --port-driver=builtin \\
@@ -54,7 +57,7 @@ start() {
 }
 
 if [ "$1" = connect ]; then
-  [ -e $run/ready ] || start || exit 1
+  runs || start || exit 1
   exec socat -t 86400 STDIO UNIX-CONNECT:$run/docker.sock
 fi
 
@@ -95,24 +98,19 @@ RUN ${write("runc", RUNC)} && ${write("serve", SERVE)} && chmod 755 ${TOOLS}/*`;
 /** A chat from an image without Docker only waits. */
 export const CHAT_COMMAND = ["sh", "-c", `[ ! -x ${TOOLS}/serve ] || exec ${TOOLS}/serve; exec sleep infinity`];
 
+const NAMESPACE_CALLS = [
+  "clone clone3 fsconfig fsmount fsopen fspick mount mount_setattr move_mount open_tree pivot_root",
+  "setdomainname sethostname setns umount umount2 unshare",
+].flatMap((line) => line.split(" "));
+
+const refusesClone3 = ({ names, action }: { names: string[]; action: string }) =>
+  action === "SCMP_ACT_ERRNO" && names.includes("clone3");
+
 const SECCOMP = JSON.stringify({
-  defaultAction: "SCMP_ACT_ALLOW",
-  archMap: [
-    { architecture: "SCMP_ARCH_X86_64", subArchitectures: ["SCMP_ARCH_X86", "SCMP_ARCH_X32"] },
-    { architecture: "SCMP_ARCH_AARCH64", subArchitectures: ["SCMP_ARCH_ARM"] },
-  ],
+  ...dockerDefault,
   syscalls: [
-    {
-      names: [
-        "acct add_key bpf clock_adjtime clock_settime create_module delete_module finit_module",
-        "get_kernel_syms init_module io_uring_enter io_uring_register io_uring_setup ioperm iopl",
-        "kexec_file_load kexec_load keyctl lookup_dcookie nfsservctl open_by_handle_at perf_event_open",
-        "query_module quotactl quotactl_fd reboot request_key settimeofday stime swapoff swapon sysfs",
-        "_sysctl syslog uselib userfaultfd ustat vhangup vm86 vm86old",
-      ].flatMap((line) => line.split(" ")),
-      action: "SCMP_ACT_ERRNO",
-      errnoRet: 1,
-    },
+    ...dockerDefault.syscalls.filter((rule) => !refusesClone3(rule)),
+    { names: NAMESPACE_CALLS, action: "SCMP_ACT_ALLOW" },
   ],
 });
 
@@ -130,8 +128,9 @@ function appArmorProfile(): string | null {
  * What the container of a chat needs for its own Docker:
  *
  * - It may make namespaces and mounts. In a new namespace a program has rights only
- *   over what belongs to that namespace. The other calls that Docker forbids by
- *   default stay forbidden.
+ *   over what belongs to that namespace. All else that Docker forbids by default stays
+ *   forbidden: `seccomp.json` is its own list, from github.com/moby/profiles
+ *   (9ee3204f, Apache-2.0).
  * - Of the settings in /proc/sys only `net` opens, which belongs to the chat's own
  *   network.
  *

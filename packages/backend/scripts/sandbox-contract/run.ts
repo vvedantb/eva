@@ -204,7 +204,7 @@ async function screens(handle: SandboxHandle) {
 
 async function lifecycleGroup(handle: SandboxHandle) {
   await handle.exec("echo kept | tee /tmp/repo/f /home/vercel-sandbox/f /vercel/sandbox/f; sudo mkdir -p /tmp/claude-config; echo kept | sudo tee /tmp/claude-config/f");
-  await handle.exec("docker run -d --name db -v vol:/data --restart always alpine sh -c 'echo row > /data/row; sleep 9999'", { timeoutSeconds: 90 });
+  await handle.exec("docker run -d --name db -v vol:/data --restart always alpine sh -c '[ -e /data/row ] || echo row > /data/row; sleep 9999'", { timeoutSeconds: 90 });
   await expect("stop stops, twice", async () => {
     await handle.stop();
     await handle.stop();
@@ -272,13 +272,25 @@ async function dockerOnComputer(handle: SandboxHandle) {
     await handle.exec("docker run -d --name db --restart always -v rows:/var/lib/postgresql/data -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:14-alpine", { timeoutSeconds: 120 });
     await handle.exec(query("create table if not exists t(x int); insert into t values (41), (42)"));
     const seen = await out(handle, `docker build -q -t mine /tmp/repo/d >/dev/null && docker run --rm mine cat /f; docker run --rm -v /tmp/repo/d:/d mine cat /d/f; (exec 3<>/dev/tcp/127.0.0.1/5432) && echo open; ${query("select sum(x) from t")}`, 120);
-    return same(seen, "from the repo\nfrom the repo\nopen\n83");
+    const works = same(seen, "from the repo\nfrom the repo\nopen\n83");
+    return works === true || `${works} ${await out(handle, "docker ps -a; docker logs db 2>&1 | tail -30; tail -30 /tmp/dockerd.log; uptime")}`;
   });
   await expect("root in a chat cannot change the computer, also not in new namespaces", async () => {
     const open = "for f in kernel/core_pattern vm/drop_caches fs/suid_dumpable; do (: >> /proc/sys/$f) 2>/dev/null && echo open $f; done; (: >> /proc/sysrq-trigger) 2>/dev/null && echo open sysrq; mkdir -p /tmp/p; mount -t proc p /tmp/p 2>/dev/null && echo fresh proc; umount /proc/sys/kernel 2>/dev/null && echo unmasked; true";
     const quoted = `'${open}'`;
     const run = await handle.exec(`sh -c ${quoted}; unshare -Urmpf sh -c ${quoted}; unshare -Um --map-users=0:0:65536 --map-groups=0:0:65536 sh -c ${quoted}; docker run -q --rm --privileged --pid host -v /proc:/host alpine sh -c '(: >> /host/sys/kernel/core_pattern) 2>/dev/null && echo open; echo tried'`, { sudo: true, timeoutSeconds: 60 });
     return same(run.output, "tried\n");
+  });
+  await expect("a chat opens no way to the computer below it, and its containers cannot read it", async () => {
+    await handle.exec("echo secret > /tmp/repo/secret; SECRET=in-chat setsid sleep 60 >/dev/null 2>&1 &");
+    const sockets = "for family in (40, 38):\n try: socket.socket(family, 5 if family == 38 else 1); print(\"open\", family)\n except OSError as error: print(error.errno)";
+    const seen = await out(handle, `sudo python3 -c 'import socket\n${sockets}'; docker run -q --rm alpine sh -c 'cat /proc/[0-9]*/root/tmp/repo/secret /proc/[0-9]*/environ 2>/dev/null | grep -c secret\\|in-chat'`, 60);
+    return same(seen, "1\n1\n0");
+  });
+  await expect("root in a chat cannot raise the limits of the chat", async () => {
+    const raise = "[ $(cat /sys/fs/cgroup/memory.max) != max ] || { echo no limits here; exit; }; unshare -UrmC sh -c 'mkdir -p /tmp/c && mount -t cgroup2 c /tmp/c && echo max >/tmp/c/memory.max' 2>/dev/null; cat /sys/fs/cgroup/memory.max";
+    const { output } = await handle.exec(raise, { sudo: true });
+    return !output.startsWith("max") || output;
   });
   const { snapshotId } = await handle.createSnapshot({ name: "contract" });
   snapshots.push(snapshotId);
@@ -289,9 +301,10 @@ async function dockerOnComputer(handle: SandboxHandle) {
     fromSnapshot = await create({ snapshot: snapshotId });
     return await copyHasRows(fromSnapshot);
   });
-  await expect("a fork of it has them too, with its own rows", async () => {
+  await expect("two forks of it at once have them too, with their own rows", async () => {
     if (!fromSnapshot) return "no source";
-    const fork = await create({ forkFrom: fromSnapshot.id });
+    const copy = { forkFrom: fromSnapshot.id };
+    const [fork] = await Promise.all([create(copy), create(copy)]);
     const [first, second] = await Promise.all([out(fromSnapshot, query("select sum(x) from t")), out(fork, query("select sum(x) from t"))]);
     return same(`${first} ${second} ${await out(fork, "docker exec db psql -U postgres -qtAc 'insert into t values (5) returning x'")}`, "84 84 5");
   });

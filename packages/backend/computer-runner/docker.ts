@@ -3,8 +3,9 @@ import { hostname } from "node:os";
 import { z } from "zod";
 import { COMPUTER_CONTAINER_LABEL, type ComputerContainer } from "@eva/shared/computerProtocol";
 import { CHAT_COMMAND, DOCKER_DATA, SHARED_LAYERS, dockerInChat } from "./chatDocker";
+import { afterCopy, inTurn } from "./copyTurns";
 import { DockerError, call, isStatus, open, readAll } from "./dockerApi";
-import { copyData, hasVolume, removeVolume, volumesWith } from "./dockerData";
+import { COPY_PREFIX, copyData, hasVolume, removeUnusedImages, removeVolume, volumesWith } from "./dockerData";
 import { DOCKERFILE } from "./image";
 import { LINK_KEY, hasOldConnector } from "./link";
 
@@ -254,28 +255,38 @@ async function createLimited(options: NewContainer, from: Start): Promise<void> 
   }
 }
 
-async function createOrCleanUp(options: NewContainer, from: Start): Promise<void> {
+async function orRemoveVolume<T>(name: string, work: Promise<T>): Promise<T> {
   try {
-    await createLimited(options, from);
+    return await work;
   } catch (error) {
-    await removeVolume(options.name);
+    await removeVolume(name);
     throw error;
   }
 }
 
 async function whilePaused<T>(name: string, work: () => Promise<T>): Promise<T> {
-  if (!(await ownContainer(name)).State.Running) return await work();
-  await call("POST", `/containers/${name}/pause`);
-  try {
-    return await work();
-  } finally {
-    await call("POST", `/containers/${name}/unpause`);
-  }
+  return await inTurn(name, async () => {
+    if (!(await ownContainer(name)).State.Running) return await work();
+    await call("POST", `/containers/${name}/pause`);
+    try {
+      return await work();
+    } finally {
+      await call("POST", `/containers/${name}/unpause`);
+    }
+  });
 }
 
-/** A connector that ended in the middle of a copy left that chat paused. */
-export async function resumePausedChats(computerId: string): Promise<void> {
-  for (const name of await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "paused")) {
+/**
+ * A connector that ended in the middle of a copy left that chat paused, the copy at
+ * work, and volumes that no chat has.
+ */
+export async function cleanUpCopies(computerId: string): Promise<void> {
+  const label = `${COMPUTER_CONTAINER_LABEL}=${computerId}`;
+  await removeChats((await chatNames(label, "all")).filter((name) => name.startsWith(COPY_PREFIX)));
+  const unused = await volumesWith({ label: [label], dangling: ["true"] });
+  for (const name of unused) if (!name.startsWith(SNAPSHOT_IMAGE)) await removeVolume(name);
+  await freeSnapshots();
+  for (const name of await chatNames(label, "paused")) {
     await call("POST", `/containers/${name}/unpause`).catch((error) => console.error(`resume ${name}: ${error}`));
   }
 }
@@ -284,9 +295,8 @@ async function copyChat(source: string, { name, labels }: NewContainer): Promise
   const { Image, Mounts } = await ownContainer(source);
   return await whilePaused(source, async () => {
     await copyData({ from: source, to: name, labels, image: Image, shareLayers: false });
-    const { Id } = idSchema.parse(
-      JSON.parse(await call("POST", `/commit?container=${source}&pause=false`, {})),
-    );
+    const commit = call("POST", `/commit?container=${source}&pause=false`, {});
+    const { Id } = idSchema.parse(JSON.parse(await orRemoveVolume(name, commit)));
     return { image: Id, layersVolume: Mounts.find(({ Destination }) => Destination === SHARED_LAYERS)?.Name };
   });
 }
@@ -296,7 +306,7 @@ export async function create(
 ): Promise<ComputerContainer> {
   const from = options.copyOf ? await copyChat(options.copyOf, options) : { image: IMAGE };
   try {
-    await createOrCleanUp(options, from);
+    await orRemoveVolume(options.name, createLimited(options, from));
   } finally {
     if (options.copyOf) {
       await call("DELETE", `/images/${from.image}?noprune=true`).catch(() => undefined);
@@ -313,7 +323,7 @@ export async function restore(
   const layersVolume = snapshotVolume(snapshot);
   const hasDocker = await hasVolume(layersVolume);
   if (hasDocker) await copyData({ from: layersVolume, to: name, labels, image, shareLayers: true });
-  await createOrCleanUp(options, hasDocker ? { image, layersVolume } : { image });
+  await orRemoveVolume(name, createLimited(options, hasDocker ? { image, layersVolume } : { image }));
   return await inspect(options.name);
 }
 
@@ -349,7 +359,8 @@ async function commit(name: string, snapshot: string): Promise<void> {
 
 /**
  * Chats that started from the snapshot go on. Its disk space comes back after the
- * last one. Eva can stop to wait for a slow save, so that one ends first.
+ * last one. Eva can stop to wait for a slow save, so that one ends first. Another save
+ * can end during the clean-up, so the list of volumes comes before that of the saves.
  */
 export async function forgetSnapshot(snapshot: string): Promise<void> {
   await saves.get(snapshot)?.catch(() => undefined);
@@ -360,14 +371,13 @@ export async function forgetSnapshot(snapshot: string): Promise<void> {
 }
 
 async function freeSnapshots(): Promise<void> {
-  const filters = JSON.stringify({ dangling: ["true"], label: [SNAPSHOT_LABEL] });
-  await call("POST", `/images/prune?filters=${encodeURIComponent(filters)}`).catch((error) =>
-    console.error(`free snapshots: ${error}`),
-  );
-  const tags = (await chatImages()).filter((tag) => tag.startsWith(`${SNAPSHOT_IMAGE}:`));
-  const kept = [...tags.map((tag) => tag.split(":")[1] ?? ""), ...saves.keys()].map(snapshotVolume);
-  for (const volume of await volumesWith({ label: [SNAPSHOT_LABEL], dangling: ["true"] })) {
-    if (!kept.includes(volume)) await removeVolume(volume);
+  const unused = { label: [SNAPSHOT_LABEL], dangling: ["true"] };
+  await removeUnusedImages(unused);
+  const volumes = await volumesWith(unused);
+  const saving = [...saves.keys()].map(snapshotVolume);
+  const saved = (await chatImages()).map((tag) => tag.replace(":", "-"));
+  for (const volume of volumes) {
+    if (!saving.includes(volume) && !saved.includes(volume)) await removeVolume(volume);
   }
 }
 
@@ -407,11 +417,13 @@ async function createStarted(
 }
 
 export async function start(name: string): Promise<void> {
+  await afterCopy(name);
   await ownContainer(name);
   await call("POST", `/containers/${name}/start`);
 }
 
 export async function stop(name: string): Promise<void> {
+  await afterCopy(name);
   await ownContainer(name);
   await call("POST", `/containers/${name}/stop?t=20`);
 }
@@ -469,6 +481,7 @@ export async function stopChats(names: string[]): Promise<void> {
 }
 
 export async function remove(name: string): Promise<void> {
+  await afterCopy(name);
   await ownContainer(name);
   await call("DELETE", `/containers/${name}?force=true&v=true`);
   await Promise.all([removeVolume(name), removeNetwork(name)]);
@@ -492,6 +505,7 @@ export async function exec(
   script: string,
   options: { timeoutSeconds: number; detached: boolean },
 ): Promise<{ exitCode: number; output: string }> {
+  await afterCopy(name);
   const container = await ownContainer(name);
   if (!container.State.Running) throw new Error("the sandbox is stopped");
   const { Id } = idSchema.parse(

@@ -36,6 +36,7 @@ const client = new ConvexClient(required("EVA_URL"));
 const seen = new Set<Id<"computerCommands">>();
 let running = 0;
 let computerId: string | null = null;
+let cleanedUp: Promise<void> | undefined;
 let setup: Setup = { kind: "preparing" };
 let retryMs = FIRST_RETRY_MS;
 let heardFromEva = false;
@@ -112,6 +113,16 @@ async function handle(id: Id<"computerCommands">, sealed: ArrayBuffer): Promise<
   }
 }
 
+async function cleanUp(id: string): Promise<void> {
+  try {
+    await docker.removeChatsInFolders(id);
+    await docker.cleanUpCopies(id);
+  } catch (error) {
+    cleanedUp = undefined;
+    throw error;
+  }
+}
+
 async function onInbox(inbox: Inbox): Promise<void> {
   heardFromEva = true;
   if (!inbox) {
@@ -126,10 +137,8 @@ async function onInbox(inbox: Inbox): Promise<void> {
     await docker.removeSelf(self);
     return;
   }
-  if (computerId === null) {
-    await docker.removeChatsInFolders(inbox.computerId);
-    await docker.resumePausedChats(inbox.computerId);
-  }
+  cleanedUp ??= cleanUp(inbox.computerId);
+  await cleanedUp;
   computerId = inbox.computerId;
   refused = isRefused(inbox.version) ? inbox.version : undefined;
   if (inbox.version !== RUNNER_VERSION && !refused && running === 0 && inbox.commands.length === 0) {

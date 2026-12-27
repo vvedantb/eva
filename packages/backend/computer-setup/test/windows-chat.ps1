@@ -12,7 +12,7 @@ try {
   Set-Content $file "@$(bun $server $address command windows)" -Encoding Ascii
   cmd.exe /c $file | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'The setup failed' }
-  wsl.exe -d Eva -u root --exec uname -r
+  wsl.exe -d Eva -u root --exec sh -c 'uname -r; until docker info >/dev/null 2>&1; do sleep 1; done'
   cmd.exe /c 'wsl.exe -d Eva -u root --exec sh -c "cat >/root/chat-tests.mjs" < chat-tests.mjs'
   wsl.exe -d Eva -u root --exec docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /eva:/eva -v /root/chat-tests.mjs:/chat-tests.mjs -e EVA_SITE=https://eva-contract.example node:24-slim node /chat-tests.mjs computer docker lifecycle
   if ($LASTEXITCODE -ne 0) { throw 'The chat tests failed' }
