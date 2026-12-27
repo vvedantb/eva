@@ -130,8 +130,22 @@ describe("repos that a person's computer prepares", () => {
     expect(await waits()).toBe(false);
 
     await t.run((ctx) => ctx.db.patch(sessionId, { status: "starting" }));
-    await t.mutation(internal.computerSnapshots.fail, { id: (await row())._id, error: "no space", tryAgain: true });
+    await t.mutation(internal.computerSnapshots.fail, { id: (await row())._id, error: "it slept", tryAgain: true });
+    expect(await waits()).toBe(true);
+    expect((await row()).build.kind).toBe("running");
+    await t.mutation(internal.computerSnapshots.fail, { id: (await row())._id, error: "no space", tryAgain: false });
     expect(await waits()).toBe(false);
+  });
+
+  test("the limit of a start counts when no build runs that the chat could wait for", async () => {
+    const { t, sessionId, computerId, row, newChat } = await fixture();
+    await newChat();
+    await t.run((ctx) => ctx.db.patch(computerId, { lastSeenAt: 0 }));
+    expect(await t.mutation(internal.computerSnapshots.holdFirstChat, { sessionId, startAttempt: 1 })).toBe(true);
+    expect((await row()).build.kind).toBe("waiting");
+    await t.mutation(internal.sessions.expireStuckStart, { sessionId, startAttempt: 1 });
+    expect((await t.run((ctx) => ctx.db.get(sessionId)))?.status).toBe("closed");
+    expect(await t.mutation(internal.sessions.renewStart, { sessionId, startAttempt: 1 })).toBeNull();
   });
 
   test("changed commands bring a new build, and chats use the old snapshot until it is there", async () => {

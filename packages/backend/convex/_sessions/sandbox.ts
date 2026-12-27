@@ -60,7 +60,7 @@ import {
   scheduleStuckStartExpiry,
   shouldApplySandboxStartFailure,
 } from "../_sandbox/transitions";
-import { awaitedSnapshot } from "../computerSnapshots";
+import { waitsForBuild } from "../computerSnapshots";
 import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { errorMessage } from "@vvedantb/server";
@@ -174,7 +174,7 @@ export async function requestSessionSandboxStart(
     await workflow.start(
       ctx,
       internal.sessionWorkflow.sessionSandboxStartupWorkflow,
-      startArgs,
+      { ...startArgs, onComputer: session.computerId !== undefined },
     );
   }
 }
@@ -721,17 +721,20 @@ export const sandboxError = internalMutation({
   },
 });
 
-/** After its wait for the computer's first snapshot, a start gets its full time again. */
+/**
+ * After its wait for the computer's first snapshot, a start gets its full time again,
+ * as a new attempt. Null when the chat was stopped or started again in the meantime.
+ */
 export const renewStart = internalMutation({
   args: { sessionId: v.id("sessions"), startAttempt: v.number() },
-  returns: v.number(),
+  returns: v.union(v.number(), v.null()),
   handler: async (ctx, { sessionId, startAttempt }) => {
     const session = await ctx.db.get(sessionId);
     if (
       session?.status !== "starting" ||
       isSupersededStart(session.sandboxStartAttempt, startAttempt)
     ) {
-      return startAttempt;
+      return null;
     }
     const renewed = nextSandboxStartAttempt(startAttempt);
     await ctx.db.patch(sessionId, { sandboxStartAttempt: renewed });
@@ -747,7 +750,7 @@ export const expireStuckStart = internalMutation({
   handler: async (ctx, { sessionId, startAttempt }) => {
     const session = await ctx.db.get(sessionId);
     if (!session || isSupersededStart(session.sandboxStartAttempt, startAttempt)) return null;
-    if (await awaitedSnapshot(ctx, session)) {
+    if (await waitsForBuild(ctx, session)) {
       await scheduleStuckStartExpiry(ctx, sessionId, startAttempt);
       return null;
     }

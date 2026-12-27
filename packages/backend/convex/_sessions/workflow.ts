@@ -162,16 +162,15 @@ async function finalizeOpenSyntheticTurn(
   await ctx.db.patch(chatId, { syntheticTurnMessageId: undefined });
 }
 
-const FIRST_COPY_POLL_MS = 15_000;
-const FIRST_COPY_MAX_POLLS = 180;
+const FIRST_COPY_POLL_MS = 30_000;
 
 async function waitForFirstCopy(
   step: WorkflowCtx,
   start: { sessionId: Id<"sessions">; startAttempt: number },
-): Promise<number> {
+): Promise<number | null> {
   let waits = await step.runMutation(internal.computerSnapshots.holdFirstChat, start);
   if (!waits) return start.startAttempt;
-  for (let polls = 0; waits && polls < FIRST_COPY_MAX_POLLS; polls += 1) {
+  while (waits) {
     waits = await step.runMutation(internal.computerSnapshots.holdFirstChat, start, {
       runAfter: FIRST_COPY_POLL_MS,
     });
@@ -191,12 +190,16 @@ export const sessionSandboxStartupWorkflow = workflow.define({
     repoId: v.id("githubRepos"),
     hasLinkedRepos: v.optional(v.boolean()),
     startAttempt: v.number(),
+    onComputer: v.optional(v.boolean()),
   },
   handler: async (step, args): Promise<void> => {
-    const startAttempt = await waitForFirstCopy(step, {
-      sessionId: args.sessionId,
-      startAttempt: args.startAttempt,
-    });
+    const startAttempt = args.onComputer
+      ? await waitForFirstCopy(step, {
+          sessionId: args.sessionId,
+          startAttempt: args.startAttempt,
+        })
+      : args.startAttempt;
+    if (startAttempt === null) return;
     await step.runAction(internal.sandbox.startSessionSandbox, {
       sessionId: args.sessionId,
       existingSandboxId: args.existingSandboxId,

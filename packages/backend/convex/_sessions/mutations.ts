@@ -219,6 +219,7 @@ export async function createSession(
       repoId: args.repoId,
       hasLinkedRepos: linkedRepos.length > 0,
       startAttempt: 1,
+      onComputer: computerId !== undefined,
     },
   );
   await scheduleStuckStartExpiry(ctx, sessionId, 1);
