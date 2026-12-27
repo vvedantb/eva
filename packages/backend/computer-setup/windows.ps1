@@ -58,6 +58,18 @@ function Test-EvaLinux {
   $LASTEXITCODE -eq 0
 }
 
+# The computer can also be linked to another Eva, whose chats live in the same Linux.
+function Get-EvaContainers {
+  Invoke-Wsl -d Eva -u root --exec sh -c 'ls -A /var/lib/docker/containers 2>/dev/null'
+}
+
+function Test-KeepRunning {
+  $mutex = $null
+  if (-not [Threading.Mutex]::TryOpenExisting('EvaKeepRunning', [ref]$mutex)) { return $false }
+  $mutex.Dispose()
+  $true
+}
+
 function Get-Verified([string]$url, [string]$file, [string]$hash) {
   Invoke-WebRequest $url -OutFile $file -UseBasicParsing
   if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $hash) { throw "The download of $url is damaged. Run the command again." }
@@ -174,12 +186,12 @@ function Install-Eva {
   Start-Step 'docker' 'Installing Docker'
   $output = Invoke-Wsl -d Eva -u root --exec sh -c "set -o pipefail; wget -qO- --header 'Authorization: Bearer $token' '$site/computer/setup/wsl' | sh"
   $code = $LASTEXITCODE
-  if ($code -eq $expired) {
+  if ($code -eq $expired -and -not (Get-EvaContainers)) {
     $null = Invoke-Wsl --unregister Eva
     Remove-Item $folder -Recurse -Force
   }
   if ($code -ne 0) { throw (($output | Select-Object -Last 3) -join ' ') }
-  $null = Invoke-Wsl --terminate Eva
+  if (-not (Test-KeepRunning)) { $null = Invoke-Wsl --terminate Eva }
 
   Start-Step 'connect' 'Connecting to Eva'
   Set-LidStaysAwake

@@ -33,12 +33,16 @@ until docker info >/dev/null 2>&1; do
   [ "$tries" -lt 60 ] || { tail -n 3 /var/log/dockerd.log; exit 1; }
   sleep 1
 done
-linked=$(docker inspect eva -f '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^EVA_TOKEN=//p')
+# The connector had this name before a computer could be linked to several Evas.
+docker inspect eva -f '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep -qx 'EVA_SITE=__SITE__' && docker rename eva __CONNECTOR__ || true
+linked=$(docker inspect __CONNECTOR__ -f '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^EVA_TOKEN=//p')
 if [ -n "$linked" ] && [ "$linked" != '__TOKEN__' ]; then
-  echo 'This computer is already in Eva. Remove it there, wait a minute, then run this command again.'
+  echo 'This computer is already linked to this Eva. Remove it there, wait a minute, then run this command again.'
   exit 1
 fi
-docker rm -f eva >/dev/null 2>&1 || true
+docker rm -f __CONNECTOR__ >/dev/null 2>&1 || true
 docker run -v /eva:/eva __RUN_ARGS__ >/dev/null
+# Another Eva can have ended its link just before this one was there.
+rm -f /eva/removed
 
 [ -z "$started" ] || { kill "$(cat /var/run/docker.pid)"; wait; }

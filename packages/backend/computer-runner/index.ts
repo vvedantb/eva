@@ -1,4 +1,3 @@
-import { existsSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { ConvexClient } from "convex/browser";
 import {
@@ -13,11 +12,10 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { ANSWER_PATH } from "../convex/_computers/runnerPath";
 import * as docker from "./docker";
+import { SITE, endLink, required, takeLinkName } from "./link";
 import { messageOf, perform } from "./perform";
 
 declare const RUNNER_VERSION: string;
-
-const UNDO_SETUP_DIR = "/eva";
 
 const INLINE_REPLY_BYTES = 900_000;
 const FIRST_RETRY_MS = 60_000;
@@ -29,23 +27,18 @@ type Setup =
   | { kind: "ready" }
   | { kind: "failed"; error: string };
 
-function required(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set`);
-  return value;
-}
-
 const token = required("EVA_TOKEN");
-const site = required("EVA_SITE");
 const self = hostname();
 const client = new ConvexClient(required("EVA_URL"));
 const seen = new Set<Id<"computerCommands">>();
 let running = 0;
+let computerId: string | null = null;
 let setup: Setup = { kind: "preparing" };
 let retryMs = FIRST_RETRY_MS;
 
 async function prepare(): Promise<void> {
   try {
+    await takeLinkName(docker.call, self);
     console.log("Preparing the sandbox image. The first time takes some minutes.");
     await docker.ensureImage();
     setup = { kind: "ready" };
@@ -70,7 +63,7 @@ async function beat(): Promise<void> {
       system: await docker.systemInfo(),
       setup,
     });
-    if (closed.length > 0) await docker.stopChats((name) => closed.includes(name));
+    if (closed.length > 0) await docker.stopChats(closed);
   } catch (error) {
     console.error(`heartbeat: ${messageOf(error)}`);
   }
@@ -95,7 +88,7 @@ async function handle(id: Id<"computerCommands">, sealed: ArrayBuffer): Promise<
       await client.mutation(api.computers.answer, { token, id, reply });
       return;
     }
-    const response = await fetch(`${site}${ANSWER_PATH}?command=${id}`, {
+    const response = await fetch(`${SITE}${ANSWER_PATH}?command=${id}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
       body: reply,
@@ -111,16 +104,17 @@ async function handle(id: Id<"computerCommands">, sealed: ArrayBuffer): Promise<
 async function onInbox(inbox: Inbox): Promise<void> {
   if (!inbox) {
     console.log("Eva does not know this computer. Its chats stop, and their files stay.");
-    await docker.stopChats(() => true);
+    if (computerId) await docker.stopChatsOf(computerId);
     return;
   }
   if (inbox.kind === "removed") {
     console.log("This computer was removed from Eva. Its chats and their files are deleted.");
     await docker.removeEverything(inbox.computerId);
-    if (existsSync(UNDO_SETUP_DIR)) writeFileSync(`${UNDO_SETUP_DIR}/removed`, "");
+    await endLink(docker.call, self);
     await docker.removeSelf(self);
     return;
   }
+  computerId = inbox.computerId;
   if (inbox.version !== RUNNER_VERSION && running === 0 && inbox.commands.length === 0) {
     console.log("A new version of the runner exists. Restarting to load it.");
     process.exit(0);

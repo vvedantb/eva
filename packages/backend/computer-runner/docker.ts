@@ -8,6 +8,7 @@ import {
   type OwnFolder,
 } from "@eva/shared/computerProtocol";
 import { DOCKERFILE } from "./image";
+import { LINK_KEY, hasOldConnector } from "./link";
 import {
   lookAtFolderScript,
   ownFolderMounts,
@@ -97,7 +98,7 @@ function open(
   });
 }
 
-async function call(
+export async function call(
   method: string,
   path: string,
   body?: object | Buffer,
@@ -134,16 +135,34 @@ function oneFileTar(name: string, content: Buffer): Buffer {
   return Buffer.concat([header, content, padding, Buffer.alloc(TAR_BLOCK * 2)]);
 }
 
-const IMAGE = `eva-chat:${createHash("sha256").update(DOCKERFILE).digest("hex").slice(0, 12)}`;
+const IMAGE_VERSION = createHash("sha256").update(DOCKERFILE).digest("hex").slice(0, 12);
+const IMAGE_NAME = `eva-chat-${LINK_KEY}`;
+const IMAGE = `${IMAGE_NAME}:${IMAGE_VERSION}`;
+const IMAGE_NAME_BEFORE_LINKS = "eva-chat";
 
-/** Builds the image unless this computer has it. */
+async function chatImages(): Promise<string[]> {
+  const filters = encodeURIComponent(JSON.stringify({ reference: ["eva-chat*"] }));
+  const images = imagesSchema.parse(
+    JSON.parse(await call("GET", `/images/json?filters=${filters}`)),
+  );
+  return images.flatMap((image) => image.RepoTags);
+}
+
+/**
+ * Builds the image unless this computer has it. Each link has a name of its own
+ * for the image, so that one Eva never deletes the image of another.
+ */
 export async function ensureImage(): Promise<void> {
-  try {
-    await call("GET", `/images/${IMAGE}/json`);
-    return;
-  } catch (error) {
-    if (!isStatus(error, 404)) throw error;
+  const tags = await chatImages();
+  if (!tags.includes(IMAGE)) {
+    const same = tags.find((tag) => tag.endsWith(`:${IMAGE_VERSION}`));
+    if (same) await call("POST", `/images/${same}/tag?repo=${IMAGE_NAME}&tag=${IMAGE_VERSION}`);
+    else await buildImage();
   }
+  await removeImages(IMAGE);
+}
+
+async function buildImage(): Promise<void> {
   const log = await call(
     "POST",
     `/build?t=${IMAGE}&rm=true&forcerm=true`,
@@ -154,16 +173,12 @@ export async function ensureImage(): Promise<void> {
   } catch {
     throw new Error(`The image did not build: ${log.slice(-600)}`);
   }
-  await removeImages(IMAGE);
 }
 
 async function removeImages(except?: string): Promise<void> {
-  const filters = encodeURIComponent(JSON.stringify({ reference: ["eva-chat"] }));
-  const images = imagesSchema.parse(
-    JSON.parse(await call("GET", `/images/json?filters=${filters}`)),
-  );
-  const old = images.flatMap((image) => image.RepoTags).filter((tag) => tag !== except);
-  for (const tag of old) {
+  const own = (await hasOldConnector(call)) ? [IMAGE_NAME] : [IMAGE_NAME, IMAGE_NAME_BEFORE_LINKS];
+  for (const tag of await chatImages()) {
+    if (tag === except || !own.includes(tag.split(":")[0] ?? "")) continue;
     await call("DELETE", `/images/${tag}`).catch(() => undefined);
   }
 }
@@ -398,11 +413,16 @@ export async function removeEverything(computerId: string): Promise<void> {
   await removeImages();
 }
 
-/** Stops the running chats whose container name passes the test. */
-export async function stopChats(test: (name: string) => boolean): Promise<void> {
-  const names = await chatNames(COMPUTER_CONTAINER_LABEL, "running");
+/** Stops the chats of one linked computer. Their files stay. */
+export async function stopChatsOf(computerId: string): Promise<void> {
+  await stopChats(await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "running"));
+}
+
+/** Stops the chats with these container names that still run. */
+export async function stopChats(names: string[]): Promise<void> {
+  const running = await chatNames(COMPUTER_CONTAINER_LABEL, "running");
   await Promise.all(
-    names.filter(test).map((name) =>
+    running.filter((name) => names.includes(name)).map((name) =>
       stop(name).catch((error) => console.error(`stop ${name}: ${error}`)),
     ),
   );

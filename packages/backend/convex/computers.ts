@@ -193,6 +193,7 @@ export const inbox = query({
   returns: v.union(
     v.object({
       kind: v.literal("linked"),
+      computerId: v.string(),
       version: v.string(),
       commands: v.array(
         v.object({ id: v.id("computerCommands"), request: v.bytes() }),
@@ -219,6 +220,7 @@ export const inbox = query({
       .take(8);
     return {
       kind: "linked" as const,
+      computerId: computer._id,
       version: COMPUTER_RUNNER_VERSION,
       commands: waiting.map(({ _id, request }) => ({ id: _id, request })),
     };
