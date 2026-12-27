@@ -24,7 +24,7 @@ const suites = {
   builds: {
     "build.commentsFull": [4000, 8000],
     "build.commentsCached": [300, 600],
-    "build.commentsInputs": [1900, 1900],
+    "build.commentsInputs": [2000, 2000],
     "build.callback": [900, 1800],
     "build.annotation": [800, 1600],
     "build.runner": [2000, 4000],

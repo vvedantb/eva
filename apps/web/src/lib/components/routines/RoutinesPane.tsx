@@ -32,7 +32,7 @@ type RecurringRoutine = FunctionReturnType<typeof api.routines.list>[number];
 export const ROUTINES_RAIL_TAB: SandboxTabDescriptor = {
   value: ROUTINES_TAB,
   label: ROUTINES_TAB_LABEL,
-  icon: { kind: "component", Icon: IconCalendarRepeat },
+  icon: { Icon: IconCalendarRepeat },
 };
 
 const ROW_CLASS = "flex items-center gap-3 rounded-surface bg-secondary px-3 py-2";

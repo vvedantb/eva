@@ -16,7 +16,7 @@ import type { SandboxTabDescriptor } from "./SandboxTabTrigger";
 export const PROPERTIES_RAIL_TAB: SandboxTabDescriptor = {
   value: SESSION_PROPERTIES_TAB,
   label: "Properties",
-  icon: { kind: "component", Icon: IconInfoCircle },
+  icon: { Icon: IconInfoCircle },
 };
 
 export function SessionPropertiesPane({

@@ -17,7 +17,7 @@ import { RepliesThread } from "./RepliesThread";
 export const REPLIES_TAB: SandboxTabDescriptor = {
   value: "replies",
   label: "Replies",
-  icon: { kind: "component", Icon: IconMessages },
+  icon: { Icon: IconMessages },
 };
 
 /**

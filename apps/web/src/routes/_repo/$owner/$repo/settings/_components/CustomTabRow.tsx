@@ -10,21 +10,13 @@ import {
   parseAppTabPort,
   slugifyAppTabName,
 } from "@eva/shared/appTabSlug";
-import { TablerIconByName } from "@/lib/components/TablerIconByName";
+import type { AppTabIconName } from "@eva/shared/appTabIcons";
+import { AppTabIconPicker } from "@/lib/components/appTabs/AppTabIconPicker";
 import { catchMutationError, mutationError } from "@/lib/utils/mutationToast";
 
 interface CustomTabRowProps {
   tab: Doc<"appTabs">;
   takenSlugs: ReadonlySet<string>;
-}
-
-function CustomTabIcon({ icon }: { icon: string }) {
-  return (
-    <TablerIconByName
-      name={icon}
-      className="h-4 w-4 shrink-0 text-muted-foreground"
-    />
-  );
 }
 
 export function CustomTabRow({ tab, takenSlugs }: CustomTabRowProps) {
@@ -53,16 +45,12 @@ export function CustomTabRow({ tab, takenSlugs }: CustomTabRowProps) {
     }
   });
 
-  const save = (fields: { icon: string } | { port: number }) =>
+  const save = (fields: { icon: AppTabIconName } | { port: number }) =>
     catchMutationError(
       update({ id: tab._id, ...fields }),
       "Couldn't update tab",
       "app-tab-update",
     );
-  const iconField = useDraftField(tab.icon, (text) => {
-    const icon = text.trim();
-    if (icon && icon !== tab.icon) return save({ icon });
-  });
   const portField = useDraftField(String(tab.port), (text) => {
     const port = parseAppTabPort(text);
     if (port !== null && port !== tab.port) return save({ port });
@@ -71,7 +59,11 @@ export function CustomTabRow({ tab, takenSlugs }: CustomTabRowProps) {
   return (
     <div className="space-y-1 px-3 py-2.5">
       <div className="flex max-sm:flex-wrap items-center gap-2">
-        <CustomTabIcon icon={tab.icon} />
+        <AppTabIconPicker
+          value={tab.icon}
+          onChange={(icon) => void save({ icon })}
+          className="size-10 sm:size-8"
+        />
         <Input
           value={nameField.value}
           onChange={(e) => nameField.setDraft(e.target.value)}
@@ -82,19 +74,11 @@ export function CustomTabRow({ tab, takenSlugs }: CustomTabRowProps) {
         />
         <div className="contents max-sm:flex max-sm:w-full max-sm:items-center max-sm:gap-2">
           <Input
-            value={iconField.value}
-            onChange={(e) => iconField.setDraft(e.target.value)}
-            onBlur={iconField.commit}
-            className="h-8 w-40 text-xs font-mono max-sm:min-w-0 max-sm:w-auto max-sm:flex-1"
-            placeholder="IconBolt"
-            aria-label="Tab icon"
-          />
-          <Input
             type="number"
             value={portField.value}
             onChange={(e) => portField.setDraft(e.target.value)}
             onBlur={portField.commit}
-            className="h-8 w-20 max-sm:shrink-0 text-xs sm:w-24"
+            className="h-8 w-24 text-xs max-sm:min-w-0 max-sm:flex-1"
             placeholder="Port"
             aria-label="Tab port"
           />
