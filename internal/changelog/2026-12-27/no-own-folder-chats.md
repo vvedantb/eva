@@ -12,6 +12,6 @@
 
 ## Decisions
 
-- An old chat in a folder is not turned into a normal chat, because Eva would then switch branches and push in the person's folder. `placeOf` in `computerProvider.ts` reports its container as gone. The next message makes a fresh copy, and the folder stays as it is. That container stays on the computer until the computer is removed from Eva.
-- `sessions.ownFolder` and `computers.folders` stay optional in the schema until `dataMigrations:dropOwnFolders` has run on every Eva. A daily cron runs it. Then remove the two fields, the migration and the cron.
+- An old chat in a folder is not turned into a normal chat, because Eva would then switch branches and push in the person's folder. `placeOf` in `computerProvider.ts` reports its container as gone. The next message makes a fresh copy, and the folder stays as it is. The connector removes such containers when it starts (`removeChatsInFolders`), because an agent that still runs in one would take new work there.
+- `sessions.ownFolder` and `computers.folders` stay optional in the schema until `dataMigrations:dropOwnFolders` has run on every Eva. A daily cron runs it. Then remove the two fields, the migration, the cron and `removeChatsInFolders`.
 - Two other changes of the same pull request stay: a chat on a computer needs no cloud key, and a failed start shows the real reason.

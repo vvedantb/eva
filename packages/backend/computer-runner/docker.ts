@@ -431,11 +431,25 @@ async function chatNames(label: string, which: "running" | "all"): Promise<strin
   return chats.map(({ Names }) => (Names[0] ?? "").replace(/^\//, ""));
 }
 
-/** Deletes the chats of one linked computer with their files, and the images. */
-export async function removeEverything(computerId: string): Promise<void> {
-  for (const name of await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "all")) {
+async function removeChats(names: string[]): Promise<void> {
+  for (const name of names) {
     await remove(name).catch((error) => console.error(`remove ${name}: ${error}`));
   }
+}
+
+/**
+ * Chats could once work in a folder of the person. An agent that still runs in
+ * such a container would take new work there, so the container goes. The folder
+ * stays: Docker only showed it to the chat.
+ */
+export async function removeChatsInFolders(computerId: string): Promise<void> {
+  const names = await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "all");
+  await removeChats(names.filter((name) => name.startsWith("eva-folder-")));
+}
+
+/** Deletes the chats of one linked computer with their files, and the images. */
+export async function removeEverything(computerId: string): Promise<void> {
+  await removeChats(await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "all"));
   await removeImages();
   const snapshots = (await chatImages()).filter((tag) => tag.startsWith(`${SNAPSHOT_IMAGE}:`));
   for (const tag of snapshots) {
