@@ -64,6 +64,8 @@ import {
 import {
   bindTurnWorkflow,
   closeTurn,
+  askerInPerson,
+  findLatestTurn,
   findOpenTurn,
   openSessionChatTurn,
   type ChatTurnEntityId,
@@ -568,6 +570,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
     if (!isThreadReply) {
       await claimUsageLimitedComments(ctx, id, placeholderMessageId);
     }
+    const cutOff = isAutomaticContinue(next.content) ? await findLatestTurn(ctx, id) : null;
     const turnId = await openSessionChatTurn(ctx, {
       chatId: id,
       sessionId: session._id,
@@ -580,6 +583,9 @@ const sessionChatQueueConfig: ChatQueueConfig<
       repoId: session.repoId,
       replyTo: next.replyTo,
       askedBy: next.userId,
+      askedInPerson: isAutomaticContinue(next.content)
+        ? askerInPerson(cutOff) === next.userId
+        : next.fromPerson,
       taskRun: next.taskRun,
     });
     const model = normalizeAIModel(prepared.model);

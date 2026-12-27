@@ -10,6 +10,8 @@ import {
 } from "../_generated/server";
 import { workflow } from "../workflowManager";
 import { authAction, authMutation, hasSessionAccess } from "../functions";
+import { isPersonCalling } from "../_auth/sandboxIdentity";
+import { isFromPerson } from "../_messages/chatPost";
 import {
   aiModelValidator,
   coordinatorTaskArgValidator,
@@ -68,7 +70,7 @@ import { composerTraitFields } from "../_shared/composerTraits";
 import { cancelChatTurn } from "../_chat/cancelRace";
 import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
 import { touchUserActivity } from "../_sandbox/activity";
-import { bindTurnWorkflow, findOpenTurn, openSessionChatTurn } from "../_chat/turnStore";
+import { askerInPerson, bindTurnWorkflow, findOpenTurn, openSessionChatTurn } from "../_chat/turnStore";
 import { steerQueuedMessage } from "../_chat/steer";
 import { dropUsageLimitResume } from "../_chat/runtimeContinue";
 import { releaseRequestedSteers } from "../_chat/steerClaim";
@@ -124,6 +126,7 @@ async function stageAndStartChatTurn(
     repo: Doc<"githubRepos">;
     actingUserId: Id<"users">;
     askedBy?: Id<"users">;
+    askedInPerson?: boolean;
     steeredBy?: Id<"users">[];
     message: string;
     settings: TurnSettings;
@@ -190,6 +193,7 @@ async function stageAndStartChatTurn(
     placeholderMessageId,
     replyTo: params.replyTo,
     askedBy: params.askedBy ?? params.actingUserId,
+    askedInPerson: params.askedInPerson,
     steeredBy: params.steeredBy,
     prompt,
     attachmentStorageIds: settings.attachmentStorageIds,
@@ -321,6 +325,7 @@ async function enqueueChatMessage(
     providerAccountId,
     attachmentStorageIds: settings.attachmentStorageIds,
     sentViaOrchestrator: params.sentViaOrchestrator,
+    fromPerson: await isPersonCalling(ctx),
     systemSender: params.systemSender,
     coordinatorLink: params.coordinatorLink,
     replyTo: params.replyTo,
@@ -373,6 +378,7 @@ export const retryStalledSessionTurn = internalMutation({
       repo,
       actingUserId,
       askedBy: turn.askedBy,
+      askedInPerson: askerInPerson(turn) !== undefined,
       steeredBy: turn.steeredBy,
       taskRun: turn.taskRun,
       ...(retry.resumes
@@ -444,6 +450,7 @@ export const retryLastTurnWithAccount = authMutation({
       context,
       repo,
       actingUserId: ctx.userId,
+      askedInPerson: userMessage.userId === ctx.userId && isFromPerson(userMessage),
       taskRun: userMessage.taskRun,
       ...(await threadTurnMessage(
         ctx,

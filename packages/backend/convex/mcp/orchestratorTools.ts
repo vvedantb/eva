@@ -268,7 +268,7 @@ export function fleetTools(
           .string()
           .optional()
           .describe(
-            "Name or id of one of the user's own computers, to run the chat there. Use it only when the owner of the computer asks: in a turn that a teammate asked for, it is refused. The chat is private to the user and joins no project. Omit for the cloud.",
+            "Name or id of one of the user's own computers, to run the chat there. Use it only when the owner of the computer asks. It is refused in a turn that a teammate, another agent or Eva started. The chat is private to the user and joins no project. Omit for the cloud.",
           ),
         account: mcpAccountArg(
           "Omit to use your own account for the repo's default model.",
@@ -355,7 +355,7 @@ export function fleetTools(
         if (computer !== undefined) {
           if (!credentials.seesPrivate) {
             return toolErrorResult(
-              "Only the owner of a computer can have a chat started on it, and someone else asked for this turn.",
+              "Only the owner of a computer can have a chat started on it, with their own message to an agent that they started. Ask them to send that message here, or to pick the computer in the New dialog.",
             );
           }
           const resolved = await ctx.runQuery(

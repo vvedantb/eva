@@ -1,4 +1,4 @@
-# An agent in any chat can use your computer when you ask
+# An agent in a cloud chat can use your computer when you ask
 
 ## Before
 
@@ -6,11 +6,13 @@
 
 ## After
 
-- When the owner asks, the agent in any chat can start a chat on their computer, follow it and message it.
-- When a teammate asks in the same chat, the agent cannot.
+- When the owner asks with their own message or click, the agent can start a chat on their computer, follow it and message it.
+- When a teammate, another agent or Eva starts the turn, the agent cannot.
 
 ## Decisions
 
 - The rule is who asked for the turn (`worksForUser` in `mcp/privateChats.ts`). An agent keeps the token of the person who started it, so the token alone does not say who asks.
+- "In person" means that a login of the app sent the message (`isPersonCalling`). The queue and the turn keep this (`queuedMessages.fromPerson`, `turns.askedInPerson`). Without it, a teammate could ask the agent to send a message to itself, and that message would count as the owner's. Text of a pull request comment cannot use the computer either.
 - Earlier messages in the chat, and messages that a teammate adds while the agent works, do not count. The owner of the chat and the computer decided this.
-- Known limit: a teammate can open the terminal of a shared cloud chat, and use the agent's token there while the agent works for the owner. The chat on the computer still runs in its own container, away from the owner's files.
+- A turn that runs during the release has no `askedInPerson` yet. It counts as before (`askerInPerson`).
+- Known limits: a teammate who opens the terminal of a shared cloud chat can use the agent's token while it works for the owner. If a teammate started the agent, it holds their token, so it refuses the owner's computer until the agent starts again. The chat on the computer runs in its own container, away from the owner's files.

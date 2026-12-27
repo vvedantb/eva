@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { internalQuery, type ActionCtx, type QueryCtx } from "../_generated/server";
-import { findOpenTurn } from "../_chat/turnStore";
+import { askerInPerson, findOpenTurn } from "../_chat/turnStore";
 import { chatCounts, computersOf } from "../_computers/access";
 import { jsonValue, type JsonValue } from "../_jev/jsonValue";
 import { isPrivateSession } from "../functions";
@@ -13,7 +13,8 @@ import { registerFlatTool, type EvaTool } from "./registry";
 /**
  * Whether an agent works for the user now, and so may reach their private chats
  * and computers. An agent keeps the token of the person who started it, also when
- * it answers a teammate. So in a shared chat, the person who asked must be the user.
+ * it answers a teammate or a message from another agent. So in a shared chat, the
+ * user must have asked in person.
  */
 export const worksForUser = internalQuery({
   args: {
@@ -27,9 +28,9 @@ export const worksForUser = internalQuery({
     const chatId = ctx.db.normalizeId("sessionChats", rawChatId ?? "");
     const [session, turn] = await Promise.all([
       sessionId && ctx.db.get(sessionId),
-      chatId && findOpenTurn(ctx, chatId),
+      chatId ? findOpenTurn(ctx, chatId) : null,
     ]);
-    const person = session && isPrivateSession(session) ? session.userId : turn?.askedBy;
+    const person = session && isPrivateSession(session) ? session.userId : askerInPerson(turn);
     return person !== undefined && (await ctx.db.get(person))?.clerkId === clerkUserId;
   },
 });

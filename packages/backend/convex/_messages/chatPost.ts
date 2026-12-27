@@ -27,6 +27,13 @@ function rowAttachments(row: ChatPostRow): string[] {
   return ids.map((id) => row.mediaNames?.[id] ?? "file");
 }
 
+/** Whether a person wrote the message, not an agent and not Eva. */
+export function isFromPerson(
+  row: Pick<ChatPostRow, "userId" | "sentViaOrchestrator" | "systemSender">,
+): row is typeof row & { userId: Id<"users"> } {
+  return row.userId !== undefined && row.sentViaOrchestrator !== true && row.systemSender === undefined;
+}
+
 export async function readChatPost(
   db: DatabaseReader,
   row: ChatPostRow,
@@ -38,11 +45,7 @@ export async function readChatPost(
     attachments: rowAttachments(row),
   };
   if (row.role === "assistant") return { ...base, author: { kind: "eva" } };
-  if (
-    row.userId === undefined ||
-    row.sentViaOrchestrator === true ||
-    row.systemSender !== undefined
-  ) {
+  if (!isFromPerson(row)) {
     return { ...base, author: { kind: "automated" } };
   }
   let name = names.get(row.userId);

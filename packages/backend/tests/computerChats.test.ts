@@ -8,6 +8,7 @@ import { z } from "zod";
 import { withoutPrivateChats } from "../convex/mcp/privateChats";
 import { defineTool } from "../convex/mcp/registry";
 import { api, internal } from "../convex/_generated/api";
+import { EVA_MCP_CLAIM } from "../convex/_auth/sandboxIdentity";
 import { SANDBOX_JWT_ISSUER } from "../convex/sandboxAuthConfig";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
@@ -388,7 +389,7 @@ describe("chats on a person's own computer", () => {
     expect(await reported(5_000)).toBe("full");
   });
 
-  test("an agent reaches the owner's computer and private chats when the owner asks, not when a teammate does", async () => {
+  test("an agent reaches the owner's computer and private chats when the owner asks, not when a teammate or an agent does", async () => {
     const { t, owner, teammate, teammateId, repoId, ownerId, computerId, onComputer, inCloud, chatId } =
       await fixture();
     const { ave, aveSandbox, message, question } = await t.run(async (ctx) => {
@@ -423,28 +424,26 @@ describe("chats on a person's own computer", () => {
     ]);
     expect(await worksFor(onComputer, TEAMMATE)).toBe(false);
 
-    const { sharedChat, turnId } = await t.run(async (ctx) => {
-      const sharedChat = await ctx.db.insert("sessionChats", { sessionId: inCloud, repoId, userId: ownerId });
-      const turnId = await ctx.db.insert("turns", {
-        entityId: sharedChat,
-        sessionId: inCloud,
-        streamingEntityId: sharedChat,
-        state: "running",
-        open: true,
-        turnStartedAt: 0,
-        leaseExpiresAt: 0,
-        leaseGeneration: 1,
-        model: "sonnet",
-        repoId,
-        askedBy: ownerId,
+    const ownersAgent = t.withIdentity({ subject: OWNER, issuer: SANDBOX_JWT_ISSUER, [EVA_MCP_CLAIM]: true });
+    const asksInSharedChat = async (sender: typeof owner) => {
+      const { sharedSession, sharedChat } = await t.run(async (ctx) => {
+        const sharedSession = await insertStandaloneSession(ctx.db, {
+          repoId,
+          userId: ownerId,
+          createdBy: ownerId,
+          title: "Shared",
+          status: "active",
+          sandboxId: "shared",
+        });
+        const sharedChat = await ctx.db.insert("sessionChats", { sessionId: sharedSession, repoId, userId: ownerId });
+        return { sharedSession, sharedChat };
       });
-      return { sharedChat, turnId };
-    });
-    expect(await worksFor(inCloud, OWNER, sharedChat)).toBe(true);
-    await t.run((ctx) => ctx.db.patch(turnId, { askedBy: teammateId }));
-    expect(await worksFor(inCloud, OWNER, sharedChat)).toBe(false);
-    await t.run((ctx) => ctx.db.patch(turnId, { askedBy: ownerId, open: false }));
-    expect(await worksFor(inCloud, OWNER, sharedChat)).toBe(false);
+      await sender.mutation(api.chats.send, { target: sharedChat, message: "Use my laptop", timeZone: "UTC" });
+      return await worksFor(sharedSession, OWNER, sharedChat);
+    };
+    expect(await asksInSharedChat(owner)).toBe(true);
+    expect(await asksInSharedChat(teammate)).toBe(false);
+    expect(await asksInSharedChat(ownersAgent)).toBe(false);
 
     const seen = async (caller: { seesPrivate?: boolean }) => {
       const scope = { userId: ownerId, repoIds: [repoId], ...caller };
