@@ -240,11 +240,18 @@ async function dockerInfo(): Promise<z.infer<typeof infoSchema>> {
 const isDockerDesktop = (info: { OperatingSystem: string }) =>
   info.OperatingSystem === "Docker Desktop";
 
+function platformName(info: { OperatingSystem: string; KernelVersion: string }): string {
+  if (isDockerDesktop(info) || !info.KernelVersion.includes("microsoft")) {
+    return info.OperatingSystem;
+  }
+  const inLinuxOfSetUp = info.OperatingSystem.startsWith("Alpine");
+  return inLinuxOfSetUp ? "Windows" : `${info.OperatingSystem} on Windows`;
+}
+
 export async function systemInfo() {
   const info = await dockerInfo();
-  const inWindows = info.KernelVersion.includes("microsoft") && !isDockerDesktop(info);
   return {
-    platform: `${inWindows ? "Windows" : info.OperatingSystem} (${info.Architecture})`,
+    platform: `${platformName(info)} (${info.Architecture})`,
     vcpus: info.NCPU,
     memoryGb: Math.round(info.MemTotal / 1024 ** 3),
   };

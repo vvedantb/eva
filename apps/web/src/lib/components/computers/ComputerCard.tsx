@@ -68,7 +68,9 @@ export function ComputerCard({
             <div className="flex items-center gap-2">
               <StatusDot tone={COMPUTER_DOT_TONE[status.kind]} size="md" />
               <p className="truncate text-sm font-medium">{computer.name}</p>
-              {computer.isDefault ? <Badge variant="secondary">Default</Badge> : null}
+              {computer.isDefault ? <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-3xs">
+                  Default
+                </Badge> : null}
             </div>
             <div
               className={cn(

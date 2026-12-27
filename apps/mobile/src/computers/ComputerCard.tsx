@@ -57,7 +57,7 @@ export function ComputerCard({
             >
               {computer.name}
             </Text>
-            {computer.isDefault ? <Badge variant="secondary">Default</Badge> : null}
+            {computer.isDefault ? <Badge variant="secondary" textClassName="text-xs">Default</Badge> : null}
           </View>
           <Text
             className="font-instrument-sans text-xs"
