@@ -33,7 +33,7 @@ import {
   IconPencil,
   IconSparkles,
   IconTrash,
-  type IconProps,
+  type Icon as TablerIcon,
 } from "@tabler/icons-react-native";
 import {
   Button,
@@ -52,7 +52,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
-import { Fragment, useRef, useState, type ComponentType, type ComponentRef } from "react";
+import { Fragment, useRef, useState, type ComponentRef } from "react";
 import { Text, type TextInput } from "react-native";
 import { WEB_URL } from "@/config";
 import { prRowLabel, useOpenPr, useOwnerPullRequests, usePullRequestsSheet } from "@/reviews/PullRequestsSheet";
@@ -77,7 +77,7 @@ export type SessionActionTarget = {
 
 export const SESSION_ACTION_ITEMS: Record<
   SessionMenuAction,
-  { label: string; icon: ComponentType<IconProps> }
+  { label: string; icon: TablerIcon }
 > = {
   rename: { label: "Rename", icon: IconPencil },
   regenerateTitle: { label: "Regenerate title", icon: IconSparkles },

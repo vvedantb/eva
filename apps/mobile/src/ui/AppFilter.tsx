@@ -1,11 +1,11 @@
 import { api, type Id } from "@eva/backend";
 import { ALL_APPS, resolveAppFilter } from "@eva/shared/appFilter";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconApps, IconBrandGithub, IconChevronDown, type IconProps } from "@tabler/icons-react-native";
+import { IconApps, IconBrandGithub, IconChevronDown, type Icon as TablerIcon } from "@tabler/icons-react-native";
 import { EmptyState, SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { z } from "zod";
 import { FooterSheet } from "@/chat/ComposerFooter";
@@ -109,7 +109,7 @@ export function AppSection({
   icon,
   children,
 }: {
-  icon: ComponentType<IconProps>;
+  icon: TablerIcon;
   children: (filter: ReturnType<typeof useAppFilter> & { apps: App[] }) => ReactNode;
 }) {
   const filter = useAppFilter();

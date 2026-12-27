@@ -16,13 +16,13 @@ import {
   IconSearch,
   IconTerminal2,
   IconUsers,
-  type IconProps,
+  type Icon as TablerIcon,
 } from "@tabler/icons-react-native";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { Input, SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useRouter, type Href } from "expo-router";
-import { useDeferredValue, useState, type ComponentType } from "react";
+import { useDeferredValue, useState } from "react";
 import { Pressable, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { z } from "zod";
@@ -33,7 +33,7 @@ import { useScheme } from "@/ui/theme";
 
 type Row = { type: string; title: string; subtitle: string; href: string };
 
-const TYPE_ICON: Record<HitType, ComponentType<IconProps>> = {
+const TYPE_ICON: Record<HitType, TablerIcon> = {
   page: IconFolder,
   repo: IconBox,
   team: IconUsers,

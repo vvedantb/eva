@@ -18,12 +18,11 @@ import {
   IconUserCog,
   IconUsers,
   IconVariable,
-  type IconProps,
+  type Icon as TablerIcon,
 } from "@tabler/icons-react-native";
 import type { Href } from "expo-router";
-import type { ComponentType } from "react";
 
-export const SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: ComponentType<IconProps> }> = [
+export const SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: TablerIcon }> = [
   { title: "Personalisation", href: "/settings/personalisation", icon: IconUserCog },
   { title: "Accounts", href: "/settings/accounts", icon: IconKey },
   { title: "Grok Bot", href: "/settings/grok-bot", icon: IconRobot },
@@ -34,7 +33,7 @@ export const SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: Co
   { title: "Experimental", href: "/settings/experimental", icon: IconFlask },
 ];
 
-export const APP_SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: ComponentType<IconProps> }> = [
+export const APP_SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: TablerIcon }> = [
   { title: "Repository", href: "/settings/repository", icon: IconSettings2 },
   { title: "Skills", href: "/settings/skills", icon: IconSparkles },
   { title: "App", href: "/settings/app", icon: IconTerminal2 },
@@ -48,11 +47,11 @@ export const APP_SETTINGS_ENTRY = {
   title: "App settings",
   href: "/settings/app-settings",
   icon: IconAdjustmentsHorizontal,
-} satisfies { title: string; href: Href; icon: ComponentType<IconProps> };
+} satisfies { title: string; href: Href; icon: TablerIcon };
 
 export const HOME_PAGES = {
   codebases: { title: "Codebases", href: "/settings/codebases", icon: IconFolders },
   artifacts: { title: "Artifacts", href: "/settings/artifacts", icon: IconLayoutDashboard },
   whatsNew: { title: "What's New", href: "/settings/whats-new", icon: IconSparkles },
   feedback: { title: "Feedback", href: "/settings/feedback", icon: IconThumbUp },
-} satisfies Record<string, { title: string; href: Href; icon: ComponentType<IconProps> }>;
+} satisfies Record<string, { title: string; href: Href; icon: TablerIcon }>;

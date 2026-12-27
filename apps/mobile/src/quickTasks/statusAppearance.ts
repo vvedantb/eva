@@ -5,13 +5,12 @@ import {
   IconCircleCheck,
   IconClock,
   IconEye,
-  type IconProps,
+  type Icon as TablerIcon,
 } from "@tabler/icons-react-native";
-import type { ComponentType } from "react";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { Scheme } from "@/ui/theme";
 
-const STATUS_ICONS: Record<BoardColumn, ComponentType<IconProps>> = {
+const STATUS_ICONS: Record<BoardColumn, TablerIcon> = {
   todo: IconCircle,
   in_progress: IconClock,
   in_review: IconEye,

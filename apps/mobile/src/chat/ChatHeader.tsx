@@ -4,7 +4,7 @@ import {
   IconExternalLink,
   IconLink,
   IconPlayerStopFilled,
-  type IconProps,
+  type Icon as TablerIcon,
 } from "@tabler/icons-react-native";
 import {
   DropdownMenu,
@@ -19,7 +19,7 @@ import { repoDisplayLabel, repoTileSlot, type SessionMenuAction } from "@eva/sha
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
-import { Fragment, type ComponentType, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SESSION_ACTION_ITEMS } from "@/sessions/useSessionActions";
@@ -32,7 +32,7 @@ const NO_ITEMS: MenuEntry[] = [];
 
 export type MenuEntry = {
   label: string;
-  icon: ComponentType<IconProps>;
+  icon: TablerIcon;
   warning?: boolean;
   destructive?: boolean;
   disabled?: boolean;
@@ -63,7 +63,7 @@ export function ChatHeader({
   sessionMenu?: {
     groups: SessionMenuAction[][];
     onSelect: (action: SessionMenuAction) => void;
-    itemFor: (action: SessionMenuAction) => { label: string; icon: ComponentType<IconProps>; warning?: boolean };
+    itemFor: (action: SessionMenuAction) => { label: string; icon: TablerIcon; warning?: boolean };
   };
   leadingItems?: MenuEntry[];
   usage?: ReactNode;
