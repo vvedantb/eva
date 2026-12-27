@@ -9,5 +9,5 @@
 ## After
 
 - The dialog says that Windows may need to restart once, and that the set-up asks first. The set-up says the same before the installation.
-- Only the letter R restarts Windows. To restart later, close the window: the set-up continues after the next sign-in that follows a restart.
+- Only the letter R restarts Windows. To restart later, close the window and choose Restart in Windows within a day. The set-up then continues after sign-in. If the person only signs out and in, it asks again.
 - A program with unsaved work can stop the restart.
