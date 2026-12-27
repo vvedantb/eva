@@ -18,7 +18,6 @@ const FAILED_STEPS: ReadonlyArray<[prefix: string, text: string]> = [
   ["install", "the packages did not install"],
   ["build-", "a build command failed"],
   ["convex-", "the local database did not start"],
-  ["stop-", "a stop command failed"],
   ["git-reset", "the branch did not check out"],
 ];
 
@@ -31,6 +30,7 @@ function whyNotDone(state: string): string {
 
 function whatIsMissing(warning: string): string {
   if (warning.startsWith("startup")) return "a start command failed";
+  if (warning.startsWith("stop")) return "a stop command failed";
   return warning.startsWith("seed") ? "the app's data is missing" : "the local database is not up to date";
 }
 

@@ -277,6 +277,10 @@ async function dockerOnComputer(handle: SandboxHandle) {
   });
   await expect("a container that is quiet for a while still gives its output and exit code", async () =>
     same(await out(handle, "docker exec db sh -c 'sleep 1; echo hi; exit 3'; echo $?; docker run --rm mine sh -c 'sleep 1; echo hi; exit 3'; echo $?"), "hi\n3\nhi\n3"));
+  await expect("docker answers many programs that connect at the same time", async () => {
+    const connect = "import socket\nopen = [socket.socket(socket.AF_UNIX) for _ in range(40)]\nfor s in open:\n s.setblocking(False); s.connect(\"/var/run/docker.sock\")\nprint(\"all in\")";
+    return same(await out(handle, `python3 -c '${connect}' 2>&1 | tail -1; docker info --format ok`, 60), "all in\nok");
+  });
   await expect("root in a chat cannot change the computer, also not in new namespaces", async () => {
     const open = "for f in kernel/core_pattern vm/drop_caches fs/suid_dumpable; do (: >> /proc/sys/$f) 2>/dev/null && echo open $f; done; (: >> /proc/sysrq-trigger) 2>/dev/null && echo open sysrq; mkdir -p /tmp/p; mount -t proc p /tmp/p 2>/dev/null && echo fresh proc; mount -t sysfs s /tmp/p 2>/dev/null && echo fresh sys; umount /proc/sys/kernel 2>/dev/null && echo unmasked; true";
     const quoted = `'${open}'`;
