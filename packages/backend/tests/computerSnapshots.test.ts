@@ -35,7 +35,7 @@ async function fixture() {
       lastSeenAt: Date.now(),
       createdAt: 0,
     });
-    const sessionId = await insertStandaloneSession(ctx.db, { repoId, userId, computerId, title: "Chat", status: "starting" });
+    const sessionId = await insertStandaloneSession(ctx.db, { repoId, userId, computerId, title: "Chat", status: "starting", sandboxStartAttempt: 1 });
     return { userId, repoId, otherRepoId, cloudSnapshotId, computerId, sessionId };
   });
   const place = { computerId: ids.computerId, repoId: ids.repoId };
@@ -93,6 +93,45 @@ describe("repos that a person's computer prepares", () => {
     expect(await newChat()).toBe("snap-1");
     expect((await row()).build.kind).toBe("idle");
     expect(await cleaned()).toEqual(["container-of-snap-1"]);
+  });
+
+  test("a chat of an app with seed commands waits for the first snapshot, which is built at once", async () => {
+    const { t, sessionId, row, rows, newChat, build } = await fixture();
+    const waits = () => t.mutation(internal.computerSnapshots.holdFirstChat, { sessionId, startAttempt: 1 });
+    expect(await waits()).toBe(true);
+    expect((await row()).build.kind).toBe("running");
+    expect(await waits()).toBe(true);
+    expect(await rows()).toHaveLength(1);
+
+    await t.mutation(internal.sessions.expireStuckStart, { sessionId, startAttempt: 1 });
+    expect((await t.run((ctx) => ctx.db.get(sessionId)))?.status).toBe("starting");
+
+    await build("snapshot-1");
+    expect(await waits()).toBe(false);
+    expect(await newChat()).toBe("snapshot-1");
+
+    expect(await t.mutation(internal.sessions.renewStart, { sessionId, startAttempt: 1 })).toBe(2);
+    await t.mutation(internal.sessions.expireStuckStart, { sessionId, startAttempt: 1 });
+    expect((await t.run((ctx) => ctx.db.get(sessionId)))?.status).toBe("starting");
+    await t.mutation(internal.sessions.expireStuckStart, { sessionId, startAttempt: 2 });
+    expect((await t.run((ctx) => ctx.db.get(sessionId)))?.status).toBe("closed");
+  });
+
+  test("a chat does not wait without seed commands, after a failed build, or when it was stopped", async () => {
+    const { t, sessionId, cloudSnapshotId, row, rows } = await fixture();
+    const waits = () => t.mutation(internal.computerSnapshots.holdFirstChat, { sessionId, startAttempt: 1 });
+    await t.run((ctx) => ctx.db.patch(cloudSnapshotId, { seedCommands: [] }));
+    expect(await waits()).toBe(false);
+    expect(await rows()).toHaveLength(0);
+
+    await t.run((ctx) => ctx.db.patch(cloudSnapshotId, { seedCommands: ["copy-real-data"] }));
+    expect(await waits()).toBe(true);
+    await t.run((ctx) => ctx.db.patch(sessionId, { status: "stopping" }));
+    expect(await waits()).toBe(false);
+
+    await t.run((ctx) => ctx.db.patch(sessionId, { status: "starting" }));
+    await t.mutation(internal.computerSnapshots.fail, { id: (await row())._id, error: "no space", tryAgain: true });
+    expect(await waits()).toBe(false);
   });
 
   test("changed commands bring a new build, and chats use the old snapshot until it is there", async () => {
