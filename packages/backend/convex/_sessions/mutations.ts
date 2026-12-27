@@ -44,6 +44,7 @@ import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
 } from "./owner";
+import { isPersonCalling } from "../_auth/sandboxIdentity";
 import { claimComputer } from "../_computers/access";
 import { ensureOwnerChat } from "./ownedSession";
 import { loadOwnerEntityWithAccess, ownerChatRefValidator } from "./queries";
@@ -241,6 +242,7 @@ export async function createSession(
       providerAccountId,
       attachmentStorageIds: args.attachmentStorageIds,
       sentViaOrchestrator: args.sentViaOrchestrator,
+      fromPerson: await isPersonCalling(ctx),
     });
     const session = await ctx.db.get(sessionId);
     if (session) {

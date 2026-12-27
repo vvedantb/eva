@@ -1291,7 +1291,7 @@ export const handleMcpRequest = internalAction({
             : null,
           scopedRepoId === undefined ||
             (!handshake &&
-              ctx.runQuery(internal.mcp.privateChats.isPrivateCaller, { sessionId: entityId, clerkUserId })),
+              ctx.runQuery(internal.mcp.privateChats.worksForUser, { sessionId: entityId, chatId, clerkUserId })),
         ]);
         const aveThreadId = owner?.kind === "ave" ? owner.threadId : undefined;
         const credentials: McpCredentials = {

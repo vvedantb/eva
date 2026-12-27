@@ -92,6 +92,14 @@ export async function findLatestTurn(
   );
 }
 
+/**
+ * The person who asked for a turn with their own message or click. A turn that an
+ * agent or Eva started has none. A turn without `askedInPerson` is older than the field.
+ */
+export function askerInPerson(turn: Doc<"turns"> | null): Id<"users"> | undefined {
+  return turn && turn.askedInPerson !== false ? turn.askedBy : undefined;
+}
+
 export async function findOpenSessionTurn(
   ctx: QueryCtx,
   sessionId: Id<"sessions">,
@@ -104,6 +112,7 @@ type OpenTurnFields = {
   placeholderMessageId?: Id<"messages">;
   replyTo?: Id<"messages">;
   askedBy?: Id<"users">;
+  askedInPerson?: boolean;
   steeredBy?: Id<"users">[];
   taskRun?: Doc<"turns">["taskRun"];
   prompt?: string;
@@ -152,6 +161,7 @@ export async function openTurn(
     placeholderMessageId: params.placeholderMessageId,
     replyTo: params.replyTo,
     askedBy: params.askedBy,
+    askedInPerson: params.askedInPerson ?? false,
     steeredBy: params.steeredBy,
     prompt: params.prompt,
     attachmentStorageIds: params.attachmentStorageIds,
