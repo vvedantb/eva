@@ -390,21 +390,16 @@ export async function resolveCompletionTurn(
     return current ? { status: "stale" } : { status: "legacy" };
   }
   const turnId = ctx.db.normalizeId("turns", params.turnId);
-  if (!turnId) return { status: "stale" };
-  const turn = await ctx.db.get(turnId);
   if (
-    !turn ||
-    !turn.open ||
-    turn.entityId !== params.entityId ||
-    turn.leaseGeneration !== params.leaseGeneration ||
     !current ||
-    current._id !== turn._id ||
+    current._id !== turnId ||
+    current.leaseGeneration !== params.leaseGeneration ||
     (params.placeholderMessageId !== undefined &&
-      params.placeholderMessageId !== turn.placeholderMessageId)
+      params.placeholderMessageId !== current.placeholderMessageId)
   ) {
     return { status: "stale" };
   }
-  return { status: "current", turn };
+  return { status: "current", turn: current };
 }
 
 export function isSupersededChatResult(
@@ -432,10 +427,12 @@ export async function closeTurn(
     state,
     open: false,
     activityId: undefined,
+    pendingActivity: undefined,
     finishedAt,
     ...(patch.error !== undefined ? { error: patch.error } : {}),
   };
   if (current.activityId) await ctx.db.delete(current.activityId);
+  if (current.pendingActivity) await ctx.db.delete(current.pendingActivity.id);
   await ctx.db.patch(turn._id, closed);
   const ended = { ...current, ...closed };
   if (ended.taskRun !== undefined) {

@@ -2,7 +2,7 @@ import { boardColumn, reviewAskFor, type BoardColumn } from "@eva/shared/taskMet
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { findLivePullRequestOnBranch } from "../_pullRequests/store";
-import { authQuery, hasRepoAccess } from "../functions";
+import { authQuery, hasRepoAccess, scopedListQuery } from "../functions";
 import { internalQuery } from "../_generated/server";
 import { filterUnarchived } from "../numId";
 import {
@@ -125,7 +125,7 @@ const displayStatusCountsValidator = v.object({
   archived: v.number(),
 });
 
-export const listStatusesForRepo = authQuery({
+export const listStatusesForRepo = scopedListQuery({
   args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
   returns: v.array(
     v.object({

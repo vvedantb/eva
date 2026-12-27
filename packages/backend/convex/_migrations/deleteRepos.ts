@@ -232,6 +232,7 @@ export const deleteRepoStep = internalMutation({
               .paginate({ cursor, numItems: READ_PAGE_SIZE }),
           );
           for (const r of runs) {
+            if (r.activityLogId) await ctx.db.delete(r.activityLogId);
             await ctx.db.delete(r._id);
             deleted++;
           }

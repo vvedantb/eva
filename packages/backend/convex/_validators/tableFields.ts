@@ -397,7 +397,13 @@ export const coordinatorTaskArgValidator = v.object({
   sessionId: v.string(),
 });
 
+const foldedActivity = v.optional(v.object({
+  id: v.id("messageActivityLogs"),
+  contextLost: v.optional(v.literal(true)),
+}));
+
 export const turnFields = {
+  pendingActivity: foldedActivity,
   promptKind: v.optional(v.union(v.literal("wake"), v.literal("continue"))),
   activityId: v.optional(v.id("openTurnActivity")),
   entityId: turnEntityIdValidator,
@@ -1094,6 +1100,7 @@ export const automationRunCiFixValidator = v.object({
 });
 
 export const automationRunFields = {
+  activityLogId: v.optional(v.id("messageActivityLogs")),
   automationId: v.id("automations"),
   repoId: v.id("githubRepos"),
   status: runStatusValidator,
@@ -1192,10 +1199,7 @@ export const storedPreviewAnnotationValidator = v.object({
 });
 
 export const messageFields = {
-  foldedActivity: v.optional(v.object({
-    id: v.id("messageActivityLogs"),
-    contextLost: v.optional(v.literal(true)),
-  })),
+  foldedActivity,
   role: roleValidator,
   content: v.string(),
   timestamp: v.number(),
