@@ -1177,7 +1177,6 @@ export const claimPendingTurn = authMutation({
       return emptyClaim;
     }
 
-    // Upgrade a pre-existing busy chat once, after the access check.
     if (chat.backgroundAgents && largeRoster(chat.backgroundAgents)) {
       await saveChatAgents(ctx.db, chat, chat.backgroundAgents);
     }

@@ -120,8 +120,6 @@ async function activityChunkRefs(db: QueryCtx["db"], row: Doc<"streamingActivity
   return [...pages.flatMap(page => page?.chunks ?? []), ...(row.chunks ?? [])];
 }
 
-// Stable pages only cost one reference and a fingerprint on subsequent beats.
-// Promote the existing chunk ids when a page fills so subscribers keep their data.
 async function storeActivityChunks(
   ctx: MutationCtx,
   entityId: string,
