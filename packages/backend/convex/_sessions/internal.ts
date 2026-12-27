@@ -1,14 +1,10 @@
 import { internal } from "../_generated/api";
 import { advanceDeploymentPoll, deploymentAttempt, pollObservation, POLL_INTERVAL_MS } from "../_deployment/poll";
-import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { asWorkSession } from "./record";
-import { v, type Infer } from "convex/values";
+import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { DEFAULT_SESSION_TITLE, sessionValidator } from "./helpers";
-import {
-  prStateValidator,
-  repoShaValidator,
-} from "../validators";
+import { prStateValidator } from "../validators";
 import {
   detachPullRequest,
   findPrimaryPullRequest,
@@ -21,8 +17,6 @@ import {
   schedulePrTitleSync,
   syncPrTitleIfRenamed,
 } from "../_github/prTitleSync";
-import { isRestoring } from "./setupGate";
-import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findEntitySession, isStandaloneSession } from "./owner";
 import { newestChatRows } from "../_messages/taskEvents";
@@ -268,113 +262,6 @@ export const applyRegeneratedTitle = internalMutation({
         repoId: primaryPr.repoId,
         prUrl: primaryPr.prUrl,
       });
-    }
-    return null;
-  },
-});
-
-const revertContextValidator = v.union(
-  v.object({
-    status: v.literal("ok"),
-    repoId: v.id("githubRepos"),
-    sandboxId: v.string(),
-    branchName: v.string(),
-    beforeSha: v.string(),
-    beforeShas: v.optional(v.array(repoShaValidator)),
-    turnNumber: v.number(),
-    chatId: v.id("sessionChats"),
-  }),
-  v.object({ status: v.literal("not_running"), repoId: v.id("githubRepos") }),
-  v.object({ status: v.literal("turn_open"), repoId: v.id("githubRepos") }),
-  v.object({ status: v.literal("sha_missing"), repoId: v.id("githubRepos") }),
-);
-
-type RevertContext = Infer<typeof revertContextValidator>;
-
-export const getRevertContext = internalQuery({
-  args: { sessionId: v.id("sessions"), messageId: v.string() },
-  returns: revertContextValidator,
-  handler: async (ctx, args): Promise<RevertContext> => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) throw new Error("Session not found");
-    const messageId = ctx.db.normalizeId("messages", args.messageId);
-    const message = messageId === null ? null : await ctx.db.get(messageId);
-    const chatId =
-      message === null ? null : ctx.db.normalizeId("sessionChats", message.parentId);
-    const chat = chatId === null ? null : await ctx.db.get(chatId);
-    if (!message || !chat || chat.sessionId !== args.sessionId) {
-      throw new Error("Message not found");
-    }
-    const repoId = session.repoId;
-    if (message.beforeSha === undefined || message.afterSha === undefined) {
-      return { status: "sha_missing", repoId };
-    }
-    if (
-      session.status !== "active" ||
-      !session.sandboxId ||
-      !session.branchName
-    ) {
-      return { status: "not_running", repoId };
-    }
-    if (await hasOpenChatTurn(ctx.db, args.sessionId)) {
-      return { status: "turn_open", repoId };
-    }
-    const messages = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("messages")
-        .withIndex("by_parent_and_role", (q) =>
-          q.eq("parentId", chat._id).eq("role", "assistant"),
-        )
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    const turnNumber = messages.filter(
-      (row) =>
-        row.role === "assistant" &&
-        !row.isSystemAlert &&
-        row.timestamp <= message.timestamp,
-    ).length;
-    return {
-      status: "ok",
-      repoId,
-      sandboxId: session.sandboxId,
-      branchName: session.branchName,
-      beforeSha: message.beforeSha,
-      beforeShas: message.beforeShas,
-      turnNumber,
-      chatId: chat._id,
-    };
-  },
-});
-
-const RESTORE_HOLD_BASE_MS = 60_000;
-const RESTORE_HOLD_PER_REPO_MS = 2 * 60_000;
-
-/**
- * Holds the session for a workspace restore: until `finishRestore`, no agent
- * takes a turn. Each repo can take two minutes, so the hold grows with
- * `repoCount`. False when a turn is already open or another restore runs.
- */
-export const beginRestore = internalMutation({
-  args: { sessionId: v.id("sessions"), repoCount: v.number() },
-  returns: v.boolean(),
-  handler: async (ctx, { sessionId, repoCount }) => {
-    const session = await ctx.db.get(sessionId);
-    if (!session || isRestoring(session)) return false;
-    if (await hasOpenChatTurn(ctx.db, sessionId)) return false;
-    await ctx.db.patch(sessionId, {
-      restoringUntil:
-        Date.now() + RESTORE_HOLD_BASE_MS + repoCount * RESTORE_HOLD_PER_REPO_MS,
-    });
-    return true;
-  },
-});
-
-export const finishRestore = internalMutation({
-  args: { sessionId: v.id("sessions") },
-  returns: v.null(),
-  handler: async (ctx, { sessionId }) => {
-    if (await ctx.db.get(sessionId)) {
-      await ctx.db.patch(sessionId, { restoringUntil: undefined });
     }
     return null;
   },

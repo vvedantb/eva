@@ -1,6 +1,5 @@
 import { deploymentTarget, POLL_INTERVAL_MS, startDeploymentPoll } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
-import { isRestoring } from "./setupGate";
 import {
   applySteerAcks,
   drainSteers,
@@ -387,7 +386,7 @@ async function runSessionTurn(
     });
   } else {
     try {
-      if (data.sandboxSetupPending || data.restoring) {
+      if (data.sandboxSetupPending) {
         await step.runAction(internal.sessionWorkflow.waitForSessionSetup, {
           sessionId,
         });
@@ -785,7 +784,6 @@ export const getSessionData = internalQuery({
     attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
     linkedRepoCount: v.optional(v.number()),
     sandboxSetupPending: v.boolean(),
-    restoring: v.boolean(),
     ownsPullRequests: v.optional(v.boolean()),
     projectTask: v.boolean(),
     readOnlyGit: v.boolean(),
@@ -833,7 +831,6 @@ export const getSessionData = internalQuery({
       attachmentStorageIds: triggeringUserMessage?.attachmentStorageIds,
       linkedRepoCount: session.linkedRepoCount,
       sandboxSetupPending: session.sandboxSetupPending === true,
-      restoring: isRestoring(session),
       ownsPullRequests: isStandaloneSession(session),
       projectTask: sessionOwner(session).kind === "task",
       readOnlyGit: isReadOnlySandboxOwner(sessionOwner(session)),
@@ -1223,7 +1220,6 @@ export const claimPendingTurn = authMutation({
     if (args.acceptTurn === false) return drained;
     const session = await ctx.db.get(chat.sessionId);
     if (session?.sandboxSetupPending === true) return drained;
-    if (session !== null && isRestoring(session)) return drained;
 
     const pendingModel = chat.pendingTurn.model;
     if (pendingModel !== undefined) {

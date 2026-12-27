@@ -70,9 +70,6 @@ export {
   getTitleContext,
   markTitleRegenerating,
   applyRegeneratedTitle,
-  getRevertContext,
-  beginRestore,
-  finishRestore,
 } from "./_sessions/internal";
 
 export {

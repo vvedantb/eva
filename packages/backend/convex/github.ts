@@ -23,7 +23,6 @@ export {
   getPrDiff,
   getPrFileContents,
   getCommitDiff,
-  getCompareDiff,
 } from "./_github/prDiff";
 
 export {
