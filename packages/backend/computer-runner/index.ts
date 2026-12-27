@@ -95,7 +95,7 @@ async function upstreamOnItsNetwork(host: string): Promise<{ host: string; port:
   return { host: name, port };
 }
 
-async function useTunnel(sealed: ArrayBuffer): Promise<void> {
+async function adoptTunnel(sealed: ArrayBuffer): Promise<void> {
   const { tunnelToken: given } = await openFromComputer(token, sealed, computerTunnelKeySchema);
   if (given === tunnelToken) return;
   if (tunnelToken !== null) {
@@ -103,7 +103,7 @@ async function useTunnel(sealed: ArrayBuffer): Promise<void> {
     process.exit(0);
   }
   tunnelToken = given;
-  keepLastingTunnel(given);
+  void keepLastingTunnel(given);
   await startProxy(upstreamOnItsNetwork, COMPUTER_PROXY_PORT);
 }
 
@@ -159,7 +159,7 @@ async function onInbox(inbox: Inbox): Promise<void> {
     console.log("A new version of the runner exists. Restarting to load it.");
     process.exit(0);
   }
-  if (inbox.tunnel) await useTunnel(inbox.tunnel).catch((error) => console.error(`tunnel: ${messageOf(error)}`));
+  if (inbox.tunnel) await adoptTunnel(inbox.tunnel).catch((error) => console.error(`tunnel: ${messageOf(error)}`));
   for (const { id, request } of inbox.commands) {
     if (seen.has(id)) continue;
     seen.add(id);

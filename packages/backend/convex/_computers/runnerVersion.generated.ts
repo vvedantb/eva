@@ -1,1 +1,1 @@
-export const COMPUTER_RUNNER_VERSION = "596dd661e35f";
+export const COMPUTER_RUNNER_VERSION = "aa7ef2e388a0";

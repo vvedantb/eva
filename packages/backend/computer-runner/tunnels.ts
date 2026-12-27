@@ -25,7 +25,7 @@ type Tunnel = { process: ChildProcess; url: Promise<string> };
 const tunnels = new Map<string, Tunnel>();
 const knownHosts = new Set<string>();
 let download: Promise<void> | null = null;
-let lastingTunnel: Promise<void> | null = null;
+let lastingTunnel: Promise<{ ended: Promise<void> }> | null = null;
 
 async function downloadBinary(): Promise<void> {
   if (await stat(BINARY).then(() => true, () => false)) return;
@@ -152,14 +152,14 @@ async function startLastingTunnel(token: string): Promise<{ ended: Promise<void>
  * Keeps the computer's own tunnel up, which carries all its lasting addresses.
  * Cloudflare sends their traffic to the proxy.
  */
-export function keepLastingTunnel(token: string): void {
-  const started = startLastingTunnel(token);
-  lastingTunnel = started.then(() => undefined);
-  started
-    .then(({ ended }) => ended)
-    .catch((error) => console.error(`tunnel: ${error}`))
-    .then(() => setTimeout(RESTART_MS))
-    .then(() => keepLastingTunnel(token));
+export async function keepLastingTunnel(token: string): Promise<never> {
+  for (;;) {
+    lastingTunnel = startLastingTunnel(token);
+    await lastingTunnel
+      .then(({ ended }) => ended)
+      .catch((error) => console.error(`tunnel: ${error}`));
+    await setTimeout(RESTART_MS);
+  }
 }
 
 export async function openLastingAddress(host: string): Promise<string> {
