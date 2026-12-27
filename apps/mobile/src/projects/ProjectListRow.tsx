@@ -31,7 +31,7 @@ export function ProjectListRow({ row, showApp, onLongPress }: { row: WorkProject
     >
       {mark === undefined && showApp ? (
         <View className="w-[18px] items-center">
-          <RepoLogo logoUrl={row.repo.logoUrl} size={14} />
+          <RepoLogo logoUrl={row.repo.logoUrl} size={18} />
         </View>
       ) : mark === undefined && !showsSandboxStatusDot(sandbox, simpleSandboxControls) ? (
         <View className="w-[18px]" />

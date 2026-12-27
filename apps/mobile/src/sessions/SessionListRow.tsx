@@ -75,7 +75,7 @@ export function SessionListRow({
       >
         {showApp && !session.isAwaitingAnswer && !session.isExecuting ? (
           <View className="w-[18px] items-center">
-            <RepoLogo logoUrl={row.repo.logoUrl} size={14} />
+            <RepoLogo logoUrl={row.repo.logoUrl} size={18} />
           </View>
         ) : (
           <RowStatus
