@@ -336,6 +336,9 @@ describe("a poll of the seed run", () => {
       expect(
         await poll({ ...script, "seedrun.log": `${log}SEEDRUN-FAILED:seed-0\n` }),
       ).toEqual({ state: "failed:seed-0", stage: "install", warning: null });
+      expect(
+        await poll({ ...script, "seedrun.log": `${log}SEEDRUN-WARN:stop-3\n`, ".seedrun-done": "" }),
+      ).toEqual({ state: "done", stage: "install", warning: "stop-3" });
       expect(await poll(script)).toEqual({
         state: "failed:exited-no-log",
         stage: null,

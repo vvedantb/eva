@@ -211,7 +211,8 @@ const CLOUD_DOCKER_LINES = [
  * has the tools already, and its Docker starts with the first command that uses it.
  * The save copies what Docker holds, so nothing needs a dump. A startup or seed
  * command that fails there leaves only the data out. A stop command that fails
- * leaves nothing out, because the save pauses the container.
+ * leaves nothing out, because the save pauses the container. It gives a warning too,
+ * because the services in the copy did not stop cleanly.
  */
 export const launchSeedRun = internalAction({
   args: {
@@ -466,7 +467,7 @@ export const pollSeedRun = internalAction({
           "test -f /tmp/.seedrun-done && echo DONE",
           'grep -aoE "SEEDRUN-FAILED:[a-z0-9-]+" /tmp/seedrun.log 2>/dev/null | tail -1',
           'echo "STAGE=$(grep -aoE "SEEDRUN-STAGE:[a-z0-9-]+" /tmp/seedrun.log 2>/dev/null | tail -1)"',
-          'grep -aoE "SEEDRUN-WARN:(startup-post|seed|convex-push)[a-z0-9-]*" /tmp/seedrun.log 2>/dev/null | head -1',
+          'grep -aoE "SEEDRUN-WARN:(startup-post|seed|convex-push|stop)[a-z0-9-]*" /tmp/seedrun.log 2>/dev/null | head -1',
           "test -f /tmp/seedrun.s[h] || echo NO-SCRIPT",
           "test -s /tmp/seedrun.log || echo NO-LOG",
           "true",
