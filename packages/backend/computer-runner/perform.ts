@@ -1,6 +1,6 @@
 import type { ComputerReply, ComputerRequest } from "@eva/shared/computerProtocol";
 import * as docker from "./docker";
-import { closeTunnels, openLastingAddress, openTunnel } from "./tunnels";
+import { closeTunnels, openTunnel } from "./tunnels";
 
 const APPEND_CHUNK_CHARS = 96_000;
 
@@ -61,10 +61,7 @@ async function run(request: ComputerRequest): Promise<ComputerReply> {
       const { running: up } = await docker.inspect(request.name);
       if (!up) throw new Error("the sandbox is stopped");
       await docker.joinNetwork(request.name);
-      const url = request.host
-        ? await openLastingAddress(request.host)
-        : await openTunnel(request.name, request.port);
-      return { kind: "tunnel", url };
+      return { kind: "tunnel", url: await openTunnel(request.name, request.port) };
     }
   }
 }

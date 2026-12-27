@@ -5,7 +5,6 @@ import {
   NEW_COMPUTER_NAME,
   hashComputerToken,
 } from "@eva/shared/computerProtocol";
-import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
@@ -205,14 +204,7 @@ async function chatsAwakeOn(
   return perStatus.flat();
 }
 
-async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash, tunnel }: Doc<"computers">): Promise<void> {
-  if (tunnel) {
-    const { accountId, tunnelId } = tunnel;
-    await ctx.scheduler.runAfter(0, internal.computersNode.closeTunnel, {
-      computerId: _id,
-      tunnel: { accountId, tunnelId },
-    });
-  }
+async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash }: Doc<"computers">): Promise<void> {
   await ctx.db.insert("removedComputers", { tokenHash, computerId: _id });
   await ctx.db.delete(_id);
 }
@@ -291,7 +283,6 @@ export const inbox = query({
       kind: v.literal("linked"),
       computerId: v.string(),
       version: v.string(),
-      tunnel: v.optional(v.bytes()),
       commands: v.array(
         v.object({ id: v.id("computerCommands"), request: v.bytes() }),
       ),
@@ -319,7 +310,6 @@ export const inbox = query({
       kind: "linked" as const,
       computerId: computer._id,
       version: COMPUTER_RUNNER_VERSION,
-      tunnel: computer.tunnel?.sealedKey,
       commands: waiting.map(({ _id, request }) => ({ id: _id, request })),
     };
   },

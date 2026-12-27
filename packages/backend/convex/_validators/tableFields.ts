@@ -1811,14 +1811,9 @@ export const computerInstallStepValidator = v.union(
   v.literal("connect"),
 );
 
-export const cloudflareTunnelFields = {
-  accountId: v.string(),
-  tunnelId: v.string(),
-};
-
 /**
  * `refusedVersion` is a connector version that did not work there, so an older
- * one runs. `sealedKey` is for the computer alone.
+ * one runs.
  */
 export const computerFields = {
   userId: v.id("users"),
@@ -1856,16 +1851,6 @@ export const computerFields = {
   createdAt: v.number(),
   folders: v.optional(v.array(computerFolderValidator)),
   refusedVersion: v.optional(v.string()),
-  tunnel: v.optional(v.object({ ...cloudflareTunnelFields, sealedKey: v.bytes() })),
-};
-
-/** A lasting public address of one port of one chat. */
-export const computerAddressFields = {
-  computerId: v.id("computers"),
-  sandboxName: v.string(),
-  host: v.string(),
-  zoneId: v.string(),
-  recordId: v.string(),
 };
 
 /** Tells a computer that its owner removed it. Only this makes it delete its chats. */

@@ -13,19 +13,16 @@ const DOWNLOADS = {
 };
 const BINARY = `/tmp/cloudflared-${VERSION}`;
 const CERTIFICATES = "/tmp/eva-certificates.pem";
-const CONNECTED = "Registered tunnel connection";
+const TUNNEL_ZONE = "trycloudflare.com";
 const NAME_USUAL_MS = 2_500;
 const NAME_POLL_MS = 400;
 const NAME_KNOWN_MS = 12_000;
 const READY_MS = 45_000;
-const RESTART_MS = 5_000;
 
 type Tunnel = { process: ChildProcess; url: Promise<string> };
 
 const tunnels = new Map<string, Tunnel>();
-const knownHosts = new Set<string>();
 let download: Promise<void> | null = null;
-let lastingTunnel: Promise<{ ended: Promise<void> }> | null = null;
 
 async function downloadBinary(): Promise<void> {
   if (await stat(BINARY).then(() => true, () => false)) return;
@@ -42,22 +39,7 @@ async function downloadBinary(): Promise<void> {
   await rename(`${BINARY}.part`, BINARY);
 }
 
-async function haveBinary(): Promise<void> {
-  download ??= downloadBinary().catch((error) => {
-    download = null;
-    throw error;
-  });
-  await download;
-}
-
-function startBinary(args: string[], env: Record<string, string> = {}): ChildProcess {
-  return spawn(BINARY, ["tunnel", "--no-autoupdate", ...args], {
-    stdio: ["ignore", "ignore", "pipe"],
-    env: { ...process.env, ...env, SSL_CERT_FILE: CERTIFICATES },
-  });
-}
-
-function logOnceConnected(child: ChildProcess): Promise<string> {
+function ready(child: ChildProcess): Promise<string> {
   return new Promise((resolve, reject) => {
     let log = "";
     const timer = globalThis.setTimeout(() => fail("no answer in time"), READY_MS);
@@ -76,58 +58,63 @@ function logOnceConnected(child: ChildProcess): Promise<string> {
     child.on("exit", (code) => fail(`exit ${code}`));
     child.stderr?.on("data", (chunk: Buffer) => {
       log = (log + chunk.toString("utf8")).slice(-8_000);
-      if (log.includes(CONNECTED)) {
+      const url = /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/.exec(log)?.[0];
+      if (url && log.includes("Registered tunnel connection")) {
         clearTimeout(timer);
-        resolve(log);
+        resolve(url);
       }
     });
   });
 }
 
-async function zoneResolver(zone: string): Promise<Resolver> {
+async function zoneResolver(): Promise<Resolver> {
   const resolver = new Resolver({ timeout: 2_000, tries: 1 });
-  const [nameServer] = await resolver.resolveNs(zone);
+  const [nameServer] = await resolver.resolveNs(TUNNEL_ZONE);
   if (nameServer) resolver.setServers(await resolver.resolve4(nameServer));
   return resolver;
 }
 
 async function waitForName(host: string): Promise<void> {
-  if (knownHosts.has(host)) return;
   const giveUpAt = Date.now() + NAME_KNOWN_MS;
-  const resolver = await zoneResolver(host.slice(host.indexOf(".") + 1));
+  const resolver = await zoneResolver();
   await setTimeout(NAME_USUAL_MS);
   while (Date.now() < giveUpAt) {
-    if (await resolver.resolve4(host).then(() => true, () => false)) {
-      knownHosts.add(host);
-      return;
-    }
+    if (await resolver.resolve4(host).then(() => true, () => false)) return;
     await setTimeout(NAME_POLL_MS);
   }
 }
 
 async function openedUrl(child: ChildProcess): Promise<string> {
-  const log = await logOnceConnected(child);
-  const url = /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/.exec(log)?.[0];
-  if (!url) throw new Error(`The tunnel has no address: ${log.slice(-1_000)}`);
+  const url = await ready(child);
   await waitForName(new URL(url).host).catch(() => undefined);
   return url;
 }
 
 /**
- * A public address for one port of one chat, for an Eva without a domain for
- * lasting ones. It lives as long as the runner and the container; Eva's own
- * proxy or token guards what is behind it. It is returned once the zone's own
- * name server knows it: any resolver that is asked too early keeps the failed
- * lookup for a minute.
+ * A public address for one port of one chat. It lives as long as the runner
+ * and the container; Eva's own proxy or token guards what is behind it. It is
+ * returned once the zone's own name server knows it: any resolver that is
+ * asked too early keeps the failed lookup for a minute.
  */
 export async function openTunnel(name: string, port: number): Promise<string> {
   const key = `${name}:${port}`;
   const known = tunnels.get(key);
   if (known) return await known.url;
-  await haveBinary();
+  download ??= downloadBinary().catch((error) => {
+    download = null;
+    throw error;
+  });
+  await download;
   const raced = tunnels.get(key);
   if (raced) return await raced.url;
-  const child = startBinary(["--url", `http://${name}:${port}`]);
+  const child = spawn(
+    BINARY,
+    ["tunnel", "--no-autoupdate", "--url", `http://${name}:${port}`],
+    {
+      stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, SSL_CERT_FILE: CERTIFICATES },
+    },
+  );
   child.on("exit", () => tunnels.delete(key));
   const tunnel = { process: child, url: openedUrl(child) };
   tunnels.set(key, tunnel);
@@ -138,33 +125,4 @@ export function closeTunnels(name: string): void {
   for (const [key, tunnel] of tunnels) {
     if (key.startsWith(`${name}:`)) tunnel.process.kill();
   }
-}
-
-async function startLastingTunnel(token: string): Promise<{ ended: Promise<void> }> {
-  await haveBinary();
-  const child = startBinary(["run"], { TUNNEL_TOKEN: token });
-  const ended = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-  await logOnceConnected(child);
-  return { ended };
-}
-
-/**
- * Keeps the computer's own tunnel up, which carries all its lasting addresses.
- * Cloudflare sends their traffic to the proxy.
- */
-export async function keepLastingTunnel(token: string): Promise<never> {
-  for (;;) {
-    lastingTunnel = startLastingTunnel(token);
-    await lastingTunnel
-      .then(({ ended }) => ended)
-      .catch((error) => console.error(`tunnel: ${error}`));
-    await setTimeout(RESTART_MS);
-  }
-}
-
-export async function openLastingAddress(host: string): Promise<string> {
-  if (!lastingTunnel) throw new Error("This computer has no tunnel for lasting addresses.");
-  await lastingTunnel;
-  await waitForName(host).catch(() => undefined);
-  return `https://${host}`;
 }

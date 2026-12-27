@@ -2,11 +2,8 @@ import { hostname } from "node:os";
 import { ConvexClient } from "convex/browser";
 import {
   COMPUTER_HEARTBEAT_MS,
-  COMPUTER_PROXY_PORT,
   computerRequestSchema,
-  computerTunnelKeySchema,
   openFromComputer,
-  readComputerHost,
   sealForComputer,
   type ComputerReply,
 } from "@eva/shared/computerProtocol";
@@ -17,8 +14,6 @@ import { ANSWER_PATH } from "../convex/_computers/runnerPath";
 import * as docker from "./docker";
 import { SITE, endLink, required, takeLinkName } from "./link";
 import { messageOf, perform } from "./perform";
-import { startProxy } from "./proxy";
-import { keepLastingTunnel } from "./tunnels";
 import { currentUsage, keepMeasuringDisk, measureDisk } from "./usage";
 import { isRefused, trust } from "./versions";
 
@@ -44,8 +39,6 @@ let setup: Setup = { kind: "preparing" };
 let retryMs = FIRST_RETRY_MS;
 let heardFromEva = false;
 let refused: string | undefined;
-let tunnelToken: string | null = null;
-const onNetworkOf = new Map<string, Promise<void>>();
 
 async function prepare(): Promise<void> {
   try {
@@ -84,32 +77,6 @@ async function beat(): Promise<void> {
   } catch (error) {
     console.error(`heartbeat: ${messageOf(error)}`);
   }
-}
-
-async function upstreamOnItsNetwork(host: string): Promise<{ host: string; port: number } | null> {
-  const target = await readComputerHost(token, host);
-  if (!target) return null;
-  const { name, port } = target;
-  let joined = onNetworkOf.get(name);
-  if (!joined) {
-    joined = docker.joinNetwork(name);
-    onNetworkOf.set(name, joined);
-    joined.catch(() => onNetworkOf.delete(name));
-  }
-  await joined;
-  return { host: name, port };
-}
-
-async function adoptTunnel(sealed: ArrayBuffer): Promise<void> {
-  const { tunnelToken: given } = await openFromComputer(token, sealed, computerTunnelKeySchema);
-  if (given === tunnelToken) return;
-  if (tunnelToken !== null) {
-    console.log("This computer has another tunnel now. Restarting to use it.");
-    process.exit(0);
-  }
-  tunnelToken = given;
-  void keepLastingTunnel(given);
-  await startProxy(upstreamOnItsNetwork, COMPUTER_PROXY_PORT);
 }
 
 async function replyTo(sealed: ArrayBuffer): Promise<ComputerReply> {
@@ -164,7 +131,6 @@ async function onInbox(inbox: Inbox): Promise<void> {
     console.log("A new version of the runner exists. Restarting to load it.");
     process.exit(0);
   }
-  if (inbox.tunnel) await adoptTunnel(inbox.tunnel).catch((error) => console.error(`tunnel: ${messageOf(error)}`));
   for (const { id, request } of inbox.commands) {
     if (seen.has(id)) continue;
     seen.add(id);
