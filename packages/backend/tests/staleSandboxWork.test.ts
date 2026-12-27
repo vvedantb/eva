@@ -331,15 +331,11 @@ test(
     });
     const expiry = await f.t.run(async (ctx) =>
       (await ctx.db.system.query("_scheduled_functions").collect()).find(
-        (job) => job.name.includes("sandboxError"),
+        (job) => job.name.includes("expireStuckStart"),
       ),
     );
     expect(expiry?.args[0]).toMatchObject({ startAttempt: 1 });
-    await f.t.mutation(internal.sessions.sandboxError, {
-      sessionId: f.sessionId,
-      startAttempt: 1,
-      error: "Sandbox start timed out. Press Start to retry.",
-    });
+    await f.t.mutation(internal.sessions.expireStuckStart, { sessionId: f.sessionId, startAttempt: 1 });
     const session = await f.session();
     expect(session?.status).toBe("active");
     expect(session?.sandboxSetupPending).toBeUndefined();

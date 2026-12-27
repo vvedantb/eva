@@ -162,6 +162,22 @@ async function finalizeOpenSyntheticTurn(
   await ctx.db.patch(chatId, { syntheticTurnMessageId: undefined });
 }
 
+const FIRST_COPY_POLL_MS = 30_000;
+
+async function waitForFirstCopy(
+  step: WorkflowCtx,
+  start: { sessionId: Id<"sessions">; startAttempt: number },
+): Promise<number | null> {
+  let waits = await step.runMutation(internal.computerSnapshots.holdFirstChat, start);
+  if (!waits) return start.startAttempt;
+  while (waits) {
+    waits = await step.runMutation(internal.computerSnapshots.holdFirstChat, start, {
+      runAfter: FIRST_COPY_POLL_MS,
+    });
+  }
+  return await step.runMutation(internal.sessions.renewStart, start);
+}
+
 export const sessionSandboxStartupWorkflow = workflow.define({
   args: {
     sessionId: v.id("sessions"),
@@ -173,9 +189,17 @@ export const sessionSandboxStartupWorkflow = workflow.define({
     baseBranch: v.string(),
     repoId: v.id("githubRepos"),
     hasLinkedRepos: v.optional(v.boolean()),
-    startAttempt: v.optional(v.number()),
+    startAttempt: v.number(),
+    onComputer: v.optional(v.boolean()),
   },
   handler: async (step, args): Promise<void> => {
+    const startAttempt = args.onComputer
+      ? await waitForFirstCopy(step, {
+          sessionId: args.sessionId,
+          startAttempt: args.startAttempt,
+        })
+      : args.startAttempt;
+    if (startAttempt === null) return;
     await step.runAction(internal.sandbox.startSessionSandbox, {
       sessionId: args.sessionId,
       existingSandboxId: args.existingSandboxId,
@@ -185,7 +209,7 @@ export const sessionSandboxStartupWorkflow = workflow.define({
       branchName: args.branchName,
       baseBranch: args.baseBranch,
       repoId: args.repoId,
-      startAttempt: args.startAttempt,
+      startAttempt,
       hasLinkedRepos: args.hasLinkedRepos,
     });
 
@@ -207,7 +231,7 @@ export const sessionSandboxStartupWorkflow = workflow.define({
 
     await step.runMutation(internal.sessions.clearSandboxSetupPending, {
       sessionId: args.sessionId,
-      startAttempt: args.startAttempt,
+      startAttempt,
     });
   },
 });
