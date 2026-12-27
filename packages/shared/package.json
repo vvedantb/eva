@@ -145,7 +145,6 @@
     "./taskMeta": "./src/taskMeta.ts",
     "./taskDetail": "./src/taskDetail.ts",
     "./taskEvents": "./src/taskEvents.ts",
-    "./turnCheckpoint": "./src/turnCheckpoint.ts",
     "./typingPresence": "./src/typingPresence.ts",
     "./usageLimitRecovery": "./src/usageLimitRecovery.ts",
     "./usageLimits": "./src/usageLimits.ts",

@@ -94,7 +94,6 @@ export function ChatPanel({
       transcriptTail={() =>
         isPending ? <TaskPromptCard taskId={sessionId} /> : undefined
       }
-      turnCheckpoint={{ sessionId, repoId: repo._id }}
       frame={(body, state) => (
         <SessionChatFrame
           session={session}

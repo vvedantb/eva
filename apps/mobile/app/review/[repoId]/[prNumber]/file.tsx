@@ -44,7 +44,7 @@ export default function ReviewFileScreen() {
     <View className="flex-1">
       {header}
       <PrDiffGate state={state}>
-        {(diff) => <PrFileDiff pr={pr} diff={diff} path={params.path} onPathChange={(path) => router.setParams({ path })} commentable />}
+        {(diff) => <PrFileDiff pr={pr} diff={diff} path={params.path} onPathChange={(path) => router.setParams({ path })} />}
       </PrDiffGate>
     </View>
   );

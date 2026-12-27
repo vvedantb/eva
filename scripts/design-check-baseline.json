@@ -139,8 +139,6 @@
   "apps/web/src/lib/components/reviews/ReviewSummaryTab.tsx :: scroll-gutter",
   "apps/web/src/lib/components/reviews/ReviewTabsPanel.tsx :: scroll-gutter",
   "apps/web/src/lib/components/reviews/ReviewTimelineTab.tsx :: scroll-gutter",
-  "apps/web/src/lib/components/reviews/_components/DiffEntriesDialogBody.tsx :: raw-radius",
-  "apps/web/src/lib/components/reviews/_components/DiffEntriesDialogBody.tsx :: scroll-gutter",
   "apps/web/src/lib/components/reviews/_components/PrCheckRow.tsx :: raw-radius",
   "apps/web/src/lib/components/reviews/_components/PrCommentCard.tsx :: raw-radius",
   "apps/web/src/lib/components/reviews/_components/PrRemedyButton.tsx :: raw-button",

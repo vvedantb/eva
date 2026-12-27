@@ -36,7 +36,6 @@ import {
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { placeTaskEvents, useTaskEvents } from "@eva/shared/taskEvents";
-import { turnCheckpoint } from "@eva/shared/turnCheckpoint";
 import { chatTypers, chatTypingRoom } from "@eva/shared/typingPresence";
 import { isUsageLimitFailure } from "@eva/shared/usageLimitRecovery";
 import { type MessageReactionControl, useMessageReactions } from "@eva/shared/messageReactionMutations";
@@ -127,7 +126,6 @@ import { useAddToBoard } from "@/work/useAddToBoard";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@eva/shared/clock";
 import { useMessageMenu } from "@/chat/MessageHoldMenu";
-import { TurnChangesChip, useTurnRestore, type TurnChangesTarget } from "@/chat/TurnChangesChip";
 import { UsageLimitRecoveryCard } from "@/chat/UsageLimitRecovery";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { MessageDetails, type Sentiment } from "@/chat/MessageDetails";
@@ -229,8 +227,7 @@ export default function ChatScreen() {
   const [seenRows] = useState(createSeenRows);
   const transcriptRef = useRef<ComponentRef<typeof View>>(null);
   const [floatingChipsHeight, setFloatingChipsHeight] = useState(0);
-  const restore = useTurnRestore();
-  const messageMenu = useMessageMenu(restore.request);
+  const messageMenu = useMessageMenu();
   const messageReactions = useMessageReactions(me ?? undefined, () => toast.error("Couldn't save the reaction"));
   const quotes = useQuotes();
   const [find, setFind] = useState<{ target: string; activeId: string | null } | null>(null);
@@ -364,16 +361,6 @@ export default function ChatScreen() {
     rate({ messageId, sentiment }).catch(() => toast.error("Couldn't save your rating"));
   };
 
-  const turnFor = (message: ChatMessage): TurnChangesTarget | undefined => {
-    const checkpoint = ownSession && !hideGitDetails ? turnCheckpoint(message) : null;
-    return checkpoint && ownSession
-      ? { checkpoint, messageId: message._id, sessionId: ownSession.id, repoId: chat.repoId, target, sandboxRunning: chat.sandboxActive }
-      : undefined;
-  };
-  const changesFor = (message: ChatMessage) => {
-    const turn = turnFor(message);
-    return turn ? <TurnChangesChip turn={turn} /> : null;
-  };
   const openWebChat = () => void openExternalUrl(webUrl(chat.webPath));
   const retryFor = (messageId: string) => {
     const prompt = precedingUserTurns.get(messageId);
@@ -404,7 +391,6 @@ export default function ChatScreen() {
           : undefined,
       onFork: forkFrom ? () => forkFrom(message._id) : undefined,
       onRetry: hasInlineRetry(message.errorType) ? retryFor(message._id) : undefined,
-      turn: turnFor(message),
       onSelectText:
         message.role === "assistant" && composerShown && message.content.trim() !== ""
           ? () => quotes.select(message._id, message.content)
@@ -614,7 +600,6 @@ export default function ChatScreen() {
                 reactions={reactionsFor(message)}
                 cards={cards.byMessageId.get(message._id)}
                 outputs={outputs.byMessageId.get(message._id)}
-                changes={changesFor(message)}
                 onPanelReply={panelReply}
                 onRetryTurn={hasInlineRetry(message.errorType) ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
@@ -647,7 +632,6 @@ export default function ChatScreen() {
         </BlurTargetView>
         </SwipeDetailsProvider>
       </SeenRowsContext.Provider>
-        {restore.dialog}
         {quotes.sheet}
           {me ? (
           <ChatDock
@@ -1050,7 +1034,6 @@ function ChatMessageRow({
   onOpenWebChat,
   onOpenThread,
   onOpenPreviewPage,
-  changes,
   quotedRowIndex,
   onShowQuoted,
 }: {
@@ -1077,7 +1060,6 @@ function ChatMessageRow({
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
   onOpenPreviewPage?: (pagePath: string) => void;
-  changes?: ReactNode;
   quotedRowIndex: (messageId: string) => number;
   onShowQuoted: (messageId: string) => void;
   hideOpenQuestion: boolean;
@@ -1138,7 +1120,6 @@ function ChatMessageRow({
     !failure &&
     cardList === null &&
     outputList === null &&
-    !changes &&
     isPlainTextReply({
       content: message.content,
       activityLog: message.activityLog,
@@ -1228,7 +1209,6 @@ function ChatMessageRow({
         {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
         {outputList}
         {!isUser && cardList ? <View className="mt-2">{cardList}</View> : null}
-        {changes ? <View className="mt-1 px-1">{changes}</View> : null}
         {reactions ? (
           <MessageReactions
             reactions={reactions}
