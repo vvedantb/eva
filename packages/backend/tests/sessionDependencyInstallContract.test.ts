@@ -33,7 +33,7 @@ describe("dependency install commands", () => {
 describe("a failed package install", () => {
   function app() {
     const tmpDir = mkdtempSync(join(tmpdir(), "install-"));
-    const dir = join(tmpDir, "app");
+    const dir = join(tmpDir, "repo");
     const stateFile = join(dir, "node_modules", ".yarn-integrity");
     mkdirSync(join(dir, "node_modules"), { recursive: true });
     const sandbox = localGitSandboxHandle({ workspace: dir, tmpDir });
