@@ -1,5 +1,5 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { AppTag } from "@/lib/components/AppLogo";
+import { AppCardLogo } from "@/lib/components/AppLogo";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   cn,
@@ -172,27 +172,13 @@ export function QuickTaskCard({
 
   const titleLine = (
     <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
-      {app && isRow ? (
-        <span className="shrink-0 self-center">
-          <AppTag repo={app} />
-        </span>
-      ) : null}
+      {app ? <AppCardLogo repo={app} /> : null}
       <EntityNumLabel numId={numId} />
       <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
         {title}
       </MarqueeOnHover>
     </div>
   );
-  const titleBlock =
-    app && !isRow ? (
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <AppTag repo={app} />
-        {titleLine}
-      </div>
-    ) : (
-      titleLine
-    );
-
   const scheduledHint = scheduledAt
     ? `${status === "todo" ? "Scheduled" : "Was scheduled"} for ${dayjs(scheduledAt).format("MMM D, h:mm A")}`
     : null;
@@ -241,7 +227,7 @@ export function QuickTaskCard({
   const rowBody = (
     <div className="flex min-w-0 items-center gap-2">
       {checkbox}
-      {titleBlock}
+      {titleLine}
       {age}
       <div className="flex shrink-0 items-center gap-1.5">
         {marks}
@@ -254,7 +240,7 @@ export function QuickTaskCard({
     <>
       <div className="flex min-w-0 items-start gap-2">
         {checkbox}
-        {titleBlock}
+        {titleLine}
         <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
           {marks}
         </div>

@@ -37,3 +37,13 @@ export function AppTag({ repo }: { repo: AppMark }) {
     </span>
   );
 }
+
+/** The logo alone on a Board card; the app's name is its tooltip. */
+export function AppCardLogo({ repo }: { repo: AppMark }) {
+  const label = repoDisplayLabel(repo);
+  return (
+    <span className="flex shrink-0 self-center" title={label} aria-label={label}>
+      <AppLogo repo={repo} size={14} />
+    </span>
+  );
+}
