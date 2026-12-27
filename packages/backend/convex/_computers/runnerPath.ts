@@ -1,4 +1,6 @@
+/** What a connector loads at each start: the loader, which then gets the runner. */
 export const RUNNER_PATH = "/computer/runner.mjs";
+export const RUNNER_CODE_PATH = "/computer/runner-code.mjs";
 
 /** Takes a sealed answer that is too large for a database row. */
 export const ANSWER_PATH = "/computer/answer";

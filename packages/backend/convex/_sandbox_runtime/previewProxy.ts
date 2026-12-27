@@ -1219,7 +1219,7 @@ function rewriteHtml(html, injects, tabPrefix, pings) {
 // dev-server port) would otherwise send the browser to a DIFFERENT port's
 // subdomain than the one it loaded the page from, which Vercel's edge then
 // rejects as "port is not exposed" for that host/path combination.
-const PREVIEW_HOST_SUFFIXES = [".vercel.run", ".agent37.app", ".on.boat.dev", ".trycloudflare.com"];
+const PREVIEW_ORIGIN_RE = new RegExp(${JSON.stringify(PREVIEW_ORIGIN_PATTERN.source)});
 
 function rewriteLocationHeader(value, route) {
   try {
@@ -1227,9 +1227,7 @@ function rewriteLocationHeader(value, route) {
     const isLocalUpstream =
       (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") &&
       Number(parsed.port || "80") === route.port;
-    const isPreviewHost = PREVIEW_HOST_SUFFIXES.some((suffix) =>
-      parsed.hostname.endsWith(suffix),
-    );
+    const isPreviewHost = PREVIEW_ORIGIN_RE.test("https://" + parsed.hostname);
     if (isLocalUpstream || isPreviewHost) {
       const path = parsed.pathname + parsed.search + parsed.hash;
       // A tab upstream redirects within its own app ("/login"), which must stay

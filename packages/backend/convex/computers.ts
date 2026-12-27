@@ -5,6 +5,7 @@ import {
   NEW_COMPUTER_NAME,
   hashComputerToken,
 } from "@eva/shared/computerProtocol";
+import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
@@ -116,7 +117,14 @@ async function chatsAwakeOn(
   return perStatus.flat();
 }
 
-async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash }: Doc<"computers">): Promise<void> {
+async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash, tunnel }: Doc<"computers">): Promise<void> {
+  if (tunnel) {
+    const { accountId, tunnelId } = tunnel;
+    await ctx.scheduler.runAfter(0, internal.computersNode.closeTunnel, {
+      computerId: _id,
+      tunnel: { accountId, tunnelId },
+    });
+  }
   await ctx.db.insert("removedComputers", { tokenHash, computerId: _id });
   await ctx.db.delete(_id);
 }
@@ -195,6 +203,7 @@ export const inbox = query({
       kind: v.literal("linked"),
       computerId: v.string(),
       version: v.string(),
+      tunnel: v.optional(v.bytes()),
       commands: v.array(
         v.object({ id: v.id("computerCommands"), request: v.bytes() }),
       ),
@@ -222,6 +231,7 @@ export const inbox = query({
       kind: "linked" as const,
       computerId: computer._id,
       version: COMPUTER_RUNNER_VERSION,
+      tunnel: computer.tunnel?.sealedKey,
       commands: waiting.map(({ _id, request }) => ({ id: _id, request })),
     };
   },
@@ -296,11 +306,16 @@ export const heartbeat = mutation({
     token: v.string(),
     system: computerFields.system,
     setup: computerFields.setup,
+    refusedVersion: computerFields.refusedVersion,
   },
   returns: v.array(v.string()),
-  handler: async (ctx, { token, ...report }) => {
+  handler: async (ctx, { token, ...rest }) => {
     const computer = await byToken(ctx.db, token);
     if (!computer) return [];
+    const report = { ...rest, refusedVersion: rest.refusedVersion };
+    if (report.refusedVersion && report.refusedVersion !== computer.refusedVersion) {
+      console.error(`[computers] ${computer._id} went back from connector version ${report.refusedVersion}`);
+    }
     const wasOnline = Date.now() - (computer.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
     const wasUsable = computer.setup?.kind === "ready" && wasOnline;
     await ctx.db.patch(computer._id, { ...report, lastSeenAt: Date.now() });

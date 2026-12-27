@@ -227,11 +227,14 @@ class ComputerSandboxHandle implements SandboxHandle {
       { op: "remove", name: this.place.name },
       CONTROL_TIMEOUT_MS,
     );
+    await this.transport.dropHosts(this.place.computerId, this.place.name);
   }
 
   async previewUrl(port: number): Promise<PreviewUrl> {
+    const { computerId, name } = this.place;
+    const host = await this.transport.lastingHost(computerId, name, port);
     const reply = await this.send(
-      { op: "tunnel", name: this.place.name, port },
+      { op: "tunnel", name, port, ...(host ? { host } : {}) },
       TUNNEL_TIMEOUT_MS,
     );
     if (reply.kind !== "tunnel") throw new Error("Unexpected answer to a tunnel");
@@ -254,8 +257,9 @@ class ComputerSandboxHandle implements SandboxHandle {
  *
  * - It has no snapshots: a chat starts from the runner's image and a clone, or
  *   works in a folder of the computer (`isOwnFolderSandbox`).
- * - Previews and the terminal go through a Cloudflare quick tunnel, so the
- *   computer opens no port.
+ * - Previews and the terminal go through a Cloudflare tunnel, so the computer
+ *   opens no port. With `COMPUTER_PREVIEW_DOMAIN` set, each port keeps its
+ *   address; without it, a restart of the connector gives a new one.
  * - It cannot apply an egress allowlist, so it refuses an app that has one.
  * - It is never part of a sweep: `list` is empty, and an offline computer is
  *   an error, never a missing sandbox.

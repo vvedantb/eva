@@ -3,13 +3,16 @@
 name: Computer set-up
 
 on:
-  pull_request:
-    paths:
+  push:
+    branches: [main]
+    paths: &setup
       - "packages/backend/computer-setup/**"
       - "packages/backend/computer-runner/link.ts"
       - "packages/backend/convex/_computers/runnerPath.ts"
       - "packages/backend/convex/_computers/setupScript.ts"
       - ".github/workflows/computer-setup.yml"
+  pull_request:
+    paths: *setup
 
 permissions:
   contents: read
@@ -45,3 +48,14 @@ jobs:
       - name: Remove Docker, so that the set-up must install it
         run: sudo apt-get purge -qq -y docker-ce docker-ce-cli containerd.io >/dev/null
       - run: packages/backend/computer-setup/test/linux.sh
+
+  mac:
+    name: Mac
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.4"
+      - run: packages/backend/computer-setup/test/mac.sh

@@ -39,7 +39,11 @@ process.env.CONVEX_CLOUD_URL = "https://eva-contract.convex.cloud";
 const clients: Record<string, () => SandboxClient> = {
   agent37: () => createAgent37Client(required("AGENT37_API_KEY"), 2),
   boat: () => createBoatClient(required("BOAT_API_KEY"), 2),
-  computer: () => new ComputerSandboxClient({ send: throughLocalDocker }),
+  computer: () => new ComputerSandboxClient({
+    send: throughLocalDocker,
+    lastingHost: async () => null,
+    dropHosts: async () => undefined,
+  }),
 };
 
 async function throughLocalDocker(_computerId: string, request: ComputerRequest): Promise<ComputerReply> {
