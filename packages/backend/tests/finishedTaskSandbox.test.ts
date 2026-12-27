@@ -7,6 +7,7 @@ import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { SANDBOX_DELETE_GRACE_MS } from "../convex/_sandbox/deleteGrace";
 import { modules } from "./_helpers/convexModules";
 import { insertProjectSession } from "./_helpers/sessions";
+import { insertWorkSession } from "../convex/_sessions/work";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|finished-task-sandbox";
@@ -143,6 +144,66 @@ describe("a finished task's sandbox", () => {
       );
       const task = await f.t.run((ctx) => ctx.db.get(f.sessionId));
       expect(task?.workStatus).toBe("done");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("a deleted chat's sandbox", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  async function deletedChat() {
+    const f = await fixture();
+    const sessionId = await f.t.run(async (ctx) => {
+      const repo = await ctx.db.get(f.repoId);
+      if (!repo) throw new Error("repo not stored");
+      const session = await insertWorkSession(ctx, {
+        repo,
+        createdBy: f.userId,
+        title: "Test chat",
+        workStatus: "in_progress",
+        personal: true,
+      });
+      await ctx.db.patch(session._id, { sandboxId: "sbx_deleted", status: "active" });
+      return session._id;
+    });
+    await f.asUser.mutation(api.sessions.deleteWork, { id: sessionId });
+    const row = () => f.t.run((ctx) => ctx.db.get(sessionId));
+    const graceEnds = async () => {
+      jest.setSystemTime(Date.now() + SANDBOX_DELETE_GRACE_MS + 1);
+      await f.t.run((ctx) => ctx.db.patch(sessionId, { status: "closed" }));
+      await f.t.mutation(internal.sandboxCleanup.maybeDeleteSessionSandbox, { sessionId });
+    };
+    return { ...f, sessionId, row, graceEnds };
+  }
+
+  test(
+    "stops at once and is deleted after the grace",
+    async () => {
+      const f = await deletedChat();
+      expect((await f.row())?.status).toBe("stopping");
+      await f.graceEnds();
+      expect((await f.row())?.sandboxId).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "stays when the chat is restored, which comes back as it was",
+    async () => {
+      const f = await deletedChat();
+      await f.asUser.mutation(api.sessions.restoreWork, { id: f.sessionId });
+      const restored = await f.row();
+      expect(restored?.archive).toBeUndefined();
+      expect(restored?.workStatus).toBe("in_progress");
+      expect(restored?.personal).toBe(true);
+      await f.graceEnds();
+      expect((await f.row())?.sandboxId).toBe("sbx_deleted");
     },
     TIMEOUT_MS,
   );

@@ -34,7 +34,7 @@ import { newWorkChatSeed } from "./taskChatSeed";
 import { cancelTaskRunSchedule } from "./runState";
 import {
   isLiveSandboxStatus,
-  retireOwnedSession,
+  retireSession,
   reviveOwnedSession,
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
@@ -248,7 +248,7 @@ export const archive = authMutation({
       await assertCoordinatorMayDelete(ctx.db, args.coordinatorOf, session);
     }
     await archiveAgentTask(ctx, args.id);
-    await retireOwnedSession(ctx, { kind: "work", sessionId: args.id });
+    await retireSession(ctx, args.id);
     if (session.projectId) await onProjectTasksChanged(ctx, session.projectId);
     return null;
   },
