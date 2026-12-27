@@ -154,3 +154,18 @@ test("a large finished log stays out of the transcript and expands losslessly", 
   await t.run(ctx => deleteChatRows(ctx, parentId));
   expect(await t.run(({ db }) => db.query("messageActivityLogs").first())).toBeNull();
 });
+
+test("folding recent history preserves transcript rows and never splits a log twice", async () => {
+  const { t, user, parentId } = await chatWithMessages(0);
+  const log = JSON.stringify([{ type: "bash", output: { text: "x".repeat(8000) } }]);
+  const id = await t.run(async ({ db }) => {
+    const fields = { parentId, role: "assistant" as const, content: "Done", timestamp: 1, activityLog: log };
+    await db.insert("messages", fields);
+    return db.insert("messages", { ...fields, finishedAt: 2 });
+  });
+  const before = await user.query(api.messages.listByParent, { parentId });
+  expect(await t.mutation(internal.migrations.foldRecentActivity, {})).toEqual({ scanned: 2, folded: 1 });
+  expect(await t.mutation(internal.migrations.foldRecentActivity, {})).toEqual({ scanned: 2, folded: 0 });
+  expect(await user.query(api.messages.listByParent, { parentId })).toEqual(before);
+  expect(await user.query(api.messages.activityLogById, { messageId: id })).toBe(log);
+});
