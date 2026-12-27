@@ -142,7 +142,8 @@ export const SETUP_SYSTEMS = [
   {
     value: "windows",
     label: "Windows",
-    steps: "On that computer, open PowerShell, paste this command and press Enter.",
+    steps:
+      "On that computer, open PowerShell, paste this command and press Enter. Windows may need to restart once. The set-up asks you before it does.",
   },
   {
     value: "unix",

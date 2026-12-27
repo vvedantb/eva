@@ -76,6 +76,7 @@ function Get-Verified([string]$url, [string]$file, [string]$hash) {
 }
 
 function Install-Wsl {
+  Write-Host '  Windows may need to restart after this. This window asks you first.'
   Write-Host '  Windows asks for permission now. Select Yes.'
   $elevated = @"
 `$ErrorActionPreference = 'Stop'
@@ -118,14 +119,22 @@ function Start-AtSignIn([string]$key, [string]$command) {
   Set-ItemProperty $path 'Eva' $command
 }
 
+# A letter, because an Enter that was pressed during the installation also counts
+# as an answer. Without /f, a program with unsaved work can stop the restart.
+function Restart-WhenAsked {
+  Write-Host '  Save your work first. To do it later, close this window and choose Restart in Windows within a day.'
+  do { $answer = Read-Host '  Type R and press Enter to restart now' } until ($answer -eq 'R')
+  shutdown.exe /r /t 0
+  if ($LASTEXITCODE -ne 0) { throw 'Windows did not restart. Restart it yourself. The setup then continues after you sign in.' }
+}
+
 function Restart-ToContinue {
   $setup = Join-Path $folder 'setup.ps1'
   Invoke-WebRequest "$site/computer/setup/windows" -Headers $auth -OutFile $setup -UseBasicParsing
   New-Item $restarted -ItemType File -Force | Out-Null
   Start-AtSignIn 'RunOnce' "powershell -ExecutionPolicy Bypass -File `"$setup`""
   Start-Step 'restart' 'Windows must restart. The setup continues by itself after you sign in.'
-  $null = Read-Host '  Save your work, then press Enter to restart'
-  Restart-Computer -Force
+  Restart-WhenAsked
   exit
 }
 
@@ -147,6 +156,8 @@ function Install-EvaLinux {
     Remove-Item $restarted -Force
     throw "Linux did not start. $problem"
   }
+  # The person signed out and in, or shut down, which Windows does not count as a restart.
+  if (Test-Path $restarted) { Restart-ToContinue }
   if ((Install-Wsl) -or (Import-EvaLinux)) { Restart-ToContinue }
 }
 
