@@ -115,7 +115,7 @@ function FeedbackCard({ row }: { row: FeedbackListRow }) {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();
   const Icon = row.sentiment === "positive" ? IconThumbUp : IconThumbDown;
-  const chatId = row.source.kind === "external" ? null : row.source.id;
+  const chatId = row.canOpen && row.source.kind !== "external" ? row.source.id : null;
   const meta = [
     feedbackFromLabel(row),
     row.recapId ? "Recap" : null,
