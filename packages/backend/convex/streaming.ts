@@ -7,7 +7,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { authQuery, hasRepoAccess, hasSessionChatAccess } from "./functions";
+import { authQuery, hasRepoAccess, hasSessionChatAccess, scopedListQuery } from "./functions";
 import { storeActivity } from "./_messages/activityLog";
 import { cancelledMessageOutcome } from "./_chat/cancelledMessage";
 import {
@@ -20,7 +20,7 @@ import {
   type SandboxOwner,
 } from "./_sandbox/owner";
 import { findDocWithAccess } from "./_docs/access";
-import { hashChunk, splitActivity, splitContent } from "./_streaming/activityChunks";
+import { hashChunk, splitActivityPages, splitContent } from "./_streaming/activityChunks";
 import {
   READ_PAGE_SIZE,
   pagedReader,
@@ -93,7 +93,7 @@ export async function readStreamingActivity(
   const streaming = await findStreamingRow(ctx.db, entityId);
   if (!streaming) return null;
   const [chunks, currentContent] = await Promise.all([
-    Promise.all((streaming.chunks ?? []).map(chunk => ctx.db.get(chunk.id))),
+    activityChunkRefs(ctx.db, streaming).then(refs => Promise.all(refs.map(chunk => ctx.db.get(chunk.id)))),
     readStreamContent(ctx.db, streaming),
   ]);
   return {
@@ -112,6 +112,52 @@ export async function readStreamContent(db: QueryCtx["db"], row: Doc<"streamingA
 }
 
 type StoredChunks = NonNullable<Doc<"streamingActivity">["chunks"]>;
+
+type ChunkPages = NonNullable<Doc<"streamingActivity">["chunkPages"]>;
+
+async function activityChunkRefs(db: QueryCtx["db"], row: Doc<"streamingActivity">) {
+  const pages = await Promise.all((row.chunkPages ?? []).map(page => db.get(page.id)));
+  return [...pages.flatMap(page => page?.chunks ?? []), ...(row.chunks ?? [])];
+}
+
+// Stable pages only cost one reference and a fingerprint on subsequent beats.
+// Promote the existing chunk ids when a page fills so subscribers keep their data.
+async function storeActivityChunks(
+  ctx: MutationCtx,
+  entityId: string,
+  existing: Doc<"streamingActivity"> | null,
+  activity: ReturnType<typeof splitActivityPages>,
+) {
+  const previous = existing?.chunkPages ?? [];
+  let recent = existing?.chunks ?? [];
+  const pages: ChunkPages = [];
+  const hashes = await Promise.all(activity.pages.map(part => hashChunk(part.join("\n"))));
+  let changed = previous.length !== activity.pages.length;
+  for (const [i, part] of activity.pages.entries()) {
+    const hash = hashes[i];
+    const page = previous[i];
+    if (page?.hash === hash) {
+      pages.push(page);
+      continue;
+    }
+    changed = true;
+    const refs = page ? (await ctx.db.get(page.id))?.chunks ?? [] : recent;
+    if (!page) recent = [];
+    const saved = await storeChunks(ctx, entityId, refs, part);
+    const fields = { entityId, chunks: saved.chunks };
+    if (page) await ctx.db.patch(page.id, fields);
+    const id = page?.id ?? await ctx.db.insert("streamingChunkPages", fields);
+    pages.push({ id, hash });
+  }
+  if (pages.length < previous.length) {
+    const removed = previous.slice(pages.length);
+    const rows = await Promise.all(removed.map(page => ctx.db.get(page.id)));
+    recent = [...rows.flatMap(row => row?.chunks ?? []), ...recent];
+    for (const page of removed) await ctx.db.delete(page.id);
+  }
+  const tail = await storeChunks(ctx, entityId, recent, activity.chunks);
+  return { pages, chunks: tail.chunks, changed: changed || tail.changed };
+}
 
 async function storeChunks(
   ctx: MutationCtx,
@@ -157,23 +203,19 @@ export async function upsertStreamingActivity(
   },
 ): Promise<void> {
   const existing = await findStreamingRow(ctx.db, args.entityId);
-  const { chunks, tail } = splitActivity(args.currentActivity);
-  const stored = await storeChunks(
-    ctx,
-    args.entityId,
-    existing?.chunks ?? [],
-    chunks,
-  );
+  const activity = splitActivityPages(args.currentActivity);
+  const stored = await storeActivityChunks(ctx, args.entityId, existing, activity);
   const content = splitContent(args.currentContent ?? "");
   const text = await storeChunks(ctx, args.entityId, existing?.contentChunks ?? [], content.chunks);
   const next = {
     entityId: args.entityId,
-    currentActivity: tail,
+    currentActivity: activity.tail,
     currentContent: content.tail,
     contentChunks: text.chunks.length > 0 ? text.chunks : undefined,
     pendingQuestion: args.pendingQuestion,
     lastUpdatedAt: Date.now(),
     chunks: stored.chunks.length > 0 ? stored.chunks : undefined,
+    chunkPages: stored.pages.length > 0 ? stored.pages : undefined,
   };
   if (!existing) {
     await ctx.db.insert("streamingActivity", next);
@@ -199,7 +241,9 @@ export async function clearStreamingActivity(
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
   for (const streaming of streamingRows) {
-    for (const chunk of [...(streaming.chunks ?? []), ...(streaming.contentChunks ?? [])]) {
+    const refs = await activityChunkRefs(ctx.db, streaming);
+    for (const page of streaming.chunkPages ?? []) await ctx.db.delete(page.id);
+    for (const chunk of [...refs, ...(streaming.contentChunks ?? [])]) {
       await ctx.db.delete(chunk.id);
     }
     await ctx.db.delete(streaming._id);
@@ -291,15 +335,17 @@ export const get = authQuery({
       : null,
 });
 
+const streamPartId = v.union(v.id("streamingActivityChunks"), v.id("streamingChunkPages"));
+
 /** The part of an entity's live output that changes: read the rest by chunk. */
-export const live = authQuery({
+export const live = scopedListQuery({
   args: { entityId: v.string() },
   returns: v.union(
     v.object({
       tail: v.string(),
       currentContent: v.string(),
       pendingQuestion: v.optional(v.string()),
-      chunkIds: v.array(v.id("streamingActivityChunks")),
+      chunkIds: v.array(streamPartId),
     }),
     v.null(),
   ),
@@ -311,21 +357,23 @@ export const live = authQuery({
       tail: streaming.currentActivity,
       currentContent: await readStreamContent(ctx.db, streaming),
       pendingQuestion: streaming.pendingQuestion,
-      chunkIds: (streaming.chunks ?? []).map((chunk) => chunk.id),
+      chunkIds: [...(streaming.chunkPages ?? []), ...(streaming.chunks ?? [])].map(part => part.id),
     };
   },
 });
 
-/** One chunk of finished steps, or null when it is gone or not readable. */
-export const steps = authQuery({
-  args: { chunkId: v.id("streamingActivityChunks") },
+/** Older chunks share one subscription and access check per finished page. */
+export const steps = scopedListQuery({
+  args: { chunkId: streamPartId },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const chunk = await ctx.db.get(args.chunkId);
     if (!chunk || !(await canReadStream(ctx.db, ctx.userId, chunk.entityId))) {
       return null;
     }
-    return chunk.steps;
+    if ("steps" in chunk) return chunk.steps;
+    const rows = await Promise.all(chunk.chunks.map(ref => ctx.db.get(ref.id)));
+    return joinActivity(rows.flatMap(row => row ? [row.steps] : []), "[]");
   },
 });
 

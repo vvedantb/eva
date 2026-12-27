@@ -31,7 +31,7 @@ import {
 import { releaseAllSteers } from "../_chat/steerClaim";
 import { detachPendingQuestions } from "../pendingQuestions";
 import { clearPreviewToolCallsForParent } from "../_previewToolCalls/calls";
-import { settleOrphanedBackgroundAgents } from "./backgroundAgents";
+import { chatAgents, saveChatAgents, settleOrphanedBackgroundAgents } from "./backgroundAgents";
 import {
   ensureMainChat,
   findMainChat,
@@ -531,11 +531,11 @@ export const sandboxReady = internalMutation({
     if (!alreadyActive) {
       await markAllRunningExited(ctx.db, args.sessionId);
       const settledAgents = settleOrphanedBackgroundAgents(
-        mainChat.backgroundAgents,
+        await chatAgents(ctx.db, mainChat),
         Date.now(),
       );
       if (settledAgents) {
-        await ctx.db.patch(mainChat._id, { backgroundAgents: settledAgents });
+        await saveChatAgents(ctx.db, mainChat, settledAgents);
       }
       const content = args.resumeFellBack
         ? "Previous sandbox expired — started a fresh one. Uncommitted changes from the old sandbox are gone."

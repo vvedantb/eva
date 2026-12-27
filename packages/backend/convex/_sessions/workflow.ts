@@ -20,7 +20,7 @@ import {
 } from "./linkedRepoSteps";
 import {
   authMutation,
-  authQuery,
+  scopedListQuery,
   hasSessionAccess,
   hasSessionChatAccess,
 } from "../functions";
@@ -66,7 +66,7 @@ import {
   isTurnClaimed,
   isUnclaimedOpenTurn,
 } from "./pendingTurnRecovery";
-import type { MutationCtx } from "../_generated/server";
+import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { notifyThreadAnswer } from "../_mentions/notifyChatMentions";
 import {
@@ -79,7 +79,7 @@ import {
   coordinatorContextValidator,
   type LastClaim,
 } from "../_validators/tableFields";
-import { mergeBackgroundAgents } from "./backgroundAgents";
+import { chatAgents, largeRoster, mergeBackgroundAgents, saveChatAgents } from "./backgroundAgents";
 import { deliveredContext } from "./coordinatorContext";
 import { agentGoalArg, agentGoalPatch } from "../_chat/agentGoal";
 import { isDaemonClaimPaused } from "../_chat/daemonClaimPause";
@@ -1089,23 +1089,30 @@ export const failCrashedTurn = internalMutation({
   },
 });
 
+async function claimChat(
+  db: DatabaseReader,
+  userId: Id<"users">,
+  target: ObjectType<typeof daemonChatTargetArgs>,
+) {
+  const chat = target.chatId !== undefined
+    ? await db.get(target.chatId)
+    : target.sessionId !== undefined ? await findMainChat(db, target.sessionId) : null;
+  if (chat && chat.userId !== userId && !(await hasSessionChatAccess(db, chat, userId))) {
+    throw new Error("Not authorized");
+  }
+  return chat;
+}
+
 /**
  * True while `claimPendingTurn` has something to hand over. A warm daemon
  * subscribes to this, so it claims when work arrives and stays silent otherwise.
  */
-export const hasPendingClaim = authQuery({
+export const hasPendingClaim = scopedListQuery({
   args: daemonChatTargetArgs,
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    const chatId = await resolveDaemonChatId(ctx.db, args);
-    const chat = chatId === null ? null : await ctx.db.get(chatId);
+    const chat = await claimChat(ctx.db, ctx.userId, args);
     if (!chat) return false;
-    if (
-      chat.userId !== ctx.userId &&
-      !(await hasSessionChatAccess(ctx.db, chat, ctx.userId))
-    ) {
-      throw new Error("Not authorized");
-    }
     return (
       (chat.pendingTurn !== undefined &&
         chat.pendingTurn.awaitingBranch !== true) ||
@@ -1133,7 +1140,7 @@ export const hasPendingClaim = authQuery({
  * A daemon that never got the reply sends the same `claimId` again and gets
  * what that claim took, because the claim has already cleared it from the chat.
  *
- * The chat row is small (no plan, terminal tail or panes), so the poll reads
+ * The chat row excludes large agent rosters, so the poll reads
  * it directly; the session is only read once a turn is actually pending, for
  * the setup gate.
  */
@@ -1162,20 +1169,18 @@ export const claimPendingTurn = authMutation({
       cancelRequested: boolean;
       usageRefreshRequested: boolean;
     };
-    const chat = args.chatId !== undefined
-      ? await ctx.db.get(args.chatId)
-      : args.sessionId !== undefined ? await findMainChat(ctx.db, args.sessionId) : null;
+    const chat = await claimChat(ctx.db, ctx.userId, args);
     if (!chat) return emptyClaim;
-    if (chat.userId !== ctx.userId) {
-      if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId)))
-        throw new Error("Not authorized");
-    }
 
     if (args.acksOnly === true) {
       await applySteerAcks(ctx, chat, args.steerAcks);
       return emptyClaim;
     }
 
+    // Upgrade a pre-existing busy chat once, after the access check.
+    if (chat.backgroundAgents && largeRoster(chat.backgroundAgents)) {
+      await saveChatAgents(ctx.db, chat, chat.backgroundAgents);
+    }
     const usageRefreshRequested = chat.usageRefreshRequestedAt !== undefined;
 
     const lostClaim =
@@ -1329,13 +1334,11 @@ export const updateBackgroundAgents = authMutation({
     if (args.agents.length === 0) return null;
 
     const backgroundAgents = mergeBackgroundAgents(
-      chat.backgroundAgents,
+      await chatAgents(ctx.db, chat),
       args.agents,
     );
-    await ctx.db.patch(chat._id, {
-      backgroundAgents,
-      updatedAt: Date.now(),
-    });
+    await saveChatAgents(ctx.db, chat, backgroundAgents);
+    await ctx.db.patch(chat._id, { updatedAt: Date.now() });
     await scheduleQueueDrainAfterBackgroundAgents(
       ctx,
       chat._id,

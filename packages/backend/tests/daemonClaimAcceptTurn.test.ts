@@ -14,6 +14,51 @@ const STRANGER_CLERK_ID = "clerk|stranger";
 const MODEL = "claude:sonnet";
 const PROMPT = "list the 38 task names";
 
+test("idle polls stay below 1 KB with fifty agent reports", async () => {
+  const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 999 } });
+  const chatId = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: CLERK_ID });
+    const repoId = await db.insert("githubRepos", { owner: "eva", name: "agents", installationId: 1, connectedBy: userId });
+    const sessionId = await insertStandaloneSession(db, { repoId, userId, title: "Test", status: "active" });
+    return db.insert("sessionChats", { userId, repoId, sessionId });
+  });
+  const owner = t.withIdentity({ subject: CLERK_ID });
+  await owner.mutation(api.sessionWorkflow.updateBackgroundAgents, {
+    chatId, agents: Array.from({ length: 50 }, (_, i) => ({
+      toolUseId: String(i), status: "done", startedAt: 1, settledAt: 2, description: "x".repeat(300),
+    })),
+  });
+  expect((await owner.mutation(api.sessionWorkflow.claimPendingTurn, { chatId })).prompt).toBeNull();
+}, TIMEOUT_MS);
+
+test("moving an existing roster preserves reports, late updates and stop requests", async () => {
+  const t = convexTest(schema, modules);
+  const agents = Array.from({ length: 50 }, (_, i) => ({
+    toolUseId: String(i), status: "done", startedAt: 1, settledAt: 2, description: "x".repeat(200),
+  }));
+  const { chatId, sessionId } = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: CLERK_ID });
+    const repoId = await db.insert("githubRepos", { owner: "eva", name: "agents", installationId: 1, connectedBy: userId });
+    const sessionId = await insertStandaloneSession(db, { repoId, userId, title: "Main", status: "active" });
+    const chatId = await db.insert("sessionChats", { userId, repoId, sessionId, backgroundAgents: agents });
+    return { chatId, sessionId };
+  });
+  const owner = t.withIdentity({ subject: CLERK_ID });
+  const poll = () => owner.mutation(api.sessionWorkflow.claimPendingTurn, { chatId });
+  await poll();
+  expect((await t.run(({ db }) => db.get(chatId)))?.backgroundAgents).toBeUndefined();
+  expect((await owner.query(api.sessionChats.get, { chatId }))?.backgroundAgents).toEqual(agents);
+  await owner.mutation(api.sessionWorkflow.updateBackgroundAgents, {
+    chatId, agents: ["0", "active"].map(toolUseId => ({ toolUseId, status: "running", startedAt: 1 })),
+  });
+  const roster = (await owner.query(api.sessionChats.resolveForSession, { sessionId }))?.backgroundAgents;
+  expect(roster?.[0]?.status).toBe("done");
+  expect(roster?.at(-1)?.status).toBe("running");
+  await owner.mutation(api.sessionWorkflow.requestStopBackgroundAgent, { chatId, toolUseId: "active" });
+  expect((await poll()).stopTaskToolUseIds).toEqual(["active"]);
+  expect((await poll()).stopTaskToolUseIds).toEqual([]);
+}, TIMEOUT_MS);
+
 async function createStagedTurnFixture() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
