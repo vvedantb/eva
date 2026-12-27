@@ -80,17 +80,31 @@ async function sessionLastRunOutcome(
   return latest ? turnOutcome(db, latest) : null;
 }
 
+export async function syncLastReplyFailure(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+) {
+  const latest = await closedReplyTurns(ctx.db, session._id).first();
+  const failed = latest?.taskRun !== undefined && latest.state === "error";
+  if (failed !== session.lastReplyFailedRun) {
+    await ctx.db.patch(session._id, { lastReplyFailedRun: failed });
+  }
+}
+
 export type TaskRunFailure = { at: number; error?: string };
 
 export async function taskRunFailure(
   db: DatabaseReader,
-  session: SessionRef,
+  session: SessionRef & Pick<Doc<"sessions">, "lastReplyFailedRun">,
 ): Promise<TaskRunFailure | null> {
-  const failed = await db.query("turns")
-    .withIndex("by_session_state_run", q =>
-      q.eq("sessionId", session._id).eq("state", "error").gt("taskRun.mode", undefined))
-    .first();
-  if (!failed) return null;
+  if (session.lastReplyFailedRun === false) return null;
+  if (session.lastReplyFailedRun === undefined) {
+    const failed = await db.query("turns")
+      .withIndex("by_session_state_run", q =>
+        q.eq("sessionId", session._id).eq("state", "error").gt("taskRun.mode", undefined))
+      .first();
+    if (!failed) return null;
+  }
   const turn = await closedReplyTurns(db, session._id).first();
   if (turn?.taskRun === undefined || turn.state !== "error") return null;
   if (await hasOpenReplyTurn(db, session._id)) return null;

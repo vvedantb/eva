@@ -56,7 +56,7 @@ import {
   type AssistantTurnResultPatch,
 } from "../_chat/chatResult";
 import { splitCoordinatorTurnReply } from "../_projects/replyParts";
-import { isCoordinatorWakePrompt } from "../_projects/coordinatorWakeDelivery";
+import { storedPromptKind } from "../_chat/turnPrompt";
 import { SILENT_REPLY, wakeTurnReply } from "@eva/shared";
 import { resolveStorageUrls } from "../_chat/storageUrls";
 import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
@@ -927,7 +927,7 @@ function silentReplyContent(
   result: { success: boolean; result: string | null; pendingQuestion?: string },
 ): string | undefined {
   if (!result.success || result.pendingQuestion !== undefined) return undefined;
-  if (isCoordinatorWakePrompt(turn?.prompt)) return wakeTurnReply(result.result);
+  if (storedPromptKind(turn) === "wake") return wakeTurnReply(result.result);
   return result.result?.trim() === SILENT_REPLY ? SILENT_REPLY : undefined;
 }
 

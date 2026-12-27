@@ -2,7 +2,7 @@ import { lastTaskRunOutcome } from "../convex/_agentTasks/taskRunStatus";
 import { convexTest } from "convex-test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import type { Doc } from "../convex/_generated/dataModel";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
@@ -203,10 +203,19 @@ describe("a quick task's Run is a turn in its chat", () => {
   test(
     "a later chat reply clears the failed Run from the card",
     async () => {
-      const { ids, asUser, endTurn, setStatus } = await fixture();
+      const { t, ids, asUser, endTurn, setStatus } = await fixture();
+      const failed = async () => (await asUser.query(api.needsYou.list, { repoId: ids.repoId }))
+        .filter(row => row.group === "failed").map(row => row.sessionId);
       await setStatus("in_progress");
       await endTurn({ mode: "implementation" }, "error");
+      expect(await failed()).toEqual([ids.taskId]);
+      await t.run(ctx => ctx.db.patch(ids.taskId, { lastReplyFailedRun: undefined }));
+      expect(await failed()).toEqual([ids.taskId]);
+      expect(await t.mutation(internal.migrations.backfillTaskFailures, {})).toBe(1);
+      expect(await t.mutation(internal.migrations.backfillTaskFailures, {})).toBe(0);
+      expect(await failed()).toEqual([ids.taskId]);
       await endTurn(undefined, "done");
+      expect(await failed()).toEqual([]);
       expect(
         await asUser.query(api.sessions.listFailedRunIds, {
           repoId: ids.repoId,

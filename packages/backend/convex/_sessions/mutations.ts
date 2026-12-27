@@ -150,6 +150,7 @@ export async function createSession(
         );
   const now = Date.now();
   const sessionId = await ctx.db.insert("sessions", {
+    lastReplyFailedRun: false,
     repoId: args.repoId,
     userId: ctx.userId,
     title,

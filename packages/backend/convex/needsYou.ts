@@ -351,15 +351,16 @@ async function failedRunRows(
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
   const perStatus = await Promise.all(
-    OPEN_TASK_STATUSES.map((status) =>
-      db
-        .query("sessions")
-        .withIndex("by_creator_repo_project_deleted_workStatus", (q) =>
-          q.eq("createdBy", userId).eq("repoId", repo._id).eq("projectId", undefined)
-            .eq("deletedAt", undefined).eq("workStatus", status),
-        )
-        .order("desc")
-        .take(PER_KIND_LIMIT),
+    OPEN_TASK_STATUSES.flatMap(status =>
+      [true, undefined].map(lastReplyFailedRun =>
+        db.query("sessions")
+          .withIndex("by_open_task_failure", q =>
+            q.eq("projectId", undefined).eq("deletedAt", undefined).eq("workStatus", status)
+              .eq("lastReplyFailedRun", lastReplyFailedRun).eq("createdBy", userId).eq("repoId", repo._id),
+          )
+          .order("desc")
+          .take(PER_KIND_LIMIT),
+      ),
     ),
   );
   const rows = await Promise.all(

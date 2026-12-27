@@ -1,6 +1,8 @@
+import { turnPromptKind } from "./turnPrompt";
 import {
   onTaskRunTurnClosed,
   onTaskRunTurnOpened,
+  syncLastReplyFailure,
 } from "../_agentTasks/taskRunStatus";
 import { onCommentWorkStarted } from "../_projects/commentWork";
 import { settleTaskOnTurnClose } from "../_agentTasks/settle";
@@ -255,6 +257,8 @@ export async function acquireTurnLease(
   await ctx.db.patch(turn._id, {
     state,
     leaseGeneration,
+    promptKind: turn.promptKind ?? turnPromptKind(turn.prompt),
+    prompt: undefined,
     leaseExpiresAt: turnLeaseExpiry({
       state,
       turnStartedAt: turn.turnStartedAt,
@@ -425,7 +429,12 @@ export async function closeTurn(
     await onTaskRunTurnClosed(ctx, ended, state, finishedAt);
   }
   if (ended.sessionId !== undefined) {
-    await settleTaskOnTurnClose(ctx, ended.sessionId);
+    const session = await ctx.db.get(ended.sessionId);
+    if (session?.workStatus !== undefined &&
+        (session.lastReplyFailedRun !== false || (ended.taskRun !== undefined && state === "error"))) {
+      await syncLastReplyFailure(ctx, session);
+    }
+    if (session) await settleTaskOnTurnClose(ctx, session);
     await releaseFinishedTaskSession(ctx, ended.sessionId);
     await requestTurnEndWake(ctx, ended, state);
   }

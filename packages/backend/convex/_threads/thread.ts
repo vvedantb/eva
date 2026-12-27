@@ -1,3 +1,4 @@
+import { readStreamContent } from "../streaming";
 import { v, type Infer } from "convex/values";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
@@ -140,7 +141,7 @@ async function liveContent(ctx: QueryCtx, chatId: Id<"sessionChats">): Promise<s
     .query("streamingActivity")
     .withIndex("by_entity", (q) => q.eq("entityId", String(chatId)))
     .first();
-  return row?.currentContent || undefined;
+  return row ? (await readStreamContent(ctx.db, row)) || undefined : undefined;
 }
 
 export async function threadOf(

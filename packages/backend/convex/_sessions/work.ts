@@ -69,6 +69,7 @@ export async function insertWorkSession(
 ): Promise<WorkSession> {
   const now = Date.now();
   const sessionId = await ctx.db.insert("sessions", {
+    lastReplyFailedRun: false,
     repoId: work.repo._id,
     userId: work.createdBy,
     createdBy: work.createdBy,

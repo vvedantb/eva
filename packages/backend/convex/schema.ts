@@ -83,6 +83,10 @@ import {
   routedMessageFields,
 } from "./validators";
 
+const streamingChunks = v.optional(v.array(
+  v.object({ id: v.id("streamingActivityChunks"), hash: v.string() }),
+));
+
 const schema = defineSchema({
   performanceSamples: defineTable({
     source: v.union(v.literal("web"), v.literal("compact"), v.literal("android"), v.literal("ios"), v.literal("server")),
@@ -241,12 +245,13 @@ const schema = defineSchema({
       "deletedAt",
       "createdBy",
     ])
-    .index("by_creator_repo_project_deleted_workStatus", [
-      "createdBy",
-      "repoId",
+    .index("by_open_task_failure", [
       "projectId",
       "deletedAt",
       "workStatus",
+      "lastReplyFailedRun",
+      "createdBy",
+      "repoId",
     ])
     .index("by_repo_creator_project_deleted_pr", [
       "repoId",
@@ -368,11 +373,8 @@ const schema = defineSchema({
     currentContent: v.optional(v.string()),
     pendingQuestion: v.optional(v.string()),
     lastUpdatedAt: v.optional(v.number()),
-    chunks: v.optional(
-      v.array(
-        v.object({ id: v.id("streamingActivityChunks"), hash: v.string() }),
-      ),
-    ),
+    chunks: streamingChunks,
+    contentChunks: streamingChunks,
   }).index("by_entity", ["entityId"]),
   streamingActivityChunks: defineTable({
     entityId: v.string(),

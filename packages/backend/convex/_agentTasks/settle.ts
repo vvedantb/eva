@@ -118,10 +118,10 @@ export async function settleSessionPrs(
 
 export async function settleTaskOnTurnClose(
   ctx: MutationCtx,
-  sessionId: Id<"sessions">,
+  session: Doc<"sessions">,
 ): Promise<void> {
-  const session = await ctx.db.get(sessionId);
-  if (!session || !isProjectSession(session)) return;
+  if (!isProjectSession(session)) return;
+  const sessionId = session._id;
   if (!(await branchMerged(ctx.db, sessionId, taskBranchName(session)))) return;
   await settleSessionPrs(ctx, sessionId);
 }
