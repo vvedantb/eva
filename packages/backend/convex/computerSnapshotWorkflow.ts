@@ -85,7 +85,7 @@ export const computerSnapshotWorkflow = workflow.define({
         id,
         leftover: { kind: "snapshot", ref },
       });
-      await step.runAction(internal.snapshotActions.triggerSeededSnapshot, {
+      const { contents } = await step.runAction(internal.snapshotActions.triggerSeededSnapshot, {
         ...container,
         seededName: ref,
       });
@@ -93,6 +93,7 @@ export const computerSnapshotWorkflow = workflow.define({
         id,
         ref,
         fingerprint,
+        contents,
         warning: run.warning === null ? undefined : whatIsMissing(run.warning),
       });
     } catch (error) {

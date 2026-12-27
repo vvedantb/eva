@@ -16,6 +16,8 @@ import {
 import { findSiblingsOf } from "../_githubRepos/helpers";
 import type { SandboxKind } from "../_sandbox/provider";
 import { sandboxProviderOf } from "../_sandbox/sandboxRef";
+import { recordPreparedContents } from "./comparison";
+import { preparedContentsValidator } from "./contents";
 
 function resolveCronspec(schedule: string): string | null {
   if (schedule === "manual") return null;
@@ -221,6 +223,7 @@ export const setSeededSnapshotName = internalMutation({
     repoId: v.id("githubRepos"),
     seededSnapshotName: v.union(v.string(), v.null()),
     seededFingerprint: v.optional(v.string()),
+    contents: v.optional(v.union(preparedContentsValidator, v.null())),
   },
   returns: publicationResult,
   handler: async (ctx, args) => {
@@ -237,13 +240,16 @@ export const setSeededSnapshotName = internalMutation({
         discard: repo?.seededSnapshotName !== args.seededSnapshotName,
       };
     }
+    const seededFingerprint =
+      args.seededFingerprint ?? (await currentSeedFingerprint(ctx.db, repo));
     await ctx.db.patch(args.repoId, {
       seededSnapshotName: args.seededSnapshotName ?? undefined,
-      seededFingerprint:
-        args.seededSnapshotName === null
-          ? undefined
-          : (args.seededFingerprint ??
-            (await currentSeedFingerprint(ctx.db, repo))),
+      seededFingerprint: args.seededSnapshotName === null ? undefined : seededFingerprint,
+    });
+    await recordPreparedContents(ctx, {
+      repoId: args.repoId,
+      commands: seededFingerprint,
+      contents: args.seededSnapshotName === null ? null : (args.contents ?? null),
     });
     return { kind: "published" as const, previous: repo.seededSnapshotName ?? null };
   },

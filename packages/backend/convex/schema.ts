@@ -1,5 +1,6 @@
 import { backgroundAgentEntryValidator } from "./_validators/tableFields";
 import { defineSchema, defineTable } from "convex/server";
+import { preparedContentsFields } from "./_repoSnapshots/contents";
 import { v } from "convex/values";
 import {
   webhookEventStatusValidator,
@@ -573,10 +574,16 @@ const schema = defineSchema({
   computers: defineTable(computerFields)
     .index("by_user", ["userId"])
     .index("by_token_hash", ["tokenHash"]),
-  computerSnapshots: defineTable(computerSnapshotFields).index("by_computer_and_repo", [
-    "computerId",
-    "repoId",
-  ]),
+  computerSnapshots: defineTable(computerSnapshotFields)
+    .index("by_computer_and_repo", ["computerId", "repoId"])
+    .index("by_repo", ["repoId"]),
+  preparedContents: defineTable({
+    ...preparedContentsFields,
+    repoId: v.id("githubRepos"),
+    computerId: v.optional(v.id("computers")),
+    commands: v.string(),
+    recordedAt: v.number(),
+  }).index("by_repo_and_computer", ["repoId", "computerId"]),
   computerCommands: defineTable(computerCommandFields)
     .index("by_computer_and_state", ["computerId", "state.kind"])
     .index("by_created", ["createdAt"]),

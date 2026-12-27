@@ -445,7 +445,7 @@ export const snapshotBuildWorkflow = workflow.define({
         chunk:
           "[seed] seed run complete; capturing the sandbox filesystem into a snapshot (usually ~6m)...\n",
       });
-      const { snapshotId: effectiveSeededName } = await step.runAction(
+      const { snapshotId: effectiveSeededName, contents } = await step.runAction(
         internal.snapshotActions.triggerSeededSnapshot,
         { repoId: appRepoId, sandboxId: prepSandboxId, seededName },
       );
@@ -495,6 +495,7 @@ export const snapshotBuildWorkflow = workflow.define({
           repoId: appRepoId,
           seededSnapshotName: effectiveSeededName,
           ...(seededFingerprint !== null ? { seededFingerprint } : {}),
+          contents,
         },
       );
       if (publication?.kind === "rejected") {

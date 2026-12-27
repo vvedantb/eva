@@ -335,7 +335,9 @@ import type * as _repoSkills_decodeGitHubContent from "../_repoSkills/decodeGitH
 import type * as _repoSkills_skillMarkdown from "../_repoSkills/skillMarkdown.js";
 import type * as _repoSkills_sync from "../_repoSkills/sync.js";
 import type * as _repoSnapshots_builds from "../_repoSnapshots/builds.js";
+import type * as _repoSnapshots_comparison from "../_repoSnapshots/comparison.js";
 import type * as _repoSnapshots_config from "../_repoSnapshots/config.js";
+import type * as _repoSnapshots_contents from "../_repoSnapshots/contents.js";
 import type * as _repoSnapshots_repoMetadata from "../_repoSnapshots/repoMetadata.js";
 import type * as _repoSnapshots_sanitizeSeededApps from "../_repoSnapshots/sanitizeSeededApps.js";
 import type * as _routedThreads_participantPicking from "../_routedThreads/participantPicking.js";
@@ -376,6 +378,7 @@ import type * as _sandbox_vercelSnapshotMaintenance from "../_sandbox/vercelSnap
 import type * as _sandbox_vercelSnapshotOptions from "../_sandbox/vercelSnapshotOptions.js";
 import type * as _sandbox_voxlInstall from "../_sandbox/voxlInstall.js";
 import type * as _sandbox_xvncDesktop from "../_sandbox/xvncDesktop.js";
+import type * as _sandbox_runtime_agentTools from "../_sandbox_runtime/agentTools.js";
 import type * as _sandbox_runtime_attachments from "../_sandbox_runtime/attachments.js";
 import type * as _sandbox_runtime_backgroundProcesses from "../_sandbox_runtime/backgroundProcesses.js";
 import type * as _sandbox_runtime_callbackAuth from "../_sandbox_runtime/callbackAuth.js";
@@ -1038,7 +1041,9 @@ declare const fullApi: ApiFromModules<{
   "_repoSkills/skillMarkdown": typeof _repoSkills_skillMarkdown;
   "_repoSkills/sync": typeof _repoSkills_sync;
   "_repoSnapshots/builds": typeof _repoSnapshots_builds;
+  "_repoSnapshots/comparison": typeof _repoSnapshots_comparison;
   "_repoSnapshots/config": typeof _repoSnapshots_config;
+  "_repoSnapshots/contents": typeof _repoSnapshots_contents;
   "_repoSnapshots/repoMetadata": typeof _repoSnapshots_repoMetadata;
   "_repoSnapshots/sanitizeSeededApps": typeof _repoSnapshots_sanitizeSeededApps;
   "_routedThreads/participantPicking": typeof _routedThreads_participantPicking;
@@ -1079,6 +1084,7 @@ declare const fullApi: ApiFromModules<{
   "_sandbox/vercelSnapshotOptions": typeof _sandbox_vercelSnapshotOptions;
   "_sandbox/voxlInstall": typeof _sandbox_voxlInstall;
   "_sandbox/xvncDesktop": typeof _sandbox_xvncDesktop;
+  "_sandbox_runtime/agentTools": typeof _sandbox_runtime_agentTools;
   "_sandbox_runtime/attachments": typeof _sandbox_runtime_attachments;
   "_sandbox_runtime/backgroundProcesses": typeof _sandbox_runtime_backgroundProcesses;
   "_sandbox_runtime/callbackAuth": typeof _sandbox_runtime_callbackAuth;

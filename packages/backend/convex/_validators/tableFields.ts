@@ -1903,6 +1903,7 @@ export const computerSnapshotFields = {
       fingerprint: v.string(),
       builtAt: v.number(),
       warning: v.optional(v.string()),
+      differences: v.optional(v.string()),
     }),
   ),
   build: v.union(

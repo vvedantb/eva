@@ -31,6 +31,7 @@ import {
   RUNTIME_DIR,
 } from "../_sandbox/evaEnvFile";
 import { CALLBACK_SCRIPT } from "./callbackScript";
+import { OPENCODE_VERSION } from "./agentTools";
 import { CALLBACK_SCRIPT_FINGERPRINT } from "./callbackScriptFingerprint";
 import { buildLinkedReposEnv, type LinkedRepoEnvRow } from "./linkedReposEnv";
 
@@ -57,7 +58,6 @@ const CODEX_FALLBACK_PACKAGE_ROOT = `${CODEX_FALLBACK_INSTALL_DIR}/lib/node_modu
 const OPENCODE_INSTALL_TIMEOUT_SECONDS = 300;
 const OPENCODE_FALLBACK_INSTALL_DIR = "/tmp/opencode-cli";
 const OPENCODE_FALLBACK_BIN_PATH = `${OPENCODE_FALLBACK_INSTALL_DIR}/bin/opencode`;
-const OPENCODE_FALLBACK_VERSION = "1.18.16";
 const EVA_TOOLING_PREP_TIMEOUT_SECONDS = 30;
 const CALLBACK_READY_POLL_ATTEMPTS = 240;
 const CALLBACK_READY_POLL_INTERVAL_MS = 250;
@@ -231,7 +231,7 @@ async function ensureOpencodeCliAvailable(
 ): Promise<void> {
   await execHandle(
     sandbox,
-    `if ! command -v opencode >/dev/null 2>&1 && [ ! -x ${quote([OPENCODE_FALLBACK_BIN_PATH])} ]; then npm install -g --prefix ${quote([OPENCODE_FALLBACK_INSTALL_DIR])} opencode-ai@${OPENCODE_FALLBACK_VERSION}; fi`,
+    `if ! command -v opencode >/dev/null 2>&1 && [ ! -x ${quote([OPENCODE_FALLBACK_BIN_PATH])} ]; then npm install -g --prefix ${quote([OPENCODE_FALLBACK_INSTALL_DIR])} opencode-ai@${OPENCODE_VERSION}; fi`,
     OPENCODE_INSTALL_TIMEOUT_SECONDS,
   );
 }

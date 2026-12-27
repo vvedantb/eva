@@ -10,7 +10,9 @@ import { hasOpenChatTurn } from "./_chat/turnProjection";
 import { computeSeedFingerprint } from "./_evaConfig/config";
 import { hasRepoAccess } from "./functions";
 import { repoDisplayLabel } from "./_githubRepos/helpers";
+import { forgetPreparedContents, recordPreparedContents } from "./_repoSnapshots/comparison";
 import { findSnapshotForRepo } from "./_repoSnapshots/config";
+import { preparedContentsValidator } from "./_repoSnapshots/contents";
 import { seedSandboxStartupActivity } from "./_sandbox/startupActivity";
 import { isSupersededStart } from "./_sandbox/transitions";
 import { sessionOwner, sessionSandboxProfile } from "./_sessions/owner";
@@ -24,7 +26,7 @@ const DROP_UNUSED_AFTER_MS = 30 * DAY_MS;
 const TRY_AGAIN_AFTER_MS = 15 * 60_000;
 const MAX_TRIES = 3;
 const MAX_ROWS = 1_000;
-const COPY_FORMAT = "with-docker-3";
+const COPY_FORMAT = "with-cloud-tools-4";
 
 type Row = Doc<"computerSnapshots">;
 
@@ -263,8 +265,10 @@ async function settle(ctx: MutationCtx, row: Row): Promise<Step> {
   }
   if (build.kind === "waiting") return build.from <= Date.now() ? "ready to build" : "done";
   if (build.kind === "failed") return "done";
-  if (!ready) await ctx.db.delete(row._id);
-  else if (Date.now() - ready.builtAt > DROP_UNUSED_AFTER_MS) {
+  if (!ready) {
+    await ctx.db.delete(row._id);
+    await forgetPreparedContents(ctx, row.repoId, row.computerId);
+  } else if (Date.now() - ready.builtAt > DROP_UNUSED_AFTER_MS) {
     await ctx.db.patch(row._id, withoutReady(row));
   }
   return "done";
@@ -355,15 +359,22 @@ export const publish = internalMutation({
     ref: v.string(),
     fingerprint: v.string(),
     warning: v.optional(v.string()),
+    contents: v.optional(v.union(preparedContentsValidator, v.null())),
   },
   returns: v.null(),
-  handler: async (ctx, { id, ...built }) => {
+  handler: async (ctx, { id, contents = null, ...built }) => {
     const row = await ctx.db.get(id);
     if (row?.build.kind !== "running") return null;
     await ctx.db.patch(id, {
       ready: { ...built, builtAt: Date.now() },
       build: { kind: "idle" },
       leftovers: withoutReady(row).leftovers.filter(({ ref }) => ref !== built.ref),
+    });
+    await recordPreparedContents(ctx, {
+      repoId: row.repoId,
+      computerId: row.computerId,
+      commands: built.fingerprint.slice(COPY_FORMAT.length + 1),
+      contents,
     });
     return null;
   },
