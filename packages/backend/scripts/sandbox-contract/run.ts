@@ -383,7 +383,8 @@ async function control(appChat: SandboxHandle) {
   });
   await expect("the chat reads and writes the files of the computer", async () => {
     const [file, seen] = onWindows ? ["/mnt/c/Users/Public/eva-test.txt", "C:/Users/Public/eva-test.txt"] : ["/computer/tmp/eva-test.txt", "/tmp/eva-test.txt"];
-    return same(await out(handle, `echo written > ${file}; pc 'cat ${seen}; rm ${seen}'; ls ${file} 2>/dev/null; true`), "written");
+    const write = onWindows ? `echo written > ${file}` : `pc 'echo written > ${seen}'`;
+    return same(await out(handle, `${write}; cat ${file}; pc 'cat ${seen}; rm ${seen}'; ls ${file} 2>/dev/null; true`), "written\nwritten");
   });
   await expect("it still can after a stop", async () => {
     await handle.stop();
