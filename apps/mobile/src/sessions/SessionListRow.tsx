@@ -13,6 +13,7 @@ import { RowStatus } from "@/ui/RowStatus";
 import { RowText, RowTime } from "@/ui/RowTime";
 import { LIST_ROW_CLASS } from "@/ui/listRow";
 import { type Scheme, useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 export function sessionActionTarget({ session, repo }: WorkSessionRow): SessionActionTarget {
   return {
@@ -64,7 +65,7 @@ export function SessionListRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={displayTitle(session.title)}
-        onPress={() => router.push({ pathname: "/chat/[target]", params: { target: session._id } })}
+        onPress={() => router.push(chatHref(session._id))}
         onLongPress={onLongPress}
         accessibilityActions={[{ name: "longpress", label: "Session actions" }, ...swipeA11y.accessibilityActions]}
         onAccessibilityAction={(event) => {

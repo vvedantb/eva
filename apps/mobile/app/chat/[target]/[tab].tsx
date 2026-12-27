@@ -160,6 +160,7 @@ import { useQueueSwitchGuard } from "@/chat/useQueueSwitchGuard";
 import { PreviewCommentsSheet } from "@/chat/PreviewCommentsSheet";
 import { RoutedThreadsBanner } from "@/routed/RoutedThreadsBanner";
 import { useChatCompletionHint } from "@/chat/useCompletionHint";
+import { chatHref, projectHref, switchScreenTab } from "@/ui/screenTabs";
 
 type PendingQuestion = NonNullable<FunctionReturnType<typeof api.pendingQuestions.getActive>>;
 
@@ -172,7 +173,8 @@ const SESSION_TABS = [
 ] as const;
 
 export default function ChatScreen() {
-  const { target, tab: tabParam } = useLocalSearchParams<{ target: string; tab?: string }>();
+  const params = useLocalSearchParams<{ target: string; tab: string }>();
+  const { target, tab: tabParam } = params;
   const router = useRouter();
   const scheme = useScheme();
   const chat = useQuery(api.chats.get, { target });
@@ -351,7 +353,7 @@ export default function ChatScreen() {
       const prefix = await forkPrefix(messageId);
       if (!prefix) return;
       const { sessionId } = await startSession({ repoId: chat.repoId, prompt: formatForkPrompt(prefix), title: forkThreadTitle(prefix), computerId: sessionRow?.computerId });
-      router.push({ pathname: "/chat/[target]", params: { target: sessionId } });
+      router.push(chatHref(sessionId));
     } catch {
       toast.error("Couldn't fork the chat");
     }
@@ -415,7 +417,7 @@ export default function ChatScreen() {
       label: "Tasks",
       icon: IconLayoutList,
       onSelect: () =>
-        router.push({ pathname: "/project/[projectId]", params: { projectId: tasksProjectId, repo: chat.repoId, tab: "coordinator" } }),
+        router.push(projectHref({ projectId: tasksProjectId, repo: chat.repoId, tab: "coordinator" })),
     });
   }
   const openPreviewPage = chatPreviewOpener(chat);
@@ -472,7 +474,7 @@ export default function ChatScreen() {
           <SegmentedTabs
             value={tab}
             options={SESSION_TABS}
-            onChange={(next) => router.setParams({ tab: next })}
+            onChange={(next) => switchScreenTab(router, { pathname: "/chat/[target]/[tab]", params: { ...params, tab: next } }, "target")}
           />
         </View>
       ) : null}

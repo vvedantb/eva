@@ -9,6 +9,7 @@ import { View } from "react-native";
 import { DiffOptions } from "@/diff/DiffOptions";
 import { PrDiffGate, PrFileDiff } from "@/diff/PrFileDiff";
 import { usePrDiff } from "@/diff/prDiffStore";
+import { chatHref } from "@/ui/screenTabs";
 
 export default function DiffScreen() {
   const { target, file } = useLocalSearchParams<{ target: string; file?: string }>();
@@ -18,7 +19,7 @@ export default function DiffScreen() {
   const pr = chat?.repoId === undefined || prNumber === undefined ? null : { repoId: chat.repoId, prNumber };
   const { state, reload } = usePrDiff(pr);
 
-  const fallbackHref: Href = { pathname: "/chat/[target]", params: { target } };
+  const fallbackHref: Href = chatHref(target);
 
   if (pr === null) {
     return (

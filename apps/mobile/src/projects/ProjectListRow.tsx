@@ -12,6 +12,7 @@ import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
 import { RowTime } from "@/ui/RowTime";
 import { useScheme } from "@/ui/theme";
+import { projectHref } from "@/ui/screenTabs";
 
 /** A project in the Work list. The folder before its title tells it from a session. */
 export function ProjectListRow({ row, showApp, onLongPress }: { row: WorkProjectRow; showApp: boolean; onLongPress: () => void }) {
@@ -25,7 +26,7 @@ export function ProjectListRow({ row, showApp, onLongPress }: { row: WorkProject
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={["Project", displayTitle(project.title), project.hasUnread ? "Unread" : undefined].filter(Boolean).join(", ")}
-      onPress={() => router.push({ pathname: "/project/[projectId]", params: { projectId: project._id, repo: project.repoId } })}
+      onPress={() => router.push(projectHref({ projectId: project._id, repo: project.repoId }))}
       onLongPress={onLongPress}
       className={LIST_ROW_CLASS}
     >

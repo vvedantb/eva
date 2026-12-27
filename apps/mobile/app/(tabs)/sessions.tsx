@@ -11,13 +11,13 @@ import { WORK_VIEWS, type WorkView } from "@/work/workViews";
 
 export default function WorkScreen() {
   const router = useRouter();
-  const { section, show } = useLocalSearchParams<{ section?: string; show?: string }>();
+  const { show } = useLocalSearchParams<{ show?: string }>();
   const lastView = lastTabSection.useValue("sessions");
-  const view = WORK_VIEWS[sectionIndex(WORK_VIEWS, section ?? lastView ?? undefined)]?.id ?? "list";
+  const view = WORK_VIEWS[sectionIndex(WORK_VIEWS, lastView ?? undefined)]?.id ?? "list";
   const initialShow = BOARD_SHOWS.find((option) => option === show) ?? "all";
   const showView = (next: WorkView) => {
     lastTabSection.set("sessions", next);
-    router.setParams({ section: next, show: undefined });
+    router.setParams({ show: undefined });
   };
   const header = (options: ReactNode) => <WorkHeader view={view} options={options} onViewChange={showView} />;
 

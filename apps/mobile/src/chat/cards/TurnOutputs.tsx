@@ -18,6 +18,7 @@ import { useRouter } from "expo-router";
 import { WEB_URL } from "@/config";
 import { copyText } from "@/ui/copyText";
 import { useScheme } from "@/ui/theme";
+import { projectHref, switchScreenTab } from "@/ui/screenTabs";
 
 export function ChatArtifactCard({ artifact }: { artifact: { _id: Id<"artifacts">; name: string; description?: string } }) {
   const theme = EVA_THEME[useScheme()];
@@ -80,10 +81,11 @@ export function ChatDocCard({
         description={expanded ? undefined : (doc.contentPreview ?? undefined)}
         onPress={() =>
           projectId && repoId
-            ? router.navigate({
-                pathname: "/project/[projectId]",
-                params: { projectId, repo: repoId, tab: PROJECT_DOCUMENTS_TAB, [PROJECT_DOCUMENT_PARAM]: doc._id },
-              })
+            ? switchScreenTab(
+                router,
+                projectHref({ projectId, repo: repoId, tab: PROJECT_DOCUMENTS_TAB, [PROJECT_DOCUMENT_PARAM]: doc._id }),
+                "projectId",
+              )
             : setExpanded(!expanded)
         }
         accessibilityHint={projectId ? "Opens the document in the Documents tab" : expanded ? "Hides the document" : "Reads the document here"}

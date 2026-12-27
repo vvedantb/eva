@@ -17,6 +17,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 const ALL = "all";
 
@@ -127,7 +128,7 @@ function FeedbackCard({ row }: { row: FeedbackListRow }) {
       accessibilityRole={chatId ? "button" : undefined}
       disabled={!chatId}
       onPress={() => {
-        if (chatId) router.push({ pathname: "/chat/[target]", params: { target: chatId } });
+        if (chatId) router.push(chatHref(chatId));
       }}
       className="flex-row gap-3 rounded-2xl px-4 py-3 active:opacity-70"
       style={{ backgroundColor: theme.card }}

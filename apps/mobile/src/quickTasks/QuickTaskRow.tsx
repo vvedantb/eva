@@ -17,6 +17,7 @@ import { displayTitle, timeAgo } from "@/ui/format";
 import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { AppCardLogo, type App } from "@/ui/AppFilter";
+import { chatHref } from "@/ui/screenTabs";
 
 type QuickTask = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 type QuickTaskRowTask = Pick<
@@ -149,7 +150,7 @@ export function QuickTaskRow({
       onPress={
         selection
           ? selection.onToggle
-          : () => router.push({ pathname: "/chat/[target]", params: { target: task._id } })
+          : () => router.push(chatHref(task._id))
       }
       onLongPress={selection ? selection.onToggle : onLongPress}
       longPressLabel="Task actions"

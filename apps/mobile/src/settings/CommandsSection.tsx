@@ -11,6 +11,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
 import { useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 const EVA_SETUP_SKILL = "eva-setup";
 
@@ -23,7 +24,7 @@ export function CommandsSection({ app }: { app: Doc<"githubRepos"> }) {
   const setUp = () => {
     setStarting(true);
     start({ repoId: app._id, title: "Set up with Eva", prompt: formatChipToken("slash", EVA_SETUP_SKILL, systemSkillTokenId(EVA_SETUP_SKILL)) })
-      .then(({ sessionId }) => router.push({ pathname: "/chat/[target]", params: { target: sessionId } }))
+      .then(({ sessionId }) => router.push(chatHref(sessionId)))
       .catch((error: Error) => {
         toast.error(error.message || "Couldn't start a session");
         setStarting(false);

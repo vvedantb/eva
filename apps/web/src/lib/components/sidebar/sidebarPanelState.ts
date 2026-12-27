@@ -62,6 +62,7 @@ const NON_REPO_ROUTES = new Set([
   "api",
   "settings",
   "testing",
+  "stats",
 ]);
 
 export function parseSidebarRepoRoute(pathname: string): SidebarRepoRoute {
