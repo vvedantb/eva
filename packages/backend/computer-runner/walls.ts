@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import { COMPUTER_CONTAINER_LABEL } from "@eva/shared/computerProtocol";
 import { dockerInChat } from "./chatDocker";
 import { runToEnd } from "./dockerApi";
@@ -13,9 +14,10 @@ let walls: Promise<object> | undefined;
  * a chat inside. Then its chats have the usual walls and no Docker. The settings of the
  * computer are closed in the /proc and /sys of a chat. But with namespaces of its own,
  * a chat could mount new ones where the kernel does not refuse that, so this tries it.
+ * Only in an image that Eva built: an agent can change the programs in that of a chat.
  */
-export async function chatWalls(image: string): Promise<object> {
-  walls ??= testWalls(image).catch((error) => {
+export async function chatWalls(builtImage: () => Promise<string>): Promise<object> {
+  walls ??= builtImage().then(testWalls).catch((error) => {
     walls = undefined;
     throw error;
   });
@@ -63,7 +65,10 @@ export async function updateWslLinux(image: string): Promise<boolean> {
   return exitCode === 0;
 }
 
+const RESTART_MS = 60_000;
+
 /** Ends Docker there, and so this program too. keep-running.ps1 starts both again. */
 export async function restartWslLinux(image: string): Promise<void> {
   await runOnComputer(image, "kill $(cat /var/run/docker.pid)", { AutoRemove: true });
+  await setTimeout(RESTART_MS);
 }

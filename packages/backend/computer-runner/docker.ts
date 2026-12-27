@@ -104,13 +104,20 @@ export async function ensureImage(): Promise<void> {
   await removeImages(IMAGE);
 }
 
+async function builtImage(): Promise<string> {
+  const built = (await chatImages()).filter((tag) => tag.startsWith(`${IMAGE_NAME}:`));
+  const image = built.includes(IMAGE) ? IMAGE : built[0];
+  if (!image) throw new Error("The computer still prepares the sandbox image. Try again in some minutes.");
+  return image;
+}
+
 /**
  * Tries if chats can have a Docker of their own here. Eva's Linux on Windows from an
  * older set-up is not ready for that: it gets the new scripts, and starts again at once
  * when no chat is awake, or else with the computer.
  */
 export async function prepareWalls(): Promise<void> {
-  if (await allowsDocker(IMAGE)) return;
+  if (await allowsDocker()) return;
   if (!isWslLinux(await dockerInfo()) || !(await updateWslLinux(IMAGE))) return;
   restart = restartWhenIdle().finally(() => (restart = undefined));
   await restart;
@@ -122,7 +129,7 @@ async function restartWhenIdle(): Promise<void> {
   if ((await chatNames(COMPUTER_CONTAINER_LABEL, "running")).length === 0) await restartWslLinux(IMAGE);
 }
 
-const allowsDocker = async (image: string) => Object.keys(await chatWalls(image)).length > 0;
+const allowsDocker = async () => Object.keys(await chatWalls(builtImage)).length > 0;
 
 async function buildImage(): Promise<void> {
   const log = await call(
@@ -441,7 +448,7 @@ async function createStarted(
           { Type: "volume", Source: name, Target: DOCKER_DATA, VolumeOptions: { Labels: labels } },
           ...(layersVolume ? [{ Type: "volume", Source: layersVolume, Target: SHARED_LAYERS, ReadOnly: true }] : []),
         ],
-        ...(await chatWalls(IMAGE)),
+        ...(await chatWalls(builtImage)),
         ...limits,
       },
     });
@@ -455,8 +462,8 @@ async function createStarted(
 
 export async function start(name: string): Promise<void> {
   await Promise.all([afterCopy(name), restart]);
-  const { Image, HostConfig } = await ownContainer(name);
-  if (HostConfig.SecurityOpt?.length && !(await allowsDocker(Image))) {
+  const { HostConfig } = await ownContainer(name);
+  if (HostConfig.SecurityOpt?.length && !(await allowsDocker())) {
     throw new Error("This chat has its own Docker, and the computer cannot keep it inside now. Restart the computer, then try again.");
   }
   await call("POST", `/containers/${name}/start`);
