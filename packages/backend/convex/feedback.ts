@@ -340,7 +340,6 @@ const feedbackListRowValidator = v.object({
   repoId: v.optional(v.id("githubRepos")),
   userName: v.optional(v.string()),
   source: feedbackListSourceValidator,
-  /** False when there is no chat the caller can open behind the row. */
   canOpen: v.boolean(),
 });
 
