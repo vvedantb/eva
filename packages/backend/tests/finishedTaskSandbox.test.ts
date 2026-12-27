@@ -211,9 +211,11 @@ describe("a deleted chat's sandbox", () => {
   );
 
   test(
-    "is not woken by a message that still waits",
+    "is not woken by a message that waits in a deleted project chat",
     async () => {
-      const f = await deletedChat();
+      const f = await fixture();
+      await f.t.run((ctx) => ctx.db.patch(f.sessionId, { status: "active" }));
+      await f.asUser.mutation(api.sessions.deleteWork, { id: f.sessionId });
       const drains = async () => {
         const jobs = await f.t.run((ctx) =>
           ctx.db.system.query("_scheduled_functions").collect(),
@@ -225,7 +227,8 @@ describe("a deleted chat's sandbox", () => {
         sessionId: f.sessionId,
         stopReason: { kind: "task" },
       });
-      expect((await f.row())?.status).toBe("closed");
+      const closed = await f.t.run((ctx) => ctx.db.get(f.sessionId));
+      expect(closed?.status).toBe("closed");
       expect(await drains()).toBe(before);
     },
     TIMEOUT_MS,
