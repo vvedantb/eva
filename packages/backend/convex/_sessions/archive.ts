@@ -143,6 +143,7 @@ export async function listStartedSessions(
             .eq("archive.archivedAt", undefined)
             .eq("workStatus", status),
         )
+        // oxlint-disable-next-line vvedantb/convex-no-collect-in-query -- the index holds one repo's live, unarchived work
         .collect(),
     ),
   );

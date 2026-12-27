@@ -23,6 +23,10 @@ export async function awaitingAnswerEntityIdsForRepo(
   return idsOfTurns(db, await askingTurns(db, turns));
 }
 
+/**
+ * List consumers only display session flags, so coordinator projects are not
+ * resolved: that would reread the full session for each running chat.
+ */
 export async function chatTurnFlagsForRepos(
   db: DatabaseReader,
   repoIds: Iterable<Id<"githubRepos">>,
@@ -53,8 +57,6 @@ export async function chatTurnFlagsForSessions(
   return flagsForTurns(db, turns);
 }
 
-// List consumers only display session flags. Resolving coordinator projects
-// would reread the full session for each running chat.
 async function flagsForTurns(db: DatabaseReader, turns: OpenActivity[]) {
   const asking = await askingTurns(db, turns);
   return { openIds: turnIds(turns), awaitingAnswerIds: turnIds(asking) };

@@ -163,6 +163,7 @@ export const getAutomationData = internalQuery({
   },
 });
 
+/** Takes `activityLog` for workflows already in flight at the rollout that moved the log out. */
 export const updateRunStatus = internalMutation({
   args: {
     runId: v.id("automationRuns"),
@@ -188,7 +189,6 @@ export const updateRunStatus = internalMutation({
     if (args.resultSummary !== undefined)
       patch.resultSummary = args.resultSummary;
     if (args.prUrl !== undefined) patch.prUrl = args.prUrl;
-    // Workflows already in flight at rollout may still deliver their log here.
     if (args.activityLog !== undefined) await storeRunActivity(ctx.db, current, args.activityLog);
     if (args.findings !== undefined) patch.findings = args.findings;
     if (isTerminalRunStatus(args.status)) {
