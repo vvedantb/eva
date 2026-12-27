@@ -2,6 +2,7 @@ import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { leastLoaded } from "@eva/shared/computers";
+import { rejectSandboxCaller } from "../_auth/sandboxIdentity";
 
 const MAX_AWAKE_CHATS = 100;
 const CHAT_SETTLES_MS = 30_000;
@@ -76,13 +77,15 @@ async function leastLoadedOf(
 /**
  * Checks that the caller owns the computer of a new chat. For "any" it picks the
  * computer, or none when all are full or offline: the chat then runs in the
- * cloud, as the New dialog shows.
+ * cloud, as the New dialog shows. A program in a sandbox cannot pick one with the
+ * token that it holds: teammates can use that sandbox too.
  */
 export async function claimComputer(
   ctx: MutationCtx & { userId: Id<"users"> },
   choice: Id<"computers"> | "any" | undefined,
 ): Promise<Id<"computers"> | undefined> {
   if (choice === undefined) return undefined;
+  await rejectSandboxCaller(ctx);
   if (choice === "any") return await leastLoadedOf(ctx, ctx.userId);
   return (await getOwnComputer(ctx.db, choice, ctx.userId))._id;
 }

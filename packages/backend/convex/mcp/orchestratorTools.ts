@@ -263,6 +263,12 @@ export function fleetTools(
           .describe(
             "Whether linked repos install dependencies on clone. Defaults to true.",
           ),
+        computer: z
+          .string()
+          .optional()
+          .describe(
+            'Run the chat on one of the user\'s own computers: its name in Settings, Computers, or "any" for the one with the least load (the cloud when none has room). Use it only when the user asks for it. The chat is private to them and joins no project. Omit for the cloud.',
+          ),
         account: mcpAccountArg(
           "Omit to use your own account for the repo's default model.",
         ),
@@ -276,6 +282,7 @@ export function fleetTools(
         linkedRepos,
         group,
         installDependencies,
+        computer,
         account,
       }) => {
         const { userId } = await mcpGetContext(ctx, clerkUserId);
@@ -343,6 +350,24 @@ export function fleetTools(
           providerAccountId = resolved.providerAccountId;
         }
 
+        let computerId: string | undefined;
+        if (computer !== undefined) {
+          const resolved = await ctx.runQuery(
+            internal.mcp.queries.resolveMcpComputer,
+            {
+              computer,
+              userId,
+              sharedChat:
+                credentials.scopedRepoId === undefined
+                  ? undefined
+                  : { chatId: credentials.chatId },
+              now: Date.now(),
+            },
+          );
+          if (!resolved.ok) return toolErrorResult(resolved.error);
+          computerId = resolved.computerId;
+        }
+
         const created = await ctx.runAction(
           internal.mcp.nodeActions.orchestratorCreateSession,
           {
@@ -356,6 +381,7 @@ export function fleetTools(
             repoGroupId,
             installDependencies,
             providerAccountId,
+            computerId,
             ...(credentials.entityKind === "session" && entityId
               ? { fromSessionId: entityId }
               : {}),

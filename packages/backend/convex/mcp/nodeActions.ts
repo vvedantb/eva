@@ -1139,6 +1139,7 @@ export const orchestratorCreateSession = internalAction({
     installDependencies: v.optional(v.boolean()),
     fromSessionId: v.optional(v.string()),
     providerAccountId: v.optional(v.union(v.string(), v.null())),
+    computerId: v.optional(v.string()),
   },
   returns: v.object({
     sessionId: v.string(),
@@ -1159,6 +1160,7 @@ export const orchestratorCreateSession = internalAction({
       installDependencies,
       fromSessionId,
       providerAccountId,
+      computerId,
     },
   ) => {
     const createArgs: Record<string, JsonValue> = {
@@ -1179,6 +1181,7 @@ export const orchestratorCreateSession = internalAction({
     if (providerAccountId !== undefined) {
       createArgs.providerAccountId = providerAccountId;
     }
+    if (computerId) createArgs.computerId = computerId;
 
     const created = createdSessionSchema.parse(
       await runAsUser(

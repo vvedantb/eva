@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { COMPUTER_OFFLINE_MS, NEW_COMPUTER_NAME, hashComputerToken } from "@eva/shared/computerProtocol";
 import { computerRoom, livePlace, type RunPlace } from "@eva/shared/computers";
 import { api, internal } from "../convex/_generated/api";
+import { SANDBOX_JWT_ISSUER } from "../convex/sandboxAuthConfig";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
@@ -382,6 +383,54 @@ describe("chats on a person's own computer", () => {
     };
     expect(await reported(40_000)).toBe("open");
     expect(await reported(5_000)).toBe("full");
+  });
+
+  test("an agent starts a chat on a computer only for its owner's own words", async () => {
+    const { t, repoId, ownerId, computerId, inCloud } = await fixture();
+    const online = { setup: { kind: "ready" as const }, lastSeenAt: Date.now() };
+    const { chatId, turnId, teammateId } = await t.run(async (ctx) => {
+      await ctx.db.patch(computerId, online);
+      const chatId = await ctx.db.insert("sessionChats", { sessionId: inCloud, repoId, userId: ownerId });
+      const turnId = await ctx.db.insert("turns", {
+        entityId: chatId,
+        streamingEntityId: chatId,
+        state: "running",
+        open: true,
+        turnStartedAt: 0,
+        leaseExpiresAt: 0,
+        leaseGeneration: 1,
+        model: "sonnet",
+        repoId,
+        askedBy: ownerId,
+      });
+      const teammate = await ctx.db.query("users").filter((q) => q.eq(q.field("clerkId"), TEAMMATE)).unique();
+      if (!teammate) throw new Error("no teammate");
+      return { chatId, turnId, teammateId: teammate._id };
+    });
+    const pick = (computer: string, userId = ownerId) =>
+      t.query(internal.mcp.queries.resolveMcpComputer, {
+        computer,
+        userId,
+        sharedChat: { chatId },
+        now: Date.now(),
+      });
+    const refused = { ok: false as const, error: expect.stringContaining("Only the owner") };
+
+    expect(await pick("old LAPTOP")).toEqual({ ok: true, computerId });
+    expect(await pick("Laptop 2")).toEqual({ ok: false, error: expect.stringContaining('"Old laptop"') });
+    await t.run((ctx) => ctx.db.patch(turnId, { steeredBy: [teammateId] }));
+    expect(await pick("Old laptop")).toEqual(refused);
+    await t.run((ctx) => ctx.db.patch(turnId, { steeredBy: [], askedBy: teammateId }));
+    expect(await pick("Old laptop")).toEqual(refused);
+    expect(await pick("Old laptop", teammateId)).toEqual({ ok: false, error: expect.stringContaining("no computer") });
+    await t.run((ctx) => ctx.db.patch(turnId, { askedBy: ownerId }));
+    await t.run((ctx) => ctx.db.patch(computerId, { lastSeenAt: 1 }));
+    expect(await pick("Old laptop")).toEqual({ ok: false, error: expect.stringContaining("Offline") });
+
+    const program = t.withIdentity({ subject: OWNER, issuer: SANDBOX_JWT_ISSUER });
+    await expect(program.mutation(api.chats.start, { repoId, prompt: "Hi", computerId })).rejects.toThrow(
+      "Not available from a sandbox",
+    );
   });
 
   test("removing a computer stops its chats, so their containers lose Git and Eva access", async () => {
