@@ -87,7 +87,7 @@ export const list = authQuery({
     const rows = await computersOf(ctx.db, ctx.userId);
     return await Promise.all(rows.map(async (computer) => {
       const { _id, name, system, setup, lastSeenAt, usage, createdAt, folders } = computer;
-      const [counts, repos] = await Promise.all([chatCounts(ctx, _id), preparedRepos(ctx, _id)]);
+      const [counts, repos] = await Promise.all([chatCounts(ctx, computer), preparedRepos(ctx, _id)]);
       return {
         _id,
         name,

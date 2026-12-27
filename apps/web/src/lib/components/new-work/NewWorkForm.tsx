@@ -645,7 +645,8 @@ export function NewWorkForm({
   const computers = useQuery(api.computers.list, {});
   const defaultChoice = useQuery(api.computers.defaultChoice, {});
   const now = useNow(COMPUTER_CLOCK_MS);
-  const place = canUseComputer ? livePlace(pickedPlace, computers, defaultChoice, now) : IN_CLOUD;
+  const knownPlace = canUseComputer ? livePlace(pickedPlace, computers, defaultChoice, now) : IN_CLOUD;
+  const place = knownPlace ?? IN_CLOUD;
   const inOwnFolder = place.kind === "computer" && place.folder !== null;
   const stackOnPrNumber =
     stack !== null && !inOwnFolder && baseBranch === stack.headRef
@@ -853,7 +854,8 @@ export function NewWorkForm({
     setTagSearch("");
   };
 
-  const canSubmit = busy === null && !!description.trim() && !!displayBaseBranch;
+  const canSubmit =
+    busy === null && !!description.trim() && !!displayBaseBranch && knownPlace !== null;
 
   useShortcut("submitComposerForm", (e) => {
     e.preventDefault();

@@ -281,7 +281,7 @@ export function choiceOfPlace(place: RunPlace): ComputerChoice {
 
 /**
  * The picked place, or the cloud while no computer can take the chat. Before the
- * person picks (null), it is their default. A picked computer that is offline
+ * person picks (null), it is their default, and null while that still loads. A picked computer that is offline
  * stays: the chat waits for it. So does a picked folder, which is only there.
  */
 export function livePlace(
@@ -289,8 +289,9 @@ export function livePlace(
   computers: ReadonlyArray<ComputerFacts & { _id: Id<"computers"> }> | undefined,
   defaultChoice: ComputerChoice | undefined,
   now: number,
-): RunPlace {
-  if (computers === undefined) return picked ?? IN_CLOUD;
+): RunPlace | null {
+  if (computers === undefined) return picked;
+  if (picked === null && defaultChoice === undefined) return null;
   const place = picked ?? placeOfChoice(defaultChoice ?? null);
   if (place.kind === "cloud") return place;
   if (place.kind === "anyComputer") return leastLoaded(computers, now) ? place : IN_CLOUD;
