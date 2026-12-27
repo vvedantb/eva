@@ -7,20 +7,30 @@ import { checkBuildTypes } from "./check-build-types.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 checkBuildTypes(`${root}computer-runner/tsconfig.json`);
 
-const { outputFiles } = await esbuild.build({
-  absWorkingDir: root,
-  entryPoints: ["computer-runner/index.ts"],
-  bundle: true,
-  minify: true,
-  platform: "node",
-  target: "node24",
-  format: "esm",
-  banner: { js: "import{createRequire}from'node:module';const require=createRequire(import.meta.url);" },
-  write: false,
-  define: { RUNNER_VERSION: '"__RUNNER_VERSION__"' },
+async function bundle(entryPoint, define) {
+  const { outputFiles } = await esbuild.build({
+    absWorkingDir: root,
+    entryPoints: [entryPoint],
+    bundle: true,
+    minify: true,
+    platform: "node",
+    target: "node24",
+    format: "esm",
+    banner: { js: "import{createRequire}from'node:module';const require=createRequire(import.meta.url);" },
+    write: false,
+    define,
+  });
+  return outputFiles[0].text;
+}
+const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+
+const unversioned = await bundle("computer-runner/index.ts", { RUNNER_VERSION: '"__RUNNER_VERSION__"' });
+const version = sha256(unversioned).slice(0, 12);
+const code = unversioned.replaceAll("__RUNNER_VERSION__", version);
+const loader = await bundle("computer-runner/loader.ts", {
+  RUNNER_VERSION: JSON.stringify(version),
+  RUNNER_SHA256: JSON.stringify(sha256(code)),
 });
-const code = outputFiles[0].text;
-const version = createHash("sha256").update(code).digest("hex").slice(0, 12);
 
 const out = `${root}convex/_computers/`;
 mkdirSync(out, { recursive: true });
@@ -30,7 +40,7 @@ writeFileSync(
 );
 writeFileSync(
   `${out}runnerScript.generated.ts`,
-  `export const COMPUTER_RUNNER_SCRIPT = ${JSON.stringify(code.replaceAll("__RUNNER_VERSION__", version))};\n`,
+  `export const COMPUTER_RUNNER_LOADER = ${JSON.stringify(loader)};\nexport const COMPUTER_RUNNER_SCRIPT = ${JSON.stringify(code)};\n`,
 );
 
 const SETUP_FILES = {
@@ -42,11 +52,11 @@ const SETUP_FILES = {
 const scripts = Object.fromEntries(
   Object.entries(SETUP_FILES).map(([name, file]) => [
     name,
-    readFileSync(`${root}computer-setup/${file}`, "utf8"),
+    readFileSync(`${root}computer-setup/${file}`, "utf8").replace(/\r\n?/g, "\n"),
   ]),
 );
 writeFileSync(
   `${out}setupScripts.generated.ts`,
   `export const SETUP_SCRIPTS = ${JSON.stringify(scripts, null, 2)};\n`,
 );
-console.log(`Computer runner ${version}: ${code.length} bytes`);
+console.log(`Computer runner ${version}: ${code.length} bytes, loader ${loader.length} bytes`);

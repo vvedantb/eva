@@ -316,12 +316,15 @@ describe("chats on a person's own computer", () => {
     expect((await only())?.connector).toBeUndefined();
 
     await t.mutation(api.computers.heartbeat, { token: TOKEN, usage, connectorVersion: "old" });
-    expect(await only()).toMatchObject({ usage, connector: { version: "old", isNewest: false } });
+    expect(await only()).toMatchObject({ usage, connector: { version: "old", update: "waiting" } });
 
     const inbox = await t.query(api.computers.inbox, { token: TOKEN });
     if (inbox?.kind !== "linked") throw new Error("Not linked");
+    const refused = { token: TOKEN, connectorVersion: "old", refusedVersion: inbox.version };
+    await t.mutation(api.computers.heartbeat, refused);
+    expect((await only())?.connector?.update).toBe("failed");
     await t.mutation(api.computers.heartbeat, { token: TOKEN, connectorVersion: inbox.version });
-    expect((await only())?.connector?.isNewest).toBe(true);
+    expect((await only())?.connector?.update).toBe("none");
   });
 
   test("the New dialog starts on the default computer only while that is online", async () => {

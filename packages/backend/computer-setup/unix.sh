@@ -52,6 +52,38 @@ UNIT
   as_root systemctl enable --now eva-awake >/dev/null 2>&1 || true
 }
 
+# The same for a Mac, as the person and not as root. The Mac still sleeps when
+# its lid closes: only an administrator can change that.
+stay_awake_mac() {
+  agent=dev.eva.awake
+  plist="$HOME/Library/LaunchAgents/$agent.plist"
+  cat >"$mac_folder/awake.new" <<'AWAKE'
+folder="$HOME/Library/Eva"
+until [ -f "$folder/removed" ]; do
+  # Each hold is longer than the wait, so that no gap lets the Mac sleep.
+  if pmset -g batt | grep -q 'AC Power'; then caffeinate -is -t 30 & fi
+  sleep 15
+done
+rm -rf "$folder" "$HOME/Library/LaunchAgents/dev.eva.awake.plist"
+launchctl bootout "gui/$(id -u)/dev.eva.awake"
+AWAKE
+  # Not written in place, because the script of an earlier set-up can be running.
+  mv "$mac_folder/awake.new" "$mac_folder/awake.sh"
+  mkdir -p "$HOME/Library/LaunchAgents"
+  cat >"$plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$agent</string>
+<key>ProgramArguments</key><array><string>/bin/sh</string><string>$mac_folder/awake.sh</string></array>
+<key>RunAtLoad</key><true/>
+</dict></plist>
+PLIST
+  # Without a signed-in desktop, as over SSH, it starts at the next sign-in.
+  launchctl print "gui/$(id -u)/$agent" >/dev/null 2>&1 ||
+    launchctl bootstrap "gui/$(id -u)" "$plist" >/dev/null 2>&1 || true
+}
+
 # In a function, so that no step can read the rest of this script as its input.
 main() {
   echo '- Installing Docker'
@@ -66,14 +98,16 @@ main() {
       # Eva shows a set-up without news as stopped, and this one waits for a person.
       until docker info >/dev/null 2>&1; do report; sleep 15; done
     fi
-    mount=
+    mac_folder="$HOME/Library/Eva"
+    mkdir -p "$mac_folder"
+    mount="$mac_folder"
   else
     docker='as_root docker'
     command -v docker >/dev/null || curl -fsSL https://get.docker.com | as_root sh >/dev/null || fail 'Docker did not install.'
     if [ -d /run/systemd/system ]; then as_root systemctl enable --now docker >/dev/null 2>&1 || true; fi
     $docker info >/dev/null 2>&1 || fail 'Docker does not run. Start it, then run the command again.'
     as_root mkdir -p /var/lib/eva
-    mount='-v /var/lib/eva:/eva'
+    mount=/var/lib/eva
   fi
 
   # The connector had this name before a computer could be linked to several Evas.
@@ -86,10 +120,15 @@ main() {
   echo '- Connecting to Eva'
   report
   $docker rm -f __CONNECTOR__ >/dev/null 2>&1 || true
-  output=$($docker run $mount __RUN_ARGS__ 2>&1) || fail "The connector did not start. $output"
+  output=$($docker run -v "$mount:/eva" __RUN_ARGS__ 2>&1) || fail "The connector did not start. $output"
   # Another Eva can have ended its link just before this one was there.
-  [ -z "$mount" ] || as_root rm -f /var/lib/eva/removed
-  if [ -d /run/systemd/system ]; then stay_awake; fi
+  if [ "$(uname)" = Darwin ]; then
+    rm -f "$mount/removed"
+    stay_awake_mac
+  else
+    as_root rm -f "$mount/removed"
+    if [ -d /run/systemd/system ]; then stay_awake; fi
+  fi
   echo 'Done. Eva shows this computer as Online after some minutes.'
 }
 

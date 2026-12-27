@@ -5,6 +5,7 @@ import {
   NEW_COMPUTER_NAME,
   hashComputerToken,
 } from "@eva/shared/computerProtocol";
+import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
@@ -58,6 +59,13 @@ async function computersOf(
     .take(100);
 }
 
+function connectorOf({ connectorVersion: version, refusedVersion }: Doc<"computers">) {
+  if (version === undefined) return undefined;
+  if (version === COMPUTER_RUNNER_VERSION) return { version, update: "none" as const };
+  const update = refusedVersion === COMPUTER_RUNNER_VERSION ? ("failed" as const) : ("waiting" as const);
+  return { version, update };
+}
+
 /** The signed-in person's own computers. Nobody else can see them. */
 export const list = authQuery({
   args: {},
@@ -69,7 +77,12 @@ export const list = authQuery({
       setup: computerFields.setup,
       lastSeenAt: v.optional(v.number()),
       usage: computerFields.usage,
-      connector: v.optional(v.object({ version: v.string(), isNewest: v.boolean() })),
+      connector: v.optional(
+        v.object({
+          version: v.string(),
+          update: v.union(v.literal("none"), v.literal("waiting"), v.literal("failed")),
+        }),
+      ),
       isDefault: v.boolean(),
       createdAt: v.number(),
       folders: computerFields.folders,
@@ -80,23 +93,21 @@ export const list = authQuery({
       computersOf(ctx.db, ctx.userId),
       ctx.db.get(ctx.userId),
     ]);
-    return rows.map(
-      ({ _id, name, system, setup, lastSeenAt, usage, connectorVersion: version, createdAt, folders }) => ({
+    return rows.map((computer) => {
+      const { _id, name, system, setup, lastSeenAt, usage, createdAt, folders } = computer;
+      return {
         _id,
         name,
         system,
         setup,
         lastSeenAt,
         usage,
-        connector:
-          version === undefined
-            ? undefined
-            : { version, isNewest: version === COMPUTER_RUNNER_VERSION },
+        connector: connectorOf(computer),
         isDefault: _id === user?.defaultComputerId,
         createdAt,
         folders,
-      }),
-    );
+      };
+    });
   },
 });
 
@@ -194,7 +205,14 @@ async function chatsAwakeOn(
   return perStatus.flat();
 }
 
-async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash }: Doc<"computers">): Promise<void> {
+async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash, tunnel }: Doc<"computers">): Promise<void> {
+  if (tunnel) {
+    const { accountId, tunnelId } = tunnel;
+    await ctx.scheduler.runAfter(0, internal.computersNode.closeTunnel, {
+      computerId: _id,
+      tunnel: { accountId, tunnelId },
+    });
+  }
   await ctx.db.insert("removedComputers", { tokenHash, computerId: _id });
   await ctx.db.delete(_id);
 }
@@ -273,6 +291,7 @@ export const inbox = query({
       kind: v.literal("linked"),
       computerId: v.string(),
       version: v.string(),
+      tunnel: v.optional(v.bytes()),
       commands: v.array(
         v.object({ id: v.id("computerCommands"), request: v.bytes() }),
       ),
@@ -300,6 +319,7 @@ export const inbox = query({
       kind: "linked" as const,
       computerId: computer._id,
       version: COMPUTER_RUNNER_VERSION,
+      tunnel: computer.tunnel?.sealedKey,
       commands: waiting.map(({ _id, request }) => ({ id: _id, request })),
     };
   },
@@ -376,11 +396,17 @@ export const heartbeat = mutation({
     setup: computerFields.setup,
     connectorVersion: computerFields.connectorVersion,
     usage: computerFields.usage,
+    refusedVersion: computerFields.refusedVersion,
   },
   returns: v.array(v.string()),
-  handler: async (ctx, { token, ...report }) => {
+  handler: async (ctx, { token, ...rest }) => {
     const computer = await byToken(ctx.db, token);
     if (!computer) return [];
+    const { connectorVersion, usage, refusedVersion } = rest;
+    const report = { ...rest, connectorVersion, usage, refusedVersion };
+    if (report.refusedVersion && report.refusedVersion !== computer.refusedVersion) {
+      console.error(`[computers] ${computer._id} went back from connector version ${report.refusedVersion}`);
+    }
     const wasOnline = Date.now() - (computer.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
     const wasUsable = computer.setup?.kind === "ready" && wasOnline;
     await ctx.db.patch(computer._id, { ...report, lastSeenAt: Date.now() });

@@ -21,7 +21,7 @@ export interface ComputerFacts {
     | { kind: "ready" }
     | { kind: "failed"; error: string };
   usage?: { cpuPercent: number; memoryUsedGb: number; diskUsedGb?: number };
-  connector?: { version: string; isNewest: boolean };
+  connector?: { version: string; update: "none" | "waiting" | "failed" };
 }
 
 export type ComputerStatus =
@@ -101,6 +101,12 @@ export function computerStats(
   ];
 }
 
+const CONNECTOR_UPDATE_LABELS = {
+  none: "up to date",
+  waiting: "update waiting",
+  failed: "update failed",
+};
+
 export function computerSystemLabel(computer: ComputerFacts, now: number): string | undefined {
   const { system, usage, connector } = computer;
   if (!system) return undefined;
@@ -110,7 +116,7 @@ export function computerSystemLabel(computer: ComputerFacts, now: number): strin
     ...(usage && isOnline(computer, now) ? [] : [`${system.memoryGb} GB`]),
     ...(connector
       ? [
-          `eva-runner ${connector.version.slice(0, 7)} (${connector.isNewest ? "up to date" : "update waiting"})`,
+          `eva-runner ${connector.version.slice(0, 7)} (${CONNECTOR_UPDATE_LABELS[connector.update]})`,
         ]
       : []),
   ].join(" · ");

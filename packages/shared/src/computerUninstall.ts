@@ -7,6 +7,7 @@ const UNIX = [
   "for n in $($d network ls -qf label=eva.computer); do $d network rm $n; done",
   'for i in $($d images --format "{{.Repository}}:{{.Tag}}" "eva-chat-*"); do $d rmi -f $i; done',
   "[ ! -d /var/lib/eva ] || sudo touch /var/lib/eva/removed",
+  '[ ! -d "$HOME/Library/Eva" ] || touch "$HOME/Library/Eva/removed"',
 ].join("; ");
 
 /**

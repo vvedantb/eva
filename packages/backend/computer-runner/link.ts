@@ -34,8 +34,8 @@ export async function takeLinkName(call: Call, self: string): Promise<void> {
 }
 
 /**
- * The last link to end tells the computer to undo the set-up; macOS has nothing
- * to undo. Each link gives up its name before it looks, so that of two links
+ * The last link to end tells the computer to undo the set-up. A Mac from before
+ * it had something to undo has no folder. Each link gives up its name before it looks, so that of two links
  * that end together at least one sees that no other is left.
  */
 export async function endLink(call: Call, self: string): Promise<void> {
