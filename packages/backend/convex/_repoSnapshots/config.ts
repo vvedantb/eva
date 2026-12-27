@@ -312,6 +312,7 @@ export const setBaseSnapshotId = internalMutation({
     buildId: v.optional(v.id("snapshotBuilds")),
     repoSnapshotId: v.id("repoSnapshots"),
     baseSnapshotId: v.string(),
+    contents: v.optional(v.union(preparedContentsValidator, v.null())),
   },
   returns: publicationResult,
   handler: async (ctx, args) => {
@@ -331,6 +332,14 @@ export const setBaseSnapshotId = internalMutation({
       otherBaseSnapshotIds: others.length > 0 ? others : undefined,
       updatedAt: Date.now(),
     });
+    const repo = args.contents === undefined ? null : await ctx.db.get(config.repoId);
+    if (repo) {
+      await recordPreparedContents(ctx, {
+        repoId: repo._id,
+        commands: await currentSeedFingerprint(ctx.db, repo),
+        contents: args.contents ?? null,
+      });
+    }
     return { kind: "published" as const, previous };
   },
 });

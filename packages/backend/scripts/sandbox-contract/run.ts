@@ -14,6 +14,7 @@ import {
 import { SANDBOX_TAG } from "../../convex/_sandbox/tags";
 import { READ_CONTENTS_COMMAND, TOOLS, parseContents, recordContentsLines } from "../../convex/_repoSnapshots/contents";
 import { INSTALL_CLAUDE_PLUGINS } from "../../convex/_sandbox_runtime/agentTools";
+import { dependencyInstallCommand } from "../../convex/_sandbox_runtime/git";
 import { bootstrapDocker } from "../../convex/_sandbox_runtime/helpers";
 import { isSandboxGoneError } from "../../convex/_sandbox_runtime/sandboxErrors";
 import { ensureSwapFile, releaseSwapFile } from "../../convex/_sandbox_runtime/swap";
@@ -122,10 +123,17 @@ async function commands(handle: SandboxHandle) {
   });
   await expect("node, npm and corepack work, also with sudo", async () =>
     same(await out(handle, "for c in 'node -v' 'npm -v' 'corepack -v' 'sudo npm -v'; do $c >/dev/null 2>&1 && echo ok; done"), "ok\nok\nok\nok"));
-  await expect("the user installs global npm packages, as Eva's clone step does", async () =>
-    same((await out(handle, "npm install -g pnpm && npm install -g yarn && pnpm -v >/dev/null && yarn -v >/dev/null && echo ok", 90)).split("\n").at(-1), "ok"));
+  await expect("the user installs global npm packages, and Eva's clone step finds pnpm and yarn", async () =>
+    same((await out(handle, `npm install -g semver && semver 1.2.3 && ${["pnpm", "yarn"].map((pm) => dependencyInstallCommand(pm, "/tmp").split(" && ")[0]).join(" && ")} && pnpm -v >/dev/null && yarn -v >/dev/null && echo ok`, 90)).split("\n").at(-1), "ok"));
   await expect("the workspace, home and /tmp have at least 25 GB free", async () =>
     same(await out(handle, "df -Pm /tmp/repo $HOME /vercel/sandbox /tmp | awk 'NR>1 && $4 < 25000 {print $6}'"), ""));
+  if (onComputer) {
+    await expect("the comparison with the cloud does not start docker", async () => {
+      await handle.exec(recordContentsLines("/tmp/repo").join("\n"), { timeoutSeconds: 130 });
+      const contents = parseContents(await out(handle, READ_CONTENTS_COMMAND));
+      return same(`${JSON.stringify(contents?.containers)} ${await out(handle, "pgrep -x dockerd || echo none")}`, "[] none");
+    });
+  }
   await expect("docker runs without sudo", async () => {
     if (!onComputer && !(await bootstrapDocker(handle))) return "docker did not start";
     return (await out(handle, "docker run --rm hello-world 2>&1", 90)).includes("Hello from Docker");

@@ -956,12 +956,14 @@ export async function normalizeSnapshotWorktree(
   );
 }
 
+const installedOnce = (tool: string) => `{ command -v ${tool} >/dev/null || npm install -g ${tool}; }`;
+
 export function dependencyInstallCommand(pm: string, dir: string): string {
   if (pm === "pnpm") {
-    return `npm install -g pnpm && cd ${dir} && pnpm install --config.confirm-modules-purge=false`;
+    return `${installedOnce(pm)} && cd ${dir} && pnpm install --config.confirm-modules-purge=false`;
   }
   if (pm === "yarn") {
-    return `npm install -g yarn && cd ${dir} && yarn install`;
+    return `${installedOnce(pm)} && cd ${dir} && yarn install`;
   }
   return `cd ${dir} && npm install`;
 }

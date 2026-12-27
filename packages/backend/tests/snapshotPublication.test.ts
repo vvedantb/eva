@@ -140,6 +140,13 @@ test("only the latest running build can publish, including during rollout", asyn
   }
 });
 
+test("an app without a seeded snapshot records what its base snapshot has", async () => {
+  const { t, repoId, repoSnapshotId, buildId } = await fixture();
+  const contents = { tools: [], containers: [], tables: [{ name: "orders", rows: 5 }] };
+  await t.mutation(internal.repoSnapshots.setBaseSnapshotId, { buildId, repoSnapshotId, baseSnapshotId: "base-2", contents });
+  expect(await t.run((ctx) => ctx.db.query("preparedContents").collect())).toMatchObject([{ repoId, ...contents }]);
+});
+
 test("a build on another provider keeps the base snapshot that sibling apps boot from", async () => {
   const { t, repoId, repoSnapshotId, buildId } = await fixture();
   const siblingId = await t.run(async (ctx) => {

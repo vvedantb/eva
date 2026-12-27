@@ -633,7 +633,7 @@ export const triggerSeededSnapshot = internalAction({
     const client = getSandboxClient(credentials);
     const handle = await client.get(args.sandboxId);
     await releaseSwapFile(handle);
-    const contents = parseContents(await execHandle(handle, READ_CONTENTS_COMMAND, 30));
+    const contents = await execHandle(handle, READ_CONTENTS_COMMAND, 30).then(parseContents, () => null);
     const { snapshotId } = await handle.createSnapshot({
       name: args.seededName,
     });

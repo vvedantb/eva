@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import { computeStartupFingerprint } from "../_evaConfig/config";
 import { differencesFromCloud, type PreparedContents } from "./contents";
 
 const COMPARABLE_FOR_MS = 14 * 24 * 60 * 60_000;
@@ -32,7 +33,7 @@ export async function forgetPreparedContents(
  */
 export async function recordPreparedContents(
   ctx: MutationCtx,
-  { contents, ...place }: {
+  { contents, commands, ...place }: {
     repoId: Id<"githubRepos">;
     computerId?: Id<"computers">;
     commands: string;
@@ -42,7 +43,13 @@ export async function recordPreparedContents(
   const previous = await contentsOf(ctx.db, place.repoId, place.computerId);
   if (previous) await ctx.db.delete(previous._id);
   if (contents) {
-    await ctx.db.insert("preparedContents", { ...place, ...contents, recordedAt: Date.now() });
+    const repo = await ctx.db.get(place.repoId);
+    await ctx.db.insert("preparedContents", {
+      ...place,
+      ...contents,
+      commands: `${commands}:${computeStartupFingerprint(repo?.startupCommands ?? [])}`,
+      recordedAt: Date.now(),
+    });
   }
   const cloud = await contentsOf(ctx.db, place.repoId, undefined);
   const copies = await ctx.db

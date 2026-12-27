@@ -6,6 +6,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { internal } from "./_generated/api";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { chatsAwakeOn } from "./_computers/access";
+import { awaitsUpdate } from "./_computers/connector";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
 import { computeSeedFingerprint } from "./_evaConfig/config";
 import { hasRepoAccess } from "./functions";
@@ -148,7 +149,7 @@ export const holdFirstChat = internalMutation({
     if (!awaited) return false;
     const { repo, computer, row } = awaited;
     const place = { computerId: computer._id, repoId: repo._id };
-    if (isOnline(computer) && !(await isBuilding(ctx, computer._id))) {
+    if (isOnline(computer) && !awaitsUpdate(computer) && !(await isBuilding(ctx, computer._id))) {
       const next = row ?? (await ctx.db.get(await askForFirst(ctx, place)));
       if (next) await startBuild(ctx, next);
     }
@@ -241,7 +242,7 @@ export const advanceComputer = internalMutation({
       if (step === "ready to build") next.push(row);
     }
     const [first] = next;
-    if (building || !first || !(await isQuiet(ctx, computerId))) return null;
+    if (building || !first || awaitsUpdate(computer) || !(await isQuiet(ctx, computerId))) return null;
     await startBuild(ctx, first);
     return null;
   },

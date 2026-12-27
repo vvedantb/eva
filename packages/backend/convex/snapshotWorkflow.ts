@@ -199,7 +199,7 @@ export const snapshotBuildWorkflow = workflow.define({
           chunk:
             "[base image] prep complete; capturing the sandbox filesystem into a snapshot (usually ~6m)...\n",
         });
-        const { snapshotId: effectiveBaseId } = await step.runAction(
+        const { snapshotId: effectiveBaseId, contents } = await step.runAction(
           internal.snapshotActions.triggerSeededSnapshot,
           {
             repoId: appRepoId,
@@ -256,6 +256,7 @@ export const snapshotBuildWorkflow = workflow.define({
             ...ownership,
             repoSnapshotId: args.repoSnapshotId,
             baseSnapshotId: effectiveBaseId,
+            ...(hasStopCommands ? {} : { contents }),
           },
         );
         if (publication?.kind === "rejected") {

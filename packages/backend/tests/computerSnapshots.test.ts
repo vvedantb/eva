@@ -5,6 +5,7 @@ import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import type { PreparedContents } from "../convex/_repoSnapshots/contents";
 import schema from "../convex/schema";
+import { COMPUTER_RUNNER_VERSION } from "../convex/_computers/runnerVersion.generated";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
 
@@ -181,6 +182,22 @@ describe("repos that a person's computer prepares", () => {
     };
     expect(await nextChatAfterTwoDays()).toBe("idle");
     expect(await nextChatAfterTwoDays("a start command failed")).toBe("waiting");
+  });
+
+  test("a computer updates its connector first, because the new one brings a new image", async () => {
+    const { t, computerId, sessionId, row, rows, chatEnds, newChat, advance } = await fixture();
+    const connector = (connectorVersion: string, refusedVersion?: string) =>
+      t.run((ctx) => ctx.db.patch(computerId, { connectorVersion, refusedVersion }));
+    await connector("old");
+    expect(await t.mutation(internal.computerSnapshots.holdFirstChat, { sessionId, startAttempt: 1 })).toBe(true);
+    expect(await rows()).toHaveLength(0);
+    await newChat();
+    await chatEnds();
+    await advance();
+    expect((await row()).build.kind).toBe("waiting");
+    await connector("old", COMPUTER_RUNNER_VERSION);
+    await advance();
+    expect((await row()).build.kind).toBe("running");
   });
 
   test("a computer builds one repo at a time", async () => {
