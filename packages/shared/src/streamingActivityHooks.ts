@@ -1,6 +1,6 @@
 // oxlint-disable-next-line vvedantb/no-manual-memo -- The compiler skips a hook made in a factory, and useQueries loops on an unstable argument.
 import { useMemo, useState } from "react";
-import { api, type Id } from "@eva/backend";
+import { api } from "@eva/backend";
 import type {
   RequestForQueries,
   useQueries as convexUseQueries,
@@ -17,7 +17,7 @@ type ChunkResults = ReturnType<typeof convexUseQueries>;
 type StreamingActivity = FunctionReturnType<typeof api.streaming.get>;
 
 function chunkQueries(
-  chunkIds: ReadonlyArray<Id<"streamingActivityChunks">> | undefined,
+  chunkIds: NonNullable<FunctionReturnType<typeof api.streaming.live>>["chunkIds"] | undefined,
 ): RequestForQueries {
   return Object.fromEntries(
     (chunkIds ?? []).map((chunkId) => [

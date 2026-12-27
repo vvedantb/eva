@@ -140,6 +140,7 @@ export const deleteRepoStep = internalMutation({
             }
           }
           for (const chat of chats) {
+            if (chat.agentRosterId) await ctx.db.delete(chat.agentRosterId);
             await ctx.db.delete(chat._id);
             deleted++;
           }

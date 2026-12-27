@@ -601,6 +601,7 @@ export const pinnedQuestionValidator = v.object({
 });
 
 export const sessionChatFields = {
+  agentRosterId: v.optional(v.id("chatAgentRosters")),
   sessionId: v.id("sessions"),
   repoId: v.id("githubRepos"),
   userId: v.id("users"),

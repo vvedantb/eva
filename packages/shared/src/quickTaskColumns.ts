@@ -42,8 +42,8 @@ export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | unde
   const countArgs = BOARD_COLUMNS.flatMap((status) => {
     const args = argsFor(status);
     const { status: phase, rows } = column(status);
-    const isPartialBelowCap = phase !== "loading" && phase !== "done" && rows.length <= QUICK_TASK_COUNT_CAP;
-    if (!args || !isPartialBelowCap) return [];
+    const loadedRowsSettleCount = phase === "done" || rows.length > QUICK_TASK_COUNT_CAP;
+    if (!args || phase === "loading" || loadedRowsSettleCount) return [];
     return [{ status, args }];
   });
   const countKeys = new Map<string, string>(countArgs.map(({ status, args }) => [status, `${countName}:${JSON.stringify(args)}`]));

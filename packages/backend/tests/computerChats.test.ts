@@ -121,6 +121,20 @@ describe("chats on a person's own computer", () => {
     expect(await t.mutation(api.computers.heartbeat, beat)).toEqual([]);
   });
 
+  test("a sandbox on a computer that is off is deleted later, unless the computer was removed", async () => {
+    const { t, owner, repoId, computerId, sandboxId } = await fixture();
+    const target = { sandboxId, repoId };
+    const tries = async () => {
+      const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+      return jobs.filter(({ name }) => name === "sandbox:deleteSandbox").map(({ args }) => args[0]);
+    };
+    await t.action(internal.sandbox.deleteSandbox, target);
+    expect(await tries()).toEqual([target]);
+    await owner.mutation(api.computers.remove, { computerId });
+    await t.action(internal.sandbox.deleteSandbox, target);
+    expect(await tries()).toEqual([target]);
+  });
+
   test("a teammate opens the cloud chat but cannot see, open or drive the computer one", async () => {
     const { owner, teammate, repoId, sandboxId, onComputer, inCloud, chatId } = await fixture();
     expect((await owner.query(api.sessions.get, { id: onComputer }))?.title).toBe("Local");

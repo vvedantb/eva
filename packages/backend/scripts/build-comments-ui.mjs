@@ -175,6 +175,56 @@ const appResolution = {
   },
 };
 
+const ICON_BARRELS = /^@vvedantb\/ui\/icons$|\/icons\/set\/index\.js$/;
+const IMPORT = /import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g;
+
+function barrelExports(path, found = new Map()) {
+  dependencies.add(path);
+  for (const [, specifiers, from] of readFileSync(path, "utf8")
+    .matchAll(/^export (?:\{([^}]+)\}|\*) from ["'](\.[^"']+)["']/gm)) {
+    const target = join(dirname(path), from);
+    if (!specifiers) {
+      barrelExports(target, found);
+      continue;
+    }
+    for (const specifier of specifiers.split(",")) {
+      const [local, name = local] = specifier.trim().split(/\s+as\s+/);
+      if (local) found.set(name, `export { ${specifier.trim()} } from ${JSON.stringify(target)};`);
+    }
+  }
+  return found;
+}
+
+const namedIcons = {
+  name: "named-icons",
+  setup(build) {
+    const barrels = new Map();
+    build.onResolve({ filter: ICON_BARRELS }, async args => {
+      if (args.pluginData === "icons" || args.namespace !== "file" || !args.importer) return;
+      const text = readFileSync(args.importer, "utf8");
+      const imports = [...text.matchAll(IMPORT)].filter(match => match[2] === args.path);
+      if (!imports.length || imports.length !== text.split(args.path).length - 1) return;
+      const names = [...new Set(imports.flatMap(match => match[1].split(",")
+        .map(item => item.trim().split(/\s+/)[0]).filter(name => name && name !== "type")))].toSorted();
+      const barrel = await build.resolve(args.path, { importer: args.importer, resolveDir: args.resolveDir, kind: args.kind, pluginData: "icons" });
+      if (barrel.errors.length || !/\.m?js$/.test(barrel.path)) return;
+      if (!barrels.has(barrel.path)) barrels.set(barrel.path, barrelExports(barrel.path));
+      const lines = barrels.get(barrel.path);
+      if (!names.length || !names.every(name => lines.has(name))) return;
+      return {
+        path: barrel.path + ":" + names.join(","),
+        namespace: "icons",
+        sideEffects: false,
+        pluginData: {
+          contents: [...new Set(names.map(name => lines.get(name)))].join("\n"),
+          resolveDir: dirname(barrel.path),
+        },
+      };
+    });
+    build.onLoad({ filter: /.*/, namespace: "icons" }, args => args.pluginData);
+  },
+};
+
 const embedCss = {
   name: "embed-css",
   setup(build) {
@@ -216,7 +266,7 @@ function bundle(external, plugins = []) {
       "import.meta.env.MODE": '"production"',
     },
     loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
-    plugins: [...plugins, embedCss, radixPortal, radixOutsidePress, radixEscape, staticMotion, appResolution],
+    plugins: [...plugins, embedCss, radixPortal, radixOutsidePress, radixEscape, staticMotion, namedIcons, appResolution],
     logLevel: "warning",
   });
 }

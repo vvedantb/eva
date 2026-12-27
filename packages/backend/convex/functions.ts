@@ -444,8 +444,8 @@ export const { authQuery, authMutation, authAction } = createAuthFunctions({
 });
 
 /**
- * Keep live lists independent of unrelated profile changes. Clerk rebindings
- * synchronously remove this scope. A missing row falls back to normal auth.
+ * Keeps live lists independent of unrelated profile changes. Clerk rebindings
+ * synchronously remove the scope row; a missing row falls back to normal auth.
  */
 export const scopedListQuery = customQuery(query, customCtx(async (ctx) => {
   assertNotInMaintenance();

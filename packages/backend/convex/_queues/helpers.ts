@@ -34,6 +34,7 @@ import { takeWaitingBriefs } from "./joinBriefs";
 import { reclaimQueuedAttachments } from "./attachments";
 import {
   backgroundAgentsExpireAt,
+  chatAgents,
   runningBackgroundAgents,
 } from "../_sessions/backgroundAgents";
 import type { BackgroundAgentEntry } from "../_validators/tableFields";
@@ -106,7 +107,7 @@ type ChatQueueConfig<TId extends ChatQueueId, TEntity, TPrepared> = {
   activityParentId: (entity: TEntity, id: TId) => string;
   sandboxState: (entity: TEntity) => QueueSandboxState;
   wakeSandbox: (ctx: MutationCtx, entity: TEntity) => Promise<void>;
-  backgroundAgents: (entity: TEntity) => BackgroundAgentEntry[] | undefined;
+  backgroundAgents: (entity: TEntity, ctx: MutationCtx) => Promise<BackgroundAgentEntry[] | undefined>;
   syntheticTurnMessageId: (entity: TEntity) => Id<"messages"> | undefined;
   queueHeldAt: (entity: TEntity) => number | undefined;
   streamingEntityId: (id: TId) => string;
@@ -170,7 +171,7 @@ async function isSurfaceBusy<TId extends ChatQueueId, TEntity, TPrepared>(
   }
   if (
     config.sandboxState(entity) === "awake" &&
-    runningBackgroundAgents(config.backgroundAgents(entity), Date.now())
+    runningBackgroundAgents(await config.backgroundAgents(entity, ctx), Date.now())
       .length > 0
   ) {
     return true;
@@ -197,7 +198,7 @@ async function scheduleDrainAtBackgroundAgentExpiry<
   if (config.sandboxState(entity) !== "awake") return;
   const now = Date.now();
   const expiresAt = backgroundAgentsExpireAt(
-    config.backgroundAgents(entity),
+    await config.backgroundAgents(entity, ctx),
     now,
   );
   if (expiresAt === null) return;
@@ -513,7 +514,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
   activityParentId: ({ session }) => String(session._id),
   sandboxState: ({ session }) => sandboxStateFromStatus(session.status),
   wakeSandbox: (ctx, { session }) => requestSessionSandboxStart(ctx, session),
-  backgroundAgents: ({ chat }) => chat.backgroundAgents,
+  backgroundAgents: ({ chat }, ctx) => chatAgents(ctx.db, chat),
   syntheticTurnMessageId: ({ chat }) => chat.syntheticTurnMessageId,
   queueHeldAt: ({ chat }) => chat.queueHeldAt,
   streamingEntityId: (id) => sessionChatStreamingEntityId(id),

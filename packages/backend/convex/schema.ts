@@ -1,3 +1,4 @@
+import { backgroundAgentEntryValidator } from "./_validators/tableFields";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
@@ -83,9 +84,9 @@ import {
   routedMessageFields,
 } from "./validators";
 
-const streamingChunks = v.optional(v.array(
+const streamingChunks = v.array(
   v.object({ id: v.id("streamingActivityChunks"), hash: v.string() }),
-));
+);
 
 const schema = defineSchema({
   performanceSamples: defineTable({
@@ -319,6 +320,7 @@ const schema = defineSchema({
     .index("by_preview_of", ["previewOf"])
     .index("by_branch", ["branchName"])
     .index("by_repo_and_legacy_task_number", ["repoId", "legacyTaskNumber"]),
+  chatAgentRosters: defineTable({ agents: v.array(backgroundAgentEntryValidator) }),
   sessionChats: defineTable(sessionChatFields)
     .index("by_session", ["sessionId"])
     .index("by_repo", ["repoId"]),
@@ -399,9 +401,11 @@ const schema = defineSchema({
     currentContent: v.optional(v.string()),
     pendingQuestion: v.optional(v.string()),
     lastUpdatedAt: v.optional(v.number()),
-    chunks: streamingChunks,
-    contentChunks: streamingChunks,
+    chunks: v.optional(streamingChunks),
+    chunkPages: v.optional(v.array(v.object({ id: v.id("streamingChunkPages"), hash: v.string() }))),
+    contentChunks: v.optional(streamingChunks),
   }).index("by_entity", ["entityId"]),
+  streamingChunkPages: defineTable({ entityId: v.string(), chunks: streamingChunks }),
   streamingActivityChunks: defineTable({
     entityId: v.string(),
     steps: v.string(),

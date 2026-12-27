@@ -39,7 +39,7 @@ export async function chatTurnFlagsForRepos(
       [...new Set(repoIds)].map((repoId) => openActivity(db, { repoId })),
     )
   ).flat();
-  return flagsForTurns(db, turns);
+  return sessionOnlyFlags(db, turns);
 }
 
 export async function chatTurnFlagsForSessions(
@@ -54,10 +54,10 @@ export async function chatTurnFlagsForSessions(
       sessionIds.map((sessionId) => openActivity(db, { sessionId })),
     )
   ).flat();
-  return flagsForTurns(db, turns);
+  return sessionOnlyFlags(db, turns);
 }
 
-async function flagsForTurns(db: DatabaseReader, turns: OpenActivity[]) {
+async function sessionOnlyFlags(db: DatabaseReader, turns: OpenActivity[]) {
   const asking = await askingTurns(db, turns);
   return { openIds: turnIds(turns), awaitingAnswerIds: turnIds(asking) };
 }
