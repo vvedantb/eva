@@ -20,6 +20,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { WorkflowId } from "@convex-dev/workflow";
 import { internal } from "../_generated/api";
+import { isEntityDeleted } from "../numId";
 import { workflow } from "../workflowManager";
 import {
   DEFAULT_AI_MODEL,
@@ -504,7 +505,10 @@ const sessionChatQueueConfig: ChatQueueConfig<
   SessionChatContext,
   SessionQueuePrepared
 > = {
-  getEntity: (ctx, id) => loadSessionChat(ctx.db, id),
+  getEntity: async (ctx, id) => {
+    const context = await loadSessionChat(ctx.db, id);
+    return context && !isEntityDeleted(context.session) ? context : null;
+  },
   hasActiveWorkflow: ({ chat }, ctx) => hasOpenChatTurn(ctx.db, chat._id),
   activityParentId: ({ session }) => String(session._id),
   sandboxState: ({ session }) => sandboxStateFromStatus(session.status),

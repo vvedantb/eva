@@ -163,6 +163,7 @@ export const getAutomationData = internalQuery({
   },
 });
 
+/** Takes `activityLog` for workflows already in flight at the rollout that moved the log out. */
 export const updateRunStatus = internalMutation({
   args: {
     runId: v.id("automationRuns"),

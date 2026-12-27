@@ -20,7 +20,7 @@ import {
   type TaskRunTransition,
 } from "../_agentTasks/runState";
 import { scheduledRunBlocker } from "../_agentTasks/taskRunStatus";
-import { retireOwnedSession } from "../_sessions/ownedSession";
+import { retireSession } from "../_sessions/ownedSession";
 import { closeTaskReports } from "./reports";
 import { requestCoordinatorWake } from "./coordinatorWake";
 import { listProjectTasks, startProjectTask, taskLabel } from "./scheduler";
@@ -33,7 +33,7 @@ export async function cancelScheduledProjectTask(
   const result = await cancelTaskRunSchedule(ctx, session._id);
   if (!result.ok || session.workStatus !== "todo") return result;
   await archiveAgentTask(ctx, session._id);
-  await retireOwnedSession(ctx, { kind: "work", sessionId: session._id });
+  await retireSession(ctx, session._id);
   await closeTaskReports(ctx, session._id);
   return result;
 }
