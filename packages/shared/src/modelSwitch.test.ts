@@ -39,16 +39,30 @@ describe("findModelSwitchLabels", () => {
     expect(labelsOf([sent("legacy"), sent("first-stamped", "claude:opus")])).toEqual({});
   });
 
-  test("a message with no stored level is not a change", () => {
+  test("a message with no stored level ran at the model's default", () => {
     expect(
       labelsOf([
-        sent("before", "claude:opus", "medium"),
-        sent("comment", "claude:opus"),
-        sent("same", "claude:opus", "medium"),
-        sent("comment-two", "claude:opus"),
-        sent("raised", "claude:opus", "high"),
+        sent("opus-medium", "claude:opus", "medium"),
+        sent("opus-default", "claude:opus"),
+        sent("sonnet-medium", "claude:sonnet", "medium"),
+        sent("sonnet-default", "claude:sonnet"),
+        sent("sonnet-low", "claude:sonnet", "low"),
       ]),
-    ).toEqual({ raised: "Medium → High" });
+    ).toEqual({
+      "sonnet-medium": "Opus → Sonnet",
+      "sonnet-default": "Medium → High",
+      "sonnet-low": "High → Low",
+    });
+  });
+
+  test("a model without reasoning levels never shows one", () => {
+    expect(
+      labelsOf([
+        sent("sonnet", "claude:sonnet", "high"),
+        sent("haiku", "claude:haiku"),
+        sent("back", "claude:sonnet", "medium"),
+      ]),
+    ).toEqual({ haiku: "Sonnet → Haiku", back: "Haiku → Sonnet" });
   });
 
   test("a switch on an automatic message shows on the next person's message", () => {

@@ -12,4 +12,5 @@
 ## Decisions
 
 - The note replaces the provider chip, so one switch has one mark.
+- A message with no stored level counts as the default level of its model, because the server omits defaults.
 - An automatic message has no note. The next message from a person shows the switch.

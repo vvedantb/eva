@@ -1,6 +1,7 @@
 import {
   findAIModelOption,
   getReasoningLevelLabel,
+  resolveTraitsForDisplay,
   type AIModel,
   type AIProvider,
   type Doc,
@@ -23,9 +24,9 @@ type Picks = { model: AIModel; level: ReasoningLevel | undefined };
  * the message a person sent before it, by message id: "Opus → Sonnet",
  * "Medium → High" or "Opus High → Sonnet Medium". It names only what changed.
  * Rows no person typed show as system lines without a note, so they are
- * skipped and the next person's message carries the switch. Preview comments
- * and task runs store no reasoning level: that is unknown, not a change, so
- * the last stored level carries over them.
+ * skipped and the next person's message carries the switch. A row stores no
+ * level when it ran at the model's default (`buildTraitsExecutionPayload`) or
+ * the model has none, so each level is resolved against its own model.
  */
 export function findModelSwitchLabels(
   messages: ReadonlyArray<SentMessage>,
@@ -38,7 +39,7 @@ export function findModelSwitchLabels(
     if (isSystemSentMessage(message)) continue;
     const next: Picks = {
       model: findAIModelOption(message.model).id,
-      level: message.reasoningLevel ?? previous?.level,
+      level: resolveTraitsForDisplay(message.model, { effortLevel: message.reasoningLevel }).effortLevel,
     };
     const label = previous && modelSwitchLabel(previous, next, providerLabel);
     if (label) labels.set(message._id, label);
@@ -49,7 +50,7 @@ export function findModelSwitchLabels(
 
 function modelSwitchLabel(from: Picks, to: Picks, providerLabel: ProviderLabel): string | undefined {
   const modelChanged = from.model !== to.model;
-  const levelChanged = from.level !== undefined && from.level !== to.level;
+  const levelChanged = from.level !== undefined && to.level !== undefined && from.level !== to.level;
   if (!modelChanged && !levelChanged) return undefined;
 
   const providerChanged = findAIModelOption(from.model).provider !== findAIModelOption(to.model).provider;
