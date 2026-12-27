@@ -17,3 +17,4 @@ export { excludeConvexUrlFromSandbox } from "./_migrations/excludeConvexUrlFromS
 export { backfillExperimentalFlags } from "./_migrations/backfillExperimentalFlags";
 export { moveProjectsOffSeededTeam } from "./_migrations/projectPersonalAccounts";
 export { backfillTaskFailures } from "./_migrations/taskFailures";
+export { backfillInboxEmails, backfillInboxProjects } from "./_migrations/inbox";

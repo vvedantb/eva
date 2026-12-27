@@ -1,3 +1,4 @@
+import { openQuestion } from "./openQuestion";
 import { turnPromptKind } from "./turnPrompt";
 import {
   onTaskRunTurnClosed,
@@ -126,7 +127,9 @@ export async function openTurn(
       error: "Superseded by a newer turn",
     });
   }
+  const pending = params.sessionId !== undefined && await openQuestion(ctx.db, String(params.entityId));
   const activityId = await ctx.db.insert("openTurnActivity", {
+    unasked: pending ? undefined : true,
     entityId: params.entityId,
     sessionId: params.sessionId,
     repoId: params.repoId,

@@ -976,6 +976,7 @@ export const projectEstimateFields = {
 };
 
 export const projectFields = {
+  hasInboxSources: v.optional(v.boolean()),
   ...entityNumIdFields,
   personal: v.optional(v.literal(true)),
   archivedAt: v.optional(v.number()),
@@ -1035,6 +1036,10 @@ export const automationTriggerValidator = v.union(
 );
 
 export const automationFields = {
+  inboxEmail: v.optional(v.union(v.null(), v.object({
+    status: v.union(v.literal("draft"), v.literal("failed")),
+    at: v.number(),
+  }))),
   ...entityNumIdFields,
   ...softDeleteFields,
   repoId: v.id("githubRepos"),

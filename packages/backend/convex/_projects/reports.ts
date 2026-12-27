@@ -104,6 +104,8 @@ export async function fileTaskReport(
     text,
   });
   if (kind === "ask") {
+    const project = await ctx.db.get(session.projectId);
+    if (project && !project.hasInboxSources) await ctx.db.patch(project._id, { hasInboxSources: true });
     await requestCoordinatorWake(ctx, {
       projectId: session.projectId,
       reason: "ask",

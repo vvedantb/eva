@@ -134,6 +134,14 @@ describe("automation run email", () => {
         (await person.query(api.needsYou.list, {})).map((row) => [row.title, row.detail]);
       const draft = [["Nightly audit", "Email draft ready to send"]];
       expect(await waiting()).toEqual(draft);
+      await f.t.run(async ctx => {
+        const run = await ctx.db.get(f.runId);
+        if (!run) throw new Error("Missing run");
+        await ctx.db.patch(run.automationId, { inboxEmail: undefined });
+      });
+      expect(await waiting()).toEqual(draft);
+      expect(await f.t.mutation(internal.migrations.backfillInboxEmails, {})).toBe(true);
+      expect(await waiting()).toEqual(draft);
       expect(await waiting(f.t.withIdentity({ subject: "clerk|teammate" }))).toEqual([]);
 
       const newerRunId = await f.t.run(async (ctx) => {
@@ -147,8 +155,11 @@ describe("automation run email", () => {
       expect(await waiting()).toEqual([]);
 
       await f.t.run((ctx) =>
-        ctx.db.patch(newerRunId, { email: { status: "failed", subject: "Nightly audit", body: "All green" } }),
+        ctx.db.patch(newerRunId, { email: { status: "sending", attempt: 1, subject: "Nightly audit", body: "All green" } }),
       );
+      await f.t.mutation(internal.automations.finishRunEmail, {
+        runId: newerRunId, attempt: 1, outcome: { status: "failed" },
+      });
       expect(await waiting()).toEqual([["Nightly audit", "Email failed to send"]]);
     },
     TIMEOUT_MS,
