@@ -4,24 +4,34 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { internalQuery, type ActionCtx, type QueryCtx } from "../_generated/server";
+import { askerInPerson, findOpenTurn } from "../_chat/turnStore";
 import { chatCounts, computersOf } from "../_computers/access";
 import { jsonValue, type JsonValue } from "../_jev/jsonValue";
 import { isPrivateSession } from "../functions";
 import { registerFlatTool, type EvaTool } from "./registry";
 
 /**
- * Whether an MCP caller in this session may reach the user's private chats and
- * computers. Teammates can write in a cloud chat and open its sandbox, and its
- * agent may then hold the user's own token. So only a private session may.
+ * Whether an agent works for the user now, and so may reach their private chats
+ * and computers. An agent keeps the token of the person who started it, also when
+ * it answers a teammate or a message from another agent. So in a shared chat, the
+ * user must have asked in person.
  */
-export const isPrivateCaller = internalQuery({
-  args: { sessionId: v.optional(v.string()), clerkUserId: v.string() },
+export const worksForUser = internalQuery({
+  args: {
+    sessionId: v.optional(v.string()),
+    chatId: v.optional(v.string()),
+    clerkUserId: v.string(),
+  },
   returns: v.boolean(),
-  handler: async (ctx, { sessionId: rawId, clerkUserId }) => {
-    const sessionId = ctx.db.normalizeId("sessions", rawId ?? "");
-    const session = sessionId ? await ctx.db.get(sessionId) : null;
-    if (!session || !isPrivateSession(session)) return false;
-    return (await ctx.db.get(session.userId))?.clerkId === clerkUserId;
+  handler: async (ctx, { sessionId: rawSessionId, chatId: rawChatId, clerkUserId }) => {
+    const sessionId = ctx.db.normalizeId("sessions", rawSessionId ?? "");
+    const chatId = ctx.db.normalizeId("sessionChats", rawChatId ?? "");
+    const [session, turn] = await Promise.all([
+      sessionId && ctx.db.get(sessionId),
+      chatId ? findOpenTurn(ctx, chatId) : null,
+    ]);
+    const person = session && isPrivateSession(session) ? session.userId : askerInPerson(turn);
+    return person !== undefined && (await ctx.db.get(person))?.clerkId === clerkUserId;
   },
 });
 
@@ -61,14 +71,14 @@ function stringsIn(value: JsonValue): string[] {
   return Object.values(value).flatMap(stringsIn);
 }
 
-/** The tools for a caller that is not private: an id of a private chat does not exist for them. */
+/** The tools for an agent that does not work for the user now: an id of a private chat does not exist for it. */
 export function withoutPrivateChats(tools: EvaTool[], ctx: Pick<ActionCtx, "runQuery">): EvaTool[] {
   return tools.map((tool) => {
     const invoke = async (argsJson: string) => {
       const ids = [...new Set(stringsIn(jsonValue.parse(JSON.parse(argsJson))))];
       if (ids.length > 0 && (await ctx.runQuery(internal.mcp.privateChats.namesPrivateChat, { ids }))) {
         return toolErrorResult(
-          "Chat not found. A chat on the user's own computer, and their Manager Ave, can be reached only from there or by the user.",
+          "Chat not found. An agent reaches a person's own computer and Manager Ave only when that person asked.",
         );
       }
       return await tool.invoke(argsJson);

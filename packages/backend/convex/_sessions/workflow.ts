@@ -86,6 +86,7 @@ import { isDaemonClaimPaused } from "../_chat/daemonClaimPause";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import {
   advanceTurn,
+  askerInPerson,
   claimStagedTurn,
   closeTurn,
   findLatestTurn,
@@ -1540,6 +1541,7 @@ export const openSyntheticTurn = authMutation({
       placeholderMessageId: messageId,
       replyTo,
       askedBy: continued?.askedBy,
+      askedInPerson: askerInPerson(continued) !== undefined,
       steeredBy: continued?.steeredBy,
       prompt: "[synthetic continuation]",
       model: turnModel,

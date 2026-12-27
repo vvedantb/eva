@@ -8,6 +8,7 @@ import { z } from "zod";
 import { withoutPrivateChats } from "../convex/mcp/privateChats";
 import { defineTool } from "../convex/mcp/registry";
 import { api, internal } from "../convex/_generated/api";
+import { EVA_MCP_CLAIM } from "../convex/_auth/sandboxIdentity";
 import { SANDBOX_JWT_ISSUER } from "../convex/sandboxAuthConfig";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
@@ -388,7 +389,7 @@ describe("chats on a person's own computer", () => {
     expect(await reported(5_000)).toBe("full");
   });
 
-  test("an agent in a cloud chat cannot reach the owner's computer or private chats, and their Manager Ave can", async () => {
+  test("an agent reaches the owner's computer and private chats when the owner asks, not when a teammate or an agent does", async () => {
     const { t, owner, teammate, teammateId, repoId, ownerId, computerId, onComputer, inCloud, chatId } =
       await fixture();
     const { ave, aveSandbox, message, question } = await t.run(async (ctx) => {
@@ -413,15 +414,51 @@ describe("chats on a person's own computer", () => {
       return { ave, aveSandbox: "ave-1", message, question };
     });
 
-    const seesPrivate = (sessionId: string, clerkUserId = OWNER) =>
-      t.query(internal.mcp.privateChats.isPrivateCaller, { sessionId, clerkUserId });
-    expect(await Promise.all([ave, onComputer, inCloud, "junk"].map((id) => seesPrivate(id)))).toEqual([
+    const worksFor = (sessionId: string, clerkUserId = OWNER, chat?: string) =>
+      t.query(internal.mcp.privateChats.worksForUser, { sessionId, chatId: chat, clerkUserId });
+    expect(await Promise.all([ave, onComputer, inCloud, "junk"].map((id) => worksFor(id)))).toEqual([
       true,
       true,
       false,
       false,
     ]);
-    expect(await seesPrivate(onComputer, TEAMMATE)).toBe(false);
+    expect(await worksFor(onComputer, TEAMMATE)).toBe(false);
+
+    const ownersAgent = t.withIdentity({ subject: OWNER, issuer: SANDBOX_JWT_ISSUER, [EVA_MCP_CLAIM]: true });
+    const asksInSharedChat = async (sender: typeof owner) => {
+      const { sharedSession, sharedChat } = await t.run(async (ctx) => {
+        const sharedSession = await insertStandaloneSession(ctx.db, {
+          repoId,
+          userId: ownerId,
+          createdBy: ownerId,
+          title: "Shared",
+          status: "active",
+          sandboxId: "shared",
+        });
+        const sharedChat = await ctx.db.insert("sessionChats", { sessionId: sharedSession, repoId, userId: ownerId });
+        return { sharedSession, sharedChat };
+      });
+      await sender.mutation(api.chats.send, { target: sharedChat, message: "Use my laptop", timeZone: "UTC" });
+      return await worksFor(sharedSession, OWNER, sharedChat);
+    };
+    expect(await asksInSharedChat(owner)).toBe(true);
+    expect(await asksInSharedChat(teammate)).toBe(false);
+    expect(await asksInSharedChat(ownersAgent)).toBe(false);
+
+    const fromPersonAfterEdit = async (editor: typeof owner) => {
+      const id = await t.run((ctx) =>
+        ctx.db.insert("queuedMessages", {
+          parentId: inCloud,
+          content: "Hi",
+          createdAt: 0,
+          userId: ownerId,
+          fromPerson: true,
+        }),
+      );
+      await editor.mutation(api.queuedMessages.update, { id, content: "Use the laptop" });
+      return (await t.run((ctx) => ctx.db.get(id)))?.fromPerson;
+    };
+    expect(await Promise.all([owner, teammate, ownersAgent].map(fromPersonAfterEdit))).toEqual([true, false, false]);
 
     const seen = async (caller: { seesPrivate?: boolean }) => {
       const scope = { userId: ownerId, repoIds: [repoId], ...caller };

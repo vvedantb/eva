@@ -64,6 +64,8 @@ import {
 import {
   bindTurnWorkflow,
   closeTurn,
+  askerInPerson,
+  findLatestTurn,
   findOpenTurn,
   openSessionChatTurn,
   type ChatTurnEntityId,
@@ -580,6 +582,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
       repoId: session.repoId,
       replyTo: next.replyTo,
       askedBy: next.userId,
+      askedInPerson: next.fromPerson ?? askerInPerson(await findLatestTurn(ctx, id)) === next.userId,
       taskRun: next.taskRun,
     });
     const model = normalizeAIModel(prepared.model);
