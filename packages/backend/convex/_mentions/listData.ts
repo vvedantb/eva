@@ -504,7 +504,8 @@ export const getEntityByPath = authQuery({
       return null;
     }
     const row = await findByNumId(ctx.db, args.section, repo._id, args.numId);
-    if (!row || ("computerId" in row && isPrivateToSomeoneElse(row, ctx.userId))) return null;
+    if (!row) return null;
+    if (("computerId" in row || "aveThreadOf" in row) && isPrivateToSomeoneElse(row, ctx.userId)) return null;
     return { repoId: repo._id, entityId: row._id };
   },
 });

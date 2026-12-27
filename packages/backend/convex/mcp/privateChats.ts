@@ -5,6 +5,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { internalQuery, type ActionCtx, type QueryCtx } from "../_generated/server";
 import { chatCounts, computersOf } from "../_computers/access";
+import { jsonValue, type JsonValue } from "../_jev/jsonValue";
 import { isPrivateSession } from "../functions";
 import { registerFlatTool, type EvaTool } from "./registry";
 
@@ -32,13 +33,17 @@ async function sessionOf(ctx: QueryCtx, id: string): Promise<Doc<"sessions"> | n
     const chat = await ctx.db.get(chatId);
     return chat && (await ctx.db.get(chat.sessionId));
   }
-  const messageId = ctx.db.normalizeId("messages", id);
-  const queuedId = messageId ? null : ctx.db.normalizeId("queuedMessages", id);
-  const row = messageId ? await ctx.db.get(messageId) : queuedId && (await ctx.db.get(queuedId));
-  return row ? await sessionOf(ctx, row.parentId) : null;
+  const questionId = ctx.db.normalizeId("pendingQuestions", id);
+  if (questionId) {
+    const question = await ctx.db.get(questionId);
+    return question && (await sessionOf(ctx, question.entityId));
+  }
+  const messageId = ctx.db.normalizeId("messages", id) ?? ctx.db.normalizeId("queuedMessages", id);
+  const message = messageId && (await ctx.db.get(messageId));
+  return message && (await sessionOf(ctx, message.parentId));
 }
 
-/** Whether an id is a private session, or a chat or message in one. */
+/** Whether an id is a private session, or a chat, message or question in one. */
 export const namesPrivateChat = internalQuery({
   args: { ids: v.array(v.string()) },
   returns: v.boolean(),
@@ -48,13 +53,19 @@ export const namesPrivateChat = internalQuery({
   },
 });
 
-const CONVEX_ID = /"([a-z0-9]{31,37})"/g;
+const LONGEST_ID = 64;
+
+function stringsIn(value: JsonValue): string[] {
+  if (typeof value === "string") return value.length <= LONGEST_ID ? [value.trim()] : [];
+  if (value === null || typeof value !== "object") return [];
+  return Object.values(value).flatMap(stringsIn);
+}
 
 /** The tools for a caller that is not private: an id of a private chat does not exist for them. */
-export function withoutPrivateChats(tools: EvaTool[], ctx: ActionCtx): EvaTool[] {
+export function withoutPrivateChats(tools: EvaTool[], ctx: Pick<ActionCtx, "runQuery">): EvaTool[] {
   return tools.map((tool) => {
     const invoke = async (argsJson: string) => {
-      const ids = [...new Set([...argsJson.matchAll(CONVEX_ID)].map(([, id]) => id))];
+      const ids = [...new Set(stringsIn(jsonValue.parse(JSON.parse(argsJson))))];
       if (ids.length > 0 && (await ctx.runQuery(internal.mcp.privateChats.namesPrivateChat, { ids }))) {
         return toolErrorResult(
           "Chat not found. A chat on the user's own computer, and their Manager Ave, can be reached only from there or by the user.",

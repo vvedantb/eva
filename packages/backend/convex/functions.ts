@@ -210,7 +210,7 @@ export async function hasChatParentAccess(
   userId: Id<"users">,
 ): Promise<boolean> {
   if ("sessionId" in parent) return hasSessionChatAccess(db, parent, userId);
-  if ("computerId" in parent && isPrivateToSomeoneElse(parent, userId)) return false;
+  if (("computerId" in parent || "aveThreadOf" in parent) && isPrivateToSomeoneElse(parent, userId)) return false;
   return hasRepoAccess(db, parent.repoId, userId);
 }
 

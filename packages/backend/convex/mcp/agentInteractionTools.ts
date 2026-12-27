@@ -330,7 +330,7 @@ export function orchestratorQuestionTools(
   }): Promise<PendingRow[]> {
     return ctx.runQuery(
       internal.mcp.agentInteractionQueries.listPendingQuestionsForUser,
-      args,
+      { ...args, seesPrivate: credentials.seesPrivate },
     );
   }
 

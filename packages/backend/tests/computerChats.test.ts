@@ -4,6 +4,9 @@ import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { COMPUTER_OFFLINE_MS, NEW_COMPUTER_NAME, hashComputerToken } from "@eva/shared/computerProtocol";
 import { computerRoom, livePlace, type RunPlace } from "@eva/shared/computers";
+import { z } from "zod";
+import { withoutPrivateChats } from "../convex/mcp/privateChats";
+import { defineTool } from "../convex/mcp/registry";
 import { api, internal } from "../convex/_generated/api";
 import { SANDBOX_JWT_ISSUER } from "../convex/sandboxAuthConfig";
 import schema from "../convex/schema";
@@ -50,7 +53,7 @@ async function fixture() {
     });
     const inCloud = await insertStandaloneSession(ctx.db, { ...shared, title: "Cloud", numId: 2 });
     const chatId = await ctx.db.insert("sessionChats", { sessionId: onComputer, repoId, userId: ownerId });
-    return { ownerId, repoId, computerId, sandboxId, onComputer, inCloud, chatId };
+    return { ownerId, teammateId, repoId, computerId, sandboxId, onComputer, inCloud, chatId };
   });
   return {
     t,
@@ -386,8 +389,9 @@ describe("chats on a person's own computer", () => {
   });
 
   test("an agent in a cloud chat cannot reach the owner's computer or private chats, and their Manager Ave can", async () => {
-    const { t, owner, teammate, repoId, ownerId, computerId, onComputer, inCloud, chatId } = await fixture();
-    const { ave, aveSandbox, message } = await t.run(async (ctx) => {
+    const { t, owner, teammate, teammateId, repoId, ownerId, computerId, onComputer, inCloud, chatId } =
+      await fixture();
+    const { ave, aveSandbox, message, question } = await t.run(async (ctx) => {
       await ctx.db.patch(computerId, { setup: { kind: "ready" }, lastSeenAt: Date.now() });
       const threadId = await ctx.db.insert("aveThreads", { userId: ownerId, updatedAt: 0 });
       const ave = await ctx.db.insert("sessions", {
@@ -400,7 +404,13 @@ describe("chats on a person's own computer", () => {
         sandboxId: "ave-1",
       });
       const message = await ctx.db.insert("messages", { parentId: chatId, role: "user", content: "Hi", timestamp: 0 });
-      return { ave, aveSandbox: "ave-1", message };
+      const question = await ctx.db.insert("pendingQuestions", {
+        entityId: ave,
+        toolUseId: "tool-1",
+        payload: "{}",
+        createdAt: 0,
+      });
+      return { ave, aveSandbox: "ave-1", message, question };
     });
 
     const seesPrivate = (sessionId: string, clerkUserId = OWNER) =>
@@ -425,8 +435,30 @@ describe("chats on a person's own computer", () => {
     expect(await seen({ seesPrivate: true })).toBe(true);
     expect(await seen({})).toBe(false);
     const named = (id: string) => t.query(internal.mcp.privateChats.namesPrivateChat, { ids: [inCloud, id] });
-    expect(await Promise.all([onComputer, chatId, message, ave].map(named))).toEqual([true, true, true, true]);
+    expect(await Promise.all([onComputer, chatId, message, ave, question].map(named))).toEqual(Array(5).fill(true));
     expect(await named(repoId)).toBe(false);
+    const questions = async (caller: { userId: typeof ownerId; seesPrivate?: boolean }) =>
+      (await t.query(internal.mcp.agentInteractionQueries.listPendingQuestionsForUser, caller)).length;
+    expect(await questions({ userId: ownerId, seesPrivate: true })).toBe(1);
+    expect(await questions({ userId: ownerId })).toBe(0);
+    expect(await questions({ userId: teammateId, seesPrivate: true })).toBe(0);
+
+    const calls: string[] = [];
+    const tool = defineTool({
+      name: "read",
+      description: "",
+      mutating: false,
+      input: { ref: z.object({ id: z.string() }) },
+      handler: async ({ ref }) => {
+        calls.push(ref.id);
+        return { content: [] };
+      },
+    });
+    const [guarded] = withoutPrivateChats([tool], { runQuery: t.query });
+    const escaped = (id: string) => `{"ref":{"id":" ${id.replace(/^./, (first) => `\\u00${first.charCodeAt(0).toString(16)}`)} "}}`;
+    expect((await guarded?.invoke(escaped(onComputer)))?.isError).toBe(true);
+    await guarded?.invoke(escaped(inCloud));
+    expect(calls.map((id) => id.trim())).toEqual([inCloud]);
 
     const find = (computer: string) =>
       t.query(internal.mcp.privateChats.findComputer, { computer, userId: ownerId, now: Date.now() });
