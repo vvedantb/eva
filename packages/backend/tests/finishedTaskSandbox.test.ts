@@ -198,7 +198,7 @@ describe("a deleted chat's sandbox", () => {
     async () => {
       const f = await deletedChat();
       await f.t.run((ctx) =>
-        ctx.db.patch(f.sessionId, { archive: undefined, status: "closed" }),
+        ctx.db.patch(f.sessionId, { archive: undefined, status: "closed", updatedAt: 0 }),
       );
       const sweep = () => f.t.mutation(internal.sandboxCleanup.sweepDeadSandboxes, {});
       await sweep();
@@ -211,25 +211,28 @@ describe("a deleted chat's sandbox", () => {
   );
 
   test(
-    "is not woken by a message that waits in a deleted project chat",
+    "is not woken by a message that waits in the chat",
     async () => {
       const f = await fixture();
-      await f.t.run((ctx) => ctx.db.patch(f.sessionId, { status: "active" }));
+      const drain = () =>
+        f.t.mutation(internal._queues.helpers.drainQueueQuietly, { parentId: f.sessionId });
+      const status = async () => (await f.t.run((ctx) => ctx.db.get(f.sessionId)))?.status;
+      await f.t.run((ctx) =>
+        ctx.db.insert("queuedMessages", {
+          parentId: f.chatId,
+          userId: f.userId,
+          content: "Next step",
+          model: DEFAULT_AI_MODEL,
+          order: 1,
+          createdAt: Date.now(),
+        }),
+      );
       await f.asUser.mutation(api.sessions.deleteWork, { id: f.sessionId });
-      const drains = async () => {
-        const jobs = await f.t.run((ctx) =>
-          ctx.db.system.query("_scheduled_functions").collect(),
-        );
-        return jobs.filter((job) => /drain/i.test(job.name)).length;
-      };
-      const before = await drains();
-      await f.t.mutation(internal._sessions.sandbox.markSandboxClosed, {
-        sessionId: f.sessionId,
-        stopReason: { kind: "task" },
-      });
-      const closed = await f.t.run((ctx) => ctx.db.get(f.sessionId));
-      expect(closed?.status).toBe("closed");
-      expect(await drains()).toBe(before);
+      await drain();
+      expect(await status()).toBe("closed");
+      await f.asUser.mutation(api.sessions.restoreWork, { id: f.sessionId });
+      await drain();
+      expect(await status()).toBe("starting");
     },
     TIMEOUT_MS,
   );

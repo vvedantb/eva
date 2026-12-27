@@ -92,7 +92,11 @@ export const sweepDeadSandboxes = internalMutation({
       if (!skipGrace && session.status !== "closed") continue;
       if (
         !skipGrace &&
-        !pastGrace(now, sessionDeleteAfter(session), session.updatedAt)
+        !pastGrace(
+          now,
+          sessionDeleteAfter(session),
+          Math.max(session.updatedAt ?? 0, session.deletedAt ?? 0),
+        )
       ) {
         continue;
       }
