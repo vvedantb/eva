@@ -1108,7 +1108,6 @@ async function claimChat(
   return chat;
 }
 
-/** Most repos have no setup in progress. Only load the target session on a collision. */
 async function setupPending(db: DatabaseReader, chat: Doc<"sessionChats">) {
   const settingUp = await db
     .query("sessions")
@@ -1158,7 +1157,11 @@ export const hasPendingClaim = scopedListQuery({
  * what that claim took, because the claim has already cleared it from the chat.
  *
  * Polls read the chat without loading the prompt or agent roster. Only a
- * successful lease or a replay of that same lease fetches the prompt.
+ * successful lease or a replay of that same lease fetches the prompt. Most
+ * repos have no setup in progress, so the session loads only on a collision.
+ *
+ * One chat write retires the previous receipt, drains the signals and
+ * transfers the pending turn. An unchanged replay needs no write at all.
  */
 export const claimPendingTurn = authMutation({
   args: {
@@ -1193,7 +1196,6 @@ export const claimPendingTurn = authMutation({
       return emptyClaim;
     }
 
-    // Upgrade a pre-existing busy chat once, after the access check.
     if (chat.backgroundAgents && largeRoster(chat.backgroundAgents)) {
       await saveChatAgents(ctx.db, chat, chat.backgroundAgents);
     }
@@ -1221,8 +1223,6 @@ export const claimPendingTurn = authMutation({
       steers,
     };
 
-    // Retire the previous receipt, drain signals and transfer the pending turn
-    // in one chat write. An unchanged replay needs no write at all.
     type Handoff =
       | { status: "idle" }
       | { status: "drop" }

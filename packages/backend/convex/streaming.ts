@@ -120,8 +120,6 @@ async function activityChunkRefs(db: QueryCtx["db"], row: Doc<"streamingActivity
   return [...pages.flatMap(page => page?.chunks ?? []), ...(row.chunks ?? [])];
 }
 
-// Stable pages only cost one reference and a fingerprint on subsequent beats.
-// Promote the existing chunk ids when a page fills so subscribers keep their data.
 async function storeActivityChunks(
   ctx: MutationCtx,
   entityId: string,
@@ -335,9 +333,11 @@ export const get = authQuery({
       : null,
 });
 
-const streamPartId = v.union(v.id("streamingActivityChunks"), v.id("streamingChunkPages"));
-
-/** The part of an entity's live output that changes: read the rest by chunk. */
+/**
+ * The part of an entity's live output that changes: read the rest by chunk.
+ * Names the chunks, not their pages: a viewer has each chunk already when its page
+ * fills, and would download the whole page again under a new id.
+ */
 export const live = scopedListQuery({
   args: { entityId: v.string() },
   returns: v.union(
@@ -345,7 +345,7 @@ export const live = scopedListQuery({
       tail: v.string(),
       currentContent: v.string(),
       pendingQuestion: v.optional(v.string()),
-      chunkIds: v.array(streamPartId),
+      chunkIds: v.array(v.id("streamingActivityChunks")),
     }),
     v.null(),
   ),
@@ -353,27 +353,29 @@ export const live = scopedListQuery({
     if (!(await canReadStream(ctx.db, ctx.userId, args.entityId))) return null;
     const streaming = await findStreamingRow(ctx.db, args.entityId);
     if (!streaming) return null;
+    const [currentContent, chunks] = await Promise.all([
+      readStreamContent(ctx.db, streaming),
+      activityChunkRefs(ctx.db, streaming),
+    ]);
     return {
       tail: streaming.currentActivity,
-      currentContent: await readStreamContent(ctx.db, streaming),
+      currentContent,
       pendingQuestion: streaming.pendingQuestion,
-      chunkIds: [...(streaming.chunkPages ?? []), ...(streaming.chunks ?? [])].map(part => part.id),
+      chunkIds: chunks.map(chunk => chunk.id),
     };
   },
 });
 
-/** Older chunks share one subscription and access check per finished page. */
+/** One chunk of finished steps, or null when it is gone or not readable. */
 export const steps = scopedListQuery({
-  args: { chunkId: streamPartId },
+  args: { chunkId: v.id("streamingActivityChunks") },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const chunk = await ctx.db.get(args.chunkId);
     if (!chunk || !(await canReadStream(ctx.db, ctx.userId, chunk.entityId))) {
       return null;
     }
-    if ("steps" in chunk) return chunk.steps;
-    const rows = await Promise.all(chunk.chunks.map(ref => ctx.db.get(ref.id)));
-    return joinActivity(rows.flatMap(row => row ? [row.steps] : []), "[]");
+    return chunk.steps;
   },
 });
 

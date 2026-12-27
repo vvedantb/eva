@@ -443,8 +443,8 @@ export const coordinatorContextValidator = v.object({
   taskBriefHash: v.optional(v.string()),
 });
 
+/** Only older staged turns and outstanding receipts carry their `prompt` inline. */
 export const pendingTurnFields = {
-  // Older staged turns and outstanding receipts carry their prompt inline.
   prompt: v.optional(v.string()),
   requestedAt: v.number(),
   turnId: v.optional(v.id("turns")),

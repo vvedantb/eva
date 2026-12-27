@@ -118,8 +118,11 @@ export function settleOrphanedBackgroundAgents(
   );
 }
 
-// A chat is polled even when nothing is pending. Keep small rosters inline,
-// but never make a poll load the history of a busy chat.
+/**
+ * A chat is polled even when nothing is pending. Keep small rosters inline,
+ * but never make a poll load the history of a busy chat. A busy chat from
+ * before this split is upgraded once, at its next claim.
+ */
 export function largeRoster(agents: BackgroundAgentEntry[]) {
   return getConvexSize(agents) > 1024;
 }

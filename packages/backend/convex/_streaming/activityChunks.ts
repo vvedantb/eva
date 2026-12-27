@@ -27,8 +27,12 @@ export function splitActivity(activity: string): {
   return { chunks: pages.flat().concat(chunks), tail };
 }
 
-// Page boundaries are step positions. Editing an early step can change the
-// number of chunks in its page without shifting every later chunk id.
+/**
+ * Page boundaries are step positions. Editing an early step can change the
+ * number of chunks in its page without shifting every later chunk id. Stable
+ * pages only cost one reference and a fingerprint on subsequent beats, and the
+ * existing chunk ids are promoted when a page fills, so subscribers keep their data.
+ */
 export function splitActivityPages(activity: string) {
   const steps = parseSteps(activity);
   const pages: string[][] = [];
