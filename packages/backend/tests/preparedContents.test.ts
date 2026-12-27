@@ -70,15 +70,16 @@ describe("what a preparation of an app brought", () => {
 
   test("asks Docker nothing when it does not run, because the question starts it on a computer", () => {
     program("pgrep", "exit 1");
-    program("docker", `echo asked >> ${folder}/asked`);
+    program("docker", `echo "$1 at $DOCKER_HOST" >> ${folder}/asked`);
+    program("supabase", "docker info");
     expect(collect()).toMatchObject({ containers: [], tables: [] });
-    expect(readFileSync(join(folder, "asked"), "utf8")).toBe("asked\n");
+    expect(readFileSync(join(folder, "asked"), "utf8")).toBe("info at unix:///dev/null\n--version at unix:///dev/null\n");
   });
 
   test("a database that does not answer is unknown, not empty", () => {
     program("pgrep", "exit 0");
     program("docker", `[ "$1" = ps ] && echo 'a1 postgres:17' && exit
-[ "$1" = exec ] && exit 9`);
+[ "$1" = exec ] && exit 1`);
     const contents = collect();
     expect(contents).toMatchObject({ containers: ["postgres:17"], tables: null });
     if (!contents) throw new Error("Nothing recorded");

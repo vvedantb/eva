@@ -4,7 +4,6 @@ import { z } from "zod";
 const CONTENTS_FILE = "/tmp/eva-contents.json";
 const COLLECTOR_FILE = "/tmp/eva-contents.mjs";
 const COLLECTOR_TIMEOUT_SECONDS = 120;
-const ROWS_UNKNOWN = 9;
 const MAX_TABLES = 2_000;
 const MAX_CONTAINERS = 200;
 
@@ -40,7 +39,7 @@ const POSTGRES_COMMAND = `[ -n "$PGDATA" ] || command -v postgres >/dev/null || 
 for user in postgres "$POSTGRES_USER"; do
   psql -U "$user" -d "\${POSTGRES_DB:-$user}" -Atc "$COUNT_ROWS" 2>/dev/null && exit 0
 done
-exit ${ROWS_UNKNOWN}`;
+exit 1`;
 
 const COUNT_CONVEX_ROWS = `select hex(table_id) as id, sum(deleted = 0) as rows
 from (select table_id, id, deleted, max(ts) from documents group by table_id, id)
@@ -54,7 +53,8 @@ from (select id, json_value, deleted, max(ts) from documents where hex(table_id)
  * running containers, and the number of rows in each Postgres and local Convex
  * table. No row leaves the sandbox. What it cannot find out is null, because an
  * unknown number must not look like missing data. It asks Docker only when that
- * runs: on a computer, a first question would start it in each later chat too.
+ * runs: on a computer, a first question would start it in each later chat too. The
+ * Supabase tool asks Docker even for its version.
  */
 export const CONTENTS_COLLECTOR = `import { execFileSync } from "node:child_process";
 import { readdirSync, writeFileSync } from "node:fs";
@@ -63,8 +63,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const [root, output] = process.argv.slice(2);
-const run = (command, args, seconds) =>
-  execFileSync(command, args, { encoding: "utf8", timeout: seconds * 1000, stdio: ["ignore", "pipe", "ignore"] });
+const run = (command, args, seconds, env = process.env) =>
+  execFileSync(command, args, { encoding: "utf8", env, timeout: seconds * 1000, stdio: ["ignore", "pipe", "ignore"] });
 const lines = (text) => text.split("\\n").filter(Boolean);
 
 function known(find) {
@@ -78,7 +78,7 @@ function known(find) {
 
 function versionOf(name) {
   try {
-    return run(name, ["--version"], 20).match(/\\d+(\\.\\d+)+/)?.[0] ?? "";
+    return run(name, ["--version"], 20, { ...process.env, DOCKER_HOST: "unix:///dev/null" }).match(/\\d+(\\.\\d+)+/)?.[0] ?? "";
   } catch (error) {
     return error.code === "ENOENT" ? null : "";
   }
@@ -98,7 +98,7 @@ function postgresRows(container) {
   try {
     return lines(run("docker", ["exec", "-e", env, container, "sh", "-c", ${JSON.stringify(POSTGRES_COMMAND)}], 60));
   } catch (error) {
-    const hasNoShell = error.status !== null && error.status !== ${ROWS_UNKNOWN};
+    const hasNoShell = error.status === 126 || error.status === 127;
     if (hasNoShell) return [];
     throw error;
   }
