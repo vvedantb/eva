@@ -433,8 +433,8 @@ export const fetchSeedDiagnostics = internalAction({
  * latest SEEDRUN-STAGE marker so the workflow can stream progress into the
  * build record. Only the stage marker is surfaced, never raw log lines: the
  * log is written under `set -x` and the seed commands carry live deploy keys.
- * `warning` names a data step that failed on a person's own computer. While that
- * computer is away, the run counts as going on.
+ * `warning` names a data step that failed on a person's own computer, and `state`
+ * is "away" while that computer cannot be reached.
  */
 export const pollSeedRun = internalAction({
   args: {
@@ -469,7 +469,7 @@ export const pollSeedRun = internalAction({
       );
     } catch (error) {
       if (!(error instanceof ComputerUnreachableError)) throw error;
-      return { state: "running", stage: null, warning: null };
+      return { state: "away", stage: null, warning: null };
     }
     const stage = out.match(/STAGE=SEEDRUN-STAGE:([a-z0-9-]+)/)?.[1] ?? null;
     const warning = out.match(/SEEDRUN-WARN:([a-z0-9-]+)/)?.[1] ?? null;

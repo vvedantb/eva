@@ -110,16 +110,17 @@ export const applyEvaConfig = internalMutation({
         });
         continue;
       }
+      const snapshot = appSnapshotCommands(parsed.value, app);
       await ctx.db.patch(row._id, {
         evaConfig,
         evaConfigReadAt,
         startupCommands: nonEmpty(app.startup),
         backgroundCommands: nonEmpty(app.background),
         stopCommands: nonEmpty(app.stop),
+        computerCommands: { build: snapshot.build, seed: snapshot.computerSeed ?? [] },
         devCommand: app.dev?.command,
         devPort: app.dev?.port,
       });
-      const snapshot = appSnapshotCommands(parsed.value, app);
       const snapshotConfigs = await readAllPages((cursor) =>
         pagedReader(ctx.db)
           .query("repoSnapshots")
@@ -130,7 +131,6 @@ export const applyEvaConfig = internalMutation({
         await ctx.db.patch(config._id, {
           buildCommands: nonEmpty(snapshot.build),
           seedCommands: nonEmpty(snapshot.seed),
-          computerSeedCommands: nonEmpty(snapshot.computerSeed ?? []),
           updatedAt: Date.now(),
         });
       }

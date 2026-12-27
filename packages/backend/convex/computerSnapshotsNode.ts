@@ -1,16 +1,16 @@
 "use node";
 
 import { v } from "convex/values";
+import { errorMessage } from "@vvedantb/server";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { ConvexComputerTransport } from "./_computers/transport";
 import { ComputerSandboxClient } from "./_sandbox/computerProvider";
 import { resolveSandboxContext } from "./_sandbox_runtime/helpers";
 import { createSandboxAndPrepareRepo, SESSION_LIFECYCLE } from "./_sandbox_runtime/git";
-import { deleteSandboxAndCredentials } from "./_sandbox_runtime/gitCredentials";
 import { isSandboxGoneError } from "./_sandbox_runtime/sandboxErrors";
 import { sessionSandboxProfile } from "./_sessions/owner";
-import { computerSnapshotFields } from "./_validators/tableFields";
+import { computerLeftoverValidator } from "./_validators/tableFields";
 
 /** Makes the container that the snapshot is taken of: a fresh clone, like a chat's. */
 export const createContainer = internalAction({
@@ -30,7 +30,13 @@ export const createContainer = internalAction({
       sandboxEnvVars,
       SESSION_LIFECYCLE,
       undefined,
-      undefined,
+      async ({ id: ref }) => {
+        const running = await ctx.runMutation(internal.computerSnapshots.recordLeftover, {
+          id,
+          leftover: { kind: "container", ref },
+        });
+        if (!running) throw new Error("the preparation ended before its container was ready");
+      },
       undefined,
       { mode: "all" },
       undefined,
@@ -40,30 +46,27 @@ export const createContainer = internalAction({
       false,
       { ...sessionSandboxProfile(undefined), computerId },
     );
-    const claimed = await ctx.runMutation(internal.computerSnapshots.claimContainer, {
-      id,
-      ref: sandbox.id,
-    });
-    if (!claimed) {
-      await deleteSandboxAndCredentials(ctx, sandbox);
-      throw new Error("the preparation ended before its container was ready");
-    }
     return sandbox.id;
   },
 });
 
+/** What stays, because the computer went away, is tried again a minute later. */
 export const removeLeftovers = internalAction({
-  args: { id: v.id("computerSnapshots"), leftovers: computerSnapshotFields.leftovers },
+  args: { id: v.id("computerSnapshots"), leftovers: v.array(computerLeftoverValidator) },
   returns: v.null(),
   handler: async (ctx, { id, leftovers }): Promise<null> => {
     const client = new ComputerSandboxClient(new ConvexComputerTransport(ctx));
     for (const { kind, ref } of leftovers) {
-      if (kind === "snapshot") await client.deleteSnapshot(ref);
-      else await removeContainer(client, ref);
-      if (kind === "container") {
-        await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, { sandboxId: ref });
+      try {
+        if (kind === "snapshot") await client.deleteSnapshot(ref);
+        else {
+          await removeContainer(client, ref);
+          await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, { sandboxId: ref });
+        }
+        await ctx.runMutation(internal.computerSnapshots.removedLeftover, { id, ref });
+      } catch (error) {
+        console.error(`[computers] ${ref} stays for now: ${errorMessage(error)}`);
       }
-      await ctx.runMutation(internal.computerSnapshots.removedLeftover, { id, ref });
     }
     return null;
   },

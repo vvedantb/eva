@@ -29,7 +29,7 @@ import {
   type SandboxState,
   type SandboxTerminal,
 } from "./provider";
-import { fromSandboxRef, toSandboxRef } from "./sandboxRef";
+import { computerSnapshotRef, fromSandboxRef, toSandboxRef } from "./sandboxRef";
 import { SANDBOX_USER, asSandboxUser, shellQuote } from "./sandboxShell";
 import { ShellGit } from "./shellGit";
 import { foreignSandboxDeployment } from "./tags";
@@ -265,9 +265,10 @@ class ComputerSandboxHandle implements SandboxHandle {
   }
 
   async createSnapshot(): Promise<{ snapshotId: string }> {
-    const snapshot = this.place.name.replace("eva-", "snap");
+    const snapshotId = computerSnapshotRef(this.id);
+    const { name: snapshot } = placeOf(snapshotId);
     await this.send({ op: "save", name: this.place.name, snapshot }, CREATE_TIMEOUT_MS);
-    return { snapshotId: toRef({ computerId: this.place.computerId, name: snapshot }) };
+    return { snapshotId };
   }
 }
 

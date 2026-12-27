@@ -8,27 +8,37 @@ import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { chatsAwakeOn } from "./computers";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
 import { computeSeedFingerprint } from "./_evaConfig/config";
+import { hasRepoAccess } from "./functions";
 import { findSnapshotForRepo } from "./_repoSnapshots/config";
-import { isTrackedWorkflowRunning, workflow } from "./workflowManager";
+import { computerLeftoverValidator } from "./_validators/tableFields";
+import { cancelTrackedWorkflow, isTrackedWorkflowRunning, workflow } from "./workflowManager";
 
 const DAY_MS = 24 * 60 * 60_000;
 const REBUILD_AFTER_MS = 7 * DAY_MS;
 const RETRY_AFTER_MS = DAY_MS;
 const DROP_UNUSED_AFTER_MS = 30 * DAY_MS;
+const TRY_AGAIN_AFTER_MS = 15 * 60_000;
+const MAX_TRIES = 5;
 const MAX_ROWS = 1_000;
 
 type Row = Doc<"computerSnapshots">;
 
+function buildSoon(): Row["build"] {
+  return { kind: "waiting", from: Date.now(), tries: 0 };
+}
+
+/** What `.eva/config.json` lists, or else the build commands of the app's cloud snapshot. */
 async function commandsOf(db: GenericDatabaseReader<DataModel>, repo: Doc<"githubRepos">) {
-  const config = await findSnapshotForRepo(db, repo._id);
-  const buildCommands = config?.buildCommands ?? [];
-  const seedCommands = config?.computerSeedCommands ?? [];
+  const { build, seed } = repo.computerCommands ?? {
+    build: (await findSnapshotForRepo(db, repo._id))?.buildCommands ?? [],
+    seed: [],
+  };
   return {
-    buildCommands,
-    seedCommands,
+    buildCommands: build,
+    seedCommands: seed,
     fingerprint: computeSeedFingerprint({
-      build: buildCommands,
-      seed: seedCommands,
+      build,
+      seed,
       background: repo.backgroundCommands ?? [],
       stop: repo.stopCommands ?? [],
     }),
@@ -68,7 +78,7 @@ export const forNewChat = internalMutation({
       await ctx.db.insert("computerSnapshots", {
         computerId,
         repoId,
-        build: { kind: "waiting" },
+        build: buildSoon(),
         leftovers: [],
       });
       return null;
@@ -81,12 +91,12 @@ export const forNewChat = internalMutation({
       ready.fingerprint === (await commandsOf(ctx.db, repo)).fingerprint;
     const mayBuild =
       build.kind === "idle" || (build.kind === "failed" && now - build.at > RETRY_AFTER_MS);
-    if (!current && mayBuild) await ctx.db.patch(row._id, { build: { kind: "waiting" } });
+    if (!current && mayBuild) await ctx.db.patch(row._id, { build: buildSoon() });
     return ready?.ref ?? null;
   },
 });
 
-/** The computer no longer has this snapshot, so the next chats must not ask for it. */
+/** The computer could not start this snapshot, so the next chats must not ask for it. */
 export const markLost = internalMutation({
   args: { ...chatPlace, ref: v.string() },
   returns: v.null(),
@@ -94,19 +104,18 @@ export const markLost = internalMutation({
     const row = await rowOf(ctx.db, computerId, repoId);
     if (row?.ready?.ref !== ref) return null;
     await ctx.db.patch(row._id, {
-      ready: undefined,
-      build: row.build.kind === "running" ? row.build : { kind: "waiting" },
+      ...withoutReady(row),
+      build: row.build.kind === "running" ? row.build : buildSoon(),
     });
     return null;
   },
 });
 
-async function isUsable(ctx: MutationCtx, computerId: Id<"computers">): Promise<boolean> {
-  const computer = await ctx.db.get(computerId);
-  return (
-    computer?.setup?.kind === "ready" &&
-    Date.now() - (computer.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS
-  );
+function withoutReady({ ready, leftovers }: Row): Pick<Row, "ready" | "leftovers"> {
+  return {
+    ready: undefined,
+    leftovers: ready ? [...leftovers, { kind: "snapshot", ref: ready.ref }] : leftovers,
+  };
 }
 
 async function isQuiet(ctx: MutationCtx, computerId: Id<"computers">): Promise<boolean> {
@@ -117,63 +126,94 @@ async function isQuiet(ctx: MutationCtx, computerId: Id<"computers">): Promise<b
   return !working.includes(true);
 }
 
-/**
- * Brings every snapshot one step on: it starts the builds that wait, one for
- * each computer, ends a build whose workflow died, and deletes what nobody uses.
- */
+/** Looks at each computer that is online and has snapshots, once a minute. */
 export const advance = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
     const rows = await ctx.db.query("computerSnapshots").take(MAX_ROWS);
     for (const computerId of new Set(rows.map((row) => row.computerId))) {
-      if (!(await isUsable(ctx, computerId))) continue;
-      await advanceComputer(ctx, computerId, rows.filter((row) => row.computerId === computerId));
+      const computer = await ctx.db.get(computerId);
+      const online = Date.now() - (computer?.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
+      if (!online || computer?.setup?.kind !== "ready") continue;
+      await ctx.scheduler.runAfter(0, internal.computerSnapshots.advanceComputer, { computerId });
     }
     return null;
   },
 });
 
-async function advanceComputer(
-  ctx: MutationCtx,
-  computerId: Id<"computers">,
-  rows: Row[],
-): Promise<void> {
-  const running = rows.find(({ build }) => build.kind === "running");
-  if (running?.build.kind === "running") {
-    if (await isTrackedWorkflowRunning(ctx, running.build.workflowId)) return;
-    await ctx.db.patch(running._id, {
-      build: { kind: "failed", at: Date.now(), error: "the preparation stopped" },
-    });
-    return;
+/**
+ * Brings the snapshots of one computer a step on: it starts a build that waits,
+ * one at a time, ends a build whose workflow died, and deletes what nobody uses.
+ */
+export const advanceComputer = internalMutation({
+  args: { computerId: v.id("computers") },
+  returns: v.null(),
+  handler: async (ctx, { computerId }) => {
+    const computer = await ctx.db.get(computerId);
+    if (!computer) return null;
+    const rows = await ctx.db
+      .query("computerSnapshots")
+      .withIndex("by_computer_and_repo", (q) => q.eq("computerId", computerId))
+      .take(MAX_ROWS);
+    const next: Row[] = [];
+    let building = false;
+    for (const row of rows) {
+      const allowed = await hasRepoAccess(ctx.db, row.repoId, computer.userId);
+      const step = allowed ? await settle(ctx, row) : await release(ctx, row);
+      if (step === "building") building = true;
+      if (step === "ready to build") next.push(row);
+    }
+    const [first] = next;
+    if (building || !first || !(await isQuiet(ctx, computerId))) return null;
+    await startBuild(ctx, first);
+    return null;
+  },
+});
+
+type Step = "building" | "ready to build" | "done";
+
+async function settle(ctx: MutationCtx, row: Row): Promise<Step> {
+  const { build, ready, leftovers } = row;
+  if (build.kind === "running") {
+    if (await isTrackedWorkflowRunning(ctx, build.workflowId)) return "building";
+    await endBuild(ctx, row, { error: "the preparation stopped", computerWentAway: true });
+    return "done";
   }
-  for (const row of rows) await cleanUp(ctx, row);
-  const next = rows.find(({ build }) => build.kind === "waiting");
-  if (!next || !(await isQuiet(ctx, computerId))) return;
+  if (leftovers.length > 0) {
+    await ctx.scheduler.runAfter(0, internal.computerSnapshotsNode.removeLeftovers, {
+      id: row._id,
+      leftovers,
+    });
+    return "done";
+  }
+  if (build.kind === "waiting") return build.from <= Date.now() ? "ready to build" : "done";
+  if (build.kind === "failed") return "done";
+  if (!ready) await ctx.db.delete(row._id);
+  else if (Date.now() - ready.builtAt > DROP_UNUSED_AFTER_MS) {
+    await ctx.db.patch(row._id, withoutReady(row));
+  }
+  return "done";
+}
+
+/** The owner of the computer can no longer open the app, or the app is gone. */
+async function release(ctx: MutationCtx, row: Row): Promise<Step> {
+  if (row.build.kind === "running") await cancelTrackedWorkflow(ctx, row.build.workflowId);
+  if (row.ready || row.build.kind !== "idle") {
+    await ctx.db.patch(row._id, { ...withoutReady(row), build: { kind: "idle" } });
+    return "done";
+  }
+  return await settle(ctx, row);
+}
+
+async function startBuild(ctx: MutationCtx, { _id: id, build }: Row): Promise<void> {
   const workflowId = await workflow.start(
     ctx,
     internal.computerSnapshotWorkflow.computerSnapshotWorkflow,
-    { id: next._id },
+    { id },
   );
-  await ctx.db.patch(next._id, { build: { kind: "running", workflowId } });
-}
-
-async function cleanUp(ctx: MutationCtx, row: Row): Promise<void> {
-  if (row.leftovers.length > 0) {
-    await ctx.scheduler.runAfter(0, internal.computerSnapshotsNode.removeLeftovers, {
-      id: row._id,
-      leftovers: row.leftovers,
-    });
-    return;
-  }
-  if (row.build.kind !== "idle") return;
-  if (!row.ready) await ctx.db.delete(row._id);
-  else if (Date.now() - row.ready.builtAt > DROP_UNUSED_AFTER_MS) {
-    await ctx.db.patch(row._id, {
-      ready: undefined,
-      leftovers: [{ kind: "snapshot", ref: row.ready.ref }],
-    });
-  }
+  const tries = build.kind === "waiting" ? build.tries : 0;
+  await ctx.db.patch(id, { build: { kind: "running", workflowId, tries } });
 }
 
 export const removedLeftover = internalMutation({
@@ -205,12 +245,14 @@ export const buildTarget = internalQuery({
   ),
   handler: async (ctx, { id }) => {
     const row = await ctx.db.get(id);
-    const repo = row && (await ctx.db.get(row.repoId));
-    if (!row || !repo) return null;
+    if (!row) return null;
+    const { computerId, repoId } = row;
+    const [repo, computer] = await Promise.all([ctx.db.get(repoId), ctx.db.get(computerId)]);
+    if (!repo || !computer || !(await hasRepoAccess(ctx.db, repoId, computer.userId))) return null;
     const { owner, name, installationId, defaultBaseBranch } = repo;
     return {
-      computerId: row.computerId,
-      repoId: row.repoId,
+      computerId,
+      repoId,
       owner,
       name,
       installationId,
@@ -220,15 +262,15 @@ export const buildTarget = internalQuery({
   },
 });
 
-/** False when the build already ended: the caller then deletes the container. */
-export const claimContainer = internalMutation({
-  args: { id: v.id("computerSnapshots"), ref: v.string() },
+/** False when the build already ended. The computer then deletes the new thing. */
+export const recordLeftover = internalMutation({
+  args: { id: v.id("computerSnapshots"), leftover: computerLeftoverValidator },
   returns: v.boolean(),
-  handler: async (ctx, { id, ref }) => {
+  handler: async (ctx, { id, leftover }) => {
     const row = await ctx.db.get(id);
-    if (row?.build.kind !== "running") return false;
-    await ctx.db.patch(id, { leftovers: [...row.leftovers, { kind: "container", ref }] });
-    return true;
+    if (!row) return false;
+    await ctx.db.patch(id, { leftovers: [...row.leftovers, leftover] });
+    return row.build.kind === "running";
   },
 });
 
@@ -242,29 +284,41 @@ export const publish = internalMutation({
   returns: v.null(),
   handler: async (ctx, { id, ...built }) => {
     const row = await ctx.db.get(id);
-    if (!row) return null;
+    if (row?.build.kind !== "running") return null;
     await ctx.db.patch(id, {
       ready: { ...built, builtAt: Date.now() },
       build: { kind: "idle" },
-      leftovers: row.ready
-        ? [...row.leftovers, { kind: "snapshot", ref: row.ready.ref }]
-        : row.leftovers,
+      leftovers: withoutReady(row).leftovers.filter(({ ref }) => ref !== built.ref),
     });
     return null;
   },
 });
 
-/** A computer that went away in the middle of a build tries again when it is back. */
+const buildEnd = { error: v.string(), computerWentAway: v.boolean() };
+
 export const fail = internalMutation({
-  args: { id: v.id("computerSnapshots"), error: v.string() },
+  args: { id: v.id("computerSnapshots"), ...buildEnd },
   returns: v.null(),
-  handler: async (ctx, { id, error }) => {
+  handler: async (ctx, { id, ...end }) => {
     const row = await ctx.db.get(id);
-    if (!row) return null;
-    const cameToAnEnd = await isUsable(ctx, row.computerId);
-    await ctx.db.patch(id, {
-      build: cameToAnEnd ? { kind: "failed", at: Date.now(), error } : { kind: "waiting" },
-    });
+    if (row) await endBuild(ctx, row, end);
     return null;
   },
 });
+
+/** A build that lost its computer, by sleep or a restart, tries again some times. */
+async function endBuild(
+  ctx: MutationCtx,
+  { _id, build }: Row,
+  { error, computerWentAway }: { error: string; computerWentAway: boolean },
+): Promise<void> {
+  if (build.kind !== "running") return;
+  const tries = build.tries + 1;
+  const now = Date.now();
+  await ctx.db.patch(_id, {
+    build:
+      computerWentAway && tries < MAX_TRIES
+        ? { kind: "waiting", from: now + TRY_AGAIN_AFTER_MS, tries }
+        : { kind: "failed", at: now, error },
+  });
+}

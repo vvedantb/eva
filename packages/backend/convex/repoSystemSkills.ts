@@ -65,7 +65,7 @@ async function buildDraftFromConvex(
       ...app,
       buildCommands: snapshot?.buildCommands,
       seedCommands: snapshot?.seedCommands,
-      computerSeedCommands: snapshot?.computerSeedCommands,
+      computerSeedCommands: app.computerCommands?.seed,
     });
   }
   return buildEvaConfigDraft(drafts);

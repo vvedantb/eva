@@ -1,11 +1,18 @@
 import { v } from "convex/values";
-import { errorMessage } from "@vvedantb/server";
 import { internal } from "./_generated/api";
+import { computerSnapshotRef } from "./_sandbox/sandboxRef";
 import { workflow } from "./workflowManager";
 
 const POLL_DELAY_MS = 60_000;
 const MAX_POLLS = 90;
+const MAX_POLLS_AWAY = 10;
 const MAX_ERROR_LENGTH = 200;
+
+interface SeedRun {
+  state: string;
+  stage: string | null;
+  warning: string | null;
+}
 
 const FAILED_STEPS: ReadonlyArray<[prefix: string, text: string]> = [
   ["install", "the packages did not install"],
@@ -16,6 +23,7 @@ const FAILED_STEPS: ReadonlyArray<[prefix: string, text: string]> = [
 ];
 
 function whyNotDone(state: string): string {
+  if (state === "away") return "the computer went away";
   if (state === "running") return `it took more than ${MAX_POLLS} minutes`;
   const step = state.replace("failed:", "");
   return FAILED_STEPS.find(([prefix]) => step.startsWith(prefix))?.[1] ?? "it stopped early";
@@ -24,6 +32,10 @@ function whyNotDone(state: string): string {
 function whatIsMissing(warning: string): string {
   if (warning.startsWith("startup")) return "a start command failed";
   return warning.startsWith("seed") ? "the sample data is missing" : "the local database is not up to date";
+}
+
+function textOf(error: Error): string {
+  return error.message.replace(/^Uncaught (\w*Error: )?/, "").trim().slice(0, MAX_ERROR_LENGTH);
 }
 
 /**
@@ -50,21 +62,33 @@ export const computerSnapshotWorkflow = workflow.define({
         seedCommands,
         onComputer: true,
       });
-      let run: { state: string; warning: string | null } = { state: "running", warning: null };
-      for (let polls = 0; polls < MAX_POLLS && run.state === "running"; polls += 1) {
+      let run: SeedRun = { state: "running", stage: null, warning: null };
+      let pollsAway = 0;
+      for (let polls = 0; polls < MAX_POLLS && pollsAway < MAX_POLLS_AWAY; polls += 1) {
         run = await step.runAction(internal.snapshotActions.pollSeedRun, container, {
           runAfter: POLL_DELAY_MS,
         });
+        if (run.state !== "running" && run.state !== "away") break;
+        pollsAway = run.state === "away" ? pollsAway + 1 : 0;
       }
       if (run.state !== "done") {
-        const log = await step.runAction(internal.snapshotActions.fetchSeedDiagnostics, container);
-        console.error(`[computers] snapshot ${id} ended as ${run.state}:\n${log}`);
-        throw new Error(whyNotDone(run.state));
+        console.error(`[computers] snapshot ${id} ended as ${run.state} at ${run.stage}`);
+        await step.runMutation(internal.computerSnapshots.fail, {
+          id,
+          error: whyNotDone(run.state),
+          computerWentAway: run.state === "away",
+        });
+        return;
       }
-      const { snapshotId: ref } = await step.runAction(
-        internal.snapshotActions.triggerSeededSnapshot,
-        { ...container, seededName: `computer-${repoId}` },
-      );
+      const ref = computerSnapshotRef(sandboxId);
+      await step.runMutation(internal.computerSnapshots.recordLeftover, {
+        id,
+        leftover: { kind: "snapshot", ref },
+      });
+      await step.runAction(internal.snapshotActions.triggerSeededSnapshot, {
+        ...container,
+        seededName: ref,
+      });
       await step.runMutation(internal.computerSnapshots.publish, {
         id,
         ref,
@@ -74,7 +98,8 @@ export const computerSnapshotWorkflow = workflow.define({
     } catch (error) {
       await step.runMutation(internal.computerSnapshots.fail, {
         id,
-        error: errorMessage(error).slice(0, MAX_ERROR_LENGTH),
+        error: error instanceof Error ? textOf(error) : "it stopped early",
+        computerWentAway: true,
       });
     }
   },

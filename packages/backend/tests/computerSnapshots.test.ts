@@ -1,7 +1,6 @@
 import { convexTest } from "convex-test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { COMPUTER_OFFLINE_MS } from "@eva/shared/computerProtocol";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
@@ -19,12 +18,11 @@ async function fixture() {
     const repo = { owner: "example", installationId: 1, connectedBy: userId };
     const repoId = await ctx.db.insert("githubRepos", { ...repo, name: "shop", backgroundCommands: ["npx convex dev"] });
     const otherRepoId = await ctx.db.insert("githubRepos", { ...repo, name: "help" });
-    const configId = await ctx.db.insert("repoSnapshots", {
+    await ctx.db.insert("repoSnapshots", {
       repoId,
       schedule: "manual",
       buildCommands: ["pnpm build"],
       seedCommands: ["copy-real-data"],
-      computerSeedCommands: ["make-sample-data"],
       createdAt: 0,
       updatedAt: 0,
     });
@@ -38,7 +36,7 @@ async function fixture() {
       createdAt: 0,
     });
     const sessionId = await insertStandaloneSession(ctx.db, { repoId, userId, computerId, title: "Chat", status: "starting" });
-    return { repoId, otherRepoId, configId, computerId, sessionId };
+    return { userId, repoId, otherRepoId, computerId, sessionId };
   });
   const place = { computerId: ids.computerId, repoId: ids.repoId };
   const rows = () => t.run((ctx) => ctx.db.query("computerSnapshots").collect());
@@ -50,17 +48,28 @@ async function fixture() {
   const chatEnds = () => t.run((ctx) => ctx.db.patch(ids.sessionId, { status: "closed" }));
   const newChat = (repoId: Id<"githubRepos"> = ids.repoId) =>
     t.mutation(internal.computerSnapshots.forNewChat, { ...place, repoId });
-  const advance = () => t.mutation(internal.computerSnapshots.advance, {});
+  const advance = () =>
+    t.mutation(internal.computerSnapshots.advanceComputer, { computerId: ids.computerId });
+  const cleaned = async () => {
+    const { _id: id, leftovers } = await row();
+    for (const { ref } of leftovers) await t.mutation(internal.computerSnapshots.removedLeftover, { id, ref });
+    return leftovers.map(({ ref }) => ref);
+  };
   const build = async (ref: string) => {
     await advance();
     const { _id: id } = await row();
     const target = await t.query(internal.computerSnapshots.buildTarget, { id });
     if (!target) throw new Error("Nothing to build");
-    await t.mutation(internal.computerSnapshots.claimContainer, { id, ref: `container-of-${ref}` });
+    for (const leftover of [
+      { kind: "container" as const, ref: `container-of-${ref}` },
+      { kind: "snapshot" as const, ref },
+    ]) {
+      expect(await t.mutation(internal.computerSnapshots.recordLeftover, { id, leftover })).toBe(true);
+    }
     await t.mutation(internal.computerSnapshots.publish, { id, ref, fingerprint: target.fingerprint });
     return target;
   };
-  return { t, ...ids, place, rows, row, chatEnds, newChat, advance, build };
+  return { t, ...ids, place, rows, row, chatEnds, newChat, advance, cleaned, build };
 }
 
 beforeEach(() => {
@@ -73,30 +82,34 @@ afterEach(() => {
 
 describe("repos that a person's computer prepares", () => {
   test("the first chat clones, the build waits for a quiet computer, and the next chat starts from it", async () => {
-    const { row, chatEnds, newChat, advance, build } = await fixture();
+    const { row, chatEnds, newChat, advance, cleaned, build } = await fixture();
     expect(await newChat()).toBeNull();
     await advance();
     expect((await row()).build.kind).toBe("waiting");
 
     await chatEnds();
     const target = await build("snap-1");
-    expect(target.seedCommands).toEqual(["make-sample-data"]);
+    expect(target).toMatchObject({ buildCommands: ["pnpm build"], seedCommands: [] });
     expect(await newChat()).toBe("snap-1");
     expect((await row()).build.kind).toBe("idle");
+    expect(await cleaned()).toEqual(["container-of-snap-1"]);
   });
 
   test("changed commands bring a new build, and chats use the old snapshot until it is there", async () => {
-    const { t, configId, row, chatEnds, newChat, build } = await fixture();
+    const { t, repoId, row, chatEnds, newChat, cleaned, build } = await fixture();
     await newChat();
     await chatEnds();
     await build("snap-1");
-    await t.run((ctx) => ctx.db.patch(configId, { buildCommands: ["pnpm build --all"] }));
+    await cleaned();
+    const computerCommands = { build: ["pnpm build --all"], seed: ["make-sample-data"] };
+    await t.run((ctx) => ctx.db.patch(repoId, { computerCommands }));
     expect(await newChat()).toBe("snap-1");
     expect((await row()).build.kind).toBe("waiting");
 
-    await build("snap-2");
+    const target = await build("snap-2");
+    expect(target).toMatchObject({ buildCommands: ["pnpm build --all"], seedCommands: ["make-sample-data"] });
     expect(await newChat()).toBe("snap-2");
-    expect((await row()).leftovers).toContainEqual({ kind: "snapshot", ref: "snap-1" });
+    expect(await cleaned()).toEqual(["container-of-snap-2", "snap-1"]);
   });
 
   test("a computer builds one repo at a time", async () => {
@@ -109,33 +122,66 @@ describe("repos that a person's computer prepares", () => {
     expect((await rows()).map(({ build }) => build.kind).sort()).toEqual(["running", "waiting"]);
   });
 
-  test("a snapshot that Docker lost is not offered again", async () => {
-    const { t, place, row, chatEnds, newChat, build } = await fixture();
+  test("a snapshot that does not start is not offered again, and its image goes", async () => {
+    const { t, place, row, chatEnds, newChat, cleaned, build } = await fixture();
     await newChat();
     await chatEnds();
     await build("snap-1");
+    await cleaned();
     await t.mutation(internal.computerSnapshots.markLost, { ...place, ref: "snap-1" });
     expect(await newChat()).toBeNull();
     expect((await row()).build.kind).toBe("waiting");
+    expect(await cleaned()).toEqual(["snap-1"]);
   });
 
-  test("a failed build rests for a day, but one that the computer left tries again when it is back", async () => {
-    const { t, computerId, row, chatEnds, newChat, advance } = await fixture();
+  test("a build that lost its computer tries again soon, and one that failed rests for a day", async () => {
+    const { t, row, chatEnds, newChat, advance } = await fixture();
     await newChat();
     await chatEnds();
-    await advance();
     const { _id: id } = await row();
-    await t.mutation(internal.computerSnapshots.fail, { id, error: "the packages did not install" });
+    const fail = (computerWentAway: boolean) =>
+      t.mutation(internal.computerSnapshots.fail, { id, error: "the packages did not install", computerWentAway });
+    const wait = (build: Partial<{ from: number; at: number }>) =>
+      t.run(async (ctx) => {
+        const now = await ctx.db.get(id);
+        if (now) await ctx.db.patch(id, { build: { ...now.build, ...build } });
+      });
+    for (let tries = 1; tries < 5; tries += 1) {
+      await advance();
+      await fail(true);
+      await advance();
+      expect((await row()).build).toMatchObject({ kind: "waiting", tries });
+      await wait({ from: 0 });
+    }
+    await advance();
+    await fail(true);
+    expect((await row()).build.kind).toBe("failed");
+
     await newChat();
     expect((await row()).build.kind).toBe("failed");
-    await t.run((ctx) => ctx.db.patch(id, { build: { kind: "failed", at: Date.now() - 2 * DAY_MS, error: "" } }));
+    await wait({ at: Date.now() - 2 * DAY_MS });
     await newChat();
     await advance();
-    expect((await row()).build.kind).toBe("running");
+    await fail(false);
+    expect((await row()).build.kind).toBe("failed");
+  });
 
-    await t.run((ctx) => ctx.db.patch(computerId, { lastSeenAt: Date.now() - COMPUTER_OFFLINE_MS - 1 }));
-    await t.mutation(internal.computerSnapshots.fail, { id, error: "offline" });
-    expect((await row()).build.kind).toBe("waiting");
+  test("an app that the owner can no longer open is not built, and its snapshot goes", async () => {
+    const { t, repoId, rows, chatEnds, newChat, advance, cleaned, build } = await fixture();
+    await newChat();
+    await chatEnds();
+    await build("snap-1");
+    await cleaned();
+    const strangerId = await t.run((ctx) => ctx.db.insert("users", {}));
+    await t.run((ctx) => ctx.db.patch(repoId, { connectedBy: strangerId }));
+    await advance();
+    expect(await cleaned()).toEqual(["snap-1"]);
+    await advance();
+    expect(await rows()).toEqual([]);
+
+    await newChat();
+    await advance();
+    expect((await rows()).map(({ build: { kind } }) => kind)).not.toContain("running");
   });
 
   test("the owner sees the state on the computer, and removing the computer forgets it", async () => {

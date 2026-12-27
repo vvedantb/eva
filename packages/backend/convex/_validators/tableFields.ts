@@ -873,6 +873,9 @@ export const githubRepoFields = {
   startupCommands: v.optional(v.array(v.string())),
   backgroundCommands: v.optional(v.array(v.string())),
   stopCommands: v.optional(v.array(v.string())),
+  computerCommands: v.optional(
+    v.object({ build: v.array(v.string()), seed: v.array(v.string()) }),
+  ),
   seededSnapshotName: v.optional(v.string()),
   seededFingerprint: v.optional(v.string()),
   evaConfigReadAt: v.optional(v.number()),
@@ -1791,7 +1794,6 @@ export const repoSnapshotFields = {
   cronJobId: v.optional(v.string()),
   buildCommands: v.optional(v.array(v.string())),
   seedCommands: v.optional(v.array(v.string())),
-  computerSeedCommands: v.optional(v.array(v.string())),
   baseSnapshotId: v.optional(v.string()),
   otherBaseSnapshotIds: v.optional(v.array(v.string())),
   createdAt: v.number(),
@@ -1854,37 +1856,36 @@ export const computerFields = {
   refusedVersion: v.optional(v.string()),
 };
 
-/** What a new chat on the computer starts from. A set-up command that failed is its `warning`. */
-export const computerSnapshotReadyValidator = v.object({
+export const computerLeftoverValidator = v.object({
+  kind: v.union(v.literal("container"), v.literal("snapshot")),
   ref: v.string(),
-  fingerprint: v.string(),
-  builtAt: v.number(),
-  warning: v.optional(v.string()),
 });
 
-/** A build waits until no agent works on the computer. */
-export const computerSnapshotBuildValidator = v.union(
-  v.object({ kind: v.literal("idle") }),
-  v.object({ kind: v.literal("waiting") }),
-  v.object({ kind: v.literal("running"), workflowId: v.string() }),
-  v.object({ kind: v.literal("failed"), at: v.number(), error: v.string() }),
-);
-
 /**
- * One app on one computer. `leftovers` are the build containers and the replaced
- * snapshots that the computer still has to delete.
+ * One app on one computer. New chats start from `ready`; a set-up command that
+ * failed is its `warning`. A build waits until no agent works on the computer,
+ * and `tries` counts how often the computer went away in the middle of it.
+ * `leftovers` is what the computer has to delete when no build runs: each
+ * container and image is in it from before it exists.
  */
 export const computerSnapshotFields = {
   computerId: v.id("computers"),
   repoId: v.id("githubRepos"),
-  ready: v.optional(computerSnapshotReadyValidator),
-  build: computerSnapshotBuildValidator,
-  leftovers: v.array(
+  ready: v.optional(
     v.object({
-      kind: v.union(v.literal("container"), v.literal("snapshot")),
       ref: v.string(),
+      fingerprint: v.string(),
+      builtAt: v.number(),
+      warning: v.optional(v.string()),
     }),
   ),
+  build: v.union(
+    v.object({ kind: v.literal("idle") }),
+    v.object({ kind: v.literal("waiting"), from: v.number(), tries: v.number() }),
+    v.object({ kind: v.literal("running"), workflowId: v.string(), tries: v.number() }),
+    v.object({ kind: v.literal("failed"), at: v.number(), error: v.string() }),
+  ),
+  leftovers: v.array(computerLeftoverValidator),
 };
 
 /** Tells a computer that its owner removed it. Only this makes it delete its chats. */

@@ -8,7 +8,7 @@ const TIMEOUT_MS = 30_000;
 
 const CONFIG = JSON.stringify({
   version: 1,
-  snapshot: { build: ["pnpm install"], seed: [] },
+  snapshot: { build: ["pnpm install"], seed: [], computerSeed: ["make-sample-data"] },
   apps: [
     {
       path: "apps/web",
@@ -81,6 +81,7 @@ describe("applyEvaConfig", () => {
           startupCommands: ["web-start"],
           backgroundCommands: ["web-bg"],
           stopCommands: ["web-stop"],
+          computerCommands: { build: ["pnpm install"], seed: ["make-sample-data"] },
           devCommand: "pnpm dev",
           devPort: 5173,
         });
