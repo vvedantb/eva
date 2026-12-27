@@ -31,7 +31,7 @@ function whyNotDone(state: string): string {
 
 function whatIsMissing(warning: string): string {
   if (warning.startsWith("startup")) return "a start command failed";
-  return warning.startsWith("seed") ? "the sample data is missing" : "the local database is not up to date";
+  return warning.startsWith("seed") ? "the app's data is missing" : "the local database is not up to date";
 }
 
 function textOf(error: Error): string {

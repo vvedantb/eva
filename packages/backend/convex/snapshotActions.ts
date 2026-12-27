@@ -205,10 +205,10 @@ const CLOUD_DOCKER_LINES = [
  * the script takes as long as it needs; the workflow polls pollSeedRun for the
  * outcome markers, mirroring the trigger+poll pattern used for captures.
  *
- * `onComputer` is for a person's own computer. Its image has the tools already
- * and no Docker. It never gets the seed-only variables: Eva hides those from
- * people, and a person can read everything on their own computer. So a startup or
- * seed command that needs one can fail there, which leaves only the data out.
+ * `onComputer` is for a person's own computer. It runs the same commands with the
+ * same seed-only variables, so its owner can read those and the data. Its image
+ * has the tools already and no Docker. So a startup or seed command that needs
+ * Docker fails there, which leaves only the data out.
  */
 export const launchSeedRun = internalAction({
   args: {
@@ -257,7 +257,7 @@ export const launchSeedRun = internalAction({
       PACKAGE_HELPER_SCRIPT,
       "rm -f /tmp/.seedrun-done",
     ];
-    const seedOnlyVars = onComputer ? {} : await resolveSeedOnlyEnvVars(ctx, args.repoId);
+    const seedOnlyVars = await resolveSeedOnlyEnvVars(ctx, args.repoId);
     const orGiveUp = (step: string) =>
       onComputer
         ? `|| echo "SEEDRUN-WARN:${step}"`

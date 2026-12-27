@@ -117,7 +117,6 @@ export const applyEvaConfig = internalMutation({
         startupCommands: nonEmpty(app.startup),
         backgroundCommands: nonEmpty(app.background),
         stopCommands: nonEmpty(app.stop),
-        computerCommands: { build: snapshot.build, seed: snapshot.computerSeed ?? [] },
         devCommand: app.dev?.command,
         devPort: app.dev?.port,
       });

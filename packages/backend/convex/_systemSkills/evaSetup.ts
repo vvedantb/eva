@@ -41,8 +41,7 @@ ${draft.trimEnd()}
   "version": 1,
   "snapshot": {
     "build": [],   // run once per snapshot build after install (codegen, builds)
-    "seed": [],    // run once per snapshot build after services are up (load data)
-    "computerSeed": []  // the same on a person's own computer, where "seed" never runs (make sample data)
+    "seed": []     // run once per snapshot build after services are up (load data)
   },
   "apps": [
     {
@@ -64,7 +63,6 @@ Rules:
 - Commands must be idempotent: Eva reruns startup commands when they change (except in a project preview, which runs them once).
 - Fill in \`sync\` with the app's update commands: apply pending migrations, then upsert seed rows (for example \`python manage.py migrate --noinput\`, \`pnpm prisma migrate deploy\`). Eva runs them, after background services relaunch, each time a project preview pulls a new commit, so new schema and seed data appear without a restart. They must be safe to run again and must never drop, truncate or reset data: no \`migrate reset\`, no \`db reset\`, no SQL dump restore. Leave \`sync\` empty when the app has no such command. A command that needs a service other than Convex (for example Postgres) must wait for it.
 - Do not add wait loops for \`convex dev\` to \`sync\` or \`seed\`: Eva waits for Convex before it runs them. A \`startup\` command that needs Convex must wait for it.
-- \`computerSeed\` must not copy real data or need a secret: it runs on people's own computers. Leave it out when the app has no sample data.
 - One entry per app. The \`path\` must match the app folder Eva shows for the repo.
 
 ## 4. Write \`.eva/mcp.json\` (only when the repo uses MCP servers)
