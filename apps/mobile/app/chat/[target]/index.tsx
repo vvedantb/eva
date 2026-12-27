@@ -48,7 +48,7 @@ import { appendCitationsToPrompt, canQuoteMessage, citeMessage } from "@eva/shar
 import { findQuestionAnchorId, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { formatQuestionAnswers, type ParsedQuestion } from "@eva/shared/questionAnswers";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
-import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconWorld, IconMessages } from "@tabler/icons-react-native";
+import { IconChevronDown, IconLayoutList, IconMessageCircle, IconSearch, IconWorld, IconMessages } from "@tabler/icons-react-native";
 import {
   ChoiceQuestion,
   Conversation,
@@ -60,7 +60,6 @@ import {
   MessageContent,
   type MessageMenu,
   PromptInput,
-  PromptInputButton,
   Shimmer,
 } from "@vvedantb/native-ui/ai";
 import { providerLabel } from "@vvedantb/native-ui/brand";
@@ -925,6 +924,8 @@ function ChatDock({
           suggestions.noteDraft(draftText);
         }}
         onSubmit={handleSend}
+        status={onStop && composer.text.trim() === "" ? "streaming" : "ready"}
+        onStop={onStop}
         menu={composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} onDismiss={composer.dismiss} /> : null}
         placeholder={prediction ?? placeholder}
         accessibilityLabel={prediction === null ? undefined : "Message. Suggestion available, type a space to use it."}
@@ -949,7 +950,6 @@ function ChatDock({
                 Space to use
               </Text>
             ) : null}
-            {onStop ? <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop generating" onPress={onStop} /> : null}
           </>
         }
         footer={
@@ -1158,6 +1158,7 @@ function ChatMessageRow({
       stepsFolded={message.stepsFolded}
       duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
       hideTrace={evaBubble || evaTeammate}
+      hideCompaction={evaBubble}
       hideOpenQuestion={hideOpenQuestion}
       media={message.media}
       failure={failure ? { title: failure, onRetry: onRetryTurn } : undefined}

@@ -655,7 +655,6 @@ import type * as repoUtils from "../repoUtils.js";
 import type * as routedThreadRouting from "../routedThreadRouting.js";
 import type * as routedThreads from "../routedThreads.js";
 import type * as routines from "../routines.js";
-import type * as sampleData from "../sampleData.js";
 import type * as sandbox from "../sandbox.js";
 import type * as sandboxAuthConfig from "../sandboxAuthConfig.js";
 import type * as sandboxAutoStop from "../sandboxAutoStop.js";
@@ -1355,7 +1354,6 @@ declare const fullApi: ApiFromModules<{
   routedThreadRouting: typeof routedThreadRouting;
   routedThreads: typeof routedThreads;
   routines: typeof routines;
-  sampleData: typeof sampleData;
   sandbox: typeof sandbox;
   sandboxAuthConfig: typeof sandboxAuthConfig;
   sandboxAutoStop: typeof sandboxAutoStop;

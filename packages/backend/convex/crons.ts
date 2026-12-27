@@ -112,9 +112,9 @@ crons.cron(
 );
 
 crons.interval(
-  "drop the own folders of chats",
+  "drop unused computer fields",
   { hours: 24 },
-  internal.dataMigrations.dropOwnFolders,
+  internal.dataMigrations.dropUnusedComputerFields,
   {},
 );
 

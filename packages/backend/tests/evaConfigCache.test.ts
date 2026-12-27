@@ -8,7 +8,7 @@ const TIMEOUT_MS = 30_000;
 
 const CONFIG = JSON.stringify({
   version: 1,
-  snapshot: { build: ["pnpm install"], seed: [], computerSeed: ["make-sample-data"] },
+  snapshot: { build: ["pnpm install"], seed: ["copy-data"] },
   apps: [
     {
       path: "apps/web",
@@ -81,7 +81,6 @@ describe("applyEvaConfig", () => {
           startupCommands: ["web-start"],
           backgroundCommands: ["web-bg"],
           stopCommands: ["web-stop"],
-          computerCommands: { build: ["pnpm install"], seed: ["make-sample-data"] },
           devCommand: "pnpm dev",
           devPort: 5173,
         });
@@ -97,7 +96,7 @@ describe("applyEvaConfig", () => {
 
         const snapshot = await ctx.db.get(ids.snapshot);
         expect(snapshot?.buildCommands).toEqual(["pnpm install"]);
-        expect(snapshot?.seedCommands).toBeUndefined();
+        expect(snapshot?.seedCommands).toEqual(["copy-data"]);
       });
     },
     TIMEOUT_MS,
