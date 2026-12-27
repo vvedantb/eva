@@ -130,6 +130,7 @@ export const applyEvaConfig = internalMutation({
         await ctx.db.patch(config._id, {
           buildCommands: nonEmpty(snapshot.build),
           seedCommands: nonEmpty(snapshot.seed),
+          computerSeedCommands: nonEmpty(snapshot.computerSeed ?? []),
           updatedAt: Date.now(),
         });
       }

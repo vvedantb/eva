@@ -211,6 +211,14 @@ export const deleteRepoStep = internalMutation({
           await ctx.db.delete(snapshot._id);
           deleted++;
         }
+        const onComputers = await ctx.db
+          .query("computerSnapshots")
+          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+          .collect();
+        for (const { _id } of onComputers) {
+          await ctx.db.delete(_id);
+          deleted++;
+        }
         break;
       }
 

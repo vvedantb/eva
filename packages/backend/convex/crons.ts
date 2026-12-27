@@ -11,6 +11,8 @@ crons.interval("expire computer commands", { hours: 1 }, internal.computers.expi
 
 crons.interval("close chats on offline computers", { minutes: 1 }, internal.computers.closeOfflineChats, {});
 
+crons.interval("prepare repos on computers", { minutes: 1 }, internal.computerSnapshots.advance, {});
+
 crons.cron(
   "daily notification digest",
   DIGEST_CRON,

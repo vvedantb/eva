@@ -1791,6 +1791,7 @@ export const repoSnapshotFields = {
   cronJobId: v.optional(v.string()),
   buildCommands: v.optional(v.array(v.string())),
   seedCommands: v.optional(v.array(v.string())),
+  computerSeedCommands: v.optional(v.array(v.string())),
   baseSnapshotId: v.optional(v.string()),
   otherBaseSnapshotIds: v.optional(v.array(v.string())),
   createdAt: v.number(),
@@ -1851,6 +1852,39 @@ export const computerFields = {
   createdAt: v.number(),
   folders: v.optional(v.array(computerFolderValidator)),
   refusedVersion: v.optional(v.string()),
+};
+
+/** What a new chat on the computer starts from. A set-up command that failed is its `warning`. */
+export const computerSnapshotReadyValidator = v.object({
+  ref: v.string(),
+  fingerprint: v.string(),
+  builtAt: v.number(),
+  warning: v.optional(v.string()),
+});
+
+/** A build waits until no agent works on the computer. */
+export const computerSnapshotBuildValidator = v.union(
+  v.object({ kind: v.literal("idle") }),
+  v.object({ kind: v.literal("waiting") }),
+  v.object({ kind: v.literal("running"), workflowId: v.string() }),
+  v.object({ kind: v.literal("failed"), at: v.number(), error: v.string() }),
+);
+
+/**
+ * One app on one computer. `leftovers` are the build containers and the replaced
+ * snapshots that the computer still has to delete.
+ */
+export const computerSnapshotFields = {
+  computerId: v.id("computers"),
+  repoId: v.id("githubRepos"),
+  ready: v.optional(computerSnapshotReadyValidator),
+  build: computerSnapshotBuildValidator,
+  leftovers: v.array(
+    v.object({
+      kind: v.union(v.literal("container"), v.literal("snapshot")),
+      ref: v.string(),
+    }),
+  ),
 };
 
 /** Tells a computer that its owner removed it. Only this makes it delete its chats. */

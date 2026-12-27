@@ -317,7 +317,7 @@ describe("a poll of the seed run", () => {
     async () => {
       expect(
         await poll({ "seedrun.sh": "#!/bin/bash", "seedrun.log": log }),
-      ).toEqual({ state: "failed:exited", stage: "install" });
+      ).toEqual({ state: "failed:exited", stage: "install", warning: null });
     },
     TIMEOUT_MS,
   );
@@ -328,13 +328,14 @@ describe("a poll of the seed run", () => {
       const script = { "seedrun.sh": "#!/bin/bash" };
       expect(
         await poll({ ...script, "seedrun.log": log, ".seedrun-done": "" }),
-      ).toEqual({ state: "done", stage: "install" });
+      ).toEqual({ state: "done", stage: "install", warning: null });
       expect(
         await poll({ ...script, "seedrun.log": `${log}SEEDRUN-FAILED:seed-0\n` }),
-      ).toEqual({ state: "failed:seed-0", stage: "install" });
+      ).toEqual({ state: "failed:seed-0", stage: "install", warning: null });
       expect(await poll(script)).toEqual({
         state: "failed:exited-no-log",
         stage: null,
+        warning: null,
       });
     },
     TIMEOUT_MS,

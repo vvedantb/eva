@@ -147,6 +147,8 @@ const IMAGE_VERSION = createHash("sha256").update(DOCKERFILE).digest("hex").slic
 const IMAGE_NAME = `eva-chat-${LINK_KEY}`;
 const IMAGE = `${IMAGE_NAME}:${IMAGE_VERSION}`;
 const IMAGE_NAME_BEFORE_LINKS = "eva-chat";
+const SNAPSHOT_IMAGE = `${IMAGE_NAME}-repos`;
+const SNAPSHOT_LABEL = `eva.snapshot=${LINK_KEY}`;
 
 async function chatImages(): Promise<string[]> {
   const filters = encodeURIComponent(JSON.stringify({ reference: ["eva-chat*"] }));
@@ -301,28 +303,34 @@ export async function inspect(name: string): Promise<ComputerContainer> {
   };
 }
 
-export async function create(options: {
+interface NewContainer {
   name: string;
   vcpus: number;
   memoryGb: number;
   labels: Record<string, string>;
-  copyOf?: string;
-  ownFolder?: OwnFolder;
-}): Promise<ComputerContainer> {
+}
+
+async function createLimited(options: NewContainer, image: string, mounts: Mount[]): Promise<void> {
   const { NCPU, MemTotal } = await dockerInfo();
-  const image = options.copyOf ? await copyImage(options.copyOf) : IMAGE;
-  const mounts = options.ownFolder ? await lookAtFolder(options.ownFolder) : [];
   const limits = {
     NanoCpus: Math.min(options.vcpus, NCPU) * 1e9,
     Memory: Math.min(options.memoryGb * 1024 ** 3, Math.floor(MemTotal * 0.8)),
   };
   try {
-    try {
-      await createStarted(options, image, mounts, limits);
-    } catch (error) {
-      if (!isCgroupError(error)) throw error;
-      await createStarted(options, image, mounts, {});
-    }
+    await createStarted(options, image, mounts, limits);
+  } catch (error) {
+    if (!isCgroupError(error)) throw error;
+    await createStarted(options, image, mounts, {});
+  }
+}
+
+export async function create(
+  options: NewContainer & { copyOf?: string; ownFolder?: OwnFolder },
+): Promise<ComputerContainer> {
+  const image = options.copyOf ? await copyImage(options.copyOf) : IMAGE;
+  const mounts = options.ownFolder ? await lookAtFolder(options.ownFolder) : [];
+  try {
+    await createLimited(options, image, mounts);
   } finally {
     if (options.copyOf) {
       await call("DELETE", `/images/${image}?noprune=true`).catch(() => undefined);
@@ -330,6 +338,40 @@ export async function create(options: {
   }
   if (options.ownFolder) await setUpFolder(options.name, options.ownFolder, mounts);
   return await inspect(options.name);
+}
+
+export async function restore(
+  options: NewContainer & { snapshot: string },
+): Promise<ComputerContainer> {
+  await createLimited(options, `${SNAPSHOT_IMAGE}:${options.snapshot}`, []);
+  return await inspect(options.name);
+}
+
+/** Keeps the files of a container as an image, from which new chats start. */
+export async function saveSnapshot(name: string, snapshot: string): Promise<void> {
+  await ownContainer(name);
+  const query = new URLSearchParams({
+    container: name,
+    repo: SNAPSHOT_IMAGE,
+    tag: snapshot,
+    changes: `LABEL ${SNAPSHOT_LABEL}`,
+  });
+  await call("POST", `/commit?${query}`, {});
+}
+
+/** Chats that started from the snapshot go on. Its disk space comes back after the last one. */
+export async function forgetSnapshot(snapshot: string): Promise<void> {
+  await call("DELETE", `/images/${SNAPSHOT_IMAGE}:${snapshot}?force=true`).catch((error) => {
+    if (!isStatus(error, 404)) throw error;
+  });
+  await freeSnapshots();
+}
+
+async function freeSnapshots(): Promise<void> {
+  const filters = JSON.stringify({ dangling: ["true"], label: [SNAPSHOT_LABEL] });
+  await call("POST", `/images/prune?filters=${encodeURIComponent(filters)}`).catch((error) =>
+    console.error(`free snapshots: ${error}`),
+  );
 }
 
 async function lookAtFolder(folder: OwnFolder): Promise<Mount[]> {
@@ -441,6 +483,10 @@ export async function removeEverything(computerId: string): Promise<void> {
     await remove(name).catch((error) => console.error(`remove ${name}: ${error}`));
   }
   await removeImages();
+  const snapshots = (await chatImages()).filter((tag) => tag.startsWith(`${SNAPSHOT_IMAGE}:`));
+  for (const tag of snapshots) {
+    await call("DELETE", `/images/${tag}?force=true`).catch((error) => console.error(`remove ${tag}: ${error}`));
+  }
 }
 
 /** Stops the chats of one linked computer. Their files stay. */
@@ -462,6 +508,7 @@ export async function remove(name: string): Promise<void> {
   await ownContainer(name);
   await call("DELETE", `/containers/${name}?force=true&v=true`);
   await removeNetwork(name);
+  await freeSnapshots();
 }
 
 function joinFrames(stream: Buffer): string {

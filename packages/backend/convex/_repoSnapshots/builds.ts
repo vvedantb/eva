@@ -214,6 +214,7 @@ export async function startManualBuild(
         enabled: sharedConfig.enabled ?? true,
         buildCommands: sharedConfig.buildCommands,
         seedCommands: sharedConfig.seedCommands,
+        computerSeedCommands: sharedConfig.computerSeedCommands,
         createdAt: now,
         updatedAt: now,
       });

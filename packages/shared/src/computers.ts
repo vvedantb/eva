@@ -22,6 +22,11 @@ export interface ComputerFacts {
     | { kind: "failed"; error: string };
   usage?: { cpuPercent: number; memoryUsedGb: number; diskUsedGb?: number };
   connector?: { version: string; update: "none" | "waiting" | "failed" };
+  repos?: Array<{
+    label: string;
+    state: "ready" | "preparing" | "waiting" | "failed";
+    problem?: string;
+  }>;
 }
 
 export type ComputerStatus =
@@ -79,13 +84,29 @@ function isOnline({ lastSeenAt = 0 }: ComputerFacts, now: number): boolean {
   return now - lastSeenAt <= COMPUTER_OFFLINE_MS;
 }
 
+const REPO_STATE_LABELS = {
+  ready: "",
+  preparing: "preparing",
+  waiting: "starts when no agent works",
+  failed: "failed",
+};
+
+function preparedReposLabel(repos: NonNullable<ComputerFacts["repos"]>): string {
+  return repos
+    .map(({ label, state, problem }) => {
+      const detail = [REPO_STATE_LABELS[state], problem].filter(Boolean).join(": ");
+      return detail ? `${label} (${detail})` : label;
+    })
+    .join(", ");
+}
+
 /** The live numbers of a computer that is online. An older connector sends no usage. */
 export function computerStats(
   computer: ComputerFacts,
   now: number,
 ): Array<{ label: string; value: string }> {
   if (!isOnline(computer, now)) return [];
-  const { lastSeenAt = now, usage, system } = computer;
+  const { lastSeenAt = now, usage, system, repos = [] } = computer;
   const seconds = Math.max(0, Math.round((now - lastSeenAt) / 1000));
   return [
     ...(usage && system
@@ -98,6 +119,7 @@ export function computerStats(
       ? []
       : [{ label: "Docker disk", value: `${usage.diskUsedGb} GB` }]),
     { label: "Last seen", value: seconds < 5 ? "just now" : `${seconds}s ago` },
+    ...(repos.length === 0 ? [] : [{ label: "Prepared repos", value: preparedReposLabel(repos) }]),
   ];
 }
 

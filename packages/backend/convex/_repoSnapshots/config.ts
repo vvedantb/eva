@@ -91,7 +91,7 @@ export const getRepoSnapshot = authQuery({
     const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
     const config = await findSnapshotForRepo(ctx.db, args.repoId);
     if (!config) return null;
-    const { otherBaseSnapshotIds: _others, ...shown } = config;
+    const { otherBaseSnapshotIds: _others, computerSeedCommands: _computerSeed, ...shown } = config;
     return { ...shown, baseSnapshotId: baseSnapshotOn(config, providerOf(repo)) };
   },
 });
