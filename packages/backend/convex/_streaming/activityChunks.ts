@@ -44,7 +44,7 @@ export function splitActivityPages(activity: string) {
     bytes += encoder.encode(JSON.stringify(steps[i])).length + (i > start ? 1 : 0);
     if (bytes <= MAX_TAIL_BYTES && (i + 1) % STEPS_PER_CHUNK !== 0) continue;
     chunks.push(JSON.stringify(steps.slice(start, i + 1)));
-    if ((i + 1) % STEPS_PER_CHUNK === 0) {
+    if ((i + 1) % (STEPS_PER_CHUNK * 3) === 0) {
       pages.push(chunks);
       chunks = [];
     }
