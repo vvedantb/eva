@@ -35,7 +35,7 @@ export async function chatTurnFlagsForRepos(
       [...new Set(repoIds)].map((repoId) => openActivity(db, { repoId })),
     )
   ).flat();
-  return flagsForTurns(db, turns);
+  return sessionOnlyFlags(db, turns);
 }
 
 export async function chatTurnFlagsForSessions(
@@ -50,12 +50,10 @@ export async function chatTurnFlagsForSessions(
       sessionIds.map((sessionId) => openActivity(db, { sessionId })),
     )
   ).flat();
-  return flagsForTurns(db, turns);
+  return sessionOnlyFlags(db, turns);
 }
 
-// List consumers only display session flags. Resolving coordinator projects
-// would reread the full session for each running chat.
-async function flagsForTurns(db: DatabaseReader, turns: OpenActivity[]) {
+async function sessionOnlyFlags(db: DatabaseReader, turns: OpenActivity[]) {
   const asking = await askingTurns(db, turns);
   return { openIds: turnIds(turns), awaitingAnswerIds: turnIds(asking) };
 }

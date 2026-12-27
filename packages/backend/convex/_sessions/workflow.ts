@@ -238,7 +238,6 @@ export const sessionSandboxStartupWorkflow = workflow.define({
 
 const sessionExecuteArgs = {
   chatId: v.id("sessionChats"),
-  // A daemon already has its prompt unless a branch change requires rebuilding it.
   message: v.optional(v.string()),
   model: aiModelValidator,
   reasoningLevel: v.optional(reasoningLevelValidator),
@@ -1019,7 +1018,6 @@ export const saveResult = internalMutation({
       extraPatch,
     });
     if (staged) {
-      // The message now owns the log. If there was no reply, release it here.
       if (outcome !== "written") await ctx.db.delete(staged.id);
       await ctx.db.patch(args.turnId, { pendingActivity: undefined });
     }
@@ -1725,8 +1723,10 @@ export const handleStaleSyntheticTurn = internalMutation({
   },
 });
 
-// The workflow replays the event and save step on every subsequent action.
-// Keep the detail on the turn until saveResult atomically hands it to the reply.
+/**
+ * Holds the log on the turn until saveResult atomically hands it to the reply,
+ * because the workflow replays its event and save step on every later action.
+ */
 export async function stageCompletionActivity(
   ctx: MutationCtx,
   turn: Doc<"turns">,

@@ -82,7 +82,6 @@ export const handleCompletion = authMutation({
         success: args.success,
         result: args.result,
         error: args.error,
-        // Only automations display these steps. Their run already owns the log.
         activityLog: null,
       },
     });

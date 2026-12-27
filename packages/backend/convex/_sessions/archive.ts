@@ -143,6 +143,7 @@ export async function listStartedSessions(
             .eq("archive.archivedAt", undefined)
             .eq("workStatus", status),
         )
+        // oxlint-disable-next-line vvedantb/convex-no-collect-in-query -- the index keeps only live rows of one repo and status, and a cap would hide sessions from the list
         .collect(),
     ),
   );

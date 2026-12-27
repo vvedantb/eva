@@ -8,7 +8,7 @@
     "apps/web": {
       "entry": ["src/previewAuth/main.tsx", "src/previewCommentsEmbed/main.tsx"],
       "ignoreDependencies": ["react-day-picker"],
-      "project": ["src/**/*.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx}", "vite/**/*.ts"],
       "ignore": ["src/lib/stageshow/**"]
     },
     "apps/mobile": {
