@@ -17,7 +17,7 @@ import {
 import { readStreamingActivity } from "./streaming";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
 import { newestChatRows } from "./_messages/taskEvents";
-import { trimActivityLogForTranscript } from "./_messages/activityLog";
+import { fullActivity, trimActivityLogForTranscript } from "./_messages/activityLog";
 import {
   cancelChatExecution,
   sendSessionChatMessage,
@@ -101,10 +101,11 @@ export const listMessages = authQuery({
     );
     if (!ave) return [];
     const recent = await newestChatRows(ctx.db, ave.chat._id, LIST_LIMIT);
-    return recent.reverse().map((row) => {
-      const activityLog = trimActivityLogForTranscript(row.activityLog);
+    return Promise.all(recent.reverse().map(async ({ foldedActivity, ...row }) => {
+      const log = foldedActivity ? await fullActivity(ctx.db, { ...row, foldedActivity }) : row.activityLog;
+      const activityLog = trimActivityLogForTranscript(log);
       return activityLog === row.activityLog ? row : { ...row, activityLog };
-    });
+    }));
   },
 });
 

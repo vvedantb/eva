@@ -87,7 +87,7 @@ export function DocsOptionsButton() {
  */
 export function DocsSection() {
   const repos = useQuery(api.githubRepos.list, {});
-  const docs = usePerAppRows<DocRow>(api.docs.list, "docs", repos?.map((repo) => repo._id));
+  const docs = usePerAppRows<DocRow>(api.docs.listDocuments, "documents", repos?.map((repo) => repo._id));
   const showChatDocs = showChatDocsStore.useValue("docs");
   const actions = useDocActions();
   const largerText = useLargerText();

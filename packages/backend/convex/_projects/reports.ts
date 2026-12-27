@@ -105,7 +105,7 @@ export async function fileTaskReport(
   });
   if (kind === "ask") {
     const project = await ctx.db.get(session.projectId);
-    if (project && !project.hasInboxSources) await ctx.db.patch(project._id, { hasInboxSources: true });
+    if (project) await ctx.db.patch(session._id, { inboxProjectRepoId: project.repoId });
     await requestCoordinatorWake(ctx, {
       projectId: session.projectId,
       reason: "ask",
@@ -119,16 +119,19 @@ export async function fileTaskReport(
 
 async function answerOpenAsk(
   ctx: MutationCtx,
-  sessionId: Id<"sessions">,
+  session: WorkSession,
   answeredBy: "coordinator" | Id<"users">,
 ): Promise<Doc<"projectTaskReports"> | null> {
-  const ask = await findOpenAsk(ctx.db, sessionId);
+  const ask = await findOpenAsk(ctx.db, session._id);
   if (!ask) return null;
   await ctx.db.patch(ask._id, {
     state: "answered",
     answeredBy,
     answeredAt: Date.now(),
   });
+  if (session.inboxProjectRepoId && session.coordinatorRetries === undefined) {
+    await ctx.db.patch(session._id, { inboxProjectRepoId: undefined });
+  }
   return ask;
 }
 
@@ -208,7 +211,7 @@ export async function routePersonChatMessage(
   }
   const ask = await findOpenAsk(ctx.db, session._id);
   if (!ask || !(await canResumeAskingTask(ctx, session))) return "continue";
-  await answerOpenAsk(ctx, session._id, params.userId);
+  await answerOpenAsk(ctx, session, params.userId);
   await resumeWithAnswer(ctx, session, {
     userId: params.userId,
     answer: params.message,
@@ -247,7 +250,7 @@ export const answerAskAsCoordinator = internalMutation({
         "The task cannot start its next run now. Try again in a moment.",
       );
     }
-    const ask = open ? await answerOpenAsk(ctx, session._id, "coordinator") : null;
+    const ask = open ? await answerOpenAsk(ctx, session, "coordinator") : null;
     if (ask) {
       await resumeWithAnswer(ctx, session, {
         userId,

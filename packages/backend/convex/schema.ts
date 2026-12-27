@@ -96,6 +96,21 @@ const schema = defineSchema({
     .index("by_clerk_id", ["clerkId"])
     .index("by_email", ["email"]),
 
+  inboxScopes: defineTable({
+    clerkId: v.string(),
+    userId: v.id("users"),
+    repoIds: v.array(v.id("githubRepos")),
+    emails: v.array(v.object({
+      id: v.id("automations"),
+      repoId: v.id("githubRepos"),
+      title: v.string(),
+      systemKey: v.optional(v.string()),
+      href: v.optional(v.string()),
+      failed: v.optional(v.literal(true)),
+      at: v.number(),
+    })),
+  }).index("by_clerk", ["clerkId"]).index("by_user", ["userId"]),
+
   userPresence: defineTable(userPresenceFields).index("by_user", ["userId"]),
 
   artifacts: defineTable(artifactFields)
@@ -113,7 +128,7 @@ const schema = defineSchema({
   projects: defineTable(projectFields)
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
-    .index("by_inbox_sources", ["hasInboxSources", "archivedAt", "repoId"])
+    .index("by_inbox_unindexed", ["inboxIndexed", "archivedAt", "repoId"])
     .index("by_repo_and_archived", ["repoId", "archivedAt"])
     .index("by_user", ["userId"])
     .index("by_repo_and_numId", ["repoId", "numId"]),
@@ -197,6 +212,8 @@ const schema = defineSchema({
   projectRoutines: defineTable(projectRoutineValidator)
     .index("by_project_and_enabled", ["projectId", "enabled"])
     .index("by_session_and_enabled", ["sessionId", "enabled"]),
+  messageActivityLogs: defineTable({ log: v.string() }),
+
   messages: defineTable(messageFields)
     .index("by_parent", ["parentId"])
     .index("by_parent_and_role", ["parentId", "role"])
@@ -248,6 +265,7 @@ const schema = defineSchema({
       "deletedAt",
       "createdBy",
     ])
+    .index("by_inbox_project_repo", ["inboxProjectRepoId", "deletedAt", "workStatus"])
     .index("by_open_task_failure", [
       "projectId",
       "deletedAt",
@@ -405,6 +423,7 @@ const schema = defineSchema({
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
+    .index("by_repo_deleted_kind", ["repoId", "deletedAt", "kind"])
     .index("by_session", ["sessionId"])
     .index("by_source_session", ["sourceSessionId"])
     .index("by_source_project", ["sourceProjectId"])

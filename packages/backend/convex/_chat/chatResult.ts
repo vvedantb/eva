@@ -1,3 +1,4 @@
+import { storeActivity } from "../_messages/activityLog";
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -127,9 +128,11 @@ export async function writeAssistantTurnResult(
   const recent = await newestChatRows(ctx.db, parentId, 20);
   const last = resultTargetMessage(recent);
   if (!last) return null;
+  const finishedAt = Date.now();
   await ctx.db.patch(last._id, {
     ...fields,
-    finishedAt: Date.now(),
+    ...await storeActivity(ctx.db, last, fields.activityLog, finishedAt),
+    finishedAt,
   });
   for (const message of orphanPlaceholderMessages(recent, last)) {
     await ctx.db.delete(message._id);
