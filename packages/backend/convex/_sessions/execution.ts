@@ -169,23 +169,32 @@ async function stageAndStartChatTurn(
     await bumpThreadRoot(ctx, params.replyTo, undefined);
   }
 
-  const { prompt, coordinatorContext } = await buildSessionPrompt(ctx, {
-    session,
-    chat,
-    repo: params.repo,
-    user,
-    message: params.message,
-    model: settings.model,
-  });
-
   const normalizedModel = normalizeAIModel(settings.model);
+  const usesDaemonPull = usesChatDaemon(normalizedModel);
+  const [{ prompt, coordinatorContext }, awaitingBranch] = await Promise.all([
+    buildSessionPrompt(ctx, {
+      session,
+      chat,
+      repo: params.repo,
+      user,
+      message: params.message,
+      model: settings.model,
+    }),
+    usesDaemonPull && needsFreshBranch(ctx.db, session),
+  ]);
+
   const launchTraits = launchTraitsFromStored(normalizedModel, {
     reasoningLevel: settings.reasoningLevel,
     thinkingEnabled: settings.thinkingEnabled,
     use1mContext: settings.use1mContext,
     fastMode: settings.fastMode,
   });
-  const usesDaemonPull = usesChatDaemon(normalizedModel);
+  const daemonLaunch = {
+    userId: params.actingUserId,
+    ...launchTraits,
+    providerAccountId: stickyProviderAccountId,
+    credentialOwnerUserId,
+  };
   const turnId = await openSessionChatTurn(ctx, {
     chatId: chat._id,
     sessionId: session._id,
@@ -196,6 +205,7 @@ async function stageAndStartChatTurn(
     askedInPerson: params.askedInPerson,
     steeredBy: params.steeredBy,
     prompt,
+    daemonPrompt: usesDaemonPull && !awaitingBranch ? prompt : undefined,
     attachmentStorageIds: settings.attachmentStorageIds,
     model: normalizedModel,
     sandboxId: session.sandboxId,
@@ -204,12 +214,12 @@ async function stageAndStartChatTurn(
   });
   const pendingTurn = usesDaemonPull
     ? buildDaemonPendingTurn({
-        prompt,
+        daemonLaunch,
         turnId,
         attachmentStorageIds: settings.attachmentStorageIds,
         model: normalizedModel,
         coordinatorContext,
-        awaitingBranch: await needsFreshBranch(ctx.db, session),
+        awaitingBranch,
       })
     : undefined;
   const now = Date.now();
@@ -226,10 +236,8 @@ async function stageAndStartChatTurn(
     await scheduleChatDaemonPrewarm(ctx, {
       session,
       chat,
-      userId: params.actingUserId,
       model: normalizedModel,
-      launchTraits,
-      providerAccountId: stickyProviderAccountId,
+      daemonLaunch,
     });
   }
 

@@ -575,12 +575,42 @@ const sessionChatQueueConfig: ChatQueueConfig<
     if (!isThreadReply) {
       await claimUsageLimitedComments(ctx, id, placeholderMessageId);
     }
+    const model = normalizeAIModel(prepared.model);
+    const launchTraits = launchTraitsFromStored(model, {
+      reasoningLevel: next.reasoningLevel,
+      thinkingEnabled: next.thinkingEnabled,
+      use1mContext: next.use1mContext,
+      fastMode: next.fastMode,
+    });
+    const daemon = usesChatDaemon(model);
+    const [awaitingBranch, credentialOwnerUserId, user] = await Promise.all([
+      daemon && needsFreshBranch(ctx.db, session),
+      sessionAccountHolder(ctx.db, session, prepared.providerAccountId),
+      daemon ? ctx.db.get(next.userId) : null,
+    ]);
+    const daemonLaunch = {
+      userId: next.userId,
+      ...launchTraits,
+      providerAccountId: prepared.providerAccountId,
+      credentialOwnerUserId,
+    };
+    const preparedPrompt = daemon
+      ? await buildSessionPrompt(ctx, {
+          session,
+          chat,
+          repo: prepared.repo,
+          user,
+          message: next.content,
+          model,
+        })
+      : undefined;
     const turnId = await openSessionChatTurn(ctx, {
       chatId: id,
       sessionId: session._id,
       streamingEntityId: sessionChatStreamingEntityId(id),
       placeholderMessageId,
       prompt: next.content,
+      daemonPrompt: awaitingBranch ? undefined : preparedPrompt?.prompt,
       attachmentStorageIds: next.attachmentStorageIds,
       model: prepared.model,
       sandboxId: session.sandboxId,
@@ -590,41 +620,22 @@ const sessionChatQueueConfig: ChatQueueConfig<
       askedInPerson: next.fromPerson ?? askerInPerson(await findLatestTurn(ctx, id)) === next.userId,
       taskRun: next.taskRun,
     });
-    const model = normalizeAIModel(prepared.model);
-    const launchTraits = launchTraitsFromStored(model, {
-      reasoningLevel: next.reasoningLevel,
-      thinkingEnabled: next.thinkingEnabled,
-      use1mContext: next.use1mContext,
-      fastMode: next.fastMode,
-    });
-    const daemon = usesChatDaemon(model);
-    const awaitingBranch = daemon && await needsFreshBranch(ctx.db, session);
-    if (daemon) {
-      const { prompt, coordinatorContext } = await buildSessionPrompt(ctx, {
-        session,
-        chat,
-        repo: prepared.repo,
-        user: await ctx.db.get(next.userId),
-        message: next.content,
-        model,
-      });
+    if (preparedPrompt) {
       await ctx.db.patch(id, {
         pendingTurn: buildDaemonPendingTurn({
-          prompt,
+          daemonLaunch,
           turnId,
           attachmentStorageIds: next.attachmentStorageIds,
           model,
-          coordinatorContext,
+          coordinatorContext: preparedPrompt.coordinatorContext,
           awaitingBranch,
         }),
       });
       await scheduleChatDaemonPrewarm(ctx, {
         session,
         chat,
-        userId: next.userId,
         model,
-        launchTraits,
-        providerAccountId: prepared.providerAccountId,
+        daemonLaunch,
       });
     }
     try {
@@ -637,11 +648,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
           model: prepared.model,
           ...launchTraits,
           providerAccountId: prepared.providerAccountId,
-          credentialOwnerUserId: await sessionAccountHolder(
-            ctx.db,
-            session,
-            prepared.providerAccountId,
-          ),
+          credentialOwnerUserId,
           userId: next.userId,
           installationId: prepared.repo.installationId,
           turnId,
