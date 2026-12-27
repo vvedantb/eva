@@ -427,6 +427,7 @@ const schema = defineSchema({
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
     .index("by_repo_deleted_kind", ["repoId", "deletedAt", "kind"])
+    .index("by_repo_deleted_pr_runs", ["repoId", "deletedAt", "arenaPrRunsUserId"])
     .index("by_session", ["sessionId"])
     .index("by_source_session", ["sourceSessionId"])
     .index("by_source_project", ["sourceProjectId"])
@@ -457,6 +458,7 @@ const schema = defineSchema({
   ]),
   evaluationReports: defineTable(evaluationReportFields)
     .index("by_repo", ["repoId"])
+    .index("by_doc_head", ["docId", "headSha"])
     .index("by_doc", ["docId"]),
   arenaScenarios: defineTable(arenaScenarioFields).index("by_doc", ["docId"]),
   appTabs: defineTable(appTabFields).index("by_repo", ["repoId"]),

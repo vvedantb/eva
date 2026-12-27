@@ -134,6 +134,33 @@ async function createFixture() {
   };
 }
 
+test("PR checks skip unrelated documents and reports and run once per head", async () => {
+  const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 8192 } });
+  workflowTest.register(t);
+  const repo = { owner: "test", name: "browser" };
+  const docId = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: OWNER });
+    const repoId = await db.insert("githubRepos", { ...repo, installationId: 1, connectedBy: userId });
+    const base = { repoId, title: "Test", createdAt: 0, updatedAt: 0 };
+    const content = "x".repeat(50_000);
+    await db.insert("docs", { ...base, content });
+    await db.insert("docs", { ...base, content, deletedAt: 1, arenaPrRunsUserId: userId });
+    const docId = await db.insert("docs", { ...base, content: "", arenaPrRunsUserId: userId });
+    await db.insert("arenaScenarios", { ...base, docId, instructions: "Open the app" });
+    await db.insert("evaluationReports", {
+      repoId, docId, headSha: "old", summary: content, status: "pending", createdAt: 0, updatedAt: 0,
+    });
+    return docId;
+  });
+  const args = { ...repo, prNumber: 1, headRef: "branch", headSha: "new" };
+  await t.mutation(internal.arenaBrowserWorkflow.startPrRuns, args);
+  await t.mutation(internal.arenaBrowserWorkflow.startPrRuns, args);
+  const reports = await t.run(({ db }) => db.query("evaluationReports")
+    .withIndex("by_doc_head", q => q.eq("docId", docId).eq("headSha", args.headSha)).collect());
+  expect(reports).toHaveLength(1);
+  expect(reports[0]?.trigger).toBe("pr");
+}, TIMEOUT_MS);
+
 describe("startAgentJob", () => {
   test(
     "takes a free slot, schedules the backstop and refuses a busy slot",
