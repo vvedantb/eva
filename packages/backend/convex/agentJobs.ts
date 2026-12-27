@@ -7,6 +7,7 @@ import { completionCallbackArgs, turnLeaseFenceArgs } from "./validators";
 import { toWorkflowId, workflow } from "./workflowManager";
 import { settleAgentTurnCompletion } from "./_chat/turnStore";
 import { clearStreamingActivity } from "./streaming";
+import { storeRunActivity } from "./_automations/helpers";
 import { resolveAutomationDoc } from "./_automations/systemAutomations";
 import {
   agentJobCompleteEvent,
@@ -70,6 +71,9 @@ export const handleCompletion = authMutation({
     });
     if (!turn || turn.workflowId === undefined) return null;
 
+    if (owner.kind === "automation" && args.activityLog !== null && "automationId" in row) {
+      await storeRunActivity(ctx.db, row, args.activityLog);
+    }
     await clearStreamingActivity(ctx, turn.streamingEntityId);
     await workflow.sendEvent(ctx, {
       ...agentJobCompleteEvent,
@@ -78,7 +82,8 @@ export const handleCompletion = authMutation({
         success: args.success,
         result: args.result,
         error: args.error,
-        activityLog: args.activityLog,
+        // Only automations display these steps. Their run already owns the log.
+        activityLog: null,
       },
     });
     await recordCompletionLog(ctx, {

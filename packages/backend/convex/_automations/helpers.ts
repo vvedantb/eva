@@ -1,4 +1,5 @@
 import type { GenericDatabaseReader } from "convex/server";
+import type { DatabaseWriter } from "../_generated/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { resolveCanonicalRepoId } from "../_githubRepos/helpers";
 import { hasRepoAccess } from "../functions";
@@ -19,6 +20,20 @@ export async function getAutomationWithAccess(
     throw new Error("Not authorized");
   }
   return automation;
+}
+
+/** Keep run history, badges and the workflow journal independent of tool output. */
+export async function storeRunActivity(
+  db: DatabaseWriter,
+  run: Doc<"automationRuns">,
+  log: string,
+) {
+  if (run.activityLogId) {
+    await db.patch(run.activityLogId, { log });
+    return;
+  }
+  const activityLogId = await db.insert("messageActivityLogs", { log });
+  await db.patch(run._id, { activityLogId, activityLog: undefined });
 }
 
 export async function loadRunWithAccess(
@@ -60,17 +75,17 @@ export async function automationsVisibleInRepo(
     repoId: Id<"githubRepos">,
   ) => Promise<Array<Doc<"automations">>>,
 ): Promise<Array<Doc<"automations">>> {
-  const localAutomations = await loadRepoRows(repoId);
-
   if (canonicalId === repoId) {
-    return filterActiveEntities(localAutomations).map(resolveAutomationDoc);
+    return filterActiveEntities(await loadRepoRows(repoId)).map(resolveAutomationDoc);
   }
 
+  const [localAutomations, canonicalAutomations] = await Promise.all([
+    loadRepoRows(repoId),
+    loadRepoRows(canonicalId),
+  ]);
   const appAutomations = filterActiveEntities(localAutomations).filter(
     (automation) => automation.shared !== true,
   );
-
-  const canonicalAutomations = await loadRepoRows(canonicalId);
 
   const sharedAutomations = filterActiveEntities(canonicalAutomations).filter(
     (automation) => automation.shared === true,

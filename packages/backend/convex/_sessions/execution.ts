@@ -238,7 +238,7 @@ async function stageAndStartChatTurn(
     internal.sessionWorkflow.sessionExecuteWorkflow,
     {
       chatId: chat._id,
-      message: params.message,
+      message: pendingTurn && !pendingTurn.awaitingBranch ? undefined : params.message,
       model: settings.model,
       ...launchTraits,
       providerAccountId: stickyProviderAccountId,
@@ -357,8 +357,10 @@ export const retryStalledSessionTurn = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const context = await loadSessionChat(ctx.db, args.chatId);
-    const turn = await ctx.db.get(args.turnId);
+    const [context, turn] = await Promise.all([
+      loadSessionChat(ctx.db, args.chatId),
+      ctx.db.get(args.turnId),
+    ]);
     if (!context || !turn) return null;
     const { chat, session } = context;
 
@@ -423,11 +425,12 @@ export const retryLastTurnWithAccount = authMutation({
     ) {
       throw new Error("A turn is already running");
     }
-    const recent = await newestChatRows(ctx.db, chat._id, 20);
+    const [recent, repo] = await Promise.all([
+      newestChatRows(ctx.db, chat._id, 20),
+      ctx.db.get(session.repoId),
+    ]);
     const userMessage = selectUsageLimitRetryUserMessage(recent);
     const failed = resultTargetMessage(recent);
-
-    const repo = await ctx.db.get(session.repoId);
     if (!repo) throw new Error("Repository not found");
 
     const providerAccountId = args.providerAccountId ?? undefined;

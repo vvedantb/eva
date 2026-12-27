@@ -6,10 +6,7 @@ import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import { needsYouGroupForProjectTask } from "@eva/shared/needsYou";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { isNeedsYouNotification, NEEDS_YOU_TYPES } from "@eva/shared/notificationRouting";
-import { userCanAccessRepo, hasTaskAccess, isTaskVisibleTo } from "./functions";
-import { query } from "./_generated/server";
-import { requireCurrentUserId } from "./_auth/currentUser";
-import { assertNotInMaintenance } from "./maintenance";
+import { scopedListQuery, userCanAccessRepo, hasTaskAccess, isTaskVisibleTo } from "./functions";
 import { askerName, askText } from "./_mentions/asks";
 import { inboxEmails, type InboxEmail } from "./_automations/inbox";
 import { getSystemAutomation } from "./_automations/systemAutomations";
@@ -70,16 +67,11 @@ export type NeedsYouRow = typeof needsYouRowValidator.type;
 const PER_KIND_LIMIT = 100;
 
 /** A repository asked for by id can be hidden but accessible, so a miss in the scope checks it directly. */
-export const list = query({
+export const list = scopedListQuery({
   args: { repoId: v.optional(v.id("githubRepos")) },
   returns: v.array(needsYouRowValidator),
   handler: async (ctx, args) => {
-    assertNotInMaintenance();
-    const identity = await ctx.auth.getUserIdentity();
-    const scope = identity?.subject
-      ? await ctx.db.query("inboxScopes").withIndex("by_clerk", q => q.eq("clerkId", identity.subject)).unique()
-      : null;
-    const userId = scope?.userId ?? await requireCurrentUserId(ctx);
+    const { scope, userId } = ctx;
     const sources: InboxRepo[] = scope && (!args.repoId || scope.repoIds.includes(args.repoId))
       ? (args.repoId ? [args.repoId] : scope.repoIds).map(repoId => ({
           repoId, emails: scope.emails.filter(email => email.repoId === repoId),

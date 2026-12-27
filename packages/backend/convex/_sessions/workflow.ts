@@ -238,7 +238,8 @@ export const sessionSandboxStartupWorkflow = workflow.define({
 
 const sessionExecuteArgs = {
   chatId: v.id("sessionChats"),
-  message: v.string(),
+  // A daemon already has its prompt unless a branch change requires rebuilding it.
+  message: v.optional(v.string()),
   model: aiModelValidator,
   reasoningLevel: v.optional(reasoningLevelValidator),
   thinkingEnabled: v.optional(v.boolean()),
@@ -385,7 +386,7 @@ async function runSessionTurn(
     sessionId,
   });
 
-  if (usesChatDaemon(data.model)) {
+  if (usesChatDaemon(data.model) && data.prompt !== undefined) {
     await step.runMutation(internal.sessionWorkflow.ensurePendingTurn, {
       chatId: args.chatId,
       prompt: data.prompt,
@@ -412,6 +413,7 @@ async function runSessionTurn(
     });
   } else {
     try {
+      if (data.prompt === undefined) throw new Error("Missing one-shot turn prompt");
       if (data.sandboxSetupPending) {
         await step.runAction(internal.sessionWorkflow.waitForSessionSetup, {
           sessionId,
@@ -486,6 +488,7 @@ async function runSessionTurn(
     result: result.result,
     error: result.error,
     activityLog: result.activityLog,
+    ...(result.stagedActivityId ? { stagedActivityId: result.stagedActivityId } : {}),
     model: args.model,
     pendingQuestion: result.pendingQuestion,
     beforeSha: result.beforeSha,
@@ -788,7 +791,7 @@ export const addAssistantPlaceholder = internalMutation({
 export const getSessionData = internalQuery({
   args: {
     chatId: v.id("sessionChats"),
-    message: v.string(),
+    message: sessionExecuteArgs.message,
     model: aiModelValidator,
     userId: v.id("users"),
   },
@@ -800,7 +803,7 @@ export const getSessionData = internalQuery({
     repoOwner: v.string(),
     repoName: v.string(),
     repoId: v.id("githubRepos"),
-    prompt: v.string(),
+    prompt: v.optional(v.string()),
     coordinatorContext: v.optional(coordinatorContextValidator),
     branchName: v.optional(v.string()),
     primaryPrUrl: v.optional(v.string()),
@@ -817,8 +820,8 @@ export const getSessionData = internalQuery({
   handler: async (ctx, args) => {
     const [{ chat, session }, user, triggeringUserMessage] = await Promise.all([
       getSessionChatOrThrow(ctx.db, args.chatId),
-      ctx.db.get(args.userId),
-      newestChatRow(ctx.db, args.chatId, { kind: "role", role: "user" }),
+      args.message === undefined ? null : ctx.db.get(args.userId),
+      args.message === undefined ? null : newestChatRow(ctx.db, args.chatId, { kind: "role", role: "user" }),
     ]);
 
     const [repo, primaryPr] = await Promise.all([
@@ -830,13 +833,8 @@ export const getSessionData = internalQuery({
     ]);
     if (!repo) throw new Error("Repository not found");
 
-    const { prompt, branchName, coordinatorContext } = await buildSessionPrompt(ctx, {
-      session,
-      chat,
-      repo,
-      user,
-      message: args.message,
-      model: args.model,
+    const prepared = args.message === undefined ? null : await buildSessionPrompt(ctx, {
+      session, chat, repo, user, message: args.message, model: args.model,
     });
 
     return {
@@ -847,9 +845,9 @@ export const getSessionData = internalQuery({
       repoOwner: repo.owner,
       repoName: repo.name,
       repoId: session.repoId,
-      prompt,
-      coordinatorContext,
-      branchName,
+      prompt: prepared?.prompt,
+      coordinatorContext: prepared?.coordinatorContext,
+      branchName: prepared?.branchName ?? (session.branchName || buildSessionBranchName(session._id)),
       primaryPrUrl: primaryPr?.prUrl,
       baseBranch: resolveSessionBaseBranch(session, repo),
       model: normalizeAIModel(args.model),
@@ -956,6 +954,7 @@ function silentReplyContent(
 
 export const saveResult = internalMutation({
   args: {
+    stagedActivityId: v.optional(v.id("messageActivityLogs")),
     chatId: v.id("sessionChats"),
     turnId: v.id("turns"),
     success: v.boolean(),
@@ -969,18 +968,26 @@ export const saveResult = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const context = await loadSessionChat(ctx.db, args.chatId);
+    const [context, turn] = await Promise.all([
+      loadSessionChat(ctx.db, args.chatId),
+      ctx.db.get(args.turnId),
+    ]);
     if (!context) return null;
     const { chat, session } = context;
-    const turn = await ctx.db.get(args.turnId);
     if (
+      turn && !turn.open &&
       isSupersededChatResult(turn, await openTurnWorkflowId(ctx, chat._id))
     ) {
       return null;
     }
 
+    const staged = args.stagedActivityId ? turn?.pendingActivity : undefined;
+    if (args.stagedActivityId && (staged?.id !== args.stagedActivityId || turn?.entityId !== args.chatId)) {
+      return null;
+    }
     const designParsed = args.success ? parseDesignResult(args.result) : null;
     const extraPatch: Omit<AssistantTurnResultPatch, "content"> = {
+      ...(staged ? { foldedActivity: staged } : {}),
       isSystemAlert: undefined,
       errorDetail: undefined,
       ...(designParsed
@@ -1011,6 +1018,11 @@ export const saveResult = internalMutation({
           : silentReplyContent(turn, args),
       extraPatch,
     });
+    if (staged) {
+      // The message now owns the log. If there was no reply, release it here.
+      if (outcome !== "written") await ctx.db.delete(staged.id);
+      await ctx.db.patch(args.turnId, { pendingActivity: undefined });
+    }
     if (outcome === "publish-failure" || outcome === "no-target") return null;
     if (turn) {
       await splitCoordinatorTurnReply(ctx, { session, chat, turn });
@@ -1383,14 +1395,12 @@ export const ensurePendingTurn = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const chat = await ctx.db.get(args.chatId);
-    if (!chat) return null;
-    if (args.model !== undefined && !usesChatDaemon(args.model)) {
-      return null;
-    }
-
-    const openTurn = await findOpenTurn(ctx, args.chatId);
-    if (!openTurn || isTurnClaimed(openTurn)) return null;
+    if (args.model !== undefined && !usesChatDaemon(args.model)) return null;
+    const [chat, openTurn] = await Promise.all([
+      ctx.db.get(args.chatId),
+      findOpenTurn(ctx, args.chatId),
+    ]);
+    if (!chat || !openTurn || isTurnClaimed(openTurn)) return null;
     if (
       chat.pendingTurn?.awaitingBranch === true &&
       chat.pendingTurn.turnId === openTurn._id
@@ -1445,10 +1455,12 @@ export const restageOpenTurn = internalMutation({
     v.object({ restaged: v.literal(false), reason: v.string() }),
   ),
   handler: async (ctx, args) => {
-    const context = await loadSessionChat(ctx.db, args.chatId);
+    const [context, openTurn] = await Promise.all([
+      loadSessionChat(ctx.db, args.chatId),
+      findOpenTurn(ctx, args.chatId),
+    ]);
     if (!context) return { restaged: false as const, reason: "chat not found" };
     const { chat, session } = context;
-    const openTurn = await findOpenTurn(ctx, args.chatId);
     if (!openTurn) return { restaged: false as const, reason: "no open turn" };
     const pendingTurnLive = isPendingTurnLive({
       pendingTurn: chat.pendingTurn,
@@ -1548,7 +1560,7 @@ export const openSyntheticTurn = authMutation({
     if (waiting !== null && !isTurnClaimed(waiting)) return null;
 
     const turnModel = normalizeAIModel(args.model ?? chat.lastModel);
-    const continued = await findLatestTurn(ctx, chat._id);
+    const continued = waiting ?? await findLatestTurn(ctx, chat._id);
     const { messageId, replyTo } = await insertTurnFollowUp(ctx, {
       parentId: chat._id,
       role: "assistant",
@@ -1713,6 +1725,19 @@ export const handleStaleSyntheticTurn = internalMutation({
   },
 });
 
+// The workflow replays the event and save step on every subsequent action.
+// Keep the detail on the turn until saveResult atomically hands it to the reply.
+export async function stageCompletionActivity(
+  ctx: MutationCtx,
+  turn: Doc<"turns">,
+  activityLog: string | null,
+) {
+  const stored = await storeActivity(ctx.db, {}, activityLog ?? undefined, Date.now());
+  if (!stored.foldedActivity) return { activityLog };
+  await ctx.db.patch(turn._id, { pendingActivity: stored.foldedActivity });
+  return { activityLog: stored.activityLog ?? "[]", stagedActivityId: stored.foldedActivity.id };
+}
+
 export const handleCompletion = authMutation({
   args: {
     ...daemonChatTargetArgs,
@@ -1733,20 +1758,20 @@ export const handleCompletion = authMutation({
     const context = await loadSessionChat(ctx.db, chatId);
     if (!context) return null;
     const { chat, session } = context;
-    const activeWorkflowId = await openTurnWorkflowId(ctx, chat._id);
-    if (activeWorkflowId === undefined) return null;
-    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
-      throw new Error("Not authorized");
-
     const turnResolution = await resolveCompletionTurn(ctx, {
       entityId: chat._id,
       turnId: args.turnId,
       leaseGeneration: args.leaseGeneration,
     });
-    if (turnResolution.status === "stale") return null;
-    if (turnResolution.status === "current") {
-      await advanceTurn(ctx, turnResolution.turn, "finalizing");
-    }
+    if (turnResolution.status !== "current") return null;
+    const { turn } = turnResolution;
+    const activeWorkflowId = turn.workflowId;
+    if (activeWorkflowId === undefined) return null;
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
+      throw new Error("Not authorized");
+    if (turn.pendingActivity) return null;
+    await advanceTurn(ctx, turn, "finalizing");
+    const activity = await stageCompletionActivity(ctx, turn, args.activityLog);
 
     console.log(
       `[sessionWorkflow] handleCompletion received chatId=${chat._id} success=${args.success} workflowId=${activeWorkflowId}`,
@@ -1763,7 +1788,7 @@ export const handleCompletion = authMutation({
         success: args.success,
         result: args.result,
         error: args.error,
-        activityLog: args.activityLog,
+        ...activity,
         pendingQuestion: args.pendingQuestion,
         beforeSha: args.beforeSha,
         afterSha: args.afterSha,

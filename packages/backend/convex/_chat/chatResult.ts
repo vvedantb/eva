@@ -60,6 +60,7 @@ export async function salvageAndClearStreamingActivity(
 }
 
 export type AssistantTurnResultPatch = {
+  foldedActivity?: Doc<"messages">["foldedActivity"];
   content: string;
   activityLog?: string;
   pendingQuestion?: string;
@@ -129,9 +130,12 @@ export async function writeAssistantTurnResult(
   const last = resultTargetMessage(recent);
   if (!last) return null;
   const finishedAt = Date.now();
+  if (fields.foldedActivity && last.foldedActivity && fields.foldedActivity.id !== last.foldedActivity.id) {
+    await ctx.db.delete(last.foldedActivity.id);
+  }
   await ctx.db.patch(last._id, {
     ...fields,
-    ...await storeActivity(ctx.db, last, fields.activityLog, finishedAt),
+    ...(fields.foldedActivity ? {} : await storeActivity(ctx.db, last, fields.activityLog, finishedAt)),
     finishedAt,
   });
   for (const message of orphanPlaceholderMessages(recent, last)) {

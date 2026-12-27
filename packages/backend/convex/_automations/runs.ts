@@ -8,7 +8,7 @@ import {
   findingTriageValidator,
   runStatusValidator,
 } from "../validators";
-import { authQuery, authMutation, hasRepoAccess } from "../functions";
+import { authQuery, authMutation, hasRepoAccess, scopedListQuery } from "../functions";
 import { isTerminalRunStatus } from "./runStatus";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
@@ -18,12 +18,12 @@ import {
 } from "../_githubRepos/helpers";
 import { automationAction } from "./systemAutomations";
 import { queueRunEmail } from "./email";
-import { automationsVisibleInRepo, loadRunWithAccess } from "./helpers";
+import { automationsVisibleInRepo, loadRunWithAccess, storeRunActivity } from "./helpers";
 import { stopAgentJob } from "../_agentJobs/slot";
 import { syncCheckRunLater } from "./checkRun";
 import { postRunCommentLater } from "./prComment";
 
-export const listRuns = authQuery({
+export const listRuns = scopedListQuery({
   args: { automationId: v.id("automations") },
   returns: v.array(
     v.object({
@@ -45,6 +45,15 @@ export const listRuns = authQuery({
       )
       .order("desc")
       .take(50);
+  },
+});
+
+export const runActivity = scopedListQuery({
+  args: { runId: v.id("automationRuns") },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, { runId }) => {
+    const { run } = await loadRunWithAccess(ctx.db, ctx.userId, runId);
+    return run.activityLogId ? (await ctx.db.get(run.activityLogId))?.log ?? null : run.activityLog ?? null;
   },
 });
 
@@ -179,7 +188,8 @@ export const updateRunStatus = internalMutation({
     if (args.resultSummary !== undefined)
       patch.resultSummary = args.resultSummary;
     if (args.prUrl !== undefined) patch.prUrl = args.prUrl;
-    if (args.activityLog !== undefined) patch.activityLog = args.activityLog;
+    // Workflows already in flight at rollout may still deliver their log here.
+    if (args.activityLog !== undefined) await storeRunActivity(ctx.db, current, args.activityLog);
     if (args.findings !== undefined) patch.findings = args.findings;
     if (isTerminalRunStatus(args.status)) {
       patch.finishedAt = Date.now();

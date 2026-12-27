@@ -70,7 +70,7 @@ async function createFixture() {
       startedAt: 0,
       acknowledged: false,
     });
-    return { userId, repoId, docId, runId };
+    return { userId, repoId, docId, runId, automationId };
   });
   const scheduled = () =>
     t.run(async (ctx) =>
@@ -161,6 +161,32 @@ describe("startAgentJob", () => {
 });
 
 describe("agentJobs:handleCompletion", () => {
+  test("automation steps stay out of replays and history, and only members can open them", async () => {
+    const f = await createFixture();
+    const send = vi.spyOn(workflow, "sendEvent");
+    const workflowId = await f.startRecap();
+    const lease = await f.openTurn(f.runId, automationRunStreamingEntityId(f.runId), "sbx", workflowId);
+    const log = JSON.stringify([{ type: "bash", output: { text: "x".repeat(50_000) } }]);
+    await f.owner.mutation(api.agentJobs.handleCompletion, { entityId: f.runId, ...lease, ...reply, activityLog: log });
+    expect(send.mock.calls[0]?.[1]).toMatchObject({ value: { activityLog: null } });
+    const [run] = await f.owner.query(api.automations.listRuns, { automationId: f.automationId });
+    expect(run.activityLog).toBeUndefined();
+    expect(run.activityLogId).toBeDefined();
+    expect(await f.owner.query(api.automations.runActivity, { runId: f.runId })).toBe(log);
+    await expect(f.stranger.query(api.automations.runActivity, { runId: f.runId })).rejects.toThrow("Not authorized");
+  }, TIMEOUT_MS);
+
+  test("moving old logs twice preserves the original steps and writes one copy", async () => {
+    const f = await createFixture();
+    const log = "log".repeat(2000);
+    await f.t.run(({ db }) => db.patch(f.runId, { activityLog: log }));
+    const read = () => f.owner.query(api.automations.runActivity, { runId: f.runId });
+    expect(await read()).toBe(log);
+    expect((await f.t.mutation(internal.migrations.foldRecentRunActivity, {})).moved).toBe(1);
+    expect((await f.t.mutation(internal.migrations.foldRecentRunActivity, {})).moved).toBe(0);
+    expect(await read()).toBe(log);
+  }, TIMEOUT_MS);
+
   test(
     "refuses a caller without repo access",
     async () => {

@@ -2,7 +2,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "../_shared/readLimits";
 
-export type OpenActivity = Pick<Doc<"turns">, "entityId" | "sessionId" | "repoId" | "taskRun">;
+export type OpenActivity = Pick<Doc<"turns">, "entityId" | "sessionId" | "repoId" | "taskRun"> &
+  Pick<Doc<"openTurnActivity">, "unasked">;
 
 export async function openActivity(
   db: DatabaseReader,
