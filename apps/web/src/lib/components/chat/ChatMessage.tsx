@@ -313,6 +313,7 @@ export function ChatMessage({
     <>
       <ChatMessageContextMenu
         content={copySource}
+        menuButton={systemSent ? "none" : "floating"}
         extraItems={rowActions}
         rating={rating}
         reactions={reactions}

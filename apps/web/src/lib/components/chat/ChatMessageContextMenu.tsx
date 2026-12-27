@@ -73,7 +73,7 @@ interface ChatMessageContextMenuProps {
   rating?: ChatMessageRating;
   reactions?: MessageReactionControl;
   meta?: ReactNode;
-  menuButton?: "floating" | "inChild";
+  menuButton?: "floating" | "inChild" | "none";
   children: ReactElement;
 }
 
