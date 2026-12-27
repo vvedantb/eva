@@ -50,6 +50,7 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 import { OptionsTrigger } from "@/work/WorkListOptions";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { z } from "zod";
+import { chatHref } from "@/ui/screenTabs";
 
 type DocRow = FunctionReturnType<typeof api.docs.list>[number];
 
@@ -248,7 +249,7 @@ export function useDocActions() {
               title={`Open ${chatSourceKindLabel(source.kind).toLowerCase()}`}
               onPress={() => {
                 setTarget(null);
-                router.push({ pathname: "/chat/[target]", params: { target: source.id } });
+                router.push(chatHref(source.id));
               }}
             />
             <MenuDivider />

@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { z } from "zod";
 import { openAppLink } from "@/push/openLink";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
+import { tabSectionHref, type TabSection } from "@/ui/sectionIndex";
 import { useScheme } from "@/ui/theme";
 
 type Row = { type: string; title: string; subtitle: string; href: string };
@@ -52,29 +53,37 @@ const RECENT_LIMIT = 8;
 const recentRow = z.object({ type: z.string(), title: z.string(), subtitle: z.string(), href: z.string() });
 const recentsStore = persistedStore<readonly Row[]>("spotlightRecents", [], jsonParser(z.array(recentRow)));
 
-function tabForPage(path: string): Href | null {
+type PageTarget = { section: TabSection; show?: string } | { href: Href };
+
+function tabForPage(path: string): PageTarget | null {
   const last = path.split(/[?#]/)[0]?.split("/").filter(Boolean).pop();
   switch (last) {
     case "inbox":
     case "home":
-      return "/";
+      return { href: "/" };
     case "sessions":
-      return { pathname: "/sessions", params: { section: "list" } };
+      return { section: { tab: "sessions", section: "list" } };
     case "board":
-      return { pathname: "/sessions", params: { section: "board" } };
+      return { section: { tab: "sessions", section: "board" } };
     case "quick-tasks":
-      return { pathname: "/sessions", params: { section: "board", show: "sessions" } };
+      return { section: { tab: "sessions", section: "board" }, show: "sessions" };
     case "today":
-      return { pathname: "/", params: { section: "today" } };
+      return { section: { tab: "inbox", section: "today" } };
     case "reviews":
-      return "/reviews";
+      return { href: "/reviews" };
     case "projects":
-      return { pathname: "/sessions", params: { section: "board", show: "projects" } };
+      return { section: { tab: "sessions", section: "board" }, show: "projects" };
     case "settings":
-      return "/settings";
+      return { href: "/settings" };
     default:
       return null;
   }
+}
+
+function pageHref(target: PageTarget): Href {
+  if ("href" in target) return target.href;
+  const pathname = tabSectionHref(target.section);
+  return target.show ? { pathname, params: { show: target.show } } : pathname;
 }
 
 export default function SearchScreen() {
@@ -89,9 +98,9 @@ export default function SearchScreen() {
 
   const open = (row: Row) => {
     recentsStore.set("all", [row, ...recentsStore.get("all").filter((entry) => entry.href !== row.href)].slice(0, RECENT_LIMIT));
-    const tab = row.type === "page" ? tabForPage(row.href) : null;
-    if (tab) {
-      router.navigate(tab);
+    const page = row.type === "page" ? tabForPage(row.href) : null;
+    if (page) {
+      router.navigate(pageHref(page));
       return;
     }
     openAppLink({ href: row.href, repoId: repos ? repoForHref(repos, row.href)?._id : undefined });

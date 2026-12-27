@@ -236,6 +236,9 @@ jobs:
         # Blocks a Convex schema field/table/union member being removed while
         # live rows may still hold it. See docs/eva-convex.md > Migrations.
         node scripts/check-schema-narrowing.mjs
+        # Fails on a minimumReleaseAgeExclude entry in pnpm-workspace.yaml that
+        # has no permanent or expiry comment, or whose date has passed.
+        pnpm exec vvedantb-check-minimum-release-age
 
   # Installed APKs keep their code: warns (never fails) when this backend change
   # would break the newest published APK, so the merge can say what old phones

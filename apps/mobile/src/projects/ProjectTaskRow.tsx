@@ -21,6 +21,7 @@ import { META_TEXT } from "@/quickTasks/QuickTaskRow";
 import { PrIcon } from "@/sessions/SessionListRow";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 function FlatRow({
   icon,
@@ -119,7 +120,7 @@ export function ProjectTaskRow({
         </Text>
       }
       accessibilityLabel={`${displayTitle(task.title)}, ${line.full}`}
-      onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task._id } })}
+      onPress={() => router.push(chatHref(task._id))}
       onLongPress={onLongPress}
     />
   );

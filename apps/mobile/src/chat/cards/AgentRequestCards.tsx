@@ -8,6 +8,7 @@ import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 function CardSurface({ children, testID }: { children: ReactNode; testID?: string }) {
   const theme = EVA_THEME[useScheme()];
@@ -147,7 +148,7 @@ export function SessionProposalCard({
     return (
       <AnsweredRow
         icon={started ? IconArrowUpRight : IconCornerDownRight}
-        onPress={started && sessionId ? () => router.push({ pathname: "/chat/[target]", params: { target: sessionId } }) : undefined}
+        onPress={started && sessionId ? () => router.push(chatHref(sessionId)) : undefined}
       >
         {`${proposal.title} · `}
         {started ? (proposal.sessionNumId !== undefined ? `started in session ${proposal.sessionNumId}` : "started in a new session") : "doing it here"}

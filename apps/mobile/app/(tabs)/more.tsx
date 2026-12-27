@@ -4,7 +4,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconPlus } from "@tabler/icons-react-native";
 import { PageHeader } from "@vvedantb/native-ui/layout";
 import { HeaderIconButton, Pager, PillTabs } from "@vvedantb/native-ui/primitives";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { DocsOptionsButton, DocsSection } from "@/docs/DocsSection";
@@ -25,14 +25,12 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
 
 export default function MoreScreen() {
   const router = useRouter();
-  const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
   const newAutomation = useNewAutomation();
   const sections = SECTIONS;
   const lastSection = lastTabSection.useValue("more");
-  const index = sectionIndex(sections, sectionParam ?? lastSection ?? undefined);
+  const index = sectionIndex(sections, lastSection ?? undefined);
   const showSection = (next: string | undefined) => {
     if (next) lastTabSection.set("more", next);
-    router.setParams({ section: next });
   };
   const section = sections[index] ?? { id: "docs", label: "Documents" };
   const progress = useSharedValue(index);

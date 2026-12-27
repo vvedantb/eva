@@ -4,36 +4,18 @@ packages:
 
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # @vvedantb/ui 0.12.0 (owner's package) published 2026-10-20 with the shared nav icons.
-  - "@vvedantb/ui"
-  # Owner's React Native kit for apps/mobile (same as vmem).
-  - "@vvedantb/native-ui"
-  - "@vvedantb/config"
-  # @vvedantb/ui 0.17 imports @vvedantb/server (0.7.1, 2026-10-23) from its root.
-  # Backend code mode also runs scripts in the shared sandbox from it.
-  - "@vvedantb/server"
-  # Native (Rust) React Compiler landed 2026-08-18 and is what the web build
-  # runs; the 7-day soak would block installs until it ages in.
-  - "@vitejs/plugin-react"
-  - oxc-transform-react
-  - "@oxc-transform-react/*"
-  # Same release: oxlint 1.79 is the first with the React Compiler lint rules.
+  # permanent: first-party packages
+  - "@vvedantb/*"
+
+  # oxlint 1.99.0 published 2026-12-21. drop after 2026-12-28
   - oxlint
   - "@oxlint/*"
-  # The Agent SDK ships the Claude Code CLI it spawns, and new models are gated
-  # on that CLI's version, so a model launch is unusable until we pin the fresh
-  # release. A 7-day soak would leave every sandbox failing those turns.
-  - "@anthropic-ai/claude-agent-sdk"
-  - "@anthropic-ai/claude-agent-sdk-*"
-  # Drives (persistent storage mounted into a sandbox) went public beta on
-  # 2026-09-23 and the SDK tracks the sandbox API closely, so the 7-day soak
-  # would keep eva a week behind every provider-side change we depend on.
-  - "@vercel/sandbox"
-  # vgpu 0.7.1 published 2026-12-22; 7-day soak would block this PR until ~2026-12-29.
+
+  # vgpu 0.7.1 published 2026-12-22. drop after 2026-12-29
   - vgpu
   - "@vgpu/*"
-  # vite 8.4.6 published 2026-12-24; rolldown 1.6.0 published 2026-12-23
-  # (pulls @oxc-project/types 0.164.0 from 2026-12-21). Drop after 2026-12-31.
+
+  # vite 8.4.6 / rolldown 1.6.0 / @oxc-project/types (PR #2428). drop after 2026-12-31
   - vite
   - rolldown
   - "@rolldown/*"

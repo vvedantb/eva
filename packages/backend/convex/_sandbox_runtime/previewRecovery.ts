@@ -37,13 +37,14 @@ async function recoverSessionPreview(
     `[sandbox] preview recovery: relaunching dev server sandbox=${args.sandboxId} port=${devPort}`,
   );
   const started = Date.now();
-  await launchPreviewDevServer(
-    handle,
-    sandboxOwnerKey({ kind: "session", sessionId: session._id }),
+  await launchPreviewDevServer(handle, {
+    sandboxId: args.sandboxId,
+    repoId: args.repoId,
+    ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
     devCommand,
     devPort,
-    repo?.rootDirectory ?? "",
-  );
+    rootDir: repo?.rootDirectory ?? "",
+  });
   await measureServer(ctx, "devLaunch", started);
   return null;
 }

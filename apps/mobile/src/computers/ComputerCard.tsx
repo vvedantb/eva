@@ -18,6 +18,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 type AwakeChat = FunctionReturnType<typeof api.computers.awakeChats>[number];
 
@@ -125,7 +126,7 @@ function AwakeChatRow({ chat }: { chat: AwakeChat }) {
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={`Open ${chat.title}`}
-        onPress={() => router.push({ pathname: "/chat/[target]", params: { target: chat.sessionId } })}
+        onPress={() => router.push(chatHref(chat.sessionId))}
         className="min-h-11 min-w-0 flex-1 justify-center active:opacity-70"
       >
         <Text numberOfLines={1} className="font-instrument-sans text-sm" style={{ color: theme.foreground }}>

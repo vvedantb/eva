@@ -37,6 +37,7 @@ import { UserAttachments } from "@/chat/media/UserAttachments";
 import { SentMessageLine, SystemMessageLabel, SystemMessageLine } from "@/chat/SystemMessageLine";
 import { ViewedMessage } from "@/chat/TeammateTurn";
 import { useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 type LineMessage = Pick<
   Doc<"messages">,
@@ -122,7 +123,7 @@ export function TaskThreadLine({ thread }: { thread: TaskThread<LineMessage> }) 
   if (!task) return null;
   const name = coordinatorExchangeTaskLabel(task);
   const prefix = taskThreadPrefix(thread);
-  const openTask = () => router.push({ pathname: "/chat/[target]", params: { target: task._id } });
+  const openTask = () => router.push(chatHref(task._id));
   return (
     <SystemMessageLine
       title={name}
@@ -164,7 +165,7 @@ export function ForwardedTaskMedia({ messages }: { messages: ReadonlyArray<LineM
             accessibilityRole="link"
             hitSlop={8}
             className="max-w-full self-start"
-            onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task._id } })}
+            onPress={() => router.push(chatHref(task._id))}
           >
             <Text numberOfLines={1} className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
               {coordinatorExchangeTaskLabel(task)}

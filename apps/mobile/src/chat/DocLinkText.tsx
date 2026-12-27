@@ -12,6 +12,7 @@ import { Text } from "react-native";
 import { WEB_URL } from "@/config";
 import { openAppLink } from "@/push/openLink";
 import { useScheme } from "@/ui/theme";
+import { chatHref, projectHref, switchScreenTab } from "@/ui/screenTabs";
 
 type ProjectChat = { projectId: Id<"projects">; repoId: Id<"githubRepos"> };
 
@@ -63,7 +64,7 @@ function TaskLinkText({ href, text, link }: { href: string; text: string; link: 
   const openInApp = useOpenEvaLink(href);
   const open = () => {
     if (opensTask) {
-      router.push({ pathname: "/chat/[target]", params: { target: sessionId } });
+      router.push(chatHref(sessionId));
       return;
     }
     openInApp();
@@ -99,10 +100,11 @@ function DocLinkText({ href, text, link }: { href: string; text: string; link: E
   const openInApp = useOpenEvaLink(href);
   const open = () => {
     if (project && doc) {
-      router.navigate({
-        pathname: "/project/[projectId]",
-        params: { projectId: project.projectId, repo: project.repoId, tab: PROJECT_DOCUMENTS_TAB, [PROJECT_DOCUMENT_PARAM]: doc._id },
-      });
+      switchScreenTab(
+        router,
+        projectHref({ projectId: project.projectId, repo: project.repoId, tab: PROJECT_DOCUMENTS_TAB, [PROJECT_DOCUMENT_PARAM]: doc._id }),
+        "projectId",
+      );
       return;
     }
     if (target) {

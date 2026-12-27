@@ -223,8 +223,8 @@ importers:
   .:
     devDependencies:
       '@vvedantb/config':
-        specifier: ^0.30.5
-        version: 0.30.5(@expo/config-plugins@58.0.13(supports-color@8.1.1)(typescript@7.1.2))
+        specifier: ^0.34.0
+        version: 0.34.0(@expo/config-plugins@58.0.13(supports-color@8.1.1)(typescript@7.1.2))
       knip:
         specifier: 6.27.0
         version: 6.27.0
@@ -443,8 +443,8 @@ importers:
         specifier: 19.3.0
         version: 19.3.0
       '@vvedantb/config':
-        specifier: ^0.30.5
-        version: 0.30.5(@expo/config-plugins@58.0.13(supports-color@8.1.1)(typescript@7.1.2))
+        specifier: ^0.34.0
+        version: 0.34.0(@expo/config-plugins@58.0.13(supports-color@8.1.1)(typescript@7.1.2))
       babel-preset-expo:
         specifier: ~57.0.16
         version: 57.0.16(1be806a410c5c60e16b8815ccbae7907)
@@ -732,8 +732,8 @@ importers:
         specifier: ^6.1.0
         version: 6.1.0(babel-plugin-react-compiler@1.0.0)(oxc-transform-react@0.145.0)(vite@8.4.6(@types/node@24.12.2)(esbuild@0.27.0)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.0))
       '@vvedantb/config':
-        specifier: ^0.30.5
-        version: 0.30.5(@expo/config-plugins@58.0.13(supports-color@8.1.1)(typescript@7.1.2))
+        specifier: ^0.34.0
+        version: 0.34.0(@expo/config-plugins@58.0.13(supports-color@8.1.1)(typescript@7.1.2))
       '@vvedantb/redline':
         specifier: 0.1.1
         version: 0.1.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vite@8.4.6(@types/node@24.12.2)(esbuild@0.27.0)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.0))
@@ -5967,8 +5967,8 @@ packages:
       oxc-transform-react:
         optional: true
 
-  '@vvedantb/config@0.30.5':
-    resolution: {integrity: sha512-ri5KvwFa1hlDuoegMdkOvJVaJh/dny2VpyVgIW9dU9+ZxHjqC/FP7jGKbTaB96MENtjLBfo53kr5dxh6MdzwCA==}
+  '@vvedantb/config@0.34.0':
+    resolution: {integrity: sha512-dXL98eAf28/7FcS4X9vfzqPXaCd61lBuH8wz8NA8OdTJupXtodoIjmgaF4bkIPh8O4eUMVnxc1/nzwAd+WQYbQ==}
     hasBin: true
     peerDependencies:
       '@electron/asar': ^3.2.0 || ^4.0.0
@@ -15695,7 +15695,7 @@ snapshots:
       babel-plugin-react-compiler: 1.0.0
       oxc-transform-react: 0.145.0
 
-  '@vvedantb/config@0.30.5(@expo/config-plugins@58.0.13(supports-color@8.1.1)(typescript@7.1.2))':
+  '@vvedantb/config@0.34.0(@expo/config-plugins@58.0.13(supports-color@8.1.1)(typescript@7.1.2))':
     optionalDependencies:
       '@expo/config-plugins': 58.0.13(supports-color@8.1.1)(typescript@7.1.2)
 

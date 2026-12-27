@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
-import { useQueryStates } from "nuqs";
-import { designVariationParser, viewModeParser } from "@/lib/search-params";
+import { useEffect, useRef, useState } from "react";
+import { useQueryState } from "nuqs";
+import { designVariationParser } from "@/lib/search-params";
 import {
   Button,
   Spinner,
@@ -49,10 +49,8 @@ export function DesignVariationsPanel({
   onStartSandbox,
   onUseVariation,
 }: DesignVariationsPanelProps) {
-  const [{ variation: tab, view }, setDesignParams] = useQueryStates({
-    variation: designVariationParser,
-    view: viewModeParser,
-  });
+  const [tab, setVariation] = useQueryState("variation", designVariationParser);
+  const [frame, setFrame] = useState<"desktop" | "mobile">("desktop");
   const activeTabIndex = isValidVariationTab(tab, latestVariations.length)
     ? Number(tab)
     : 0;
@@ -70,9 +68,9 @@ export function DesignVariationsPanel({
       latestVariations.length > 0 &&
       !isValidVariationTab(tab, latestVariations.length)
     ) {
-      void setDesignParams({ variation: "0" });
+      void setVariation("0");
     }
-  }, [latestVariations.length, setDesignParams, tab]);
+  }, [latestVariations.length, setVariation, tab]);
   /* eslint-enable no-effect/no-event-handler */
 
   return (
@@ -110,7 +108,7 @@ export function DesignVariationsPanel({
               value={String(activeTabIndex)}
               onValueChange={(v) => {
                 if (isValidVariationTab(v, latestVariations.length)) {
-                  void setDesignParams({ variation: v });
+                  void setVariation(v);
                 }
               }}
               className="flex h-full flex-col"
@@ -132,10 +130,10 @@ export function DesignVariationsPanel({
               </div>
               <div className="flex shrink-0 items-center gap-1 px-2 py-1.5">
                 <Tabs
-                  value={view}
+                  value={frame}
                   onValueChange={(v) => {
                     if (v === "desktop" || v === "mobile") {
-                      void setDesignParams({ view: v });
+                      setFrame(v);
                     }
                   }}
                 >
@@ -171,7 +169,7 @@ export function DesignVariationsPanel({
                   className="relative m-0 min-h-0 flex-1 bg-surface-secondary/30"
                 >
                   <div
-                    className={`absolute inset-0 transition-[width,height,inset] duration-[var(--motion-fast)] ${view === "mobile" ? "mx-auto my-auto aspect-9/16 max-h-full overflow-hidden rounded-surface border border-border bg-background" : ""}`}
+                    className={`absolute inset-0 transition-[width,height,inset] duration-[var(--motion-fast)] ${frame === "mobile" ? "mx-auto my-auto aspect-9/16 max-h-full overflow-hidden rounded-surface border border-border bg-background" : ""}`}
                   >
                     {previewUrl ? (
                       <iframe
