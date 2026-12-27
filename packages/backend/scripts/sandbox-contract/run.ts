@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from "node:crypto";
 import type { ComputerReply, ComputerRequest } from "@eva/shared/computerProtocol";
 import { ensureImage, prepareWalls } from "../../computer-runner/docker";
+import { call } from "../../computer-runner/dockerApi";
 import { perform } from "../../computer-runner/perform";
 import { createAgent37Client } from "../../convex/_sandbox/agent37Provider";
 import { createBoatClient } from "../../convex/_sandbox/boatProvider";
@@ -317,6 +318,24 @@ async function dockerOnComputer(handle: SandboxHandle) {
     const sockets = "for family in (40, 38):\n try: socket.socket(family, 5 if family == 38 else 1); print(\"open\", family)\n except OSError as error: print(error.errno)";
     const seen = await out(handle, `sudo python3 -c 'import socket\n${sockets}'; docker run -q --rm alpine sh -c 'cat /proc/[0-9]*/root/tmp/repo/secret /proc/[0-9]*/environ 2>/dev/null | grep -c secret\\|in-chat'`, 60);
     return same(seen, "1\n1\n0");
+  });
+  await expect("a chat can use all but one processor and a fifth of the memory, also one with older limits", async () => {
+    const limits = "cut -d' ' -f1 /sys/fs/cgroup/cpu.max; cat /sys/fs/cgroup/memory.max; awk '/MemTotal/ {printf \"%.0f\\n\", $2 * 1024}' /proc/meminfo; nproc";
+    const hasAll = async (chat: SandboxHandle) => {
+      const [cpu = 0, limit = 0, total = 0, processors = 0] = (await out(chat, limits)).split("\n").map(Number);
+      const isRight = cpu === Math.max(1, processors - 1) * 100_000 && Math.abs(limit / total - 0.8) < 0.01;
+      return isRight || `cpu ${cpu}, memory ${limit} of ${total}, ${processors} processors`;
+    };
+    if (!Number(await out(handle, "cat /sys/fs/cgroup/memory.max 2>/dev/null"))) {
+      console.log("     this computer cannot limit a chat");
+      return true;
+    }
+    const older = await create();
+    await older.stop();
+    await call("POST", `/containers/${older.id.split("_").at(-1)}/update`, { NanoCpus: 1e9, Memory: 1024 ** 3, MemorySwap: 2 * 1024 ** 3 });
+    await older.start(120);
+    const [first, second] = [await hasAll(handle), await hasAll(older)];
+    return first === true ? second : first;
   });
   await expect("root in a chat cannot raise the limits of the chat", async () => {
     const raise = "[ $(cat /sys/fs/cgroup/memory.max) != max ] || { echo no limits here; exit; }; unshare -UrmC sh -c 'mkdir -p /tmp/c && mount -t cgroup2 c /tmp/c && echo max >/tmp/c/memory.max' 2>/dev/null; cat /sys/fs/cgroup/memory.max";

@@ -5,7 +5,10 @@ $env:WSL_UTF8 = '1'
 $folder = Join-Path $env:LOCALAPPDATA 'Eva'
 $lidFile = Join-Path $folder 'lid'
 $wsl = Join-Path $env:ProgramFiles 'WSL\wsl.exe'
+$disk = Join-Path $folder 'disk\ext4.vhdx'
+$shrunk = Join-Path $folder 'shrunk'
 $removed = 42
+$shrink = 43
 
 $onlyOne = New-Object Threading.Mutex($false, 'EvaKeepRunning')
 if (-not $onlyOne.WaitOne(0)) { exit }
@@ -25,13 +28,29 @@ function Remove-Eva {
   Remove-Item $folder -Recurse -Force
 }
 
+# The disk file of Linux grows and never gets smaller by itself. Linux asks for this
+# when much of the file is free and no chat is awake.
+function Compress-Disk {
+  & $wsl --terminate Eva
+  & $wsl --manage Eva --compact
+  Set-Content $shrunk (Get-Date)
+}
+
+# Linux counts from this size. After a try it counts from zero for a week, because a
+# try takes minutes, and an old WSL cannot do it.
+function Get-DiskSize {
+  if ((Test-Path $shrunk) -and (Get-Item $shrunk).LastWriteTime -gt (Get-Date).AddDays(-7)) { return 0 }
+  (Get-Item $disk).Length
+}
+
 while ($true) {
-  $eva = Start-Process $wsl -ArgumentList '-d Eva -u root --exec /usr/local/bin/eva-run' -NoNewWindow -PassThru
+  $eva = Start-Process $wsl -ArgumentList "-d Eva -u root --exec /usr/local/bin/eva-run $(Get-DiskSize)" -NoNewWindow -PassThru
   $null = $eva.Handle
   do {
     $pluggedIn = [Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -ne 'Offline'
     $null = [Eva.Power]::SetThreadExecutionState($(if ($pluggedIn) { $stayAwake } else { $allowSleep }))
   } until ($eva.WaitForExit(30000))
   if ($eva.ExitCode -eq $removed) { Remove-Eva; exit }
+  if ($eva.ExitCode -eq $shrink) { Compress-Disk }
   Start-Sleep 10
 }

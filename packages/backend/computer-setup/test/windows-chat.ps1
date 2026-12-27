@@ -1,6 +1,6 @@
 # Sets this computer up with the real script, then runs a real chat with its own
 # Docker in Eva's Linux, in a container like that of the connector. Before that it puts
-# back the start of Docker from an older set-up, which the connector must repair.
+# back the scripts from an older set-up, which the connector must repair.
 $ErrorActionPreference = 'Stop'
 $env:WSL_UTF8 = '1'
 $server = Join-Path $PSScriptRoot 'fakeEva.ts'
@@ -18,6 +18,9 @@ try {
   wsl.exe -d Eva -u root --exec sh -c $waitForDocker
   cmd.exe /c 'wsl.exe -d Eva -u root --exec sh -c "cat >/root/chat-tests.mjs" < chat-tests.mjs'
   wsl.exe -d Eva -u root --exec sed -i 's/^start unshare.*/start dockerd/' /usr/local/bin/eva-run
+  $keepRunning = Join-Path $env:LOCALAPPDATA 'Eva\keep-running.ps1'
+  $newest = Get-Content $keepRunning -Raw
+  Add-Content $keepRunning '# old'
   wsl.exe --terminate Eva
   Start-Sleep 15
   wsl.exe -d Eva -u root --exec sh -c $waitForDocker
@@ -27,6 +30,7 @@ try {
   wsl.exe -d Eva -u root --exec docker logs repair
   wsl.exe -d Eva -u root --exec grep '^start unshare' /usr/local/bin/eva-run
   if ($LASTEXITCODE -ne 0) { throw 'The connector did not repair the start of Docker' }
+  if ((Get-Content $keepRunning -Raw) -ne $newest) { throw 'The connector did not repair the script on Windows' }
   wsl.exe -d Eva -u root --exec docker run --rm @run docker lifecycle
   if ($LASTEXITCODE -ne 0) { throw 'The chat tests failed' }
 } finally {

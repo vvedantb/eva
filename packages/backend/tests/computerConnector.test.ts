@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -9,6 +9,7 @@ import {
   COMPUTER_RUNNER_LOADER,
   COMPUTER_RUNNER_SCRIPT,
 } from "../convex/_computers/runnerScript.generated";
+import { hasLargeFreeFile } from "../computer-runner/diskFile";
 import { COMPUTER_RUNNER_VERSION } from "../convex/_computers/runnerVersion.generated";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -92,4 +93,25 @@ describe("a new version of the connector", () => {
     expect(output).toContain("damaged");
     expect(output).not.toContain("works");
   }, 30_000);
+});
+
+describe("the disk file of Eva's Linux on Windows", () => {
+  const GB = 1024 ** 3;
+
+  test("is too large only when it can shrink and much of it is free, also after it grew", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "eva-disk-"));
+    const file = join(folder, "disk-size");
+    const told = (size: number) => writeFileSync(file, `${size}\n`);
+    const { blocks, bfree, bsize } = statfsSync(folder);
+    const used = (blocks - bfree) * bsize;
+    expect(await hasLargeFreeFile(folder)).toBe(false);
+    told(used + 30 * GB);
+    expect(await hasLargeFreeFile(folder)).toBe(true);
+    told(used + 10 * GB);
+    expect(await hasLargeFreeFile(folder)).toBe(false);
+    told(0);
+    expect(await hasLargeFreeFile(folder)).toBe(false);
+    expect(Number(readFileSync(file, "utf8"))).toBeGreaterThan(used - GB);
+    rmSync(folder, { recursive: true });
+  });
 });

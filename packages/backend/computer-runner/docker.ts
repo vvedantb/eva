@@ -11,6 +11,8 @@ import { LINK_KEY, hasOldConnector } from "./link";
 import { chatWalls, restartWslLinux, updateWslLinux } from "./walls";
 
 const SUBNET_TRIES = 12;
+const PROCESSORS_KEPT_FREE = 1;
+const MEMORY_FOR_CHATS = 0.8;
 const TAR_BLOCK = 512;
 const EXEC_FRAME_HEADER = 8;
 
@@ -117,8 +119,8 @@ async function builtImage(): Promise<string> {
  * when no chat is awake, or else with the computer.
  */
 export async function prepareWalls(): Promise<void> {
-  if (await allowsDocker()) return;
-  if (!isWslLinux(await dockerInfo()) || !(await updateWslLinux(IMAGE))) return;
+  const canChange = isWslLinux(await dockerInfo()) && (await updateWslLinux(IMAGE));
+  if ((await allowsDocker()) || !canChange) return;
   restart = restartWhenIdle().finally(() => (restart = undefined));
   await restart;
 }
@@ -126,7 +128,7 @@ export async function prepareWalls(): Promise<void> {
 let restart: Promise<void> | undefined;
 
 async function restartWhenIdle(): Promise<void> {
-  if ((await chatNames(COMPUTER_CONTAINER_LABEL, "running")).length === 0) await restartWslLinux(IMAGE);
+  if (await isIdle()) await restartWslLinux(IMAGE);
 }
 
 const allowsDocker = async () => Object.keys(await chatWalls(builtImage)).length > 0;
@@ -266,8 +268,6 @@ export async function inspect(name: string): Promise<ComputerContainer> {
 
 interface NewContainer {
   name: string;
-  vcpus: number;
-  memoryGb: number;
   labels: Record<string, string>;
 }
 
@@ -276,14 +276,15 @@ interface Start {
   layersVolume?: string;
 }
 
-async function createLimited(options: NewContainer, from: Start): Promise<void> {
+async function chatLimits() {
   const { NCPU, MemTotal } = await dockerInfo();
-  const limits = {
-    NanoCpus: Math.min(options.vcpus, NCPU) * 1e9,
-    Memory: Math.min(options.memoryGb * 1024 ** 3, Math.floor(MemTotal * 0.8)),
-  };
+  const Memory = Math.floor(MemTotal * MEMORY_FOR_CHATS);
+  return { NanoCpus: Math.max(1, NCPU - PROCESSORS_KEPT_FREE) * 1e9, Memory, MemorySwap: Memory * 2 };
+}
+
+async function createLimited(options: NewContainer, from: Start): Promise<void> {
   try {
-    await createStarted(options, from, limits);
+    await createStarted(options, from, await chatLimits());
   } catch (error) {
     if (!isCgroupError(error)) throw error;
     await createStarted(options, from, {});
@@ -432,7 +433,7 @@ function isCgroupError(error: unknown): boolean {
 async function createStarted(
   { name, labels }: { name: string; labels: Record<string, string> },
   { image, layersVolume }: Start,
-  limits: { NanoCpus?: number; Memory?: number },
+  limits: Partial<Awaited<ReturnType<typeof chatLimits>>>,
 ): Promise<void> {
   await createNetwork(name);
   try {
@@ -462,10 +463,11 @@ async function createStarted(
 
 export async function start(name: string): Promise<void> {
   await Promise.all([afterCopy(name), restart]);
-  const { HostConfig } = await ownContainer(name);
+  const { HostConfig, State } = await ownContainer(name);
   if (HostConfig.SecurityOpt?.length && !(await allowsDocker())) {
     throw new Error("This chat has its own Docker, and the computer cannot keep it inside now. Restart the computer, then try again.");
   }
+  if (HostConfig.Memory > 0 && !State.Running) await call("POST", `/containers/${name}/update`, await chatLimits());
   await call("POST", `/containers/${name}/start`);
 }
 
@@ -473,6 +475,15 @@ export async function stop(name: string): Promise<void> {
   await afterCopy(name);
   await ownContainer(name);
   await call("POST", `/containers/${name}/stop?t=20`);
+}
+
+/** True when Eva's Linux can stop without harm to a chat, a copy or a snapshot. */
+export async function isIdle(): Promise<boolean> {
+  const awake = await Promise.all([
+    chatNames(COMPUTER_CONTAINER_LABEL, "running"),
+    chatNames(COMPUTER_CONTAINER_LABEL, "paused"),
+  ]);
+  return awake.flat().length === 0;
 }
 
 async function chatNames(label: string, which: "running" | "paused" | "all"): Promise<string[]> {
