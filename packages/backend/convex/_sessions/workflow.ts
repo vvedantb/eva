@@ -1018,8 +1018,7 @@ export const saveResult = internalMutation({
       extraPatch,
     });
     if (staged) {
-      const replyOwnsLog = outcome === "written";
-      if (!replyOwnsLog) await ctx.db.delete(staged.id);
+      if (outcome !== "written") await ctx.db.delete(staged.id);
       await ctx.db.patch(args.turnId, { pendingActivity: undefined });
     }
     if (outcome === "publish-failure" || outcome === "no-target") return null;
@@ -1725,8 +1724,8 @@ export const handleStaleSyntheticTurn = internalMutation({
 });
 
 /**
- * The workflow replays the event and save step on every subsequent action.
- * Keep the detail on the turn until saveResult atomically hands it to the reply.
+ * Holds the log on the turn until saveResult atomically hands it to the reply,
+ * because the workflow replays its event and save step on every later action.
  */
 export async function stageCompletionActivity(
   ctx: MutationCtx,
