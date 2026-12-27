@@ -44,6 +44,7 @@ state $one | grep -q 'already linked'
 setup $two
 wait_until 'the connector of another Eva starts' "[ \$(starts $two) = 1 ]"
 [ "$(starts $one)" = 2 ] && [ "$(connectors)" = 2 ]
+[ -e /etc/apparmor.d/eva-chat ] && sudo test -e /var/lib/eva/apparmor
 
 remove_link $one
 wait_until 'only the connector of the other Eva is left' '[ "$(connectors)" = 1 ]'
@@ -52,12 +53,13 @@ systemctl is-active eva-awake
 sudo test -e /var/lib/eva
 
 remove_link $two
-wait_until 'the service is gone after the last removal' '[ ! -e /etc/systemd/system/eva-awake.service ] && [ ! -e /var/lib/eva ]'
+wait_until 'the service is gone after the last removal' '[ ! -e /etc/systemd/system/eva-awake.service ] && [ ! -e /var/lib/eva ] && [ ! -e /etc/apparmor.d/eva-chat ]'
 [ "$(connectors)" = 0 ]
 
 setup $three
 wait_until 'the connector runs after a new set-up' "[ \$(starts $three) = 1 ]"
 sudo docker network create --label eva.computer=x eva-chat-test >/dev/null
+sudo docker volume create --label eva.computer=x eva-chat-test >/dev/null
 sudo docker run -d --name eva-chat-test --label eva.computer=x --network eva-chat-test node:24-slim sleep infinity >/dev/null
 sudo docker tag node:24-slim eva-chat-test:1
 sudo docker tag node:24-slim eva-chatbot:1
@@ -65,6 +67,6 @@ sudo docker run -d --name neva-link-proxy node:24-slim sleep infinity >/dev/null
 bash -c "$(bun "$server" "$address" uninstall unix)"
 wait_until 'the uninstall command removes the service' '[ ! -e /etc/systemd/system/eva-awake.service ] && [ ! -e /var/lib/eva ]'
 [ "$(connectors)" = 0 ]
-[ -z "$(sudo docker ps -aq --filter label=eva.computer)$(sudo docker network ls -q --filter label=eva.computer)$(sudo docker images -q 'eva-chat-*')" ]
+[ -z "$(sudo docker ps -aq --filter label=eva.computer)$(sudo docker network ls -q --filter label=eva.computer)$(sudo docker volume ls -q --filter label=eva.computer)$(sudo docker images -q 'eva-chat-*')" ]
 [ "$(sudo docker ps -q --filter name=neva-link-proxy | wc -l)" = 1 ]
 sudo docker image inspect eva-chatbot:1 >/dev/null

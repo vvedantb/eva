@@ -1,3 +1,6 @@
+/** The Supabase command line tool in cloud snapshots and on people's own computers. */
+export const SUPABASE_CLI_VERSION = "2.90.0";
+
 export type PackageManager = "apt" | "dnf";
 
 /**

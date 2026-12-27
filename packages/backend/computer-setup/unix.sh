@@ -38,6 +38,8 @@ until removed; do
   fi
 done
 systemctl disable eva-awake
+profile=/etc/apparmor.d/eva-chat
+[ ! -e "$profile" ] || { apparmor_parser -R "$profile"; rm -f "$profile"; }
 rm -rf /var/lib/eva /etc/systemd/system/eva-awake.service
 AWAKE
   as_root tee /etc/systemd/system/eva-awake.service >/dev/null <<'UNIT'
@@ -50,6 +52,14 @@ WantedBy=multi-user.target
 UNIT
   as_root systemctl daemon-reload
   as_root systemctl enable --now eva-awake >/dev/null 2>&1 || true
+}
+
+# Ubuntu lets a program make namespaces only with a profile that allows it. The
+# Docker in a chat needs them. The connector uses the profile when it sees the file.
+allow_docker_in_chats() {
+  [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || return 0
+  printf 'abi <abi/4.0>,\nprofile eva-chat flags=(unconfined) {\n  userns,\n}\n' | as_root tee /etc/apparmor.d/eva-chat >/dev/null
+  if as_root apparmor_parser -r /etc/apparmor.d/eva-chat; then as_root touch /var/lib/eva/apparmor; fi
 }
 
 # The same for a Mac, as the person and not as root. The Mac still sleeps when
@@ -108,6 +118,7 @@ main() {
     $docker info >/dev/null 2>&1 || fail 'Docker does not run. Start it, then run the command again.'
     as_root mkdir -p /var/lib/eva
     mount=/var/lib/eva
+    allow_docker_in_chats
   fi
 
   # The connector had this name before a computer could be linked to several Evas.
