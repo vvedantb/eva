@@ -84,7 +84,7 @@ function measureBuilds(dir, data) {
   ]) {
     build(script);
     assert.ok(statSync(join(dir, "node_modules/.cache/eva-build", config + ".tsbuildinfo")).size);
-    data.set("build." + name, Array.from({ length: 3 }, () => build(script).ms));
+    data.set("build." + name, Array.from({ length: 7 }, () => build(script).ms));
     assert.ok(statSync(join(dir, artifact)).size);
   }
 }

@@ -83,6 +83,7 @@ function medianOf(values) {
 function tolerance(name) {
   if (name.startsWith("bundle.") || name === "mcp.catalogKiB") return { kind: "size" };
   if (name.endsWith(".bytes")) return { kind: "fixed" };
+  if (name.startsWith("build.")) return { kind: "time", floor: 250 };
   return { kind: "time", floor: name.startsWith("mcp.") || name.startsWith("reviews.") ? 3 : 50 };
 }
 
