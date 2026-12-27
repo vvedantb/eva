@@ -5,10 +5,13 @@ import {
   NEW_COMPUTER_NAME,
   hashComputerToken,
 } from "@eva/shared/computerProtocol";
+import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
-import { authMutation, authQuery } from "./functions";
+import { entityHref } from "@eva/shared";
+import { authMutation, authQuery, hasRepoAccess } from "./functions";
+import { repoDisplayLabel } from "./_githubRepos/helpers";
 import { computerFields, computerInstallStepValidator } from "./_validators/tableFields";
 import { getOwnComputer } from "./_computers/access";
 import { findMainChat } from "./_sessionChats/helpers";
@@ -46,6 +49,23 @@ async function deleteCommand(
   await ctx.db.delete(command._id);
 }
 
+async function computersOf(
+  db: GenericDatabaseReader<DataModel>,
+  userId: Id<"users">,
+): Promise<Doc<"computers">[]> {
+  return await db
+    .query("computers")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(100);
+}
+
+function connectorOf({ connectorVersion: version, refusedVersion }: Doc<"computers">) {
+  if (version === undefined) return undefined;
+  if (version === COMPUTER_RUNNER_VERSION) return { version, update: "none" as const };
+  const update = refusedVersion === COMPUTER_RUNNER_VERSION ? ("failed" as const) : ("waiting" as const);
+  return { version, update };
+}
+
 /** The signed-in person's own computers. Nobody else can see them. */
 export const list = authQuery({
   args: {},
@@ -56,24 +76,93 @@ export const list = authQuery({
       system: computerFields.system,
       setup: computerFields.setup,
       lastSeenAt: v.optional(v.number()),
+      usage: computerFields.usage,
+      connector: v.optional(
+        v.object({
+          version: v.string(),
+          update: v.union(v.literal("none"), v.literal("waiting"), v.literal("failed")),
+        }),
+      ),
+      isDefault: v.boolean(),
       createdAt: v.number(),
       folders: computerFields.folders,
     }),
   ),
   handler: async (ctx) => {
-    const rows = await ctx.db
-      .query("computers")
-      .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .take(100);
-    return rows.map(({ _id, name, system, setup, lastSeenAt, createdAt, folders }) => ({
-      _id,
-      name,
-      system,
-      setup,
-      lastSeenAt,
-      createdAt,
-      folders,
-    }));
+    const [rows, user] = await Promise.all([
+      computersOf(ctx.db, ctx.userId),
+      ctx.db.get(ctx.userId),
+    ]);
+    return rows.map((computer) => {
+      const { _id, name, system, setup, lastSeenAt, usage, createdAt, folders } = computer;
+      return {
+        _id,
+        name,
+        system,
+        setup,
+        lastSeenAt,
+        usage,
+        connector: connectorOf(computer),
+        isDefault: _id === user?.defaultComputerId,
+        createdAt,
+        folders,
+      };
+    });
+  },
+});
+
+/** The awake chats on the signed-in person's own computers. */
+export const awakeChats = authQuery({
+  args: {},
+  returns: v.array(
+    v.object({
+      computerId: v.id("computers"),
+      sessionId: v.id("sessions"),
+      title: v.string(),
+      repoId: v.id("githubRepos"),
+      repoLabel: v.string(),
+      href: v.optional(v.string()),
+      working: v.boolean(),
+    }),
+  ),
+  handler: async (ctx) => {
+    const computers = await computersOf(ctx.db, ctx.userId);
+    const perComputer = await Promise.all(
+      computers.map(async ({ _id: computerId }) => {
+        const sessions = await chatsAwakeOn(ctx, computerId);
+        return await Promise.all(
+          sessions.map(async ({ _id: sessionId, title, repoId, numId }) => {
+            const [repo, allowed, working] = await Promise.all([
+              ctx.db.get(repoId),
+              hasRepoAccess(ctx.db, repoId, ctx.userId),
+              hasOpenChatTurn(ctx.db, sessionId),
+            ]);
+            if (!repo || !allowed) return null;
+            return {
+              computerId,
+              sessionId,
+              title,
+              repoId,
+              repoLabel: repoDisplayLabel(repo),
+              href: numId === undefined ? undefined : entityHref("session", repo, numId),
+              working,
+            };
+          }),
+        );
+      }),
+    );
+    return perComputer.flat().filter((chat) => chat !== null);
+  },
+});
+
+/** The computer on which the person's New dialog starts. Null means the cloud. */
+export const setDefault = authMutation({
+  args: { computerId: v.union(v.id("computers"), v.null()) },
+  returns: v.null(),
+  handler: async (ctx, { computerId }) => {
+    if (computerId) await getOwnComputer(ctx.db, computerId, ctx.userId);
+    await ctx.db.patch(ctx.userId, { defaultComputerId: computerId ?? undefined });
+    return null;
   },
 });
 
@@ -100,7 +189,7 @@ export const rename = authMutation({
 });
 
 async function chatsAwakeOn(
-  ctx: MutationCtx,
+  ctx: QueryCtx,
   computerId: Id<"computers">,
 ): Promise<Doc<"sessions">[]> {
   const perStatus = await Promise.all(
@@ -116,7 +205,14 @@ async function chatsAwakeOn(
   return perStatus.flat();
 }
 
-async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash }: Doc<"computers">): Promise<void> {
+async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash, tunnel }: Doc<"computers">): Promise<void> {
+  if (tunnel) {
+    const { accountId, tunnelId } = tunnel;
+    await ctx.scheduler.runAfter(0, internal.computersNode.closeTunnel, {
+      computerId: _id,
+      tunnel: { accountId, tunnelId },
+    });
+  }
   await ctx.db.insert("removedComputers", { tokenHash, computerId: _id });
   await ctx.db.delete(_id);
 }
@@ -195,6 +291,7 @@ export const inbox = query({
       kind: v.literal("linked"),
       computerId: v.string(),
       version: v.string(),
+      tunnel: v.optional(v.bytes()),
       commands: v.array(
         v.object({ id: v.id("computerCommands"), request: v.bytes() }),
       ),
@@ -222,6 +319,7 @@ export const inbox = query({
       kind: "linked" as const,
       computerId: computer._id,
       version: COMPUTER_RUNNER_VERSION,
+      tunnel: computer.tunnel?.sealedKey,
       commands: waiting.map(({ _id, request }) => ({ id: _id, request })),
     };
   },
@@ -296,11 +394,19 @@ export const heartbeat = mutation({
     token: v.string(),
     system: computerFields.system,
     setup: computerFields.setup,
+    connectorVersion: computerFields.connectorVersion,
+    usage: computerFields.usage,
+    refusedVersion: computerFields.refusedVersion,
   },
   returns: v.array(v.string()),
-  handler: async (ctx, { token, ...report }) => {
+  handler: async (ctx, { token, ...rest }) => {
     const computer = await byToken(ctx.db, token);
     if (!computer) return [];
+    const { connectorVersion, usage, refusedVersion } = rest;
+    const report = { ...rest, connectorVersion, usage, refusedVersion };
+    if (report.refusedVersion && report.refusedVersion !== computer.refusedVersion) {
+      console.error(`[computers] ${computer._id} went back from connector version ${report.refusedVersion}`);
+    }
     const wasOnline = Date.now() - (computer.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
     const wasUsable = computer.setup?.kind === "ready" && wasOnline;
     await ctx.db.patch(computer._id, { ...report, lastSeenAt: Date.now() });

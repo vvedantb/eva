@@ -30,7 +30,7 @@ import {
   setupBranch,
   writeBranchPublishPolicy,
 } from "../../convex/_sandbox_runtime/git";
-import { bootstrapVercelDocker } from "../../convex/_sandbox_runtime/helpers";
+import { bootstrapDocker } from "../../convex/_sandbox_runtime/helpers";
 import { isSandboxGoneError } from "../../convex/_sandbox_runtime/sandboxErrors";
 import { ensureSwapFile, releaseSwapFile } from "../../convex/_sandbox_runtime/swap";
 
@@ -39,7 +39,11 @@ process.env.CONVEX_CLOUD_URL = "https://eva-contract.convex.cloud";
 const clients: Record<string, () => SandboxClient> = {
   agent37: () => createAgent37Client(required("AGENT37_API_KEY"), 2),
   boat: () => createBoatClient(required("BOAT_API_KEY"), 2),
-  computer: () => new ComputerSandboxClient({ send: throughLocalDocker }),
+  computer: () => new ComputerSandboxClient({
+    send: throughLocalDocker,
+    lastingHost: async () => null,
+    dropHosts: async () => undefined,
+  }),
 };
 
 async function throughLocalDocker(_computerId: string, request: ComputerRequest): Promise<ComputerReply> {
@@ -155,7 +159,7 @@ async function commands(handle: SandboxHandle) {
     return (on.includes("enabled") && off.includes("released")) || `${on} | ${off}`;
   });
   await expect("docker runs without sudo", async () => {
-    if (!(await bootstrapVercelDocker(handle))) return "docker did not start";
+    if (!(await bootstrapDocker(handle))) return "docker did not start";
     return (await out(handle, "docker run --rm hello-world 2>&1", 90)).includes("Hello from Docker");
   });
 }

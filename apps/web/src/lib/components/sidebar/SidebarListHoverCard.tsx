@@ -6,6 +6,7 @@ import { UserInitials } from "@eva/shared/user-initials";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
 import { IconGitBranch, IconGitFork } from "@tabler/icons-react";
+import { MachineLine } from "@/lib/components/computers/MachineLine";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { TaskStatusBadge } from "@/lib/components/tasks/TaskStatusBadge";
@@ -193,7 +194,14 @@ export function SessionHoverCardBody({
           </span>
         </div>
       ) : null}
-      {sessionId ? <SessionForkLinks sessionId={sessionId} /> : null}
+      {sessionId ? (
+        <>
+          <div className="mt-1.5 empty:hidden">
+            <MachineLine id={sessionId} />
+          </div>
+          <SessionForkLinks sessionId={sessionId} />
+        </>
+      ) : null}
       <div className="mt-3 flex items-center justify-between gap-2">
         <HoverCardAuthor userId={userId} />
         <HoverCardDates createdAt={createdAt} updatedAt={updatedAt} />

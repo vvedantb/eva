@@ -706,19 +706,19 @@ async function buildPreviewUrl(
         ? VERCEL_EDITOR_INTERNAL_PORT
         : vercelAppListenPort(args.port);
 
-  const fixedVercelProxyPort = previewProxyPort(args.port);
+  const proxyPort = previewProxyPort(args.port);
   const sign = () => signUserPreviewGrant(ctx, {
     sandboxId: args.sandboxId,
-    port: fixedVercelProxyPort,
+    port: proxyPort,
     sub: subject,
     repoId: args.repoId,
   });
-  const appLink = warm && fixedVercelProxyPort === VERCEL_PREVIEW_PROXY_PORT;
+  const appLink = warm && proxyPort === VERCEL_PREVIEW_PROXY_PORT;
   const cached = appLink && warm.origin;
   let earlyGrant: string | undefined;
   if (cached) {
     const [live, grant] = await Promise.all([
-      verifyWarmPreview(cached, upstreamPort, previewSessionSecret(args.sandboxId, fixedVercelProxyPort)),
+      verifyWarmPreview(cached, upstreamPort, previewSessionSecret(args.sandboxId, proxyPort)),
       sign(),
     ]);
     if (live) {
@@ -808,15 +808,15 @@ async function buildPreviewUrl(
           repoId: args.repoId,
           webAppUrl,
           inject: args.navigationSync === true,
-          authPort: fixedVercelProxyPort,
+          authPort: proxyPort,
           sessionSecret: previewSessionSecret(
             args.sandboxId,
-            fixedVercelProxyPort,
+            proxyPort,
           ),
           ...previewActivityParams(args.sandboxId),
           commentsUiUrl: previewCommentsUiUrl(),
         },
-        fixedVercelProxyPort,
+        proxyPort,
         waitAfterWake,
       );
     } catch (e) {
@@ -826,13 +826,13 @@ async function buildPreviewUrl(
       );
       if (previewPublicJwk) {
         throw new Error(
-          `Vercel preview proxy failed to start on port ${fixedVercelProxyPort}: ${proxyErrorMessage}`,
+          `Preview proxy failed to start on port ${proxyPort}: ${proxyErrorMessage}`,
         );
       }
     }
   };
 
-  const signedPreview = await handle.previewUrl(fixedVercelProxyPort, 86400);
+  const signedPreview = await handle.previewUrl(proxyPort, 86400);
   const [grant] = await Promise.all([
     previewPublicJwk && proxyUsable ? freshGrant ?? sign() : null,
     appLink && proxyUsable

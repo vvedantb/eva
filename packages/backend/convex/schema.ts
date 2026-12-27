@@ -73,6 +73,7 @@ import {
   repoEnvVarFields,
   repoSnapshotFields,
   teamMemberFields,
+  computerAddressFields,
   computerCommandFields,
   computerFields,
   removedComputerFields,
@@ -520,6 +521,9 @@ const schema = defineSchema({
   computers: defineTable(computerFields)
     .index("by_user", ["userId"])
     .index("by_token_hash", ["tokenHash"]),
+  computerAddresses: defineTable(computerAddressFields)
+    .index("by_host", ["host"])
+    .index("by_computer_and_sandbox", ["computerId", "sandboxName"]),
   computerCommands: defineTable(computerCommandFields)
     .index("by_computer_and_state", ["computerId", "state.kind"])
     .index("by_created", ["createdAt"]),

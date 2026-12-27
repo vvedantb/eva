@@ -1972,7 +1972,7 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
     defineTool({
       name: "request_local_computer",
       description:
-        "Wake the user's Grok Bot via their saved webhook when you need their local computer (outside this Vercel sandbox): local files, local apps, or a command on their laptop. Requires Settings → Grok Bot. A 200 only means the Bot started a run — it does not return the result and you must not claim the work finished. The laptop and Grok Bot desktop app must be available if the task needs local execution (default is ask-every-time).",
+        "Wake the user's Grok Bot via their saved webhook when you need their local computer (outside this sandbox): local files, local apps, or a command on their laptop. Requires Settings → Grok Bot. A 200 only means the Bot started a run — it does not return the result and you must not claim the work finished. The laptop and Grok Bot desktop app must be available if the task needs local execution (default is ask-every-time).",
       mutating: true,
       input: {
         task: z

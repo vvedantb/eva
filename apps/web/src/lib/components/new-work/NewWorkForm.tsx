@@ -101,7 +101,8 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { CodebasesPicker, useCodebasesSelection } from "./CodebasesPicker";
 import { ComputerPicker } from "@/lib/components/computers/ComputerPicker";
 import { FolderPicker } from "@/lib/components/computers/FolderPicker";
-import { IN_CLOUD, livePlace, runPlaceArgs, type RunPlace } from "@eva/shared/computers";
+import { IN_CLOUD, livePlace, runPlaceArgs, type RunPlace, COMPUTER_CLOCK_MS } from "@eva/shared/computers";
+import { useNow } from "@eva/shared/clock";
 import { EvaAurora } from "@/lib/components/EvaAurora";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
@@ -604,13 +605,13 @@ export function NewWorkForm({
   );
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
-  const [pickedPlace, setPlace] = useState<RunPlace>(IN_CLOUD);
+  const [pickedPlace, setPlace] = useState<RunPlace | null>(null);
   const [formRepoId, setFormRepoId] = useState(repo._id);
   if (repo._id !== formRepoId) {
     setFormRepoId(repo._id);
     setSelectedProjectId(undefined);
     setActiveDraft(null);
-    setPlace((prev) => (prev.kind === "computer" ? { ...prev, folder: null } : prev));
+    setPlace((prev) => (prev?.kind === "computer" ? { ...prev, folder: null } : prev));
   }
   const editorRef = useRef<DescriptionMentionEditorHandle>(null);
   const flags = useQuery(api.auth.getExperimentalFlags);
@@ -634,7 +635,8 @@ export function NewWorkForm({
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
   const canUseComputer = selectedProjectId === undefined && scheduledAt === null;
   const computers = useQuery(api.computers.list, {});
-  const place = canUseComputer ? livePlace(pickedPlace, computers) : IN_CLOUD;
+  const now = useNow(COMPUTER_CLOCK_MS);
+  const place = canUseComputer ? livePlace(pickedPlace, computers, now) : IN_CLOUD;
   const inOwnFolder = place.kind === "computer" && place.folder !== null;
   const stackOnPrNumber =
     stack !== null && !inOwnFolder && baseBranch === stack.headRef
@@ -704,7 +706,7 @@ export function NewWorkForm({
     setTagSearch("");
     setPriority(undefined);
     setScheduledAt(null);
-    setPlace(IN_CLOUD);
+    setPlace(null);
     setMoreExpanded(false);
     setHydratedDraftId(null);
     attachments.reset();

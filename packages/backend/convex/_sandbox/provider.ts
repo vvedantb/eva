@@ -224,13 +224,19 @@ export type SandboxProviderCredentials =
   | { kind: "vercel"; token: string; teamId: string; projectId: string }
   | { kind: "agent37" | "boat"; apiKey: string };
 
-/** Sends one request to a computer and waits for its answer. */
+/**
+ * Reaches a person's own computer. `send` waits for the answer. `lastingHost` is
+ * null when this Eva cannot give a port an address that stays, and `dropHosts`
+ * ends those of a deleted sandbox.
+ */
 export interface ComputerTransport {
   send(
     computerId: string,
     request: ComputerRequest,
     timeoutMs: number,
   ): Promise<ComputerReply>;
+  lastingHost(computerId: string, sandboxName: string, port: number): Promise<string | null>;
+  dropHosts(computerId: string, sandboxName: string): Promise<void>;
 }
 
 /**

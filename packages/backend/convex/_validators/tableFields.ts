@@ -114,6 +114,7 @@ export const userFields = {
   grokBotWebhookUrl: v.optional(v.string()),
   grokBotWebhookKey: v.optional(v.string()),
   timeZone: v.optional(v.string()),
+  defaultComputerId: v.optional(v.id("computers")),
 };
 
 export const userPresenceFields = {
@@ -1810,6 +1811,15 @@ export const computerInstallStepValidator = v.union(
   v.literal("connect"),
 );
 
+export const cloudflareTunnelFields = {
+  accountId: v.string(),
+  tunnelId: v.string(),
+};
+
+/**
+ * `refusedVersion` is a connector version that did not work there, so an older
+ * one runs. `sealedKey` is for the computer alone.
+ */
 export const computerFields = {
   userId: v.id("users"),
   name: v.string(),
@@ -1835,8 +1845,27 @@ export const computerFields = {
     ),
   ),
   lastSeenAt: v.optional(v.number()),
+  connectorVersion: v.optional(v.string()),
+  usage: v.optional(
+    v.object({
+      cpuPercent: v.number(),
+      memoryUsedGb: v.number(),
+      diskUsedGb: v.optional(v.number()),
+    }),
+  ),
   createdAt: v.number(),
   folders: v.optional(v.array(computerFolderValidator)),
+  refusedVersion: v.optional(v.string()),
+  tunnel: v.optional(v.object({ ...cloudflareTunnelFields, sealedKey: v.bytes() })),
+};
+
+/** A lasting public address of one port of one chat. */
+export const computerAddressFields = {
+  computerId: v.id("computers"),
+  sandboxName: v.string(),
+  host: v.string(),
+  zoneId: v.string(),
+  recordId: v.string(),
 };
 
 /** Tells a computer that its owner removed it. Only this makes it delete its chats. */

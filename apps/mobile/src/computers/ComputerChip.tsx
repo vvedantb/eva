@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { CLOUD_LABEL, computerStatus } from "@eva/shared/computers";
+import { CLOUD_LABEL, computerStatus, COMPUTER_CLOCK_MS } from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconCloud, IconDeviceLaptop } from "@tabler/icons-react-native";
@@ -7,7 +7,6 @@ import { SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useState } from "react";
 import { FooterSheet } from "@/chat/ComposerFooter";
-import { COMPUTER_CLOCK_MS } from "@/computers/clock";
 import { OptionPill } from "@/quickTasks/OptionChips";
 import { useScheme } from "@/ui/theme";
 

@@ -1,6 +1,7 @@
-# Runs the real Windows setup on this computer, against two fake Evas. It checks
+# Runs the real Windows setup on this computer, against three fake Evas. It checks
 # that Eva starts, comes back after a stop, that a second Eva does not disturb the
-# first, and that nothing is left after the last removal.
+# first, and that nothing is left after the last removal, or after the uninstall
+# command that works without Eva.
 $ErrorActionPreference = 'Stop'
 $env:WSL_UTF8 = '1'
 $server = Join-Path $PSScriptRoot 'fakeEva.ts'
@@ -9,6 +10,7 @@ $folder = Join-Path $env:LOCALAPPDATA 'Eva'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $one = 8787
 $two = 8788
+$three = 8789
 
 function Get-State([int]$eva) { Invoke-RestMethod "http://${address}:$eva/state" }
 function Get-Starts([int]$eva) { (Get-State $eva).starts }
@@ -18,7 +20,7 @@ function Wait-Until([string]$what, [int]$seconds, [scriptblock]$test) {
   $end = (Get-Date).AddSeconds($seconds)
   while (-not (& $test)) {
     if ((Get-Date) -gt $end) {
-      foreach ($eva in $one, $two) { Get-State $eva | ConvertTo-Json | Write-Host }
+      foreach ($eva in $one, $two, $three) { Get-State $eva | ConvertTo-Json | Write-Host }
       wsl.exe -l -v
       wsl.exe -d Eva -u root --exec sh -c 'tail -n 40 /var/log/dockerd.log; ls /eva; docker ps -a; for c in $(docker ps -aq); do docker logs --tail 30 $c; done'
       throw "Not in time: $what"
@@ -42,14 +44,21 @@ function Assert-ChatRuns([string]$when) {
   Write-Host "OK: the chat still runs $when"
 }
 
+function Assert-NothingLeft([string]$after) {
+  Wait-Until "the folder is gone after $after" 120 { -not (Test-Path $folder) }
+  if ((wsl.exe -l -q) -contains 'Eva') { throw 'Linux is still there' }
+  if ((Get-ItemProperty $runKey).Eva) { throw 'Eva still starts with Windows' }
+  Write-Host "OK: nothing is left after $after"
+}
+
 # Linux reaches the fake Evas through the firewall of this computer. The real Eva is on the internet.
-$null = New-NetFirewallRule -DisplayName 'Fake Eva' -Direction Inbound -Protocol TCP -LocalPort $one, $two -Action Allow
-$fakes = foreach ($eva in $one, $two) {
+$null = New-NetFirewallRule -DisplayName 'Fake Eva' -Direction Inbound -Protocol TCP -LocalPort $one, $two, $three -Action Allow
+$fakes = foreach ($eva in $one, $two, $three) {
   $env:FAKE_EVA_PORT = $eva
   Start-Process bun -ArgumentList $server, $address -NoNewWindow -PassThru
 }
 try {
-  Wait-Until 'the fake Evas answer' 30 { try { (Get-State $one) -and (Get-State $two) } catch { $false } }
+  Wait-Until 'the fake Evas answer' 30 { try { (Get-State $one) -and (Get-State $two) -and (Get-State $three) } catch { $false } }
 
   $watch = [Diagnostics.Stopwatch]::StartNew()
   if (-not (Invoke-Setup $one)) { throw 'The setup failed' }
@@ -89,10 +98,12 @@ try {
 
   $null = wsl.exe -d Eva -u root --exec docker rm -f eva-chat
   Remove-Link $two
-  Wait-Until 'the folder is gone after the last removal' 120 { -not (Test-Path $folder) }
-  if ((wsl.exe -l -q) -contains 'Eva') { throw 'Linux is still there' }
-  if ((Get-ItemProperty $runKey).Eva) { throw 'Eva still starts with Windows' }
-  Write-Host 'OK: nothing is left'
+  Assert-NothingLeft 'the last removal'
+
+  if (-not (Invoke-Setup $three)) { throw 'The setup after a removal failed' }
+  Wait-Until 'the connector runs after a new setup' 120 { (Get-Starts $three) -eq 1 }
+  Invoke-Expression (bun $server $address uninstall windows)
+  Assert-NothingLeft 'the uninstall command'
 } finally {
   $fakes | Stop-Process -Force
 }

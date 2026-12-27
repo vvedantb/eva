@@ -1,7 +1,8 @@
-import { COMPUTER_RUNNER_SCRIPT } from "./_computers/runnerScript.generated";
+import { COMPUTER_RUNNER_LOADER, COMPUTER_RUNNER_SCRIPT } from "./_computers/runnerScript.generated";
 import {
   ANSWER_PATH,
   PROGRESS_PATH,
+  RUNNER_CODE_PATH,
   RUNNER_PATH,
   SETUP_PATH_PREFIX,
 } from "./_computers/runnerPath";
@@ -153,16 +154,21 @@ http.route({
   }),
 });
 
-http.route({
-  path: RUNNER_PATH,
-  method: "GET",
-  handler: httpAction(
-    async () =>
-      new Response(COMPUTER_RUNNER_SCRIPT, {
-        headers: { "content-type": "text/javascript; charset=utf-8" },
-      }),
-  ),
-});
+for (const [path, script] of [
+  [RUNNER_PATH, COMPUTER_RUNNER_LOADER],
+  [RUNNER_CODE_PATH, COMPUTER_RUNNER_SCRIPT],
+] as const) {
+  http.route({
+    path,
+    method: "GET",
+    handler: httpAction(
+      async () =>
+        new Response(script, {
+          headers: { "content-type": "text/javascript; charset=utf-8" },
+        }),
+    ),
+  });
+}
 
 http.route({
   pathPrefix: SETUP_PATH_PREFIX,

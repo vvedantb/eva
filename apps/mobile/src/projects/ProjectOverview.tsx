@@ -21,6 +21,7 @@ import { Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { ProjectChatProvider, renderChatLink } from "@/chat/DocLinkText";
 import { FooterSheet } from "@/chat/ComposerFooter";
+import { MachineRow } from "@/computers/MachineRow";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { ProjectLedger } from "@/projects/ProjectLedger";
 import { ProjectProgressChart } from "@/projects/ProjectProgressChart";
@@ -178,6 +179,7 @@ export function ProjectOverview({
             }}
           />
         ) : null}
+        <MachineRow id={project._id} />
       </FieldGroup>
       <FieldGroup title="Dates">
         <FieldRow label="Dates" icon={<IconCalendar size={16} color={muted} />} value={dateRange || "No dates"} color={dateRange ? undefined : muted} />

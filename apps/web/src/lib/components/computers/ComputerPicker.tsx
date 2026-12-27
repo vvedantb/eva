@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { CLOUD_LABEL, computerStatus } from "@eva/shared/computers";
+import { CLOUD_LABEL, computerStatus, COMPUTER_CLOCK_MS } from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
 import { IconCheck, IconCloud, IconDeviceLaptop } from "@tabler/icons-react";
 import {
@@ -10,7 +10,6 @@ import {
 } from "@vvedantb/ui";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { QUICK_TASK_OPTION_BADGE_CLASS } from "@/lib/components/quick-tasks/_utils/optionBadge";
-import { COMPUTER_CLOCK_MS } from "./_utils";
 
 /** Picks where a new chat runs. It shows only to a person who added a computer. */
 export function ComputerPicker({
