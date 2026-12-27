@@ -1,8 +1,10 @@
 import { api } from "@eva/backend";
 import {
+  newTranscriptRows,
   nextTranscriptFeed,
   olderTranscriptArgs,
   transcriptOpenArgs,
+  transcriptRanges,
   type TranscriptFeed,
 } from "@eva/shared";
 import { useQuery } from "convex/react";
@@ -26,8 +28,11 @@ export function useChatTranscript(parentId: TranscriptParentId | undefined) {
   const [feed, setFeed] = useState(() => (parentId ? openFeed(parentId) : undefined));
   if (parentId && feed?.args.parentId !== parentId) setFeed(openFeed(parentId));
   const own = parentId && feed?.args.parentId === parentId ? feed : undefined;
-  const result = useQuery(api.messages.listByParent, own ? own.args : "skip");
-  if (own && result !== undefined && result !== own.rows) setFeed(nextTranscriptFeed(own, result));
+  const ranges = own ? transcriptRanges(own.args) : undefined;
+  const history = useQuery(api.messages.listByParent, ranges?.history ?? "skip");
+  const live = useQuery(api.messages.listByParent, ranges?.live ?? "skip");
+  const result = newTranscriptRows(own?.rows, history, live);
+  if (own && result !== undefined) setFeed(nextTranscriptFeed(own, result));
   const rows = own?.rows;
 
   const [older, setOlder] = useState<OlderState>({ parentId: undefined, steps: 0 });

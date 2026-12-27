@@ -4,9 +4,11 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useHeldResult } from "@vvedantb/ui";
 import {
+  newTranscriptRows,
   nextTranscriptFeed,
   olderTranscriptArgs,
   transcriptOpenArgs,
+  transcriptRanges,
   type TranscriptFeed,
 } from "@eva/shared";
 import { convex } from "@/lib/convex";
@@ -31,7 +33,7 @@ function isLoaded(args: OpenArgs): boolean {
   try {
     return (
       convex
-        .watchQuery(api.messages.listByParent, args)
+        .watchQuery(api.messages.listByParent, transcriptRanges(args).live)
         .localQueryResult() !== undefined
     );
   } catch {
@@ -71,11 +73,11 @@ export function useChatTranscript(parentId: TranscriptParentId | "skip") {
     setFeed(openFeed(parentId));
   }
   const own = skipped || feed?.args.parentId === parentId ? feed : undefined;
-  const rows = useQuery(
-    api.messages.listByParent,
-    !skipped && own ? own.args : "skip",
-  );
-  if (own && rows !== undefined && rows !== own.rows) {
+  const ranges = !skipped && own ? transcriptRanges(own.args) : undefined;
+  const history = useQuery(api.messages.listByParent, ranges?.history ?? "skip");
+  const live = useQuery(api.messages.listByParent, ranges?.live ?? "skip");
+  const rows = newTranscriptRows(own?.rows, history, live);
+  if (own && rows !== undefined) {
     const next = nextTranscriptFeed(own, rows);
     if (next.args !== own.args) shareOpening(next.args);
     setFeed(next);

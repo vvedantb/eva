@@ -2,7 +2,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { isPlainTextReply } from "@eva/shared/evaReply";
-import { nextTranscriptFeed, transcriptOpenArgs, type TranscriptFeed } from "@eva/shared/chatTranscript";
+import { nextTranscriptFeed, transcriptOpenArgs, transcriptRanges, type TranscriptFeed } from "@eva/shared/chatTranscript";
 import { logWithRowAnswers } from "@eva/shared/pendingQuestion";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
@@ -104,7 +104,9 @@ test("a device clock an hour fast loses no row that was on screen", async () => 
     rows: undefined,
   };
   const receive = async () => {
-    feed = nextTranscriptFeed(feed, await user.query(api.messages.listByParent, feed.args));
+    const { history, live } = transcriptRanges(feed.args);
+    const parts = await Promise.all([history, live].map(args => user.query(api.messages.listByParent, args)));
+    feed = nextTranscriptFeed(feed, parts.flat());
     return (feed.rows ?? []).map((row) => row.content);
   };
   const messages = (from: number, to: number) => Array.from({ length: to - from }, (_, n) => `m${n + from}`);

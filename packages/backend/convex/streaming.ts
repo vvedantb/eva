@@ -19,7 +19,7 @@ import {
   type SandboxOwner,
 } from "./_sandbox/owner";
 import { findDocWithAccess } from "./_docs/access";
-import { hashChunk, splitActivity } from "./_streaming/activityChunks";
+import { hashChunk, splitActivity, splitContent } from "./_streaming/activityChunks";
 import {
   READ_PAGE_SIZE,
   pagedReader,
@@ -92,17 +92,23 @@ export async function readStreamingActivity(
 ): Promise<StreamingActivity | null> {
   const streaming = await findStreamingRow(ctx.db, entityId);
   if (!streaming) return null;
-  const chunks = await Promise.all(
-    (streaming.chunks ?? []).map((chunk) => ctx.db.get(chunk.id)),
-  );
+  const [chunks, currentContent] = await Promise.all([
+    Promise.all((streaming.chunks ?? []).map(chunk => ctx.db.get(chunk.id))),
+    readStreamContent(ctx.db, streaming),
+  ]);
   return {
     currentActivity: joinActivity(
       chunks.flatMap((chunk) => (chunk ? [chunk.steps] : [])),
       streaming.currentActivity,
     ),
-    currentContent: streaming.currentContent ?? "",
+    currentContent,
     pendingQuestion: streaming.pendingQuestion,
   };
+}
+
+export async function readStreamContent(db: QueryCtx["db"], row: Doc<"streamingActivity">) {
+  const prefix = await Promise.all((row.contentChunks ?? []).map(chunk => db.get(chunk.id)));
+  return prefix.map(chunk => chunk?.steps ?? "").join("") + (row.currentContent ?? "");
 }
 
 type StoredChunks = NonNullable<Doc<"streamingActivity">["chunks"]>;
@@ -158,10 +164,13 @@ export async function upsertStreamingActivity(
     existing?.chunks ?? [],
     chunks,
   );
+  const content = splitContent(args.currentContent ?? "");
+  const text = await storeChunks(ctx, args.entityId, existing?.contentChunks ?? [], content.chunks);
   const next = {
     entityId: args.entityId,
     currentActivity: tail,
-    currentContent: args.currentContent ?? "",
+    currentContent: content.tail,
+    contentChunks: text.chunks.length > 0 ? text.chunks : undefined,
     pendingQuestion: args.pendingQuestion,
     lastUpdatedAt: Date.now(),
     chunks: stored.chunks.length > 0 ? stored.chunks : undefined,
@@ -172,6 +181,7 @@ export async function upsertStreamingActivity(
   }
   const changed =
     stored.changed ||
+    text.changed ||
     existing.currentActivity !== next.currentActivity ||
     (existing.currentContent ?? "") !== next.currentContent ||
     (existing.pendingQuestion ?? "") !== (next.pendingQuestion ?? "");
@@ -189,7 +199,9 @@ export async function clearStreamingActivity(
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
   for (const streaming of streamingRows) {
-    for (const chunk of streaming.chunks ?? []) await ctx.db.delete(chunk.id);
+    for (const chunk of [...(streaming.chunks ?? []), ...(streaming.contentChunks ?? [])]) {
+      await ctx.db.delete(chunk.id);
+    }
     await ctx.db.delete(streaming._id);
   }
 }
@@ -297,7 +309,7 @@ export const live = authQuery({
     if (!streaming) return null;
     return {
       tail: streaming.currentActivity,
-      currentContent: streaming.currentContent ?? "",
+      currentContent: await readStreamContent(ctx.db, streaming),
       pendingQuestion: streaming.pendingQuestion,
       chunkIds: (streaming.chunks ?? []).map((chunk) => chunk.id),
     };

@@ -398,6 +398,8 @@ export const coordinatorTaskArgValidator = v.object({
 });
 
 export const turnFields = {
+  promptKind: v.optional(v.union(v.literal("wake"), v.literal("continue"))),
+  activityId: v.optional(v.id("openTurnActivity")),
   entityId: turnEntityIdValidator,
   sessionId: v.optional(v.id("sessions")),
   streamingEntityId: v.string(),
@@ -647,6 +649,7 @@ export const workReviewValidator = v.object({
  * across tables after schema-narrowing-ok: clearTaskIdFields.
  */
 export const sessionWorkFields = {
+  lastReplyFailedRun: v.optional(v.boolean()),
   projectId: v.optional(v.id("projects")),
   coordinatorOf: v.optional(v.id("projects")),
   previewOf: v.optional(v.id("projects")),

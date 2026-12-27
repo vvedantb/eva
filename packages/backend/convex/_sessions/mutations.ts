@@ -75,14 +75,13 @@ const createSessionArgs = v.object({
   priority: v.optional(priorityValidator),
   tags: v.optional(v.array(v.string())),
   computerId: v.optional(computerChoiceValidator),
-  ownFolder: v.optional(v.string()),
 });
 
 type CreateSessionArgs = Infer<typeof createSessionArgs>;
 
 export interface CreateSessionFork {
   sourceSessionId: Id<"sessions">;
-  sourceSandboxId?: string;
+  sourceSandboxId: string;
   restartSource: boolean;
 }
 
@@ -129,7 +128,7 @@ export async function createSession(
   }
   const installDependencies =
     args.installDependencies ?? group?.installDependencies ?? true;
-  const place = await claimComputer(ctx, args, repo);
+  const computerId = await claimComputer(ctx, args.computerId);
   const spawnedFrom =
     args.fromSessionId === undefined
       ? null
@@ -151,6 +150,7 @@ export async function createSession(
         );
   const now = Date.now();
   const sessionId = await ctx.db.insert("sessions", {
+    lastReplyFailedRun: false,
     repoId: args.repoId,
     userId: ctx.userId,
     title,
@@ -166,7 +166,7 @@ export async function createSession(
     updatedAt: now,
     numId,
     baseBranch,
-    ...place,
+    computerId,
     ...(args.stackOnPrNumber !== undefined
       ? { stackOnPrNumber: args.stackOnPrNumber }
       : {}),

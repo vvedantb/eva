@@ -17,10 +17,8 @@ import {
   getAIProviderAvailability,
   PROVIDER_PRIMARY_AUTH_KEY,
 } from "../validators";
-import { filterActiveEntities } from "../numId";
 import { resolveLogoUrl } from "./logo";
-import { isSessionArchived } from "../_sessions/archive";
-import { isStandaloneSession } from "../_sessions/owner";
+import { activeStandaloneSessions } from "../_sessions/owner";
 import { listTeammateUserIds } from "../_userProviderAccounts/sharing";
 import {
   LIST_LIMIT,
@@ -69,17 +67,8 @@ export const listActiveSessionStarters = authQuery({
     const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
     const perRepo = await Promise.all(
       repos.map(async (repo) => {
-        const sessions = filterActiveEntities(
-          await ctx.db
-            .query("sessions")
-            .withIndex("by_repo_and_status", (q) =>
-              q.eq("repoId", repo._id).eq("status", "active"),
-            )
-            .take(64),
-        );
-        return sessions
-          .filter((s) => isStandaloneSession(s) && !isSessionArchived(s))
-          .map(({ userId, createdBy }) => ({ userId, createdBy }));
+        const sessions = await activeStandaloneSessions(ctx.db, repo._id).take(64);
+        return sessions.map(({ userId, createdBy }) => ({ userId, createdBy }));
       }),
     );
     return perRepo.flat();

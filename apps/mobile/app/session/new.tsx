@@ -30,7 +30,6 @@ import { ModelChip } from "@/chat/ModelChip";
 import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, TagsChip } from "@/quickTasks/OptionChips";
 import { ComputerChip } from "@/computers/ComputerChip";
-import { FolderChip } from "@/computers/FolderChip";
 import {
   choiceOfPlace,
   COMPUTER_CLOCK_MS,
@@ -151,9 +150,8 @@ function NewWorkForm({
   const now = useNow(COMPUTER_CLOCK_MS);
   const knownPlace = canUseComputer ? livePlace(pickedPlace, computers, defaultChoice, now) : IN_CLOUD;
   const place = knownPlace ?? IN_CLOUD;
-  const inOwnFolder = place.kind === "computer" && place.folder !== null;
   const stackOnPrNumber =
-    stack !== null && !inOwnFolder && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
+    stack !== null && repo._id === initialRepo._id && baseBranch === stack.headRef ? stack.prNumber : null;
   const buttons = newWorkButtons({ scheduledAt, stacksOnPr: stackOnPrNumber !== null, onComputer: place.kind !== "cloud" });
   const [moreExpanded, setMoreExpanded] = useState(false);
   const moreChips = newWorkMoreChips({
@@ -236,7 +234,7 @@ function NewWorkForm({
         repoId: repo._id,
         draftId: activeDraftId ?? undefined,
         prompt: description,
-        baseBranch: branchLocked || inOwnFolder ? undefined : baseBranch,
+        baseBranch: branchLocked ? undefined : baseBranch,
         model,
         providerAccountId: account.account.value,
         reasoningLevel: traits.effortLevel,
@@ -312,28 +310,18 @@ function NewWorkForm({
                 />
               </OptionPillFrame>
             )}
-            {inOwnFolder ? null : (
-              <OptionPillFrame>
-                <BaseBranchChip
-                  repoId={repo._id}
-                  value={displayBranch}
-                  onChange={(branch) => setPickedBranch({ repoId: repo._id, branch })}
-                  disabled={branchLocked}
-                />
-              </OptionPillFrame>
-            )}
+            <OptionPillFrame>
+              <BaseBranchChip
+                repoId={repo._id}
+                value={displayBranch}
+                onChange={(branch) => setPickedBranch({ repoId: repo._id, branch })}
+                disabled={branchLocked}
+              />
+            </OptionPillFrame>
             {canUseComputer ? (
               <ComputerChip
                 value={choiceOfPlace(place)}
                 onChange={(choice) => setPlace(placeOfChoice(choice))}
-              />
-            ) : null}
-            {place.kind === "computer" ? (
-              <FolderChip
-                computerId={place.computerId}
-                repo={repo}
-                value={place.folder}
-                onChange={(folder) => setPlace({ ...place, folder })}
               />
             ) : null}
             {moreChips.shown.priority ? <PriorityChip value={priority} onChange={setPriority} /> : null}

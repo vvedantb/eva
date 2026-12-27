@@ -31,7 +31,6 @@ interface PrChatOwner {
   numId?: number;
   userId: Id<"users">;
   repoId?: Id<"githubRepos">;
-  ownFolder?: boolean;
 }
 
 export type PrChat =
@@ -55,7 +54,6 @@ export async function findChatForPrUrl(
       numId: session.numId,
       userId: session.userId,
       repoId: row.repoId,
-      ownFolder: session.ownFolder !== undefined,
     };
   }
 

@@ -74,7 +74,6 @@ import {
   type DaemonTurnSnapshot,
 } from "../_chat/daemonClaimPause";
 import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
-import { isOwnFolderSandbox } from "../_sandbox/sandboxRef";
 import { buildPortListenProbeCommand } from "./httpReadyProbe";
 import type { ProgressStep } from "./startupProgress";
 
@@ -404,10 +403,6 @@ export const runBackgroundCommands = internalAction({
     convexIndexes: number[];
     errors: string[];
   }> => {
-    const askedFor = args.onlyRestartDead !== true;
-    if (isOwnFolderSandbox(args.sandboxId) && !askedFor) {
-      return { ran: false, commandCount: 0, convexIndexes: [], errors: [] };
-    }
     const cached = await ctx.runQuery(
       internal.repoSnapshots.getAppRunCommands,
       { repoId: args.repoId },

@@ -170,7 +170,7 @@ function TaskProperties({
           color={project ? undefined : muted}
           onPress={openField("project")}
         />
-        <MachineRow id={task._id} ownFolder={task.ownFolder} />
+        <MachineRow id={task._id} />
       </FieldGroup>
       <FooterSheet
         open={field === "status"}

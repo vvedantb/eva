@@ -74,10 +74,6 @@ async function pendingBatchSessionIds(
   return byKey;
 }
 
-export function isCoordinatorWakePrompt(prompt: string | undefined): boolean {
-  return prompt !== undefined && wakeMessageLines(prompt) !== null;
-}
-
 async function takeQueuedWakeLines(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,

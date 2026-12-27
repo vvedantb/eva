@@ -1,9 +1,8 @@
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { folderRepoKey, leastLoaded, parseFolderPath } from "@eva/shared/computers";
+import { leastLoaded } from "@eva/shared/computers";
 
-const MAX_REMEMBERED_FOLDERS = 30;
 const MAX_AWAKE_CHATS = 100;
 const CHAT_SETTLES_MS = 30_000;
 
@@ -75,31 +74,15 @@ async function leastLoadedOf(
 }
 
 /**
- * Checks that the caller owns the computer of a new chat, and keeps the chat's
- * folder in the computer's list. For "any" it picks the computer, or none when
- * all are full or offline: the chat then runs in the cloud, as the New dialog
- * shows. The folder's path comes back in its stored form.
+ * Checks that the caller owns the computer of a new chat. For "any" it picks the
+ * computer, or none when all are full or offline: the chat then runs in the
+ * cloud, as the New dialog shows.
  */
 export async function claimComputer(
   ctx: MutationCtx & { userId: Id<"users"> },
-  args: { computerId?: Id<"computers"> | "any"; ownFolder?: string },
-  repo: { owner: string; name: string },
-): Promise<{ computerId?: Id<"computers">; ownFolder?: string }> {
-  if (args.computerId === undefined || args.computerId === "any") {
-    if (args.ownFolder !== undefined) throw new Error("Choose the computer that has the folder");
-    return args.computerId === undefined ? {} : { computerId: await leastLoadedOf(ctx, ctx.userId) };
-  }
-  const computer = await getOwnComputer(ctx.db, args.computerId, ctx.userId);
-  const { _id: computerId } = computer;
-  if (args.ownFolder === undefined) return { computerId };
-  const path = parseFolderPath(args.ownFolder);
-  if (path === null) throw new Error("Write the full path of the folder");
-  const entry = { repo: folderRepoKey(repo), path };
-  const others = (computer.folders ?? []).filter(
-    (folder) => folder.repo !== entry.repo || folder.path !== path,
-  );
-  await ctx.db.patch(computerId, {
-    folders: [entry, ...others].slice(0, MAX_REMEMBERED_FOLDERS),
-  });
-  return { computerId, ownFolder: path };
+  choice: Id<"computers"> | "any" | undefined,
+): Promise<Id<"computers"> | undefined> {
+  if (choice === undefined) return undefined;
+  if (choice === "any") return await leastLoadedOf(ctx, ctx.userId);
+  return (await getOwnComputer(ctx.db, choice, ctx.userId))._id;
 }

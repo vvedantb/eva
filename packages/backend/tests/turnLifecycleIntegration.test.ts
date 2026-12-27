@@ -1,3 +1,4 @@
+import { openActivity } from "../convex/_chat/openActivity";
 import { TURN_BACKSTOP_ERROR, TURN_BACKSTOP_MS } from "@eva/shared/agentTurnLimits";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
@@ -73,8 +74,10 @@ async function createSessionFixture() {
 
 describe("turn lifecycle integration", () => {
   test("queued workflow start rollback closes its Turn and removes its placeholder", async () => {
-    const { t, chatId, placeholderMessageId, turnId } =
+    const { t, chatId, sessionId, placeholderMessageId, turnId } =
       await createSessionFixture();
+    const activity = () => t.run(({ db }) => openActivity(db, { sessionId }));
+    expect((await activity()).map(row => row.entityId)).toEqual([chatId]);
 
     await t.run(
       async (ctx) =>
@@ -89,6 +92,7 @@ describe("turn lifecycle integration", () => {
       turn: await ctx.db.get(turnId),
       placeholder: await ctx.db.get(placeholderMessageId),
     }));
+    expect(await activity()).toEqual([]);
     expect(rows.turn?.open).toBe(false);
     expect(rows.turn?.state).toBe("error");
     expect(rows.placeholder).toBeNull();

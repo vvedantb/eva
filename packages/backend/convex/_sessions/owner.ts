@@ -2,7 +2,6 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { COORDINATOR_VCPUS } from "../_sandbox/provider";
-import type { OwnFolder } from "@eva/shared/computerProtocol";
 import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared/sandboxPorts";
 import { isProjectSession, type WorkSession } from "./record";
 
@@ -80,7 +79,6 @@ export interface SessionSandboxProfile {
   ports: readonly number[] | undefined;
   holdsRepo: boolean;
   computerId?: Id<"computers">;
-  ownFolder?: OwnFolder;
 }
 
 /**
@@ -176,3 +174,11 @@ export type OwnerChat = {
   session: Doc<"sessions">;
   chat: Doc<"sessionChats">;
 };
+
+export function activeStandaloneSessions(db: DatabaseReader, repoId: Id<"githubRepos">) {
+  return db.query("sessions").withIndex("by_active_standalone", q =>
+    q.eq("repoId", repoId).eq("status", "active").eq("deletedAt", undefined)
+      .eq("archive.archivedAt", undefined).eq("projectId", undefined)
+      .eq("coordinatorOf", undefined).eq("previewOf", undefined).eq("aveThreadOf", undefined),
+  );
+}

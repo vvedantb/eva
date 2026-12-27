@@ -16,7 +16,7 @@ import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
-import { AppTag, type App } from "@/ui/AppFilter";
+import { AppCardLogo, type App } from "@/ui/AppFilter";
 
 type QuickTask = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
 type QuickTaskRowTask = Pick<
@@ -69,10 +69,12 @@ export function QuickTaskDraftRow({ draft, app }: { draft: QuickTaskDraft; app?:
       className="min-h-[72px] gap-1.5 px-3 py-3 pl-3.5"
       onPress={() => router.push(quickTaskDraftRoute(draft))}
     >
-      {app ? <AppTag app={app} /> : null}
-      <Text numberOfLines={1} className="font-instrument-sans-medium text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
-        {displayTitle(draft.title)}
-      </Text>
+      <View className="flex-row items-center gap-1.5">
+        {app ? <AppCardLogo app={app} /> : null}
+        <Text numberOfLines={1} className="font-instrument-sans-medium min-w-0 flex-1 text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
+          {displayTitle(draft.title)}
+        </Text>
+      </View>
       <View className="mt-0.5 flex-row items-center justify-between gap-2 pt-0.5">
       <MetaPill icon={IconFileText} label="Draft" />
       <Text className="font-instrument-sans" style={{ ...META_TEXT, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}>
@@ -152,10 +154,14 @@ export function QuickTaskRow({
       onLongPress={selection ? selection.onToggle : onLongPress}
       longPressLabel="Task actions"
     >
-      {app ? <AppTag app={app} /> : null}
       <View className="flex-row items-start gap-2">
         {selection ? <Checkbox checked={selection.checked} onCheckedChange={selection.onToggle} accessibilityLabel="Select task" /> : null}
         <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
+          {app ? (
+            <View className="self-center">
+              <AppCardLogo app={app} />
+            </View>
+          ) : null}
           {numLabel ? (
             <Text style={{ ...META_TEXT, fontFamily: "monospace", color: withAlpha(muted, 0.55), fontVariant: ["tabular-nums"] }}>
               {numLabel}

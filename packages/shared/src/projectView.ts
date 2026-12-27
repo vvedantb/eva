@@ -230,6 +230,18 @@ export function projectListStage(
   return status?.stage ?? projectStage([], project);
 }
 
+/** Who a project card shows: the lead first, then members; else the creator. */
+export function projectPeopleIds<TUserId extends string>(project: {
+  userId: TUserId;
+  projectLead?: TUserId;
+  members?: ReadonlyArray<TUserId>;
+}): TUserId[] {
+  const ids = [project.projectLead, ...(project.members ?? [])].filter(
+    (id): id is TUserId => id !== undefined,
+  );
+  return ids.length > 0 ? [...new Set(ids)] : [project.userId];
+}
+
 /** The mark for Eva's question or a teammate's open ask to the viewer, then for Eva's turn. */
 export function projectListLeadingMark(
   project: { isAwaitingAnswer: boolean },

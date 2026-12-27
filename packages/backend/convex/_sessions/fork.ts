@@ -27,7 +27,6 @@ export const getForkSource = internalAuthQuery({
     sandboxId: v.optional(v.string()),
     status: sessionStatusValidator,
     hasOpenTurn: v.boolean(),
-    ownFolder: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(
@@ -49,7 +48,6 @@ export const getForkSource = internalAuthQuery({
       sandboxId: session.sandboxId,
       status: session.status,
       hasOpenTurn: await hasOpenChatTurn(ctx.db, args.sessionId),
-      ownFolder: session.ownFolder !== undefined,
     };
   },
 });
@@ -57,7 +55,7 @@ export const getForkSource = internalAuthQuery({
 export const createForkedSession = internalAuthMutation({
   args: {
     sourceSessionId: v.id("sessions"),
-    sourceSandboxId: v.optional(v.string()),
+    sourceSandboxId: v.string(),
     restartSource: v.boolean(),
     stackOnSource: v.boolean(),
   },
@@ -85,7 +83,6 @@ export const createForkedSession = internalAuthMutation({
       {
         repoId: source.repoId,
         computerId: source.computerId,
-        ownFolder: source.ownFolder,
         title: `Fork · ${source.title}`,
         model: picks.lastModel,
         reasoningLevel: picks.lastReasoningLevel,

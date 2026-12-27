@@ -359,7 +359,6 @@ export async function buildSessionPrompt(
     devCommand: session.devCommand ?? repo.devCommand,
     startupCommands: repo.startupCommands,
     backgroundCommands: repo.backgroundCommands,
-    ownFolder: session.ownFolder,
     agentMemoryEnabled: repo.agentMemoryEnabled,
     askTeammatesEnabled: resolveExperimentalFlags(user).askTeammates,
   };

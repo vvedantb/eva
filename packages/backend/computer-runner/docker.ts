@@ -2,26 +2,14 @@ import { createHash, randomInt } from "node:crypto";
 import { hostname } from "node:os";
 import { request, type IncomingMessage } from "node:http";
 import { z } from "zod";
-import {
-  COMPUTER_CONTAINER_LABEL,
-  type ComputerContainer,
-  type OwnFolder,
-} from "@eva/shared/computerProtocol";
+import { COMPUTER_CONTAINER_LABEL, type ComputerContainer } from "@eva/shared/computerProtocol";
 import { DOCKERFILE } from "./image";
 import { LINK_KEY, hasOldConnector } from "./link";
-import {
-  lookAtFolderScript,
-  ownFolderMounts,
-  readFolderLook,
-  setUpFolderScript,
-  type Mount,
-} from "./ownFolder";
 
 const SOCKET = "/var/run/docker.sock";
 const SUBNET_TRIES = 12;
 const TAR_BLOCK = 512;
 const EXEC_FRAME_HEADER = 8;
-const LET_SELINUX_SHOW_FOLDER = ["label=disable"];
 
 /**
  * The container that a command names is not on this computer, or Eva did not
@@ -68,7 +56,6 @@ const diskSchema = z.object({
   BuildCache: z.array(z.object({ Size: z.number(), Shared: z.boolean() })).nullable(),
 });
 const execStateSchema = z.object({ ExitCode: z.number().nullable() });
-const waitSchema = z.object({ StatusCode: z.number() });
 
 async function readAll(response: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -310,40 +297,38 @@ interface NewContainer {
   labels: Record<string, string>;
 }
 
-async function createLimited(options: NewContainer, image: string, mounts: Mount[]): Promise<void> {
+async function createLimited(options: NewContainer, image: string): Promise<void> {
   const { NCPU, MemTotal } = await dockerInfo();
   const limits = {
     NanoCpus: Math.min(options.vcpus, NCPU) * 1e9,
     Memory: Math.min(options.memoryGb * 1024 ** 3, Math.floor(MemTotal * 0.8)),
   };
   try {
-    await createStarted(options, image, mounts, limits);
+    await createStarted(options, image, limits);
   } catch (error) {
     if (!isCgroupError(error)) throw error;
-    await createStarted(options, image, mounts, {});
+    await createStarted(options, image, {});
   }
 }
 
 export async function create(
-  options: NewContainer & { copyOf?: string; ownFolder?: OwnFolder },
+  options: NewContainer & { copyOf?: string },
 ): Promise<ComputerContainer> {
   const image = options.copyOf ? await copyImage(options.copyOf) : IMAGE;
-  const mounts = options.ownFolder ? await lookAtFolder(options.ownFolder) : [];
   try {
-    await createLimited(options, image, mounts);
+    await createLimited(options, image);
   } finally {
     if (options.copyOf) {
       await call("DELETE", `/images/${image}?noprune=true`).catch(() => undefined);
     }
   }
-  if (options.ownFolder) await setUpFolder(options.name, options.ownFolder, mounts);
   return await inspect(options.name);
 }
 
 export async function restore(
   options: NewContainer & { snapshot: string },
 ): Promise<ComputerContainer> {
-  await createLimited(options, `${SNAPSHOT_IMAGE}:${options.snapshot}`, []);
+  await createLimited(options, `${SNAPSHOT_IMAGE}:${options.snapshot}`);
   return await inspect(options.name);
 }
 
@@ -390,48 +375,6 @@ async function freeSnapshots(): Promise<void> {
   );
 }
 
-async function lookAtFolder(folder: OwnFolder): Promise<Mount[]> {
-  const windowsDrives = isDockerDesktop(await dockerInfo()) ? "/run/desktop/mnt/host" : "/mnt";
-  const mounts = ownFolderMounts(folder, windowsDrives, []);
-  const { Id } = idSchema.parse(
-    JSON.parse(
-      await call("POST", "/containers/create", {
-        Image: IMAGE,
-        Cmd: ["bash", "-c", lookAtFolderScript(folder)],
-        HostConfig: { NetworkMode: "none", Mounts: mounts, SecurityOpt: LET_SELINUX_SHOW_FOLDER },
-      }).catch((error) => {
-        if (!/bind source path does not exist/i.test(String(error))) throw error;
-        throw new Error(`There is no folder ${folder.path} on this computer.`);
-      }),
-    ),
-  );
-  try {
-    await call("POST", `/containers/${Id}/start`);
-    const { StatusCode } = waitSchema.parse(
-      JSON.parse(await call("POST", `/containers/${Id}/wait`)),
-    );
-    const logs = await open("GET", `/containers/${Id}/logs?stdout=true&stderr=true`);
-    const output = joinFrames(await readAll(logs)).trim();
-    if (StatusCode !== 0) throw new Error(output);
-    return ownFolderMounts(folder, windowsDrives, readFolderLook(output));
-  } finally {
-    await call("DELETE", `/containers/${Id}?force=true&v=true`).catch(() => undefined);
-  }
-}
-
-async function setUpFolder(name: string, folder: OwnFolder, mounts: Mount[]): Promise<void> {
-  try {
-    const { exitCode, output } = await exec(name, setUpFolderScript(folder, mounts), {
-      timeoutSeconds: 120,
-      detached: false,
-    });
-    if (exitCode !== 0) throw new Error(output.trim());
-  } catch (error) {
-    await remove(name);
-    throw error;
-  }
-}
-
 function isCgroupError(error: unknown): boolean {
   return error instanceof DockerError && error.message.includes("cgroup");
 }
@@ -439,7 +382,6 @@ function isCgroupError(error: unknown): boolean {
 async function createStarted(
   { name, labels }: { name: string; labels: Record<string, string> },
   image: string,
-  mounts: Mount[],
   limits: { NanoCpus?: number; Memory?: number },
 ): Promise<void> {
   await createNetwork(name);
@@ -452,7 +394,6 @@ async function createStarted(
         Init: true,
         NetworkMode: name,
         ShmSize: 1024 ** 3,
-        ...(mounts.length > 0 ? { Mounts: mounts, SecurityOpt: LET_SELINUX_SHOW_FOLDER } : {}),
         ...limits,
       },
     });
@@ -490,14 +431,25 @@ async function chatNames(label: string, which: "running" | "all"): Promise<strin
   return chats.map(({ Names }) => (Names[0] ?? "").replace(/^\//, ""));
 }
 
-/**
- * Deletes the chats of one linked computer with their files, and the images. A
- * folder of the person stays: Docker only shows it to a chat.
- */
-export async function removeEverything(computerId: string): Promise<void> {
-  for (const name of await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "all")) {
+async function removeChats(names: string[]): Promise<void> {
+  for (const name of names) {
     await remove(name).catch((error) => console.error(`remove ${name}: ${error}`));
   }
+}
+
+/**
+ * Chats could once work in a folder of the person. An agent that still runs in
+ * such a container would take new work there, so the container goes. The folder
+ * stays: Docker only showed it to the chat.
+ */
+export async function removeChatsInFolders(computerId: string): Promise<void> {
+  const names = await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "all");
+  await removeChats(names.filter((name) => name.startsWith("eva-folder-")));
+}
+
+/** Deletes the chats of one linked computer with their files, and the images. */
+export async function removeEverything(computerId: string): Promise<void> {
+  await removeChats(await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "all"));
   await removeImages();
   const snapshots = (await chatImages()).filter((tag) => tag.startsWith(`${SNAPSHOT_IMAGE}:`));
   for (const tag of snapshots) {

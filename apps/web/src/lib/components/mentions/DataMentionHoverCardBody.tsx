@@ -78,6 +78,7 @@ function EntityLinkCard({ entity, pill }: { entity: LinkEntity; pill: Pill }) {
   return (
     <div className={`${MENTION_PREVIEW_SURFACE_CLASS} w-80`}>
       <LinkPreviewCard
+        app={entity.app}
         pill={pill}
         reference={entity.numId !== undefined ? `#${entity.numId}` : null}
         updatedAt={entity.updatedAt ?? null}

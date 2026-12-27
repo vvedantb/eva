@@ -268,7 +268,6 @@ export const claimCheck = internalMutation({
         kind: v.union(v.literal("session"), v.literal("project")),
         id: v.string(),
         clerkUserId: v.string(),
-        ownFolder: v.boolean(),
       }),
     }),
   ),
@@ -314,7 +313,7 @@ export const claimCheck = internalMutation({
       owner: repo.owner,
       name: repo.name,
       installationId: repo.installationId,
-      target: { kind: chat.kind, id: chat.id, clerkUserId, ownFolder: chat.ownFolder },
+      target: { kind: chat.kind, id: chat.id, clerkUserId },
     };
   },
 });
