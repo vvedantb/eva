@@ -7,16 +7,7 @@ import { jsonParser, keyedStore, persistedStore } from "@/storage/persistedStore
 
 export type PrRef = { repoId: Id<"githubRepos">; prNumber: number };
 
-export type CompareRef = {
-  repoId: Id<"githubRepos">;
-  base: string;
-  head: string;
-  repoUrl: string;
-};
-
-export type DiffRef = PrRef | CompareRef;
-
-const prKey = (ref: DiffRef) => ("prNumber" in ref ? `${ref.repoId}.${ref.prNumber}` : `${ref.repoId}.${ref.base}...${ref.head}`);
+const prKey = (ref: PrRef) => `${ref.repoId}.${ref.prNumber}`;
 
 type PrDiffPayload = { entries: DiffFileEntry[]; truncated: boolean; repoUrl: string; headSha: string };
 
@@ -31,9 +22,8 @@ const diffs = keyedStore<DiffEntry | null>(null);
 
 const DIFF_FRESH_MS = 2 * 60_000;
 
-export function usePrDiff(pr: DiffRef | null): { state: PrDiffState; reload: () => void } {
+export function usePrDiff(pr: PrRef | null): { state: PrDiffState; reload: () => void } {
   const getPrDiff = useAction(api.github.getPrDiff);
-  const getCompareDiff = useAction(api.github.getCompareDiff);
   const key = pr === null ? null : prKey(pr);
   const entry = diffs.useValue(key ?? "");
   const ignoreWhitespace = useIgnoreWhitespace()[0];
@@ -43,13 +33,7 @@ export function usePrDiff(pr: DiffRef | null): { state: PrDiffState; reload: () 
     const previous = diffs.get(key)?.state;
     const shown = previous?.status === "ready" ? previous : null;
     diffs.set(key, { state: shown === null ? { status: "loading" } : { ...shown, refreshing: true }, loadedAt: Date.now() });
-    const read =
-      "prNumber" in pr
-        ? getPrDiff({ ...pr, force })
-        : getCompareDiff({ repoId: pr.repoId, baseSha: pr.base, headSha: pr.head, force }).then((compare) => {
-            if (compare.unavailable) throw new Error("Commit not on GitHub yet");
-            return { ...compare, repoUrl: pr.repoUrl, headSha: pr.head };
-          });
+    const read = getPrDiff({ ...pr, force });
     read.then(
       (payload) =>
         diffs.set(key, {
@@ -96,7 +80,7 @@ const viewedPaths = z.array(z.string());
 
 const viewedStore = persistedStore<readonly string[]>("prDiffViewed", [], jsonParser(viewedPaths));
 
-export function useViewedFiles(pr: DiffRef): {
+export function useViewedFiles(pr: PrRef): {
   isViewed: (path: string) => boolean;
   setViewed: (path: string, viewed: boolean) => void;
   count: number;
@@ -144,7 +128,7 @@ export function toReviewComment(comment: PendingLineComment): ReviewComment {
 const pendingComments = keyedStore<readonly PendingLineComment[]>([]);
 let nextCommentId = 0;
 
-export function usePendingLineComments(pr: DiffRef | null): {
+export function usePendingLineComments(pr: PrRef | null): {
   comments: readonly PendingLineComment[];
   add: (comment: Omit<PendingLineComment, "id">) => void;
   remove: (id: string) => void;

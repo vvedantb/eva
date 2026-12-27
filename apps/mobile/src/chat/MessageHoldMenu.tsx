@@ -2,10 +2,8 @@ import type { MessageReactionControl } from "@eva/shared/messageReactionMutation
 import { MESSAGE_REACTION_KEYS, MESSAGE_REACTIONS } from "@eva/shared/messageReactions";
 import { MESSAGE_RATINGS, messageMenuLabel, sortMessageMenuActions, type MessageMenuActionKey } from "@eva/shared/messageMenu";
 import {
-  IconArrowBackUp,
   IconClipboard,
   IconCursorText,
-  IconGitCompare,
   IconGitFork,
   IconLink,
   IconMessages,
@@ -19,10 +17,8 @@ import {
 import type { MessageMenu, MessageSheetAction } from "@vvedantb/native-ui/ai";
 import { toast } from "@vvedantb/native-ui/toast";
 import * as Clipboard from "expo-clipboard";
-import { useRouter } from "expo-router";
 import { Text } from "react-native";
 import type { Sentiment } from "@/chat/MessageDetails";
-import type { TurnChangesTarget } from "@/chat/TurnChangesChip";
 
 export type HeldMessage = {
   text: string;
@@ -31,14 +27,12 @@ export type HeldMessage = {
   rating?: { sentiment: Sentiment | undefined; onRate: (sentiment: Sentiment | null) => void };
   onFork?: () => void;
   onRetry?: () => void;
-  turn?: TurnChangesTarget;
   onSelectText?: () => void;
   onQuoteReply?: () => void;
   onReply?: () => void;
 };
 
-export function useMessageMenu(onRestore: (turn: TurnChangesTarget) => void): (message: HeldMessage) => MessageMenu {
-  const router = useRouter();
+export function useMessageMenu(): (message: HeldMessage) => MessageMenu {
   const copy = (value: string, done: string) =>
     void Clipboard.setStringAsync(value).then(
       () => toast.success(done),
@@ -50,10 +44,10 @@ export function useMessageMenu(onRestore: (turn: TurnChangesTarget) => void): (m
   };
 
   return (message) => {
-    const { reactions, rating, onFork, onRetry, turn, onSelectText, onQuoteReply, onReply } = message;
+    const { reactions, rating, onFork, onRetry, onSelectText, onQuoteReply, onReply } = message;
     const actions: Array<MessageSheetAction & { key: MessageMenuActionKey }> = [];
-    const add = (key: MessageMenuActionKey, icon: MessageSheetAction["icon"], onPress: () => void, disabled?: boolean) =>
-      actions.push({ key, label: messageMenuLabel(key), icon, onPress, ...(disabled ? { disabled } : {}) });
+    const add = (key: MessageMenuActionKey, icon: MessageSheetAction["icon"], onPress: () => void) =>
+      actions.push({ key, label: messageMenuLabel(key), icon, onPress });
     if (onQuoteReply) add("quote-reply", IconQuote, onQuoteReply);
     if (onReply) add("reply", IconMessages, onReply);
     if (rating) {
@@ -68,15 +62,6 @@ export function useMessageMenu(onRestore: (turn: TurnChangesTarget) => void): (m
     add("copy-link", IconLink, () => copy(message.link, "Link copied"));
     if (onFork) add("fork", IconGitFork, onFork);
     if (onRetry) add("retry", IconRefresh, onRetry);
-    if (turn) {
-      add("turn-diff", IconGitCompare, () =>
-        router.push({
-          pathname: "/chat/[target]/turn-diff",
-          params: { target: turn.target, repoId: turn.repoId, base: turn.checkpoint.beforeSha, head: turn.checkpoint.afterSha },
-        }),
-      );
-      add("turn-restore", IconArrowBackUp, () => onRestore(turn), !turn.sandboxRunning);
-    }
     return {
       reactions: reactions
         ? {
