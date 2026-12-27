@@ -2,10 +2,17 @@ import { useState } from "react";
 import { api } from "@eva/backend";
 import { COMPUTER_COPY, COMPUTER_SECONDS_CLOCK_MS } from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
-import { Button, SettingsEmptyState, SettingsSection, Spinner } from "@vvedantb/ui";
+import {
+  Button,
+  SettingsEmptyState,
+  SettingsSection,
+  SettingsToggleRow,
+  Spinner,
+  Switch,
+} from "@vvedantb/ui";
 import { IconDeviceLaptop, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useAction } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { ComputerCard } from "./ComputerCard";
@@ -13,9 +20,12 @@ import { ComputerDialog, type ComputerDialogState } from "./ComputerDialog";
 
 export function ComputersClient() {
   const computers = useQuery(api.computers.list, {});
+  const defaultChoice = useQuery(api.computers.defaultChoice, {});
   const chats = useQuery(api.computers.awakeChats, {});
   const now = useNow(COMPUTER_SECONDS_CLOCK_MS);
   const link = useAction(api.computersNode.link);
+  const setDefault = useMutation(api.computers.setDefault);
+  const startsOnAny = defaultChoice === "any";
   const [dialog, setDialog] = useState<ComputerDialogState>({ kind: "closed" });
   const add = () => {
     setDialog({ kind: "adding" });
@@ -51,6 +61,7 @@ export function ComputersClient() {
                 <ComputerCard
                   key={id}
                   computer={computer}
+                  isDefault={defaultChoice === id}
                   chats={chats?.filter(({ computerId }) => computerId === id) ?? []}
                   now={now}
                   index={index}
@@ -61,6 +72,24 @@ export function ComputersClient() {
                 />
               );
             })}
+            {computers.length > 1 || startsOnAny ? (
+              <SettingsToggleRow
+                title={COMPUTER_COPY.startOnAny}
+                action={
+                  <Switch
+                    checked={startsOnAny}
+                    onCheckedChange={(checked) =>
+                      void catchMutationError(
+                        setDefault({ computerId: checked ? "any" : null }),
+                        "Couldn't change the default",
+                        "computer-default",
+                      )
+                    }
+                    aria-label={COMPUTER_COPY.startOnAny}
+                  />
+                }
+              />
+            ) : null}
           </div>
         )}
       </SettingsSection>

@@ -1,6 +1,8 @@
+import { turnPromptKind } from "./turnPrompt";
 import {
   onTaskRunTurnClosed,
   onTaskRunTurnOpened,
+  syncLastReplyFailure,
 } from "../_agentTasks/taskRunStatus";
 import { onCommentWorkStarted } from "../_projects/commentWork";
 import { settleTaskOnTurnClose } from "../_agentTasks/settle";
@@ -124,7 +126,14 @@ export async function openTurn(
       error: "Superseded by a newer turn",
     });
   }
+  const activityId = await ctx.db.insert("openTurnActivity", {
+    entityId: params.entityId,
+    sessionId: params.sessionId,
+    repoId: params.repoId,
+    taskRun: params.taskRun,
+  });
   return await ctx.db.insert("turns", {
+    activityId,
     entityId: params.entityId,
     sessionId: params.sessionId,
     streamingEntityId: params.streamingEntityId,
@@ -248,6 +257,8 @@ export async function acquireTurnLease(
   await ctx.db.patch(turn._id, {
     state,
     leaseGeneration,
+    promptKind: turn.promptKind ?? turnPromptKind(turn.prompt),
+    prompt: undefined,
     leaseExpiresAt: turnLeaseExpiry({
       state,
       turnStartedAt: turn.turnStartedAt,
@@ -407,16 +418,23 @@ export async function closeTurn(
   const closed = {
     state,
     open: false,
+    activityId: undefined,
     finishedAt,
     ...(patch.error !== undefined ? { error: patch.error } : {}),
   };
+  if (current.activityId) await ctx.db.delete(current.activityId);
   await ctx.db.patch(turn._id, closed);
   const ended = { ...current, ...closed };
   if (ended.taskRun !== undefined) {
     await onTaskRunTurnClosed(ctx, ended, state, finishedAt);
   }
   if (ended.sessionId !== undefined) {
-    await settleTaskOnTurnClose(ctx, ended.sessionId);
+    const session = await ctx.db.get(ended.sessionId);
+    if (session?.workStatus !== undefined &&
+        (session.lastReplyFailedRun !== false || (ended.taskRun !== undefined && state === "error"))) {
+      await syncLastReplyFailure(ctx, session);
+    }
+    if (session) await settleTaskOnTurnClose(ctx, session);
     await releaseFinishedTaskSession(ctx, ended.sessionId);
     await requestTurnEndWake(ctx, ended, state);
   }

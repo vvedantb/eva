@@ -59,6 +59,19 @@ describe("splitActivity", () => {
 });
 
 describe("live output rows", () => {
+  test("a large step stays off the heartbeat row across text updates", async () => {
+    const stream = streamFixture();
+    const large = { type: "bash", label: "output", output: "\u754c".repeat(900) };
+    await stream.beat([large]);
+    const before = await stream.rows();
+    expect(before.row?.currentActivity).toBe("[]");
+    expect(before.chunks).toHaveLength(1);
+    const list = [large, ...steps(2)];
+    await stream.beat(list, "more");
+    expect((await stream.rows()).chunks).toEqual(before.chunks);
+    expect((await stream.live())?.currentActivity).toBe(JSON.stringify(list));
+  });
+
   test("a new step leaves the finished chunks and a long turn's row small", async () => {
     const stream = streamFixture();
     const list = steps(STEPS_PER_CHUNK * 4 + 1);
@@ -110,6 +123,37 @@ describe("live output rows", () => {
     await stream.clear();
     expect(await stream.rows()).toEqual({ row: null, chunks: [] });
     expect(await stream.live()).toBeNull();
+  });
+
+  test("appending text after a 32 KiB response fits a 4 KiB read budget", async () => {
+    const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 4096 } });
+    const beat = (currentContent: string) => t.mutation(internal.streaming.internalSet, {
+      entityId: ENTITY,
+      currentActivity: "[]",
+      currentContent,
+    });
+    const prefix = "x".repeat(32768);
+    await beat(prefix);
+    await beat(prefix + "next");
+    const row = await t.run(ctx => ctx.db.query("streamingActivity").unique());
+    expect(row?.currentContent).toBe("next");
+  });
+
+  test("text chunks preserve Unicode, corrections and cleanup", async () => {
+    const stream = streamFixture();
+    const prefix = "x".repeat(2047) + "\u{1F680}" + "y".repeat(2500);
+    await stream.beat([], prefix);
+    const before = await stream.rows();
+    expect(before.row?.contentChunks).toHaveLength(2);
+    await stream.beat([], prefix + " appended");
+    expect((await stream.rows()).chunks).toEqual(before.chunks);
+    expect((await stream.live())?.currentContent).toBe(prefix + " appended");
+    const changed = "z" + prefix.slice(1, 2200);
+    await stream.beat([], changed);
+    expect((await stream.live())?.currentContent).toBe(changed);
+    expect((await stream.rows()).chunks).toHaveLength(1);
+    await stream.clear();
+    expect((await stream.rows()).chunks).toEqual([]);
   });
 
   test("a beat that changes nothing writes nothing", async () => {

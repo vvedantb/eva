@@ -4,7 +4,6 @@ import {
   COMPLETION_MUTATION,
   ENTITY_ID,
   ENTITY_ID_FIELD,
-  IN_OWN_FOLDER,
   PROVIDER,
   ROOT_DIRECTORY,
   RUN_ID,
@@ -24,7 +23,7 @@ import {
 import { callConvexWithRetry, fetchWithTimeout } from "../http/convexClient.js";
 import { getCodexAgentMessageText } from "../parse/toolSteps.js";
 import { callbackState as S } from "../runtime/state.js";
-import { mediaSearchDirs, mountedDirs } from "../runtime/sandboxMedia.js";
+import { mediaSearchDirs } from "../runtime/sandboxMedia.js";
 import { appendClaimedTurnCompletion } from "../providers/claimedTurnLifecycle.js";
 import { buildEntityMutationArgs } from "./daemonProcess.js";
 import { persistTurnWork } from "./turnPersist.js";
@@ -686,13 +685,7 @@ export async function uploadAndAttachSandboxMedia(
     return false;
   };
 
-  const found = mediaSearchDirs(WORK_DIR, ROOT_DIRECTORY);
-  const evaDirs = (dirs: string[]) =>
-    IN_OWN_FOLDER
-      ? mountedDirs(dirs, readFileSync("/proc/self/mountinfo", "utf8"))
-      : dirs;
-  const recordings = evaDirs(found.recordings);
-  const screenshots = evaDirs(found.screenshots);
+  const { recordings, screenshots } = mediaSearchDirs(WORK_DIR, ROOT_DIRECTORY);
 
   for (const recDir of recordings) {
     if (!existsSync(recDir)) continue;

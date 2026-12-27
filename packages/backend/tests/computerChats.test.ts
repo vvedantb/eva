@@ -3,7 +3,7 @@ import presence from "@convex-dev/presence/test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { COMPUTER_OFFLINE_MS, NEW_COMPUTER_NAME, hashComputerToken } from "@eva/shared/computerProtocol";
-import { livePlace } from "@eva/shared/computers";
+import { computerRoom, livePlace, type RunPlace } from "@eva/shared/computers";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
@@ -223,35 +223,6 @@ describe("chats on a person's own computer", () => {
     expect(await owner.query(api.computers.list, {})).toHaveLength(1);
   });
 
-  test("a chat in a folder keeps it, the computer remembers it for that repository, and a fork stays in it", async () => {
-    const { t, owner, repoId, computerId } = await fixture();
-    const create = (ownFolder: string) =>
-      owner.mutation(api.sessions.submitNewWork, { repoId, prompt: "hi", computerId, ownFolder, submit: { kind: "run" } });
-    for (const path of ["code/eva", "/", "/code/../etc"]) {
-      await expect(create(path)).rejects.toThrow("Write the full path of the folder");
-    }
-    await expect(
-      owner.mutation(api.sessions.submitNewWork, { repoId, prompt: "hi", ownFolder: "/code/eva", submit: { kind: "run" } }),
-    ).rejects.toThrow("Choose the computer that has the folder");
-    await create("/code/other");
-    await create("/code/eva");
-    const { sessionId } = await create("/code/other/");
-    const [computer] = await owner.query(api.computers.list, {});
-    expect(computer?.folders).toEqual([
-      { repo: "vvedantb/eva", path: "/code/other" },
-      { repo: "vvedantb/eva", path: "/code/eva" },
-    ]);
-
-    const fork = await owner.mutation(internal.sessions.createForkedSession, {
-      sourceSessionId: sessionId,
-      restartSource: false,
-      stackOnSource: false,
-    });
-    const rows = await t.run((ctx) => Promise.all([ctx.db.get(sessionId), ctx.db.get(fork.sessionId)]));
-    for (const row of rows) expect(row).toMatchObject({ computerId, ownFolder: "/code/other" });
-    expect(rows[1]?.forkSourceSandboxId).toBeUndefined();
-  });
-
   test("an answer without the computer's token, or to no command, leaves stored files alone", async () => {
     const { t, computerId } = await fixture();
     const file = await t.run((ctx) => ctx.storage.store(new Blob(["someone's file"])));
@@ -312,7 +283,6 @@ describe("chats on a person's own computer", () => {
     const only = async () => (await owner.query(api.computers.list, {}))[0];
 
     await t.mutation(api.computers.heartbeat, { token: TOKEN });
-    expect(await only()).toMatchObject({ isDefault: false });
     expect((await only())?.connector).toBeUndefined();
 
     await t.mutation(api.computers.heartbeat, { token: TOKEN, usage, connectorVersion: "old" });
@@ -329,17 +299,89 @@ describe("chats on a person's own computer", () => {
 
   test("the New dialog starts on the default computer only while that is online", async () => {
     const { t, owner, teammate, computerId } = await fixture();
-    const startsOn = async (now: number) => livePlace(null, await owner.query(api.computers.list, {}), now);
+    const startsOn = async (now: number) =>
+      livePlace(
+        null,
+        await owner.query(api.computers.list, {}),
+        await owner.query(api.computers.defaultChoice, {}),
+        now,
+      );
     await t.mutation(api.computers.heartbeat, { token: TOKEN, setup: { kind: "ready" } });
     expect(await startsOn(Date.now())).toEqual({ kind: "cloud" });
+    expect(livePlace(null, await owner.query(api.computers.list, {}), undefined, Date.now())).toBeNull();
 
     await expect(teammate.mutation(api.computers.setDefault, { computerId })).rejects.toThrow("Computer not found");
     await owner.mutation(api.computers.setDefault, { computerId });
-    expect(await startsOn(Date.now())).toEqual({ kind: "computer", computerId, folder: null });
+    expect(await startsOn(Date.now())).toEqual({ kind: "computer", computerId });
     expect(await startsOn(Date.now() + 2 * COMPUTER_OFFLINE_MS)).toEqual({ kind: "cloud" });
 
     await owner.mutation(api.computers.setDefault, { computerId: null });
     expect(await startsOn(Date.now())).toEqual({ kind: "cloud" });
+  });
+
+  test("chats for any computer spread by load, skip a full one, and go to the cloud when none has room", async () => {
+    const { t, owner, ownerId, teammate, repoId, computerId: small } = await fixture();
+    const system = { platform: "linux", vcpus: 4 };
+    const online = { setup: { kind: "ready" as const }, lastSeenAt: Date.now() };
+    const big = await t.run(async (ctx) => {
+      await ctx.db.patch(small, { ...online, system: { ...system, memoryGb: 8 } });
+      return await ctx.db.insert("computers", {
+        ...online,
+        userId: ownerId,
+        name: "Big",
+        tokenHash: "big",
+        sealedToken: "",
+        createdAt: 0,
+        system: { ...system, memoryGb: 12 },
+      });
+    });
+    const start = async (user: typeof owner) => {
+      const { sessionId } = await user.mutation(api.chats.start, { repoId, prompt: "Hi", computerId: "any" });
+      return await t.run(async (ctx) => (await ctx.db.get(sessionId))?.computerId);
+    };
+    const room = async (id: typeof small) => {
+      const computer = (await owner.query(api.computers.list, {})).find(({ _id }) => _id === id);
+      return computer && computerRoom(computer, Date.now());
+    };
+
+    const placed: Array<Awaited<ReturnType<typeof start>>> = [];
+    for (let chat = 0; chat < 7; chat += 1) placed.push(await start(owner));
+    expect(placed.slice(0, 2).toSorted()).toEqual([small, big].toSorted());
+    expect(placed.filter((id) => id === small)).toHaveLength(2);
+    expect(placed.filter((id) => id === big)).toHaveLength(4);
+    expect(placed.at(-1)).toBeNull();
+    expect(await room(small)).toEqual({ kind: "full", label: "Full · 2 sandboxes running" });
+    expect(await start(teammate)).toBeNull();
+
+    const picks = async (picked: RunPlace) =>
+      livePlace(picked, await owner.query(api.computers.list, {}), null, Date.now())?.kind;
+    expect(await picks({ kind: "anyComputer" })).toBe("cloud");
+    expect(await picks({ kind: "computer", computerId: small })).toBe("cloud");
+    await t.run((ctx) => ctx.db.patch(big, { system: { ...system, memoryGb: 64 } }));
+    expect(await start(owner)).toBe(big);
+    await t.run((ctx) => ctx.db.patch(big, { usage: { cpuPercent: 5, memoryUsedGb: 62 } }));
+    expect(await start(owner)).toBeNull();
+
+    await t.run(async (ctx) => {
+      for (const chat of await ctx.db.query("sessions").collect()) await ctx.db.patch(chat._id, { status: "closed" });
+      await ctx.db.patch(small, { system: { ...system, memoryGb: 32 }, usage: { cpuPercent: 5, memoryUsedGb: 16 } });
+      await ctx.db.patch(big, { system: { ...system, memoryGb: 32 }, usage: { cpuPercent: 5, memoryUsedGb: 17 } });
+    });
+    const together = [await start(owner), await start(owner), await start(owner), await start(owner)];
+    expect(together).toEqual([small, big, small, big]);
+
+    const reported = async (sinceStart: number) => {
+      await t.run(async (ctx) => {
+        for (const chat of await ctx.db.query("sessions").collect()) {
+          if (chat.computerId === small && chat.status === "starting") await ctx.db.patch(chat._id, { status: "active" });
+          if (chat.computerId === small) await ctx.db.patch(chat._id, { createdAt: Date.now() - sinceStart });
+        }
+        await ctx.db.patch(small, { system: { ...system, memoryGb: 12 }, usage: { cpuPercent: 5, memoryUsedGb: 6 } });
+      });
+      return (await room(small))?.kind;
+    };
+    expect(await reported(40_000)).toBe("open");
+    expect(await reported(5_000)).toBe("full");
   });
 
   test("removing a computer stops its chats, so their containers lose Git and Eva access", async () => {

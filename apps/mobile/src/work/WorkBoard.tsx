@@ -51,7 +51,8 @@ import { useProjectActions } from "@/projects/useProjectActions";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
-import { CardGap, FoldFooter } from "@/ui/FoldHeader";
+import { persistedIdSet } from "@/storage/persistedStore";
+import { CardGap, FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
 import { ReviewerHeader, reviewerItem, type ReviewerItem } from "@/ui/ReviewerHeader";
 import { appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { HeaderSearchButton, HeaderSearchField } from "@/ui/HeaderSearch";
@@ -66,7 +67,10 @@ type Card = BoardCard<QuickTask, AppProjectRow>;
 type ListItem =
   | { kind: "draft"; draft: QuickTaskDraft }
   | ReviewerItem
+  | { kind: "section"; key: string; label: string; count: string; open: boolean }
   | { kind: "card"; card: Card };
+
+const foldedSections = persistedIdSet("boardFolded");
 
 /** The Work tab's board, as the web Board: projects and standalone sessions by status, projects first. */
 export function WorkBoard({
@@ -178,6 +182,7 @@ function BoardColumns({
     setSelecting(false);
     setSelected(new Set());
   };
+  const [folded, toggleFold] = foldedSections.useSet("board");
   const actions = useQuickTaskActions({
     repos,
     projects: allProjects,
@@ -287,13 +292,24 @@ function BoardColumns({
             const inColumn = cards.filter((card) => card.column === status);
             const projectCards = inColumn.filter((card) => card.kind === "project");
             const draftRows = status === "todo" ? shownDrafts : [];
+            const sessionSize = quickTaskColumnSize(columns.count(status), column.rows.length, draftRows.length);
+            const split = status !== "in_review" && projectCards.length > 0 && sessionSize.count > 0;
+            const section = (kind: "projects" | "sessions", count: string, items: ListItem[]): ListItem[] => {
+              if (!split) return items;
+              const key = `${status}:${kind}`;
+              const open = !folded.has(key);
+              return [{ kind: "section", key, label: kind === "projects" ? "Projects" : "Sessions", count, open }, ...(open ? items : [])];
+            };
+            const sessionsHidden = split && folded.has(`${status}:sessions`);
             const rows: ListItem[] =
               status === "in_review"
                 ? reviewItems(cards, currentUserId, nameOf)
                 : [
-                    ...projectCards.map(cardItem),
-                    ...draftRows.map((draft): ListItem => ({ kind: "draft", draft })),
-                    ...inColumn.filter((card) => card.kind === "session").map(cardItem),
+                    ...section("projects", String(projectCards.length), projectCards.map(cardItem)),
+                    ...section("sessions", quickTaskCountLabel(sessionSize), [
+                      ...draftRows.map((draft): ListItem => ({ kind: "draft", draft })),
+                      ...inColumn.filter((card) => card.kind === "session").map(cardItem),
+                    ]),
                   ];
             const size = quickTaskColumnSize(columns.count(status), column.rows.length, projectCards.length + draftRows.length);
             const label = BOARD_COLUMN_LABELS[status];
@@ -326,16 +342,19 @@ function BoardColumns({
                   nestedScrollEnabled
                   data={rows}
                   onEndReached={() => {
-                    if (column.status === "canLoadMore") column.loadMore();
+                    if (column.status === "canLoadMore" && !sessionsHidden) column.loadMore();
                   }}
-                  keyExtractor={(item) => (item.kind === "draft" ? item.draft._id : item.kind === "reviewer" ? item.key : item.card._id)}
+                  keyExtractor={(item) => (item.kind === "draft" ? item.draft._id : item.kind === "card" ? item.card._id : item.key)}
                   keyboardShouldPersistTaps="handled"
                   ListEmptyComponent={<FoldFooter open count={0} empty="No items" />}
-                  ListFooterComponent={<LoadMoreTasks column={column} />}
+                  ListFooterComponent={sessionsHidden ? undefined : <LoadMoreTasks column={column} />}
                   ItemSeparatorComponent={CardGap}
                   renderItem={({ item }) => {
                     if (item.kind === "draft") return <QuickTaskDraftRow draft={item.draft} app={appOf?.(item.draft.repoId)} />;
                     if (item.kind === "reviewer") return <ReviewerHeader item={item} />;
+                    if (item.kind === "section") {
+                      return <FoldBandHeader label={item.label} count={item.count} noun="item" open={item.open} onToggle={() => toggleFold(item.key)} />;
+                    }
                     const { card } = item;
                     if (card.kind === "project") {
                       const { project } = card.row;
@@ -343,6 +362,7 @@ function BoardColumns({
                         <View pointerEvents={selecting ? "none" : "auto"} style={{ opacity: selecting ? 0.5 : 1 }}>
                           <ProjectBoardCard
                             row={card.row}
+                            users={users}
                             stage={status}
                             awaitingHint={needsYouHint(card.review, currentUserId, nameOf)}
                             app={appOf?.(project.repoId)}

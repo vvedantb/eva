@@ -42,6 +42,7 @@ type AwakeChat = FunctionReturnType<typeof api.computers.awakeChats>[number];
 
 export function ComputerCard({
   computer,
+  isDefault,
   chats,
   now,
   index,
@@ -49,6 +50,7 @@ export function ComputerCard({
   onRemove,
 }: {
   computer: Computer;
+  isDefault: boolean;
   chats: AwakeChat[];
   now: number;
   index: number;
@@ -59,7 +61,7 @@ export function ComputerCard({
   const status = computerStatus(computer, now);
   const system = computerSystemLabel(computer, now);
   const stats = computerStats(computer, now);
-  const DefaultIcon = computer.isDefault ? IconStarOff : IconStar;
+  const DefaultIcon = isDefault ? IconStarOff : IconStar;
   return (
     <ListEnter index={index} className="px-4 py-3">
       <Collapsible>
@@ -68,7 +70,7 @@ export function ComputerCard({
             <div className="flex items-center gap-2">
               <StatusDot tone={COMPUTER_DOT_TONE[status.kind]} size="md" />
               <p className="truncate text-sm font-medium">{computer.name}</p>
-              {computer.isDefault ? <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-3xs">
+              {isDefault ? <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-3xs">
                   Default
                 </Badge> : null}
             </div>
@@ -123,14 +125,14 @@ export function ComputerCard({
               <DropdownMenuItem
                 onSelect={() =>
                   void catchMutationError(
-                    setDefault({ computerId: computer.isDefault ? null : computer._id }),
+                    setDefault({ computerId: isDefault ? null : computer._id }),
                     "Couldn't change the default computer",
                     "computer-default",
                   )
                 }
               >
                 <DefaultIcon size={14} />
-                {computer.isDefault ? COMPUTER_COPY.clearDefault : COMPUTER_COPY.makeDefault}
+                {isDefault ? COMPUTER_COPY.clearDefault : COMPUTER_COPY.makeDefault}
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={onRemove}>
                 <IconTrash size={14} />

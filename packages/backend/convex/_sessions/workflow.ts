@@ -56,7 +56,7 @@ import {
   type AssistantTurnResultPatch,
 } from "../_chat/chatResult";
 import { splitCoordinatorTurnReply } from "../_projects/replyParts";
-import { isCoordinatorWakePrompt } from "../_projects/coordinatorWakeDelivery";
+import { storedPromptKind } from "../_chat/turnPrompt";
 import { SILENT_REPLY, wakeTurnReply } from "@eva/shared";
 import { resolveStorageUrls } from "../_chat/storageUrls";
 import { buildSessionPrompt, SESSION_TOOLS } from "./sessionPrompt";
@@ -103,6 +103,7 @@ import {
   getSessionChatOrThrow,
   loadSessionChat,
   resolveDaemonChatId,
+  findMainChat,
   sessionChatPersistenceId,
   sessionChatPersistenceIdValidator,
   sessionChatStreamingEntityId,
@@ -332,7 +333,7 @@ async function runSessionTurn(
   if (sandboxId === null) {
     throw new Error("sessionExecuteWorkflow: sandbox was not resolved");
   }
-  if (freshBranch !== null && !data.ownFolder) {
+  if (freshBranch !== null) {
     await checkOutFreshTaskBranch(step, {
       sandboxId,
       installationId: args.installationId,
@@ -348,15 +349,13 @@ async function runSessionTurn(
     turnId: args.turnId,
     sandboxId,
   });
-  if (!data.ownFolder) {
-    await step.runAction(internal.sandbox.applyBranchPublishPolicy, {
-      sandboxId,
-      repoId: data.repoId,
-      userId: args.userId,
-      branchName: data.branchName ?? buildSessionBranchName(sessionId),
-      readOnly: data.readOnlyGit,
-    });
-  }
+  await step.runAction(internal.sandbox.applyBranchPublishPolicy, {
+    sandboxId,
+    repoId: data.repoId,
+    userId: args.userId,
+    branchName: data.branchName ?? buildSessionBranchName(sessionId),
+    readOnly: data.readOnlyGit,
+  });
   await step.runMutation(internal.sessionWorkflow.clearSessionClosedStatus, {
     sessionId,
   });
@@ -473,12 +472,7 @@ async function runSessionTurn(
   let pushSucceeded = false;
   let pushedCommits = false;
   let branchPublished = false;
-  if (
-    result.success &&
-    data.branchName &&
-    !data.readOnlyGit &&
-    !data.ownFolder
-  ) {
+  if (result.success && data.branchName && !data.readOnlyGit) {
     try {
       const pushResult = await step.runAction(
         internal.sandbox.pushSandboxBranch,
@@ -795,7 +789,6 @@ export const getSessionData = internalQuery({
     ownsPullRequests: v.optional(v.boolean()),
     projectTask: v.boolean(),
     readOnlyGit: v.boolean(),
-    ownFolder: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const [{ chat, session }, user, triggeringUserMessage] = await Promise.all([
@@ -844,7 +837,6 @@ export const getSessionData = internalQuery({
       ownsPullRequests: isStandaloneSession(session),
       projectTask: sessionOwner(session).kind === "task",
       readOnlyGit: isReadOnlySandboxOwner(sessionOwner(session)),
-      ownFolder: session.ownFolder !== undefined,
     };
   },
 });
@@ -935,7 +927,7 @@ function silentReplyContent(
   result: { success: boolean; result: string | null; pendingQuestion?: string },
 ): string | undefined {
   if (!result.success || result.pendingQuestion !== undefined) return undefined;
-  if (isCoordinatorWakePrompt(turn?.prompt)) return wakeTurnReply(result.result);
+  if (storedPromptKind(turn) === "wake") return wakeTurnReply(result.result);
   return result.result?.trim() === SILENT_REPLY ? SILENT_REPLY : undefined;
 }
 
@@ -1137,9 +1129,9 @@ export const claimPendingTurn = authMutation({
       cancelRequested: boolean;
       usageRefreshRequested: boolean;
     };
-    const chatId = await resolveDaemonChatId(ctx.db, args);
-    if (chatId === null) return emptyClaim;
-    const chat = await ctx.db.get(chatId);
+    const chat = args.chatId !== undefined
+      ? await ctx.db.get(args.chatId)
+      : args.sessionId !== undefined ? await findMainChat(ctx.db, args.sessionId) : null;
     if (!chat) return emptyClaim;
     if (chat.userId !== ctx.userId) {
       if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId)))
@@ -1228,11 +1220,10 @@ export const claimPendingTurn = authMutation({
       return drained;
     }
 
+    if (args.acceptTurn === false) return drained;
     const session = await ctx.db.get(chat.sessionId);
     if (session?.sandboxSetupPending === true) return drained;
     if (session !== null && isRestoring(session)) return drained;
-
-    if (args.acceptTurn === false) return drained;
 
     const pendingModel = chat.pendingTurn.model;
     if (pendingModel !== undefined) {

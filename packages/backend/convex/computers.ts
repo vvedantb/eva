@@ -6,13 +6,17 @@ import {
   hashComputerToken,
 } from "@eva/shared/computerProtocol";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { entityHref } from "@eva/shared";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import { repoDisplayLabel } from "./_githubRepos/helpers";
-import { computerFields, computerInstallStepValidator } from "./_validators/tableFields";
-import { getOwnComputer } from "./_computers/access";
+import {
+  computerChoiceValidator,
+  computerFields,
+  computerInstallStepValidator,
+} from "./_validators/tableFields";
+import { chatCounts, chatsAwakeOn, computersOf, getOwnComputer } from "./_computers/access";
 import { dropSnapshots, preparedRepoValidator, preparedRepos } from "./_computers/snapshots";
 import { findMainChat } from "./_sessionChats/helpers";
 import { isSessionArchived } from "./_sessions/archive";
@@ -22,7 +26,6 @@ import { computerIdOf, computerSandboxName } from "./_sandbox/sandboxRef";
 import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
 
 const MAX_CHATS_TO_START = 50;
-const MAX_CHATS_TO_STOP = 100;
 const MAX_CHATS_TO_REST = 200;
 const MAX_COMPUTERS = 500;
 const COMMAND_KEEP_MS = 60 * 60_000;
@@ -49,16 +52,6 @@ async function deleteCommand(
   await ctx.db.delete(command._id);
 }
 
-async function computersOf(
-  db: GenericDatabaseReader<DataModel>,
-  userId: Id<"users">,
-): Promise<Doc<"computers">[]> {
-  return await db
-    .query("computers")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .take(100);
-}
-
 function connectorOf({ connectorVersion: version, refusedVersion }: Doc<"computers">) {
   if (version === undefined) return undefined;
   if (version === COMPUTER_RUNNER_VERSION) return { version, update: "none" as const };
@@ -83,19 +76,17 @@ export const list = authQuery({
           update: v.union(v.literal("none"), v.literal("waiting"), v.literal("failed")),
         }),
       ),
-      isDefault: v.boolean(),
+      awakeChats: v.number(),
+      newChats: v.number(),
       createdAt: v.number(),
-      folders: computerFields.folders,
       repos: v.array(preparedRepoValidator),
     }),
   ),
   handler: async (ctx) => {
-    const [rows, user] = await Promise.all([
-      computersOf(ctx.db, ctx.userId),
-      ctx.db.get(ctx.userId),
-    ]);
+    const rows = await computersOf(ctx.db, ctx.userId);
     return await Promise.all(rows.map(async (computer) => {
-      const { _id, name, system, setup, lastSeenAt, usage, createdAt, folders } = computer;
+      const { _id, name, system, setup, lastSeenAt, usage, createdAt } = computer;
+      const [counts, repos] = await Promise.all([chatCounts(ctx, computer), preparedRepos(ctx, _id)]);
       return {
         _id,
         name,
@@ -104,10 +95,9 @@ export const list = authQuery({
         lastSeenAt,
         usage,
         connector: connectorOf(computer),
-        isDefault: _id === user?.defaultComputerId,
+        ...counts,
         createdAt,
-        folders,
-        repos: await preparedRepos(ctx, _id),
+        repos,
       };
     }));
   },
@@ -157,12 +147,18 @@ export const awakeChats = authQuery({
   },
 });
 
-/** The computer on which the person's New dialog starts. Null means the cloud. */
+/** Where the person's New dialog starts. Null means the cloud. */
+export const defaultChoice = authQuery({
+  args: {},
+  returns: v.union(computerChoiceValidator, v.null()),
+  handler: async (ctx) => (await ctx.db.get(ctx.userId))?.defaultComputerId ?? null,
+});
+
 export const setDefault = authMutation({
-  args: { computerId: v.union(v.id("computers"), v.null()) },
+  args: { computerId: v.union(computerChoiceValidator, v.null()) },
   returns: v.null(),
   handler: async (ctx, { computerId }) => {
-    if (computerId) await getOwnComputer(ctx.db, computerId, ctx.userId);
+    if (computerId && computerId !== "any") await getOwnComputer(ctx.db, computerId, ctx.userId);
     await ctx.db.patch(ctx.userId, { defaultComputerId: computerId ?? undefined });
     return null;
   },
@@ -189,23 +185,6 @@ export const rename = authMutation({
     return null;
   },
 });
-
-export async function chatsAwakeOn(
-  ctx: QueryCtx,
-  computerId: Id<"computers">,
-): Promise<Doc<"sessions">[]> {
-  const perStatus = await Promise.all(
-    (["active", "starting"] as const).map((status) =>
-      ctx.db
-        .query("sessions")
-        .withIndex("by_computer_and_status", (q) =>
-          q.eq("computerId", computerId).eq("status", status),
-        )
-        .take(MAX_CHATS_TO_STOP),
-    ),
-  );
-  return perStatus.flat();
-}
 
 async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash }: Doc<"computers">): Promise<void> {
   await dropSnapshots(ctx, _id);

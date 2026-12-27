@@ -125,6 +125,7 @@ async function onInbox(inbox: Inbox): Promise<void> {
     await docker.removeSelf(self);
     return;
   }
+  if (computerId === null) await docker.removeChatsInFolders(inbox.computerId);
   computerId = inbox.computerId;
   refused = isRefused(inbox.version) ? inbox.version : undefined;
   if (inbox.version !== RUNNER_VERSION && !refused && running === 0 && inbox.commands.length === 0) {

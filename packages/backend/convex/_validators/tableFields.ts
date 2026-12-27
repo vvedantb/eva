@@ -92,6 +92,9 @@ export const avePageContextValidator = v.object({
   entity: v.optional(avePageEntityValidator),
 });
 
+/** A person's own computer, or "any": Eva then takes the one with the least load. */
+export const computerChoiceValidator = v.union(v.id("computers"), v.literal("any"));
+
 export const userFields = {
   clerkId: v.optional(v.string()),
   email: v.optional(v.string()),
@@ -114,7 +117,7 @@ export const userFields = {
   grokBotWebhookUrl: v.optional(v.string()),
   grokBotWebhookKey: v.optional(v.string()),
   timeZone: v.optional(v.string()),
-  defaultComputerId: v.optional(v.id("computers")),
+  defaultComputerId: v.optional(computerChoiceValidator),
 };
 
 export const userPresenceFields = {
@@ -395,6 +398,8 @@ export const coordinatorTaskArgValidator = v.object({
 });
 
 export const turnFields = {
+  promptKind: v.optional(v.union(v.literal("wake"), v.literal("continue"))),
+  activityId: v.optional(v.id("openTurnActivity")),
   entityId: turnEntityIdValidator,
   sessionId: v.optional(v.id("sessions")),
   streamingEntityId: v.string(),
@@ -644,6 +649,7 @@ export const workReviewValidator = v.object({
  * across tables after schema-narrowing-ok: clearTaskIdFields.
  */
 export const sessionWorkFields = {
+  lastReplyFailedRun: v.optional(v.boolean()),
   projectId: v.optional(v.id("projects")),
   coordinatorOf: v.optional(v.id("projects")),
   previewOf: v.optional(v.id("projects")),

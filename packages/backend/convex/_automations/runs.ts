@@ -101,7 +101,9 @@ export const countUnreadAll = authQuery({
       const rows = readAllPages((cursor) =>
         pagedReader(ctx.db)
           .query("automations")
-          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+          .withIndex("by_repo_deleted_creator_email", (q) =>
+            q.eq("repoId", repoId).eq("deletedAt", undefined),
+          )
           .paginate({ cursor, numItems: READ_PAGE_SIZE }),
       );
       rowsByRepo.set(repoId, rows);
