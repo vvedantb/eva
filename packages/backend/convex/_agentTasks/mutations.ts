@@ -39,7 +39,7 @@ import {
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
 import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
-import { moveSessionIntoProject } from "../_sessions/addToProject";
+import { assertMayJoinProject, moveSessionIntoProject } from "../_sessions/addToProject";
 import { taskLeavesProject } from "../_sessions/leaveProject";
 import { insertWorkSession } from "../_sessions/work";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
@@ -69,6 +69,10 @@ async function moveWorkToRepo(
   session: WorkSession,
   repoId: Id<"githubRepos">,
 ): Promise<void> {
+  const target = await ctx.db.get(repoId);
+  if (session.computerId !== undefined || target?.computerId !== undefined) {
+    throw new ConvexError("A session on your computer stays there.");
+  }
   if (isLiveSandboxStatus(session.status) || (await taskHasRun(ctx.db, session._id))) {
     throw new ConvexError("A session that has run stays in its repo.");
   }
@@ -91,6 +95,7 @@ async function joinProject(
   session: WorkSession,
   project: Doc<"projects">,
 ): Promise<boolean> {
+  assertMayJoinProject(session);
   if (session.workStatus !== "draft") {
     await moveSessionIntoProject(ctx, { session, project });
     return false;

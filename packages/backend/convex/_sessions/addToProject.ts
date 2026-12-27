@@ -53,6 +53,12 @@ async function firstPersonMessage(
     : text;
 }
 
+export function assertMayJoinProject({ computerId }: Pick<Doc<"sessions">, "computerId">): void {
+  if (computerId !== undefined) {
+    throw new Error("A chat on your computer is private to you, so it cannot join a project.");
+  }
+}
+
 export async function assertSessionMovable(
   ctx: MutationCtx,
   session: Doc<"sessions">,
@@ -64,9 +70,7 @@ export async function assertSessionMovable(
   if (creator !== userId && user?.isAdmin !== true) {
     throw new Error("Only the session's creator can add it to a project.");
   }
-  if (session.computerId !== undefined) {
-    throw new Error("A chat on your computer is private to you, so it cannot join a project.");
-  }
+  assertMayJoinProject(session);
   if (isEntityDeleted(session) || session.archive !== undefined) {
     throw new Error("Unarchive the session first.");
   }
@@ -96,6 +100,7 @@ export async function moveSessionIntoProject(
   },
 ): Promise<Id<"sessions">> {
   const { session, project } = params;
+  assertMayJoinProject(session);
   const chat = await findMainChat(ctx.db, session._id);
   const description = chat ? await firstPersonMessage(ctx, chat._id) : undefined;
   const now = Date.now();

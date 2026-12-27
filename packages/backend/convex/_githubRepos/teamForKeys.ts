@@ -6,8 +6,8 @@ import { getAIProviderAvailability } from "../_validators/aiModels";
 
 /**
  * The team whose AI keys a repo's chats use. A computer's entry belongs to no team,
- * so that teammates cannot see it: its chats use the keys of the first of its owner's
- * teams that has some.
+ * so that teammates cannot see it: its chats use the keys of the one of its owner's teams
+ * that has them for the most AI providers.
  */
 export async function teamForKeys(
   db: GenericDatabaseReader<DataModel>,
@@ -19,11 +19,13 @@ export async function teamForKeys(
     .query("teamMembers")
     .withIndex("by_user", (q) => q.eq("userId", connectedBy))
     .take(SMALL_SET_LIMIT);
-  const keyed = await Promise.all(
+  const teams = await Promise.all(
     memberships.map(async (membership) => {
       const keys = (await findTeamEnvVarDoc(db, membership.teamId))?.vars.map(({ key }) => key) ?? [];
-      return Object.values(getAIProviderAvailability(keys)).includes(true);
+      const providers = Object.values(getAIProviderAvailability(keys)).filter((available) => available);
+      return { teamId: membership.teamId, providers: providers.length };
     }),
   );
-  return memberships.find((_, index) => keyed[index])?.teamId;
+  const [best] = teams.filter(({ providers }) => providers > 0).sort((a, b) => b.providers - a.providers);
+  return best?.teamId;
 }

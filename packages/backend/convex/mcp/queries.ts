@@ -272,6 +272,10 @@ function canSeeSession(
   return !isPrivateSession(session) || (seesPrivate && session.userId === userId);
 }
 
+function existsForOtherAgents(...args: Parameters<typeof canSeeSession>): boolean {
+  return args[0].controlsComputer !== true && canSeeSession(...args);
+}
+
 export const resolveChatTargetForUser = internalQuery({
   args: {
     userId: v.string(),
@@ -550,7 +554,7 @@ export const listEntitiesForUser = internalQuery({
             if (kind === "session") {
               const docs = (
                 await scanSessions(ctx, repoId, args.status, take)
-              ).filter((doc) => canSeeSession(doc, userId, args.seesPrivate));
+              ).filter((doc) => existsForOtherAgents(doc, userId, args.seesPrivate));
               const sessionRows = await Promise.all(
                 docs.map(async (doc) => ({
                   kind,
@@ -665,7 +669,7 @@ export const listAgentSessions = internalQuery({
               isWorkSession(row) &&
               !isEntityDeleted(row) &&
               !isSessionArchived(row) &&
-              canSeeSession(row, userId, args.seesPrivate),
+              existsForOtherAgents(row, userId, args.seesPrivate),
             AGENT_SCAN_PER_REPO,
           ),
           archivedProjectIds(ctx.db, repoId),

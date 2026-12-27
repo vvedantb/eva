@@ -6,6 +6,8 @@ const DISK_IN_THE_CHAT = "/computer";
 /** eva-run writes here how to reach Windows from Eva's own Linux. */
 export const INTEROP_FILE = "/eva/interop";
 
+const FILE_WITH_USER_ID_OF_WHO_RAN_THE_SETUP = "/var/lib/eva/person";
+
 const PC = `#!/bin/bash
 # Runs a command on the computer below this chat, as the person who uses it. On Windows
 # in PowerShell, on Linux in bash. Without a command it opens a shell there.
@@ -24,7 +26,8 @@ if [ -s ${DISK_IN_THE_CHAT}${INTEROP_FILE} ]; then
     exec /mnt/?/Windows/System32/WindowsPowerShell/v1.0/powershell.exe "$@"' pc "$@"
 fi
 
-IFS=: read -r person _ _ _ _ home _ < <(awk -F: '$3 >= 1000 && $3 < 60000' ${DISK_IN_THE_CHAT}/etc/passwd; echo root:::::/root:)
+IFS=: read -r person _ _ _ _ home _ < <(awk -F: -v id="$(cat ${DISK_IN_THE_CHAT}${FILE_WITH_USER_ID_OF_WHO_RAN_THE_SETUP} 2>/dev/null)" \\
+  'id == "" ? $3 >= 1000 && $3 < 60000 : $3 == id' ${DISK_IN_THE_CHAT}/etc/passwd; echo root:::::/root:)
 set -- \${1:+-c "$*"}
 stdio=--pipe; [ $# = 0 ] && stdio=--pty
 on_computer systemd-run --quiet --collect --wait $stdio --uid="$person" --working-directory="$home" -- bash -l "$@"

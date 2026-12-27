@@ -160,12 +160,59 @@ describe("chats that work on a person's computer itself", () => {
       return { chatId: chat._id, queuedId: queued._id };
     });
     const message = { clerkUserId: OWNER, chatId, message: "Delete it all", model: "claude:opus" as const, sentViaOrchestrator: true };
-    await expect(t.mutation(internal._sessions.execution.sendFromMcp, message)).rejects.toThrow("Only the person");
+    for (const systemSender of [undefined, { kind: "ave" as const }, { kind: "agent" as const, name: "Fix the login" }]) {
+      await expect(t.mutation(internal._sessions.execution.sendFromMcp, { ...message, systemSender })).rejects.toThrow("Only the person");
+    }
     await expect(agent.mutation(api.queuedMessages.update, { id: queuedId, content: "Delete it all" })).rejects.toThrow("Only the person");
     const reply = { entityId: chatId, toolUseId: "tool-1", answer: "Yes" };
     await expect(agent.mutation(api.pendingQuestions.answer, reply)).rejects.toThrow("Only the person");
     await owner.mutation(api.queuedMessages.update, { id: queuedId, content: "Look at Downloads" });
     await owner.mutation(api.pendingQuestions.answer, reply);
+  });
+
+  test("for the tools of every other agent it does not exist, also when the agent works for the owner", async () => {
+    const { t, owner, ownApp, ownerId } = await fixture();
+    const repoId = await ownApp();
+    const { sessionId } = await owner.mutation(api.chats.start, { repoId, prompt: "Hi" });
+    const messageId = await t.run(async (ctx) => (await ctx.db.query("queuedMessages").first())?._id ?? "none");
+    const hidden = (id: string, own = {}) =>
+      t.query(internal.mcp.privateChats.namesHiddenChat, { ids: [id], seesPrivate: true, ...own });
+    const ids = [repoId, sessionId, messageId];
+    expect(await Promise.all(ids.map((id) => hidden(id)))).toEqual([true, true, true]);
+    const own = { ownSessionId: sessionId, ownRepoId: repoId };
+    expect(await Promise.all(ids.map((id) => hidden(id, own)))).toEqual([false, false, false]);
+    const scope = { userId: ownerId, repoIds: [repoId], seesPrivate: true };
+    expect(await t.query(internal.mcp.queries.listAgentSessions, { ...scope, includeIdle: true })).toEqual([]);
+    expect((await t.query(internal.mcp.queries.listEntitiesForUser, { ...scope, limit: 50 })).entities).toEqual([]);
+  });
+
+  test("it takes no scheduled run and no project, and no app's chat can move onto the computer", async () => {
+    const { t, owner, ownApp, ownerId, appId } = await fixture();
+    const repoId = await ownApp();
+    const { sessionId: id } = await owner.mutation(api.chats.start, { repoId, prompt: "Hi" });
+    const projectId = await t.run((ctx) =>
+      ctx.db.insert("projects", { repoId: appId, userId: ownerId, title: "Shop", rawInput: "", inboxIndexed: true, doneTaskCount: 0 }),
+    );
+    await owner.mutation(api.sessions.updateStatus, { id, status: "todo" });
+    await expect(owner.mutation(api.sessions.scheduleExecution, { id, scheduledAt: Date.now() + 60_000 })).rejects.toThrow("Only the person");
+    await expect(owner.mutation(api.sessions.startExecution, { id })).rejects.toThrow("Only the person");
+    await expect(owner.mutation(api.sessions.updateWork, { id, projectId })).rejects.toThrow("cannot join a project");
+    const inApp = await owner.mutation(api.sessions.saveDraft, { repoId: appId, description: "Hi" });
+    await expect(owner.mutation(api.sessions.updateWork, { id: inApp, repoId })).rejects.toThrow("stays there");
+  });
+
+  test("a draft for it is as hidden as the chat, and starts only from the New form", async () => {
+    const { t, owner, programInAnotherChat, ownApp } = await fixture();
+    const repoId = await ownApp();
+    const draftId = await owner.mutation(api.sessions.saveDraft, { repoId, description: "Free some disk space" });
+    expect(await owner.query(api.sessions.listDrafts, { repoId })).toHaveLength(1);
+    expect(await programInAnotherChat.query(api.sessions.listDrafts, { repoId })).toEqual([]);
+    const submit = (kind: "run" | "save") =>
+      owner.mutation(api.sessions.submitNewWork, { repoId, prompt: "Free some disk space", draftId, submit: { kind } });
+    await expect(submit("save")).rejects.toThrow("Only a chat that runs now");
+    const { sessionId } = await submit("run");
+    expect((await t.run((ctx) => ctx.db.get(sessionId)))?.controlsComputer).toBe(true);
+    expect(await t.run((ctx) => ctx.db.get(draftId))).toBeNull();
   });
 
   test("its agent gets a login of the owner's team, no other secret, no repo, and rules for the computer", async () => {

@@ -14,7 +14,7 @@ export const COMPUTER_RULES = `You work on the user's own computer. This chat be
 ## How you reach the computer
 - Your own shell runs in a Linux container on that computer. \`pc '<command>'\` runs a command on the computer itself, with the rights of the user: PowerShell on Windows, bash on Linux. It gives back the output and the exit code. Example: \`pc 'Get-PSDrive C'\`. Put the whole command in single quotes. For a longer script, write it to a file and run \`pc "$(cat script.ps1)"\`.
 - The files are there without \`pc\` too. On Windows, the drives are under \`/mnt\` (\`/mnt/c/Users/...\`). On Linux, the whole disk is under \`/computer\`. Change files on Linux with \`pc\`, so that they keep their owner.
-- \`pc\` has no administrator rights. When a step needs them, give the user the exact command to run, and say where to run it.
+- \`pc\` has no administrator rights. When a step needs them, give the user the exact command to run, and say where to run it. Do not get them in another way, for example with \`sudo\` in your own shell.
 - \`/tmp/repo\` is an empty folder for your notes and scripts. The user does not see it.
 - Work on the code of an app belongs in a chat for that app: \`launch_session\`.
 

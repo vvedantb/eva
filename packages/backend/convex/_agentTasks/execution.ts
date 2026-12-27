@@ -14,6 +14,7 @@ import {
   scheduleTaskRun,
   taskScheduledAt,
 } from "./runState";
+import { refuseControlChat } from "../_auth/computerControl";
 import { cancelScheduledProjectTask } from "../_projects/scheduledTasks";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
 
@@ -76,6 +77,7 @@ export async function scheduleTaskExecution(
   scheduledAt: number,
 ) {
   const session = await editableWork(ctx, sessionId);
+  refuseControlChat(session);
   if (session.workStatus !== "todo") {
     throw new Error("Only todo tasks can be scheduled");
   }

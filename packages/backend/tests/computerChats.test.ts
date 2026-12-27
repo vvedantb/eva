@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { COMPUTER_OFFLINE_MS, NEW_COMPUTER_NAME, hashComputerToken } from "@eva/shared/computerProtocol";
 import { computerRoom, livePlace, type RunPlace } from "@eva/shared/computers";
 import { z } from "zod";
-import { withoutPrivateChats } from "../convex/mcp/privateChats";
+import { withoutHiddenChats } from "../convex/mcp/privateChats";
 import { defineTool } from "../convex/mcp/registry";
 import { api, internal } from "../convex/_generated/api";
 import { EVA_MCP_CLAIM } from "../convex/_auth/sandboxIdentity";
@@ -487,7 +487,7 @@ describe("chats on a person's own computer", () => {
     };
     expect(await seen({ seesPrivate: true })).toBe(true);
     expect(await seen({})).toBe(false);
-    const named = (id: string) => t.query(internal.mcp.privateChats.namesPrivateChat, { ids: [inCloud, id] });
+    const named = (id: string) => t.query(internal.mcp.privateChats.namesHiddenChat, { ids: [inCloud, id], seesPrivate: false });
     expect(await Promise.all([onComputer, chatId, message, ave, question].map(named))).toEqual(Array(5).fill(true));
     expect(await named(repoId)).toBe(false);
     const questions = async (caller: { userId: typeof ownerId; seesPrivate?: boolean }) =>
@@ -507,7 +507,7 @@ describe("chats on a person's own computer", () => {
         return { content: [] };
       },
     });
-    const [guarded] = withoutPrivateChats([tool], { runQuery: t.query });
+    const [guarded] = withoutHiddenChats([tool], { runQuery: t.query }, { seesPrivate: false });
     const escaped = (id: string) => `{"ref":{"id":" ${id.replace(/^./, (first) => `\\u00${first.charCodeAt(0).toString(16)}`)} "}}`;
     expect((await guarded?.invoke(escaped(onComputer)))?.isError).toBe(true);
     await guarded?.invoke(escaped(inCloud));

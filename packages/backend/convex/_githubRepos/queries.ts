@@ -18,6 +18,7 @@ import {
   getAIProviderAvailability,
   PROVIDER_PRIMARY_AUTH_KEY,
 } from "../validators";
+import { findTeamEnvVarDoc } from "../_envVars/documentStore";
 import { teamForKeys } from "./teamForKeys";
 import { resolveLogoUrl } from "./logo";
 import { activeStandaloneSessions } from "../_sessions/owner";
@@ -145,17 +146,15 @@ export const getProviderAvailability = authQuery({
       return unavailable;
     }
 
-    const repoEnvDoc = await ctx.db
-      .query("repoEnvVars")
-      .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .first();
-    const teamId = await teamForKeys(ctx.db, repo);
-    const teamEnvDoc = teamId
-      ? await ctx.db
-          .query("teamEnvVars")
-          .withIndex("by_team", (q) => q.eq("teamId", teamId))
-          .first()
-      : null;
+    const [repoEnvDoc, teamEnvDoc] = await Promise.all([
+      ctx.db
+        .query("repoEnvVars")
+        .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
+        .first(),
+      teamForKeys(ctx.db, repo).then((teamId) =>
+        teamId === undefined ? null : findTeamEnvVarDoc(ctx.db, teamId),
+      ),
+    ]);
 
     const keys = new Set<string>();
     for (const entry of teamEnvDoc?.vars ?? []) {
