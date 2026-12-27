@@ -313,6 +313,7 @@ export function ChatMessage({
     <>
       <ChatMessageContextMenu
         content={copySource}
+        menuButton={systemSent ? "none" : "floating"}
         extraItems={rowActions}
         rating={rating}
         reactions={reactions}
@@ -750,9 +751,11 @@ function AssistantTurnContent({
       ) : (
         <>
           {message.replyQuote ? <ReplyQuote quote={message.replyQuote} /> : null}
-          {compactionLines(parseActivityLog(message.activityLog)).map((line, index) => (
-            <SystemAlertMessage key={`${index}:${line}`} content={line} />
-          ))}
+          {bubble === "coordinator"
+            ? null
+            : compactionLines(parseActivityLog(message.activityLog)).map((line, index) => (
+                <SystemAlertMessage key={`${index}:${line}`} content={line} />
+              ))}
           {message.activityLog && !bubble && (
             <ActivityLogDisplay
               activityLog={message.activityLog}

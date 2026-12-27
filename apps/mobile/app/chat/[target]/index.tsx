@@ -1158,6 +1158,7 @@ function ChatMessageRow({
       stepsFolded={message.stepsFolded}
       duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
       hideTrace={evaBubble || evaTeammate}
+      hideCompaction={evaBubble}
       hideOpenQuestion={hideOpenQuestion}
       media={message.media}
       failure={failure ? { title: failure, onRetry: onRetryTurn } : undefined}
