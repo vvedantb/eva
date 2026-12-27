@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
 import type { ComputerReply, ComputerRequest } from "@eva/shared/computerProtocol";
+import { ensureImage } from "../../computer-runner/docker";
 import { perform } from "../../computer-runner/perform";
 import { createAgent37Client } from "../../convex/_sandbox/agent37Provider";
 import { createBoatClient } from "../../convex/_sandbox/boatProvider";
@@ -123,6 +124,10 @@ async function commands(handle: SandboxHandle) {
     same((await out(handle, "npm install -g pnpm && npm install -g yarn && pnpm -v >/dev/null && yarn -v >/dev/null && echo ok", 90)).split("\n").at(-1), "ok"));
   await expect("the workspace, home and /tmp have at least 25 GB free", async () =>
     same(await out(handle, "df -Pm /tmp/repo $HOME /vercel/sandbox /tmp | awk 'NR>1 && $4 < 25000 {print $6}'"), ""));
+  await expect("docker runs without sudo", async () => {
+    if (!onComputer && !(await bootstrapDocker(handle))) return "docker did not start";
+    return (await out(handle, "docker run --rm hello-world 2>&1", 90)).includes("Hello from Docker");
+  });
   if (onComputer) return;
   await expect("a command still answers when the disk is full", async () => {
     await handle.exec("fallocate -l $(( $(df -B1 --output=avail /vercel/sandbox | tail -1) - 1000000 )) ~/fill; cat /dev/zero > ~/fill2 2>/dev/null; true", { sudo: true });
@@ -134,10 +139,6 @@ async function commands(handle: SandboxHandle) {
     const on = await ensureSwapFile(handle);
     const off = await releaseSwapFile(handle);
     return (on.includes("enabled") && off.includes("released")) || `${on} | ${off}`;
-  });
-  await expect("docker runs without sudo", async () => {
-    if (!(await bootstrapDocker(handle))) return "docker did not start";
-    return (await out(handle, "docker run --rm hello-world 2>&1", 90)).includes("Hello from Docker");
   });
 }
 
@@ -218,7 +219,7 @@ async function lifecycleGroup(handle: SandboxHandle) {
   await expect("start resumes, twice, with files, users and Docker data", async () => {
     await handle.start(120, { resumeAfterStop: true });
     await handle.start(120);
-    return same(await out(handle, `cat /tmp/repo/f /home/vercel-sandbox/f /vercel/sandbox/f /tmp/claude-config/f; [ $(df -Pm /tmp/repo | awk 'NR>1 {print $4}') -gt 25000 ] && echo large; ${onComputer ? "echo row" : "docker run --rm -v vol:/data alpine cat /data/row"}; sudo whoami`, 90), "kept\nkept\nkept\nkept\nlarge\nrow\nroot");
+    return same(await out(handle, `cat /tmp/repo/f /home/vercel-sandbox/f /vercel/sandbox/f /tmp/claude-config/f; [ $(df -Pm /tmp/repo | awk 'NR>1 {print $4}') -gt 25000 ] && echo large; docker run --rm -v vol:/data alpine cat /data/row; sudo whoami`, 90), "kept\nkept\nkept\nkept\nlarge\nrow\nroot");
   });
   if (!onComputer) await expect("the sandbox is listed with its labels", async () => {
     for await (const row of client.list()) if (row.id === handle.id) return row.labels?.[SANDBOX_TAG.purpose] === "contract" && row.state === "running";
@@ -234,7 +235,7 @@ async function lifecycleGroup(handle: SandboxHandle) {
 async function copies(handle: SandboxHandle) {
   await handle.exec("echo first > /tmp/repo/f");
   await handle.exec("echo last > /tmp/repo/f; echo c > /home/vercel-sandbox/c; mkdir -p ~/.cache/x; echo k > ~/.cache/x/k");
-  const read = `cat /tmp/repo/f /home/vercel-sandbox/c ~/.cache/x/k; whoami; ${onComputer ? "echo ok" : "docker info --format ok"}`;
+  const read = `cat /tmp/repo/f /home/vercel-sandbox/c ~/.cache/x/k; whoami; docker info --format ok`;
   if (!onComputer) await expect("a snapshot becomes ready, boots a copy and can be deleted", async () => {
       const { snapshotId } = await handle.createSnapshot({ name: "contract" });
       snapshots.push(snapshotId);
@@ -262,13 +263,53 @@ async function copies(handle: SandboxHandle) {
   ]);
 }
 
-const groups = { commands, screens, lifecycle: lifecycleGroup, copies };
+async function dockerOnComputer(handle: SandboxHandle) {
+  if (!onComputer) return;
+  const query = (sql: string) =>
+    `for i in $(seq 1 60); do docker exec db psql -U postgres -h 127.0.0.1 -qtAc "${sql}" 2>/dev/null && break; sleep 0.5; done`;
+  await expect("a database, a mounted repo file, a build and a local port work", async () => {
+    await handle.exec("mkdir -p /tmp/repo/d && cd /tmp/repo/d && echo from the repo > f && printf 'FROM alpine\\nCOPY f /f\\nRUN cat /f\\n' > Dockerfile");
+    await handle.exec("docker run -d --name db --restart always -v rows:/var/lib/postgresql/data -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:14-alpine", { timeoutSeconds: 120 });
+    await handle.exec(query("create table if not exists t(x int); insert into t values (41), (42)"));
+    const seen = await out(handle, `docker build -q -t mine /tmp/repo/d >/dev/null && docker run --rm mine cat /f; docker run --rm -v /tmp/repo/d:/d mine cat /d/f; (exec 3<>/dev/tcp/127.0.0.1/5432) && echo open; ${query("select sum(x) from t")}`, 120);
+    return same(seen, "from the repo\nfrom the repo\nopen\n83");
+  });
+  await expect("root in a chat cannot change the computer, also not in new namespaces", async () => {
+    const open = "for f in kernel/core_pattern vm/drop_caches fs/suid_dumpable; do (: >> /proc/sys/$f) 2>/dev/null && echo open $f; done; (: >> /proc/sysrq-trigger) 2>/dev/null && echo open sysrq; mkdir -p /tmp/p; mount -t proc p /tmp/p 2>/dev/null && echo fresh proc; umount /proc/sys/kernel 2>/dev/null && echo unmasked; true";
+    const quoted = `'${open}'`;
+    const run = await handle.exec(`sh -c ${quoted}; unshare -Urmpf sh -c ${quoted}; unshare -Um --map-users=0:0:65536 --map-groups=0:0:65536 sh -c ${quoted}; docker run -q --rm --privileged --pid host -v /proc:/host alpine sh -c '(: >> /host/sys/kernel/core_pattern) 2>/dev/null && echo open; echo tried'`, { sudo: true, timeoutSeconds: 60 });
+    return same(run.output, "tried\n");
+  });
+  const { snapshotId } = await handle.createSnapshot({ name: "contract" });
+  snapshots.push(snapshotId);
+  const copyHasRows = async (copy: SandboxHandle) =>
+    same(await out(copy, `${query("select sum(x) from t")}; docker run --rm --pull never mine cat /f; docker exec db psql -U postgres -qtAc 'insert into t values (1)' && echo wrote`, 90), "83\nfrom the repo\nwrote");
+  let fromSnapshot: SandboxHandle | undefined;
+  await expect("a chat from a snapshot has the same containers, images and rows", async () => {
+    fromSnapshot = await create({ snapshot: snapshotId });
+    return await copyHasRows(fromSnapshot);
+  });
+  await expect("a fork of it has them too, with its own rows", async () => {
+    if (!fromSnapshot) return "no source";
+    const fork = await create({ forkFrom: fromSnapshot.id });
+    const [first, second] = await Promise.all([out(fromSnapshot, query("select sum(x) from t")), out(fork, query("select sum(x) from t"))]);
+    return same(`${first} ${second} ${await out(fork, "docker exec db psql -U postgres -qtAc 'insert into t values (5) returning x'")}`, "84 84 5");
+  });
+  await expect("the containers come back after a stop", async () => {
+    await fromSnapshot?.stop();
+    await fromSnapshot?.start(120);
+    return same(fromSnapshot ? await out(fromSnapshot, query("select sum(x) from t")) : "", "84");
+  });
+}
+
+const groups = { commands, screens, lifecycle: lifecycleGroup, copies, docker: dockerOnComputer };
 async function cleanUp() {
   await Promise.all([...handles.map((handle) => handle.delete()), ...snapshots.map((ref) => client.deleteSnapshot(ref))]);
   console.log(`cleaned up ${handles.length} sandboxes, ${snapshots.length} snapshots`);
   process.exit(failures === 0 ? 0 : 1);
 }
 process.once("SIGTERM", cleanUp);
+if (onComputer) await ensureImage();
 await Promise.all(
   Object.entries(groups)
     .filter(([name]) => wanted.length === 0 || wanted.includes(name))

@@ -1,12 +1,13 @@
 import { createHash, randomInt } from "node:crypto";
 import { hostname } from "node:os";
-import { request, type IncomingMessage } from "node:http";
 import { z } from "zod";
 import { COMPUTER_CONTAINER_LABEL, type ComputerContainer } from "@eva/shared/computerProtocol";
+import { CHAT_COMMAND, DOCKER_DATA, SHARED_LAYERS, dockerInChat } from "./chatDocker";
+import { DockerError, call, isStatus, open, readAll } from "./dockerApi";
+import { copyData, hasVolume, removeVolume, volumesWith } from "./dockerData";
 import { DOCKERFILE } from "./image";
 import { LINK_KEY, hasOldConnector } from "./link";
 
-const SOCKET = "/var/run/docker.sock";
 const SUBNET_TRIES = 12;
 const TAR_BLOCK = 512;
 const EXEC_FRAME_HEADER = 8;
@@ -18,16 +19,6 @@ const EXEC_FRAME_HEADER = 8;
  */
 export class ContainerGoneError extends Error {}
 
-class DockerError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-const messageSchema = z.object({ message: z.string() });
 const idSchema = z.object({ Id: z.string() });
 const infoSchema = z.object({
   NCPU: z.number(),
@@ -39,11 +30,13 @@ const infoSchema = z.object({
 });
 const containerSchema = z.object({
   Id: z.string(),
+  Image: z.string(),
   State: z.object({ Running: z.boolean() }),
   Config: z.object({
     Labels: z.record(z.string(), z.string()).nullable(),
   }),
   HostConfig: z.object({ NanoCpus: z.number(), Memory: z.number() }),
+  Mounts: z.array(z.object({ Name: z.string().optional(), Destination: z.string() })),
 });
 const imagesSchema = z.array(z.object({ RepoTags: z.array(z.string()) }));
 const listSchema = z.array(z.object({ Names: z.array(z.string()) }));
@@ -56,62 +49,6 @@ const diskSchema = z.object({
   BuildCache: z.array(z.object({ Size: z.number(), Shared: z.boolean() })).nullable(),
 });
 const execStateSchema = z.object({ ExitCode: z.number().nullable() });
-
-async function readAll(response: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of response) chunks.push(chunk);
-  return Buffer.concat(chunks);
-}
-
-function open(
-  method: string,
-  path: string,
-  body?: object | Buffer,
-): Promise<IncomingMessage> {
-  const payload = Buffer.isBuffer(body)
-    ? body
-    : body && Buffer.from(JSON.stringify(body));
-  return new Promise((resolve, reject) => {
-    const req = request(
-      {
-        socketPath: SOCKET,
-        method,
-        path,
-        headers: payload
-          ? {
-              "content-type": Buffer.isBuffer(body)
-                ? "application/x-tar"
-                : "application/json",
-              "content-length": payload.length,
-            }
-          : {},
-      },
-      resolve,
-    );
-    req.on("error", reject);
-    req.end(payload);
-  });
-}
-
-export async function call(
-  method: string,
-  path: string,
-  body?: object | Buffer,
-): Promise<string> {
-  const response = await open(method, path, body);
-  const text = (await readAll(response)).toString("utf8");
-  const status = response.statusCode ?? 0;
-  if (status < 400) return text;
-  let message = text;
-  try {
-    message = messageSchema.parse(JSON.parse(text)).message;
-  } catch {}
-  throw new DockerError(status, message);
-}
-
-function isStatus(error: unknown, status: number): boolean {
-  return error instanceof DockerError && error.status === status;
-}
 
 function oneFileTar(name: string, content: Buffer): Buffer {
   const header = Buffer.alloc(TAR_BLOCK);
@@ -136,6 +73,7 @@ const IMAGE = `${IMAGE_NAME}:${IMAGE_VERSION}`;
 const IMAGE_NAME_BEFORE_LINKS = "eva-chat";
 const SNAPSHOT_IMAGE = `${IMAGE_NAME}-repos`;
 const SNAPSHOT_LABEL = `eva.snapshot=${LINK_KEY}`;
+const snapshotVolume = (snapshot: string) => `${SNAPSHOT_IMAGE}-${snapshot}`;
 
 async function chatImages(): Promise<string[]> {
   const filters = encodeURIComponent(JSON.stringify({ reference: ["eva-chat*"] }));
@@ -297,29 +235,71 @@ interface NewContainer {
   labels: Record<string, string>;
 }
 
-async function createLimited(options: NewContainer, image: string): Promise<void> {
+interface Start {
+  image: string;
+  layersVolume?: string;
+}
+
+async function createLimited(options: NewContainer, from: Start): Promise<void> {
   const { NCPU, MemTotal } = await dockerInfo();
   const limits = {
     NanoCpus: Math.min(options.vcpus, NCPU) * 1e9,
     Memory: Math.min(options.memoryGb * 1024 ** 3, Math.floor(MemTotal * 0.8)),
   };
   try {
-    await createStarted(options, image, limits);
+    await createStarted(options, from, limits);
   } catch (error) {
     if (!isCgroupError(error)) throw error;
-    await createStarted(options, image, {});
+    await createStarted(options, from, {});
   }
+}
+
+async function createOrCleanUp(options: NewContainer, from: Start): Promise<void> {
+  try {
+    await createLimited(options, from);
+  } catch (error) {
+    await removeVolume(options.name);
+    throw error;
+  }
+}
+
+async function whilePaused<T>(name: string, work: () => Promise<T>): Promise<T> {
+  if (!(await ownContainer(name)).State.Running) return await work();
+  await call("POST", `/containers/${name}/pause`);
+  try {
+    return await work();
+  } finally {
+    await call("POST", `/containers/${name}/unpause`);
+  }
+}
+
+/** A connector that ended in the middle of a copy left that chat paused. */
+export async function resumePausedChats(computerId: string): Promise<void> {
+  for (const name of await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "paused")) {
+    await call("POST", `/containers/${name}/unpause`).catch((error) => console.error(`resume ${name}: ${error}`));
+  }
+}
+
+async function copyChat(source: string, { name, labels }: NewContainer): Promise<Start> {
+  const { Image, Mounts } = await ownContainer(source);
+  return await whilePaused(source, async () => {
+    await copyData({ from: source, to: name, labels, image: Image, shareLayers: false });
+    const { Id } = idSchema.parse(
+      JSON.parse(await call("POST", `/commit?container=${source}&pause=false`, {})),
+    );
+    return { image: Id, layersVolume: Mounts.find(({ Destination }) => Destination === SHARED_LAYERS)?.Name };
+  });
 }
 
 export async function create(
   options: NewContainer & { copyOf?: string },
 ): Promise<ComputerContainer> {
-  const image = options.copyOf ? await copyImage(options.copyOf) : IMAGE;
+  const from = options.copyOf ? await copyChat(options.copyOf, options) : { image: IMAGE };
   try {
-    await createLimited(options, image);
+    await createOrCleanUp(options, from);
   } finally {
     if (options.copyOf) {
-      await call("DELETE", `/images/${image}?noprune=true`).catch(() => undefined);
+      await call("DELETE", `/images/${from.image}?noprune=true`).catch(() => undefined);
     }
   }
   return await inspect(options.name);
@@ -328,7 +308,12 @@ export async function create(
 export async function restore(
   options: NewContainer & { snapshot: string },
 ): Promise<ComputerContainer> {
-  await createLimited(options, `${SNAPSHOT_IMAGE}:${options.snapshot}`);
+  const { name, labels, snapshot } = options;
+  const image = `${SNAPSHOT_IMAGE}:${snapshot}`;
+  const layersVolume = snapshotVolume(snapshot);
+  const hasDocker = await hasVolume(layersVolume);
+  if (hasDocker) await copyData({ from: layersVolume, to: name, labels, image, shareLayers: true });
+  await createOrCleanUp(options, hasDocker ? { image, layersVolume } : { image });
   return await inspect(options.name);
 }
 
@@ -346,14 +331,20 @@ export async function saveSnapshot(name: string, snapshot: string): Promise<void
 
 async function commit(name: string, snapshot: string): Promise<void> {
   if ((await chatImages()).includes(`${SNAPSHOT_IMAGE}:${snapshot}`)) return;
-  await ownContainer(name);
+  const { Image: image, Config } = await ownContainer(name);
+  const [key = "", value = ""] = SNAPSHOT_LABEL.split("=");
+  const labels = { ...Config.Labels, [key]: value };
   const query = new URLSearchParams({
     container: name,
     repo: SNAPSHOT_IMAGE,
     tag: snapshot,
     changes: `LABEL ${SNAPSHOT_LABEL}`,
+    pause: "false",
   });
-  await call("POST", `/commit?${query}`, {});
+  await whilePaused(name, async () => {
+    await copyData({ from: name, to: snapshotVolume(snapshot), labels, image, shareLayers: false });
+    await call("POST", `/commit?${query}`, {});
+  });
 }
 
 /**
@@ -373,6 +364,11 @@ async function freeSnapshots(): Promise<void> {
   await call("POST", `/images/prune?filters=${encodeURIComponent(filters)}`).catch((error) =>
     console.error(`free snapshots: ${error}`),
   );
+  const tags = (await chatImages()).filter((tag) => tag.startsWith(`${SNAPSHOT_IMAGE}:`));
+  const kept = [...tags.map((tag) => tag.split(":")[1] ?? ""), ...saves.keys()].map(snapshotVolume);
+  for (const volume of await volumesWith({ label: [SNAPSHOT_LABEL], dangling: ["true"] })) {
+    if (!kept.includes(volume)) await removeVolume(volume);
+  }
 }
 
 function isCgroupError(error: unknown): boolean {
@@ -381,19 +377,24 @@ function isCgroupError(error: unknown): boolean {
 
 async function createStarted(
   { name, labels }: { name: string; labels: Record<string, string> },
-  image: string,
+  { image, layersVolume }: Start,
   limits: { NanoCpus?: number; Memory?: number },
 ): Promise<void> {
   await createNetwork(name);
   try {
     await call("POST", `/containers/create?name=${name}`, {
       Image: image,
-      Cmd: ["sleep", "infinity"],
+      Cmd: CHAT_COMMAND,
       Labels: labels,
       HostConfig: {
         Init: true,
         NetworkMode: name,
         ShmSize: 1024 ** 3,
+        Mounts: [
+          { Type: "volume", Source: name, Target: DOCKER_DATA, VolumeOptions: { Labels: labels } },
+          ...(layersVolume ? [{ Type: "volume", Source: layersVolume, Target: SHARED_LAYERS, ReadOnly: true }] : []),
+        ],
+        ...dockerInChat(),
         ...limits,
       },
     });
@@ -405,14 +406,6 @@ async function createStarted(
   }
 }
 
-async function copyImage(source: string): Promise<string> {
-  await ownContainer(source);
-  const { Id } = idSchema.parse(
-    JSON.parse(await call("POST", `/commit?container=${source}&pause=true`, {})),
-  );
-  return Id;
-}
-
 export async function start(name: string): Promise<void> {
   await ownContainer(name);
   await call("POST", `/containers/${name}/start`);
@@ -420,13 +413,14 @@ export async function start(name: string): Promise<void> {
 
 export async function stop(name: string): Promise<void> {
   await ownContainer(name);
-  await call("POST", `/containers/${name}/stop?t=5`);
+  await call("POST", `/containers/${name}/stop?t=20`);
 }
 
-async function chatNames(label: string, which: "running" | "all"): Promise<string[]> {
-  const filters = encodeURIComponent(JSON.stringify({ label: [label] }));
+async function chatNames(label: string, which: "running" | "paused" | "all"): Promise<string[]> {
+  const status = which === "all" ? {} : { status: [which] };
+  const filters = encodeURIComponent(JSON.stringify({ label: [label], ...status }));
   const chats = listSchema.parse(
-    JSON.parse(await call("GET", `/containers/json?all=${which === "all"}&filters=${filters}`)),
+    JSON.parse(await call("GET", `/containers/json?all=true&filters=${filters}`)),
   );
   return chats.map(({ Names }) => (Names[0] ?? "").replace(/^\//, ""));
 }
@@ -449,7 +443,9 @@ export async function removeChatsInFolders(computerId: string): Promise<void> {
 
 /** Deletes the chats of one linked computer with their files, and the images. */
 export async function removeEverything(computerId: string): Promise<void> {
-  await removeChats(await chatNames(`${COMPUTER_CONTAINER_LABEL}=${computerId}`, "all"));
+  const label = `${COMPUTER_CONTAINER_LABEL}=${computerId}`;
+  await removeChats(await chatNames(label, "all"));
+  for (const volume of await volumesWith({ label: [label] })) await removeVolume(volume);
   await removeImages();
   const snapshots = (await chatImages()).filter((tag) => tag.startsWith(`${SNAPSHOT_IMAGE}:`));
   for (const tag of snapshots) {
@@ -475,7 +471,7 @@ export async function stopChats(names: string[]): Promise<void> {
 export async function remove(name: string): Promise<void> {
   await ownContainer(name);
   await call("DELETE", `/containers/${name}?force=true&v=true`);
-  await removeNetwork(name);
+  await Promise.all([removeVolume(name), removeNetwork(name)]);
   await freeSnapshots();
 }
 

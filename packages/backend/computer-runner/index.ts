@@ -12,6 +12,7 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { ANSWER_PATH } from "../convex/_computers/runnerPath";
 import * as docker from "./docker";
+import { call } from "./dockerApi";
 import { SITE, endLink, required, takeLinkName } from "./link";
 import { messageOf, perform } from "./perform";
 import { currentUsage, keepMeasuringDisk, measureDisk } from "./usage";
@@ -42,7 +43,7 @@ let refused: string | undefined;
 
 async function prepare(): Promise<void> {
   try {
-    await takeLinkName(docker.call, self);
+    await takeLinkName(call, self);
     console.log("Preparing the sandbox image. The first time takes some minutes.");
     await docker.ensureImage();
     setup = { kind: "ready" };
@@ -121,11 +122,14 @@ async function onInbox(inbox: Inbox): Promise<void> {
   if (inbox.kind === "removed") {
     console.log("This computer was removed from Eva. Its chats and their files are deleted.");
     await docker.removeEverything(inbox.computerId);
-    await endLink(docker.call, self);
+    await endLink(call, self);
     await docker.removeSelf(self);
     return;
   }
-  if (computerId === null) await docker.removeChatsInFolders(inbox.computerId);
+  if (computerId === null) {
+    await docker.removeChatsInFolders(inbox.computerId);
+    await docker.resumePausedChats(inbox.computerId);
+  }
   computerId = inbox.computerId;
   refused = isRefused(inbox.version) ? inbox.version : undefined;
   if (inbox.version !== RUNNER_VERSION && !refused && running === 0 && inbox.commands.length === 0) {

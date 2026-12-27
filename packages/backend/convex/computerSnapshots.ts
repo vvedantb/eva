@@ -20,6 +20,7 @@ const DROP_UNUSED_AFTER_MS = 30 * DAY_MS;
 const TRY_AGAIN_AFTER_MS = 15 * 60_000;
 const MAX_TRIES = 3;
 const MAX_ROWS = 1_000;
+const COPY_FORMAT = "with-docker";
 
 type Row = Doc<"computerSnapshots">;
 
@@ -33,12 +34,12 @@ async function commandsOf(db: GenericDatabaseReader<DataModel>, repo: Doc<"githu
   return {
     buildCommands,
     seedCommands,
-    fingerprint: computeSeedFingerprint({
+    fingerprint: `${COPY_FORMAT}:${computeSeedFingerprint({
       build: buildCommands,
       seed: seedCommands,
       background: repo.backgroundCommands ?? [],
       stop: repo.stopCommands ?? [],
-    }),
+    })}`,
   };
 }
 
