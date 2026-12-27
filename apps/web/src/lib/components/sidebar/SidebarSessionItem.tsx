@@ -231,7 +231,7 @@ export function SidebarSessionItem({
   const statusLeading =
     app !== undefined && !isAwaitingAnswer && !isExecuting ? (
       <span className={SESSIONS_LEADING_SLOT} title={repoDisplayLabel(app)}>
-        <AppLogo repo={app} size={14} />
+        <AppLogo repo={app} size={18} />
       </span>
     ) : showLeading ? (
     <SessionStatusLeading
