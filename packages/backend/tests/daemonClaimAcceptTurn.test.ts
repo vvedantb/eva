@@ -1,8 +1,8 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { openSessionChatTurn } from "../convex/_chat/turnStore";
+import { closeOpenTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
 import { TURN_RUNNING_LEASE_MS } from "../convex/_chat/turnLease";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
@@ -59,8 +59,8 @@ test("moving an existing roster preserves reports, late updates and stop request
   expect((await poll()).stopTaskToolUseIds).toEqual([]);
 }, TIMEOUT_MS);
 
-async function createStagedTurnFixture() {
-  const t = convexTest(schema, modules);
+async function createStagedTurnFixture(daemonPrompt?: string) {
+  const t = convexTest({ schema, modules, transactionLimits: true });
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert("users", { clerkId: CLERK_ID });
     const repoId = await ctx.db.insert("githubRepos", {
@@ -72,6 +72,7 @@ async function createStagedTurnFixture() {
       repoId,
       userId,
       title: "Claim gate test",
+      planContent: daemonPrompt ? "x".repeat(16_000) : undefined,
       status: "active",
     });
     const chatId = await ctx.db.insert("sessionChats", {
@@ -90,13 +91,14 @@ async function createStagedTurnFixture() {
       sessionId,
       streamingEntityId: String(chatId),
       placeholderMessageId,
-      prompt: PROMPT,
+      prompt: daemonPrompt ?? PROMPT,
+      daemonPrompt,
       model: MODEL,
       repoId,
     });
     await ctx.db.patch(chatId, {
       pendingTurn: {
-        prompt: PROMPT,
+        prompt: daemonPrompt === undefined ? PROMPT : undefined,
         requestedAt: Date.now(),
         turnId,
         model: MODEL,
@@ -222,7 +224,62 @@ describe("a daemon only takes the running lease when it is idle", () => {
   );
 });
 
+test("only a live claim reads the large prompt and closing releases it", async () => {
+  const prompt = "x".repeat(64_000);
+  const { t, chatId } = await createStagedTurnFixture(prompt);
+  const claim = (claimId: string, acceptTurn = true) =>
+    t.run(async (ctx) => {
+      const result = await ctx.runMutation(api.sessionWorkflow.claimPendingTurn, {
+        chatId, model: MODEL, claimId, acceptTurn,
+      });
+      const { bytesRead, bytesWritten } = await ctx.meta.getTransactionMetrics();
+      return { result, read: bytesRead.used, written: bytesWritten.used };
+    });
+
+  const busy = await claim("busy", false);
+  expect(busy.result.prompt).toBeNull();
+  expect(busy.read + busy.written).toBeLessThan(3_000);
+
+  const first = await claim("delivery");
+  expect(first.result.prompt).toBe(prompt);
+  expect(first.read + first.written).toBeLessThan(prompt.length + 4_000);
+  const recovery = await t.mutation(internal.sessionWorkflow.restageOpenTurn, { chatId });
+  expect(recovery.restaged).toBe(false);
+  const replay = await claim("delivery");
+  expect(replay.result).toEqual(first.result);
+  expect(replay.written).toBe(0);
+
+  const ack = await claim("next");
+  expect(ack.result.prompt).toBeNull();
+  expect(ack.read + ack.written).toBeLessThan(2_000);
+  await t.run(async (ctx) => {
+    await closeOpenTurn(ctx, chatId, "cancelled");
+    expect(await ctx.db.query("daemonTurnPrompts").first()).toBeNull();
+  });
+}, TIMEOUT_MS);
+
 describe("the signal a warm daemon waits on", () => {
+  test("setup blocks only its own turn and never blocks stop signals", async () => {
+    const { t, sessionId, chatId } = await createStagedTurnFixture();
+    await t.run(async ({ db }) => {
+      const session = await db.get(sessionId);
+      if (!session) throw new Error("Missing session");
+      await insertStandaloneSession(db, {
+        repoId: session.repoId, userId: session.userId, title: "Sibling",
+        status: "active", sandboxSetupPending: true,
+      });
+      await db.patch(sessionId, { sandboxSetupPending: true });
+    });
+    const pending = () => t.query(api.sessionWorkflow.hasPendingClaim, { chatId });
+    const claim = () => t.mutation(api.sessionWorkflow.claimPendingTurn, { chatId, model: MODEL });
+    expect(await pending()).toBe(true);
+    expect(await claim()).toMatchObject({ prompt: null, cancelRequested: true });
+    expect(await pending()).toBe(false);
+    await t.run(({ db }) => db.patch(sessionId, { sandboxSetupPending: undefined }));
+    expect(await pending()).toBe(true);
+    expect((await claim()).prompt).toBe(PROMPT);
+  }, TIMEOUT_MS);
+
   test(
     "is true while a claim would hand something over, and false once drained",
     async () => {

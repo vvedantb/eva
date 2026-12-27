@@ -116,6 +116,7 @@ type OpenTurnFields = {
   steeredBy?: Id<"users">[];
   taskRun?: Doc<"turns">["taskRun"];
   prompt?: string;
+  daemonPrompt?: string;
   attachmentStorageIds?: Id<"_storage">[];
   model: Doc<"turns">["model"];
   sandboxId?: string;
@@ -163,7 +164,10 @@ export async function openTurn(
     askedBy: params.askedBy,
     askedInPerson: params.askedInPerson ?? false,
     steeredBy: params.steeredBy,
-    prompt: params.prompt,
+    promptKind: turnPromptKind(params.prompt),
+    daemonPromptId: params.daemonPrompt === undefined
+      ? undefined
+      : await ctx.db.insert("daemonTurnPrompts", { prompt: params.daemonPrompt }),
     attachmentStorageIds: params.attachmentStorageIds,
     model: params.model,
     sandboxId: params.sandboxId,
@@ -204,7 +208,7 @@ export async function claimStagedTurn(
   ctx: MutationCtx,
   turnId: Id<"turns">,
 ): Promise<
-  | { status: "leased"; lease: TurnLeaseIdentity }
+  | { status: "leased"; lease: TurnLeaseIdentity; turn: Doc<"turns"> }
   | { status: "drop" }
   | { status: "busy" }
 > {
@@ -213,20 +217,19 @@ export async function claimStagedTurn(
     return { status: "drop" };
   }
   const lease = await acquireTurnLease(ctx, turn, "running");
-  return lease === null ? { status: "busy" } : { status: "leased", lease };
+  return lease === null ? { status: "busy" } : { status: "leased", lease, turn };
 }
 
-/** True while this lease is the one running its turn. */
-export async function holdsRunningLease(
+export async function runningLeaseTurn(
   ctx: MutationCtx,
   lease: TurnLeaseIdentity,
-): Promise<boolean> {
+): Promise<Doc<"turns"> | null> {
   const turn = await ctx.db.get(lease.turnId);
   return (
     turn?.open === true &&
     turn.state === "running" &&
     turn.leaseGeneration === lease.leaseGeneration
-  );
+  ) ? turn : null;
 }
 
 export async function bindTurnWorkflow(
@@ -426,11 +429,14 @@ export async function closeTurn(
   const closed = {
     state,
     open: false,
+    daemonPromptId: undefined,
+    prompt: undefined,
     activityId: undefined,
     pendingActivity: undefined,
     finishedAt,
     ...(patch.error !== undefined ? { error: patch.error } : {}),
   };
+  if (current.daemonPromptId) await ctx.db.delete(current.daemonPromptId);
   if (current.activityId) await ctx.db.delete(current.activityId);
   if (current.pendingActivity) await ctx.db.delete(current.pendingActivity.id);
   await ctx.db.patch(turn._id, closed);

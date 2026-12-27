@@ -240,6 +240,7 @@ const schema = defineSchema({
     .index("by_parent_and_order", ["parentId", "order"])
     .index("by_parent_and_reply_to_and_order", ["parentId", "replyTo", "order"]),
   sessions: defineTable(sessionFields)
+    .index("by_repo_setup_pending", ["repoId", "sandboxSetupPending"])
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
@@ -339,6 +340,7 @@ const schema = defineSchema({
   })
     .index("by_repo_unasked", ["repoId", "unasked"])
     .index("by_session", ["sessionId"]),
+  daemonTurnPrompts: defineTable({ prompt: v.string() }),
   turns: defineTable(turnFields)
     .index("by_entity_open", ["entityId", "open"])
     .index("by_session_open", ["sessionId", "open", "activityId"])

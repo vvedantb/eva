@@ -403,6 +403,7 @@ const foldedActivity = v.optional(v.object({
 }));
 
 export const turnFields = {
+  daemonPromptId: v.optional(v.id("daemonTurnPrompts")),
   pendingActivity: foldedActivity,
   promptKind: v.optional(v.union(v.literal("wake"), v.literal("continue"))),
   activityId: v.optional(v.id("openTurnActivity")),
@@ -442,8 +443,9 @@ export const coordinatorContextValidator = v.object({
   taskBriefHash: v.optional(v.string()),
 });
 
+/** Only older staged turns and outstanding receipts carry their `prompt` inline. */
 export const pendingTurnFields = {
-  prompt: v.string(),
+  prompt: v.optional(v.string()),
   requestedAt: v.number(),
   turnId: v.optional(v.id("turns")),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
@@ -470,7 +472,7 @@ export const lastClaimValidator = v.object({
   cancelRequested: v.boolean(),
   turn: v.optional(
     v.object({
-      prompt: v.string(),
+      prompt: v.optional(v.string()),
       attachmentUrls: v.array(v.string()),
       turnId: v.id("turns"),
       leaseGeneration: v.number(),

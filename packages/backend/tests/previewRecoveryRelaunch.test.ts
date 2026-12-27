@@ -108,6 +108,27 @@ test("the login guard takes the public port before an app that wants it starts",
   expect(sandbox.started).toEqual(["login guard", "app"]);
 });
 
+test("an agent that finds the app running gets the login guard back when it is gone", async () => {
+  const t = convexTest(schema, modules);
+  const repoId = await chatWithApp(t, 3000);
+  const start = () =>
+    t.action(internal.mcp.chatSelfNodeActions.startDevServer, {
+      repoId,
+      sandboxId: SANDBOX_ID,
+      ownerKey: "session-relaunch",
+      devPort: 3000,
+      devCommand: "pnpm dev",
+      rootDirectory: "",
+      restart: false,
+    });
+  Object.assign(sandbox, { listening: true });
+  expect(await start()).toEqual({ started: true, listenPort: LISTEN_PORT, alreadyRunning: true });
+  expect(sandbox.started).toEqual(["login guard"]);
+  Object.assign(sandbox, { publicPort: "busy", started: [] });
+  await start();
+  expect(sandbox.started).toEqual([]);
+});
+
 test("an app on another port, or a program on the public port, is left alone", async () => {
   const onOtherPort = convexTest(schema, modules);
   await openPreview(onOtherPort, await chatWithApp(onOtherPort, 5173), 5173);

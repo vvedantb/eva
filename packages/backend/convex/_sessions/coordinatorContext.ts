@@ -124,13 +124,10 @@ export function childContextBlocks(
 export async function deliveredContext(
   ctx: QueryCtx,
   delivered: HeldContext | undefined,
-  turnId: Id<"turns"> | undefined,
+  placeholderMessageId: Id<"messages"> | undefined,
 ): Promise<Pick<Doc<"sessionChats">, "coordinatorContext">> {
   if (delivered === undefined) return { coordinatorContext: undefined };
-  const turn = turnId === undefined ? null : await ctx.db.get(turnId);
-  const reply = turn?.placeholderMessageId
-    ? await ctx.db.get(turn.placeholderMessageId)
-    : null;
+  const reply = placeholderMessageId ? await ctx.db.get(placeholderMessageId) : null;
   return {
     coordinatorContext: { ...delivered, fromTime: reply?._creationTime ?? 0 },
   };

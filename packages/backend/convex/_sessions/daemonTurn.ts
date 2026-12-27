@@ -1,14 +1,38 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import type { AIModel, ModelTraitsExecutionArgs } from "../validators";
+import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import type { AIModel } from "../validators";
 import { sessionChatPersistenceId } from "../_sessionChats/helpers";
 import { SESSION_TOOLS } from "./sessionPrompt";
 import type { HeldContext } from "./coordinatorContext";
-import { sessionAccountHolder } from "../_projects/projectAccount";
+
+/** The lease owns the prompt until close, so lost replies can replay it verbatim. */
+export async function readDaemonPrompt(
+  db: DatabaseReader,
+  turn: Doc<"turns">,
+  inline: string | undefined,
+): Promise<string> {
+  if (inline !== undefined) return inline;
+  const body = turn.daemonPromptId ? await db.get(turn.daemonPromptId) : null;
+  if (!body) throw new Error("Missing staged daemon prompt");
+  return body.prompt;
+}
+
+export async function restageDaemonPrompt(
+  ctx: MutationCtx,
+  turn: Doc<"turns">,
+  prompt: string,
+): Promise<void> {
+  if (turn.daemonPromptId) {
+    await ctx.db.replace(turn.daemonPromptId, { prompt });
+    return;
+  }
+  const daemonPromptId = await ctx.db.insert("daemonTurnPrompts", { prompt });
+  await ctx.db.patch(turn._id, { daemonPromptId });
+}
 
 export function buildDaemonPendingTurn(turn: {
-  prompt: string;
+  daemonLaunch: DaemonLaunch;
   turnId: Id<"turns">;
   model: AIModel;
   attachmentStorageIds?: Id<"_storage">[];
@@ -16,7 +40,7 @@ export function buildDaemonPendingTurn(turn: {
   awaitingBranch: boolean;
 }): NonNullable<Doc<"sessionChats">["pendingTurn"]> {
   return {
-    prompt: turn.prompt,
+    daemonLaunch: turn.daemonLaunch,
     requestedAt: Date.now(),
     turnId: turn.turnId,
     attachmentStorageIds: turn.attachmentStorageIds,
@@ -32,29 +56,11 @@ export async function scheduleChatDaemonPrewarm(
   params: {
     session: Doc<"sessions">;
     chat: Doc<"sessionChats">;
-    userId: Id<"users">;
     model: AIModel;
-    launchTraits: ModelTraitsExecutionArgs;
-    providerAccountId?: Id<"userProviderAccounts">;
+    daemonLaunch: DaemonLaunch;
   },
 ): Promise<void> {
-  const { session, chat } = params;
-  const daemonLaunch = {
-    userId: params.userId,
-    ...params.launchTraits,
-    providerAccountId: params.providerAccountId,
-    credentialOwnerUserId: await sessionAccountHolder(
-      ctx.db,
-      session,
-      params.providerAccountId,
-    ),
-  };
-  const staged = await ctx.db.get(chat._id);
-  if (staged?.pendingTurn) {
-    await ctx.db.patch(chat._id, {
-      pendingTurn: { ...staged.pendingTurn, daemonLaunch },
-    });
-  }
+  const { session, chat, daemonLaunch } = params;
   if (!session.sandboxId) return;
   await ctx.scheduler.runAfter(
     0,

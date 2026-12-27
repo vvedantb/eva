@@ -344,9 +344,11 @@ describe("quick task chat routing", () => {
       );
       expect(await chatState(f)).toMatchObject({ turns: 1 });
       expect(await quietRows(f)).toBe(1);
-      const prompt = await f.t.run(
-        async (ctx) => (await ctx.db.get(f.chatId))?.pendingTurn?.prompt ?? "",
-      );
+      const { prompt } = await f.author.mutation(api.sessionWorkflow.claimPendingTurn, {
+        chatId: f.chatId,
+        model: DEFAULT_AI_MODEL,
+      });
+      if (!prompt) throw new Error("Expected a daemon turn");
       expect(prompt).toContain(PEOPLE_SAID_HEADING);
       expect(prompt).toContain("Ana Author, ");
       expect(prompt).toContain("can you check the copy?");
@@ -411,17 +413,20 @@ describe("project chat: Eva answers only @Eva once more than one person posted",
 
       await post(f, AUTHOR, `${EVA} plan what we agreed`);
       expect(await chatState(f)).toMatchObject({ assistants: 2, turns: 1 });
-      const { chat, eva } = await f.t.run(async (ctx) => ({
-        chat: await ctx.db.get(f.chatId),
-        eva: (
+      const eva = await f.t.run(async (ctx) =>
+        (
           await ctx.db
             .query("messages")
             .withIndex("by_parent", (q) => q.eq("parentId", f.chatId))
             .collect()
         ).filter((row) => row.role === "assistant"),
-      }));
+      );
       expect(eva.every((row) => row.replyTo === undefined)).toBe(true);
-      const prompt = chat?.pendingTurn?.prompt ?? "";
+      const { prompt } = await f.author.mutation(api.sessionWorkflow.claimPendingTurn, {
+        chatId: f.chatId,
+        model: DEFAULT_AI_MODEL,
+      });
+      if (!prompt) throw new Error("Expected a daemon turn");
       expect(prompt).toContain(PEOPLE_SAID_HEADING);
       expect(prompt).toContain("Ana Author, ");
       expect(prompt).toContain("Tom Mate, ");

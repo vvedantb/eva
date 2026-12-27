@@ -301,7 +301,7 @@ describe("live agent output follows the entity's read rule", () => {
         ).toBeNull();
         const live = await f.mate.query(api.streaming.live, { entityId });
         expect(live?.currentContent, entityId).toBe("secret output");
-        expect(live?.chunkIds.length).toBe(2);
+        expect(live?.chunkIds.length).toBe(4);
         const steps: string[] = [];
         for (const chunkId of live?.chunkIds ?? []) {
           expect(await f.stranger.query(api.streaming.steps, { chunkId })).toBeNull();
