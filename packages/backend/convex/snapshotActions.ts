@@ -14,6 +14,7 @@ import {
   backgroundLaunchLine,
   execHandle,
   getSandboxHandle,
+  startupLinesWithRetry,
 } from "./_sandbox_runtime/helpers";
 import {
   createSandboxAndPrepareRepo,
@@ -323,10 +324,13 @@ export const launchSeedRun = internalAction({
     const runsConvex = (backgroundCommands ?? []).some(isConvexBackendCommand);
     if (runsConvex) lines.push(...buildConvexBackendWatchdogLines("/tmp/repo"));
     lines.push('echo "SEEDRUN-STAGE:startup-post-daemon"');
+    const daemons = (backgroundCommands ?? []).flatMap((command, i) =>
+      isConvexBackendCommand(command) ? [] : [i],
+    );
     (startupCommands ?? []).forEach((command, i) => {
-      lines.push(
-        `( ${command} ) ${orGiveUp(`startup-post-${i}`)}`,
-      );
+      const step = `startup-post-${i}`;
+      if (onComputer) lines.push(...startupLinesWithRetry({ step, command, daemons }));
+      else lines.push(`( ${command} ) ${orGiveUp(step)}`);
     });
     lines.push('echo "SEEDRUN-STAGE:seed-commands"');
     args.seedCommands.forEach((command, i) => {
