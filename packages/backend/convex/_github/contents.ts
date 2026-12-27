@@ -22,6 +22,11 @@ const fileContentsSchema = z.object({
 
 const requestErrorSchema = z.object({ status: z.number() });
 
+const treeSchema = z.object({
+  truncated: z.boolean(),
+  tree: z.array(z.object({ path: z.string(), type: z.string() })),
+});
+
 type FileAtRefArgs = {
   owner: string;
   name: string;
@@ -88,4 +93,46 @@ export async function readFileBytesAtRef(
 ): Promise<Uint8Array | null> {
   const file = await fetchFileAtRef(octokit, args);
   return file.kind === "file" ? file.bytes : null;
+}
+
+export type BranchFiles =
+  | { kind: "missing-branch" }
+  | { kind: "truncated" }
+  | { kind: "listed"; paths: ReadonlySet<string> };
+
+/** Every file path on `branch`. */
+export async function listBranchFiles(
+  octokit: InstallationOctokit,
+  args: { owner: string; name: string; branch: string },
+): Promise<BranchFiles> {
+  const repo = { owner: args.owner, repo: args.name };
+  let treeSha: string;
+  try {
+    const res = await octokit.rest.repos.getBranch({
+      ...repo,
+      branch: args.branch,
+    });
+    treeSha = res.data.commit.commit.tree.sha;
+  } catch (error) {
+    const parsed = requestErrorSchema.safeParse(error);
+    if (parsed.success && parsed.data.status === 404) {
+      return { kind: "missing-branch" };
+    }
+    throw error;
+  }
+  const res = await octokit.rest.git.getTree({
+    ...repo,
+    tree_sha: treeSha,
+    recursive: "1",
+  });
+  const listing = treeSchema.parse(res.data);
+  if (listing.truncated) return { kind: "truncated" };
+  return {
+    kind: "listed",
+    paths: new Set(
+      listing.tree
+        .filter((entry) => entry.type === "blob")
+        .map((entry) => entry.path),
+    ),
+  };
 }

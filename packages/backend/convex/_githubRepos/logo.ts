@@ -6,6 +6,7 @@ import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { authMutation, getRepoWithAccess } from "../functions";
+import { LIST_LIMIT } from "../_shared/readLimits";
 
 const ICON_PATHS = [
   "public/favicon.svg",
@@ -25,7 +26,13 @@ const ICON_PATHS = [
   "favicon.svg",
   "favicon.png",
   "favicon.ico",
+  "assets/icon.svg",
+  "assets/icon.png",
+  "assets/favicon.svg",
+  "assets/favicon.png",
 ];
+
+const SUB_APP_DIRECTORIES = ["apps/web", "apps/mobile", "web", "site"];
 
 const ICON_FILE_NAMES = new Set([
   ...ICON_PATHS.map((path) => path.split("/").pop()),
@@ -54,7 +61,7 @@ export function logoContentType(path: string): string | null {
   return CONTENT_TYPES[ext] ?? null;
 }
 
-function joinPath(root: string | undefined, path: string): string {
+export function joinPath(root: string | undefined, path: string): string {
   return root ? `${root}/${path}` : path;
 }
 
@@ -70,11 +77,26 @@ function declaredIconHrefs(indexHtml: string): string[] {
 }
 
 /**
- * Repo paths to try, best first: icons `index.html` declares, then common
- * favicon paths under the app's root, then the same paths at the repo root.
+ * Directories to search for an icon, best first: the app's root, the sub-apps
+ * under it, then the repo root. `undefined` is the repo root.
  */
-export function logoCandidatePaths(
+export function logoSearchRoots(
   rootDirectory: string | undefined,
+): Array<string | undefined> {
+  const subApps = SUB_APP_DIRECTORIES.map((directory) =>
+    joinPath(rootDirectory, directory),
+  );
+  return rootDirectory
+    ? [rootDirectory, ...subApps, undefined]
+    : [undefined, ...subApps];
+}
+
+/**
+ * Paths to try in one search root, best first: icons its `index.html` declares,
+ * then common favicon paths.
+ */
+export function logoRootCandidatePaths(
+  root: string | undefined,
   indexHtml: string | null,
 ): string[] {
   const declared = (indexHtml ? declaredIconHrefs(indexHtml) : []).flatMap(
@@ -82,18 +104,12 @@ export function logoCandidatePaths(
       if (/^([a-z]+:|\/\/)/i.test(href)) return [];
       const clean = href.split(/[?#]/)[0]?.replace(/^\.\//, "") ?? "";
       if (!clean) return [];
-      if (!clean.startsWith("/")) return [joinPath(rootDirectory, clean)];
+      if (!clean.startsWith("/")) return [joinPath(root, clean)];
       const absolute = clean.slice(1);
-      return [
-        joinPath(rootDirectory, `public/${absolute}`),
-        joinPath(rootDirectory, absolute),
-      ];
+      return [joinPath(root, `public/${absolute}`), joinPath(root, absolute)];
     },
   );
-  const roots = rootDirectory ? [rootDirectory, undefined] : [undefined];
-  const common = roots.flatMap((root) =>
-    ICON_PATHS.map((path) => joinPath(root, path)),
-  );
+  const common = ICON_PATHS.map((path) => joinPath(root, path));
   return [...new Set([...declared, ...common])].filter(
     (path) => logoContentType(path) !== null,
   );
@@ -187,5 +203,35 @@ export const refreshLogo = authMutation({
     await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
     await scheduleLogoSync(ctx, [args.repoId]);
     return null;
+  },
+});
+
+/**
+ * One-off backfill: resync the logo of every connected repo, or of one team's.
+ * Spaced out to stay inside GitHub's rate limit.
+ */
+export const syncAllLogos = internalMutation({
+  args: { teamId: v.optional(v.id("teams")) },
+  returns: v.object({ scheduled: v.number() }),
+  handler: async (ctx, args) => {
+    const { teamId } = args;
+    const repos = await (
+      teamId
+        ? ctx.db
+            .query("githubRepos")
+            .withIndex("by_team", (q) => q.eq("teamId", teamId))
+        : ctx.db.query("githubRepos")
+    ).take(LIST_LIMIT);
+    const targets = repos.filter(
+      (repo) => repo.connected !== false && repo.hidden !== true,
+    );
+    for (const [index, repo] of targets.entries()) {
+      await ctx.scheduler.runAfter(
+        index * 2000,
+        internal._githubRepos.logoSync.syncLogo,
+        { repoId: repo._id },
+      );
+    }
+    return { scheduled: targets.length };
   },
 });
