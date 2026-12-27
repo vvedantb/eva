@@ -6,6 +6,8 @@ on:
   pull_request:
     paths:
       - "packages/backend/computer-setup/**"
+      - "packages/backend/computer-runner/link.ts"
+      - "packages/backend/convex/_computers/runnerPath.ts"
       - "packages/backend/convex/_computers/setupScript.ts"
       - ".github/workflows/computer-setup.yml"
 

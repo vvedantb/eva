@@ -1,8 +1,9 @@
 import { PROGRESS_PATH, RUNNER_PATH, SETUP_PATH_PREFIX } from "../../convex/_computers/runnerPath";
-import { setupCommands, setupScript } from "../../convex/_computers/setupScript";
+import { expiredSetupScript, setupCommands, setupScript } from "../../convex/_computers/setupScript";
 
-const PORT = 8787;
+const PORT = Number(process.env.FAKE_EVA_PORT ?? 8787);
 const [address = "127.0.0.1", mode, system, letter = "a"] = process.argv.slice(2);
+const REMOVED_DURING_SETUP = "c";
 const siteUrl = `http://${address}:${PORT}`;
 const token = letter.repeat(64);
 
@@ -11,35 +12,23 @@ if (mode === "command") {
   process.exit(0);
 }
 
-const RUNNER = `
-const { existsSync, writeFileSync } = await import("node:fs");
-const { request } = await import("node:http");
-const { hostname } = await import("node:os");
-const site = process.env.EVA_SITE;
-const docker = (method, path) => new Promise((resolve, reject) => {
-  request({ socketPath: "/var/run/docker.sock", method, path }, (answer) => resolve(answer.statusCode))
-    .on("error", reject).end();
+const built = await Bun.build({
+  entrypoints: [`${import.meta.dir}/fakeRunner.ts`],
+  target: "node",
 });
-const query = "?docker=" + (await docker("GET", "/version")) + "&eva=" + existsSync("/eva");
-await fetch(site + "/started" + query, { method: "POST" });
-while (!(await (await fetch(site + "/state")).json()).removed) {
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-}
-writeFileSync("/eva/removed", "");
-await docker("DELETE", "/containers/" + hostname() + "?force=true");
-`;
+const runner = await built.outputs[0]?.text();
 
-const state = { progress: Array<string>(), starts: Array<string>(), removed: false };
+const state = { progress: Array<string>(), starts: 0, removed: false };
 
 Bun.serve({
   hostname: "0.0.0.0",
   port: PORT,
   async fetch(request) {
-    const { pathname, search } = new URL(request.url);
+    const { pathname } = new URL(request.url);
     if (pathname === "/state") return Response.json(state);
-    if (pathname === RUNNER_PATH) return new Response(RUNNER);
+    if (pathname === RUNNER_PATH) return new Response(runner);
     if (pathname === "/started") {
-      state.starts.push(search);
+      state.starts += 1;
       return new Response();
     }
     if (pathname === "/remove") {
@@ -47,14 +36,18 @@ Bun.serve({
       return new Response();
     }
     const given = request.headers.get("authorization")?.replace("Bearer ", "") ?? "";
-    if (!/^[ab]{64}$/.test(given)) return new Response("No token", { status: 401 });
+    if (!/^[abc]{64}$/.test(given)) return new Response("No token", { status: 401 });
     if (pathname === PROGRESS_PATH) {
       const text = await request.text();
       console.log(`progress ${text}`);
       state.progress.push(text);
       return new Response();
     }
-    const script = setupScript(pathname.replace(SETUP_PATH_PREFIX, ""), {
+    const name = pathname.replace(SETUP_PATH_PREFIX, "");
+    if (name === "wsl" && given.startsWith(REMOVED_DURING_SETUP)) {
+      return new Response(expiredSetupScript(name));
+    }
+    const script = setupScript(name, {
       cloudUrl: siteUrl,
       siteUrl,
       token: given,
