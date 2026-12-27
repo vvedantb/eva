@@ -1,10 +1,12 @@
 import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
+import { DEFAULT_SANDBOX_PROVIDER } from "@eva/shared";
 import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import {
   authQuery,
+  hasChatParentAccess,
   hasRepoAccess,
   hasSessionAccess,
   hasTaskAccess,
@@ -45,6 +47,8 @@ import { displayStatus } from "@eva/shared/taskMeta";
 import { asksPerson } from "./review";
 import { asWorkSession } from "./record";
 import { taskStatusValidator } from "../_validators/enums";
+import { computerFields, sandboxProviderValidator } from "../_validators/tableFields";
+import { sandboxProviderOf } from "../_sandbox/sandboxRef";
 import {
   chatSeedSettings,
   chatSeedValidator,
@@ -329,6 +333,55 @@ export const recordStatus = authQuery({
     if (!(await hasSessionAccess(ctx.db, session, ctx.userId))) return null;
     const work = asWorkSession(session);
     return work ? displayStatus(work) : null;
+  },
+});
+
+/**
+ * The machine a chat runs on, or would start on. A project's is that of its
+ * coordinator chat.
+ */
+export const machine = authQuery({
+  args: { id: v.union(v.id("sessions"), v.id("projects")) },
+  returns: v.union(
+    v.object({ kind: v.literal("cloud"), provider: sandboxProviderValidator }),
+    v.object({
+      kind: v.literal("computer"),
+      computer: v.union(
+        v.object({
+          name: v.string(),
+          setup: computerFields.setup,
+          lastSeenAt: computerFields.lastSeenAt,
+        }),
+        v.null(),
+      ),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.id);
+    if (!row || !(await hasChatParentAccess(ctx.db, row, ctx.userId))) return null;
+    const session =
+      "rawInput" in row ? await findCoordinatorSession(ctx.db, row._id) : row;
+    if (session?.computerId !== undefined) {
+      const computer = await ctx.db.get(session.computerId);
+      return {
+        kind: "computer" as const,
+        computer: computer && {
+          name: computer.name,
+          setup: computer.setup,
+          lastSeenAt: computer.lastSeenAt,
+        },
+      };
+    }
+    const current = session?.sandboxId && sandboxProviderOf(session.sandboxId);
+    if (current && current !== "computer") {
+      return { kind: "cloud" as const, provider: current };
+    }
+    const repo = await ctx.db.get(row.repoId);
+    return {
+      kind: "cloud" as const,
+      provider: repo?.sandboxProvider ?? DEFAULT_SANDBOX_PROVIDER,
+    };
   },
 });
 

@@ -111,6 +111,7 @@ export {
   DEFAULT_SANDBOX_PROVIDER,
   SANDBOX_PROVIDER_OPTIONS,
   type SandboxProviderKind,
+  sandboxProviderLabel,
 } from "./sandboxProvider";
 export {
   DEFAULT_PREVIEW_PORT,

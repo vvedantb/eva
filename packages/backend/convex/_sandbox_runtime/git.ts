@@ -40,7 +40,7 @@ import {
   SNAPSHOT_SANDBOX_READY_TIMEOUT_SECONDS,
   DEFAULT_SANDBOX_READY_TIMEOUT_SECONDS,
   RESUME_READY_TIMEOUT_SECONDS,
-  bootstrapVercelDocker,
+  bootstrapDocker,
   ensureSandboxRunning,
   withTimeout,
   workspaceDirShell,
@@ -1781,7 +1781,7 @@ export async function createSandboxAndPrepareRepo(
         const dockerReady = runLoggedGitStep(
           "createSandbox.bootstrapDocker",
           createdSandbox.id,
-          () => bootstrapVercelDocker(createdSandbox),
+          () => bootstrapDocker(createdSandbox),
         );
         if (!deferDocker) await dockerReady;
         if (gitAccess.kind === "none") {

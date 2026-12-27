@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "bun:test";
 import {
   EVA_ENV_FILE,
@@ -37,4 +41,27 @@ test("ensureEvaEnvInteractiveHookScript installs profile.d and bashrc hooks", ()
   expect(script).not.toMatch(/do\s*;/);
   const withSourcePrefix = `${EVA_ENV_SOURCE_CMD}; ${script}`;
   expect(withSourcePrefix).not.toMatch(/do\s*;/);
+});
+
+test("a new shell's prompt says eva in place of the Linux user and host, also after a second start", () => {
+  const home = mkdtempSync(join(tmpdir(), "eva-prompt-"));
+  try {
+    const rc = join(home, ".bashrc");
+    writeFileSync(rc, "PS1='[\\u@\\h \\w]\\$ '\n");
+    writeFileSync(join(home, "sudo"), "#!/bin/sh\ncat >/dev/null </dev/null\n", { mode: 0o755 });
+    const run = (...args: string[]) =>
+      execFileSync("bash", args, {
+        env: { HOME: home, PATH: `${home}:${process.env.PATH}` },
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    run("-c", ensureEvaEnvInteractiveHookScript());
+    const once = readFileSync(rc, "utf8");
+    run("-c", ensureEvaEnvInteractiveHookScript());
+    expect(readFileSync(rc, "utf8")).toBe(once);
+    expect(run("--rcfile", rc, "-ic", 'printf %s "$PS1"')).toBe("[eva \\w]\\$ ");
+    expect(run("-c", `set -euo pipefail; unset PS1; . ${rc}; echo ok`)).toBe("ok\n");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

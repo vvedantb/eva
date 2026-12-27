@@ -6,6 +6,7 @@ export {
   getByNumId,
   getFirstMessagePreview,
   recordStatus,
+  machine,
   getForkLinks,
   canOpen,
   countActive,

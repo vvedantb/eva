@@ -48,9 +48,9 @@ import {
   startSessionServices,
 } from "./devServer";
 import {
-  launchDevServerInVercelConsole,
-  launchLinkedRepoDevServerInVercelConsole,
-} from "../_pty/launchDevServerInVercelConsole";
+  launchDevServerInConsole,
+  launchLinkedRepoDevServerInConsole,
+} from "../_pty/launchDevServerInConsole";
 import {
   prewarmSessionChatDaemon,
   runStartupCommandsDirect,
@@ -81,7 +81,7 @@ export async function launchPreviewDevServer(
     devPort,
     devCommand,
   );
-  await launchDevServerInVercelConsole(
+  await launchDevServerInConsole(
     handle,
     ownerKey,
     resolved.devCommand,
@@ -875,7 +875,7 @@ async function prepareSessionSandboxInternal(
               "reuseSessionSandbox.launchLinkedRepoDevServer",
               `${sandboxDetails}, linkedRepo=${linkedRow.name}`,
               () =>
-                launchLinkedRepoDevServerInVercelConsole(
+                launchLinkedRepoDevServerInConsole(
                   handle,
                   `${sandboxOwnerKey({ kind: "session", sessionId: args.sessionId })}-${linkedRow.name}`,
                   linkedRow.path,

@@ -30,7 +30,7 @@ import {
   setupBranch,
   writeBranchPublishPolicy,
 } from "../../convex/_sandbox_runtime/git";
-import { bootstrapVercelDocker } from "../../convex/_sandbox_runtime/helpers";
+import { bootstrapDocker } from "../../convex/_sandbox_runtime/helpers";
 import { isSandboxGoneError } from "../../convex/_sandbox_runtime/sandboxErrors";
 import { ensureSwapFile, releaseSwapFile } from "../../convex/_sandbox_runtime/swap";
 
@@ -155,7 +155,7 @@ async function commands(handle: SandboxHandle) {
     return (on.includes("enabled") && off.includes("released")) || `${on} | ${off}`;
   });
   await expect("docker runs without sudo", async () => {
-    if (!(await bootstrapVercelDocker(handle))) return "docker did not start";
+    if (!(await bootstrapDocker(handle))) return "docker did not start";
     return (await out(handle, "docker run --rm hello-world 2>&1", 90)).includes("Hello from Docker");
   });
 }

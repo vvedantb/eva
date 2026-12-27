@@ -25,7 +25,7 @@ function consoleLaunchScriptPath(sessionName: string): string {
   return `/tmp/eva-console-dev-${sessionName}.sh`;
 }
 
-export async function launchDevServerInVercelConsole(
+export async function launchDevServerInConsole(
   handle: SandboxHandle,
   ownerKey: string,
   devCommand: string,
@@ -48,7 +48,7 @@ export async function launchDevServerInVercelConsole(
   ).output.trim();
   if (portBusy === "busy") {
     console.log(
-      `[vercel] launchDevServerInVercelConsole: port ${port} already listening on ${handle.id}; skipping`,
+      `[sandbox] launchDevServerInConsole: port ${port} already listening on ${handle.id}; skipping`,
     );
     return;
   }
@@ -95,11 +95,11 @@ export async function launchDevServerInVercelConsole(
     { cwd: "/", timeoutSeconds: 10 },
   );
   console.log(
-    `[vercel] launchDevServerInVercelConsole: started in tmux ${sessionName} on ${handle.id} port=${port}`,
+    `[sandbox] launchDevServerInConsole: started in tmux ${sessionName} on ${handle.id} port=${port}`,
   );
 }
 
-export async function launchLinkedRepoDevServerInVercelConsole(
+export async function launchLinkedRepoDevServerInConsole(
   handle: SandboxHandle,
   ownerKey: string,
   dir: string,
@@ -107,7 +107,7 @@ export async function launchLinkedRepoDevServerInVercelConsole(
   devPort: number,
 ): Promise<void> {
   const fullDevCommand = `if [ -f .env.eva ]; then set -a; . ./.env.eva; set +a; fi; HOSTNAME=0.0.0.0 PORT=${devPort} ${devCommand}`;
-  await launchDevServerInVercelConsole(
+  await launchDevServerInConsole(
     handle,
     ownerKey,
     fullDevCommand,

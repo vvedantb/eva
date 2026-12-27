@@ -5,7 +5,7 @@ import type { SandboxHandle } from "../_sandbox/provider";
 import {
   ensureDockerDaemon,
   execHandle,
-  bootstrapVercelDocker,
+  bootstrapDocker,
   PREFER_OOM_KILL_LINE,
   workspaceDirShell,
 } from "./helpers";
@@ -173,7 +173,7 @@ export async function restoreSeededRuntimeState(
 
   const dockerReady =
     (await ensureDockerDaemon(sandbox)) ||
-    (await bootstrapVercelDocker(sandbox));
+    (await bootstrapDocker(sandbox));
   if (!dockerReady) {
     console.log(
       `[sandbox] restoreSeededRuntimeState: docker unavailable on ${sandbox.id}, skipping supabase dump restore (startup commands will bootstrap)`,

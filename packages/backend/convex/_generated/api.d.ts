@@ -304,7 +304,7 @@ import type * as _projects_taskTable from "../_projects/taskTable.js";
 import type * as _projects_title from "../_projects/title.js";
 import type * as _projects_turnEndWake from "../_projects/turnEndWake.js";
 import type * as _pty_consoleSessionName from "../_pty/consoleSessionName.js";
-import type * as _pty_launchDevServerInVercelConsole from "../_pty/launchDevServerInVercelConsole.js";
+import type * as _pty_launchDevServerInConsole from "../_pty/launchDevServerInConsole.js";
 import type * as _pty_owners from "../_pty/owners.js";
 import type * as _pty_sharedTerminal from "../_pty/sharedTerminal.js";
 import type * as _pullRequests_autoMerge from "../_pullRequests/autoMerge.js";
@@ -995,7 +995,7 @@ declare const fullApi: ApiFromModules<{
   "_projects/title": typeof _projects_title;
   "_projects/turnEndWake": typeof _projects_turnEndWake;
   "_pty/consoleSessionName": typeof _pty_consoleSessionName;
-  "_pty/launchDevServerInVercelConsole": typeof _pty_launchDevServerInVercelConsole;
+  "_pty/launchDevServerInConsole": typeof _pty_launchDevServerInConsole;
   "_pty/owners": typeof _pty_owners;
   "_pty/sharedTerminal": typeof _pty_sharedTerminal;
   "_pullRequests/autoMerge": typeof _pullRequests_autoMerge;

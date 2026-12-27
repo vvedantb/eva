@@ -14,6 +14,7 @@ import {
   UnreadDot,
 } from "@vvedantb/ui";
 import { AppLogo } from "@/lib/components/AppLogo";
+import { MachineLine } from "@/lib/components/computers/MachineLine";
 import { ProjectStageBadge } from "@/lib/components/projects/ProjectPhaseBadge";
 import { ProjectStageCounts } from "@/lib/components/projects/ProjectStageCounts";
 import { ProjectRenameDialog } from "@/lib/components/projects/ProjectRenameDialog";
@@ -160,12 +161,15 @@ export function SidebarProjectRow({
                   updatedAt={project.updatedAt}
                   userId={project.projectLead ?? project.userId}
                   details={
-                    status ? (
-                      <div className="flex flex-col items-start gap-2">
-                        <ProjectStageBadge stage={status.stage} />
-                        <ProjectStageCounts status={status} />
-                      </div>
-                    ) : null
+                    <div className="flex flex-col items-start gap-2">
+                      {status ? (
+                        <>
+                          <ProjectStageBadge stage={status.stage} />
+                          <ProjectStageCounts status={status} />
+                        </>
+                      ) : null}
+                      <MachineLine id={project._id} />
+                    </div>
                   }
                 >
                   <Link

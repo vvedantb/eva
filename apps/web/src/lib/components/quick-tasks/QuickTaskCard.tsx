@@ -46,6 +46,7 @@ import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { EntityNumLabel } from "@/lib/components/ui/EntityNumLabel";
 import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
+import { MachineLine } from "@/lib/components/computers/MachineLine";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -339,9 +340,12 @@ export function QuickTaskCard({
       createdAt={createdAt}
       userId={createdByUser?._id}
       details={
-        tagBadges && tagBadges.length > 0 ? (
-          <div className="flex flex-wrap gap-1">{tagBadges}</div>
-        ) : undefined
+        <div className="flex flex-col gap-2">
+          {tagBadges && tagBadges.length > 0 ? (
+            <div className="flex flex-wrap gap-1">{tagBadges}</div>
+          ) : null}
+          <MachineLine id={id} />
+        </div>
       }
     >
       {card}
