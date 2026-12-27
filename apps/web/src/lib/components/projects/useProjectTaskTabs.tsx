@@ -53,23 +53,22 @@ const TASK_TAB_DESCRIPTORS: {
   "task-preview": {
     value: "task-preview",
     label: "Preview",
-    icon: { kind: "component", Icon: IconWorld, ActiveIcon: IconWorldSolid },
+    icon: { Icon: IconWorld, ActiveIcon: IconWorldSolid },
   },
   "task-browser": {
     value: "task-browser",
     label: "Browser",
-    icon: { kind: "component", Icon: IconBrowser },
+    icon: { Icon: IconBrowser },
   },
   "task-review": {
     value: "task-review",
     label: "Review",
-    icon: { kind: "component", Icon: IconGitPullRequest },
+    icon: { Icon: IconGitPullRequest },
   },
   "task-files": {
     value: "task-files",
     label: "Files",
     icon: {
-      kind: "component",
       Icon: IconFileText,
       ActiveIcon: IconFileTextSolid,
     },

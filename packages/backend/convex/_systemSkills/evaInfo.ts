@@ -158,7 +158,7 @@ Tabs beside the chat:
 - Documents, Artifacts, Replies and Routines for this chat. Plan and Designs belong to \`/eva-plan\` and \`/eva-design\`.
 - Terminal: a panel below the workspace.
 - Editor, Computer and Files: turn them on in [Experimental](/settings/experimental).
-- Custom tabs for other ports: add them in [Tabs](${appSettings}/tabs).
+- Custom tabs for other ports: add them in [Tabs](${appSettings}/tabs), each with a name, a port and an icon you pick from a list.
 
 To change something on screen, use Select element in the Preview, write a comment and mention @Eva. A comment without @Eva is for the team only. Eva answers in the comment's thread and notifies the commenter; the chat shows the comment with her newest answer in one line. When one turn answers several comments or messages together, the answer can be in the main chat. In a project, a comment Eva sent to a session shows how far it is: Assigned, Building, In review, Merged or In preview. Hover the status (tap it on the phone) to see what it means.
 

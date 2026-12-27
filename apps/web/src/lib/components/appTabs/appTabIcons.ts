@@ -1,0 +1,61 @@
+import {
+  IconActivity,
+  IconBolt,
+  IconBook,
+  IconBug,
+  IconChartBar,
+  IconCloud,
+  IconCode,
+  IconComponents,
+  IconCreditCard,
+  IconDatabase,
+  IconFlask,
+  IconLayoutGrid,
+  IconLock,
+  IconMail,
+  IconPalette,
+  IconPhoto,
+  IconServer,
+  IconSettings,
+  IconShoppingCart,
+  IconTable,
+  IconTerminal2,
+  IconUsers,
+  IconWebhook,
+  IconWorld,
+  solid,
+  type Icon,
+} from "@vvedantb/ui/icons";
+import { appTabIconName, type AppTabIconName } from "@eva/shared/appTabIcons";
+
+const tabIcon = (Icon: Icon) => ({ Icon, ActiveIcon: solid(Icon) });
+
+const APP_TAB_ICONS: Record<AppTabIconName, ReturnType<typeof tabIcon>> = {
+  IconLayoutGrid: tabIcon(IconLayoutGrid),
+  IconDatabase: tabIcon(IconDatabase),
+  IconTable: tabIcon(IconTable),
+  IconComponents: tabIcon(IconComponents),
+  IconWorld: tabIcon(IconWorld),
+  IconTerminal2: tabIcon(IconTerminal2),
+  IconCode: tabIcon(IconCode),
+  IconServer: tabIcon(IconServer),
+  IconCloud: tabIcon(IconCloud),
+  IconChartBar: tabIcon(IconChartBar),
+  IconActivity: tabIcon(IconActivity),
+  IconBook: tabIcon(IconBook),
+  IconMail: tabIcon(IconMail),
+  IconBug: tabIcon(IconBug),
+  IconFlask: tabIcon(IconFlask),
+  IconPalette: tabIcon(IconPalette),
+  IconPhoto: tabIcon(IconPhoto),
+  IconUsers: tabIcon(IconUsers),
+  IconLock: tabIcon(IconLock),
+  IconCreditCard: tabIcon(IconCreditCard),
+  IconShoppingCart: tabIcon(IconShoppingCart),
+  IconSettings: tabIcon(IconSettings),
+  IconWebhook: tabIcon(IconWebhook),
+  IconBolt: tabIcon(IconBolt),
+};
+
+export const appTabIcon = (stored: string) =>
+  APP_TAB_ICONS[appTabIconName(stored)];

@@ -10,6 +10,7 @@ import {
 } from "@vvedantb/ui/icons";
 import type { Doc } from "@eva/backend";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
+import { appTabIcon } from "@/lib/components/appTabs/appTabIcons";
 import type { SandboxCommandTab } from "@/lib/components/sandbox/sandboxPaletteCommands";
 import type { SandboxTabDescriptor } from "./SandboxTabTrigger";
 
@@ -58,7 +59,7 @@ export function buildSandboxTabDescriptors({
     return {
       value: tab.value,
       label: tab.label,
-      icon: { kind: "component", Icon: tab.icon, ActiveIcon: tab.activeIcon },
+      icon: { Icon: tab.icon, ActiveIcon: tab.activeIcon },
       indicator: live ? "activity" : undefined,
       indicatorLabel: live ? "Agent is browsing" : undefined,
     };
@@ -68,7 +69,7 @@ export function buildSandboxTabDescriptors({
     descriptors.push({
       value: "editor",
       label: "Editor",
-      icon: { kind: "component", Icon: IconCode },
+      icon: { Icon: IconCode },
     });
   }
 
@@ -77,7 +78,6 @@ export function buildSandboxTabDescriptors({
       value: "computer",
       label: "Computer",
       icon: {
-        kind: "component",
         Icon: IconDeviceDesktop,
         ActiveIcon: IconDeviceDesktopSolid,
       },
@@ -89,7 +89,6 @@ export function buildSandboxTabDescriptors({
       value: "files",
       label: "Files",
       icon: {
-        kind: "component",
         Icon: IconFileText,
         ActiveIcon: IconFileTextSolid,
       },
@@ -101,7 +100,6 @@ export function buildSandboxTabDescriptors({
       value: "prd",
       label: "Plan",
       icon: {
-        kind: "component",
         Icon: IconClipboardList,
         ActiveIcon: IconClipboardListSolid,
       },
@@ -115,7 +113,6 @@ export function buildSandboxTabDescriptors({
       value: "designs",
       label: "Designs",
       icon: {
-        kind: "component",
         Icon: IconPalette,
         ActiveIcon: IconPaletteSolid,
       },
@@ -131,7 +128,6 @@ export function buildSandboxTabDescriptors({
       value: "artifacts",
       label: "Artifacts",
       icon: {
-        kind: "component",
         Icon: IconLayoutDashboard,
         ActiveIcon: IconLayoutDashboardSolid,
       },
@@ -147,7 +143,6 @@ export function buildSandboxTabDescriptors({
       value: "documents",
       label: "Documents",
       icon: {
-        kind: "component",
         Icon: IconFile,
         ActiveIcon: IconFileSolid,
       },
@@ -162,7 +157,7 @@ export function buildSandboxTabDescriptors({
     descriptors.push({
       value: slugifyAppTabName(tab.name),
       label: tab.name,
-      icon: { kind: "name", name: tab.icon },
+      icon: appTabIcon(tab.icon),
     });
   }
 
