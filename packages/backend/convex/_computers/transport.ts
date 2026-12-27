@@ -13,6 +13,7 @@ import { internal } from "../_generated/api";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { decryptValue } from "../encryption";
 import {
+  ComputerOfflineError,
   ComputerUnreachableError,
   SandboxProviderError,
   type ComputerTransport,
@@ -23,8 +24,8 @@ const PICK_UP_MS = 20_000;
 const FIRST_POLL_MS = 60;
 const MAX_POLL_MS = 1_000;
 
-function offline(name: string): ComputerUnreachableError {
-  return new ComputerUnreachableError(
+function offline(name: string): ComputerOfflineError {
+  return new ComputerOfflineError(
     `${name} is offline. This chat continues when the computer is on and Docker runs.`,
   );
 }
