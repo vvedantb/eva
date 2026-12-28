@@ -173,23 +173,19 @@ export function buildTools(
       input: {},
       handler: async () => {
         const { userId } = await getContext();
-        const repos = (await getUserRepos(userId)).filter((r) => !r.hidden);
-
-        const [replicaRepoIdList, savedGroups] = await Promise.all([
-          ctx.runQuery(internal.mcp.queries.reposWithEnvVar, {
-            key: POSTGRES_REPLICA_ENV_KEY,
-            repoIds: repos.map((r) => r.id),
+        const [repos, savedGroups] = await Promise.all([
+          ctx.runQuery(internal.mcp.queries.listUserRepos, {
+            userId, envKey: POSTGRES_REPLICA_ENV_KEY, includeHidden: false,
           }),
           ctx.runQuery(internal.repoGroups.listForUserInternal, { userId }),
         ]);
-        const replicaRepoIds = new Set(replicaRepoIdList);
 
         const repoList = repos.map((r) => ({
           id: r.id,
           owner: r.owner,
           name: r.name,
           app: r.rootDirectory,
-          hasPostgresReplica: replicaRepoIds.has(r.id),
+          hasPostgresReplica: r.hasEnvVar === true,
           ...(r.mcpRootPrompt ? { mcpRootPrompt: r.mcpRootPrompt } : {}),
         }));
 

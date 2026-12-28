@@ -7,7 +7,7 @@ import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits"
 
 type ScopeWriter = Pick<MutationCtx, "db" | "scheduler">;
 
-function scopeFor(db: DatabaseWriter, userId: Id<"users">) {
+export function inboxScopeFor(db: DatabaseWriter, userId: Id<"users">) {
   return db.query("inboxScopes").withIndex("by_user", q => q.eq("userId", userId)).unique();
 }
 
@@ -16,7 +16,7 @@ function scopeFor(db: DatabaseWriter, userId: Id<"users">) {
  * takes the live authorization path, including while this job is queued or retrying.
  */
 export async function buildInboxScope(db: DatabaseWriter, userId: Id<"users">) {
-  const [user, existing] = await Promise.all([db.get(userId), scopeFor(db, userId)]);
+  const [user, existing] = await Promise.all([db.get(userId), inboxScopeFor(db, userId)]);
   if (!user?.clerkId || existing) return;
   const repos = await gatherAppsAndComputers(db, userId, false);
   const emails = await Promise.all(repos.map(repo => inboxEmails(db, repo, userId)));
@@ -30,7 +30,7 @@ export async function buildInboxScope(db: DatabaseWriter, userId: Id<"users">) {
 
 /** Revoke synchronously with any change to the user's Clerk binding or repo access. */
 export async function invalidateInboxScope(ctx: ScopeWriter, userId: Id<"users">) {
-  const scope = await scopeFor(ctx.db, userId);
+  const scope = await inboxScopeFor(ctx.db, userId);
   if (!scope) return;
   await ctx.db.delete(scope._id);
   await ctx.scheduler.runAfter(0, internal.migrations.refreshInboxScope, { userId });
@@ -56,7 +56,7 @@ export async function updateInboxEmails(
   userId: Id<"users">,
   repoId: Id<"githubRepos">,
 ) {
-  const scope = await scopeFor(db, userId);
+  const scope = await inboxScopeFor(db, userId);
   if (!scope?.repoIds.includes(repoId)) return;
   const repo = await db.get(repoId);
   const current = repo ? await inboxEmails(db, repo, userId) : [];

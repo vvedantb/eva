@@ -1,26 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 
-export const getStartupCommands = internalQuery({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.union(v.array(v.string()), v.null()),
-  handler: async (ctx, args) => {
-    const repo = await ctx.db.get(args.repoId);
-    if (!repo) return null;
-    return repo.startupCommands ?? null;
-  },
-});
-
-export const getBackgroundCommands = internalQuery({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.union(v.array(v.string()), v.null()),
-  handler: async (ctx, args) => {
-    const repo = await ctx.db.get(args.repoId);
-    if (!repo) return null;
-    return repo.backgroundCommands ?? null;
-  },
-});
-
 export const getAppRunCommands = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.union(
@@ -28,6 +8,7 @@ export const getAppRunCommands = internalQuery({
       rootDirectory: v.optional(v.string()),
       startupCommands: v.array(v.string()),
       backgroundCommands: v.array(v.string()),
+      stopCommands: v.array(v.string()),
     }),
     v.null(),
   ),
@@ -38,17 +19,8 @@ export const getAppRunCommands = internalQuery({
       rootDirectory: repo.rootDirectory,
       startupCommands: repo.startupCommands ?? [],
       backgroundCommands: repo.backgroundCommands ?? [],
+      stopCommands: repo.stopCommands ?? [],
     };
-  },
-});
-
-export const getStopCommands = internalQuery({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.union(v.array(v.string()), v.null()),
-  handler: async (ctx, args) => {
-    const repo = await ctx.db.get(args.repoId);
-    if (!repo) return null;
-    return repo.stopCommands ?? null;
   },
 });
 

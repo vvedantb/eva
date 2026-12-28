@@ -12,7 +12,6 @@ import { defineTool, type EvaTool } from "./registry";
 import { entityAccess, repoRefArgs } from "./entityRef";
 import {
   mcpGetContext,
-  mcpListUserRepos,
   type McpCredentials,
 } from "./toolShared";
 
@@ -315,12 +314,11 @@ async function discoveryCredentials(
     return found && { ...found, repoId: cached.repoId };
   }
   const { userId } = await mcpGetContext(ctx, clerkUserId);
-  const repos = await mcpListUserRepos(ctx, userId);
-  const candidates = await ctx.runQuery(internal.mcp.queries.reposWithEnvVar, {
-    key: TOKEN_ENV_KEY,
-    repoIds: repos.map((repo) => repo.id),
+  const repos = await ctx.runQuery(internal.mcp.queries.listUserRepos, {
+    userId, envKey: TOKEN_ENV_KEY,
   });
-  for (const repoId of candidates) {
+  for (const { id: repoId, hasEnvVar } of repos) {
+    if (!hasEnvVar) continue;
     const found = await resolveCredentials(ctx, repoId);
     if (found) {
       discoveryRepoCache.set(clerkUserId, {

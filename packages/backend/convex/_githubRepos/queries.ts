@@ -18,7 +18,9 @@ import {
   getAIProviderAvailability,
   PROVIDER_PRIMARY_AUTH_KEY,
 } from "../validators";
-import { findTeamEnvVarDoc } from "../_envVars/documentStore";
+import { githubRepoFields } from "../_validators/tableFields";
+import { findRepoEnvVarDoc, findTeamEnvVarDoc, isSandboxProviderKey } from "../_envVars/documentStore";
+import { VERCEL_KEYS } from "../_envVars/vercelCredentials";
 import { teamForKeys } from "./teamForKeys";
 import { resolveLogoUrl } from "./logo";
 import { activeStandaloneSessions } from "../_sessions/owner";
@@ -146,43 +148,26 @@ export const getProviderAvailability = authQuery({
       return unavailable;
     }
 
-    const [repoEnvDoc, teamEnvDoc] = await Promise.all([
-      ctx.db
-        .query("repoEnvVars")
-        .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-        .first(),
+    const [repoEnvDoc, teamEnvDoc, accounts, shared] = await Promise.all([
+      findRepoEnvVarDoc(ctx.db, args.repoId),
       teamForKeys(ctx.db, repo).then((teamId) =>
         teamId === undefined ? null : findTeamEnvVarDoc(ctx.db, teamId),
       ),
+      ctx.db.query("userProviderAccounts")
+        .withIndex("by_user", q => q.eq("userId", ctx.userId))
+        .take(SMALL_SET_LIMIT),
+      listTeammateUserIds(ctx.db, ctx.userId).then(ids => Promise.all(
+        ids.map(id => ctx.db.query("userProviderAccounts")
+          .withIndex("by_user_shared", q => q.eq("userId", id).eq("shared", true))
+          .take(SMALL_SET_LIMIT)),
+      )),
     ]);
-
     const keys = new Set<string>();
-    for (const entry of teamEnvDoc?.vars ?? []) {
-      keys.add(entry.key);
-    }
-    for (const entry of repoEnvDoc?.vars ?? []) {
-      keys.add(entry.key);
-    }
-
-    const accounts = await ctx.db
-      .query("userProviderAccounts")
-      .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .take(SMALL_SET_LIMIT);
-    for (const account of accounts) {
+    for (const entry of teamEnvDoc?.vars ?? []) keys.add(entry.key);
+    for (const entry of repoEnvDoc?.vars ?? []) keys.add(entry.key);
+    for (const account of [...accounts, ...shared.flat()]) {
       keys.add(PROVIDER_PRIMARY_AUTH_KEY[account.provider]);
     }
-    for (const teammateId of await listTeammateUserIds(ctx.db, ctx.userId)) {
-      const teammateAccounts = await ctx.db
-        .query("userProviderAccounts")
-        .withIndex("by_user", (q) => q.eq("userId", teammateId))
-        .take(SMALL_SET_LIMIT);
-      for (const account of teammateAccounts) {
-        if (account.shared === true) {
-          keys.add(PROVIDER_PRIMARY_AUTH_KEY[account.provider]);
-        }
-      }
-    }
-
     return getAIProviderAvailability(keys);
   },
 });
@@ -210,6 +195,30 @@ export const findAccessibleIdByOwnerAndName = authQuery({
       candidates.map((repo) => userCanAccessRepo(ctx.db, repo, ctx.userId)),
     );
     return candidates.find((_, index) => access[index])?._id ?? null;
+  },
+});
+
+/** One cached read for provider selection. Only encrypted provider entries leave the query. */
+export const getSandboxSettings = internalQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.object({
+    sandboxSize: githubRepoFields.sandboxSize,
+    sandboxProvider: githubRepoFields.sandboxProvider,
+    rootDirectory: githubRepoFields.rootDirectory,
+    entries: v.array(v.object({ key: v.string(), value: v.string() })),
+  }),
+  handler: async (ctx, { repoId }) => {
+    const [repo, local] = await Promise.all([ctx.db.get(repoId), findRepoEnvVarDoc(ctx.db, repoId)]);
+    const teamId = repo && await teamForKeys(ctx.db, repo);
+    const team = teamId ? await findTeamEnvVarDoc(ctx.db, teamId) : null;
+    return {
+      sandboxSize: repo?.sandboxSize,
+      sandboxProvider: repo?.sandboxProvider,
+      rootDirectory: repo?.rootDirectory,
+      entries: [...(team?.vars ?? []), ...(local?.vars ?? [])]
+        .filter(({ key }) => VERCEL_KEYS.includes(key) || isSandboxProviderKey(key))
+        .map(({ key, value }) => ({ key, value })),
+    };
   },
 });
 

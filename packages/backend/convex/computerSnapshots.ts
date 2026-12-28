@@ -9,7 +9,8 @@ import { chatsAwakeOn } from "./_computers/access";
 import { awaitsUpdate } from "./_computers/connector";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
 import { computeSeedFingerprint } from "./_evaConfig/config";
-import { hasRepoAccess } from "./functions";
+import { hasRepoAccess, userCanAccessRepo } from "./functions";
+import { inboxScopeFor } from "./_inboxScope";
 import { repoDisplayLabel } from "./_githubRepos/helpers";
 import { forgetPreparedContents, recordPreparedContents } from "./_repoSnapshots/comparison";
 import { findSnapshotForRepo } from "./_repoSnapshots/config";
@@ -123,7 +124,7 @@ async function awaitedSnapshot(ctx: QueryCtx, session: Doc<"sessions">) {
   ]);
   if (!repo || !computer || row?.ready) return null;
   if (row?.build.kind === "failed") return null;
-  if (!(await hasRepoAccess(ctx.db, repoId, computer.userId))) return null;
+  if (!(await userCanAccessRepo(ctx.db, repo, computer.userId))) return null;
   if ((await commandsOf(ctx.db, repo)).seedCommands.length === 0) return null;
   return { repo, computer, row };
 }
@@ -201,16 +202,39 @@ async function isQuiet(ctx: MutationCtx, computerId: Id<"computers">): Promise<b
   return !working.includes(true);
 }
 
-/** Looks at each computer that is online and has snapshots, once a minute. */
+function needsMaintenance({ build, ready, leftovers }: Row, now: number): boolean {
+  if (leftovers.length > 0 || build.kind === "running") return true;
+  if (build.kind === "waiting") return build.from <= now;
+  if (build.kind === "failed") return false;
+  return !ready || now - ready.builtAt > DROP_UNUSED_AFTER_MS || !ready.fingerprint.startsWith(`${COPY_FORMAT}:`);
+}
+
+/** The inbox scope is invalidated on access changes. A miss still gets a live check, including for hidden repos. */
 export const advance = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
     const rows = await ctx.db.query("computerSnapshots").take(MAX_ROWS);
-    for (const computerId of new Set(rows.map((row) => row.computerId))) {
+    const byComputer = new Map<Id<"computers">, Row[]>();
+    for (const row of rows) {
+      const group = byComputer.get(row.computerId) ?? [];
+      group.push(row);
+      byComputer.set(row.computerId, group);
+    }
+    const now = Date.now();
+    const scopes = new Map<Id<"users">, ReturnType<typeof inboxScopeFor>>();
+    const due = await Promise.all([...byComputer].map(async ([computerId, snapshots]) => {
       const computer = await ctx.db.get(computerId);
-      if (!computer || isComputerOffline(computer, Date.now()) || computer.setup?.kind !== "ready") continue;
-      await ctx.scheduler.runAfter(0, internal.computerSnapshots.advanceComputer, { computerId });
+      if (!computer || isComputerOffline(computer, now) || computer.setup?.kind !== "ready") return null;
+      // A capped sweep may have missed a pending row for this computer.
+      if (rows.length === MAX_ROWS || snapshots.some(row => needsMaintenance(row, now))) return computerId;
+      const access = scopes.get(computer.userId) ?? inboxScopeFor(ctx.db, computer.userId);
+      scopes.set(computer.userId, access);
+      const scope = await access;
+      return scope && snapshots.every(row => scope.repoIds.includes(row.repoId)) ? null : computerId;
+    }));
+    for (const computerId of due) {
+      if (computerId) await ctx.scheduler.runAfter(0, internal.computerSnapshots.advanceComputer, { computerId });
     }
     return null;
   },
@@ -224,12 +248,13 @@ export const advanceComputer = internalMutation({
   args: { computerId: v.id("computers") },
   returns: v.null(),
   handler: async (ctx, { computerId }) => {
-    const computer = await ctx.db.get(computerId);
+    const [computer, rows] = await Promise.all([
+      ctx.db.get(computerId),
+      ctx.db.query("computerSnapshots")
+        .withIndex("by_computer_and_repo", (q) => q.eq("computerId", computerId))
+        .take(MAX_ROWS),
+    ]);
     if (!computer) return null;
-    const rows = await ctx.db
-      .query("computerSnapshots")
-      .withIndex("by_computer_and_repo", (q) => q.eq("computerId", computerId))
-      .take(MAX_ROWS);
     const next: Row[] = [];
     let building = false;
     for (const row of rows) {
@@ -249,6 +274,7 @@ type Step = "building" | "ready to build" | "done";
 
 async function settle(ctx: MutationCtx, row: Row): Promise<Step> {
   const { build, ready, leftovers } = row;
+  if (!needsMaintenance(row, Date.now())) return "done";
   if (build.kind === "running") {
     if (await isTrackedWorkflowRunning(ctx, build.workflowId)) return "building";
     await endBuild(ctx, row, { error: "the preparation stopped", tryAgain: true });
@@ -261,14 +287,13 @@ async function settle(ctx: MutationCtx, row: Row): Promise<Step> {
     });
     return "done";
   }
-  if (build.kind === "waiting") return build.from <= Date.now() ? "ready to build" : "done";
-  if (build.kind === "failed") return "done";
+  if (build.kind === "waiting") return "ready to build";
   if (!ready) {
     await ctx.db.delete(row._id);
     await forgetPreparedContents(ctx, row.repoId, row.computerId);
   } else if (Date.now() - ready.builtAt > DROP_UNUSED_AFTER_MS) {
     await ctx.db.patch(row._id, withoutReady(row));
-  } else if (!ready.fingerprint.startsWith(`${COPY_FORMAT}:`)) {
+  } else {
     await ctx.db.patch(row._id, { build: buildSoon() });
   }
   return "done";
@@ -327,7 +352,7 @@ export const buildTarget = internalQuery({
     if (!row) return null;
     const { computerId, repoId } = row;
     const [repo, computer] = await Promise.all([ctx.db.get(repoId), ctx.db.get(computerId)]);
-    if (!repo || !computer || !(await hasRepoAccess(ctx.db, repoId, computer.userId))) return null;
+    if (!repo || !computer || !(await userCanAccessRepo(ctx.db, repo, computer.userId))) return null;
     const { owner, name, installationId, defaultBaseBranch } = repo;
     return {
       computerId,

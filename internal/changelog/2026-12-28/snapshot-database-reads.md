@@ -1,0 +1,6 @@
+# Smaller database reads during snapshot builds
+
+- Long builds check progress in batches so each poll reads a shorter history. Polling intervals and retry limits stay the same.
+- Computers skip checks for settled snapshots when the owner's current access list covers every repository.
+- Snapshot preparation reads setup commands together and loads only the provider credentials needed to operate an existing sandbox.
+- Repository discovery for MCP tools and hosted artifacts checks for environment keys while listing the repositories a person can access.

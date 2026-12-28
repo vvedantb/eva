@@ -8,6 +8,7 @@ export {
   getByOwnerAndName,
   findAccessibleIdByOwnerAndName,
   getTeamIdForRepo,
+  getSandboxSettings,
   listWithComputers,
   getLogoUrl,
   listByTeam,

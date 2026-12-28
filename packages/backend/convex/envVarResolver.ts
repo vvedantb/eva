@@ -12,6 +12,7 @@ import { missingProviderMessage } from "./_sandbox/sandboxRef";
 import { DEFAULT_SANDBOX_PROVIDER, sandboxVcpus } from "@eva/shared";
 import {
   presentEnv,
+  VERCEL_KEYS,
   selectVercelCredentials,
   type VercelCredentialSelection,
 } from "./_envVars/vercelCredentials";
@@ -107,26 +108,34 @@ async function loadSiblingRepoFields(
 async function selectVercelCredentialsForRepo(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
+  own: Record<string, string>,
+  rootDirectory?: string,
 ): Promise<{
   credentialRepoId: Id<"githubRepos">;
   selected: VercelCredentialSelection;
 }> {
   let credentialRepoId = repoId;
-  let targetVars = await resolveAllEnvVars(ctx, repoId);
+  const loaded = new Map([[repoId, Promise.resolve(own)]]);
+  function varsFor(id: Id<"githubRepos">) {
+    const vars = loaded.get(id) ?? resolveAllEnvVars(ctx, id, VERCEL_KEYS);
+    loaded.set(id, vars);
+    return vars;
+  }
+  let targetVars = own;
 
-  if (!presentEnv(targetVars.VERCEL_PROJECT_ID)) {
+  if (!presentEnv(targetVars.VERCEL_PROJECT_ID) && rootDirectory === undefined) {
     const siblings = await loadSiblingRepoFields(ctx, repoId);
     credentialRepoId = await pickSnapshotCredentialRepoId(
       repoId,
       siblings,
       async (id) => {
         if (id === repoId) return false;
-        const vars = await resolveAllEnvVars(ctx, id);
+        const vars = await varsFor(id);
         return presentEnv(vars.VERCEL_PROJECT_ID) !== undefined;
       },
     );
     if (credentialRepoId !== repoId) {
-      targetVars = await resolveAllEnvVars(ctx, credentialRepoId);
+      targetVars = await varsFor(credentialRepoId);
     }
   }
 
@@ -140,7 +149,7 @@ async function selectVercelCredentialsForRepo(
       ...(await Promise.all(
         repoIds
           .filter((siblingId) => siblingId !== credentialRepoId)
-          .map((siblingId) => resolveAllEnvVars(ctx, siblingId)),
+          .map(varsFor),
       )),
     );
   }
@@ -155,7 +164,8 @@ export async function resolveVercelCredentialsForRepo(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<{ token: string; teamId: string; projectId: string }> {
-  const { selected } = await selectVercelCredentialsForRepo(ctx, repoId);
+  const own = await resolveAllEnvVars(ctx, repoId, VERCEL_KEYS);
+  const { selected } = await selectVercelCredentialsForRepo(ctx, repoId, own);
   if (!selected.ok) throw new Error(selected.message);
   const { token, teamId, projectId } = selected;
   return { token, teamId, projectId };
@@ -168,12 +178,12 @@ async function resolveSandboxAccess(
   credentials: SandboxCredentials;
   credentialRepoId: Id<"githubRepos">;
 }> {
-  const [{ credentialRepoId, selected }, repo, own] = await Promise.all([
-    selectVercelCredentialsForRepo(ctx, repoId),
-    ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
-    resolveAllEnvVars(ctx, repoId, ["AGENT37_API_KEY", "BOAT_API_KEY"]),
-  ]);
-  const newOn = repo?.sandboxProvider ?? DEFAULT_SANDBOX_PROVIDER;
+  const repo = await ctx.runQuery(internal.githubRepos.getSandboxSettings, { repoId });
+  const own = await decryptCredentialMap(repo.entries);
+  const { credentialRepoId, selected } = await selectVercelCredentialsForRepo(
+    ctx, repoId, own, repo.rootDirectory,
+  );
+  const newOn = repo.sandboxProvider ?? DEFAULT_SANDBOX_PROVIDER;
   const agent37Key = presentEnv(own.AGENT37_API_KEY);
   const boatKey = presentEnv(own.BOAT_API_KEY);
   const available: SandboxProviderCredentials[] = [];
@@ -194,7 +204,7 @@ async function resolveSandboxAccess(
       available,
       missing,
       computers: new ConvexComputerTransport(ctx),
-      vcpus: sandboxVcpus(repo?.sandboxSize),
+      vcpus: sandboxVcpus(repo.sandboxSize),
     },
     credentialRepoId,
   };

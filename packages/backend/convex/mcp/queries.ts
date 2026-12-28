@@ -2,6 +2,7 @@ import { WORK_STATUSES, type TaskStatus } from "@eva/shared/taskMeta";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
+import { findRepoEnvVarDoc, findTeamEnvVarDoc } from "../_envVars/documentStore";
 import { gatherAccessibleRepos } from "../_githubRepos/helpers";
 import {
   hasRepoAccess,
@@ -88,8 +89,27 @@ export const getUserByClerkId = internalQuery({
   },
 });
 
+async function reposWithEnvVar(ctx: QueryCtx, repos: Doc<"githubRepos">[], key: string) {
+  const teams = new Map<Id<"teams">, Promise<boolean>>();
+  const matches = await Promise.all(repos.map(async ({ _id, teamId }) => {
+    if (teamId) {
+      const shared = teams.get(teamId) ?? findTeamEnvVarDoc(ctx.db, teamId)
+        .then(doc => doc?.vars.some(entry => entry.key === key) ?? false);
+      teams.set(teamId, shared);
+      if (await shared) return _id;
+    }
+    const local = await findRepoEnvVarDoc(ctx.db, _id);
+    return local?.vars.some(entry => entry.key === key) ? _id : null;
+  }));
+  return new Set(matches);
+}
+
 export const listUserRepos = internalQuery({
-  args: { userId: v.string() },
+  args: {
+    userId: v.string(),
+    envKey: v.optional(v.string()),
+    includeHidden: v.optional(v.boolean()),
+  },
   returns: v.array(
     v.object({
       id: v.string(),
@@ -97,15 +117,18 @@ export const listUserRepos = internalQuery({
       name: v.string(),
       rootDirectory: v.union(v.string(), v.null()),
       mcpRootPrompt: v.union(v.string(), v.null()),
+      hasEnvVar: v.optional(v.boolean()),
       hidden: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
     const userId = ctx.db.normalizeId("users", args.userId);
     if (!userId) return [];
-    const repos = await gatherAccessibleRepos(ctx.db, userId, true);
+    const repos = await gatherAccessibleRepos(ctx.db, userId, args.includeHidden ?? true);
+    const matches = args.envKey === undefined ? null : await reposWithEnvVar(ctx, repos, args.envKey);
     return repos.map((repo) => ({
       id: repo._id,
+      hasEnvVar: matches?.has(repo._id),
       owner: repo.owner,
       name: repo.name,
       rootDirectory: repo.rootDirectory ?? null,
@@ -732,48 +755,6 @@ export const entityIsExecuting = internalQuery({
           await openChatEntityIdsFor(ctx.db, projectId),
         )
       : false;
-  },
-});
-
-/** The repos that hold `key` themselves or through their team, in order. */
-export const reposWithEnvVar = internalQuery({
-  args: { repoIds: v.array(v.string()), key: v.string() },
-  returns: v.array(v.string()),
-  handler: async (ctx, { repoIds, key }): Promise<string[]> => {
-    const teamHasKey = new Map<string, Promise<boolean>>();
-    const teamHoldsKey = (teamId: Id<"teams">): Promise<boolean> => {
-      const cached = teamHasKey.get(teamId);
-      if (cached) return cached;
-      const pending = ctx.db
-        .query("teamEnvVars")
-        .withIndex("by_team", (q) => q.eq("teamId", teamId))
-        .first()
-        .then(
-          (teamVars) => teamVars?.vars.some((e) => e.key === key) ?? false,
-        );
-      teamHasKey.set(teamId, pending);
-      return pending;
-    };
-
-    const hits = await Promise.all(
-      repoIds.map(async (rawId) => {
-        const repoId = ctx.db.normalizeId("githubRepos", rawId);
-        if (!repoId) return false;
-        const [repoVars, repo] = await Promise.all([
-          ctx.db
-            .query("repoEnvVars")
-            .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-            .first(),
-          ctx.db.get(repoId),
-        ]);
-        if (repoVars?.vars.some((e) => e.key === key)) {
-          return true;
-        }
-        const teamId = repo?.teamId;
-        return teamId ? teamHoldsKey(teamId) : false;
-      }),
-    );
-    return repoIds.filter((_, index) => hits[index]);
   },
 });
 

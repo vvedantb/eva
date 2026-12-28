@@ -83,6 +83,34 @@ afterEach(() => {
 });
 
 describe("repos that a person's computer prepares", () => {
+  test("the sweep skips only settled snapshots covered by the current access scope", async () => {
+    const { t, userId, place, repoId } = await fixture();
+    const { scope, id } = await t.run(async ({ db }) => {
+      const scope = await db.insert("inboxScopes", { userId, clerkId: OWNER, repoIds: [repoId], emails: [] });
+      const id = await db.insert("computerSnapshots", {
+        ...place,
+        build: { kind: "idle" },
+        ready: { builtAt: Date.now(), ref: "image", fingerprint: "with-failure-reasons:abc" },
+        leftovers: [],
+      });
+      return { scope, id };
+    });
+    const jobs = async () => {
+      await t.mutation(internal.computerSnapshots.advance, {});
+      return t.run(async ({ db }) => (await db.system.query("_scheduled_functions").collect()).length);
+    };
+    expect(await jobs()).toBe(0);
+    await t.run(({ db }) => db.patch(scope, { repoIds: [] }));
+    expect(await jobs()).toBe(1);
+    await t.run(({ db }) => db.delete(scope));
+    expect(await jobs()).toBe(2);
+    await t.run(async ({ db }) => {
+      await db.insert("inboxScopes", { userId, clerkId: OWNER, repoIds: [repoId], emails: [] });
+      await db.patch(id, { build: { kind: "waiting", from: 0, tries: 0 } });
+    });
+    expect(await jobs()).toBe(3);
+  });
+
   test("the first chat clones, the build waits for a quiet computer, and the next chat starts from it", async () => {
     const { row, chatEnds, newChat, advance, cleaned, build } = await fixture();
     expect(await newChat()).toBeNull();

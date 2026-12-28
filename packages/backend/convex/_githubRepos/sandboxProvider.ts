@@ -62,7 +62,7 @@ export const setSandboxProvider = authMutation({
     }
     await ctx.db.patch(repoId, { sandboxProvider: provider });
     const snapshot = await findSnapshotForRepo(ctx.db, repoId);
-    if (snapshot) await startManualBuild(ctx, snapshot, repoId, "replace");
+    if (snapshot) await startManualBuild(ctx, snapshot, repo, "replace");
     return null;
   },
 });

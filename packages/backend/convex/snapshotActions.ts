@@ -6,7 +6,7 @@ import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { quote } from "shell-quote";
 import {
-  resolveSandboxCredentials,
+  resolveSandboxCredentialsOnly,
   resolveSeedOnlyEnvVars,
   tryResolveSandboxCredentials,
 } from "./envVarResolver";
@@ -242,30 +242,22 @@ export const launchSeedRun = internalAction({
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
     const onComputer = args.onComputer === true;
-    if (!onComputer) {
-      const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
-      if (credentials.missing !== null) throw new Error(credentials.missing);
-    }
-    const [toolLines, startupCommands, backgroundCommands, stopCommands] = await Promise.all([
+    const credentials = await resolveSandboxCredentialsOnly(ctx, args.repoId);
+    if (!onComputer && credentials.missing !== null) throw new Error(credentials.missing);
+    const [toolLines, commands, seedOnlyVars] = await Promise.all([
       onComputer
         ? ["sudo mkdir -p -m 777 /home/eva/.eva-snapshot-state"]
         : Promise.all([resolveClaudeCliVersion(), resolveCodexCliVersion()]).then((versions) =>
             cloudToolchainLines(...versions),
           ),
-      ctx.runQuery(internal.repoSnapshots.getStartupCommands, {
-        repoId: args.repoId,
-      }),
-      ctx.runQuery(internal.repoSnapshots.getBackgroundCommands, {
-        repoId: args.repoId,
-      }),
-      ctx.runQuery(internal.repoSnapshots.getStopCommands, {
-        repoId: args.repoId,
-      }),
+      ctx.runQuery(internal.repoSnapshots.getAppRunCommands, { repoId: args.repoId }),
+      resolveSeedOnlyEnvVars(ctx, args.repoId),
     ]);
+    const { startupCommands = [], backgroundCommands = [], stopCommands = [] } = commands ?? {};
     const requireSupabaseDump = !onComputer && shouldCaptureSupabaseState([
-      ...(startupCommands ?? []),
-      ...(backgroundCommands ?? []),
-      ...(stopCommands ?? []),
+      ...startupCommands,
+      ...backgroundCommands,
+      ...stopCommands,
     ]);
     const lines: string[] = [
       "#!/bin/bash",
@@ -277,7 +269,6 @@ export const launchSeedRun = internalAction({
       PACKAGE_HELPER_SCRIPT,
       "rm -f /tmp/.seedrun-done",
     ];
-    const seedOnlyVars = await resolveSeedOnlyEnvVars(ctx, args.repoId);
     const orGiveUp = (step: string) =>
       onComputer
         ? `|| echo "SEEDRUN-WARN:${step}"`
@@ -309,7 +300,7 @@ export const launchSeedRun = internalAction({
       );
     });
     lines.push('echo "SEEDRUN-STAGE:daemons"');
-    (backgroundCommands ?? []).forEach((command, i) => {
+    backgroundCommands.forEach((command, i) => {
       const scriptBody = isConvexBackendCommand(command)
         ? buildConvexBackgroundScriptBody(command)
         : command;
@@ -319,7 +310,7 @@ export const launchSeedRun = internalAction({
         backgroundLaunchLine(i),
       );
     });
-    (backgroundCommands ?? []).forEach((command, i) => {
+    backgroundCommands.forEach((command, i) => {
       if (!isConvexBackendCommand(command)) return;
       const backendUp = `{ curl -sf -m 3 ${CONVEX_LOCAL_BACKEND_HEALTH_URL} >/dev/null 2>&1 || grep -q "${CONVEX_FUNCTIONS_READY_LOG_LINE}" /tmp/bg-${i}.log 2>/dev/null; }`;
       lines.push(
@@ -340,13 +331,13 @@ export const launchSeedRun = internalAction({
         `grep -q "${CONVEX_FUNCTIONS_READY_LOG_LINE}" /tmp/bg-${i}.log 2>/dev/null && echo "convex-ready-${i}: functions pushed; safe to import" || echo "convex-ready-${i}: backend up, functions not pushed yet — seed commands run next"`,
       );
     });
-    const runsConvex = (backgroundCommands ?? []).some(isConvexBackendCommand);
+    const runsConvex = backgroundCommands.some(isConvexBackendCommand);
     if (runsConvex) lines.push(...buildConvexBackendWatchdogLines("/tmp/repo"));
     lines.push('echo "SEEDRUN-STAGE:startup-post-daemon"');
-    const daemons = (backgroundCommands ?? []).flatMap((command, i) =>
+    const daemons = backgroundCommands.flatMap((command, i) =>
       isConvexBackendCommand(command) ? [] : [i],
     );
-    (startupCommands ?? []).forEach((command, i) => {
+    startupCommands.forEach((command, i) => {
       const step = `startup-post-${i}`;
       lines.push(stepLine(step));
       if (onComputer) lines.push(...startupLinesWithRetry(step, command, daemons));
@@ -363,16 +354,16 @@ export const launchSeedRun = internalAction({
     lines.push(...seededRuntimeStateCaptureLines(requireSupabaseDump));
     lines.push(...recordContentsLines("/tmp/repo"));
     lines.push(
-      `printf %s ${computeStartupFingerprint(startupCommands ?? [])} > ${STARTUP_MARKER_PATH}`,
+      `printf %s ${computeStartupFingerprint(startupCommands)} > ${STARTUP_MARKER_PATH}`,
     );
     if (runsConvex) lines.push(STOP_CONVEX_BACKEND_WATCHDOG_LINE);
-    (stopCommands ?? []).forEach((command, i) => {
+    stopCommands.forEach((command, i) => {
       const step = `stop-${i}`;
       lines.push(stepLine(step), `( ${command} ) ${orGiveUp(step)}`);
     });
     lines.push('echo "SEEDRUN-DONE"', "touch /tmp/.seedrun-done");
     const script = lines.join("\n");
-    const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
+    const sandbox = await getSandboxClient(credentials).get(args.sandboxId);
     const alreadyRunning = await execHandle(
       sandbox,
       'pgrep -f "[s]eedrun.sh" >/dev/null && echo ALREADY-RUNNING || echo NOT-RUNNING',
@@ -616,7 +607,7 @@ export const deleteSeedPrepSandbox = internalAction({
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
     try {
-      const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
+      const credentials = await resolveSandboxCredentialsOnly(ctx, args.repoId);
       const client = getSandboxClient(credentials);
       const handle = await client.get(args.sandboxId);
       await handle.delete({
@@ -663,7 +654,7 @@ export const triggerSeededSnapshot = internalAction({
     ctx,
     args,
   ): Promise<{ snapshotId: string; contents: PreparedContents | null }> => {
-    const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
+    const credentials = await resolveSandboxCredentialsOnly(ctx, args.repoId);
     const client = getSandboxClient(credentials);
     const handle = await client.get(args.sandboxId);
     await releaseSwapFile(handle);
@@ -697,7 +688,7 @@ export const pollSeededSnapshotState = internalAction({
     v.literal("error"),
   ),
   handler: async (ctx, args): Promise<SnapshotState> => {
-    const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
+    const credentials = await resolveSandboxCredentialsOnly(ctx, args.repoId);
     const client = getSandboxClient(credentials);
     const snapshot = await client.getSnapshot(args.seededName);
     if (!snapshot) return "pending";
@@ -720,7 +711,7 @@ export const stopAllRepoSandboxes = internalAction({
     if (args.seedableRepoIds.length === 0) return null;
     const primaryRepoId = args.seedableRepoIds[0];
     try {
-      const { credentials } = await resolveSandboxCredentials(
+      const credentials = await resolveSandboxCredentialsOnly(
         ctx,
         primaryRepoId,
       );
@@ -770,7 +761,7 @@ export const deleteSeededSnapshot = internalAction({
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
     try {
-      const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
+      const credentials = await resolveSandboxCredentialsOnly(ctx, args.repoId);
       const client = getSandboxClient(credentials);
       const deleted = await client.deleteSnapshot(args.snapshotName);
       console.log(
@@ -821,7 +812,7 @@ export const purgeUnreferencedVercelSnapshots = internalAction({
     deletedCount: number;
     skippedCount: number;
   }> => {
-    const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
+    const credentials = await resolveSandboxCredentialsOnly(ctx, args.repoId);
     const client = getSandboxClient(credentials);
     const protectedIds = new Set(
       await ctx.runQuery(
@@ -969,7 +960,7 @@ export const purgeUnreferencedVercelSnapshotsAll = internalAction({
     }
 
     try {
-      const { credentials } = await resolveSandboxCredentials(ctx, repoId);
+      const credentials = await resolveSandboxCredentialsOnly(ctx, repoId);
       const { accountKey } = getSandboxClient(credentials);
       if (!projectsSeen.has(accountKey)) {
         projectsSeen.add(accountKey);
@@ -1071,7 +1062,7 @@ export const auditSandboxSecurity = internalAction({
     for (const repoId of repoIds) {
       let stage = "credentials";
       try {
-        const { credentials } = await resolveSandboxCredentials(ctx, repoId);
+        const credentials = await resolveSandboxCredentialsOnly(ctx, repoId);
         const client = getSandboxClient(credentials);
         if (projects.has(client.accountKey)) continue;
         stage = "inventory";

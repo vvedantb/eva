@@ -31,7 +31,7 @@ export type EnvVarEntry = {
   seedOnly?: boolean;
 };
 
-function isSandboxProviderKey(key: string): boolean {
+export function isSandboxProviderKey(key: string): boolean {
   return SANDBOX_PROVIDER_OPTIONS.some(({ envKey }) => envKey === key);
 }
 

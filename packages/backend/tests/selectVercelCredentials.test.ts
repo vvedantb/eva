@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { convexTest } from "convex-test";
+import { internal } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
 import {
   presentEnv,
   selectVercelCredentials,
@@ -18,6 +22,40 @@ const teamTokenVars = {
   VERCEL_TOKEN: "tok_team",
   VERCEL_TEAM_ID: "team_shared",
 };
+
+test("sandbox settings return only provider credentials, with repo entries last", async () => {
+  const t = convexTest(schema, modules);
+  const repoId = await t.run(async ({ db }) => {
+    const createdBy = await db.insert("users", {});
+    const teamId = await db.insert("teams", { name: "test", createdBy, createdAt: 0 });
+    const id = await db.insert("githubRepos", {
+      teamId, owner: "example", name: "app", installationId: 1, rootDirectory: "web",
+    });
+    await db.insert("teamEnvVars", {
+      teamId, updatedAt: 0,
+      vars: [
+        { key: "VERCEL_TOKEN", value: "team" },
+        { key: "UNRELATED", value: "excluded" },
+      ],
+    });
+    await db.insert("repoEnvVars", {
+      repoId: id, updatedAt: 0,
+      vars: [
+        { key: "VERCEL_TOKEN", value: "local" },
+        { key: "BOAT_API_KEY", value: "provider", sandboxExclude: true },
+        { key: "OTHER", value: "excluded", seedOnly: true },
+      ],
+    });
+    return id;
+  });
+  const settings = await t.query(internal.githubRepos.getSandboxSettings, { repoId });
+  expect(settings.rootDirectory).toBe("web");
+  expect(settings.entries).toEqual([
+    { key: "VERCEL_TOKEN", value: "team" },
+    { key: "VERCEL_TOKEN", value: "local" },
+    { key: "BOAT_API_KEY", value: "provider" },
+  ]);
+});
 
 describe("selectVercelCredentials", () => {
   test("uses the target app's VERCEL_PROJECT_ID and sibling token/team", () => {

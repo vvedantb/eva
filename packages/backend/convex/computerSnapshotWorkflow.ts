@@ -56,7 +56,7 @@ export const computerSnapshotWorkflow = workflow.define({
       const app = await step.runQuery(internal.computerSnapshots.buildTarget, { id });
       if (!app) return;
       await step.runAction(internal._evaConfig.sync.syncEvaConfig, { repoId: app.repoId });
-      const target = await step.runQuery(internal.computerSnapshots.buildTarget, { id });
+      const target = await step.runQuery(internal.computerSnapshots.buildTarget, { id }, { inline: true });
       if (!target) return;
       const { repoId, branch, buildCommands, seedCommands, fingerprint } = target;
       const sandboxId = await step.runAction(internal.computerSnapshotsNode.createContainer, { id });
@@ -88,14 +88,14 @@ export const computerSnapshotWorkflow = workflow.define({
           id,
           error: reason ? `${whyNotDone(run.state)}: ${reason}` : whyNotDone(run.state),
           tryAgain: run.state === "away",
-        });
+        }, { inline: true });
         return;
       }
       const ref = computerSnapshotRef(sandboxId);
       await step.runMutation(internal.computerSnapshots.recordLeftover, {
         id,
         leftover: { kind: "snapshot", ref },
-      });
+      }, { inline: true });
       const { contents } = await step.runAction(internal.snapshotActions.triggerSeededSnapshot, {
         ...container,
         seededName: ref,
@@ -106,13 +106,13 @@ export const computerSnapshotWorkflow = workflow.define({
         fingerprint,
         contents,
         warning: run.warning === null ? undefined : `${whatIsMissing(run.warning)}: ${reason ?? LOG_PLACE}`,
-      });
+      }, { inline: true });
     } catch (error) {
       await step.runMutation(internal.computerSnapshots.fail, {
         id,
         error: error instanceof Error ? textOf(error) : "it stopped early",
         tryAgain: true,
-      });
+      }, { inline: true });
     }
   },
 });
