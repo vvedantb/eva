@@ -578,8 +578,13 @@ describe("chats on a person's own computer", () => {
       ctx.db.insert("queuedMessages", { parentId: secondTab, userId: ownerId, content: "Hi", order: 1, createdAt: 1 }),
     );
 
-    await t.mutation(internal._queues.helpers.drainQueueQuietly, { parentId: secondTab });
+    const afterTurn = internal._queues.helpers.drainQueueAfterBackgroundAgents;
+    const forSession = { parentId: onComputer };
+    await t.mutation(afterTurn, { parentId: secondTab });
     expect(await status()).toBe("stopping");
+    await t.run((ctx) => ctx.db.patch(onComputer, { status: "closed" }));
+    await t.mutation(internal._queues.helpers.drainQueueQuietly, forSession);
+    expect(await status()).toBe("starting");
     expect(await t.run((ctx) => ctx.db.get(waiting))).not.toBeNull();
 
     await fail();
@@ -594,6 +599,13 @@ describe("chats on a person's own computer", () => {
     await seen(Date.now());
     await t.mutation(internal.computers.startAfterBreak, { sessionId: onComputer });
     expect(await status()).toBe("starting");
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(onComputer, { status: "active" });
+      await ctx.db.patch(waiting, { model: "claude:opus" });
+    });
+    await t.mutation(internal._queues.helpers.drainQueueQuietly, forSession);
+    expect(await t.run((ctx) => ctx.db.get(waiting))).toBeNull();
   });
 
   test("removing a computer ends its access, drops its waiting commands and tells it to clean up", async () => {

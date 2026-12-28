@@ -74,7 +74,7 @@ import {
   type ChatTurnEntityId,
 } from "../_chat/turnStore";
 import {
-  findMainChat,
+  listSessionChats,
   loadSessionChat,
   sessionChatStreamingEntityId,
   type SessionChatContext,
@@ -336,8 +336,9 @@ async function startNextQueuedChatMessage<
   if (trigger === "quiet") {
     const sandbox = config.sandboxState(entity);
     if (sandbox === "asleep") await config.wakeSandbox(ctx, entity);
-    if (sandbox !== "awake" || (await config.restedOnAwayMachine(ctx, entity))) return false;
+    if (sandbox !== "awake") return false;
   }
+  if (await config.restedOnAwayMachine(ctx, entity)) return false;
 
   const joined = await takeWaitingBriefs(ctx, queuedNext);
   await ctx.db.delete(joined._id);
@@ -717,14 +718,11 @@ export async function drainSessionChatQueues(
       trigger,
     );
   }
-  const chat = await findMainChat(ctx.db, sessionId);
-  if (!chat) return false;
-  return await startNextQueuedChatMessage(
-    ctx,
-    chat._id,
-    sessionChatQueueConfig,
-    "quiet",
-  );
+  let started = false;
+  for (const chat of await listSessionChats(ctx.db, sessionId)) {
+    if (await startNextQueuedChatMessage(ctx, chat._id, sessionChatQueueConfig, "quiet")) started = true;
+  }
+  return started;
 }
 
 export async function drainChatQueueQuietly(
