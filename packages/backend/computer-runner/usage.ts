@@ -8,11 +8,12 @@ const CPU_SAMPLE_MS = 1_000;
 const DISK_EVERY_MS = 10 * 60_000;
 
 let diskUsedGb: number | undefined;
+let counting = false;
+let asked = 0;
 
 const oneDecimal = (value: number) => Math.round(value * 10) / 10;
 
-/** Docker walks every file of the chats for this, so no heartbeat waits for it. */
-export async function measureDisk(): Promise<void> {
+async function countDisk(): Promise<void> {
   try {
     diskUsedGb = oneDecimal((await diskUsedBytes()) / GB);
   } catch (error) {
@@ -20,8 +21,25 @@ export async function measureDisk(): Promise<void> {
   }
 }
 
-export function keepMeasuringDisk(): void {
-  setInterval(() => void measureDisk(), DISK_EVERY_MS);
+/**
+ * Counts the disk use and sends it. Docker walks every file of the chats for this,
+ * so no heartbeat waits for it and only one count runs at a time. A call during a
+ * count makes it count once more, because files can be gone since it began.
+ */
+export async function measureDisk(send: () => Promise<void>): Promise<void> {
+  asked += 1;
+  if (counting) return;
+  counting = true;
+  for (let answered = 0; answered !== asked; ) {
+    answered = asked;
+    await countDisk();
+    await send();
+  }
+  counting = false;
+}
+
+export function keepMeasuringDisk(send: () => Promise<void>): void {
+  setInterval(() => void measureDisk(send), DISK_EVERY_MS);
 }
 
 function cpuTimes(): { idle: number; total: number } {

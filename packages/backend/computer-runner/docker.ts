@@ -33,6 +33,7 @@ const infoSchema = z.object({
   KernelVersion: z.string(),
   OSType: z.string(),
   Architecture: z.string(),
+  DriverStatus: z.array(z.array(z.string())).nullish(),
 });
 const containerSchema = z.object({
   Id: z.string(),
@@ -232,15 +233,21 @@ export async function systemInfo() {
   };
 }
 
+const layersHoldChats = (info: z.infer<typeof infoSchema>) =>
+  (info.DriverStatus ?? []).some((row) => row.includes("io.containerd.snapshotter.v1"));
+
 /**
  * What images, containers, volumes and the build cache take on the disk. The
- * version in the path keeps the shape of the answer, which newer ones change.
+ * version in the path keeps the shape of the answer, which newer ones change. With
+ * containerd's image store, which Docker 29 starts with, the size of the layers
+ * already has each container's own files in it.
  */
 export async function diskUsedBytes(): Promise<number> {
-  const disk = diskSchema.parse(JSON.parse(await call("GET", "/v1.44/system/df")));
+  const [df, info] = await Promise.all([call("GET", "/v1.44/system/df"), dockerInfo()]);
+  const disk = diskSchema.parse(JSON.parse(df));
   const sizes = [
     disk.LayersSize,
-    ...(disk.Containers ?? []).map(({ SizeRw }) => SizeRw),
+    ...(layersHoldChats(info) ? [] : (disk.Containers ?? []).map(({ SizeRw }) => SizeRw)),
     ...(disk.Volumes ?? []).map(({ UsageData }) => Math.max(0, UsageData?.Size ?? 0)),
     ...(disk.BuildCache ?? []).map(({ Size, Shared }) => (Shared ? 0 : Size)),
   ];

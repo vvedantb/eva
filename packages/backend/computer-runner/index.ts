@@ -53,7 +53,7 @@ async function prepare(): Promise<void> {
     await docker.prepareWalls();
     setup = { kind: "ready" };
     console.log("Ready.");
-    void measureDisk();
+    void measureDisk(beat);
   } catch (error) {
     setup = { kind: "failed", error: messageOf(error).slice(0, 500) };
     console.error(setup.error);
@@ -89,7 +89,9 @@ async function replyTo(sealed: ArrayBuffer): Promise<ComputerReply> {
   try {
     const request = await openFromComputer(token, sealed, computerRequestSchema);
     if (request.op === "create" || request.op === "restore") await prepared;
-    return await perform(request);
+    const reply = await perform(request);
+    if (request.op === "remove" || request.op === "forget") void measureDisk(beat);
+    return reply;
   } catch (error) {
     return { kind: "failed", message: messageOf(error).slice(0, 4_000) };
   }
@@ -170,7 +172,7 @@ client.onUpdate(api.computers.inbox, { token }, (inbox) => {
 });
 void beat();
 setInterval(() => void beat(), COMPUTER_HEARTBEAT_MS);
-keepMeasuringDisk();
+keepMeasuringDisk(beat);
 setInterval(() => {
   workWhenIdle().catch((error) => console.error(`idle work: ${messageOf(error)}`));
 }, IDLE_WORK_MS);
