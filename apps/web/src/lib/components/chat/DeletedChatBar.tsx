@@ -8,10 +8,7 @@ import { useTaskArchive } from "@/lib/components/quick-tasks/_components/Archive
 export function DeletedChatBar({
   session,
 }: {
-  session: Pick<
-    Doc<"sessions">,
-    "_id" | "sandboxId" | "sandboxStartAttempt" | "controlsComputer" | "archive"
-  >;
+  session: Pick<Doc<"sessions">, "_id" | "controlsComputer" | "archive">;
 }) {
   const { unarchive } = useTaskArchive();
   const [isRestoring, setIsRestoring] = useState(false);

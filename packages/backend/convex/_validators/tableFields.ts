@@ -709,6 +709,7 @@ export const sessionFields = {
     v.object({
       archivedAt: v.number(),
       sandboxDeleteAfter: v.optional(v.number()),
+      sandboxDeletedAt: v.optional(v.number()),
     }),
   ),
   createdBy: v.optional(v.id("users")),

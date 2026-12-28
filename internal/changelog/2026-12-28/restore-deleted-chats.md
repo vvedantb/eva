@@ -9,7 +9,7 @@
 
 - The link opens the chat read-only, on web and phone. In place of the message box it shows Deleted, "Files kept until 30 Dec, 20:19" and Restore.
 - When the files are gone, it says "Files deleted. Pushed work is on the branch." Restore still works.
-- A chat deleted before 27 December can still have its container without a date. It shows no line about files.
+- Eva now records when it deletes the container (`archive.sandboxDeletedAt`). A chat without a date and without that record shows no line about files: it never got a container, or was deleted before this change.
 - A deleted chat in a project shows the same bar.
 - The server refuses to start the container of a deleted chat. Before, only the buttons were hidden.
 - A thread in a deleted chat shows its posts without the reply box, and the server refuses a reply. Before, the reply was stored, but Eva never answered it.
