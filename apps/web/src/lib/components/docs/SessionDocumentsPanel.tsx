@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { IconPlus } from "@vvedantb/ui/icons";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
@@ -16,7 +16,7 @@ import type {
 } from "@/lib/components/sandbox/chatSource";
 import { ChatSourceLink } from "@/lib/components/sandbox/ChatSourceBadge";
 import { DocumentList } from "./DocumentList";
-import { NewDocumentDialog } from "./NewDocumentDialog";
+import { NewSessionDocumentPopover } from "./NewSessionDocumentPopover";
 import { SourceDocumentEditor } from "./SourceDocumentEditor";
 import { useCreateDoc } from "./useCreateDoc";
 import { useSourceDocuments } from "./useSourceDocuments";
@@ -52,7 +52,6 @@ export function SessionDocumentsPanel({
       : "skip",
   );
   const createDoc = useCreateDoc();
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   if (openId === CHAT_LOG_PANEL_ITEM) {
     const taskSourceOf = project?.taskSource;
@@ -105,7 +104,6 @@ export function SessionDocumentsPanel({
   const handleCreate = async (title: string) => {
     const created = await createDoc({ repoId, title, content: "", source });
     if (!created) return false;
-    setIsCreateOpen(false);
     open(created._id);
     return true;
   };
@@ -116,16 +114,17 @@ export function SessionDocumentsPanel({
       count={documentCount}
       viewAllHref={toInternalRepoHref(`${basePath}/documents`)}
       actions={
-        <button
-          type="button"
-          aria-label="New document"
-          title="New document"
-          className={sessionSourceViewAllClass}
-          onClick={() => setIsCreateOpen(true)}
-        >
-          <IconPlus size={14} />
-          New
-        </button>
+        <NewSessionDocumentPopover onCreate={handleCreate}>
+          <button
+            type="button"
+            aria-label="New document"
+            title="New document"
+            className={sessionSourceViewAllClass}
+          >
+            <IconPlus size={14} />
+            New
+          </button>
+        </NewSessionDocumentPopover>
       }
       loading={docs === undefined || logEntries === undefined}
     >
@@ -147,12 +146,6 @@ export function SessionDocumentsPanel({
           emptyDescription="Create a note for this chat, or ask the agent to write one. Documents also appear in the Documents sidebar."
         />
       )}
-      <NewDocumentDialog
-        open={isCreateOpen}
-        onOpenChange={setIsCreateOpen}
-        onCreate={handleCreate}
-        placeholder="e.g., Notes"
-      />
     </SessionSourcePane>
   );
 }
