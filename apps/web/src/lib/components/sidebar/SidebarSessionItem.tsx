@@ -27,7 +27,7 @@ import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import type { RepoPathParts } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
-import { AppLogo } from "@/lib/components/AppLogo";
+import { SidebarAppIcon } from "@/lib/components/sidebar/_components/SidebarAppIcon";
 import {
   SidebarRowTime,
   SidebarScheduledTime,
@@ -229,9 +229,7 @@ export function SidebarSessionItem({
     );
   const statusLeading =
     app !== undefined && !isAwaitingAnswer && !isExecuting ? (
-      <span className={SESSIONS_LEADING_SLOT} title={repoDisplayLabel(app)}>
-        <AppLogo repo={app} size={18} />
-      </span>
+      <SidebarAppIcon repo={app} />
     ) : showLeading ? (
     <SessionStatusLeading
       label={statusLabel}

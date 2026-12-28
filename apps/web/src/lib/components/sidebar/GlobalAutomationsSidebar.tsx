@@ -16,7 +16,7 @@ import {
   CollapsibleTrigger,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { AppLogo } from "@/lib/components/AppLogo";
+import { SidebarAppIcon } from "@/lib/components/sidebar/_components/SidebarAppIcon";
 import { AutomationContextMenu } from "@/lib/components/sidebar/_components/AutomationContextMenu";
 import { perRepoQueries } from "@/lib/components/sidebar/_utils/perRepoQueries";
 import {
@@ -263,12 +263,7 @@ function AutomationRow({
             onClick={onNavigate}
             className={sidebarNavLinkClass(isSelected)}
           >
-            <span
-              className={SESSIONS_LEADING_SLOT}
-              title={repoDisplayLabel(app)}
-            >
-              <AppLogo repo={app} size={14} />
-            </span>
+            <SidebarAppIcon repo={app} />
             <span
               className={cn(
                 "min-w-0 flex-1 truncate",

@@ -20,14 +20,13 @@ import {
   Spinner,
   useRequestConfirm,
 } from "@vvedantb/ui";
-import { AppLogo } from "@/lib/components/AppLogo";
+import { SidebarAppIcon } from "@/lib/components/sidebar/_components/SidebarAppIcon";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { ChatSourceBadge } from "@/lib/components/sandbox/ChatSourceBadge";
 import {
   repoBasePaths,
   repoSubPathMatches,
 } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { SESSIONS_LEADING_SLOT } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import {
   SharedLayoutNav,
   SharedLayoutNavSurface,
@@ -44,7 +43,7 @@ import { entityPathSegment } from "@/lib/numId";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
 import { mutationError } from "@/lib/utils/mutationToast";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import { type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 type DocRow = FunctionReturnType<typeof api.docs.list>[number];
 type DocWithApp = { doc: DocRow; repo: RepoWithLogo; segment: string };
@@ -161,9 +160,7 @@ function DocRowLink({
           onClick={onNavigate}
           className={sidebarNavLinkClass(isSelected)}
         >
-          <span className={SESSIONS_LEADING_SLOT} title={repoDisplayLabel(repo)}>
-            <AppLogo repo={repo} size={14} />
-          </span>
+          <SidebarAppIcon repo={repo} />
           <span className="min-w-0 flex-1">
             <MarqueeOnHover className="block min-w-0">{doc.title}</MarqueeOnHover>
             {section === "documents" && doc.source ? (

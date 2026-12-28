@@ -13,7 +13,7 @@ import {
   ContextMenuTrigger,
   UnreadDot,
 } from "@vvedantb/ui";
-import { AppLogo } from "@/lib/components/AppLogo";
+import { SidebarAppIcon } from "@/lib/components/sidebar/_components/SidebarAppIcon";
 import { MachineLine } from "@/lib/components/computers/MachineLine";
 import { ProjectStageBadge } from "@/lib/components/projects/ProjectPhaseBadge";
 import { ProjectStageCounts } from "@/lib/components/projects/ProjectStageCounts";
@@ -34,7 +34,6 @@ import {
 import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
 import { repoSubPathMatches } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
-  SESSIONS_LEADING_SLOT,
   SESSIONS_TEXT_INDENT,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { sidebarRowPresence } from "@/lib/components/sidebar/_utils/sidebarRowPresence";
@@ -45,7 +44,6 @@ import {
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import { entityPathSegment } from "@/lib/numId";
 import { repoHref } from "@/lib/utils/repoUrl";
-import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 
 function projectHref(repo: WorkApp, project: WorkProject): string | null {
   const segment = entityPathSegment(project);
@@ -220,12 +218,7 @@ function ProjectStatusLeading({
   const mark = workItemMark(row);
   if (mark === undefined && showApp) {
     return (
-      <span
-        className={SESSIONS_LEADING_SLOT}
-        title={repoDisplayLabel(row.repo)}
-      >
-        <AppLogo repo={row.repo} size={18} />
-      </span>
+      <SidebarAppIcon repo={row.repo} />
     );
   }
   const display = workItemSandbox(row);
