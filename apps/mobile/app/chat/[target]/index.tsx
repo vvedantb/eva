@@ -1076,7 +1076,7 @@ function ChatMessageRow({
       <SwipeDetailsRow className={`gap-3 ${THREAD_INSET}`}>
         {dayRow ? <DayDivider timestamp={dayRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
-        <SystemAlertRow content={message.content} errorDetail={message.errorDetail} alertTone={message.alertTone} timestamp={message.timestamp} />
+        <SystemAlertRow content={message.content} errorDetail={message.errorDetail} alertTone={message.alertTone} timestamp={message.timestamp} handoff={message.handoff} />
       </SwipeDetailsRow>
     );
   }

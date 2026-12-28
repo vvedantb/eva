@@ -1199,6 +1199,7 @@ export const messageFields = {
   annotation: v.optional(storedPreviewAnnotationValidator),
   isSystemAlert: v.optional(v.boolean()),
   alertTone: v.optional(v.literal("warning")),
+  handoff: v.optional(v.object({ from: aiModelValidator, to: aiModelValidator })),
   errorDetail: v.optional(v.string()),
   stopped: v.optional(v.literal(true)),
   errorType: v.optional(errorTypeValidator),

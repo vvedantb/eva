@@ -198,6 +198,7 @@ export function ChatMessage({
         errorDetail={message.errorDetail}
         alertTone={message.alertTone}
         timestamp={message.timestamp}
+        handoff={message.handoff}
       />
     );
   }

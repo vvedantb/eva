@@ -186,7 +186,11 @@ function detectProviderChange(
   messages: ReadonlyArray<HandoffMessage>,
   incomingModel: string,
   fallbackPreviousProvider: AIProvider | undefined,
-): { alertContent: string; currentIndex: number } | null {
+): {
+  alertContent: string;
+  handoff: Doc<"messages">["handoff"];
+  currentIndex: number;
+} | null {
   const currentIndex = currentUserIndex(messages);
   if (currentIndex < 0) return null;
   if (!messages.slice(0, currentIndex).some(eligibleTranscriptMessage)) {
@@ -210,6 +214,13 @@ function detectProviderChange(
   const toLabel = `${modelLabel(incomingModel)} (${PROVIDER_HANDOFF_LABELS[incomingProvider]})`;
   return {
     alertContent: `Handed off from ${fromLabel} to ${toLabel}`,
+    handoff:
+      previousModel === undefined
+        ? undefined
+        : {
+            from: normalizeAIModel(previousModel),
+            to: normalizeAIModel(incomingModel),
+          },
     currentIndex,
   };
 }
@@ -330,6 +341,7 @@ export async function maybeInsertModelHandoffAlert(
     parentId,
     role: "assistant",
     content: change.alertContent,
+    handoff: change.handoff,
     timestamp: Date.now(),
     isSystemAlert: true,
     replyTo,

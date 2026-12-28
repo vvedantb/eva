@@ -7,6 +7,7 @@
 ## After
 
 - A status line above the message that made the switch shows what changed: "Reasoning changed from Medium to High", "Model changed from Opus to Sonnet".
+- The "Handed off from" line of a provider switch shows each provider's icon before the model name. Lines saved before this change stay as text.
 - Web and mobile share the rule (`findModelSwitchLines` in `@eva/shared`).
 
 ## Decisions

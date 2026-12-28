@@ -8,9 +8,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  ProviderIcon,
   tokenTransition,
   RelativeDateTime,
 } from "@vvedantb/ui";
+import { findAIModelOption, type Doc } from "@eva/backend";
 import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
 
 interface SystemAlertMessageProps {
@@ -18,6 +20,7 @@ interface SystemAlertMessageProps {
   errorDetail?: string;
   alertTone?: "warning";
   timestamp?: number;
+  handoff?: Doc<"messages">["handoff"];
 }
 
 const TONES = {
@@ -35,11 +38,24 @@ const TONES = {
   },
 };
 
+function HandoffModel({ model }: { model: string }) {
+  const { provider, label } = findAIModelOption(model);
+  return (
+    <>
+      <span className="mr-1 inline-flex align-[-2px]">
+        <ProviderIcon provider={provider} size={12} />
+      </span>
+      {label}
+    </>
+  );
+}
+
 export function SystemAlertMessage({
   content,
   errorDetail,
   alertTone,
   timestamp,
+  handoff,
 }: SystemAlertMessageProps) {
   const [showError, setShowError] = useState(false);
   const tone =
@@ -66,7 +82,14 @@ export function SystemAlertMessage({
           />
         )}
         <span className="text-xs font-medium text-muted-foreground whitespace-nowrap max-w-[60%] truncate sm:max-w-none sm:truncate-none">
-          {content}
+          {handoff ? (
+            <>
+              Handed off from <HandoffModel model={handoff.from} /> to{" "}
+              <HandoffModel model={handoff.to} />
+            </>
+          ) : (
+            content
+          )}
           {timestamp !== undefined ? (
             <>
               <span className="ml-1.5 text-muted-foreground/70 font-normal">
