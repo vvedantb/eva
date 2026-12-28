@@ -23,6 +23,7 @@ import {
 import { getSandboxClient } from "./_sandbox/factory";
 import { ComputerUnreachableError } from "./_sandbox/provider";
 import { sandboxProviderOf } from "./_sandbox/sandboxRef";
+import { failureReason } from "./_computers/failureReason";
 import { computeStartupFingerprint } from "./_evaConfig/config";
 import { STARTUP_MARKER_PATH } from "./_sandbox_runtime/startupMarker";
 import { FFMPEG_INSTALL_SCRIPT } from "./_sandbox/ffmpegInstall";
@@ -150,6 +151,11 @@ function seededRuntimeStateCaptureLines(
 }
 
 const SEED_ENV_FILE = "/tmp/.eva-seed-env.sh";
+const SEED_FAILURE_LINES = 200;
+
+function stepLine(step: string): string {
+  return `echo "SEEDRUN-STEP:${step}"`;
+}
 
 function renderSeedOnlyEnvFile(vars: Record<string, string>): string | null {
   const lines = Object.entries(vars)
@@ -298,6 +304,7 @@ export const launchSeedRun = internalAction({
     if (!onComputer) lines.push(...CLOUD_DOCKER_LINES);
     args.buildCommands.forEach((command, i) => {
       lines.push(
+        stepLine(`build-${i}`),
         `( ${command} ) || { echo "SEEDRUN-FAILED:build-${i}"; exit 1; }`,
       );
     });
@@ -341,14 +348,14 @@ export const launchSeedRun = internalAction({
     );
     (startupCommands ?? []).forEach((command, i) => {
       const step = `startup-post-${i}`;
+      lines.push(stepLine(step));
       if (onComputer) lines.push(...startupLinesWithRetry(step, command, daemons));
       else lines.push(`( ${command} ) ${orGiveUp(step)}`);
     });
     lines.push('echo "SEEDRUN-STAGE:seed-commands"');
     args.seedCommands.forEach((command, i) => {
-      lines.push(
-        `( ${command} ) ${orGiveUp(`seed-${i}`)}`,
-      );
+      const step = `seed-${i}`;
+      lines.push(stepLine(step), `( ${command} ) ${orGiveUp(step)}`);
     });
     if (runsConvex) {
       lines.push(...buildConvexPostSeedPushLines("/tmp/repo", { required: !onComputer }));
@@ -360,9 +367,8 @@ export const launchSeedRun = internalAction({
     );
     if (runsConvex) lines.push(STOP_CONVEX_BACKEND_WATCHDOG_LINE);
     (stopCommands ?? []).forEach((command, i) => {
-      lines.push(
-        `( ${command} ) ${orGiveUp(`stop-${i}`)}`,
-      );
+      const step = `stop-${i}`;
+      lines.push(stepLine(step), `( ${command} ) ${orGiveUp(step)}`);
     });
     lines.push('echo "SEEDRUN-DONE"', "touch /tmp/.seedrun-done");
     const script = lines.join("\n");
@@ -500,6 +506,34 @@ export const pollSeedRun = internalAction({
       return is(out.includes("NO-LOG") ? "failed:exited-no-log" : "failed:exited");
     }
     return is("running");
+  },
+});
+
+/**
+ * Why a preparation on a person's own computer failed, or failed in part. `marker` is
+ * the first one of the failed command in the log. Null when the log has no known error.
+ */
+export const readSeedFailure = internalAction({
+  args: {
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+    marker: v.string(),
+  },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, { sandboxId, repoId, marker }): Promise<string | null> => {
+    const stopAt = marker.startsWith("SEEDRUN-WARN:") ? `/${marker}/q` : "";
+    try {
+      const sandbox = await getSandboxHandle(ctx, repoId, sandboxId);
+      const end = await execHandle(
+        sandbox,
+        `sed ${quote([stopAt])} /tmp/seedrun.log | tail -n ${SEED_FAILURE_LINES}`,
+        30,
+      );
+      return failureReason(end, marker);
+    } catch (error) {
+      console.error(`[computers] no reason for ${sandboxId}: ${errorMessage(error)}`);
+      return null;
+    }
   },
 });
 
