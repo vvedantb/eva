@@ -5,6 +5,7 @@ import { useMutation } from "convex/react";
 import { toast } from "@vvedantb/ui";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
+import { DeletedChatBar } from "@/lib/components/chat/DeletedChatBar";
 import { SandboxChatPanel } from "@/lib/components/chat/SandboxChatPanel";
 import { PENDING_COMPOSER_PLACEHOLDER } from "@eva/shared/quickTaskSessionPage";
 import { TaskPromptCard } from "@/lib/components/tasks/TaskPromptCard";
@@ -85,6 +86,8 @@ export function ChatPanel({
       isSandboxStopping={isSandboxStopping}
       sandboxStartupActivity={sandboxStartupActivity}
       onSandboxToggle={onSandboxToggle}
+      isArchived={session.deletedAt !== undefined}
+      archivedBar={<DeletedChatBar session={session} />}
       onOpenFile={onOpenFile}
       onOpenDocument={onOpenDocument}
       onThreadOpen={onThreadOpen}

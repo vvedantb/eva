@@ -50,6 +50,7 @@ export interface SandboxChatPanelProps {
   onOpenDocument?: (docId: string) => void;
   onSandboxToggle?: (action: "start" | "stop") => void;
   isArchived?: boolean;
+  archivedBar?: ReactNode;
   headerLeft?: ReactNode;
   onThreadOpen: (rootId: string) => void;
 }
@@ -89,6 +90,7 @@ export function SandboxChatPanel({
   onOpenDocument,
   onSandboxToggle,
   isArchived = false,
+  archivedBar,
   headerLeft,
   bubbleChat,
   onThreadOpen,
@@ -282,6 +284,7 @@ export function SandboxChatPanel({
         isExecuting={isExecuting}
         isInputDisabled={composer.isInputDisabled}
         isArchived={isArchived}
+        archivedBar={archivedBar}
         placeholder={
           composer.isInputDisabled
             ? composer.placeholder

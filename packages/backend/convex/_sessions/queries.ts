@@ -465,7 +465,10 @@ export const canOpen = authQuery({
   },
 });
 
-/** Retrieves a single session by ID, returning null if not found or unauthorized. */
+/**
+ * Reads one session, null when missing or not allowed. A deleted one still
+ * returns (`deletedAt` set): its page opens read-only, with Restore.
+ */
 export const get = authQuery({
   args: { id: v.id("sessions") },
   returns: v.union(sessionValidator, v.null()),
@@ -473,7 +476,7 @@ export const get = authQuery({
     const session = await ctx.db.get(args.id);
     if (!session) return null;
     if (!(await hasSessionAccess(ctx.db, session, ctx.userId))) return null;
-    return entityVisible(session);
+    return session;
   },
 });
 
@@ -555,6 +558,7 @@ export const getOwnedWithSeed = authQuery({
   },
 });
 
+/** Finds the session of a link. A deleted one still returns, as in `get`. */
 export const getByNumId = authQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -570,6 +574,6 @@ export const getByNumId = authQuery({
       )
       .first();
     if (session && isPrivateToSomeoneElse(session, ctx.userId)) return null;
-    return entityVisible(session);
+    return session;
   },
 });

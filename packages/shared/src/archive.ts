@@ -1,3 +1,5 @@
+import dayjs from "./utils/dayjs";
+
 export type ArchivableKind = "task" | "project";
 
 function countedNoun(kind: ArchivableKind, count: number): string {
@@ -25,5 +27,18 @@ export function archiveCopy(kind: ArchivableKind, count = 1) {
     archiveFailed: `Couldn't ${verb.act} ${plural}`,
     unarchiveFailed: `Couldn't ${verb.undo} ${plural}`,
     readOnly: `This ${kind} is ${verb.done} and read-only`,
+    restore: capitalise(verb.undo),
   };
+}
+
+/** What Restore brings back of a deleted chat's files. Undefined when it never had any. */
+export function deletedChatFilesLine(session: {
+  sandboxStartAttempt?: number;
+  controlsComputer?: boolean;
+  archive?: { sandboxDeleteAfter?: number };
+}): string | undefined {
+  const keptUntil = session.archive?.sandboxDeleteAfter;
+  if (keptUntil !== undefined) return `Files kept until ${dayjs(keptUntil).format("D MMM, HH:mm")}`;
+  if (session.sandboxStartAttempt === undefined || session.controlsComputer === true) return undefined;
+  return "Files deleted. Pushed work is on the branch.";
 }

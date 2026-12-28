@@ -225,6 +225,7 @@ export function SandboxPanel({
             <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
               <SessionPlanCard
                 planMarkdown={planContent}
+                isArchived={session.deletedAt !== undefined}
                 onImplement={() => implementPlanContent(planContent, seedDraft)}
                 onImplementInNewSession={() =>
                   void implementInNewSession(planContent)
