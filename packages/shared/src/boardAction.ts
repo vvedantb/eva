@@ -21,9 +21,10 @@ function ownsWork(work: BoardWork, viewerId: string | undefined): boolean {
 /**
  * How the viewer may change where a session or project shows: the person who
  * started it, a project's lead, or whoever manages its app's Board (a team
- * owner or an Eva admin). A Draft and a chat on a computer are always private, a Done session always
- * shows on the Board, a project's session follows its project, and an archived
- * project stays as it is.
+ * owner or an Eva admin). A Draft is always private, a Done session always
+ * shows on the Board (a chat on a computer for its owner only, and never before
+ * Done), a project's session follows its project, and an archived project stays
+ * as it is.
  */
 export function boardAction(
   work: BoardWork,
