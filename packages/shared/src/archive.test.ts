@@ -10,6 +10,7 @@ test("a deleted chat says what Restore brings back", () => {
   expect(deletedChatFilesLine({ sandboxStartAttempt: 1, archive: {} })).toBe(
     "Files deleted. Pushed work is on the branch.",
   );
+  expect(deletedChatFilesLine({ sandboxId: "box", sandboxStartAttempt: 1 })).toBeUndefined();
   expect(deletedChatFilesLine({ archive: {} })).toBeUndefined();
   expect(deletedChatFilesLine({ controlsComputer: true, sandboxStartAttempt: 1, archive: {} })).toBeUndefined();
 });

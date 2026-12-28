@@ -31,14 +31,20 @@ export function archiveCopy(kind: ArchivableKind, count = 1) {
   };
 }
 
-/** What Restore brings back of a deleted chat's files. Undefined when it never had any. */
+/**
+ * What Restore brings back of a deleted chat's files. Undefined when it never
+ * had any, or still has its container without a date (deleted before the 48
+ * hours applied to it: the weekly sweep takes it).
+ */
 export function deletedChatFilesLine(session: {
+  sandboxId?: string;
   sandboxStartAttempt?: number;
   controlsComputer?: boolean;
   archive?: { sandboxDeleteAfter?: number };
 }): string | undefined {
   const keptUntil = session.archive?.sandboxDeleteAfter;
   if (keptUntil !== undefined) return `Files kept until ${dayjs(keptUntil).format("D MMM, HH:mm")}`;
+  if (session.sandboxId !== undefined) return undefined;
   if (session.sandboxStartAttempt === undefined || session.controlsComputer === true) return undefined;
   return "Files deleted. Pushed work is on the branch.";
 }
