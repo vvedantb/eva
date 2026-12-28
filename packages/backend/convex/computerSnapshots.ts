@@ -5,7 +5,7 @@ import { FALLBACK_GIT_BASE_BRANCH, sandboxStartupEntityId } from "@eva/shared";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
-import { chatsAwakeOn } from "./_computers/access";
+import { chatsAwakeOn, computerWithReport } from "./_computers/access";
 import { awaitsUpdate } from "./_computers/connector";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
 import { computeSeedFingerprint } from "./_evaConfig/config";
@@ -119,7 +119,7 @@ async function awaitedSnapshot(ctx: QueryCtx, session: Doc<"sessions">) {
   if (!sessionSandboxProfile(sessionOwner(session)).holdsRepo) return null;
   const [repo, computer, row] = await Promise.all([
     ctx.db.get(repoId),
-    ctx.db.get(computerId),
+    computerWithReport(ctx.db, computerId),
     rowOf(ctx.db, computerId, repoId),
   ]);
   if (!repo || !computer || row?.ready) return null;
@@ -225,7 +225,7 @@ export const advance = internalMutation({
     const sweepMayBeIncomplete = rows.length === MAX_ROWS;
     const scopes = new Map<Id<"users">, ReturnType<typeof inboxScopeFor>>();
     const due = await Promise.all([...byComputer].map(async ([computerId, snapshots]) => {
-      const computer = await ctx.db.get(computerId);
+      const computer = await computerWithReport(ctx.db, computerId);
       if (!computer || isComputerOffline(computer, now) || computer.setup?.kind !== "ready") return null;
       if (sweepMayBeIncomplete || snapshots.some(row => needsMaintenance(row, now))) return computerId;
       const access = scopes.get(computer.userId) ?? inboxScopeFor(ctx.db, computer.userId);

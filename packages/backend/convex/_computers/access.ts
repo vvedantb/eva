@@ -23,7 +23,25 @@ export async function getOwnComputer(
   return computer;
 }
 
-export async function computersOf(
+export async function withLatestReport(
+  db: GenericDatabaseReader<DataModel>,
+  computer: Doc<"computers">,
+): Promise<Doc<"computers">> {
+  if (!computer.reportId) return computer;
+  const report = await db.get(computer.reportId);
+  if (!report) return computer;
+  return { ...computer, lastSeenAt: report.lastSeenAt, usage: report.usage };
+}
+
+export async function computerWithReport(
+  db: GenericDatabaseReader<DataModel>,
+  id: Id<"computers">,
+) {
+  const computer = await db.get(id);
+  return computer && withLatestReport(db, computer);
+}
+
+export async function linkedComputers(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
 ): Promise<Doc<"computers">[]> {
@@ -31,6 +49,11 @@ export async function computersOf(
     .query("computers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(100);
+}
+
+export async function computersOf(db: GenericDatabaseReader<DataModel>, userId: Id<"users">) {
+  const rows = await linkedComputers(db, userId);
+  return Promise.all(rows.map(row => withLatestReport(db, row)));
 }
 
 export async function chatsAwakeOn(

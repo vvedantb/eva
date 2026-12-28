@@ -577,6 +577,10 @@ const schema = defineSchema({
   computers: defineTable(computerFields)
     .index("by_user", ["userId"])
     .index("by_token_hash", ["tokenHash"]),
+  computerReports: defineTable({
+    lastSeenAt: v.number(),
+    usage: computerFields.usage,
+  }),
   computerSnapshots: defineTable(computerSnapshotFields)
     .index("by_computer_and_repo", ["computerId", "repoId"])
     .index("by_repo", ["repoId"]),

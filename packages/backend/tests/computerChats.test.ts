@@ -129,6 +129,31 @@ describe("chats on a person's own computer", () => {
     expect(await t.mutation(api.computers.heartbeat, beat)).toEqual([]);
   });
 
+  test("usage updates leave the computer and its command inbox stable until removal", async () => {
+    const { t, owner, computerId } = await fixture();
+    const beat = { token: TOKEN, setup: { kind: "ready" as const } };
+    await t.run(({ db }) => db.patch(computerId, { lastSeenAt: Date.now() }));
+    expect(await t.mutation(api.computers.heartbeat, beat)).toEqual([]);
+    const linked = await t.run(({ db }) => db.get(computerId));
+    const reportId = linked?.reportId;
+    if (!reportId) throw new Error("Missing report");
+    const inbox = await t.query(api.computers.inbox, { token: TOKEN });
+    const usage = { cpuPercent: 37, memoryUsedGb: 8 };
+    await t.mutation(api.computers.heartbeat, { ...beat, usage });
+    expect(await t.run(({ db }) => db.get(computerId))).toEqual(linked);
+    expect(await t.query(api.computers.inbox, { token: TOKEN })).toEqual(inbox);
+    const report = await t.run(({ db }) => db.get(reportId));
+    expect(report?.usage).toEqual(usage);
+    await t.mutation(internal.computers.expireCommands, {});
+    expect((await owner.query(api.computers.list, {}))[0]).toMatchObject({ usage, lastSeenAt: report?.lastSeenAt });
+    expect(await t.query(internal.computers.getForTransport, { id: computerId })).toMatchObject({
+      lastSeenAt: report?.lastSeenAt,
+    });
+    await owner.mutation(api.computers.remove, { computerId });
+    expect(await t.run(({ db }) => db.get(reportId))).toBeNull();
+    expect(await t.query(api.computers.inbox, { token: TOKEN })).toMatchObject({ kind: "removed" });
+  });
+
   test("a sandbox on a computer that is off is deleted later, unless the computer was removed", async () => {
     const { t, owner, repoId, computerId, sandboxId } = await fixture();
     const target = { sandboxId, repoId };

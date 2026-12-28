@@ -58,6 +58,7 @@ import {
 import { findOpenChatQuestion } from "../pendingQuestions";
 import { requestSessionSandboxStart, requestSessionSandboxStop } from "../_sessions/sandbox";
 import { COMPUTER_OFFLINE_MS, isComputerOffline } from "@eva/shared/computerProtocol";
+import { computerWithReport } from "../_computers/access";
 import { buildSessionPrompt } from "../_sessions/sessionPrompt";
 import { sessionOwner } from "../_sessions/owner";
 import {
@@ -518,7 +519,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
   sandboxState: ({ session }) => sandboxStateFromStatus(session.status),
   wakeSandbox: (ctx, { session }) => requestSessionSandboxStart(ctx, session),
   restedOnAwayMachine: async (ctx, { session, chat }) => {
-    const computer = session.computerId && (await ctx.db.get(session.computerId));
+    const computer = session.computerId && (await computerWithReport(ctx.db, session.computerId));
     if (!computer || !isComputerOffline(computer, Date.now())) return false;
     if (await hasOpenChatTurn(ctx.db, session._id)) {
       await ctx.scheduler.runAfter(COMPUTER_OFFLINE_MS, internal._queues.helpers.drainQueueQuietly, {

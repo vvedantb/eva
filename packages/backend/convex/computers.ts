@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { compareValues, v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import {
   NEW_COMPUTER_NAME,
@@ -9,7 +9,7 @@ import { internalMutation, internalQuery, mutation, query } from "./_generated/s
 import type { MutationCtx } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { entityHref } from "@eva/shared";
-import { authMutation, authQuery, hasRepoAccess } from "./functions";
+import { authMutation, authQuery, userCanAccessRepo } from "./functions";
 import { repoDisplayLabel } from "./_githubRepos/helpers";
 import {
   computerChoiceValidator,
@@ -21,8 +21,11 @@ import {
   chatsAwakeOn,
   closedChatsOn,
   computersOf,
+  computerWithReport,
   finishedChatsOn,
   getOwnComputer,
+  linkedComputers,
+  withLatestReport,
 } from "./_computers/access";
 import { awaitsUpdate, connectorOf } from "./_computers/connector";
 import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
@@ -109,6 +112,19 @@ export const list = authQuery({
   },
 });
 
+function chatRepoReader(db: GenericDatabaseReader<DataModel>, userId: Id<"users">) {
+  const repos = new Map<Id<"githubRepos">, Promise<Doc<"githubRepos"> | null>>();
+  return (repoId: Id<"githubRepos">) => {
+    const cached = repos.get(repoId);
+    if (cached) return cached;
+    const pending = db.get(repoId).then(async repo =>
+      repo && await userCanAccessRepo(db, repo, userId) ? repo : null,
+    );
+    repos.set(repoId, pending);
+    return pending;
+  };
+}
+
 /** The awake chats on the signed-in person's own computers. */
 export const awakeChats = authQuery({
   args: {},
@@ -124,18 +140,18 @@ export const awakeChats = authQuery({
     }),
   ),
   handler: async (ctx) => {
-    const computers = await computersOf(ctx.db, ctx.userId);
+    const computers = await linkedComputers(ctx.db, ctx.userId);
+    const readRepo = chatRepoReader(ctx.db, ctx.userId);
     const perComputer = await Promise.all(
       computers.map(async ({ _id: computerId }) => {
         const sessions = await chatsAwakeOn(ctx, computerId);
         return await Promise.all(
           sessions.map(async ({ _id: sessionId, title, repoId, numId }) => {
-            const [repo, allowed, working] = await Promise.all([
-              ctx.db.get(repoId),
-              hasRepoAccess(ctx.db, repoId, ctx.userId),
+            const [repo, working] = await Promise.all([
+              readRepo(repoId),
               hasOpenChatTurn(ctx.db, sessionId),
             ]);
-            if (!repo || !allowed) return null;
+            if (!repo) return null;
             return {
               computerId,
               sessionId,
@@ -168,14 +184,12 @@ export const finishedChats = authQuery({
     const computer = await ctx.db.get(computerId);
     if (computer?.userId !== ctx.userId) return [];
     const sessions = await finishedChatsOn(ctx, computerId);
+    const readRepo = chatRepoReader(ctx.db, ctx.userId);
     const shown = await Promise.all(
       sessions.map(async (session) => {
         const { _id: sessionId, title, repoId } = session;
-        const [repo, allowed] = await Promise.all([
-          ctx.db.get(repoId),
-          hasRepoAccess(ctx.db, repoId, ctx.userId),
-        ]);
-        if (!repo || !allowed) return null;
+        const repo = await readRepo(repoId);
+        if (!repo) return null;
         const state = isEntityDeleted(session) ? ("deleted" as const) : ("done" as const);
         return { sessionId, title, repoLabel: repoDisplayLabel(repo), state };
       }),
@@ -233,8 +247,9 @@ export const rename = authMutation({
   },
 });
 
-async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash }: Doc<"computers">): Promise<void> {
+async function unlinkAndTellConnector(ctx: MutationCtx, { _id, tokenHash, reportId }: Doc<"computers">): Promise<void> {
   await dropSnapshots(ctx, _id);
+  if (reportId) await ctx.db.delete(reportId);
   await ctx.db.insert("removedComputers", { tokenHash, computerId: _id });
   await ctx.db.delete(_id);
 }
@@ -345,7 +360,7 @@ export const inbox = query({
       kind: "linked" as const,
       computerId: computer._id,
       version: COMPUTER_RUNNER_VERSION,
-      askedAgainAt: awaitsUpdate(computer) ? computer.lastSeenAt : undefined,
+      askedAgainAt: awaitsUpdate(computer) ? (await withLatestReport(ctx.db, computer)).lastSeenAt : undefined,
       commands: waiting.map(({ _id, request }) => ({ id: _id, request })),
     };
   },
@@ -425,17 +440,32 @@ export const heartbeat = mutation({
     refusedVersion: computerFields.refusedVersion,
   },
   returns: v.array(v.string()),
-  handler: async (ctx, { token, ...rest }) => {
-    const computer = await byToken(ctx.db, token);
-    if (!computer) return [];
-    const { connectorVersion, usage, refusedVersion } = rest;
-    const report = { ...rest, connectorVersion, usage, refusedVersion };
+  handler: async (ctx, { token, usage, ...rest }) => {
+    const linked = await byToken(ctx.db, token);
+    if (!linked) return [];
+    const computer = await withLatestReport(ctx.db, linked);
+    const { connectorVersion, refusedVersion } = rest;
+    const report = { ...rest, connectorVersion, refusedVersion };
     if (report.refusedVersion && report.refusedVersion !== computer.refusedVersion) {
       console.error(`[computers] ${computer._id} went back from connector version ${report.refusedVersion}`);
     }
-    const wasOnline = !isComputerOffline(computer, Date.now());
+    const lastSeenAt = Date.now();
+    const wasOnline = !isComputerOffline(computer, lastSeenAt);
     const wasUsable = computer.setup?.kind === "ready" && wasOnline;
-    await ctx.db.patch(computer._id, { ...report, lastSeenAt: Date.now() });
+    if (computer.reportId) {
+      await ctx.db.replace(computer.reportId, { usage, lastSeenAt });
+      if (
+        computer.connectorVersion !== connectorVersion ||
+        computer.refusedVersion !== refusedVersion ||
+        (report.setup && compareValues(report.setup, computer.setup) !== 0) ||
+        (report.system && compareValues(report.system, computer.system) !== 0)
+      ) {
+        await ctx.db.patch(computer._id, report);
+      }
+    } else {
+      const reportId = await ctx.db.insert("computerReports", { usage, lastSeenAt });
+      await ctx.db.patch(computer._id, { ...report, reportId, lastSeenAt: undefined, usage: undefined });
+    }
     if (report.setup?.kind === "ready") {
       if (report.system?.controllable === true) await ensureOwnApp(ctx, computer);
       if (!wasUsable) await startWaitingChats(ctx, computer._id);
@@ -487,7 +517,7 @@ export const startAfterBreak = internalMutation({
   handler: async (ctx, { sessionId }) => {
     const session = await ctx.db.get(sessionId);
     if (session?.status !== "closed" || session.computerId === undefined) return null;
-    const computer = await ctx.db.get(session.computerId);
+    const computer = await computerWithReport(ctx.db, session.computerId);
     if (computer?.setup?.kind !== "ready" || isComputerOffline(computer, Date.now())) return null;
     await startIfMessageWaits(ctx, session);
     return null;
@@ -508,7 +538,7 @@ export const getForTransport = internalQuery({
   ),
   handler: async (ctx, { id }) => {
     const computerId = ctx.db.normalizeId("computers", id);
-    const computer = computerId && (await ctx.db.get(computerId));
+    const computer = computerId && (await computerWithReport(ctx.db, computerId));
     if (!computer) return null;
     const { _id, name, sealedToken, setup, lastSeenAt } = computer;
     return { computerId: _id, name, sealedToken, setup, lastSeenAt };
@@ -566,7 +596,9 @@ export const expireCommands = internalMutation({
     const computers = await ctx.db.query("computers").take(MAX_COMPUTERS);
     for (const computer of computers) {
       const { lastSeenAt, createdAt } = computer;
-      if (lastSeenAt === undefined && createdAt < Date.now() - UNUSED_COMPUTER_KEEP_MS) await unlinkAndTellConnector(ctx, computer);
+      if (!computer.reportId && lastSeenAt === undefined && createdAt < Date.now() - UNUSED_COMPUTER_KEEP_MS) {
+        await unlinkAndTellConnector(ctx, computer);
+      }
     }
     return null;
   },
@@ -583,7 +615,8 @@ export const closeOfflineChats = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     const computers = await ctx.db.query("computers").take(MAX_COMPUTERS);
-    const offline = computers.filter((computer) => isComputerOffline(computer, now));
+    const reported = await Promise.all(computers.map(row => withLatestReport(ctx.db, row)));
+    const offline = reported.filter(computer => isComputerOffline(computer, now));
     const chats = await Promise.all(offline.map(({ _id }) => chatsAwakeOn(ctx, _id)));
     for (const { _id, status } of chats.flat()) {
       if (status === "active" && !(await hasOpenChatTurn(ctx.db, _id))) {

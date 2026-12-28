@@ -1861,6 +1861,7 @@ export const computerInstallStepValidator = v.union(
  * one runs. `controllable` means that a chat can run commands on the computer itself.
  */
 export const computerFields = {
+  reportId: v.optional(v.id("computerReports")),
   userId: v.id("users"),
   name: v.string(),
   tokenHash: v.string(),

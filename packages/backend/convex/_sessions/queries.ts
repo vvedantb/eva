@@ -1,4 +1,5 @@
 import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
+import { computerWithReport } from "../_computers/access";
 import { DEFAULT_SANDBOX_PROVIDER } from "@eva/shared";
 import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
@@ -357,7 +358,7 @@ export const machine = authQuery({
     const session =
       "rawInput" in row ? await findCoordinatorSession(ctx.db, row._id) : row;
     if (session?.computerId !== undefined) {
-      const computer = await ctx.db.get(session.computerId);
+      const computer = await computerWithReport(ctx.db, session.computerId);
       return {
         kind: "computer" as const,
         computer: computer && {
