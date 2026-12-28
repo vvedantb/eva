@@ -71,7 +71,6 @@ interface SandboxChatSlots {
   statusChips?: (state: SandboxChatState) => ReactNode;
   transcriptTail?: (state: SandboxChatState) => ReactNode;
   onForkTranscript?: ChatBodyProps["onForkTranscript"];
-  turnCheckpoint?: ChatBodyProps["turnCheckpoint"];
 }
 
 const OWNER_TITLE: Record<SandboxChatBinding["ownerLabel"], string> = {
@@ -100,7 +99,6 @@ export function SandboxChatPanel({
   statusChips,
   transcriptTail,
   onForkTranscript,
-  turnCheckpoint,
 }: SandboxChatPanelProps &
   SandboxChatSlots & {
     binding: SandboxChatBinding;
@@ -313,7 +311,6 @@ export function SandboxChatPanel({
         onCancel={handleCancel}
         sendsInstantly={sendsInstantly(ownerLabel)}
         onForkTranscript={onForkTranscript}
-        turnCheckpoint={turnCheckpoint}
         preInputContent={
           <>
             {threadTurn ? (
@@ -374,7 +371,6 @@ export function SandboxChatPanel({
         bubbleChat={bubbleChat}
         onOpenThread={onThreadOpen}
         asksChatId={entity?.chatId}
-        sandboxRunning={isSandboxActive}
         transcriptTail={
           transcriptTail?.(state) ??
           sandboxStartupTail(

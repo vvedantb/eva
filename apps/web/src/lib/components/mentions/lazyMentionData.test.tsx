@@ -5,6 +5,7 @@ import type { Watch } from "convex/react";
 import {
   getFunctionName,
   type FunctionReference,
+  type FunctionReference_future,
   type ArgsAndOptions,
   type FunctionReturnType,
   type OptionalRestArgs,
@@ -56,7 +57,7 @@ class StubClient extends ConvexReactClient {
     super("https://stub.invalid");
   }
 
-  override watchQuery<Query extends FunctionReference<"query">>(
+  override watchQuery<Query extends FunctionReference<"query"> | FunctionReference_future<"query">>(
     query: Query,
     ..._args: ArgsAndOptions<Query, object>
   ): Watch<FunctionReturnType<Query>> {
@@ -68,7 +69,7 @@ class StubClient extends ConvexReactClient {
     };
   }
 
-  override query<Query extends FunctionReference<"query">>(
+  override query<Query extends FunctionReference<"query"> | FunctionReference_future<"query">>(
     query: Query,
     ..._args: OptionalRestArgs<Query>
   ): Promise<FunctionReturnType<Query>> {

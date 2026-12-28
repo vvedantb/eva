@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 async function fixture() {
-  const t = convexTest(schema, modules);
+  const t = convexTest({ schema, modules, transactionLimits: true });
   workflow.register(t);
   const ids = await t.run(async (ctx) => {
     const userId = await ctx.db.insert("users", { clerkId: CLERK_ID });
@@ -86,6 +86,28 @@ const closePr = (f: Fixture, prUrl: string, merged: boolean) =>
     action: "closed",
     merged,
   });
+
+test("a PR list checks each linked repo once and omits inaccessible rows", async () => {
+  const f = await fixture();
+  const owner = { kind: "project" as const, projectId: f.projectId };
+  await f.t.run(async ({ db }) => {
+    for (let i = 0; i < 30; i++) {
+      await db.insert("pullRequests", {
+        owner, repoId: i % 3 === 0 ? f.lockedRepoId : f.apiRepoId,
+        prUrl: "https://github.com/vvedantb/api/pull/" + (i + 1),
+        prNumber: i + 1, state: "open", origin: "eva",
+        primary: i === 1, createdAt: i, updatedAt: i,
+      });
+    }
+  });
+  await f.asUser.run(async ctx => {
+    const rows = await ctx.runQuery(api.pullRequests.listForOwner, { owner });
+    expect(rows).toHaveLength(20);
+    expect(rows[0]?.prNumber).toBe(2);
+    expect(rows.every(row => row.repoId === f.apiRepoId)).toBe(true);
+    expect((await ctx.meta.getTransactionMetrics()).documentsRead.used).toBeLessThan(38);
+  });
+}, TIMEOUT_MS);
 
 describe("combineRepoPrStates", () => {
   test("open while any repo's PR is open; merged only once all merged", () => {

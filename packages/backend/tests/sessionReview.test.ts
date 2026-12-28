@@ -197,8 +197,8 @@ describe("In Review follows who was asked", () => {
       const cards = () => f.as("Ben").query(api.asks.listForChat, { chatId: f.chatId });
       const open = await cards();
       expect(open.map((card) => [card.name, card.message?.text])).toEqual([
-        ["Cat", `${at(f, "Ben")} can you check this?`],
-        ["Ana", `${at(f, "Ben")} can you check this?`],
+        ["Cat", "@Ben can you check this?"],
+        ["Ana", "@Ben can you check this?"],
       ]);
       const listed = await f.as("Ben").query(api.needsYou.list, {});
       expect(inboxRows(listed).map((row) => [row.title, row.action]).sort()).toEqual([

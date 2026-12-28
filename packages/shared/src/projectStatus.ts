@@ -154,12 +154,13 @@ export function projectStage(
 export function projectStatus(
   tasks: readonly ProjectTaskFacts[],
   project: ProjectOwnFacts,
+  omittedDoneTasks = 0,
 ): ProjectStatus {
   const counts: Record<ProjectTaskDisplayStatus, number> = {
     working: 0,
     blocked: 0,
     idle: 0,
-    archived: 0,
+    archived: omittedDoneTasks,
   };
   const needsYou: ProjectStatus["needsYou"] = [];
   for (const task of tasks) {
@@ -167,7 +168,12 @@ export function projectStatus(
     const reason = projectTaskNeedsYou(task);
     if (reason !== undefined) needsYou.push({ id: task.id, reason });
   }
-  return { stage: projectStage(tasks, project), counts, needsYou };
+  const stage = projectStage(tasks, project);
+  return {
+    stage: omittedDoneTasks > 0 && stage === "todo" ? "in_progress" : stage,
+    counts,
+    needsYou,
+  };
 }
 
 export function tasksToStart(tasks: readonly ProjectTaskFacts[]): string[] {

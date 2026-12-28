@@ -15,10 +15,12 @@ import { catchMutationError } from "@/lib/utils/mutationToast";
 import {
   DEFAULT_SANDBOX_SIZE,
   SANDBOX_SIZE_OPTIONS,
+  type SandboxProviderKind,
   type SandboxSize,
 } from "@eva/shared";
 import { isAppRepo } from "../_utils";
 import { DomainsSection } from "./DomainsSection";
+import { SandboxProviderField } from "./SandboxProviderField";
 
 type UpdateRepoConfig = (args: {
   repoId: Id<"githubRepos">;
@@ -37,6 +39,7 @@ export function AppSettingsSection({
     rootDirectory?: string;
     deploymentProjectName?: string;
     domains?: string[];
+    sandboxProvider?: SandboxProviderKind;
     sandboxSize?: SandboxSize;
   };
   updateConfig: UpdateRepoConfig;
@@ -70,6 +73,8 @@ export function AppSettingsSection({
             />
           </SettingsField>
         ) : null}
+
+        <SandboxProviderField repoId={repoId} provider={repo.sandboxProvider} />
 
         <SettingsField
           label="Sandbox size"

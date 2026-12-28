@@ -1,3 +1,4 @@
+import { patchTaskState } from "../_agentTasks/closeTimes";
 import { v } from "convex/values";
 import {
   authMutation,
@@ -28,6 +29,8 @@ export const createFromTasks = authMutation({
     }
     const projectNumId = await allocateNumId(ctx.db, args.repoId, "projects");
     const projectId = await ctx.db.insert("projects", {
+      inboxIndexed: true,
+      doneTaskCount: 0,
       repoId: args.repoId,
       userId: ctx.userId,
       personal: sessions.every((session) => session?.personal !== undefined) ? true : undefined,
@@ -39,7 +42,11 @@ export const createFromTasks = authMutation({
     });
     for (const session of sessions) {
       if (session) {
-        await ctx.db.patch(session._id, { projectId, updatedAt: Date.now() });
+        await patchTaskState(ctx, session._id, {
+          projectId,
+          inboxProjectRepoId: session.coordinatorRetries !== undefined ? args.repoId : undefined,
+          updatedAt: Date.now(),
+        });
       }
     }
     await onProjectTasksChanged(ctx, projectId);

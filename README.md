@@ -271,13 +271,15 @@ Standard iframe security. Not Eva-specific.
 | `convex/_sandbox/`                      | Sandbox contract and implementation                               |
 | `convex/_sandbox_runtime/`              | Orchestration: launch, git, sessions, exec, proof, desktop, proxy |
 | `convex/sandbox.ts`, `sandboxDaemon.ts` | Public action entrypoints (`internal.sandbox.*`)                  |
-| `convex/_pty/vercel.ts`                 | Terminals (tmux over Vercel's `openInteractive` WebSocket)        |
+| `convex/_pty/sharedTerminal.ts`         | Terminals (one shared tmux session per sandbox)                   |
 
 Terminals, desktop, computer use all work. Vercel exposes client-connect WebSocket (not push-callback), so terminals dispatched from `convex/pty.ts` outside sandbox contract. Desktop: TigerVNC + noVNC.
 
 No named volumes: Vercel Drives still beta. Session state persists via snapshots.
 
 ## Development
+
+Run `pnpm test` for the backend, web and script suites. Use Node 22 or newer and Bun 1.4.4. On Windows, the launcher runs the Linux process, shell and Git tests in the default WSL distribution alongside the native tests. It uses the current checkout and its installed dependencies. Install Bash, Git, Node, npm, jq, coreutils, util-linux and procps in WSL. The launcher uses Bun 1.4.4 from the Linux PATH or the npm cache and downloads it on first use if necessary.
 
 - **Typecheck Convex** (no dev server): `cd packages/backend && npx convex codegen --typecheck enable`
 - **Lint**: `pnpm lint` (oxlint)

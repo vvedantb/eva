@@ -21,7 +21,13 @@ import {
 } from "./_chat/surfaceAdapters";
 import { tearDownStaleAgentJob } from "./_agentJobs/slot";
 import { clearStreamingActivity, upsertStreamingActivity } from "./streaming";
-import { authMutation, authQuery, hasRepoAccess } from "./functions";
+import {
+  authMutation,
+  authQuery,
+  hasRepoAccess,
+  hasSessionAccess,
+  hasSessionChatAccess,
+} from "./functions";
 import {
   acquireTurnLease,
   advanceTurn,
@@ -85,7 +91,7 @@ async function readLegacyExecuting(
   const chatId = ctx.db.normalizeId("sessionChats", entityId);
   if (chatId) {
     const chat = await ctx.db.get(chatId);
-    if (!chat || !(await hasRepoAccess(ctx.db, chat.repoId, userId))) {
+    if (!chat || !(await hasSessionChatAccess(ctx.db, chat, userId))) {
       return null;
     }
     return false;
@@ -93,7 +99,7 @@ async function readLegacyExecuting(
   const sessionId = ctx.db.normalizeId("sessions", entityId);
   if (sessionId) {
     const session = await ctx.db.get(sessionId);
-    if (!session || !(await hasRepoAccess(ctx.db, session.repoId, userId))) {
+    if (!session || !(await hasSessionAccess(ctx.db, session, userId))) {
       return null;
     }
     return false;

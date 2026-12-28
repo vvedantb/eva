@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { authMutation, getRepoWithAccess } from "../functions";
 import { normalizeAIModel } from "../validators";
+import { computerChoiceValidator } from "../_validators/tableFields";
 import { createSession } from "../_sessions/mutations";
 import { createFormTask, newTaskFields } from "./mutations";
 import { activateDraftTask, deleteDraftRow, getOwnDraft } from "./drafts";
@@ -22,6 +23,7 @@ export const submitNewWork = authMutation({
     repoGroupId: v.optional(v.id("repoGroups")),
     installDependencies: v.optional(v.boolean()),
     stackOnPrNumber: v.optional(v.number()),
+    computerId: v.optional(computerChoiceValidator),
     submit: taskSubmissionValidator,
   },
   returns: v.object({
@@ -40,6 +42,7 @@ export const submitNewWork = authMutation({
       repoGroupId,
       installDependencies,
       stackOnPrNumber,
+      computerId,
       ...fields
     },
   ) => {
@@ -57,11 +60,15 @@ export const submitNewWork = authMutation({
         repoGroupId,
         installDependencies,
         stackOnPrNumber,
+        computerId,
       });
       if (draft) await deleteDraftRow(ctx, draft._id);
       return { sessionId, session: { id: sessionId, numId } };
     }
 
+    if (computerId !== undefined || (await ctx.db.get(fields.repoId))?.computerId !== undefined) {
+      throw new Error("Only a chat that runs now can use your computer");
+    }
     if (draft) {
       await activateDraftTask(
         ctx,

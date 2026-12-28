@@ -1,13 +1,8 @@
+import { openActivity, type OpenActivity } from "./openActivity";
 import type { DatabaseReader, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { findOpenTurn, type TurnEntityId } from "./turnStore";
-import {
-  LIST_LIMIT,
-  READ_PAGE_SIZE,
-  SMALL_SET_LIMIT,
-  pagedReader,
-  readAllPages,
-} from "../_shared/readLimits";
+import { openQuestion } from "./openQuestion";
 import {
   findCoordinatorSession,
 } from "../_sessions/owner";
@@ -17,16 +12,21 @@ export async function openChatEntityIdsForRepo(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
 ): Promise<ReadonlySet<string>> {
-  return idsOfTurns(db, await openChatTurnsForRepo(db, repoId));
+  return idsOfTurns(db, await openActivity(db, { repoId }));
 }
 
 export async function awaitingAnswerEntityIdsForRepo(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
 ): Promise<ReadonlySet<string>> {
-  return awaitingAnswerIdsOf(db, await openChatTurnsForRepo(db, repoId));
+  const turns = await openActivity(db, { repoId, questionsOnly: true });
+  return idsOfTurns(db, await askingTurns(db, turns));
 }
 
+/**
+ * List consumers only display session flags, so coordinator projects are not
+ * resolved: that would reread the full session for each running chat.
+ */
 export async function chatTurnFlagsForRepos(
   db: DatabaseReader,
   repoIds: Iterable<Id<"githubRepos">>,
@@ -36,13 +36,10 @@ export async function chatTurnFlagsForRepos(
 }> {
   const turns = (
     await Promise.all(
-      [...new Set(repoIds)].map((repoId) => openChatTurnsForRepo(db, repoId)),
+      [...new Set(repoIds)].map((repoId) => openActivity(db, { repoId })),
     )
   ).flat();
-  return {
-    openIds: await idsOfTurns(db, turns),
-    awaitingAnswerIds: await awaitingAnswerIdsOf(db, turns),
-  };
+  return sessionOnlyFlags(db, turns);
 }
 
 export async function chatTurnFlagsForSessions(
@@ -54,72 +51,41 @@ export async function chatTurnFlagsForSessions(
 }> {
   const turns = (
     await Promise.all(
-      sessionIds.map((sessionId) =>
-        db
-          .query("turns")
-          .withIndex("by_session_open", (q) =>
-            q.eq("sessionId", sessionId).eq("open", true),
-          )
-          .take(SMALL_SET_LIMIT),
-      ),
+      sessionIds.map((sessionId) => openActivity(db, { sessionId })),
     )
   ).flat();
-  const [openIds, awaitingAnswerIds] = await Promise.all([
-    idsOfTurns(db, turns),
-    awaitingAnswerIdsOf(db, turns),
-  ]);
-  return { openIds, awaitingAnswerIds };
+  return sessionOnlyFlags(db, turns);
 }
 
-async function awaitingAnswerIdsOf(
-  db: DatabaseReader,
-  turns: ReadonlyArray<Doc<"turns">>,
-): Promise<ReadonlySet<string>> {
+async function sessionOnlyFlags(db: DatabaseReader, turns: OpenActivity[]) {
+  const asking = await askingTurns(db, turns);
+  return { openIds: turnIds(turns), awaitingAnswerIds: turnIds(asking) };
+}
+
+function turnIds(turns: ReadonlyArray<OpenActivity>) {
+  const ids = new Set<string>();
+  for (const turn of turns) {
+    ids.add(turn.entityId);
+    if (turn.sessionId) ids.add(turn.sessionId);
+  }
+  return ids;
+}
+
+async function askingTurns(db: DatabaseReader, turns: ReadonlyArray<OpenActivity>) {
   const asking = await Promise.all(
-    turns.map(async (turn) => {
-      const rows = await readAllPages((cursor) =>
-        pagedReader(db)
-          .query("pendingQuestions")
-          .withIndex("by_entity", (q) =>
-            q.eq("entityId", String(turn.entityId)),
-          )
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      );
-      return rows.some((row) => row.answer === undefined) ? turn : null;
-    }),
+    turns.filter((turn) => !turn.unasked).map(async (turn) =>
+      (await openQuestion(db, String(turn.entityId))) ? turn : null,
+    ),
   );
-  return idsOfTurns(
-    db,
-    asking.filter((turn) => turn !== null),
-  );
-}
-
-async function openChatTurnsForRepo(
-  db: DatabaseReader,
-  repoId: Id<"githubRepos">,
-): Promise<Doc<"turns">[]> {
-  const turns = await db.query("turns")
-    .withIndex("by_repo_open", q => q.eq("repoId", repoId).eq("open", true))
-    .take(LIST_LIMIT);
-  if (turns.length < LIST_LIMIT) return turns;
-  return await readAllPages(cursor => pagedReader(db).query("turns")
-    .withIndex("by_repo_open", q => q.eq("repoId", repoId).eq("open", true))
-    .paginate({ cursor, numItems: READ_PAGE_SIZE }));
+  return asking.filter((turn) => turn !== null);
 }
 
 async function idsOfTurns(
   db: DatabaseReader,
-  turns: ReadonlyArray<Doc<"turns">>,
+  turns: ReadonlyArray<OpenActivity>,
 ): Promise<ReadonlySet<string>> {
-  const ids = new Set<string>();
-  const sessionIds = new Set<Id<"sessions">>();
-  for (const turn of turns) {
-    ids.add(String(turn.entityId));
-    if (turn.sessionId !== undefined) {
-      ids.add(String(turn.sessionId));
-      sessionIds.add(turn.sessionId);
-    }
-  }
+  const ids = turnIds(turns);
+  const sessionIds = new Set(turns.flatMap((turn) => turn.sessionId ? [turn.sessionId] : []));
   const sessions = new Map(
     (await Promise.all([...sessionIds].map((id) => db.get(id))))
       .filter((session) => session !== null)
@@ -140,13 +106,7 @@ export async function hasOpenChatTurn(
   const ownedSession = projectId ? await findCoordinatorSession(db, projectId) : null;
   const sessionId = ownedSession?._id ?? db.normalizeId("sessions", entityId);
   if (sessionId) {
-    const chatTurn = await db
-      .query("turns")
-      .withIndex("by_session_open", (q) =>
-        q.eq("sessionId", sessionId).eq("open", true),
-      )
-      .first();
-    if (chatTurn !== null) return true;
+    if ((await openActivity(db, { sessionId })).length > 0) return true;
   }
   const turnEntityId = projectId ? null : turnOwnerId(db, entityId);
   if (turnEntityId === null) return false;

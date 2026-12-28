@@ -8,9 +8,9 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { authMutation, authQuery, requireAppAdmin } from "./functions";
+import { authMutation, authQuery, isPrivateToSomeoneElse, requireAppAdmin } from "./functions";
 import {
-  gatherAccessibleRepos,
+  gatherAppsAndComputers,
   repoDisplayLabel,
 } from "./_githubRepos/helpers";
 import { filterActiveEntities } from "./numId";
@@ -137,6 +137,7 @@ const awakeSandboxValidator = v.object({
   entityId: v.string(),
   title: v.string(),
   repoLabel: v.string(),
+  computerName: v.optional(v.string()),
   repoId: v.id("githubRepos"),
   href: v.optional(v.string()),
   busy: v.boolean(),
@@ -163,20 +164,27 @@ export const listAwakeSandboxes = authQuery({
     const thresholds = resolveIdleThresholds(
       await ctx.db.query("appSettings").first(),
     );
-    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, true);
+    const repos = await gatherAppsAndComputers(ctx.db, ctx.userId, true);
     const perRepo = await Promise.all(
       repos.map(async (repo) => {
-        const entities = await awakeEntitiesInRepo(ctx, repo._id);
+        const entities = (await awakeEntitiesInRepo(ctx, repo._id)).filter(
+          ({ doc }) => !isPrivateToSomeoneElse(doc, ctx.userId),
+        );
         const rows = await Promise.all(
           entities.map(async (entity) => {
             const candidate = await inspectEntity(ctx, entity);
             if (!candidate) return null;
-            const shown = await shownSandboxOwner(ctx, entity.doc, repo);
+            const { computerId } = entity.doc;
+            const [shown, computer] = await Promise.all([
+              shownSandboxOwner(ctx, entity.doc, repo),
+              computerId ? ctx.db.get(computerId) : null,
+            ]);
             return {
               kind: shown.kind,
               entityId: String(entity.doc._id),
               title: shown.title,
               repoLabel: repoDisplayLabel(repo),
+              computerName: computer?.name,
               repoId: repo._id,
               href: shown.href,
               busy: candidate.busy,

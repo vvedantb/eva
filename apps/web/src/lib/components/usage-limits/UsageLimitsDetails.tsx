@@ -13,6 +13,19 @@ interface UsageLimitsDetailsProps {
   refreshing: boolean;
 }
 
+function teamColumns(
+  entries: readonly UsageAccountEntry[],
+): UsageAccountEntry[][] {
+  const accounts = entries.filter((e) => e.providerAccountId !== undefined);
+  const [firstTeam, ...otherTeams] = entries.filter(
+    (e) => e.providerAccountId === undefined,
+  );
+  return [
+    firstTeam === undefined ? accounts : [...accounts, firstTeam],
+    ...otherTeams.map((team) => [team]),
+  ];
+}
+
 export function UsageLimitsDetails({
   entries,
   now,
@@ -45,11 +58,20 @@ export function UsageLimitsDetails({
           )}
         </span>
       </div>
-      {entries.map((entry, index) => (
-        <ListEnter key={entry.providerAccountId ?? "team"} index={index}>
-          <UsageProviderSection entry={entry} now={now} />
-        </ListEnter>
-      ))}
+      <div className="flex flex-col divide-y sm:flex-row sm:divide-x sm:divide-y-0">
+        {teamColumns(entries).map((column) => (
+          <div key={column[0]?.accountLabel} className="divide-y sm:w-72 sm:shrink-0">
+            {column.map((entry, index) => (
+              <ListEnter
+                key={entry.providerAccountId ?? entry.accountLabel}
+                index={index}
+              >
+                <UsageProviderSection entry={entry} now={now} />
+              </ListEnter>
+            ))}
+          </div>
+        ))}
+      </div>
       {capturedAt !== undefined && (
         <div className="bg-secondary py-1.5 pr-1.5 pl-3">
           <p className="text-muted-foreground text-xs">

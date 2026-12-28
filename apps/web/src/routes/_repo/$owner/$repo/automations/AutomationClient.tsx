@@ -26,7 +26,7 @@ import {
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { m } from "motion/react";
-import { IconPlayerPlay, IconTrash } from "@tabler/icons-react";
+import { IconPlayerPlay, IconTrash } from "@vvedantb/ui/icons";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { AutomationDeleteDialog } from "./_components/AutomationDeleteDialog";
 import { SystemAutomationSettings } from "./_components/SystemAutomationSettings";
@@ -74,7 +74,6 @@ export function AutomationClient({
 
   return (
     <PageWrapper
-      stableScrollbarGutter
       title={
         <div className="flex items-center gap-2 sm:gap-3">
           <MarqueeOnHover className="min-w-0">

@@ -8,6 +8,7 @@ export {
   getByOwnerAndName,
   findAccessibleIdByOwnerAndName,
   getTeamIdForRepo,
+  listWithComputers,
   getLogoUrl,
   listByTeam,
   listSiblingApps,
@@ -26,6 +27,11 @@ export {
   updateMcpRootPrompt,
   toggleHidden,
 } from "./_githubRepos/mutations";
+
+export {
+  listUsableSandboxProviders,
+  setSandboxProvider,
+} from "./_githubRepos/sandboxProvider";
 
 export { refreshLogo } from "./_githubRepos/logo";
 

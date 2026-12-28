@@ -6,6 +6,7 @@ import { mcpGetContext } from "../convex/mcp/toolShared";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
+import { spyGlobalFetch } from "./_helpers/spyGlobalFetch";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -30,7 +31,7 @@ test("an unknown user is created through the Node action", async () => {
   stubEnv("CONVEX_CLOUD_URL", "https://eva-test.convex.cloud");
   const t = convexTest(schema, modules);
   const clerkId = "clerk|mcp-unknown";
-  spyOn(globalThis, "fetch").mockImplementation(
+  spyGlobalFetch().mockImplementation(
     Object.assign(
       async () =>
         Response.json({

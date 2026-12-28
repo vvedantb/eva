@@ -9,7 +9,7 @@ import {
   Textarea,
   toast,
 } from "@vvedantb/ui";
-import { IconCheck, IconX } from "@tabler/icons-react";
+import { IconCheck, IconX } from "@vvedantb/ui/icons";
 import {
   REVIEW_EVENT_OPTIONS,
   canSubmitReview,

@@ -3,6 +3,7 @@ import {
   getFunctionName,
   type ArgsAndOptions,
   type FunctionReference,
+  type FunctionReference_future,
   type FunctionReturnType,
   type OptionalRestArgs,
 } from "convex/server";
@@ -85,7 +86,7 @@ export class TokenConvexClient extends ConvexReactClient {
     return { ...rest, token: this.token };
   }
 
-  override watchQuery<Query extends FunctionReference<"query">>(
+  override watchQuery<Query extends FunctionReference<"query"> | FunctionReference_future<"query">>(
     query: Query,
     ...argsAndOptions: ArgsAndOptions<Query, object>
   ): Watch<FunctionReturnType<Query>> {
@@ -104,7 +105,7 @@ export class TokenConvexClient extends ConvexReactClient {
     };
   }
 
-  override query<Query extends FunctionReference<"query">>(
+  override query<Query extends FunctionReference<"query"> | FunctionReference_future<"query">>(
     query: Query,
     ...args: OptionalRestArgs<Query>
   ): Promise<FunctionReturnType<Query>> {
@@ -115,7 +116,7 @@ export class TokenConvexClient extends ConvexReactClient {
       .then((value: ServerValue) => serverResult(value ?? undefined));
   }
 
-  override async mutation<Mutation extends FunctionReference<"mutation">>(
+  override async mutation<Mutation extends FunctionReference<"mutation"> | FunctionReference_future<"mutation">>(
     mutation: Mutation,
     ...argsAndOptions: ArgsAndOptions<Mutation, object>
   ): Promise<FunctionReturnType<Mutation>> {
@@ -133,7 +134,7 @@ export class TokenConvexClient extends ConvexReactClient {
     return serverResult(result);
   }
 
-  override action<Action extends FunctionReference<"action">>(
+  override action<Action extends FunctionReference<"action"> | FunctionReference_future<"action">>(
     action: Action,
     ..._args: OptionalRestArgs<Action>
   ): Promise<FunctionReturnType<Action>> {

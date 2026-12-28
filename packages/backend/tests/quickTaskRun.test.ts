@@ -1,7 +1,8 @@
+import { lastTaskRunOutcome } from "../convex/_agentTasks/taskRunStatus";
 import { convexTest } from "convex-test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import type { Doc } from "../convex/_generated/dataModel";
 import { closeTurn, openSessionChatTurn } from "../convex/_chat/turnStore";
@@ -202,10 +203,19 @@ describe("a quick task's Run is a turn in its chat", () => {
   test(
     "a later chat reply clears the failed Run from the card",
     async () => {
-      const { ids, asUser, endTurn, setStatus } = await fixture();
+      const { t, ids, asUser, endTurn, setStatus } = await fixture();
+      const failed = async () => (await asUser.query(api.needsYou.list, { repoId: ids.repoId }))
+        .filter(row => row.group === "failed").map(row => row.sessionId);
       await setStatus("in_progress");
       await endTurn({ mode: "implementation" }, "error");
+      expect(await failed()).toEqual([ids.taskId]);
+      await t.run(ctx => ctx.db.patch(ids.taskId, { lastReplyFailedRun: undefined }));
+      expect(await failed()).toEqual([ids.taskId]);
+      expect(await t.mutation(internal.migrations.backfillTaskFailures, {})).toBe(1);
+      expect(await t.mutation(internal.migrations.backfillTaskFailures, {})).toBe(0);
+      expect(await failed()).toEqual([ids.taskId]);
       await endTurn(undefined, "done");
+      expect(await failed()).toEqual([]);
       expect(
         await asUser.query(api.sessions.listFailedRunIds, {
           repoId: ids.repoId,
@@ -216,3 +226,28 @@ describe("a quick task's Run is a turn in its chat", () => {
     TIMEOUT_MS,
   );
 });
+
+test("finding the last run stays under 2 KiB after 1,000 large chat replies", async () => {
+  const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 2048 } });
+  const sessionId = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", {});
+    const repoId = await db.insert("githubRepos", { owner: "test", name: "repo", installationId: 1 });
+    const id = await db.insert("sessions", { repoId, userId, title: "History", status: "closed" });
+    const row = {
+      sessionId: id, entityId: id, repoId, streamingEntityId: String(id),
+      model: "claude:opus", open: false, state: "done",
+      leaseGeneration: 0, leaseExpiresAt: 0, turnStartedAt: 1,
+    } as const;
+    await db.insert("turns", { ...row, taskRun: { mode: "implementation" } });
+    const prompt = "x".repeat(2048);
+    for (let i = 0; i < 1000; i++) {
+      await db.insert("turns", { ...row, turnStartedAt: i + 2, prompt });
+    }
+    return id;
+  });
+  await expect(t.run(({ db }) => db.query("turns")
+    .withIndex("by_session_open", q => q.eq("sessionId", sessionId).eq("open", false))
+    .order("desc").first())).rejects.toThrow();
+  const outcome = await t.run(({ db }) => lastTaskRunOutcome(db, { _id: sessionId }));
+  expect(outcome?.startedAt).toBe(1);
+}, TIMEOUT_MS);

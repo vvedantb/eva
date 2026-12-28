@@ -1,7 +1,7 @@
 import { api, type Doc } from "@eva/backend";
 import { runVideoView, type AutomationRun } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconCheck, IconPlayerStop, IconSparkles, IconVideo } from "@tabler/icons-react-native";
+import { IconCheck, IconPlayerStop, IconSparkles, IconVideo } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { toast } from "@vvedantb/native-ui/toast";
 import { InlineVideo } from "@vvedantb/native-ui/video";

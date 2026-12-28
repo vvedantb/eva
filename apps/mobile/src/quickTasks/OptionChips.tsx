@@ -1,7 +1,7 @@
 import type { api, Id } from "@eva/backend";
 import { PRIORITY_LABELS, PRIORITY_ORDER, TASK_STATUSES, TASK_STATUS_LABELS, type PickableTaskStatus, type Priority, type TaskStatus } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFolder, IconPlus, IconTag } from "@tabler/icons-react-native";
+import { IconFolder, IconPlus, IconTag } from "@vvedantb/native-ui/icons";
 import { SheetRow, Text } from "@vvedantb/native-ui/primitives";
 import { SearchInput } from "@vvedantb/native-ui/search-input";
 import type { FunctionReturnType } from "convex/server";

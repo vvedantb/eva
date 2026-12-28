@@ -1,7 +1,10 @@
 {
   "version": 1,
   "files": {
+    "tests/projectPreviewDataSync.test.ts": 9867,
     "tests/rewrittenBranchPublish.test.ts": 5761,
+    "tests/watchConvexReadiness.test.ts": 4820,
+    "tests/overlappingJobs.test.ts": 2879,
     "tests/gitCredentialHelperCache.test.ts": 1974,
     "tests/pinnedCliResolution.test.ts": 1637,
     "tests/previewRecoveryOwners.test.ts": 1316,

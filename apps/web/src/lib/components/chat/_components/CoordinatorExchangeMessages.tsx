@@ -1,5 +1,5 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { IconMessages } from "@tabler/icons-react";
+import { IconMessages } from "@vvedantb/ui/icons";
 import { ConversationEmptyState } from "@vvedantb/ui";
 import { api } from "@eva/backend";
 import { coordinatorExchangeSender } from "@eva/shared/coordinatorExchange";

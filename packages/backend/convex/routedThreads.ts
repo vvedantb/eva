@@ -208,6 +208,7 @@ type SourceRecord = {
   numId: number | undefined;
   title: string;
   ownerUserId: Id<"users">;
+  computerOwnerId?: Id<"users">;
   deleted: boolean;
   archived: boolean;
 };
@@ -233,6 +234,7 @@ async function loadSource(
       numId: session.numId,
       title: session.title,
       ownerUserId: inProject ? (session.createdBy ?? session.userId) : session.userId,
+      computerOwnerId: session.computerId && session.userId,
       deleted: isEntityDeleted(session),
       archived: !inProject && isSessionArchived(session),
     };
@@ -253,6 +255,10 @@ async function loadSource(
     deleted: false,
     archived: isEntityArchived(project),
   };
+}
+
+function isClosedTo(source: SourceRecord | null, userId: Id<"users">): boolean {
+  return source?.computerOwnerId !== undefined && source.computerOwnerId !== userId;
 }
 
 async function enrichThread(
@@ -286,7 +292,10 @@ async function enrichThread(
     sourceId: thread.sourceId,
     sourceNumId: thread.sourceNumId,
     sourceTitle: thread.sourceTitle,
-    sourceHref: repo ? await threadSourceHref(ctx, repo, thread, source) : undefined,
+    sourceHref:
+      repo && !isClosedTo(source, viewerUserId)
+        ? await threadSourceHref(ctx, repo, thread, source)
+        : undefined,
     topicKey: thread.topicKey,
     title: thread.title,
     status: thread.status,
@@ -307,7 +316,12 @@ async function assertThreadRead(
   if (!(await hasTeamAccess(ctx.db, thread.teamId, userId))) {
     throw new Error("Not authorized");
   }
-  return thread;
+  const [source, asked] = await Promise.all([
+    loadSource(ctx, thread.sourceKind, thread.sourceId),
+    participantRow(ctx, threadId, userId),
+  ]);
+  if (isClosedTo(source, userId) && !asked) throw new Error("Not authorized");
+  return { thread, source, needsReply: asked?.needsReply === true };
 }
 
 async function participantRow(
@@ -484,7 +498,9 @@ async function gateAsk(
   sourceId: string,
 ): Promise<AskGate> {
   const source = await loadSource(ctx, sourceKind, sourceId);
-  if (!source) return { ok: false, error: "Source chat was not found." };
+  if (!source || isClosedTo(source, actorUserId)) {
+    return { ok: false, error: "Source chat was not found." };
+  }
   if (source.deleted || source.archived) {
     return { ok: false, error: "The source chat is archived. Ask in chat." };
   }
@@ -552,7 +568,7 @@ export const listBySource = authQuery({
   returns: v.array(threadSummary),
   handler: async (ctx, args) => {
     const source = await loadSource(ctx, args.sourceKind, args.sourceId);
-    if (!source) return [];
+    if (!source || isClosedTo(source, ctx.userId)) return [];
     const repo = await ctx.db.get(source.repoId);
     if (!repo?.teamId) return [];
     if (!(await hasTeamAccess(ctx.db, repo.teamId, ctx.userId))) return [];
@@ -575,11 +591,8 @@ export const get = authQuery({
   args: { id: v.id("routedThreads") },
   returns: v.union(threadSummary, v.null()),
   handler: async (ctx, args) => {
-    const thread = await ctx.db.get(args.id);
-    if (!thread) return null;
-    if (!(await hasTeamAccess(ctx.db, thread.teamId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
+    if (!(await ctx.db.get(args.id))) return null;
+    const { thread } = await assertThreadRead(ctx, args.id, ctx.userId);
     return enrichThread(ctx, thread, ctx.userId);
   },
 });
@@ -665,7 +678,11 @@ export const reply = authMutation({
   handler: async (ctx, args) => {
     const body = args.body.trim();
     if (!body) throw new Error("Message cannot be empty");
-    const thread = await assertThreadRead(ctx, args.threadId, ctx.userId);
+    const { thread, source, needsReply } = await assertThreadRead(
+      ctx,
+      args.threadId,
+      ctx.userId,
+    );
     if (thread.status === "resolved" || thread.status === "cancelled") {
       throw new Error("This thread is closed");
     }
@@ -675,6 +692,9 @@ export const reply = authMutation({
     }
     if (!(await canWriteThread(ctx, thread, ctx.userId))) {
       throw new Error("Not authorized");
+    }
+    if (isClosedTo(source, ctx.userId) && !needsReply) {
+      throw new Error("You already answered this question");
     }
     const now = Date.now();
     await ctx.db.insert("routedMessages", {
@@ -706,7 +726,6 @@ export const reply = authMutation({
       lastMessageAt: now,
       lastPreview: previewOf(body),
     });
-    const source = await loadSource(ctx, thread.sourceKind, thread.sourceId);
     const author = await ctx.db.get(ctx.userId);
     const name = displayName(author);
     if (source) {
@@ -744,7 +763,7 @@ export const resolve = authMutation({
   args: { threadId: v.id("routedThreads") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const thread = await assertThreadRead(ctx, args.threadId, ctx.userId);
+    const { thread } = await assertThreadRead(ctx, args.threadId, ctx.userId);
     if (!(await canWriteThread(ctx, thread, ctx.userId))) {
       throw new Error("Not authorized");
     }

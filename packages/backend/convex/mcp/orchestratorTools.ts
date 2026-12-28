@@ -137,6 +137,7 @@ export function fleetTools(
             userId,
             repoIds: repoScope.repos.map((repo) => repo.id),
             includeIdle,
+            seesPrivate: credentials.seesPrivate,
           },
         );
         const agents = sessions
@@ -263,6 +264,12 @@ export function fleetTools(
           .describe(
             "Whether linked repos install dependencies on clone. Defaults to true.",
           ),
+        computer: z
+          .string()
+          .optional()
+          .describe(
+            "Name or id of one of the user's own computers, to run the chat there. Use it only when the owner of the computer asks. It is refused in a turn that a teammate, another agent or Eva started. The chat is private to the user and joins no project. Omit for the cloud.",
+          ),
         account: mcpAccountArg(
           "Omit to use your own account for the repo's default model.",
         ),
@@ -276,6 +283,7 @@ export function fleetTools(
         linkedRepos,
         group,
         installDependencies,
+        computer,
         account,
       }) => {
         const { userId } = await mcpGetContext(ctx, clerkUserId);
@@ -343,6 +351,21 @@ export function fleetTools(
           providerAccountId = resolved.providerAccountId;
         }
 
+        let computerId: string | undefined;
+        if (computer !== undefined) {
+          if (!credentials.seesPrivate) {
+            return toolErrorResult(
+              "Only the owner of a computer can have a chat started on it, with their own message to an agent that they started. Ask them to send that message here, or to pick the computer in the New dialog.",
+            );
+          }
+          const resolved = await ctx.runQuery(
+            internal.mcp.privateChats.findComputer,
+            { computer, userId, now: Date.now() },
+          );
+          if (!resolved.ok) return toolErrorResult(resolved.error);
+          computerId = resolved.computerId;
+        }
+
         const created = await ctx.runAction(
           internal.mcp.nodeActions.orchestratorCreateSession,
           {
@@ -356,6 +379,7 @@ export function fleetTools(
             repoGroupId,
             installDependencies,
             providerAccountId,
+            computerId,
             ...(credentials.entityKind === "session" && entityId
               ? { fromSessionId: entityId }
               : {}),

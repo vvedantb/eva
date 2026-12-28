@@ -18,18 +18,13 @@ import {
   parseAppTabPort,
   slugifyAppTabName,
 } from "@eva/shared/appTabSlug";
-import { TablerIconByName } from "@/lib/components/TablerIconByName";
+import {
+  DEFAULT_APP_TAB_ICON,
+  type AppTabIconName,
+} from "@eva/shared/appTabIcons";
+import { AppTabIconPicker } from "@/lib/components/appTabs/AppTabIconPicker";
 import { CustomTabRow } from "./_components/CustomTabRow";
-import { IconLayoutNavbar } from "@tabler/icons-react";
-
-function TabIconPreview({ icon }: { icon: string }) {
-  return (
-    <TablerIconByName
-      name={icon}
-      className="h-4 w-4 shrink-0 text-muted-foreground"
-    />
-  );
-}
+import { IconLayoutNavbar } from "@vvedantb/ui/icons";
 
 export function TabsSettingsClient() {
   const { repoId } = useRepo();
@@ -37,7 +32,7 @@ export function TabsSettingsClient() {
   const create = useMutation(api.appTabs.create);
 
   const [name, setName] = useState("");
-  const [icon, setIcon] = useState("");
+  const [icon, setIcon] = useState<AppTabIconName>(DEFAULT_APP_TAB_ICON);
   const [port, setPort] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
@@ -56,7 +51,6 @@ export function TabsSettingsClient() {
   const canAdd =
     !isAdding &&
     name.trim() !== "" &&
-    icon.trim() !== "" &&
     parsedPort !== null &&
     validationError === null;
 
@@ -68,12 +62,12 @@ export function TabsSettingsClient() {
       await create({
         repoId,
         name: name.trim(),
-        icon: icon.trim(),
+        icon,
         port: parsedPort,
         enabled: true,
       });
       setName("");
-      setIcon("");
+      setIcon(DEFAULT_APP_TAB_ICON);
       setPort("");
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Failed to add tab");
@@ -99,7 +93,15 @@ export function TabsSettingsClient() {
           </Button>
         }
       >
-        <div className="grid gap-5 sm:grid-cols-[1fr_10rem_6rem]">
+        <div className="grid gap-5 sm:grid-cols-[auto_1fr_6rem]">
+          <SettingsField label="Icon">
+            <AppTabIconPicker
+              value={icon}
+              onChange={setIcon}
+              disabled={isAdding}
+              className="size-9"
+            />
+          </SettingsField>
           <SettingsField label="Name">
             <Input
               value={name}
@@ -111,33 +113,6 @@ export function TabsSettingsClient() {
               className="h-9"
               placeholder="Supabase"
             />
-          </SettingsField>
-          <SettingsField
-            label="Icon"
-            description={
-              <>
-                <a
-                  href="https://tabler.io/icons"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline"
-                >
-                  Tabler
-                </a>{" "}
-                name
-              </>
-            }
-          >
-            <div className="flex items-center gap-2">
-              <TabIconPreview icon={icon.trim()} />
-              <Input
-                value={icon}
-                readOnly={isAdding}
-                onChange={(e) => setIcon(e.target.value)}
-                className="h-9 min-w-0 flex-1 font-mono text-xs"
-                placeholder="IconBolt"
-              />
-            </div>
           </SettingsField>
           <SettingsField label="Port">
             <Input

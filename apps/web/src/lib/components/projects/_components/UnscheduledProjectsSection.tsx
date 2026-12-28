@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api, Id } from "@eva/backend";
 import { useNavigate } from "@tanstack/react-router";
-import { IconChevronRight } from "@tabler/icons-react";
+import { IconChevronRight } from "@vvedantb/ui/icons";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import { projectStageConfig } from "@/lib/components/projects/ProjectPhaseBadge";
 import { ScheduleDatesPopover } from "./ScheduleDatesPopover";

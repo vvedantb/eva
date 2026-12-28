@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, m } from "motion/react";
 import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
 import {
@@ -23,7 +23,7 @@ import {
   IconChevronRight,
   IconExternalLink,
   IconPlayerStop,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import dayjs from "@eva/shared/dates";
 import { formatDuration } from "@eva/shared/duration";
 import type { AutomationRun } from "@eva/shared/automations";
@@ -176,9 +176,12 @@ function RunAccordion({
   const liveSteps = streaming?.currentActivity
     ? parseActivitySteps(streaming.currentActivity)
     : null;
-  const completedSteps = run.activityLog
-    ? parseActivitySteps(run.activityLog)
-    : null;
+  const savedLog = useQuery(
+    api.automations.runActivity,
+    expanded && !isActive && run.activityLogId ? { runId: run._id } : "skip",
+  );
+  const activityLog = savedLog ?? run.activityLog;
+  const completedSteps = expanded && activityLog ? parseActivitySteps(activityLog) : null;
   const showsFindings = Boolean(
     actionsEnabled && run.findings && run.findings.length > 0,
   );
@@ -371,6 +374,7 @@ function RunAccordion({
             {!isActive &&
               !run.resultSummary &&
               !run.error &&
+              (!run.activityLogId || savedLog !== undefined) &&
               !completedSteps && (
                 <p className="text-sm text-muted-foreground">
                   No details available.

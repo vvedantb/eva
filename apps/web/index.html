@@ -110,6 +110,15 @@
         ) {
           appearance = "dark";
         }
+        // The signed-out landing page is always dark. The saved theme is only
+        // read here, never written.
+        if (location.pathname === "/") {
+          var signedIn = false;
+          try {
+            signedIn = localStorage.getItem("eva:signed-in-hint") === "1";
+          } catch (e) {}
+          if (!signedIn) appearance = "dark";
+        }
         if (appearance === "dark" || appearance === "neutral") {
           document.documentElement.classList.add("dark");
         }

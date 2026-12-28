@@ -8,11 +8,14 @@ import {
 } from "@eva/shared";
 import {
   quickTaskColumnSize,
+  quickTaskCountLabel,
   type QuickTaskPageRow,
 } from "@eva/shared/quickTaskColumns";
 import type { AppProjectRow } from "@eva/shared/workRows";
 import { Button, ConfirmSkipHint, skipConfirmTitle, Spinner, toast } from "@vvedantb/ui";
-import { IconPlayerPlay } from "@tabler/icons-react";
+import { IconPlayerPlay } from "@vvedantb/ui/icons";
+import { useLocalStorage } from "usehooks-ts";
+import { BoardSectionHeader } from "@/lib/components/kanban/BoardSectionHeader";
 import type { KanbanGroup } from "@/lib/components/kanban/columnRows";
 import { KanbanBoard } from "@/lib/components/kanban/KanbanBoard";
 import { ReviewGroupHeader } from "@/lib/components/kanban/ReviewGroupHeader";
@@ -50,7 +53,7 @@ interface WorkBoardProps {
   onArchiveProject: (id: Id<"projects">, title: string) => void;
 }
 
-/** The Board's four columns. Projects lead each column; drafts and sessions follow. */
+/** The Board's four columns. Projects lead each column; drafts and sessions follow, under foldable headings when a column has both. */
 export function WorkBoard({
   columns,
   projects,
@@ -62,6 +65,13 @@ export function WorkBoard({
   const { viewerId, nameOf } = useBoardPeople();
   const [{ statuses }] = useQuickTaskFilters();
   const drafts = useQuickTaskTodoDrafts(placement.repoIds);
+  const [folded, setFolded] = useLocalStorage<string[]>("eva.boardFolded", []);
+  const toggleFold = (key: string) =>
+    setFolded((keys) =>
+      keys.includes(key)
+        ? keys.filter((entry) => entry !== key)
+        : [...keys, key],
+    );
   const sessions = columns.tasks ?? [];
   const cards: Card[] = boardCards(projects, sessions);
   const sessionMenu = useBoardTaskMenu({ tasks: sessions, placement });
@@ -71,33 +81,77 @@ export function WorkBoard({
 
   const groupsOf = (column: BoardColumn): KanbanGroup<Card>[] => {
     if (column === "in_review") {
-      return boardReviewGroups(cards, viewerId).map((group) => ({
-        key: `waiting-on-${group.userId}`,
-        items: group.rows,
-        header: (
-          <ReviewGroupHeader group={group} viewerId={viewerId} nameOf={nameOf} />
-        ),
-      }));
+      return boardReviewGroups(cards, viewerId).map((group) => {
+        const key = `in_review:waiting-on-${group.userId}`;
+        const open = !folded.includes(key);
+        return {
+          key: `waiting-on-${group.userId}`,
+          items: open ? group.rows : [],
+          header: (
+            <ReviewGroupHeader
+              group={group}
+              viewerId={viewerId}
+              nameOf={nameOf}
+              open={open}
+              onToggle={() => toggleFold(key)}
+            />
+          ),
+        };
+      });
     }
     const shown = cards.filter((card) => card.column === column);
+    const projectCards = shown.filter((card) => card.kind === "project");
+    const sessionCards = shown.filter((card) => card.kind === "session");
+    const draftRows = column === "todo" ? drafts : [];
+    const sessionSize = quickTaskColumnSize(
+      columns.count(column),
+      columns.column(column).rows.length,
+      draftRows.length,
+    );
+    const split = projectCards.length > 0 && sessionSize.count > 0;
+    const heading = (kind: "projects" | "sessions", count: string) => {
+      const key = `${column}:${kind}`;
+      return (
+        <BoardSectionHeader
+          label={kind === "projects" ? "Projects" : "Sessions"}
+          count={count}
+          open={!folded.includes(key)}
+          onToggle={() => toggleFold(key)}
+        />
+      );
+    };
+    const projectsOpen = !split || !folded.includes(`${column}:projects`);
+    const sessionsOpen = !split || !folded.includes(`${column}:sessions`);
+    const draftNodes = draftRows.map((draft) => (
+      <div key={draft._id} className="pb-1.5">
+        <QuickTaskDraftRow
+          id={draft._id}
+          repoId={draft.repoId}
+          title={draft.title}
+          description={draft.description}
+        />
+      </div>
+    ));
     return [
-      { key: "projects", items: shown.filter((card) => card.kind === "project") },
+      {
+        key: "projects",
+        items: projectsOpen ? projectCards : [],
+        header: split
+          ? heading("projects", String(projectCards.length))
+          : undefined,
+      },
       {
         key: "sessions",
-        items: shown.filter((card) => card.kind === "session"),
+        items: sessionsOpen ? sessionCards : [],
         header:
-          column === "todo" && drafts.length > 0
-            ? drafts.map((draft) => (
-                <div key={draft._id} className="pb-1.5">
-                  <QuickTaskDraftRow
-                    id={draft._id}
-                    repoId={draft.repoId}
-                    title={draft.title}
-                    description={draft.description}
-                  />
-                </div>
-              ))
-            : undefined,
+          split || draftNodes.length > 0 ? (
+            <>
+              {split
+                ? heading("sessions", quickTaskCountLabel(sessionSize))
+                : null}
+              {sessionsOpen ? draftNodes : null}
+            </>
+          ) : undefined,
       },
     ];
   };
@@ -201,7 +255,14 @@ export function WorkBoard({
           onMove={handleMove}
           fillHeight
           columnCount={columnSize}
-          onColumnEndReached={(column) => columns.column(column).loadMore()}
+          onColumnEndReached={(column) => {
+            const sessionsHidden =
+              folded.includes(`${column}:sessions`) &&
+              cards.some(
+                (card) => card.column === column && card.kind === "project",
+              );
+            if (!sessionsHidden) columns.column(column).loadMore();
+          }}
           columnFooter={(column) => (
             <ColumnLoadingMore status={columns.column(column).status} />
           )}

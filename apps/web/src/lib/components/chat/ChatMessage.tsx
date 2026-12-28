@@ -23,7 +23,6 @@ import {
   type PreviewCommentDisplay,
 } from "@eva/shared/previewAnnotationDisplay";
 import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
-import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
@@ -45,23 +44,13 @@ import {
   type ChatMessageActionItem,
 } from "@/lib/components/chat/ChatMessageContextMenu";
 import {
-  useTurnCheckpointActions,
-  type TurnCheckpointContext,
-} from "@/lib/components/chat/_components/useTurnCheckpointActions";
-import {
   StreamingActivityDisplay,
   ActivityLogDisplay,
 } from "@/lib/components/StreamingActivityDisplay";
 import { SystemAlertMessage } from "@/lib/components/SystemAlertMessage";
 import { UserMessageAttachments } from "@/lib/components/chat/imageAttachments";
 import { IconEva } from "@vvedantb/ui/brand";
-import {
-  IconGitFork,
-  IconMessages,
-  IconLink,
-  IconQuote,
-  IconPlayerStop,
-} from "@tabler/icons-react";
+import { IconGitFork, IconMessages, IconLink, IconQuote, IconPlayerStop } from "@vvedantb/ui/icons";
 import {
   copyMessageLink,
   useShowMessage,
@@ -82,6 +71,8 @@ import {
 } from "@/lib/components/chat/chatBodyUtils";
 import { AssistantQuestionCards } from "@/lib/components/chat/_components/AssistantQuestionCards";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
+import { parseActivityLog } from "@eva/shared/activityTrace";
+import { compactionLines } from "@eva/shared/contextCompaction";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import { PreviewCommentContent } from "@/lib/components/previewComments/PreviewCommentContent";
@@ -121,28 +112,6 @@ function turnSenderModel(
   return { label, account, provider: option.provider };
 }
 
-function MessageMetaLine({
-  message,
-  model,
-}: {
-  message: ChatBodyMessage;
-  model: ReturnType<typeof turnSenderModel>;
-}) {
-  const time = formatMessageMeta(
-    message.timestamp,
-    message.role === "assistant" ? message.finishedAt : undefined,
-  );
-  const parts = model ? [model.label, model.account] : [];
-  return (
-    <>
-      {model ? <ProviderIcon provider={model.provider} size={12} /> : null}
-      <span className="min-w-0 truncate">
-        {[...parts, time].filter((part) => part !== undefined).join(" · ")}
-      </span>
-    </>
-  );
-}
-
 interface ChatMessageProps {
   message: ChatBodyMessage;
   updateFold?: ChatBodyMessage[];
@@ -162,8 +131,6 @@ interface ChatMessageProps {
   streamingActivity?: string;
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
-  sandboxRunning?: boolean;
-  turnCheckpoint?: TurnCheckpointContext;
   citeHighlight?: boolean;
   linkHighlight?: boolean;
   onFork?: (messageId: string) => void;
@@ -203,8 +170,6 @@ export function ChatMessage({
   streamingActivity,
   streamingContent,
   onOpenFile,
-  sandboxRunning,
-  turnCheckpoint,
   citeHighlight = false,
   linkHighlight = false,
   onFork,
@@ -223,11 +188,6 @@ export function ChatMessage({
   const reactionsFor = useMessageReactions(viewerId, () =>
     toast.error("Could not save the reaction"),
   );
-  const checkpoint = useTurnCheckpointActions({
-    message,
-    context: turnCheckpoint,
-    sandboxRunning: sandboxRunning === true,
-  });
   if (message.isSystemAlert) {
     return (
       <SystemAlertMessage
@@ -247,7 +207,6 @@ export function ChatMessage({
     buildForkAction(onFork, message._id),
     streaming ? undefined : buildQuoteReplyAction(onQuoteReply, message),
     streaming ? undefined : buildReplyAction(onReply, message._id),
-    ...checkpoint.items,
   ].filter((action): action is ChatMessageActionItem => action !== undefined);
   const rating =
     message.role === "assistant" && canRate && !streaming
@@ -311,14 +270,10 @@ export function ChatMessage({
     <>
       <ChatMessageContextMenu
         content={copySource}
+        menuButton={systemSent ? "none" : "floating"}
         extraItems={rowActions}
         rating={rating}
         reactions={reactions}
-        meta={
-          streaming ? undefined : (
-            <MessageMetaLine message={message} model={senderModel} />
-          )
-        }
       >
         <m.div
           data-message-id={message._id}
@@ -408,7 +363,6 @@ export function ChatMessage({
           ) : null}
         </m.div>
       </ChatMessageContextMenu>
-      {checkpoint.dialogs}
     </>
   );
 }
@@ -748,6 +702,11 @@ function AssistantTurnContent({
       ) : (
         <>
           {message.replyQuote ? <ReplyQuote quote={message.replyQuote} /> : null}
+          {bubble === "coordinator"
+            ? null
+            : compactionLines(parseActivityLog(message.activityLog)).map((line, index) => (
+                <SystemAlertMessage key={`${index}:${line}`} content={line} />
+              ))}
           {message.activityLog && !bubble && (
             <ActivityLogDisplay
               activityLog={message.activityLog}

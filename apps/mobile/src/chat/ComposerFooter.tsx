@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconBookmark, IconBookmarkPlus, IconFileText, IconX } from "@tabler/icons-react-native";
+import { IconBookmark, IconBookmarkPlus, IconFileText, IconX } from "@vvedantb/native-ui/icons";
 import { Attachment, Attachments, PROMPT_INPUT_CHIP, PromptInputChip } from "@vvedantb/native-ui/ai";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetRow, SheetTitle } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -70,14 +70,12 @@ export function useFooterChipColor() {
 
 export function ComposerFooter({
   leading,
-  status,
   repoId,
   composer,
   attachments,
   model,
 }: {
   leading?: ReactNode;
-  status?: ReactNode;
   repoId: Id<"githubRepos"> | undefined;
   composer: Composer;
   attachments: ComposerAttachments;
@@ -92,7 +90,7 @@ export function ComposerFooter({
       <StashChip repoId={repoId} entries={entries} composer={composer} attachments={attachments} />
     ) : null;
   const modelChip = simpleModelPicker ? null : model;
-  if (!leading && !status && !stash && !modelChip) return null;
+  if (!leading && !stash && !modelChip) return null;
   return (
     <View
       className="mx-3 flex-row items-center gap-0.5 px-2 py-1"
@@ -103,7 +101,6 @@ export function ComposerFooter({
           {leading}
         </View>
       ) : null}
-      {status ? <View className="min-w-0 shrink flex-row items-center gap-0.5">{status}</View> : null}
       {stash ? <View className="shrink-0">{stash}</View> : null}
       {modelChip ? <View className="ml-auto min-w-0 shrink">{modelChip}</View> : null}
     </View>

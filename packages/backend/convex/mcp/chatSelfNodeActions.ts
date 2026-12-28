@@ -5,6 +5,7 @@ import { internalAction, type ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import type { SandboxHandle } from "../_sandbox/provider";
 import { getSandboxHandle } from "../_sandbox_runtime/helpers";
+import { guardAppPort } from "../_sandbox_runtime/previewGuard";
 import { launchPreviewDevServer } from "../_sandbox_runtime/sessions";
 import { vercelAppListenPort } from "../_sandbox_runtime/vercelAppPorts";
 import { previewConsoleSessionName } from "../_pty/consoleSessionName";
@@ -114,19 +115,21 @@ export const startDevServer = internalAction({
         { cwd: "/", timeoutSeconds: 20 },
       );
     } else if (await portListening(handle, listenPort)) {
+      await guardAppPort(handle, args, args.devPort, listenPort);
       return { started: true, listenPort, alreadyRunning: true };
     }
 
     console.log(
       `[mcp] start_dev_server: launching sandbox=${args.sandboxId} port=${args.devPort} restart=${args.restart}`,
     );
-    await launchPreviewDevServer(
-      handle,
-      args.ownerKey,
-      args.devCommand,
-      args.devPort,
-      args.rootDirectory,
-    );
+    await launchPreviewDevServer(handle, {
+      sandboxId: args.sandboxId,
+      repoId: args.repoId,
+      ownerKey: args.ownerKey,
+      devCommand: args.devCommand,
+      devPort: args.devPort,
+      rootDir: args.rootDirectory,
+    });
     return { started: true, listenPort, alreadyRunning: false };
   },
 });

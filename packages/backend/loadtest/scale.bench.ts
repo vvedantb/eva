@@ -57,11 +57,13 @@ test("Eva task mutations and queries with 10k tasks and 100k messages", async ()
       taskRun: { mode: "implementation" },
     });
   });
+  const openAfterHistory = transcriptOpenArgs(parentId, Date.now() + 120_000);
   for (let i = 0; i <= 5; i++) {
     const rows = await measure("needsYou", () => user.query(api.needsYou.list, {}));
     expect(rows.map(row => row.title)).toContain("Task 9999");
-    const messages = await measure("transcript", () => user.query(api.messages.listByParent, transcriptOpenArgs(parentId, Date.now())));
-    expect(JSON.stringify(messages)).toContain("Message 99999");
+    const messages = await measure("transcript", () => user.query(api.messages.listByParent, openAfterHistory));
+    expect(messages).toHaveLength(openAfterHistory.tail);
+    expect(messages.at(-1)?.content).toBe("Message 99999");
   }
   for (const [name, values] of samples) {
     const stats = percentiles(values.slice(1));

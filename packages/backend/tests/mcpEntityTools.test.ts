@@ -2,8 +2,9 @@ import { convexTest } from "convex-test";
 import { tempId } from "@vvedantb/server";
 import { exportJWK, generateKeyPair } from "jose";
 import { z } from "zod";
-import { afterEach, beforeEach, describe, expect, spyOn, test, vi } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
+import { restoreGlobalFetch, spyGlobalFetch } from "./_helpers/spyGlobalFetch";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { recordPullRequest } from "../convex/_pullRequests/store";
@@ -456,7 +457,7 @@ describe("cancel_queued_message only touches the queue", () => {
     stubEnv("SANDBOX_JWT_PRIVATE_KEY", JSON.stringify(await exportJWK(privateKey)));
     stubEnv("CONVEX_SITE_URL", "https://eva.test");
     const removal = z.object({ args: z.object({ id: z.string() }) });
-    const convexApi = spyOn(globalThis, "fetch").mockImplementation(
+    const convexApi = spyGlobalFetch().mockImplementation(
       Object.assign(
         async (_url: RequestInfo | URL, init?: RequestInit) => {
           const body = JSON.parse(String(init?.body));
@@ -485,7 +486,7 @@ describe("cancel_queued_message only touches the queue", () => {
       });
       expect(result.cancelled.map((message) => message.id)).toEqual([f.queuedIds[1]]);
     } finally {
-      convexApi.mockRestore();
+      restoreGlobalFetch();
       unstubAllEnvs();
     }
   });

@@ -11,7 +11,7 @@ import {
   PUBLISH_RECOVERY_COPY,
   type ForcePushTarget,
 } from "@eva/shared/publishRecovery";
-import { IconUpload } from "@tabler/icons-react-native";
+import { IconUpload } from "@vvedantb/native-ui/icons";
 import { Badge, Button, ConfirmDialog } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";

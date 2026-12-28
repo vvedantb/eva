@@ -21,7 +21,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@vvedantb/ui";
-import { IconChevronDown, IconSettings } from "@tabler/icons-react";
+import { IconChevronDown, IconSettings } from "@vvedantb/ui/icons";
 import { GalleryGroup, GalleryItem } from "./GalleryItem";
 
 const CALENDAR_MONTH = new Date(2025, 2, 1);

@@ -7,6 +7,7 @@ import schema from "../convex/schema";
 import * as EnvVarResolver from "../convex/envVarResolver";
 import * as RuntimeGit from "../convex/_sandbox_runtime/git";
 import * as RuntimeHelpers from "../convex/_sandbox_runtime/helpers";
+import * as Async from "../convex/_shared/async";
 import {
   requestSessionSandboxStart,
   requestSessionSandboxStop,
@@ -26,6 +27,7 @@ const vercel = {
   duringCreate: nothing,
   reachable: false,
   resumes: false,
+  announces: false,
   opened: new Array<string>(),
 };
 
@@ -67,7 +69,11 @@ mock.module("../convex/_sandbox_runtime/helpers", () => ({
 const realGit = { ...RuntimeGit };
 mock.module("../convex/_sandbox_runtime/git", () => ({
   ...realGit,
-  createSandboxAndPrepareRepo: async () => {
+  createSandboxAndPrepareRepo: async (
+    ...args: Parameters<typeof realGit.createSandboxAndPrepareRepo>
+  ) => {
+    const onSandboxAcquired: ((sandbox: { id: string }) => Promise<void>) | undefined = args[8];
+    if (vercel.announces) await onSandboxAcquired?.({ id: "sbx_job" });
     await vercel.duringCreate();
     return { sandbox: handle("sbx_job") };
   },
@@ -78,9 +84,11 @@ const realResolver = { ...EnvVarResolver };
 mock.module("../convex/envVarResolver", () => ({
   ...realResolver,
   resolveSandboxCredentialsOnly: async () => ({
-    token: "t",
-    teamId: "team",
-    projectId: "project",
+    newOn: "vercel",
+    computers: null,
+    available: [
+      { kind: "vercel", token: "t", teamId: "team", projectId: "project" },
+    ],
   }),
 }));
 mock.module("@vercel/sandbox", () => ({
@@ -98,9 +106,11 @@ beforeEach(() => {
   vercel.duringCreate = nothing;
   vercel.reachable = false;
   vercel.resumes = false;
+  vercel.announces = false;
   vercel.opened = [];
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -327,15 +337,11 @@ test(
     });
     const expiry = await f.t.run(async (ctx) =>
       (await ctx.db.system.query("_scheduled_functions").collect()).find(
-        (job) => job.name.includes("sandboxError"),
+        (job) => job.name.includes("expireStuckStart"),
       ),
     );
     expect(expiry?.args[0]).toMatchObject({ startAttempt: 1 });
-    await f.t.mutation(internal.sessions.sandboxError, {
-      sessionId: f.sessionId,
-      startAttempt: 1,
-      error: "Sandbox start timed out. Press Start to retry.",
-    });
+    await f.t.mutation(internal.sessions.expireStuckStart, { sessionId: f.sessionId, startAttempt: 1 });
     const session = await f.session();
     expect(session?.status).toBe("active");
     expect(session?.sandboxSetupPending).toBeUndefined();
@@ -363,6 +369,31 @@ test(
     expect(created).toBe(0);
     expect(vercel.opened).toEqual(["sbx_1"]);
     expect((await f.session())?.sandboxId).toBe("sbx_1");
+  },
+  TIMEOUT_MS,
+);
+
+test(
+  "the agent of a cloned chat waits until its branch is checked out",
+  async () => {
+    vi.spyOn(Async, "sleep").mockImplementation(async (ms) => {
+      vi.advanceTimersByTime(ms);
+    });
+    const f = await fixture("closed");
+    await f.t.run((ctx) => ctx.db.patch(f.sessionId, { sandboxId: undefined }));
+    await f.pressStart();
+    vercel.reachable = true;
+    vercel.announces = true;
+    let whileCloning: boolean | undefined;
+    vercel.duringCreate = async () => {
+      whileCloning = (await f.session())?.sandboxSetupPending;
+    };
+    await f.t.action(internal.sandbox.startSessionSandbox, {
+      ...f.start(1),
+      existingSandboxId: undefined,
+    });
+    expect(whileCloning).toBe(true);
+    expect((await f.session())?.sandboxSetupPending).toBeUndefined();
   },
   TIMEOUT_MS,
 );
@@ -439,12 +470,16 @@ describe("cancelling an automation run while its VM is created", () => {
 test(
   "a sandbox prepared for a first turn ends with its services settled",
   async () => {
-    vi.useRealTimers();
+    vi.spyOn(Async, "sleep").mockImplementation(async (ms) => {
+      vi.advanceTimersByTime(ms);
+    });
     const f = await fixture("active");
     vercel.reachable = true;
     vercel.resumes = true;
     const { startAttempt: _, ...args } = f.start(0);
+    const startedAt = Date.now();
     await f.t.action(internal.sandbox.prepareSessionSandbox, args);
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(3000);
     const session = await f.session();
     expect(session?.status).toBe("active");
     expect(session?.sandboxServicesPending).toBeUndefined();

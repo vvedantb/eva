@@ -1,5 +1,5 @@
 import { cn } from "@vvedantb/ui";
-import { IconGitPullRequest } from "@tabler/icons-react";
+import { IconGitPullRequest } from "@vvedantb/ui/icons";
 import {
   PendingContextChip,
   PendingContextChipRow,

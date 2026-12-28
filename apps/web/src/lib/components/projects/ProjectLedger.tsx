@@ -5,7 +5,7 @@ import {
   notStartedLabel,
   PROJECT_LEDGER_CLOCK_MS,
 } from "@eva/shared/projectLedger";
-import { IconCircle, IconCircleDot } from "@tabler/icons-react";
+import { IconCircle, IconCircleDot } from "@vvedantb/ui/icons";
 import { Markdown } from "@vvedantb/ui";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 import { LedgerEventRow, LedgerFold } from "./_components/LedgerEventRow";

@@ -343,3 +343,23 @@ describe("personal sessions", () => {
     TIMEOUT_MS,
   );
 });
+
+test("sessions list skips large backlog, drafts and archived work within a small read budget", async () => {
+  const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 4096 } });
+  const repoId = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: STARTER, fullName: "x".repeat(5000) });
+    await db.insert("inboxScopes", { clerkId: STARTER, userId, repoIds: [], emails: [] });
+    const repoId = await db.insert("githubRepos", { owner: "test", name: "list", installationId: 1, connectedBy: userId });
+    const base = { userId, repoId, title: "visible", status: "closed" as const };
+    const large = { ...base, description: "x".repeat(20_000) };
+    await db.insert("sessions", { ...large, workStatus: "todo" });
+    await db.insert("sessions", { ...large, workStatus: "draft" });
+    await db.insert("sessions", { ...large, workStatus: "done", archive: { archivedAt: 1 } });
+    await db.insert("sessions", { ...large, workStatus: "in_progress", deletedAt: 1 });
+    await db.insert("sessions", { ...base, workStatus: "done", updatedAt: 1 });
+    await db.insert("sessions", { ...base, workStatus: "in_progress", updatedAt: 2 });
+    return repoId;
+  });
+  const rows = await t.withIdentity({ subject: STARTER }).query(api.sessions.list, { repoId });
+  expect(rows.map((row) => row.workStatus)).toEqual(["in_progress", "done"]);
+});

@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { Button } from "@vvedantb/ui";
-import { IconPlayerPlay } from "@tabler/icons-react";
+import { IconPlayerPlay } from "@vvedantb/ui/icons";
 import { WAKE_EVA_LABEL } from "@/lib/components/sandbox/SleepControlTooltip";
 
 /** How a sandbox tab wakes Eva from its asleep state. */

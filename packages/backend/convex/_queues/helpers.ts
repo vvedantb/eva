@@ -20,6 +20,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { WorkflowId } from "@convex-dev/workflow";
 import { internal } from "../_generated/api";
+import { isEntityDeleted } from "../numId";
 import { workflow } from "../workflowManager";
 import {
   DEFAULT_AI_MODEL,
@@ -33,6 +34,7 @@ import { takeWaitingBriefs } from "./joinBriefs";
 import { reclaimQueuedAttachments } from "./attachments";
 import {
   backgroundAgentsExpireAt,
+  chatAgents,
   runningBackgroundAgents,
 } from "../_sessions/backgroundAgents";
 import type { BackgroundAgentEntry } from "../_validators/tableFields";
@@ -54,7 +56,8 @@ import {
   type UsageLimitHold,
 } from "../_queues/usageLimitReset";
 import { findOpenChatQuestion } from "../pendingQuestions";
-import { requestSessionSandboxStart } from "../_sessions/sandbox";
+import { requestSessionSandboxStart, requestSessionSandboxStop } from "../_sessions/sandbox";
+import { COMPUTER_OFFLINE_MS, isComputerOffline } from "@eva/shared/computerProtocol";
 import { buildSessionPrompt } from "../_sessions/sessionPrompt";
 import { sessionOwner } from "../_sessions/owner";
 import {
@@ -64,12 +67,14 @@ import {
 import {
   bindTurnWorkflow,
   closeTurn,
+  askerInPerson,
+  findLatestTurn,
   findOpenTurn,
   openSessionChatTurn,
   type ChatTurnEntityId,
 } from "../_chat/turnStore";
 import {
-  findMainChat,
+  listSessionChats,
   loadSessionChat,
   sessionChatStreamingEntityId,
   type SessionChatContext,
@@ -103,7 +108,8 @@ type ChatQueueConfig<TId extends ChatQueueId, TEntity, TPrepared> = {
   activityParentId: (entity: TEntity, id: TId) => string;
   sandboxState: (entity: TEntity) => QueueSandboxState;
   wakeSandbox: (ctx: MutationCtx, entity: TEntity) => Promise<void>;
-  backgroundAgents: (entity: TEntity) => BackgroundAgentEntry[] | undefined;
+  restedOnAwayMachine: (ctx: MutationCtx, entity: TEntity) => Promise<boolean>;
+  backgroundAgents: (entity: TEntity, ctx: MutationCtx) => Promise<BackgroundAgentEntry[] | undefined>;
   syntheticTurnMessageId: (entity: TEntity) => Id<"messages"> | undefined;
   queueHeldAt: (entity: TEntity) => number | undefined;
   streamingEntityId: (id: TId) => string;
@@ -167,7 +173,7 @@ async function isSurfaceBusy<TId extends ChatQueueId, TEntity, TPrepared>(
   }
   if (
     config.sandboxState(entity) === "awake" &&
-    runningBackgroundAgents(config.backgroundAgents(entity), Date.now())
+    runningBackgroundAgents(await config.backgroundAgents(entity, ctx), Date.now())
       .length > 0
   ) {
     return true;
@@ -194,7 +200,7 @@ async function scheduleDrainAtBackgroundAgentExpiry<
   if (config.sandboxState(entity) !== "awake") return;
   const now = Date.now();
   const expiresAt = backgroundAgentsExpireAt(
-    config.backgroundAgents(entity),
+    await config.backgroundAgents(entity, ctx),
     now,
   );
   if (expiresAt === null) return;
@@ -332,6 +338,7 @@ async function startNextQueuedChatMessage<
     if (sandbox === "asleep") await config.wakeSandbox(ctx, entity);
     if (sandbox !== "awake") return false;
   }
+  if (await config.restedOnAwayMachine(ctx, entity)) return false;
 
   const joined = await takeWaitingBriefs(ctx, queuedNext);
   await ctx.db.delete(joined._id);
@@ -502,12 +509,27 @@ const sessionChatQueueConfig: ChatQueueConfig<
   SessionChatContext,
   SessionQueuePrepared
 > = {
-  getEntity: (ctx, id) => loadSessionChat(ctx.db, id),
+  getEntity: async (ctx, id) => {
+    const context = await loadSessionChat(ctx.db, id);
+    return context && !isEntityDeleted(context.session) ? context : null;
+  },
   hasActiveWorkflow: ({ chat }, ctx) => hasOpenChatTurn(ctx.db, chat._id),
   activityParentId: ({ session }) => String(session._id),
   sandboxState: ({ session }) => sandboxStateFromStatus(session.status),
   wakeSandbox: (ctx, { session }) => requestSessionSandboxStart(ctx, session),
-  backgroundAgents: ({ chat }) => chat.backgroundAgents,
+  restedOnAwayMachine: async (ctx, { session, chat }) => {
+    const computer = session.computerId && (await ctx.db.get(session.computerId));
+    if (!computer || !isComputerOffline(computer, Date.now())) return false;
+    if (await hasOpenChatTurn(ctx.db, session._id)) {
+      await ctx.scheduler.runAfter(COMPUTER_OFFLINE_MS, internal._queues.helpers.drainQueueQuietly, {
+        parentId: chat._id,
+      });
+    } else {
+      await requestSessionSandboxStop(ctx, session._id);
+    }
+    return true;
+  },
+  backgroundAgents: ({ chat }, ctx) => chatAgents(ctx.db, chat),
   syntheticTurnMessageId: ({ chat }) => chat.syntheticTurnMessageId,
   queueHeldAt: ({ chat }) => chat.queueHeldAt,
   streamingEntityId: (id) => sessionChatStreamingEntityId(id),
@@ -568,20 +590,6 @@ const sessionChatQueueConfig: ChatQueueConfig<
     if (!isThreadReply) {
       await claimUsageLimitedComments(ctx, id, placeholderMessageId);
     }
-    const turnId = await openSessionChatTurn(ctx, {
-      chatId: id,
-      sessionId: session._id,
-      streamingEntityId: sessionChatStreamingEntityId(id),
-      placeholderMessageId,
-      prompt: next.content,
-      attachmentStorageIds: next.attachmentStorageIds,
-      model: prepared.model,
-      sandboxId: session.sandboxId,
-      repoId: session.repoId,
-      replyTo: next.replyTo,
-      askedBy: next.userId,
-      taskRun: next.taskRun,
-    });
     const model = normalizeAIModel(prepared.model);
     const launchTraits = launchTraitsFromStored(model, {
       reasoningLevel: next.reasoningLevel,
@@ -589,32 +597,60 @@ const sessionChatQueueConfig: ChatQueueConfig<
       use1mContext: next.use1mContext,
       fastMode: next.fastMode,
     });
-    if (usesChatDaemon(model)) {
-      const { prompt, coordinatorContext } = await buildSessionPrompt(ctx, {
-        session,
-        chat,
-        repo: prepared.repo,
-        user: await ctx.db.get(next.userId),
-        message: next.content,
-        model,
-      });
+    const daemon = usesChatDaemon(model);
+    const [awaitingBranch, credentialOwnerUserId, user] = await Promise.all([
+      daemon && needsFreshBranch(ctx.db, session),
+      sessionAccountHolder(ctx.db, session, prepared.providerAccountId),
+      daemon ? ctx.db.get(next.userId) : null,
+    ]);
+    const daemonLaunch = {
+      userId: next.userId,
+      ...launchTraits,
+      providerAccountId: prepared.providerAccountId,
+      credentialOwnerUserId,
+    };
+    const preparedPrompt = daemon
+      ? await buildSessionPrompt(ctx, {
+          session,
+          chat,
+          repo: prepared.repo,
+          user,
+          message: next.content,
+          model,
+        })
+      : undefined;
+    const turnId = await openSessionChatTurn(ctx, {
+      chatId: id,
+      sessionId: session._id,
+      streamingEntityId: sessionChatStreamingEntityId(id),
+      placeholderMessageId,
+      prompt: next.content,
+      daemonPrompt: awaitingBranch ? undefined : preparedPrompt?.prompt,
+      attachmentStorageIds: next.attachmentStorageIds,
+      model: prepared.model,
+      sandboxId: session.sandboxId,
+      repoId: session.repoId,
+      replyTo: next.replyTo,
+      askedBy: next.userId,
+      askedInPerson: next.fromPerson ?? askerInPerson(await findLatestTurn(ctx, id)) === next.userId,
+      taskRun: next.taskRun,
+    });
+    if (preparedPrompt) {
       await ctx.db.patch(id, {
         pendingTurn: buildDaemonPendingTurn({
-          prompt,
+          daemonLaunch,
           turnId,
           attachmentStorageIds: next.attachmentStorageIds,
           model,
-          coordinatorContext,
-          awaitingBranch: await needsFreshBranch(ctx.db, session),
+          coordinatorContext: preparedPrompt.coordinatorContext,
+          awaitingBranch,
         }),
       });
       await scheduleChatDaemonPrewarm(ctx, {
         session,
         chat,
-        userId: next.userId,
         model,
-        launchTraits,
-        providerAccountId: prepared.providerAccountId,
+        daemonLaunch,
       });
     }
     try {
@@ -623,15 +659,11 @@ const sessionChatQueueConfig: ChatQueueConfig<
         internal.sessionWorkflow.sessionExecuteWorkflow,
         {
           chatId: id,
-          message: next.content,
+          message: daemon && !awaitingBranch ? undefined : next.content,
           model: prepared.model,
           ...launchTraits,
           providerAccountId: prepared.providerAccountId,
-          credentialOwnerUserId: await sessionAccountHolder(
-            ctx.db,
-            session,
-            prepared.providerAccountId,
-          ),
+          credentialOwnerUserId,
           userId: next.userId,
           installationId: prepared.repo.installationId,
           turnId,
@@ -692,14 +724,11 @@ export async function drainSessionChatQueues(
       trigger,
     );
   }
-  const chat = await findMainChat(ctx.db, sessionId);
-  if (!chat) return false;
-  return await startNextQueuedChatMessage(
-    ctx,
-    chat._id,
-    sessionChatQueueConfig,
-    "quiet",
-  );
+  let started = false;
+  for (const chat of await listSessionChats(ctx.db, sessionId)) {
+    if (await startNextQueuedChatMessage(ctx, chat._id, sessionChatQueueConfig, "quiet")) started = true;
+  }
+  return started;
 }
 
 export async function drainChatQueueQuietly(

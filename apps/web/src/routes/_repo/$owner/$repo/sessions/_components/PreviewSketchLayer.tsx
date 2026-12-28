@@ -8,12 +8,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { m } from "motion/react";
-import {
-  IconArrowBackUp,
-  IconPaperclip,
-  IconTrash,
-  IconX,
-} from "@tabler/icons-react";
+import { IconArrowBackUp, IconPaperclip, IconTrash, IconX } from "@vvedantb/ui/icons";
 import {
   Button,
   Spinner,

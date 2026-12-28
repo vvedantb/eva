@@ -20,7 +20,7 @@ import {
   CenteredSpinner,
   Badge,
 } from "@vvedantb/ui";
-import { IconPencil, IconPlug } from "@tabler/icons-react";
+import { IconPencil, IconPlug } from "@vvedantb/ui/icons";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { RepoConnectionsSection } from "./_components/RepoConnectionsSection";
 

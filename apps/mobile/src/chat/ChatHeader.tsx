@@ -3,9 +3,10 @@ import {
   IconDots,
   IconExternalLink,
   IconLink,
-  IconPlayerStopFilled,
+  IconPlayerStop,
   type IconProps,
-} from "@tabler/icons-react-native";
+  solid,
+} from "@vvedantb/native-ui/icons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +28,8 @@ import { HeaderRail } from "@/ui/HeaderRail";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { displayTitle } from "@/ui/format";
 import { useScheme } from "@/ui/theme";
+
+const IconPlayerStopSolid = solid(IconPlayerStop);
 
 const NO_ITEMS: MenuEntry[] = [];
 
@@ -91,7 +94,7 @@ export function ChatHeader({
       { label: "Open on web", icon: IconExternalLink, onSelect: onOpenWeb },
     ],
     ...sessionRest.map(sessionItems),
-    onStop ? [{ label: "Stop", icon: IconPlayerStopFilled, destructive: true, onSelect: onStop }] : [],
+    onStop ? [{ label: "Stop", icon: IconPlayerStopSolid, destructive: true, onSelect: onStop }] : [],
   ].filter((group) => group.length > 0);
   return (
     <View className="flex-row items-center gap-2 px-3 pb-2" style={{ paddingTop: insets.top + 8 }}>
@@ -102,6 +105,7 @@ export function ChatHeader({
         <View className="min-w-0 flex-row items-center gap-1.5" accessibilityRole="header" accessibilityLabel={`${repoLabel}, ${displayTitle(title)}`}>
           <RepoLogo
             logoUrl={logoUrl}
+            computerId={repo?.computerId}
             size={16}
             bordered={false}
             fallback={

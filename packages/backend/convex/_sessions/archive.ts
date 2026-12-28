@@ -3,7 +3,7 @@ import { reopenProject } from "../_projects/completion";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
-import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
+import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/deleteGrace";
 import { syncSessionWorkArchive } from "./sessionTask";
 import { coordinatorProjectId, isStandaloneWork } from "./record";
 
@@ -127,9 +127,25 @@ export async function listRepoSessionsByArchive(
   return rows;
 }
 
-/** Drops sessions that have not started: To do and Draft work. */
-export function filterStartedSessions(sessions: Doc<"sessions">[]): Doc<"sessions">[] {
-  return sessions.filter(
-    (session) => session.workStatus !== "todo" && session.workStatus !== "draft",
+/** Read only work that belongs in the live Sessions list, including unarchived Done rows. */
+export async function listStartedSessions(
+  db: DatabaseReader,
+  repoId: Id<"githubRepos">,
+  viewerId: Id<"users">,
+) {
+  const groups = await Promise.all(
+    (["in_progress", "done"] as const).map((status) =>
+      db.query("sessions")
+        .withIndex("by_live_work", (q) =>
+          q.eq("repoId", repoId)
+            .eq("projectId", undefined)
+            .eq("deletedAt", undefined)
+            .eq("archive.archivedAt", undefined)
+            .eq("workStatus", status),
+        )
+        // oxlint-disable-next-line vvedantb/convex-no-collect-in-query -- the index keeps only live rows of one repo and status, and a cap would hide sessions from the list
+        .collect(),
+    ),
   );
+  return groups.flat().filter((session) => !isSomeoneElsesPersonal(session, viewerId));
 }

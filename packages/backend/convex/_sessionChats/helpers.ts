@@ -3,7 +3,7 @@ import { getConvexSize, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
-import { hasRepoAccess } from "../functions";
+import { hasSessionAccess } from "../functions";
 import { getAIModelProvider } from "../validators";
 import { sessionChatFields } from "../_validators/tableFields";
 
@@ -44,7 +44,7 @@ export async function getSessionChatWithAccess(
   userId: Id<"users">,
 ): Promise<SessionChatContext> {
   const context = await getSessionChatOrThrow(db, chatId);
-  if (!(await hasRepoAccess(db, context.session.repoId, userId))) {
+  if (!(await hasSessionAccess(db, context.session, userId))) {
     throw new Error("Not authorized");
   }
   return context;

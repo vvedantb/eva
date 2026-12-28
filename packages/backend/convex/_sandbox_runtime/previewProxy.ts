@@ -7,6 +7,7 @@ import type { JWK } from "jose";
 import {
   SANDBOX_ENGAGEMENT_INPUT_EVENTS,
 } from "@eva/shared";
+import { PREVIEW_ORIGIN_PATTERN } from "@eva/shared/previewOrigin";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import type { SandboxHandle } from "../_sandbox/provider";
 import { execHandle } from "./helpers";
@@ -51,7 +52,7 @@ export const SCRIPT_VERSION = createHash("sha256")
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
-interface PreviewProxyAuthParams {
+export interface PreviewProxyAuthParams {
   publicKeyJwk: JWK;
   sandboxId: string;
   repoId: string;
@@ -1218,7 +1219,7 @@ function rewriteHtml(html, injects, tabPrefix, pings) {
 // dev-server port) would otherwise send the browser to a DIFFERENT port's
 // subdomain than the one it loaded the page from, which Vercel's edge then
 // rejects as "port is not exposed" for that host/path combination.
-const VERCEL_HOST_SUFFIX = ".vercel.run";
+const PREVIEW_ORIGIN_RE = new RegExp(${JSON.stringify(PREVIEW_ORIGIN_PATTERN.source)});
 
 function rewriteLocationHeader(value, route) {
   try {
@@ -1226,8 +1227,8 @@ function rewriteLocationHeader(value, route) {
     const isLocalUpstream =
       (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") &&
       Number(parsed.port || "80") === route.port;
-    const isVercelHost = parsed.hostname.endsWith(VERCEL_HOST_SUFFIX);
-    if (isLocalUpstream || isVercelHost) {
+    const isPreviewHost = PREVIEW_ORIGIN_RE.test("https://" + parsed.hostname);
+    if (isLocalUpstream || isPreviewHost) {
       const path = parsed.pathname + parsed.search + parsed.hash;
       // A tab upstream redirects within its own app ("/login"), which must stay
       // under the tab prefix or it would land on the dev server.
@@ -1813,7 +1814,7 @@ server.listen(proxyPort, "0.0.0.0", function handleListen() {
 }
 
 export async function verifyWarmPreview(origin: string, targetPort: number, secret: string): Promise<boolean> {
-  if (!/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(origin)) return false;
+  if (!PREVIEW_ORIGIN_PATTERN.test(origin)) return false;
   const nonce = Date.now() + "-" + randomBytes(16).toString("hex");
   const mac = (message: string) => createHmac("sha256", Buffer.from(secret, "hex")).update(message).digest("hex");
   try {
@@ -1885,7 +1886,11 @@ export async function stopPreviewNavigationProxy(
   await execHandle(sandbox, stopProxyCommand(proxyPort), 15, "/tmp");
 }
 
-async function launchProxy(
+/**
+ * Ends whatever holds the proxy port, and starts the proxy there. Two starts can
+ * overlap, such as a preview that opens while the app starts, so each has its own upload.
+ */
+export async function launchProxy(
   sandbox: SandboxHandle,
   targetPort: number,
   proxyPort: number,
@@ -1894,9 +1899,10 @@ async function launchProxy(
   const scriptPath = `/tmp/eva-preview-proxy-${targetPort}.mjs`;
   const logPath = `/tmp/eva-preview-proxy-${targetPort}.log`;
   const script = buildPreviewProxyScript(authParams);
-  await writeSandboxFile(sandbox, scriptPath + ".gz", gzipSync(script, { level: 3 }));
+  const upload = `${scriptPath}.${crypto.randomUUID()}`;
+  await writeSandboxFile(sandbox, `${upload}.gz`, gzipSync(script, { level: 3 }));
   const command = [
-    `gzip -dc '${scriptPath}.gz' > '${scriptPath}.new' && mv '${scriptPath}.new' '${scriptPath}' && rm -f '${scriptPath}.gz' || exit 1`,
+    `gzip -dc '${upload}.gz' > '${upload}.new' && mv '${upload}.new' '${scriptPath}' && rm -f '${upload}.gz' || exit 1`,
     stopProxyCommand(proxyPort),
   ].join("\n");
 

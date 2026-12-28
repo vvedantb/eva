@@ -1,4 +1,4 @@
-import { IconArrowRight, IconUsers } from "@tabler/icons-react";
+import { IconArrowRight, IconUsers } from "@vvedantb/ui/icons";
 import { Spinner } from "@vvedantb/ui";
 import type { UsageLimitHeadroom } from "@eva/shared/usageLimitRecovery";
 import { USAGE_TONE_TEXT_CLASS } from "@/lib/components/usage-limits/toneClasses";

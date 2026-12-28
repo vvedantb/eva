@@ -1,6 +1,6 @@
 import { convexTest, type TestConvex } from "convex-test";
 import { SignJWT } from "jose";
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import { encryptValue } from "../convex/encryption";
 import schema from "../convex/schema";
@@ -19,6 +19,7 @@ import {
 import { resolveGatewayTarget } from "../convex/_connectors/resolve";
 import { modules } from "./_helpers/convexModules";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
+import { spyGlobalFetch } from "./_helpers/spyGlobalFetch";
 
 const TIMEOUT_MS = 30_000;
 const ALICE = "clerk|repo-connectors-alice";
@@ -472,7 +473,7 @@ describe("sandbox launch env", () => {
         { name: "get_screenshot", annotations: { readOnlyHint: true } },
         { name: "write_html", annotations: { readOnlyHint: false } },
       ];
-      spyOn(globalThis, "fetch").mockImplementation((_url, init) => {
+      spyGlobalFetch().mockImplementation((_url, init) => {
         const body = String(init?.body ?? "");
         upstreamCalls.push({
           body,
@@ -555,7 +556,7 @@ describe("sandbox launch env", () => {
       stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
       stubEnv("CONVEX_SITE_URL", "https://eva.example");
       let issued = 0;
-      spyOn(globalThis, "fetch").mockImplementation(() => {
+      spyGlobalFetch().mockImplementation(() => {
         issued += 1;
         return Promise.resolve(
           Response.json({
@@ -661,7 +662,7 @@ describe("sign-in lifecycle", () => {
     "a disconnect during a refresh is not undone by the refresh",
     async () => {
       const { t, rowId, resolve } = await expiredPaper();
-      spyOn(globalThis, "fetch").mockImplementation(async () => {
+      spyGlobalFetch().mockImplementation(async () => {
         await t.run((ctx) => ctx.db.delete(rowId));
         return Response.json({ access_token: "paper-1", expires_in: 300 });
       });
@@ -677,7 +678,7 @@ describe("sign-in lifecycle", () => {
     "a refused refresh shows Reconnect needed and is not retried",
     async () => {
       const { resolve, paperStatus } = await expiredPaper();
-      const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(() =>
+      const fetchSpy = spyGlobalFetch().mockImplementation(() =>
         Promise.resolve(
           Response.json({ error: "invalid_grant" }, { status: 400 }),
         ),
@@ -728,7 +729,7 @@ describe("sign-in lifecycle", () => {
           rejected: null,
         });
       const reply = (body: object) =>
-        spyOn(globalThis, "fetch").mockImplementation((_url, init) => {
+        spyGlobalFetch().mockImplementation((_url, init) => {
           expect(new Headers(init?.headers).get("accept")).toBe(
             "application/json",
           );
@@ -775,7 +776,7 @@ describe("sign-in lifecycle", () => {
     "an unrelated edit during a refresh does not discard the new token",
     async () => {
       const { t, rowId, resolve } = await expiredPaper();
-      spyOn(globalThis, "fetch").mockImplementation(async () => {
+      spyGlobalFetch().mockImplementation(async () => {
         await t.run((ctx) =>
           ctx.db.patch(rowId, {
             workspaceName: "Evalucom",

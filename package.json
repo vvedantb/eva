@@ -1,7 +1,7 @@
 {
   "private": true,
   "engines": {
-    "pnpm": ">=10 <11"
+    "pnpm": ">=12 <13"
   },
   "scripts": {
     "bench:apk": "python scripts/bench-apk.py",
@@ -13,7 +13,7 @@
     "lint": "oxlint -c .oxlintrc.json .",
     "no-comments": "oxlint -c scripts/oxlint/no-comments.json --fix",
     "typecheck": "pnpm --parallel --filter @eva/web --filter @eva/backend --filter @eva/mobile typecheck",
-    "build": "pnpm --filter @eva/web build",
+    "build": "cd apps/web && node --run build",
     "ci": "bun run --parallel lint typecheck build test",
     "compiler:check": "node scripts/compiler-check.mjs",
     "perf:production": "pnpm --filter @eva/backend exec convex run performanceMetrics:summary --prod",
@@ -29,7 +29,8 @@
     "preview:theme": "node scripts/preview-toolbar-theme.mjs",
     "design:check": "node scripts/design-check.mjs",
     "check:changed": "node scripts/check-changed.mjs",
-    "test": "pnpm --parallel --filter @eva/web --filter @eva/backend test && pnpm test:schema-narrowing && pnpm test:no-comments-exemptions && pnpm test:oxlint-plugin && pnpm test:scroll-fade-motion",
+    "test": "bun scripts/run-tests.mjs all",
+    "test:scripts": "bun scripts/run-tests.mjs scripts",
     "test:scroll-fade-motion": "node --test scripts/check-scroll-fade-motion.test.mjs",
     "test:oxlint-plugin": "node --test scripts/oxlint/*.test.mjs",
     "test:no-comments-exemptions": "node --test scripts/check-no-comments-exemptions.test.mjs",
@@ -41,58 +42,12 @@
     "sync:prod-to-dev": "pnpm --filter @eva/backend run sync:prod-to-dev",
     "sync:prod-to-local": "pnpm --filter @eva/backend run sync:prod-to-local"
   },
-  "pnpm": {
-    "overrides": {
-      "@clerk/clerk-js@5": "5.125.10",
-      "@clerk/clerk-react": "5.61.6",
-      "@clerk/shared@3": "3.47.5",
-      "@types/react": "19.3.0",
-      "@types/react-dom": "19.3.0",
-      "react": "19.3.0",
-      "react-dom": "19.3.0",
-      "axios": "1.18.0",
-      "brace-expansion@1.1.15": "1.1.18",
-      "convex-helpers": "0.1.114",
-      "fast-uri": "3.1.5",
-      "form-data": "4.0.6",
-      "hono": "4.12.25",
-      "ip-address": "10.3.1",
-      "js-cookie": "3.0.7",
-      "js-yaml@3.14.2": "3.15.1",
-      "linkify-it": "5.0.2",
-      "seroval": "1.5.3",
-      "undici": "7.29.0",
-      "ws@8.18.0": "8.21.0",
-      "ws@8.18.3": "8.21.0",
-      "ws@8.20.1": "8.21.0"
-    },
-    "patchedDependencies": {
-      "@convex-dev/presence@0.3.0": "patches/@convex-dev__presence@0.3.0.patch",
-      "@vercel/sandbox": "patches/@vercel__sandbox.patch"
-    },
-    "onlyBuiltDependencies": [
-      "@swc/core",
-      "@vvedantb/native-ui"
-    ],
-    "packageExtensions": {
-      "@convex-dev/prosemirror-sync": {
-        "peerDependencies": {
-          "@tiptap/pm": "*"
-        }
-      }
-    },
-    "peerDependencyRules": {
-      "ignoreMissing": [
-        "eslint"
-      ]
-    }
-  },
   "devDependencies": {
-    "@vvedantb/config": "^0.30.5",
+    "@vvedantb/config": "^0.35.0",
     "knip": "6.27.0",
     "oxlint": "1.99.0",
     "tsrs": "7.1.0",
-    "typescript": "^5.9.0"
+    "typescript": "7.1.2"
   },
-  "packageManager": "pnpm@10.28.0+sha512.05df71d1421f21399e053fde567cea34d446fa02c76571441bfc1c7956e98e363088982d940465fd34480d4d90a0668bc12362f8aa88000a64e83d0b0e47be48"
+  "packageManager": "pnpm@12.30.1+sha512.d097715d3b7b03933428fe0674dbcebd8feba73d08a05d9e0280138846b4aefecf56d8bf809fca0cd7e7362f28e16cb5fdd5fcd9effd5b44269da9895d4ac7a9"
 }

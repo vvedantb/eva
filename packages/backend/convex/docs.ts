@@ -1,12 +1,14 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
-  assertMessageParentAccess,
+  assertMessageReadAccess,
   authAction,
   authQuery,
   authMutation,
   getSessionWithAccess,
   hasRepoAccess,
+  userCanAccessRepo,
+  hasSessionAccess,
 } from "./functions";
 import { findDocWithAccess, getDocWithAccess } from "./_docs/access";
 import { replaceDocBody } from "./_docs/body";
@@ -47,6 +49,7 @@ import { startAgentJob } from "./_agentJobs/slot";
 import { LIST_LIMIT } from "./_shared/readLimits";
 import {
   findAllSiblingRepoIds,
+  docsRepoIdFromSiblings,
   findSiblingRepos,
   hasCodebaseRepoAccess,
   resolveCodebaseDocsRepoId,
@@ -148,6 +151,26 @@ async function toDocListItemWithSource(
     source: await resolveChatSource(ctx, doc, repoCache, doc.sessionId),
   };
 }
+
+/** Documents excludes PR recaps, the only documents shared across sibling apps. */
+export const listDocuments = authQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.array(docListItemValidator),
+  handler: async (ctx, { repoId }) => {
+    const repo = await ctx.db.get(repoId);
+    if (!repo || !(await userCanAccessRepo(ctx.db, repo, ctx.userId))) return [];
+    const groups = await Promise.all(([undefined, "document"] as const).map(kind =>
+      ctx.db.query("docs")
+        .withIndex("by_repo_deleted_kind", q =>
+          q.eq("repoId", repoId).eq("deletedAt", undefined).eq("kind", kind))
+        .order("desc")
+        .take(LIST_LIMIT),
+    ));
+    const docs = groups.flat().sort((a, b) => b._creationTime - a._creationTime).slice(0, LIST_LIMIT);
+    const repoCache: RepoCache = new Map([[repoId, repo]]);
+    return Promise.all(docs.map(doc => toDocListItemWithSource(ctx, doc, repoCache)));
+  },
+});
 
 /** Lists all docs for a given repo, filtered by user access. PR recaps are shared across monorepo apps. */
 export const list = authQuery({
@@ -268,7 +291,7 @@ export const listForChat = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const rows = await ctx.db
       .query("docs")
       .withIndex("by_chat_parent", (q) => q.eq("chatParentId", args.parentId))
@@ -496,7 +519,7 @@ export const getBySession = authQuery({
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId))) return null;
     return await ctx.db
       .query("docs")
       .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
@@ -821,11 +844,11 @@ export const startPrRecap = internalMutation({
     ctx,
     args,
   ): Promise<{ docId: Id<"docs">; workflowId: string }> => {
-    const docsRepoId = await resolveCodebaseDocsRepoId(ctx.db, args.repoId);
     const siblings = await findSiblingRepos(ctx.db, args.repoId);
+    const docsRepoId = docsRepoIdFromSiblings(args.repoId, siblings);
     const workflowRepo =
       siblings.find((repo) => repo.rootDirectory === undefined) ??
-      (await ctx.db.get(args.repoId));
+      siblings.find(repo => repo._id === args.repoId);
 
     if (!workflowRepo) {
       throw new Error("Repository not found");

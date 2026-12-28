@@ -14,6 +14,8 @@
     "./scripts/check-apk-compat.sh": "Type-checks the newest published APK source against this backend when the backend changed and warns (never fails) on what installed phones will lose, which typecheck of the current code cannot see.",
     "node scripts/compiler-check.mjs": "Runs the React Compiler over the web source and fails on a new bailout that is not in the baseline, which lint, typecheck and test do not report.",
     "node scripts/design-check.mjs": "Scans web and UI source for design-system drift such as arbitrary font sizes, raw colours and raw buttons, and fails on new drift that is not in the baseline.",
-    "node scripts/check-schema-narrowing.mjs": "Fails when a diff removes a Convex schema field, table or union member without a migration that drains the stored rows first, which no other check detects."
+    "node scripts/check-schema-narrowing.mjs": "Fails when a diff removes a Convex schema field, table or union member without a migration that drains the stored rows first, which no other check detects.",
+    "pnpm exec vvedantb-check-minimum-release-age": "Fails when a minimumReleaseAgeExclude entry in pnpm-workspace.yaml has no permanent or expiry comment, or its date has passed, which no other check reads.",
+    "pnpm exec vvedantb-check-no-reduced-motion": "Fails when a CSS file contains the OS reduced-motion media query, which the oxlint rule does not scan."
   }
 }

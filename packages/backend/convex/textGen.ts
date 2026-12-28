@@ -14,7 +14,7 @@ import {
 import { v } from "convex/values";
 import { api, components, internal } from "./_generated/api";
 import { action, internalAction } from "./_generated/server";
-import { getActionRepoWithAccess } from "./functions";
+import { assertActionSessionAccess, getActionRepoWithAccess } from "./functions";
 import { readBoolean } from "./_jev/answers";
 import { evaluateDecision } from "./_jev/client";
 import { buildTitleDigest } from "./_sessions/prompts";
@@ -146,7 +146,7 @@ export const regenerateSessionTitle = action({
       sessionId: args.sessionId,
     });
     if (!context) throw new Error("Session not found");
-    await getActionRepoWithAccess(ctx, context.repoId);
+    await assertActionSessionAccess(ctx, args.sessionId);
     if (isTitleRegenerating(context.titleRegeneration, Date.now())) {
       throw new Error("Title regeneration already running");
     }

@@ -21,7 +21,7 @@ import {
   IconLayoutSidebarRight,
   IconRefresh,
   IconX,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import type { DiffView } from "@/lib/search-params";
 import { PrDiffStat } from "@/lib/components/reviews/_components/prReviewParts";
 import { DIFF_FILE_KINDS, type DiffFileKind, type DiffSize } from "@eva/shared";

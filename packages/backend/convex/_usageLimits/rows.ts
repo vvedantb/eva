@@ -46,15 +46,6 @@ export function usageLimitRowIdentity(
     : { providerAccountId: key.providerAccountId };
 }
 
-export const USAGE_LIMIT_READING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-
-export function isUsageLimitReadingFresh(
-  capturedAt: number,
-  now: number,
-): boolean {
-  return now - capturedAt <= USAGE_LIMIT_READING_MAX_AGE_MS;
-}
-
 export async function findUsageLimitRow(
   db: GenericDatabaseReader<DataModel>,
   key: UsageLimitRowKey,
@@ -87,38 +78,8 @@ export type PresentedUsageReading = Pick<
   | "completeness"
 >;
 
-export function presentReading(
-  row: PresentedUsageReading | null,
-  now: number,
-): PresentedUsageReading | null {
-  if (row === null) return null;
-  if (!isUsageLimitReadingFresh(row.capturedAt, now)) return null;
-  const next: PresentedUsageReading = {
-    provider: row.provider,
-    capturedAt: row.capturedAt,
-    ...(row.subscriptionType === undefined
-      ? {}
-      : { subscriptionType: row.subscriptionType }),
-    ...(row.status === undefined ? {} : { status: row.status }),
-    ...(row.windows === undefined ? {} : { windows: row.windows }),
-    ...(row.completeness === undefined
-      ? {}
-      : { completeness: row.completeness }),
-  };
-  const reportedWindows = next.windows;
-  if (reportedWindows) {
-    const activeWindows = reportedWindows.filter(
-      (window) => window.resetsAt === undefined || window.resetsAt > now,
-    );
-    if (activeWindows.length > 0) {
-      next.windows = activeWindows;
-    } else {
-      delete next.windows;
-      if (reportedWindows.length > 0) {
-        delete next.status;
-        delete next.completeness;
-      }
-    }
-  }
-  return next;
+export function usageReading(row: Doc<"agentUsageLimits"> | null): PresentedUsageReading | null {
+  if (!row) return null;
+  const { provider, capturedAt, subscriptionType, status, windows, completeness } = row;
+  return { provider, capturedAt, subscriptionType, status, windows, completeness };
 }

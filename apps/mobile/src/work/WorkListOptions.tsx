@@ -14,7 +14,16 @@ import {
   type SessionSortOrder,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconAdjustmentsHorizontal, IconCategory, IconLayoutList, IconList, IconMinus, IconPlus, IconSortDescending, IconUser } from "@tabler/icons-react-native";
+import {
+  IconAdjustmentsHorizontal,
+  IconCategory,
+  IconLayoutList,
+  IconList,
+  IconMinus,
+  IconPlus,
+  IconSortDescending,
+  IconUser,
+} from "@vvedantb/native-ui/icons";
 import { HeaderIconButton, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";

@@ -1,5 +1,5 @@
 import { convexTest } from "convex-test";
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, setSystemTime, test, vi } from "bun:test";
 import { readableServerError } from "@eva/shared";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
@@ -37,8 +37,26 @@ beforeEach(() => {
   globalThis.fetch = Object.assign(fake, { preconnect: realFetch.preconnect });
 });
 afterEach(() => {
+  setSystemTime();
+  vi.restoreAllMocks();
   globalThis.fetch = realFetch;
 });
+
+function recordRetryDelays() {
+  const delays: number[] = [];
+  const clock = new Proxy(globalThis.setTimeout, {
+    apply(schedule, receiver, args) {
+      const ms = args[1];
+      if (ms === 1000 || ms === 2000) {
+        delays.push(ms);
+        args[1] = 0;
+      }
+      return Reflect.apply(schedule, receiver, args);
+    },
+  });
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(clock);
+  return delays;
+}
 
 const primaryLimit = (resetInSeconds: number, status = 403) =>
   Response.json(
@@ -89,12 +107,16 @@ test("a used-up GraphQL limit fails after one request", async () => {
 });
 
 test("a limit that resets in seconds is waited out", async () => {
+  setSystemTime(new Date());
+  const delays = recordRetryDelays();
   reply = () => (calls.length === 1 ? primaryLimit(1) : Response.json({ id: 7 }));
   expect((await getRepo()).data.id).toBe(7);
+  expect(delays).toEqual([2000]);
   expect(calls).toHaveLength(2);
 });
 
 test("a secondary limit is retried once, then keeps GitHub's own error", async () => {
+  const delays = recordRetryDelays();
   reply = () => (calls.length === 1 ? secondaryLimit(403) : Response.json({ id: 7 }));
   expect((await getRepo()).data.id).toBe(7);
   expect(calls).toHaveLength(2);
@@ -104,6 +126,7 @@ test("a secondary limit is retried once, then keeps GitHub's own error", async (
   const error = await failure(getRepo());
   expect(error).not.toBeInstanceOf(GitHubLimitError);
   expect(error).toMatchObject({ status: 403 });
+  expect(delays).toEqual([1000, 1000]);
   expect(calls).toHaveLength(2);
 });
 

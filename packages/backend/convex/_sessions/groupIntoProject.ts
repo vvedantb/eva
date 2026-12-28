@@ -139,6 +139,7 @@ export async function groupSpawnedSession(
 ): Promise<void> {
   const spawned = await ctx.db.get(params.spawnedId);
   if (!spawned) return;
+  if (spawned.computerId !== undefined || params.source.computerId !== undefined) return;
   const sourceProject = await ownedOrReservedProject(ctx, params.source);
   if (sourceProject) {
     await moveSessionIntoProject(ctx, {

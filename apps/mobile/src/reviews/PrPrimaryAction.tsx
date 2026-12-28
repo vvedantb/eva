@@ -8,7 +8,7 @@ import {
   readableServerError,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconArrowBackUp, IconGitMerge, IconGitPullRequest } from "@tabler/icons-react-native";
+import { IconArrowBackUp, IconGitMerge, IconGitPullRequest } from "@vvedantb/native-ui/icons";
 import {
   Button,
   Dialog,

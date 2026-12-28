@@ -7,7 +7,7 @@ import {
   IconTerminal2,
   IconSparkles,
   IconLayoutGrid,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import {
   SharedLayoutNav,
   SharedLayoutNavSurface,

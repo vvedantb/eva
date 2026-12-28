@@ -105,7 +105,7 @@ export const snapshotBuildWorkflow = workflow.define({
       await step.runMutation(internal.repoSnapshots.appendLogs, {
         buildId: args.buildId,
         chunk:
-          "Vercel base Image build: fresh sandbox → toolchain + pnpm install + build commands → snap_* capture...\n",
+          "Base image build: fresh sandbox → toolchain + pnpm install + build commands → snap_* capture...\n",
       });
 
       try {
@@ -178,7 +178,7 @@ export const snapshotBuildWorkflow = workflow.define({
           );
           await step.runMutation(internal.repoSnapshots.appendLogs, {
             buildId: args.buildId,
-            chunk: `[Vercel base image] prep FAILED (${seedState}) — diagnostics:\n${diagnostics}\n`,
+            chunk: `[base image] prep FAILED (${seedState}) — diagnostics:\n${diagnostics}\n`,
           });
           await step.runAction(internal.snapshotActions.deleteSeedPrepSandbox, {
             sandboxId: prepSandboxId,
@@ -189,7 +189,7 @@ export const snapshotBuildWorkflow = workflow.define({
             buildId: args.buildId,
             status: "error",
             logs: "",
-            error: `Vercel base Image prep did not complete (state: ${seedState}) — see logs for diagnostics`,
+            error: `Base image prep did not complete (state: ${seedState}) — see logs for diagnostics`,
           });
           return;
         }
@@ -199,7 +199,7 @@ export const snapshotBuildWorkflow = workflow.define({
           chunk:
             "[base image] prep complete; capturing the sandbox filesystem into a snapshot (usually ~6m)...\n",
         });
-        const { snapshotId: effectiveBaseId } = await step.runAction(
+        const { snapshotId: effectiveBaseId, contents } = await step.runAction(
           internal.snapshotActions.triggerSeededSnapshot,
           {
             repoId: appRepoId,
@@ -238,7 +238,7 @@ export const snapshotBuildWorkflow = workflow.define({
             buildId: args.buildId,
             status: "error",
             logs: "",
-            error: `Vercel base Image did not reach active (last state: ${snapState})`,
+            error: `Base image did not reach active (last state: ${snapState})`,
           });
           return;
         }
@@ -256,6 +256,7 @@ export const snapshotBuildWorkflow = workflow.define({
             ...ownership,
             repoSnapshotId: args.repoSnapshotId,
             baseSnapshotId: effectiveBaseId,
+            ...(hasStopCommands ? {} : { contents }),
           },
         );
         if (publication?.kind === "rejected") {
@@ -281,7 +282,7 @@ export const snapshotBuildWorkflow = workflow.define({
             );
           } catch (e) {
             console.error(
-              `[snapshot] failed to delete previous Vercel base snapshot ${previousBaseSnapshotId}: ${errorMessage(
+              `[snapshot] failed to delete previous base snapshot ${previousBaseSnapshotId}: ${errorMessage(
                 e,
               )}`,
             );
@@ -291,13 +292,13 @@ export const snapshotBuildWorkflow = workflow.define({
         if (hasStopCommands) {
           await step.runMutation(internal.repoSnapshots.appendLogs, {
             buildId: args.buildId,
-            chunk: `Vercel base Image ${effectiveBaseId} built successfully; seeding next.\n`,
+            chunk: `Base image ${effectiveBaseId} built successfully; seeding next.\n`,
           });
         } else {
           await step.runMutation(internal.repoSnapshots.completeBuild, {
             buildId: args.buildId,
             status: "success",
-            logs: `Vercel base Image ${effectiveBaseId} built successfully.\n`,
+            logs: `Base image ${effectiveBaseId} built successfully.\n`,
           });
         }
       } catch (e) {
@@ -314,7 +315,7 @@ export const snapshotBuildWorkflow = workflow.define({
           error:
             e instanceof Error
               ? e.message
-              : "Vercel base Image build failed unexpectedly",
+              : "Base image build failed unexpectedly",
         });
         return;
       }
@@ -445,7 +446,7 @@ export const snapshotBuildWorkflow = workflow.define({
         chunk:
           "[seed] seed run complete; capturing the sandbox filesystem into a snapshot (usually ~6m)...\n",
       });
-      const { snapshotId: effectiveSeededName } = await step.runAction(
+      const { snapshotId: effectiveSeededName, contents } = await step.runAction(
         internal.snapshotActions.triggerSeededSnapshot,
         { repoId: appRepoId, sandboxId: prepSandboxId, seededName },
       );
@@ -495,6 +496,7 @@ export const snapshotBuildWorkflow = workflow.define({
           repoId: appRepoId,
           seededSnapshotName: effectiveSeededName,
           ...(seededFingerprint !== null ? { seededFingerprint } : {}),
+          contents,
         },
       );
       if (publication?.kind === "rejected") {

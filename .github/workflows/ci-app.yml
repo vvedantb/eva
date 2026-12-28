@@ -86,6 +86,10 @@ on:
         description: "Cap on commands running at once when parallel is true. 0 (default) runs them all at once."
         type: number
         default: 0
+      cache_compiler:
+        description: "Restore clean React Compiler results for unchanged sources."
+        type: boolean
+        default: false
       cache_node_modules:
         description: "Cache **/node_modules on an exact key (os, arch, package manager, node version, lockfile hash). On an exact hit the pnpm store restore is skipped and, for npm, npm ci is skipped (it would delete node_modules). Use it for npm callers. Leave it off for pnpm: a warm pnpm store already installs in about 1 second, and restoring node_modules took longer than that when measured. Default false."
         type: boolean
@@ -565,6 +569,14 @@ jobs:
             exit 1
           fi
           RUNNER_EOF
+
+      - name: Restore React Compiler results
+        if: inputs.cache_compiler
+        uses: actions/cache@v4
+        with:
+          path: .turbo/compiler-check
+          key: compiler-${{ runner.os }}-${{ runner.arch }}-${{ inputs.node_version }}-${{ github.sha }}
+          restore-keys: compiler-${{ runner.os }}-${{ runner.arch }}-${{ inputs.node_version }}-
 
       - name: Checks
         env:

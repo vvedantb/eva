@@ -23,7 +23,7 @@ import {
   IconPlayerStop,
   IconPlug,
   IconRefresh,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import {
   PreviewNavBar,
   normalizePreviewPath,

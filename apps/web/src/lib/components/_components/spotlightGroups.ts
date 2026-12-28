@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import { isHitType, type HitType } from "@eva/shared/spotlight";
 import {
-  IconBox,
+  IconCube,
   IconChartBar,
   IconChecklist,
   IconFileCode,
@@ -18,7 +18,7 @@ import {
   IconSettings,
   IconTerminal2,
   IconUsers,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 
 export {
   GROUP_LABEL,
@@ -34,7 +34,7 @@ export type SpotlightIcon = ComponentType<{
 
 const TYPE_ICON: Record<HitType, SpotlightIcon> = {
   page: IconFolder,
-  repo: IconBox,
+  repo: IconCube,
   team: IconUsers,
   project: IconLayoutKanban,
   task: IconChecklist,

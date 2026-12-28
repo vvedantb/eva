@@ -1,3 +1,4 @@
+import { invalidateRepoInboxes } from "../_inboxScope";
 import { type ObjectType, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { type MutationCtx, internalMutation } from "../_generated/server";
@@ -63,6 +64,7 @@ export const upsert = internalMutation({
       parentRepoId: args.parentRepoId,
       defaultBaseBranch: "staging",
     });
+    await invalidateRepoInboxes(ctx, { teamId: args.teamId });
     await scheduleLogoSync(ctx, [repoId]);
     return repoId;
   },
@@ -98,6 +100,9 @@ async function refreshRow(
     updates.parentRepoId = args.parentRepoId;
   }
   await ctx.db.patch(existing._id, updates);
+  if (updates.teamId || updates.owner || updates.name) {
+    await invalidateRepoInboxes(ctx, existing, updates.teamId);
+  }
 }
 
 export const cleanupStaleSubApps = internalMutation({
@@ -134,6 +139,7 @@ export const cleanupStaleSubApps = internalMutation({
         if (referenced) continue;
 
         await ctx.db.delete(row._id);
+        await invalidateRepoInboxes(ctx, row);
         deletedCount++;
       }
     }
@@ -167,6 +173,7 @@ export const cleanupMonorepoRoots = internalMutation({
       if (referenced) continue;
 
       await ctx.db.delete(rootRow._id);
+      await invalidateRepoInboxes(ctx, rootRow);
       deletedCount++;
     }
 

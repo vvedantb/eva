@@ -24,7 +24,7 @@ const suites = {
   builds: {
     "build.commentsFull": [4000, 8000],
     "build.commentsCached": [300, 600],
-    "build.commentsInputs": [1900, 1900],
+    "build.commentsInputs": [2000, 2000],
     "build.callback": [900, 1800],
     "build.annotation": [800, 1600],
     "build.runner": [2000, 4000],
@@ -84,7 +84,7 @@ function measureBuilds(dir, data) {
   ]) {
     build(script);
     assert.ok(statSync(join(dir, "node_modules/.cache/eva-build", config + ".tsbuildinfo")).size);
-    data.set("build." + name, Array.from({ length: 3 }, () => build(script).ms));
+    data.set("build." + name, Array.from({ length: 7 }, () => build(script).ms));
     assert.ok(statSync(join(dir, artifact)).size);
   }
 }

@@ -9,11 +9,10 @@ import {
   type MutationCtx,
 } from "../_generated/server";
 import { workflow } from "../workflowManager";
-import {
-  authAction,
-  authMutation,
-  hasRepoAccess,
-} from "../functions";
+import { authAction, authMutation, hasSessionAccess } from "../functions";
+import { assertMayInstruct, refuseControlChat } from "../_auth/computerControl";
+import { isPersonCalling } from "../_auth/sandboxIdentity";
+import { isFromPerson } from "../_messages/chatPost";
 import {
   aiModelValidator,
   coordinatorTaskArgValidator,
@@ -72,7 +71,7 @@ import { composerTraitFields } from "../_shared/composerTraits";
 import { cancelChatTurn } from "../_chat/cancelRace";
 import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
 import { touchUserActivity } from "../_sandbox/activity";
-import { bindTurnWorkflow, findOpenTurn, openSessionChatTurn } from "../_chat/turnStore";
+import { askerInPerson, bindTurnWorkflow, findOpenTurn, openSessionChatTurn } from "../_chat/turnStore";
 import { steerQueuedMessage } from "../_chat/steer";
 import { dropUsageLimitResume } from "../_chat/runtimeContinue";
 import { releaseRequestedSteers } from "../_chat/steerClaim";
@@ -128,6 +127,7 @@ async function stageAndStartChatTurn(
     repo: Doc<"githubRepos">;
     actingUserId: Id<"users">;
     askedBy?: Id<"users">;
+    askedInPerson?: boolean;
     steeredBy?: Id<"users">[];
     message: string;
     settings: TurnSettings;
@@ -170,23 +170,32 @@ async function stageAndStartChatTurn(
     await bumpThreadRoot(ctx, params.replyTo, undefined);
   }
 
-  const { prompt, coordinatorContext } = await buildSessionPrompt(ctx, {
-    session,
-    chat,
-    repo: params.repo,
-    user,
-    message: params.message,
-    model: settings.model,
-  });
-
   const normalizedModel = normalizeAIModel(settings.model);
+  const usesDaemonPull = usesChatDaemon(normalizedModel);
+  const [{ prompt, coordinatorContext }, awaitingBranch] = await Promise.all([
+    buildSessionPrompt(ctx, {
+      session,
+      chat,
+      repo: params.repo,
+      user,
+      message: params.message,
+      model: settings.model,
+    }),
+    usesDaemonPull && needsFreshBranch(ctx.db, session),
+  ]);
+
   const launchTraits = launchTraitsFromStored(normalizedModel, {
     reasoningLevel: settings.reasoningLevel,
     thinkingEnabled: settings.thinkingEnabled,
     use1mContext: settings.use1mContext,
     fastMode: settings.fastMode,
   });
-  const usesDaemonPull = usesChatDaemon(normalizedModel);
+  const daemonLaunch = {
+    userId: params.actingUserId,
+    ...launchTraits,
+    providerAccountId: stickyProviderAccountId,
+    credentialOwnerUserId,
+  };
   const turnId = await openSessionChatTurn(ctx, {
     chatId: chat._id,
     sessionId: session._id,
@@ -194,8 +203,10 @@ async function stageAndStartChatTurn(
     placeholderMessageId,
     replyTo: params.replyTo,
     askedBy: params.askedBy ?? params.actingUserId,
+    askedInPerson: params.askedInPerson,
     steeredBy: params.steeredBy,
     prompt,
+    daemonPrompt: usesDaemonPull && !awaitingBranch ? prompt : undefined,
     attachmentStorageIds: settings.attachmentStorageIds,
     model: normalizedModel,
     sandboxId: session.sandboxId,
@@ -204,12 +215,12 @@ async function stageAndStartChatTurn(
   });
   const pendingTurn = usesDaemonPull
     ? buildDaemonPendingTurn({
-        prompt,
+        daemonLaunch,
         turnId,
         attachmentStorageIds: settings.attachmentStorageIds,
         model: normalizedModel,
         coordinatorContext,
-        awaitingBranch: await needsFreshBranch(ctx.db, session),
+        awaitingBranch,
       })
     : undefined;
   const now = Date.now();
@@ -226,10 +237,8 @@ async function stageAndStartChatTurn(
     await scheduleChatDaemonPrewarm(ctx, {
       session,
       chat,
-      userId: params.actingUserId,
       model: normalizedModel,
-      launchTraits,
-      providerAccountId: stickyProviderAccountId,
+      daemonLaunch,
     });
   }
 
@@ -238,7 +247,7 @@ async function stageAndStartChatTurn(
     internal.sessionWorkflow.sessionExecuteWorkflow,
     {
       chatId: chat._id,
-      message: params.message,
+      message: pendingTurn && !pendingTurn.awaitingBranch ? undefined : params.message,
       model: settings.model,
       ...launchTraits,
       providerAccountId: stickyProviderAccountId,
@@ -269,6 +278,17 @@ async function threadTurnMessage(
   };
 }
 
+/**
+ * The person a turn runs as. On a computer it is always the owner: a turn that
+ * a teammate caused must not put the teammate's access on the owner's machine.
+ */
+export function turnUserId(
+  session: Pick<Doc<"sessions">, "computerId" | "userId">,
+  userId: Id<"users">,
+): Id<"users"> {
+  return session.computerId ? session.userId : userId;
+}
+
 async function enqueueChatMessage(
   ctx: MutationCtx,
   params: {
@@ -286,6 +306,7 @@ async function enqueueChatMessage(
   },
 ): Promise<Id<"queuedMessages">> {
   const { chat, session } = params.context;
+  await assertMayInstruct(ctx, session);
   const { settings } = params;
   const providerAccountId = await resolveTurnProviderAccountId(ctx.db, {
     requestedAccountId: settings.providerAccountId,
@@ -305,7 +326,7 @@ async function enqueueChatMessage(
     annotation: params.annotation,
     createdAt: now,
     order: now,
-    userId: params.userId,
+    userId: turnUserId(session, params.userId),
     model: settings.model,
     reasoningLevel: settings.reasoningLevel,
     thinkingEnabled: settings.thinkingEnabled,
@@ -314,6 +335,7 @@ async function enqueueChatMessage(
     providerAccountId,
     attachmentStorageIds: settings.attachmentStorageIds,
     sentViaOrchestrator: params.sentViaOrchestrator,
+    fromPerson: await isPersonCalling(ctx),
     systemSender: params.systemSender,
     coordinatorLink: params.coordinatorLink,
     replyTo: params.replyTo,
@@ -345,8 +367,10 @@ export const retryStalledSessionTurn = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const context = await loadSessionChat(ctx.db, args.chatId);
-    const turn = await ctx.db.get(args.turnId);
+    const [context, turn] = await Promise.all([
+      loadSessionChat(ctx.db, args.chatId),
+      ctx.db.get(args.turnId),
+    ]);
     if (!context || !turn) return null;
     const { chat, session } = context;
 
@@ -366,6 +390,7 @@ export const retryStalledSessionTurn = internalMutation({
       repo,
       actingUserId,
       askedBy: turn.askedBy,
+      askedInPerson: askerInPerson(turn) !== undefined,
       steeredBy: turn.steeredBy,
       taskRun: turn.taskRun,
       ...(retry.resumes
@@ -410,11 +435,12 @@ export const retryLastTurnWithAccount = authMutation({
     ) {
       throw new Error("A turn is already running");
     }
-    const recent = await newestChatRows(ctx.db, chat._id, 20);
+    const [recent, repo] = await Promise.all([
+      newestChatRows(ctx.db, chat._id, 20),
+      ctx.db.get(session.repoId),
+    ]);
     const userMessage = selectUsageLimitRetryUserMessage(recent);
     const failed = resultTargetMessage(recent);
-
-    const repo = await ctx.db.get(session.repoId);
     if (!repo) throw new Error("Repository not found");
 
     const providerAccountId = args.providerAccountId ?? undefined;
@@ -437,6 +463,7 @@ export const retryLastTurnWithAccount = authMutation({
       context,
       repo,
       actingUserId: ctx.userId,
+      askedInPerson: userMessage.userId === ctx.userId && isFromPerson(userMessage),
       taskRun: userMessage.taskRun,
       ...(await threadTurnMessage(
         ctx,
@@ -483,7 +510,7 @@ export const prewarmDaemon = authMutation({
     const sandboxId = session.sandboxId;
     if (!sandboxId) return null;
     if (isSandboxClosingStatus(session.status)) return null;
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
       throw new Error("Not authorized");
     const credentialOwnerUserId = await sessionAccountHolder(
       ctx.db,
@@ -565,7 +592,7 @@ export const getDaemonPrewarmData = internalQuery({
     const { chat, session } = await getSessionChatOrThrow(ctx.db, args.chatId);
     if (
       !(await canUseSessionSandbox(session, args.userId, () =>
-        hasRepoAccess(ctx.db, session.repoId, args.userId),
+        hasSessionAccess(ctx.db, session, args.userId),
       ))
     ) {
       throw new Error("Not authorized");
@@ -617,6 +644,7 @@ export const sendFromMcp = internalMutation({
     const chatId = ctx.db.normalizeId("sessionChats", args.chatId);
     if (!chatId) throw new Error("Chat not found");
     const context = await getSessionChatWithAccess(ctx.db, chatId, user._id);
+    refuseControlChat(context.session);
     const coordinatorLink = args.coordinatorTask
       ? await coordinatorLinkToTask(ctx.db, args.coordinatorTask)
       : undefined;
@@ -768,6 +796,7 @@ export async function sendSessionChatMessage(
   },
 ): Promise<Infer<typeof sendOutcomeValidator>> {
   const { chat, session } = params.context;
+  await assertMayInstruct(ctx, session);
   const shownContent = params.displayContent ?? params.content;
   await touchUserActivity(ctx, sessionActivityRef(session), {
     source: "chat",
@@ -807,7 +836,7 @@ export async function sendSessionChatMessage(
   await reopenDoneSession(ctx, revived);
   const routed = await routePersonChatMessage(ctx, {
     context: params.context,
-    userId: params.userId,
+    userId: turnUserId(session, params.userId),
     message: params.content,
     attachmentStorageIds: params.settings.attachmentStorageIds,
   });
@@ -968,7 +997,7 @@ export const cancelSessionExecution = authMutation({
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) throw new Error("Session not found");
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId)))
+    if (!(await hasSessionAccess(ctx.db, session, ctx.userId)))
       throw new Error("Not authorized");
     const chat = await findMainChat(ctx.db, session._id);
     if (chat) {

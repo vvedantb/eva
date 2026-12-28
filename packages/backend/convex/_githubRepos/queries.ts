@@ -9,6 +9,7 @@ import {
   findSiblingRepos,
   findSiblingsOf,
   gatherAccessibleRepos,
+  gatherAppsAndComputers,
   githubRepoValidator,
   githubRepoWithLogoValidator,
   findRepoByPath,
@@ -17,10 +18,10 @@ import {
   getAIProviderAvailability,
   PROVIDER_PRIMARY_AUTH_KEY,
 } from "../validators";
-import { filterActiveEntities } from "../numId";
+import { findTeamEnvVarDoc } from "../_envVars/documentStore";
+import { teamForKeys } from "./teamForKeys";
 import { resolveLogoUrl } from "./logo";
-import { isSessionArchived } from "../_sessions/archive";
-import { isStandaloneSession } from "../_sessions/owner";
+import { activeStandaloneSessions } from "../_sessions/owner";
 import { listTeammateUserIds } from "../_userProviderAccounts/sharing";
 import {
   LIST_LIMIT,
@@ -57,6 +58,14 @@ export const list = authQuery({
   },
 });
 
+/** `list`, and the user's own computers, for everything that shows or starts chats. */
+export const listWithComputers = authQuery({
+  args: {},
+  returns: v.array(githubRepoWithLogoValidator),
+  handler: async (ctx) =>
+    await attachLogoUrls(ctx.storage, await gatherAppsAndComputers(ctx.db, ctx.userId, false)),
+});
+
 export const listActiveSessionStarters = authQuery({
   args: {},
   returns: v.array(
@@ -66,20 +75,11 @@ export const listActiveSessionStarters = authQuery({
     }),
   ),
   handler: async (ctx) => {
-    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
+    const repos = await gatherAppsAndComputers(ctx.db, ctx.userId, false);
     const perRepo = await Promise.all(
       repos.map(async (repo) => {
-        const sessions = filterActiveEntities(
-          await ctx.db
-            .query("sessions")
-            .withIndex("by_repo_and_status", (q) =>
-              q.eq("repoId", repo._id).eq("status", "active"),
-            )
-            .take(64),
-        );
-        return sessions
-          .filter((s) => isStandaloneSession(s) && !isSessionArchived(s))
-          .map(({ userId, createdBy }) => ({ userId, createdBy }));
+        const sessions = await activeStandaloneSessions(ctx.db, repo._id).take(64);
+        return sessions.map(({ userId, createdBy }) => ({ userId, createdBy }));
       }),
     );
     return perRepo.flat();
@@ -146,17 +146,15 @@ export const getProviderAvailability = authQuery({
       return unavailable;
     }
 
-    const repoEnvDoc = await ctx.db
-      .query("repoEnvVars")
-      .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .first();
-    const { teamId } = repo;
-    const teamEnvDoc = teamId
-      ? await ctx.db
-          .query("teamEnvVars")
-          .withIndex("by_team", (q) => q.eq("teamId", teamId))
-          .first()
-      : null;
+    const [repoEnvDoc, teamEnvDoc] = await Promise.all([
+      ctx.db
+        .query("repoEnvVars")
+        .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
+        .first(),
+      teamForKeys(ctx.db, repo).then((teamId) =>
+        teamId === undefined ? null : findTeamEnvVarDoc(ctx.db, teamId),
+      ),
+    ]);
 
     const keys = new Set<string>();
     for (const entry of teamEnvDoc?.vars ?? []) {
@@ -225,7 +223,7 @@ export const getTeamIdForRepo = internalQuery({
     const repo = await ctx.db.get(normalizedId);
     if (!repo) return null;
 
-    return repo.teamId ?? null;
+    return (await teamForKeys(ctx.db, repo)) ?? null;
   },
 });
 

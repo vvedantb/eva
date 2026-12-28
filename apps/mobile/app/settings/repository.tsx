@@ -3,7 +3,7 @@ import { FALLBACK_GIT_BASE_BRANCH, appLeafName, repoDisplayLabel, DEFAULT_SANDBO
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useDraftField } from "@eva/shared/draftField";
 import { isAppRepo, withAddedDomain } from "@eva/shared/repoSettings";
-import { IconSettings, IconX } from "@tabler/icons-react-native";
+import { IconSettings, IconX } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsField, SettingsSection } from "@vvedantb/native-ui/layout";
@@ -25,6 +25,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { BaseBranchChip } from "@/chat/BranchChips";
 import { ModelChip } from "@/chat/ModelChip";
+import { SandboxProviderField } from "@/settings/SandboxProviderField";
 import { useUpdateRepoConfig } from "@/settings/useUpdateRepoConfig";
 import { SwitchRow } from "@/ui/SwitchRow";
 import { AveRepoSwitchRow } from "@/settings/AveRepoSwitchRow";
@@ -114,11 +115,6 @@ function RepositorySettings({ repo }: { repo: Repo }) {
       </SettingsSection>
       <SettingsSection title="Sandboxes" bodyVariant="list">
         <SwitchRow
-          title="Usable by other sandboxes"
-          checked={repo.sandboxReadExcluded !== true}
-          onCheckedChange={(on) => commit({ sandboxReadExcluded: !on })}
-        />
-        <SwitchRow
           title="Agent memory"
           checked={repo.agentMemoryEnabled === true}
           onCheckedChange={(on) => commit({ agentMemoryEnabled: on })}
@@ -140,6 +136,7 @@ function RepositorySettings({ repo }: { repo: Repo }) {
               />
             </SettingsField>
           ) : null}
+          <SandboxProviderField repo={repo} />
           <SettingsField label="Sandbox size" description="Applies to new sandboxes.">
             <View>
               {SANDBOX_SIZE_OPTIONS.map((size) => (

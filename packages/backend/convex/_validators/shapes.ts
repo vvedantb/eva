@@ -63,6 +63,7 @@ export const daemonClaimResultValidator = v.union(
 );
 
 export const workflowCompleteValidator = v.object({
+  stagedActivityId: v.optional(v.id("messageActivityLogs")),
   success: v.boolean(),
   result: v.union(v.string(), v.null()),
   error: v.union(v.string(), v.null()),

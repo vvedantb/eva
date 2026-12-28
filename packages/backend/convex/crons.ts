@@ -7,6 +7,12 @@ const crons = cronJobs();
 
 crons.interval("expire performance samples", { hours: 1 }, internal.performanceMetrics.expire, {});
 
+crons.interval("expire computer commands", { hours: 1 }, internal.computers.expireCommands, {});
+
+crons.interval("close chats on offline computers", { minutes: 1 }, internal.computers.closeOfflineChats, {});
+
+crons.interval("prepare repos on computers", { minutes: 1 }, internal.computerSnapshots.advance, {});
+
 crons.cron(
   "daily notification digest",
   DIGEST_CRON,
@@ -102,6 +108,13 @@ crons.cron(
   "sandbox security audit",
   "15 5 * * *",
   internal.snapshotActions.auditSandboxSecurity,
+  {},
+);
+
+crons.interval(
+  "drop unused computer fields",
+  { hours: 24 },
+  internal.dataMigrations.dropUnusedComputerFields,
   {},
 );
 

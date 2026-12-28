@@ -21,6 +21,7 @@ export {
 
 export {
   listRuns,
+  runActivity,
   acknowledgeRun,
   countUnreadAll,
   getAutomationData,

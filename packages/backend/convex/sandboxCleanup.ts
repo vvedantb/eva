@@ -1,10 +1,12 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import {
   internalMutation,
   internalQuery,
 } from "./_generated/server";
-import { SANDBOX_DELETE_GRACE_MS } from "./_sandbox/vercelSnapshotOptions";
+import { isEntityDeleted } from "./numId";
+import { SANDBOX_DELETE_GRACE_MS } from "./_sandbox/deleteGrace";
 import {
   READ_PAGE_SIZE,
   pagedReader,
@@ -61,7 +63,7 @@ export const maybeDeleteSessionSandbox = internalMutation({
 
 /**
  * One-off backlog sweep + weekly cron body. Deletes the sandboxes of archived
- * sessions whose grace has elapsed (a task's or project's sandbox is its
+ * or deleted sessions whose grace has elapsed (a task's or project's sandbox is its
  * session's).
  *
  * Pass `{ skipGrace: true }` for an immediate one-off backlog clear (ignores
@@ -87,11 +89,15 @@ export const sweepDeadSandboxes = internalMutation({
     let staggerIndex = 0;
     for (const session of page.page) {
       if (!session.sandboxId) continue;
-      if (!isSessionArchived(session)) continue;
+      if (!isSessionArchived(session) && !isEntityDeleted(session)) continue;
       if (!skipGrace && session.status !== "closed") continue;
       if (
         !skipGrace &&
-        !pastGrace(now, sessionDeleteAfter(session), session.updatedAt)
+        !pastGrace(
+          now,
+          sessionDeleteAfter(session),
+          Math.max(session.updatedAt ?? 0, session.deletedAt ?? 0),
+        )
       ) {
         continue;
       }
@@ -187,6 +193,9 @@ export const countDeadSandboxes = internalQuery({
   },
 });
 
+const isApp = ({ computerId }: Doc<"githubRepos">) => computerId === undefined;
+
+/** Every app that Eva can keep sandboxes and snapshots for. */
 export const listGithubRepoIds = internalQuery({
   args: {},
   returns: v.array(v.id("githubRepos")),
@@ -196,7 +205,7 @@ export const listGithubRepoIds = internalQuery({
         .query("githubRepos")
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    return repos.map((repo) => repo._id);
+    return repos.filter(isApp).map((repo) => repo._id);
   },
 });
 
@@ -215,6 +224,6 @@ export const listVisibleGithubRepoIds = internalQuery({
         .query("githubRepos")
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    return repos.filter((repo) => repo.hidden !== true).map((repo) => repo._id);
+    return repos.filter((repo) => isApp(repo) && repo.hidden !== true).map((repo) => repo._id);
   },
 });

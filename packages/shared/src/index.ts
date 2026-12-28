@@ -108,6 +108,12 @@ export {
   type SandboxSize,
 } from "./sandboxSize";
 export {
+  DEFAULT_SANDBOX_PROVIDER,
+  SANDBOX_PROVIDER_OPTIONS,
+  type SandboxProviderKind,
+  sandboxProviderLabel,
+} from "./sandboxProvider";
+export {
   DEFAULT_PREVIEW_PORT,
   DESKTOP_PORT,
   EDITOR_PORT,
@@ -232,6 +238,7 @@ export {
   type PrStateTone,
 } from "./prState";
 export {
+  canJoinProject,
   canSendSessionForReview,
   sessionForkBlockedReason,
   sessionMenuActions,
@@ -521,9 +528,11 @@ export {
   OLDER_TRANSCRIPT_FIRST_PAGE,
   OLDER_TRANSCRIPT_PAGED_STEPS,
   TRANSCRIPT_TAIL_MESSAGES,
+  newTranscriptRows,
   nextTranscriptFeed,
   olderTranscriptArgs,
   transcriptOpenArgs,
+  transcriptRanges,
   type TranscriptFeed,
 } from "./chatTranscript";
 export {

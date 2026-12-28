@@ -1,3 +1,4 @@
+import { PREVIEW_ORIGIN_PATTERN } from "@eva/shared/previewOrigin";
 import { z } from "zod";
 import { PREVIEW_WAKE_KINDS } from "@eva/shared/previewWake";
 import { parsePreviewLink } from "./sharedPreview";
@@ -59,7 +60,7 @@ export function raceConnectedTab(location: Pick<Location, "href" | "pathname" | 
       if (href !== location.href || typeof data !== "string") return;
       let url: URL;
       try { url = new URL(data); } catch { return; }
-      if (!/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(url.origin) ||
+      if (!PREVIEW_ORIGIN_PATTERN.test(url.origin) ||
           url.username || url.password || !url.searchParams.get("__eva_grant")) return;
       close();
       navigate(buildUrlWithPath(data, path ?? "/"));

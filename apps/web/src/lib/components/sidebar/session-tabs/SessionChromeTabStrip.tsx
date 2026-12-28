@@ -12,6 +12,7 @@ import {
 import { TAB_PREFERRED_WIDTH_REM } from "@/lib/components/sidebar/session-tabs/SessionChromeTab";
 import { SortableSessionTab } from "@/lib/components/sidebar/session-tabs/SortableSessionTab";
 import type { TabGroupColor } from "@/lib/components/sidebar/session-tabs/tabGroupColors";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 type SessionListItem = FunctionReturnType<typeof api.sessions.list>[number];
 
@@ -22,6 +23,7 @@ export interface ChromeTabEntry {
 }
 
 interface SessionChromeTabStripProps {
+  repo: RepoWithLogo;
   baseUrl: string;
   groupColor: TabGroupColor;
   tabs: ChromeTabEntry[];
@@ -33,6 +35,7 @@ interface SessionChromeTabStripProps {
 }
 
 export function SessionChromeTabStrip({
+  repo,
   baseUrl,
   groupColor,
   tabs,
@@ -85,6 +88,7 @@ export function SessionChromeTabStrip({
                 }}
               >
                 <SortableSessionTab
+                  repo={repo}
                   session={entry.session}
                   href={entry.href}
                   isSelected={entry.isSelected}

@@ -3,7 +3,7 @@ import { DateTimeField } from "@vvedantb/native-ui/date-time";
 import { useState } from "react";
 import { View } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
-import { useNow } from "@/ui/clock";
+import { useNow } from "@eva/shared/clock";
 
 function nextFullHour(now: number): number {
   const at = new Date(now);

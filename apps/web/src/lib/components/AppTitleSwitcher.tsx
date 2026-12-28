@@ -7,13 +7,17 @@ import {
 } from "@/lib/components/BreadcrumbSwitcher";
 import { useRepo } from "@/lib/contexts/RepoContext";
 
-export function AppTitleSwitcher(props: BreadcrumbSwitcherProps) {
+export function AppTitleSwitcher(
+  props: Omit<BreadcrumbSwitcherProps, "leading">,
+) {
   const { repo, repoId } = useRepo();
   const logoUrl = useQuery(api.githubRepos.getLogoUrl, { repoId });
   return (
-    <div className="flex w-full min-w-0 items-center gap-2 overflow-hidden text-sm">
-      <AppLogo repo={{ ...repo, logoUrl }} />
-      <BreadcrumbSwitcher {...props} />
+    <div className="flex w-full min-w-0 items-center overflow-hidden text-sm">
+      <BreadcrumbSwitcher
+        {...props}
+        leading={<AppLogo repo={{ ...repo, logoUrl }} />}
+      />
     </div>
   );
 }

@@ -7,11 +7,7 @@ import {
   Surface,
   Markdown,
 } from "@vvedantb/ui";
-import {
-  IconAlertTriangle,
-  IconChevronLeft,
-  IconChevronRight,
-} from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronLeft, IconChevronRight } from "@vvedantb/ui/icons";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
 import { ReviewableFileDiff } from "@/lib/components/sandbox/ReviewableFileDiff";
 import {

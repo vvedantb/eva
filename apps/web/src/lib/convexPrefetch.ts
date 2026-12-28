@@ -66,8 +66,7 @@ export async function prefetchBoard(searchStr: string) {
   const params = [...new URLSearchParams(searchStr).keys()];
   if (params.some((key) => key !== "app")) return;
   const repoIds = apps.map((app) => app._id);
-  for (const { page, count } of quickTaskFirstQueries(repoIds, QUICK_TASK_LIST_DEFAULTS)) {
+  for (const page of quickTaskFirstQueries(repoIds, QUICK_TASK_LIST_DEFAULTS)) {
     prewarm(api.sessions.listBoardPage, page);
-    prewarm(api.sessions.countBoard, count);
   }
 }

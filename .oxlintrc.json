@@ -52,7 +52,9 @@
     "vvedantb/no-tab-search-param": "error",
     "vvedantb/no-href-redirect": "error",
     "eva/no-async-route-loader": "error",
+    "eva/own-icons": "error",
     "eva/no-live-picker-query": "error",
+    "eva/no-repo-access-for-session": "error",
     "vvedantb/convex-no-collect-in-query": "error",
     "vvedantb/convex-no-filter-in-query": "error",
     "vvedantb/convex-no-time-or-random-in-queries": "error",
@@ -116,6 +118,10 @@
     "complexity": ["warn", { "max": 20 }]
   },
   "overrides": [
+    {
+      "files": ["packages/backend/convex/functions.ts"],
+      "rules": { "eva/no-repo-access-for-session": "off" }
+    },
     {
       "files": ["apps/web/src/**", "apps/mobile/src/**", "apps/mobile/app/**", "packages/shared/src/**"],
       "rules": { "vvedantb/no-manual-memo": "error" }
@@ -214,6 +220,29 @@
         "no-restricted-imports": "off",
         "no-alert": "off"
       }
+    },
+    {
+      "files": ["packages/backend/convex/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@vercel/sandbox", "**/vercelProvider", "**/agent37Provider", "**/boatProvider", "**/computerProvider", "**/vercelRegion", "**/vercelSnapshotOptions"],
+                "message": "Sandbox providers are pluggable: use SandboxClient and SandboxHandle from _sandbox/provider.ts. Only _sandbox/vercel*.ts and _sandbox/factory.ts may use a provider directly."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/backend/convex/_sandbox/vercel*.ts",
+        "packages/backend/convex/_sandbox/factory.ts"
+      ],
+      "rules": { "no-restricted-imports": "off" }
     },
     {
       "files": ["apps/mobile/src/**", "apps/mobile/app/**", "packages/shared/src/**"],

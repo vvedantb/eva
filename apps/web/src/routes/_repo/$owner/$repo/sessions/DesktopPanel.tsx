@@ -1,7 +1,7 @@
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { DesktopStreamer, Id } from "@eva/backend";
-import { IconDeviceDesktop } from "@tabler/icons-react";
+import { IconDeviceDesktop } from "@vvedantb/ui/icons";
 import {
   cn,
   BorderBeam,

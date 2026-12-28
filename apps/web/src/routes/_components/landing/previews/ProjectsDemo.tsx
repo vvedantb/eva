@@ -1,8 +1,4 @@
-import {
-  IconCircleDashed,
-  IconGitMerge,
-  IconGitPullRequest,
-} from "@tabler/icons-react";
+import { IconCircleDashed, IconGitMerge, IconGitPullRequest } from "@vvedantb/ui/icons";
 import {
   Count,
   Meter,

@@ -24,6 +24,7 @@ import {
 } from "@vvedantb/ui";
 import { ThemeProvider } from "../contexts/ThemeContext";
 import { AuthLoadingScreen } from "./AuthLoadingScreen";
+import { EnsureUserGate } from "./EnsureUserGate";
 import { MaintenanceGate } from "./MaintenanceScreen";
 import { useDevWelcomeSetupPreview } from "@/lib/dev/preview";
 import { convex } from "@/lib/convex";
@@ -33,9 +34,14 @@ import type { Id } from "@eva/backend";
 
 ensureRuntimeVisibility();
 
-function EnsureUser() {
-  useEnsureUser(api.auth.ensureUserExists);
-  return null;
+function EnsureUser({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated } = useConvexAuth();
+  const ensureUser = useEnsureUser(api.auth.ensureUserExists);
+  return (
+    <EnsureUserGate isAuthenticated={isAuthenticated} {...ensureUser}>
+      {children}
+    </EnsureUserGate>
+  );
 }
 
 function TrackConvexAuth() {
@@ -120,14 +126,15 @@ export function ClientProvider({ children }: { children: React.ReactNode }) {
       expiration={QUERY_CACHE_EXPIRATION_MS}
       maxIdleEntries={QUERY_CACHE_MAX_IDLE_ENTRIES}
     >
-      <EnsureUser />
       <TrackConvexAuth />
-      <ThemeModeProvider>
-        <PageMotionProvider>
-          <MaintenanceGate>{children}</MaintenanceGate>
-          <FaviconController />
-        </PageMotionProvider>
-      </ThemeModeProvider>
+      <EnsureUser>
+        <ThemeModeProvider>
+          <PageMotionProvider>
+            <MaintenanceGate>{children}</MaintenanceGate>
+            <FaviconController />
+          </PageMotionProvider>
+        </ThemeModeProvider>
+      </EnsureUser>
     </ConvexQueryCacheProvider>
   );
 }

@@ -1,7 +1,7 @@
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
 import { Button, Spinner } from "@vvedantb/ui";
-import { IconArrowRight, IconMail } from "@tabler/icons-react";
+import { IconArrowRight, IconMail } from "@vvedantb/ui/icons";
 import { EmailNotificationsSwitch } from "@/lib/components/notifications/EmailNotificationsSwitch";
 
 interface WelcomeSetupNotificationsStepProps {

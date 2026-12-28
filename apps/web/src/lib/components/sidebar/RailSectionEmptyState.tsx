@@ -1,9 +1,5 @@
 import { EmptyState } from "@vvedantb/ui";
-import {
-  IconFileText,
-  IconGitPullRequest,
-  type Icon,
-} from "@tabler/icons-react";
+import { IconFileText, IconGitPullRequest, type Icon } from "@vvedantb/ui/icons";
 import { OpenNavigationButton } from "@/lib/components/sidebar/OpenNavigationButton";
 import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
 

@@ -7,12 +7,7 @@ import {
   ListRow,
   RelativeDateTime,
 } from "@vvedantb/ui";
-import {
-  IconExternalLink,
-  IconEye,
-  IconEyeOff,
-  IconGitPullRequest,
-} from "@tabler/icons-react";
+import { IconExternalLink, IconEye, IconEyeOff, IconGitPullRequest } from "@vvedantb/ui/icons";
 import {
   isLivePrState,
   prStateLabel,

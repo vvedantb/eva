@@ -46,3 +46,31 @@ export async function reconcileTaskCloseTimes(
   }
   await syncSessionReview(ctx, sessionId);
 }
+
+function doneProject(session: Pick<Doc<"sessions">, "workStatus" | "deletedAt" | "projectId">) {
+  return session.workStatus === "done" && session.deletedAt === undefined ? session.projectId : undefined;
+}
+
+/**
+ * Use for changes that can add or remove a completed task from a project.
+ * Read the current row because a retry or reopen may already have changed it in this mutation.
+ */
+export async function patchTaskState(
+  ctx: MutationCtx,
+  id: Id<"sessions">,
+  patch: Partial<Doc<"sessions">>,
+): Promise<void> {
+  const session = await ctx.db.get(id);
+  if (!session) throw new Error("Session not found");
+  const before = doneProject(session);
+  const after = doneProject({ ...session, ...patch });
+  await ctx.db.patch(id, patch);
+  if (before === after) return;
+  await Promise.all([before, after].map(async projectId => {
+    if (!projectId) return;
+    const project = await ctx.db.get(projectId);
+    if (project?.doneTaskCount === undefined) return;
+    const count = project.doneTaskCount + (projectId === before ? -1 : 1);
+    await ctx.db.patch(projectId, { doneTaskCount: count < 0 ? undefined : count });
+  }));
+}

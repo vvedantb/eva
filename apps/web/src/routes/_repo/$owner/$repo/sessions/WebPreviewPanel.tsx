@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { mountPreviewSelectGlow } from "@eva/shared/previewSelectGlow";
 import {
   cn,
   Spinner,
@@ -10,7 +11,7 @@ import { useSessionStorage } from "usehooks-ts";
 import { PREVIEW_ASLEEP_LABEL, PREVIEW_WAITING_LABEL } from "@eva/shared";
 import { usePopOutPreview } from "@/lib/hooks/usePopOutPreview";
 import { SandboxAsleepState } from "@/lib/components/sandbox/SandboxAsleepState";
-import { IconRefresh, IconWorld } from "@tabler/icons-react";
+import { IconRefresh, IconWorld } from "@vvedantb/ui/icons";
 import {
   buildUrlWithPath,
   navigatePreviewIframe,
@@ -39,7 +40,6 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
   nextPreviewSelectMode,
-  PREVIEW_SELECT_GLOW_SHADOW,
   previewPagePathname,
   type PreviewSelectEvent,
   type PreviewSelectMode,
@@ -77,6 +77,9 @@ import {
   type PreviewFramingChange,
   type PreviewViewport,
 } from "./_utils/previewViewport";
+
+const selectGlowRef = (host: HTMLDivElement | null) =>
+  host ? mountPreviewSelectGlow(host) : undefined;
 
 interface PreviewInfo {
   url: string;
@@ -180,6 +183,7 @@ export function WebPreviewPanel({
 
   usePreviewToolbarBridge({
     iframeElement,
+    panelRef: containerRef,
     shown: isShown && isActive && sandboxId !== undefined && !isFloating,
     state: {
       selectMode,
@@ -381,9 +385,10 @@ export function WebPreviewPanel({
   return (
     <WebPreview
       ref={containerRef}
+      tabIndex={-1}
       defaultUrl={iframeSrc ?? ""}
       className={cn(
-        "h-full rounded-none border-0",
+        "h-full rounded-none border-0 outline-none",
         isFullscreen && "fixed inset-0 z-40 h-auto bg-background",
       )}
     >
@@ -480,8 +485,8 @@ export function WebPreviewPanel({
           {selectMode !== "off" ? (
             <div
               aria-hidden
+              ref={selectGlowRef}
               className="pointer-events-none absolute inset-0 z-20"
-              style={{ boxShadow: PREVIEW_SELECT_GLOW_SHADOW }}
             />
           ) : null}
           {sketchMode ? (

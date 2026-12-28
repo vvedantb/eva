@@ -2,8 +2,6 @@
 
 import type { SnapshotState } from "./_sandbox_runtime/snapshotStates";
 import { v } from "convex/values";
-import { networkDrift } from "./_sandbox/networkPolicy";
-import { EPHEMERAL_SNAPSHOT_TTL_MS } from "./_sandbox/vercelSnapshotOptions";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { quote } from "shell-quote";
@@ -16,12 +14,16 @@ import {
   backgroundLaunchLine,
   execHandle,
   getSandboxHandle,
+  startupLinesWithRetry,
 } from "./_sandbox_runtime/helpers";
 import {
   createSandboxAndPrepareRepo,
   SESSION_LIFECYCLE,
 } from "./_sandbox_runtime/git";
 import { getSandboxClient } from "./_sandbox/factory";
+import { ComputerUnreachableError } from "./_sandbox/provider";
+import { sandboxProviderOf } from "./_sandbox/sandboxRef";
+import { failureReason } from "./_computers/failureReason";
 import { computeStartupFingerprint } from "./_evaConfig/config";
 import { STARTUP_MARKER_PATH } from "./_sandbox_runtime/startupMarker";
 import { FFMPEG_INSTALL_SCRIPT } from "./_sandbox/ffmpegInstall";
@@ -31,7 +33,7 @@ import { writeSandboxFile } from "./_sandbox_runtime/sandboxFiles";
 import {
   COREPACK_SANDBOX_ENV,
   renderEvaEnvFile,
-} from "./_sandbox/vercelEnvFile";
+} from "./_sandbox/evaEnvFile";
 import {
   buildConvexBackendWatchdogLines,
   buildConvexBackgroundScriptBody,
@@ -52,7 +54,18 @@ import {
   resolveClaudeCliVersion,
   resolveCodexCliVersion,
 } from "./_sandbox_runtime/launch";
-import { Sandbox, Snapshot } from "@vercel/sandbox";
+import {
+  AGENT_PACKAGES,
+  CLAUDE_AGENT_SDK_VERSION,
+  CODE_SERVER_VERSION,
+  CURSOR_SDK_VERSION,
+  INSTALL_CLAUDE_PLUGINS,
+  OPENCODE_PACKAGES,
+  OPENCODE_VERSION,
+  PNPM_VERSION,
+  SUPABASE_CLI_VERSION,
+  YARN_VERSION,
+} from "./_sandbox_runtime/agentTools";
 import { SANDBOX_TAG, foreignSandboxDeployment, resolveConvexDeploymentSlug } from "./_sandbox/tags";
 import {
   CHROME_RUNTIME_LIBRARY_PACKAGES,
@@ -61,11 +74,17 @@ import {
   pkgInstall,
 } from "./_sandbox_runtime/packageManager";
 import { errorMessage } from "@vvedantb/server";
+import {
+  READ_CONTENTS_COMMAND,
+  parseContents,
+  preparedContentsValidator,
+  recordContentsLines,
+  type PreparedContents,
+} from "./_repoSnapshots/contents";
 
 const SEED_PREP_LABEL_KEY = SANDBOX_TAG.purpose;
 const SEED_PREP_LABEL_VALUE = "snapshot-seed-prep";
 
-const SUPABASE_CLI_VERSION = "2.90.0";
 const GH_CLI_VERSION = "2.72.0";
 const GITHUB_RELEASE_CURL =
   "curl -fSL --http1.1 --retry 5 --retry-delay 5 --retry-all-errors";
@@ -80,10 +99,6 @@ const GITHUB_RELEASE_DOWNLOAD_FUNCTION = `github_release_download() {
 const RIPGREP_VERSION = "15.2.0";
 const FD_VERSION = "10.4.2";
 const GIT_LFS_VERSION = "3.7.1";
-const CODE_SERVER_VERSION = "4.132.0";
-const OPENCODE_VERSION = "1.18.16";
-const CLAUDE_AGENT_SDK_VERSION = "0.3.282";
-const CURSOR_SDK_VERSION = "1.0.28";
 
 function globalPackageIsVersion(name: string, version: string): string {
   const nodePrefixRoot =
@@ -136,6 +151,11 @@ function seededRuntimeStateCaptureLines(
 }
 
 const SEED_ENV_FILE = "/tmp/.eva-seed-env.sh";
+const SEED_FAILURE_LINES = 200;
+
+function stepLine(step: string): string {
+  return `echo "SEEDRUN-STEP:${step}"`;
+}
 
 function renderSeedOnlyEnvFile(vars: Record<string, string>): string | null {
   const lines = Object.entries(vars)
@@ -143,6 +163,53 @@ function renderSeedOnlyEnvFile(vars: Record<string, string>): string | null {
     .map(([key, value]) => `export ${key}=${quote([value])}`);
   return lines.length > 0 ? `${lines.join("\n")}\n` : null;
 }
+
+function cloudToolchainLines(claudeCliVersion: string, codexCliVersion: string): string[] {
+  return [
+    'echo "SEEDRUN-STAGE:toolchain"',
+    "sudo mkdir -p /home/eva/.eva-snapshot-state && sudo chmod -R 777 /home/eva",
+    `${pkgInstall(...CORE_TOOLCHAIN_PACKAGES)} || { echo "SEEDRUN-FAILED:toolchain-packages"; exit 1; }`,
+    `${pkgInstall(...CHROME_RUNTIME_LIBRARY_PACKAGES)} || true`,
+    FFMPEG_INSTALL_SCRIPT,
+    buildSeedRunDockerStartCommand(),
+    'corepack enable || sudo corepack enable || { echo "SEEDRUN-FAILED:corepack"; exit 1; }',
+    `corepack prepare pnpm@${PNPM_VERSION} --activate || { echo "SEEDRUN-FAILED:pnpm"; exit 1; }`,
+    `corepack prepare yarn@${YARN_VERSION} --activate || true`,
+    "git config --global --add safe.directory '*'",
+    `command -v supabase >/dev/null 2>&1 || { github_release_download supabase/cli v${SUPABASE_CLI_VERSION} supabase_linux_amd64.tar.gz /tmp/sb.tgz && sudo tar -xzf /tmp/sb.tgz -C /usr/local/bin supabase; } || { echo "SEEDRUN-FAILED:supabase-cli"; exit 1; }`,
+    '[ -e /usr/bin/supabase ] || sudo ln -sf "$(command -v supabase)" /usr/bin/supabase || { echo "SEEDRUN-FAILED:supabase-cli-symlink"; exit 1; }',
+    `command -v gh >/dev/null 2>&1 || { github_release_download cli/cli v${GH_CLI_VERSION} gh_${GH_CLI_VERSION}_linux_amd64.tar.gz /tmp/gh.tgz && tar -xzf /tmp/gh.tgz -C /tmp && sudo mv /tmp/gh_${GH_CLI_VERSION}_linux_amd64/bin/gh /usr/local/bin/gh && rm -rf /tmp/gh.tgz /tmp/gh_${GH_CLI_VERSION}_linux_amd64; } || eva_pkg_install_gh || { echo "SEEDRUN-FAILED:gh-cli"; exit 1; }`,
+    `command -v rg >/dev/null 2>&1 || { github_release_download BurntSushi/ripgrep ${RIPGREP_VERSION} ripgrep-${RIPGREP_VERSION}-x86_64-unknown-linux-musl.tar.gz /tmp/rg.tgz && tar -xzf /tmp/rg.tgz -C /tmp && sudo mv /tmp/ripgrep-${RIPGREP_VERSION}-x86_64-unknown-linux-musl/rg /usr/local/bin/rg && rm -rf /tmp/rg.tgz /tmp/ripgrep-${RIPGREP_VERSION}-x86_64-unknown-linux-musl; } || { echo "SEEDRUN-FAILED:ripgrep"; exit 1; }`,
+    `command -v fd >/dev/null 2>&1 || { github_release_download sharkdp/fd v${FD_VERSION} fd-v${FD_VERSION}-x86_64-unknown-linux-musl.tar.gz /tmp/fd.tgz && tar -xzf /tmp/fd.tgz -C /tmp && sudo mv /tmp/fd-v${FD_VERSION}-x86_64-unknown-linux-musl/fd /usr/local/bin/fd && rm -rf /tmp/fd.tgz /tmp/fd-v${FD_VERSION}-x86_64-unknown-linux-musl; } || { echo "SEEDRUN-FAILED:fd"; exit 1; }`,
+    `command -v git-lfs >/dev/null 2>&1 || { github_release_download git-lfs/git-lfs v${GIT_LFS_VERSION} git-lfs-linux-amd64-v${GIT_LFS_VERSION}.tar.gz /tmp/lfs.tgz && tar -xzf /tmp/lfs.tgz -C /tmp && sudo mv /tmp/git-lfs-${GIT_LFS_VERSION}/git-lfs /usr/local/bin/git-lfs && rm -rf /tmp/lfs.tgz /tmp/git-lfs-${GIT_LFS_VERSION}; } || { echo "SEEDRUN-FAILED:git-lfs"; exit 1; }`,
+    '[ -e /usr/local/bin/git-lfs ] || sudo ln -sf "$(command -v git-lfs)" /usr/local/bin/git-lfs || { echo "SEEDRUN-FAILED:git-lfs-symlink"; exit 1; }',
+    "sudo mkdir -p /opt/git/etc",
+    'sudo /usr/local/bin/git-lfs install --system || { echo "SEEDRUN-FAILED:git-lfs-filters"; exit 1; }',
+    'sudo env GIT_CONFIG_SYSTEM=/etc/gitconfig /usr/local/bin/git-lfs install --system || { echo "SEEDRUN-FAILED:git-lfs-filters"; exit 1; }',
+    `command -v claude >/dev/null 2>&1 && command -v codex >/dev/null 2>&1 && ${globalPackageIsVersion("@anthropic-ai/claude-code", claudeCliVersion)} && ${globalPackageIsVersion("@anthropic-ai/claude-agent-sdk", CLAUDE_AGENT_SDK_VERSION)} && ${globalPackageIsVersion("@openai/codex", codexCliVersion)} && ${globalPackageIsVersion("@cursor/sdk", CURSOR_SDK_VERSION)} || sudo npm install -g @anthropic-ai/claude-code@${claudeCliVersion} @openai/codex@${codexCliVersion} ${AGENT_PACKAGES} || { echo "SEEDRUN-FAILED:agent-clis"; exit 1; }`,
+    `command -v opencode >/dev/null 2>&1 && ${globalPackageIsVersion("@opencode-ai/sdk", OPENCODE_VERSION)} || sudo npm install -g ${OPENCODE_PACKAGES} || { echo "SEEDRUN-FAILED:opencode-cli"; exit 1; }`,
+    `command -v code-server >/dev/null 2>&1 || { if [ "$(eva_pkg_file_ext)" = deb ]; then github_release_download coder/code-server v${CODE_SERVER_VERSION} code-server_${CODE_SERVER_VERSION}_amd64.deb /tmp/code-server.deb; else github_release_download coder/code-server v${CODE_SERVER_VERSION} code-server-${CODE_SERVER_VERSION}-amd64.rpm /tmp/code-server.rpm; fi && eva_pkg_install_file /tmp/code-server.$(eva_pkg_file_ext) && rm -f /tmp/code-server.deb /tmp/code-server.rpm; } || { echo "SEEDRUN-FAILED:code-server"; exit 1; }`,
+    'command -v websockify >/dev/null 2>&1 || python3 -m pip install --user --break-system-packages websockify >/tmp/websockify-pip.log 2>&1 || python3 -m pip install --user websockify >/tmp/websockify-pip.log 2>&1 || { echo "SEEDRUN-FAILED:websockify"; exit 1; }',
+    "sudo ln -sf $(python3 -m site --user-base)/bin/websockify /usr/local/bin/websockify 2>/dev/null || true",
+    '[ -d /opt/novnc ] || { sudo rm -rf /opt/noVNC; sudo git clone --depth 1 https://github.com/novnc/noVNC.git /opt/novnc; } || { echo "SEEDRUN-FAILED:novnc"; exit 1; }',
+    'eva_pkg_install_chrome || { echo "SEEDRUN-FAILED:chrome"; exit 1; }',
+    `${INSTALL_CLAUDE_PLUGINS} || { echo "SEEDRUN-FAILED:claude-plugins"; exit 1; }`,
+    'echo "SEEDRUN-STAGE:path-setup"',
+    "echo 'export PATH=\"/home/eva/.local/bin:/usr/local/bin:$PATH\"' | sudo tee /etc/profile.d/eva-path.sh >/dev/null && sudo chmod 644 /etc/profile.d/eva-path.sh",
+    'grep -qF "/home/eva/.local/bin" /home/eva/.bashrc 2>/dev/null || echo \'export PATH="/home/eva/.local/bin:/usr/local/bin:$PATH"\' >> /home/eva/.bashrc',
+    'grep -qF "/home/eva/.local/bin" /vercel/sandbox/.eva-env.sh 2>/dev/null || echo \'export PATH="/home/eva/.local/bin:/usr/local/bin:$PATH"\' >> /vercel/sandbox/.eva-env.sh',
+    'echo "SEEDRUN-STAGE:swap"',
+    `echo ${Buffer.from(buildEnsureSwapScript(resolveSwapConfig()), "utf8").toString("base64")} | base64 -d > /tmp/eva-ensure-swap.sh && bash /tmp/eva-ensure-swap.sh || true`,
+  ];
+}
+
+const CLOUD_DOCKER_LINES = [
+  'echo "SEEDRUN-STAGE:docker-bootstrap"',
+  `command -v docker >/dev/null 2>&1 || ${pkgInstall("docker")} || { echo "SEEDRUN-FAILED:docker-install"; exit 1; }`,
+  'sudo docker info >/dev/null 2>&1 || sudo systemctl start docker 2>&1 || { echo "SEEDRUN-FAILED:docker-start"; exit 1; }',
+  "sudo chmod 666 /var/run/docker.sock 2>/dev/null || true",
+  "until docker info >/dev/null 2>&1; do sleep 1; done",
+];
 
 /**
  * Seeded-snapshot build — LAUNCH step. Composes the app's whole seed sequence
@@ -154,6 +221,14 @@ function renderSeedOnlyEnvFile(vars: Record<string, string>): string | null {
  * pulls and slow readiness waits blew through it repeatedly on prod. Detached,
  * the script takes as long as it needs; the workflow polls pollSeedRun for the
  * outcome markers, mirroring the trigger+poll pattern used for captures.
+ *
+ * `onComputer` is for a person's own computer. It runs the same commands with the
+ * same seed-only variables, so its owner can read those and the data. Its image
+ * has the tools already, and its Docker starts with the first command that uses it.
+ * The save copies what Docker holds, so nothing needs a dump. A startup or seed
+ * command that fails there leaves only the data out. A stop command that fails
+ * leaves nothing out, because the save pauses the container. It gives a warning too,
+ * because the services in the copy did not stop cleanly.
  */
 export const launchSeedRun = internalAction({
   args: {
@@ -162,19 +237,21 @@ export const launchSeedRun = internalAction({
     branch: v.string(),
     buildCommands: v.array(v.string()),
     seedCommands: v.array(v.string()),
+    onComputer: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    await resolveSandboxCredentials(ctx, args.repoId);
-    const [
-      claudeCliVersion,
-      codexCliVersion,
-      startupCommands,
-      backgroundCommands,
-      stopCommands,
-    ] = await Promise.all([
-      resolveClaudeCliVersion(),
-      resolveCodexCliVersion(),
+    const onComputer = args.onComputer === true;
+    if (!onComputer) {
+      const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
+      if (credentials.missing !== null) throw new Error(credentials.missing);
+    }
+    const [toolLines, startupCommands, backgroundCommands, stopCommands] = await Promise.all([
+      onComputer
+        ? ["sudo mkdir -p -m 777 /home/eva/.eva-snapshot-state"]
+        : Promise.all([resolveClaudeCliVersion(), resolveCodexCliVersion()]).then((versions) =>
+            cloudToolchainLines(...versions),
+          ),
       ctx.runQuery(internal.repoSnapshots.getStartupCommands, {
         repoId: args.repoId,
       }),
@@ -185,7 +262,7 @@ export const launchSeedRun = internalAction({
         repoId: args.repoId,
       }),
     ]);
-    const requireSupabaseDump = shouldCaptureSupabaseState([
+    const requireSupabaseDump = !onComputer && shouldCaptureSupabaseState([
       ...(startupCommands ?? []),
       ...(backgroundCommands ?? []),
       ...(stopCommands ?? []),
@@ -201,6 +278,10 @@ export const launchSeedRun = internalAction({
       "rm -f /tmp/.seedrun-done",
     ];
     const seedOnlyVars = await resolveSeedOnlyEnvVars(ctx, args.repoId);
+    const orGiveUp = (step: string) =>
+      onComputer
+        ? `|| echo "SEEDRUN-WARN:${step}"`
+        : `|| { echo "SEEDRUN-FAILED:${step}"; exit 1; }`;
     const seedEnvFile = renderSeedOnlyEnvFile(seedOnlyVars);
     if (seedEnvFile !== null) {
       lines.push(
@@ -208,49 +289,7 @@ export const launchSeedRun = internalAction({
         `if [ -f ${SEED_ENV_FILE} ]; then set -a; . ${SEED_ENV_FILE}; set +a; rm -f ${SEED_ENV_FILE}; echo "seed-only env vars loaded; xtrace off"; else echo "SEEDRUN-FAILED:seed-env-missing"; exit 1; fi`,
       );
     }
-    lines.push(
-      'echo "SEEDRUN-STAGE:toolchain"',
-      "sudo mkdir -p /home/eva/.eva-snapshot-state && sudo chmod -R 777 /home/eva",
-      `${pkgInstall(...CORE_TOOLCHAIN_PACKAGES)} || { echo "SEEDRUN-FAILED:toolchain-packages"; exit 1; }`,
-      `${pkgInstall(...CHROME_RUNTIME_LIBRARY_PACKAGES)} || true`,
-      FFMPEG_INSTALL_SCRIPT,
-      buildSeedRunDockerStartCommand(),
-      'corepack enable || sudo corepack enable || { echo "SEEDRUN-FAILED:corepack"; exit 1; }',
-      'corepack prepare pnpm@10.33.4 --activate || { echo "SEEDRUN-FAILED:pnpm"; exit 1; }',
-      "corepack prepare yarn@1.22.22 --activate || true",
-      "git config --global --add safe.directory '*'",
-      `command -v supabase >/dev/null 2>&1 || { github_release_download supabase/cli v${SUPABASE_CLI_VERSION} supabase_linux_amd64.tar.gz /tmp/sb.tgz && sudo tar -xzf /tmp/sb.tgz -C /usr/local/bin supabase; } || { echo "SEEDRUN-FAILED:supabase-cli"; exit 1; }`,
-      '[ -e /usr/bin/supabase ] || sudo ln -sf "$(command -v supabase)" /usr/bin/supabase || { echo "SEEDRUN-FAILED:supabase-cli-symlink"; exit 1; }',
-      `command -v gh >/dev/null 2>&1 || { github_release_download cli/cli v${GH_CLI_VERSION} gh_${GH_CLI_VERSION}_linux_amd64.tar.gz /tmp/gh.tgz && sudo tar -xzf /tmp/gh.tgz -C /tmp && sudo mv /tmp/gh_${GH_CLI_VERSION}_linux_amd64/bin/gh /usr/local/bin/gh && rm -rf /tmp/gh.tgz /tmp/gh_${GH_CLI_VERSION}_linux_amd64; } || eva_pkg_install_gh || { echo "SEEDRUN-FAILED:gh-cli"; exit 1; }`,
-      `command -v rg >/dev/null 2>&1 || { github_release_download BurntSushi/ripgrep ${RIPGREP_VERSION} ripgrep-${RIPGREP_VERSION}-x86_64-unknown-linux-musl.tar.gz /tmp/rg.tgz && sudo tar -xzf /tmp/rg.tgz -C /tmp && sudo mv /tmp/ripgrep-${RIPGREP_VERSION}-x86_64-unknown-linux-musl/rg /usr/local/bin/rg && rm -rf /tmp/rg.tgz /tmp/ripgrep-${RIPGREP_VERSION}-x86_64-unknown-linux-musl; } || { echo "SEEDRUN-FAILED:ripgrep"; exit 1; }`,
-      `command -v fd >/dev/null 2>&1 || { github_release_download sharkdp/fd v${FD_VERSION} fd-v${FD_VERSION}-x86_64-unknown-linux-musl.tar.gz /tmp/fd.tgz && sudo tar -xzf /tmp/fd.tgz -C /tmp && sudo mv /tmp/fd-v${FD_VERSION}-x86_64-unknown-linux-musl/fd /usr/local/bin/fd && rm -rf /tmp/fd.tgz /tmp/fd-v${FD_VERSION}-x86_64-unknown-linux-musl; } || { echo "SEEDRUN-FAILED:fd"; exit 1; }`,
-      `command -v git-lfs >/dev/null 2>&1 || { github_release_download git-lfs/git-lfs v${GIT_LFS_VERSION} git-lfs-linux-amd64-v${GIT_LFS_VERSION}.tar.gz /tmp/lfs.tgz && sudo tar -xzf /tmp/lfs.tgz -C /tmp && sudo mv /tmp/git-lfs-${GIT_LFS_VERSION}/git-lfs /usr/local/bin/git-lfs && rm -rf /tmp/lfs.tgz /tmp/git-lfs-${GIT_LFS_VERSION}; } || { echo "SEEDRUN-FAILED:git-lfs"; exit 1; }`,
-      '[ -e /usr/local/bin/git-lfs ] || sudo ln -sf "$(command -v git-lfs)" /usr/local/bin/git-lfs || { echo "SEEDRUN-FAILED:git-lfs-symlink"; exit 1; }',
-      "sudo mkdir -p /opt/git/etc",
-      'sudo /usr/local/bin/git-lfs install --system || { echo "SEEDRUN-FAILED:git-lfs-filters"; exit 1; }',
-      'sudo env GIT_CONFIG_SYSTEM=/etc/gitconfig /usr/local/bin/git-lfs install --system || { echo "SEEDRUN-FAILED:git-lfs-filters"; exit 1; }',
-      `command -v claude >/dev/null 2>&1 && command -v codex >/dev/null 2>&1 && ${globalPackageIsVersion("@anthropic-ai/claude-code", claudeCliVersion)} && ${globalPackageIsVersion("@anthropic-ai/claude-agent-sdk", CLAUDE_AGENT_SDK_VERSION)} && ${globalPackageIsVersion("@openai/codex", codexCliVersion)} && ${globalPackageIsVersion("@cursor/sdk", CURSOR_SDK_VERSION)} || sudo npm install -g @anthropic-ai/claude-code@${claudeCliVersion} @anthropic-ai/claude-agent-sdk@${CLAUDE_AGENT_SDK_VERSION} @openai/codex@${codexCliVersion} agent-browser convex @cursor/sdk@${CURSOR_SDK_VERSION} || { echo "SEEDRUN-FAILED:agent-clis"; exit 1; }`,
-      `command -v opencode >/dev/null 2>&1 && ${globalPackageIsVersion("@opencode-ai/sdk", OPENCODE_VERSION)} || sudo npm install -g opencode-ai@${OPENCODE_VERSION} @opencode-ai/sdk@${OPENCODE_VERSION} || { echo "SEEDRUN-FAILED:opencode-cli"; exit 1; }`,
-      `command -v code-server >/dev/null 2>&1 || { if [ "$(eva_pkg_file_ext)" = deb ]; then github_release_download coder/code-server v${CODE_SERVER_VERSION} code-server_${CODE_SERVER_VERSION}_amd64.deb /tmp/code-server.deb; else github_release_download coder/code-server v${CODE_SERVER_VERSION} code-server-${CODE_SERVER_VERSION}-amd64.rpm /tmp/code-server.rpm; fi && eva_pkg_install_file /tmp/code-server.$(eva_pkg_file_ext) && rm -f /tmp/code-server.deb /tmp/code-server.rpm; } || { echo "SEEDRUN-FAILED:code-server"; exit 1; }`,
-      'command -v websockify >/dev/null 2>&1 || python3 -m pip install --user --break-system-packages websockify >/tmp/websockify-pip.log 2>&1 || python3 -m pip install --user websockify >/tmp/websockify-pip.log 2>&1 || { echo "SEEDRUN-FAILED:websockify"; exit 1; }',
-      "sudo ln -sf $(python3 -m site --user-base)/bin/websockify /usr/local/bin/websockify 2>/dev/null || true",
-      '[ -d /opt/novnc ] || { sudo rm -rf /opt/noVNC; sudo git clone --depth 1 https://github.com/novnc/noVNC.git /opt/novnc; } || { echo "SEEDRUN-FAILED:novnc"; exit 1; }',
-      'eva_pkg_install_chrome || { echo "SEEDRUN-FAILED:chrome"; exit 1; }',
-      "mkdir -p /home/eva/.claude/plugins/marketplaces",
-      '[ -d /home/eva/.claude/plugins/marketplaces/claude-plugins-official/.git ] || git clone --depth 1 https://github.com/anthropics/claude-plugins-official.git /home/eva/.claude/plugins/marketplaces/claude-plugins-official || { echo "SEEDRUN-FAILED:claude-plugins"; exit 1; }',
-      '[ -d /home/eva/.claude/plugins/marketplaces/Dammyjay93/.git ] || git clone --depth 1 https://github.com/Dammyjay93/interface-design.git /home/eva/.claude/plugins/marketplaces/Dammyjay93 || { echo "SEEDRUN-FAILED:interface-design-plugin"; exit 1; }',
-      '[ -d /home/eva/.claude/plugins/marketplaces/maister-plugins/.git ] || git clone --depth 1 https://github.com/SkillPanel/maister.git /home/eva/.claude/plugins/marketplaces/maister-plugins || { echo "SEEDRUN-FAILED:maister-plugin"; exit 1; }',
-      `echo '{"enabledPlugins":{"frontend-design@claude-plugins-official":true,"superpowers@claude-plugins-official":true,"context7@claude-plugins-official":true,"interface-design@Dammyjay93":true,"maister@maister-plugins":true}}' > /home/eva/.claude/settings.json`,
-      'echo "SEEDRUN-STAGE:path-setup"',
-      "echo 'export PATH=\"/home/eva/.local/bin:/usr/local/bin:$PATH\"' | sudo tee /etc/profile.d/eva-path.sh >/dev/null && sudo chmod 644 /etc/profile.d/eva-path.sh",
-      'grep -qF "/home/eva/.local/bin" /home/eva/.bashrc 2>/dev/null || echo \'export PATH="/home/eva/.local/bin:/usr/local/bin:$PATH"\' >> /home/eva/.bashrc',
-      'grep -qF "/home/eva/.local/bin" /vercel/sandbox/.eva-env.sh 2>/dev/null || echo \'export PATH="/home/eva/.local/bin:/usr/local/bin:$PATH"\' >> /vercel/sandbox/.eva-env.sh',
-    );
-
-    lines.push(
-      'echo "SEEDRUN-STAGE:swap"',
-      `echo ${Buffer.from(buildEnsureSwapScript(resolveSwapConfig()), "utf8").toString("base64")} | base64 -d > /tmp/eva-ensure-swap.sh && bash /tmp/eva-ensure-swap.sh || true`,
-    );
+    lines.push(...toolLines);
     lines.push(
       'echo "SEEDRUN-STAGE:update"',
       'cd /tmp/repo || { echo "SEEDRUN-FAILED:no-repo"; exit 1; }',
@@ -262,15 +301,10 @@ export const launchSeedRun = internalAction({
       `if [ -f requirements.txt ] || [ -f pyproject.toml ]; then ${pkgInstall("gcc", "g++", "make", "python3-dev", "libpq-dev")} || true; fi`,
       'if [ -f requirements.txt ]; then python3 -m pip install --user --break-system-packages -r requirements.txt >/tmp/pip-install.log 2>&1 || python3 -m pip install --user -r requirements.txt >>/tmp/pip-install.log 2>&1 || { tail -50 /tmp/pip-install.log; echo "SEEDRUN-WARN:install-pip"; }; elif [ -f pyproject.toml ]; then python3 -m pip install --user --break-system-packages -e . >/tmp/pip-install.log 2>&1 || python3 -m pip install --user -e . >>/tmp/pip-install.log 2>&1 || { tail -50 /tmp/pip-install.log; echo "SEEDRUN-WARN:install-pip"; }; fi',
     );
-    lines.push(
-      'echo "SEEDRUN-STAGE:docker-bootstrap"',
-      `command -v docker >/dev/null 2>&1 || ${pkgInstall("docker")} || { echo "SEEDRUN-FAILED:docker-install"; exit 1; }`,
-      'sudo docker info >/dev/null 2>&1 || sudo systemctl start docker 2>&1 || { echo "SEEDRUN-FAILED:docker-start"; exit 1; }',
-      "sudo chmod 666 /var/run/docker.sock 2>/dev/null || true",
-      "until docker info >/dev/null 2>&1; do sleep 1; done",
-    );
+    if (!onComputer) lines.push(...CLOUD_DOCKER_LINES);
     args.buildCommands.forEach((command, i) => {
       lines.push(
+        stepLine(`build-${i}`),
         `( ${command} ) || { echo "SEEDRUN-FAILED:build-${i}"; exit 1; }`,
       );
     });
@@ -309,29 +343,32 @@ export const launchSeedRun = internalAction({
     const runsConvex = (backgroundCommands ?? []).some(isConvexBackendCommand);
     if (runsConvex) lines.push(...buildConvexBackendWatchdogLines("/tmp/repo"));
     lines.push('echo "SEEDRUN-STAGE:startup-post-daemon"');
+    const daemons = (backgroundCommands ?? []).flatMap((command, i) =>
+      isConvexBackendCommand(command) ? [] : [i],
+    );
     (startupCommands ?? []).forEach((command, i) => {
-      lines.push(
-        `( ${command} ) || { echo "SEEDRUN-FAILED:startup-post-${i}"; exit 1; }`,
-      );
+      const step = `startup-post-${i}`;
+      lines.push(stepLine(step));
+      if (onComputer) lines.push(...startupLinesWithRetry(step, command, daemons));
+      else lines.push(`( ${command} ) ${orGiveUp(step)}`);
     });
     lines.push('echo "SEEDRUN-STAGE:seed-commands"');
     args.seedCommands.forEach((command, i) => {
-      lines.push(
-        `( ${command} ) || { echo "SEEDRUN-FAILED:seed-${i}"; exit 1; }`,
-      );
+      const step = `seed-${i}`;
+      lines.push(stepLine(step), `( ${command} ) ${orGiveUp(step)}`);
     });
     if (runsConvex) {
-      lines.push(...buildConvexPostSeedPushLines("/tmp/repo"));
+      lines.push(...buildConvexPostSeedPushLines("/tmp/repo", { required: !onComputer }));
     }
     lines.push(...seededRuntimeStateCaptureLines(requireSupabaseDump));
+    lines.push(...recordContentsLines("/tmp/repo"));
     lines.push(
       `printf %s ${computeStartupFingerprint(startupCommands ?? [])} > ${STARTUP_MARKER_PATH}`,
     );
     if (runsConvex) lines.push(STOP_CONVEX_BACKEND_WATCHDOG_LINE);
     (stopCommands ?? []).forEach((command, i) => {
-      lines.push(
-        `( ${command} ) || { echo "SEEDRUN-FAILED:stop-${i}"; exit 1; }`,
-      );
+      const step = `stop-${i}`;
+      lines.push(stepLine(step), `( ${command} ) ${orGiveUp(step)}`);
     });
     lines.push('echo "SEEDRUN-DONE"', "touch /tmp/.seedrun-done");
     const script = lines.join("\n");
@@ -420,6 +457,8 @@ export const fetchSeedDiagnostics = internalAction({
  * latest SEEDRUN-STAGE marker so the workflow can stream progress into the
  * build record. Only the stage marker is surfaced, never raw log lines: the
  * log is written under `set -x` and the seed commands carry live deploy keys.
+ * `warning` names a data step that failed on a person's own computer, and `state`
+ * is "away" while that computer cannot be reached.
  */
 export const pollSeedRun = internalAction({
   args: {
@@ -429,38 +468,72 @@ export const pollSeedRun = internalAction({
   returns: v.object({
     state: v.string(),
     stage: v.union(v.string(), v.null()),
+    warning: v.union(v.string(), v.null()),
   }),
   handler: async (
     ctx,
     args,
-  ): Promise<{ state: string; stage: string | null }> => {
-    const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-    const out = await execHandle(
-      sandbox,
-      [
-        'pgrep -f "[s]eedrun.sh" >/dev/null || echo NO-PROC',
-        "test -f /tmp/.seedrun-done && echo DONE",
-        'grep -aoE "SEEDRUN-FAILED:[a-z0-9-]+" /tmp/seedrun.log 2>/dev/null | tail -1',
-        'echo "STAGE=$(grep -aoE "SEEDRUN-STAGE:[a-z0-9-]+" /tmp/seedrun.log 2>/dev/null | tail -1)"',
-        "test -f /tmp/seedrun.s[h] || echo NO-SCRIPT",
-        "test -s /tmp/seedrun.log || echo NO-LOG",
-        "true",
-      ].join("; "),
-      30,
-    );
-    const stageMatch = out.match(/STAGE=SEEDRUN-STAGE:([a-z0-9-]+)/);
-    const stage = stageMatch ? stageMatch[1] : null;
-    if (out.includes("DONE")) return { state: "done", stage };
-    const failed = out.match(/SEEDRUN-FAILED:([a-z0-9-]+)/);
-    if (failed) return { state: `failed:${failed[1]}`, stage };
-    if (out.includes("NO-SCRIPT")) return { state: "failed:no-script", stage };
-    if (out.includes("NO-PROC")) {
-      return {
-        state: out.includes("NO-LOG") ? "failed:exited-no-log" : "failed:exited",
-        stage,
-      };
+  ): Promise<{ state: string; stage: string | null; warning: string | null }> => {
+    let out: string;
+    try {
+      const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
+      out = await execHandle(
+        sandbox,
+        [
+          'pgrep -f "[s]eedrun.sh" >/dev/null || echo NO-PROC',
+          "test -f /tmp/.seedrun-done && echo DONE",
+          'grep -aoE "SEEDRUN-FAILED:[a-z0-9-]+" /tmp/seedrun.log 2>/dev/null | tail -1',
+          'echo "STAGE=$(grep -aoE "SEEDRUN-STAGE:[a-z0-9-]+" /tmp/seedrun.log 2>/dev/null | tail -1)"',
+          'grep -aoE "SEEDRUN-WARN:(startup-post|seed|convex-push|stop)[a-z0-9-]*" /tmp/seedrun.log 2>/dev/null | head -1',
+          "test -f /tmp/seedrun.s[h] || echo NO-SCRIPT",
+          "test -s /tmp/seedrun.log || echo NO-LOG",
+          "true",
+        ].join("; "),
+        30,
+      );
+    } catch (error) {
+      if (!(error instanceof ComputerUnreachableError)) throw error;
+      return { state: "away", stage: null, warning: null };
     }
-    return { state: "running", stage };
+    const stage = out.match(/STAGE=SEEDRUN-STAGE:([a-z0-9-]+)/)?.[1] ?? null;
+    const warning = out.match(/SEEDRUN-WARN:([a-z0-9-]+)/)?.[1] ?? null;
+    const is = (state: string) => ({ state, stage, warning });
+    if (out.includes("DONE")) return is("done");
+    const failed = out.match(/SEEDRUN-FAILED:([a-z0-9-]+)/);
+    if (failed) return is(`failed:${failed[1]}`);
+    if (out.includes("NO-SCRIPT")) return is("failed:no-script");
+    if (out.includes("NO-PROC")) {
+      return is(out.includes("NO-LOG") ? "failed:exited-no-log" : "failed:exited");
+    }
+    return is("running");
+  },
+});
+
+/**
+ * Why a preparation on a person's own computer failed, or failed in part. `marker` is
+ * the first one of the failed command in the log. Null when the log has no known error.
+ */
+export const readSeedFailure = internalAction({
+  args: {
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+    marker: v.string(),
+  },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, { sandboxId, repoId, marker }): Promise<string | null> => {
+    const stopAt = marker.startsWith("SEEDRUN-WARN:") ? `/${marker}/q` : "";
+    try {
+      const sandbox = await getSandboxHandle(ctx, repoId, sandboxId);
+      const end = await execHandle(
+        sandbox,
+        `sed ${quote([stopAt])} /tmp/seedrun.log 2>/dev/null | tail -n ${SEED_FAILURE_LINES}`,
+        30,
+      );
+      return failureReason(end, marker);
+    } catch (error) {
+      console.error(`[computers] no reason for ${sandboxId}: ${errorMessage(error)}`);
+      return null;
+    }
   },
 });
 
@@ -511,7 +584,9 @@ export const createSeedPrepSandbox = internalAction({
       repo.name,
       { ...sandboxEnvVars, REPO_ID: args.repoId },
       seedPrepLifecycle,
-      args.imageSnapshot,
+      args.imageSnapshot && sandboxProviderOf(args.imageSnapshot) === client.kind
+        ? args.imageSnapshot
+        : undefined,
       undefined,
       undefined,
       { mode: "all" },
@@ -580,16 +655,23 @@ export const triggerSeededSnapshot = internalAction({
     sandboxId: v.string(),
     seededName: v.string(),
   },
-  returns: v.object({ snapshotId: v.string() }),
-  handler: async (ctx, args): Promise<{ snapshotId: string }> => {
+  returns: v.object({
+    snapshotId: v.string(),
+    contents: v.union(preparedContentsValidator, v.null()),
+  }),
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ snapshotId: string; contents: PreparedContents | null }> => {
     const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
     const client = getSandboxClient(credentials);
     const handle = await client.get(args.sandboxId);
     await releaseSwapFile(handle);
+    const contents = await execHandle(handle, READ_CONTENTS_COMMAND, 30).then(parseContents, () => null);
     const { snapshotId } = await handle.createSnapshot({
       name: args.seededName,
     });
-    return { snapshotId };
+    return { snapshotId, contents };
   },
 });
 
@@ -643,34 +725,29 @@ export const stopAllRepoSandboxes = internalAction({
         primaryRepoId,
       );
       const seedableSet = new Set<string>(args.seedableRepoIds);
-      const list = await Sandbox.list({
-        token: credentials.token,
-        teamId: credentials.teamId,
-        projectId: credentials.projectId,
-      });
       const client = getSandboxClient(credentials);
       let deleted = 0;
-      for await (const meta of list) {
-        const tags: Record<string, string> = meta.tags ?? {};
+      for await (const meta of client.list()) {
+        const tags: Record<string, string> = meta.labels ?? {};
         if (tags[SEED_PREP_LABEL_KEY] !== SEED_PREP_LABEL_VALUE) continue;
         const sandboxRepoId = tags[SANDBOX_TAG.repoId];
         if (sandboxRepoId === undefined || !seedableSet.has(sandboxRepoId)) {
           continue;
         }
         try {
-          const handle = await client.get(meta.name);
+          const handle = await client.get(meta.id);
           await handle.delete();
           deleted++;
         } catch (err) {
           console.warn(
-            `[snapshot] stopAllRepoSandboxes: failed to delete ${meta.name}: ${errorMessage(
+            `[snapshot] stopAllRepoSandboxes: failed to delete ${meta.id}: ${errorMessage(
               err,
             )}`,
           );
         }
       }
       console.log(
-        `[snapshot] stopAllRepoSandboxes: deleted ${deleted} vercel seed-prep sandbox(es)`,
+        `[snapshot] stopAllRepoSandboxes: deleted ${deleted} ${client.kind} seed-prep sandbox(es)`,
       );
     } catch (e) {
       console.error(
@@ -745,11 +822,7 @@ export const purgeUnreferencedVercelSnapshots = internalAction({
     skippedCount: number;
   }> => {
     const { credentials } = await resolveSandboxCredentials(ctx, args.repoId);
-    const creds = {
-      token: credentials.token,
-      teamId: credentials.teamId,
-      projectId: credentials.projectId,
-    };
+    const client = getSandboxClient(credentials);
     const protectedIds = new Set(
       await ctx.runQuery(
         internal.repoSnapshots.listAllProtectedSnapshotIds,
@@ -767,15 +840,11 @@ export const purgeUnreferencedVercelSnapshots = internalAction({
       foreign: boolean;
       currentSnapshotId: string | undefined;
     }> = [];
-    for await (const sandbox of await Sandbox.list(creds)) {
-      const currentId = sandbox.currentSnapshotId;
+    for await (const sandbox of client.list()) {
       listedSandboxes.push({
-        name: sandbox.name,
-        foreign: foreignSandboxDeployment(sandbox.tags) !== null,
-        currentSnapshotId:
-          typeof currentId === "string" && currentId.length > 0
-            ? currentId
-            : undefined,
+        name: sandbox.id,
+        foreign: foreignSandboxDeployment(sandbox.labels) !== null,
+        currentSnapshotId: sandbox.currentSnapshotId,
       });
     }
     const knownSandboxIds = new Set<string>();
@@ -799,34 +868,25 @@ export const purgeUnreferencedVercelSnapshots = internalAction({
       }
     }
 
-    const listed = await Snapshot.list(creds);
     const idleCutoff = Date.now() - (args.minIdleMs ?? 0);
     let deletedCount = 0;
     let skippedCount = 0;
-    for await (const meta of listed) {
+    for await (const meta of client.listSnapshots()) {
       if (protectedIds.has(meta.id)) {
         skippedCount += 1;
         continue;
       }
-      if (Math.max(meta.createdAt, meta.lastUsedAt ?? 0) > idleCutoff) {
+      if (meta.lastUsedAt > idleCutoff) {
         skippedCount += 1;
         continue;
       }
-      if (String(meta.status) !== "created") {
+      if (meta.status !== "ready") {
         skippedCount += 1;
         continue;
       }
       try {
-        const snap = await Snapshot.get({
-          ...creds,
-          snapshotId: meta.id,
-        });
-        if (String(snap.status) !== "created") {
-          skippedCount += 1;
-          continue;
-        }
-        await snap.delete();
-        deletedCount += 1;
+        if (await client.deleteReadySnapshot(meta.id)) deletedCount += 1;
+        else skippedCount += 1;
       } catch (error) {
         console.warn(
           `[snapshot] purgeUnreferencedVercelSnapshots: failed ${meta.id}: ${errorMessage(
@@ -910,9 +970,9 @@ export const purgeUnreferencedVercelSnapshotsAll = internalAction({
 
     try {
       const { credentials } = await resolveSandboxCredentials(ctx, repoId);
-      const projectKey = `${credentials.teamId}:${credentials.projectId}`;
-      if (!projectsSeen.has(projectKey)) {
-        projectsSeen.add(projectKey);
+      const { accountKey } = getSandboxClient(credentials);
+      if (!projectsSeen.has(accountKey)) {
+        projectsSeen.add(accountKey);
         const result = await ctx.runAction(
           internal.snapshotActions.purgeUnreferencedVercelSnapshots,
           { repoId, minIdleMs: args.minIdleMs },
@@ -1012,25 +1072,19 @@ export const auditSandboxSecurity = internalAction({
       let stage = "credentials";
       try {
         const { credentials } = await resolveSandboxCredentials(ctx, repoId);
-        const { token, teamId, projectId } = credentials;
-        const key = teamId + ":" + projectId;
-        if (projects.has(key)) continue;
+        const client = getSandboxClient(credentials);
+        if (projects.has(client.accountKey)) continue;
         stage = "inventory";
-        for await (const vm of await Sandbox.list({ token, teamId, projectId })) {
-          if (vm.tags?.[SANDBOX_TAG.deployment] !== deployment) continue;
+        for await (const audited of client.auditPolicies(deployment)) {
+          const { sandboxId, network, retentionDrift: retention } = audited;
           checked++;
-          const network = networkDrift(vm.tags, vm.networkPolicy);
           if (network === "not-enforced") staged++;
-          const retention = vm.persistent
-            ? vm.snapshotExpiration !== 0 || vm.keepLastSnapshots?.count !== 1 ||
-              vm.keepLastSnapshots.deleteEvicted !== true
-            : vm.snapshotExpiration !== EPHEMERAL_SNAPSHOT_TTL_MS;
           if (retention || (network && network !== "not-enforced")) {
             drift++;
-            console.error("[sandbox-security] drift", vm.name, { network, retention });
+            console.error("[sandbox-security] drift", sandboxId, { network, retention });
           }
         }
-        projects.add(key);
+        projects.add(client.accountKey);
       } catch {
         console.error("[sandbox-security] audit unavailable", { repoId, stage });
         failures++;

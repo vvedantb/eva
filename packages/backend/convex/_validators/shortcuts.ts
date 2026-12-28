@@ -128,7 +128,7 @@ export const SHORTCUT_DEFS = {
   previewSelectElement: {
     name: "Select element in preview",
     description:
-      "Turn Select element on or off in the preview, to add the next comment.",
+      "Turn Select element on or off while the preview is focused, to add the next comment.",
     group: "Sandbox",
     defaultHotkey: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
   },

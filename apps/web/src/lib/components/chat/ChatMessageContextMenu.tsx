@@ -13,13 +13,11 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuLabel,
   ContextMenuSeparator,
   ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   PopoverAnchor,
@@ -27,7 +25,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { IconArrowBackUp, IconCopy, IconDots, IconMarkdown } from "@tabler/icons-react";
+import { IconArrowBackUp, IconCopy, IconDots, IconMarkdown } from "@vvedantb/ui/icons";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import {
   MESSAGE_MENU_BUTTON_LABEL,
@@ -72,8 +70,7 @@ interface ChatMessageContextMenuProps {
   extraItems?: ChatMessageActionItem[];
   rating?: ChatMessageRating;
   reactions?: MessageReactionControl;
-  meta?: ReactNode;
-  menuButton?: "floating" | "inChild";
+  menuButton?: "floating" | "inChild" | "none";
   children: ReactElement;
 }
 
@@ -82,13 +79,16 @@ type MenuVariant = "context" | "dropdown";
 interface MessageMenu {
   items: ChatMessageActionItem[];
   reactions: MessageReactionControl | undefined;
-  meta: ReactNode;
   queueUntilMenuCloses: (run: () => void) => void;
   runQueued: (event: Event) => void;
   anchorAt: (rect: DOMRect) => void;
 }
 
 const NO_ITEMS: ChatMessageActionItem[] = [];
+
+function isRating(item: ChatMessageActionItem): boolean {
+  return MESSAGE_RATINGS.some((rating) => rating.action === item.key);
+}
 
 const MessageMenuContext = createContext<MessageMenu | null>(null);
 
@@ -127,7 +127,6 @@ export function ChatMessageContextMenu({
   extraItems = NO_ITEMS,
   rating,
   reactions,
-  meta,
   menuButton = "floating",
   children,
 }: ChatMessageContextMenuProps) {
@@ -178,7 +177,6 @@ export function ChatMessageContextMenu({
   const menu: MessageMenu = {
     items: sortMessageMenuActions([...copyItems, ...ratingItems, ...extraItems]),
     reactions,
-    meta,
     queueUntilMenuCloses: (run) => {
       queued.current = run;
     },
@@ -224,7 +222,7 @@ export function ChatMessageContextMenu({
             </div>
           </ContextMenuTrigger>
           <ContextMenuContent
-            className="w-56"
+            className="w-64"
             onCloseAutoFocus={menu.runQueued}
           >
             <MessageMenuItems variant="context" menu={menu} />
@@ -236,9 +234,9 @@ export function ChatMessageContextMenu({
 }
 
 /**
- * A message's buttons: react, reply, and the dots for the other actions. They
- * show on hover or focus. Right-click opens every action in one menu, and
- * touch screens open it with a long press.
+ * A message's buttons: rate, react, reply, and the dots for the other actions.
+ * They show on hover or focus. Right-click opens the other actions in one menu.
+ * Touch screens have no hover, so their long-press menu also has the ratings.
  */
 export function ChatMessageToolbar({
   className,
@@ -251,15 +249,40 @@ export function ChatMessageToolbar({
   if (!menu) return null;
   const buttonClass = cn(TOOLBAR_BUTTON_CLASS, buttonClassName);
   const reply = menu.items.find((item) => item.key === "quote-reply");
+  const ratings = menu.items.filter(isRating);
   const rest = {
     ...menu,
     reactions: undefined,
-    items: menu.items.filter((item) => item !== reply),
+    items: menu.items.filter((item) => item !== reply && !isRating(item)),
   };
   const anchorAtButton = (event: SyntheticEvent<HTMLElement>) =>
     menu.anchorAt(event.currentTarget.getBoundingClientRect());
   return (
     <div className={cn(TOOLBAR_CLASS, className)}>
+      {ratings.map((item) => {
+        const label = item.checked ? "Remove rating" : item.label;
+        return (
+          <Tooltip key={item.key}>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={item.label}
+                aria-pressed={item.checked}
+                className={cn(buttonClass, item.checked && "text-foreground")}
+                onPointerDownCapture={anchorAtButton}
+                onKeyDownCapture={anchorAtButton}
+                onClick={item.onClick}
+              >
+                <span className="[&>svg]:size-3.5" aria-hidden>
+                  {item.icon}
+                </span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+          </Tooltip>
+        );
+      })}
       {menu.reactions ? (
         <ReactionPicker reactions={menu.reactions} buttonClassName={buttonClass} />
       ) : null}
@@ -294,7 +317,7 @@ export function ChatMessageToolbar({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="w-56"
+          className="w-64"
           onCloseAutoFocus={menu.runQueued}
         >
           <MessageMenuItems variant="dropdown" menu={rest} />
@@ -314,8 +337,7 @@ function MessageMenuItems({
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Separator =
     variant === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
-  const Label = variant === "context" ? ContextMenuLabel : DropdownMenuLabel;
-  const { items, reactions, meta } = menu;
+  const { items, reactions } = menu;
   return (
     <>
       {reactions ? (
@@ -331,12 +353,12 @@ function MessageMenuItems({
                 role="menuitemcheckbox"
                 aria-checked={mine}
                 aria-label={label}
-                className={cn("p-0", mine && "bg-accent-soft")}
+                className={cn("flex-1 justify-center p-0", mine && "bg-accent-soft")}
                 onSelect={() => reactions.onToggle(key)}
               >
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className="flex px-2 py-1.5 text-base leading-none">
+                    <span className="flex py-1.5 text-2xl leading-none">
                       {emoji}
                     </span>
                   </TooltipTrigger>
@@ -355,7 +377,10 @@ function MessageMenuItems({
           {...(item.checked === undefined
             ? {}
             : { role: "menuitemcheckbox", "aria-checked": item.checked })}
-          className={item.key === "delete" ? "text-destructive" : undefined}
+          className={cn(
+            item.key === "delete" && "text-destructive",
+            isRating(item) && "pointer-fine:hidden",
+          )}
           onSelect={() => {
             if (item.movesFocus) menu.queueUntilMenuCloses(item.onClick);
             else item.onClick();
@@ -367,14 +392,6 @@ function MessageMenuItems({
           {item.label}
         </Item>
       ))}
-      {meta ? (
-        <>
-          <Separator />
-          <Label className="flex items-center gap-1.5 text-2xs font-normal tabular-nums text-muted-foreground">
-            {meta}
-          </Label>
-        </>
-      ) : null}
     </>
   );
 }

@@ -7,13 +7,7 @@ import {
   tokenTransition,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import {
-  IconCheck,
-  IconCircle,
-  IconListCheck,
-  IconPointFilled,
-  IconX,
-} from "@tabler/icons-react";
+import { IconCheck, IconCircle, IconListCheck, IconPoint, IconX, solid } from "@vvedantb/ui/icons";
 import { useState } from "react";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import {
@@ -26,6 +20,8 @@ import {
   keyedComposerTaskSteps,
   type ComposerTaskStep,
 } from "@eva/shared/composerTasks";
+
+const IconPointSolid = solid(IconPoint);
 
 export type { ComposerTaskStep };
 type TaskStatus = ComposerTaskStep["status"];
@@ -53,7 +49,7 @@ const TASK_STATUS_STYLE: Record<
     segment: "bg-primary",
     icon: "text-primary",
     text: "text-foreground/90",
-    Icon: IconPointFilled,
+    Icon: IconPointSolid,
     iconSize: "size-3",
     trailing: COMPOSER_TASK_NOW,
   },

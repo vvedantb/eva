@@ -4,7 +4,7 @@ import { usePaginatedQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
-import { IconAt } from "@tabler/icons-react";
+import { IconAt } from "@vvedantb/ui/icons";
 import {
   Button,
   CenteredSpinner,

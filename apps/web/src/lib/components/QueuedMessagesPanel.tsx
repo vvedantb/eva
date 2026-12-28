@@ -33,12 +33,7 @@ import {
   useRequestConfirm,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import {
-  IconArrowUp,
-  IconPencil,
-  IconSteeringWheel,
-  IconTrash,
-} from "@tabler/icons-react";
+import { IconArrowUp, IconPencil, IconSteeringWheel, IconTrash } from "@vvedantb/ui/icons";
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import {
   SortableContext,

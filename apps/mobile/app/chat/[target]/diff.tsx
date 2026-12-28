@@ -1,6 +1,6 @@
 import { api } from "@eva/backend";
 import { prNumberFromGithubUrl } from "@eva/shared";
-import { IconAlertTriangle, IconGitPullRequest } from "@tabler/icons-react-native";
+import { IconAlertTriangle, IconGitPullRequest } from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
@@ -9,6 +9,7 @@ import { View } from "react-native";
 import { DiffOptions } from "@/diff/DiffOptions";
 import { PrDiffGate, PrFileDiff } from "@/diff/PrFileDiff";
 import { usePrDiff } from "@/diff/prDiffStore";
+import { chatHref } from "@/ui/screenTabs";
 
 export default function DiffScreen() {
   const { target, file } = useLocalSearchParams<{ target: string; file?: string }>();
@@ -18,7 +19,7 @@ export default function DiffScreen() {
   const pr = chat?.repoId === undefined || prNumber === undefined ? null : { repoId: chat.repoId, prNumber };
   const { state, reload } = usePrDiff(pr);
 
-  const fallbackHref: Href = { pathname: "/chat/[target]", params: { target } };
+  const fallbackHref: Href = chatHref(target);
 
   if (pr === null) {
     return (
@@ -44,7 +45,7 @@ export default function DiffScreen() {
       />
       <PrDiffGate state={state}>
         {(diff) => (
-          <PrFileDiff pr={pr} diff={diff} path={file} onPathChange={(path) => router.setParams({ file: path })} commentable />
+          <PrFileDiff pr={pr} diff={diff} path={file} onPathChange={(path) => router.setParams({ file: path })} />
         )}
       </PrDiffGate>
     </View>

@@ -6,7 +6,7 @@ import {
   type QueryCtx,
 } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { hasRepoAccess } from "../functions";
+import { hasChatParentAccess, isPrivateSession } from "../functions";
 import { authorDisplayName } from "../_mentions/mentionRecipients";
 import { ASKS_VIA_EVA } from "../_mentions/asks";
 import { matchTeammates } from "../_mentions/matchTeammates";
@@ -57,6 +57,7 @@ export const listPendingQuestionsForUser = internalQuery({
     userId: v.string(),
     entityId: v.optional(v.string()),
     questionId: v.optional(v.string()),
+    seesPrivate: v.optional(v.boolean()),
   },
   returns: v.array(
     v.object({
@@ -104,11 +105,13 @@ export const listPendingQuestionsForUser = internalQuery({
         if (row.answer !== undefined) return null;
         const hit = await findChat(ctx, row.entityId);
         if (!hit) return null;
+        if (hit.kind === "session" && !args.seesPrivate && isPrivateSession(hit.doc)) return null;
+        if (hit.kind === "session" && hit.doc.controlsComputer === true) return null;
         const repoId = hit.doc.repoId;
         const projectId =
           hit.kind === "session" ? hit.doc.projectId : undefined;
         const [hasAccess, repo, project] = await Promise.all([
-          hasRepoAccess(ctx.db, repoId, userId),
+          hasChatParentAccess(ctx.db, hit.doc, userId),
           ctx.db.get(repoId),
           projectId === undefined ? null : ctx.db.get(projectId),
         ]);

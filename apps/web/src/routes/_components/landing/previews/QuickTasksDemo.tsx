@@ -1,4 +1,4 @@
-import { IconGitBranch } from "@tabler/icons-react";
+import { IconGitBranch } from "@vvedantb/ui/icons";
 import {
   Badge,
   Bar,

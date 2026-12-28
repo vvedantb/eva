@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
   useRequestConfirm,
 } from "@vvedantb/ui";
-import { IconDots } from "@tabler/icons-react";
+import { IconDots } from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";

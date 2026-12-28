@@ -7,7 +7,10 @@ export const EVA_MCP_PATH = ".eva/mcp.json";
 const commandListSchema = z.array(z.string().trim().min(1)).default([]);
 
 const snapshotCommandsSchema = z
-  .object({ build: commandListSchema, seed: commandListSchema })
+  .object({
+    build: commandListSchema,
+    seed: commandListSchema,
+  })
   .strict();
 
 const evaAppSchema = z

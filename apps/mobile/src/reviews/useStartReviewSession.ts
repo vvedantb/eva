@@ -3,6 +3,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
+import { chatHref } from "@/ui/screenTabs";
 
 export function useStartReviewSession(repoId: Id<"githubRepos">): {
   start: (request: { title: string; message: string; baseBranch: string }, onStarted?: () => void) => void;
@@ -18,7 +19,7 @@ export function useStartReviewSession(repoId: Id<"githubRepos">): {
       ({ sessionId }) => {
         setStarting(false);
         onStarted?.();
-        router.push({ pathname: "/chat/[target]", params: { target: sessionId } });
+        router.push(chatHref(sessionId));
       },
       (cause: Error) => {
         setStarting(false);

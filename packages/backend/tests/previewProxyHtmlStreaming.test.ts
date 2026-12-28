@@ -5,6 +5,7 @@ import { brotliCompress, gzipSync, gunzipSync, brotliCompressSync, brotliDecompr
 import { PREVIEW_ANNOTATION_BOOTSTRAP, PREVIEW_ANNOTATION_SCRIPT } from "../convex/_sandbox_runtime/previewAnnotationScript.generated";
 import { EventEmitter } from "node:events";
 import { describe, expect, test } from "bun:test";
+import { PREVIEW_ORIGIN_PATTERN } from "@eva/shared/previewOrigin";
 import {
   extractFunctionSource,
   previewProxySource,
@@ -44,7 +45,7 @@ const handleUpstreamFactory = new Function(
   "BUFFER_WHOLE_HTML",
   "INJECTION_TAG",
   "targetPort",
-  "VERCEL_HOST_SUFFIX",
+  "PREVIEW_ORIGIN_RE",
   "STATIC_ASSET_RE",
   "isLoopbackRequest",
   "ACTIVITY_ENABLED",
@@ -135,7 +136,7 @@ function createHarness(options: HarnessOptions = {}) {
     bufferWholeHtml,
     injectionTag,
     3000,
-    ".vercel.run",
+    PREVIEW_ORIGIN_PATTERN,
     /^$/,
     () => false,
     pingPages,

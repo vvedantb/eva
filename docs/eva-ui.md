@@ -82,6 +82,7 @@ Groups of controls sit on a **track**: the segmented-tabs trough (`--default` li
 **Radius**
 
 - Use the theme radius tokens (`rounded-surface`, `rounded-control`, `rounded-menu-item`, `rounded-full`); `scripts/design-check.mjs` rejects raw `rounded-lg/xl/[…]` in new code.
+- A class with `overflow-y-auto` or `overflow-y-scroll` also needs `[scrollbar-gutter:stable]`, so content does not move when the scrollbar appears. Menus and popovers opt out with `[scrollbar-gutter:auto]`. `scripts/design-check.mjs` rejects new files without one.
 
 ## Component structure
 

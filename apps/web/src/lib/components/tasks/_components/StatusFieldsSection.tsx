@@ -10,6 +10,7 @@ import { FieldsSection } from "@/lib/components/fields/FieldsSection";
 import { LabelsField } from "@/lib/components/labels/LabelsField";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { useViewVercelDeployment } from "@/lib/hooks/useViewVercelDeployment";
+import { ComputerRow } from "@/lib/components/computers/ComputerRow";
 import {
   BaseBranchRow,
   DeploymentRow,
@@ -75,19 +76,27 @@ export function StatusFieldsSection({
           disabled={readOnly}
         />
 
-        <BaseBranchRow
-          taskId={taskId}
-          hasProject={Boolean(task?.projectId)}
-          status={status}
-          baseBranch={baseBranch}
-          updateTask={updateTask}
-          disabled={readOnly}
-        />
+        {task?.controlsComputer === true ? null : (
+          <BaseBranchRow
+            taskId={taskId}
+            hasProject={Boolean(task?.projectId)}
+            status={status}
+            baseBranch={baseBranch}
+            updateTask={updateTask}
+            disabled={readOnly}
+          />
+        )}
 
-        <DeploymentRow
-          viewVercelDeployment={viewVercelDeployment}
-          deploymentStatus={deploymentStatus}
-        />
+        {task?.computerId === undefined ? null : (
+          <ComputerRow computerId={task.computerId} />
+        )}
+
+        {task?.controlsComputer === true ? null : (
+          <DeploymentRow
+            viewVercelDeployment={viewVercelDeployment}
+            deploymentStatus={deploymentStatus}
+          />
+        )}
       </FieldsSection>
 
       <FieldsSection title="Labels">
@@ -99,21 +108,23 @@ export function StatusFieldsSection({
         />
       </FieldsSection>
 
-      <FieldsSection title="Project">
-        <ProjectSelectField
-          taskId={taskId}
-          projectId={task?.projectId}
-          projectOptions={projectOptions}
-          onCreateProject={() => setIsCreatingProject(true)}
-          updateTask={updateTask}
-          disabled={readOnly}
-        />
-        <NewProjectModal
-          isOpen={isCreatingProject}
-          onClose={() => setIsCreatingProject(false)}
-          onCreated={(id) => updateTask({ id: taskId, projectId: id })}
-        />
-      </FieldsSection>
+      {task?.computerId === undefined ? (
+        <FieldsSection title="Project">
+          <ProjectSelectField
+            taskId={taskId}
+            projectId={task?.projectId}
+            projectOptions={projectOptions}
+            onCreateProject={() => setIsCreatingProject(true)}
+            updateTask={updateTask}
+            disabled={readOnly}
+          />
+          <NewProjectModal
+            isOpen={isCreatingProject}
+            onClose={() => setIsCreatingProject(false)}
+            onCreated={(id) => updateTask({ id: taskId, projectId: id })}
+          />
+        </FieldsSection>
+      ) : null}
     </div>
   );
 }

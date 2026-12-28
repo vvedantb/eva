@@ -138,7 +138,7 @@ Repos missing `VERCEL_PROJECT_ID` are skipped by the all-projects runner.
 | Daily auto-stop | `sandboxAutoStop.ts` |
 | Leak sweep (VM running, owner closed) | `sandboxLeakSweep.ts`, `sandboxIdlePause.ts` (`getSandboxOwnerState`) |
 | Idle pause (policy, activity, sweep, wake link) | `_sandbox/idlePolicy.ts`, `_sandbox/activity.ts`, `sandboxIdlePause.ts`, `sandboxWake.ts` |
-| Retention bulk + inspect | `_sandbox_runtime/bulkSnapshotRetention.ts` |
+| Retention bulk + inspect | `_sandbox/vercelSnapshotMaintenance.ts` |
 | Orphan purge | `snapshotActions.ts` (`purgeUnreferencedVercelSnapshots*`) |
 | Resume fallthrough | `_sandbox_runtime/sessions.ts`, `helpers.ts`, `git.ts` |
 | PR archive | `githubWebhook.ts`, `_sessions/*` |

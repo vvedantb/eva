@@ -21,7 +21,7 @@ import {
   cn,
 } from "@vvedantb/ui";
 import {
-  IconCheckbox,
+  IconSquareCheck,
   IconFileImport,
   IconSettings,
   IconStack2,
@@ -31,7 +31,7 @@ import {
   IconSortDescending,
   IconClock,
   IconX,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { statusConfig } from "@/lib/components/tasks/TaskStatusBadge";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
@@ -166,7 +166,7 @@ export function BoardToolbar({
                   className="motion-press hover:scale-[1.01] active:scale-[0.96]"
                   onClick={onStartSelecting}
                 >
-                  <IconCheckbox size={16} />
+                  <IconSquareCheck size={16} />
                   <span className="max-sm:sr-only">Select</span>
                 </Button>
               </TooltipTrigger>

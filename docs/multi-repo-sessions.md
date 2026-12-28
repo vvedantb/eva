@@ -127,9 +127,9 @@ Consumers: the prompt tells the agent to `set -a && . ./.env.eva && set +a` befo
 ## Dev servers
 
 - Primary: unchanged. Its `devCommand`/`devPort` auto-start into the Preview Console.
-- Linked: only when the `sessionRepos` row carries an explicit `devCommand` and `devPort` — there is no framework auto-detection for linked repos. `launchLinkedRepoDevServerInVercelConsole` starts it in its own tmux session keyed `session-<id>-<repoName>`, sourcing that repo's `.env.eva` first.
+- Linked: only when the `sessionRepos` row carries an explicit `devCommand` and `devPort` — there is no framework auto-detection for linked repos. `launchLinkedRepoDevServerInConsole` starts it in its own tmux session keyed `session-<id>-<repoName>`, sourcing that repo's `.env.eva` first.
 - Started from `prepareLinkedRepo` on create (the earliest point the clone exists) and from the resume path for rows that already have `clonedAt`.
-- **Ports:** the sandbox still exposes only the fixed `VERCEL_DEFAULT_EXPOSED_PORTS` set (`3000, 8080, 6080, 54321`). A linked repo's `devPort` must be one of those to be reachable. *Differs from plan 2.10, which called for passing the union of linked ports at sandbox create.*
+- **Ports:** the sandbox still exposes only the fixed `VERCEL_DEFAULT_EXPOSED_PORTS` set in `_sandbox/vercelProvider.ts` (`3000, 8080, 6080, 54321`). A linked repo's `devPort` must be one of those to be reachable. *Differs from plan 2.10, which called for passing the union of linked ports at sandbox create.*
 
 ## Group snapshots
 
@@ -144,7 +144,7 @@ Fresh sandboxes otherwise clone and install every linked repo. A saved group get
 - **Fingerprint** (`_repoGroups/snapshot.ts:computeRepoGroupFingerprint`): djb2 over the primary's seeded snapshot name, the sorted linked members (`repoId` plus the branch each clones), and the install flag. Member order does not matter. Same djb2 approach as `_repoSnapshots/config.ts`.
 - **Invalidation:** `repoGroups.update` clears the snapshot and schedules a rebuild when membership or the install flag actually changes (a rename alone does not). `repoGroups.create` schedules a build immediately; `repoGroups.rebuildSnapshot` forces one. Builds are asynchronous and no-op when the fingerprint already matches.
 - **Boot:** `resolveSandboxContext(ctx, repoId, { repoGroupId })` prefers `getGroupSnapshotForBoot`, which re-hashes the current inputs and returns the group snapshot only when the fingerprint still matches, a member repo has not been deleted, and the primary still has its own seeded snapshot. Otherwise the plain per-repo snapshot is used and the clone step does the work. Ad-hoc (unsaved) selections always clone.
-- **Purge protection:** group snapshot names are included in the protection lists used by `snapshotActions.purgeUnreferencedVercelSnapshots*` and by `bulkSnapshotRetention.ts`, so the orphan purge never deletes a live group snapshot. `repoGroups.remove` schedules `deleteSeededSnapshot` for the group's own snapshot.
+- **Purge protection:** group snapshot names are included in the protection lists used by `snapshotActions.purgeUnreferencedVercelSnapshots*` and by `_sandbox/vercelSnapshotMaintenance.ts`, so the orphan purge never deletes a live group snapshot. `repoGroups.remove` schedules `deleteSeededSnapshot` for the group's own snapshot.
 
 ## Turn checkpoints and revert
 

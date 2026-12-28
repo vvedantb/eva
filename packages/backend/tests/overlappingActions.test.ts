@@ -16,11 +16,6 @@ import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import * as Contents from "../convex/_github/contents";
 import * as GithubAuth from "../convex/githubAuth";
-import * as RuntimeGit from "../convex/_sandbox_runtime/git";
-import * as RuntimeHelpers from "../convex/_sandbox_runtime/helpers";
-import * as RuntimeServices from "../convex/_sandbox_runtime/services";
-import { openSessionChatTurn } from "../convex/_chat/turnStore";
-import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { modules } from "./_helpers/convexModules";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
 import { insertStandaloneSession } from "./_helpers/sessions";
@@ -30,7 +25,7 @@ const CLERK_ID = "clerk|ada";
 const PR_URL = "https://github.com/vvedantb/eva/pull/1";
 
 const nothing = async () => {};
-type Moment = "check" | "comment" | "email" | "favicon" | "model" | "prCreate" | "prTitle" | "fetch" | "readTree";
+type Moment = "check" | "comment" | "email" | "favicon" | "model" | "prCreate" | "prTitle";
 const meanwhile = new Map<Moment, () => Promise<void>>();
 async function runPlannedChange(moment: Moment): Promise<void> {
   const change = meanwhile.get(moment) ?? nothing;
@@ -45,7 +40,6 @@ const github = {
   prTitle: "",
   favicon: "",
 };
-const commands = new Array<string>();
 const mail = { send: mock(() => runPlannedChange("email")) };
 const realSendgrid = { ...Sendgrid };
 mock.module("@sendgrid/mail", () => ({
@@ -68,6 +62,17 @@ const octokit = {
     },
     repos: {
       compareCommitsWithBasehead: async () => ({ data: { ahead_by: 1 } }),
+      getBranch: async () => ({
+        data: { commit: { commit: { tree: { sha: "tree" } } } },
+      }),
+    },
+    git: {
+      getTree: async () => ({
+        data: {
+          truncated: false,
+          tree: [{ path: "public/favicon.svg", type: "blob" }],
+        },
+      }),
     },
     issues: {
       addLabels: async () => {},
@@ -124,37 +129,9 @@ mock.module("ai", () => ({
     return { text: "Title from the model" };
   },
 }));
-const realHelpers = { ...RuntimeHelpers };
-mock.module("../convex/_sandbox_runtime/helpers", () => ({
-  ...realHelpers,
-  execHandle: async (_handle: object, command: string) => {
-    commands.push(command);
-    if (command.includes("cat-file")) {
-      await runPlannedChange("fetch");
-      return "found";
-    }
-    if (command.includes("read-tree")) {
-      await runPlannedChange("readTree");
-      return "c".repeat(40);
-    }
-    return "";
-  },
-}));
-const realServices = { ...RuntimeServices };
-mock.module("../convex/_sandbox_runtime/services", () => ({
-  ...realServices,
-  authorizedRunningHandle: async () => ({ id: "sbx_1" }),
-}));
-const realGit = { ...RuntimeGit };
-mock.module("../convex/_sandbox_runtime/git", () => ({
-  ...realGit,
-  pushBranchToOrigin: async () => ({ pushed: true }),
-}));
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   meanwhile.clear();
-  commands.length = 0;
   Object.assign(github, {
     checks: [],
     comments: [],
@@ -520,81 +497,6 @@ describe("a pull request", () => {
       await open.session(f);
       const session = await f.t.run((ctx) => ctx.db.get(f.sessionId));
       expect(session?.prState).toBe("open");
-    },
-    TIMEOUT_MS,
-  );
-});
-
-describe("restoring the workspace to before a turn", () => {
-  async function revertable(f: Fixture) {
-    return await f.t.run((ctx) =>
-      ctx.db.insert("messages", {
-        parentId: f.chatId,
-        role: "assistant",
-        content: "Done",
-        timestamp: 1,
-        beforeSha: "a".repeat(40),
-        afterSha: "b".repeat(40),
-      }),
-    );
-  }
-  const revert = (f: Fixture, messageId: Id<"messages">) =>
-    f.asUser.action(api.sandbox.revertSessionToTurn, {
-      sessionId: f.sessionId,
-      messageId,
-    });
-  const sendMessage = async (f: Fixture) => {
-    await f.t.run(async (ctx) => {
-      const turnId = await openSessionChatTurn(ctx, {
-        chatId: f.chatId,
-        sessionId: f.sessionId,
-        streamingEntityId: String(f.chatId),
-        model: DEFAULT_AI_MODEL,
-        repoId: f.repoId,
-      });
-      await ctx.db.patch(f.chatId, {
-        pendingTurn: {
-          prompt: "Next",
-          requestedAt: Date.now(),
-          turnId,
-          model: DEFAULT_AI_MODEL,
-        },
-      });
-    });
-  };
-  const claim = async (f: Fixture) =>
-    (
-      await f.asUser.mutation(api._sessions.workflow.claimPendingTurn, {
-        chatId: f.chatId,
-        model: DEFAULT_AI_MODEL,
-      })
-    ).prompt;
-
-  test(
-    "stops when a turn opens during the checks",
-    async () => {
-      const f = await fixture();
-      const messageId = await revertable(f);
-      meanwhile.set("fetch", () => sendMessage(f));
-      expect((await revert(f, messageId)).status).toBe("turn_open");
-      expect(commands.some((command) => command.includes("read-tree"))).toBe(false);
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "holds a turn sent during the restore until the files are back",
-    async () => {
-      const f = await fixture();
-      const messageId = await revertable(f);
-      let duringRestore: string | null = "not asked";
-      meanwhile.set("readTree", async () => {
-        await sendMessage(f);
-        duringRestore = await claim(f);
-      });
-      expect((await revert(f, messageId)).status).toBe("restored");
-      expect(duringRestore).toBeNull();
-      expect(await claim(f)).toBe("Next");
     },
     TIMEOUT_MS,
   );

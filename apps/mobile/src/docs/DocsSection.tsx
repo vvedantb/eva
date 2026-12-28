@@ -13,7 +13,7 @@ import {
   IconTerminal2,
   IconTrash,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import {
   Button,
@@ -50,6 +50,7 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 import { OptionsTrigger } from "@/work/WorkListOptions";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { z } from "zod";
+import { chatHref } from "@/ui/screenTabs";
 
 type DocRow = FunctionReturnType<typeof api.docs.list>[number];
 
@@ -87,7 +88,7 @@ export function DocsOptionsButton() {
  */
 export function DocsSection() {
   const repos = useQuery(api.githubRepos.list, {});
-  const docs = usePerAppRows<DocRow>(api.docs.list, "docs", repos?.map((repo) => repo._id));
+  const docs = usePerAppRows<DocRow>(api.docs.listDocuments, "documents", repos?.map((repo) => repo._id));
   const showChatDocs = showChatDocsStore.useValue("docs");
   const actions = useDocActions();
   const largerText = useLargerText();
@@ -248,7 +249,7 @@ export function useDocActions() {
               title={`Open ${chatSourceKindLabel(source.kind).toLowerCase()}`}
               onPress={() => {
                 setTarget(null);
-                router.push({ pathname: "/chat/[target]", params: { target: source.id } });
+                router.push(chatHref(source.id));
               }}
             />
             <MenuDivider />

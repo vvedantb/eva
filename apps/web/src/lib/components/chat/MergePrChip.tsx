@@ -10,7 +10,7 @@ import {
   isLivePrState,
   mergeChipLabel,
 } from "@eva/shared";
-import { IconGitMerge } from "@tabler/icons-react";
+import { IconGitMerge } from "@vvedantb/ui/icons";
 import { skipConfirmTitle } from "@vvedantb/ui";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 import type { PrOverview } from "@/lib/components/reviews/_components/prOverviewMeta";

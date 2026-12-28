@@ -978,6 +978,16 @@ describe("mobile api", () => {
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"],
       ["reopen"],
     ]);
+    const onComputer = { archived: false, hideGit: false, computerId: "computer", ...pr };
+    expect(sessionMenuActions(onComputer)).toEqual([
+      ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
+      ["openPr", "sendForReview"],
+      ["markDone"],
+    ]);
+    expect(sessionMenuActions({ ...onComputer, controlsComputer: true, prUrl: undefined })).toEqual([
+      ["rename", "regenerateTitle", "copyTitle", "copyLink"],
+      ["markDone"],
+    ]);
   });
 
   test("mentionTokensToChipLinks marks each sent token as a chip link and leaves code as typed", () => {

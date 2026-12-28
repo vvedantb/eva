@@ -1,7 +1,7 @@
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { PREVIEW_COMMENTS_COPY, type PreviewCommentStatus } from "@eva/shared/previewComments";
-import { IconMessageReply } from "@tabler/icons-react-native";
+import { IconMessageReply } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/primitives";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";

@@ -1,5 +1,6 @@
 import { PROJECT_PREVIEW_TAB } from "@eva/shared/projectPreview";
 import { ROUTINES_TAB } from "@eva/shared/projectView";
+import { isCodeOnlyTab } from "@/lib/components/sandbox/codeOnlyTabs";
 import {
   isTaskRouteSandboxTab,
   type TaskRouteSandboxTab,
@@ -123,19 +124,6 @@ export function projectTaskTabsTransition(
   }
 }
 
-const COORDINATOR_HIDDEN_TABS: ReadonlySet<string> = new Set([
-  "preview",
-  "browser",
-  "review",
-  "computer",
-  "editor",
-  "files",
-]);
-
-export function isCoordinatorHiddenTab(tab: string): boolean {
-  return COORDINATOR_HIDDEN_TABS.has(tab);
-}
-
 export type ProjectPanelTask<Task> =
   | { kind: "none" }
   | { kind: "loading" }
@@ -158,7 +146,7 @@ export function projectPanelTabs<
     case "none":
       return {
         active:
-          isCoordinatorHiddenTab(panelTab) || isProjectTaskTab(panelTab)
+          isCodeOnlyTab(panelTab) || isProjectTaskTab(panelTab)
             ? "tasks"
             : panelTab,
         leading: [

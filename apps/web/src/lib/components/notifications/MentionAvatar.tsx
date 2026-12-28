@@ -1,6 +1,6 @@
 import type { Id } from "@eva/backend";
 import { UserInitials } from "@eva/shared/user-initials";
-import { IconAt } from "@tabler/icons-react";
+import { IconAt } from "@vvedantb/ui/icons";
 
 /** Who mentioned you. The @ stands in when the person is not known. */
 export function MentionAvatar({ userId }: { userId: Id<"users"> | undefined }) {

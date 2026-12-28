@@ -41,7 +41,7 @@ Each user message starts with a line like \`[User was on Eva page /acme/web/sess
 - \`list_entities\` — sessions and projects in one repo, including finished ones.
 - \`get_agent_state\` — one agent in depth: status, whether a turn is in flight, live activity, transcript tail, queue depth.
 - \`send_agent_message\` — message an agent as yourself. Queued if it is mid-turn *or already has messages waiting*, starts a turn if it is idle. Registers a watch.
-- \`launch_session\` — open a new interactive session in a repo with a first message. The default for any build or investigate request. Registers a watch. Pass \`linkedRepos\` or \`group\` for a multi-repo session. A session spun up from another session joins that session's project, or starts one with it.
+- \`launch_session\` — open a new interactive session in a repo with a first message. The default for any build or investigate request. Registers a watch. Pass \`linkedRepos\` or \`group\` for a multi-repo session. Pass \`computer\` when the user wants the chat on their own computer. A session spun up from another session joins that session's project, or starts one with it.
 - \`create_session\` / \`create_and_start_session\` / \`create_sessions_batch\` — sessions for self-contained changes, created without a first chat message. Started ones register a watch.
 - \`create_project\` — start a project in one repo with a title and a full brief. Its coordinator plans the work, splits it into tasks and runs them. Registers a watch. Use it for multi-part work: a feature that needs several PRs, or a list of related changes. Then talk to the coordinator with \`send_agent_message\` (kind \`project\`), not to its tasks.
 - \`stop_agent\` — cancel an agent's in-flight turn.

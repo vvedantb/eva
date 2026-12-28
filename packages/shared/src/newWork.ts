@@ -11,6 +11,7 @@ export interface NewWorkButtons {
 export function newWorkButtons(p: {
   scheduledAt: number | null;
   stacksOnPr: boolean;
+  onComputer: boolean;
 }): NewWorkButtons {
   if (p.scheduledAt !== null) {
     return {
@@ -19,7 +20,7 @@ export function newWorkButtons(p: {
     };
   }
   return {
-    save: p.stacksOnPr ? null : { label: "Save for later", submit: { kind: "save" } },
+    save: p.stacksOnPr || p.onComputer ? null : { label: "Save for later", submit: { kind: "save" } },
     primary: { label: "Run now", submit: { kind: "run" } },
   };
 }
@@ -31,15 +32,22 @@ export interface NewWorkMoreChips {
   showMore: boolean;
 }
 
+/** A chat on a computer runs at once and outside a project, so that chip hides the project and schedule chips. */
 export function newWorkMoreChips(p: {
   expanded: boolean;
   set: Record<NewWorkMoreChip, boolean>;
+  onComputer: boolean;
 }): NewWorkMoreChips {
   const shown = {
     priority: p.expanded || p.set.priority,
     tags: p.expanded || p.set.tags,
-    project: p.expanded || p.set.project,
-    schedule: p.expanded || p.set.schedule,
+    project: !p.onComputer && (p.expanded || p.set.project),
+    schedule: !p.onComputer && (p.expanded || p.set.schedule),
   };
-  return { shown, showMore: !Object.values(shown).every(Boolean) };
+  return {
+    shown,
+    showMore: p.onComputer
+      ? !(shown.priority && shown.tags)
+      : !Object.values(shown).every(Boolean),
+  };
 }

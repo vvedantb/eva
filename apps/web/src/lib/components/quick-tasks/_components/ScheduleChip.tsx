@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconCalendarClock, IconX } from "@tabler/icons-react";
+import { IconCalendarClock, IconX } from "@vvedantb/ui/icons";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@vvedantb/ui";
 import dayjs from "@eva/shared/dates";
 import {

@@ -12,11 +12,7 @@ import {
   Spinner,
   usePromptInputAttachments,
 } from "@vvedantb/ui";
-import {
-  IconFile,
-  IconSparkles,
-  IconDatabase,
-} from "@tabler/icons-react";
+import { IconFile, IconSparkles, IconDatabase } from "@vvedantb/ui/icons";
 import type { MentionTextareaHandle } from "@/lib/components/chat/MentionTextarea";
 import {
   MentionRow,

@@ -4,14 +4,10 @@ import { v } from "convex/values";
 import { action } from "./_generated/server";
 import { resolveSandboxCredentials } from "./envVarResolver";
 import { getSandboxHandle } from "./_sandbox_runtime/helpers";
-import { unwrapVercelSandbox } from "./_sandbox/vercelProvider";
 import { ownerArg, resolveOwner } from "./_pty/owners";
-import { getActionRepoWithAccess } from "./functions";
+import { assertActionSandboxAccess } from "./functions";
 import { internal } from "./_generated/api";
-import {
-  connectVercelInteractive,
-  ensureVercelSharedTerminal,
-} from "./_pty/vercel";
+import { ensureSharedTerminal } from "./_pty/sharedTerminal";
 
 export const connectPty = action({
   args: {
@@ -46,7 +42,7 @@ export const connectPty = action({
     if (!identity) throw new Error("Not authenticated");
 
     const resolved = await resolveOwner(ctx, args.owner);
-    await getActionRepoWithAccess(ctx, resolved.repoId);
+    await assertActionSandboxAccess(ctx, resolved.repoId, resolved.sandboxId);
     if (resolved.isStoppingOrClosed) {
       throw new Error("Sandbox is not running. Start the sandbox first.");
     }
@@ -64,19 +60,15 @@ export const connectPty = action({
       resolved.repoId,
       resolved.sandboxId,
     );
-    const shared = await ensureVercelSharedTerminal(handle, args.ptyInstanceId);
-    const vercelSandbox = unwrapVercelSandbox(handle);
-    const { wsUrl, ptySessionId, authToken } = await connectVercelInteractive(
-      vercelSandbox,
-      shared.sessionName,
-    );
+    const shared = await ensureSharedTerminal(handle, args.ptyInstanceId);
+    const terminal = await handle.openTerminal();
     return {
-      wsUrl,
-      ptySessionId,
+      wsUrl: terminal.wsUrl,
+      ptySessionId: shared.sessionName,
       isNewPty: shared.isNewPty,
-      ptyProtocol: "vercel",
+      ptyProtocol: terminal.protocol,
       initialOutput: shared.initialOutput,
-      ptyAuthToken: authToken,
+      ptyAuthToken: terminal.authToken,
       sharedPtySessionName: shared.sessionName,
     };
   },
@@ -95,7 +87,7 @@ export const resizePty = action({
     if (!identity) throw new Error("Not authenticated");
 
     const resolved = await resolveOwner(ctx, args.owner);
-    await getActionRepoWithAccess(ctx, resolved.repoId);
+    await assertActionSandboxAccess(ctx, resolved.repoId, resolved.sandboxId);
     return null;
   },
 });
@@ -111,7 +103,7 @@ export const disconnectPty = action({
     if (!identity) throw new Error("Not authenticated");
 
     const resolved = await resolveOwner(ctx, args.owner);
-    await getActionRepoWithAccess(ctx, resolved.repoId);
+    await assertActionSandboxAccess(ctx, resolved.repoId, resolved.sandboxId);
     return null;
   },
 });

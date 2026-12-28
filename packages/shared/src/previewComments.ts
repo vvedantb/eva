@@ -310,9 +310,6 @@ export function nextPreviewSelectMode(mode: PreviewSelectMode, event: PreviewSel
   }
 }
 
-export const PREVIEW_SELECT_GLOW_SHADOW =
-  "inset 0 0 0 2px rgb(59 130 246 / 0.85), inset 0 0 28px 2px rgb(59 130 246 / 0.35)";
-
 export type PreviewCommentsView = { kind: "list" } | { kind: "thread"; id: string };
 
 export function previewThreadStep(ids: readonly string[], id: string, step: -1 | 1): string | null {

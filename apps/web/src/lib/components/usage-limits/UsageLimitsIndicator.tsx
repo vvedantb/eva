@@ -8,7 +8,7 @@ import {
   Sidebar,
   useCountUpDisplay,
 } from "@vvedantb/ui";
-import { chipSummary, snapshotsOf } from "@eva/shared/usageLimits";
+import { chipSummary, currentUsageEntries, snapshotsOf } from "@eva/shared/usageLimits";
 import { USAGE_TONE_TEXT_CLASS } from "./toneClasses";
 import { UsageBar } from "./UsageBar";
 import { UsageLimitsDetails } from "./UsageLimitsDetails";
@@ -18,10 +18,9 @@ import { useRefreshUsage } from "./useRefreshUsage";
 export function UsageLimitsIndicator() {
   const hideUsageDetails = useSimpleViewPart("usageDetails");
   const now = useQuantizedNow(60_000);
-  const entries = useHeldQuery(
-    api.usageLimits.getForViewer,
-    hideUsageDetails ? "skip" : { now },
-    "rail",
+  const entries = currentUsageEntries(
+    useHeldQuery(api.usageLimits.getForViewer, hideUsageDetails ? "skip" : {}, "rail"),
+    now,
   );
   const summary =
     entries === undefined ? undefined : chipSummary(snapshotsOf(entries), now);
@@ -74,7 +73,7 @@ export function UsageLimitsIndicator() {
       <PopoverContent
         side="right"
         align="end"
-        className="w-72 overflow-hidden p-0"
+        className="w-72 overflow-hidden p-0 sm:w-auto sm:min-w-72 sm:max-w-(--radix-popover-content-available-width) sm:overflow-x-auto"
       >
         <UsageLimitsDetails entries={entries} now={now} refreshing={pending} />
       </PopoverContent>

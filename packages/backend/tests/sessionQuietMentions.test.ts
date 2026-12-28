@@ -153,8 +153,11 @@ describe("a mention between people in a session chat", () => {
 
       await send(f, `${EVA} do what Tom says`);
       expect(await chatState(f)).toMatchObject({ quiet: 1, assistants: 1, turns: 1 });
-      const chat = await f.t.run((ctx) => ctx.db.get(f.chatId));
-      const prompt = chat?.pendingTurn?.prompt ?? "";
+      const { prompt } = await f.author.mutation(api.sessionWorkflow.claimPendingTurn, {
+        chatId: f.chatId,
+        model: DEFAULT_AI_MODEL,
+      });
+      if (!prompt) throw new Error("Expected a daemon turn");
       expect(prompt).toContain(PEOPLE_SAID_HEADING);
       expect(prompt).toContain("Ana Author, ");
       expect(prompt).toContain("can you check the copy?");

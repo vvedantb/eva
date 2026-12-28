@@ -6,12 +6,13 @@ import { DESKTOP_PORT, EDITOR_PORT } from "@eva/shared/sandboxPorts";
 import { isProjectSession, type WorkSession } from "./record";
 
 /**
- * What a session is: standalone work, a project session ("task"), a project
- * coordinator, a project preview or Manager Ave. Derived from the row by
- * `sessionOwner`.
+ * What a session is: standalone work, a chat that works on its person's computer
+ * itself, a project session ("task"), a project coordinator, a project preview or
+ * Manager Ave. Derived from the row by `sessionOwner`.
  */
 export type SessionOwner =
   | { kind: "standalone" }
+  | { kind: "computer" }
   | { kind: "task" }
   | { kind: "project"; projectId: Id<"projects"> }
   | { kind: "projectPreview"; projectId: Id<"projects"> }
@@ -27,7 +28,12 @@ export type OwnedSessionOwner = typeof ownedSessionOwnerValidator.type;
 
 type RoleFields = Pick<
   Doc<"sessions">,
-  "workStatus" | "projectId" | "coordinatorOf" | "previewOf" | "aveThreadOf"
+  | "workStatus"
+  | "projectId"
+  | "coordinatorOf"
+  | "previewOf"
+  | "aveThreadOf"
+  | "controlsComputer"
 >;
 
 /** What a session is (see `SessionOwner`). */
@@ -35,12 +41,14 @@ export function sessionOwner(session: RoleFields): SessionOwner {
   if (session.coordinatorOf !== undefined) return { kind: "project", projectId: session.coordinatorOf };
   if (session.previewOf !== undefined) return { kind: "projectPreview", projectId: session.previewOf };
   if (session.aveThreadOf !== undefined) return { kind: "ave", threadId: session.aveThreadOf };
+  if (session.controlsComputer === true) return { kind: "computer" };
   return isProjectSession(session) ? { kind: "task" } : { kind: "standalone" };
 }
 
 /** True for work outside any project: the Sessions list and Board rows. */
 export function isStandaloneSession(session: RoleFields): boolean {
-  return sessionOwner(session).kind === "standalone";
+  const { kind } = sessionOwner(session);
+  return kind === "standalone" || kind === "computer";
 }
 
 /** The session a chat or link names by kind. */
@@ -59,7 +67,8 @@ export async function findEntitySession(
 
 /**
  * The one rule for a read-only sandbox: a project coordinator's (plan
- * decision 6) and a project preview's, which only pulls its branch. Every GitHub token such a sandbox gets is read-only
+ * decision 6), a project preview's, which only pulls its branch, and those without
+ * a repo. Every GitHub token such a sandbox gets is read-only
  * (`mintSandboxGitToken`): the env token at create, the clone, the runner's
  * refresh (its VM token carries `EVA_READ_ONLY_GIT_CLAIM`) and the credential
  * helper (`sandboxGitCredentials.resolveCredentialRequest`).
@@ -68,6 +77,7 @@ export function isReadOnlySandboxOwner(owner: SessionOwner): boolean {
   return (
     owner.kind === "project" ||
     owner.kind === "projectPreview" ||
+    owner.kind === "computer" ||
     owner.kind === "ave"
   );
 }
@@ -78,7 +88,14 @@ export interface SessionSandboxProfile {
   runsServices: boolean;
   ports: readonly number[] | undefined;
   holdsRepo: boolean;
+  computerId?: Id<"computers">;
+  controlsComputer?: boolean;
 }
+
+const WITHOUT_SERVICES = {
+  runsServices: false,
+  ports: [EDITOR_PORT, DESKTOP_PORT],
+} as const;
 
 /**
  * A project coordinator only reads code (plan decision 22), and Manager Ave
@@ -90,19 +107,22 @@ export interface SessionSandboxProfile {
  * a project preview included, gets the app's size and its services.
  * Manager Ave's sandbox holds nothing of the Ave repo: no clone, GitHub token,
  * env vars or snapshot, only an empty local git workspace. Its users need no
- * access to that repo. Unknown owner: the default.
+ * access to that repo. The same goes for a chat that works on a computer itself,
+ * which has no repo. Unknown owner: the default.
  */
 export function sessionSandboxProfile(
   owner: SessionOwner | undefined,
 ): SessionSandboxProfile {
-  return owner?.kind === "project" || owner?.kind === "ave"
-    ? {
-        vcpus: COORDINATOR_VCPUS,
-        runsServices: false,
-        ports: [EDITOR_PORT, DESKTOP_PORT],
-        holdsRepo: owner.kind !== "ave",
-      }
-    : { vcpus: undefined, runsServices: true, ports: undefined, holdsRepo: true };
+  switch (owner?.kind) {
+    case "project":
+      return { ...WITHOUT_SERVICES, vcpus: COORDINATOR_VCPUS, holdsRepo: true };
+    case "ave":
+      return { ...WITHOUT_SERVICES, vcpus: COORDINATOR_VCPUS, holdsRepo: false };
+    case "computer":
+      return { ...WITHOUT_SERVICES, vcpus: undefined, holdsRepo: false, controlsComputer: true };
+    default:
+      return { vcpus: undefined, runsServices: true, ports: undefined, holdsRepo: true };
+  }
 }
 
 /**
@@ -120,14 +140,20 @@ export function canUseSessionSandbox(
   return repoAccess();
 }
 
-/** Throws unless the session is standalone work. */
+/** Throws unless the session is work outside any project. */
 export function assertStandaloneSession(
   session: RoleFields,
   action: string,
 ): void {
-  const owner = sessionOwner(session);
-  if (owner.kind !== "standalone") {
-    throw new Error(`A ${owner.kind}'s session cannot ${action}.`);
+  if (!isStandaloneSession(session)) {
+    throw new Error(`A ${sessionOwner(session).kind}'s session cannot ${action}.`);
+  }
+}
+
+/** Throws for a chat that works on a computer itself: it has no code, and only its person starts its work. */
+export function assertWorksOnCode(session: RoleFields, action: string): void {
+  if (sessionOwner(session).kind === "computer") {
+    throw new Error(`A chat that works on your computer itself cannot ${action}.`);
   }
 }
 
@@ -173,3 +199,11 @@ export type OwnerChat = {
   session: Doc<"sessions">;
   chat: Doc<"sessionChats">;
 };
+
+export function activeStandaloneSessions(db: DatabaseReader, repoId: Id<"githubRepos">) {
+  return db.query("sessions").withIndex("by_active_standalone", q =>
+    q.eq("repoId", repoId).eq("status", "active").eq("deletedAt", undefined)
+      .eq("archive.archivedAt", undefined).eq("projectId", undefined)
+      .eq("coordinatorOf", undefined).eq("previewOf", undefined).eq("aveThreadOf", undefined),
+  );
+}

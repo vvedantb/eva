@@ -19,7 +19,7 @@ import {
   SettingsEmptyState,
   ListEnter,
 } from "@vvedantb/ui";
-import { IconTrash, IconUsers } from "@tabler/icons-react";
+import { IconTrash, IconUsers } from "@vvedantb/ui/icons";
 import { UserInitials } from "@eva/shared/user-initials";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { AddTeamMemberDialog } from "./AddTeamMemberDialog";

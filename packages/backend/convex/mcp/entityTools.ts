@@ -151,6 +151,7 @@ Only entities you could already open in Eva are returned. The page is capped; "t
             kind,
             status,
             limit,
+            seesPrivate: credentials.seesPrivate,
           },
         );
 

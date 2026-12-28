@@ -14,7 +14,7 @@ import {
   Surface,
   Markdown,
 } from "@vvedantb/ui";
-import { IconSparkles } from "@tabler/icons-react";
+import { IconSparkles } from "@vvedantb/ui/icons";
 import dayjs from "dayjs";
 import { ReportVideo } from "@/lib/components/ReportVideo";
 import {

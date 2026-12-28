@@ -9,7 +9,7 @@ import {
   HoverCardTrigger,
   LoadingState,
 } from "@vvedantb/ui";
-import { IconGitPullRequest, IconX } from "@tabler/icons-react";
+import { IconGitPullRequest, IconX } from "@vvedantb/ui/icons";
 import type { PrState } from "@eva/shared";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import { DynamicLink } from "@/lib/components/DynamicLink";
@@ -25,6 +25,7 @@ import {
   type SessionMenuSession,
 } from "@/lib/components/sidebar/SessionMenuItems";
 import type { TabGroupColor } from "@/lib/components/sidebar/session-tabs/tabGroupColors";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 export const TAB_PREFERRED_WIDTH_REM = 14;
 
@@ -39,6 +40,7 @@ interface ChromeTabSession extends SessionMenuSession {
 }
 
 export interface SessionChromeTabProps {
+  repo: RepoWithLogo;
   session: ChromeTabSession;
   href: string;
   isSelected: boolean;
@@ -51,6 +53,7 @@ export interface SessionChromeTabProps {
 }
 
 export function SessionChromeTab({
+  repo,
   session,
   href,
   isSelected,
@@ -193,6 +196,7 @@ export function SessionChromeTab({
         className="w-64 p-3"
       >
         <SessionHoverCardBody
+          app={repo}
           title={session.title}
           sessionId={session._id}
           createdAt={session._creationTime}

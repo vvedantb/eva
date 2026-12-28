@@ -20,7 +20,8 @@ export function repoTileSlot(seed: string): RepoTileSlot {
 }
 
 export function appLeafName(app: { name: string; rootDirectory?: string }): string {
-  return app.rootDirectory?.split("/").pop() ?? app.name;
+  const leaf = app.rootDirectory?.trim().replace(/\/+$/, "").split("/").pop();
+  return leaf || app.name;
 }
 
 export function groupByGithubRepo<T extends { owner: string; name: string }>(repos: T[]): T[][] {

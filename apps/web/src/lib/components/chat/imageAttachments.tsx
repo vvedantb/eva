@@ -1,7 +1,7 @@
 import { type Id } from "@eva/backend";
 import { cn, usePromptInputAttachments, toast } from "@vvedantb/ui";
 import type { PromptInputMessage } from "@vvedantb/ui";
-import { IconX } from "@tabler/icons-react";
+import { IconX } from "@vvedantb/ui/icons";
 import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
 import {

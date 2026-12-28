@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { PREVIEW_ORIGIN_PATTERN } from "@eva/shared/previewOrigin";
 import {
   extractFunctionSource,
   previewProxySource,
@@ -39,7 +40,7 @@ const resolveRouteWithReferer: (
 
 const locationFactory = new Function(
   [
-    'const VERCEL_HOST_SUFFIX = ".vercel.run";',
+    `const PREVIEW_ORIGIN_RE = new RegExp(${JSON.stringify(PREVIEW_ORIGIN_PATTERN.source)});`,
     extractFunctionSource("function rewriteLocationHeader(value, route) {"),
     "return rewriteLocationHeader;",
   ].join("\n\n"),

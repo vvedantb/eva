@@ -1,5 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import type { IconProps } from "@tabler/icons-react-native";
+import type { IconProps } from "@vvedantb/native-ui/icons";
 import type { ComponentType } from "react";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { View } from "react-native";

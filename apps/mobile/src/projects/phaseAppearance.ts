@@ -6,7 +6,7 @@ import {
   type ProjectTone,
 } from "@eva/shared/projectStatus";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconAlertTriangle, IconCircleX } from "@tabler/icons-react-native";
+import { IconAlertTriangle, IconCircleX } from "@vvedantb/native-ui/icons";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import type { Scheme } from "@/ui/theme";
 

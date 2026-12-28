@@ -13,7 +13,7 @@ import {
 import { previewCommentsTokenCaller } from "./_auth/previewCommentsToken";
 import { cursorColor, cursorData, cursorFields } from "./_presence/cursor";
 import { loadSessionChat } from "./_sessionChats/helpers";
-import { hasRepoAccess, normalizeIdOrThrow } from "./functions";
+import { normalizeIdOrThrow, hasSessionAccess } from "./functions";
 
 const presence = new Presence(components.presence);
 
@@ -33,7 +33,7 @@ async function viewerOf(ctx: QueryCtx | MutationCtx, token: string) {
   const caller = await previewCommentsTokenCaller(ctx.db, token);
   if (!caller) return null;
   const chat = await loadSessionChat(ctx.db, caller.chatId);
-  if (!chat || !(await hasRepoAccess(ctx.db, chat.session.repoId, caller.userId))) {
+  if (!chat || !(await hasSessionAccess(ctx.db, chat.session, caller.userId))) {
     return null;
   }
   return caller;

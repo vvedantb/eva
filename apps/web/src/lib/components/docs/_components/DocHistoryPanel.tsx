@@ -3,7 +3,7 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { cn, Button, RelativeDateTime, ListEnter } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
-import { IconX } from "@tabler/icons-react";
+import { IconX } from "@vvedantb/ui/icons";
 import { DOC_SIDE_PANEL_CLASS } from "./docSidePanel";
 
 export function DocHistoryPanel({

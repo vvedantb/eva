@@ -1,5 +1,3 @@
-import { SANDBOX_REGION } from "./vercelRegion";
-
 export const DRIVE_MOUNT_PATH = "/eva-drive";
 
 export const DRIVE_CACHE_ROOT = "/eva-cache";
@@ -43,34 +41,19 @@ export type DriveCacheRole =
   | typeof DRIVE_CACHE_READER;
 
 /**
- * Drive name for a repo's cache. Names are unique per Vercel project, and
- * `repoId` is a stable Convex id, so this is the natural key. Prefixed so the
- * drives are identifiable in the Vercel dashboard alongside non-eva drives.
- *
- * The region is part of the name because a Drive is pinned to the region it
- * was created in, and a name can exist in one region only. The first Drives
- * were created in iad1 (2026-10-06); sandboxes moved to cdg1 the next day, and
- * from then on every `getOrCreate` failed with "409 already exists in a
- * different region", so no sandbox mounted its Drive. With the region in
- * the name, each region has its own Drive, and a move of
- * {@link SANDBOX_REGION} creates a new Drive instead of failing.
- */
-export function driveCacheName(repoId: string): string {
-  return `eva-${SANDBOX_REGION}-${repoId}`;
-}
-
-/**
  * Environment that points the three package managers at {@link DRIVE_CACHE_ROOT}.
  *
- * `npm_config_*` (lower-case) is the form npm itself exports to lifecycle
- * scripts, and both npm and pnpm read it, so it survives nested invocations
- * that a CLI flag would not. pnpm's store is `store-dir`; npm has no store and
- * ignores the key.
+ * Environment variables survive nested invocations that a CLI flag would not.
+ * npm (and pnpm before 11) reads `npm_config_*`, while pnpm 11+ needs
+ * `pnpm_config_*`, so both are set. pnpm's store is `store-dir`; npm has no
+ * store and ignores the key.
  */
 export const DRIVE_CACHE_ENV: Record<string, string> = {
   npm_config_cache: `${DRIVE_CACHE_ROOT}/npm`,
   npm_config_store_dir: `${DRIVE_CACHE_ROOT}/pnpm-store`,
   npm_config_cache_dir: `${DRIVE_CACHE_ROOT}/pnpm-metadata`,
+  pnpm_config_store_dir: `${DRIVE_CACHE_ROOT}/pnpm-store`,
+  pnpm_config_cache_dir: `${DRIVE_CACHE_ROOT}/pnpm-metadata`,
   YARN_CACHE_FOLDER: `${DRIVE_CACHE_ROOT}/yarn`,
 };
 
@@ -92,7 +75,7 @@ export const DRIVE_CACHE_ENV: Record<string, string> = {
  */
 export function driveCacheSetupScript(): string {
   const probe = `${DRIVE_MOUNT_PATH}/.eva-write-probe`;
-  const cacheDirs = Object.values(DRIVE_CACHE_ENV).join(" ");
+  const cacheDirs = [...new Set(Object.values(DRIVE_CACHE_ENV))].join(" ");
   return [
     `sudo mkdir -p ${DRIVE_CACHE_ROOT} 2>/dev/null || true`,
     `if mountpoint -q ${DRIVE_CACHE_ROOT} 2>/dev/null; then exit 0; fi`,

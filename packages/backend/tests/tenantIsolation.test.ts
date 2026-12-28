@@ -1,3 +1,4 @@
+import { joinActivity } from "@eva/shared/liveActivity";
 import { convexTest } from "convex-test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
@@ -274,14 +275,15 @@ describe("live agent output follows the entity's read rule", () => {
         `pr-recap:${f.docId}`,
         String(f.docId),
       ];
+      const secretOutput = "secret output".repeat(400);
       const secretSteps = JSON.stringify(
-        Array.from({ length: 8 }, () => ({ type: "tool", label: "secret" })),
+        Array.from({ length: 32 }, () => ({ type: "tool", label: "secret" })),
       );
       for (const entityId of streamIds) {
         await f.t.mutation(internal.streaming.internalSet, {
           entityId,
           currentActivity: secretSteps,
-          currentContent: "secret output",
+          currentContent: secretOutput,
         });
       }
       for (const entityId of streamIds) {
@@ -292,24 +294,30 @@ describe("live agent output follows the entity's read rule", () => {
         expect(
           (await f.mate.query(api.streaming.get, { entityId }))?.currentContent,
           entityId,
-        ).toBe("secret output");
+        ).toBe(secretOutput);
 
         expect(
           await f.stranger.query(api.streaming.live, { entityId }),
           entityId,
         ).toBeNull();
         const live = await f.mate.query(api.streaming.live, { entityId });
-        expect(live?.currentContent, entityId).toBe("secret output");
-        const chunkId = live?.chunkIds[0];
-        if (!chunkId) throw new Error(`${entityId} stored no chunk`);
-        expect(
-          await f.stranger.query(api.streaming.steps, { chunkId }),
-          entityId,
-        ).toBeNull();
-        expect(
-          await f.mate.query(api.streaming.steps, { chunkId }),
-          entityId,
-        ).toBe(secretSteps);
+        if (!live) throw new Error("Missing stream");
+        expect(live.contentChunkIds.length).toBeGreaterThan(0);
+        const text = [];
+        for (const chunkId of live.contentChunkIds) {
+          expect(await f.stranger.query(api.streaming.steps, { chunkId })).toBeNull();
+          text.push(await f.mate.query(api.streaming.steps, { chunkId }));
+        }
+        expect(text.join("") + live.currentContent).toBe(secretOutput);
+        expect(live?.chunkIds.length).toBe(4);
+        const steps: string[] = [];
+        for (const chunkId of live?.chunkIds ?? []) {
+          expect(await f.stranger.query(api.streaming.steps, { chunkId })).toBeNull();
+          const chunk = await f.mate.query(api.streaming.steps, { chunkId });
+          if (!chunk) throw new Error("Missing live output");
+          steps.push(chunk);
+        }
+        expect(joinActivity(steps, live?.tail ?? "[]")).toBe(secretSteps);
       }
     },
     TIMEOUT_MS,

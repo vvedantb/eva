@@ -17,7 +17,7 @@ import {
 import { useMutation, useAction } from "convex/react";
 import { api } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
-import { IconAlertCircle } from "@tabler/icons-react";
+import { IconAlertCircle } from "@vvedantb/ui/icons";
 import { catchMutationError, mutationError } from "@/lib/utils/mutationToast";
 
 interface ImportLinearModalProps {

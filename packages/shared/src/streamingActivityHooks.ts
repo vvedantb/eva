@@ -1,6 +1,6 @@
 // oxlint-disable-next-line vvedantb/no-manual-memo -- The compiler skips a hook made in a factory, and useQueries loops on an unstable argument.
 import { useMemo, useState } from "react";
-import { api, type Id } from "@eva/backend";
+import { api } from "@eva/backend";
 import type {
   RequestForQueries,
   useQueries as convexUseQueries,
@@ -11,20 +11,31 @@ import { joinActivity } from "./liveActivity";
 
 type LiveRow = Omit<
   NonNullable<FunctionReturnType<typeof api.streaming.live>>,
-  "chunkIds"
-> & { chunkIds: readonly string[] };
+  "chunkIds" | "contentChunkIds"
+> & { chunkIds: readonly string[]; contentChunkIds: readonly string[] };
 type ChunkResults = ReturnType<typeof convexUseQueries>;
 type StreamingActivity = FunctionReturnType<typeof api.streaming.get>;
 
 function chunkQueries(
-  chunkIds: ReadonlyArray<Id<"streamingActivityChunks">> | undefined,
+  chunkIds: NonNullable<FunctionReturnType<typeof api.streaming.live>>["chunkIds"],
 ): RequestForQueries {
   return Object.fromEntries(
-    (chunkIds ?? []).map((chunkId) => [
+    chunkIds.map((chunkId) => [
       chunkId,
       { query: api.streaming.steps, args: { chunkId } },
     ]),
   );
+}
+
+function loadedChunks(ids: readonly string[], results: ChunkResults) {
+  const chunks: string[] = [];
+  for (const id of ids) {
+    const chunk = results[id];
+    if (chunk instanceof Error) throw chunk;
+    if (typeof chunk !== "string") return undefined;
+    chunks.push(chunk);
+  }
+  return chunks;
 }
 
 /** The whole live output, or undefined until every chunk in it has loaded. */
@@ -33,16 +44,12 @@ export function assembleActivity(
   results: ChunkResults,
 ): StreamingActivity | undefined {
   if (!live) return live;
-  const chunks: string[] = [];
-  for (const chunkId of live.chunkIds) {
-    const chunk = results[chunkId];
-    if (chunk instanceof Error) throw chunk;
-    if (typeof chunk !== "string") return undefined;
-    chunks.push(chunk);
-  }
+  const steps = loadedChunks(live.chunkIds, results);
+  const text = loadedChunks(live.contentChunkIds, results);
+  if (!steps || !text) return undefined;
   return {
-    currentActivity: joinActivity(chunks, live.tail),
-    currentContent: live.currentContent,
+    currentActivity: joinActivity(steps, live.tail),
+    currentContent: text.join("") + live.currentContent,
     pendingQuestion: live.pendingQuestion,
   };
 }
@@ -65,7 +72,11 @@ export function streamingActivityHooks({
   ): StreamingActivity | undefined {
     const live = useQuery(api.streaming.live, entityId ? { entityId } : "skip");
     const chunkIds = live?.chunkIds;
-    const queries = useMemo(() => chunkQueries(chunkIds), [chunkIds]);
+    const contentIds = live?.contentChunkIds;
+    const queries = useMemo(
+      () => chunkQueries([...(chunkIds ?? []), ...(contentIds ?? [])]),
+      [chunkIds, contentIds],
+    );
     const results = useQueries(queries);
     const [shown, setShown] = useState(() => ({
       entityId,

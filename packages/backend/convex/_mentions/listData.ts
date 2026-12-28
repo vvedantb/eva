@@ -2,7 +2,7 @@ import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { v } from "convex/values";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { authQuery, hasRepoAccess } from "../functions";
+import { authQuery, hasRepoAccess, isPrivateToSomeoneElse } from "../functions";
 import { archivedProjectIds, filterLiveTasks } from "../numId";
 import { listRepoSessionsByArchive } from "../_sessions/archive";
 import { isProjectSession, isStandaloneWork } from "../_sessions/record";
@@ -13,6 +13,7 @@ import {
   gatherAccessibleRepos,
   repoDisplayLabel,
 } from "../_githubRepos/helpers";
+import { resolveLogoUrl } from "../_githubRepos/logo";
 import { OPEN_TASK_STATUSES } from "../_validators/enums";
 import type { TaskStatus } from "@eva/shared/taskMeta";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
@@ -334,8 +335,29 @@ export const searchOtherRepos = authQuery({
  */
 export const getEntity = authQuery({
   args: { id: v.string() },
-  returns: v.union(entityValidator, v.null()),
-  handler: (ctx, args) => readableEntity(ctx.db, args.id, ctx.userId),
+  returns: v.union(
+    v.object({
+      ...entityValidator.fields,
+      app: v.object({
+        name: v.string(),
+        logoUrl: v.union(v.string(), v.null()),
+      }),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const entity = await readableEntity(ctx.db, args.id, ctx.userId);
+    if (!entity) return null;
+    const repo = await ctx.db.get(entity.repoId);
+    if (!repo) return null;
+    return {
+      ...entity,
+      app: {
+        name: repoDisplayLabel(repo),
+        logoUrl: await resolveLogoUrl(ctx.storage, repo),
+      },
+    };
+  },
 });
 
 /** `getEntity` for `userId`; `inRepo` limits it to one repo's entities. */
@@ -482,7 +504,9 @@ export const getEntityByPath = authQuery({
       return null;
     }
     const row = await findByNumId(ctx.db, args.section, repo._id, args.numId);
-    return row ? { repoId: repo._id, entityId: row._id } : null;
+    if (!row) return null;
+    if (("computerId" in row || "aveThreadOf" in row) && isPrivateToSomeoneElse(row, ctx.userId)) return null;
+    return { repoId: repo._id, entityId: row._id };
   },
 });
 

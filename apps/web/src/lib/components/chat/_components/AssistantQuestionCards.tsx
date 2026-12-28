@@ -1,6 +1,6 @@
 import { createContext, useContext, useState } from "react";
 import { isOpenQuestionStep } from "@eva/shared/pendingQuestion";
-import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
+import { IconChevronLeft, IconChevronRight } from "@vvedantb/ui/icons";
 import { ActivityQuestionCard, Button } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
 

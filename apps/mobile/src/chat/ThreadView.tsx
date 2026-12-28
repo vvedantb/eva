@@ -16,7 +16,7 @@ import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { Button, EmptyState, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { IconArrowBackUp, IconArrowUpRight, IconMessages } from "@tabler/icons-react-native";
+import { IconArrowBackUp, IconArrowUpRight, IconMessages } from "@vvedantb/native-ui/icons";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { type ReactNode, useState } from "react";

@@ -1,3 +1,4 @@
+import { lostActivityContext } from "../_messages/activityLog";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { getAIModelProvider } from "../_validators/aiModels";
@@ -20,7 +21,6 @@ export const TABLE_UNCHANGED_LINE =
 export const BOTH_UNCHANGED_LINE =
   'Summary and task table unchanged since your last turn: use the copies earlier in this conversation. If you cannot see them, call get_eva_doc for the summary and list_agents with scope "project" for the tasks.';
 
-const CONTEXT_LOSS_NOTICES = ["Context compacted", "Earlier context lost"];
 const ASSISTANT_ROWS_SCANNED = 30;
 
 export function fingerprint(text: string): string {
@@ -56,10 +56,7 @@ export async function heldContext(
     )
     .take(ASSISTANT_ROWS_SCANNED);
   if (replies.length === ASSISTANT_ROWS_SCANNED) return undefined;
-  const lostContext = replies.some((reply) =>
-    CONTEXT_LOSS_NOTICES.some((notice) => reply.activityLog?.includes(notice)),
-  );
-  if (lostContext) return undefined;
+  if (replies.some(lostActivityContext)) return undefined;
   const { fromTime: _fromTime, ...hashes } = held;
   return getAIModelProvider(model) === "claude"
     ? hashes
@@ -127,13 +124,10 @@ export function childContextBlocks(
 export async function deliveredContext(
   ctx: QueryCtx,
   delivered: HeldContext | undefined,
-  turnId: Id<"turns"> | undefined,
+  placeholderMessageId: Id<"messages"> | undefined,
 ): Promise<Pick<Doc<"sessionChats">, "coordinatorContext">> {
   if (delivered === undefined) return { coordinatorContext: undefined };
-  const turn = turnId === undefined ? null : await ctx.db.get(turnId);
-  const reply = turn?.placeholderMessageId
-    ? await ctx.db.get(turn.placeholderMessageId)
-    : null;
+  const reply = placeholderMessageId ? await ctx.db.get(placeholderMessageId) : null;
   return {
     coordinatorContext: { ...delivered, fromTime: reply?._creationTime ?? 0 },
   };

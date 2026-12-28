@@ -10,7 +10,7 @@ import {
   CommandItem,
   CrossfadeIconSlot,
 } from "@vvedantb/ui";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck } from "@vvedantb/ui/icons";
 import { PriorityIcon } from "./PriorityIcon";
 import { PRIORITY_LABELS, PRIORITY_ORDER, type Priority } from "./priorityMeta";
 

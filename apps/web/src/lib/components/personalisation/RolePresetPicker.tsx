@@ -1,5 +1,5 @@
 import { PERSONALISATION_PRESETS } from "@eva/backend";
-import { IconBriefcase, IconCode, IconBrush } from "@tabler/icons-react";
+import { IconBriefcase, IconCode, IconBrush } from "@vvedantb/ui/icons";
 import { cn, ListEnter } from "@vvedantb/ui";
 
 const PRESET_ICONS = {

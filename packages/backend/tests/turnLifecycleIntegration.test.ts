@@ -1,3 +1,6 @@
+import { stageCompletionActivity } from "../convex/_sessions/workflow";
+import { fullActivity } from "../convex/_messages/activityLog";
+import { openActivity } from "../convex/_chat/openActivity";
 import { TURN_BACKSTOP_ERROR, TURN_BACKSTOP_MS } from "@eva/shared/agentTurnLimits";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
@@ -5,6 +8,7 @@ import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import {
   acquireTurnLease,
+  closeTurn,
   graceExpiredTurnLease,
   openSessionChatTurn,
   openTurn,
@@ -66,15 +70,69 @@ async function createSessionFixture() {
       model: "claude:sonnet",
       repoId,
     });
-    return { sessionId, chatId, placeholderMessageId, turnId };
+    return { sessionId, chatId, placeholderMessageId, turnId, userId };
   });
   return { t, ...ids };
 }
 
 describe("turn lifecycle integration", () => {
+  test("the workflow transfers one large log to the reply and ignores a replay", async () => {
+    const { t, turnId, chatId, placeholderMessageId } = await createSessionFixture();
+    const log = JSON.stringify([{ type: "bash", output: { text: "x".repeat(80_000) } }]);
+    const staged = await t.run(async (ctx) => {
+      const turn = await ctx.db.get(turnId);
+      if (!turn) throw new Error("missing turn");
+      return stageCompletionActivity(ctx, turn, log);
+    });
+    expect(JSON.stringify(staged).length).toBeLessThan(200);
+    const args = { ...staged, chatId, turnId, success: true, error: null, result: "done" };
+    await t.mutation(internal.sessionWorkflow.saveResult, args);
+    await t.mutation(internal.sessionWorkflow.saveResult, { ...args, result: "duplicate" });
+    await t.run(async ({ db }) => {
+      const message = await db.get(placeholderMessageId);
+      if (!message) throw new Error("missing reply");
+      expect(message.content).toBe("done");
+      expect(message.foldedActivity?.id).toBe(staged.stagedActivityId);
+      expect(await fullActivity(db, message)).toBe(log);
+      expect((await db.query("messageActivityLogs").collect()).length).toBe(1);
+      expect((await db.get(turnId))?.pendingActivity).toBeUndefined();
+    });
+  });
+
+  test("cancelling before save releases the staged log and rejects a late reply", async () => {
+    const { t, turnId, chatId, placeholderMessageId } = await createSessionFixture();
+    const log = JSON.stringify([{ type: "bash", output: { text: "x".repeat(10_000) } }]);
+    const staged = await t.run(async (ctx) => {
+      const turn = await ctx.db.get(turnId);
+      if (!turn) throw new Error("missing turn");
+      const staged = await stageCompletionActivity(ctx, turn, log);
+      await closeTurn(ctx, turn, "cancelled");
+      return staged;
+    });
+    await t.mutation(internal.sessionWorkflow.saveResult, {
+      ...staged, chatId, turnId, success: true, error: null, result: "late",
+    });
+    await t.run(async ({ db }) => {
+      expect(await db.query("messageActivityLogs").first()).toBeNull();
+      expect((await db.get(placeholderMessageId))?.content).toBe("");
+    });
+  });
+
+  test("only turns needing a fresh prompt return one in the workflow journal", async () => {
+    const { t, chatId, userId } = await createSessionFixture();
+    const args = { chatId, userId, model: "claude:sonnet" as const };
+    const ready = await t.query(internal.sessionWorkflow.getSessionData, args);
+    const rebuilt = await t.query(internal.sessionWorkflow.getSessionData, { ...args, message: "new instructions" });
+    expect(ready.prompt).toBeUndefined();
+    expect(rebuilt.prompt).toContain("new instructions");
+    expect(ready.branchName).toBe(rebuilt.branchName);
+  });
+
   test("queued workflow start rollback closes its Turn and removes its placeholder", async () => {
-    const { t, chatId, placeholderMessageId, turnId } =
+    const { t, chatId, sessionId, placeholderMessageId, turnId } =
       await createSessionFixture();
+    const activity = () => t.run(({ db }) => openActivity(db, { sessionId }));
+    expect((await activity()).map(row => row.entityId)).toEqual([chatId]);
 
     await t.run(
       async (ctx) =>
@@ -89,6 +147,7 @@ describe("turn lifecycle integration", () => {
       turn: await ctx.db.get(turnId),
       placeholder: await ctx.db.get(placeholderMessageId),
     }));
+    expect(await activity()).toEqual([]);
     expect(rows.turn?.open).toBe(false);
     expect(rows.turn?.state).toBe("error");
     expect(rows.placeholder).toBeNull();

@@ -9,7 +9,7 @@ import {
   IconPlayerStop,
   IconSparkles,
   IconVideo,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { ReportVideo } from "@/lib/components/ReportVideo";
 import { useStreamingActivity } from "@/lib/hooks/useStreamingActivity";
 import { catchMutationError } from "@/lib/utils/mutationToast";

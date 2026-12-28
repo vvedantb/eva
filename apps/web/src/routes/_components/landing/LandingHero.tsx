@@ -1,5 +1,5 @@
 import { SignInButton, SignUpButton } from "@clerk/react";
-import { IconBrandGithub } from "@tabler/icons-react";
+import { IconBrandGithub } from "@vvedantb/ui/icons";
 import { Button } from "@vvedantb/ui";
 import { LandingTaskDetailMock } from "../LandingTaskDetailMock";
 import { EVA_GITHUB_URL, LANDING_AGENTS, LANDING_HERO } from "./landingContent";
@@ -16,13 +16,8 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
 
   return (
     // design-check-ignore-next-line — Lutz Ultra Silk hero base matches reference fade to #060606
-    <section className="relative -mt-[4.25rem] overflow-x-clip pb-16 sm:-mt-[4.5rem] sm:pb-24 dark:bg-[#060606]">
+    <section className="relative -mt-[4.25rem] overflow-x-clip pb-16 sm:-mt-[4.5rem] sm:pb-24 bg-[#060606]">
       <LandingUltraSilkBackdrop />
-
-      <div
-        aria-hidden
-        className="landing-atmosphere landing-grain pointer-events-none absolute inset-0 z-0 dark:hidden"
-      />
 
       <div className="relative z-10 flex flex-col items-center px-5 pt-[calc(7rem+4.25rem)] text-center sm:px-8 sm:pt-[calc(8rem+4.5rem)] lg:px-10">
         <h1 className="landing-hero-headline max-w-4xl text-balance text-4xl text-foreground [text-shadow:0_2px_30px_rgba(0,0,0,0.4)] sm:text-5xl md:text-6xl lg:text-[4.5rem]">
@@ -91,12 +86,12 @@ export function LandingHero({ compact = false }: LandingHeroProps) {
 function LandingHeroCompact() {
   return (
     <section className="relative px-5 py-20 text-center sm:px-8 sm:py-28">
-      <h1 className="landing-hero-headline mx-auto max-w-3xl text-balance text-3xl text-foreground sm:text-4xl md:text-5xl">
+      <h1 className="landing-hero-headline mx-auto max-w-3xl text-balance text-3xl text-foreground [text-shadow:0_2px_30px_rgba(0,0,0,0.4)] sm:text-4xl md:text-5xl">
         Think it. Sleep on it.
         <br />
         Eva gets it done.
       </h1>
-      <p className="mx-auto mt-4 max-w-lg text-pretty text-base text-muted-foreground">
+      <p className="mx-auto mt-4 max-w-lg text-pretty text-base text-foreground/90 [text-shadow:0_1px_14px_rgba(6,6,6,0.9),0_1px_3px_rgba(6,6,6,0.85)]">
         {LANDING_HERO.compactLede}
       </p>
       <div className="mt-7 flex justify-center">

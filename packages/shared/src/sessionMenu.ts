@@ -28,9 +28,17 @@ export function sessionMenuActions(session: {
   hasUnpushedWork?: boolean;
   boardAction?: BoardAction | null;
   workStatus?: string;
+  computerId?: string;
+  controlsComputer?: boolean;
 }): SessionMenuAction[][] {
-  const showGit = !session.hideGit;
-  const main: SessionMenuAction[] = ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"];
+  const showGit = !session.hideGit && session.controlsComputer !== true;
+  const main: SessionMenuAction[] = [
+    "rename",
+    "regenerateTitle",
+    ...(session.controlsComputer ? [] : (["fork"] as const)),
+    "copyTitle",
+    "copyLink",
+  ];
   if (showGit && session.branchName) main.push("copyBranchName");
   const pr: SessionMenuAction[] = [];
   if (session.hasUnpushedWork) pr.push("commitPush");
@@ -38,15 +46,24 @@ export function sessionMenuActions(session: {
   if (showGit && canSendSessionForReview(session)) pr.push("sendForReview");
   const last: SessionMenuAction[] = [session.archived ? "reopen" : "markDone"];
   if (session.workStatus === "todo") last.push("delete");
-  const move: SessionMenuAction[] = session.archived ? [] : ["addToProject", "groupIntoProject"];
+  const move: SessionMenuAction[] = canJoinProject(session) ? ["addToProject", "groupIntoProject"] : [];
   if (session.boardAction === "add") move.push("addToBoard");
   if (session.boardAction === "remove") move.push("removeFromBoard");
   const groups: SessionMenuAction[][] = [main, pr, move, last];
   return groups.filter((group) => group.length > 0);
 }
 
-export function canSendSessionForReview(session: { branchName?: string; prState?: PrState }): boolean {
-  if (!session.branchName) return false;
+/** A chat on a computer is private to its person, so it stays out of projects. */
+export function canJoinProject(session: { archived: boolean; computerId?: string }): boolean {
+  return !session.archived && session.computerId === undefined;
+}
+
+export function canSendSessionForReview(session: {
+  branchName?: string;
+  prState?: PrState;
+  controlsComputer?: boolean;
+}): boolean {
+  if (!session.branchName || session.controlsComputer === true) return false;
   return session.prState === undefined || session.prState === "draft";
 }
 

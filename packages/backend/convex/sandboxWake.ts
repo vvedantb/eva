@@ -1,3 +1,4 @@
+import { PREVIEW_ORIGIN_PATTERN } from "@eva/shared/previewOrigin";
 import { measureServer } from "./_measure";
 import { v, type Infer } from "convex/values";
 import { api, internal } from "./_generated/api";
@@ -11,7 +12,7 @@ import {
 } from "./_generated/server";
 import { BG_HEAL_MIN_INTERVAL_MS } from "./sandboxHeal";
 import { findSandboxOwnerBySandboxId } from "./_sandbox/owner";
-import { authQuery, hasRepoAccess } from "./functions";
+import { authQuery, hasRepoAccess, isPrivateToSomeoneElse } from "./functions";
 import type { PreviewWakeKind } from "@eva/shared/previewWake";
 import { previewWakeKindValidator } from "./_validators/enums";
 import { awaitSandboxActive } from "./mcp/orchestratorDelivery";
@@ -70,7 +71,8 @@ export const getWakeTarget = authQuery({
     if (!target) return null;
     if (target.kind === "session") {
       const session = await ctx.db.get(target.id);
-      return session ? await sessionWakeView(ctx, ctx.userId, session) : null;
+      if (!session || isPrivateToSomeoneElse(session, ctx.userId)) return null;
+      return await sessionWakeView(ctx, ctx.userId, session);
     }
     const project = await ctx.db.get(target.projectId);
     if (!project) return null;
@@ -181,7 +183,7 @@ export const rememberOrigin = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    if (!/^https:\/\/[a-z0-9-]+\.vercel\.run$/.test(args.origin)) return null;
+    if (!PREVIEW_ORIGIN_PATTERN.test(args.origin)) return null;
     const now = Date.now();
     const prior = await ctx.db
       .query("previewOrigins")
@@ -240,6 +242,7 @@ async function readPreviewAccess(
   ]);
   if (!allowed || (sandboxId !== undefined && owner?.doc.repoId !== repoId))
     return null;
+  if (owner && isPrivateToSomeoneElse(owner.doc, userId)) return null;
   const now = Date.now();
   return {
     origin:

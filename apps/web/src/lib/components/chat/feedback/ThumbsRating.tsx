@@ -9,13 +9,11 @@ import {
   Textarea,
   toast,
 } from "@vvedantb/ui";
-import {
-  IconThumbDown,
-  IconThumbDownFilled,
-  IconThumbUp,
-  IconThumbUpFilled,
-} from "@tabler/icons-react";
+import { IconThumbDown, IconThumbUp, solid } from "@vvedantb/ui/icons";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
+
+const IconThumbDownSolid = solid(IconThumbDown);
+const IconThumbUpSolid = solid(IconThumbUp);
 
 const PROMPTS: Record<FeedbackSentiment, string> = {
   positive: "What went well? (optional)",
@@ -32,8 +30,8 @@ const SENTIMENTS: FeedbackSentiment[] = ["positive", "negative"];
 type Draft = { sentiment: FeedbackSentiment; text: string } | null;
 
 export function thumbIcon(sentiment: FeedbackSentiment, active: boolean) {
-  if (sentiment === "positive") return active ? IconThumbUpFilled : IconThumbUp;
-  return active ? IconThumbDownFilled : IconThumbDown;
+  if (sentiment === "positive") return active ? IconThumbUpSolid : IconThumbUp;
+  return active ? IconThumbDownSolid : IconThumbDown;
 }
 
 export function useRatingDraft({

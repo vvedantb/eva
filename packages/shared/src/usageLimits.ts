@@ -35,7 +35,28 @@ export function snapshotsOf(
 
 const WARNING_UTILIZATION = 80;
 const DANGER_UTILIZATION = 95;
-const USAGE_READING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export const USAGE_LIMIT_READING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+export function isUsageLimitReadingFresh(capturedAt: number, now: number) {
+  return now - capturedAt <= USAGE_LIMIT_READING_MAX_AGE_MS;
+}
+
+export function presentReading(
+  reading: UsageAccountEntry["reading"],
+  now: number,
+): UsageAccountEntry["reading"] {
+  if (!reading || !isUsageLimitReadingFresh(reading.capturedAt, now)) return null;
+  const { windows, ...rest } = reading;
+  if (!windows?.length) return rest;
+  const active = windows.filter((window) => window.resetsAt === undefined || window.resetsAt > now);
+  if (active.length) return { ...rest, windows: active };
+  const { status: _status, completeness: _completeness, ...reset } = rest;
+  return reset;
+}
+
+export function currentUsageEntries(entries: UsageAccountEntry[] | undefined, now: number) {
+  return entries?.map(entry => ({ ...entry, reading: presentReading(entry.reading, now) }));
+}
 
 export type UsageTone = "neutral" | "warning" | "danger";
 
@@ -137,7 +158,7 @@ export function chipSummary(
   let tightest: number | undefined;
   let tone: UsageTone = "neutral";
   for (const row of rows) {
-    if (now - row.capturedAt > USAGE_READING_MAX_AGE_MS) continue;
+    if (now - row.capturedAt > USAGE_LIMIT_READING_MAX_AGE_MS) continue;
     tone = worseTone(tone, toneForStatus(activeUsageStatus(row, now)));
     const utilization = maxUtilization(row, now);
     if (utilization === undefined) continue;
@@ -151,7 +172,7 @@ export function chipSummary(
   }
   const flagged = rows.find(
     (row) =>
-      now - row.capturedAt <= USAGE_READING_MAX_AGE_MS &&
+      now - row.capturedAt <= USAGE_LIMIT_READING_MAX_AGE_MS &&
       toneForStatus(activeUsageStatus(row, now)) !== "neutral",
   );
   if (!flagged) return undefined;
@@ -197,7 +218,7 @@ function freshestReading(
 ): UsageSnapshot | undefined {
   let freshest: UsageSnapshot | undefined;
   for (const row of rows) {
-    if (now - row.capturedAt > USAGE_READING_MAX_AGE_MS) continue;
+    if (now - row.capturedAt > USAGE_LIMIT_READING_MAX_AGE_MS) continue;
     if (freshest === undefined || row.capturedAt > freshest.capturedAt) {
       freshest = row;
     }

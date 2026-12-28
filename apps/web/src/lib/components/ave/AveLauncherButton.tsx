@@ -8,7 +8,7 @@ import {
   TooltipTrigger,
   ErrorBoundary,
 } from "@vvedantb/ui";
-import { IconX } from "@tabler/icons-react";
+import { IconX } from "@vvedantb/ui/icons";
 import { formatForDisplay } from "@tanstack/react-hotkeys";
 import { useShortcutBinding } from "@/lib/hotkeys/useShortcut";
 import { AveStatePip } from "@/lib/components/ave/AveActiveDot";

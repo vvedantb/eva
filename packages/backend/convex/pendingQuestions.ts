@@ -1,10 +1,12 @@
+import { openQuestion } from "./_chat/openQuestion";
 import { coordinatorProjectId } from "./_sessions/record";
 import { ConvexError, v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import type { DatabaseWriter, MutationCtx } from "./_generated/server";
+import { assertMayInstruct } from "./_auth/computerControl";
 import { internalMutation } from "./_generated/server";
-import { authQuery, authMutation, hasRepoAccess } from "./functions";
+import { authQuery, authMutation, hasChatParentAccess } from "./functions";
 import { recordAnsweredQuestion } from "./chatLog";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { resolveMobileChat } from "./_mobile/chatTarget";
@@ -93,25 +95,22 @@ export const clearForEntity = internalMutation({
   },
 });
 
-async function repoIdForQuestionEntity(
-  db: GenericDatabaseReader<DataModel>,
-  entityId: string,
-): Promise<Id<"githubRepos"> | undefined> {
-  const chatId = db.normalizeId("sessionChats", entityId);
-  if (chatId) return (await db.get(chatId))?.repoId;
-  const sessionId = db.normalizeId("sessions", entityId);
-  if (sessionId) return (await db.get(sessionId))?.repoId;
-  return undefined;
-}
-
 async function questionEntityAccess(
   db: GenericDatabaseReader<DataModel>,
   entityId: string,
   userId: Id<"users">,
-): Promise<"allowed" | "denied" | "unknown"> {
-  const repoId = await repoIdForQuestionEntity(db, entityId);
-  if (repoId === undefined) return "unknown";
-  return (await hasRepoAccess(db, repoId, userId)) ? "allowed" : "denied";
+): Promise<
+  | { kind: "allowed"; parent: Doc<"sessionChats"> | Doc<"sessions"> }
+  | { kind: "denied" }
+  | { kind: "unknown" }
+> {
+  const chatId = db.normalizeId("sessionChats", entityId);
+  const sessionId = db.normalizeId("sessions", entityId);
+  const parent = chatId
+    ? await db.get(chatId)
+    : sessionId && (await db.get(sessionId));
+  if (!parent) return { kind: "unknown" };
+  return (await hasChatParentAccess(db, parent, userId)) ? { kind: "allowed", parent } : { kind: "denied" };
 }
 
 const activeQuestionValidator = v.union(
@@ -164,7 +163,7 @@ export const post = authMutation({
       args.entityId,
       ctx.userId,
     );
-    if (access === "denied") throw new Error("Not authorized");
+    if (access.kind === "denied") throw new Error("Not authorized");
     const pinChatId = await nonBlockingCoordinatorChatId(ctx.db, args.entityId);
     if (pinChatId) {
       const [chat, turn] = await Promise.all([
@@ -193,6 +192,9 @@ export const post = authMutation({
     for (const row of stale) {
       await ctx.db.delete(row._id);
     }
+    const parent = chatMessageParentId(ctx.db, args.entityId);
+    const turn = parent && await findOpenTurn(ctx, parent);
+    if (turn?.activityId) await ctx.db.patch(turn.activityId, { unasked: undefined });
     await ctx.db.insert("pendingQuestions", {
       entityId: args.entityId,
       toolUseId: args.toolUseId,
@@ -214,7 +216,7 @@ export const getPinned = authQuery({
       args.entityId,
       ctx.userId,
     );
-    if (access !== "allowed") return null;
+    if (access.kind !== "allowed") return null;
     const chatId = ctx.db.normalizeId("sessionChats", args.entityId);
     const chat = chatId ? await ctx.db.get(chatId) : null;
     return chat?.pinnedQuestion ?? null;
@@ -235,7 +237,7 @@ export const closePinned = authMutation({
       args.entityId,
       ctx.userId,
     );
-    if (access !== "allowed") throw new Error("Not authorized");
+    if (access.kind !== "allowed") throw new Error("Not authorized");
     const chatId = ctx.db.normalizeId("sessionChats", args.entityId);
     const chat = chatId ? await ctx.db.get(chatId) : null;
     if (chatId && chat?.pinnedQuestion?.askedAt === args.askedAt) {
@@ -255,11 +257,8 @@ export const getActive = authQuery({
       args.entityId,
       ctx.userId,
     );
-    if (access !== "allowed") return null;
-    const rows = await listEntityQuestions(ctx.db, args.entityId);
-    const pending = rows
-      .filter((row) => row.answer === undefined)
-      .sort((a, b) => a.createdAt - b.createdAt)[0];
+    if (access.kind !== "allowed") return null;
+    const pending = await openQuestion(ctx.db, args.entityId);
     if (!pending) return null;
     return { toolUseId: pending.toolUseId, payload: pending.payload };
   },
@@ -278,7 +277,8 @@ export const answer = authMutation({
       args.entityId,
       ctx.userId,
     );
-    if (access !== "allowed") throw new Error("Not authorized");
+    if (access.kind !== "allowed") throw new Error("Not authorized");
+    await assertMayInstruct(ctx, access.parent);
     const existing = await ctx.db
       .query("pendingQuestions")
       .withIndex("by_entity_tool", (q) =>
@@ -306,7 +306,7 @@ async function claimQuestion(
   mode: "claim" | "release",
 ): Promise<{ answer: string | null }> {
   const access = await questionEntityAccess(ctx.db, args.entityId, ctx.userId);
-  if (access === "denied") throw new Error("Not authorized");
+  if (access.kind === "denied") throw new Error("Not authorized");
   const existing = await ctx.db
     .query("pendingQuestions")
     .withIndex("by_entity_tool", (q) =>

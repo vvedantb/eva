@@ -16,7 +16,7 @@ import {
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
-import { authQuery, hasRepoAccess } from "../functions";
+import { scopedListQuery, hasRepoAccess } from "../functions";
 import { literalUnion } from "../_validators/enums";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { POINT_READ_LIMIT } from "../chatReads";
@@ -85,6 +85,7 @@ function filterable(session: Task, lastRunStartedAt?: number) {
 }
 
 function shows(session: Task, args: ColumnArgs, now: number): boolean {
+  if (session.computerId !== undefined) return false;
   return quickTaskMatches(filterable(session), { ...args, statuses: [args.column] }, now);
 }
 
@@ -237,7 +238,7 @@ async function readBoardPage(
  * searched and filtered. Personal sessions (`isSomeoneElsesPersonal`) stay out. In Review comes as one large page, longest wait first, so its
  * per-person groups are whole.
  */
-export const listBoardPage = authQuery({
+export const listBoardPage = scopedListQuery({
   args: { ...filterArgs, paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(boardPageRowValidator),
   handler: async (ctx, { paginationOpts, ...args }) => {
@@ -274,7 +275,7 @@ export const listBoardPage = authQuery({
  * A sparse filter stops at `MAX_ROWS_READ` rows read; then `capped` is true
  * and `count` is a lower bound.
  */
-export const countBoard = authQuery({
+export const countBoard = scopedListQuery({
   args: filterArgs,
   returns: v.object({ count: v.number(), capped: v.boolean() }),
   handler: async (ctx, args) => {

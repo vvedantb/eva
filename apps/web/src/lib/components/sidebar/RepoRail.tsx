@@ -11,7 +11,7 @@ import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import { filterProjectsOwnedBy } from "@eva/shared/projectView";
 import { filterSessionsStartedBy } from "@eva/shared";
-import { IconSearch } from "@tabler/icons-react";
+import { IconSearch } from "@vvedantb/ui/icons";
 import {
   cn,
   DropdownMenuItem,
@@ -209,7 +209,7 @@ function RepoRailView({
         peek={false}
       >
         <Link
-          to={`/${tile.section}`}
+          to={tile.section === "stats" ? "/stats/{-$view}" : `/${tile.section}`}
           onPointerEnter={reviews ? (event) => {
             if (event.pointerType !== "mouse") return;
             cancelReviewIntent();

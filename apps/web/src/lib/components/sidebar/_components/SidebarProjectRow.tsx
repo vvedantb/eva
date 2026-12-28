@@ -3,7 +3,7 @@ import { workItemMark, workItemSandbox } from "@eva/shared";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { WorkApp, WorkProject, WorkProjectRow } from "@eva/shared/workRows";
 import { Link } from "@tanstack/react-router";
-import { IconFolder } from "@tabler/icons-react";
+import { IconFolder } from "@vvedantb/ui/icons";
 import { m } from "motion/react";
 import { useState } from "react";
 import {
@@ -14,6 +14,7 @@ import {
   UnreadDot,
 } from "@vvedantb/ui";
 import { AppLogo } from "@/lib/components/AppLogo";
+import { MachineLine } from "@/lib/components/computers/MachineLine";
 import { ProjectStageBadge } from "@/lib/components/projects/ProjectPhaseBadge";
 import { ProjectStageCounts } from "@/lib/components/projects/ProjectStageCounts";
 import { ProjectRenameDialog } from "@/lib/components/projects/ProjectRenameDialog";
@@ -154,18 +155,22 @@ export function SidebarProjectRow({
                 </Link>
               ) : (
                 <SidebarListHoverCard
+                  app={repo}
                   title={project.title}
                   preview={project.description}
                   createdAt={project._creationTime}
                   updatedAt={project.updatedAt}
                   userId={project.projectLead ?? project.userId}
                   details={
-                    status ? (
-                      <div className="flex flex-col items-start gap-2">
-                        <ProjectStageBadge stage={status.stage} />
-                        <ProjectStageCounts status={status} />
-                      </div>
-                    ) : null
+                    <div className="flex flex-col items-start gap-2">
+                      {status ? (
+                        <>
+                          <ProjectStageBadge stage={status.stage} />
+                          <ProjectStageCounts status={status} />
+                        </>
+                      ) : null}
+                      <MachineLine id={project._id} />
+                    </div>
                   }
                 >
                   <Link
@@ -220,7 +225,7 @@ function ProjectStatusLeading({
         className={SESSIONS_LEADING_SLOT}
         title={repoDisplayLabel(row.repo)}
       >
-        <AppLogo repo={row.repo} size={14} />
+        <AppLogo repo={row.repo} size={18} />
       </span>
     );
   }
