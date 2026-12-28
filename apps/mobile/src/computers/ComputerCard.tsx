@@ -47,7 +47,7 @@ export function ComputerCard({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${computer.name}, ${status.label}`}
-        accessibilityHint="Rename, make default or remove"
+        accessibilityHint="Rename, make default, free up space or remove"
         onPress={onOpenMenu}
         className="flex-row items-start gap-3 active:opacity-70"
       >

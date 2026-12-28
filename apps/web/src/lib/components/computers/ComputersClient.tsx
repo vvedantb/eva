@@ -66,6 +66,7 @@ export function ComputersClient() {
                   now={now}
                   index={index}
                   onRename={() => setDialog({ kind: "rename", id, name })}
+                  onFreeSpace={() => setDialog({ kind: "freeSpace", computer })}
                   onRemove={() =>
                     setDialog({ kind: "remove", id, name, platform: system?.platform })
                   }

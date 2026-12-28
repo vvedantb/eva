@@ -3,8 +3,11 @@ import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { leastLoaded } from "@eva/shared/computers";
 import { rejectSandboxCaller } from "../_auth/sandboxIdentity";
+import { isSessionArchived } from "../_sessions/archive";
+import { isEntityDeleted } from "../numId";
 
 const MAX_AWAKE_CHATS = 100;
+const MAX_CLOSED_CHATS = 200;
 const CHAT_SETTLES_MS = 30_000;
 
 /** Loads a computer for its owner. For anyone else it does not exist. */
@@ -43,6 +46,30 @@ export async function chatsAwakeOn(
     ),
   );
   return perStatus.flat();
+}
+
+/** The newest closed chats of a computer. */
+export async function closedChatsOn(
+  ctx: QueryCtx,
+  computerId: Id<"computers">,
+): Promise<Doc<"sessions">[]> {
+  return await ctx.db
+    .query("sessions")
+    .withIndex("by_computer_and_status", (q) =>
+      q.eq("computerId", computerId).eq("status", "closed"),
+    )
+    .order("desc")
+    .take(MAX_CLOSED_CHATS);
+}
+
+/** The deleted and done chats whose files are still on the computer. */
+export async function finishedChatsOn(
+  ctx: QueryCtx,
+  computerId: Id<"computers">,
+): Promise<Doc<"sessions">[]> {
+  return (await closedChatsOn(ctx, computerId)).filter(
+    (session) => session.sandboxId && (isSessionArchived(session) || isEntityDeleted(session)),
+  );
 }
 
 /**

@@ -16,19 +16,28 @@ import {
   computerFields,
   computerInstallStepValidator,
 } from "./_validators/tableFields";
-import { chatCounts, chatsAwakeOn, computersOf, getOwnComputer } from "./_computers/access";
+import {
+  chatCounts,
+  chatsAwakeOn,
+  closedChatsOn,
+  computersOf,
+  finishedChatsOn,
+  getOwnComputer,
+} from "./_computers/access";
 import { awaitsUpdate, connectorOf } from "./_computers/connector";
 import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
 import { ensureOwnApp } from "./_computers/ownApp";
 import { dropSnapshots, preparedRepoValidator, preparedRepos } from "./_computers/snapshots";
 import { listSessionChats } from "./_sessionChats/helpers";
-import { isSessionArchived } from "./_sessions/archive";
+import { deleteSessionSandbox, isSessionArchived } from "./_sessions/archive";
 import { requestSessionSandboxStart, requestSessionSandboxStop } from "./_sessions/sandbox";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
+import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
+import { SANDBOX_DELETE_STAGGER_MS } from "./_sandbox/deleteGrace";
+import { isEntityDeleted } from "./numId";
 import { computerSandboxName } from "./_sandbox/sandboxRef";
 
 const MAX_CHATS_TO_START = 50;
-const MAX_CHATS_TO_REST = 200;
 const MAX_COMPUTERS = 500;
 const COMMAND_KEEP_MS = 60 * 60_000;
 const UNUSED_COMPUTER_KEEP_MS = 24 * 60 * 60_000;
@@ -141,6 +150,55 @@ export const awakeChats = authQuery({
       }),
     );
     return perComputer.flat().filter((chat) => chat !== null);
+  },
+});
+
+/** The person's deleted and done chats whose files are still on one of their computers. */
+export const finishedChats = authQuery({
+  args: { computerId: v.id("computers") },
+  returns: v.array(
+    v.object({
+      sessionId: v.id("sessions"),
+      title: v.string(),
+      repoLabel: v.string(),
+      state: v.union(v.literal("deleted"), v.literal("done")),
+    }),
+  ),
+  handler: async (ctx, { computerId }) => {
+    await getOwnComputer(ctx.db, computerId, ctx.userId);
+    const sessions = await finishedChatsOn(ctx, computerId);
+    const shown = await Promise.all(
+      sessions.map(async (session) => {
+        const { _id: sessionId, title, repoId } = session;
+        const [repo, allowed] = await Promise.all([
+          ctx.db.get(repoId),
+          hasRepoAccess(ctx.db, repoId, ctx.userId),
+        ]);
+        if (!repo || !allowed) return null;
+        const state = isEntityDeleted(session) ? ("deleted" as const) : ("done" as const);
+        return { sessionId, title, repoLabel: repoDisplayLabel(repo), state };
+      }),
+    );
+    return shown.filter((chat) => chat !== null);
+  },
+});
+
+/**
+ * Deletes the files of these finished chats at once, not 48 hours after their end. A
+ * chat that the person opened again in the meantime keeps its files.
+ */
+export const freeSpace = authMutation({
+  args: { computerId: v.id("computers"), sessionIds: v.array(v.id("sessions")) },
+  returns: v.null(),
+  handler: async (ctx, { computerId, sessionIds }) => {
+    await rejectSandboxCaller(ctx);
+    await getOwnComputer(ctx.db, computerId, ctx.userId);
+    const finished = await finishedChatsOn(ctx, computerId);
+    const chosen = finished.filter(({ _id }) => sessionIds.includes(_id));
+    for (const [index, session] of chosen.entries()) {
+      await deleteSessionSandbox(ctx, session, index * SANDBOX_DELETE_STAGGER_MS);
+    }
+    return null;
   },
 });
 
@@ -389,13 +447,7 @@ async function closedSandboxesOn(
   ctx: MutationCtx,
   computerId: Id<"computers">,
 ): Promise<string[]> {
-  const closed = await ctx.db
-    .query("sessions")
-    .withIndex("by_computer_and_status", (q) =>
-      q.eq("computerId", computerId).eq("status", "closed"),
-    )
-    .order("desc")
-    .take(MAX_CHATS_TO_REST);
+  const closed = await closedChatsOn(ctx, computerId);
   return closed.flatMap(({ sandboxId }) =>
     sandboxId ? [computerSandboxName(sandboxId)] : [],
   );
@@ -405,13 +457,7 @@ async function startWaitingChats(
   ctx: MutationCtx,
   computerId: Id<"computers">,
 ): Promise<void> {
-  const closed = await ctx.db
-    .query("sessions")
-    .withIndex("by_computer_and_status", (q) =>
-      q.eq("computerId", computerId).eq("status", "closed"),
-    )
-    .order("desc")
-    .take(MAX_CHATS_TO_REST);
+  const closed = await closedChatsOn(ctx, computerId);
   const failed = closed.filter(({ sandboxError }) => sandboxError !== undefined);
   await Promise.all(failed.slice(0, MAX_CHATS_TO_START).map((session) => startIfMessageWaits(ctx, session)));
 }

@@ -216,12 +216,34 @@ export const COMPUTER_COPY = {
     `Eva deletes its chats and their files from ${name}. Work that is not pushed is lost.`,
   uninstall: (name: string) =>
     `If ${name} cannot reach Eva, run this on it too. It removes every Eva from that computer.`,
+  freeSpace: "Free up space",
+  nothingToFree: (name: string) =>
+    `No deleted or done chat has files on ${name}. A chat that is only closed keeps its files.`,
   makeDefault: "Make default",
   clearDefault: "Stop using as default",
   startOnAny: "Start new chats on any of my computers",
   pickerSection: "Computers · no app",
   control: (name: string) => `The agent can do everything that you can do on ${name}. There is no undo.`,
 } as const;
+
+/** What a person reads before a computer deletes the files of finished chats, and after. */
+export function freeSpaceCopy(
+  computer: ComputerFacts,
+  now: number,
+): { question: string; started: string } {
+  const { name } = computer;
+  return isComputerOffline(computer, now)
+    ? {
+        question: `${name} is offline. When it is back, it deletes the files of these chats. Work that is not pushed is lost.`,
+        started: `${name} deletes the files when it is back`,
+      }
+    : {
+        question: `${name} deletes the files of these chats now. Work that is not pushed is lost.`,
+        started: `${name} deletes the files now. Docker disk shows it in about 10 minutes.`,
+      };
+}
+
+export const FINISHED_CHAT_LABELS = { deleted: "Deleted", done: "Done" } as const;
 
 /** The computers that the set-up knows, and how a person starts it on each. */
 export const SETUP_SYSTEMS = [

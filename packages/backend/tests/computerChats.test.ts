@@ -297,6 +297,55 @@ describe("chats on a person's own computer", () => {
     expect(await awake(teammate)).toEqual([{ title: "Cloud", computerName: undefined }]);
   });
 
+  test("free up space deletes the files of deleted and done chats only, and only for the owner", async () => {
+    const { t, owner, teammate, ownerId, repoId, computerId, onComputer } = await fixture();
+    const add = (title: string, numId: number, state: { deletedAt?: number; archive?: { archivedAt: number; sandboxDeleteAfter?: number } }) =>
+      t.run((ctx) =>
+        insertStandaloneSession(ctx.db, {
+          repoId,
+          userId: ownerId,
+          createdBy: ownerId,
+          status: "closed",
+          title,
+          numId,
+          computerId,
+          sandboxId: `computer_${computerId}_eva-${numId}`,
+          ...state,
+        }),
+      );
+    const deleted = await add("Deleted", 3, { deletedAt: 1, archive: { archivedAt: 1, sandboxDeleteAfter: Date.now() + 1e9 } });
+    const done = await add("Finished", 4, { archive: { archivedAt: 1, sandboxDeleteAfter: Date.now() + 1e9 } });
+    const reopened = await add("Opened again", 5, { archive: { archivedAt: 1 } });
+    const listed = async () => await owner.query(api.computers.finishedChats, { computerId });
+    expect((await listed()).map(({ title, state }) => [title, state])).toEqual([
+      ["Opened again", "done"],
+      ["Finished", "done"],
+      ["Deleted", "deleted"],
+    ]);
+
+    await t.run((ctx) => ctx.db.patch(reopened, { archive: undefined }));
+    const sessionIds = [deleted, done, reopened, onComputer];
+    await expect(teammate.query(api.computers.finishedChats, { computerId })).rejects.toThrow();
+    await expect(teammate.mutation(api.computers.freeSpace, { computerId, sessionIds })).rejects.toThrow();
+    const sandbox = t.withIdentity({ subject: OWNER, issuer: SANDBOX_JWT_ISSUER });
+    await expect(sandbox.mutation(api.computers.freeSpace, { computerId, sessionIds })).rejects.toThrow("sandbox");
+    expect(await listed()).toHaveLength(2);
+
+    await owner.mutation(api.computers.freeSpace, { computerId, sessionIds });
+    expect(await listed()).toEqual([]);
+    const left = await t.run((ctx) => Promise.all(sessionIds.map((id) => ctx.db.get(id))));
+    expect(left.map((session) => session?.sandboxId)).toEqual([
+      undefined,
+      undefined,
+      `computer_${computerId}_eva-5`,
+      `computer_${computerId}_eva-1`,
+    ]);
+    const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(
+      scheduled.filter(({ name }) => name.includes("deleteSandbox")).map(({ args }) => args[0].sandboxId).sort(),
+    ).toEqual([`computer_${computerId}_eva-3`, `computer_${computerId}_eva-4`]);
+  });
+
   test("a heartbeat reports use and version, and one from an older connector still counts", async () => {
     const { t, owner } = await fixture();
     const usage = { cpuPercent: 12, memoryUsedGb: 5.2, diskUsedGb: 38 };

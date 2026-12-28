@@ -2,8 +2,10 @@ import { useState } from "react";
 import { api, type Id } from "@eva/backend";
 import {
   COMPUTER_COPY,
+  FINISHED_CHAT_LABELS,
   SETUP_SYSTEMS,
   computerStatus,
+  freeSpaceCopy,
   uninstallCommand,
   type ComputerFacts,
   type SetupSystem,
@@ -23,6 +25,7 @@ import {
   toast,
 } from "@vvedantb/ui";
 import { IconCircleCheck, IconCopy } from "@vvedantb/ui/icons";
+import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
@@ -31,6 +34,7 @@ export type ComputerDialogState =
   | { kind: "adding" }
   | { kind: "install"; id: Id<"computers">; commands: Record<SetupSystem, string> }
   | { kind: "rename"; id: Id<"computers">; name: string }
+  | { kind: "freeSpace"; computer: ComputerFacts & { _id: Id<"computers"> } }
   | { kind: "remove"; id: Id<"computers">; name: string; platform: string | undefined };
 
 interface ComputerDialogProps {
@@ -78,6 +82,13 @@ export function ComputerDialog({ state, onStateChange, computers, now }: Compute
           <InstallSteps
             commands={state.commands}
             computer={computers.find(({ _id }) => _id === state.id)}
+            now={now}
+            onClose={close}
+          />
+        ) : null}
+        {state.kind === "freeSpace" ? (
+          <FreeSpace
+            computer={computers.find(({ _id }) => _id === state.computer._id) ?? state.computer}
             now={now}
             onClose={close}
           />
@@ -188,6 +199,77 @@ function InstallSteps({
           Done
         </Button>
       </DialogFooter>
+    </>
+  );
+}
+
+function FreeSpace({
+  computer,
+  now,
+  onClose,
+}: {
+  computer: ComputerFacts & { _id: Id<"computers"> };
+  now: number;
+  onClose: () => void;
+}) {
+  const computerId = computer._id;
+  const chats = useQuery(api.computers.finishedChats, { computerId });
+  const freeSpace = useMutation(api.computers.freeSpace);
+  const { question, started } = freeSpaceCopy(computer, now);
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{COMPUTER_COPY.freeSpace}</DialogTitle>
+      </DialogHeader>
+      {chats === undefined ? (
+        <div className="flex justify-center py-8">
+          <Spinner size="lg" />
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {chats.length === 0 ? COMPUTER_COPY.nothingToFree(computer.name) : question}
+        </p>
+      )}
+      {chats && chats.length > 0 ? (
+        <>
+          <ul className="max-h-64 overflow-y-auto [scrollbar-gutter:stable] rounded-control bg-surface-secondary/60 py-1">
+            {chats.map(({ sessionId, title, repoLabel, state }) => (
+              <li key={sessionId} className="flex items-center gap-3 px-3 py-1.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm">{title}</p>
+                  <p className="truncate text-xs text-muted-foreground">{repoLabel}</p>
+                </div>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {FINISHED_CHAT_LABELS[state]}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <DialogFooter>
+            <Button size="sm" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => {
+                const sessionIds = chats.map(({ sessionId }) => sessionId);
+                void catchMutationError(
+                  freeSpace({ computerId, sessionIds }),
+                  "Couldn't delete the files",
+                  "computer-free-space",
+                ).then(
+                  () => toast.success(started),
+                  () => undefined,
+                );
+                onClose();
+              }}
+            >
+              Delete files
+            </Button>
+          </DialogFooter>
+        </>
+      ) : null}
     </>
   );
 }

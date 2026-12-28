@@ -9,7 +9,7 @@ import {
   type SetupSystem,
 } from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
-import { IconDeviceLaptop, IconPencil, IconStar, IconStarOff, IconTrash } from "@vvedantb/native-ui/icons";
+import { IconDeviceLaptop, IconEraser, IconPencil, IconStar, IconStarOff, IconTrash } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsSection, SettingsToggleRow } from "@vvedantb/native-ui/layout";
@@ -32,6 +32,7 @@ import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
 import { View } from "react-native";
 import { ComputerCard } from "@/computers/ComputerCard";
+import { FreeSpaceSheet } from "@/computers/FreeSpaceSheet";
 import { SettingsSwitch } from "@/settings/SettingsSwitch";
 import { TextEntrySheet } from "@/settings/TextEntrySheet";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
@@ -42,7 +43,7 @@ type Open =
   | { kind: "none" }
   | { kind: "adding" }
   | { kind: "install"; id: Id<"computers">; commands: Record<SetupSystem, string>; system: SetupSystem }
-  | { kind: "menu" | "rename" | "remove"; target: Target };
+  | { kind: "menu" | "rename" | "freeSpace" | "remove"; target: Target };
 
 function copyCommand(command: string) {
   void Clipboard.setStringAsync(command).then(
@@ -203,8 +204,22 @@ export default function ComputersSettingsScreen() {
             setOpen({ kind: "none" });
           }}
         />
+        <SheetRow
+          icon={IconEraser}
+          title={COMPUTER_COPY.freeSpace}
+          onPress={() => target && setOpen({ kind: "freeSpace", target })}
+        />
         <SheetRow icon={IconTrash} title="Remove" danger onPress={() => target && setOpen({ kind: "remove", target })} />
       </MenuSheet>
+      <FreeSpaceSheet
+        computer={
+          open.kind === "freeSpace"
+            ? (computers?.find(({ _id }) => _id === open.target._id) ?? open.target)
+            : null
+        }
+        now={now}
+        onOpenChange={closeIf("freeSpace")}
+      />
       <Sheet open={open.kind === "remove"} onOpenChange={closeIf("remove")}>
         <SheetContent>
           <SheetHeader>
