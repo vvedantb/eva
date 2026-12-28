@@ -29,7 +29,6 @@ import {
   IconLayoutKanban,
   IconLink,
   IconPencil,
-  IconSparkles,
   IconTrash,
   type IconProps,
 } from "@vvedantb/native-ui/icons";
@@ -54,6 +53,7 @@ import { Fragment, useRef, useState, type ComponentType, type ComponentRef } fro
 import { Text, type TextInput } from "react-native";
 import { WEB_URL } from "@/config";
 import { prRowLabel, useOpenPr, useOwnerPullRequests, usePullRequestsSheet } from "@/reviews/PullRequestsSheet";
+import { RegenerateTitleButton } from "@/ui/RegenerateTitleButton";
 import { useBoardAction } from "@/work/useBoardAction";
 import { useScheme } from "@/ui/theme";
 import { chatHref, projectHref } from "@/ui/screenTabs";
@@ -80,7 +80,6 @@ export const SESSION_ACTION_ITEMS: Record<
   { label: string; icon: ComponentType<IconProps> }
 > = {
   rename: { label: "Rename", icon: IconPencil },
-  regenerateTitle: { label: "Regenerate title", icon: IconSparkles },
   fork: { label: "Fork session", icon: IconGitFork },
   copyLink: { label: "Copy link", icon: IconLink },
   openPr: { label: "Open PR", icon: IconGitPullRequest },
@@ -108,7 +107,6 @@ export function useSessionActions({
   const deleteSession = useMutation(api.sessions.deleteWork);
   const restoreSession = useMutation(api.sessions.restoreWork);
   const { boardActionOf, runBoardAction } = useBoardAction();
-  const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
   const convex = useConvex();
   const router = useRouter();
@@ -122,6 +120,7 @@ export function useSessionActions({
   const [deleteTarget, setDeleteTarget] = useState<SessionActionTarget | null>(null);
   const [reviewTarget, setReviewTarget] = useState<SessionActionTarget | null>(null);
   const [projectTarget, setProjectTarget] = useState<SessionActionTarget | null>(null);
+  const suggestTitle = useAction(api.textGen.suggestSessionTitle);
   const addToProject = useMutation(api.sessions.addToProject);
   const [groupTarget, setGroupTarget] = useState<SessionActionTarget | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<Id<"sessions">>>(new Set());
@@ -160,9 +159,6 @@ export function useSessionActions({
       case "rename":
         setRenameValue(target.title);
         setRenameTarget(target);
-        return;
-      case "regenerateTitle":
-        regenerateTitle({ sessionId: target.sessionId }).catch(() => toast.error("Couldn't regenerate title", { id: "session-regenerate-title" }));
         return;
       case "fork": {
         const blocked = sessionForkBlockedReason(target);
@@ -409,6 +405,13 @@ export function useSessionActions({
             returnKeyType="done"
             selectTextOnFocus
           />
+          {renameTarget ? (
+            <RegenerateTitleButton
+              key={renameTarget.sessionId}
+              onRegenerate={() => suggestTitle({ sessionId: renameTarget.sessionId })}
+              onTitle={setRenameValue}
+            />
+          ) : null}
           <DialogFooter>
             <Button variant="ghost" disabled={isRenaming} onPress={() => setRenameTarget(null)}>
               Cancel

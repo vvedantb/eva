@@ -350,29 +350,6 @@ describe("a title", () => {
     f.asUser.mutation(api.sessions.update, { id: f.sessionId, title });
 
   test(
-    "a person types while a new one is generated is kept",
-    async () => {
-      const f = await fixture();
-      await f.t.run((ctx) =>
-        ctx.db.insert("messages", {
-          parentId: f.chatId,
-          role: "user",
-          content: "Fix the login bug",
-          timestamp: 1,
-        }),
-      );
-      meanwhile.set("model", () => rename(f, "Typed").then(() => undefined));
-      await f.asUser.action(api.textGen.regenerateSessionTitle, {
-        sessionId: f.sessionId,
-      });
-      const session = await f.t.run((ctx) => ctx.db.get(f.sessionId));
-      expect(session?.title).toBe("Typed");
-      expect(session?.titleRegeneration).toBeUndefined();
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
     "renamed twice reaches GitHub as the last one",
     async () => {
       const f = await fixture();

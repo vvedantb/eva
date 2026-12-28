@@ -37,7 +37,10 @@ import {
   useShowChatDocs,
 } from "@/lib/components/sidebar/_components/DocsSidebarOptionsMenu";
 import { DocMenuItems } from "@/lib/components/sidebar/_components/DocMenuItems";
-import { RenameDialog } from "@/lib/components/RenameDialog";
+import {
+  RenamePopover,
+  useRenamePopover,
+} from "@/lib/components/rename/RenamePopover";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { entityPathSegment } from "@/lib/numId";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
@@ -175,6 +178,55 @@ function DocRowLink({
   );
 }
 
+function DocumentRow({
+  row,
+  pathname,
+  onNavigate,
+  onDelete,
+}: {
+  row: DocWithApp;
+  pathname: string;
+  onNavigate?: () => void;
+  onDelete: () => void;
+}) {
+  const { doc } = row;
+  const rename = useRenamePopover();
+  const updateDoc = useMutation(api.docs.update);
+  return (
+    <ContextMenu>
+      <RenamePopover
+        noun="document"
+        title={doc.title}
+        rename={rename}
+        onSave={(title) => updateDoc({ id: doc._id, title })}
+      >
+        <ContextMenuTrigger asChild>
+          <div>
+            <DocRowLink
+              row={row}
+              section="documents"
+              pathname={pathname}
+              onNavigate={onNavigate}
+            />
+          </div>
+        </ContextMenuTrigger>
+      </RenamePopover>
+      <ContextMenuContent
+        onClick={(e) => e.stopPropagation()}
+        onCloseAutoFocus={rename.onMenuCloseAutoFocus}
+      >
+        <DocMenuItems
+          doc={doc}
+          href={docHref(row, "documents")}
+          onNavigate={onNavigate}
+          onRenameRequest={rename.request}
+          onDeleteRequest={onDelete}
+        />
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
 function DocumentRows({
   rows,
   pathname,
@@ -189,8 +241,6 @@ function DocumentRows({
   const router = useRouter();
   const [docToDelete, setDocToDelete] = useState<DeleteTarget | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [docToRename, setDocToRename] = useState<DocRow | null>(null);
-  const updateDoc = useMutation(api.docs.update);
   const removeDoc = useMutation(api.docs.remove).withOptimisticUpdate(
     (localStore, args) => {
       for (const { args: queryArgs, value } of localStore.getAllQueries(
@@ -238,24 +288,11 @@ function DocumentRows({
           const { doc } = row;
           return (
             <ListEnter key={doc._id} index={index} fast>
-              <ContextMenu>
-                <ContextMenuTrigger asChild>
-                  <div>
-                    <DocRowLink
-                      row={row}
-                      section="documents"
-                      pathname={pathname}
-                      onNavigate={onNavigate}
-                    />
-                  </div>
-                </ContextMenuTrigger>
-                <ContextMenuContent onClick={(e) => e.stopPropagation()}>
-                  <DocMenuItems
-                    doc={doc}
-                    href={docHref(row, "documents")}
-                    onNavigate={onNavigate}
-                    onRenameRequest={() => setDocToRename(doc)}
-                    onDeleteRequest={() => {
+              <DocumentRow
+                row={row}
+                pathname={pathname}
+                onNavigate={onNavigate}
+                onDelete={() => {
                       const target = {
                         id: doc._id,
                         title: doc.title,
@@ -269,23 +306,11 @@ function DocumentRows({
                         },
                       );
                     }}
-                  />
-                </ContextMenuContent>
-              </ContextMenu>
+              />
             </ListEnter>
           );
         })}
       </SharedLayoutNav>
-
-      <RenameDialog
-        noun="document"
-        title={docToRename?.title ?? ""}
-        open={docToRename !== null}
-        onClose={() => setDocToRename(null)}
-        onSave={async (title) =>
-          docToRename ? updateDoc({ id: docToRename._id, title }) : null
-        }
-      />
 
       <Dialog
         open={docToDelete !== null}

@@ -1,9 +1,7 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "../_generated/server";
+import { internalQuery } from "../_generated/server";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findCoordinatorSession } from "../_sessions/owner";
-import { findPrimaryPullRequest } from "../_pullRequests/store";
-import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { newestChatRows } from "../_messages/taskEvents";
 
 const TITLE_CONTEXT_MESSAGE_LIMIT = 200;
@@ -45,34 +43,5 @@ export const getTitleContext = internalQuery({
         isSystemAlert: message.isSystemAlert,
       })),
     };
-  },
-});
-
-/** Applies a regenerated title only if nobody renamed the project meanwhile. */
-export const applyRegeneratedTitle = internalMutation({
-  args: {
-    projectId: v.id("projects"),
-    previousTitle: v.string(),
-    title: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const project = await ctx.db.get(args.projectId);
-    if (!project || project.archivedAt !== undefined) return null;
-    if (project.title !== args.previousTitle) return null;
-    const title = args.title.trim();
-    if (title.length === 0 || title === project.title) return null;
-    await ctx.db.patch(project._id, { title, updatedAt: Date.now() });
-    const primaryPr = await findPrimaryPullRequest(ctx.db, {
-      kind: "project",
-      projectId: project._id,
-    });
-    if (primaryPr) {
-      await schedulePrTitleSync(ctx, {
-        repoId: primaryPr.repoId,
-        prUrl: primaryPr.prUrl,
-      });
-    }
-    return null;
   },
 });

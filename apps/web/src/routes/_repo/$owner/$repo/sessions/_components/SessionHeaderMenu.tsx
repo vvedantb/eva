@@ -15,13 +15,13 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
   SessionMenuItems,
-  useIsRegeneratingTitle,
 } from "@/lib/components/sidebar/SessionMenuItems";
 import {
-  SessionDialogs,
-  type SessionRenameTarget,
-} from "@/lib/components/sidebar/SessionDialogs";
-import type { SessionMarkDoneTarget } from "@/lib/components/sidebar/MarkDoneDialog";
+  MarkDoneDialog,
+  type SessionMarkDoneTarget,
+} from "@/lib/components/sidebar/MarkDoneDialog";
+import { useRenamePopover } from "@/lib/components/rename/RenamePopover";
+import { SessionRenamePopover } from "@/lib/components/rename/SessionRenamePopover";
 import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
 import { useSessionWorkMenu } from "./useSessionWorkMenu";
@@ -41,11 +41,7 @@ export function SessionHeaderMenu({
   const navigate = useNavigate();
   const { request: requestConfirm } = useRequestConfirm();
   const { markDone, reopen } = useMarkSessionDone();
-  const isRegeneratingTitle = useIsRegeneratingTitle(session);
-  const [renameTarget, setRenameTarget] = useState<SessionRenameTarget | null>(
-    null,
-  );
-  const [renameValue, setRenameValue] = useState("");
+  const rename = useRenamePopover();
   const [markDoneTarget, setMarkDoneTarget] =
     useState<SessionMarkDoneTarget | null>(null);
   const isArchived = session.archive !== undefined;
@@ -56,22 +52,23 @@ export function SessionHeaderMenu({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="icon-sm" variant="secondary" aria-label="More">
-            <IconDots size={14} />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <SessionRenamePopover session={session} rename={rename} align="end">
+          <DropdownMenuTrigger asChild>
+            <Button size="icon-sm" variant="secondary" aria-label="More">
+              <IconDots size={14} />
+            </Button>
+          </DropdownMenuTrigger>
+        </SessionRenamePopover>
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={rename.onMenuCloseAutoFocus}
+        >
           {workItems}
           <SessionMenuItems
             variant="dropdown"
             session={{ ...session, isExecuting }}
             href={sessionHrefForRow(repo, session)}
-            isRegeneratingTitle={isRegeneratingTitle}
-            onRenameRequest={() => {
-              setRenameTarget({ session });
-              setRenameValue(session.title);
-            }}
+            onRenameRequest={rename.request}
             onForkNavigate={(segment) => {
               void navigate({
                 to: toInternalRepoHref(`${basePath}/sessions/${segment}`),
@@ -101,13 +98,9 @@ export function SessionHeaderMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       {groupDialog.dialog}
-      <SessionDialogs
-        renameTarget={renameTarget}
-        renameValue={renameValue}
-        onRenameValueChange={setRenameValue}
-        onCloseRename={() => setRenameTarget(null)}
-        markDoneTarget={markDoneTarget}
-        onCloseMarkDone={() => setMarkDoneTarget(null)}
+      <MarkDoneDialog
+        target={markDoneTarget}
+        onClose={() => setMarkDoneTarget(null)}
       />
     </>
   );

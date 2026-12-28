@@ -3,7 +3,6 @@ import type { BoardAction } from "./boardAction";
 
 export type SessionMenuAction =
   | "rename"
-  | "regenerateTitle"
   | "fork"
   | "copyLink"
   | "commitPush"
@@ -32,7 +31,6 @@ export function sessionMenuActions(session: {
   const showGit = !session.hideGit && session.controlsComputer !== true;
   const main: SessionMenuAction[] = [
     "rename",
-    "regenerateTitle",
     ...(session.controlsComputer ? [] : (["fork"] as const)),
     "copyLink",
   ];

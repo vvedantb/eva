@@ -15,9 +15,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   ConfirmSkipHint,
-  convexErrorMessage,
   skipConfirmTitle,
-  toast,
 } from "@vvedantb/ui";
 import { api, type Id } from "@eva/backend";
 import {
@@ -25,7 +23,6 @@ import {
   projectMenuActions,
   type ProjectMenuAction,
 } from "@eva/shared";
-import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
   IconArrowBackUp,
@@ -34,7 +31,6 @@ import {
   IconLayoutKanban,
   IconLink,
   IconPencil,
-  IconSparkles,
   IconTrash,
   IconUserPlus,
 } from "@vvedantb/ui/icons";
@@ -85,7 +81,6 @@ export function ProjectCardMenuItems({
   onArchive,
 }: ProjectCardMenuItemsProps) {
   const prs = useOwnerPullRequests({ kind: "project", projectId });
-  const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
   const setCompleted = useSetProjectCompleted();
   const { boardAction, run: runBoardAction } = useBoardAction(
     { kind: "project", id: projectId },
@@ -116,27 +111,6 @@ export function ProjectCardMenuItems({
           <Item key={action} onSelect={onRenameRequest}>
             <IconPencil size={iconSize} />
             {labels.rename}
-          </Item>
-        ) : null;
-      case "regenerateTitle":
-        return onRenameRequest ? (
-          <Item
-            key={action}
-            onSelect={() => {
-              const toastId = "project-regenerate-title";
-              toast.loading("Regenerating title…", { id: toastId });
-              regenerateTitle({ projectId }).then(
-                () => toast.dismiss(toastId),
-                (error) =>
-                  toast.error(
-                    convexErrorMessage(error, "Couldn't regenerate title"),
-                    { id: toastId },
-                  ),
-              );
-            }}
-          >
-            <IconSparkles size={iconSize} />
-            {labels.regenerateTitle}
           </Item>
         ) : null;
       case "projectLead":

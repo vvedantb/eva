@@ -43,7 +43,6 @@ type SessionLinkedFrom = RepoPathParts;
 interface SidebarSessionItemProps {
   href: string;
   title: string;
-  isRegeneratingTitle?: boolean;
   sessionId: Id<"sessions">;
   userId: Id<"users">;
   createdAt: number;
@@ -149,25 +148,9 @@ export function SessionStatusLeading({
   );
 }
 
-export function TitleRegeneratingHint({
-  show,
-  className,
-}: {
-  show: boolean;
-  className?: string;
-}) {
-  if (!show) return null;
-  return (
-    <span className={cn("shrink-0 text-2xs text-muted-foreground", className)}>
-      Regenerating…
-    </span>
-  );
-}
-
 export function SidebarSessionItem({
   href,
   title,
-  isRegeneratingTitle = false,
   sessionId,
   userId,
   createdAt,
@@ -253,7 +236,6 @@ export function SidebarSessionItem({
           <div className="flex min-w-0 items-center gap-2">
             {statusLeading}
             <MarqueeOnHover className={titleClass}>{title}</MarqueeOnHover>
-            <TitleRegeneratingHint show={isRegeneratingTitle} />
             <ForkedGlyph show={isFork} />
             <LinkedRepoCountBadge count={linkedRepoCount} />
             {trailingMark}
@@ -285,7 +267,6 @@ export function SidebarSessionItem({
         <div className="flex min-w-0 items-center gap-2">
           {statusLeading}
           <MarqueeOnHover className={titleClass}>{title}</MarqueeOnHover>
-          <TitleRegeneratingHint show={isRegeneratingTitle} />
           <ForkedGlyph show={isFork} />
           <LinkedRepoCountBadge count={linkedRepoCount} />
           <LinkedFromHint linkedFrom={linkedFrom} />

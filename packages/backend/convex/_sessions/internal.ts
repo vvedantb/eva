@@ -7,14 +7,12 @@ import { DEFAULT_SESSION_TITLE, sessionValidator } from "./helpers";
 import { prStateValidator } from "../validators";
 import {
   detachPullRequest,
-  findPrimaryPullRequest,
   findPullRequestByUrl,
   recordPullRequest,
   setPullRequestState,
 } from "../_pullRequests/store";
 import { isLivePrState } from "@eva/shared";
 import {
-  schedulePrTitleSync,
   syncPrTitleIfRenamed,
 } from "../_github/prTitleSync";
 import { findMainChat } from "../_sessionChats/helpers";
@@ -186,7 +184,6 @@ export const getTitleContext = internalQuery({
       title: v.string(),
       prUrl: v.optional(v.string()),
       repoId: v.id("githubRepos"),
-      titleRegeneration: v.optional(v.object({ startedAt: v.number() })),
       messages: v.array(
         v.object({
           role: v.string(),
@@ -208,61 +205,11 @@ export const getTitleContext = internalQuery({
       title: session.title,
       prUrl: session.prUrl,
       repoId: session.repoId,
-      titleRegeneration: session.titleRegeneration,
       messages: newestFirst.reverse().map((message) => ({
         role: message.role,
         content: message.content,
         isSystemAlert: message.isSystemAlert,
       })),
     };
-  },
-});
-
-export const markTitleRegenerating = internalMutation({
-  args: { sessionId: v.id("sessions"), startedAt: v.number() },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.sessionId, {
-      titleRegeneration: { startedAt: args.startedAt },
-    });
-    return null;
-  },
-});
-
-/** Ends a regeneration. Its title applies only if nobody renamed the session meanwhile. */
-export const applyRegeneratedTitle = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    previousTitle: v.string(),
-    title: v.optional(v.string()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
-    const title = args.title?.trim();
-    const shouldApply =
-      title !== undefined &&
-      title.length > 0 &&
-      session.title === args.previousTitle &&
-      title !== session.title &&
-      title !== DEFAULT_SESSION_TITLE;
-    await ctx.db.patch(args.sessionId, {
-      titleRegeneration: undefined,
-      ...(shouldApply ? { title, updatedAt: Date.now() } : {}),
-    });
-    const primaryPr = shouldApply
-      ? await findPrimaryPullRequest(ctx.db, {
-          kind: "session",
-          sessionId: session._id,
-        })
-      : null;
-    if (primaryPr && title !== undefined) {
-      await schedulePrTitleSync(ctx, {
-        repoId: primaryPr.repoId,
-        prUrl: primaryPr.prUrl,
-      });
-    }
-    return null;
   },
 });

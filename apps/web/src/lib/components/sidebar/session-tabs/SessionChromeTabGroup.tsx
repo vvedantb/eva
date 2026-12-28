@@ -28,7 +28,6 @@ interface SessionChromeTabGroupProps {
   activeSessions: SessionListItem[] | undefined;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
-  onRenameRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
   onMarkDoneRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
   hideWhenEmpty?: boolean;
 }
@@ -39,7 +38,6 @@ export function SessionChromeTabGroup({
   activeSessions,
   isOpen,
   onOpenChange,
-  onRenameRequest,
   onMarkDoneRequest,
   hideWhenEmpty = true,
 }: SessionChromeTabGroupProps) {
@@ -135,7 +133,6 @@ export function SessionChromeTabGroup({
           tabs={tabs}
           visibleTabs={visibleTabs}
           onReorder={(orderedIds) => setOrderFor(repo._id, orderedIds)}
-          onRenameRequest={(session) => onRenameRequest(session, repo)}
           onMarkDoneRequest={(session) => onMarkDoneRequest(session, repo)}
           onClose={handleClose}
         />

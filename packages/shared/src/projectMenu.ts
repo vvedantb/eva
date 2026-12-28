@@ -4,7 +4,6 @@ import { DONE_LABELS } from "./sessionDone";
 
 export type ProjectMenuAction =
   | "rename"
-  | "regenerateTitle"
   | "projectLead"
   | "markDone"
   | "reopen"
@@ -15,7 +14,6 @@ export type ProjectMenuAction =
 
 export const PROJECT_MENU_LABELS: Record<ProjectMenuAction, string> = {
   rename: "Rename",
-  regenerateTitle: "Regenerate title",
   projectLead: "Project Lead",
   markDone: DONE_LABELS.markDone,
   reopen: DONE_LABELS.reopen,
@@ -36,7 +34,7 @@ export function projectMenuActions(project: {
     last.unshift(project.boardAction === "add" ? "addToBoard" : "removeFromBoard");
   }
   return [
-    ["rename", "regenerateTitle", "projectLead", project.completed ? "reopen" : "markDone"],
+    ["rename", "projectLead", project.completed ? "reopen" : "markDone"],
     ["copyLink"],
     last,
   ];
