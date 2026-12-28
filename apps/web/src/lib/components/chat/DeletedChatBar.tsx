@@ -10,7 +10,7 @@ export function DeletedChatBar({
 }: {
   session: Pick<
     Doc<"sessions">,
-    "_id" | "sandboxStartAttempt" | "controlsComputer" | "archive"
+    "_id" | "sandboxId" | "sandboxStartAttempt" | "controlsComputer" | "archive"
   >;
 }) {
   const { unarchive } = useTaskArchive();
