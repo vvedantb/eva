@@ -22,6 +22,7 @@ import {
   type PreviewCommentDisplay,
 } from "@eva/shared/previewAnnotationDisplay";
 import { PreviewCommentPage } from "@/lib/components/chat/PreviewCommentPage";
+import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
@@ -109,6 +110,28 @@ function turnSenderModel(
     .filter((part) => part !== undefined)
     .join(" · ");
   return { label, account, provider: option.provider };
+}
+
+function MessageMetaLine({
+  message,
+  model,
+}: {
+  message: ChatBodyMessage;
+  model: ReturnType<typeof turnSenderModel>;
+}) {
+  const time = formatMessageMeta(
+    message.timestamp,
+    message.role === "assistant" ? message.finishedAt : undefined,
+  );
+  const parts = model ? [model.label, model.account] : [];
+  return (
+    <>
+      {model ? <ProviderIcon provider={model.provider} size={12} /> : null}
+      <span className="min-w-0 truncate">
+        {[...parts, time].filter((part) => part !== undefined).join(" · ")}
+      </span>
+    </>
+  );
 }
 
 interface ChatMessageProps {
@@ -272,6 +295,11 @@ export function ChatMessage({
         extraItems={rowActions}
         rating={rating}
         reactions={reactions}
+        meta={
+          streaming ? undefined : (
+            <MessageMetaLine message={message} model={senderModel} />
+          )
+        }
       >
         <m.div
           data-message-id={message._id}
