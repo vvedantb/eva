@@ -56,9 +56,8 @@ export function SystemAlertRow({
   const muted = theme.mutedForeground;
   return (
     <>
-      <View accessibilityRole="text" className="flex-row items-center gap-3 py-1">
-        <View className="h-px flex-1" style={{ backgroundColor: theme.border }} />
-        <View className="max-w-[70%] flex-row items-center gap-1.5">
+      <View accessibilityRole="text" className="flex-row items-center justify-center gap-3 py-1">
+        <View className="shrink flex-row items-center gap-1.5">
           {tone ? <tone.Icon size={14} color={toneColor} /> : null}
           {handoff ? (
             <>
@@ -84,7 +83,6 @@ export function SystemAlertRow({
             </Text>
           </Pressable>
         ) : null}
-        <View className="h-px flex-1" style={{ backgroundColor: theme.border }} />
       </View>
       {errorDetail && tone ? (
         <Dialog open={showDetail} onOpenChange={setShowDetail}>
