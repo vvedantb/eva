@@ -1,6 +1,8 @@
 const MAX_ERRORS = 3;
 const MARKER = /SEEDRUN-[A-Z]+:[a-z0-9-]+/;
 
+const HARMLESS = /\bNOTICE\b|, skipping$/;
+
 const KNOWN_ERRORS: readonly RegExp[] = [
   /\b\w+ is still backfilling indexes/,
   /schema changed/,
@@ -19,7 +21,8 @@ const KNOWN_ERRORS: readonly RegExp[] = [
   /\bERR_[A-Z0-9_]+/,
   /\bnpm (?:ERR!|error) code [A-Z0-9_]+/,
   /violates (?:unique|foreign key|check|not-null) constraint(?: "[a-z0-9_]+")?/,
-  /(?:relation|column|function|schema|type|extension|table) "[a-z0-9_.]+" (?:already exists|does not exist)/,
+  /(?:relation|function|schema|type|extension|table) "[a-z0-9_.]+" (?:already exists|does not exist)/,
+  /syntax error at or near/,
   /invalid input (?:syntax for type|value for enum) [a-z_]+/,
   /command not found|No such file or directory/i,
   /\bE(?:CONNREFUSED|CONNRESET|NOTFOUND|TIMEDOUT|AI_AGAIN|ACCES|NOENT|NOSPC|NOMEM|ADDRINUSE|PIPE)\b/,
@@ -37,6 +40,7 @@ export function failureReason(log: string, marker: string): string | null {
   const after = end === -1 ? "" : log.slice(end);
   const output = `${before.split(MARKER).at(-1) ?? ""}\n${after}`;
   const errors = output.split(/[\r\n]+/).flatMap((line) => {
+    if (HARMLESS.test(line)) return [];
     const known = KNOWN_ERRORS.map((error) => error.exec(line)?.[0]).find((text) => text !== undefined);
     return known === undefined ? [] : [known];
   });

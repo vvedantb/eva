@@ -33,6 +33,7 @@ describe("the reason of a failed preparation command", () => {
       "Patient Jane Smith (DOB 1980-01-02) not found",
       "502 Jane Smith",
       'relation "Jane Smith" does not exist',
+      'column "smith" does not exist',
       "Error: key prod:example|c2VjcmV0 failed",
     ];
     for (const line of lines) expect(seedFails(line)).toBeNull();
@@ -41,6 +42,12 @@ describe("the reason of a failed preparation command", () => {
         'ERROR:  duplicate key value violates unique constraint "patients_nhs_key"\nDETAIL:  Key (nhs)=(943 476 5919) already exists.\nERROR:  invalid input syntax for type date: "Jane Smith"',
       ),
     ).toBe('violates unique constraint "patients_nhs_key", invalid input syntax for type date');
+  });
+
+  test("does not take a harmless notice for the error", () => {
+    expect(
+      seedFails('NOTICE:  relation "orders" already exists, skipping\nERROR:  syntax error at or near "VALUS"'),
+    ).toBe("syntax error at or near");
   });
 
   test("does not take the error of an earlier command for one that printed nothing", () => {
