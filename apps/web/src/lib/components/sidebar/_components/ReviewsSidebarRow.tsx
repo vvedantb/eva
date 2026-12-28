@@ -10,14 +10,13 @@ import {
 } from "@vvedantb/ui";
 import { m } from "motion/react";
 import { IconGitPullRequest, IconPencil } from "@vvedantb/ui/icons";
-import { AppLogo } from "@/lib/components/AppLogo";
-import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import { SidebarAppIcon } from "@/lib/components/sidebar/_components/SidebarAppIcon";
+import { type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   SharedLayoutNavSurface,
   sidebarNavLinkClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
 import {
-  SESSIONS_LEADING_SLOT,
   SESSIONS_TEXT_INDENT,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import {
@@ -100,12 +99,7 @@ export function ReviewsSidebarRow({
               )}
             >
               <span className="flex w-full min-w-0 items-center gap-2">
-                <span
-                  className={SESSIONS_LEADING_SLOT}
-                  title={repoDisplayLabel(app)}
-                >
-                  <AppLogo repo={app} size={14} />
-                </span>
+                <SidebarAppIcon repo={app} />
                 <span className="truncate text-sm font-medium">{pr.title}</span>
               </span>
               <span
