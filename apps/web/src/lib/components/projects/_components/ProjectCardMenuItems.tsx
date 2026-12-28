@@ -17,7 +17,7 @@ import {
   ConfirmSkipHint,
   skipConfirmTitle,
 } from "@vvedantb/ui";
-import { api, type Id } from "@eva/backend";
+import type { api, Id } from "@eva/backend";
 import {
   PROJECT_MENU_LABELS,
   projectMenuActions,
