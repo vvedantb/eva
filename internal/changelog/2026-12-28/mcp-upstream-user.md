@@ -1,0 +1,1 @@
+- `/mcp` now accepts a signed upstream user (vhub/gateway) via `X-Mcp-Upstream` + `X-Mcp-Upstream-User` when `MCP_UPSTREAM_SECRET` is set, authenticating as the given `clerkUserId` without a repo/session scope; direct OAuth/bearer auth is unaffected.
