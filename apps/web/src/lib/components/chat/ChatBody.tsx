@@ -32,6 +32,7 @@ import {
   type LocalChatDraft,
 } from "@/lib/components/chat/ChatComposer";
 import { ChatMessage } from "@/lib/components/chat/ChatMessage";
+import { SystemAlertMessage } from "@/lib/components/SystemAlertMessage";
 import { TaskEventLines } from "@/lib/components/chat/TaskEventLines";
 import { placeTaskEvents, useTaskEvents } from "@eva/shared/taskEvents";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
@@ -56,6 +57,7 @@ import {
   hasInlineRetry,
   placeChatUiPanels,
   SANDBOX_CHAT_COPY,
+  findModelSwitchLines,
 } from "@eva/shared";
 import { tokenizedToDisplayText } from "@/lib/components/mentions";
 import {
@@ -103,7 +105,6 @@ import {
   buildPrecedingUserTurns,
   type BubbleChat,
   type ChatParentId,
-  findHandoffBoundaryIds,
   findLastUserMessageIndex,
   findBubbleGroups,
   findStreamingTargetMessage,
@@ -474,7 +475,9 @@ function ChatBodyInner({
 
   const lastUserMessageIndex = findLastUserMessageIndex(displayMessages);
 
-  const handoffBoundaryIds = findHandoffBoundaryIds(displayMessages);
+  const modelSwitchLines = simpleChatActivity
+    ? new Map<string, string>()
+    : findModelSwitchLines(displayMessages);
   const dayBoundaryIds = findDayBoundaryIds(displayMessages);
   const findDocuments = collectThreadFindDocuments(
     displayMessages.map((message) => ({
@@ -545,7 +548,11 @@ function ChatBodyInner({
   const bubbleGroups = findBubbleGroups(displayMessages, {
     currentUserId: currentUserId ?? undefined,
     assistantBubbles,
-    breaksBefore: new Set([...dividerIds, ...taskEvents.breaksBefore]),
+    breaksBefore: new Set([
+      ...dividerIds,
+      ...taskEvents.breaksBefore,
+      ...modelSwitchLines.keys(),
+    ]),
   });
   const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
     parentId: chatParentId,
@@ -944,6 +951,7 @@ function ChatBodyInner({
         ? teammates.firstNames.get(message.userId)
         : undefined;
     const precedingUser = precedingUserTurns.get(message._id);
+    const modelSwitchLine = modelSwitchLines.get(message._id);
     const leadingEvents =
       message._id === shownRows[0]?._id ? taskEvents.leading : [];
 
@@ -960,6 +968,12 @@ function ChatBodyInner({
           <ChatNewDivider ref={newDivider.ref} />
         ) : null}
         <TaskEventLines events={leadingEvents} />
+        {modelSwitchLine ? (
+          <SystemAlertMessage
+            content={modelSwitchLine}
+            timestamp={message.timestamp}
+          />
+        ) : null}
         <OpenQuestionShownElsewhereContext
           value={message._id === openQuestionRowId}
         >
@@ -979,7 +993,6 @@ function ChatBodyInner({
               : undefined
           }
           bubbleChat={bubbleChat}
-          isHandoffBoundary={handoffBoundaryIds.has(message._id)}
           turnModel={precedingUser?.model}
           turnReasoningLevel={precedingUser?.reasoningLevel}
           turnCredentialSourceLabel={precedingUser?.credentialSourceLabel}

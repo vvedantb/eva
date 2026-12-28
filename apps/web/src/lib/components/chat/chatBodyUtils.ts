@@ -1,4 +1,4 @@
-import { getAIModelProvider, type Doc, type Id } from "@eva/backend";
+import type { Doc, Id } from "@eva/backend";
 import { getProviderLabel } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
@@ -39,29 +39,6 @@ export type ChatBodyMessage = Omit<Doc<"messages">, "_id" | "parentId"> & {
   annotationSnapshotUrl?: string;
   stepsFolded?: true;
 };
-
-export function findHandoffBoundaryIds(
-  messages: ReadonlyArray<{
-    _id: string;
-    isSystemAlert?: boolean;
-    model?: ChatBodyMessage["model"];
-    role: ChatBodyMessage["role"];
-  }>,
-): Set<string> {
-  const boundaries = new Set<string>();
-  let previousProvider: string | undefined;
-
-  for (const message of messages) {
-    if (message.isSystemAlert) continue;
-    if (message.role !== "user" || message.model === undefined) continue;
-    const provider = getAIModelProvider(message.model);
-    if (previousProvider !== undefined && previousProvider !== provider) {
-      boundaries.add(message._id);
-    }
-    previousProvider = provider;
-  }
-  return boundaries;
-}
 
 export type ChatBodyQueuedMessage = Doc<"queuedMessages">;
 

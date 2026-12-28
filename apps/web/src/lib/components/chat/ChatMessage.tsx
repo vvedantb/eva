@@ -7,7 +7,6 @@ import {
   MessageContent,
   toast,
   tokenTransition,
-  ProviderIcon,
   Markdown,
 } from "@vvedantb/ui";
 import type { ReactNode } from "react";
@@ -124,7 +123,6 @@ interface ChatMessageProps {
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
   joinsPrevious?: boolean;
-  isHandoffBoundary?: boolean;
   turnModel?: string;
   turnReasoningLevel?: string;
   turnCredentialSourceLabel?: string;
@@ -163,7 +161,6 @@ export function ChatMessage({
   bubbleChat,
   joinsNext = false,
   joinsPrevious = false,
-  isHandoffBoundary = false,
   turnModel,
   turnReasoningLevel,
   turnCredentialSourceLabel,
@@ -195,6 +192,7 @@ export function ChatMessage({
         errorDetail={message.errorDetail}
         alertTone={message.alertTone}
         timestamp={message.timestamp}
+        handoff={message.handoff}
       />
     );
   }
@@ -308,7 +306,6 @@ export function ChatMessage({
                   senderFirstName={senderFirstName}
                   sender={sender}
                   joinsNext={joinsNext}
-                  isHandoffBoundary={isHandoffBoundary}
                   belowContent={belowContent}
                   artifacts={artifacts}
                   bubble={bubbleChat}
@@ -461,7 +458,6 @@ function UserTurn({
   senderFirstName,
   sender,
   joinsNext,
-  isHandoffBoundary,
   belowContent,
   artifacts,
   bubble,
@@ -472,7 +468,6 @@ function UserTurn({
   isOtherUser: boolean;
   senderFirstName?: string;
   sender?: UserInitialsFields;
-  isHandoffBoundary: boolean;
   belowContent?: ReactNode;
   artifacts?: ReactNode;
   bubble: BubbleChat | undefined;
@@ -497,12 +492,6 @@ function UserTurn({
         joinsNext={joinsNext}
         bubble={bubble}
       />
-      {isHandoffBoundary && message.model !== undefined ? (
-        <HandoffModelChip
-          model={message.model}
-          className={isOtherUser ? "ml-8" : undefined}
-        />
-      ) : null}
       {belowContent ? (
         <div className="mt-1 flex w-full flex-col gap-2">{belowContent}</div>
       ) : null}
@@ -867,29 +856,5 @@ function UserMessageText({ text, repo }: { text: string; repo?: ChatRepo }) {
     <CollapsibleUserMessageBody text={text}>
       <ReviewCommentMessage text={text} repo={repo} />
     </CollapsibleUserMessageBody>
-  );
-}
-
-function HandoffModelChip({
-  model,
-  className,
-}: {
-  model: string;
-  className?: string;
-}) {
-  const option = findAIModelOption(model);
-  return (
-    <m.span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground",
-        className,
-      )}
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={tokenTransition.fast}
-    >
-      <ProviderIcon provider={option.provider} size={10} />
-      {formatModelDisplayLabel(option.provider, option.label)}
-    </m.span>
   );
 }
