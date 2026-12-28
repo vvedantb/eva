@@ -6,6 +6,10 @@ export const COMPUTER_CONTAINER_LABEL = "eva.computer";
 /** Older than this since the last sign of life, a computer shows as offline. */
 export const COMPUTER_OFFLINE_MS = 70_000;
 
+export function isComputerOffline({ lastSeenAt = 0 }: { lastSeenAt?: number }, now: number): boolean {
+  return now - lastSeenAt > COMPUTER_OFFLINE_MS;
+}
+
 export const COMPUTER_HEARTBEAT_MS = 25_000;
 
 /** A computer has this name until its set-up sends the name of the machine. */

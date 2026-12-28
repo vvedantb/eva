@@ -1,4 +1,5 @@
 import { convexTest } from "convex-test";
+import { computerOfflineMessage } from "../convex/_computers/offline";
 import presence from "@convex-dev/presence/test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
@@ -555,6 +556,78 @@ describe("chats on a person's own computer", () => {
     await t.run((ctx) => ctx.db.patch(computerId, { lastSeenAt: 0 }));
     await t.mutation(internal.computers.closeOfflineChats, {});
     expect(await status()).toBe("stopping");
+  });
+
+  test("a message to a computer that is away waits, and runs when the computer is back", async () => {
+    const { t, ownerId, repoId, computerId, onComputer, chatId } = await fixture();
+    const status = () => t.run(async (ctx) => (await ctx.db.get(onComputer))?.status);
+    const seen = (lastSeenAt: number) => t.run((ctx) => ctx.db.patch(computerId, { lastSeenAt }));
+    const fail = async () => {
+      await t.run((ctx) => ctx.db.patch(onComputer, { status: "starting" }));
+      await t.mutation(internal._sessions.sandbox.sandboxError, {
+        sessionId: onComputer,
+        error: computerOfflineMessage("Old laptop"),
+      });
+    };
+    const secondTab = await t.run(async (ctx) => {
+      await ctx.db.patch(onComputer, { status: "active" });
+      await ctx.db.patch(computerId, { lastSeenAt: 0, setup: { kind: "ready" } });
+      return await ctx.db.insert("sessionChats", { sessionId: onComputer, repoId, userId: ownerId });
+    });
+    const waiting = await t.run((ctx) =>
+      ctx.db.insert("queuedMessages", { parentId: secondTab, userId: ownerId, content: "Hi", order: 1, createdAt: 1 }),
+    );
+
+    const afterTurn = internal._queues.helpers.drainQueueAfterBackgroundAgents;
+    const forSession = { parentId: onComputer };
+    const otherTurn = await t.run((ctx) =>
+      ctx.db.insert("turns", {
+        entityId: chatId,
+        sessionId: onComputer,
+        streamingEntityId: String(chatId),
+        state: "running",
+        open: true,
+        turnStartedAt: Date.now(),
+        leaseExpiresAt: Date.now() + 60_000,
+        leaseGeneration: 1,
+        model: "claude:sonnet",
+        repoId,
+      }),
+    );
+    await t.mutation(afterTurn, { parentId: secondTab });
+    expect(await status()).toBe("active");
+    const laterLooks = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(laterLooks.map(({ name, args }) => [name, args[0]])).toEqual([
+      ["_queues/helpers:drainQueueQuietly", { parentId: secondTab }],
+    ]);
+    await t.run((ctx) => ctx.db.delete(otherTurn));
+
+    await t.mutation(afterTurn, { parentId: secondTab });
+    expect(await status()).toBe("stopping");
+    await t.run((ctx) => ctx.db.patch(onComputer, { status: "closed" }));
+    await t.mutation(internal._queues.helpers.drainQueueQuietly, forSession);
+    expect(await status()).toBe("starting");
+    expect(await t.run((ctx) => ctx.db.get(waiting))).not.toBeNull();
+
+    await fail();
+    expect(await status()).toBe("closed");
+    expect(await t.run((ctx) => ctx.db.query("messages").withIndex("by_parent", (q) => q.eq("parentId", chatId)).collect())).toEqual([]);
+    await t.mutation(internal.computers.startAfterBreak, { sessionId: onComputer });
+    expect(await status()).toBe("closed");
+    await t.mutation(api.computers.heartbeat, { token: TOKEN, setup: { kind: "ready" } });
+    expect(await status()).toBe("starting");
+
+    await fail();
+    await seen(Date.now());
+    await t.mutation(internal.computers.startAfterBreak, { sessionId: onComputer });
+    expect(await status()).toBe("starting");
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(onComputer, { status: "active" });
+      await ctx.db.patch(waiting, { model: "claude:opus" });
+    });
+    await t.mutation(internal._queues.helpers.drainQueueQuietly, forSession);
+    expect(await t.run((ctx) => ctx.db.get(waiting))).toBeNull();
   });
 
   test("removing a computer ends its access, drops its waiting commands and tells it to clean up", async () => {

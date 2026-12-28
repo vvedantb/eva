@@ -1,9 +1,9 @@
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import {
-  COMPUTER_OFFLINE_MS,
   NEW_COMPUTER_NAME,
   hashComputerToken,
+  isComputerOffline,
 } from "@eva/shared/computerProtocol";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
@@ -21,7 +21,7 @@ import { awaitsUpdate, connectorOf } from "./_computers/connector";
 import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
 import { ensureOwnApp } from "./_computers/ownApp";
 import { dropSnapshots, preparedRepoValidator, preparedRepos } from "./_computers/snapshots";
-import { findMainChat } from "./_sessionChats/helpers";
+import { listSessionChats } from "./_sessionChats/helpers";
 import { isSessionArchived } from "./_sessions/archive";
 import { requestSessionSandboxStart, requestSessionSandboxStop } from "./_sessions/sandbox";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
@@ -374,7 +374,7 @@ export const heartbeat = mutation({
     if (report.refusedVersion && report.refusedVersion !== computer.refusedVersion) {
       console.error(`[computers] ${computer._id} went back from connector version ${report.refusedVersion}`);
     }
-    const wasOnline = Date.now() - (computer.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
+    const wasOnline = !isComputerOffline(computer, Date.now());
     const wasUsable = computer.setup?.kind === "ready" && wasOnline;
     await ctx.db.patch(computer._id, { ...report, lastSeenAt: Date.now() });
     if (report.setup?.kind === "ready") {
@@ -411,21 +411,41 @@ async function startWaitingChats(
       q.eq("computerId", computerId).eq("status", "closed"),
     )
     .order("desc")
-    .take(MAX_CHATS_TO_START);
-  await Promise.all(
-    closed.map(async (session) => {
-      if (session.sandboxError === undefined || isSessionArchived(session)) return;
-      const chat = await findMainChat(ctx.db, session._id);
-      const queued =
-        chat &&
-        (await ctx.db
-          .query("queuedMessages")
-          .withIndex("by_parent_and_order", (q) => q.eq("parentId", chat._id))
-          .first());
-      if (queued) await requestSessionSandboxStart(ctx, session);
-    }),
-  );
+    .take(MAX_CHATS_TO_REST);
+  const failed = closed.filter(({ sandboxError }) => sandboxError !== undefined);
+  await Promise.all(failed.slice(0, MAX_CHATS_TO_START).map((session) => startIfMessageWaits(ctx, session)));
 }
+
+async function startIfMessageWaits(ctx: MutationCtx, session: Doc<"sessions">): Promise<void> {
+  if (session.sandboxError === undefined || isSessionArchived(session)) return;
+  const chats = await listSessionChats(ctx.db, session._id);
+  const waiting = await Promise.all(
+    chats.map(({ _id }) =>
+      ctx.db
+        .query("queuedMessages")
+        .withIndex("by_parent_and_order", (q) => q.eq("parentId", _id))
+        .first(),
+    ),
+  );
+  if (waiting.some((message) => message !== null)) await requestSessionSandboxStart(ctx, session);
+}
+
+/**
+ * Starts a waiting chat after a break too short for the computer to count as offline.
+ * After a longer one, the computer's next heartbeat does it.
+ */
+export const startAfterBreak = internalMutation({
+  args: { sessionId: v.id("sessions") },
+  returns: v.null(),
+  handler: async (ctx, { sessionId }) => {
+    const session = await ctx.db.get(sessionId);
+    if (session?.status !== "closed" || session.computerId === undefined) return null;
+    const computer = await ctx.db.get(session.computerId);
+    if (computer?.setup?.kind !== "ready" || isComputerOffline(computer, Date.now())) return null;
+    await startIfMessageWaits(ctx, session);
+    return null;
+  },
+});
 
 export const getForTransport = internalQuery({
   args: { id: v.string() },
@@ -514,9 +534,9 @@ export const closeOfflineChats = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    const offlineSince = Date.now() - COMPUTER_OFFLINE_MS;
+    const now = Date.now();
     const computers = await ctx.db.query("computers").take(MAX_COMPUTERS);
-    const offline = computers.filter(({ lastSeenAt }) => (lastSeenAt ?? 0) < offlineSince);
+    const offline = computers.filter((computer) => isComputerOffline(computer, now));
     const chats = await Promise.all(offline.map(({ _id }) => chatsAwakeOn(ctx, _id)));
     for (const { _id, status } of chats.flat()) {
       if (status === "active" && !(await hasOpenChatTurn(ctx.db, _id))) {

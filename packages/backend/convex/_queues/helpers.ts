@@ -56,7 +56,8 @@ import {
   type UsageLimitHold,
 } from "../_queues/usageLimitReset";
 import { findOpenChatQuestion } from "../pendingQuestions";
-import { requestSessionSandboxStart } from "../_sessions/sandbox";
+import { requestSessionSandboxStart, requestSessionSandboxStop } from "../_sessions/sandbox";
+import { COMPUTER_OFFLINE_MS, isComputerOffline } from "@eva/shared/computerProtocol";
 import { buildSessionPrompt } from "../_sessions/sessionPrompt";
 import { sessionOwner } from "../_sessions/owner";
 import {
@@ -73,7 +74,7 @@ import {
   type ChatTurnEntityId,
 } from "../_chat/turnStore";
 import {
-  findMainChat,
+  listSessionChats,
   loadSessionChat,
   sessionChatStreamingEntityId,
   type SessionChatContext,
@@ -107,6 +108,7 @@ type ChatQueueConfig<TId extends ChatQueueId, TEntity, TPrepared> = {
   activityParentId: (entity: TEntity, id: TId) => string;
   sandboxState: (entity: TEntity) => QueueSandboxState;
   wakeSandbox: (ctx: MutationCtx, entity: TEntity) => Promise<void>;
+  restedOnAwayMachine: (ctx: MutationCtx, entity: TEntity) => Promise<boolean>;
   backgroundAgents: (entity: TEntity, ctx: MutationCtx) => Promise<BackgroundAgentEntry[] | undefined>;
   syntheticTurnMessageId: (entity: TEntity) => Id<"messages"> | undefined;
   queueHeldAt: (entity: TEntity) => number | undefined;
@@ -336,6 +338,7 @@ async function startNextQueuedChatMessage<
     if (sandbox === "asleep") await config.wakeSandbox(ctx, entity);
     if (sandbox !== "awake") return false;
   }
+  if (await config.restedOnAwayMachine(ctx, entity)) return false;
 
   const joined = await takeWaitingBriefs(ctx, queuedNext);
   await ctx.db.delete(joined._id);
@@ -514,6 +517,18 @@ const sessionChatQueueConfig: ChatQueueConfig<
   activityParentId: ({ session }) => String(session._id),
   sandboxState: ({ session }) => sandboxStateFromStatus(session.status),
   wakeSandbox: (ctx, { session }) => requestSessionSandboxStart(ctx, session),
+  restedOnAwayMachine: async (ctx, { session, chat }) => {
+    const computer = session.computerId && (await ctx.db.get(session.computerId));
+    if (!computer || !isComputerOffline(computer, Date.now())) return false;
+    if (await hasOpenChatTurn(ctx.db, session._id)) {
+      await ctx.scheduler.runAfter(COMPUTER_OFFLINE_MS, internal._queues.helpers.drainQueueQuietly, {
+        parentId: chat._id,
+      });
+    } else {
+      await requestSessionSandboxStop(ctx, session._id);
+    }
+    return true;
+  },
   backgroundAgents: ({ chat }, ctx) => chatAgents(ctx.db, chat),
   syntheticTurnMessageId: ({ chat }) => chat.syntheticTurnMessageId,
   queueHeldAt: ({ chat }) => chat.queueHeldAt,
@@ -709,14 +724,11 @@ export async function drainSessionChatQueues(
       trigger,
     );
   }
-  const chat = await findMainChat(ctx.db, sessionId);
-  if (!chat) return false;
-  return await startNextQueuedChatMessage(
-    ctx,
-    chat._id,
-    sessionChatQueueConfig,
-    "quiet",
-  );
+  let started = false;
+  for (const chat of await listSessionChats(ctx.db, sessionId)) {
+    if (await startNextQueuedChatMessage(ctx, chat._id, sessionChatQueueConfig, "quiet")) started = true;
+  }
+  return started;
 }
 
 export async function drainChatQueueQuietly(

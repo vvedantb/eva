@@ -121,6 +121,7 @@ import { QueuedMessagesPanel } from "@/chat/QueuedMessagesPanel";
 import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
+import { ChatComputerBadge, ComputerOfflineBanner, useChatComputer } from "@/computers/ChatComputer";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
 import { useAddToBoard } from "@/work/useAddToBoard";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
@@ -202,6 +203,7 @@ export default function ChatScreen() {
     currentUserId: me ?? undefined,
   });
   const sandbox = useSessionSandbox(ownSession?.id);
+  const computer = useChatComputer(ownSession?.id);
   const threadTurn = useQuery(
     api.messages.openThreadTurn,
     parentId ? { parentId } : "skip",
@@ -461,7 +463,9 @@ export default function ChatScreen() {
         leadingItems={leadingMenu}
         usage={<UsageButton chat={chat} />}
         sandbox={pendingTask ? undefined : <SandboxControl sandbox={sandbox} working={working} />}
-        subtitle={projectTask ? <ProjectTaskFacts task={projectTask} /> : undefined}
+        subtitle={
+          projectTask ? <ProjectTaskFacts task={projectTask} /> : computer ? <ChatComputerBadge computer={computer} /> : undefined
+        }
         sessionMenu={
           sessionTarget
             ? {
@@ -668,7 +672,11 @@ export default function ChatScreen() {
             }
             banners={
               <>
-                <SandboxErrorBanner sandbox={sandbox} />
+                {computer?.waits && canReply ? (
+                  <ComputerOfflineBanner computer={computer} waits={computer.waits} />
+                ) : (
+                  <SandboxErrorBanner sandbox={sandbox} />
+                )}
                 <GoalBanner chatId={chat.session?.chatId ?? chat.project?.sessionChatId} target={chat.target} />
                 <RoutedThreadsBanner sessionId={chat.session?.id ?? chat.project?.sessionId} />
                 {ownSession && canReply ? (

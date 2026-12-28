@@ -4,12 +4,13 @@ import {
   COMPUTER_DOT_TONE,
   computerStats,
   computerStatus,
-  computerSystemLabel,
+  computerSummary,
+  preparedApps,
   sandboxesRunningLabel,
 } from "@eva/shared/computers";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconChevronRight, IconDots, IconPlayerStop } from "@vvedantb/native-ui/icons";
-import { Badge, StatusDot } from "@vvedantb/native-ui/primitives";
+import { IconChevronDown, IconChevronRight, IconDeviceLaptop, IconDots, IconPlayerStop } from "@vvedantb/native-ui/icons";
+import { Badge, Progress, StatusDot } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
@@ -38,8 +39,8 @@ export function ComputerCard({
   const theme = EVA_THEME[useScheme()];
   const [open, setOpen] = useState(false);
   const status = computerStatus(computer, now);
-  const system = computerSystemLabel(computer, now);
   const stats = computerStats(computer, now);
+  const apps = preparedApps(computer);
   const Chevron = open ? IconChevronDown : IconChevronRight;
   return (
     <View className="gap-2 px-4 py-3">
@@ -50,9 +51,9 @@ export function ComputerCard({
         onPress={onOpenMenu}
         className="flex-row items-start gap-3 active:opacity-70"
       >
-        <View className="min-w-0 flex-1 gap-1">
+        <IconDeviceLaptop size={24} color={theme.mutedForeground} />
+        <View className="min-w-0 flex-1 gap-0.5">
           <View className="flex-row items-center gap-2">
-            <StatusDot tone={COMPUTER_DOT_TONE[status.kind]} size="md" />
             <Text
               numberOfLines={1}
               className="font-instrument-sans-medium shrink text-sm"
@@ -62,37 +63,63 @@ export function ComputerCard({
             </Text>
             {isDefault ? <Badge variant="secondary" textClassName="text-xs">Default</Badge> : null}
           </View>
-          <Text
-            className="font-instrument-sans text-xs"
-            style={{ color: status.kind === "failed" ? theme.destructive : theme.mutedForeground }}
-          >
-            {status.label}
-          </Text>
-          {stats.length > 0 ? (
-            <View className="flex-row flex-wrap gap-x-6 gap-y-1 py-1">
-              {stats.map(({ label, value }) => (
-                <View key={label}>
-                  <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-                    {label}
-                  </Text>
-                  <Text
-                    className="font-instrument-sans text-sm"
-                    style={{ color: theme.foreground, fontVariant: ["tabular-nums"] }}
-                  >
-                    {value}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
-          {system ? (
-            <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-              {system}
+          <View className="flex-row items-center gap-1.5">
+            <StatusDot tone={COMPUTER_DOT_TONE[status.kind]} />
+            <Text
+              className="font-instrument-sans min-w-0 flex-1 text-xs"
+              style={{ color: status.kind === "failed" ? theme.destructive : theme.mutedForeground }}
+            >
+              {computerSummary(computer, now)}
             </Text>
-          ) : null}
+          </View>
         </View>
         <IconDots size={16} color={theme.mutedForeground} />
       </Pressable>
+      {stats.length > 0 ? (
+        <View className="flex-row gap-4">
+          {stats.map(({ label, value, percent }) => (
+            <View key={label} className="min-w-0 flex-1">
+              <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+                {label}
+              </Text>
+              <Text
+                numberOfLines={1}
+                className="font-instrument-sans text-sm"
+                style={{ color: theme.foreground, fontVariant: ["tabular-nums"] }}
+              >
+                {value}
+              </Text>
+              {percent === undefined ? null : (
+                <Progress accessibilityLabel={label} value={percent} className="mt-1.5 h-1.5" />
+              )}
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {apps.length > 0 ? (
+        <View className="gap-1.5">
+          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+            Prepared apps
+          </Text>
+          {apps.map(({ label, state, problem }) => (
+            <View key={label}>
+              <View className="flex-row items-baseline justify-between gap-3">
+                <Text numberOfLines={1} className="font-instrument-sans shrink text-sm" style={{ color: theme.foreground }}>
+                  {label}
+                </Text>
+                <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+                  {state}
+                </Text>
+              </View>
+              {problem ? (
+                <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+                  {problem}
+                </Text>
+              ) : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
       {chats.length > 0 ? (
         <Pressable
           accessibilityRole="button"
