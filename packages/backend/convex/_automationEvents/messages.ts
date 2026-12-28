@@ -8,6 +8,7 @@ import {
   type RepoEvent,
 } from "./events";
 import { AUTOMATION_COMMENT_MARKER } from "../_github/prComments";
+import { withoutTerminalCodes } from "../_shared/terminalCodes";
 import { isDeployPreviewBot } from "@eva/shared/deployBots";
 
 export const LOG_TAIL_LINES = 150;
@@ -128,12 +129,9 @@ export function collectFeedback(
 }
 
 const ACTIONS_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z /;
-// eslint-disable-next-line no-control-regex
-const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g;
 
 export function tailLog(log: string, maxLines = LOG_TAIL_LINES): string {
-  const lines = log
-    .replace(ANSI_ESCAPE, "")
+  const lines = withoutTerminalCodes(log)
     .split("\n")
     .map((line) => line.replace(ACTIONS_TIMESTAMP, "").trimEnd());
   while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();

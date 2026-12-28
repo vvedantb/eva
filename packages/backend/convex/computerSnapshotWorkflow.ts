@@ -34,6 +34,10 @@ function whatIsMissing(warning: string): string {
   return warning.startsWith("seed") ? "the app's data is missing" : "the local database is not up to date";
 }
 
+function withReason(text: string, reason: string | null): string {
+  return reason ? `${text}: ${reason}` : text;
+}
+
 function textOf(error: Error): string {
   return error.message.replace(/^Uncaught (\w*Error: )?/, "").trim().slice(0, MAX_ERROR_LENGTH);
 }
@@ -71,11 +75,19 @@ export const computerSnapshotWorkflow = workflow.define({
         if (run.state !== "running" && run.state !== "away") break;
         pollsAway = run.state === "away" ? pollsAway + 1 : 0;
       }
+      const failed = run.state.startsWith("failed:");
+      const reason =
+        failed || run.warning !== null
+          ? await step.runAction(internal.snapshotActions.readSeedFailure, {
+              ...container,
+              warning: failed ? null : run.warning,
+            })
+          : null;
       if (run.state !== "done") {
         console.error(`[computers] snapshot ${id} ended as ${run.state} at ${run.stage}`);
         await step.runMutation(internal.computerSnapshots.fail, {
           id,
-          error: whyNotDone(run.state),
+          error: withReason(whyNotDone(run.state), reason),
           tryAgain: run.state === "away",
         });
         return;
@@ -94,7 +106,7 @@ export const computerSnapshotWorkflow = workflow.define({
         ref,
         fingerprint,
         contents,
-        warning: run.warning === null ? undefined : whatIsMissing(run.warning),
+        warning: run.warning === null ? undefined : withReason(whatIsMissing(run.warning), reason),
       });
     } catch (error) {
       await step.runMutation(internal.computerSnapshots.fail, {

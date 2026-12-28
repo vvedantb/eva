@@ -27,7 +27,7 @@ const DROP_UNUSED_AFTER_MS = 30 * DAY_MS;
 const TRY_AGAIN_AFTER_MS = 15 * 60_000;
 const MAX_TRIES = 3;
 const MAX_ROWS = 1_000;
-const COPY_FORMAT = "with-cloud-tools-4";
+const COPY_FORMAT = "with-failure-reasons";
 
 type Row = Doc<"computerSnapshots">;
 

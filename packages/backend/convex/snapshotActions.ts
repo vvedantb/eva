@@ -6,6 +6,7 @@ import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { quote } from "shell-quote";
 import {
+  resolveAllEnvVars,
   resolveSandboxCredentials,
   resolveSeedOnlyEnvVars,
   tryResolveSandboxCredentials,
@@ -23,6 +24,7 @@ import {
 import { getSandboxClient } from "./_sandbox/factory";
 import { ComputerUnreachableError } from "./_sandbox/provider";
 import { sandboxProviderOf } from "./_sandbox/sandboxRef";
+import { failureReason } from "./_computers/failureReason";
 import { computeStartupFingerprint } from "./_evaConfig/config";
 import { STARTUP_MARKER_PATH } from "./_sandbox_runtime/startupMarker";
 import { FFMPEG_INSTALL_SCRIPT } from "./_sandbox/ffmpegInstall";
@@ -150,6 +152,7 @@ function seededRuntimeStateCaptureLines(
 }
 
 const SEED_ENV_FILE = "/tmp/.eva-seed-env.sh";
+const SEED_FAILURE_LINES = 200;
 
 function renderSeedOnlyEnvFile(vars: Record<string, string>): string | null {
   const lines = Object.entries(vars)
@@ -500,6 +503,38 @@ export const pollSeedRun = internalAction({
       return is(out.includes("NO-LOG") ? "failed:exited-no-log" : "failed:exited");
     }
     return is("running");
+  },
+});
+
+/**
+ * Why a preparation on a person's own computer failed, or failed in part. `warning` is
+ * the one that `pollSeedRun` returned. The log can hold secrets and app data, so Eva
+ * keeps only what `failureReason` returns.
+ */
+export const readSeedFailure = internalAction({
+  args: {
+    sandboxId: v.string(),
+    repoId: v.id("githubRepos"),
+    warning: v.union(v.string(), v.null()),
+  },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, { sandboxId, repoId, warning }): Promise<string | null> => {
+    const stopAt = warning === null ? "" : `/SEEDRUN-WARN:${warning}/q`;
+    try {
+      const [variables, sandbox] = await Promise.all([
+        resolveAllEnvVars(ctx, repoId),
+        getSandboxHandle(ctx, repoId, sandboxId),
+      ]);
+      const end = await execHandle(
+        sandbox,
+        `sed ${quote([stopAt])} /tmp/seedrun.log | tail -n ${SEED_FAILURE_LINES}`,
+        30,
+      );
+      return failureReason(end, Object.values(variables));
+    } catch (error) {
+      console.error(`[computers] no reason for ${sandboxId}: ${errorMessage(error)}`);
+      return null;
+    }
   },
 });
 

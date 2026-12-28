@@ -149,7 +149,7 @@ export function ComputerCard({
                     <span className="truncate">{label}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{state}</span>
                   </div>
-                  {problem ? <p className="text-xs text-muted-foreground">{problem}</p> : null}
+                  {problem ? <p className="wrap-break-word text-xs text-muted-foreground">{problem}</p> : null}
                 </li>
               ))}
             </ul>
