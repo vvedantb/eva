@@ -145,14 +145,14 @@ describe("live output rows", () => {
     const prefix = "x".repeat(2047) + "\u{1F680}" + "y".repeat(2500);
     await stream.beat([], prefix);
     const before = await stream.rows();
-    expect(before.row?.contentChunks).toHaveLength(2);
+    expect(before.row?.contentChunks).toHaveLength(4);
     await stream.beat([], prefix + " appended");
     expect((await stream.rows()).chunks).toEqual(before.chunks);
     expect((await stream.live())?.currentContent).toBe(prefix + " appended");
     const changed = "z" + prefix.slice(1, 2200);
     await stream.beat([], changed);
     expect((await stream.live())?.currentContent).toBe(changed);
-    expect((await stream.rows()).chunks).toHaveLength(1);
+    expect((await stream.rows()).chunks).toHaveLength(2);
     await stream.clear();
     expect((await stream.rows()).chunks).toEqual([]);
   });

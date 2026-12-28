@@ -1,7 +1,7 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type QueryCtx } from "./_generated/server";
-import { assertMessageParentAccess, authMutation, authQuery } from "./functions";
+import { assertMessageParentAccess, assertMessageReadAccess, authMutation, authQuery } from "./functions";
 import {
   feedbackChatFields,
   feedbackSentimentValidator,
@@ -67,7 +67,7 @@ export const listForChat = authQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(feedbackChatRowValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const rows = await ctx.db
       .query("feedback")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
@@ -367,7 +367,7 @@ export const list = authQuery({
     const repoCache: RepoCache = new Map();
     const access = new Map<string, boolean>();
     const users = new Map<string, string | undefined>();
-    const callerIsAdmin = await isAppAdmin(ctx.db, ctx.userId);
+    const callerIsAdmin = ctx.viewer.isAdmin === true;
     const result = [];
     for (const row of recent) {
       let source: Infer<typeof feedbackListSourceValidator>;

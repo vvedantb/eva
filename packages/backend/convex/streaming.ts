@@ -346,6 +346,7 @@ export const live = scopedListQuery({
       currentContent: v.string(),
       pendingQuestion: v.optional(v.string()),
       chunkIds: v.array(v.id("streamingActivityChunks")),
+      contentChunkIds: v.array(v.id("streamingActivityChunks")),
     }),
     v.null(),
   ),
@@ -353,20 +354,18 @@ export const live = scopedListQuery({
     if (!(await canReadStream(ctx.db, ctx.userId, args.entityId))) return null;
     const streaming = await findStreamingRow(ctx.db, args.entityId);
     if (!streaming) return null;
-    const [currentContent, chunks] = await Promise.all([
-      readStreamContent(ctx.db, streaming),
-      activityChunkRefs(ctx.db, streaming),
-    ]);
+    const chunks = await activityChunkRefs(ctx.db, streaming);
     return {
       tail: streaming.currentActivity,
-      currentContent,
+      currentContent: streaming.currentContent ?? "",
+      contentChunkIds: (streaming.contentChunks ?? []).map(chunk => chunk.id),
       pendingQuestion: streaming.pendingQuestion,
       chunkIds: chunks.map(chunk => chunk.id),
     };
   },
 });
 
-/** One chunk of finished steps, or null when it is gone or not readable. */
+/** One chunk of steps or response text, or null when gone or inaccessible. */
 export const steps = scopedListQuery({
   args: { chunkId: v.id("streamingActivityChunks") },
   returns: v.union(v.string(), v.null()),

@@ -8,7 +8,8 @@ import { parseRouteNumId } from "@/lib/numId";
 async function prefetchStream(entityId: string): Promise<void> {
   prewarm(api.streaming.live, { entityId });
   const live = await convex.query(api.streaming.live, { entityId });
-  for (const chunkId of live?.chunkIds ?? []) {
+  if (!live) return;
+  for (const chunkId of [...live.chunkIds, ...live.contentChunkIds]) {
     prewarm(api.streaming.steps, { chunkId });
   }
 }

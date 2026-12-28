@@ -138,6 +138,7 @@ const schema = defineSchema({
   pullRequests: defineTable(pullRequestFields)
     .index("by_pr_url", ["prUrl"])
     .index("by_session", ["owner.sessionId"])
+    .index("by_session_primary", ["owner.sessionId", "primary", "createdAt"])
     .index("by_project", ["owner.projectId"])
     .index("by_repo_and_head_branch", ["repoId", "headBranch"])
     .index("by_repo_and_createdAt", ["repoId", "createdAt"])
@@ -556,6 +557,7 @@ const schema = defineSchema({
     createdAt: v.number(),
   }).index("by_status", ["status"]),
   userProviderAccounts: defineTable(userProviderAccountFields)
+    .index("by_user_shared", ["userId", "shared"])
     .index("by_user", ["userId"])
     .index("by_user_and_provider", ["userId", "provider"]),
   githubUserTokens: defineTable(githubUserTokenFields).index("by_user", [

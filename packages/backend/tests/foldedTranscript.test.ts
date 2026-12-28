@@ -70,7 +70,7 @@ test("an opened log keeps the answer that came as a chat message", () => {
 });
 
 async function chatWithMessages(count: number) {
-  const t = convexTest(schema, modules);
+  const t = convexTest({ schema, modules, transactionLimits: true });
   const subject = "clerk|folded-transcript";
   const parentId = await t.run(async ({ db }) => {
     const userId = await db.insert("users", { clerkId: subject });
@@ -87,6 +87,26 @@ async function chatWithMessages(count: number) {
   await add(0, count);
   return { t, parentId, add, user: t.withIdentity({ subject }) };
 }
+
+test("transcript reads skip the session plan and task event bodies", async () => {
+  const { t, parentId, user } = await chatWithMessages(2);
+  await t.run(async ({ db }) => {
+    const chat = await db.get(parentId);
+    if (!chat) throw new Error("Missing chat");
+    await db.patch(chat.sessionId, { planContent: "p".repeat(16_000) });
+    await db.insert("messages", {
+      parentId, role: "user", content: "", timestamp: 5,
+      taskEvent: { field: "description", newValue: "x".repeat(16_000) },
+    });
+  });
+  for (const range of [{ tail: 10 }, { since: 0 }]) {
+    await user.run(async ctx => {
+      const rows = await ctx.runQuery(api.messages.listByParent, { parentId, ...range });
+      expect(rows.map(row => row.content)).toEqual(["m0", "m1"]);
+      expect((await ctx.meta.getTransactionMetrics()).bytesRead.used).toBeLessThan(2_000);
+    });
+  }
+});
 
 test("an open chat keeps its first rows and gains every later one", async () => {
   const { t, parentId, add, user } = await chatWithMessages(25);

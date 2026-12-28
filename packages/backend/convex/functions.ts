@@ -20,7 +20,8 @@ import {
 } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { api, internal } from "./_generated/api";
-import { requireCurrentUserId } from "./_auth/currentUser";
+import { requireCurrentUserId, userAuth } from "./_auth/currentUser";
+import { isPersonCalling } from "./_auth/sandboxIdentity";
 import { readerFor, writerFor } from "./_auth/computerControl";
 import { assertNotInMaintenance } from "./maintenance";
 import type {
@@ -301,6 +302,23 @@ export async function getSessionWithAccess(
   return session;
 }
 
+/** A person's chat reads can use the owner on the chat. Sandbox reads
+ * still load the session through its row-level access rules. */
+export async function assertMessageReadAccess(
+  ctx: QueryCtx & { userId: Id<"users"> },
+  parentId: Id<"sessionChats"> | Id<"sessions"> | Id<"projects">,
+): Promise<void> {
+  const chatId = ctx.db.normalizeId("sessionChats", parentId);
+  if (!chatId || !(await isPersonCalling(ctx))) {
+    return assertMessageParentAccess(ctx.db, parentId, ctx.userId);
+  }
+  const chat = await ctx.db.get(chatId);
+  if (!chat) throw new Error("Chat not found");
+  if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId))) {
+    throw new Error("Not authorized");
+  }
+}
+
 export async function assertMessageParentAccess(
   db: GenericDatabaseReader<DataModel>,
   parentId:
@@ -428,10 +446,10 @@ async function resolveActionUserId(ctx: ActionCtx): Promise<Id<"users">> {
   return userId;
 }
 
-const queryCaller = async (ctx: QueryCtx) => ({
-  db: await readerFor(ctx),
-  userId: await requireCurrentUserId(ctx),
-});
+const queryCaller = async (ctx: QueryCtx) => {
+  const viewer = await userAuth.requireCurrentUser(ctx);
+  return { db: await readerFor(ctx), userId: viewer._id, viewer };
+};
 const mutationCaller = async (ctx: MutationCtx) => ({
   db: await writerFor(ctx),
   userId: await requireCurrentUserId(ctx),

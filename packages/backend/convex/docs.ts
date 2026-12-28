@@ -1,7 +1,7 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
-  assertMessageParentAccess,
+  assertMessageReadAccess,
   authAction,
   authQuery,
   authMutation,
@@ -49,6 +49,7 @@ import { startAgentJob } from "./_agentJobs/slot";
 import { LIST_LIMIT } from "./_shared/readLimits";
 import {
   findAllSiblingRepoIds,
+  docsRepoIdFromSiblings,
   findSiblingRepos,
   hasCodebaseRepoAccess,
   resolveCodebaseDocsRepoId,
@@ -290,7 +291,7 @@ export const listForChat = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const rows = await ctx.db
       .query("docs")
       .withIndex("by_chat_parent", (q) => q.eq("chatParentId", args.parentId))
@@ -843,11 +844,11 @@ export const startPrRecap = internalMutation({
     ctx,
     args,
   ): Promise<{ docId: Id<"docs">; workflowId: string }> => {
-    const docsRepoId = await resolveCodebaseDocsRepoId(ctx.db, args.repoId);
     const siblings = await findSiblingRepos(ctx.db, args.repoId);
+    const docsRepoId = docsRepoIdFromSiblings(args.repoId, siblings);
     const workflowRepo =
       siblings.find((repo) => repo.rootDirectory === undefined) ??
-      (await ctx.db.get(args.repoId));
+      siblings.find(repo => repo._id === args.repoId);
 
     if (!workflowRepo) {
       throw new Error("Repository not found");

@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { syncPrTitleIfRenamed } from "../_github/prTitleSync";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { DatabaseReader } from "../_generated/server";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import {
   authMutation,
   authQuery,
@@ -72,43 +72,52 @@ async function canReadOwner(
   return project !== null && (await hasRepoAccess(db, project.repoId, userId));
 }
 
+function readableRepos(db: DatabaseReader, userId: Id<"users">) {
+  const repos = new Map<Id<"githubRepos">, Promise<Doc<"githubRepos"> | null>>();
+  return (id: Id<"githubRepos">) => {
+    const known = repos.get(id);
+    if (known) return known;
+    const readable = db.get(id).then(async (repo) =>
+      repo && await userCanAccessRepo(db, repo, userId) ? repo : null,
+    );
+    repos.set(id, readable);
+    return readable;
+  };
+}
+
 export const listForOwner = authQuery({
   args: { owner: prOwnerRefValidator },
   returns: v.array(pullRequestListItemValidator),
   handler: async (ctx, args) => {
     if (!(await canReadOwner(ctx.db, args.owner, ctx.userId))) return [];
     const listed = await listOwnerPullRequests(ctx.db, args.owner);
-    const readable = await Promise.all(
-      listed.map((row) => hasRepoAccess(ctx.db, row.repoId, ctx.userId)),
-    );
-    const rows = listed.filter((_, index) => readable[index]);
-    rows.sort((a, b) => Number(b.primary) - Number(a.primary));
-    return await Promise.all(
-      rows.map(async (row) => {
-        const repo = await ctx.db.get(row.repoId);
-        const match = /github\.com\/([^/]+)\/([^/]+)\/pull\//.exec(row.prUrl);
-        return {
-          _id: row._id,
-          prUrl: row.prUrl,
-          prNumber: row.prNumber,
-          title: row.title,
-          state: row.state,
-          primary: row.primary,
-          origin: row.origin,
-          headBranch: row.headBranch,
-          baseBranch: row.baseBranch,
-          repoId: row.repoId,
-          repoOwner: repo?.owner ?? match?.[1] ?? "",
-          repoName: repo?.name ?? match?.[2] ?? "",
-          linkedRepo:
-            row.owner.kind === "session" &&
-            row.owner.sessionRepoId !== undefined,
-          watching: row.watch !== undefined,
-          createdAt: row.createdAt,
-          updatedAt: row.updatedAt,
-        };
-      }),
-    );
+    const repoFor = readableRepos(ctx.db, ctx.userId);
+    listed.sort((a, b) => Number(b.primary) - Number(a.primary));
+    const repos = await Promise.all(listed.map((row) => repoFor(row.repoId)));
+    return listed.flatMap((row, i) => {
+      const repo = repos[i];
+      if (!repo) return [];
+      return [{
+        _id: row._id,
+        prUrl: row.prUrl,
+        prNumber: row.prNumber,
+        title: row.title,
+        state: row.state,
+        primary: row.primary,
+        origin: row.origin,
+        headBranch: row.headBranch,
+        baseBranch: row.baseBranch,
+        repoId: row.repoId,
+        repoOwner: repo.owner,
+        repoName: repo.name,
+        linkedRepo:
+          row.owner.kind === "session" &&
+          row.owner.sessionRepoId !== undefined,
+        watching: row.watch !== undefined,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      }];
+    });
   },
 });
 
@@ -187,21 +196,12 @@ export const listForProject = authQuery({
       return [];
     const listed = await listProjectTasksForUser(ctx.db, args.projectId, ctx.userId, "all");
     listed.sort((a, b) => Number(a.deletedAt !== undefined) - Number(b.deletedAt !== undefined));
-    const repoNames = new Map<Id<"githubRepos">, Promise<string | undefined>>();
-    const repoNameOf = (repoId: Id<"githubRepos">) => {
-      const known = repoNames.get(repoId);
-      if (known) return known;
-      const name = ctx.db.get(repoId).then(async repo =>
-        repo && await userCanAccessRepo(ctx.db, repo, ctx.userId) ? repo.name : undefined,
-      );
-      repoNames.set(repoId, name);
-      return name;
-    };
+    const repoFor = readableRepos(ctx.db, ctx.userId);
     const perTask = await Promise.all(
       listed.map(async (task) => {
         const rows = await listOwnerPullRequests(ctx.db, { kind: "session", sessionId: task._id });
         const readable = await Promise.all(
-          rows.map(async (row) => row.repoId === project.repoId || (await repoNameOf(row.repoId)) !== undefined),
+          rows.map(async (row) => row.repoId === project.repoId || (await repoFor(row.repoId)) !== null),
         );
         return rows
           .filter((_, index) => readable[index])
@@ -218,7 +218,7 @@ export const listForProject = authQuery({
         repoName:
           row.repoId === project.repoId
             ? undefined
-            : await repoNameOf(row.repoId),
+            : (await repoFor(row.repoId))?.name,
         taskTitle: task.title,
         taskNumId: task.numId,
         createdAt: row.createdAt,

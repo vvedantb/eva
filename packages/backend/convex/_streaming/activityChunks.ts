@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const STEPS_PER_CHUNK = 8;
-const MAX_TAIL_BYTES = 2048;
+const MAX_TAIL_BYTES = 896;
 const encoder = new TextEncoder();
 
 const stepListSchema = z.array(z.looseObject({}));
@@ -55,12 +55,15 @@ export function splitActivityPages(activity: string) {
 }
 
 const TEXT_CHUNK_LENGTH = 2048;
+const SHORT_CHUNK_LENGTH = 1024;
 
 export function splitContent(content: string) {
   const chunks: string[] = [];
   let start = 0;
-  while (content.length - start >= TEXT_CHUNK_LENGTH) {
-    let end = start + TEXT_CHUNK_LENGTH;
+  while (start < content.length) {
+    const length = chunks.length < 4 ? SHORT_CHUNK_LENGTH : TEXT_CHUNK_LENGTH;
+    if (content.length - start < length) break;
+    let end = start + length;
     const last = content.charCodeAt(end - 1);
     if (last >= 0xd800 && last <= 0xdbff) end--;
     chunks.push(content.slice(start, end));

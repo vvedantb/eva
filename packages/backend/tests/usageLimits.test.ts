@@ -5,10 +5,10 @@ import {
 } from "../convex/usageLimits";
 import {
   isUsageLimitReadingFresh,
-  parseUsageLimitRowKey,
   presentReading,
   USAGE_LIMIT_READING_MAX_AGE_MS,
-} from "../convex/_usageLimits/rows";
+} from "@eva/shared/usageLimits";
+import { parseUsageLimitRowKey } from "../convex/_usageLimits/rows";
 
 const NOW = 1_800_000_000_000;
 

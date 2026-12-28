@@ -6,6 +6,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
   assertMessageParentAccess,
+  assertMessageReadAccess,
   authMutation,
   internalAuthMutation,
   getRepoWithAccess,
@@ -55,7 +56,7 @@ export const listByParent = authQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(requestValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     return await ctx.db
       .query("envVarRequests")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))

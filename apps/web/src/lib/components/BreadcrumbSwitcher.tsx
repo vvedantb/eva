@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  CenteredSpinner,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -33,7 +34,8 @@ export interface BreadcrumbSwitcherProps {
   label: string;
   ariaLabel: string;
   emptyLabel: string;
-  items: BreadcrumbSwitcherItem[];
+  items: BreadcrumbSwitcherItem[] | undefined;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function BreadcrumbSwitcher({
@@ -42,11 +44,12 @@ export function BreadcrumbSwitcher({
   ariaLabel,
   emptyLabel,
   items,
+  onOpenChange,
 }: BreadcrumbSwitcherProps) {
-  const visible = capItems(items);
+  const visible = items && capItems(items);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -65,7 +68,9 @@ export function BreadcrumbSwitcher({
         align="start"
         className="max-h-80 w-72 overflow-y-auto"
       >
-        {visible.length === 0 ? (
+        {visible === undefined ? (
+          <CenteredSpinner label="Loading options" className="p-2" />
+        ) : visible.length === 0 ? (
           <div className="px-2.5 py-2 text-sm text-muted-foreground">
             {emptyLabel}
           </div>

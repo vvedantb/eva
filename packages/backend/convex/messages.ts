@@ -4,6 +4,7 @@ import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   assertMessageParentAccess,
+  assertMessageReadAccess,
   authQuery,
   authMutation,
 } from "./functions";
@@ -151,8 +152,8 @@ async function readMessages(
     readAllPages((cursor) =>
       pagedReader(db)
         .query("messages")
-        .withIndex("by_parent_and_reply_to", (q) => {
-          const top = q.eq("parentId", parentId).eq("replyTo", undefined);
+        .withIndex("by_parent_reply_event", (q) => {
+          const top = q.eq("parentId", parentId).eq("replyTo", undefined).eq("taskEvent.field", undefined);
           if (lowerBound !== undefined) {
             return top.gte("_creationTime", lowerBound);
           }
@@ -161,7 +162,7 @@ async function readMessages(
             : top.lt("_creationTime", upperBound);
         })
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    ).then((rows) => rows.filter((row) => !isTaskEvent(row)));
+    );
   switch (range.kind) {
     case "all":
       return pages(undefined, undefined);
@@ -278,12 +279,9 @@ export const listByParent = authQuery({
   },
   returns: v.array(messageValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const [messages, user] = await Promise.all([
-      resolveMessageUrls(ctx, args.parentId, messageRange(args)),
-      ctx.db.get(ctx.userId),
-    ]);
-    const showsSteps = resolveExperimentalFlags(user).claudeStyleActivity;
+    await assertMessageReadAccess(ctx, args.parentId);
+    const messages = await resolveMessageUrls(ctx, args.parentId, messageRange(args));
+    const showsSteps = resolveExperimentalFlags(ctx.viewer).claudeStyleActivity;
     return Promise.all(messages.map(async ({ foldedActivity, ...message }) => ({
       ...message,
       ...await transcriptActivity(ctx.db, { ...message, foldedActivity }, showsSteps),
@@ -303,7 +301,7 @@ export const listTaskEvents = authQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(taskEventRowValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     return await readTaskEventRows(ctx.db, args.parentId);
   },
 });
@@ -317,7 +315,7 @@ export const listThreadRoots = authQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(v.id("messages")),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const roots = await ctx.db
       .query("messages")
       .withIndex("by_parent_and_last_reply_at", (q) =>
@@ -451,7 +449,7 @@ export const listThreadSummaries = authQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(threadSummaryValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const roots = await ctx.db
       .query("messages")
       .withIndex("by_parent_and_last_reply_at", (q) =>
@@ -514,7 +512,7 @@ export const openThreadTurn = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const replyTo = (await findOpenTurn(ctx, args.parentId))?.replyTo;
     const root = replyTo === undefined ? null : await ctx.db.get(replyTo);
     if (!root) return null;
@@ -548,7 +546,7 @@ export const hasMessagesBefore = authQuery({
   args: { parentId: parentIdValidator, before: v.number() },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const older = await newestChatRow(ctx.db, args.parentId, {
       kind: "topLevel",
       before: args.before,
@@ -573,7 +571,7 @@ export const searchOlderByParent = authQuery({
   args: { parentId: parentIdValidator, query: v.string(), before: v.number() },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const query = args.query.trim();
     if (query.length < SEARCH_MIN_QUERY_LENGTH) return null;
     const hits = await ctx.db
@@ -620,7 +618,7 @@ export const forkPrefixByParent = authQuery({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const throughId = ctx.db.normalizeId("messages", args.throughMessageId);
     if (!throughId) return null;
     const through = await ctx.db.get(throughId);
@@ -669,7 +667,7 @@ export const listUserMessagesByParent = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const rows = await readAllPages((cursor) =>
       pagedReader(ctx.db)
         .query("messages")
@@ -707,7 +705,7 @@ export const activityLogById = authQuery({
     if (!messageId) return null;
     const message = await ctx.db.get(messageId);
     if (!message) return null;
-    await assertMessageParentAccess(ctx.db, message.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, message.parentId);
     return (await fullActivity(ctx.db, message)) ?? null;
   },
 });

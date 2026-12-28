@@ -1,3 +1,4 @@
+import { currentUsageEntries } from "@eva/shared/usageLimits";
 import { useState } from "react";
 import {
   api,
@@ -62,9 +63,9 @@ export function UsageLimitRecoveryBanner({
     recovery !== undefined &&
     isUsageLimitFailure(newest) &&
     currentAccountId !== undefined;
-  const entries = useQuery(
-    api.usageLimits.getForViewer,
-    showsCard ? { now } : "skip",
+  const entries = currentUsageEntries(
+    useQuery(api.usageLimits.getForViewer, showsCard ? {} : "skip"),
+    now,
   );
 
   let card = null;

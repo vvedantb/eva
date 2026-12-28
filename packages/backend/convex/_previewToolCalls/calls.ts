@@ -7,6 +7,7 @@ import {
 import type { Doc, Id } from "../_generated/dataModel";
 import {
   assertMessageParentAccess,
+  assertMessageReadAccess,
   authMutation,
   authQuery,
 } from "../functions";
@@ -44,7 +45,7 @@ export const listPending = authQuery({
   args: { parentId: v.union(v.id("sessionChats"), v.id("sessions"), v.id("projects")) },
   returns: v.array(pendingCallValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const sessionId = ctx.db.normalizeId("sessions", args.parentId);
     const chat = sessionId ? await findMainChat(ctx.db, sessionId) : null;
     const parentIds: Doc<"previewToolCalls">["parentId"][] = chat

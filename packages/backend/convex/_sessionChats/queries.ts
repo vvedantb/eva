@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { authQuery, hasSessionAccess, hasSessionChatAccess } from "../functions";
+import { isPersonCalling } from "../_auth/sandboxIdentity";
 import { withChatAgents } from "../_sessions/backgroundAgents";
 import { sessionValidator } from "../_sessions/helpers";
 import {
@@ -29,11 +30,15 @@ export const resolveForSession = authQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.union(sessionChatValidator, v.null()),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
-    if (!(await hasSessionAccess(ctx.db, session, ctx.userId))) return null;
     const chat = await findMainChat(ctx.db, args.sessionId);
-    return chat && withChatAgents(ctx.db, chat);
+    if (!chat) return null;
+    if (await isPersonCalling(ctx)) {
+      if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId))) return null;
+    } else {
+      const session = await ctx.db.get(args.sessionId);
+      if (!session || !(await hasSessionAccess(ctx.db, session, ctx.userId))) return null;
+    }
+    return withChatAgents(ctx.db, chat);
   },
 });
 

@@ -35,7 +35,13 @@ export async function resolveCodebaseDocsRepoId(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<Id<"githubRepos">> {
-  const siblings = await findSiblingRepos(db, repoId);
+  return docsRepoIdFromSiblings(repoId, await findSiblingRepos(db, repoId));
+}
+
+export function docsRepoIdFromSiblings(
+  repoId: Id<"githubRepos">,
+  siblings: readonly Doc<"githubRepos">[],
+): Id<"githubRepos"> {
   if (siblings.length === 0) return repoId;
 
   const root = siblings.find((repo) => repo.rootDirectory === undefined);

@@ -42,7 +42,7 @@ const accountListItemValidator = v.object({
 export const list = authQuery({
   args: {},
   returns: v.array(accountListItemValidator),
-  handler: async (ctx) => await listAccountsFor(ctx, ctx.userId, true),
+  handler: async (ctx) => await listAccountsFor(ctx, ctx.userId, "own"),
 });
 
 /**
