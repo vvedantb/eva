@@ -165,7 +165,8 @@ export const finishedChats = authQuery({
     }),
   ),
   handler: async (ctx, { computerId }) => {
-    await getOwnComputer(ctx.db, computerId, ctx.userId);
+    const computer = await ctx.db.get(computerId);
+    if (computer?.userId !== ctx.userId) return [];
     const sessions = await finishedChatsOn(ctx, computerId);
     const shown = await Promise.all(
       sessions.map(async (session) => {

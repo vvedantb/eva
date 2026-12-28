@@ -234,8 +234,8 @@ export function freeSpaceCopy(
   const { name } = computer;
   return isComputerOffline(computer, now)
     ? {
-        question: `${name} is offline. When it is back, it deletes the files of these chats. Work that is not pushed is lost.`,
-        started: `${name} deletes the files when it is back`,
+        question: `${name} is offline. It deletes the files of these chats within an hour after it is back. Work that is not pushed is lost.`,
+        started: `${name} deletes the files within an hour after it is back`,
       }
     : {
         question: `${name} deletes the files of these chats now. Work that is not pushed is lost.`,
