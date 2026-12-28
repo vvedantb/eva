@@ -239,7 +239,7 @@ export function freeSpaceCopy(
       }
     : {
         question: `${name} deletes the files of these chats now. Work that is not pushed is lost.`,
-        started: `${name} deletes the files now. Docker disk shows it in about 10 minutes.`,
+        started: `${name} deletes the files now`,
       };
 }
 
