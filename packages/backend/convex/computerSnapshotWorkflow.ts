@@ -7,6 +7,7 @@ const POLL_DELAY_MS = 60_000;
 const MAX_POLLS = 90;
 const MAX_POLLS_AWAY = 10;
 const MAX_ERROR_LENGTH = 200;
+const LOG_PLACE = "the log is /tmp/seedrun.log in a new chat on this computer";
 
 interface SeedRun {
   state: string;
@@ -34,8 +35,9 @@ function whatIsMissing(warning: string): string {
   return warning.startsWith("seed") ? "the app's data is missing" : "the local database is not up to date";
 }
 
-function withReason(text: string, reason: string | null): string {
-  return reason ? `${text}: ${reason}` : text;
+function failureMarker({ state, warning }: SeedRun): string | null {
+  if (state.startsWith("failed:")) return state.replace("failed:", "SEEDRUN-FAILED:");
+  return state === "done" && warning !== null ? `SEEDRUN-WARN:${warning}` : null;
 }
 
 function textOf(error: Error): string {
@@ -75,19 +77,16 @@ export const computerSnapshotWorkflow = workflow.define({
         if (run.state !== "running" && run.state !== "away") break;
         pollsAway = run.state === "away" ? pollsAway + 1 : 0;
       }
-      const failed = run.state.startsWith("failed:");
+      const marker = failureMarker(run);
       const reason =
-        failed || run.warning !== null
-          ? await step.runAction(internal.snapshotActions.readSeedFailure, {
-              ...container,
-              warning: failed ? null : run.warning,
-            })
-          : null;
+        marker === null
+          ? null
+          : await step.runAction(internal.snapshotActions.readSeedFailure, { ...container, marker });
       if (run.state !== "done") {
         console.error(`[computers] snapshot ${id} ended as ${run.state} at ${run.stage}`);
         await step.runMutation(internal.computerSnapshots.fail, {
           id,
-          error: withReason(whyNotDone(run.state), reason),
+          error: reason ? `${whyNotDone(run.state)}: ${reason}` : whyNotDone(run.state),
           tryAgain: run.state === "away",
         });
         return;
@@ -106,7 +105,7 @@ export const computerSnapshotWorkflow = workflow.define({
         ref,
         fingerprint,
         contents,
-        warning: run.warning === null ? undefined : withReason(whatIsMissing(run.warning), reason),
+        warning: run.warning === null ? undefined : `${whatIsMissing(run.warning)}: ${reason ?? LOG_PLACE}`,
       });
     } catch (error) {
       await step.runMutation(internal.computerSnapshots.fail, {
