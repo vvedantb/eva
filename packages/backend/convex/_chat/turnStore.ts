@@ -92,6 +92,26 @@ export async function findLatestTurn(
   );
 }
 
+const TURNS_READ_FOR_LAST_ANSWER = 10;
+
+/**
+ * True when the chat's last answer came from another sandbox than its present one.
+ * An agent's memory of a chat is in the sandbox, so this agent does not have it.
+ */
+export async function memoryIsInAnotherSandbox(
+  ctx: QueryCtx,
+  chatId: Id<"sessionChats">,
+  sandboxId: string | undefined,
+): Promise<boolean> {
+  const closed = await ctx.db
+    .query("turns")
+    .withIndex("by_entity_open", (q) => q.eq("entityId", chatId).eq("open", false))
+    .order("desc")
+    .take(TURNS_READ_FOR_LAST_ANSWER);
+  const answeredIn = closed.find((turn) => turn.state === "done")?.sandboxId;
+  return answeredIn !== undefined && answeredIn !== sandboxId;
+}
+
 /**
  * The person who asked for a turn with their own message or click. A turn that an
  * agent or Eva started has none. A turn without `askedInPerson` is older than the field.

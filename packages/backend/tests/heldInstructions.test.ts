@@ -192,3 +192,76 @@ test.each<{ model: AIModel; standardRulesInTurn: boolean }>([
     expect(changed.prompt).toContain("replace the copies earlier");
   });
 });
+
+const NEW_SANDBOX = "continues in a new sandbox";
+
+test("a chat whose sandbox was deleted gets all rules again and is told to read its messages, once", async () => {
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    const userId = await ctx.db.insert("users", { clerkId: "new-sandbox", customInstructions: CUSTOM });
+    const repoId = await ctx.db.insert("githubRepos", {
+      owner: "vvedantb",
+      name: "eva",
+      installationId: 1,
+      connectedBy: userId,
+      devPort: 3000,
+    });
+    const sessionId = await insertStandaloneSession(ctx.db, {
+      repoId,
+      userId,
+      createdBy: userId,
+      title: "New sandbox",
+      status: "active",
+      numId: 4,
+    });
+    await ctx.db.patch(sessionId, { sandboxId: "old" });
+    const chatId = await ctx.db.insert("sessionChats", { sessionId, repoId, userId });
+    const answer = async (sandboxId: string, state: "done" | "error") => {
+      const { coordinatorContext } = await prompt(ctx, chatId);
+      await ctx.db.insert("turns", {
+        entityId: chatId,
+        sessionId,
+        streamingEntityId: String(chatId),
+        state,
+        open: false,
+        turnStartedAt: 1,
+        leaseExpiresAt: 1,
+        leaseGeneration: 1,
+        model: MODEL,
+        sandboxId,
+        repoId,
+      });
+      if (state === "error") return;
+      await ctx.db.insert("messages", { parentId: chatId, role: "assistant", content: "done", timestamp: 2, finishedAt: 3 });
+      await ctx.db.insert("messages", { parentId: chatId, role: "user", content: "next ask", timestamp: 4 });
+      await ctx.db.patch(chatId, { coordinatorContext: { ...coordinatorContext, fromTime: 0 } });
+    };
+    await ctx.db.insert("messages", { parentId: chatId, role: "user", content: "first ask", timestamp: 1 });
+    expect((await prompt(ctx, chatId)).prompt).not.toContain(NEW_SANDBOX);
+    await answer("old", "done");
+
+    const sameSandbox = await prompt(ctx, chatId);
+    expect(sameSandbox.prompt).not.toContain(NEW_SANDBOX);
+    expect(sameSandbox.prompt).not.toContain(CUSTOM);
+
+    const expectStartOver = async () => {
+      const { prompt: text } = await prompt(ctx, chatId);
+      expect(text.startsWith("Note from Eva")).toBe(true);
+      expect(text).toContain(NEW_SANDBOX);
+      expect(text).toContain(CUSTOM);
+      expect(text).toContain(APP_RULES);
+      expect(text).not.toContain("earlier in this conversation");
+    };
+    await ctx.db.patch(sessionId, { sandboxId: undefined });
+    await expectStartOver();
+    await ctx.db.patch(sessionId, { sandboxId: "new" });
+    await expectStartOver();
+    await answer("new", "error");
+    await expectStartOver();
+
+    await answer("new", "done");
+    const afterwards = await prompt(ctx, chatId);
+    expect(afterwards.prompt).not.toContain(NEW_SANDBOX);
+    expect(afterwards.prompt).not.toContain(CUSTOM);
+  });
+});
