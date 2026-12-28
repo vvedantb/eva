@@ -1,6 +1,6 @@
 import type { Id } from "@eva/backend";
 import dayjs from "./utils/dayjs";
-import { COMPUTER_OFFLINE_MS, type ComputerInstallStep } from "./computerProtocol";
+import { isComputerOffline, type ComputerInstallStep } from "./computerProtocol";
 import { sandboxProviderLabel, type SandboxProviderKind } from "./sandboxProvider";
 
 export { uninstallCommand } from "./computerUninstall";
@@ -64,7 +64,7 @@ export function computerStatus(
       ? { kind: "failed", label: `Set-up failed: ${setup.error}` }
       : { kind: "unlinked", label: "Not connected yet" };
   }
-  if (!isOnline(computer, now)) {
+  if (isComputerOffline(computer, now)) {
     return { kind: "offline", label: `Offline, last seen ${dayjs(lastSeenAt).fromNow()}` };
   }
   if (setup?.kind === "failed") {
@@ -81,10 +81,6 @@ export const COMPUTER_DOT_TONE = {
   failed: "critical",
   ready: "active",
 } as const satisfies Record<ComputerStatus["kind"], string>;
-
-function isOnline({ lastSeenAt = 0 }: ComputerFacts, now: number): boolean {
-  return now - lastSeenAt <= COMPUTER_OFFLINE_MS;
-}
 
 const CHAT_GB = 2;
 const BUILD_GB = 3;
@@ -144,64 +140,69 @@ export function leastLoaded<Computer extends ComputerFacts>(
 }
 
 const REPO_STATE_LABELS = {
-  ready: "",
-  preparing: "preparing",
-  waiting: "starts when no agent works",
-  failed: "failed",
+  ready: "Ready",
+  preparing: "Preparing",
+  waiting: "Starts when no agent works",
+  failed: "Failed",
 };
 
-function preparedReposLabel(repos: NonNullable<ComputerFacts["repos"]>): string {
-  return repos
-    .map(({ label, state, problem }) => {
-      const text = state === "waiting" && problem ? "tries again" : REPO_STATE_LABELS[state];
-      const detail = [text, problem].filter(Boolean).join(": ");
-      return detail ? `${label} (${detail})` : label;
-    })
-    .join(", ");
+/** The apps whose data and packages a computer keeps for new chats, each with its state. */
+export function preparedApps({ repos = [] }: ComputerFacts): Array<{
+  label: string;
+  state: string;
+  problem?: string;
+}> {
+  return repos.map(({ label, state, problem }) => ({
+    label,
+    state: state === "waiting" && problem ? "Tries again" : REPO_STATE_LABELS[state],
+    problem,
+  }));
 }
 
 /** The live numbers of a computer that is online. An older connector sends no usage. */
 export function computerStats(
   computer: ComputerFacts,
   now: number,
-): Array<{ label: string; value: string }> {
-  if (!isOnline(computer, now)) return [];
-  const { lastSeenAt = now, usage, system, repos = [] } = computer;
-  const seconds = Math.max(0, Math.round((now - lastSeenAt) / 1000));
+): Array<{ label: string; value: string; percent?: number }> {
+  const { usage, system } = computer;
+  if (!usage || isComputerOffline(computer, now)) return [];
   return [
-    ...(usage && system
+    { label: "CPU", value: `${usage.cpuPercent}%`, percent: usage.cpuPercent },
+    ...(system
       ? [
-          { label: "CPU", value: `${usage.cpuPercent}%` },
-          { label: "RAM", value: `${usage.memoryUsedGb} of ${system.memoryGb} GB` },
+          {
+            label: "RAM",
+            value: `${usage.memoryUsedGb} of ${system.memoryGb} GB`,
+            percent: (usage.memoryUsedGb / system.memoryGb) * 100,
+          },
         ]
       : []),
-    ...(usage?.diskUsedGb === undefined
+    ...(usage.diskUsedGb === undefined
       ? []
       : [{ label: "Docker disk", value: `${usage.diskUsedGb} GB` }]),
-    { label: "Last seen", value: seconds < 5 ? "just now" : `${seconds}s ago` },
-    ...(repos.length === 0 ? [] : [{ label: "Prepared repos", value: preparedReposLabel(repos) }]),
   ];
 }
 
 const CONNECTOR_UPDATE_LABELS = {
-  none: "up to date",
-  waiting: "update waiting",
-  failed: "update failed",
+  none: undefined,
+  waiting: "eva-runner update waiting",
+  failed: "eva-runner update failed",
 };
 
-export function computerSystemLabel(computer: ComputerFacts, now: number): string | undefined {
+/** The status of a computer and what it is. The version of its connector shows only when an update waits or failed. */
+export function computerSummary(computer: ComputerFacts, now: number): string {
   const { system, usage, connector } = computer;
-  if (!system) return undefined;
+  const showsMemory = usage !== undefined && !isComputerOffline(computer, now);
+  const update = connector && CONNECTOR_UPDATE_LABELS[connector.update];
   return [
-    system.platform,
-    `${system.vcpus} CPUs`,
-    ...(usage && isOnline(computer, now) ? [] : [`${system.memoryGb} GB`]),
-    ...(connector
-      ? [
-          `eva-runner ${connector.version.slice(0, 7)} (${CONNECTOR_UPDATE_LABELS[connector.update]})`,
-        ]
-      : []),
-  ].join(" · ");
+    computerStatus(computer, now).label,
+    system?.platform,
+    system && `${system.vcpus} CPUs`,
+    system && !showsMemory && `${system.memoryGb} GB`,
+    update && connector && `${update} (${connector.version.slice(0, 7)})`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function sandboxesRunningLabel(count: number): string {
@@ -270,6 +271,29 @@ export function machineLabel(machine: Machine, now: number): string {
   return computer
     ? `${computer.name} · ${computerStatus(computer, now).label}`
     : "Removed computer";
+}
+
+/** What a chat shows about its computer. `waits` says that new messages wait for it. Null in the cloud. */
+export function chatComputer(
+  machine: Machine | null | undefined,
+  now: number,
+): { name: string; status: string; tone: (typeof COMPUTER_DOT_TONE)[ComputerStatus["kind"]]; waits: string | null } | null {
+  if (machine?.kind !== "computer") return null;
+  const { computer } = machine;
+  if (!computer) {
+    return { name: "Removed computer", status: "Removed from Eva", tone: "cancelled", waits: null };
+  }
+  const { name } = computer;
+  const { kind, label } = computerStatus(computer, now);
+  return {
+    name,
+    status: label,
+    tone: COMPUTER_DOT_TONE[kind],
+    waits:
+      kind === "offline"
+        ? `${name} is offline, last seen ${dayjs(computer.lastSeenAt).fromNow()}. New messages wait until it is back.`
+        : null,
+  };
 }
 
 /** Where a new chat runs. */

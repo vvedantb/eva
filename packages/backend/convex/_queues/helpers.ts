@@ -56,7 +56,8 @@ import {
   type UsageLimitHold,
 } from "../_queues/usageLimitReset";
 import { findOpenChatQuestion } from "../pendingQuestions";
-import { requestSessionSandboxStart } from "../_sessions/sandbox";
+import { requestSessionSandboxStart, requestSessionSandboxStop } from "../_sessions/sandbox";
+import { isComputerOffline } from "@eva/shared/computerProtocol";
 import { buildSessionPrompt } from "../_sessions/sessionPrompt";
 import { sessionOwner } from "../_sessions/owner";
 import {
@@ -107,6 +108,7 @@ type ChatQueueConfig<TId extends ChatQueueId, TEntity, TPrepared> = {
   activityParentId: (entity: TEntity, id: TId) => string;
   sandboxState: (entity: TEntity) => QueueSandboxState;
   wakeSandbox: (ctx: MutationCtx, entity: TEntity) => Promise<void>;
+  restedOnAwayMachine: (ctx: MutationCtx, entity: TEntity) => Promise<boolean>;
   backgroundAgents: (entity: TEntity, ctx: MutationCtx) => Promise<BackgroundAgentEntry[] | undefined>;
   syntheticTurnMessageId: (entity: TEntity) => Id<"messages"> | undefined;
   queueHeldAt: (entity: TEntity) => number | undefined;
@@ -334,7 +336,7 @@ async function startNextQueuedChatMessage<
   if (trigger === "quiet") {
     const sandbox = config.sandboxState(entity);
     if (sandbox === "asleep") await config.wakeSandbox(ctx, entity);
-    if (sandbox !== "awake") return false;
+    if (sandbox !== "awake" || (await config.restedOnAwayMachine(ctx, entity))) return false;
   }
 
   const joined = await takeWaitingBriefs(ctx, queuedNext);
@@ -514,6 +516,12 @@ const sessionChatQueueConfig: ChatQueueConfig<
   activityParentId: ({ session }) => String(session._id),
   sandboxState: ({ session }) => sandboxStateFromStatus(session.status),
   wakeSandbox: (ctx, { session }) => requestSessionSandboxStart(ctx, session),
+  restedOnAwayMachine: async (ctx, { session }) => {
+    const computer = session.computerId && (await ctx.db.get(session.computerId));
+    if (!computer || !isComputerOffline(computer, Date.now())) return false;
+    if (!(await hasOpenChatTurn(ctx.db, session._id))) await requestSessionSandboxStop(ctx, session._id);
+    return true;
+  },
   backgroundAgents: ({ chat }, ctx) => chatAgents(ctx.db, chat),
   syntheticTurnMessageId: ({ chat }) => chat.syntheticTurnMessageId,
   queueHeldAt: ({ chat }) => chat.queueHeldAt,

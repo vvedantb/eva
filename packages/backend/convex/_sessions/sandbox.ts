@@ -61,6 +61,8 @@ import {
   shouldApplySandboxStartFailure,
 } from "../_sandbox/transitions";
 import { waitsForBuild } from "../computerSnapshots";
+import { saysComputerOffline } from "../_computers/offline";
+import { COMPUTER_OFFLINE_MS } from "@eva/shared/computerProtocol";
 import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { errorMessage } from "@vvedantb/server";
@@ -678,14 +680,20 @@ async function endStart(
   }
   await markAllRunningExited(ctx.db, args.sessionId);
   const mainChat = await ensureMainChat(ctx, session);
-  await ctx.db.insert("messages", {
-    parentId: mainChat._id,
-    role: "assistant",
-    content: "Failed to start sandbox",
-    timestamp: Date.now(),
-    isSystemAlert: true,
-    errorDetail: args.error,
-  });
+  if (session.computerId !== undefined && saysComputerOffline(args.error)) {
+    await ctx.scheduler.runAfter(COMPUTER_OFFLINE_MS, internal.computers.startAfterBreak, {
+      sessionId: session._id,
+    });
+  } else {
+    await ctx.db.insert("messages", {
+      parentId: mainChat._id,
+      role: "assistant",
+      content: "Failed to start sandbox",
+      timestamp: Date.now(),
+      isSystemAlert: true,
+      errorDetail: args.error,
+    });
+  }
   await ctx.db.patch(args.sessionId, {
     status: "closed",
     sandboxError: toUserFacingSandboxError(args.error),

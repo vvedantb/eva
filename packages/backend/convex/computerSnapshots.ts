@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
-import { COMPUTER_OFFLINE_MS } from "@eva/shared/computerProtocol";
+import { isComputerOffline } from "@eva/shared/computerProtocol";
 import { FALLBACK_GIT_BASE_BRANCH, sandboxStartupEntityId } from "@eva/shared";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -150,7 +150,7 @@ export const holdFirstChat = internalMutation({
     if (!awaited) return false;
     const { repo, computer, row } = awaited;
     const place = { computerId: computer._id, repoId: repo._id };
-    if (isOnline(computer) && !awaitsUpdate(computer) && !(await isBuilding(ctx, computer._id))) {
+    if (!isComputerOffline(computer, Date.now()) && !awaitsUpdate(computer) && !(await isBuilding(ctx, computer._id))) {
       const next = row ?? (await ctx.db.get(await askForFirst(ctx, place)));
       if (next) await startBuild(ctx, next);
     }
@@ -193,10 +193,6 @@ function withoutReady({ ready, leftovers }: Row): Pick<Row, "ready" | "leftovers
   };
 }
 
-function isOnline({ lastSeenAt = 0 }: Doc<"computers">): boolean {
-  return Date.now() - lastSeenAt <= COMPUTER_OFFLINE_MS;
-}
-
 async function isQuiet(ctx: MutationCtx, computerId: Id<"computers">): Promise<boolean> {
   const chats = await chatsAwakeOn(ctx, computerId);
   const working = await Promise.all(
@@ -213,7 +209,7 @@ export const advance = internalMutation({
     const rows = await ctx.db.query("computerSnapshots").take(MAX_ROWS);
     for (const computerId of new Set(rows.map((row) => row.computerId))) {
       const computer = await ctx.db.get(computerId);
-      if (!computer || !isOnline(computer) || computer.setup?.kind !== "ready") continue;
+      if (!computer || isComputerOffline(computer, Date.now()) || computer.setup?.kind !== "ready") continue;
       await ctx.scheduler.runAfter(0, internal.computerSnapshots.advanceComputer, { computerId });
     }
     return null;
