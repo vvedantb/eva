@@ -48,6 +48,14 @@ export {
 } from "./_automations/email";
 
 export {
+  startVideoAfterRun,
+  makeRunVideo,
+  stopRunVideo,
+  setRunVideoPublished,
+  finishRunVideo,
+} from "./_automations/video";
+
+export {
   createTasksFromFindings,
   autoStartTask,
 } from "./_automations/findings";

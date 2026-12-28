@@ -19,6 +19,7 @@ export {
   isHeldByUsageLimit,
   parseUsageLimitResetTime,
 } from "./convex/_queues/usageLimitReset";
+export { CHANGELOG_AUTOMATION_TITLE } from "./convex/_changelog/entry";
 export { canResendRunEmail, type RunEmail } from "./convex/_automations/emailStatus";
 export {
   canRunByHand,

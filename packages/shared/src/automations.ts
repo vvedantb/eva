@@ -1,12 +1,16 @@
 import {
+  type api,
+  CHANGELOG_AUTOMATION_TITLE,
   DEFAULT_ISSUE_LABEL,
   REPO_EVENT_LABELS,
   triggerHasEvent,
   USER_REPO_EVENTS,
   type AutomationTrigger,
+  type Doc,
   type RunEmail,
   type RepoEventKind,
 } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
 import cronstrue from "cronstrue";
 
 export { canResendRunEmail, canRunByHand, type RunEmail } from "@eva/backend";
@@ -114,6 +118,39 @@ export function automationRunTone(status: string): "success" | "destructive" | "
 
 export function isAutomationRunActive(status: string): boolean {
   return status === "running" || status === "queued";
+}
+
+export type AutomationRun = FunctionReturnType<typeof api.automations.listRuns>[number];
+
+export const MAKE_VIDEO_DESCRIPTION =
+  "After each successful run, an agent records the app and makes a video of the report, with titles and music.";
+
+export type RunVideoView =
+  | { kind: "none" }
+  | { kind: "missing" }
+  | { kind: "making" }
+  | { kind: "failed"; error: string }
+  | { kind: "shown"; url: string; whatsNew: "add" | "added" | null };
+
+export function runVideoView(
+  automation: Pick<Doc<"automations">, "title" | "makeVideo">,
+  run: AutomationRun,
+): RunVideoView {
+  const { video, videoUrl } = run;
+  if (video === undefined) {
+    return automation.makeVideo === true && run.status === "success" && run.resultSummary
+      ? { kind: "missing" }
+      : { kind: "none" };
+  }
+  if (video.status === "making") return { kind: "making" };
+  if (video.status === "failed") return { kind: "failed", error: video.error };
+  if (videoUrl === undefined) return { kind: "failed", error: "The video file is gone" };
+  if (video.status === "published") return { kind: "shown", url: videoUrl, whatsNew: "added" };
+  return {
+    kind: "shown",
+    url: videoUrl,
+    whatsNew: automation.title === CHANGELOG_AUTOMATION_TITLE ? "add" : null,
+  };
 }
 
 export function runEmailStatusLabel(email: RunEmail): string {
