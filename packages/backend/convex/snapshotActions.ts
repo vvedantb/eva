@@ -526,7 +526,7 @@ export const readSeedFailure = internalAction({
       const sandbox = await getSandboxHandle(ctx, repoId, sandboxId);
       const end = await execHandle(
         sandbox,
-        `sed ${quote([stopAt])} /tmp/seedrun.log | tail -n ${SEED_FAILURE_LINES}`,
+        `sed ${quote([stopAt])} /tmp/seedrun.log 2>/dev/null | tail -n ${SEED_FAILURE_LINES}`,
         30,
       );
       return failureReason(end, marker);
