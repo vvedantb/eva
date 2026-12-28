@@ -124,10 +124,10 @@ export async function resolveMobileChat(
     const repo = await db.get(session.repoId);
     if (!repo) return null;
     const archived =
-      session.deletedAt !== undefined
-        ? "task"
-        : project !== null && project.archivedAt !== undefined
-          ? "project"
+      project !== null && project.archivedAt !== undefined
+        ? "project"
+        : session.deletedAt !== undefined
+          ? "task"
           : undefined;
     const seed = work && project ? await chatSeedSettings(db, { kind: "work", session: work }) : null;
     const sandboxActive = session.status === "active";

@@ -9,7 +9,7 @@ import {
   type MutationCtx,
 } from "../_generated/server";
 import { workflow } from "../workflowManager";
-import { authAction, authMutation, hasSessionAccess } from "../functions";
+import { assertTaskNotArchived, authAction, authMutation, hasSessionAccess } from "../functions";
 import { assertMayInstruct, refuseControlChat } from "../_auth/computerControl";
 import { isPersonCalling } from "../_auth/sandboxIdentity";
 import { isFromPerson } from "../_messages/chatPost";
@@ -708,6 +708,7 @@ export async function addThreadReply(
   }
   const context = await getSessionChatWithAccess(ctx.db, chatId, params.userId);
   const { chat, session } = context;
+  await assertTaskNotArchived(ctx.db, session);
 
   const replyId = await ctx.db.insert("messages", {
     parentId: root.parentId,

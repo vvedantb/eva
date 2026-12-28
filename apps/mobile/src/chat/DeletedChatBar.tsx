@@ -31,11 +31,11 @@ export function DeletedChatBar({ sessionId }: { sessionId: Id<"sessions"> }) {
   return (
     <View className="flex-row items-center gap-3 px-4 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
       <View className="flex-1">
-        <Text className="text-sm font-medium" style={textColor(scheme)}>
+        <Text className="font-instrument-sans-medium text-sm" style={textColor(scheme)}>
           {copy.state}
         </Text>
         {files ? (
-          <Text variant="muted" className="text-xs" style={textColor(scheme, "muted")}>
+          <Text variant="muted" className="font-instrument-sans text-xs" style={textColor(scheme, "muted")}>
             {files}
           </Text>
         ) : null}

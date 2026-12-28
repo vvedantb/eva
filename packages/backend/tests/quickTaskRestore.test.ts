@@ -99,6 +99,11 @@ describe("the link of a deleted chat", () => {
         owner: { kind: "work", sessionId: f.taskId },
       });
       const link = { repoId: f.repoId, numId };
+      const rootId = await f.t.run((ctx) =>
+        ctx.db.insert("messages", { parentId: chatId, role: "user", content: "Start here", timestamp: 1 }),
+      );
+      await f.asUser.mutation(api.threads.reply, { rootId, content: "First reply" });
+      expect((await f.asUser.query(api.threads.posts, { rootId }))?.canReply).toBe(true);
       const before = Date.now();
       await f.asUser.mutation(api.sessions.deleteWork, { id: f.taskId });
 
@@ -114,6 +119,12 @@ describe("the link of a deleted chat", () => {
       await expect(f.asUser.mutation(api.sessions.startSandbox, { sessionId: f.taskId })).rejects.toThrow(
         "This task is deleted and read-only",
       );
+      await expect(f.asUser.mutation(api.threads.reply, { rootId, content: "@Eva go on" })).rejects.toThrow(
+        "This task is deleted and read-only",
+      );
+      const thread = await f.asUser.query(api.threads.posts, { rootId });
+      expect(thread?.canReply).toBe(false);
+      expect(thread?.posts.map((post) => post.text)).toEqual(["First reply"]);
       const outsider = f.t.withIdentity({ subject: OUTSIDER_CLERK_ID });
       expect(await outsider.query(api.sessions.getByNumId, link)).toBeNull();
       expect(await outsider.query(api.sessions.get, { id: f.taskId })).toBeNull();
@@ -124,6 +135,34 @@ describe("the link of a deleted chat", () => {
       expect(restored?.deletedAt).toBeUndefined();
       expect(restored?.archive).toBeUndefined();
       expect((await f.asUser.query(api.chats.get, { target: chatId }))?.canReply).toBe(true);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "offers no Restore on the phone when its project is deleted too",
+    async () => {
+      const f = await fixture();
+      const { chatId } = await f.asUser.mutation(api.sessions.ensureOwned, {
+        owner: { kind: "work", sessionId: f.taskId },
+      });
+      await f.t.run(async (ctx) => {
+        const user = await ctx.db.query("users").first();
+        if (!user) throw new Error("no user");
+        const projectId = await ctx.db.insert("projects", {
+          repoId: f.repoId,
+          userId: user._id,
+          title: "Billing",
+          rawInput: "Billing",
+          numId: 7,
+          archivedAt: 1,
+        });
+        await ctx.db.patch(f.taskId, { projectId, deletedAt: 1 });
+      });
+      expect(await f.asUser.query(api.chats.get, { target: chatId })).toMatchObject({
+        archived: "project",
+        canReply: false,
+      });
     },
     TIMEOUT_MS,
   );

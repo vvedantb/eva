@@ -11,6 +11,7 @@
 - When the files are gone, it says "Files deleted. Pushed work is on the branch." Restore still works.
 - A deleted chat in a project shows the same bar.
 - The server refuses to start the container of a deleted chat. Before, only the buttons were hidden.
+- A thread in a deleted chat shows its posts without the reply box, and the server refuses a reply. Before, the reply was stored, but Eva never answered it.
 
 ## Decisions
 
