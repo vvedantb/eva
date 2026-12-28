@@ -405,7 +405,7 @@ const foldedActivity = v.optional(v.object({
 export const turnFields = {
   daemonPromptId: v.optional(v.id("daemonTurnPrompts")),
   pendingActivity: foldedActivity,
-  promptKind: v.optional(v.union(v.literal("wake"), v.literal("continue"))),
+  promptKind: v.optional(v.union(v.literal("wake"), v.literal("continue"), v.literal("command"))),
   activityId: v.optional(v.id("openTurnActivity")),
   entityId: turnEntityIdValidator,
   sessionId: v.optional(v.id("sessions")),

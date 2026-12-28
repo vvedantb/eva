@@ -714,12 +714,13 @@ export const orchestratorGetAgentState = internalAction({
     clerkUserId: v.string(),
     kind: mcpEntityKindValidator,
     id: v.string(),
+    chatId: v.optional(v.string()),
     transcriptTail: v.number(),
   },
   returns: orchestratorAgentStateValidator,
   handler: async (
     ctx,
-    { clerkUserId, kind, id, transcriptTail },
+    { clerkUserId, kind, id, chatId, transcriptTail },
   ): Promise<Infer<typeof orchestratorAgentStateValidator>> => {
     const rawDoc = await readChatDocAsUser(clerkUserId, kind, id);
 
@@ -736,7 +737,7 @@ export const orchestratorGetAgentState = internalAction({
       ctx.runQuery(internal.mcp.queries.chatPullRequests, { kind, id }),
     ]);
     const transcriptParentId =
-      kind === "session" ? (ownChat?._id ?? id) : owned?.chatId;
+      chatId ?? (kind === "session" ? (ownChat?._id ?? id) : owned?.chatId);
 
     const [rawStreaming, rawMessages, queued] =
       transcriptParentId === undefined

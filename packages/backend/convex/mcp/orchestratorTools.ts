@@ -18,6 +18,7 @@ import {
   type RepoInfo,
 } from "./toolShared";
 import { defineTool, type EvaTool } from "./registry";
+import { withSelfDefault, type EntityRef } from "./entityRef";
 import { MCP_ENTITY_KINDS, projectCallerOf } from "./projectScope";
 
 const agentKindArg = z
@@ -156,11 +157,11 @@ export function fleetTools(
     defineTool({
       name: "get_agent_state",
       description:
-        'Inspect one agent in depth: status, whether a turn is in flight, what it is doing right now ("currentActivity": the total step count and the newest steps, without their output), the tail of its transcript, how many messages are queued behind it, its preview deployment, and every pull request it holds ("pullRequests", primary first). Long messages are truncated. For a project, "status" is its stage (todo, in_progress; done only once a person marked it Done), and the transcript is its sandbox chat.',
+        'Inspect one agent in depth: status, whether a turn is in flight, what it is doing right now ("currentActivity": the total step count and the newest steps, without their output), the tail of its transcript, how many messages are queued behind it, its preview deployment, and every pull request it holds ("pullRequests", primary first). Long messages are truncated. Name no agent and it reads the chat you are running in. For a project, "status" is its stage (todo, in_progress; done only once a person marked it Done), and the transcript is its sandbox chat.',
       mutating: false,
       input: {
-        kind: agentKindArg,
-        id: agentIdArg,
+        kind: agentKindArg.optional(),
+        id: agentIdArg.optional(),
         transcriptTail: z
           .number()
           .min(0)
@@ -170,11 +171,22 @@ export function fleetTools(
             "How many of the most recent user and assistant messages to return. Sandbox and status alerts are left out.",
           ),
       },
-      handler: async ({ kind, id, transcriptTail }) => {
+      handler: async ({ transcriptTail, ...ref }) => {
+        const own = withSelfDefault<EntityRef>({}, credentials);
+        const { kind, id } = withSelfDefault(ref, credentials);
+        if (kind === undefined || id === undefined) {
+          return toolErrorResult('Name the agent: pass "kind" and "id", as returned by list_agents.');
+        }
         await mcpGetContext(ctx, clerkUserId);
         const state = await ctx.runAction(
           internal.mcp.nodeActions.orchestratorGetAgentState,
-          { clerkUserId, kind, id, transcriptTail },
+          {
+            clerkUserId,
+            kind,
+            id,
+            chatId: id === own.id ? credentials.chatId : undefined,
+            transcriptTail,
+          },
         );
         return toolJsonResult({ agent: state });
       },

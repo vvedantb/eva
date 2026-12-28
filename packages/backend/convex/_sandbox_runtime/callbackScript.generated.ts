@@ -2641,7 +2641,7 @@ function buildClaudeStartupStep() {
     detail: "Launching Claude process..."
   };
 }
-var CONTEXT_LOST_NOTICE = "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Check git status and git log for the work so far, and ask the user if you need context.";
+var CONTEXT_LOST_NOTICE = "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Before you act on the message below, read what was said: call eva MCP \`read_chat_log\`, then \`get_agent_state\` with \`transcriptTail\` 50 and no \`id\`. Check git status and git log for the work so far.";
 var contextLostReason = null;
 function markClaudeContextLost(reason) {
   contextLostReason = reason;
