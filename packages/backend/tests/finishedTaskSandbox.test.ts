@@ -106,8 +106,13 @@ describe("a finished task's sandbox", () => {
       });
       const session = await f.t.run((ctx) => ctx.db.get(f.sessionId));
       expect(session?.sandboxId).toBeUndefined();
-      const task = await f.t.run((ctx) => ctx.db.get(f.sessionId));
-      expect(task?.workStatus).toBe("done");
+      expect(session?.workStatus).toBe("done");
+      const deletedAt = session?.archive?.sandboxDeletedAt;
+      expect(deletedAt).toBe(Date.now());
+
+      await f.asUser.mutation(api.sessions.deleteWork, { id: f.sessionId });
+      const deleted = await f.t.run((ctx) => ctx.db.get(f.sessionId));
+      expect(deleted?.archive?.sandboxDeletedAt).toBe(deletedAt);
     },
     TIMEOUT_MS,
   );

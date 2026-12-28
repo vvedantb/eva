@@ -27,7 +27,7 @@ export async function archiveSession(
     : undefined;
   const archivedAt = session.archive?.archivedAt ?? now;
   await ctx.db.patch(session._id, {
-    archive: { archivedAt, sandboxDeleteAfter },
+    archive: { archivedAt, sandboxDeleteAfter, sandboxDeletedAt: session.archive?.sandboxDeletedAt },
     updatedAt: now,
   });
   await syncSessionWorkArchive(ctx, session._id, true);
@@ -85,7 +85,7 @@ export async function deleteSessionSandbox(
   await ctx.scheduler.runAfter(delayMs, internal.sandbox.deleteSandbox, { sandboxId, repoId });
   await ctx.db.patch(_id, {
     sandboxId: undefined,
-    archive: archive && { archivedAt: archive.archivedAt },
+    archive: archive && { archivedAt: archive.archivedAt, sandboxDeletedAt: Date.now() },
   });
 }
 
