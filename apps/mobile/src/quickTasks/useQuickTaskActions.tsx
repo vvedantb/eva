@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { archiveCopy, entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
+import { archiveCopy, entityHref, projectTaskPath, repoBasePath, repoDisplayLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { BOARD_COPY } from "@eva/shared/boardAction";
 import {
@@ -22,6 +22,7 @@ import { WEB_URL } from "@/config";
 import { TaskStatusRows } from "@/quickTasks/OptionChips";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useBoardAction } from "@/work/useBoardAction";
+import { RepoLogo } from "@/ui/RepoLogo";
 import { useScheme } from "@/ui/theme";
 
 type QuickTask = Pick<
@@ -53,7 +54,7 @@ export function useQuickTaskActions({
   const [page, setPage] = useState<Page>("root");
   const [archiveTarget, setArchiveTarget] = useState<QuickTask | null>(null);
   const [moveTarget, setMoveTarget] = useState<{ task: QuickTask; repoId: Id<"githubRepos">; name: string } | null>(null);
-  const codebases = useQuery(api.githubRepos.listGroupedByCodebase, {});
+  const apps = useQuery(api.githubRepos.list, {});
   const runFacts = useQuery(api.sessions.getRunFacts, target ? { sessionId: target._id } : "skip");
   const updateStatus = useMutation(api.sessions.updateStatus);
   const updateTask = useMutation(api.sessions.updateWork);
@@ -87,15 +88,7 @@ export function useQuickTaskActions({
   };
 
   const repoOf = (task: QuickTask) => repos.find((repo) => repo._id === task.repoId);
-  const moveTargets = (task: QuickTask) => (codebases ?? []).flatMap((codebase) =>
-    codebase.apps
-      .filter((app) => app._id !== task.repoId)
-      .map((app) => ({
-        repoId: app._id,
-        name: codebase.isMonorepo ? `${codebase.displayName}/${app.appName}` : codebase.displayName,
-      })),
-  );
-
+  const moveTargets = (task: QuickTask) => (apps ?? []).filter((app) => app._id !== task.repoId);
   const copyLinkRow = (task: QuickTask) => (
     <SheetRow
       icon={IconLink}
@@ -162,7 +155,7 @@ export function useQuickTaskActions({
             ) : null}
             <SubmenuRow icon={IconFolder} title="Project" onPress={() => setPage("project")} />
             {moveTargets(task).length > 0 ? (
-              <SubmenuRow icon={IconArrowRight} title="Move to codebase" onPress={() => setPage("move")} />
+              <SubmenuRow icon={IconArrowRight} title="Move to" onPress={() => setPage("move")} />
             ) : null}
             <MenuDivider />
             {copyLinkRow(task)}
@@ -216,11 +209,12 @@ export function useQuickTaskActions({
       case "move":
         return moveTargets(task).map((app) => (
           <SheetRow
-            key={app.repoId}
-            title={app.name}
+            key={app._id}
+            leading={app.logoUrl ? <RepoLogo logoUrl={app.logoUrl} size={22} /> : undefined}
+            title={repoDisplayLabel(app)}
             onPress={() => {
               close();
-              setMoveTarget({ task, ...app });
+              setMoveTarget({ task, repoId: app._id, name: repoDisplayLabel(app) });
             }}
           />
         ));
@@ -231,7 +225,7 @@ export function useQuickTaskActions({
     root: target?.title ?? "",
     status: "Status",
     project: "Project",
-    move: "Move to codebase",
+    move: "Move to",
   };
   const strong: TextStyle = { fontWeight: "500", color: theme.foreground };
   const strongClass = "font-instrument-sans-medium";

@@ -119,7 +119,7 @@ function ActiveTaskMenu({
   placement: TaskPlacement;
   onKebabOpenChange: (open: boolean) => void;
 }) {
-  const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
+  const apps = useQuery(api.githubRepos.list, {});
   const projects = usePerAppRows<Project>(
     api.projects.list,
     "projects",
@@ -133,7 +133,7 @@ function ActiveTaskMenu({
     showOpenInNewTab: true,
     projectId: task.projectId,
     repoId: task.repoId,
-    groupedCodebases: groupedCodebases ?? undefined,
+    apps,
     projects: projects ?? undefined,
   });
 
