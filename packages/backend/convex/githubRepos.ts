@@ -15,7 +15,6 @@ export {
   getInternal,
   getInstallationAccessState,
   listSiblingRepoIds,
-  listGroupedByCodebase,
   getAppSlug,
 } from "./_githubRepos/queries";
 
