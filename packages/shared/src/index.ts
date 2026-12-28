@@ -169,7 +169,7 @@ export {
   type ForkTranscriptTurn,
 } from "./messageFork";
 export { MESSAGE_LINK_PARAM, messageLinkHref } from "./messageLink";
-export { findModelSwitchLabels } from "./modelSwitch";
+export { findModelSwitchLines } from "./modelSwitch";
 export { buildPrecedingUserTurns } from "./precedingUserTurns";
 export {
   chatStreamingEntityId,

@@ -6,11 +6,13 @@
 
 ## After
 
-- A note under the message that made the switch shows what changed: "Medium → High", "Opus → Sonnet".
-- Web and mobile share the rule (`findModelSwitchLabels` in `@eva/shared`).
+- A status line above the message that made the switch shows what changed: "Reasoning changed from Medium to High", "Model changed from Opus to Sonnet".
+- Web and mobile share the rule (`findModelSwitchLines` in `@eva/shared`).
 
 ## Decisions
 
-- The note replaces the provider chip, so one switch has one mark.
+- The provider chip is gone. A provider switch keeps its "Handed off from" status line, so one switch has one mark.
+- Simpler chat activity hides the lines, as it does other status lines.
+- Rejected: a note under the message bubble. It read as part of the message, not as a status.
 - A message with no stored level counts as the default level of its model, because the server omits defaults.
-- An automatic message has no note. The next message from a person shows the switch.
+- An automatic message has no line. The next message from a person shows the switch.

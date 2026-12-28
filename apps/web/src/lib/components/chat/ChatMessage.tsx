@@ -129,7 +129,6 @@ interface ChatMessageProps {
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
   joinsPrevious?: boolean;
-  modelSwitchLabel?: string;
   turnModel?: string;
   turnReasoningLevel?: string;
   turnCredentialSourceLabel?: string;
@@ -168,7 +167,6 @@ export function ChatMessage({
   bubbleChat,
   joinsNext = false,
   joinsPrevious = false,
-  modelSwitchLabel,
   turnModel,
   turnReasoningLevel,
   turnCredentialSourceLabel,
@@ -313,7 +311,6 @@ export function ChatMessage({
                   senderFirstName={senderFirstName}
                   sender={sender}
                   joinsNext={joinsNext}
-                  modelSwitchLabel={modelSwitchLabel}
                   belowContent={belowContent}
                   artifacts={artifacts}
                   bubble={bubbleChat}
@@ -466,7 +463,6 @@ function UserTurn({
   senderFirstName,
   sender,
   joinsNext,
-  modelSwitchLabel,
   belowContent,
   artifacts,
   bubble,
@@ -477,7 +473,6 @@ function UserTurn({
   isOtherUser: boolean;
   senderFirstName?: string;
   sender?: UserInitialsFields;
-  modelSwitchLabel: string | undefined;
   belowContent?: ReactNode;
   artifacts?: ReactNode;
   bubble: BubbleChat | undefined;
@@ -502,16 +497,6 @@ function UserTurn({
         joinsNext={joinsNext}
         bubble={bubble}
       />
-      {modelSwitchLabel ? (
-        <span
-          className={cn(
-            "px-1 text-xs text-muted-foreground",
-            isOtherUser && "ml-8",
-          )}
-        >
-          {modelSwitchLabel}
-        </span>
-      ) : null}
       {belowContent ? (
         <div className="mt-1 flex w-full flex-col gap-2">{belowContent}</div>
       ) : null}

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { findModelSwitchLabels } from "./modelSwitch";
+import { findModelSwitchLines } from "./modelSwitch";
 
-type Sent = Parameters<typeof findModelSwitchLabels>[0][number];
+type Sent = Parameters<typeof findModelSwitchLines>[0][number];
 
 const sent = (_id: string, model?: Sent["model"], reasoningLevel?: Sent["reasoningLevel"]): Sent => ({
   _id,
@@ -9,13 +9,13 @@ const sent = (_id: string, model?: Sent["model"], reasoningLevel?: Sent["reasoni
   model,
   reasoningLevel,
 });
-const labelsOf = (messages: Sent[]) =>
-  Object.fromEntries(findModelSwitchLabels(messages, (provider) => (provider === "claude" ? "Claude" : provider)));
+const linesOf = (messages: Sent[]) =>
+  Object.fromEntries(findModelSwitchLines(messages));
 
-describe("findModelSwitchLabels", () => {
+describe("findModelSwitchLines", () => {
   test("names only what changed", () => {
     expect(
-      labelsOf([
+      linesOf([
         sent("first", "claude:opus", "medium"),
         { _id: "reply", role: "assistant" },
         sent("same", "claude:opus", "medium"),
@@ -24,24 +24,23 @@ describe("findModelSwitchLabels", () => {
         sent("both", "claude:opus", "low"),
       ]),
     ).toEqual({
-      level: "Medium → High",
-      model: "Opus → Sonnet",
-      both: "Sonnet High → Opus Low",
+      level: "Reasoning changed from Medium to High",
+      model: "Model changed from Opus to Sonnet",
+      both: "Model changed from Sonnet High to Opus Low",
     });
   });
 
-  test("names the provider when it changes", () => {
-    const { codex } = labelsOf([sent("claude", "claude:opus", "high"), sent("codex", "codex:gpt-5.6-sol", "high")]);
-    expect(codex).toStartWith("Claude Opus → ");
+  test("a provider switch has no line: the handoff alert is its status", () => {
+    expect(linesOf([sent("claude", "claude:opus", "high"), sent("codex", "codex:gpt-5.6-sol", "low")])).toEqual({});
   });
 
   test("messages with no recorded model mark nothing", () => {
-    expect(labelsOf([sent("legacy"), sent("first-stamped", "claude:opus")])).toEqual({});
+    expect(linesOf([sent("legacy"), sent("first-stamped", "claude:opus")])).toEqual({});
   });
 
   test("a message with no stored level ran at the model's default", () => {
     expect(
-      labelsOf([
+      linesOf([
         sent("opus-medium", "claude:opus", "medium"),
         sent("opus-default", "claude:opus"),
         sent("sonnet-medium", "claude:sonnet", "medium"),
@@ -49,29 +48,29 @@ describe("findModelSwitchLabels", () => {
         sent("sonnet-low", "claude:sonnet", "low"),
       ]),
     ).toEqual({
-      "sonnet-medium": "Opus → Sonnet",
-      "sonnet-default": "Medium → High",
-      "sonnet-low": "High → Low",
+      "sonnet-medium": "Model changed from Opus to Sonnet",
+      "sonnet-default": "Reasoning changed from Medium to High",
+      "sonnet-low": "Reasoning changed from High to Low",
     });
   });
 
   test("a model without reasoning levels never shows one", () => {
     expect(
-      labelsOf([
+      linesOf([
         sent("sonnet", "claude:sonnet", "high"),
         sent("haiku", "claude:haiku"),
         sent("back", "claude:sonnet", "medium"),
       ]),
-    ).toEqual({ haiku: "Sonnet → Haiku", back: "Haiku → Sonnet" });
+    ).toEqual({ haiku: "Model changed from Sonnet to Haiku", back: "Model changed from Haiku to Sonnet" });
   });
 
   test("a switch on an automatic message shows on the next person's message", () => {
     expect(
-      labelsOf([
+      linesOf([
         sent("before", "claude:opus", "high"),
         { ...sent("automatic", "claude:sonnet", "high"), sentViaOrchestrator: true },
         sent("after", "claude:sonnet", "high"),
       ]),
-    ).toEqual({ after: "Opus → Sonnet" });
+    ).toEqual({ after: "Model changed from Opus to Sonnet" });
   });
 });
