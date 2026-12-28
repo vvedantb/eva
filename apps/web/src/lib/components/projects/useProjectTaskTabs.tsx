@@ -20,11 +20,10 @@ import type { ChatTaskLinks } from "@/lib/components/chat/ChatTaskLinkContext";
 import {
   IconBrowser,
   IconFileText,
-  IconFileTextFilled,
   IconGitPullRequest,
   IconWorld,
-  IconWorldFilled,
-} from "@tabler/icons-react";
+  solid,
+} from "@vvedantb/ui/icons";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { requestComposerFocus } from "@/lib/components/chat/composerFocusRequest";
 import { REPLIES_TAB } from "@/lib/components/chat/replies/RepliesPane";
@@ -45,31 +44,33 @@ import {
   type ProjectTaskListRow,
 } from "./useProjectStatus";
 
+const IconFileTextSolid = solid(IconFileText);
+const IconWorldSolid = solid(IconWorld);
+
 const TASK_TAB_DESCRIPTORS: {
   [Tab in ProjectTaskTab]: SandboxTabDescriptor & { value: Tab };
 } = {
   "task-preview": {
     value: "task-preview",
     label: "Preview",
-    icon: { kind: "component", Icon: IconWorld, ActiveIcon: IconWorldFilled },
+    icon: { Icon: IconWorld, ActiveIcon: IconWorldSolid },
   },
   "task-browser": {
     value: "task-browser",
     label: "Browser",
-    icon: { kind: "component", Icon: IconBrowser },
+    icon: { Icon: IconBrowser },
   },
   "task-review": {
     value: "task-review",
     label: "Review",
-    icon: { kind: "component", Icon: IconGitPullRequest },
+    icon: { Icon: IconGitPullRequest },
   },
   "task-files": {
     value: "task-files",
     label: "Files",
     icon: {
-      kind: "component",
       Icon: IconFileText,
-      ActiveIcon: IconFileTextFilled,
+      ActiveIcon: IconFileTextSolid,
     },
   },
   "task-replies": { ...REPLIES_TAB, value: "task-replies" },

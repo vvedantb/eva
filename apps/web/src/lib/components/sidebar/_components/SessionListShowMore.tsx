@@ -1,4 +1,4 @@
-import { IconDots } from "@tabler/icons-react";
+import { IconDots } from "@vvedantb/ui/icons";
 import { cn } from "@vvedantb/ui";
 import {
   SESSIONS_LEADING_SLOT,

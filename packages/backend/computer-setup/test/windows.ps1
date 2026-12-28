@@ -1,5 +1,5 @@
 # Runs the real Windows setup on this computer, against three fake Evas. It checks
-# that Eva starts, comes back after a stop, that a second Eva does not disturb the
+# that Eva starts, comes back after a stop and with a smaller disk file, that a second Eva does not disturb the
 # first, and that nothing is left after the last removal, or after the uninstall
 # command that works without Eva.
 $ErrorActionPreference = 'Stop'
@@ -72,6 +72,18 @@ try {
   $starts = Get-Starts $one
   wsl.exe --terminate Eva
   Wait-Until 'the connector comes back after Linux stopped' 120 { (Get-Starts $one) -gt $starts }
+
+  $disk = Join-Path $folder 'disk\ext4.vhdx'
+  wsl.exe -d Eva -u root --exec sh -c 'dd if=/dev/urandom of=/big bs=1M count=3000 2>/dev/null; sync; rm /big; sync'
+  $size = (Get-Item $disk).Length
+  $starts = Get-Starts $one
+  $watch.Restart()
+  wsl.exe -d Eva -u root --exec sh -c 'test -s /eva/disk-size && touch /eva/shrink'
+  if ($LASTEXITCODE -ne 0) { throw 'Linux does not know the size of its disk file' }
+  Wait-Until 'the connector comes back after the disk file was made smaller' 300 { (Get-Starts $one) -gt $starts }
+  $freed = [math]::Round(($size - (Get-Item $disk).Length) / 1GB, 1)
+  Write-Host "The disk file is $freed GB smaller after $([int]$watch.Elapsed.TotalSeconds) seconds"
+  if ($freed -lt 2) { throw 'The disk file did not get smaller' }
 
   $null = wsl.exe -d Eva -u root --exec docker run -d --name eva-chat node:24-slim sleep infinity
   $starts = Get-Starts $one

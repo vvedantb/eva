@@ -81,7 +81,6 @@ const STYLES = `
 .peek button:hover { background: var(--hover-bg); color: var(--hover-text); }
 .peek svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .peek p { margin: 2px 0 0 26px; max-height: 36px; overflow: hidden; font-size: 13px; line-height: 18px; }
-@media (prefers-reduced-motion: reduce) { .pin.working .drop::after { animation: none; } .pin.pulse { animation: none; } .ring { animation: none; } }
 `;
 
 function drawPin(button: HTMLButtonElement, pin: PinInput): void {

@@ -1,7 +1,7 @@
 import { api } from "@eva/backend";
 import { githubRepoPrimaryApp, groupByGithubRepo, PR_LIST_STATES, type PullRequestListState, readableServerError } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconGitPullRequest } from "@tabler/icons-react-native";
+import { IconGitPullRequest } from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { Button, EmptyState, ListDivider } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
@@ -18,6 +18,7 @@ import { AppMark, type App } from "@/ui/AppFilter";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
+import { reviewHref } from "@/ui/screenTabs";
 
 type PullRequest = FunctionReturnType<typeof api.github.listReviewBatch>["rows"][number];
 
@@ -136,7 +137,7 @@ function PullRequestRow({ app, pr }: Row) {
       accessibilityRole="button"
       accessibilityLabel={`#${pr.number} ${pr.title}`}
       onPress={() =>
-        router.push({ pathname: "/review/[repoId]/[prNumber]", params: { repoId: app._id, prNumber: String(pr.number) } })
+        router.push(reviewHref(app._id, pr.number))
       }
       className="min-h-16 justify-center gap-0.5 px-4 py-3 active:opacity-70"
     >

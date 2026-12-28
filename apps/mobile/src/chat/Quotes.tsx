@@ -6,7 +6,7 @@ import {
   type AssistantCitation,
 } from "@eva/shared/assistantCitation";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconQuote, IconX } from "@tabler/icons-react-native";
+import { IconQuote, IconX } from "@vvedantb/native-ui/icons";
 import {
   Button,
   Sheet,

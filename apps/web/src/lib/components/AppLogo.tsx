@@ -1,7 +1,7 @@
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
-type AppMark = Pick<RepoWithLogo, "name" | "label" | "rootDirectory" | "logoUrl">;
+type AppMark = Pick<RepoWithLogo, "name" | "label" | "rootDirectory" | "logoUrl" | "computerId">;
 
 // design-check-ignore-next-line — tiny logo tile; no radius token is this small
 const FALLBACK_TILE_CLASS = "flex shrink-0 items-center justify-center rounded-sm bg-surface-secondary text-3xs font-medium text-muted-foreground";
@@ -16,6 +16,7 @@ export function AppLogo({
   return (
     <RepoLogo
       logoUrl={repo.logoUrl}
+      computerId={repo.computerId}
       size={size}
       fallback={
         <span

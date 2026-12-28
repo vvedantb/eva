@@ -7,6 +7,7 @@ const POLL_DELAY_MS = 60_000;
 const MAX_POLLS = 90;
 const MAX_POLLS_AWAY = 10;
 const MAX_ERROR_LENGTH = 200;
+const LOG_PLACE = "the log is /tmp/seedrun.log in a new chat on this computer";
 
 interface SeedRun {
   state: string;
@@ -18,7 +19,6 @@ const FAILED_STEPS: ReadonlyArray<[prefix: string, text: string]> = [
   ["install", "the packages did not install"],
   ["build-", "a build command failed"],
   ["convex-", "the local database did not start"],
-  ["stop-", "a stop command failed"],
   ["git-reset", "the branch did not check out"],
 ];
 
@@ -31,7 +31,13 @@ function whyNotDone(state: string): string {
 
 function whatIsMissing(warning: string): string {
   if (warning.startsWith("startup")) return "a start command failed";
+  if (warning.startsWith("stop")) return "a stop command failed";
   return warning.startsWith("seed") ? "the app's data is missing" : "the local database is not up to date";
+}
+
+function failureMarker({ state, warning }: SeedRun): string | null {
+  if (state.startsWith("failed:")) return state.replace("failed:", "SEEDRUN-FAILED:");
+  return state === "done" && warning !== null ? `SEEDRUN-WARN:${warning}` : null;
 }
 
 function textOf(error: Error): string {
@@ -71,11 +77,16 @@ export const computerSnapshotWorkflow = workflow.define({
         if (run.state !== "running" && run.state !== "away") break;
         pollsAway = run.state === "away" ? pollsAway + 1 : 0;
       }
+      const marker = failureMarker(run);
+      const reason =
+        marker === null
+          ? null
+          : await step.runAction(internal.snapshotActions.readSeedFailure, { ...container, marker });
       if (run.state !== "done") {
         console.error(`[computers] snapshot ${id} ended as ${run.state} at ${run.stage}`);
         await step.runMutation(internal.computerSnapshots.fail, {
           id,
-          error: whyNotDone(run.state),
+          error: reason ? `${whyNotDone(run.state)}: ${reason}` : whyNotDone(run.state),
           tryAgain: run.state === "away",
         });
         return;
@@ -85,7 +96,7 @@ export const computerSnapshotWorkflow = workflow.define({
         id,
         leftover: { kind: "snapshot", ref },
       });
-      await step.runAction(internal.snapshotActions.triggerSeededSnapshot, {
+      const { contents } = await step.runAction(internal.snapshotActions.triggerSeededSnapshot, {
         ...container,
         seededName: ref,
       });
@@ -93,7 +104,8 @@ export const computerSnapshotWorkflow = workflow.define({
         id,
         ref,
         fingerprint,
-        warning: run.warning === null ? undefined : whatIsMissing(run.warning),
+        contents,
+        warning: run.warning === null ? undefined : `${whatIsMissing(run.warning)}: ${reason ?? LOG_PLACE}`,
       });
     } catch (error) {
       await step.runMutation(internal.computerSnapshots.fail, {

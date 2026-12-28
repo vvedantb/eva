@@ -26,7 +26,7 @@ import { BOARD_COPY, type BoardWork } from "@eva/shared/boardAction";
 import type { FunctionReturnType } from "convex/server";
 import {
   IconTrash,
-  IconArrowMoveRight,
+  IconArrowRight,
   IconClipboard,
   IconCopy,
   IconExternalLink,
@@ -35,7 +35,7 @@ import {
   IconLayoutKanban,
   IconLink,
   IconPlayerPlay,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
@@ -273,7 +273,7 @@ export function TaskCardMenuItems({
       {hasMoveTargets && (
         <Sub>
           <SubTrigger>
-            <IconArrowMoveRight size={iconSize} />
+            <IconArrowRight size={iconSize} />
             Move to codebase
           </SubTrigger>
           <SubContent className="max-h-80 overflow-y-auto">

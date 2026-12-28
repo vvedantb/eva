@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Id } from "@eva/backend";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@vvedantb/ui/icons";
 import { usePrDiff } from "@/lib/components/sandbox/usePrDiff";
 
 interface RecapStaleBannerProps {

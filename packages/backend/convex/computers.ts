@@ -1,9 +1,9 @@
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import {
-  COMPUTER_OFFLINE_MS,
   NEW_COMPUTER_NAME,
   hashComputerToken,
+  isComputerOffline,
 } from "@eva/shared/computerProtocol";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
@@ -16,17 +16,28 @@ import {
   computerFields,
   computerInstallStepValidator,
 } from "./_validators/tableFields";
-import { chatCounts, chatsAwakeOn, computersOf, getOwnComputer } from "./_computers/access";
+import {
+  chatCounts,
+  chatsAwakeOn,
+  closedChatsOn,
+  computersOf,
+  finishedChatsOn,
+  getOwnComputer,
+} from "./_computers/access";
+import { awaitsUpdate, connectorOf } from "./_computers/connector";
+import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
+import { ensureOwnApp } from "./_computers/ownApp";
 import { dropSnapshots, preparedRepoValidator, preparedRepos } from "./_computers/snapshots";
-import { findMainChat } from "./_sessionChats/helpers";
-import { isSessionArchived } from "./_sessions/archive";
+import { listSessionChats } from "./_sessionChats/helpers";
+import { deleteSessionSandbox, isSessionArchived } from "./_sessions/archive";
 import { requestSessionSandboxStart, requestSessionSandboxStop } from "./_sessions/sandbox";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
-import { computerIdOf, computerSandboxName } from "./_sandbox/sandboxRef";
-import { COMPUTER_RUNNER_VERSION } from "./_computers/runnerVersion.generated";
+import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
+import { SANDBOX_DELETE_STAGGER_MS } from "./_sandbox/deleteGrace";
+import { isEntityDeleted } from "./numId";
+import { computerSandboxName } from "./_sandbox/sandboxRef";
 
 const MAX_CHATS_TO_START = 50;
-const MAX_CHATS_TO_REST = 200;
 const MAX_COMPUTERS = 500;
 const COMMAND_KEEP_MS = 60 * 60_000;
 const UNUSED_COMPUTER_KEEP_MS = 24 * 60 * 60_000;
@@ -52,13 +63,6 @@ async function deleteCommand(
   await ctx.db.delete(command._id);
 }
 
-function connectorOf({ connectorVersion: version, refusedVersion }: Doc<"computers">) {
-  if (version === undefined) return undefined;
-  if (version === COMPUTER_RUNNER_VERSION) return { version, update: "none" as const };
-  const update = refusedVersion === COMPUTER_RUNNER_VERSION ? ("failed" as const) : ("waiting" as const);
-  return { version, update };
-}
-
 /** The signed-in person's own computers. Nobody else can see them. */
 export const list = authQuery({
   args: {},
@@ -66,6 +70,7 @@ export const list = authQuery({
     v.object({
       _id: v.id("computers"),
       name: v.string(),
+      repoId: computerFields.repoId,
       system: computerFields.system,
       setup: computerFields.setup,
       lastSeenAt: v.optional(v.number()),
@@ -85,11 +90,12 @@ export const list = authQuery({
   handler: async (ctx) => {
     const rows = await computersOf(ctx.db, ctx.userId);
     return await Promise.all(rows.map(async (computer) => {
-      const { _id, name, system, setup, lastSeenAt, usage, createdAt } = computer;
+      const { _id, name, repoId, system, setup, lastSeenAt, usage, createdAt } = computer;
       const [counts, repos] = await Promise.all([chatCounts(ctx, computer), preparedRepos(ctx, _id)]);
       return {
         _id,
         name,
+        repoId,
         system,
         setup,
         lastSeenAt,
@@ -147,6 +153,56 @@ export const awakeChats = authQuery({
   },
 });
 
+/** The person's deleted and done chats whose files are still on one of their computers. */
+export const finishedChats = authQuery({
+  args: { computerId: v.id("computers") },
+  returns: v.array(
+    v.object({
+      sessionId: v.id("sessions"),
+      title: v.string(),
+      repoLabel: v.string(),
+      state: v.union(v.literal("deleted"), v.literal("done")),
+    }),
+  ),
+  handler: async (ctx, { computerId }) => {
+    const computer = await ctx.db.get(computerId);
+    if (computer?.userId !== ctx.userId) return [];
+    const sessions = await finishedChatsOn(ctx, computerId);
+    const shown = await Promise.all(
+      sessions.map(async (session) => {
+        const { _id: sessionId, title, repoId } = session;
+        const [repo, allowed] = await Promise.all([
+          ctx.db.get(repoId),
+          hasRepoAccess(ctx.db, repoId, ctx.userId),
+        ]);
+        if (!repo || !allowed) return null;
+        const state = isEntityDeleted(session) ? ("deleted" as const) : ("done" as const);
+        return { sessionId, title, repoLabel: repoDisplayLabel(repo), state };
+      }),
+    );
+    return shown.filter((chat) => chat !== null);
+  },
+});
+
+/**
+ * Deletes the files of these finished chats at once, not 48 hours after their end. A
+ * chat that the person opened again in the meantime keeps its files.
+ */
+export const freeSpace = authMutation({
+  args: { computerId: v.id("computers"), sessionIds: v.array(v.id("sessions")) },
+  returns: v.null(),
+  handler: async (ctx, { computerId, sessionIds }) => {
+    await rejectSandboxCaller(ctx);
+    await getOwnComputer(ctx.db, computerId, ctx.userId);
+    const finished = await finishedChatsOn(ctx, computerId);
+    const chosen = finished.filter(({ _id }) => sessionIds.includes(_id));
+    for (const [index, session] of chosen.entries()) {
+      await deleteSessionSandbox(ctx, session, index * SANDBOX_DELETE_STAGGER_MS);
+    }
+    return null;
+  },
+});
+
 /** Where the person's New dialog starts. Null means the cloud. */
 export const defaultChoice = authQuery({
   args: {},
@@ -164,24 +220,15 @@ export const setDefault = authMutation({
   },
 });
 
-/** Whether a sandbox runs on one of the caller's own computers. */
-export const ownsSandbox = authQuery({
-  args: { sandboxId: v.string() },
-  returns: v.boolean(),
-  handler: async (ctx, { sandboxId }) => {
-    const computerId = ctx.db.normalizeId("computers", computerIdOf(sandboxId));
-    const computer = computerId ? await ctx.db.get(computerId) : null;
-    return computer?.userId === ctx.userId;
-  },
-});
-
 export const rename = authMutation({
   args: { computerId: v.id("computers"), name: v.string() },
   returns: v.null(),
   handler: async (ctx, { computerId, name }) => {
-    await getOwnComputer(ctx.db, computerId, ctx.userId);
+    const { repoId } = await getOwnComputer(ctx.db, computerId, ctx.userId);
     const trimmed = name.trim().slice(0, 60);
-    if (trimmed) await ctx.db.patch(computerId, { name: trimmed });
+    if (!trimmed) return null;
+    await ctx.db.patch(computerId, { name: trimmed });
+    if (repoId) await ctx.db.patch(repoId, { label: trimmed });
     return null;
   },
 });
@@ -258,7 +305,11 @@ export const reportInstall = internalMutation({
   },
 });
 
-/** The runner's subscription. Null means that Eva does not know the token. */
+/**
+ * The runner's subscription. Null means that Eva does not know the token. A runner looks
+ * at the version only on news and when it is idle, so `askedAgainAt` is news at each
+ * heartbeat until the update.
+ */
 export const inbox = query({
   args: { token: v.string() },
   returns: v.union(
@@ -266,6 +317,7 @@ export const inbox = query({
       kind: v.literal("linked"),
       computerId: v.string(),
       version: v.string(),
+      askedAgainAt: v.optional(v.number()),
       commands: v.array(
         v.object({ id: v.id("computerCommands"), request: v.bytes() }),
       ),
@@ -293,6 +345,7 @@ export const inbox = query({
       kind: "linked" as const,
       computerId: computer._id,
       version: COMPUTER_RUNNER_VERSION,
+      askedAgainAt: awaitsUpdate(computer) ? computer.lastSeenAt : undefined,
       commands: waiting.map(({ _id, request }) => ({ id: _id, request })),
     };
   },
@@ -380,11 +433,12 @@ export const heartbeat = mutation({
     if (report.refusedVersion && report.refusedVersion !== computer.refusedVersion) {
       console.error(`[computers] ${computer._id} went back from connector version ${report.refusedVersion}`);
     }
-    const wasOnline = Date.now() - (computer.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
+    const wasOnline = !isComputerOffline(computer, Date.now());
     const wasUsable = computer.setup?.kind === "ready" && wasOnline;
     await ctx.db.patch(computer._id, { ...report, lastSeenAt: Date.now() });
-    if (!wasUsable && report.setup?.kind === "ready") {
-      await startWaitingChats(ctx, computer._id);
+    if (report.setup?.kind === "ready") {
+      if (report.system?.controllable === true) await ensureOwnApp(ctx, computer);
+      if (!wasUsable) await startWaitingChats(ctx, computer._id);
     }
     return wasOnline ? [] : await closedSandboxesOn(ctx, computer._id);
   },
@@ -394,13 +448,7 @@ async function closedSandboxesOn(
   ctx: MutationCtx,
   computerId: Id<"computers">,
 ): Promise<string[]> {
-  const closed = await ctx.db
-    .query("sessions")
-    .withIndex("by_computer_and_status", (q) =>
-      q.eq("computerId", computerId).eq("status", "closed"),
-    )
-    .order("desc")
-    .take(MAX_CHATS_TO_REST);
+  const closed = await closedChatsOn(ctx, computerId);
   return closed.flatMap(({ sandboxId }) =>
     sandboxId ? [computerSandboxName(sandboxId)] : [],
   );
@@ -410,27 +458,41 @@ async function startWaitingChats(
   ctx: MutationCtx,
   computerId: Id<"computers">,
 ): Promise<void> {
-  const closed = await ctx.db
-    .query("sessions")
-    .withIndex("by_computer_and_status", (q) =>
-      q.eq("computerId", computerId).eq("status", "closed"),
-    )
-    .order("desc")
-    .take(MAX_CHATS_TO_START);
-  await Promise.all(
-    closed.map(async (session) => {
-      if (session.sandboxError === undefined || isSessionArchived(session)) return;
-      const chat = await findMainChat(ctx.db, session._id);
-      const queued =
-        chat &&
-        (await ctx.db
-          .query("queuedMessages")
-          .withIndex("by_parent_and_order", (q) => q.eq("parentId", chat._id))
-          .first());
-      if (queued) await requestSessionSandboxStart(ctx, session);
-    }),
-  );
+  const closed = await closedChatsOn(ctx, computerId);
+  const failed = closed.filter(({ sandboxError }) => sandboxError !== undefined);
+  await Promise.all(failed.slice(0, MAX_CHATS_TO_START).map((session) => startIfMessageWaits(ctx, session)));
 }
+
+async function startIfMessageWaits(ctx: MutationCtx, session: Doc<"sessions">): Promise<void> {
+  if (session.sandboxError === undefined || isSessionArchived(session)) return;
+  const chats = await listSessionChats(ctx.db, session._id);
+  const waiting = await Promise.all(
+    chats.map(({ _id }) =>
+      ctx.db
+        .query("queuedMessages")
+        .withIndex("by_parent_and_order", (q) => q.eq("parentId", _id))
+        .first(),
+    ),
+  );
+  if (waiting.some((message) => message !== null)) await requestSessionSandboxStart(ctx, session);
+}
+
+/**
+ * Starts a waiting chat after a break too short for the computer to count as offline.
+ * After a longer one, the computer's next heartbeat does it.
+ */
+export const startAfterBreak = internalMutation({
+  args: { sessionId: v.id("sessions") },
+  returns: v.null(),
+  handler: async (ctx, { sessionId }) => {
+    const session = await ctx.db.get(sessionId);
+    if (session?.status !== "closed" || session.computerId === undefined) return null;
+    const computer = await ctx.db.get(session.computerId);
+    if (computer?.setup?.kind !== "ready" || isComputerOffline(computer, Date.now())) return null;
+    await startIfMessageWaits(ctx, session);
+    return null;
+  },
+});
 
 export const getForTransport = internalQuery({
   args: { id: v.string() },
@@ -519,9 +581,9 @@ export const closeOfflineChats = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    const offlineSince = Date.now() - COMPUTER_OFFLINE_MS;
+    const now = Date.now();
     const computers = await ctx.db.query("computers").take(MAX_COMPUTERS);
-    const offline = computers.filter(({ lastSeenAt }) => (lastSeenAt ?? 0) < offlineSince);
+    const offline = computers.filter((computer) => isComputerOffline(computer, now));
     const chats = await Promise.all(offline.map(({ _id }) => chatsAwakeOn(ctx, _id)));
     for (const { _id, status } of chats.flat()) {
       if (status === "active" && !(await hasOpenChatTurn(ctx.db, _id))) {

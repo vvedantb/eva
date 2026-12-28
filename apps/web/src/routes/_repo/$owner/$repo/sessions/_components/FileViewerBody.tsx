@@ -7,7 +7,7 @@ import {
   ScreenshotPreview,
   VideoPreview,
 } from "@vvedantb/ui";
-import { IconRefresh } from "@tabler/icons-react";
+import { IconRefresh } from "@vvedantb/ui/icons";
 import { formatBytes, type ViewerState } from "../_utils/-fileViewerState";
 import { SandboxFileCode } from "./SandboxFileCode";
 import { ViewerNotice } from "./ViewerNotice";

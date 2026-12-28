@@ -10,15 +10,17 @@ import {
   IconQuote,
   IconRefresh,
   IconThumbDown,
-  IconThumbDownFilled,
   IconThumbUp,
-  IconThumbUpFilled,
-} from "@tabler/icons-react-native";
+  solid,
+} from "@vvedantb/native-ui/icons";
 import type { MessageMenu, MessageSheetAction } from "@vvedantb/native-ui/ai";
 import { toast } from "@vvedantb/native-ui/toast";
 import * as Clipboard from "expo-clipboard";
 import { Text } from "react-native";
 import type { Sentiment } from "@/chat/MessageDetails";
+
+const IconThumbDownSolid = solid(IconThumbDown);
+const IconThumbUpSolid = solid(IconThumbUp);
 
 export type HeldMessage = {
   text: string;
@@ -39,8 +41,8 @@ export function useMessageMenu(): (message: HeldMessage) => MessageMenu {
       () => toast.error("Couldn't copy"),
     );
   const thumbIcons: Record<Sentiment, { icon: typeof IconThumbUp; chosenIcon: typeof IconThumbUp }> = {
-    positive: { icon: IconThumbUp, chosenIcon: IconThumbUpFilled },
-    negative: { icon: IconThumbDown, chosenIcon: IconThumbDownFilled },
+    positive: { icon: IconThumbUp, chosenIcon: IconThumbUpSolid },
+    negative: { icon: IconThumbDown, chosenIcon: IconThumbDownSolid },
   };
 
   return (message) => {

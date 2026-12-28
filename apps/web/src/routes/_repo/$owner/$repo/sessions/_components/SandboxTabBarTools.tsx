@@ -1,4 +1,4 @@
-import { IconLetterCase, IconPlus, IconTerminal2 } from "@tabler/icons-react";
+import { IconLetterCase, IconPlus, IconTerminal2 } from "@vvedantb/ui/icons";
 import {
   cn,
   ButtonTrack,

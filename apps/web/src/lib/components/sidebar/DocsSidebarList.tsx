@@ -75,8 +75,8 @@ export function DocsSidebarList({
   onNavigate,
 }: DocsSidebarListProps) {
   const docs = usePerAppRows<DocRow>(
-    api.docs.list,
-    "docs",
+    section === "documents" ? api.docs.listDocuments : api.docs.list,
+    section === "documents" ? "documents" : "docs",
     repos.map((repo) => repo._id),
   );
   const [showChatDocs] = useShowChatDocs(section);
@@ -197,11 +197,11 @@ function DocumentRows({
   const removeDoc = useMutation(api.docs.remove).withOptimisticUpdate(
     (localStore, args) => {
       for (const { args: queryArgs, value } of localStore.getAllQueries(
-        api.docs.list,
+        api.docs.listDocuments,
       )) {
         if (value === undefined) continue;
         localStore.setQuery(
-          api.docs.list,
+          api.docs.listDocuments,
           queryArgs,
           value.filter((doc) => doc._id !== args.id),
         );

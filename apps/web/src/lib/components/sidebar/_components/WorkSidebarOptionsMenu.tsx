@@ -18,7 +18,7 @@ import {
   IconMinus,
   IconPlus,
   IconSortDescending,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import {
   APP_SORT_LABELS,
   APP_SORT_ORDERS,

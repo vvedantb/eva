@@ -1,6 +1,6 @@
 import { ACCENT_COLORS } from "@/lib/contexts/themeTokens";
 import type { AccentColor } from "@/lib/contexts/ThemeContext";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck } from "@vvedantb/ui/icons";
 import { OptionButton } from "./OptionButton";
 import { cn, ListEnter } from "@vvedantb/ui";
 

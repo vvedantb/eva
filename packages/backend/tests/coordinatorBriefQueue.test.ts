@@ -92,15 +92,11 @@ async function fixture() {
     t.run(async (ctx) => {
       await closeOpenTurn(ctx, ids.taskChatId, "done");
       await drainSessionChatQueues(ctx, ids.taskId, ids.taskChatId);
-      const [queued, turns] = await Promise.all([
-        ctx.db
-          .query("queuedMessages")
-          .withIndex("by_parent_and_order", (q) => q.eq("parentId", ids.taskChatId))
-          .collect(),
-        ctx.db.query("turns").collect(),
-      ]);
-      const open = turns.find((turn) => turn.open && turn.entityId === ids.taskChatId);
-      return { prompt: open?.prompt ?? "", queued: queued.map((row) => row.content) };
+      const queued = await ctx.db
+        .query("queuedMessages")
+        .withIndex("by_parent_and_order", (q) => q.eq("parentId", ids.taskChatId))
+        .collect();
+      return queued.map((row) => row.content);
     });
   return { t, asUser: t.withIdentity({ subject: CLERK_ID }), queue, finishTurn, ...ids };
 }
@@ -114,7 +110,12 @@ test("waiting briefs run in one turn, and none passes a person's message", async
     await f.queue(ctx, 4, "What changed?", {});
     await f.queue(ctx, 5, "Red button", { brief: true });
   });
-  const { prompt, queued } = await f.finishTurn();
+  const queued = await f.finishTurn();
+  const { prompt } = await f.asUser.mutation(api.sessionWorkflow.claimPendingTurn, {
+    chatId: f.taskChatId,
+    model: DEFAULT_AI_MODEL,
+  });
+  if (!prompt) throw new Error("Expected the queued briefs");
   expect(prompt.indexOf("Move the button")).toBeGreaterThan(-1);
   expect(prompt.indexOf("Bigger button")).toBeGreaterThan(prompt.indexOf("Move the button"));
   expect(queued).toEqual(["PR is open", "What changed?", "Red button"]);

@@ -1,5 +1,5 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { IconMessages } from "@tabler/icons-react";
+import { IconMessages } from "@vvedantb/ui/icons";
 import { Button, ConversationEmptyState } from "@vvedantb/ui";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";

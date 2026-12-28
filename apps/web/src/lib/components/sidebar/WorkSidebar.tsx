@@ -53,7 +53,7 @@ export function WorkSidebar({
   const { settings } = useSessionsSidebarSettings();
   const { request: requestConfirm } = useRequestConfirm();
   const { markDone } = useMarkSessionDone();
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
   const rows = useWorkRows(repos, settings.showAll);
   const [sessionToRename, setSessionToRename] =
     useState<SessionRenameTarget | null>(null);

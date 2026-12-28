@@ -236,6 +236,12 @@ jobs:
         # Blocks a Convex schema field/table/union member being removed while
         # live rows may still hold it. See docs/eva-convex.md > Migrations.
         node scripts/check-schema-narrowing.mjs
+        # Fails on a minimumReleaseAgeExclude entry in pnpm-workspace.yaml that
+        # has no permanent or expiry comment, or whose date has passed.
+        pnpm exec vvedantb-check-minimum-release-age
+        # Fails on an OS prefers-reduced-motion gate in CSS. Motion is turned
+        # off only by the in-app Disable page animations toggle.
+        pnpm exec vvedantb-check-no-reduced-motion
 
   # Installed APKs keep their code: warns (never fails) when this backend change
   # would break the newest published APK, so the merge can say what old phones
@@ -340,7 +346,6 @@ jobs:
       # no per-app part, so any dependency bump in the repo would ship an APK. A real
       # mobile dependency change edits apps/mobile/package.json.
       pathspecs: |
-        :(glob)scripts/mobile-icons.cjs
         :(glob)apps/mobile/**
         :(exclude,glob)apps/mobile/**/*.md
         :(exclude,glob)apps/mobile/.env.example

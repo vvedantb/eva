@@ -1,9 +1,13 @@
 import { v } from "convex/values";
 import { authQuery, authMutation, hasRepoAccess } from "./functions";
 import { appTabFields } from "./validators";
+import { literalUnion } from "./_validators/enums";
+import { APP_TAB_ICON_NAMES } from "@eva/shared/appTabIcons";
 import { RESERVED_APP_TAB_SLUGS, slugifyAppTabName } from "@eva/shared/appTabSlug";
 import type { Doc, Id } from "./_generated/dataModel";
 import { SMALL_SET_LIMIT } from "./_shared/readLimits";
+
+const appTabIconValidator = literalUnion(APP_TAB_ICON_NAMES);
 
 const appTabValidator = v.object({
   _id: v.id("appTabs"),
@@ -52,7 +56,7 @@ export const create = authMutation({
   args: {
     repoId: v.id("githubRepos"),
     name: v.string(),
-    icon: v.string(),
+    icon: appTabIconValidator,
     port: v.number(),
     enabled: v.boolean(),
   },
@@ -84,7 +88,7 @@ export const update = authMutation({
   args: {
     id: v.id("appTabs"),
     name: v.optional(v.string()),
-    icon: v.optional(v.string()),
+    icon: v.optional(appTabIconValidator),
     port: v.optional(v.number()),
   },
   returns: v.null(),

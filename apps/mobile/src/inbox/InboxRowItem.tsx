@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { InboxRow } from "@eva/shared/inbox";
-import { IconX } from "@tabler/icons-react-native";
+import { IconX } from "@vvedantb/native-ui/icons";
 import {
   Button,
   SwipeableRow,
@@ -16,7 +16,7 @@ import { timeAgo } from "@/ui/format";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 
-export type InboxRepo = { label: string; logoUrl?: string | null };
+export type InboxRepo = { label: string; logoUrl?: string | null; computerId?: string };
 
 export function InboxRowItem({
   row,
@@ -86,6 +86,7 @@ function RepoMark({ repo }: { repo: InboxRepo }) {
   return (
     <RepoLogo
       logoUrl={repo.logoUrl}
+      computerId={repo.computerId}
       size={28}
       fallback={
         <View className="h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: EVA_THEME[scheme].muted }}>

@@ -92,6 +92,14 @@ export async function findLatestTurn(
   );
 }
 
+/**
+ * The person who asked for a turn with their own message or click. A turn that an
+ * agent or Eva started has none. A turn without `askedInPerson` is older than the field.
+ */
+export function askerInPerson(turn: Doc<"turns"> | null): Id<"users"> | undefined {
+  return turn && turn.askedInPerson !== false ? turn.askedBy : undefined;
+}
+
 export async function findOpenSessionTurn(
   ctx: QueryCtx,
   sessionId: Id<"sessions">,
@@ -104,9 +112,11 @@ type OpenTurnFields = {
   placeholderMessageId?: Id<"messages">;
   replyTo?: Id<"messages">;
   askedBy?: Id<"users">;
+  askedInPerson?: boolean;
   steeredBy?: Id<"users">[];
   taskRun?: Doc<"turns">["taskRun"];
   prompt?: string;
+  daemonPrompt?: string;
   attachmentStorageIds?: Id<"_storage">[];
   model: Doc<"turns">["model"];
   sandboxId?: string;
@@ -152,8 +162,12 @@ export async function openTurn(
     placeholderMessageId: params.placeholderMessageId,
     replyTo: params.replyTo,
     askedBy: params.askedBy,
+    askedInPerson: params.askedInPerson ?? false,
     steeredBy: params.steeredBy,
-    prompt: params.prompt,
+    promptKind: turnPromptKind(params.prompt),
+    daemonPromptId: params.daemonPrompt === undefined
+      ? undefined
+      : await ctx.db.insert("daemonTurnPrompts", { prompt: params.daemonPrompt }),
     attachmentStorageIds: params.attachmentStorageIds,
     model: params.model,
     sandboxId: params.sandboxId,
@@ -194,7 +208,7 @@ export async function claimStagedTurn(
   ctx: MutationCtx,
   turnId: Id<"turns">,
 ): Promise<
-  | { status: "leased"; lease: TurnLeaseIdentity }
+  | { status: "leased"; lease: TurnLeaseIdentity; turn: Doc<"turns"> }
   | { status: "drop" }
   | { status: "busy" }
 > {
@@ -203,20 +217,19 @@ export async function claimStagedTurn(
     return { status: "drop" };
   }
   const lease = await acquireTurnLease(ctx, turn, "running");
-  return lease === null ? { status: "busy" } : { status: "leased", lease };
+  return lease === null ? { status: "busy" } : { status: "leased", lease, turn };
 }
 
-/** True while this lease is the one running its turn. */
-export async function holdsRunningLease(
+export async function runningLeaseTurn(
   ctx: MutationCtx,
   lease: TurnLeaseIdentity,
-): Promise<boolean> {
+): Promise<Doc<"turns"> | null> {
   const turn = await ctx.db.get(lease.turnId);
   return (
     turn?.open === true &&
     turn.state === "running" &&
     turn.leaseGeneration === lease.leaseGeneration
-  );
+  ) ? turn : null;
 }
 
 export async function bindTurnWorkflow(
@@ -380,21 +393,16 @@ export async function resolveCompletionTurn(
     return current ? { status: "stale" } : { status: "legacy" };
   }
   const turnId = ctx.db.normalizeId("turns", params.turnId);
-  if (!turnId) return { status: "stale" };
-  const turn = await ctx.db.get(turnId);
   if (
-    !turn ||
-    !turn.open ||
-    turn.entityId !== params.entityId ||
-    turn.leaseGeneration !== params.leaseGeneration ||
     !current ||
-    current._id !== turn._id ||
+    current._id !== turnId ||
+    current.leaseGeneration !== params.leaseGeneration ||
     (params.placeholderMessageId !== undefined &&
-      params.placeholderMessageId !== turn.placeholderMessageId)
+      params.placeholderMessageId !== current.placeholderMessageId)
   ) {
     return { status: "stale" };
   }
-  return { status: "current", turn };
+  return { status: "current", turn: current };
 }
 
 export function isSupersededChatResult(
@@ -421,11 +429,16 @@ export async function closeTurn(
   const closed = {
     state,
     open: false,
+    daemonPromptId: undefined,
+    prompt: undefined,
     activityId: undefined,
+    pendingActivity: undefined,
     finishedAt,
     ...(patch.error !== undefined ? { error: patch.error } : {}),
   };
+  if (current.daemonPromptId) await ctx.db.delete(current.daemonPromptId);
   if (current.activityId) await ctx.db.delete(current.activityId);
+  if (current.pendingActivity) await ctx.db.delete(current.pendingActivity.id);
   await ctx.db.patch(turn._id, closed);
   const ended = { ...current, ...closed };
   if (ended.taskRun !== undefined) {

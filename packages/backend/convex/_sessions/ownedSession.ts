@@ -363,19 +363,19 @@ export async function liveOwnedSessionStatuses(
   return byOwner;
 }
 
-/** Stops an owned session's sandbox and archives it. */
-export async function retireOwnedSession(
+/** Stops a session's sandbox and archives it, deleted or not, so the sandbox goes after the grace time. */
+export async function retireSession(
   ctx: MutationCtx,
-  owner: OwnedSessionOwner,
+  sessionId: Id<"sessions">,
 ): Promise<void> {
-  const session = await findOwnedSession(ctx.db, owner);
+  const session = await ctx.db.get(sessionId);
   if (!session) return;
   if (session.status !== "closed") {
-    await requestSessionSandboxStop(ctx, session._id, {
+    await requestSessionSandboxStop(ctx, sessionId, {
       stopReason: { kind: "task" },
     });
   }
-  const stopped = await ctx.db.get(session._id);
+  const stopped = await ctx.db.get(sessionId);
   if (stopped) await archiveSession(ctx, stopped);
 }
 
@@ -395,7 +395,10 @@ async function syncOwnedSessionWithTerminal(
   wasTerminal: boolean,
   isTerminal: boolean,
 ): Promise<void> {
-  if (isTerminal && !wasTerminal) await retireOwnedSession(ctx, owner);
+  if (isTerminal && !wasTerminal) {
+    const session = await findOwnedSession(ctx.db, owner);
+    if (session) await retireSession(ctx, session._id);
+  }
   if (wasTerminal && !isTerminal) await reviveOwnedSession(ctx, owner);
 }
 

@@ -1,23 +1,24 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import {
   internalMutation,
   internalQuery,
 } from "./_generated/server";
-import { SANDBOX_DELETE_GRACE_MS } from "./_sandbox/deleteGrace";
+import { isEntityDeleted } from "./numId";
+import { SANDBOX_DELETE_GRACE_MS, SANDBOX_DELETE_STAGGER_MS } from "./_sandbox/deleteGrace";
 import {
   READ_PAGE_SIZE,
   pagedReader,
   readAllPages,
 } from "./_shared/readLimits";
 import {
-  clearDeletedSessionSandbox,
+  deleteSessionSandbox,
   isSessionArchived,
   sessionDeleteAfter,
 } from "./_sessions/archive";
 
 const SWEEP_BATCH_SIZE = 16;
-const DELETE_STAGGER_MS = 2000;
 
 function pastGrace(
   now: number,
@@ -47,21 +48,16 @@ export const maybeDeleteSessionSandbox = internalMutation({
     const deleteAfter = sessionDeleteAfter(session);
     if (deleteAfter === undefined) return null;
     if (Date.now() < deleteAfter) return null;
-    if (!session.sandboxId) return null;
     if (session.status !== "closed") return null;
 
-    await ctx.scheduler.runAfter(0, internal.sandbox.deleteSandbox, {
-      sandboxId: session.sandboxId,
-      repoId: session.repoId,
-    });
-    await clearDeletedSessionSandbox(ctx, session);
+    await deleteSessionSandbox(ctx, session);
     return null;
   },
 });
 
 /**
  * One-off backlog sweep + weekly cron body. Deletes the sandboxes of archived
- * sessions whose grace has elapsed (a task's or project's sandbox is its
+ * or deleted sessions whose grace has elapsed (a task's or project's sandbox is its
  * session's).
  *
  * Pass `{ skipGrace: true }` for an immediate one-off backlog clear (ignores
@@ -87,22 +83,20 @@ export const sweepDeadSandboxes = internalMutation({
     let staggerIndex = 0;
     for (const session of page.page) {
       if (!session.sandboxId) continue;
-      if (!isSessionArchived(session)) continue;
+      if (!isSessionArchived(session) && !isEntityDeleted(session)) continue;
       if (!skipGrace && session.status !== "closed") continue;
       if (
         !skipGrace &&
-        !pastGrace(now, sessionDeleteAfter(session), session.updatedAt)
+        !pastGrace(
+          now,
+          sessionDeleteAfter(session),
+          Math.max(session.updatedAt ?? 0, session.deletedAt ?? 0),
+        )
       ) {
         continue;
       }
 
-      const sandboxId = session.sandboxId;
-      await ctx.scheduler.runAfter(
-        staggerIndex * DELETE_STAGGER_MS,
-        internal.sandbox.deleteSandbox,
-        { sandboxId, repoId: session.repoId },
-      );
-      await clearDeletedSessionSandbox(ctx, session);
+      await deleteSessionSandbox(ctx, session, staggerIndex * SANDBOX_DELETE_STAGGER_MS);
       deleted += 1;
       staggerIndex += 1;
     }
@@ -187,6 +181,9 @@ export const countDeadSandboxes = internalQuery({
   },
 });
 
+const isApp = ({ computerId }: Doc<"githubRepos">) => computerId === undefined;
+
+/** Every app that Eva can keep sandboxes and snapshots for. */
 export const listGithubRepoIds = internalQuery({
   args: {},
   returns: v.array(v.id("githubRepos")),
@@ -196,7 +193,7 @@ export const listGithubRepoIds = internalQuery({
         .query("githubRepos")
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    return repos.map((repo) => repo._id);
+    return repos.filter(isApp).map((repo) => repo._id);
   },
 });
 
@@ -215,6 +212,6 @@ export const listVisibleGithubRepoIds = internalQuery({
         .query("githubRepos")
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    return repos.filter((repo) => repo.hidden !== true).map((repo) => repo._id);
+    return repos.filter((repo) => isApp(repo) && repo.hidden !== true).map((repo) => repo._id);
   },
 });

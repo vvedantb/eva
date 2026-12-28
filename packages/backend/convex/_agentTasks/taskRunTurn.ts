@@ -4,7 +4,7 @@ import type { runModeValidator } from "../validators";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
-import { reconcileTaskCloseTimes } from "./closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "./closeTimes";
 import { ensureMainChat, findMainChat } from "../_sessionChats/helpers";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
@@ -13,6 +13,7 @@ import { buildTaskRunPrompt } from "../_agentTasks/workflowQueries";
 import { evaChatSettings, takesEvaSettings } from "../_projects/projectAccount";
 import { setTaskLastRunStartedAt, taskLastRunStartedAt } from "./runSummary";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { refuseControlChat } from "../_auth/computerControl";
 import { hasActiveTaskRun } from "./taskRunStatus";
 import type { CoordinatorLink } from "../_projects/exchange";
 
@@ -67,6 +68,7 @@ export async function startTaskRunTurn(
     coordinatorLink?: CoordinatorLink;
   },
 ): Promise<void> {
+  refuseControlChat(session);
   if (await hasActiveTaskRun(ctx.db, session)) {
     throw new Error("Task already has an active execution");
   }
@@ -92,7 +94,7 @@ export async function startTaskRunTurn(
   const isFirstRun = previousRunStartedAt === undefined;
   const now = Date.now();
   await setTaskLastRunStartedAt(ctx, session._id, session.repoId, now);
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session._id, {
     workStatus: "in_progress",
     updatedAt: now,
   });

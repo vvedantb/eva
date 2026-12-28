@@ -5,7 +5,8 @@ import {
   COMPUTER_DOT_TONE,
   computerStats,
   computerStatus,
-  computerSystemLabel,
+  computerSummary,
+  preparedApps,
   sandboxesRunningLabel,
 } from "@eva/shared/computers";
 import {
@@ -19,18 +20,21 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   ListEnter,
+  Progress,
   StatusDot,
   cn,
 } from "@vvedantb/ui";
 import {
   IconChevronDown,
+  IconDeviceLaptop,
   IconDots,
+  IconEraser,
   IconPencil,
   IconPlayerStop,
   IconStar,
   IconStarOff,
   IconTrash,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -47,6 +51,7 @@ export function ComputerCard({
   now,
   index,
   onRename,
+  onFreeSpace,
   onRemove,
 }: {
   computer: Computer;
@@ -55,20 +60,21 @@ export function ComputerCard({
   now: number;
   index: number;
   onRename: () => void;
+  onFreeSpace: () => void;
   onRemove: () => void;
 }) {
   const setDefault = useMutation(api.computers.setDefault);
   const status = computerStatus(computer, now);
-  const system = computerSystemLabel(computer, now);
   const stats = computerStats(computer, now);
+  const apps = preparedApps(computer);
   const DefaultIcon = isDefault ? IconStarOff : IconStar;
   return (
     <ListEnter index={index} className="px-4 py-3">
       <Collapsible>
         <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1 space-y-1">
+          <IconDeviceLaptop size={24} className="mt-1 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex items-center gap-2">
-              <StatusDot tone={COMPUTER_DOT_TONE[status.kind]} size="md" />
               <p className="truncate text-sm font-medium">{computer.name}</p>
               {isDefault ? <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-3xs">
                   Default
@@ -76,35 +82,13 @@ export function ComputerCard({
             </div>
             <div
               className={cn(
-                "flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground",
+                "flex items-baseline gap-1.5 text-xs text-muted-foreground",
                 status.kind === "failed" && "text-destructive",
               )}
             >
-              <span>{status.label}</span>
-              {chats.length > 0 ? (
-                <>
-                  <span aria-hidden>·</span>
-                  <CollapsibleTrigger className="group flex items-center gap-1 font-medium text-foreground max-sm:min-h-10">
-                    {sandboxesRunningLabel(chats.length)}
-                    <IconChevronDown
-                      size={12}
-                      className="transition-transform group-data-[state=open]:rotate-180"
-                    />
-                  </CollapsibleTrigger>
-                </>
-              ) : null}
+              <StatusDot tone={COMPUTER_DOT_TONE[status.kind]} />
+              <span className="min-w-0">{computerSummary(computer, now)}</span>
             </div>
-            {stats.length > 0 ? (
-              <dl className="flex flex-wrap gap-x-6 gap-y-1 py-1">
-                {stats.map(({ label, value }) => (
-                  <div key={label}>
-                    <dt className="text-xs text-muted-foreground">{label}</dt>
-                    <dd className="text-sm tabular-nums">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-            {system ? <p className="text-xs text-muted-foreground">{system}</p> : null}
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -134,6 +118,10 @@ export function ComputerCard({
                 <DefaultIcon size={14} />
                 {isDefault ? COMPUTER_COPY.clearDefault : COMPUTER_COPY.makeDefault}
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onFreeSpace}>
+                <IconEraser size={14} />
+                {COMPUTER_COPY.freeSpace}
+              </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={onRemove}>
                 <IconTrash size={14} />
                 Remove
@@ -141,6 +129,48 @@ export function ComputerCard({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        {stats.length > 0 ? (
+          <dl className="mt-3 grid grid-cols-3 gap-4">
+            {stats.map(({ label, value, percent }) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="text-sm tabular-nums">{value}</dd>
+                {percent === undefined ? null : (
+                  <Progress
+                    aria-label={label}
+                    className="mt-1.5 h-1.5 bg-surface-secondary p-0"
+                    value={Math.min(percent, 100)}
+                  />
+                )}
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {apps.length > 0 ? (
+          <div className="mt-3">
+            <p className="text-xs text-muted-foreground">Prepared apps</p>
+            <ul>
+              {apps.map(({ label, state, problem }) => (
+                <li key={label} className="py-1 text-sm">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="truncate">{label}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{state}</span>
+                  </div>
+                  {problem ? <p className="wrap-break-word text-xs text-muted-foreground">{problem}</p> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {chats.length > 0 ? (
+          <CollapsibleTrigger className="group mt-2 flex items-center gap-1 text-xs font-medium max-sm:min-h-10">
+            {sandboxesRunningLabel(chats.length)}
+            <IconChevronDown
+              size={12}
+              className="transition-transform group-data-[state=open]:rotate-180"
+            />
+          </CollapsibleTrigger>
+        ) : null}
         <CollapsibleContent>
           <ul className="mt-2 rounded-control bg-surface-secondary/60 py-1">
             {chats.map((chat) => (

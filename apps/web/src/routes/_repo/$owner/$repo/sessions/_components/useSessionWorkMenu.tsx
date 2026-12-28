@@ -4,7 +4,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { readableServerError, taskCanCreatePr } from "@eva/shared";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { IconGitPullRequest } from "@tabler/icons-react";
+import { IconGitPullRequest } from "@vvedantb/ui/icons";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@vvedantb/ui";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
@@ -25,6 +25,7 @@ export function useSessionWorkMenu(sessionId: Id<"sessions">): ReactNode {
       latestPrUrl: work.prUrl,
       hasRuns: runFacts.hasRuns,
       hasActiveRun: runFacts.hasActiveRun,
+      controlsComputer: work.controlsComputer,
     });
   if (!canCreatePr) return null;
 

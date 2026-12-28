@@ -3,7 +3,7 @@ import {
   authMutation,
   authQuery,
   hasRepoAccess,
-  isOnSomeoneElsesComputer,
+  isPrivateToSomeoneElse,
 } from "./functions";
 import { stopChat } from "./_sessions/stop";
 import { ensureOwnerChat } from "./_sessions/ownedSession";
@@ -48,7 +48,7 @@ async function canOpenChat(
   { entity, repoId }: ResolvedMobileChat,
   userId: Id<"users">,
 ): Promise<boolean> {
-  if (entity.kind === "session" && isOnSomeoneElsesComputer(entity.context.session, userId)) {
+  if (entity.kind === "session" && isPrivateToSomeoneElse(entity.context.session, userId)) {
     return false;
   }
   return hasRepoAccess(db, repoId, userId);

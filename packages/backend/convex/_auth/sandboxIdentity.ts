@@ -27,6 +27,12 @@ export function isSandboxVmIdentity(identity: UserIdentity | null): boolean {
   );
 }
 
+/** Whether a person called this in the app: not an agent with a token, and not Eva itself. */
+export async function isPersonCalling(ctx: { auth: Auth }): Promise<boolean> {
+  const identity = await ctx.auth.getUserIdentity();
+  return identity !== null && !isSandboxIdentity(identity);
+}
+
 export async function rejectSandboxCaller(ctx: { auth: Auth }): Promise<void> {
   if (isSandboxVmIdentity(await ctx.auth.getUserIdentity())) {
     throw new Error("Not available from a sandbox");

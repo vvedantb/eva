@@ -54,18 +54,20 @@ interface SessionItem {
   forkedFromSessionId?: Id<"sessions">;
   workStatus?: string;
   scheduledAt?: number;
+  computerId?: Id<"computers">;
+  controlsComputer?: boolean;
 }
 
 interface SidebarSessionRowProps<T extends SessionItem> {
   session: T;
   isSelected: boolean;
-  repo: RepoPathParts;
+  repo: RepoWithLogo;
   onNavigate?: () => void;
   onMarkDoneRequest: (session: T) => void;
   onDeleteRequest: (session: T) => void;
   onForkNavigate: (pathSegment: string) => void;
   onRenameRequest: (session: T) => void;
-  app?: RepoWithLogo;
+  showApp?: boolean;
 }
 
 export function SidebarSessionRow<T extends SessionItem>({
@@ -77,7 +79,7 @@ export function SidebarSessionRow<T extends SessionItem>({
   onDeleteRequest,
   onForkNavigate,
   onRenameRequest,
-  app,
+  showApp,
 }: SidebarSessionRowProps<T>) {
   const href = sessionHrefForRow(repo, session);
   const isRegeneratingTitle = useIsRegeneratingTitle(session);
@@ -123,7 +125,8 @@ export function SidebarSessionRow<T extends SessionItem>({
                 linkedFrom={session.linkedFrom}
                 linkedRepoCount={session.linkedRepoCount}
                 forkedFromSessionId={session.forkedFromSessionId}
-                app={app}
+                repo={repo}
+                showApp={showApp}
                 scheduledAt={session.scheduledAt}
               />
             </SharedLayoutNavSurface>

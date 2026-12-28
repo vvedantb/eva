@@ -12,7 +12,7 @@ import {
   type FindingSeverity,
 } from "@eva/shared/automationFindings";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconChevronRight, IconExternalLink } from "@tabler/icons-react-native";
+import { IconChevronDown, IconChevronRight, IconExternalLink } from "@vvedantb/native-ui/icons";
 import { Button, Checkbox } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -21,6 +21,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 const SEVERITY_TONES: Record<FindingSeverity, string> = {
   critical: "#ef4444",
@@ -135,7 +136,7 @@ function FindingRow({ finding, selected, onToggle }: { finding: Finding; selecte
         {sessionId !== undefined ? (
           <Pressable
             accessibilityRole="link"
-            onPress={() => router.push({ pathname: "/chat/[target]", params: { target: sessionId } })}
+            onPress={() => router.push(chatHref(sessionId))}
             hitSlop={8}
             className="flex-row items-center gap-1 pr-1 active:opacity-70"
           >
@@ -151,7 +152,7 @@ function FindingRow({ finding, selected, onToggle }: { finding: Finding; selecte
           accessibilityRole="link"
           onPress={() => {
             const duplicateId = duplicateOf.duplicateOfSessionId;
-            if (duplicateId) router.push({ pathname: "/chat/[target]", params: { target: duplicateId } });
+            if (duplicateId) router.push(chatHref(duplicateId));
           }}
           className="font-instrument-sans pb-2 pl-14 pr-3 text-xs"
           style={{ color: theme.mutedForeground }}

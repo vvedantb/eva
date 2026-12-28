@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@vvedantb/ui";
-import { IconUpload } from "@tabler/icons-react";
+import { IconUpload } from "@vvedantb/ui/icons";
 import { artifactNameFromFile, bareArtifactTools } from "@eva/shared/artifactMeta";
 import { parseArtifactMeta, parseStorageId } from "./_meta";
 

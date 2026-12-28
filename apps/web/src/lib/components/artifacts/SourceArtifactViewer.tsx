@@ -2,7 +2,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { CenteredSpinner } from "@vvedantb/ui";
-import { IconExternalLink } from "@tabler/icons-react";
+import { IconExternalLink } from "@vvedantb/ui/icons";
 import {
   SessionSourceDetail,
   sessionSourceDetailTitleClass,

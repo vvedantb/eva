@@ -68,8 +68,13 @@ export async function insertWorkSession(
   work: NewWork,
 ): Promise<WorkSession> {
   const now = Date.now();
+  const { computerId } = work.repo;
+  if (computerId !== undefined && work.workStatus !== "draft") {
+    throw new Error("Only a chat that runs now can use your computer");
+  }
   const sessionId = await ctx.db.insert("sessions", {
     lastReplyFailedRun: false,
+    ...(computerId === undefined ? {} : { computerId, controlsComputer: true }),
     repoId: work.repo._id,
     userId: work.createdBy,
     createdBy: work.createdBy,

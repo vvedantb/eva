@@ -1,10 +1,23 @@
 import { convexTest } from "convex-test";
+import { computerOfflineMessage } from "../convex/_computers/offline";
 import presence from "@convex-dev/presence/test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { COMPUTER_OFFLINE_MS, NEW_COMPUTER_NAME, hashComputerToken } from "@eva/shared/computerProtocol";
+import {
+  COMPUTER_OFFLINE_MS,
+  NEW_COMPUTER_NAME,
+  hashComputerToken,
+  sealForComputer,
+  type ComputerReply,
+} from "@eva/shared/computerProtocol";
+import { encryptValue } from "../convex/encryption";
 import { computerRoom, livePlace, type RunPlace } from "@eva/shared/computers";
+import { z } from "zod";
+import { withoutHiddenChats } from "../convex/mcp/privateChats";
+import { defineTool } from "../convex/mcp/registry";
 import { api, internal } from "../convex/_generated/api";
+import { EVA_MCP_CLAIM } from "../convex/_auth/sandboxIdentity";
+import { SANDBOX_JWT_ISSUER } from "../convex/sandboxAuthConfig";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
@@ -49,7 +62,7 @@ async function fixture() {
     });
     const inCloud = await insertStandaloneSession(ctx.db, { ...shared, title: "Cloud", numId: 2 });
     const chatId = await ctx.db.insert("sessionChats", { sessionId: onComputer, repoId, userId: ownerId });
-    return { ownerId, repoId, computerId, sandboxId, onComputer, inCloud, chatId };
+    return { ownerId, teammateId, repoId, computerId, sandboxId, onComputer, inCloud, chatId };
   });
   return {
     t,
@@ -116,6 +129,46 @@ describe("chats on a person's own computer", () => {
     expect(await t.mutation(api.computers.heartbeat, beat)).toEqual([]);
   });
 
+  test("a sandbox on a computer that is off is deleted later, unless the computer was removed", async () => {
+    const { t, owner, repoId, computerId, sandboxId } = await fixture();
+    const target = { sandboxId, repoId };
+    const tries = async () => {
+      const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+      return jobs.filter(({ name }) => name === "sandbox:deleteSandbox").map(({ args }) => args[0]);
+    };
+    await t.action(internal.sandbox.deleteSandbox, target);
+    expect(await tries()).toEqual([target]);
+    await owner.mutation(api.computers.remove, { computerId });
+    await t.action(internal.sandbox.deleteSandbox, target);
+    expect(await tries()).toEqual([target]);
+  });
+
+  test("a delete that the computer's Docker refuses is tried again later", async () => {
+    vi.useRealTimers();
+    process.env.ENCRYPTION_KEY ??= "0".repeat(64);
+    const { t, repoId, computerId, sandboxId } = await fixture();
+    const sealedToken = await encryptValue(TOKEN);
+    await t.run((ctx) => ctx.db.patch(computerId, { sealedToken, lastSeenAt: Date.now() }));
+    const target = { sandboxId, repoId };
+    const attempt = async (reply: ComputerReply) => {
+      const deletion = t.action(internal.sandbox.deleteSandbox, target);
+      const waiting = async () => await t.run((ctx) => ctx.db.query("computerCommands").first());
+      let command = await waiting();
+      while (!command) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        command = await waiting();
+      }
+      await t.mutation(api.computers.claim, { token: TOKEN, id: command._id });
+      const sealed = await sealForComputer(TOKEN, reply);
+      await t.mutation(api.computers.answer, { token: TOKEN, id: command._id, reply: sealed });
+      await deletion;
+      const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+      return jobs.filter(({ name }) => name === "sandbox:deleteSandbox").map(({ args }) => args[0]);
+    };
+    expect(await attempt({ kind: "gone" })).toEqual([]);
+    expect(await attempt({ kind: "failed", message: "device or resource busy" })).toEqual([target]);
+  });
+
   test("a teammate opens the cloud chat but cannot see, open or drive the computer one", async () => {
     const { owner, teammate, repoId, sandboxId, onComputer, inCloud, chatId } = await fixture();
     expect((await owner.query(api.sessions.get, { id: onComputer }))?.title).toBe("Local");
@@ -129,8 +182,8 @@ describe("chats on a person's own computer", () => {
     await expect(teammate.mutation(api.sessions.startSandbox, { sessionId: onComputer })).rejects.toThrow(
       "Not authorized",
     );
-    expect(await teammate.query(api.computers.ownsSandbox, { sandboxId })).toBe(false);
-    expect(await owner.query(api.computers.ownsSandbox, { sandboxId })).toBe(true);
+    expect(await teammate.query(internal.sandboxHeal.canReach, { sandboxId, repoId })).toBe(false);
+    expect(await owner.query(internal.sandboxHeal.canReach, { sandboxId, repoId })).toBe(true);
   });
 
   test("a chat and a project say which machine they run on, but not to a teammate of the computer's owner", async () => {
@@ -277,6 +330,69 @@ describe("chats on a person's own computer", () => {
     expect(await awake(teammate)).toEqual([{ title: "Cloud", computerName: undefined }]);
   });
 
+  test("free up space deletes the files of deleted and done chats only, and only for the owner", async () => {
+    const { t, owner, teammate, ownerId, repoId, computerId, onComputer } = await fixture();
+    const add = (title: string, numId: number, state: { deletedAt?: number; archive?: { archivedAt: number; sandboxDeleteAfter?: number } }) =>
+      t.run((ctx) =>
+        insertStandaloneSession(ctx.db, {
+          repoId,
+          userId: ownerId,
+          createdBy: ownerId,
+          status: "closed",
+          title,
+          numId,
+          computerId,
+          sandboxId: `computer_${computerId}_eva-${numId}`,
+          ...state,
+        }),
+      );
+    const deleted = await add("Deleted", 3, { deletedAt: 1, archive: { archivedAt: 1, sandboxDeleteAfter: Date.now() + 1e9 } });
+    const done = await add("Finished", 4, { archive: { archivedAt: 1, sandboxDeleteAfter: Date.now() + 1e9 } });
+    const reopened = await add("Opened again", 5, { archive: { archivedAt: 1 } });
+    const listed = async () => await owner.query(api.computers.finishedChats, { computerId });
+    expect((await listed()).map(({ title, state }) => [title, state])).toEqual([
+      ["Opened again", "done"],
+      ["Finished", "done"],
+      ["Deleted", "deleted"],
+    ]);
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(reopened, { archive: undefined });
+      for (let numId = 100; numId < 300; numId++) {
+        await insertStandaloneSession(ctx.db, {
+          repoId,
+          userId: ownerId,
+          createdBy: ownerId,
+          status: "closed",
+          title: "Cleared long ago",
+          numId,
+          computerId,
+          archive: { archivedAt: 1 },
+        });
+      }
+    });
+    const sessionIds = [deleted, done, reopened, onComputer];
+    expect(await teammate.query(api.computers.finishedChats, { computerId })).toEqual([]);
+    await expect(teammate.mutation(api.computers.freeSpace, { computerId, sessionIds })).rejects.toThrow();
+    const sandbox = t.withIdentity({ subject: OWNER, issuer: SANDBOX_JWT_ISSUER });
+    await expect(sandbox.mutation(api.computers.freeSpace, { computerId, sessionIds })).rejects.toThrow("sandbox");
+    expect(await listed()).toHaveLength(2);
+
+    await owner.mutation(api.computers.freeSpace, { computerId, sessionIds });
+    expect(await listed()).toEqual([]);
+    const left = await t.run((ctx) => Promise.all(sessionIds.map((id) => ctx.db.get(id))));
+    expect(left.map((session) => session?.sandboxId)).toEqual([
+      undefined,
+      undefined,
+      `computer_${computerId}_eva-5`,
+      `computer_${computerId}_eva-1`,
+    ]);
+    const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(
+      scheduled.filter(({ name }) => name.includes("deleteSandbox")).map(({ args }) => args[0].sandboxId).sort(),
+    ).toEqual([`computer_${computerId}_eva-3`, `computer_${computerId}_eva-4`]);
+  });
+
   test("a heartbeat reports use and version, and one from an older connector still counts", async () => {
     const { t, owner } = await fixture();
     const usage = { cpuPercent: 12, memoryUsedGb: 5.2, diskUsedGb: 38 };
@@ -290,11 +406,13 @@ describe("chats on a person's own computer", () => {
 
     const inbox = await t.query(api.computers.inbox, { token: TOKEN });
     if (inbox?.kind !== "linked") throw new Error("Not linked");
+    expect(inbox.askedAgainAt).toBeNumber();
     const refused = { token: TOKEN, connectorVersion: "old", refusedVersion: inbox.version };
     await t.mutation(api.computers.heartbeat, refused);
     expect((await only())?.connector?.update).toBe("failed");
     await t.mutation(api.computers.heartbeat, { token: TOKEN, connectorVersion: inbox.version });
     expect((await only())?.connector?.update).toBe("none");
+    expect(await t.query(api.computers.inbox, { token: TOKEN })).not.toHaveProperty("askedAgainAt");
   });
 
   test("the New dialog starts on the default computer only while that is online", async () => {
@@ -384,6 +502,132 @@ describe("chats on a person's own computer", () => {
     expect(await reported(5_000)).toBe("full");
   });
 
+  test("an agent reaches the owner's computer and private chats when the owner asks, not when a teammate or an agent does", async () => {
+    const { t, owner, teammate, teammateId, repoId, ownerId, computerId, onComputer, inCloud, chatId } =
+      await fixture();
+    const { ave, aveSandbox, message, question } = await t.run(async (ctx) => {
+      await ctx.db.patch(computerId, { setup: { kind: "ready" }, lastSeenAt: Date.now() });
+      const threadId = await ctx.db.insert("aveThreads", { userId: ownerId, updatedAt: 0 });
+      const ave = await ctx.db.insert("sessions", {
+        repoId,
+        userId: ownerId,
+        title: "Manager Ave",
+        status: "active",
+        numId: 9,
+        aveThreadOf: threadId,
+        sandboxId: "ave-1",
+      });
+      const message = await ctx.db.insert("messages", { parentId: chatId, role: "user", content: "Hi", timestamp: 0 });
+      const question = await ctx.db.insert("pendingQuestions", {
+        entityId: ave,
+        toolUseId: "tool-1",
+        payload: "{}",
+        createdAt: 0,
+      });
+      return { ave, aveSandbox: "ave-1", message, question };
+    });
+
+    const worksFor = (sessionId: string, clerkUserId = OWNER, chat?: string) =>
+      t.query(internal.mcp.privateChats.worksForUser, { sessionId, chatId: chat, clerkUserId });
+    expect(await Promise.all([ave, onComputer, inCloud, "junk"].map((id) => worksFor(id)))).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(await worksFor(onComputer, TEAMMATE)).toBe(false);
+
+    const ownersAgent = t.withIdentity({ subject: OWNER, issuer: SANDBOX_JWT_ISSUER, [EVA_MCP_CLAIM]: true });
+    const asksInSharedChat = async (sender: typeof owner) => {
+      const { sharedSession, sharedChat } = await t.run(async (ctx) => {
+        const sharedSession = await insertStandaloneSession(ctx.db, {
+          repoId,
+          userId: ownerId,
+          createdBy: ownerId,
+          title: "Shared",
+          status: "active",
+          sandboxId: "shared",
+        });
+        const sharedChat = await ctx.db.insert("sessionChats", { sessionId: sharedSession, repoId, userId: ownerId });
+        return { sharedSession, sharedChat };
+      });
+      await sender.mutation(api.chats.send, { target: sharedChat, message: "Use my laptop", timeZone: "UTC" });
+      return await worksFor(sharedSession, OWNER, sharedChat);
+    };
+    expect(await asksInSharedChat(owner)).toBe(true);
+    expect(await asksInSharedChat(teammate)).toBe(false);
+    expect(await asksInSharedChat(ownersAgent)).toBe(false);
+
+    const fromPersonAfterEdit = async (editor: typeof owner) => {
+      const id = await t.run((ctx) =>
+        ctx.db.insert("queuedMessages", {
+          parentId: inCloud,
+          content: "Hi",
+          createdAt: 0,
+          userId: ownerId,
+          fromPerson: true,
+        }),
+      );
+      await editor.mutation(api.queuedMessages.update, { id, content: "Use the laptop" });
+      return (await t.run((ctx) => ctx.db.get(id)))?.fromPerson;
+    };
+    expect(await Promise.all([owner, teammate, ownersAgent].map(fromPersonAfterEdit))).toEqual([true, false, false]);
+
+    const seen = async (caller: { seesPrivate?: boolean }) => {
+      const scope = { userId: ownerId, repoIds: [repoId], ...caller };
+      const [agents, { entities }, target] = await Promise.all([
+        t.query(internal.mcp.queries.listAgentSessions, { ...scope, includeIdle: true }),
+        t.query(internal.mcp.queries.listEntitiesForUser, { ...scope, limit: 50 }),
+        t.query(internal.mcp.queries.resolveChatTargetForUser, { userId: ownerId, id: onComputer, ...caller }),
+      ]);
+      return [...agents, ...entities].some(({ id }) => id === onComputer) || target !== null;
+    };
+    expect(await seen({ seesPrivate: true })).toBe(true);
+    expect(await seen({})).toBe(false);
+    const named = (id: string) => t.query(internal.mcp.privateChats.namesHiddenChat, { ids: [inCloud, id], seesPrivate: false });
+    expect(await Promise.all([onComputer, chatId, message, ave, question].map(named))).toEqual(Array(5).fill(true));
+    expect(await named(repoId)).toBe(false);
+    const questions = async (caller: { userId: typeof ownerId; seesPrivate?: boolean }) =>
+      (await t.query(internal.mcp.agentInteractionQueries.listPendingQuestionsForUser, caller)).length;
+    expect(await questions({ userId: ownerId, seesPrivate: true })).toBe(1);
+    expect(await questions({ userId: ownerId })).toBe(0);
+    expect(await questions({ userId: teammateId, seesPrivate: true })).toBe(0);
+
+    const calls: string[] = [];
+    const tool = defineTool({
+      name: "read",
+      description: "",
+      mutating: false,
+      input: { ref: z.object({ id: z.string() }) },
+      handler: async ({ ref }) => {
+        calls.push(ref.id);
+        return { content: [] };
+      },
+    });
+    const [guarded] = withoutHiddenChats([tool], { runQuery: t.query }, { seesPrivate: false });
+    const escaped = (id: string) => `{"ref":{"id":" ${id.replace(/^./, (first) => `\\u00${first.charCodeAt(0).toString(16)}`)} "}}`;
+    expect((await guarded?.invoke(escaped(onComputer)))?.isError).toBe(true);
+    await guarded?.invoke(escaped(inCloud));
+    expect(calls.map((id) => id.trim())).toEqual([inCloud]);
+
+    const find = (computer: string) =>
+      t.query(internal.mcp.privateChats.findComputer, { computer, userId: ownerId, now: Date.now() });
+    expect(await find("old LAPTOP")).toEqual({ ok: true, computerId });
+    expect(await find("Laptop 2")).toEqual({ ok: false, error: expect.stringContaining('"Old laptop"') });
+    await t.run((ctx) => ctx.db.patch(computerId, { lastSeenAt: 1 }));
+    expect(await find("Old laptop")).toEqual({ ok: false, error: expect.stringContaining("Offline") });
+    const program = t.withIdentity({ subject: OWNER, issuer: SANDBOX_JWT_ISSUER });
+    await expect(program.mutation(api.chats.start, { repoId, prompt: "Hi", computerId })).rejects.toThrow(
+      "Not available from a sandbox",
+    );
+
+    expect(await teammate.query(api.sessions.getByNumId, { repoId, numId: 9 })).toBeNull();
+    expect((await owner.query(api.sessions.getByNumId, { repoId, numId: 9 }))?.title).toBe("Manager Ave");
+    const reach = { repoId, sandboxId: aveSandbox };
+    expect(await teammate.query(internal.sandboxHeal.canReach, reach)).toBe(false);
+    expect(await owner.query(internal.sandboxHeal.canReach, reach)).toBe(true);
+  });
+
   test("removing a computer stops its chats, so their containers lose Git and Eva access", async () => {
     const { t, owner, computerId, onComputer, inCloud } = await fixture();
     await t.run(async (ctx) => {
@@ -408,6 +652,78 @@ describe("chats on a person's own computer", () => {
     await t.run((ctx) => ctx.db.patch(computerId, { lastSeenAt: 0 }));
     await t.mutation(internal.computers.closeOfflineChats, {});
     expect(await status()).toBe("stopping");
+  });
+
+  test("a message to a computer that is away waits, and runs when the computer is back", async () => {
+    const { t, ownerId, repoId, computerId, onComputer, chatId } = await fixture();
+    const status = () => t.run(async (ctx) => (await ctx.db.get(onComputer))?.status);
+    const seen = (lastSeenAt: number) => t.run((ctx) => ctx.db.patch(computerId, { lastSeenAt }));
+    const fail = async () => {
+      await t.run((ctx) => ctx.db.patch(onComputer, { status: "starting" }));
+      await t.mutation(internal._sessions.sandbox.sandboxError, {
+        sessionId: onComputer,
+        error: computerOfflineMessage("Old laptop"),
+      });
+    };
+    const secondTab = await t.run(async (ctx) => {
+      await ctx.db.patch(onComputer, { status: "active" });
+      await ctx.db.patch(computerId, { lastSeenAt: 0, setup: { kind: "ready" } });
+      return await ctx.db.insert("sessionChats", { sessionId: onComputer, repoId, userId: ownerId });
+    });
+    const waiting = await t.run((ctx) =>
+      ctx.db.insert("queuedMessages", { parentId: secondTab, userId: ownerId, content: "Hi", order: 1, createdAt: 1 }),
+    );
+
+    const afterTurn = internal._queues.helpers.drainQueueAfterBackgroundAgents;
+    const forSession = { parentId: onComputer };
+    const otherTurn = await t.run((ctx) =>
+      ctx.db.insert("turns", {
+        entityId: chatId,
+        sessionId: onComputer,
+        streamingEntityId: String(chatId),
+        state: "running",
+        open: true,
+        turnStartedAt: Date.now(),
+        leaseExpiresAt: Date.now() + 60_000,
+        leaseGeneration: 1,
+        model: "claude:sonnet",
+        repoId,
+      }),
+    );
+    await t.mutation(afterTurn, { parentId: secondTab });
+    expect(await status()).toBe("active");
+    const laterLooks = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(laterLooks.map(({ name, args }) => [name, args[0]])).toEqual([
+      ["_queues/helpers:drainQueueQuietly", { parentId: secondTab }],
+    ]);
+    await t.run((ctx) => ctx.db.delete(otherTurn));
+
+    await t.mutation(afterTurn, { parentId: secondTab });
+    expect(await status()).toBe("stopping");
+    await t.run((ctx) => ctx.db.patch(onComputer, { status: "closed" }));
+    await t.mutation(internal._queues.helpers.drainQueueQuietly, forSession);
+    expect(await status()).toBe("starting");
+    expect(await t.run((ctx) => ctx.db.get(waiting))).not.toBeNull();
+
+    await fail();
+    expect(await status()).toBe("closed");
+    expect(await t.run((ctx) => ctx.db.query("messages").withIndex("by_parent", (q) => q.eq("parentId", chatId)).collect())).toEqual([]);
+    await t.mutation(internal.computers.startAfterBreak, { sessionId: onComputer });
+    expect(await status()).toBe("closed");
+    await t.mutation(api.computers.heartbeat, { token: TOKEN, setup: { kind: "ready" } });
+    expect(await status()).toBe("starting");
+
+    await fail();
+    await seen(Date.now());
+    await t.mutation(internal.computers.startAfterBreak, { sessionId: onComputer });
+    expect(await status()).toBe("starting");
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(onComputer, { status: "active" });
+      await ctx.db.patch(waiting, { model: "claude:opus" });
+    });
+    await t.mutation(internal._queues.helpers.drainQueueQuietly, forSession);
+    expect(await t.run((ctx) => ctx.db.get(waiting))).toBeNull();
   });
 
   test("removing a computer ends its access, drops its waiting commands and tells it to clean up", async () => {

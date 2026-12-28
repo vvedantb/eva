@@ -13,7 +13,7 @@ import {
 } from "../functions";
 import { isEntityArchived, isEntityDeleted } from "../numId";
 import { buildSessionBranchName } from "../_git/branchNames";
-import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findOpenTurn } from "../_chat/turnStore";
 import { requestCoordinatorWake } from "../_projects/coordinatorWake";
@@ -53,6 +53,12 @@ async function firstPersonMessage(
     : text;
 }
 
+export function assertMayJoinProject({ computerId }: Pick<Doc<"sessions">, "computerId">): void {
+  if (computerId !== undefined) {
+    throw new Error("A chat on your computer is private to you, so it cannot join a project.");
+  }
+}
+
 export async function assertSessionMovable(
   ctx: MutationCtx,
   session: Doc<"sessions">,
@@ -64,9 +70,7 @@ export async function assertSessionMovable(
   if (creator !== userId && user?.isAdmin !== true) {
     throw new Error("Only the session's creator can add it to a project.");
   }
-  if (session.computerId !== undefined) {
-    throw new Error("A chat on your computer is private to you, so it cannot join a project.");
-  }
+  assertMayJoinProject(session);
   if (isEntityDeleted(session) || session.archive !== undefined) {
     throw new Error("Unarchive the session first.");
   }
@@ -96,14 +100,13 @@ export async function moveSessionIntoProject(
   },
 ): Promise<Id<"sessions">> {
   const { session, project } = params;
-  if (session.coordinatorRetries !== undefined && !project.hasInboxSources) {
-    await ctx.db.patch(project._id, { hasInboxSources: true });
-  }
+  assertMayJoinProject(session);
   const chat = await findMainChat(ctx.db, session._id);
   const description = chat ? await firstPersonMessage(ctx, chat._id) : undefined;
   const now = Date.now();
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session._id, {
     projectId: project._id,
+    inboxProjectRepoId: session.coordinatorRetries !== undefined ? project.repoId : undefined,
     workStatus: addedTaskStatus(session.prState),
     description: description ?? session.title,
     baseBranch: session.baseBranch ?? project.baseBranch,

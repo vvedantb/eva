@@ -13,6 +13,7 @@ import { Pressable, Text, View } from "react-native";
 import Svg, { G, Line, Polyline, Rect } from "react-native-svg";
 import { useNow } from "@eva/shared/clock";
 import { useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 const CHART_HEIGHT = 140;
 const BAR_WIDTH = 6;
@@ -125,7 +126,7 @@ export function ProjectProgressChart({ projectId }: { projectId: Id<"projects"> 
             <Pressable
               key={task.id}
               accessibilityRole="button"
-              onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task.id } })}
+              onPress={() => router.push(chatHref(task.id))}
               className="min-h-11 flex-row items-center gap-2 active:opacity-70"
             >
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />

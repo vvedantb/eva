@@ -59,6 +59,7 @@ export interface McpCredentials {
   aveThreadId?: string;
   owner?: McpCallerOwner;
   client?: string;
+  seesPrivate?: boolean;
 }
 
 export function mcpClientName(userAgent: string | null): string | undefined {

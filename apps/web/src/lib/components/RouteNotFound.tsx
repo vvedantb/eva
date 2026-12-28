@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { IconMapSearch } from "@tabler/icons-react";
+import { IconMapSearch } from "@vvedantb/ui/icons";
 import { Button, EmptyState } from "@vvedantb/ui";
 import { useSearch } from "@/lib/contexts/SearchContext";
 

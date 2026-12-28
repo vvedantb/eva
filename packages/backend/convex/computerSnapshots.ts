@@ -1,15 +1,22 @@
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
-import { COMPUTER_OFFLINE_MS } from "@eva/shared/computerProtocol";
-import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { isComputerOffline } from "@eva/shared/computerProtocol";
+import { FALLBACK_GIT_BASE_BRANCH, sandboxStartupEntityId } from "@eva/shared";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { chatsAwakeOn } from "./_computers/access";
+import { awaitsUpdate } from "./_computers/connector";
 import { hasOpenChatTurn } from "./_chat/turnProjection";
 import { computeSeedFingerprint } from "./_evaConfig/config";
 import { hasRepoAccess } from "./functions";
+import { repoDisplayLabel } from "./_githubRepos/helpers";
+import { forgetPreparedContents, recordPreparedContents } from "./_repoSnapshots/comparison";
 import { findSnapshotForRepo } from "./_repoSnapshots/config";
+import { preparedContentsValidator } from "./_repoSnapshots/contents";
+import { seedSandboxStartupActivity } from "./_sandbox/startupActivity";
+import { isSupersededStart } from "./_sandbox/transitions";
+import { sessionOwner, sessionSandboxProfile } from "./_sessions/owner";
 import { computerLeftoverValidator } from "./_validators/tableFields";
 import { cancelTrackedWorkflow, isTrackedWorkflowRunning, workflow } from "./workflowManager";
 
@@ -20,6 +27,7 @@ const DROP_UNUSED_AFTER_MS = 30 * DAY_MS;
 const TRY_AGAIN_AFTER_MS = 15 * 60_000;
 const MAX_TRIES = 3;
 const MAX_ROWS = 1_000;
+const COPY_FORMAT = "with-failure-reasons";
 
 type Row = Doc<"computerSnapshots">;
 
@@ -33,12 +41,12 @@ async function commandsOf(db: GenericDatabaseReader<DataModel>, repo: Doc<"githu
   return {
     buildCommands,
     seedCommands,
-    fingerprint: computeSeedFingerprint({
+    fingerprint: `${COPY_FORMAT}:${computeSeedFingerprint({
       build: buildCommands,
       seed: seedCommands,
       background: repo.backgroundCommands ?? [],
       stop: repo.stopCommands ?? [],
-    }),
+    })}`,
   };
 }
 
@@ -60,7 +68,9 @@ const chatPlace = { computerId: v.id("computers"), repoId: v.id("githubRepos") }
 /**
  * The snapshot from which a new chat on the computer starts. Null means that the
  * chat clones. It also asks for a build when there is no snapshot, or when the
- * snapshot is old or its commands changed. Chats use the old one until then.
+ * snapshot is old or its commands changed. One that lacks something, for example
+ * the data, is old after a day. Chats use the old one until then. A snapshot that an
+ * earlier Eva prepared in another way does not wait for a chat: see `settle`.
  */
 export const forNewChat = internalMutation({
   args: chatPlace,
@@ -72,26 +82,94 @@ export const forNewChat = internalMutation({
     ]);
     if (!repo) return null;
     if (!row) {
-      await ctx.db.insert("computerSnapshots", {
-        computerId,
-        repoId,
-        build: buildSoon(),
-        leftovers: [],
-      });
+      await askForFirst(ctx, { computerId, repoId });
       return null;
     }
     const { ready, build } = row;
     const now = Date.now();
+    const { fingerprint } = await commandsOf(ctx.db, repo);
     const current =
       ready !== undefined &&
-      now - ready.builtAt < REBUILD_AFTER_MS &&
-      ready.fingerprint === (await commandsOf(ctx.db, repo)).fingerprint;
+      now - ready.builtAt < (ready.warning ? RETRY_AFTER_MS : REBUILD_AFTER_MS) &&
+      ready.fingerprint === fingerprint;
     const mayBuild =
-      build.kind === "idle" || (build.kind === "failed" && now - build.at > RETRY_AFTER_MS);
+      build.kind === "idle" ||
+      (build.kind === "failed" &&
+        (now - build.at > RETRY_AFTER_MS || build.fingerprint !== fingerprint));
     if (!current && mayBuild) await ctx.db.patch(row._id, { build: buildSoon() });
     return ready?.ref ?? null;
   },
 });
+
+async function askForFirst(
+  ctx: MutationCtx,
+  place: { computerId: Id<"computers">; repoId: Id<"githubRepos"> },
+): Promise<Id<"computerSnapshots">> {
+  return await ctx.db.insert("computerSnapshots", {
+    ...place,
+    build: buildSoon(),
+    leftovers: [],
+  });
+}
+
+async function awaitedSnapshot(ctx: QueryCtx, session: Doc<"sessions">) {
+  const { computerId, repoId, sandboxId, forkSourceSandboxId } = session;
+  if (session.status !== "starting" || !computerId || sandboxId || forkSourceSandboxId) return null;
+  if (!sessionSandboxProfile(sessionOwner(session)).holdsRepo) return null;
+  const [repo, computer, row] = await Promise.all([
+    ctx.db.get(repoId),
+    ctx.db.get(computerId),
+    rowOf(ctx.db, computerId, repoId),
+  ]);
+  if (!repo || !computer || row?.ready) return null;
+  if (row?.build.kind === "failed") return null;
+  if (!(await hasRepoAccess(ctx.db, repoId, computer.userId))) return null;
+  if ((await commandsOf(ctx.db, repo)).seedCommands.length === 0) return null;
+  return { repo, computer, row };
+}
+
+/** True while the chat waits for a first snapshot that the computer builds now. */
+export async function waitsForBuild(ctx: QueryCtx, session: Doc<"sessions">): Promise<boolean> {
+  const awaited = await awaitedSnapshot(ctx, session);
+  return awaited !== null && (await isBuilding(ctx, awaited.computer._id));
+}
+
+/**
+ * True while a chat must wait for the first snapshot: only a snapshot holds what the
+ * app's seed commands bring, its data and its settings. The build starts at once, also
+ * when agents work on the computer, because a person waits for it. After a failed
+ * build, and for an app without seed commands, the chat clones.
+ */
+export const holdFirstChat = internalMutation({
+  args: { sessionId: v.id("sessions"), startAttempt: v.number() },
+  returns: v.boolean(),
+  handler: async (ctx, { sessionId, startAttempt }) => {
+    const session = await ctx.db.get(sessionId);
+    if (!session || isSupersededStart(session.sandboxStartAttempt, startAttempt)) return false;
+    const awaited = await awaitedSnapshot(ctx, session);
+    if (!awaited) return false;
+    const { repo, computer, row } = awaited;
+    const place = { computerId: computer._id, repoId: repo._id };
+    if (!isComputerOffline(computer, Date.now()) && !awaitsUpdate(computer) && !(await isBuilding(ctx, computer._id))) {
+      const next = row ?? (await ctx.db.get(await askForFirst(ctx, place)));
+      if (next) await startBuild(ctx, next);
+    }
+    await seedSandboxStartupActivity(
+      ctx,
+      sandboxStartupEntityId({ kind: "session", sessionId }),
+      `Preparing ${repoDisplayLabel(repo)} on ${computer.name}. Later chats start without this wait`,
+    );
+    return true;
+  },
+});
+
+async function isBuilding(ctx: QueryCtx, computerId: Id<"computers">): Promise<boolean> {
+  const rows = await ctx.db
+    .query("computerSnapshots")
+    .withIndex("by_computer_and_repo", (q) => q.eq("computerId", computerId))
+    .take(MAX_ROWS);
+  return rows.some(({ build }) => build.kind === "running");
+}
 
 /** The computer could not start this snapshot, so the next chats must not ask for it. */
 export const markLost = internalMutation({
@@ -131,8 +209,7 @@ export const advance = internalMutation({
     const rows = await ctx.db.query("computerSnapshots").take(MAX_ROWS);
     for (const computerId of new Set(rows.map((row) => row.computerId))) {
       const computer = await ctx.db.get(computerId);
-      const online = Date.now() - (computer?.lastSeenAt ?? 0) <= COMPUTER_OFFLINE_MS;
-      if (!online || computer?.setup?.kind !== "ready") continue;
+      if (!computer || isComputerOffline(computer, Date.now()) || computer.setup?.kind !== "ready") continue;
       await ctx.scheduler.runAfter(0, internal.computerSnapshots.advanceComputer, { computerId });
     }
     return null;
@@ -162,7 +239,7 @@ export const advanceComputer = internalMutation({
       if (step === "ready to build") next.push(row);
     }
     const [first] = next;
-    if (building || !first || !(await isQuiet(ctx, computerId))) return null;
+    if (building || !first || awaitsUpdate(computer) || !(await isQuiet(ctx, computerId))) return null;
     await startBuild(ctx, first);
     return null;
   },
@@ -186,9 +263,13 @@ async function settle(ctx: MutationCtx, row: Row): Promise<Step> {
   }
   if (build.kind === "waiting") return build.from <= Date.now() ? "ready to build" : "done";
   if (build.kind === "failed") return "done";
-  if (!ready) await ctx.db.delete(row._id);
-  else if (Date.now() - ready.builtAt > DROP_UNUSED_AFTER_MS) {
+  if (!ready) {
+    await ctx.db.delete(row._id);
+    await forgetPreparedContents(ctx, row.repoId, row.computerId);
+  } else if (Date.now() - ready.builtAt > DROP_UNUSED_AFTER_MS) {
     await ctx.db.patch(row._id, withoutReady(row));
+  } else if (!ready.fingerprint.startsWith(`${COPY_FORMAT}:`)) {
+    await ctx.db.patch(row._id, { build: buildSoon() });
   }
   return "done";
 }
@@ -202,14 +283,16 @@ async function releaseWithoutAccess(ctx: MutationCtx, row: Row): Promise<Step> {
   return await settle(ctx, row);
 }
 
-async function startBuild(ctx: MutationCtx, { _id: id, build }: Row): Promise<void> {
+async function startBuild(ctx: MutationCtx, { _id: id, build, repoId }: Row): Promise<void> {
+  const repo = await ctx.db.get(repoId);
+  const fingerprint = repo ? (await commandsOf(ctx.db, repo)).fingerprint : undefined;
   const workflowId = await workflow.start(
     ctx,
     internal.computerSnapshotWorkflow.computerSnapshotWorkflow,
     { id },
   );
   const tries = build.kind === "waiting" ? build.tries : 0;
-  await ctx.db.patch(id, { build: { kind: "running", workflowId, tries } });
+  await ctx.db.patch(id, { build: { kind: "running", workflowId, tries, fingerprint } });
 }
 
 export const removedLeftover = internalMutation({
@@ -276,15 +359,22 @@ export const publish = internalMutation({
     ref: v.string(),
     fingerprint: v.string(),
     warning: v.optional(v.string()),
+    contents: v.optional(v.union(preparedContentsValidator, v.null())),
   },
   returns: v.null(),
-  handler: async (ctx, { id, ...built }) => {
+  handler: async (ctx, { id, contents = null, ...built }) => {
     const row = await ctx.db.get(id);
     if (row?.build.kind !== "running") return null;
     await ctx.db.patch(id, {
       ready: { ...built, builtAt: Date.now() },
       build: { kind: "idle" },
       leftovers: withoutReady(row).leftovers.filter(({ ref }) => ref !== built.ref),
+    });
+    await recordPreparedContents(ctx, {
+      repoId: row.repoId,
+      computerId: row.computerId,
+      commands: built.fingerprint.slice(COPY_FORMAT.length + 1),
+      contents,
     });
     return null;
   },
@@ -315,6 +405,6 @@ async function endBuild(
     build:
       tryAgain && tries < MAX_TRIES
         ? { kind: "waiting", from: now + TRY_AGAIN_AFTER_MS, tries, error }
-        : { kind: "failed", at: now, error },
+        : { kind: "failed", at: now, error, fingerprint: build.fingerprint },
   });
 }

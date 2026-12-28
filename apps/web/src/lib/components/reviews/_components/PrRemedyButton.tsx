@@ -8,7 +8,7 @@ import {
   Spinner,
   toast,
 } from "@vvedantb/ui";
-import { IconArrowUpRight } from "@tabler/icons-react";
+import { IconArrowUpRight } from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { PrRemedy } from "@eva/shared";

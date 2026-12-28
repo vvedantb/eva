@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { prDiffQuery } from "@/lib/prReviewQueries";
 import { api, type Id } from "@eva/backend";
 import { cn, Button, Markdown, RelativeDateTime } from "@vvedantb/ui";
-import { IconAlertTriangle, IconGitPullRequest } from "@tabler/icons-react";
+import { IconAlertTriangle, IconGitPullRequest } from "@vvedantb/ui/icons";
 import type { ReviewTab } from "@/lib/search-params";
 import { useKeepAliveTabSlide } from "@/lib/hooks/useKeepAliveTabSlide";
 import { ReviewSummaryTab } from "./ReviewSummaryTab";

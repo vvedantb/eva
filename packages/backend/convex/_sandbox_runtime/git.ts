@@ -23,7 +23,7 @@ import {
 } from "../githubAuth";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { aveSandboxEnv } from "../_ave/sandboxEnv";
+import { loginEnv } from "../_sandbox/loginEnv";
 import { resolveSandboxCredentials } from "../envVarResolver";
 import { SandboxSnapshotMissingError } from "../_sandbox/provider";
 import type {
@@ -83,7 +83,12 @@ import {
   type DriveCacheRole,
 } from "../_sandbox/driveCache";
 import { buildSandboxLabels } from "../_sandbox/tags";
-import type { SessionSandboxProfile } from "../_sessions/owner";
+import {
+  sessionOwner,
+  sessionSandboxProfile,
+  type SessionOwner,
+  type SessionSandboxProfile,
+} from "../_sessions/owner";
 import { errorMessage } from "@vvedantb/server";
 import { sleep } from "../_shared/async";
 
@@ -383,11 +388,12 @@ async function writeRuntimeEnvFiles(
   ]);
 }
 
-async function sandboxHoldsRepo(
+async function sandboxOwner(
   ctx: ActionCtx,
   sandboxId: string,
-): Promise<boolean> {
-  return !(await ctx.runQuery(internal._ave.session.isAveSandbox, { sandboxId }));
+): Promise<SessionOwner | undefined> {
+  const session = await ctx.runQuery(internal.sessions.getBySandboxInternal, { sandboxId });
+  return session ? sessionOwner(session) : undefined;
 }
 
 export async function restoreRuntimeCredentials(
@@ -395,17 +401,17 @@ export async function restoreRuntimeCredentials(
   sandbox: SandboxHandle,
   repoId: Id<"githubRepos">,
 ) {
-  const [repo, { sandboxEnvVars }, holdsRepo] = await Promise.all([
+  const [repo, { sandboxEnvVars }, owner] = await Promise.all([
     ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
     resolveSandboxCredentials(ctx, repoId),
-    sandboxHoldsRepo(ctx, sandbox.id),
+    sandboxOwner(ctx, sandbox.id),
   ]);
   if (!repo) throw new Error("Missing sandbox repository");
-  if (!holdsRepo) {
+  if (!sessionSandboxProfile(owner).holdsRepo) {
     await installRuntimeEnv(
       sandbox,
       repo.installationId,
-      aveSandboxEnv(sandboxEnvVars),
+      loginEnv(sandboxEnvVars, owner?.kind),
     );
     return;
   }
@@ -472,6 +478,7 @@ async function createSandbox(
       readyTimeoutSeconds: timeoutSeconds,
       ...(profile?.vcpus !== undefined ? { vcpus: profile.vcpus } : {}),
       computerId: profile?.computerId,
+      controlsComputer: profile?.controlsComputer,
       mounts: repoId
         ? [
             {
@@ -956,27 +963,33 @@ export async function normalizeSnapshotWorktree(
   );
 }
 
+const installedOnce = (tool: string) => `{ command -v ${tool} >/dev/null || npm install -g ${tool}; }`;
+
 export function dependencyInstallCommand(pm: string, dir: string): string {
   if (pm === "pnpm") {
-    return `npm install -g pnpm && cd ${dir} && pnpm install --config.confirm-modules-purge=false`;
+    return `${installedOnce(pm)} && cd ${dir} && pnpm install --config.confirm-modules-purge=false`;
   }
   if (pm === "yarn") {
-    return `npm install -g yarn && cd ${dir} && yarn install`;
+    return `${installedOnce(pm)} && cd ${dir} && yarn install`;
   }
   return `cd ${dir} && npm install`;
 }
 
 /**
- * Prints yes when `dir` has a finished install. Each package manager writes its
- * own state file last, so a `node_modules` folder without one was cut off.
+ * Prints yes when `dir` has a finished install, or with `since` one that finished
+ * after that file was made. Each package manager writes its own state file last, so a
+ * `node_modules` folder without one was cut off.
  */
-export function dependenciesInstalledCommand(dir: string): string {
+export function dependenciesInstalledCommand(dir: string, since?: string): string {
   const finished = [
     ".modules.yaml",
     ".package-lock.json",
     ".yarn-integrity",
     ".yarn-state.yml",
-  ].map((file) => `[ -e ${quote([`${dir}/node_modules/${file}`])} ]`);
+  ].map((file) => {
+    const path = quote([`${dir}/node_modules/${file}`]);
+    return since ? `[ ${path} -nt ${quote([since])} ]` : `[ -e ${path} ]`;
+  });
   return `{ ${finished.join(" || ")}; } && echo yes || echo no`;
 }
 
@@ -992,6 +1005,43 @@ export async function installDependencies(
         ? YARN_INSTALL_TIMEOUT_SECONDS
         : NPM_INSTALL_TIMEOUT_SECONDS;
   await execHandle(sandbox, dependencyInstallCommand(pm, dir), timeoutSeconds);
+}
+
+const INSTALL_FAILED_FILE = "/tmp/.eva-install-failed";
+
+/**
+ * An install that may fail, for example because the app wants another Node version
+ * and installs its packages in its startup commands. Returns the error, for
+ * `openInstallError`.
+ */
+export async function attemptInstall(
+  sandbox: SandboxHandle,
+  install: () => Promise<void>,
+): Promise<string | null> {
+  try {
+    await install();
+    return null;
+  } catch (error) {
+    await execHandle(sandbox, `touch ${INSTALL_FAILED_FILE}`, 15);
+    const message = errorMessage(error);
+    logGit(`attemptInstall: the start goes on without packages: ${message}`);
+    return message;
+  }
+}
+
+/** The error of a failed install, or null when a later command installed the packages. */
+export async function openInstallError(
+  sandbox: SandboxHandle,
+  installError: string | null,
+  dirs: string[],
+): Promise<string | null> {
+  if (installError === null) return null;
+  const answers = await Promise.all(
+    dirs.map((dir) =>
+      execHandle(sandbox, dependenciesInstalledCommand(dir, INSTALL_FAILED_FILE), 15),
+    ),
+  );
+  return answers.some((answer) => answer.trim() === "yes") ? null : installError;
 }
 
 export async function installPythonDependencies(
@@ -1066,9 +1116,9 @@ export async function cloneAndSetupRepo(
   shouldInstallDeps: boolean,
   onProgress?: (label: string) => Promise<void>,
   gitAccess: SandboxGitAccess = SANDBOX_GIT_WRITE,
-): Promise<void> {
+): Promise<{ installError: string | null }> {
   const details = `${owner}/${name}, installDeps=${shouldInstallDeps}`;
-  await runLoggedGitStep("cloneAndSetupRepo", details, async () => {
+  return await runLoggedGitStep("cloneAndSetupRepo", details, async () => {
     await execHandle(sandbox, `rm -rf ${quote([LEGACY_WORKSPACE_DIR])}`, 30);
     await cloneRepoInto(
       sandbox,
@@ -1086,15 +1136,18 @@ export async function cloneAndSetupRepo(
     });
 
     if (!shouldInstallDeps) {
-      return;
+      return { installError: null };
     }
     if (onProgress) await onProgress("Installing dependencies...");
     const pm = await detectPackageManager(sandbox);
     logGit(
       `installDependencies: detected package manager "${pm}" for ${owner}/${name}`,
     );
-    await installDependencies(sandbox, pm);
+    const installError = await attemptInstall(sandbox, () =>
+      installDependencies(sandbox, pm),
+    );
     await installPythonDependencies(sandbox);
+    return { installError };
   });
 }
 
@@ -1608,6 +1661,7 @@ type PreparedSandbox = {
   sandbox: SandboxHandle;
   usedSnapshot: boolean;
   dockerReady: Promise<boolean>;
+  installError: string | null;
 };
 
 export async function createSandboxAndPrepareRepo(
@@ -1689,7 +1743,7 @@ export async function createSandboxAndPrepareRepo(
         if (!deferDocker) await dockerReady;
         if (gitAccess.kind === "none") {
           await initEmptyWorkspace(sandbox);
-          return { sandbox, usedSnapshot: false, dockerReady };
+          return { sandbox, usedSnapshot: false, dockerReady, installError: null };
         }
         if (effectiveSnapshot || forkFrom) {
           await Promise.all([
@@ -1703,7 +1757,7 @@ export async function createSandboxAndPrepareRepo(
             if (onProgress) await onProgress("Syncing repository...");
             await syncRepo(sandbox, owner, name, syncStrategy);
           }
-          return { sandbox, usedSnapshot: true, dockerReady };
+          return { sandbox, usedSnapshot: true, dockerReady, installError: null };
         }
         if (lifecycle.ephemeral && syncStrategy.mode === "none") {
           await cloneAndSetupRepo(
@@ -1716,9 +1770,9 @@ export async function createSandboxAndPrepareRepo(
             onProgress,
             gitAccess,
           );
-          return { sandbox, usedSnapshot: false, dockerReady };
+          return { sandbox, usedSnapshot: false, dockerReady, installError: null };
         }
-        await cloneAndSetupRepo(
+        const { installError } = await cloneAndSetupRepo(
           ctx,
           sandbox,
           installationId,
@@ -1732,7 +1786,7 @@ export async function createSandboxAndPrepareRepo(
           if (onProgress) await onProgress("Syncing repository...");
           await syncRepo(sandbox, owner, name, syncStrategy);
         }
-        return { sandbox, usedSnapshot: false, dockerReady };
+        return { sandbox, usedSnapshot: false, dockerReady, installError };
       },
     );
   } catch (error) {
@@ -1847,11 +1901,12 @@ async function tryResumeSandbox(
           ? () => onProgress("Resuming sandbox...")
           : undefined,
       });
-      if (!(await sandboxHoldsRepo(ctx, sandbox.id))) {
+      const boundTo = await sandboxOwner(ctx, sandbox.id);
+      if (!sessionSandboxProfile(boundTo).holdsRepo) {
         await installRuntimeEnv(
           sandbox,
           installationId,
-          aveSandboxEnv(sandboxEnvVars),
+          loginEnv(sandboxEnvVars, boundTo?.kind),
         );
         return sandbox;
       }

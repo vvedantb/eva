@@ -1,7 +1,7 @@
 import { toastIfChatHidden } from "@/lib/components/chat/toastIfChatHidden";
 import { useState } from "react";
 import { Spinner, toast, WebPreviewNavigationButton } from "@vvedantb/ui";
-import { IconListTree } from "@tabler/icons-react";
+import { IconListTree } from "@vvedantb/ui/icons";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { parseSnapshotInbound } from "@/lib/components/sandbox/previewSnapshot";
 import { PreviewSnapshotDialog } from "@/lib/components/sandbox/PreviewSnapshotDialog";

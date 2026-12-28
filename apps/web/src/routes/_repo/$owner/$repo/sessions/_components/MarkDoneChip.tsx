@@ -2,7 +2,7 @@ import type { Doc } from "@eva/backend";
 import { DONE_LABELS } from "@eva/shared";
 import { isStandaloneWorkSession } from "@eva/shared/quickTaskSessionPage";
 import { useState } from "react";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck } from "@vvedantb/ui/icons";
 import { ComposerChip } from "@/lib/components/chat/ComposerChip";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";

@@ -10,12 +10,21 @@ import {
   type ComposerTaskStep,
 } from "@eva/shared/composerTasks";
 import { EVA_THEME, type EvaThemeScheme } from "@eva/shared/evaTheme";
-import { IconCheck, IconCircle, IconListCheck, IconPointFilled, IconX } from "@tabler/icons-react-native";
+import {
+  IconCheck,
+  IconCircle,
+  IconListCheck,
+  IconPoint,
+  IconX,
+  solid,
+} from "@vvedantb/native-ui/icons";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useDeferredValue, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 import { useStreamingActivity } from "./useStreamingActivity";
+
+const IconPointSolid = solid(IconPoint);
 
 type Theme = (typeof EVA_THEME)[EvaThemeScheme];
 
@@ -26,7 +35,7 @@ function statusStyle(theme: Theme, status: ComposerTaskStep["status"]) {
     case "completed":
       return { segment: theme.success, icon: theme.success, text: withAlpha(theme.mutedForeground, 0.55), Icon: IconCheck, size: 12 };
     case "in_progress":
-      return { segment: theme.primary, icon: theme.primary, text: withAlpha(theme.foreground, 0.9), Icon: IconPointFilled, size: 12 };
+      return { segment: theme.primary, icon: theme.primary, text: withAlpha(theme.foreground, 0.9), Icon: IconPointSolid, size: 12 };
     case "pending":
       return {
         segment: withAlpha(theme.mutedForeground, 0.25),

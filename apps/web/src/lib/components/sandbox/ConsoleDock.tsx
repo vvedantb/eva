@@ -1,10 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { cn, rubberband } from "@vvedantb/ui";
-import {
-  IconChevronDown,
-  IconChevronUp,
-  IconTerminal2,
-} from "@tabler/icons-react";
+import { IconChevronDown, IconChevronUp, IconTerminal2 } from "@vvedantb/ui/icons";
 import type { ConsoleDockApi } from "./useConsoleDock";
 
 const DEFAULT_PREVIEW_PCT = 60;

@@ -1,7 +1,7 @@
 import { entityHref, prStateLabel, prStateTone, sessionActivityAt, type PrState, type PrStateTone } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { WorkSessionRow } from "@eva/shared/workRows";
-import { IconGitPullRequest, IconPencil } from "@tabler/icons-react-native";
+import { IconGitPullRequest, IconPencil } from "@vvedantb/native-ui/icons";
 import { SwipeableRow, swipeActionsAccessibility, type SwipeAction } from "@vvedantb/native-ui/primitives";
 import { useRouter } from "expo-router";
 import { Pressable, Text, View } from "react-native";
@@ -13,6 +13,7 @@ import { RowStatus } from "@/ui/RowStatus";
 import { RowText, RowTime } from "@/ui/RowTime";
 import { LIST_ROW_CLASS } from "@/ui/listRow";
 import { type Scheme, useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 export function sessionActionTarget({ session, repo }: WorkSessionRow): SessionActionTarget {
   return {
@@ -26,6 +27,8 @@ export function sessionActionTarget({ session, repo }: WorkSessionRow): SessionA
     repoId: repo._id,
     sandboxId: session.sandboxId,
     isExecuting: session.isExecuting,
+    computerId: session.computerId,
+    controlsComputer: session.controlsComputer,
     board: session,
   };
 }
@@ -64,7 +67,7 @@ export function SessionListRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={displayTitle(session.title)}
-        onPress={() => router.push({ pathname: "/chat/[target]", params: { target: session._id } })}
+        onPress={() => router.push(chatHref(session._id))}
         onLongPress={onLongPress}
         accessibilityActions={[{ name: "longpress", label: "Session actions" }, ...swipeA11y.accessibilityActions]}
         onAccessibilityAction={(event) => {
@@ -75,7 +78,7 @@ export function SessionListRow({
       >
         {showApp && !session.isAwaitingAnswer && !session.isExecuting ? (
           <View className="w-[18px] items-center">
-            <RepoLogo logoUrl={row.repo.logoUrl} size={14} />
+            <RepoLogo logoUrl={row.repo.logoUrl} computerId={row.repo.computerId} size={18} />
           </View>
         ) : (
           <RowStatus
@@ -94,7 +97,7 @@ export function SessionListRow({
         {session.hasUnread && !session.isExecuting ? (
           <View accessibilityLabel="Unread" className="size-1.5 rounded-full" style={{ backgroundColor: EVA_THEME[scheme].primary }} />
         ) : hasDraft ? (
-          <IconPencil size={12} color={muted} accessibilityLabel="Unsent message" />
+          <IconPencil size={12} color={muted} title="Unsent message" />
         ) : null}
         {session.prUrl ? <PrIcon state={session.prState} scheme={scheme} /> : null}
         {session.scheduledAt === undefined ? (
@@ -112,7 +115,7 @@ export function PrIcon({ state, scheme, size = 14 }: { state: PrState | undefine
     <IconGitPullRequest
       size={size}
       color={EVA_THEME[scheme][PR_TONE_COLOUR[prStateTone(state)]]}
-      accessibilityLabel={`PR: ${prStateLabel(state)}`}
+      title={`PR: ${prStateLabel(state)}`}
     />
   );
 }

@@ -21,7 +21,7 @@ import {
   SettingsEmptyState,
   ListEnter,
 } from "@vvedantb/ui";
-import { IconPlus, IconFolder } from "@tabler/icons-react";
+import { IconPlus, IconFolder } from "@vvedantb/ui/icons";
 import { TeamRepoCard } from "./TeamRepoCard";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 

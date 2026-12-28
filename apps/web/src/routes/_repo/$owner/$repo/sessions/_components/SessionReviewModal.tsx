@@ -8,7 +8,7 @@ import {
   tokenTransition,
   Spinner,
 } from "@vvedantb/ui";
-import { IconCircleCheck } from "@tabler/icons-react";
+import { IconCircleCheck } from "@vvedantb/ui/icons";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";

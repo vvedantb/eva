@@ -5,7 +5,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import { projectListLeadingMark, projectPeopleIds } from "@eva/shared/projectView";
 import type { AppProjectRow } from "@eva/shared/workRows";
-import { IconFolder } from "@tabler/icons-react-native";
+import { IconFolder } from "@vvedantb/native-ui/icons";
 import { SurfaceRow, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { FunctionReturnType } from "convex/server";
@@ -17,6 +17,7 @@ import { AppCardLogo, type App } from "@/ui/AppFilter";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
 import { useScheme } from "@/ui/theme";
+import { projectHref } from "@/ui/screenTabs";
 
 /** A project on the Board. The folder before its title tells it from a session. */
 export function ProjectBoardCard({
@@ -51,7 +52,7 @@ export function ProjectBoardCard({
       accentColor={projectStageAppearance(stage, scheme).bar}
       backgroundColor={theme.card}
       className="min-h-[72px] gap-1.5 px-3 py-3 pl-3.5"
-      onPress={() => router.push({ pathname: "/project/[projectId]", params: { projectId: project._id, repo: project.repoId } })}
+      onPress={() => router.push(projectHref({ projectId: project._id, repo: project.repoId }))}
       onLongPress={onLongPress}
       longPressLabel="Project actions"
     >

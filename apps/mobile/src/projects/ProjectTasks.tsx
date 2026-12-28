@@ -10,7 +10,7 @@ import {
   projectTaskRowLine,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
-import { IconLayoutList } from "@tabler/icons-react-native";
+import { IconLayoutList } from "@vvedantb/native-ui/icons";
 import { EmptyState } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";

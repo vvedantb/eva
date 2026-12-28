@@ -15,6 +15,7 @@ import {
   providerHeading,
   reportedWindows,
   resetsInLabel,
+  currentUsageEntries,
   snapshotOf,
   snapshotsOf,
   toneForUtilization,
@@ -155,7 +156,7 @@ function UsageSheet({
   refreshing: boolean;
 }) {
   const now = useNow(60_000);
-  const entries = useQuery(api.usageLimits.getForViewer, open ? { now } : "skip");
+  const entries = currentUsageEntries(useQuery(api.usageLimits.getForViewer, open ? {} : "skip"), now);
 
   return (
     <FooterSheet open={open} onOpenChange={onOpenChange} title="Usage">
@@ -180,7 +181,10 @@ export function PlanUsageRow() {
   const hideUsageDetails = useSimpleViewPart("usageDetails");
   const toneColor = useToneColor();
   const now = useNow(60_000);
-  const entries = useQuery(api.usageLimits.getForViewer, hideUsageDetails ? "skip" : { now });
+  const entries = currentUsageEntries(
+    useQuery(api.usageLimits.getForViewer, hideUsageDetails ? "skip" : {}),
+    now,
+  );
   const [open, setOpen] = useState(false);
   const { refreshing, refresh } = useRefreshPlanUsage();
   if (hideUsageDetails || entries === undefined || entries.length === 0) return null;

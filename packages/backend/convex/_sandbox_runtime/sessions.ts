@@ -1,6 +1,6 @@
 "use node";
 
-import { aveSandboxEnv } from "../_ave/sandboxEnv";
+import { loginEnv } from "../_sandbox/loginEnv";
 import { measureServer } from "../_measure";
 import { v } from "convex/values";
 import { formatDurationMsShort } from "@eva/shared/duration";
@@ -32,6 +32,8 @@ import {
   recoverUnresolvedGitIndex,
   retryGitNetworkOperation,
   dependencyInstallCommand,
+  attemptInstall,
+  openInstallError,
   SESSION_LIFECYCLE,
 } from "./git";
 import { SandboxGoneError, isSandboxGoneError } from "./sandboxErrors";
@@ -55,6 +57,7 @@ import {
   runStartupCommandsDirect,
   type StartupRerun,
 } from "./execution";
+import { guardAppPort } from "./previewGuard";
 import { resolveVercelConsoleDevCommand } from "./vercelAppPorts";
 import type { GenericActionCtx } from "convex/server";
 import { startDesktopWithChrome } from "./desktop";
@@ -68,24 +71,28 @@ import {
 
 export async function launchPreviewDevServer(
   handle: SandboxHandle,
-  ownerKey: string,
-  devCommand: string,
-  devPort: number,
-  rootDir: string,
-  dir: string = WORKSPACE_DIR,
+  app: {
+    sandboxId: string;
+    repoId: Id<"githubRepos">;
+    ownerKey: string;
+    devCommand: string;
+    devPort: number;
+    rootDir: string;
+  },
 ): Promise<void> {
   const resolved = await resolveVercelConsoleDevCommand(
     handle,
-    rootDir,
-    devPort,
-    devCommand,
+    app.rootDir,
+    app.devPort,
+    app.devCommand,
   );
+  await guardAppPort(handle, app, app.devPort, resolved.listenPort);
   await launchDevServerInConsole(
     handle,
-    ownerKey,
+    app.ownerKey,
     resolved.devCommand,
     resolved.listenPort,
-    dir,
+    WORKSPACE_DIR,
   );
 }
 
@@ -682,12 +689,9 @@ async function prepareSessionSandboxInternal(
   ]);
   const rootDir = repo?.rootDirectory ?? "";
   const computerId = launchSession?.computerId;
-  const profile = {
-    ...sessionSandboxProfile(launchSession ? sessionOwner(launchSession) : undefined),
-    computerId,
-  };
-  const readOnly =
-    launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession));
+  const owner = launchSession ? sessionOwner(launchSession) : undefined;
+  const profile = { ...sessionSandboxProfile(owner), computerId };
+  const readOnly = owner !== undefined && isReadOnlySandboxOwner(owner);
   completedSteps.push({
     type: "tool",
     label: "Loading repository config...",
@@ -932,7 +936,7 @@ async function prepareSessionSandboxInternal(
         snapshotName: computerId ? (computerSnapshot ?? undefined) : resolvedContext.snapshotName,
       }
     : {
-        sandboxEnvVars: aveSandboxEnv(resolvedContext.sandboxEnvVars),
+        sandboxEnvVars: loginEnv(resolvedContext.sandboxEnvVars, owner?.kind),
         snapshotName: undefined,
       };
   const forkFrom =
@@ -1003,7 +1007,7 @@ async function prepareSessionSandboxInternal(
             isNew: true,
             usedSnapshot: bootsFromImage,
             resumeFellBack: reuseId !== undefined,
-            markSetupPending: bootsFromImage || args.hasLinkedRepos === true,
+            markSetupPending: profile.holdsRepo || args.hasLinkedRepos === true,
             markServicesPending: true,
             ...(configured?.devPort !== undefined
               ? { devPort: configured.devPort }
@@ -1132,6 +1136,7 @@ async function prepareSessionSandboxInternal(
       });
     }
 
+    let { installError } = prepared;
     if (prepared.usedSnapshot && profile.runsServices) {
       await emitSessionProgress(
         ctx,
@@ -1148,10 +1153,12 @@ async function prepareSessionSandboxInternal(
         );
       }
       if (drift.node) {
-        await runLoggedSessionStep(
-          "newSessionSandbox.installDependencies",
-          sandboxDetails,
-          () => installSnapshotDependenciesWithRetry(handle, rootDir),
+        installError = await attemptInstall(handle, () =>
+          runLoggedSessionStep(
+            "newSessionSandbox.installDependencies",
+            sandboxDetails,
+            () => installSnapshotDependenciesWithRetry(handle, rootDir),
+          ),
         );
       }
       if (drift.python) {
@@ -1278,11 +1285,16 @@ async function prepareSessionSandboxInternal(
         rerun: prepared.usedSnapshot ? "always" : "whenChanged",
       },
     );
-    if (startupCommandErrors.length > 0) {
+    const openError = await openInstallError(handle, installError, [
+      WORKSPACE_DIR,
+      ...(rootDir ? [`${WORKSPACE_DIR}/${rootDir}`] : []),
+    ]);
+    const startErrors = [...(openError ? [openError] : []), ...startupCommandErrors];
+    if (startErrors.length > 0) {
       await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
         sessionId: args.sessionId,
         startAttempt: args.startAttempt,
-        error: startupCommandErrors
+        error: startErrors
           .map((e) => (e.length > 500 ? `${e.slice(0, 500)}…` : e))
           .join("\n")
           .slice(0, 4000),

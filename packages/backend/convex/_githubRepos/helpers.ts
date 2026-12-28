@@ -35,7 +35,13 @@ export async function resolveCodebaseDocsRepoId(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<Id<"githubRepos">> {
-  const siblings = await findSiblingRepos(db, repoId);
+  return docsRepoIdFromSiblings(repoId, await findSiblingRepos(db, repoId));
+}
+
+export function docsRepoIdFromSiblings(
+  repoId: Id<"githubRepos">,
+  siblings: readonly Doc<"githubRepos">[],
+): Id<"githubRepos"> {
   if (siblings.length === 0) return repoId;
 
   const root = siblings.find((repo) => repo.rootDirectory === undefined);
@@ -124,7 +130,18 @@ export async function findAllSiblingRepoIds(
   return siblings.map((s) => s._id);
 }
 
+/** The apps that a user can open. Their computers are not apps: see `gatherAppsAndComputers`. */
 export async function gatherAccessibleRepos(
+  db: GenericDatabaseReader<DataModel>,
+  userId: Id<"users">,
+  includeHidden: boolean,
+): Promise<Array<Doc<"githubRepos">>> {
+  const rows = await gatherAppsAndComputers(db, userId, includeHidden);
+  return rows.filter(({ computerId }) => computerId === undefined);
+}
+
+/** Everything that a user's chats can belong to: their apps, and their computers. */
+export async function gatherAppsAndComputers(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
   includeHidden: boolean,

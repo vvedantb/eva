@@ -29,7 +29,7 @@ export function quickTaskFirstQueries(repoIds: readonly Id<"githubRepos">[], fil
   const argsFor = quickTaskColumnArgs(repoIds, filters);
   return BOARD_COLUMNS.flatMap((status) => {
     const args = argsFor(status);
-    return args === null ? [] : [{ page: pageArgs(args, QUICK_TASK_PAGE_SIZE, null), count: args }];
+    return args === null ? [] : [pageArgs(args, QUICK_TASK_PAGE_SIZE, null)];
   });
 }
 
@@ -41,7 +41,10 @@ export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | unde
   const countName = getFunctionName(countQuery);
   const countArgs = BOARD_COLUMNS.flatMap((status) => {
     const args = argsFor(status);
-    return args === null ? [] : [{ status, args }];
+    const { status: phase, rows } = column(status);
+    const loadedRowsSettleCount = phase === "done" || rows.length > QUICK_TASK_COUNT_CAP;
+    if (!args || phase === "loading" || loadedRowsSettleCount) return [];
+    return [{ status, args }];
   });
   const countKeys = new Map<string, string>(countArgs.map(({ status, args }) => [status, `${countName}:${JSON.stringify(args)}`]));
   const counts: Record<string, QuickTaskColumnCount | Error | undefined> = useQueries(
@@ -50,6 +53,9 @@ export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | unde
     ),
   );
   const count = (status: string): QuickTaskColumnCount | undefined => {
+    const { status: phase, rows } = column(status);
+    if (rows.length > QUICK_TASK_COUNT_CAP) return { count: QUICK_TASK_COUNT_CAP, capped: true };
+    if (phase === "done") return { count: rows.length, capped: false };
     const key = countKeys.get(status);
     const result = key === undefined ? undefined : lastCounts.read(key, counts[status]);
     return result instanceof Error ? undefined : result;
@@ -60,7 +66,7 @@ export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | unde
     column,
     count,
     tasks: loading ? undefined : shownStatuses.flatMap((status) => column(status).rows),
-    total: shownStatuses.reduce((sum, status) => sum + (count(status)?.count ?? 0), 0),
+    total: shownStatuses.reduce((sum, status) => sum + (count(status)?.count ?? column(status).rows.length), 0),
   };
 }
 

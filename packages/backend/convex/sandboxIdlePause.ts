@@ -8,9 +8,9 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { authMutation, authQuery, isOnSomeoneElsesComputer, requireAppAdmin } from "./functions";
+import { authMutation, authQuery, isPrivateToSomeoneElse, requireAppAdmin } from "./functions";
 import {
-  gatherAccessibleRepos,
+  gatherAppsAndComputers,
   repoDisplayLabel,
 } from "./_githubRepos/helpers";
 import { filterActiveEntities } from "./numId";
@@ -164,11 +164,11 @@ export const listAwakeSandboxes = authQuery({
     const thresholds = resolveIdleThresholds(
       await ctx.db.query("appSettings").first(),
     );
-    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, true);
+    const repos = await gatherAppsAndComputers(ctx.db, ctx.userId, true);
     const perRepo = await Promise.all(
       repos.map(async (repo) => {
         const entities = (await awakeEntitiesInRepo(ctx, repo._id)).filter(
-          ({ doc }) => !isOnSomeoneElsesComputer(doc, ctx.userId),
+          ({ doc }) => !isPrivateToSomeoneElse(doc, ctx.userId),
         );
         const rows = await Promise.all(
           entities.map(async (entity) => {

@@ -1,9 +1,4 @@
-import {
-  IconArrowDown,
-  IconArrowLeft,
-  IconArrowRight,
-  IconArrowUp,
-} from "@tabler/icons-react";
+import { IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp } from "@vvedantb/ui/icons";
 import type { ReactNode } from "react";
 
 const TERMINAL_KEYS: ReadonlyArray<{

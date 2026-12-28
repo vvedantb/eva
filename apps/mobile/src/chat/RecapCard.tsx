@@ -1,11 +1,14 @@
 import { recapTitle } from "@eva/shared/chatReadState";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconThumbDown, IconThumbDownFilled, IconThumbUp, IconThumbUpFilled, IconX } from "@tabler/icons-react-native";
+import { IconThumbDown, IconThumbUp, IconX, solid } from "@vvedantb/native-ui/icons";
 import { Shimmer } from "@vvedantb/native-ui/ai";
 import { Pressable, Text, View } from "react-native";
 import { MessageMarkdown } from "@/chat/MentionChip";
 import { useScheme } from "@/ui/theme";
+
+const IconThumbDownSolid = solid(IconThumbDown);
+const IconThumbUpSolid = solid(IconThumbUp);
 
 export function RecapCard({
   kind,
@@ -36,7 +39,7 @@ export function RecapCard({
           ? null
           : (["positive", "negative"] as const).map((value) => {
               const active = rating === value;
-              const Icon = value === "positive" ? (active ? IconThumbUpFilled : IconThumbUp) : active ? IconThumbDownFilled : IconThumbDown;
+              const Icon = value === "positive" ? (active ? IconThumbUpSolid : IconThumbUp) : active ? IconThumbDownSolid : IconThumbDown;
               const label = value === "positive" ? "Helpful recap" : "Unhelpful recap";
               return (
                 <Pressable

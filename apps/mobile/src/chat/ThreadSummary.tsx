@@ -2,7 +2,7 @@ import { api } from "@eva/backend";
 import { threadLatestAnswerText } from "@eva/shared";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconMessages } from "@tabler/icons-react-native";
+import { IconMessages } from "@vvedantb/native-ui/icons";
 import { useQuery } from "convex/react";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";

@@ -13,12 +13,7 @@ import {
   RelativeDateTime,
   ListEnter,
 } from "@vvedantb/ui";
-import {
-  IconCheck,
-  IconAlertTriangle,
-  IconGitPullRequest,
-  IconTool,
-} from "@tabler/icons-react";
+import { IconCheck, IconAlertTriangle, IconGitPullRequest, IconTool } from "@vvedantb/ui/icons";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { IssuesList } from "./IssuesList";
 import {

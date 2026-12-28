@@ -13,7 +13,7 @@ import {
   RelativeDateTime,
 } from "@vvedantb/ui";
 import { findAIModelOption, type Doc } from "@eva/backend";
-import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertCircle, IconAlertTriangle } from "@vvedantb/ui/icons";
 
 interface SystemAlertMessageProps {
   content: string;

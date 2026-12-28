@@ -3,7 +3,16 @@ import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB } from "@eva/shared/projectView";
 import { buildArtifactSrcDoc, loadArtifactHtml, useArtifactBridge } from "@eva/shared/artifactBridge";
-import { IconExternalLink, IconFileText, IconLayoutDashboard, IconMaximize, IconThumbDown, IconThumbUp, IconTrash, IconX } from "@tabler/icons-react-native";
+import {
+  IconExternalLink,
+  IconFileText,
+  IconLayoutDashboard,
+  IconMaximize,
+  IconThumbDown,
+  IconThumbUp,
+  IconTrash,
+  IconX,
+} from "@vvedantb/native-ui/icons";
 import { MessageAction } from "@vvedantb/native-ui/ai";
 import { CenteredSpinner, MediaCard, Text } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -18,6 +27,7 @@ import { useRouter } from "expo-router";
 import { WEB_URL } from "@/config";
 import { copyText } from "@/ui/copyText";
 import { useScheme } from "@/ui/theme";
+import { projectHref, switchScreenTab } from "@/ui/screenTabs";
 
 export function ChatArtifactCard({ artifact }: { artifact: { _id: Id<"artifacts">; name: string; description?: string } }) {
   const theme = EVA_THEME[useScheme()];
@@ -80,10 +90,11 @@ export function ChatDocCard({
         description={expanded ? undefined : (doc.contentPreview ?? undefined)}
         onPress={() =>
           projectId && repoId
-            ? router.navigate({
-                pathname: "/project/[projectId]",
-                params: { projectId, repo: repoId, tab: PROJECT_DOCUMENTS_TAB, [PROJECT_DOCUMENT_PARAM]: doc._id },
-              })
+            ? switchScreenTab(
+                router,
+                projectHref({ projectId, repo: repoId, tab: PROJECT_DOCUMENTS_TAB, [PROJECT_DOCUMENT_PARAM]: doc._id }),
+                "projectId",
+              )
             : setExpanded(!expanded)
         }
         accessibilityHint={projectId ? "Opens the document in the Documents tab" : expanded ? "Hides the document" : "Reads the document here"}

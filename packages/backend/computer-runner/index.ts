@@ -12,6 +12,8 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { ANSWER_PATH } from "../convex/_computers/runnerPath";
 import * as docker from "./docker";
+import { hasLargeFreeFile, shrinkFile } from "./diskFile";
+import { call } from "./dockerApi";
 import { SITE, endLink, required, takeLinkName } from "./link";
 import { messageOf, perform } from "./perform";
 import { currentUsage, keepMeasuringDisk, measureDisk } from "./usage";
@@ -22,6 +24,7 @@ declare const RUNNER_VERSION: string;
 const INLINE_REPLY_BYTES = 900_000;
 const FIRST_RETRY_MS = 60_000;
 const MAX_RETRY_MS = 30 * 60_000;
+const IDLE_WORK_MS = 10 * 60_000;
 
 type Inbox = FunctionReturnType<typeof api.computers.inbox>;
 type Setup =
@@ -35,16 +38,19 @@ const client = new ConvexClient(required("EVA_URL"));
 const seen = new Set<Id<"computerCommands">>();
 let running = 0;
 let computerId: string | null = null;
+let cleanedUp: Promise<void> | undefined;
 let setup: Setup = { kind: "preparing" };
 let retryMs = FIRST_RETRY_MS;
 let heardFromEva = false;
+let leavesCommandsInEva = false;
 let refused: string | undefined;
 
 async function prepare(): Promise<void> {
   try {
-    await takeLinkName(docker.call, self);
+    await takeLinkName(call, self);
     console.log("Preparing the sandbox image. The first time takes some minutes.");
     await docker.ensureImage();
+    await docker.prepareWalls();
     setup = { kind: "ready" };
     console.log("Ready.");
     void measureDisk();
@@ -111,7 +117,26 @@ async function handle(id: Id<"computerCommands">, sealed: ArrayBuffer): Promise<
   }
 }
 
+async function cleanUp(id: string): Promise<void> {
+  for (const step of [docker.removeChatsInFolders, docker.cleanUpCopies]) {
+    await step(id).catch((error) => console.error(`clean-up: ${messageOf(error)}`));
+  }
+}
+
+async function workWhenIdle(): Promise<void> {
+  if (setup.kind !== "ready" || !(docker.needsRestart() || (await hasLargeFreeFile()))) return;
+  if (!(await docker.isIdle()) || running > 0) return;
+  leavesCommandsInEva = true;
+  if (docker.needsRestart()) {
+    await docker.restartLinux();
+    process.exit(0);
+  }
+  console.log("Much of the disk file is free. Linux stops for some minutes to make it smaller.");
+  await shrinkFile();
+}
+
 async function onInbox(inbox: Inbox): Promise<void> {
+  if (leavesCommandsInEva) return;
   heardFromEva = true;
   if (!inbox) {
     console.log("Eva does not know this computer. Its chats stop, and their files stay.");
@@ -121,11 +146,12 @@ async function onInbox(inbox: Inbox): Promise<void> {
   if (inbox.kind === "removed") {
     console.log("This computer was removed from Eva. Its chats and their files are deleted.");
     await docker.removeEverything(inbox.computerId);
-    await endLink(docker.call, self);
+    await endLink(call, self);
     await docker.removeSelf(self);
     return;
   }
-  if (computerId === null) await docker.removeChatsInFolders(inbox.computerId);
+  cleanedUp ??= cleanUp(inbox.computerId);
+  await cleanedUp;
   computerId = inbox.computerId;
   refused = isRefused(inbox.version) ? inbox.version : undefined;
   if (inbox.version !== RUNNER_VERSION && !refused && running === 0 && inbox.commands.length === 0) {
@@ -145,3 +171,6 @@ client.onUpdate(api.computers.inbox, { token }, (inbox) => {
 void beat();
 setInterval(() => void beat(), COMPUTER_HEARTBEAT_MS);
 keepMeasuringDisk();
+setInterval(() => {
+  workWhenIdle().catch((error) => console.error(`idle work: ${messageOf(error)}`));
+}, IDLE_WORK_MS);

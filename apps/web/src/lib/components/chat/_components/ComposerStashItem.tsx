@@ -1,5 +1,5 @@
 import { CommandItem } from "@vvedantb/ui";
-import { IconFile, IconFileText, IconX } from "@tabler/icons-react";
+import { IconFile, IconFileText, IconX } from "@vvedantb/ui/icons";
 import { relativeTime } from "@/lib/components/artifacts/_format";
 import { isImageContentType } from "@/lib/components/attachments/attachmentMeta";
 import { tokenizedToEditable } from "@/lib/components/mentions";

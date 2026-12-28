@@ -21,6 +21,7 @@ export {
 
 export {
   listRuns,
+  runActivity,
   acknowledgeRun,
   countUnreadAll,
   getAutomationData,
@@ -45,6 +46,14 @@ export {
   finishRunEmail,
   resendRunEmail,
 } from "./_automations/email";
+
+export {
+  startVideoAfterRun,
+  makeRunVideo,
+  stopRunVideo,
+  setRunVideoPublished,
+  finishRunVideo,
+} from "./_automations/video";
 
 export {
   createTasksFromFindings,

@@ -1,12 +1,6 @@
 import { AnimatePresence, m } from "motion/react";
 import { Badge, motionEase } from "@vvedantb/ui";
-import {
-  IconCircle,
-  IconClock,
-  IconEye,
-  IconCircleCheck,
-  IconPencil,
-} from "@tabler/icons-react";
+import { IconCircle, IconClock, IconEye, IconCircleCheck, IconPencil } from "@vvedantb/ui/icons";
 import { DISPLAY_STATUS_LABELS, type DisplayStatus } from "@eva/shared";
 
 export { TASK_STATUSES, type DisplayStatus, type TaskStatus } from "@eva/shared";

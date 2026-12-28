@@ -10,7 +10,7 @@ import {
   Spinner,
   Switch,
 } from "@vvedantb/ui";
-import { IconDeviceLaptop, IconPlus } from "@tabler/icons-react";
+import { IconDeviceLaptop, IconPlus } from "@vvedantb/ui/icons";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useAction, useMutation } from "convex/react";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
@@ -66,6 +66,7 @@ export function ComputersClient() {
                   now={now}
                   index={index}
                   onRename={() => setDialog({ kind: "rename", id, name })}
+                  onFreeSpace={() => setDialog({ kind: "freeSpace", computer })}
                   onRemove={() =>
                     setDialog({ kind: "remove", id, name, platform: system?.platform })
                   }

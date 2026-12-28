@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { IconChecklist } from "@tabler/icons-react";
+import { IconChecklist } from "@vvedantb/ui/icons";
 import {
   cn,
   Markdown,

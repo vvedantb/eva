@@ -224,7 +224,7 @@ describe("sandbox lifecycle guards", () => {
         const session = await ctx.db.get(s.sessionId);
         if (session) await requestSessionSandboxStart(ctx, session);
       });
-      expect(await s.scheduledNames()).toContain("sessions:sandboxError");
+      expect(await s.scheduledNames()).toContain("sessions:expireStuckStart");
     },
     TIMEOUT_MS,
   );

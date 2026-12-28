@@ -4,7 +4,7 @@ import { useQueryState } from "nuqs";
 import { useLocalStorage } from "usehooks-ts";
 import type { Id } from "@eva/backend";
 import { cn, Button, Spinner } from "@vvedantb/ui";
-import { IconFileText, IconRefresh } from "@tabler/icons-react";
+import { IconFileText, IconRefresh } from "@vvedantb/ui/icons";
 import { toRepoRelativePath } from "@eva/shared";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { ResizableSidebar } from "@/lib/components/ResizableSidebar";

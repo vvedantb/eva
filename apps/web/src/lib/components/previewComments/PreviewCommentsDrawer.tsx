@@ -13,7 +13,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { IconClick, IconMessage, IconX } from "@tabler/icons-react";
+import { IconHandClick, IconMessage, IconX } from "@vvedantb/ui/icons";
 import type { Id } from "@eva/backend";
 import { usePortalTarget } from "@/lib/portalTarget";
 import {
@@ -406,7 +406,7 @@ export function PreviewCommentsDrawer({
                   aria-label={PREVIEW_COMMENTS_COPY.selectElement}
                   onClick={onSelectElement}
                 >
-                  <IconClick size={14} aria-hidden />
+                  <IconHandClick size={14} aria-hidden />
                 </Button>
               </TooltipTrigger>
               <TooltipContent className="flex items-center gap-2">

@@ -15,7 +15,7 @@ import {
   Spinner,
 } from "@vvedantb/ui";
 import { m } from "motion/react";
-import { IconSunrise, IconPlus } from "@tabler/icons-react";
+import { IconSunrise, IconPlus } from "@vvedantb/ui/icons";
 import dayjs from "dayjs";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { AppFilter } from "@/lib/components/AppFilter";

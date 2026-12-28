@@ -6,7 +6,7 @@ import {
   projectPreviewPanel,
 } from "@eva/shared/projectPreview";
 import { WAKE_EVA_LABEL, WAKE_EVA_RETRY_LABEL } from "@eva/shared";
-import { IconAlertTriangle, IconWorld } from "@tabler/icons-react-native";
+import { IconAlertTriangle, IconWorld } from "@vvedantb/native-ui/icons";
 import { Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";

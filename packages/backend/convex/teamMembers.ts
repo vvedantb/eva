@@ -1,3 +1,4 @@
+import { invalidateInboxScope } from "./_inboxScope";
 import type { GenericDatabaseReader } from "convex/server";
 import { v, type Infer } from "convex/values";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
@@ -186,6 +187,7 @@ export const add = authMutation({
       joinedAt: Date.now(),
     });
 
+    await invalidateInboxScope(ctx, targetUser._id);
     return memberId;
   },
 });
@@ -219,6 +221,7 @@ export const remove = authMutation({
     await assertNotLastOwner(ctx.db, targetMembership, "remove");
 
     await ctx.db.delete(targetMembership._id);
+    await invalidateInboxScope(ctx, targetMembership.userId);
     return null;
   },
 });

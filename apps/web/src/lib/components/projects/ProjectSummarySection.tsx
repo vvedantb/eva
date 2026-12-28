@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { cn, Markdown } from "@vvedantb/ui";
-import { IconArrowUpRight } from "@tabler/icons-react";
+import { IconArrowUpRight } from "@vvedantb/ui/icons";
 import { useNavigate } from "@tanstack/react-router";
 import { CHAT_MARKDOWN_COMPONENTS } from "@/lib/components/chat/ChatMarkdownLink";
 import { sessionSourceViewAllClass } from "@/lib/components/sandbox/SessionSourcePane";

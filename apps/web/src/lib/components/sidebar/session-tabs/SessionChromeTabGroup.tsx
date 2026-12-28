@@ -111,6 +111,7 @@ export function SessionChromeTabGroup({
         >
           <RepoLogo
             logoUrl={repo.logoUrl}
+            computerId={repo.computerId}
             size={14}
             className="border-0"
             fallback={
@@ -128,6 +129,7 @@ export function SessionChromeTabGroup({
         </div>
       ) : (
         <SessionChromeTabStrip
+          repo={repo}
           baseUrl={baseUrl}
           groupColor={colors}
           tabs={tabs}

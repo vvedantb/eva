@@ -2,6 +2,8 @@ import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { authQuery, hasSessionAccess, hasSessionChatAccess } from "../functions";
+import { isPersonCalling } from "../_auth/sandboxIdentity";
+import { withChatAgents } from "../_sessions/backgroundAgents";
 import { sessionValidator } from "../_sessions/helpers";
 import {
   findMainChat,
@@ -16,7 +18,7 @@ export const get = authQuery({
     const chat = await ctx.db.get(args.chatId);
     if (!chat) return null;
     if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId))) return null;
-    return chat;
+    return withChatAgents(ctx.db, chat);
   },
 });
 
@@ -28,10 +30,15 @@ export const resolveForSession = authQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.union(sessionChatValidator, v.null()),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
-    if (!(await hasSessionAccess(ctx.db, session, ctx.userId))) return null;
-    return await findMainChat(ctx.db, args.sessionId);
+    const chat = await findMainChat(ctx.db, args.sessionId);
+    if (!chat) return null;
+    if (await isPersonCalling(ctx)) {
+      if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId))) return null;
+    } else {
+      const session = await ctx.db.get(args.sessionId);
+      if (!session || !(await hasSessionAccess(ctx.db, session, ctx.userId))) return null;
+    }
+    return withChatAgents(ctx.db, chat);
   },
 });
 
@@ -44,7 +51,8 @@ export const getInternal = internalQuery({
   handler: async (ctx, args) => {
     const chatId = ctx.db.normalizeId("sessionChats", args.chatId);
     if (!chatId) return null;
-    return await loadSessionChat(ctx.db, chatId);
+    const context = await loadSessionChat(ctx.db, chatId);
+    return context && { ...context, chat: await withChatAgents(ctx.db, context.chat) };
   },
 });
 

@@ -1,6 +1,6 @@
 import { findAIModelOption, type Doc } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react-native";
+import { IconAlertCircle, IconAlertTriangle } from "@vvedantb/native-ui/icons";
 import { META_TEXT_STYLE } from "@vvedantb/native-ui/ai";
 import { ProviderIcon } from "@vvedantb/native-ui/brand";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@vvedantb/native-ui/primitives";

@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { repoDisplayLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconBrandGithub, IconChevronDown } from "@tabler/icons-react-native";
+import { IconBrandGithub, IconChevronDown } from "@vvedantb/native-ui/icons";
 import { SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -75,7 +75,12 @@ export function RepoPickerTrigger({ repo, expanded, onPress }: { repo: Repo; exp
       onPress={onPress}
       className="min-h-11 flex-row items-center gap-1.5 self-start active:opacity-70"
     >
-      <RepoLogo logoUrl={repo.logoUrl} size={16} fallback={<IconBrandGithub size={16} color={theme.mutedForeground} />} />
+      <RepoLogo
+        logoUrl={repo.logoUrl}
+        computerId={repo.computerId}
+        size={16}
+        fallback={<IconBrandGithub size={16} color={theme.mutedForeground} />}
+      />
       <Text
         numberOfLines={1}
         className="font-instrument-sans-medium shrink text-sm"

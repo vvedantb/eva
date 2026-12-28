@@ -1,5 +1,5 @@
 import { BOARD_COPY, type BoardWork } from "@eva/shared/boardAction";
-import { IconLayoutKanban } from "@tabler/icons-react";
+import { IconLayoutKanban } from "@vvedantb/ui/icons";
 import { ComposerChip } from "@/lib/components/chat/ComposerChip";
 import { useBoardAction, type BoardOwner } from "@/lib/hooks/useBoardAction";
 

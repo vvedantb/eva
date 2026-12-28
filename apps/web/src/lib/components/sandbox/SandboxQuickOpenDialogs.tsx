@@ -13,7 +13,7 @@ import {
   Dialog,
   DialogContent,
 } from "@vvedantb/ui";
-import { IconFileCode, IconRefresh } from "@tabler/icons-react";
+import { IconFileCode, IconRefresh } from "@vvedantb/ui/icons";
 import { useShortcut, useShortcutBinding } from "@/lib/hotkeys/useShortcut";
 import {
   useLoadFileListWhileOpen,

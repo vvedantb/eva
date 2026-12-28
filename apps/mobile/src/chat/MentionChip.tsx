@@ -3,7 +3,7 @@ import { api } from "@eva/backend";
 import { MENTION_CHIP_CHAR, mentionTokensToChipLinks, parseMentionChipHref, type MentionChipKind } from "@eva/shared";
 import { parseCitationSegments } from "@eva/shared/assistantCitation";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconX } from "@tabler/icons-react-native";
+import { IconX } from "@vvedantb/native-ui/icons";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Pressable, Text, View } from "react-native";
 import { QuoteCard } from "@/chat/Quotes";

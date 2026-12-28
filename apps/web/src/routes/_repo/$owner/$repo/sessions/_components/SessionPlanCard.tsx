@@ -16,7 +16,7 @@ import {
   IconFileExport,
   IconPencil,
   IconX,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { lazyWithPreload } from "@/lib/lazyWithPreload";
 import {
   buildCollapsedPlanPreviewMarkdown,

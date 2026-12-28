@@ -2,7 +2,7 @@ import { api, type Doc } from "@eva/backend";
 import { canResendRunEmail, runEmailStatusLabel, type RunEmail as RunEmailData } from "@eva/shared/automations";
 import { useDraftField } from "@eva/shared/draftField";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconMail, IconSend, IconTrash } from "@tabler/icons-react-native";
+import { IconMail, IconSend, IconTrash } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { Input } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";

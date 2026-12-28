@@ -1,4 +1,6 @@
+import { backgroundAgentEntryValidator } from "./_validators/tableFields";
 import { defineSchema, defineTable } from "convex/server";
+import { preparedContentsFields } from "./_repoSnapshots/contents";
 import { v } from "convex/values";
 import {
   webhookEventStatusValidator,
@@ -83,9 +85,9 @@ import {
   routedMessageFields,
 } from "./validators";
 
-const streamingChunks = v.optional(v.array(
+const streamingChunks = v.array(
   v.object({ id: v.id("streamingActivityChunks"), hash: v.string() }),
-));
+);
 
 const schema = defineSchema({
   performanceSamples: defineTable({
@@ -95,6 +97,21 @@ const schema = defineSchema({
   users: defineTable(userFields)
     .index("by_clerk_id", ["clerkId"])
     .index("by_email", ["email"]),
+
+  inboxScopes: defineTable({
+    clerkId: v.string(),
+    userId: v.id("users"),
+    repoIds: v.array(v.id("githubRepos")),
+    emails: v.array(v.object({
+      id: v.id("automations"),
+      repoId: v.id("githubRepos"),
+      title: v.string(),
+      systemKey: v.optional(v.string()),
+      href: v.optional(v.string()),
+      failed: v.optional(v.literal(true)),
+      at: v.number(),
+    })),
+  }).index("by_clerk", ["clerkId"]).index("by_user", ["userId"]),
 
   userPresence: defineTable(userPresenceFields).index("by_user", ["userId"]),
 
@@ -113,7 +130,7 @@ const schema = defineSchema({
   projects: defineTable(projectFields)
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
-    .index("by_inbox_sources", ["hasInboxSources", "archivedAt", "repoId"])
+    .index("by_inbox_unindexed", ["inboxIndexed", "archivedAt", "repoId"])
     .index("by_repo_and_archived", ["repoId", "archivedAt"])
     .index("by_user", ["userId"])
     .index("by_repo_and_numId", ["repoId", "numId"]),
@@ -121,6 +138,7 @@ const schema = defineSchema({
   pullRequests: defineTable(pullRequestFields)
     .index("by_pr_url", ["prUrl"])
     .index("by_session", ["owner.sessionId"])
+    .index("by_session_primary", ["owner.sessionId", "primary", "createdAt"])
     .index("by_project", ["owner.projectId"])
     .index("by_repo_and_head_branch", ["repoId", "headBranch"])
     .index("by_repo_and_createdAt", ["repoId", "createdAt"])
@@ -197,6 +215,8 @@ const schema = defineSchema({
   projectRoutines: defineTable(projectRoutineValidator)
     .index("by_project_and_enabled", ["projectId", "enabled"])
     .index("by_session_and_enabled", ["sessionId", "enabled"]),
+  messageActivityLogs: defineTable({ log: v.string() }),
+
   messages: defineTable(messageFields)
     .index("by_parent", ["parentId"])
     .index("by_parent_and_role", ["parentId", "role"])
@@ -222,6 +242,7 @@ const schema = defineSchema({
     .index("by_parent_and_order", ["parentId", "order"])
     .index("by_parent_and_reply_to_and_order", ["parentId", "replyTo", "order"]),
   sessions: defineTable(sessionFields)
+    .index("by_repo_setup_pending", ["repoId", "sandboxSetupPending"])
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
@@ -242,12 +263,16 @@ const schema = defineSchema({
       "deletedAt",
       "archive.archivedAt",
     ])
+    .index("by_live_work", [
+      "repoId", "projectId", "deletedAt", "archive.archivedAt", "workStatus",
+    ])
     .index("by_repo_workStatus_deleted_creator", [
       "repoId",
       "workStatus",
       "deletedAt",
       "createdBy",
     ])
+    .index("by_inbox_project_repo", ["inboxProjectRepoId", "deletedAt", "workStatus"])
     .index("by_open_task_failure", [
       "projectId",
       "deletedAt",
@@ -298,6 +323,7 @@ const schema = defineSchema({
     .index("by_preview_of", ["previewOf"])
     .index("by_branch", ["branchName"])
     .index("by_repo_and_legacy_task_number", ["repoId", "legacyTaskNumber"]),
+  chatAgentRosters: defineTable({ agents: v.array(backgroundAgentEntryValidator) }),
   sessionChats: defineTable(sessionChatFields)
     .index("by_session", ["sessionId"])
     .index("by_repo", ["repoId"]),
@@ -316,6 +342,7 @@ const schema = defineSchema({
   })
     .index("by_repo_unasked", ["repoId", "unasked"])
     .index("by_session", ["sessionId"]),
+  daemonTurnPrompts: defineTable({ prompt: v.string() }),
   turns: defineTable(turnFields)
     .index("by_entity_open", ["entityId", "open"])
     .index("by_session_open", ["sessionId", "open", "activityId"])
@@ -378,9 +405,11 @@ const schema = defineSchema({
     currentContent: v.optional(v.string()),
     pendingQuestion: v.optional(v.string()),
     lastUpdatedAt: v.optional(v.number()),
-    chunks: streamingChunks,
-    contentChunks: streamingChunks,
+    chunks: v.optional(streamingChunks),
+    chunkPages: v.optional(v.array(v.object({ id: v.id("streamingChunkPages"), hash: v.string() }))),
+    contentChunks: v.optional(streamingChunks),
   }).index("by_entity", ["entityId"]),
+  streamingChunkPages: defineTable({ entityId: v.string(), chunks: streamingChunks }),
   streamingActivityChunks: defineTable({
     entityId: v.string(),
     steps: v.string(),
@@ -405,6 +434,8 @@ const schema = defineSchema({
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
+    .index("by_repo_deleted_kind", ["repoId", "deletedAt", "kind"])
+    .index("by_repo_deleted_pr_runs", ["repoId", "deletedAt", "arenaPrRunsUserId"])
     .index("by_session", ["sessionId"])
     .index("by_source_session", ["sourceSessionId"])
     .index("by_source_project", ["sourceProjectId"])
@@ -435,6 +466,7 @@ const schema = defineSchema({
   ]),
   evaluationReports: defineTable(evaluationReportFields)
     .index("by_repo", ["repoId"])
+    .index("by_doc_head", ["docId", "headSha"])
     .index("by_doc", ["docId"]),
   arenaScenarios: defineTable(arenaScenarioFields).index("by_doc", ["docId"]),
   appTabs: defineTable(appTabFields).index("by_repo", ["repoId"]),
@@ -525,6 +557,7 @@ const schema = defineSchema({
     createdAt: v.number(),
   }).index("by_status", ["status"]),
   userProviderAccounts: defineTable(userProviderAccountFields)
+    .index("by_user_shared", ["userId", "shared"])
     .index("by_user", ["userId"])
     .index("by_user_and_provider", ["userId", "provider"]),
   githubUserTokens: defineTable(githubUserTokenFields).index("by_user", [
@@ -543,10 +576,16 @@ const schema = defineSchema({
   computers: defineTable(computerFields)
     .index("by_user", ["userId"])
     .index("by_token_hash", ["tokenHash"]),
-  computerSnapshots: defineTable(computerSnapshotFields).index("by_computer_and_repo", [
-    "computerId",
-    "repoId",
-  ]),
+  computerSnapshots: defineTable(computerSnapshotFields)
+    .index("by_computer_and_repo", ["computerId", "repoId"])
+    .index("by_repo", ["repoId"]),
+  preparedContents: defineTable({
+    ...preparedContentsFields,
+    repoId: v.id("githubRepos"),
+    computerId: v.optional(v.id("computers")),
+    commands: v.string(),
+    recordedAt: v.number(),
+  }).index("by_repo_and_computer", ["repoId", "computerId"]),
   computerCommands: defineTable(computerCommandFields)
     .index("by_computer_and_state", ["computerId", "state.kind"])
     .index("by_created", ["createdAt"]),

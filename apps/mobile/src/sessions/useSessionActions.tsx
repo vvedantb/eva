@@ -34,7 +34,7 @@ import {
   IconSparkles,
   IconTrash,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import {
   Button,
   ConfirmDialog,
@@ -58,6 +58,7 @@ import { WEB_URL } from "@/config";
 import { prRowLabel, useOpenPr, useOwnerPullRequests, usePullRequestsSheet } from "@/reviews/PullRequestsSheet";
 import { useBoardAction } from "@/work/useBoardAction";
 import { useScheme } from "@/ui/theme";
+import { chatHref, projectHref } from "@/ui/screenTabs";
 
 export type SessionActionTarget = {
   sessionId: Id<"sessions">;
@@ -71,6 +72,8 @@ export type SessionActionTarget = {
   hasUnpushedWork?: boolean;
   sandboxId?: string;
   isExecuting?: boolean;
+  computerId?: string;
+  controlsComputer?: boolean;
   board?: BoardWork;
 };
 
@@ -180,7 +183,7 @@ export function useSessionActions({
               return;
             }
             toast.dismiss("session-fork");
-            router.push({ pathname: "/chat/[target]", params: { target: forked._id } });
+            router.push(chatHref(forked._id));
           })
           .catch((error: Error) => toast.error(error.message || "Couldn't fork session", { id: "session-fork" }));
         return;
@@ -346,7 +349,7 @@ export function useSessionActions({
                 addToProject({ sessionId: target.sessionId, projectId: project._id }).then(
                   (added) => {
                     toast.dismiss("session-add-to-project");
-                    router.push({ pathname: "/chat/[target]", params: { target: added.sessionId } });
+                    router.push(chatHref(added.sessionId));
                   },
                   () => toast.error("Couldn't add the session", { id: "session-add-to-project" }),
                 );
@@ -392,7 +395,7 @@ export function useSessionActions({
             groupIntoProject({ sessionIds: [target.sessionId, ...picked] }).then(
               ({ projectId }) => {
                 toast.dismiss("session-group-into-project");
-                router.push({ pathname: "/project/[projectId]", params: { projectId } });
+                router.push(projectHref({ projectId }));
               },
               () => toast.error("Couldn't create the project", { id: "session-group-into-project" }),
             );

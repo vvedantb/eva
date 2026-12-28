@@ -61,7 +61,7 @@
 }
 
 .ar .ar-fail {
-  /* Tabler's filled circle is drawn inside a 2px margin: at 20px its disc
+  /* The solid circle is drawn inside a 2px margin: at 20px its disc
      matches the 16px check beside it. */
   margin: -2px;
   color: var(--ss-danger);

@@ -30,7 +30,7 @@ import {
   IconSettings,
   IconHistory,
   IconPencilCheck,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { DocContentTab } from "./DocContentTab";
 import { toggleDocSidePanel, type DocSidePanel } from "./docSidePanel";
 import { HtmlPreviewFrame } from "./HtmlPreviewFrame";

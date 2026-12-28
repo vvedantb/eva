@@ -9,7 +9,7 @@ import {
   Button,
   CrossfadeIconSlot,
 } from "@vvedantb/ui";
-import { IconPencil, IconMessageDots, IconEye } from "@tabler/icons-react";
+import { IconPencil, IconMessageDots, IconEye } from "@vvedantb/ui/icons";
 
 const MODE_CONFIG: Record<DocMode, { label: string; icon: typeof IconPencil }> =
   {

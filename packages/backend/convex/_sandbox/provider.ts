@@ -72,6 +72,7 @@ export interface SandboxCreateParams {
   snapshot?: string;
   forkFrom?: string;
   computerId?: string;
+  controlsComputer?: boolean;
   image?: string;
   envVars: Record<string, string>;
   lifecycle: SandboxLifecycleParams;
@@ -294,3 +295,6 @@ export class ComputerUnreachableError extends SandboxProviderError {
     this.name = "ComputerUnreachableError";
   }
 }
+
+/** A computer that is linked but off now: a later try can reach it. */
+export class ComputerOfflineError extends ComputerUnreachableError {}

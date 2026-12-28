@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { computerStatus, COMPUTER_CLOCK_MS } from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
-import { IconDeviceLaptop } from "@tabler/icons-react";
+import { IconDeviceLaptop } from "@vvedantb/ui/icons";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { FIELD_ROW_CLASS, FIELD_TEXT_CLASS } from "@/lib/components/fields/FieldsSection";
 

@@ -8,7 +8,7 @@ import {
   IconPhoto,
   IconSparkles,
   IconWand,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { Suggestions } from "@vvedantb/native-ui/ai";
 import type { ReactNode } from "react";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";

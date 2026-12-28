@@ -1,5 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconDots, IconRefresh, IconSpaceOff } from "@tabler/icons-react-native";
+import { IconDots, IconRefresh, IconSpaceOff } from "@vvedantb/native-ui/icons";
 import { HeaderIconButton, SheetRow, Spinner, MenuSheet } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useState } from "react";

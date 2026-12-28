@@ -16,8 +16,8 @@ import {
   usageLimitRetryCandidates,
   type UsageLimitRetryCandidate,
 } from "@eva/shared/usageLimitRecovery";
-import type { UsageAccountEntry } from "@eva/shared/usageLimits";
-import { IconArrowRight, IconClock, IconUsers, IconX } from "@tabler/icons-react-native";
+import { currentUsageEntries, type UsageAccountEntry } from "@eva/shared/usageLimits";
+import { IconArrowRight, IconClock, IconUsers, IconX } from "@vvedantb/native-ui/icons";
 import { providerLabel } from "@vvedantb/native-ui/brand";
 import { Button, Spinner } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -56,7 +56,7 @@ export function UsageLimitRecoveryCard({
   const autoResume = findAutoResumeMessage(queued);
   const [togglingResume, setTogglingResume] = useState(false);
   const now = useNow(60_000);
-  const entries = useQuery(api.usageLimits.getForViewer, { now });
+  const entries = currentUsageEntries(useQuery(api.usageLimits.getForViewer, {}), now);
 
   const provider = getAIModelProvider(normalizeAIModel(chat.model));
   const label = providerLabel(provider);

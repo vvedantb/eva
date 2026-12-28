@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import { artifactManifestText, artifactMetaFromManifest, artifactNameFromFile, bareArtifactTools } from "@eva/shared/artifactMeta";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { parseStorageId } from "@eva/shared/storageUpload";
-import { IconFileUpload } from "@tabler/icons-react-native";
+import { IconFileUpload } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsField } from "@vvedantb/native-ui/layout";

@@ -112,7 +112,7 @@ function SessionRow({
         void navigate({ to: `${repoBasePaths(repo)[0]}/sessions/${segment}` });
         onNavigate?.();
       }}
-      app={showApp ? repo : undefined}
+      showApp={showApp}
     />
   );
 }

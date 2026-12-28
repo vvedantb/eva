@@ -40,6 +40,7 @@ const automationSchema = z.object({
   shared: z.boolean().optional(),
   sendEmail: z.boolean().optional(),
   emailAutoSend: z.boolean().optional(),
+  makeVideo: z.boolean().optional(),
   systemKey: z.string().optional(),
 });
 type Automation = z.infer<typeof automationSchema>;
@@ -141,6 +142,12 @@ const settingsArgs = {
     .describe(
       "true sends the email straight away with no review. false (the default) keeps it as a draft on the run until a person sends it.",
     ),
+  makeVideo: z
+    .boolean()
+    .optional()
+    .describe(
+      "true makes a video after each successful run: a second agent records the running app and adds titles and music. The run's report is unchanged.",
+    ),
 };
 
 interface UpdateFields {
@@ -153,6 +160,7 @@ interface UpdateFields {
   actionsEnabled?: boolean;
   sendEmail?: boolean;
   emailAutoSend?: boolean;
+  makeVideo?: boolean;
 }
 
 function fieldsError(fields: UpdateFields) {
@@ -182,6 +190,7 @@ function buildUpdateArgs(
   if (fields.sendEmail !== undefined) args.sendEmail = fields.sendEmail;
   if (fields.emailAutoSend !== undefined)
     args.emailAutoSend = fields.emailAutoSend;
+  if (fields.makeVideo !== undefined) args.makeVideo = fields.makeVideo;
   return args;
 }
 
@@ -299,6 +308,7 @@ A shared monorepo automation appears once, under the first app that surfaces it.
                 shared: automation.shared === true,
                 sendEmail: automation.sendEmail === true,
                 emailAutoSend: automation.emailAutoSend === true,
+                makeVideo: automation.makeVideo === true,
                 systemKey: automation.systemKey ?? null,
                 lastRun: lastRun
                   ? {
@@ -441,7 +451,7 @@ New automations start disabled unless you pass enabled: true, and use the repo's
       name: "update_automation",
       description: `Change an existing automation: prompt, schedule, model, mode, email, or enable/disable it. Only the fields you pass change. ${TIMEZONE_NOTE}
 
-System automations (listed with a "systemKey") only accept cronSchedule, model, enabled, sendEmail and emailAutoSend; title, description, readOnly and actionsEnabled are managed by Eva and are rejected. Replies with the automation's schedule and enabled state after the change.`,
+System automations (listed with a "systemKey") only accept cronSchedule, model, enabled, sendEmail, emailAutoSend and makeVideo; title, description, readOnly and actionsEnabled are managed by Eva and are rejected. Replies with the automation's schedule and enabled state after the change.`,
       mutating: true,
       input: {
         automationId: automationIdArg,

@@ -1,7 +1,7 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "convex/react";
-import { IconBrain } from "@tabler/icons-react";
+import { IconBrain } from "@vvedantb/ui/icons";
 import { api } from "@eva/backend";
 import {
   ActivityTasks,

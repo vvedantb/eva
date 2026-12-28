@@ -1,4 +1,4 @@
-import { IconArrowRight, IconBrandGithub } from "@tabler/icons-react";
+import { IconArrowRight, IconBrandGithub } from "@vvedantb/ui/icons";
 import { cn, Button } from "@vvedantb/ui";
 import { BrandMark } from "./BrandMark";
 import {

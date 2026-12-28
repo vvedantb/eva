@@ -3,7 +3,7 @@ import { workItemMark, workItemSandbox } from "@eva/shared";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { WorkApp, WorkProject, WorkProjectRow } from "@eva/shared/workRows";
 import { Link } from "@tanstack/react-router";
-import { IconFolder } from "@tabler/icons-react";
+import { IconFolder } from "@vvedantb/ui/icons";
 import { m } from "motion/react";
 import { useState } from "react";
 import {
@@ -155,6 +155,7 @@ export function SidebarProjectRow({
                 </Link>
               ) : (
                 <SidebarListHoverCard
+                  app={repo}
                   title={project.title}
                   preview={project.description}
                   createdAt={project._creationTime}
@@ -224,7 +225,7 @@ function ProjectStatusLeading({
         className={SESSIONS_LEADING_SLOT}
         title={repoDisplayLabel(row.repo)}
       >
-        <AppLogo repo={row.repo} size={14} />
+        <AppLogo repo={row.repo} size={18} />
       </span>
     );
   }

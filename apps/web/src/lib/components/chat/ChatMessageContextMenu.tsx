@@ -25,7 +25,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { IconArrowBackUp, IconCopy, IconDots, IconMarkdown } from "@tabler/icons-react";
+import { IconArrowBackUp, IconCopy, IconDots, IconMarkdown } from "@vvedantb/ui/icons";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import {
   MESSAGE_MENU_BUTTON_LABEL,

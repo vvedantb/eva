@@ -1,3 +1,4 @@
+import { invalidateInboxScope } from "./_inboxScope";
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -264,6 +265,7 @@ export const remove = authMutation({
     );
     for (const member of allMembers) {
       await ctx.db.delete(member._id);
+      await invalidateInboxScope(ctx, member.userId);
     }
 
     const teamRepos = await readAllPages((cursor) =>

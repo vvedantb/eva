@@ -128,35 +128,12 @@ import { vercelAppListenPort } from "./vercelAppPorts";
 import { previewSessionSecret, signUserPreviewGrant } from "../previewGrant";
 import { getPreviewGrantPublicJwk } from "../_auth/previewCommentsToken";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { sessionSystemPrompt } from "../_sessions/coordinatorRules";
 import { sessionOwner, sessionSandboxProfile, type SessionOwner } from "../_sessions/owner";
 import { chatDaemonPrewarmArgsFields } from "../_sessions/daemonPrewarmArgs";
-import { previewActivityHmacMessage } from "./callbackAuth";
-import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
-import { tryGetEvaBaseUrl } from "../_env/webAppUrl";
-import { PREVIEW_COMMENTS_UI_ROUTE } from "@eva/shared/previewCommentsUi";
+import { previewGuardParams } from "./previewGuard";
 import { sleep } from "../_shared/async";
-
-function previewActivityParams(sandboxId: string): {
-  activityUrl: string;
-  activityHmac: string;
-} {
-  const secret = process.env.ENCRYPTION_KEY;
-  const siteUrl = resolvePublicConvexSiteUrl(process.env);
-  if (!secret || !siteUrl) return { activityUrl: "", activityHmac: "" };
-  return {
-    activityUrl: `${siteUrl}/api/preview/activity`,
-    activityHmac: createHmac("sha256", secret)
-      .update(previewActivityHmacMessage(sandboxId))
-      .digest("hex"),
-  };
-}
-
-function previewCommentsUiUrl(): string | undefined {
-  const siteUrl = resolvePublicConvexSiteUrl(process.env);
-  return siteUrl ? siteUrl + PREVIEW_COMMENTS_UI_ROUTE : undefined;
-}
 
 const sessionPersistenceIdValidator = v.string();
 
@@ -735,7 +712,9 @@ async function buildPreviewUrl(
   ]);
   if (session && !sessionSandboxProfile(sessionOwner(session)).runsServices) {
     throw new Error(
-      "A project coordinator's sandbox never runs the app. Open the project preview instead.",
+      session.controlsComputer === true
+        ? "This chat works on your computer itself, so it has no app to show."
+        : "A project coordinator's sandbox never runs the app. Open the project preview instead.",
     );
   }
 
@@ -786,8 +765,6 @@ async function buildPreviewUrl(
   }
 
   const previewPublicJwk = getPreviewGrantPublicJwk();
-  const webAppUrl = tryGetEvaBaseUrl();
-  if (!webAppUrl) throw new Error("Preview authentication requires WEB_APP_URL");
   const proxyTargetPort = upstreamPort;
   const proxyUsable =
     customTabPort === undefined ? ready : handle.state === "running";
@@ -797,20 +774,7 @@ async function buildPreviewUrl(
       await ensurePreviewNavigationProxy(
         handle,
         proxyTargetPort,
-        {
-          publicKeyJwk: previewPublicJwk,
-          sandboxId: args.sandboxId,
-          repoId: args.repoId,
-          webAppUrl,
-          inject: args.navigationSync === true,
-          authPort: proxyPort,
-          sessionSecret: previewSessionSecret(
-            args.sandboxId,
-            proxyPort,
-          ),
-          ...previewActivityParams(args.sandboxId),
-          commentsUiUrl: previewCommentsUiUrl(),
-        },
+        previewGuardParams(args, proxyPort, args.navigationSync === true),
         proxyPort,
         waitAfterWake,
       );

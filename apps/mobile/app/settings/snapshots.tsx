@@ -3,7 +3,16 @@ import { DEFAULT_SANDBOX_PROVIDER, FALLBACK_GIT_BASE_BRANCH } from "@eva/shared"
 import { describeCron } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { formatBuildDuration, isSeededEntry, snapshotBuildStatus } from "@eva/shared/snapshotStatus";
-import { IconAlertTriangle, IconCamera, IconCheck, IconChevronDown, IconChevronRight, IconPlayerPlay, IconPlayerStop, IconTrash } from "@tabler/icons-react-native";
+import {
+  IconAlertTriangle,
+  IconCamera,
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconPlayerPlay,
+  IconPlayerStop,
+  IconTrash,
+} from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsSection } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, Spinner } from "@vvedantb/native-ui/primitives";

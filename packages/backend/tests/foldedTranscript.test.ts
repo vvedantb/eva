@@ -5,10 +5,12 @@ import { isPlainTextReply } from "@eva/shared/evaReply";
 import { nextTranscriptFeed, transcriptOpenArgs, transcriptRanges, type TranscriptFeed } from "@eva/shared/chatTranscript";
 import { logWithRowAnswers } from "@eva/shared/pendingQuestion";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "../convex/_generated/api";
+import { deleteChatRows } from "../convex/_sessionChats/purge";
+import { writeAssistantTurnResult } from "../convex/_chat/chatResult";
+import { lostActivityContext, transcriptLogFields } from "../convex/_messages/activityLog";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import { transcriptLogFields } from "../convex/_messages/activityLog";
 import { modules } from "./_helpers/convexModules";
 
 const agentId = fc.constantFrom("agent-a", "agent-b", "agent-c");
@@ -68,7 +70,7 @@ test("an opened log keeps the answer that came as a chat message", () => {
 });
 
 async function chatWithMessages(count: number) {
-  const t = convexTest(schema, modules);
+  const t = convexTest({ schema, modules, transactionLimits: true });
   const subject = "clerk|folded-transcript";
   const parentId = await t.run(async ({ db }) => {
     const userId = await db.insert("users", { clerkId: subject });
@@ -85,6 +87,26 @@ async function chatWithMessages(count: number) {
   await add(0, count);
   return { t, parentId, add, user: t.withIdentity({ subject }) };
 }
+
+test("transcript reads skip the session plan and task event bodies", async () => {
+  const { t, parentId, user } = await chatWithMessages(2);
+  await t.run(async ({ db }) => {
+    const chat = await db.get(parentId);
+    if (!chat) throw new Error("Missing chat");
+    await db.patch(chat.sessionId, { planContent: "p".repeat(16_000) });
+    await db.insert("messages", {
+      parentId, role: "user", content: "", timestamp: 5,
+      taskEvent: { field: "description", newValue: "x".repeat(16_000) },
+    });
+  });
+  for (const range of [{ tail: 10 }, { since: 0 }]) {
+    await user.run(async ctx => {
+      const rows = await ctx.runQuery(api.messages.listByParent, { parentId, ...range });
+      expect(rows.map(row => row.content)).toEqual(["m0", "m1"]);
+      expect((await ctx.meta.getTransactionMetrics()).bytesRead.used).toBeLessThan(2_000);
+    });
+  }
+});
 
 test("an open chat keeps its first rows and gains every later one", async () => {
   const { t, parentId, add, user } = await chatWithMessages(25);
@@ -118,4 +140,51 @@ test("a device clock an hour fast loses no row that was on screen", async () => 
   await add(28, 12);
   expect(await receive()).toEqual(messages(5, 40));
   expect(feed.args).toBe(args);
+});
+
+test("a large finished log stays out of the transcript and expands losslessly", async () => {
+  const { t, parentId, user } = await chatWithMessages(0);
+  const log = JSON.stringify([{ type: "bash", label: "Ran", output: { text: "Context compacted" + "x".repeat(100_000) } }]);
+  const messageId = await t.run(async ctx => {
+    const id = await ctx.db.insert("messages", { parentId, role: "assistant", timestamp: 1, content: "" });
+    await writeAssistantTurnResult(ctx, parentId, { content: "Done", activityLog: log });
+    return id;
+  });
+  const saved = await t.run(({ db }) => db.get(messageId));
+  if (!saved?.foldedActivity) throw new Error("Log was left on the message");
+  expect(lostActivityContext(saved)).toBe(true);
+  expect(JSON.stringify(saved).length).toBeLessThan(1000);
+  const [row] = await user.query(api.messages.listByParent, { parentId });
+  expect(row.stepsFolded).toBe(true);
+  expect(row.activityLog).toBe("[]");
+  expect(await user.query(api.messages.activityLogById, { messageId })).toBe(log);
+  await t.run(async ({ db }) => {
+    const person = await db.query("users").first();
+    if (!person) throw new Error("No user");
+    await db.patch(person._id, { experimentalFlags: { claudeStyleActivity: true } });
+  });
+  const [expanded] = await user.query(api.messages.listByParent, { parentId });
+  expect(expanded.activityLog).toBe(transcriptLogFields({ activityLog: log, finishedAt: 1 }, true).activityLog);
+  expect(expanded.stepsFolded).toBeUndefined();
+  await t.mutation(internal.messages.updateLastInternal, { parentId, messageId, activityLog: "[]" });
+  expect(await user.query(api.messages.activityLogById, { messageId })).toBe("[]");
+  expect(await t.run(({ db }) => db.query("messageActivityLogs").first())).toBeNull();
+  await t.mutation(internal.messages.updateLastInternal, { parentId, messageId, activityLog: log });
+  await t.run(ctx => deleteChatRows(ctx, parentId));
+  expect(await t.run(({ db }) => db.query("messageActivityLogs").first())).toBeNull();
+});
+
+test("folding recent history preserves transcript rows and never splits a log twice", async () => {
+  const { t, user, parentId } = await chatWithMessages(0);
+  const log = JSON.stringify([{ type: "bash", output: { text: "x".repeat(8000) } }]);
+  const id = await t.run(async ({ db }) => {
+    const fields = { parentId, role: "assistant" as const, content: "Done", timestamp: 1, activityLog: log };
+    await db.insert("messages", fields);
+    return db.insert("messages", { ...fields, finishedAt: 2 });
+  });
+  const before = await user.query(api.messages.listByParent, { parentId });
+  expect(await t.mutation(internal.migrations.foldRecentActivity, {})).toEqual({ scanned: 2, folded: 1 });
+  expect(await t.mutation(internal.migrations.foldRecentActivity, {})).toEqual({ scanned: 2, folded: 0 });
+  expect(await user.query(api.messages.listByParent, { parentId })).toEqual(before);
+  expect(await user.query(api.messages.activityLogById, { messageId: id })).toBe(log);
 });

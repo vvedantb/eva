@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { IconMoon, IconSun, IconCircleHalf } from "@tabler/icons-react";
+import { IconMoon, IconSun, IconCircleHalf } from "@vvedantb/ui/icons";
 import { AveHeaderButton } from "@/lib/components/ave/AveHeaderButton";
 import { LogoMark } from "@/lib/components/LogoMark";
 import { Button, Sidebar } from "@vvedantb/ui";

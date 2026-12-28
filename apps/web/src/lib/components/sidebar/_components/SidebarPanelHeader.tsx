@@ -1,5 +1,5 @@
 import { m } from "motion/react";
-import { IconX } from "@tabler/icons-react";
+import { IconX } from "@vvedantb/ui/icons";
 import { cn, Button, tokenTransition } from "@vvedantb/ui";
 import { DocsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/DocsSidebarOptionsMenu";
 import { AutomationsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/AutomationsSidebarOptionsMenu";

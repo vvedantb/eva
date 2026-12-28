@@ -70,7 +70,7 @@ async function createFixture() {
       startedAt: 0,
       acknowledged: false,
     });
-    return { userId, repoId, docId, runId };
+    return { userId, repoId, docId, runId, automationId };
   });
   const scheduled = () =>
     t.run(async (ctx) =>
@@ -134,6 +134,33 @@ async function createFixture() {
   };
 }
 
+test("PR checks skip unrelated documents and reports and run once per head", async () => {
+  const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 8192 } });
+  workflowTest.register(t);
+  const repo = { owner: "test", name: "browser" };
+  const docId = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: OWNER });
+    const repoId = await db.insert("githubRepos", { ...repo, installationId: 1, connectedBy: userId });
+    const base = { repoId, title: "Test", createdAt: 0, updatedAt: 0 };
+    const content = "x".repeat(50_000);
+    await db.insert("docs", { ...base, content });
+    await db.insert("docs", { ...base, content, deletedAt: 1, arenaPrRunsUserId: userId });
+    const docId = await db.insert("docs", { ...base, content: "", arenaPrRunsUserId: userId });
+    await db.insert("arenaScenarios", { ...base, docId, instructions: "Open the app" });
+    await db.insert("evaluationReports", {
+      repoId, docId, headSha: "old", summary: content, status: "pending", createdAt: 0, updatedAt: 0,
+    });
+    return docId;
+  });
+  const args = { ...repo, prNumber: 1, headRef: "branch", headSha: "new" };
+  await t.mutation(internal.arenaBrowserWorkflow.startPrRuns, args);
+  await t.mutation(internal.arenaBrowserWorkflow.startPrRuns, args);
+  const reports = await t.run(({ db }) => db.query("evaluationReports")
+    .withIndex("by_doc_head", q => q.eq("docId", docId).eq("headSha", args.headSha)).collect());
+  expect(reports).toHaveLength(1);
+  expect(reports[0]?.trigger).toBe("pr");
+}, TIMEOUT_MS);
+
 describe("startAgentJob", () => {
   test(
     "takes a free slot, schedules the backstop and refuses a busy slot",
@@ -161,6 +188,32 @@ describe("startAgentJob", () => {
 });
 
 describe("agentJobs:handleCompletion", () => {
+  test("automation steps stay out of replays and history, and only members can open them", async () => {
+    const f = await createFixture();
+    const send = vi.spyOn(workflow, "sendEvent");
+    const workflowId = await f.startRecap();
+    const lease = await f.openTurn(f.runId, automationRunStreamingEntityId(f.runId), "sbx", workflowId);
+    const log = JSON.stringify([{ type: "bash", output: { text: "x".repeat(50_000) } }]);
+    await f.owner.mutation(api.agentJobs.handleCompletion, { entityId: f.runId, ...lease, ...reply, activityLog: log });
+    expect(send.mock.calls[0]?.[1]).toMatchObject({ value: { activityLog: null } });
+    const [run] = await f.owner.query(api.automations.listRuns, { automationId: f.automationId });
+    expect(run.activityLog).toBeUndefined();
+    expect(run.activityLogId).toBeDefined();
+    expect(await f.owner.query(api.automations.runActivity, { runId: f.runId })).toBe(log);
+    await expect(f.stranger.query(api.automations.runActivity, { runId: f.runId })).rejects.toThrow("Not authorized");
+  }, TIMEOUT_MS);
+
+  test("moving old logs twice preserves the original steps and writes one copy", async () => {
+    const f = await createFixture();
+    const log = "log".repeat(2000);
+    await f.t.run(({ db }) => db.patch(f.runId, { activityLog: log }));
+    const read = () => f.owner.query(api.automations.runActivity, { runId: f.runId });
+    expect(await read()).toBe(log);
+    expect((await f.t.mutation(internal.migrations.foldRecentRunActivity, {})).moved).toBe(1);
+    expect((await f.t.mutation(internal.migrations.foldRecentRunActivity, {})).moved).toBe(0);
+    expect(await read()).toBe(log);
+  }, TIMEOUT_MS);
+
   test(
     "refuses a caller without repo access",
     async () => {

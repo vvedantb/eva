@@ -1,7 +1,7 @@
 import { api } from "@eva/backend";
 import { repoDisplayLabel } from "@eva/shared";
 import { inboxRows, type InboxRow } from "@eva/shared/inbox";
-import { IconInbox } from "@tabler/icons-react-native";
+import { IconInbox } from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { PageHeader } from "@vvedantb/native-ui/layout";
 import {
@@ -13,7 +13,6 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
-import { useLocalSearchParams, useRouter } from "expo-router";
 import { FlatList, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -35,14 +34,11 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
 ];
 
 export default function InboxScreen() {
-  const router = useRouter();
-  const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
   const sections = SECTIONS;
   const lastSection = lastTabSection.useValue("inbox");
-  const index = sectionIndex(sections, sectionParam ?? lastSection ?? undefined);
+  const index = sectionIndex(sections, lastSection ?? undefined);
   const showSection = (next: string | undefined) => {
     if (next) lastTabSection.set("inbox", next);
-    router.setParams({ section: next });
   };
   const section = sections[index] ?? { id: "inbox", label: "Inbox" };
   useMarkStandupsRead(section.id === "today");
@@ -73,9 +69,9 @@ export default function InboxScreen() {
 function InboxSection() {
   const waiting = useQuery(api.needsYou.list, {});
   const rows: InboxRow[] | undefined = waiting && inboxRows(waiting);
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
   const repoById = new Map<string, InboxRepo>(
-    (repos ?? []).map((repo) => [String(repo._id), { label: repoDisplayLabel(repo), logoUrl: repo.logoUrl }]),
+    (repos ?? []).map((repo) => [String(repo._id), { label: repoDisplayLabel(repo), logoUrl: repo.logoUrl, computerId: repo.computerId }]),
   );
   const dismiss = useDismissNotification();
   const largerText = useLargerText();

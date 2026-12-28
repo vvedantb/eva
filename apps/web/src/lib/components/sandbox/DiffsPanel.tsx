@@ -12,7 +12,7 @@ import {
   toast,
   useMediaQuery,
 } from "@vvedantb/ui";
-import { IconGitPullRequest, IconAlertTriangle } from "@tabler/icons-react";
+import { IconGitPullRequest, IconAlertTriangle } from "@vvedantb/ui/icons";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
 import { ResizableSidebar } from "@/lib/components/ResizableSidebar";
 import { useRepo } from "@/lib/contexts/RepoContext";

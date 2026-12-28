@@ -17,11 +17,7 @@ import {
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { AnimatePresence, m } from "motion/react";
-import {
-  IconChevronDown,
-  IconChevronRight,
-  IconExternalLink,
-} from "@tabler/icons-react";
+import { IconChevronDown, IconChevronRight, IconExternalLink } from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { withMutationToast } from "@/lib/utils/mutationToast";

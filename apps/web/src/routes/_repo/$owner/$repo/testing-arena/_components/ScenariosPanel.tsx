@@ -11,12 +11,7 @@ import {
   Textarea,
   ListEnter,
 } from "@vvedantb/ui";
-import {
-  IconPencil,
-  IconPlus,
-  IconSparkles,
-  IconTrash,
-} from "@tabler/icons-react";
+import { IconPencil, IconPlus, IconSparkles, IconTrash } from "@vvedantb/ui/icons";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
 type Scenario = FunctionReturnType<typeof api.arenaScenarios.listByDoc>[number];

@@ -2,7 +2,7 @@ import { api, type Doc, type Id } from "@eva/backend";
 import { placeChatUiPanels, type PlacementMessage } from "@eva/shared";
 import type { ChatFeedbackRow } from "@eva/shared/chatFeedback";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconWorld } from "@tabler/icons-react-native";
+import { IconWorld } from "@vvedantb/native-ui/icons";
 import { GenerativeUiPanel } from "@vvedantb/native-ui/generative-ui";
 import { MediaCard } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";

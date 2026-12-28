@@ -6,7 +6,7 @@ import {
   type FeedbackListRow,
 } from "@eva/shared/chatFeedback";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconThumbDown, IconThumbUp } from "@tabler/icons-react-native";
+import { IconThumbDown, IconThumbUp } from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer } from "@vvedantb/native-ui/layout";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
@@ -17,6 +17,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 const ALL = "all";
 
@@ -127,13 +128,13 @@ function FeedbackCard({ row }: { row: FeedbackListRow }) {
       accessibilityRole={chatId ? "button" : undefined}
       disabled={!chatId}
       onPress={() => {
-        if (chatId) router.push({ pathname: "/chat/[target]", params: { target: chatId } });
+        if (chatId) router.push(chatHref(chatId));
       }}
       className="flex-row gap-3 rounded-2xl px-4 py-3 active:opacity-70"
       style={{ backgroundColor: theme.card }}
     >
       <View className="pt-0.5">
-        <Icon size={16} color={theme.mutedForeground} accessibilityLabel={row.sentiment === "positive" ? "Positive" : "Negative"} />
+        <Icon size={16} color={theme.mutedForeground} title={row.sentiment === "positive" ? "Positive" : "Negative"} />
       </View>
       <View className="min-w-0 flex-1 gap-1">
         <Text className="font-instrument-sans text-sm" style={{ color: row.comment ? theme.foreground : theme.mutedForeground }}>

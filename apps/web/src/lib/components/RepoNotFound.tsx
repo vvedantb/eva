@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { IconLockOff } from "@tabler/icons-react";
+import { IconLockOff } from "@vvedantb/ui/icons";
 import { Button, EmptyState } from "@vvedantb/ui";
 
 export function RepoNotFound({ owner, name }: { owner: string; name: string }) {

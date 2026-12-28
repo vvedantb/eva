@@ -1,7 +1,7 @@
 import { record } from "@/lib/rum";
 import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { Button, Spinner } from "@vvedantb/ui";
-import { IconRefresh, IconTerminal2 } from "@tabler/icons-react";
+import { IconRefresh, IconTerminal2 } from "@vvedantb/ui/icons";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { SandboxOwner } from "@eva/backend";

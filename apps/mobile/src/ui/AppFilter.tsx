@@ -1,7 +1,12 @@
 import { api, type Id } from "@eva/backend";
 import { ALL_APPS, resolveAppFilter } from "@eva/shared/appFilter";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconApps, IconBrandGithub, IconChevronDown, type IconProps } from "@tabler/icons-react-native";
+import {
+  IconApps,
+  IconBrandGithub,
+  IconChevronDown,
+  type IconProps,
+} from "@vvedantb/native-ui/icons";
 import { EmptyState, SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";

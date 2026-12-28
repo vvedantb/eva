@@ -6,7 +6,7 @@ import { pickRunGroup, runGroupSections, RUNS_PAGE_SIZE, useRunsPage, type RunGr
 import { getStartTime, TIME_RANGE_LABELS, type TimeRange } from "@eva/shared/statsRange";
 import { formatCost, formatTokens } from "@eva/shared/usageFormat";
 import { labelFor, usageOf, type LogCostFields } from "@eva/shared/usageLogs";
-import { IconChevronLeft, IconChevronRight, IconFileOff } from "@tabler/icons-react-native";
+import { IconChevronLeft, IconChevronRight, IconFileOff } from "@vvedantb/native-ui/icons";
 import { SettingsEmptyState, SettingsSection } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, Input } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";

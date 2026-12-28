@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -19,7 +20,8 @@ export function SessionBreadcrumb({
   title,
 }: SessionBreadcrumbProps) {
   const { repo } = useRepo();
-  const sessions = useQuery(api.sessions.list, { repoId: repo._id });
+  const [open, setOpen] = useState(false);
+  const sessions = useQuery(api.sessions.list, open ? { repoId: repo._id } : "skip");
 
   const items: BreadcrumbSwitcherItem[] = sortSessionsForSidebar(
     (sessions ?? []).filter(
@@ -39,7 +41,8 @@ export function SessionBreadcrumb({
       label={title}
       ariaLabel="Switch session"
       emptyLabel="No active sessions"
-      items={items}
+      onOpenChange={setOpen}
+      items={sessions === undefined ? undefined : items}
     />
   );
 }

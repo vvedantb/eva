@@ -7,7 +7,14 @@ import {
   type LedgerEvent,
 } from "@eva/shared/projectLedger";
 import { prShortLabel } from "@eva/shared/projectView";
-import { IconCheck, IconChevronDown, IconChevronRight, IconCircle, IconCircleDot, IconClock } from "@tabler/icons-react-native";
+import {
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconCircle,
+  IconCircleDot,
+  IconClock,
+} from "@vvedantb/native-ui/icons";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import dayjs from "dayjs";
@@ -20,6 +27,7 @@ import { useProjectLedger, type ProjectTaskListRow } from "@/projects/useProject
 import { useNow } from "@eva/shared/clock";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { useScheme } from "@/ui/theme";
+import { chatHref } from "@/ui/screenTabs";
 
 function ProjectEstimateBar({ bar }: { bar: EstimateBar }) {
   const scheme = useScheme();
@@ -107,7 +115,7 @@ function LedgerTaskRow({ task }: { task: ProjectTaskListRow }) {
     <Pressable
       accessibilityRole={locked ? "text" : "button"}
       disabled={locked}
-      onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task._id } })}
+      onPress={() => router.push(chatHref(task._id))}
       className="min-h-11 flex-row items-center gap-2 active:opacity-70"
     >
       <Text numberOfLines={1} className="font-instrument-sans min-w-0 flex-1 text-sm" style={{ color: locked ? theme.mutedForeground : theme.foreground }}>

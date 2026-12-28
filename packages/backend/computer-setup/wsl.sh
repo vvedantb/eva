@@ -1,28 +1,10 @@
 # The Linux side of a Windows computer. Runs as root in Eva's own Alpine.
 set -eu
-apk add --no-cache docker-engine docker-cli >/dev/null
+__WSL_LINUX__
 mkdir -p /eva
 rm -f /eva/removed
-
-# Linux programs in this distribution cannot start Windows programs.
-cat >/etc/wsl.conf <<'CONF'
-[interop]
-enabled=false
-appendWindowsPath=false
-CONF
-
-# WSL stops a distribution with no process, so this one stays in the foreground.
-cat >/usr/local/bin/eva-run <<'RUN'
-#!/bin/sh
-rm -f /var/run/docker.pid
-dockerd >/var/log/dockerd.log 2>&1 &
-while kill -0 $! 2>/dev/null; do
-  [ -f /eva/removed ] && exit 42
-  sleep 5
-done
-exit 1
-RUN
-chmod +x /usr/local/bin/eva-run
+# The set-up starts this Linux again itself, so eva-run must not do it now.
+touch /eva/started-again
 
 # On a second run of the setup, Docker already runs.
 started=

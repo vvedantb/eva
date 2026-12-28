@@ -8,7 +8,7 @@ import {
   IconMarkdown,
   IconRefresh,
   IconTextWrap,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import type { FileBreadcrumbSegment } from "../_utils/-fileViewerPath";
 import {
   FileViewerEditControls,

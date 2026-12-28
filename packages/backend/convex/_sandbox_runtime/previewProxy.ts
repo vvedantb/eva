@@ -52,7 +52,7 @@ export const SCRIPT_VERSION = createHash("sha256")
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
-interface PreviewProxyAuthParams {
+export interface PreviewProxyAuthParams {
   publicKeyJwk: JWK;
   sandboxId: string;
   repoId: string;
@@ -1886,7 +1886,11 @@ export async function stopPreviewNavigationProxy(
   await execHandle(sandbox, stopProxyCommand(proxyPort), 15, "/tmp");
 }
 
-async function launchProxy(
+/**
+ * Ends whatever holds the proxy port, and starts the proxy there. Two starts can
+ * overlap, such as a preview that opens while the app starts, so each has its own upload.
+ */
+export async function launchProxy(
   sandbox: SandboxHandle,
   targetPort: number,
   proxyPort: number,
@@ -1895,9 +1899,10 @@ async function launchProxy(
   const scriptPath = `/tmp/eva-preview-proxy-${targetPort}.mjs`;
   const logPath = `/tmp/eva-preview-proxy-${targetPort}.log`;
   const script = buildPreviewProxyScript(authParams);
-  await writeSandboxFile(sandbox, scriptPath + ".gz", gzipSync(script, { level: 3 }));
+  const upload = `${scriptPath}.${crypto.randomUUID()}`;
+  await writeSandboxFile(sandbox, `${upload}.gz`, gzipSync(script, { level: 3 }));
   const command = [
-    `gzip -dc '${scriptPath}.gz' > '${scriptPath}.new' && mv '${scriptPath}.new' '${scriptPath}' && rm -f '${scriptPath}.gz' || exit 1`,
+    `gzip -dc '${upload}.gz' > '${upload}.new' && mv '${upload}.new' '${scriptPath}' && rm -f '${upload}.gz' || exit 1`,
     stopProxyCommand(proxyPort),
   ].join("\n");
 

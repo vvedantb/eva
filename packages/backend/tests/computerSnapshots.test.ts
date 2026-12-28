@@ -3,7 +3,9 @@ import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import type { PreparedContents } from "../convex/_repoSnapshots/contents";
 import schema from "../convex/schema";
+import { COMPUTER_RUNNER_VERSION } from "../convex/_computers/runnerVersion.generated";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
 
@@ -35,7 +37,7 @@ async function fixture() {
       lastSeenAt: Date.now(),
       createdAt: 0,
     });
-    const sessionId = await insertStandaloneSession(ctx.db, { repoId, userId, computerId, title: "Chat", status: "starting" });
+    const sessionId = await insertStandaloneSession(ctx.db, { repoId, userId, computerId, title: "Chat", status: "starting", sandboxStartAttempt: 1 });
     return { userId, repoId, otherRepoId, cloudSnapshotId, computerId, sessionId };
   });
   const place = { computerId: ids.computerId, repoId: ids.repoId };
@@ -55,7 +57,7 @@ async function fixture() {
     for (const { ref } of leftovers) await t.mutation(internal.computerSnapshots.removedLeftover, { id, ref });
     return leftovers.map(({ ref }) => ref);
   };
-  const build = async (ref: string) => {
+  const build = async (ref: string, contents?: PreparedContents) => {
     await advance();
     const { _id: id } = await row();
     const target = await t.query(internal.computerSnapshots.buildTarget, { id });
@@ -66,7 +68,7 @@ async function fixture() {
     ]) {
       expect(await t.mutation(internal.computerSnapshots.recordLeftover, { id, leftover })).toBe(true);
     }
-    await t.mutation(internal.computerSnapshots.publish, { id, ref, fingerprint: target.fingerprint });
+    await t.mutation(internal.computerSnapshots.publish, { id, ref, fingerprint: target.fingerprint, contents });
     return target;
   };
   return { t, ...ids, place, rows, row, chatEnds, newChat, advance, cleaned, build };
@@ -95,6 +97,59 @@ describe("repos that a person's computer prepares", () => {
     expect(await cleaned()).toEqual(["container-of-snap-1"]);
   });
 
+  test("a chat of an app with seed commands waits for the first snapshot, which is built at once", async () => {
+    const { t, sessionId, row, rows, newChat, build } = await fixture();
+    const waits = () => t.mutation(internal.computerSnapshots.holdFirstChat, { sessionId, startAttempt: 1 });
+    expect(await waits()).toBe(true);
+    expect((await row()).build.kind).toBe("running");
+    expect(await waits()).toBe(true);
+    expect(await rows()).toHaveLength(1);
+
+    await t.mutation(internal.sessions.expireStuckStart, { sessionId, startAttempt: 1 });
+    expect((await t.run((ctx) => ctx.db.get(sessionId)))?.status).toBe("starting");
+
+    await build("snapshot-1");
+    expect(await waits()).toBe(false);
+    expect(await newChat()).toBe("snapshot-1");
+
+    expect(await t.mutation(internal.sessions.renewStart, { sessionId, startAttempt: 1 })).toBe(2);
+    await t.mutation(internal.sessions.expireStuckStart, { sessionId, startAttempt: 1 });
+    expect((await t.run((ctx) => ctx.db.get(sessionId)))?.status).toBe("starting");
+    await t.mutation(internal.sessions.expireStuckStart, { sessionId, startAttempt: 2 });
+    expect((await t.run((ctx) => ctx.db.get(sessionId)))?.status).toBe("closed");
+  });
+
+  test("a chat does not wait without seed commands, after a failed build, or when it was stopped", async () => {
+    const { t, sessionId, cloudSnapshotId, row, rows } = await fixture();
+    const waits = () => t.mutation(internal.computerSnapshots.holdFirstChat, { sessionId, startAttempt: 1 });
+    await t.run((ctx) => ctx.db.patch(cloudSnapshotId, { seedCommands: [] }));
+    expect(await waits()).toBe(false);
+    expect(await rows()).toHaveLength(0);
+
+    await t.run((ctx) => ctx.db.patch(cloudSnapshotId, { seedCommands: ["copy-real-data"] }));
+    expect(await waits()).toBe(true);
+    await t.run((ctx) => ctx.db.patch(sessionId, { status: "stopping" }));
+    expect(await waits()).toBe(false);
+
+    await t.run((ctx) => ctx.db.patch(sessionId, { status: "starting" }));
+    await t.mutation(internal.computerSnapshots.fail, { id: (await row())._id, error: "it slept", tryAgain: true });
+    expect(await waits()).toBe(true);
+    expect((await row()).build.kind).toBe("running");
+    await t.mutation(internal.computerSnapshots.fail, { id: (await row())._id, error: "no space", tryAgain: false });
+    expect(await waits()).toBe(false);
+  });
+
+  test("the limit of a start counts when no build runs that the chat could wait for", async () => {
+    const { t, sessionId, computerId, row, newChat } = await fixture();
+    await newChat();
+    await t.run((ctx) => ctx.db.patch(computerId, { lastSeenAt: 0 }));
+    expect(await t.mutation(internal.computerSnapshots.holdFirstChat, { sessionId, startAttempt: 1 })).toBe(true);
+    expect((await row()).build.kind).toBe("waiting");
+    await t.mutation(internal.sessions.expireStuckStart, { sessionId, startAttempt: 1 });
+    expect((await t.run((ctx) => ctx.db.get(sessionId)))?.status).toBe("closed");
+    expect(await t.mutation(internal.sessions.renewStart, { sessionId, startAttempt: 1 })).toBeNull();
+  });
+
   test("changed commands bring a new build, and chats use the old snapshot until it is there", async () => {
     const { t, cloudSnapshotId, row, chatEnds, newChat, cleaned, build } = await fixture();
     await newChat();
@@ -110,6 +165,57 @@ describe("repos that a person's computer prepares", () => {
     expect(target).toMatchObject(commands);
     expect(await newChat()).toBe("snap-2");
     expect(await cleaned()).toEqual(["container-of-snap-2", "snap-1"]);
+  });
+
+  test("a snapshot that an earlier Eva prepared in another way is built again without a new chat", async () => {
+    const { t, row, chatEnds, newChat, advance, cleaned, build } = await fixture();
+    await newChat();
+    await chatEnds();
+    await build("snap-1");
+    await cleaned();
+    await advance();
+    expect((await row()).build.kind).toBe("idle");
+
+    const { _id, ready } = await row();
+    if (!ready) throw new Error("nothing is ready");
+    await t.run((ctx) => ctx.db.patch(_id, { ready: { ...ready, fingerprint: "an-older-way:commands" } }));
+    await advance();
+    expect((await row()).build.kind).toBe("waiting");
+    await advance();
+    expect(await row()).toMatchObject({ build: { kind: "running" }, ready: { ref: "snap-1" } });
+  });
+
+  test("a snapshot that lacks something is built again after a day, not after a week", async () => {
+    const { t, row, chatEnds, newChat, build } = await fixture();
+    await newChat();
+    await chatEnds();
+    await build("snap-1");
+    const nextChatAfterTwoDays = async (warning?: string) => {
+      const { _id: id, ready } = await row();
+      if (!ready) throw new Error("No snapshot");
+      const builtAt = Date.now() - 2 * DAY_MS;
+      await t.run((ctx) => ctx.db.patch(id, { ready: { ...ready, builtAt, warning } }));
+      expect(await newChat()).toBe("snap-1");
+      return (await row()).build.kind;
+    };
+    expect(await nextChatAfterTwoDays()).toBe("idle");
+    expect(await nextChatAfterTwoDays("a start command failed")).toBe("waiting");
+  });
+
+  test("a computer updates its connector first, because the new one brings a new image", async () => {
+    const { t, computerId, sessionId, row, rows, chatEnds, newChat, advance } = await fixture();
+    const connector = (connectorVersion: string, refusedVersion?: string) =>
+      t.run((ctx) => ctx.db.patch(computerId, { connectorVersion, refusedVersion }));
+    await connector("old");
+    expect(await t.mutation(internal.computerSnapshots.holdFirstChat, { sessionId, startAttempt: 1 })).toBe(true);
+    expect(await rows()).toHaveLength(0);
+    await newChat();
+    await chatEnds();
+    await advance();
+    expect((await row()).build.kind).toBe("waiting");
+    await connector("old", COMPUTER_RUNNER_VERSION);
+    await advance();
+    expect((await row()).build.kind).toBe("running");
   });
 
   test("a computer builds one repo at a time", async () => {
@@ -166,6 +272,21 @@ describe("repos that a person's computer prepares", () => {
     expect((await row()).build.kind).toBe("failed");
   });
 
+  test("a build that failed is tried again at once when the app's commands changed", async () => {
+    const { t, cloudSnapshotId, row, chatEnds, newChat, advance } = await fixture();
+    await newChat();
+    await chatEnds();
+    await advance();
+    const { _id: id } = await row();
+    await t.mutation(internal.computerSnapshots.fail, { id, error: "a build command failed", tryAgain: false });
+    await newChat();
+    expect((await row()).build.kind).toBe("failed");
+
+    await t.run((ctx) => ctx.db.patch(cloudSnapshotId, { buildCommands: ["pnpm build --fixed"] }));
+    await newChat();
+    expect((await row()).build.kind).toBe("waiting");
+  });
+
   test("an app that the owner can no longer open is not built, and its snapshot goes", async () => {
     const { t, repoId, rows, chatEnds, newChat, advance, cleaned, build } = await fixture();
     await newChat();
@@ -182,6 +303,40 @@ describe("repos that a person's computer prepares", () => {
     await newChat();
     await advance();
     expect((await rows()).map(({ build: { kind } }) => kind)).not.toContain("running");
+  });
+
+  test("the owner sees how a copy differs from the cloud's, until both are the same again", async () => {
+    const { t, repoId, cloudSnapshotId, computerId, chatEnds, newChat, build } = await fixture();
+    const contents = (rows: number): PreparedContents => ({ tools: [], containers: [], tables: [{ name: "orders", rows }] });
+    const buildInCloud = async (name: string, rows: number, commands?: string) => {
+      const buildId = await t.run((ctx) =>
+        ctx.db.insert("snapshotBuilds", { repoSnapshotId: cloudSnapshotId, status: "running", triggeredBy: "manual", logs: "", startedAt: 0 }),
+      );
+      await t.mutation(internal.repoSnapshots.setSeededSnapshotName, {
+        buildId,
+        repoId,
+        seededSnapshotName: name,
+        seededFingerprint: commands ?? (await t.query(internal.repoSnapshots.getCurrentSeedFingerprint, { repoId })) ?? "",
+        contents: contents(rows),
+      });
+    };
+    const owner = t.withIdentity({ subject: OWNER });
+    const problem = async () => (await owner.query(api.computers.list, {}))[0]?.repos[0]?.problem;
+
+    await newChat();
+    await chatEnds();
+    await build("snap-1", contents(0));
+    expect(await problem()).toBeUndefined();
+    await buildInCloud("cloud-1", 500);
+    expect(await problem()).toBe("not the same as in the cloud: no data in orders");
+    await buildInCloud("cloud-2", 500, "other commands");
+    expect(await problem()).toBeUndefined();
+    await buildInCloud("cloud-3", 0);
+    expect(await problem()).toBeUndefined();
+
+    await buildInCloud("cloud-4", 500);
+    await owner.mutation(api.computers.remove, { computerId });
+    expect(await t.run((ctx) => ctx.db.query("preparedContents").collect())).toMatchObject([{ repoId, tables: [{ rows: 500 }] }]);
   });
 
   test("the owner sees the state on the computer, and removing the computer forgets it", async () => {

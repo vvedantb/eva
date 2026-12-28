@@ -66,7 +66,7 @@ export const submitNewWork = authMutation({
       return { sessionId, session: { id: sessionId, numId } };
     }
 
-    if (computerId !== undefined) {
+    if (computerId !== undefined || (await ctx.db.get(fields.repoId))?.computerId !== undefined) {
       throw new Error("Only a chat that runs now can use your computer");
     }
     if (draft) {

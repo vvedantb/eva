@@ -6,11 +6,12 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import {
   authQuery,
+  scopedListQuery,
   hasChatParentAccess,
   hasRepoAccess,
   hasSessionAccess,
   hasTaskAccess,
-  isOnSomeoneElsesComputer,
+  isPrivateToSomeoneElse,
 } from "../functions";
 import { entityVisible } from "../numId";
 import { firstUserMessagePreview } from "../_messages/preview";
@@ -27,16 +28,17 @@ import {
 } from "../validators";
 import { sessionValidator } from "./helpers";
 import {
-  filterStartedSessions,
+  listStartedSessions,
   isSessionArchived,
   listRepoSessionsByArchive,
 } from "./archive";
 import {
   chatTurnFlagsForRepos,
+  chatTurnFlagsForSessions,
   sessionIsExecuting,
 } from "../_chat/turnProjection";
 import { taskScheduledAt } from "../_agentTasks/runState";
-import { unreadLookupForList } from "../chatReads";
+import { POINT_READ_LIMIT, unreadLookupForList } from "../chatReads";
 import {
   findCoordinatorSession,
   activeStandaloneSessions,
@@ -94,6 +96,8 @@ const sessionListItemValidator = v.object({
   forkedFromSessionId: v.optional(v.id("sessions")),
   personal: sessionFields.personal,
   workStatus: sessionFields.workStatus,
+  computerId: sessionFields.computerId,
+  controlsComputer: sessionFields.controlsComputer,
   scheduledAt: v.optional(v.number()),
 });
 
@@ -110,6 +114,8 @@ function toSessionListItem(
     forkedFromSessionId: session.forkedFromSessionId,
     personal: session.personal,
     workStatus: session.workStatus,
+    computerId: session.computerId,
+    controlsComputer: session.controlsComputer,
     scheduledAt: taskScheduledAt(session),
     _id: session._id,
     _creationTime: session._creationTime,
@@ -201,17 +207,6 @@ async function gatherLinkedSessions(
   return rows;
 }
 
-function turnFlagsIncludingLinked(
-  db: DatabaseReader,
-  repoId: Id<"githubRepos">,
-  linked: ReadonlyArray<LinkedSession>,
-) {
-  return chatTurnFlagsForRepos(db, [
-    repoId,
-    ...linked.map((row) => row.session.repoId),
-  ]);
-}
-
 async function toSessionListItems(
   db: DatabaseReader,
   userId: Id<"users">,
@@ -231,7 +226,9 @@ async function toSessionListItems(
   ]);
   const rows = [...sessions, ...linked.map((row) => row.session)];
   const { openIds: openSessionIds, awaitingAnswerIds } =
-    await turnFlagsIncludingLinked(db, repoId, linked);
+    rows.length <= POINT_READ_LIMIT
+      ? await chatTurnFlagsForSessions(db, rows.map((session) => session._id))
+      : await chatTurnFlagsForRepos(db, rows.map((session) => session.repoId));
   const linkedFromBySession = new Map(
     linked.map((row) => [String(row.session._id), row.linkedFrom]),
   );
@@ -250,20 +247,18 @@ async function toSessionListItems(
   );
 }
 
-export const list = authQuery({
+export const list = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = filterStartedSessions(
-      await listRepoSessionsByArchive(ctx.db, args.repoId, ctx.userId, false),
-    );
+    const sessions = await listStartedSessions(ctx.db, args.repoId, ctx.userId);
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
   },
 });
 
 /** The viewer's own personal sessions that have not started, for the To Do section of the Work list. The Board holds the shared ones. */
-export const listTodo = authQuery({
+export const listTodo = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
@@ -298,7 +293,7 @@ export const listTodo = authQuery({
   },
 });
 
-export const listArchived = authQuery({
+export const listArchived = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
@@ -576,7 +571,7 @@ export const getByNumId = authQuery({
         q.eq("repoId", args.repoId).eq("numId", args.numId),
       )
       .first();
-    if (session && isOnSomeoneElsesComputer(session, ctx.userId)) return null;
+    if (session && isPrivateToSomeoneElse(session, ctx.userId)) return null;
     return entityVisible(session);
   },
 });

@@ -2,7 +2,7 @@ import { type api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { cn, Badge, Button } from "@vvedantb/ui";
-import { IconFileText } from "@tabler/icons-react";
+import { IconFileText } from "@vvedantb/ui/icons";
 import { SkillContentDialog } from "./SkillContentDialog";
 
 type Skill = FunctionReturnType<typeof api.repoSkills.listByRepo>[number];

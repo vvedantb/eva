@@ -1,5 +1,5 @@
 import { BulkActionBar, type BulkBarAction } from "@vvedantb/ui";
-import { IconTrash } from "@tabler/icons-react";
+import { IconTrash } from "@vvedantb/ui/icons";
 
 interface ProjectsBulkBarProps {
   isSelecting: boolean;

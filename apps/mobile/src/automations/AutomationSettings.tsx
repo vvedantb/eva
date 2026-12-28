@@ -2,6 +2,7 @@ import { api, DEFAULT_ISSUE_LABEL, normalizeAIModel, triggerHasEvent, USER_REPO_
 import { toPickerAccounts } from "@eva/shared";
 import {
   AUTO_MERGE_DESCRIPTION,
+  MAKE_VIDEO_DESCRIPTION,
   automationTriggerOf,
   createsTasks,
   describeCron,
@@ -14,7 +15,7 @@ import {
 } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { CRON_GUIDE_FIELDS, CRON_GUIDE_SYMBOLS, nextCronDate } from "@eva/shared/cronSchedule";
-import { IconCopy, IconTrash } from "@tabler/icons-react-native";
+import { IconCopy, IconTrash } from "@vvedantb/native-ui/icons";
 import { SettingsField, SettingsSection, SettingsStack } from "@vvedantb/native-ui/layout";
 import { Button, ConfirmDialog, Input, Textarea } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -148,7 +149,7 @@ function CustomSettings({
             onCheckedChange={(actionsEnabled) => commit({ actionsEnabled })}
           />
         ) : null}
-        <EmailRows automation={automation} commit={commit} />
+        <DeliveryRows automation={automation} commit={commit} />
       </SettingsSection>
       <ModelSection automation={automation} repo={repo} commit={commit} />
       <SettingsSection title="Delete automation" description="Permanently remove this automation and all its run history.">
@@ -234,7 +235,7 @@ function SystemSettings({
               onCheckedChange={(autoMerge) => commit({ autoMerge })}
             />
           ) : null}
-          {trigger.kind === "cron" ? <EmailRows automation={automation} commit={commit} /> : null}
+          {trigger.kind === "cron" ? <DeliveryRows automation={automation} commit={commit} /> : null}
         </SettingsSection>
       ) : null}
       <ModelSection automation={automation} repo={repo} commit={commit} />
@@ -266,7 +267,7 @@ function SystemSettings({
   );
 }
 
-function EmailRows({ automation, commit }: { automation: Automation; commit: (fields: Fields) => void }) {
+function DeliveryRows({ automation, commit }: { automation: Automation; commit: (fields: Fields) => void }) {
   return (
     <>
       <SwitchRow
@@ -283,6 +284,12 @@ function EmailRows({ automation, commit }: { automation: Automation; commit: (fi
           onCheckedChange={(review) => commit({ emailAutoSend: !review })}
         />
       ) : null}
+      <SwitchRow
+        title="Make a video"
+        description={MAKE_VIDEO_DESCRIPTION}
+        checked={automation.makeVideo === true}
+        onCheckedChange={(makeVideo) => commit({ makeVideo })}
+      />
     </>
   );
 }

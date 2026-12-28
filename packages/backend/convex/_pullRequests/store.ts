@@ -107,6 +107,15 @@ export async function findPrimaryPullRequest(
   db: DatabaseReader,
   owner: PrOwnerRef,
 ): Promise<Doc<"pullRequests"> | null> {
+  if (owner.kind === "session") {
+    return await db
+      .query("pullRequests")
+      .withIndex("by_session_primary", q =>
+        q.eq("owner.sessionId", owner.sessionId).eq("primary", true),
+      )
+      .order("desc")
+      .first();
+  }
   const rows = await listOwnerPullRequests(db, owner);
   return rows.find((row) => row.primary) ?? null;
 }
