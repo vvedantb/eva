@@ -39,7 +39,6 @@ interface RenameFormProps {
   noun: string;
   title: string;
   onSave: (title: string) => Promise<null>;
-  /** Suggests a title to fill the field with. Nothing saves until Save. */
   onRegenerate?: () => Promise<{ title: string }>;
 }
 
