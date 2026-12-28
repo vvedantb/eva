@@ -70,8 +70,6 @@ export {
   updateDeploymentStatus,
   applyGeneratedTitle,
   getTitleContext,
-  markTitleRegenerating,
-  applyRegeneratedTitle,
 } from "./_sessions/internal";
 
 export {

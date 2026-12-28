@@ -251,7 +251,7 @@ describe("chats on a person's own computer", () => {
           target: { kind: "session", sessionId: onComputer },
           branch: "mine",
         }),
-      () => teammate.action(api.textGen.regenerateSessionTitle, { sessionId: onComputer }),
+      () => teammate.action(api.textGen.suggestSessionTitle, { sessionId: onComputer }),
       () =>
         teammate.action(api.pty.connectPty, {
           owner: { kind: "session", sessionId: onComputer },

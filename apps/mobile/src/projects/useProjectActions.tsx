@@ -15,7 +15,6 @@ import {
   IconLayoutKanban,
   IconLink,
   IconPencil,
-  IconSparkles,
   IconTrash,
   IconUserPlus,
 } from "@vvedantb/native-ui/icons";
@@ -42,6 +41,7 @@ import { Text, type TextInput } from "react-native";
 import { WEB_URL } from "@/config";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
 import { useScheme } from "@/ui/theme";
+import { RegenerateTitleButton } from "@/ui/RegenerateTitleButton";
 import { useBoardAction } from "@/work/useBoardAction";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -82,7 +82,7 @@ export function useProjectActions({
   const unarchiveProject = useMutation(api.projects.unarchive);
   const setCompleted = useMutation(api.projects.setCompleted);
   const { boardActionOf, runBoardAction } = useBoardAction();
-  const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
+  const suggestTitle = useAction(api.textGen.suggestProjectTitle);
   const [renameTarget, setRenameTarget] = useState<ProjectMenuTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [isRenaming, setIsRenaming] = useState(false);
@@ -157,23 +157,6 @@ export function useProjectActions({
               close();
               setRenameValue(project.title);
               setRenameTarget(project);
-            }}
-          />
-        );
-      case "regenerateTitle":
-        return (
-          <SheetRow
-            key={action}
-            icon={IconSparkles}
-            title={labels.regenerateTitle}
-            onPress={() => {
-              close();
-              toast.loading("Regenerating title…", { id: "project-regenerate-title" });
-              regenerateTitle({ projectId: project._id }).then(
-                () => toast.dismiss("project-regenerate-title"),
-                (error: Error) =>
-                  toast.error(readableServerError(error, "Couldn't regenerate title"), { id: "project-regenerate-title" }),
-              );
             }}
           />
         );
@@ -299,6 +282,13 @@ export function useProjectActions({
             returnKeyType="done"
             selectTextOnFocus
           />
+          {renameTarget ? (
+            <RegenerateTitleButton
+              key={renameTarget._id}
+              onRegenerate={() => suggestTitle({ projectId: renameTarget._id })}
+              onTitle={setRenameValue}
+            />
+          ) : null}
           <DialogFooter>
             <Button variant="ghost" disabled={isRenaming} onPress={() => setRenameTarget(null)}>
               Cancel

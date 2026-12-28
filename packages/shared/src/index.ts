@@ -145,10 +145,6 @@ export {
   selectTagsByProbability,
   type TaskTag,
 } from "./taskTags";
-export {
-  TITLE_REGENERATION_STALE_MS,
-  isTitleRegenerating,
-} from "./sessionTitle";
 export { titleFromPrompt } from "./promptTitle";
 export {
   composerTraitFields,

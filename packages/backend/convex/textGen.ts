@@ -4,7 +4,6 @@ import { ActionCache } from "@convex-dev/action-cache";
 import { generateText } from "ai";
 import { FLEX_GATEWAY_PROVIDER_OPTIONS } from "@vvedantb/server/ai";
 import {
-  isTitleRegenerating,
   selectTagsByProbability,
   TASK_TAGS,
   TASK_TAG_DESCRIPTIONS,
@@ -130,13 +129,10 @@ export const generateOwnerTitle = internalAction({
 });
 
 /**
- * Re-titles a session from its whole conversation, on demand from the session
- * context menu. Unlike `generateSessionTitle` this overwrites a manual title —
- * the user asked for it — and runs while they wait, so failures surface as a
- * toast rather than being swallowed. The in-progress flag is cleared on every
- * exit so a crashed run cannot leave the action disabled.
+ * Suggests a title from a session's whole conversation, for the rename form.
+ * Saves nothing: the person saves it, or not.
  */
-export const regenerateSessionTitle = action({
+export const suggestSessionTitle = action({
   args: { sessionId: v.id("sessions") },
   returns: v.object({ title: v.string() }),
   handler: async (ctx, args): Promise<{ title: string }> => {
@@ -147,43 +143,16 @@ export const regenerateSessionTitle = action({
     });
     if (!context) throw new Error("Session not found");
     await assertActionSessionAccess(ctx, args.sessionId);
-    if (isTitleRegenerating(context.titleRegeneration, Date.now())) {
-      throw new Error("Title regeneration already running");
-    }
     const digest = buildTitleDigest(context.messages);
     if (!digest) throw new Error("Nothing to title yet");
-
-    await ctx.runMutation(internal.sessions.markTitleRegenerating, {
-      sessionId: args.sessionId,
-      startedAt: Date.now(),
-    });
-    let title: string;
-    try {
-      title = await generateRegeneratedTitle("session", context.title, digest);
-    } catch (error) {
-      await ctx.runMutation(internal.sessions.applyRegeneratedTitle, {
-        sessionId: args.sessionId,
-        previousTitle: context.title,
-        title: undefined,
-      });
-      throw error;
-    }
-    await ctx.runMutation(internal.sessions.applyRegeneratedTitle, {
-      sessionId: args.sessionId,
-      previousTitle: context.title,
-      title,
-    });
+    const title = await generateRegeneratedTitle("session", context.title, digest);
     if (!title) throw new Error("The model returned an empty title");
     return { title };
   },
 });
 
-/**
- * Re-titles a project from its description and coordinator chat, on demand
- * from the project menu, as `regenerateSessionTitle` does a session. Runs
- * while the user waits, so failures surface as a toast.
- */
-export const regenerateProjectTitle = action({
+/** As `suggestSessionTitle`, from a project's brief and coordinator chat. */
+export const suggestProjectTitle = action({
   args: { projectId: v.id("projects") },
   returns: v.object({ title: v.string() }),
   handler: async (ctx, args): Promise<{ title: string }> => {
@@ -205,11 +174,6 @@ export const regenerateProjectTitle = action({
     if (!digest) throw new Error("Nothing to title yet");
     const title = await generateRegeneratedTitle("project", context.title, digest);
     if (!title) throw new Error("The model returned an empty title");
-    await ctx.runMutation(internal._projects.title.applyRegeneratedTitle, {
-      projectId: args.projectId,
-      previousTitle: context.title,
-      title,
-    });
     return { title };
   },
 });

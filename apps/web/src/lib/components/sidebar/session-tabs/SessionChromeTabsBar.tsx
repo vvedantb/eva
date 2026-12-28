@@ -19,10 +19,9 @@ import {
   type ArchivedMenuGroup,
 } from "@/lib/components/sidebar/session-tabs/SessionTabsArchivedMenu";
 import {
-  SessionDialogs,
-  type SessionRenameTarget,
-} from "@/lib/components/sidebar/SessionDialogs";
-import type { SessionMarkDoneTarget } from "@/lib/components/sidebar/MarkDoneDialog";
+  MarkDoneDialog,
+  type SessionMarkDoneTarget,
+} from "@/lib/components/sidebar/MarkDoneDialog";
 import { SessionTabsNewMenu } from "@/lib/components/sidebar/session-tabs/SessionTabsNewMenu";
 import {
   SessionTabsOverflowMenu,
@@ -58,9 +57,6 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
     sectionSegments: ["/sessions"],
     repos,
   });
-  const [sessionToRename, setSessionToRename] =
-    useState<SessionRenameTarget | null>(null);
-  const [renameValue, setRenameValue] = useState("");
   const [sessionToMarkDone, setSessionToMarkDone] =
     useState<SessionMarkDoneTarget | null>(null);
 
@@ -150,10 +146,6 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
                   setGroupOpen(repo._id, open);
                 }}
                 hideWhenEmpty
-                onRenameRequest={(session) => {
-                  setSessionToRename({ session });
-                  setRenameValue(session.title);
-                }}
                 onMarkDoneRequest={(session, groupRepo) => {
                   const pathSegment = entityPathSegment(session);
                   if (!pathSegment) return;
@@ -189,13 +181,9 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
         </div>
       </div>
 
-      <SessionDialogs
-        renameTarget={sessionToRename}
-        renameValue={renameValue}
-        onRenameValueChange={setRenameValue}
-        onCloseRename={() => setSessionToRename(null)}
-        markDoneTarget={sessionToMarkDone}
-        onCloseMarkDone={() => setSessionToMarkDone(null)}
+      <MarkDoneDialog
+        target={sessionToMarkDone}
+        onClose={() => setSessionToMarkDone(null)}
       />
     </>
   );
