@@ -71,7 +71,6 @@ export function ProjectDetailHeaderActions({
     personal: project.personal,
     projectLead: project.projectLead,
     href: segment ? `${projectsPath}/${segment}` : undefined,
-    branchName: project.branchName,
     archived: isArchived,
     completed: project.completedAt !== undefined,
     onArchive: () => projectArchive.requestSingle(projectId, project.title),

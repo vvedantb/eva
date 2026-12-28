@@ -23,6 +23,7 @@ type ProjectMenuArgs = Omit<
   | "onLeadChange"
   | "onEdit"
 > & {
+  title: string;
   description?: string;
 };
 

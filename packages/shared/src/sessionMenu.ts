@@ -5,9 +5,7 @@ export type SessionMenuAction =
   | "rename"
   | "regenerateTitle"
   | "fork"
-  | "copyTitle"
   | "copyLink"
-  | "copyBranchName"
   | "commitPush"
   | "openPr"
   | "sendForReview"
@@ -36,10 +34,8 @@ export function sessionMenuActions(session: {
     "rename",
     "regenerateTitle",
     ...(session.controlsComputer ? [] : (["fork"] as const)),
-    "copyTitle",
     "copyLink",
   ];
-  if (showGit && session.branchName) main.push("copyBranchName");
   const pr: SessionMenuAction[] = [];
   if (session.hasUnpushedWork) pr.push("commitPush");
   if (showGit && session.prUrl) pr.push("openPr");

@@ -12,6 +12,7 @@ type TaskMenuArgs = Omit<
   TaskCardMenuItemsProps,
   "variant" | "onArchive" | "onMove"
 > & {
+  title: string;
   onRemoved?: () => void;
 };
 

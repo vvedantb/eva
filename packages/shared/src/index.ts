@@ -249,9 +249,7 @@ export { DONE_LABELS, sessionDoneCopy } from "./sessionDone";
 export {
   PROJECT_MENU_LABELS,
   projectCompletedFailure,
-  projectCopyActions,
   projectMenuActions,
-  type ProjectCopyAction,
   type ProjectMenuAction,
 } from "./projectMenu";
 export {

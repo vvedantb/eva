@@ -22,9 +22,7 @@ import {
 import { api, type Id } from "@eva/backend";
 import {
   PROJECT_MENU_LABELS,
-  projectCopyActions,
   projectMenuActions,
-  type ProjectCopyAction,
   type ProjectMenuAction,
 } from "@eva/shared";
 import { useAction } from "convex/react";
@@ -32,10 +30,7 @@ import type { FunctionReturnType } from "convex/server";
 import {
   IconArrowBackUp,
   IconCheck,
-  IconClipboard,
-  IconCopy,
   IconExternalLink,
-  IconGitBranch,
   IconLayoutKanban,
   IconLink,
   IconPencil,
@@ -54,7 +49,6 @@ export interface ProjectCardMenuItemsProps {
   variant: "context" | "dropdown";
   projectId: Id<"projects">;
   repoId: Id<"githubRepos">;
-  title: string;
   creatorId: Id<"users">;
   personal?: true;
   projectLead?: Id<"users">;
@@ -63,7 +57,6 @@ export interface ProjectCardMenuItemsProps {
   href?: string;
   showOpenInNewTab?: boolean;
   showPrActions?: boolean;
-  branchName?: string;
   onLeadChange: (value: string) => void;
   onEdit?: () => void;
   onRenameRequest?: () => void;
@@ -76,7 +69,6 @@ export function ProjectCardMenuItems({
   variant,
   projectId,
   repoId,
-  title,
   creatorId,
   personal,
   projectLead,
@@ -85,7 +77,6 @@ export function ProjectCardMenuItems({
   href,
   showOpenInNewTab = false,
   showPrActions = true,
-  branchName,
   onLeadChange,
   onEdit,
   onRenameRequest,
@@ -117,54 +108,6 @@ export function ProjectCardMenuItems({
   const groups = projectMenuActions({ archived, completed, boardAction });
 
   const hasPrGroup = showPrActions && prs.length > 0;
-
-  const copyItem = (action: ProjectCopyAction) => {
-    switch (action) {
-      case "copyTitle":
-        return (
-          <Item
-            key={action}
-            onSelect={() => {
-              void navigator.clipboard.writeText(title);
-            }}
-          >
-            <IconClipboard size={iconSize} />
-            {labels.copyTitle}
-          </Item>
-        );
-      case "copyLink":
-        return (
-          <Item
-            key={action}
-            onSelect={() => {
-              if (href) {
-                void navigator.clipboard.writeText(
-                  window.location.origin + href,
-                );
-              }
-            }}
-          >
-            <IconLink size={iconSize} />
-            {labels.copyLink}
-          </Item>
-        );
-      case "copyBranchName":
-        return (
-          <Item
-            key={action}
-            onSelect={() => {
-              if (!branchName) return;
-              void navigator.clipboard.writeText(branchName).then(() => {
-                toast.success("Branch name copied");
-              });
-            }}
-          >
-            <IconGitBranch size={iconSize} />
-            {labels.copyBranchName}
-          </Item>
-        );
-    }
-  };
 
   const item = (action: ProjectMenuAction) => {
     switch (action) {
@@ -248,7 +191,7 @@ export function ProjectCardMenuItems({
             {labels.reopen}
           </Item>
         );
-      case "copy":
+      case "copyLink":
         return (
           <Fragment key={action}>
             {showOpenInNewTab && href ? (
@@ -261,18 +204,18 @@ export function ProjectCardMenuItems({
                 Open in new tab
               </Item>
             ) : null}
-            <Sub>
-              <SubTrigger>
-                <IconCopy size={iconSize} />
-                {labels.copy}
-              </SubTrigger>
-              <SubContent>
-                {projectCopyActions({
-                  hasLink: href !== undefined,
-                  branchName,
-                }).map(copyItem)}
-              </SubContent>
-            </Sub>
+            {href ? (
+              <Item
+                onSelect={() => {
+                  void navigator.clipboard.writeText(
+                    window.location.origin + href,
+                  );
+                }}
+              >
+                <IconLink size={iconSize} />
+                {labels.copyLink}
+              </Item>
+            ) : null}
           </Fragment>
         );
       case "addToBoard":

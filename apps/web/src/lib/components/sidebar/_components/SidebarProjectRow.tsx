@@ -96,7 +96,6 @@ export function SidebarProjectRow({
     href: href ?? undefined,
     showOpenInNewTab: true,
     showPrActions: false,
-    branchName: project.branchName,
     archived: project.archivedAt !== undefined,
     completed: project.completedAt !== undefined,
     onArchive: () => projectArchive.requestSingle(project._id, project.title),

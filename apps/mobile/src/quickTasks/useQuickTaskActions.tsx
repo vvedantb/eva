@@ -4,7 +4,6 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { BOARD_COPY } from "@eva/shared/boardAction";
 import {
   IconArrowRight,
-  IconClipboard,
   IconFolder,
   IconLayoutKanban,
   IconLink,
@@ -97,27 +96,17 @@ export function useQuickTaskActions({
       })),
   );
 
-  const copyRows = (task: QuickTask) => (
-    <>
-      <SheetRow
-        icon={IconClipboard}
-        title="Copy title"
-        onPress={() => {
-          close();
-          void Clipboard.setStringAsync(task.title);
-        }}
-      />
-      <SheetRow
-        icon={IconLink}
-        title="Copy task link"
-        onPress={() => {
-          close();
-          const repo = repoOf(task);
-          const project = projects?.find((entry) => entry._id === task.projectId);
-          if (repo) void Clipboard.setStringAsync(`${WEB_URL}${taskWebPath(repo, task, project)}`);
-        }}
-      />
-    </>
+  const copyLinkRow = (task: QuickTask) => (
+    <SheetRow
+      icon={IconLink}
+      title="Copy link"
+      onPress={() => {
+        close();
+        const repo = repoOf(task);
+        const project = projects?.find((entry) => entry._id === task.projectId);
+        if (repo) void Clipboard.setStringAsync(`${WEB_URL}${taskWebPath(repo, task, project)}`);
+      }}
+    />
   );
 
   const body = (task: QuickTask) => {
@@ -140,7 +129,7 @@ export function useQuickTaskActions({
                   <MenuDivider />
                 </>
               ) : null}
-              {copyRows(task)}
+              {copyLinkRow(task)}
             </>
           );
         }
@@ -176,7 +165,7 @@ export function useQuickTaskActions({
               <SubmenuRow icon={IconArrowRight} title="Move to codebase" onPress={() => setPage("move")} />
             ) : null}
             <MenuDivider />
-            {copyRows(task)}
+            {copyLinkRow(task)}
             <MenuDivider />
             {boardActionOf(task) === "remove" ? (
               <SheetRow
