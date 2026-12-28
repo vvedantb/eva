@@ -19,13 +19,11 @@ import {
 import {
   IconArrowBackUp,
   IconCheck,
-  IconClipboard,
   IconCloudUpload,
   IconEye,
   IconFolder,
   IconFolderPlus,
   IconFolders,
-  IconGitBranch,
   IconGitFork,
   IconGitPullRequest,
   IconLayoutKanban,
@@ -84,9 +82,7 @@ export const SESSION_ACTION_ITEMS: Record<
   rename: { label: "Rename", icon: IconPencil },
   regenerateTitle: { label: "Regenerate title", icon: IconSparkles },
   fork: { label: "Fork session", icon: IconGitFork },
-  copyTitle: { label: "Copy title", icon: IconClipboard },
   copyLink: { label: "Copy link", icon: IconLink },
-  copyBranchName: { label: "Copy branch name", icon: IconGitBranch },
   openPr: { label: "Open PR", icon: IconGitPullRequest },
   sendForReview: { label: "Mark PR ready", icon: IconEye },
   commitPush: { label: "Commit & push", icon: IconCloudUpload },
@@ -188,16 +184,8 @@ export function useSessionActions({
           .catch((error: Error) => toast.error(error.message || "Couldn't fork session", { id: "session-fork" }));
         return;
       }
-      case "copyTitle":
-        void Clipboard.setStringAsync(target.title);
-        return;
       case "copyLink":
         void Clipboard.setStringAsync(`${WEB_URL}${target.webPath}`);
-        return;
-      case "copyBranchName":
-        if (target.branchName) {
-          void Clipboard.setStringAsync(target.branchName).then(() => toast.success("Branch name copied"));
-        }
         return;
       case "openPr": {
         const prs = prsOf(target);

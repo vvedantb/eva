@@ -18,7 +18,6 @@ import {
   DropdownMenuLabel,
   ConfirmSkipHint,
   skipConfirmTitle,
-  toast,
 } from "@vvedantb/ui";
 import { type Id, api } from "@eva/backend";
 import { archiveCopy } from "@eva/shared";
@@ -27,10 +26,7 @@ import type { FunctionReturnType } from "convex/server";
 import {
   IconTrash,
   IconArrowRight,
-  IconClipboard,
-  IconCopy,
   IconExternalLink,
-  IconGitBranch,
   IconGitPullRequest,
   IconLayoutKanban,
   IconLink,
@@ -57,7 +53,6 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 export interface TaskCardMenuItemsProps {
   variant: "context" | "dropdown";
   id: Id<"sessions">;
-  title: string;
   status: TaskStatus;
   href?: string;
   showOpenInNewTab?: boolean;
@@ -76,7 +71,6 @@ export interface TaskCardMenuItemsProps {
 export function TaskCardMenuItems({
   variant,
   id,
-  title,
   status,
   href,
   showOpenInNewTab = false,
@@ -107,7 +101,6 @@ export function TaskCardMenuItems({
     taskPrs.length === 0
       ? projects?.find((project) => project._id === projectId)?.prUrl
       : undefined;
-  const branchName = taskPrs[0]?.headBranch;
 
   const canRun = status === "todo" && runFacts?.hasRuns === false;
   const StatusIcon = statusConfig[status].icon;
@@ -210,46 +203,16 @@ export function TaskCardMenuItems({
           Open in new tab
         </Item>
       ) : null}
-      <Sub>
-        <SubTrigger>
-          <IconCopy size={iconSize} />
-          Copy
-        </SubTrigger>
-        <SubContent>
-          <Item
-            onSelect={() => {
-              void navigator.clipboard.writeText(title);
-            }}
-          >
-            <IconClipboard size={iconSize} />
-            Title
-          </Item>
-          {href ? (
-            <Item
-              onSelect={() => {
-                void navigator.clipboard.writeText(
-                  window.location.origin + href,
-                );
-              }}
-            >
-              <IconLink size={iconSize} />
-              Link
-            </Item>
-          ) : null}
-          {branchName ? (
-            <Item
-              onSelect={() => {
-                void navigator.clipboard.writeText(branchName).then(() => {
-                  toast.success("Branch name copied");
-                });
-              }}
-            >
-              <IconGitBranch size={iconSize} />
-              Branch name
-            </Item>
-          ) : null}
-        </SubContent>
-      </Sub>
+      {href ? (
+        <Item
+          onSelect={() => {
+            void navigator.clipboard.writeText(window.location.origin + href);
+          }}
+        >
+          <IconLink size={iconSize} />
+          Copy link
+        </Item>
+      ) : null}
 
       {hasPrGroup ? (
         <>

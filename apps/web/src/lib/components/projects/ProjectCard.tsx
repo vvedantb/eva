@@ -56,7 +56,6 @@ interface ProjectCardProps {
   userId: Id<"users">;
   title: string;
   description?: string;
-  branchName?: string;
   numId?: number;
   createdAt: number;
   accentColor: string;
@@ -87,7 +86,6 @@ export function ProjectCard({
   userId,
   title,
   description,
-  branchName,
   numId,
   createdAt,
   accentColor,
@@ -120,7 +118,6 @@ export function ProjectCard({
     projectLead,
     href,
     showOpenInNewTab: true,
-    branchName,
     archived,
     completed,
     onArchive,

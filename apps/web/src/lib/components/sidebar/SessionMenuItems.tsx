@@ -28,11 +28,8 @@ import {
 import {
   IconArrowBackUp,
   IconCheck,
-  IconClipboard,
-  IconCopy,
   IconExternalLink,
   IconEye,
-  IconGitBranch,
   IconGitFork,
   IconLayoutKanban,
   IconLink,
@@ -112,7 +109,6 @@ export function SessionMenuItems({
   const forkSession = useAction(api.sandbox.forkSession);
   const simpleGitDetails = useSimpleViewPart("gitDetails");
   const hideGitDetails = simpleGitDetails || session.controlsComputer === true;
-  const branchName = hideGitDetails ? undefined : session.branchName;
   const prUrl = hideGitDetails ? undefined : session.prUrl;
   const prs = useOwnerPullRequests({ kind: "session", sessionId: session._id });
   const { boardAction, run: runBoardAction } = useBoardAction(
@@ -191,42 +187,14 @@ export function SessionMenuItems({
           )}
         </Item>
       ) : null}
-      <Sub>
-        <SubTrigger>
-          <IconCopy size={iconSize} />
-          Copy
-        </SubTrigger>
-        <SubContent>
-          <Item
-            onSelect={() => {
-              void navigator.clipboard.writeText(session.title);
-            }}
-          >
-            <IconClipboard size={iconSize} />
-            Title
-          </Item>
-          <Item
-            onSelect={() => {
-              void navigator.clipboard.writeText(window.location.origin + href);
-            }}
-          >
-            <IconLink size={iconSize} />
-            Link
-          </Item>
-          {branchName ? (
-            <Item
-              onSelect={() => {
-                void navigator.clipboard.writeText(branchName).then(() => {
-                  toast.success("Branch name copied");
-                });
-              }}
-            >
-              <IconGitBranch size={iconSize} />
-              Branch name
-            </Item>
-          ) : null}
-        </SubContent>
-      </Sub>
+      <Item
+        onSelect={() => {
+          void navigator.clipboard.writeText(window.location.origin + href);
+        }}
+      >
+        <IconLink size={iconSize} />
+        Copy link
+      </Item>
       {hasPrGroup ? <Separator /> : null}
       <PrActionsSubmenus variant={variant} prs={prs} />
       {showOpenPr ? (

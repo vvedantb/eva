@@ -88,9 +88,8 @@ export function ChatHeader({
     leadingItems,
     sessionItems(sessionMain.filter(isEdit)),
     [
-      ...sessionItems(sessionMain.filter((action) => action === "copyTitle")),
       { label: "Copy link", icon: IconLink, onSelect: onCopyLink },
-      ...sessionItems(sessionMain.filter((action) => !isEdit(action) && action !== "copyTitle")),
+      ...sessionItems(sessionMain.filter((action) => !isEdit(action))),
       { label: "Open on web", icon: IconExternalLink, onSelect: onOpenWeb },
     ],
     ...sessionRest.map(sessionItems),
