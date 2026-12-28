@@ -222,12 +222,12 @@ export const advance = internalMutation({
       byComputer.set(row.computerId, group);
     }
     const now = Date.now();
+    const sweepMayBeIncomplete = rows.length === MAX_ROWS;
     const scopes = new Map<Id<"users">, ReturnType<typeof inboxScopeFor>>();
     const due = await Promise.all([...byComputer].map(async ([computerId, snapshots]) => {
       const computer = await ctx.db.get(computerId);
       if (!computer || isComputerOffline(computer, now) || computer.setup?.kind !== "ready") return null;
-      // A capped sweep may have missed a pending row for this computer.
-      if (rows.length === MAX_ROWS || snapshots.some(row => needsMaintenance(row, now))) return computerId;
+      if (sweepMayBeIncomplete || snapshots.some(row => needsMaintenance(row, now))) return computerId;
       const access = scopes.get(computer.userId) ?? inboxScopeFor(ctx.db, computer.userId);
       scopes.set(computer.userId, access);
       const scope = await access;

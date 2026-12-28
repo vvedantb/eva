@@ -162,12 +162,15 @@ mock.module("../convex/_sandbox/factory", () => ({
   getSandboxClient: () => client,
 }));
 const realResolver = { ...EnvVarResolver };
+async function sandboxCredentials() {
+  if (vercel.credentialsRevoked) throw new Error("Vercel token revoked");
+  return credentials;
+}
+
 mock.module("../convex/envVarResolver", () => ({
   ...realResolver,
-  resolveSandboxCredentials: async () => {
-    if (vercel.credentialsRevoked) throw new Error("Vercel token revoked");
-    return { credentials, sandboxEnvVars: {} };
-  },
+  resolveSandboxCredentialsOnly: sandboxCredentials,
+  resolveSandboxCredentials: async () => ({ credentials: await sandboxCredentials(), sandboxEnvVars: {} }),
   tryResolveSandboxCredentials: async () => ({
     ok: true,
     credentials,
@@ -295,10 +298,14 @@ test(
   TIMEOUT_MS,
 );
 
+function bashTempDir(prefix: string) {
+  return mkdtempSync(join(tmpdir(), prefix)).replaceAll("\\", "/");
+}
+
 describe("a poll of the seed run", () => {
   const poll = async (files: Record<string, string>) => {
     const f = await fixture();
-    const dir = mkdtempSync(join(tmpdir(), "seed-poll-"));
+    const dir = bashTempDir("seed-poll-");
     for (const [name, text] of Object.entries(files)) {
       writeFileSync(join(dir, name), text);
     }
@@ -380,7 +387,7 @@ describe("a command that fails while an app is prepared", () => {
       },
       onComputer,
     );
-    const dir = mkdtempSync(join(tmpdir(), "startup-retry-"));
+    const dir = bashTempDir("startup-retry-");
     writeFileSync(join(dir, "bg-cmd-0.sh"), `echo start >> ${dir}/starts\n${database}\n`);
     writeFileSync(join(dir, "bg-0.exit"), "1\n");
     writeFileSync(join(dir, "bg-0.log"), "database start failed\n");
@@ -448,7 +455,7 @@ describe("a command that fails while an app is prepared", () => {
     async () => {
       for (const onComputer of [true, false]) {
         const script = await writeScript({ stopCommands: ["exit 1"] }, onComputer);
-        const dir = mkdtempSync(join(tmpdir(), "stop-fails-"));
+        const dir = bashTempDir("stop-fails-");
         const end = script.slice(script.indexOf("( exit 1 )")).replaceAll("/tmp/", `${dir}/`);
         Bun.spawnSync(["bash", "-c", end]);
         expect(existsSync(join(dir, ".seedrun-done"))).toBe(onComputer);

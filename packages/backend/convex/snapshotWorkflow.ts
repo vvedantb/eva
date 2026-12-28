@@ -93,8 +93,6 @@ export const pollSnapshotBatch = workflow.define({
   handler: pollBatch,
 });
 
-/** Each delayed step replays its workflow's journal. Keep short waits in the parent
- * and give long waits bounded journals. Existing builds replay their original steps. */
 async function waitForCompletion(
   step: WorkflowCtx,
   target: Infer<typeof pollTarget>,
