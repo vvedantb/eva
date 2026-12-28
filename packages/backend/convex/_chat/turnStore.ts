@@ -92,24 +92,26 @@ export async function findLatestTurn(
   );
 }
 
-const TURNS_READ_FOR_LAST_ANSWER = 10;
-
 /**
  * True when the chat's last answer came from another sandbox than its present one.
  * An agent's memory of a chat is in the sandbox, so this agent does not have it.
+ * A command such as /goal goes to the agent bare, without the note about this, so
+ * its turn does not count.
  */
 export async function memoryIsInAnotherSandbox(
   ctx: QueryCtx,
   chatId: Id<"sessionChats">,
   sandboxId: string | undefined,
 ): Promise<boolean> {
-  const closed = await ctx.db
+  const newestFirst = ctx.db
     .query("turns")
     .withIndex("by_entity_open", (q) => q.eq("entityId", chatId).eq("open", false))
-    .order("desc")
-    .take(TURNS_READ_FOR_LAST_ANSWER);
-  const answeredIn = closed.find((turn) => turn.state === "done")?.sandboxId;
-  return answeredIn !== undefined && answeredIn !== sandboxId;
+    .order("desc");
+  for await (const turn of newestFirst) {
+    if (turn.state !== "done" || turn.promptKind === "command") continue;
+    return turn.sandboxId !== undefined && turn.sandboxId !== sandboxId;
+  }
+  return false;
 }
 
 /**
@@ -184,7 +186,7 @@ export async function openTurn(
     askedBy: params.askedBy,
     askedInPerson: params.askedInPerson ?? false,
     steeredBy: params.steeredBy,
-    promptKind: turnPromptKind(params.prompt),
+    promptKind: turnPromptKind(params.prompt, params.model),
     daemonPromptId: params.daemonPrompt === undefined
       ? undefined
       : await ctx.db.insert("daemonTurnPrompts", { prompt: params.daemonPrompt }),
@@ -293,7 +295,7 @@ export async function acquireTurnLease(
   await ctx.db.patch(turn._id, {
     state,
     leaseGeneration,
-    promptKind: turn.promptKind ?? turnPromptKind(turn.prompt),
+    promptKind: turn.promptKind ?? turnPromptKind(turn.prompt, turn.model),
     prompt: undefined,
     leaseExpiresAt: turnLeaseExpiry({
       state,

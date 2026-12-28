@@ -15,6 +15,6 @@
 ## Decisions
 
 - The agent reads the messages itself. Eva does not paste them into the prompt: a long chat would fill it.
-- The note comes until one answer is complete in the new container, so a first turn that fails does not lose it.
+- The note comes until one answer is complete in the new container, so a first turn that fails does not lose it. A command such as `/goal` does not count, because it goes to the agent without the note.
 - The time stays 48 hours.
 - When a container disappears without Eva's action, Eva sees it only after it made the prompt. The note is then missing in that turn.

@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import schema from "../convex/schema";
 import type { Id } from "../convex/_generated/dataModel";
 import type { MutationCtx } from "../convex/_generated/server";
+import { turnPromptKind } from "../convex/_chat/turnPrompt";
 import { buildSessionPrompt } from "../convex/_sessions/sessionPrompt";
 import { insertStandaloneSession } from "./_helpers/sessions";
 import { modules } from "./_helpers/convexModules";
@@ -216,7 +217,7 @@ test("a chat whose sandbox was deleted gets all rules again and is told to read 
     });
     await ctx.db.patch(sessionId, { sandboxId: "old" });
     const chatId = await ctx.db.insert("sessionChats", { sessionId, repoId, userId });
-    const answer = async (sandboxId: string, state: "done" | "error") => {
+    const answer = async (sandboxId: string, state: "done" | "error", asked = "next ask") => {
       const { coordinatorContext } = await prompt(ctx, chatId);
       await ctx.db.insert("turns", {
         entityId: chatId,
@@ -228,6 +229,7 @@ test("a chat whose sandbox was deleted gets all rules again and is told to read 
         leaseExpiresAt: 1,
         leaseGeneration: 1,
         model: MODEL,
+        promptKind: turnPromptKind(asked, MODEL),
         sandboxId,
         repoId,
       });
@@ -256,7 +258,8 @@ test("a chat whose sandbox was deleted gets all rules again and is told to read 
     await expectStartOver();
     await ctx.db.patch(sessionId, { sandboxId: "new" });
     await expectStartOver();
-    await answer("new", "error");
+    for (let turn = 0; turn < 12; turn += 1) await answer("new", "error");
+    await answer("new", "done", "/goal all tests pass");
     await expectStartOver();
 
     await answer("new", "done");
