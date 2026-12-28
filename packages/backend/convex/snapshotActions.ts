@@ -9,6 +9,7 @@ import {
   resolveSandboxCredentialsOnly,
   resolveSeedOnlyEnvVars,
   tryResolveSandboxCredentials,
+  visibleSandboxApps,
 } from "./envVarResolver";
 import {
   backgroundLaunchLine,
@@ -1054,15 +1055,14 @@ export const auditSandboxSecurity = internalAction({
     const deployment = resolveConvexDeploymentSlug();
     if (!deployment) throw new Error("Cannot identify sandbox deployment");
     const projects = new Set<string>();
-    const repoIds = await ctx.runQuery(internal.sandboxCleanup.listVisibleGithubRepoIds, {});
     let checked = 0;
     let drift = 0;
     let staged = 0;
     let failures = 0;
-    for (const repoId of repoIds) {
+    for await (const app of visibleSandboxApps(ctx)) {
       let stage = "credentials";
       try {
-        const credentials = await resolveSandboxCredentialsOnly(ctx, repoId);
+        const credentials = await resolveSandboxCredentialsOnly(ctx, app);
         const client = getSandboxClient(credentials);
         if (projects.has(client.accountKey)) continue;
         stage = "inventory";
@@ -1077,7 +1077,7 @@ export const auditSandboxSecurity = internalAction({
         }
         projects.add(client.accountKey);
       } catch {
-        console.error("[sandbox-security] audit unavailable", { repoId, stage });
+        console.error("[sandbox-security] audit unavailable", { repoId: app.repoId, stage });
         failures++;
       }
     }

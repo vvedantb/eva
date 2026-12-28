@@ -1,7 +1,7 @@
 import { requiredEnv } from "@vvedantb/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { StorageReader } from "convex/server";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { authQuery, hasTeamAccess, userCanAccessRepo } from "../functions";
 import {
@@ -198,27 +198,64 @@ export const findAccessibleIdByOwnerAndName = authQuery({
   },
 });
 
-/** One cached read for provider selection. Only encrypted provider entries leave the query. */
+const sandboxSettingsValidator = v.object({
+  sandboxSize: githubRepoFields.sandboxSize,
+  sandboxProvider: githubRepoFields.sandboxProvider,
+  rootDirectory: githubRepoFields.rootDirectory,
+  entries: v.array(v.object({ key: v.string(), value: v.string() })),
+});
+
+function sandboxSettings(
+  repo: Doc<"githubRepos"> | null,
+  team: Doc<"teamEnvVars"> | null,
+  local: Doc<"repoEnvVars"> | null,
+) {
+  return {
+    sandboxSize: repo?.sandboxSize,
+    sandboxProvider: repo?.sandboxProvider,
+    rootDirectory: repo?.rootDirectory,
+    entries: [...(team?.vars ?? []), ...(local?.vars ?? [])]
+      .filter(({ key }) => VERCEL_KEYS.includes(key) || isSandboxProviderKey(key))
+      .map(({ key, value }) => ({ key, value })),
+  };
+}
+
 export const getSandboxSettings = internalQuery({
   args: { repoId: v.id("githubRepos") },
-  returns: v.object({
-    sandboxSize: githubRepoFields.sandboxSize,
-    sandboxProvider: githubRepoFields.sandboxProvider,
-    rootDirectory: githubRepoFields.rootDirectory,
-    entries: v.array(v.object({ key: v.string(), value: v.string() })),
-  }),
+  returns: sandboxSettingsValidator,
   handler: async (ctx, { repoId }) => {
     const [repo, local] = await Promise.all([ctx.db.get(repoId), findRepoEnvVarDoc(ctx.db, repoId)]);
     const teamId = repo && await teamForKeys(ctx.db, repo);
     const team = teamId ? await findTeamEnvVarDoc(ctx.db, teamId) : null;
-    return {
-      sandboxSize: repo?.sandboxSize,
-      sandboxProvider: repo?.sandboxProvider,
-      rootDirectory: repo?.rootDirectory,
-      entries: [...(team?.vars ?? []), ...(local?.vars ?? [])]
-        .filter(({ key }) => VERCEL_KEYS.includes(key) || isSandboxProviderKey(key))
-        .map(({ key, value }) => ({ key, value })),
-    };
+    return sandboxSettings(repo, team, local);
+  },
+});
+
+const SWEEP_APPS_PER_PAGE = 5;
+const sweepPage = v.object({
+  apps: v.array(v.object({ repoId: v.id("githubRepos"), settings: sandboxSettingsValidator })),
+  next: v.union(v.string(), v.null()),
+});
+export type SweepPage = Infer<typeof sweepPage>;
+
+export const visibleSandboxApps = internalQuery({
+  args: { cursor: v.union(v.string(), v.null()) },
+  returns: sweepPage,
+  handler: async (ctx, { cursor }) => {
+    const result = await ctx.db.query("githubRepos")
+      .withIndex("by_computer_hidden", q => q.eq("computerId", undefined).lt("hidden", true))
+      .paginate({ cursor, numItems: SWEEP_APPS_PER_PAGE });
+    const teams = new Map<Id<"teams">, ReturnType<typeof findTeamEnvVarDoc>>();
+    const apps = await Promise.all(result.page.map(async repo => {
+      const { _id: repoId, teamId } = repo;
+      if (teamId && !teams.has(teamId)) teams.set(teamId, findTeamEnvVarDoc(ctx.db, teamId));
+      const [local, team] = await Promise.all([
+        findRepoEnvVarDoc(ctx.db, repoId),
+        teamId ? teams.get(teamId) : null,
+      ]);
+      return { repoId, settings: sandboxSettings(repo, team ?? null, local) };
+    }));
+    return { apps, next: result.isDone ? null : result.continueCursor };
   },
 });
 

@@ -55,6 +55,31 @@ test("sandbox settings return only provider credentials, with repo entries last"
     { key: "VERCEL_TOKEN", value: "local" },
     { key: "BOAT_API_KEY", value: "provider" },
   ]);
+  const page = await t.query(internal.githubRepos.visibleSandboxApps, { cursor: null });
+  expect(page.apps).toEqual([{ repoId, settings }]);
+});
+
+test("sweep pages include every visible app once and skip computers and hidden apps", async () => {
+  const t = convexTest(schema, modules);
+  const visible = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", {});
+    const computerId = await db.insert("computers", {
+      userId, name: "computer", tokenHash: "hash", sealedToken: "sealed", createdAt: 0,
+    });
+    const app = { owner: "example", installationId: 1 };
+    await db.insert("githubRepos", { ...app, name: "computer", computerId });
+    await db.insert("githubRepos", { ...app, name: "hidden", hidden: true });
+    const ids = [];
+    for (let i = 0; i < 7; i++) {
+      ids.push(await db.insert("githubRepos", { ...app, name: String(i), hidden: i === 0 ? false : undefined }));
+    }
+    return ids;
+  });
+  const first = await t.query(internal.githubRepos.visibleSandboxApps, { cursor: null });
+  expect(first.next).not.toBeNull();
+  const last = await t.query(internal.githubRepos.visibleSandboxApps, { cursor: first.next });
+  expect(last.next).toBeNull();
+  expect([...first.apps, ...last.apps].map(app => app.repoId).sort()).toEqual(visible.sort());
 });
 
 describe("selectVercelCredentials", () => {

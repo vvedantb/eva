@@ -3,7 +3,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
-import { resolveSandboxCredentialsOnly } from "./envVarResolver";
+import { resolveSandboxCredentialsOnly, visibleSandboxApps } from "./envVarResolver";
 import { getSandboxClient } from "./_sandbox/factory";
 import { foreignSandboxDeployment } from "./_sandbox/tags";
 import { errorMessage } from "@vvedantb/server";
@@ -20,17 +20,13 @@ export const run = internalAction({
     );
     if (mode === "off") return null;
 
-    const repoIds = await ctx.runQuery(
-      internal.sandboxCleanup.listVisibleGithubRepoIds,
-      {},
-    );
     const now = Date.now();
     const projectsSeen = new Set<string>();
     const running = new Set<string>();
-    for (const repoId of repoIds) {
+    for await (const app of visibleSandboxApps(ctx)) {
       try {
         const client = getSandboxClient(
-          await resolveSandboxCredentialsOnly(ctx, repoId),
+          await resolveSandboxCredentialsOnly(ctx, app),
         );
         if (projectsSeen.has(client.accountKey)) continue;
         projectsSeen.add(client.accountKey);
@@ -42,7 +38,7 @@ export const run = internalAction({
         }
       } catch (error) {
         console.warn(
-          `[sandboxLeakSweep] skip repo=${repoId}: ${errorMessage(error)}`,
+          `[sandboxLeakSweep] skip repo=${app.repoId}: ${errorMessage(error)}`,
         );
       }
     }

@@ -4,3 +4,4 @@
 - Computers skip checks for settled snapshots when the owner's current access list covers every repository.
 - Snapshot preparation reads setup commands together and loads only the provider credentials needed to operate an existing sandbox.
 - Repository discovery for MCP tools and hosted artifacts checks for environment keys while listing the repositories a person can access.
+- The sandbox cleanup and policy checks load visible apps in small batches and reuse shared team settings within each batch.

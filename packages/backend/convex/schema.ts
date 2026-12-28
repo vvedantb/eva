@@ -175,6 +175,7 @@ const schema = defineSchema({
     .index("by_repo_and_finishedAt", ["repoId", "finishedAt"]),
 
   githubRepos: defineTable(githubRepoFields)
+    .index("by_computer_hidden", ["computerId", "hidden"])
     .index("by_github_id", ["githubId"])
     .index("by_installation", ["installationId"])
     .index("by_owner_and_name", ["owner", "name"])

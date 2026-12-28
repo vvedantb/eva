@@ -1,4 +1,5 @@
 import type { GenericActionCtx } from "convex/server";
+import type { SweepPage } from "./_githubRepos/queries";
 import type { DataModel, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { decryptCredentialMap } from "./_envVars/encryptedEntries";
@@ -171,14 +172,28 @@ export async function resolveVercelCredentialsForRepo(
   return { token, teamId, projectId };
 }
 
+type SandboxApp = SweepPage["apps"][number];
+
+export async function* visibleSandboxApps(ctx: GenericActionCtx<DataModel>) {
+  let cursor: string | null = null;
+  do {
+    const page: SweepPage = await ctx.runQuery(internal.githubRepos.visibleSandboxApps, { cursor });
+    yield* page.apps;
+    cursor = page.next;
+  } while (cursor !== null);
+}
+
 async function resolveSandboxAccess(
   ctx: GenericActionCtx<DataModel>,
-  repoId: Id<"githubRepos">,
+  app: Id<"githubRepos"> | SandboxApp,
 ): Promise<{
   credentials: SandboxCredentials;
   credentialRepoId: Id<"githubRepos">;
 }> {
-  const repo = await ctx.runQuery(internal.githubRepos.getSandboxSettings, { repoId });
+  const repoId = typeof app === "string" ? app : app.repoId;
+  const repo = typeof app === "string"
+    ? await ctx.runQuery(internal.githubRepos.getSandboxSettings, { repoId })
+    : app.settings;
   const own = await decryptCredentialMap(repo.entries);
   const { credentialRepoId, selected } = await selectVercelCredentialsForRepo(
     ctx, repoId, own, repo.rootDirectory,
@@ -242,9 +257,9 @@ export async function tryResolveSandboxCredentials(
  */
 export async function resolveSandboxCredentialsOnly(
   ctx: GenericActionCtx<DataModel>,
-  repoId: Id<"githubRepos">,
+  app: Id<"githubRepos"> | SandboxApp,
 ): Promise<SandboxCredentials> {
-  return (await resolveSandboxAccess(ctx, repoId)).credentials;
+  return (await resolveSandboxAccess(ctx, app)).credentials;
 }
 
 /**

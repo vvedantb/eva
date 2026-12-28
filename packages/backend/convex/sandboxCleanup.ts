@@ -196,22 +196,3 @@ export const listGithubRepoIds = internalQuery({
     return repos.filter(isApp).map((repo) => repo._id);
   },
 });
-
-/**
- * Repo ids the leak sweep lists Vercel VMs for. Hidden apps are skipped: they
- * start no sandboxes, and often have no Vercel project of their own, so the
- * credential lookup only fails. A VM in a Vercel project a visible sibling
- * shares is still found through that sibling.
- */
-export const listVisibleGithubRepoIds = internalQuery({
-  args: {},
-  returns: v.array(v.id("githubRepos")),
-  handler: async (ctx) => {
-    const repos = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("githubRepos")
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
-    return repos.filter((repo) => isApp(repo) && repo.hidden !== true).map((repo) => repo._id);
-  },
-});
