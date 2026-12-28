@@ -35,6 +35,7 @@ The shadcn class names still work: `bg-primary` is the brand, `text-muted-foregr
 
 - Cards and surfaces are tone only (no `shadow-sm`). Floating overlays (dialogs, popovers, menus, tooltips, toasts) use `smooth-shadow-ring-*` from `shadow-plugin` — one continuous edge, never `border` + `shadow` on the same element.
 - Non-modal overlays (popover, menu, tooltip, hover-card, select) use light glass (`bg-popover/95 backdrop-blur-md`) and Radix `origin-(--radix-*-transform-origin)`. Modal dialogs stay opaque with a scrim.
+- One-field forms use FieldPopover; dialogs are for deletes, merges and longer forms.
 
 **Layout & surface colors**
 
