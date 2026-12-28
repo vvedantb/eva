@@ -57,7 +57,7 @@ import {
 } from "../_queues/usageLimitReset";
 import { findOpenChatQuestion } from "../pendingQuestions";
 import { requestSessionSandboxStart, requestSessionSandboxStop } from "../_sessions/sandbox";
-import { isComputerOffline } from "@eva/shared/computerProtocol";
+import { COMPUTER_OFFLINE_MS, isComputerOffline } from "@eva/shared/computerProtocol";
 import { buildSessionPrompt } from "../_sessions/sessionPrompt";
 import { sessionOwner } from "../_sessions/owner";
 import {
@@ -517,10 +517,16 @@ const sessionChatQueueConfig: ChatQueueConfig<
   activityParentId: ({ session }) => String(session._id),
   sandboxState: ({ session }) => sandboxStateFromStatus(session.status),
   wakeSandbox: (ctx, { session }) => requestSessionSandboxStart(ctx, session),
-  restedOnAwayMachine: async (ctx, { session }) => {
+  restedOnAwayMachine: async (ctx, { session, chat }) => {
     const computer = session.computerId && (await ctx.db.get(session.computerId));
     if (!computer || !isComputerOffline(computer, Date.now())) return false;
-    if (!(await hasOpenChatTurn(ctx.db, session._id))) await requestSessionSandboxStop(ctx, session._id);
+    if (await hasOpenChatTurn(ctx.db, session._id)) {
+      await ctx.scheduler.runAfter(COMPUTER_OFFLINE_MS, internal._queues.helpers.drainQueueQuietly, {
+        parentId: chat._id,
+      });
+    } else {
+      await requestSessionSandboxStop(ctx, session._id);
+    }
     return true;
   },
   backgroundAgents: ({ chat }, ctx) => chatAgents(ctx.db, chat),

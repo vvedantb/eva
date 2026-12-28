@@ -18,5 +18,5 @@
 
 ## Decisions
 
-- A start that fails because the computer is away looks once more after 70 seconds. A longer break counts as offline, and then the computer's next heartbeat starts the chat.
+- A start that fails because the computer is away looks once more after 70 seconds. A longer break counts as offline, and then the computer's next heartbeat starts the chat. While another tab of the chat works, a waiting message looks again every 70 seconds.
 - Eva knows that a computer is away 70 seconds after its last heartbeat. A message sent to an awake chat before that can still end with an error.

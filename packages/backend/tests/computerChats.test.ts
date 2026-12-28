@@ -580,6 +580,28 @@ describe("chats on a person's own computer", () => {
 
     const afterTurn = internal._queues.helpers.drainQueueAfterBackgroundAgents;
     const forSession = { parentId: onComputer };
+    const otherTurn = await t.run((ctx) =>
+      ctx.db.insert("turns", {
+        entityId: chatId,
+        sessionId: onComputer,
+        streamingEntityId: String(chatId),
+        state: "running",
+        open: true,
+        turnStartedAt: Date.now(),
+        leaseExpiresAt: Date.now() + 60_000,
+        leaseGeneration: 1,
+        model: "claude:sonnet",
+        repoId,
+      }),
+    );
+    await t.mutation(afterTurn, { parentId: secondTab });
+    expect(await status()).toBe("active");
+    const laterLooks = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(laterLooks.map(({ name, args }) => [name, args[0]])).toEqual([
+      ["_queues/helpers:drainQueueQuietly", { parentId: secondTab }],
+    ]);
+    await t.run((ctx) => ctx.db.delete(otherTurn));
+
     await t.mutation(afterTurn, { parentId: secondTab });
     expect(await status()).toBe("stopping");
     await t.run((ctx) => ctx.db.patch(onComputer, { status: "closed" }));
