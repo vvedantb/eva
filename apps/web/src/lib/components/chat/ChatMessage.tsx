@@ -5,6 +5,7 @@ import {
   formatModelDisplayLabel,
   Message as AIMessage,
   MessageContent,
+  ProviderIcon,
   toast,
   tokenTransition,
   Markdown,
