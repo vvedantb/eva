@@ -6,20 +6,19 @@ import {
   internalQuery,
 } from "./_generated/server";
 import { isEntityDeleted } from "./numId";
-import { SANDBOX_DELETE_GRACE_MS } from "./_sandbox/deleteGrace";
+import { SANDBOX_DELETE_GRACE_MS, SANDBOX_DELETE_STAGGER_MS } from "./_sandbox/deleteGrace";
 import {
   READ_PAGE_SIZE,
   pagedReader,
   readAllPages,
 } from "./_shared/readLimits";
 import {
-  clearDeletedSessionSandbox,
+  deleteSessionSandbox,
   isSessionArchived,
   sessionDeleteAfter,
 } from "./_sessions/archive";
 
 const SWEEP_BATCH_SIZE = 16;
-const DELETE_STAGGER_MS = 2000;
 
 function pastGrace(
   now: number,
@@ -49,14 +48,9 @@ export const maybeDeleteSessionSandbox = internalMutation({
     const deleteAfter = sessionDeleteAfter(session);
     if (deleteAfter === undefined) return null;
     if (Date.now() < deleteAfter) return null;
-    if (!session.sandboxId) return null;
     if (session.status !== "closed") return null;
 
-    await ctx.scheduler.runAfter(0, internal.sandbox.deleteSandbox, {
-      sandboxId: session.sandboxId,
-      repoId: session.repoId,
-    });
-    await clearDeletedSessionSandbox(ctx, session);
+    await deleteSessionSandbox(ctx, session);
     return null;
   },
 });
@@ -102,13 +96,7 @@ export const sweepDeadSandboxes = internalMutation({
         continue;
       }
 
-      const sandboxId = session.sandboxId;
-      await ctx.scheduler.runAfter(
-        staggerIndex * DELETE_STAGGER_MS,
-        internal.sandbox.deleteSandbox,
-        { sandboxId, repoId: session.repoId },
-      );
-      await clearDeletedSessionSandbox(ctx, session);
+      await deleteSessionSandbox(ctx, session, staggerIndex * SANDBOX_DELETE_STAGGER_MS);
       deleted += 1;
       staggerIndex += 1;
     }

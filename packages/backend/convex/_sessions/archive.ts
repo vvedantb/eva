@@ -75,12 +75,15 @@ async function reopensOnMessage(
   return project?.archivedAt === undefined && project?.completedAt !== undefined;
 }
 
-export async function clearDeletedSessionSandbox(
+/** Deletes the sandbox of a deleted or done chat with its files. The chat itself stays. */
+export async function deleteSessionSandbox(
   ctx: MutationCtx,
-  session: Doc<"sessions">,
+  { _id, sandboxId, repoId, archive }: Doc<"sessions">,
+  delayMs = 0,
 ): Promise<void> {
-  const { archive } = session;
-  await ctx.db.patch(session._id, {
+  if (!sandboxId) return;
+  await ctx.scheduler.runAfter(delayMs, internal.sandbox.deleteSandbox, { sandboxId, repoId });
+  await ctx.db.patch(_id, {
     sandboxId: undefined,
     archive: archive && { archivedAt: archive.archivedAt },
   });

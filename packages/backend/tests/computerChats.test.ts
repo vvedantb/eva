@@ -3,7 +3,14 @@ import { computerOfflineMessage } from "../convex/_computers/offline";
 import presence from "@convex-dev/presence/test";
 import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { COMPUTER_OFFLINE_MS, NEW_COMPUTER_NAME, hashComputerToken } from "@eva/shared/computerProtocol";
+import {
+  COMPUTER_OFFLINE_MS,
+  NEW_COMPUTER_NAME,
+  hashComputerToken,
+  sealForComputer,
+  type ComputerReply,
+} from "@eva/shared/computerProtocol";
+import { encryptValue } from "../convex/encryption";
 import { computerRoom, livePlace, type RunPlace } from "@eva/shared/computers";
 import { z } from "zod";
 import { withoutHiddenChats } from "../convex/mcp/privateChats";
@@ -134,6 +141,32 @@ describe("chats on a person's own computer", () => {
     await owner.mutation(api.computers.remove, { computerId });
     await t.action(internal.sandbox.deleteSandbox, target);
     expect(await tries()).toEqual([target]);
+  });
+
+  test("a delete that the computer's Docker refuses is tried again later", async () => {
+    vi.useRealTimers();
+    process.env.ENCRYPTION_KEY ??= "0".repeat(64);
+    const { t, repoId, computerId, sandboxId } = await fixture();
+    const sealedToken = await encryptValue(TOKEN);
+    await t.run((ctx) => ctx.db.patch(computerId, { sealedToken, lastSeenAt: Date.now() }));
+    const target = { sandboxId, repoId };
+    const attempt = async (reply: ComputerReply) => {
+      const deletion = t.action(internal.sandbox.deleteSandbox, target);
+      const waiting = async () => await t.run((ctx) => ctx.db.query("computerCommands").first());
+      let command = await waiting();
+      while (!command) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        command = await waiting();
+      }
+      await t.mutation(api.computers.claim, { token: TOKEN, id: command._id });
+      const sealed = await sealForComputer(TOKEN, reply);
+      await t.mutation(api.computers.answer, { token: TOKEN, id: command._id, reply: sealed });
+      await deletion;
+      const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+      return jobs.filter(({ name }) => name === "sandbox:deleteSandbox").map(({ args }) => args[0]);
+    };
+    expect(await attempt({ kind: "gone" })).toEqual([]);
+    expect(await attempt({ kind: "failed", message: "device or resource busy" })).toEqual([target]);
   });
 
   test("a teammate opens the cloud chat but cannot see, open or drive the computer one", async () => {
@@ -295,6 +328,69 @@ describe("chats on a person's own computer", () => {
       { title: "Local", computerName: "hp" },
     ]);
     expect(await awake(teammate)).toEqual([{ title: "Cloud", computerName: undefined }]);
+  });
+
+  test("free up space deletes the files of deleted and done chats only, and only for the owner", async () => {
+    const { t, owner, teammate, ownerId, repoId, computerId, onComputer } = await fixture();
+    const add = (title: string, numId: number, state: { deletedAt?: number; archive?: { archivedAt: number; sandboxDeleteAfter?: number } }) =>
+      t.run((ctx) =>
+        insertStandaloneSession(ctx.db, {
+          repoId,
+          userId: ownerId,
+          createdBy: ownerId,
+          status: "closed",
+          title,
+          numId,
+          computerId,
+          sandboxId: `computer_${computerId}_eva-${numId}`,
+          ...state,
+        }),
+      );
+    const deleted = await add("Deleted", 3, { deletedAt: 1, archive: { archivedAt: 1, sandboxDeleteAfter: Date.now() + 1e9 } });
+    const done = await add("Finished", 4, { archive: { archivedAt: 1, sandboxDeleteAfter: Date.now() + 1e9 } });
+    const reopened = await add("Opened again", 5, { archive: { archivedAt: 1 } });
+    const listed = async () => await owner.query(api.computers.finishedChats, { computerId });
+    expect((await listed()).map(({ title, state }) => [title, state])).toEqual([
+      ["Opened again", "done"],
+      ["Finished", "done"],
+      ["Deleted", "deleted"],
+    ]);
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(reopened, { archive: undefined });
+      for (let numId = 100; numId < 300; numId++) {
+        await insertStandaloneSession(ctx.db, {
+          repoId,
+          userId: ownerId,
+          createdBy: ownerId,
+          status: "closed",
+          title: "Cleared long ago",
+          numId,
+          computerId,
+          archive: { archivedAt: 1 },
+        });
+      }
+    });
+    const sessionIds = [deleted, done, reopened, onComputer];
+    expect(await teammate.query(api.computers.finishedChats, { computerId })).toEqual([]);
+    await expect(teammate.mutation(api.computers.freeSpace, { computerId, sessionIds })).rejects.toThrow();
+    const sandbox = t.withIdentity({ subject: OWNER, issuer: SANDBOX_JWT_ISSUER });
+    await expect(sandbox.mutation(api.computers.freeSpace, { computerId, sessionIds })).rejects.toThrow("sandbox");
+    expect(await listed()).toHaveLength(2);
+
+    await owner.mutation(api.computers.freeSpace, { computerId, sessionIds });
+    expect(await listed()).toEqual([]);
+    const left = await t.run((ctx) => Promise.all(sessionIds.map((id) => ctx.db.get(id))));
+    expect(left.map((session) => session?.sandboxId)).toEqual([
+      undefined,
+      undefined,
+      `computer_${computerId}_eva-5`,
+      `computer_${computerId}_eva-1`,
+    ]);
+    const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(
+      scheduled.filter(({ name }) => name.includes("deleteSandbox")).map(({ args }) => args[0].sandboxId).sort(),
+    ).toEqual([`computer_${computerId}_eva-3`, `computer_${computerId}_eva-4`]);
   });
 
   test("a heartbeat reports use and version, and one from an older connector still counts", async () => {

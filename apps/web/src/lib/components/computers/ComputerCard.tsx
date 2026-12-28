@@ -28,6 +28,7 @@ import {
   IconChevronDown,
   IconDeviceLaptop,
   IconDots,
+  IconEraser,
   IconPencil,
   IconPlayerStop,
   IconStar,
@@ -50,6 +51,7 @@ export function ComputerCard({
   now,
   index,
   onRename,
+  onFreeSpace,
   onRemove,
 }: {
   computer: Computer;
@@ -58,6 +60,7 @@ export function ComputerCard({
   now: number;
   index: number;
   onRename: () => void;
+  onFreeSpace: () => void;
   onRemove: () => void;
 }) {
   const setDefault = useMutation(api.computers.setDefault);
@@ -114,6 +117,10 @@ export function ComputerCard({
               >
                 <DefaultIcon size={14} />
                 {isDefault ? COMPUTER_COPY.clearDefault : COMPUTER_COPY.makeDefault}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onFreeSpace}>
+                <IconEraser size={14} />
+                {COMPUTER_COPY.freeSpace}
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={onRemove}>
                 <IconTrash size={14} />
