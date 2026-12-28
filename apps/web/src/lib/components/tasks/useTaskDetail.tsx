@@ -58,6 +58,10 @@ function useTaskDetailQueries(taskId: Id<"sessions">) {
     hasActiveRun,
     hasRuns,
     isArchived,
+    canRestore:
+      task?.deletedAt !== undefined &&
+      project !== undefined &&
+      project?.archivedAt === undefined,
     projects,
     taskSession,
     ...deriveTaskRowFields(task, repoForTask, taskSession.sandbox),

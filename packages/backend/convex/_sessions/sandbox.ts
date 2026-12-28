@@ -13,6 +13,7 @@ import {
 } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
+  assertTaskNotArchived,
   authMutation,
   getSessionWithAccess,
 } from "../functions";
@@ -100,6 +101,7 @@ export const startSandbox = authMutation({
       args.sessionId,
       ctx.userId,
     );
+    await assertTaskNotArchived(ctx.db, session);
     const blocked = await previewBlockedError(ctx.db, session);
     if (blocked) throw blocked;
     await requestSessionSandboxStart(ctx, session);

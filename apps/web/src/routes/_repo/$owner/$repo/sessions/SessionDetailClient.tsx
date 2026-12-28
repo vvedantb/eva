@@ -162,6 +162,7 @@ export function SessionDetailClient({
     return withHeader(<CenteredSpinner label="Opening chat" />);
   }
 
+  const isDeleted = session.deletedAt !== undefined;
   const chatPanel = (
     <ChatPanel
       key={activeChat._id}
@@ -215,7 +216,7 @@ export function SessionDetailClient({
                 activeTab={activeSandboxTab}
                 onTabChange={onSandboxTabChange}
                 onStartSandbox={
-                  isSandboxStopping || isPending !== false
+                  isDeleted || isSandboxStopping || isPending !== false
                     ? undefined
                     : () => {
                         void handleSandboxToggle("start");
@@ -226,7 +227,7 @@ export function SessionDetailClient({
                   status: session.status,
                   sandboxId: session.sandboxId,
                   sandboxError: session.sandboxError,
-                  canStart: session.archive === undefined,
+                  canStart: !isDeleted && session.archive === undefined,
                   isBusy: false,
                 })}
                 collapsed={rightPanelCollapsed}

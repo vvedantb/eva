@@ -184,6 +184,7 @@ export interface ChatBodyProps {
   isExecuting: boolean;
   isInputDisabled: boolean;
   isArchived?: boolean;
+  archivedBar?: React.ReactNode;
   placeholder: string;
   emptyStateTitle: string;
   emptyStateDescription?: string;
@@ -263,6 +264,7 @@ function ChatBodyInner({
   isExecuting,
   isInputDisabled,
   isArchived,
+  archivedBar,
   placeholder,
   emptyStateTitle,
   emptyStateDescription = "",
@@ -1172,7 +1174,7 @@ function ChatBodyInner({
           <AssistantCiteToolbar chatParentId={chatParentId} />
         )}
       </Conversation>
-      {isArchived ? null : (
+      {isArchived ? archivedBar : (
         <AnimatePresence mode="wait" initial={false}>
           {dockedQuestions ? (
             <m.div

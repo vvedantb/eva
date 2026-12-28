@@ -251,6 +251,7 @@ export function ThreadComposer({ rootId, repoId }: { rootId: string; repoId: Id<
       .catch(() => toast.error(COPY.replyFailed, { id: "thread-reply" }))
       .finally(() => setPhase("editing"));
   };
+  if (thread?.canReply === false) return null;
   return (
     <>
     {request && composer.text === "" ? (

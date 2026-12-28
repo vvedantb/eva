@@ -253,7 +253,7 @@ export {
   draftPrompt,
   draftsAfterRemove,
 } from "./draftVisibility";
-export { archiveCopy, type ArchivableKind } from "./archive";
+export { archiveCopy, deletedChatFilesLine, type ArchivableKind } from "./archive";
 export {
   asProjectTaskSource,
   chatSourceKindLabel,

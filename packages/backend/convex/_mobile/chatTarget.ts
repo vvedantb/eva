@@ -124,13 +124,11 @@ export async function resolveMobileChat(
     const repo = await db.get(session.repoId);
     if (!repo) return null;
     const archived =
-      project === null
-        ? undefined
+      project !== null && project.archivedAt !== undefined
+        ? "project"
         : session.deletedAt !== undefined
           ? "task"
-          : project.archivedAt !== undefined
-            ? "project"
-            : undefined;
+          : undefined;
     const seed = work && project ? await chatSeedSettings(db, { kind: "work", session: work }) : null;
     const sandboxActive = session.status === "active";
     return {
@@ -143,7 +141,7 @@ export async function resolveMobileChat(
         repoId: repo._id,
         parentId: chat._id,
         target: chat._id,
-        canReply: session.deletedAt === undefined && archived === undefined,
+        canReply: archived === undefined,
         archived,
         model: chat.lastModel ?? seed?.model,
         providerAccountId: chat.providerAccountId,

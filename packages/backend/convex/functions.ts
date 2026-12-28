@@ -378,18 +378,25 @@ export function assertProjectNotArchived(project: { archivedAt?: number }): void
 }
 
 /**
- * Refuses an edit to a deleted work session, or to one of an archived project
- * (a project archives as one unit). Every mutation that edits work calls this.
+ * Why a work session is read-only: it is deleted, or its project is archived
+ * (a project archives as one unit). Undefined when it can be edited.
  */
+export async function taskReadOnlyReason(
+  db: GenericDatabaseReader<DataModel>,
+  session: Pick<Doc<"sessions">, "deletedAt" | "projectId">,
+): Promise<string | undefined> {
+  if (session.deletedAt !== undefined) return archiveCopy("task").readOnly;
+  const project = session.projectId ? await db.get(session.projectId) : null;
+  return project && isEntityArchived(project) ? archiveCopy("project").readOnly : undefined;
+}
+
+/** Refuses an edit to a read-only work session. Every mutation that edits work calls this. */
 export async function assertTaskNotArchived(
   db: GenericDatabaseReader<DataModel>,
   session: Pick<Doc<"sessions">, "deletedAt" | "projectId">,
 ): Promise<void> {
-  if (session.deletedAt !== undefined) {
-    throw new ConvexError(archiveCopy("task").readOnly);
-  }
-  const project = session.projectId ? await db.get(session.projectId) : null;
-  if (project) assertProjectNotArchived(project);
+  const reason = await taskReadOnlyReason(db, session);
+  if (reason !== undefined) throw new ConvexError(reason);
 }
 
 export async function getProjectWithAccess(

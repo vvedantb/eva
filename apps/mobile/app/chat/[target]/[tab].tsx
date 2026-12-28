@@ -82,6 +82,7 @@ import { formatDuration } from "@eva/shared/duration";
 import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
+import { DeletedChatBar } from "@/chat/DeletedChatBar";
 import { MessageReactions } from "@/chat/MessageReactions";
 import { ThreadSummary } from "@/chat/ThreadSummary";
 import { ForwardedAttachments, ForwardedTaskMedia, SystemLines, TaskThreadLine } from "@/chat/UpdateFold";
@@ -429,7 +430,7 @@ export default function ChatScreen() {
     });
   }
   const controlsComputer = sessionTask.kind === "task" && sessionTask.task.controlsComputer === true;
-  const openPreviewPage = controlsComputer ? undefined : chatPreviewOpener(chat);
+  const openPreviewPage = controlsComputer || chat.archived ? undefined : chatPreviewOpener(chat);
   if (openPreviewPage) {
     leadingMenu.push({
       label: "Open preview",
@@ -464,12 +465,12 @@ export default function ChatScreen() {
         onStop={stopTurn}
         leadingItems={leadingMenu}
         usage={<UsageButton chat={chat} />}
-        sandbox={pendingTask ? undefined : <SandboxControl sandbox={sandbox} working={working} />}
+        sandbox={pendingTask || chat.archived ? undefined : <SandboxControl sandbox={sandbox} working={working} />}
         subtitle={
           projectTask ? <ProjectTaskFacts task={projectTask} /> : computer ? <ChatComputerBadge computer={computer} /> : undefined
         }
         sessionMenu={
-          sessionTarget
+          sessionTarget && !chat.archived
             ? {
                 groups: sessionActions
                   .actionsFor(sessionTarget)
@@ -972,6 +973,8 @@ function ChatDock({
       {conflicts.dialog}
       {merging.dialog}
     </View>
+  ) : chat.session && chat.archived === "task" ? (
+    <DeletedChatBar sessionId={chat.session.id} />
   ) : (
     <View>
       <Text variant="muted" className="px-4 pb-8 pt-3 text-center" style={textColor(scheme, "muted")}>

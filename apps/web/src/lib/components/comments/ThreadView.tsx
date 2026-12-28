@@ -190,17 +190,19 @@ export function ThreadView({
           <ConversationScrollButton resetKey={rootId} />
         </Conversation>
       )}
-      <div className="shrink-0 p-3 pt-0">
-        <ReplyComposer
-          key={rootId}
-          repoId={repoId}
-          placeholder={PREVIEW_COMMENTS_COPY.threadReplyPlaceholder}
-          request={comment ? previewCommentRequest(comment, thread?.posts ?? []) : null}
-          onSend={(content, attachments) =>
-            reply({ rootId, content, attachments, steer: isPreviewCommentCancel(content) })
-          }
-        />
-      </div>
+      {thread?.canReply === false ? null : (
+        <div className="shrink-0 p-3 pt-0">
+          <ReplyComposer
+            key={rootId}
+            repoId={repoId}
+            placeholder={PREVIEW_COMMENTS_COPY.threadReplyPlaceholder}
+            request={comment ? previewCommentRequest(comment, thread?.posts ?? []) : null}
+            onSend={(content, attachments) =>
+              reply({ rootId, content, attachments, steer: isPreviewCommentCancel(content) })
+            }
+          />
+        </div>
+      )}
     </>
   );
 }
