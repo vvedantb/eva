@@ -86,7 +86,6 @@ const TOGGLES = [
   { key: "thinkingEnabled", trait: "thinkingToggle", label: "Thinking" },
 ] as const;
 
-/** Only for a toggle both models offer: losing it with a model change is not a switch. */
 function toggleLines(from: Picks, to: Picks): string[] {
   const before = from.traits;
   const after = to.traits;
@@ -98,7 +97,6 @@ function toggleLines(from: Picks, to: Picks): string[] {
   ).map(({ key, label }) => `${label} turned ${after[key] ? "on" : "off"}`);
 }
 
-/** Older rows name the account without its id: the same name keeps the id already seen. */
 function accountOf(message: SentMessage, previous: Account | undefined): Account | undefined {
   const label = message.credentialSourceLabel;
   if (!label) return previous;
@@ -106,7 +104,6 @@ function accountOf(message: SentMessage, previous: Account | undefined): Account
   return { id: message.credentialAccountId ?? seen, label };
 }
 
-/** The label is the account owner's first name, so two accounts of one person share it. */
 function accountLine(from: Account | undefined, to: Account | undefined): string | undefined {
   if (!from || !to) return undefined;
   const same = from.id !== undefined && to.id !== undefined ? from.id === to.id : from.label === to.label;

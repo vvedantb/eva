@@ -1250,7 +1250,6 @@ export const messageFields = {
   credentialAccountId: v.optional(v.id("userProviderAccounts")),
   model: v.optional(aiModelValidator),
   reasoningLevel: v.optional(reasoningLevelValidator),
-  /** The menu toggles a person's message ran with. Absent on older rows: unknown. */
   runTraits: v.optional(
     v.object({ thinkingEnabled: v.boolean(), use1mContext: v.boolean(), fastMode: v.boolean() }),
   ),

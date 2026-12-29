@@ -106,7 +106,6 @@ export type TaskEventDescription = {
 
 export function describeTaskEvent(event: TaskEventRow): TaskEventDescription {
   if (event.field === "pr") {
-    // `oldValue` is the PR number. Rows without one only ever said merged or closed.
     const number = event.oldValue ? `${event.oldValue} ` : "";
     return { actor: undefined, action: `PR ${number}${event.newValue ?? "closed"}`, from: undefined, to: undefined };
   }
