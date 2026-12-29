@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { DatabaseWriter, MutationCtx } from "../_generated/server";
 import { syncSessionReview } from "../_sessions/review";
+import { syncBoardTags } from "./boardTags";
 
 type CloseState = Pick<
   Doc<"sessions">,
@@ -51,20 +52,47 @@ function doneProject(session: Pick<Doc<"sessions">, "workStatus" | "deletedAt" |
   return session.workStatus === "done" && session.deletedAt === undefined ? session.projectId : undefined;
 }
 
+/** Keep one small row for the in-progress work shown in project lists. */
+export async function projectActivityFor(
+  db: DatabaseWriter,
+  session: Doc<"sessions">,
+  previous?: Doc<"sessions">,
+) {
+  const { _id: sessionId, projectId, projectActivityId, numId, prState, review } = session;
+  if (!projectId || session.workStatus !== "in_progress" || session.deletedAt !== undefined || session.controlsComputer) {
+    if (projectActivityId) await db.delete(projectActivityId);
+    return undefined;
+  }
+  const row = { sessionId, projectId, numId, prState, review };
+  if (!projectActivityId) return db.insert("projectTaskActivity", row);
+  if (
+    previous?.projectId !== projectId ||
+    previous.numId !== numId ||
+    previous.prState !== prState ||
+    previous.review !== review
+  ) {
+    await db.patch(projectActivityId, row);
+  }
+  return projectActivityId;
+}
+
 /**
- * Use for changes that can add or remove a completed task from a project.
- * Read the current row because a retry or reopen may already have changed it in this mutation.
+ * Keep project totals and board tags in sync. Pass an id if earlier writes may
+ * have changed the task in this mutation.
  */
 export async function patchTaskState(
   ctx: MutationCtx,
-  id: Id<"sessions">,
+  current: Id<"sessions"> | Doc<"sessions">,
   patch: Partial<Doc<"sessions">>,
 ): Promise<void> {
-  const session = await ctx.db.get(id);
+  const session = typeof current === "string" ? await ctx.db.get(current) : current;
   if (!session) throw new Error("Session not found");
+  const next = { ...session, ...patch };
   const before = doneProject(session);
-  const after = doneProject({ ...session, ...patch });
-  await ctx.db.patch(id, patch);
+  const after = doneProject(next);
+  const projectActivityId = await projectActivityFor(ctx.db, next, session);
+  await ctx.db.patch(session._id, { ...patch, projectActivityId });
+  await syncBoardTags(ctx.db, session, next);
   if (before === after) return;
   await Promise.all([before, after].map(async projectId => {
     if (!projectId) return;

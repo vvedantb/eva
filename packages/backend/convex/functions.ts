@@ -21,7 +21,7 @@ import {
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { requireCurrentUserId, userAuth } from "./_auth/currentUser";
-import { isPersonCalling } from "./_auth/sandboxIdentity";
+import { isPersonCalling, isSandboxIdentity } from "./_auth/sandboxIdentity";
 import { readerFor, writerFor } from "./_auth/computerControl";
 import { assertNotInMaintenance } from "./maintenance";
 import type {
@@ -495,7 +495,11 @@ export const scopedListQuery = customQuery(query, customCtx(async (ctx) => {
     ? await ctx.db.query("inboxScopes").withIndex("by_clerk", q => q.eq("clerkId", identity.subject)).unique()
     : null;
   const userId = scope?.userId ?? await requireCurrentUserId(ctx);
-  return { db: await readerFor(ctx), userId, scope };
+  const db = await readerFor(ctx);
+  const person = !isSandboxIdentity(identity);
+  const canAccessRepo = async (repoId: Id<"githubRepos">) =>
+    (person && scope?.repoIds.includes(repoId)) || hasRepoAccess(db, repoId, userId);
+  return { db, userId, scope, person, canAccessRepo };
 }));
 
 /**

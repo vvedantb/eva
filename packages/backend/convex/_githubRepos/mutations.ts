@@ -10,7 +10,7 @@ import {
   hasTeamAccess,
   requireTeamOwner,
 } from "../functions";
-import { normalizePath } from "../repoUtils";
+import { deleteRepoRow, normalizePath } from "../repoUtils";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   aiModelValidator,
@@ -151,8 +151,7 @@ async function insertRepo(
     );
     if (rootEntry) {
       await getRepoWithAccess(ctx.db, rootEntry._id, userId);
-      await ctx.db.delete(rootEntry._id);
-      await invalidateRepoInboxes(ctx, rootEntry);
+      await deleteRepoRow(ctx, rootEntry);
     }
   }
 
@@ -167,6 +166,7 @@ async function insertRepo(
     defaultBaseBranch: "staging",
     ...(args.hidden === true ? { hidden: true } : {}),
   });
+  await ctx.db.insert("repoTaskTags", { repoId, counts: [] });
   if (args.hidden === true) return repoId;
   await invalidateRepoInboxes(ctx, { teamId, connectedBy: userId });
   await ctx.scheduler.runAfter(0, internal._evaConfig.sync.syncEvaConfig, {

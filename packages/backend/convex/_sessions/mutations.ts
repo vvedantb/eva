@@ -40,6 +40,7 @@ import {
 } from "../repoGroups";
 import { insertSessionRepos } from "./insertRepos";
 import { normalizeTaskTags } from "../_agentTasks/helpers";
+import { syncBoardTags } from "../_agentTasks/boardTags";
 import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
@@ -121,10 +122,9 @@ export async function createSession(
           ctx.userId,
         );
   const linkedRepoIds = args.linkedRepoIds ?? group?.linkedRepoIds ?? [];
-  const linkedRepos: Array<Doc<"githubRepos">> = [];
-  for (const linkedRepoId of linkedRepoIds) {
-    linkedRepos.push(await getRepoWithAccess(ctx.db, linkedRepoId, ctx.userId));
-  }
+  const linkedRepos = await Promise.all(
+    linkedRepoIds.map(id => getRepoWithAccess(ctx.db, id, ctx.userId)),
+  );
   if (linkedRepos.length > 0) {
     assertValidRepoGroupMembers(repo, linkedRepos);
   }
@@ -192,6 +192,7 @@ export async function createSession(
   await ctx.db.insert("agentTaskRunSummaries", { sessionId, repoId: args.repoId });
   const created = await ctx.db.get(sessionId);
   if (!created) throw new Error("Session was not created");
+  await syncBoardTags(ctx.db, undefined, created);
   const mainChat = await ensureMainChat(ctx, created, {
     providerAccountId,
     provider: getAIModelProvider(model),

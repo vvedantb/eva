@@ -270,6 +270,9 @@ export async function syncOwnerPrSummary(
   }
   if (owner.kind === "session") {
     await ctx.db.patch(owner.sessionId, summary);
+    if ("projectActivityId" in doc && doc.projectActivityId && doc.prState !== summary.prState) {
+      await ctx.db.patch(doc.projectActivityId, { prState: summary.prState });
+    }
     await reconcileTaskCloseTimes(ctx, owner.sessionId);
   } else {
     await ctx.db.patch(owner.projectId, summary);

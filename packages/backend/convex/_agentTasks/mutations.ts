@@ -76,7 +76,7 @@ async function moveWorkToRepo(
   if (isLiveSandboxStatus(session.status) || (await taskHasRun(ctx.db, session._id))) {
     throw new ConvexError("A session that has run stays in its repo.");
   }
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session, {
     repoId,
     numId: await allocateNumId(ctx.db, repoId, "sessions"),
   });
@@ -130,7 +130,7 @@ export const update = authMutation({
         ? await getProjectWithAccess(ctx.db, args.projectId, ctx.userId)
         : null;
     if (targetProject) assertProjectNotArchived(targetProject);
-    await ctx.db.patch(args.id, buildTaskUpdates(args));
+    await patchTaskState(ctx, args.repoId !== undefined ? args.id : session, buildTaskUpdates(args));
     if (args.projectId === null && session.projectId !== undefined) {
       await retagTaskLogs(ctx.db, session, undefined);
       await taskLeavesProject(ctx, args.id, session.projectId);

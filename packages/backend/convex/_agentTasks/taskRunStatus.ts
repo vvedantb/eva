@@ -7,6 +7,7 @@ import { loadWorkSession } from "../_sessions/record";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findMainChat } from "../_sessionChats/helpers";
 import { recordTaskRun } from "./taskRuns";
+import { patchTaskState } from "./closeTimes";
 
 export type TaskRunOutcome = {
   id: string;
@@ -193,7 +194,7 @@ export async function onTaskRunTurnOpened(
 ): Promise<void> {
   const session = await loadWorkSession(ctx.db, sessionId);
   if (session?.workStatus !== "todo") return;
-  await ctx.db.patch(sessionId, {
+  await patchTaskState(ctx, session, {
     workStatus: "in_progress",
     updatedAt: Date.now(),
   });
@@ -223,7 +224,7 @@ export async function onTaskRunTurnClosed(
   const projectId = session.projectId;
   if (projectId === undefined) return;
   if (session.workStatus === "in_progress" && (await returnsToTodo(ctx.db, turn, session, state))) {
-    await ctx.db.patch(session._id, { workStatus: "todo", updatedAt: Date.now() });
+    await patchTaskState(ctx, session, { workStatus: "todo", updatedAt: Date.now() });
   }
   if (state === "cancelled") {
     const open = await readAllPages((cursor) =>

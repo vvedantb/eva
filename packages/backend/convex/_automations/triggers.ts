@@ -3,6 +3,7 @@ import { internalMutation, type MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { authMutation } from "../functions";
+import { insertAutomationRun } from "./runStatus";
 import { workflow } from "../workflowManager";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
@@ -139,7 +140,7 @@ async function startAutomationRun(
   const automation = resolveAutomationDoc(storedAutomation);
   const runId =
     event?.runId ??
-    (await ctx.db.insert("automationRuns", {
+    (await insertAutomationRun(ctx.db, {
       automationId: automation._id,
       repoId: automation.repoId,
       status: "queued",

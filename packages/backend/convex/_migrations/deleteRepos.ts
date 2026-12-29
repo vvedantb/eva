@@ -1,4 +1,6 @@
-import { invalidateRepoInboxes, invalidateInboxScope } from "../_inboxScope";
+import { invalidateInboxScope } from "../_inboxScope";
+import { deleteRepoRow } from "../repoUtils";
+import { runBadge } from "../_automations/runStatus";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -160,6 +162,7 @@ export const deleteRepoStep = internalMutation({
             kind: "session",
             sessionId: session._id,
           });
+          if (session.projectActivityId) await ctx.db.delete(session.projectActivityId);
           await ctx.db.delete(session._id);
           deleted++;
         }
@@ -184,6 +187,7 @@ export const deleteRepoStep = internalMutation({
             await ctx.db.delete(e._id);
             deleted++;
           }
+          if (doc.listEntryId) await ctx.db.delete(doc.listEntryId);
           await ctx.db.delete(doc._id);
           deleted++;
         }
@@ -247,6 +251,8 @@ export const deleteRepoStep = internalMutation({
             await ctx.db.delete(r._id);
             deleted++;
           }
+          const badge = await runBadge(ctx.db, automation._id);
+          if (badge) await ctx.db.delete(badge._id);
           await ctx.db.delete(automation._id);
           if (automation.sendEmail) await invalidateInboxScope(ctx, automation.createdBy);
           deleted++;
@@ -379,8 +385,7 @@ export const deleteRepoStep = internalMutation({
 
       case "repo": {
         if (repo !== null) {
-          await ctx.db.delete(repoId);
-          await invalidateRepoInboxes(ctx, repo);
+          await deleteRepoRow(ctx, repo);
           deleted++;
         }
         const grand = totalDeleted + deleted;

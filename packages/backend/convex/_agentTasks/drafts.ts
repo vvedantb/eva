@@ -1,4 +1,5 @@
 import { reopenProject } from "../_projects/completion";
+import { patchTaskState } from "./closeTimes";
 import { v, type ObjectType } from "convex/values";
 import { aiModelValidator, priorityValidator } from "../validators";
 import { internal } from "../_generated/api";
@@ -157,7 +158,7 @@ export async function activateDraftTask(
   const { title } = initialTitle(undefined, args.description);
   const tags = normalizeTaskTags(args.tags);
 
-  await ctx.db.patch(draft._id, {
+  await patchTaskState(ctx, draft, {
     title,
     description: args.description,
     baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo),

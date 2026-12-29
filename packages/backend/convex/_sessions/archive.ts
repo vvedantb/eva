@@ -137,17 +137,24 @@ export async function listStartedSessions(
   viewerId: Id<"users">,
 ) {
   const groups = await Promise.all(
-    (["in_progress", "done"] as const).map((status) =>
-      db.query("sessions")
-        .withIndex("by_live_work", (q) =>
-          q.eq("repoId", repoId)
-            .eq("projectId", undefined)
-            .eq("deletedAt", undefined)
-            .eq("archive.archivedAt", undefined)
-            .eq("workStatus", status),
-        )
-        // oxlint-disable-next-line vvedantb/convex-no-collect-in-query -- the index keeps only live rows of one repo and status, and a cap would hide sessions from the list
-        .collect(),
+    (["in_progress", "done"] as const).flatMap((status) =>
+      (["shared", "created", "legacy"] as const).map((owner) =>
+        db.query("sessions")
+          .withIndex("by_live_work", (q) => {
+            const live = q.eq("repoId", repoId)
+              .eq("projectId", undefined)
+              .eq("deletedAt", undefined)
+              .eq("archive.archivedAt", undefined)
+              .eq("workStatus", status);
+            if (owner === "shared") return live.eq("personal", undefined);
+            const personal = live.eq("personal", true);
+            return owner === "created"
+              ? personal.eq("createdBy", viewerId)
+              : personal.eq("createdBy", undefined).eq("userId", viewerId);
+          })
+          // oxlint-disable-next-line vvedantb/convex-no-collect-in-query -- the index keeps only live rows of one repo and status, and a cap would hide sessions from the list
+          .collect(),
+      ),
     ),
   );
   return groups.flat().filter((session) => !isSomeoneElsesPersonal(session, viewerId));

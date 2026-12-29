@@ -20,7 +20,7 @@ import { resolveProjectBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { unreadLookupForList } from "../chatReads";
 import { awaitingAnswerEntityIdsForRepo } from "../_chat/turnProjection";
 import { projectRunning, projectStatus } from "@eva/shared/projectStatus";
-import { listProjectTasks, projectDisplayFacts } from "./scheduler";
+import { displayTasks, listProjectTasks, projectDisplayFacts } from "./scheduler";
 import type { WorkSession } from "../_sessions/record";
 import { projectChatReview } from "../_sessions/review";
 import { projectStageValidator } from "../_validators/enums";
@@ -71,16 +71,16 @@ async function toProjectListItems(
   );
 }
 
-export const list = authQuery({
+export const list = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(projectListItemValidator),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     return toProjectListItems(ctx.db, ctx.userId, args.repoId, false);
   },
 });
 
-export const listAwakeProjectOwners = authQuery({
+export const listAwakeProjectOwners = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(
     v.object({
@@ -89,7 +89,7 @@ export const listAwakeProjectOwners = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     const sessionStatuses = await liveOwnedSessionStatuses(
       ctx.db,
       [args.repoId],
@@ -109,11 +109,11 @@ export const listAwakeProjectOwners = authQuery({
   },
 });
 
-export const listArchived = authQuery({
+export const listArchived = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(projectListItemValidator),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     return toProjectListItems(ctx.db, ctx.userId, args.repoId, true);
   },
 });
@@ -139,7 +139,7 @@ export const listStatusesForRepo = scopedListQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
@@ -205,15 +205,14 @@ export const getByNumId = authQuery({
   },
 });
 
-export const getTaskCount = authQuery({
+export const getTaskCount = scopedListQuery({
   args: { projectId: v.id("projects") },
   returns: v.number(),
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.projectId);
-    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
-      return 0;
-    const sessions = await listProjectTasks(ctx.db, args.projectId);
-    return sessions.length;
+    if (!project || !(await ctx.canAccessRepo(project.repoId))) return 0;
+    const sessions = await displayTasks(ctx.db, project);
+    return sessions.length + (project.doneTaskCount ?? 0);
   },
 });
 
@@ -276,45 +275,40 @@ export const getProjectPrCreationData = internalQuery({
   },
 });
 
-function computeTaskProgress(sessions: readonly WorkSession[]) {
+function computeTaskProgress(sessions: readonly Pick<WorkSession, "workStatus" | "review">[], completed = 0) {
   const count = (column: BoardColumn) =>
     sessions.filter((session) => boardColumn(session) === column).length;
   return {
-    total: sessions.length,
+    total: sessions.length + completed,
     todo: count("todo"),
     in_progress: count("in_progress"),
     in_review: count("in_review"),
-    done: count("done"),
+    done: count("done") + completed,
   };
 }
 
-export const getTaskProgress = authQuery({
+export const getTaskProgress = scopedListQuery({
   args: { projectId: v.id("projects") },
   returns: taskProgressValidator,
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.projectId);
-    if (
-      !project ||
-      !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))
-    ) {
-      return computeTaskProgress([]);
-    }
-    return computeTaskProgress(await listProjectTasks(ctx.db, args.projectId));
+    if (!project || !(await ctx.canAccessRepo(project.repoId))) return computeTaskProgress([]);
+    return computeTaskProgress(await displayTasks(ctx.db, project), project.doneTaskCount);
   },
 });
 
-export const listTaskProgress = authQuery({
+export const listTaskProgress = scopedListQuery({
   args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
   returns: v.array(
     v.object({ projectId: v.id("projects"), ...taskProgressFields }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const sessions = await listProjectTasks(ctx.db, project._id);
-        return { projectId: project._id, ...computeTaskProgress(sessions) };
+        const sessions = await displayTasks(ctx.db, project);
+        return { projectId: project._id, ...computeTaskProgress(sessions, project.doneTaskCount) };
       }),
     );
   },

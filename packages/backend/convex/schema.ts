@@ -1,4 +1,4 @@
-import { backgroundAgentEntryValidator } from "./_validators/tableFields";
+import { backgroundAgentEntryValidator, chatSourceFields, docListItemFields } from "./_validators/tableFields";
 import { defineSchema, defineTable } from "convex/server";
 import { preparedContentsFields } from "./_repoSnapshots/contents";
 import { v } from "convex/values";
@@ -242,6 +242,17 @@ const schema = defineSchema({
     .index("by_parent_and_created", ["parentId", "createdAt"])
     .index("by_parent_and_order", ["parentId", "order"])
     .index("by_parent_and_reply_to_and_order", ["parentId", "replyTo", "order"]),
+  repoTaskTags: defineTable({
+    repoId: v.id("githubRepos"),
+    counts: v.array(v.object({ tag: v.string(), uses: v.number() })),
+  }).index("by_repo", ["repoId"]),
+  projectTaskActivity: defineTable({
+    projectId: v.id("projects"),
+    sessionId: v.id("sessions"),
+    numId: sessionFields.numId,
+    prState: sessionFields.prState,
+    review: sessionFields.review,
+  }).index("by_project", ["projectId"]),
   sessions: defineTable(sessionFields)
     .index("by_repo_setup_pending", ["repoId", "sandboxSetupPending"])
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
@@ -266,6 +277,7 @@ const schema = defineSchema({
     ])
     .index("by_live_work", [
       "repoId", "projectId", "deletedAt", "archive.archivedAt", "workStatus",
+      "personal", "createdBy", "userId",
     ])
     .index("by_repo_workStatus_deleted_creator", [
       "repoId",
@@ -307,6 +319,7 @@ const schema = defineSchema({
       "createdAt",
     ])
     .index("by_project_retries", ["projectId", "coordinatorRetries"])
+    .index("by_project_activity", ["projectId", "workStatus", "deletedAt", "projectActivityId"])
     .index("by_project_workStatus_deleted_retries", [
       "projectId",
       "workStatus",
@@ -431,11 +444,16 @@ const schema = defineSchema({
     .index("by_entity", ["entityId"])
     .index("by_entity_answered_created", ["entityId", "answeredAt", "createdAt"])
     .index("by_entity_tool", ["entityId", "toolUseId"]),
+  documentListEntries: defineTable({
+    item: v.object(docListItemFields),
+    ...chatSourceFields,
+  }).index("by_repo_created", ["item.repoId", "item._creationTime"]),
   docs: defineTable(docFields)
+    .index("by_kind_deleted_entry", ["kind", "deletedAt", "listEntryId"])
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
     .index("by_repo_and_deleted", ["repoId", "deletedAt"])
-    .index("by_repo_deleted_kind", ["repoId", "deletedAt", "kind"])
+    .index("by_repo_deleted_kind", ["repoId", "deletedAt", "kind", "listEntryId"])
     .index("by_repo_deleted_pr_runs", ["repoId", "deletedAt", "arenaPrRunsUserId"])
     .index("by_session", ["sessionId"])
     .index("by_source_session", ["sourceSessionId"])
@@ -602,6 +620,11 @@ const schema = defineSchema({
     .index("by_repo_and_enabled", ["repoId", "enabled"])
     .index("by_repo_and_numId", ["repoId", "numId"]),
 
+  automationRunBadges: defineTable({
+    automationId: v.id("automations"),
+    runId: v.id("automationRuns"),
+    unread: v.boolean(),
+  }).index("by_automation", ["automationId"]),
   automationRuns: defineTable(automationRunFields)
     .index("by_automation", ["automationId"])
     .index("by_automation_and_status", ["automationId", "status"])

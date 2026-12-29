@@ -8,8 +8,8 @@ import {
   findingTriageValidator,
   runStatusValidator,
 } from "../validators";
-import { authQuery, authMutation, hasRepoAccess, scopedListQuery } from "../functions";
-import { isTerminalRunStatus } from "./runStatus";
+import { authMutation, scopedListQuery } from "../functions";
+import { isTerminalRunStatus, latestAutomationRun, runBadge, unreadRun, updateRunBadge } from "./runStatus";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import {
@@ -37,7 +37,7 @@ export const listRuns = scopedListQuery({
   handler: async (ctx, args) => {
     const automation = await ctx.db.get(args.automationId);
     if (!automation) return [];
-    if (!(await hasRepoAccess(ctx.db, automation.repoId, ctx.userId))) {
+    if (!(await ctx.canAccessRepo(automation.repoId))) {
       throw new Error("Not authorized");
     }
     const runs = await ctx.db
@@ -69,8 +69,10 @@ export const acknowledgeRun = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await loadRunWithAccess(ctx.db, ctx.userId, args.runId);
+    const { run } = await loadRunWithAccess(ctx.db, ctx.userId, args.runId);
+    if (run.acknowledged) return null;
     await ctx.db.patch(args.runId, { acknowledged: true });
+    await updateRunBadge(ctx.db, { ...run, acknowledged: true });
     return null;
   },
 });
@@ -79,30 +81,16 @@ async function countUnreadForAutomations(
   db: GenericDatabaseReader<DataModel>,
   automationIds: Array<Id<"automations">>,
 ): Promise<number> {
-  const latestRuns = await Promise.all(
-    automationIds.map((automationId) =>
-      db
-        .query("automationRuns")
-        .withIndex("by_automation", (q) => q.eq("automationId", automationId))
-        .order("desc")
-        .first(),
-    ),
-  );
-
-  let count = 0;
-  for (const latestRun of latestRuns) {
-    if (
-      latestRun &&
-      !latestRun.acknowledged &&
-      (latestRun.status === "success" || latestRun.status === "error")
-    ) {
-      count++;
-    }
-  }
-  return count;
+  const unread = await Promise.all(automationIds.map(async automationId => {
+    const badge = await runBadge(db, automationId);
+    if (badge) return badge.unread;
+    const latest = await latestAutomationRun(db, automationId);
+    return latest !== null && unreadRun(latest);
+  }));
+  return unread.filter(Boolean).length;
 }
 
-export const countUnreadAll = authQuery({
+export const countUnreadAll = scopedListQuery({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
@@ -203,6 +191,7 @@ export const updateRunStatus = internalMutation({
       patch.finishedAt = Date.now();
     }
     await ctx.db.patch(args.runId, patch);
+    if (isTerminalRunStatus(args.status)) await updateRunBadge(ctx.db, { ...current, status: args.status });
     await syncCheckRunLater(ctx, current);
     if (args.status === "success") await postRunCommentLater(ctx, current);
 

@@ -16,7 +16,7 @@ import {
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
-import { scopedListQuery, hasRepoAccess, isPrivateToSomeoneElse } from "../functions";
+import { scopedListQuery, isPrivateToSomeoneElse } from "../functions";
 import { literalUnion } from "../_validators/enums";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { POINT_READ_LIMIT } from "../chatReads";
@@ -66,13 +66,11 @@ type ColumnArgs = QuickTaskQueryFilters & {
 };
 
 async function accessibleRepoIds(
-  ctx: QueryCtx & { userId: Id<"users"> },
+  ctx: { canAccessRepo: (repoId: Id<"githubRepos">) => Promise<boolean> },
   repoIds: readonly Id<"githubRepos">[],
 ): Promise<Id<"githubRepos">[]> {
   const unique = [...new Set(repoIds)].slice(0, MAX_REPOS);
-  const allowed = await Promise.all(
-    unique.map((repoId) => hasRepoAccess(ctx.db, repoId, ctx.userId)),
-  );
+  const allowed = await Promise.all(unique.map(ctx.canAccessRepo));
   return unique.filter((_, i) => allowed[i]);
 }
 

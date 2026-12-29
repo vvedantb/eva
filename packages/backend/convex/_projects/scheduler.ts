@@ -153,14 +153,28 @@ export async function projectTaskFacts(
   };
 }
 
-async function displayTasks(db: DatabaseReader, project: Doc<"projects">) {
+type DisplayTask = WorkSession | (Pick<WorkSession, "_id" | "numId" | "prState" | "review"> & {
+  workStatus: "in_progress";
+});
+
+/** Combine projected active tasks with older rows, which remain readable during backfill. */
+export async function displayTasks(db: DatabaseReader, project: Doc<"projects">): Promise<DisplayTask[]> {
   if (project.doneTaskCount === undefined) return listProjectTasks(db, project._id);
-  const groups = await Promise.all((["draft", "todo", "in_progress"] as const).map(status =>
-    readAllPages(cursor => pagedReader(db).query("sessions")
-      .withIndex("by_project_workStatus_deleted_retries", q =>
-        q.eq("projectId", project._id).eq("workStatus", status).eq("deletedAt", undefined))
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }))));
-  return workSessionsByNumber(groups.flat());
+  const [active, ...groups] = await Promise.all([
+    readAllPages(cursor => pagedReader(db).query("projectTaskActivity")
+      .withIndex("by_project", q => q.eq("projectId", project._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE })),
+    ...(["draft", "todo", "in_progress"] as const).map(status =>
+      readAllPages(cursor => pagedReader(db).query("sessions")
+        .withIndex("by_project_activity", q => q.eq("projectId", project._id)
+          .eq("workStatus", status).eq("deletedAt", undefined).eq("projectActivityId", undefined))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }))),
+  ] as const);
+  const tasks: DisplayTask[] = asWorkSessions(groups.flat());
+  for (const { sessionId, numId, prState, review } of active) {
+    tasks.push({ _id: sessionId, numId, prState, review, workStatus: "in_progress" });
+  }
+  return tasks.sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0));
 }
 
 export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"projects">) {
@@ -222,15 +236,15 @@ export function settledTaskFacts(session: WorkSession, turnOpen: boolean): Proje
   };
 }
 
-function taskOwnFacts(session: WorkSession) {
+function taskOwnFacts(session: DisplayTask) {
   return {
     id: String(session._id),
     numId: session.numId,
     ...sessionStageFacts(session),
-    approved: session.approvedAt !== undefined,
+    approved: "approvedAt" in session && session.approvedAt !== undefined,
     withCoordinator:
       session.workStatus === "todo" && session.handedToCoordinatorAt !== undefined,
-    coordinatorRetries: session.coordinatorRetries,
+    coordinatorRetries: "coordinatorRetries" in session ? session.coordinatorRetries : undefined,
   };
 }
 

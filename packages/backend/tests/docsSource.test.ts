@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 
@@ -101,6 +101,24 @@ async function fixture() {
 }
 
 describe("doc source linkage", () => {
+  test("document previews preserve order, follow edits and resolve chat titles live", async () => {
+    const { t, asUser, repoId, mcpDocId, sessionId, unlinkedId } = await fixture();
+    const list = () => asUser.query(api.docs.listDocuments, { repoId });
+    const before = await list();
+    await t.mutation(internal.migrations.backfillDocumentEntries, {});
+    expect(await t.run(ctx => ctx.db.query("documentListEntries").collect())).toHaveLength(3);
+    expect(await list()).toEqual(before);
+    await t.run(ctx => ctx.db.patch(sessionId, { title: "New title" }));
+    await asUser.mutation(api.docs.update, { id: mcpDocId, title: "Renamed", description: "**Preview**" });
+    await asUser.mutation(api.docs.remove, { id: unlinkedId });
+    const rows = await list();
+    expect(rows).toHaveLength(2);
+    expect(rows.find(row => row._id === mcpDocId)).toMatchObject({
+      title: "Renamed", contentPreview: "Preview", source: { title: "New title" },
+    });
+    expect(rows).toEqual(await asUser.query(api.docs.list, { repoId }));
+  }, TIMEOUT_MS);
+
   test(
     "listForSource returns MCP docs and the session plan doc, not unlinked",
     async () => {

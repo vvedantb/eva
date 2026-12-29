@@ -250,7 +250,7 @@ export const list = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     const sessions = await listStartedSessions(ctx.db, args.repoId, ctx.userId);
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
   },
@@ -261,7 +261,7 @@ export const listTodo = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     const waiting = await ctx.db
       .query("sessions")
       .withIndex("by_repo_project_workStatus_deleted_personal_updatedAt", (q) =>
@@ -296,7 +296,7 @@ export const listArchived = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
     const sessions = await listRepoSessionsByArchive(ctx.db, args.repoId, ctx.userId, true);
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, true);
   },

@@ -1,12 +1,27 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
-import { internal } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "./_helpers/sessions";
 
 
 const TIMEOUT_MS = 30_000;
+
+test("the live list uses createdBy for personal work and falls back to userId for old rows", async () => {
+  const { t, asUser, repoId, userId } = await fixture();
+  await t.run(async ({ db }) => {
+    const teammate = await db.insert("users", { clerkId: "teammate" });
+    const own = { userId, repoId, status: "closed" as const, personal: true as const };
+    await insertStandaloneSession(db, { ...own, title: "old" });
+    await insertStandaloneSession(db, { ...own, userId: teammate, createdBy: userId, title: "mine" });
+    await insertStandaloneSession(db, { ...own, createdBy: teammate, title: "private" });
+    await insertStandaloneSession(db, { ...own, userId: teammate, title: "old private" });
+    await insertStandaloneSession(db, { ...own, personal: undefined, userId: teammate, title: "shared", workStatus: "done" });
+  });
+  const sessions = await asUser.query(api.sessions.list, { repoId });
+  expect(sessions.map(s => s.title).sort()).toEqual(["mine", "old", "shared"]);
+}, TIMEOUT_MS);
 const CLERK_ID = "clerk|indexed-active-reads";
 
 async function fixture() {

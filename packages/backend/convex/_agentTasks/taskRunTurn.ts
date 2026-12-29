@@ -152,7 +152,7 @@ export async function stopTaskRun(
   for (const row of queued) await ctx.db.delete(row._id);
   if (ask) await closeTaskReports(ctx, session._id);
   if (session.workStatus === "in_progress") {
-    await ctx.db.patch(session._id, { workStatus: "todo", updatedAt: Date.now() });
+    await patchTaskState(ctx, session, { workStatus: "todo", updatedAt: Date.now() });
   }
   if (session.projectId !== undefined) {
     await ctx.scheduler.runAfter(0, internal.buildWorkflow.scheduleReadyTasks, {

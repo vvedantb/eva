@@ -35,7 +35,7 @@ import {
 } from "./events";
 import { MAX_CI_FIX_ATTEMPTS } from "./messages";
 import { pickOnePerPreset } from "./select";
-import { isTerminalRunStatus } from "../_automations/runStatus";
+import { insertAutomationRun, isTerminalRunStatus, updateRunBadge } from "../_automations/runStatus";
 import { syncCheckRunLater } from "../_automations/checkRun";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator } from "../_validators/enums";
@@ -225,7 +225,7 @@ async function queueEventRun(
   if (!(await shouldQueue(ctx, automation, event, eventKey, chat))) {
     return false;
   }
-  const runId = await ctx.db.insert("automationRuns", {
+  const runId = await insertAutomationRun(ctx.db, {
     automationId: automation._id,
     repoId: automation.repoId,
     status: "queued",
@@ -306,6 +306,7 @@ export const expireEventRun = internalMutation({
       error: "Timed out before it finished",
       finishedAt: Date.now(),
     });
+    await updateRunBadge(ctx.db, { ...run, status: "error" });
     await syncCheckRunLater(ctx, run);
     return null;
   },
@@ -347,6 +348,7 @@ export const settleEventRun = internalMutation({
       ...(status === "error" ? { error: message } : { resultSummary: message }),
       ...(eventCursor === undefined ? {} : { eventCursor }),
     });
+    await updateRunBadge(ctx.db, { ...run, status });
     return null;
   },
 });

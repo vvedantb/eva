@@ -7,11 +7,13 @@ import {
   authMutation,
   getSessionWithAccess,
   hasRepoAccess,
-  userCanAccessRepo,
+  scopedListQuery,
   hasSessionAccess,
 } from "./functions";
 import { findDocWithAccess, getDocWithAccess } from "./_docs/access";
 import { replaceDocBody } from "./_docs/body";
+import { docListItemFields } from "./_validators/tableFields";
+import { docListPreview, documentEntry, refreshDocumentEntry, syncDocumentEntry, toDocListItem } from "./_docs/list";
 import { allocateNumId, entityVisible, isEntityDeleted } from "./numId";
 import {
   internalMutation,
@@ -26,7 +28,6 @@ import {
   DEFAULT_AI_MODEL,
   modelTraitsExecutionFields,
   normalizeAIModel,
-  prRecapOriginValidator,
   prRecapStatusValidator,
   docKindValidator,
   docFields,
@@ -73,73 +74,10 @@ export const docValidator = v.object({
   ...docFields,
 });
 
-const DOC_LIST_PREVIEW_MAX = 280;
-
 const docListItemValidator = v.object({
-  _id: v.id("docs"),
-  _creationTime: v.number(),
-  numId: v.optional(v.number()),
-  deletedAt: v.optional(v.number()),
-  repoId: v.id("githubRepos"),
-  kind: v.optional(docKindValidator),
-  sessionId: v.optional(v.id("sessions")),
-  title: v.string(),
-  contentPreview: v.union(v.string(), v.null()),
-  hasContent: v.boolean(),
-  prUrl: v.optional(v.string()),
-  prNumber: v.optional(v.number()),
-  headSha: v.optional(v.string()),
-  prRecapStatus: v.optional(prRecapStatusValidator),
-  prRecapOrigin: v.optional(prRecapOriginValidator),
-  prRecapError: v.optional(v.string()),
-  description: v.optional(v.string()),
-  createdBy: v.optional(v.id("users")),
-  createdAt: v.number(),
-  updatedAt: v.number(),
+  ...docListItemFields,
   source: chatSourceSummaryValidator,
 });
-
-function docListPreview(doc: {
-  description?: string;
-  content: string;
-}): string | null {
-  const source = doc.description?.trim() ? doc.description : doc.content;
-  const cleaned = source
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[#>*_`~]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (cleaned.length === 0) return null;
-  if (cleaned.length <= DOC_LIST_PREVIEW_MAX) return cleaned;
-  return `${cleaned.slice(0, DOC_LIST_PREVIEW_MAX - 1)}…`;
-}
-
-function toDocListItem(doc: Doc<"docs">) {
-  return {
-    _id: doc._id,
-    _creationTime: doc._creationTime,
-    numId: doc.numId,
-    deletedAt: doc.deletedAt,
-    repoId: doc.repoId,
-    kind: doc.kind,
-    sessionId: doc.sessionId,
-    title: doc.title,
-    contentPreview: docListPreview(doc),
-    hasContent: doc.content.trim().length > 0,
-    prUrl: doc.prUrl,
-    prNumber: doc.prNumber,
-    headSha: doc.headSha,
-    prRecapStatus: doc.prRecapStatus,
-    prRecapOrigin: doc.prRecapOrigin,
-    prRecapError: doc.prRecapError,
-    description: doc.description,
-    createdBy: doc.createdBy,
-    createdAt: doc.createdAt,
-    updatedAt: doc.updatedAt,
-  };
-}
 
 async function toDocListItemWithSource(
   ctx: QueryCtx,
@@ -153,22 +91,31 @@ async function toDocListItemWithSource(
 }
 
 /** Documents excludes PR recaps, the only documents shared across sibling apps. */
-export const listDocuments = authQuery({
+export const listDocuments = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(docListItemValidator),
   handler: async (ctx, { repoId }) => {
-    const repo = await ctx.db.get(repoId);
-    if (!repo || !(await userCanAccessRepo(ctx.db, repo, ctx.userId))) return [];
-    const groups = await Promise.all(([undefined, "document"] as const).map(kind =>
-      ctx.db.query("docs")
-        .withIndex("by_repo_deleted_kind", q =>
-          q.eq("repoId", repoId).eq("deletedAt", undefined).eq("kind", kind))
-        .order("desc")
-        .take(LIST_LIMIT),
-    ));
-    const docs = groups.flat().sort((a, b) => b._creationTime - a._creationTime).slice(0, LIST_LIMIT);
-    const repoCache: RepoCache = new Map([[repoId, repo]]);
-    return Promise.all(docs.map(doc => toDocListItemWithSource(ctx, doc, repoCache)));
+    if (!(await ctx.canAccessRepo(repoId))) return [];
+    const [entries, ...legacy] = await Promise.all([
+      ctx.db.query("documentListEntries")
+        .withIndex("by_repo_created", q => q.eq("item.repoId", repoId))
+        .order("desc").take(LIST_LIMIT),
+      ...([undefined, "document"] as const).map(kind =>
+        ctx.db.query("docs")
+          .withIndex("by_repo_deleted_kind", q => q.eq("repoId", repoId)
+            .eq("deletedAt", undefined).eq("kind", kind).eq("listEntryId", undefined))
+          .order("desc").take(LIST_LIMIT)),
+    ] as const);
+    const rows = [...entries, ...legacy.flat().map(documentEntry)]
+      .sort((a, b) => b.item._creationTime - a.item._creationTime).slice(0, LIST_LIMIT);
+    const repos: RepoCache = new Map();
+    if (rows.some(row => row.sourceKind || row.item.sessionId)) repos.set(repoId, await ctx.db.get(repoId));
+    const sources = new Map<string, ReturnType<typeof resolveChatSource>>();
+    return Promise.all(rows.map(async row => {
+      const key = (row.sourceKind === "project" ? row.sourceProjectId : row.sourceSessionId) ?? row.item.sessionId;
+      if (key && !sources.has(key)) sources.set(key, resolveChatSource(ctx, row, repos, row.item.sessionId));
+      return { ...row.item, source: key ? await sources.get(key) ?? null : null };
+    }));
   },
 });
 
@@ -475,6 +422,7 @@ export const create = authMutation({
     });
 
     await prosemirrorSync.create(ctx, docId, markdownToDocJson(args.content));
+    await refreshDocumentEntry(ctx.db, docId);
 
     return docId;
   },
@@ -494,7 +442,7 @@ export const update = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await getDocWithAccess(ctx.db, args.id, ctx.userId);
+    const doc = await getDocWithAccess(ctx.db, args.id, ctx.userId);
     const updates: {
       title?: string;
       description?: string;
@@ -507,6 +455,8 @@ export const update = authMutation({
     await ctx.db.patch(args.id, updates);
     if (args.content !== undefined) {
       await replaceDocBody(ctx, args.id, args.content);
+    } else {
+      await syncDocumentEntry(ctx.db, { ...doc, ...updates });
     }
     return null;
   },
@@ -567,6 +517,7 @@ export const createFromSession = authMutation({
       numId: await allocateNumId(ctx.db, session.repoId, "docs"),
     });
     await prosemirrorSync.create(ctx, docId, planJson);
+    await refreshDocumentEntry(ctx.db, docId);
     return docId;
   },
 });
@@ -593,8 +544,9 @@ export const remove = authMutation({
   args: { id: v.id("docs") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await getDocWithAccess(ctx.db, args.id, ctx.userId);
-    await ctx.db.patch(args.id, { deletedAt: Date.now() });
+    const doc = await getDocWithAccess(ctx.db, args.id, ctx.userId);
+    await ctx.db.patch(args.id, { deletedAt: Date.now(), listEntryId: undefined });
+    if (doc.listEntryId) await ctx.db.delete(doc.listEntryId);
     return null;
   },
 });

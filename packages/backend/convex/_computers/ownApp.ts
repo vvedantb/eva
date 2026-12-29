@@ -30,6 +30,7 @@ export async function ensureOwnApp(ctx: MutationCtx, computer: Doc<"computers">)
     connectedBy: computer.userId,
     computerId: computer._id,
   });
+  await ctx.db.insert("repoTaskTags", { repoId, counts: [] });
   await ctx.db.patch(computer._id, { repoId });
   await invalidateInboxScope(ctx, computer.userId);
 }

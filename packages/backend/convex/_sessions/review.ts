@@ -92,6 +92,7 @@ export async function syncSessionReview(
   const review = finished || session.workStatus === undefined ? undefined : reviewOf(asks);
   if (sameReview(session.review, review)) return;
   await ctx.db.patch(sessionId, { review });
+  if (session.projectActivityId) await ctx.db.patch(session.projectActivityId, { review });
 }
 
 /** `syncSessionReview` for every session the notifications point at. */

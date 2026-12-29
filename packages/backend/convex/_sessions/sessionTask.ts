@@ -1,6 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import { isStandaloneWork, loadWorkSession } from "./record";
 
 /**
@@ -16,6 +16,6 @@ export async function syncSessionWorkArchive(
   const work = await loadWorkSession(ctx.db, sessionId);
   if (!work || work.deletedAt !== undefined || !isStandaloneWork(work)) return;
   if (archived === (work.workStatus === "done")) return;
-  await ctx.db.patch(sessionId, { workStatus: archived ? "done" : "in_progress" });
+  await patchTaskState(ctx, work, { workStatus: archived ? "done" : "in_progress" });
   await reconcileTaskCloseTimes(ctx, sessionId);
 }

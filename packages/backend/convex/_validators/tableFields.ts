@@ -659,6 +659,7 @@ export const workReviewValidator = v.object({
  * across tables after schema-narrowing-ok: clearTaskIdFields.
  */
 export const sessionWorkFields = {
+  projectActivityId: v.optional(v.id("projectTaskActivity")),
   lastReplyFailedRun: v.optional(v.boolean()),
   projectId: v.optional(v.id("projects")),
   coordinatorOf: v.optional(v.id("projects")),
@@ -1456,6 +1457,7 @@ export const feedbackValidator = v.union(
  * schema-narrowing-ok: dropDocInterviewFields.
  */
 export const docFields = {
+  listEntryId: v.optional(v.id("documentListEntries")),
   ...entityNumIdFields,
   ...softDeleteFields,
   repoId: v.id("githubRepos"),
@@ -1485,6 +1487,29 @@ export const docFields = {
   createdBy: v.optional(v.id("users")),
   createdAt: v.number(),
   updatedAt: v.number(),
+};
+
+export const docListItemFields = {
+  _id: v.id("docs"),
+  _creationTime: v.number(),
+  numId: docFields.numId,
+  deletedAt: docFields.deletedAt,
+  repoId: docFields.repoId,
+  kind: docFields.kind,
+  sessionId: docFields.sessionId,
+  title: docFields.title,
+  contentPreview: v.union(v.string(), v.null()),
+  hasContent: v.boolean(),
+  prUrl: docFields.prUrl,
+  prNumber: docFields.prNumber,
+  headSha: docFields.headSha,
+  prRecapStatus: docFields.prRecapStatus,
+  prRecapOrigin: docFields.prRecapOrigin,
+  prRecapError: docFields.prRecapError,
+  description: docFields.description,
+  createdBy: docFields.createdBy,
+  createdAt: docFields.createdAt,
+  updatedAt: docFields.updatedAt,
 };
 
 export const docSubscriberFields = {
