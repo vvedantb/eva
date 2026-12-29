@@ -326,7 +326,7 @@ export const listTaskReports = authQuery({
       .order("desc")
       .take(LIST_LIMIT);
     const sessionIds = rows.flatMap(row => row.sessionId ? [row.sessionId] : []);
-    const tasks = await listProjectTaskRows(ctx.db, args.projectId, ctx.userId, false, sessionIds);
+    const tasks = await listProjectTaskRows(ctx.db, args.projectId, ctx.userId, { sessionIds });
     const visible = new Set(tasks.filter(task => task.canAccess).map(task => task.session._id));
     return rows.filter(
       (row) => row.sessionId !== undefined && visible.has(row.sessionId),

@@ -175,14 +175,16 @@ function createdAtOf(session: WorkSession): number {
   return session.createdAt ?? session._creationTime;
 }
 
-export const listByProject = authQuery({
+export const listByProject = scopedListQuery({
   args: { projectId: v.id("projects"), archived: v.optional(v.boolean()) },
   returns: v.array(workRowValidator),
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.projectId);
-    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
-      return [];
-    const listed = await listProjectTaskRows(ctx.db, args.projectId, ctx.userId, args.archived === true);
+    if (!project || !(await ctx.canAccessRepo(project.repoId))) return [];
+    const listed = await listProjectTaskRows(ctx.db, args.projectId, ctx.userId, {
+      deleted: args.archived,
+      canAccessRepo: ctx.canAccessRepo,
+    });
     if (!listed.length) return [];
     const rows = listed.sort((a, b) => createdAtOf(a.session) - createdAtOf(b.session));
     const accessible = rows.filter((row) => row.canAccess).map((row) => row.session);

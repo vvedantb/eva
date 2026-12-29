@@ -187,7 +187,7 @@ test("a cached inbox follows team membership, hidden repositories and Clerk rebi
     await db.insert("teamMembers", { teamId, userId, role: "member", joinedAt: 1 });
     const repoId = await db.insert("githubRepos", { teamId, owner: "team", name: "repo", installationId: 1 });
     await db.insert("automations", {
-      repoId, title: "Report", createdBy: userId, createdAt: 1, updatedAt: 1, cronSchedule: "",
+      repoId, title: "Report", systemKey: "find-critical-bugs", createdBy: userId, createdAt: 1, updatedAt: 1, cronSchedule: "",
       enabled: true, description: "", sendEmail: true, inboxEmail: { status: "draft", at: 1 },
     });
     return { userId, teamId, repoId };
@@ -198,7 +198,9 @@ test("a cached inbox follows team membership, hidden repositories and Clerk rebi
   const rows = () => user.query(api.needsYou.list, {});
   const expected = await rows();
   expect(expected).toHaveLength(1);
+  expect(expected[0].title).toBe("Find critical bugs");
   await refresh();
+  expect((await t.run(ctx => ctx.db.query("inboxScopes").unique()))?.emails[0]?.title).toBeUndefined();
   expect(await rows()).toEqual(expected);
   await owner.mutation(api.githubRepos.toggleHidden, { repoId, hidden: true });
   expect(await rows()).toEqual([]);

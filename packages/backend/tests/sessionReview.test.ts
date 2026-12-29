@@ -135,6 +135,7 @@ describe("In Review follows who was asked", () => {
     "an ask puts the session In Review on the Board; the person's reply takes it back",
     async () => {
       const f = await fixture();
+      await f.t.mutation(internal.migrations.backfillRepoTaskTags, {});
       await ask(f, "Ana", "Ben", "fyi");
       expect(await waitingOn(f)).toBeUndefined();
       expect(await boardCount(f, "in_progress")).toBe(1);

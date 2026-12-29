@@ -1,4 +1,5 @@
 import { boardAction } from "@eva/shared/boardAction";
+import { patchTaskState } from "../_agentTasks/closeTimes";
 import { ConvexError, v } from "convex/values";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -54,7 +55,7 @@ export async function shareWork(
   session: Doc<"sessions"> | null,
   project: Doc<"projects"> | null,
 ): Promise<void> {
-  if (session?.personal) await ctx.db.patch(session._id, { personal: undefined });
+  if (session?.personal) await patchTaskState(ctx, session._id, { personal: undefined });
   if (project?.personal) await ctx.db.patch(project._id, { personal: undefined });
 }
 
@@ -69,7 +70,7 @@ export const setOnBoard = authMutation({
       throw new ConvexError("Only the person who started the session, or a team owner, can change this.");
     }
     if (action === (args.onBoard ? "add" : "remove")) {
-      await ctx.db.patch(args.id, { personal: args.onBoard ? undefined : true });
+      await patchTaskState(ctx, session, { personal: args.onBoard ? undefined : true });
     }
     return null;
   },

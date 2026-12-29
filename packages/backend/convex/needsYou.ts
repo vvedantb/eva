@@ -119,15 +119,21 @@ async function repoRows(
     questionRows(db, repoId, userId, loadRepo),
     "emails" in source ? source.emails : inboxEmails(db, source.repo, userId),
   ]);
-  return [...projects, ...failures, ...questions, ...emails.map(emailRow)];
+  const emailRows = await Promise.all(emails.map(email => emailRow(db, email, userId)));
+  return [...projects, ...failures, ...questions, ...emailRows];
 }
 
-function emailRow(email: InboxEmail): NeedsYouRow {
+async function emailRow(db: DatabaseReader, email: InboxEmail, userId: Id<"users">): Promise<NeedsYouRow> {
   const system = email.systemKey === undefined ? undefined : getSystemAutomation(email.systemKey);
+  let title = system?.title ?? email.title;
+  if (title === undefined) {
+    const automation = await db.get(email.id);
+    if (automation?.repoId === email.repoId && automation.createdBy === userId) title = automation.title;
+  }
   return {
     key: `email:${email.id}`,
     group: "email",
-    title: system?.title ?? email.title,
+    title: title ?? "Automation",
     detail: email.failed ? "Email failed to send" : "Email draft ready to send",
     source: "automation",
     href: email.href,

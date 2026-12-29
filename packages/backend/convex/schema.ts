@@ -105,7 +105,7 @@ const schema = defineSchema({
     emails: v.array(v.object({
       id: v.id("automations"),
       repoId: v.id("githubRepos"),
-      title: v.string(),
+      title: v.optional(v.string()),
       systemKey: v.optional(v.string()),
       href: v.optional(v.string()),
       failed: v.optional(v.literal(true)),
@@ -242,6 +242,13 @@ const schema = defineSchema({
     .index("by_parent_and_created", ["parentId", "createdAt"])
     .index("by_parent_and_order", ["parentId", "order"])
     .index("by_parent_and_reply_to_and_order", ["parentId", "replyTo", "order"]),
+  repoBoardCounts: defineTable({
+    repoId: v.id("githubRepos"),
+    todo: v.number(),
+    in_progress: v.number(),
+    done: v.number(),
+    computerDone: v.number(),
+  }).index("by_repo", ["repoId"]),
   repoTaskTags: defineTable({
     repoId: v.id("githubRepos"),
     counts: v.array(v.object({ tag: v.string(), uses: v.number() })),

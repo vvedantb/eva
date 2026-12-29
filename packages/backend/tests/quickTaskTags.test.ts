@@ -46,6 +46,28 @@ async function fixture() {
 }
 
 describe("sessions.listTags", () => {
+  test("column totals track sharing, status, deletion and filters after backfill", async () => {
+    const { t, asUser, repoId, taskId: id } = await fixture();
+    const count = async (column: "todo" | "done", tags: string[] = []) =>
+      (await asUser.query(api.sessions.countBoard, {
+        repoIds: [repoId], column, q: "", user: "all", tags, timeRange: "all",
+        sortField: "updated", sortDir: "desc", now: Date.now(),
+      })).count;
+    expect(await count("todo")).toBe(3);
+    await t.mutation(internal.migrations.backfillRepoTaskTags, {});
+    await t.mutation(internal.migrations.backfillRepoTaskTags, {});
+    expect((await t.run(ctx => ctx.db.query("repoBoardCounts").unique()))?.todo).toBe(3);
+    expect(await count("todo", ["bug"])).toBe(1);
+    await asUser.mutation(api.sessions.setOnBoard, { id, onBoard: false });
+    expect(await count("todo")).toBe(2);
+    await asUser.mutation(api.sessions.updateStatus, { id, status: "done" });
+    expect(await count("done")).toBe(1);
+    await asUser.mutation(api.sessions.deleteWork, { id });
+    expect(await count("done")).toBe(0);
+    await asUser.mutation(api.sessions.restoreWork, { id });
+    expect(await count("done")).toBe(1);
+  }, TIMEOUT_MS);
+
   test("maintains shared tags through edits, generation, deletion, restore and repo moves", async () => {
     const { t, asUser, repoId, userId, taskId: id } = await fixture();
     const tags = (repo = repoId) => asUser.query(api.sessions.listTags, { repoId: repo });

@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import { syncBoardCounts } from "../_agentTasks/boardCounts";
 import { isAsk } from "@eva/shared/notificationRouting";
 import { reviewAskFor, reviewFromAsks } from "@eva/shared/taskMeta";
 
@@ -92,6 +93,7 @@ export async function syncSessionReview(
   const review = finished || session.workStatus === undefined ? undefined : reviewOf(asks);
   if (sameReview(session.review, review)) return;
   await ctx.db.patch(sessionId, { review });
+  await syncBoardCounts(ctx.db, session, { ...session, review });
   if (session.projectActivityId) await ctx.db.patch(session.projectActivityId, { review });
 }
 

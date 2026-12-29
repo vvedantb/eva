@@ -6,6 +6,7 @@ import { storeRunActivity } from "./_automations/helpers";
 import { storeActivity } from "./_messages/activityLog";
 import { recentProjectChats } from "./chatRecaps";
 import { repoTaskTags, seedRepoTaskTags } from "./_agentTasks/boardTags";
+import { boardCounts, seedBoardCounts } from "./_agentTasks/boardCounts";
 import { projectActivityFor } from "./_agentTasks/closeTimes";
 import { latestAutomationRun, runBadge, unreadRun } from "./_automations/runStatus";
 import { syncDocumentEntry } from "./_docs/list";
@@ -90,7 +91,7 @@ export const backfillProjectActivity = internalMutation({
   },
 });
 
-/** Only publish tag counts when the whole board fits in one transaction. */
+/** Only publish counts when the whole board fits in one transaction. */
 export const backfillRepoTaskTags = internalMutation({
   args: { cursor: v.optional(v.string()) },
   returns: v.null(),
@@ -98,12 +99,22 @@ export const backfillRepoTaskTags = internalMutation({
     const repos = await pagedReader(ctx.db).query("githubRepos")
       .paginate({ cursor: cursor ?? null, numItems: 1 });
     const repo = repos.page[0];
-    if (repo && !(await repoTaskTags(ctx.db, repo._id))) {
+    if (!repo) return null;
+    const [tags, counts] = await Promise.all([
+      repoTaskTags(ctx.db, repo._id),
+      boardCounts(ctx.db, repo._id),
+    ]);
+    if (!tags || !counts) {
       const tasks = await ctx.db.query("sessions")
         .withIndex("by_repo_project_deleted_archived", q =>
           q.eq("repoId", repo._id).eq("projectId", undefined).eq("deletedAt", undefined))
         .paginate({ cursor: null, numItems: 8000, maximumBytesRead: 8_000_000 });
-      if (tasks.isDone) await seedRepoTaskTags(ctx.db, repo._id, tasks.page);
+      if (tasks.isDone) {
+        await Promise.all([
+          tags ? null : seedRepoTaskTags(ctx.db, repo._id, tasks.page),
+          counts ? null : seedBoardCounts(ctx.db, repo._id, tasks.page),
+        ]);
+      }
     }
     if (!repos.isDone) {
       await ctx.scheduler.runAfter(100, internal.migrations.backfillRepoTaskTags, {

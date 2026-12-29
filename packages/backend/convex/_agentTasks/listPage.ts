@@ -26,6 +26,7 @@ import {
   lastRunStarts,
 } from "./queries";
 import { taskRunFailure } from "./taskRunStatus";
+import { boardCounts } from "./boardCounts";
 import { asWorkSession, asWorkSessions, type WorkSession } from "../_sessions/record";
 
 const columnValidator = literalUnion(BOARD_COLUMNS);
@@ -271,14 +272,7 @@ export const listBoardPage = scopedListQuery({
   },
 });
 
-/**
- * How many sessions a Board column holds under the same search and filters as
- * `listBoardPage`, up to `QUICK_TASK_COUNT_CAP`: the column header shows
- * "99+" past it. It reads the column's filtered stream only until one task
- * past the cap, so a long column (Done) costs ~100 reads, not every task.
- * A sparse filter stops at `MAX_ROWS_READ` rows read; then `capped` is true
- * and `count` is a lower bound.
- */
+/** Shared totals can prove the cap. Filters and unresolved private counts use the viewer's live rows. */
 export const countBoard = scopedListQuery({
   args: filterArgs,
   returns: v.object({ count: v.number(), capped: v.boolean() }),
@@ -289,6 +283,14 @@ export const countBoard = scopedListQuery({
     if (args.column === "in_review") {
       const { length } = await readInReview(ctx, repoIds, args);
       return { count: Math.min(length, QUICK_TASK_COUNT_CAP), capped: length > QUICK_TASK_COUNT_CAP };
+    }
+    if (ctx.person && !args.q.trim() && args.user === "all" && args.tags.length === 0 && args.timeRange === "all") {
+      const column = args.column;
+      const counts = await Promise.all(repoIds.map(repoId => boardCounts(ctx.db, repoId)));
+      const shared = counts.reduce((sum, row) => sum + (row?.[column] ?? 0), 0);
+      if (shared > QUICK_TASK_COUNT_CAP) return { count: QUICK_TASK_COUNT_CAP, capped: true };
+      const complete = counts.every(row => row && (column !== "done" || row.computerDone === 0));
+      if (complete) return { count: shared, capped: false };
     }
     const { page, isDone } = await columnStream(
       ctx,

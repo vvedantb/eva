@@ -3,6 +3,7 @@ import type { DatabaseReader } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import type { RunEmail } from "./emailStatus";
+import { getSystemAutomation } from "./systemAutomations";
 
 const EMAIL_STATUSES = ["draft", "sending", "sent", "failed", "discarded"] as const satisfies readonly RunEmail["status"][];
 
@@ -33,6 +34,12 @@ export async function latestWaitingEmail(
 
 export type InboxEmail = Doc<"inboxScopes">["emails"][number];
 
+export function compactInboxEmail(email: InboxEmail): InboxEmail {
+  if (!email.systemKey || email.title === undefined || !getSystemAutomation(email.systemKey)) return email;
+  const { title: _title, ...compact } = email;
+  return compact;
+}
+
 export async function inboxEmails(
   db: DatabaseReader,
   repo: Doc<"githubRepos">,
@@ -47,7 +54,7 @@ export async function inboxEmails(
       ? await latestWaitingEmail(db, automation._id)
       : automation.inboxEmail;
     if (!email) return null;
-    return {
+    return compactInboxEmail({
       id: automation._id,
       repoId: repo._id,
       title: automation.title,
@@ -57,7 +64,7 @@ export async function inboxEmails(
         : `${repoBasePath(repo)}/automations/${automation.numId}/latest`,
       failed: email.status === "failed" ? true : undefined,
       at: email.at,
-    };
+    });
   }));
   return emails.filter(email => email !== null);
 }

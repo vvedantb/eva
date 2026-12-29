@@ -250,12 +250,15 @@ export async function listProjectTaskRows(
   db: GenericDatabaseReader<DataModel>,
   projectId: Id<"projects">,
   userId: Id<"users">,
-  deleted: boolean | "all" = false,
-  sessionIds?: readonly Id<"sessions">[],
+  { deleted = false, sessionIds, canAccessRepo }: {
+    deleted?: boolean | "all";
+    sessionIds?: readonly Id<"sessions">[];
+    canAccessRepo?: ScopedListCtx["canAccessRepo"];
+  } = {},
 ): Promise<Array<{ session: WorkSession; canAccess: boolean }>> {
   const candidates = sessionIds
     ? await loadWorkSessions(db, [...new Set(sessionIds)])
-    : await readProjectWorkSessions(db, projectId);
+    : await readProjectWorkSessions(db, projectId, deleted);
   const sessions = candidates.filter(
     (session) =>
       session.projectId === projectId &&
@@ -266,7 +269,7 @@ export async function listProjectTaskRows(
   return Promise.all(sessions.map(async (session) => {
     let allowed = access.get(session.repoId);
     if (!allowed) {
-      allowed = hasRepoAccess(db, session.repoId, userId);
+      allowed = canAccessRepo?.(session.repoId) ?? hasRepoAccess(db, session.repoId, userId);
       access.set(session.repoId, allowed);
     }
     return { session, canAccess: await allowed };
@@ -280,7 +283,7 @@ export async function listProjectTasksForUser(
   userId: Id<"users">,
   deleted: boolean | "all" = false,
 ): Promise<WorkSession[]> {
-  const rows = await listProjectTaskRows(db, projectId, userId, deleted);
+  const rows = await listProjectTaskRows(db, projectId, userId, { deleted });
   return rows.flatMap((row) => (row.canAccess ? [row.session] : []));
 }
 

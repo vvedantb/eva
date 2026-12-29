@@ -83,6 +83,18 @@ const ask = (f: Fixture, sessionId: Id<"sessions">, text: string) =>
 const reports = (f: Fixture) =>
   f.asUser.query(api.projects.listTaskReports, { projectId: f.projectId });
 
+test("live and archived task lists follow the same task across deletion and restoration", async () => {
+  const f = await fixture();
+  const list = async (archived: boolean) =>
+    (await f.asUser.query(api.sessions.listByProject, { projectId: f.projectId, archived })).map(task => task._id);
+  await f.t.run(({ db }) => db.patch(f.a, { deletedAt: 123 }));
+  expect(await list(false)).toEqual([f.b]);
+  expect(await list(true)).toEqual([f.a]);
+  await f.t.run(({ db }) => db.patch(f.a, { deletedAt: undefined }));
+  expect(new Set(await list(false))).toEqual(new Set([f.a, f.b]));
+  expect(await list(true)).toEqual([]);
+}, TIMEOUT_MS);
+
 test("reports follow current task visibility and project membership", async () => {
   const f = await fixture();
   const other = await f.t.run(async ({ db }) => {

@@ -1,7 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseWriter, MutationCtx } from "../_generated/server";
 import { syncSessionReview } from "../_sessions/review";
-import { syncBoardTags } from "./boardTags";
+import { syncBoardMembership } from "./boardTags";
 
 type CloseState = Pick<
   Doc<"sessions">,
@@ -43,7 +43,7 @@ export async function reconcileTaskCloseTimes(
   const patch = taskCloseTimesPatch(session, Date.now());
   if (patch) await ctx.db.patch(sessionId, patch);
   if (session.workStatus === "done" && session.personal) {
-    await ctx.db.patch(sessionId, { personal: undefined });
+    await patchTaskState(ctx, sessionId, { personal: undefined });
   }
   await syncSessionReview(ctx, sessionId);
 }
@@ -92,7 +92,7 @@ export async function patchTaskState(
   const after = doneProject(next);
   const projectActivityId = await projectActivityFor(ctx.db, next, session);
   await ctx.db.patch(session._id, { ...patch, projectActivityId });
-  await syncBoardTags(ctx.db, session, next);
+  await syncBoardMembership(ctx.db, session, next);
   if (before === after) return;
   await Promise.all([before, after].map(async projectId => {
     if (!projectId) return;

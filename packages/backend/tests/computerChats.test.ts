@@ -81,6 +81,18 @@ afterEach(() => {
 });
 
 describe("chats on a person's own computer", () => {
+  test("shared Board totals keep a completed computer chat private", async () => {
+    const { t, owner, teammate, onComputer, repoId } = await fixture();
+    await t.run(({ db }) => db.patch(onComputer, { workStatus: "done" }));
+    await t.mutation(internal.migrations.backfillRepoTaskTags, {});
+    const args = {
+      repoIds: [repoId], column: "done" as const, q: "", user: "all", tags: [],
+      timeRange: "all" as const, sortField: "updated" as const, sortDir: "desc" as const, now: Date.now(),
+    };
+    expect((await owner.query(api.sessions.countBoard, args)).count).toBe(1);
+    expect((await teammate.query(api.sessions.countBoard, args)).count).toBe(0);
+  });
+
   test("a teammate cannot send a question from the chat, and answers only what its agent asked", async () => {
     const { t, owner, teammate, ownerId, onComputer } = await fixture();
     const teammateId = await t.run(async (ctx) => {

@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, DatabaseWriter } from "../_generated/server";
+import { syncBoardCounts } from "./boardCounts";
 
 type TaggedTask = Pick<Doc<"sessions">, "repoId" | "workStatus" | "projectId" | "deletedAt" | "tags">;
 
@@ -50,8 +51,15 @@ async function updateCounts(
   else await db.delete(row._id);
 }
 
-/** Only changes to a tag's board membership touch the shared repo row. */
-export async function syncBoardTags(db: DatabaseWriter, before: TaggedTask | undefined, after: TaggedTask) {
+export async function syncBoardMembership(
+  db: DatabaseWriter,
+  before: Doc<"sessions"> | undefined,
+  after: Doc<"sessions">,
+) {
+  await Promise.all([syncBoardTags(db, before, after), syncBoardCounts(db, before, after)]);
+}
+
+async function syncBoardTags(db: DatabaseWriter, before: TaggedTask | undefined, after: TaggedTask) {
   const previous = boardTags(before);
   const next = boardTags(after);
   if (!previous?.length && !next?.length) return;
