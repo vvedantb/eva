@@ -215,7 +215,10 @@ export function CodebasesPicker({
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-80 p-2">
-          <div className="max-h-80 overflow-y-auto">
+          <div
+            className="max-h-80 overflow-y-auto overflow-x-hidden"
+            onWheel={(e) => e.stopPropagation()}
+          >
             {ownGroups.length > 0 || foreignGroups.length > 0 ? (
               <>
                 <PickerSectionLabel>Saved groups</PickerSectionLabel>
