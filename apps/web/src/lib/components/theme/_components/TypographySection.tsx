@@ -8,7 +8,7 @@ import type {
   FontFamily,
   LetterSpacing,
 } from "@/lib/contexts/ThemeContext";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck } from "@vvedantb/ui/icons";
 import { SectionLabel } from "./SectionLabel";
 import { OptionButton } from "./OptionButton";
 import { ListEnter } from "@vvedantb/ui";

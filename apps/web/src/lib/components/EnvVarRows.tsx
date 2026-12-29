@@ -11,7 +11,7 @@ import {
   skipConfirmTitle,
   useRequestConfirm,
 } from "@vvedantb/ui";
-import { IconCamera, IconLock, IconLockOpen } from "@tabler/icons-react";
+import { IconCamera, IconLock, IconLockOpen } from "@vvedantb/ui/icons";
 import { nextSandboxScope } from "@eva/shared/envVars";
 import type { EnvVar } from "@/lib/components/EnvVarsTable";
 import { useEnvReveal } from "@/lib/components/_utils/useEnvReveal";

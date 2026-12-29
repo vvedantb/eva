@@ -9,7 +9,7 @@ import {
   DialogTitle,
   Spinner,
 } from "@vvedantb/ui";
-import { IconGitPullRequestClosed } from "@tabler/icons-react";
+import { IconGitPullRequestClosed } from "@vvedantb/ui/icons";
 
 export function PrCloseDialog({
   prNumber,

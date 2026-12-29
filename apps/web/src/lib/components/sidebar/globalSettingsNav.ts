@@ -9,7 +9,7 @@ import {
   IconPalette,
   IconServerBolt,
   IconUserCog,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { GrokMark } from "@/lib/components/grokBot/GrokMark";
 
 export const GLOBAL_SETTINGS_NAV = [

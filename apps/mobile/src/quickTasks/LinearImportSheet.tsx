@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { linearImportLabel, linearIssueTask, parseLinearIdentifiers } from "@eva/shared/linearImport";
-import { IconAlertCircle } from "@tabler/icons-react-native";
+import { IconAlertCircle } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { withAlpha } from "@vvedantb/native-ui/theme";

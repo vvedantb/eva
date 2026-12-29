@@ -39,9 +39,20 @@ export function computerIdOf(ref: string): string {
   return fromSandboxRef("computer", ref).split("_")[0] ?? "";
 }
 
+/** The ids of all sandboxes on a computer, as a range: from `first` up to, but not including, `end`. */
+export function computerSandboxRange(computerId: string): { first: string; end: string } {
+  const ofComputer = toSandboxRef("computer", computerId);
+  return { first: `${ofComputer}_`, end: `${ofComputer}_\uffff` };
+}
+
 /** The name of the container that holds a sandbox on its computer. */
 export function computerSandboxName(ref: string): string {
   return fromSandboxRef("computer", ref).split("_")[1] ?? "";
+}
+
+/** The snapshot that is taken of a container. Its name is known before it exists. */
+export function computerSnapshotRef(containerRef: string): string {
+  return `${PREFIXES.computer}${computerIdOf(containerRef)}_${computerSandboxName(containerRef).replace("eva-", "snap")}`;
 }
 
 export function missingProviderMessage(kind: SandboxProviderKind): string {

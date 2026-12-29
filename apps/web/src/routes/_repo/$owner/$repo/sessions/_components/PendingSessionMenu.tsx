@@ -8,7 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import { IconDots } from "@tabler/icons-react";
+import { IconDots } from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { BOARD_PATH } from "@/lib/components/sidebar/workViewPaths";
 import { TaskCardMenuItems } from "@/lib/components/quick-tasks/_components/TaskCardMenuItems";
@@ -28,7 +28,7 @@ function PendingMenu({ work }: { work: WorkSession }) {
   const { basePath } = useRepo();
   const navigate = useNavigate();
   const projects = useQuery(api.projects.list, { repoId: work.repoId });
-  const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
+  const apps = useQuery(api.githubRepos.list, {});
   const { menuProps, dialogs } = useTaskMenu({
     id: work._id,
     title: work.title,
@@ -39,7 +39,7 @@ function PendingMenu({ work }: { work: WorkSession }) {
         : undefined,
     projectId: work.projectId,
     repoId: work.repoId,
-    groupedCodebases: groupedCodebases ?? undefined,
+    apps,
     projects: projects ?? undefined,
     archived: work.deletedAt !== undefined,
     onRemoved: () => {

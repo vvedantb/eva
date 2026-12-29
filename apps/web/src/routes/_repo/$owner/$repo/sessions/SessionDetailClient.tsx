@@ -136,8 +136,10 @@ export function SessionDetailClient({
       onSandboxTabChange("browser");
       setExpandRightSignal((n) => n + 1);
     },
-    isRouteActive,
+    isRouteActive && session?.controlsComputer !== true,
   );
+
+  const openFile = session?.controlsComputer === true ? undefined : onOpenFile;
 
   const withHeader = (body: ReactNode) => (
     <div className="flex h-full min-h-0 flex-col">
@@ -160,6 +162,7 @@ export function SessionDetailClient({
     return withHeader(<CenteredSpinner label="Opening chat" />);
   }
 
+  const isDeleted = session.deletedAt !== undefined;
   const chatPanel = (
     <ChatPanel
       key={activeChat._id}
@@ -172,7 +175,7 @@ export function SessionDetailClient({
       onSandboxToggle={handleSandboxToggle}
       isRouteActive={isRouteActive}
       isPending={isPending}
-      onOpenFile={onOpenFile}
+      onOpenFile={openFile}
       onOpenDocument={handleOpenDocument}
       onThreadOpen={handleOpenThread}
     />
@@ -180,7 +183,7 @@ export function SessionDetailClient({
 
   return (
     <SandboxSurfaceProviders
-      onOpenFile={onOpenFile}
+      onOpenFile={openFile}
       onOpenDiffsTab={handleViewDiff}
       onShowPreview={(taken) => {
         if (!taken) onSandboxTabChange("preview");
@@ -213,7 +216,7 @@ export function SessionDetailClient({
                 activeTab={activeSandboxTab}
                 onTabChange={onSandboxTabChange}
                 onStartSandbox={
-                  isSandboxStopping || isPending !== false
+                  isDeleted || isSandboxStopping || isPending !== false
                     ? undefined
                     : () => {
                         void handleSandboxToggle("start");
@@ -224,7 +227,7 @@ export function SessionDetailClient({
                   status: session.status,
                   sandboxId: session.sandboxId,
                   sandboxError: session.sandboxError,
-                  canStart: session.archive === undefined,
+                  canStart: !isDeleted && session.archive === undefined,
                   isBusy: false,
                 })}
                 collapsed={rightPanelCollapsed}

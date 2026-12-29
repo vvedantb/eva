@@ -1,6 +1,6 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { IconGitPullRequest } from "@tabler/icons-react";
+import { IconGitPullRequest } from "@vvedantb/ui/icons";
 import { api } from "@eva/backend";
 import { projectTaskFacts } from "@eva/shared/projectView";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";

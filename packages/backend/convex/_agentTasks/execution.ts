@@ -14,6 +14,7 @@ import {
   scheduleTaskRun,
   taskScheduledAt,
 } from "./runState";
+import { refuseControlChat } from "../_auth/computerControl";
 import { cancelScheduledProjectTask } from "../_projects/scheduledTasks";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
 
@@ -76,6 +77,7 @@ export async function scheduleTaskExecution(
   scheduledAt: number,
 ) {
   const session = await editableWork(ctx, sessionId);
+  refuseControlChat(session);
   if (session.workStatus !== "todo") {
     throw new Error("Only todo tasks can be scheduled");
   }
@@ -131,6 +133,7 @@ export const updateScheduledExecution = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await editableWork(ctx, args.id);
+    refuseControlChat(session);
     if (session.projectId !== undefined && taskScheduledAt(session) === undefined) {
       throw new Error(
         "Only a scheduled project task can be moved. Ask the coordinator to create a task with a start time.",

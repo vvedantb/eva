@@ -33,10 +33,9 @@ import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGr
 import { entityPathSegment } from "@/lib/numId";
 import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 import {
-  SessionDialogs,
-  type SessionRenameTarget,
-} from "@/lib/components/sidebar/SessionDialogs";
-import type { SessionMarkDoneTarget } from "@/lib/components/sidebar/MarkDoneDialog";
+  MarkDoneDialog,
+  type SessionMarkDoneTarget,
+} from "@/lib/components/sidebar/MarkDoneDialog";
 
 /**
  * Every app's open projects and standalone sessions in one list: status
@@ -53,11 +52,8 @@ export function WorkSidebar({
   const { settings } = useSessionsSidebarSettings();
   const { request: requestConfirm } = useRequestConfirm();
   const { markDone } = useMarkSessionDone();
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
   const rows = useWorkRows(repos, settings.showAll);
-  const [sessionToRename, setSessionToRename] =
-    useState<SessionRenameTarget | null>(null);
-  const [renameValue, setRenameValue] = useState("");
   const [sessionToMarkDone, setSessionToMarkDone] =
     useState<SessionMarkDoneTarget | null>(null);
   const [sessionToDelete, setSessionToDelete] = useState<{
@@ -65,10 +61,6 @@ export function WorkSidebar({
     repo: WorkApp;
   } | null>(null);
 
-  const onRenameRequest = (session: WorkSession) => {
-    setSessionToRename({ session });
-    setRenameValue(session.title);
-  };
   const onMarkDoneRequest = (session: WorkSession, repo: WorkApp) => {
     const pathSegment = entityPathSegment(session);
     if (!pathSegment) return;
@@ -86,7 +78,6 @@ export function WorkSidebar({
   const listProps = {
     pathname,
     onNavigate,
-    onRenameRequest,
     onMarkDoneRequest,
     onDeleteRequest: (session: WorkSession, repo: WorkApp) =>
       setSessionToDelete({ session, repo }),
@@ -111,13 +102,9 @@ export function WorkSidebar({
         )}
       </div>
 
-      <SessionDialogs
-        renameTarget={sessionToRename}
-        renameValue={renameValue}
-        onRenameValueChange={setRenameValue}
-        onCloseRename={() => setSessionToRename(null)}
-        markDoneTarget={sessionToMarkDone}
-        onCloseMarkDone={() => setSessionToMarkDone(null)}
+      <MarkDoneDialog
+        target={sessionToMarkDone}
+        onClose={() => setSessionToMarkDone(null)}
         onMarkedDone={onNavigate}
       />
       {sessionToDelete ? (

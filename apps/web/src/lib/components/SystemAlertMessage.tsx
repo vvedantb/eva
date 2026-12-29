@@ -8,16 +8,19 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  ProviderIcon,
   tokenTransition,
   RelativeDateTime,
 } from "@vvedantb/ui";
-import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
+import { findAIModelOption, type Doc } from "@eva/backend";
+import { IconAlertCircle, IconAlertTriangle } from "@vvedantb/ui/icons";
 
 interface SystemAlertMessageProps {
   content: string;
   errorDetail?: string;
   alertTone?: "warning";
   timestamp?: number;
+  handoff?: Doc<"messages">["handoff"];
 }
 
 const TONES = {
@@ -35,11 +38,24 @@ const TONES = {
   },
 };
 
+function HandoffModel({ model }: { model: string }) {
+  const { provider, label } = findAIModelOption(model);
+  return (
+    <>
+      <span className="mr-1 inline-flex align-[-2px]">
+        <ProviderIcon provider={provider} size={12} />
+      </span>
+      {label}
+    </>
+  );
+}
+
 export function SystemAlertMessage({
   content,
   errorDetail,
   alertTone,
   timestamp,
+  handoff,
 }: SystemAlertMessageProps) {
   const [showError, setShowError] = useState(false);
   const tone =
@@ -55,9 +71,8 @@ export function SystemAlertMessage({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={tokenTransition.base}
-        className="flex items-center gap-3 py-1"
+        className="flex items-center justify-center gap-3 py-1"
       >
-        <div className="h-px flex-1 bg-border" />
         {tone && (
           <tone.Icon
             size={14}
@@ -65,8 +80,15 @@ export function SystemAlertMessage({
             className={cn("-mr-1.5 shrink-0", tone.color)}
           />
         )}
-        <span className="text-xs font-medium text-muted-foreground whitespace-nowrap max-w-[60%] truncate sm:max-w-none sm:truncate-none">
-          {content}
+        <span className="text-xs font-medium text-muted-foreground min-w-0 truncate">
+          {handoff ? (
+            <>
+              Handed off from <HandoffModel model={handoff.from} /> to{" "}
+              <HandoffModel model={handoff.to} />
+            </>
+          ) : (
+            content
+          )}
           {timestamp !== undefined ? (
             <>
               <span className="ml-1.5 text-muted-foreground/70 font-normal">
@@ -91,7 +113,6 @@ export function SystemAlertMessage({
             {tone.action}
           </button>
         )}
-        <div className="h-px flex-1 bg-border" />
       </m.div>
       {errorDetail && tone && (
         <Dialog open={showError} onOpenChange={setShowError}>

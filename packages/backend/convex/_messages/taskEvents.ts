@@ -22,10 +22,12 @@ function scopedRows(
   const rows = db.query("messages");
   switch (scope.kind) {
     case "all":
-      return rows.withIndex("by_parent", (q) => q.eq("parentId", parentId));
+      return rows.withIndex("by_parent_and_task_event", (q) =>
+        q.eq("parentId", parentId).eq("taskEvent.field", undefined),
+      );
     case "topLevel":
-      return rows.withIndex("by_parent_and_reply_to", (q) => {
-        const top = q.eq("parentId", parentId).eq("replyTo", undefined);
+      return rows.withIndex("by_parent_reply_event", (q) => {
+        const top = q.eq("parentId", parentId).eq("replyTo", undefined).eq("taskEvent.field", undefined);
         return scope.before === undefined
           ? top
           : top.lt("_creationTime", scope.before);

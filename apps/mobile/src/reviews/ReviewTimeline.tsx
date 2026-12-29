@@ -20,7 +20,7 @@ import {
   IconMessage,
   IconMessageCircle,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";

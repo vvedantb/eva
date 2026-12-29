@@ -16,7 +16,7 @@ import { PromptInput } from "@vvedantb/native-ui/ai";
 import { IconEva } from "@vvedantb/native-ui/brand";
 import { Button, EmptyState, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { IconArrowBackUp, IconArrowUpRight, IconMessages } from "@tabler/icons-react-native";
+import { IconArrowBackUp, IconArrowUpRight, IconMessages } from "@vvedantb/native-ui/icons";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { type ReactNode, useState } from "react";
@@ -251,6 +251,7 @@ export function ThreadComposer({ rootId, repoId }: { rootId: string; repoId: Id<
       .catch(() => toast.error(COPY.replyFailed, { id: "thread-reply" }))
       .finally(() => setPhase("editing"));
   };
+  if (thread?.canReply === false) return null;
   return (
     <>
     {request && composer.text === "" ? (

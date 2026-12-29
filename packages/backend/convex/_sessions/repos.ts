@@ -1,12 +1,13 @@
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
-import { authQuery, hasSessionAccess } from "../functions";
+import { authQuery, isPrivateToSomeoneElse, userCanAccessRepo } from "../functions";
 import { prStateValidator, sessionRepoFields } from "../validators";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { resolveLogoUrl } from "../_githubRepos/logo";
 import { PRIMARY_REPO_DIR } from "../_sandbox_runtime/workspaceLayout";
 import {
+  findPrimaryPullRequest,
   listOwnerPullRequests,
   sessionRepoPullRequest,
 } from "../_pullRequests/store";
@@ -42,16 +43,24 @@ export const listRepos = authQuery({
   returns: v.array(sessionRepoListItemValidator),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session) return [];
-    if (!(await hasSessionAccess(ctx.db, session, ctx.userId))) return [];
-
+    if (!session || isPrivateToSomeoneElse(session, ctx.userId)) return [];
     const repo = await ctx.db.get(session.repoId);
-    if (!repo) return [];
+    if (!repo || !(await userCanAccessRepo(ctx.db, repo, ctx.userId))) return [];
+
     const branchName = session.branchName ?? buildSessionBranchName(session._id);
-    const prs = await listOwnerPullRequests(ctx.db, {
-      kind: "session",
-      sessionId: session._id,
-    });
+    const [links, logoUrl] = await Promise.all([
+      readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("sessionRepos")
+          .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
+      resolveLogoUrl(ctx.storage, repo),
+    ]);
+    const owner = { kind: "session" as const, sessionId: session._id };
+    const prs = links.length
+      ? await listOwnerPullRequests(ctx.db, owner)
+      : await findPrimaryPullRequest(ctx.db, owner).then(row => row ? [row] : []);
     const primaryPr = sessionRepoPullRequest(prs, undefined);
     const primary = {
       kind: "primary" as const,
@@ -60,7 +69,7 @@ export const listRepos = authQuery({
       name: repo.name,
       rootDirectory: repo.rootDirectory,
       label: repo.label,
-      logoUrl: await resolveLogoUrl(ctx.storage, repo),
+      logoUrl,
       path: PRIMARY_REPO_DIR,
       branchName,
       baseBranch: resolveSessionBaseBranch(session, repo),
@@ -68,12 +77,6 @@ export const listRepos = authQuery({
       prState: primaryPr?.state,
     };
 
-    const links = await readAllPages((cursor) =>
-      pagedReader(ctx.db)
-        .query("sessionRepos")
-        .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
-        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-    );
     const linked = await Promise.all(
       links.map(async (link) => {
         const linkedRepo = await ctx.db.get(link.repoId);

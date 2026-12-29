@@ -23,8 +23,9 @@ import {
   IconTool,
   IconTrash,
   type IconProps,
-} from "@tabler/icons-react-native";
-import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
+} from "@vvedantb/native-ui/icons";
+import { StackPageHeader } from "@vvedantb/native-ui/layout";
+import { goBackOrShowSection } from "@/ui/sectionIndex";
 import { Button, CenteredSpinner, EmptyState, HeaderIconButton, SheetRow } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -40,6 +41,7 @@ import { AppMark, appIds, type App } from "@/ui/AppFilter";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { repoName } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
+import { automationHref } from "@/ui/screenTabs";
 
 type Entry = FunctionReturnType<typeof api.automations.listSystemAutomations>[number];
 type Automation = FunctionReturnType<typeof api.automations.list>[number];
@@ -63,12 +65,13 @@ export default function AutomationsHubScreen() {
   const repos = useQuery(api.githubRepos.list, {});
   const theme = EVA_THEME[useScheme()];
   const newAutomation = useNewAutomation();
+  const router = useRouter();
 
   return (
     <View className="flex-1">
-      <RouterStackPageHeader
+      <StackPageHeader
         title="Automations Hub"
-        fallbackHref={{ pathname: "/more", params: { section: "automations" } }}
+        onBack={() => goBackOrShowSection(router, { tab: "more", section: "automations" })}
         headerRight={
           <HeaderIconButton label="New automation" onPress={newAutomation.open}>
             <IconPlus size={18} color={theme.foreground} />
@@ -146,7 +149,7 @@ function HubCard({
   const eventText = describeTrigger(entry.trigger);
   const open = (app: App, numId: number | null) => {
     const automationId = idOf(app, numId);
-    if (automationId) router.push({ pathname: "/automation/[automationId]", params: { automationId, repo: app._id } });
+    if (automationId) router.push(automationHref(automationId, app._id));
   };
   const [first] = missing;
   const close = (next: boolean) => {

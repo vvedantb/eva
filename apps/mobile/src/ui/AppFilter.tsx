@@ -1,7 +1,12 @@
 import { api, type Id } from "@eva/backend";
 import { ALL_APPS, resolveAppFilter } from "@eva/shared/appFilter";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconApps, IconBrandGithub, IconChevronDown, type IconProps } from "@tabler/icons-react-native";
+import {
+  IconApps,
+  IconBrandGithub,
+  IconChevronDown,
+  type IconProps,
+} from "@vvedantb/native-ui/icons";
 import { EmptyState, SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -35,14 +40,11 @@ export function AppMark({ app, size }: { app: App; size: number }) {
   return <RepoLogo logoUrl={app.logoUrl} size={size} fallback={<IconBrandGithub size={size} color={muted} />} />;
 }
 
-export function AppTag({ app }: { app: App }) {
-  const muted = EVA_THEME[useScheme()].mutedForeground;
+/** The logo alone on a Board card; screen readers get the app's name. */
+export function AppCardLogo({ app }: { app: App }) {
   return (
-    <View className="min-w-0 flex-row items-center gap-1.5">
+    <View accessible accessibilityLabel={repoName(app)}>
       <AppMark app={app} size={14} />
-      <Text numberOfLines={1} className="font-instrument-sans-medium shrink text-xs" style={{ color: muted, fontWeight: "500", letterSpacing: XS_TRACKING }}>
-        {repoName(app)}
-      </Text>
     </View>
   );
 }

@@ -1,11 +1,17 @@
 import { Resolver } from "node:dns/promises";
 import { spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmod, rename, stat, writeFile } from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
 import { rootCertificates } from "node:tls";
 
-const BINARY = "/tmp/cloudflared";
-const RELEASE = "https://github.com/cloudflare/cloudflared/releases/latest/download";
+const VERSION = "2026.12.2";
+const RELEASE = `https://github.com/cloudflare/cloudflared/releases/download/${VERSION}`;
+const DOWNLOADS = {
+  amd64: "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2",
+  arm64: "4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947",
+};
+const BINARY = `/tmp/cloudflared-${VERSION}`;
 const CERTIFICATES = "/tmp/eva-certificates.pem";
 const TUNNEL_ZONE = "trycloudflare.com";
 const NAME_USUAL_MS = 2_500;
@@ -23,8 +29,12 @@ async function downloadBinary(): Promise<void> {
   const arch = process.arch === "arm64" ? "arm64" : "amd64";
   const response = await fetch(`${RELEASE}/cloudflared-linux-${arch}`);
   if (!response.ok) throw new Error(`cloudflared download: ${response.status}`);
+  const binary = Buffer.from(await response.arrayBuffer());
+  if (createHash("sha256").update(binary).digest("hex") !== DOWNLOADS[arch]) {
+    throw new Error("The download of cloudflared is not the file that Eva expects.");
+  }
   await writeFile(CERTIFICATES, rootCertificates.join("\n"));
-  await writeFile(`${BINARY}.part`, Buffer.from(await response.arrayBuffer()));
+  await writeFile(`${BINARY}.part`, binary);
   await chmod(`${BINARY}.part`, 0o755);
   await rename(`${BINARY}.part`, BINARY);
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Id } from "@eva/backend";
 import { Spinner } from "@vvedantb/ui";
+import { DeletedChatBar } from "@/lib/components/chat/DeletedChatBar";
 import { TaskSandboxChatPanel } from "@/lib/components/tasks/TaskSandboxChatPanel";
 import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
@@ -22,7 +23,9 @@ export function ProjectTaskChat({
 }) {
   const {
     isLoading,
+    task,
     isArchived,
+    canRestore,
     canStartSandbox,
     isSandboxActive,
     isSandboxStarting,
@@ -57,6 +60,9 @@ export function ProjectTaskChat({
         onOpenFile={onOpenFile}
         onThreadOpen={onThreadOpen}
         isArchived={isArchived}
+        archivedBar={
+          task && canRestore ? <DeletedChatBar session={task} /> : undefined
+        }
         headerLeft={headerLeft}
         onSandboxToggle={
           canStartSandbox || isSandboxActive

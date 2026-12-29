@@ -84,6 +84,13 @@ async function backfillEntityTypeForRepo(
   let nextNumId = counter?.nextNumId ?? 1;
   for (const entity of sorted) {
     await db.patch(entity._id, { numId: nextNumId });
+    if ("projectActivityId" in entity && entity.projectActivityId) {
+      await db.patch(entity.projectActivityId, { numId: nextNumId });
+    }
+    if ("listEntryId" in entity && entity.listEntryId) {
+      const entry = await db.get(entity.listEntryId);
+      if (entry) await db.patch(entry._id, { item: { ...entry.item, numId: nextNumId } });
+    }
     nextNumId += 1;
   }
 

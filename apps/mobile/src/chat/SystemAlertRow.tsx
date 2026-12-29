@@ -1,6 +1,8 @@
+import { findAIModelOption, type Doc } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react-native";
+import { IconAlertCircle, IconAlertTriangle } from "@vvedantb/native-ui/icons";
 import { META_TEXT_STYLE } from "@vvedantb/native-ui/ai";
+import { ProviderIcon } from "@vvedantb/native-ui/brand";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useState } from "react";
@@ -15,16 +17,37 @@ const TONES: { warning: Tone; error: Tone } = {
   error: { Icon: IconAlertCircle, color: "destructive", action: "View error", title: "Sandbox Error" },
 };
 
+function Label({ children }: { children: string }) {
+  const muted = EVA_THEME[useScheme()].mutedForeground;
+  return (
+    <Text numberOfLines={1} className="shrink font-instrument-sans-medium" style={[META_TEXT_STYLE, { color: muted, fontWeight: "500" }]}>
+      {children}
+    </Text>
+  );
+}
+
+function HandoffModel({ model }: { model: string }) {
+  const { provider, label } = findAIModelOption(model);
+  return (
+    <>
+      <ProviderIcon provider={provider} size={12} />
+      <Label>{label}</Label>
+    </>
+  );
+}
+
 export function SystemAlertRow({
   content,
   errorDetail,
   alertTone,
   timestamp,
+  handoff,
 }: {
   content: string;
   errorDetail?: string;
   alertTone?: "warning";
   timestamp?: number;
+  handoff?: Doc<"messages">["handoff"];
 }) {
   const theme = EVA_THEME[useScheme()];
   const [showDetail, setShowDetail] = useState(false);
@@ -33,13 +56,19 @@ export function SystemAlertRow({
   const muted = theme.mutedForeground;
   return (
     <>
-      <View accessibilityRole="text" className="flex-row items-center gap-3 py-1">
-        <View className="h-px flex-1" style={{ backgroundColor: theme.border }} />
-        <View className="max-w-[70%] flex-row items-center gap-1.5">
+      <View accessibilityRole="text" className="flex-row items-center justify-center gap-3 py-1">
+        <View className="shrink flex-row items-center gap-1.5">
           {tone ? <tone.Icon size={14} color={toneColor} /> : null}
-          <Text numberOfLines={1} className="shrink font-instrument-sans-medium" style={[META_TEXT_STYLE, { color: muted, fontWeight: "500" }]}>
-            {content}
-          </Text>
+          {handoff ? (
+            <>
+              <Label>Handed off from</Label>
+              <HandoffModel model={handoff.from} />
+              <Label>to</Label>
+              <HandoffModel model={handoff.to} />
+            </>
+          ) : (
+            <Label>{content}</Label>
+          )}
           {timestamp !== undefined ? (
             <>
               <Text style={[META_TEXT_STYLE, { color: withAlpha(muted, 0.7) }]}>·</Text>
@@ -54,7 +83,6 @@ export function SystemAlertRow({
             </Text>
           </Pressable>
         ) : null}
-        <View className="h-px flex-1" style={{ backgroundColor: theme.border }} />
       </View>
       {errorDetail && tone ? (
         <Dialog open={showDetail} onOpenChange={setShowDetail}>

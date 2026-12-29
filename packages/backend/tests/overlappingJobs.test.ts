@@ -2,13 +2,15 @@ import { convexTest } from "convex-test";
 import presenceTest from "@convex-dev/presence/test";
 import workflowTest from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ConvexError } from "convex/values";
 import * as Octokit from "octokit";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
+import { GITHUB_AUTH_REQUIRED, isGitHubAuthRequiredError } from "../convex/_github/authErrors";
 import * as Contents from "../convex/_github/contents";
 import * as GithubAuth from "../convex/githubAuth";
 import * as Factory from "../convex/_sandbox/factory";
@@ -36,6 +38,7 @@ const vercel = {
   duringCreate: nothing,
   credentialsRevoked: false,
   exec: async (_command: string) => "",
+  script: "",
 };
 const github = {
   liveGrant: "grant-1",
@@ -49,7 +52,10 @@ const vm = (id: string) => ({
   id,
   state: "running",
   createSnapshot: async () => ({ snapshotId: `snap-of-${id}` }),
-  writeFile: nothing,
+  writeFile: async (_path: string, content: string | Uint8Array) => {
+    vercel.script = String(content);
+  },
+  execDetached: nothing,
   exec: async (command: string) => ({
     exitCode: 0,
     output: await vercel.exec(command),
@@ -65,7 +71,7 @@ const client = {
     return true;
   },
 };
-const credentials = { token: "t", teamId: "team", projectId: "project" };
+const credentials = { token: "t", teamId: "team", projectId: "project", missing: null };
 
 const refreshGrant = async (grant: string) => {
   if (github.rejection !== "" || grant !== github.liveGrant) {
@@ -156,12 +162,15 @@ mock.module("../convex/_sandbox/factory", () => ({
   getSandboxClient: () => client,
 }));
 const realResolver = { ...EnvVarResolver };
+async function sandboxCredentials() {
+  if (vercel.credentialsRevoked) throw new Error("Vercel token revoked");
+  return credentials;
+}
+
 mock.module("../convex/envVarResolver", () => ({
   ...realResolver,
-  resolveSandboxCredentials: async () => {
-    if (vercel.credentialsRevoked) throw new Error("Vercel token revoked");
-    return { credentials, sandboxEnvVars: {} };
-  },
+  resolveSandboxCredentialsOnly: sandboxCredentials,
+  resolveSandboxCredentials: async () => ({ credentials: await sandboxCredentials(), sandboxEnvVars: {} }),
   tryResolveSandboxCredentials: async () => ({
     ok: true,
     credentials,
@@ -289,10 +298,14 @@ test(
   TIMEOUT_MS,
 );
 
+function bashTempDir(prefix: string) {
+  return mkdtempSync(join(tmpdir(), prefix)).replaceAll("\\", "/");
+}
+
 describe("a poll of the seed run", () => {
   const poll = async (files: Record<string, string>) => {
     const f = await fixture();
-    const dir = mkdtempSync(join(tmpdir(), "seed-poll-"));
+    const dir = bashTempDir("seed-poll-");
     for (const [name, text] of Object.entries(files)) {
       writeFileSync(join(dir, name), text);
     }
@@ -315,7 +328,7 @@ describe("a poll of the seed run", () => {
     async () => {
       expect(
         await poll({ "seedrun.sh": "#!/bin/bash", "seedrun.log": log }),
-      ).toEqual({ state: "failed:exited", stage: "install" });
+      ).toEqual({ state: "failed:exited", stage: "install", warning: null });
     },
     TIMEOUT_MS,
   );
@@ -326,14 +339,127 @@ describe("a poll of the seed run", () => {
       const script = { "seedrun.sh": "#!/bin/bash" };
       expect(
         await poll({ ...script, "seedrun.log": log, ".seedrun-done": "" }),
-      ).toEqual({ state: "done", stage: "install" });
+      ).toEqual({ state: "done", stage: "install", warning: null });
       expect(
         await poll({ ...script, "seedrun.log": `${log}SEEDRUN-FAILED:seed-0\n` }),
-      ).toEqual({ state: "failed:seed-0", stage: "install" });
+      ).toEqual({ state: "failed:seed-0", stage: "install", warning: null });
+      expect(
+        await poll({ ...script, "seedrun.log": `${log}SEEDRUN-WARN:stop-3\n`, ".seedrun-done": "" }),
+      ).toEqual({ state: "done", stage: "install", warning: "stop-3" });
       expect(await poll(script)).toEqual({
         state: "failed:exited-no-log",
         stage: null,
+        warning: null,
       });
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("a command that fails while an app is prepared", () => {
+  const writeScript = async (
+    commands: { backgroundCommands?: string[]; startupCommands?: string[]; stopCommands?: string[] },
+    onComputer: boolean,
+  ) => {
+    const f = await fixture();
+    await f.t.run((ctx) => ctx.db.patch(f.repoId, commands));
+    vercel.exec = async () => "WROTE";
+    await f.t.action(internal.snapshotActions.launchSeedRun, {
+      repoId: f.repoId,
+      sandboxId: "sbx_1",
+      branch: "main",
+      buildCommands: [],
+      seedCommands: [],
+      onComputer,
+    });
+    return vercel.script;
+  };
+  const prepare = async (
+    database: string,
+    { onComputer = true, tookSeconds = 0 }: { onComputer?: boolean; tookSeconds?: number } = {},
+  ) => {
+    const waitForDatabase =
+      'for i in $(seq 1 50); do grep -q "database ready" /tmp/bg-0.log && exit 0; grep -q "start failed" /tmp/bg-0.log && exit 1; sleep 0.1; done; exit 1';
+    const script = await writeScript(
+      {
+        backgroundCommands: [database, "echo again >> /tmp/finished"],
+        startupCommands: [waitForDatabase],
+      },
+      onComputer,
+    );
+    const dir = bashTempDir("startup-retry-");
+    writeFileSync(join(dir, "bg-cmd-0.sh"), `echo start >> ${dir}/starts\n${database}\n`);
+    writeFileSync(join(dir, "bg-0.exit"), "1\n");
+    writeFileSync(join(dir, "bg-0.log"), "database start failed\n");
+    writeFileSync(join(dir, "bg-1.exit"), "0\n");
+    writeFileSync(join(dir, "starts"), "");
+    const stage = (name: string) => script.indexOf(`echo "SEEDRUN-STAGE:${name}"`);
+    const startup = script
+      .slice(stage("startup-post-daemon"), stage("seed-commands"))
+      .replaceAll("/tmp/", `${dir}/`)
+      .replace(/sleep 30/g, "sleep 0.2");
+    const shell = Bun.spawnSync([
+      "bash",
+      "-c",
+      `SECONDS=${tookSeconds}\n${startup}\necho NEXT-STEP`,
+    ]);
+    return {
+      log: shell.stdout.toString(),
+      starts: readFileSync(join(dir, "starts"), "utf8").split("\n").length - 1,
+      finishedRanAgain: existsSync(join(dir, "finished")),
+    };
+  };
+  const failing = 'echo "database start failed"; exit 1';
+  const warning = "SEEDRUN-WARN:startup-post-0";
+
+  test(
+    "passes on a computer after the database that failed starts again",
+    async () => {
+      const { log, starts, finishedRanAgain } = await prepare('echo "database ready"; sleep 1');
+      expect(starts).toBe(1);
+      expect(finishedRanAgain).toBe(false);
+      expect(log).not.toContain(warning);
+      expect(log).toContain("NEXT-STEP");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "leaves a warning on a computer after three tries, or after one when it took long already",
+    async () => {
+      const inTime = await prepare(failing);
+      expect(inTime.starts).toBe(2);
+      expect(inTime.log.split(warning)).toHaveLength(2);
+      expect(inTime.log).toContain("NEXT-STEP");
+      const late = await prepare(failing, { tookSeconds: 3_600 });
+      expect(late.starts).toBe(0);
+      expect(late.log).toContain(warning);
+      expect(late.log).toContain("NEXT-STEP");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "ends a build in the cloud at once",
+    async () => {
+      const { log, starts } = await prepare(failing, { onComputer: false });
+      expect(starts).toBe(0);
+      expect(log).toContain("SEEDRUN-FAILED:startup-post-0");
+      expect(log).not.toContain("NEXT-STEP");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a stop command ends a build in the cloud, but not the preparation of a computer",
+    async () => {
+      for (const onComputer of [true, false]) {
+        const script = await writeScript({ stopCommands: ["exit 1"] }, onComputer);
+        const dir = bashTempDir("stop-fails-");
+        const end = script.slice(script.indexOf("( exit 1 )")).replaceAll("/tmp/", `${dir}/`);
+        Bun.spawnSync(["bash", "-c", end]);
+        expect(existsSync(join(dir, ".seedrun-done"))).toBe(onComputer);
+      }
     },
     TIMEOUT_MS,
   );
@@ -524,7 +650,14 @@ describe("a single-use refresh token", () => {
       const f = await fixture();
       const listRepos = await githubLogin(f);
       github.rejection = "The refresh token is incorrect (bad_refresh_token)";
-      await expect(listRepos()).rejects.toThrow("GitHub authorization required");
+      const rejection = await listRepos().then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+      expect(rejection).toBeInstanceOf(ConvexError);
+      if (!(rejection instanceof ConvexError)) throw new Error("expected ConvexError");
+      expect(rejection.data).toBe(GITHUB_AUTH_REQUIRED);
+      expect(isGitHubAuthRequiredError(rejection)).toBe(true);
     },
     TIMEOUT_MS,
   );

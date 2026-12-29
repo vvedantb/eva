@@ -1,7 +1,14 @@
-import { api, type Id } from "@eva/backend";
-import { CLOUD_LABEL, computerStatus } from "@eva/shared/computers";
+import { api } from "@eva/backend";
+import {
+  ANY_COMPUTER_LABEL,
+  anyComputerRoom,
+  CLOUD_LABEL,
+  computerRoom,
+  COMPUTER_CLOCK_MS,
+  type ComputerChoice,
+} from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
-import { IconCheck, IconCloud, IconDeviceLaptop } from "@tabler/icons-react";
+import { IconCheck, IconCloud, IconDeviceLaptop, IconDevices } from "@vvedantb/ui/icons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,21 +17,22 @@ import {
 } from "@vvedantb/ui";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { QUICK_TASK_OPTION_BADGE_CLASS } from "@/lib/components/quick-tasks/_utils/optionBadge";
-import { COMPUTER_CLOCK_MS } from "./_utils";
 
 /** Picks where a new chat runs. It shows only to a person who added a computer. */
 export function ComputerPicker({
   value,
   onChange,
 }: {
-  value: Id<"computers"> | null;
-  onChange: (computerId: Id<"computers"> | null) => void;
+  value: ComputerChoice;
+  onChange: (choice: ComputerChoice) => void;
 }) {
   const computers = useQuery(api.computers.list, {});
   const now = useNow(COMPUTER_CLOCK_MS);
   if (!computers || computers.length === 0) return null;
   const picked = computers.find((computer) => computer._id === value);
-  const PickedIcon = picked ? IconDeviceLaptop : IconCloud;
+  const PickedIcon = picked ? IconDeviceLaptop : value === "any" ? IconDevices : IconCloud;
+  const pickedLabel = picked?.name ?? (value === "any" ? ANY_COMPUTER_LABEL : CLOUD_LABEL);
+  const any = anyComputerRoom(computers, now);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -32,32 +40,38 @@ export function ComputerPicker({
         <button
           type="button"
           className={QUICK_TASK_OPTION_BADGE_CLASS}
-          aria-label={`Runs on: ${picked?.name ?? CLOUD_LABEL}`}
+          aria-label={`Runs on: ${pickedLabel}`}
         >
           <PickedIcon size={14} />
-          <span className="max-w-40 truncate text-foreground">
-            {picked?.name ?? CLOUD_LABEL}
-          </span>
+          <span className="max-w-40 truncate text-foreground">{pickedLabel}</span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-w-80">
         <DropdownMenuItem onSelect={() => onChange(null)}>
           <IconCloud size={14} />
           {CLOUD_LABEL}
-          {picked ? null : <IconCheck size={14} className="ml-auto" />}
+          {value === null ? <IconCheck size={14} className="ml-auto" /> : null}
         </DropdownMenuItem>
+        {computers.length > 1 || value === "any" ? (
+          <DropdownMenuItem disabled={!any.open} onSelect={() => onChange("any")}>
+            <IconDevices size={14} />
+            {ANY_COMPUTER_LABEL}
+            <span className="truncate text-xs text-muted-foreground">{any.label}</span>
+            {value === "any" ? <IconCheck size={14} className="ml-auto" /> : null}
+          </DropdownMenuItem>
+        ) : null}
         {computers.map((computer) => {
-          const status = computerStatus(computer, now);
+          const room = computerRoom(computer, now);
           return (
             <DropdownMenuItem
               key={computer._id}
-              disabled={status.kind !== "ready"}
+              disabled={room.kind !== "open"}
               onSelect={() => onChange(computer._id)}
             >
               <IconDeviceLaptop size={14} />
               <span className="truncate">{computer.name}</span>
               <span className="truncate text-xs text-muted-foreground">
-                {status.label}
+                {room.label}
               </span>
               {value === computer._id ? (
                 <IconCheck size={14} className="ml-auto" />

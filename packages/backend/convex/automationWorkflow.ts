@@ -209,5 +209,8 @@ export const automationExecutionWorkflow = workflow.define({
     await step.runMutation(internal.automations.clearRunWorkflow, {
       runId: args.runId,
     });
+    await step.runMutation(internal.automations.startVideoAfterRun, {
+      runId: args.runId,
+    });
   },
 });

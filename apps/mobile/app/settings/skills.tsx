@@ -1,6 +1,6 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFileText, IconRefresh, IconSparkles } from "@tabler/icons-react-native";
+import { IconFileText, IconRefresh, IconSparkles } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsSection } from "@vvedantb/native-ui/layout";

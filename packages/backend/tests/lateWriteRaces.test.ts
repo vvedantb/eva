@@ -5,7 +5,6 @@ import {
   describe,
   expect,
   mock,
-  spyOn,
   test,
   vi,
 } from "bun:test";
@@ -16,6 +15,7 @@ import { encryptValue } from "../convex/encryption";
 import { modules } from "./_helpers/convexModules";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
 import { insertStandaloneSession } from "./_helpers/sessions";
+import { spyGlobalFetch } from "./_helpers/spyGlobalFetch";
 
 const TIMEOUT_MS = 30_000;
 const PR_URL = "https://github.com/acme/eva/pull/7";
@@ -190,7 +190,7 @@ test(
       });
     await connect("old");
     let revoked = "";
-    spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    spyGlobalFetch().mockImplementation(async (_url, init) => {
       revoked = String(init?.body);
       await connect("new");
       return new Response("{}");

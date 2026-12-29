@@ -1,4 +1,4 @@
-import { IconPlug } from "@tabler/icons-react";
+import { IconPlug } from "@vvedantb/ui/icons";
 import {
   PendingContextChip,
   PendingContextChipRow,

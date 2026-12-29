@@ -3,7 +3,12 @@ import { sortSessionsForSidebar } from "@eva/shared";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import { groupAutomations, type AutomationGroup } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconChevronRight, IconRobot, IconSparkles } from "@tabler/icons-react-native";
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconRobot,
+  IconSparkles,
+} from "@vvedantb/native-ui/icons";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { EmptyState, ListDivider } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
@@ -18,6 +23,7 @@ import { AppMark, type App } from "@/ui/AppFilter";
 import { repoName } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
+import { automationHref } from "@/ui/screenTabs";
 
 type AutomationRow = FunctionReturnType<typeof api.automations.list>[number];
 
@@ -119,7 +125,7 @@ function AutomationListRow({ automation, label }: { automation: AutomationRow & 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${automation.enabled ? "on" : "off"}`}
-        onPress={() => router.push({ pathname: "/automation/[automationId]", params: { automationId: automation._id, repo: app._id } })}
+        onPress={() => router.push(automationHref(automation._id, app._id))}
         onLongPress={() => setSheet("actions")}
         className="min-h-14 flex-row items-center gap-3 px-4 py-2 active:opacity-70"
       >

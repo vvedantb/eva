@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { AnimatePresence, m } from "motion/react";
 import { Spinner, tokenTransition, RelativeDateTime } from "@vvedantb/ui";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@vvedantb/ui/icons";
 
 export function ArenaSplitPane({
   list,

@@ -12,7 +12,7 @@ import {
   PopoverTrigger,
   Switch,
 } from "@vvedantb/ui";
-import { IconBrandGithub, IconChevronDown, IconX } from "@tabler/icons-react";
+import { IconBrandGithub, IconChevronDown, IconX } from "@vvedantb/ui/icons";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
@@ -26,6 +26,7 @@ import {
 } from "@/lib/search-params";
 import {
   AppRow,
+  ComputerAppRow,
   ForeignGroupRow,
   OwnGroupRow,
   PickerSectionLabel,
@@ -40,6 +41,8 @@ import {
   type CodebaseGroup,
   type CodebaseRepoRow,
 } from "@eva/shared/codebases";
+import { useComputerApps } from "@eva/shared/computerApps";
+import { COMPUTER_COPY } from "@eva/shared/computers";
 
 export function useCodebasesSelection() {
   const [params, setParams] = useQueryStates({
@@ -140,6 +143,7 @@ export function CodebasesPicker({
   const [groupName, setGroupName] = useState("");
   const [isSavingGroup, setIsSavingGroup] = useState(false);
   const codebases = useCodebasesSelection();
+  const computers = useComputerApps();
   const logoUrl = useQuery(api.githubRepos.getLogoUrl, { repoId: primary._id });
   const createGroup = useMutation(api.repoGroups.create);
   const updateGroup = useMutation(api.repoGroups.update);
@@ -152,7 +156,9 @@ export function CodebasesPicker({
     (group) => group.primaryRepoId !== primary._id,
   );
   const linkableIds = new Set(
-    pickableCodebaseRepos(codebases.repos, primary).map((repo) => repo._id),
+    primary.computerId === undefined
+      ? pickableCodebaseRepos(codebases.repos, primary).map((repo) => repo._id)
+      : [],
   );
 
   const isLinked = (repo: CodebaseRepoRow) =>
@@ -193,6 +199,7 @@ export function CodebasesPicker({
           <button type="button" className={QUICK_TASK_OPTION_BADGE_CLASS}>
             <RepoLogo
               logoUrl={logoUrl}
+              computerId={primary.computerId}
               size={14}
               fallback={
                 <IconBrandGithub
@@ -208,7 +215,10 @@ export function CodebasesPicker({
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-80 p-2">
-          <div className="max-h-80 overflow-y-auto">
+          <div
+            className="max-h-80 overflow-y-auto overflow-x-hidden"
+            onWheel={(e) => e.stopPropagation()}
+          >
             {ownGroups.length > 0 || foreignGroups.length > 0 ? (
               <>
                 <PickerSectionLabel>Saved groups</PickerSectionLabel>
@@ -256,7 +266,7 @@ export function CodebasesPicker({
             ) : null}
 
             <PickerSectionLabel>
-              Apps · tick to add a codebase
+              {linkableIds.size > 0 ? "Apps · tick to add a codebase" : "Apps"}
             </PickerSectionLabel>
             {codebases.repos.length === 0 ? (
               <p className="px-2 py-1.5 text-sm text-muted-foreground">
@@ -282,6 +292,27 @@ export function CodebasesPicker({
                 />
               ))
             )}
+            {computers.length > 0 ? (
+              <>
+                <PickerSeparator />
+                <PickerSectionLabel>
+                  {COMPUTER_COPY.pickerSection}
+                </PickerSectionLabel>
+                {computers.map((computer) => (
+                  <ComputerAppRow
+                    key={computer.repoId}
+                    computer={computer}
+                    active={computer.repoId === primary._id}
+                    onPick={() => {
+                      if (computer.repoId !== primary._id) {
+                        onSwitchRepo(computer.repoId);
+                      }
+                      setOpen(false);
+                    }}
+                  />
+                ))}
+              </>
+            ) : null}
           </div>
 
           {codebases.linkedRepoIds.length > 0 ? (

@@ -1,4 +1,5 @@
 import type { GenericActionCtx } from "convex/server";
+import type { SweepPage } from "./_githubRepos/queries";
 import type { DataModel, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { decryptCredentialMap } from "./_envVars/encryptedEntries";
@@ -12,6 +13,7 @@ import { missingProviderMessage } from "./_sandbox/sandboxRef";
 import { DEFAULT_SANDBOX_PROVIDER, sandboxVcpus } from "@eva/shared";
 import {
   presentEnv,
+  VERCEL_KEYS,
   selectVercelCredentials,
   type VercelCredentialSelection,
 } from "./_envVars/vercelCredentials";
@@ -107,26 +109,34 @@ async function loadSiblingRepoFields(
 async function selectVercelCredentialsForRepo(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
+  own: Record<string, string>,
+  rootDirectory?: string,
 ): Promise<{
   credentialRepoId: Id<"githubRepos">;
   selected: VercelCredentialSelection;
 }> {
   let credentialRepoId = repoId;
-  let targetVars = await resolveAllEnvVars(ctx, repoId);
+  const loaded = new Map([[repoId, Promise.resolve(own)]]);
+  function varsFor(id: Id<"githubRepos">) {
+    const vars = loaded.get(id) ?? resolveAllEnvVars(ctx, id, VERCEL_KEYS);
+    loaded.set(id, vars);
+    return vars;
+  }
+  let targetVars = own;
 
-  if (!presentEnv(targetVars.VERCEL_PROJECT_ID)) {
+  if (!presentEnv(targetVars.VERCEL_PROJECT_ID) && rootDirectory === undefined) {
     const siblings = await loadSiblingRepoFields(ctx, repoId);
     credentialRepoId = await pickSnapshotCredentialRepoId(
       repoId,
       siblings,
       async (id) => {
         if (id === repoId) return false;
-        const vars = await resolveAllEnvVars(ctx, id);
+        const vars = await varsFor(id);
         return presentEnv(vars.VERCEL_PROJECT_ID) !== undefined;
       },
     );
     if (credentialRepoId !== repoId) {
-      targetVars = await resolveAllEnvVars(ctx, credentialRepoId);
+      targetVars = await varsFor(credentialRepoId);
     }
   }
 
@@ -140,7 +150,7 @@ async function selectVercelCredentialsForRepo(
       ...(await Promise.all(
         repoIds
           .filter((siblingId) => siblingId !== credentialRepoId)
-          .map((siblingId) => resolveAllEnvVars(ctx, siblingId)),
+          .map(varsFor),
       )),
     );
   }
@@ -155,26 +165,40 @@ export async function resolveVercelCredentialsForRepo(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<{ token: string; teamId: string; projectId: string }> {
-  const { selected } = await selectVercelCredentialsForRepo(ctx, repoId);
+  const own = await resolveAllEnvVars(ctx, repoId, VERCEL_KEYS);
+  const { selected } = await selectVercelCredentialsForRepo(ctx, repoId, own);
   if (!selected.ok) throw new Error(selected.message);
   const { token, teamId, projectId } = selected;
   return { token, teamId, projectId };
 }
 
+type SandboxApp = SweepPage["apps"][number];
+
+export async function* visibleSandboxApps(ctx: GenericActionCtx<DataModel>) {
+  let cursor: string | null = null;
+  do {
+    const page: SweepPage = await ctx.runQuery(internal.githubRepos.visibleSandboxApps, { cursor });
+    yield* page.apps;
+    cursor = page.next;
+  } while (cursor !== null);
+}
+
 async function resolveSandboxAccess(
   ctx: GenericActionCtx<DataModel>,
-  repoId: Id<"githubRepos">,
+  app: Id<"githubRepos"> | SandboxApp,
 ): Promise<{
   credentials: SandboxCredentials;
   credentialRepoId: Id<"githubRepos">;
-  missing: string | null;
 }> {
-  const [{ credentialRepoId, selected }, repo, own] = await Promise.all([
-    selectVercelCredentialsForRepo(ctx, repoId),
-    ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
-    resolveAllEnvVars(ctx, repoId, ["AGENT37_API_KEY", "BOAT_API_KEY"]),
-  ]);
-  const newOn = repo?.sandboxProvider ?? DEFAULT_SANDBOX_PROVIDER;
+  const repoId = typeof app === "string" ? app : app.repoId;
+  const repo = typeof app === "string"
+    ? await ctx.runQuery(internal.githubRepos.getSandboxSettings, { repoId })
+    : app.settings;
+  const own = await decryptCredentialMap(repo.entries);
+  const { credentialRepoId, selected } = await selectVercelCredentialsForRepo(
+    ctx, repoId, own, repo.rootDirectory,
+  );
+  const newOn = repo.sandboxProvider ?? DEFAULT_SANDBOX_PROVIDER;
   const agent37Key = presentEnv(own.AGENT37_API_KEY);
   const boatKey = presentEnv(own.BOAT_API_KEY);
   const available: SandboxProviderCredentials[] = [];
@@ -193,11 +217,11 @@ async function resolveSandboxAccess(
     credentials: {
       newOn,
       available,
+      missing,
       computers: new ConvexComputerTransport(ctx),
-      vcpus: sandboxVcpus(repo?.sandboxSize),
+      vcpus: sandboxVcpus(repo.sandboxSize),
     },
     credentialRepoId,
-    missing,
   };
 }
 
@@ -217,7 +241,8 @@ export async function tryResolveSandboxCredentials(
   | { ok: false; error: string }
 > {
   const access = await resolveSandboxAccess(ctx, repoId);
-  if (access.missing !== null) return { ok: false, error: access.missing };
+  const { missing } = access.credentials;
+  if (missing !== null) return { ok: false, error: missing };
   return {
     ok: true,
     credentials: access.credentials,
@@ -227,18 +252,14 @@ export async function tryResolveSandboxCredentials(
 
 /**
  * Resolves the sandbox provider credentials (no full sandbox env map). Used
- * by paths that only call the provider for a sandbox that exists, so one
- * usable key is enough.
+ * by paths that only call the provider for a sandbox that exists. A missing key
+ * fails in the client, when a call needs it.
  */
 export async function resolveSandboxCredentialsOnly(
   ctx: GenericActionCtx<DataModel>,
-  repoId: Id<"githubRepos">,
+  app: Id<"githubRepos"> | SandboxApp,
 ): Promise<SandboxCredentials> {
-  const { credentials, missing } = await resolveSandboxAccess(ctx, repoId);
-  if (missing !== null && credentials.available.length === 0) {
-    throw new Error(missing);
-  }
-  return credentials;
+  return (await resolveSandboxAccess(ctx, app)).credentials;
 }
 
 /**
@@ -246,9 +267,9 @@ export async function resolveSandboxCredentialsOnly(
  * sandbox-eligible env vars passed into the sandbox.
  *
  * `VERCEL_PROJECT_ID` always comes from the target app repo so eprocurement
- * never creates sandboxes under apps/web's Vercel project. One usable key is
- * enough, so an existing chat resumes on its old provider; a create on a
- * provider without a key fails in the client.
+ * never creates sandboxes under apps/web's Vercel project. A missing key fails
+ * in the client, when a call needs it: a chat on its old provider or on a
+ * person's computer still resumes.
  */
 export async function resolveSandboxCredentials(
   ctx: GenericActionCtx<DataModel>,
@@ -257,13 +278,10 @@ export async function resolveSandboxCredentials(
   credentials: SandboxCredentials;
   sandboxEnvVars: Record<string, string>;
 }> {
-  const { credentials, missing, credentialRepoId } = await resolveSandboxAccess(
+  const { credentials, credentialRepoId } = await resolveSandboxAccess(
     ctx,
     repoId,
   );
-  if (missing !== null && credentials.available.length === 0) {
-    throw new Error(missing);
-  }
   return {
     credentials,
     sandboxEnvVars: await resolveEnvVars(ctx, credentialRepoId),

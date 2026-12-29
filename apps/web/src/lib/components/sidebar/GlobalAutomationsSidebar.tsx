@@ -1,10 +1,7 @@
 import { useState } from "react";
 import { useQueries, useQuery } from "convex-helpers/react/cache/hooks";
 import { Link } from "@tanstack/react-router";
-import {
-  IconChevronDown,
-  IconSettingsAutomation,
-} from "@tabler/icons-react";
+import { IconChevronDown, IconSettings2 } from "@vvedantb/ui/icons";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import {
@@ -19,7 +16,7 @@ import {
   CollapsibleTrigger,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { AppLogo } from "@/lib/components/AppLogo";
+import { SidebarAppIcon } from "@/lib/components/sidebar/_components/SidebarAppIcon";
 import { AutomationContextMenu } from "@/lib/components/sidebar/_components/AutomationContextMenu";
 import { perRepoQueries } from "@/lib/components/sidebar/_utils/perRepoQueries";
 import {
@@ -229,7 +226,7 @@ function SystemIcon() {
       title="System automation"
       className="shrink-0 text-muted-foreground"
     >
-      <IconSettingsAutomation size={14} />
+      <IconSettings2 size={14} />
     </span>
   );
 }
@@ -266,12 +263,7 @@ function AutomationRow({
             onClick={onNavigate}
             className={sidebarNavLinkClass(isSelected)}
           >
-            <span
-              className={SESSIONS_LEADING_SLOT}
-              title={repoDisplayLabel(app)}
-            >
-              <AppLogo repo={app} size={14} />
-            </span>
+            <SidebarAppIcon repo={app} />
             <span
               className={cn(
                 "min-w-0 flex-1 truncate",

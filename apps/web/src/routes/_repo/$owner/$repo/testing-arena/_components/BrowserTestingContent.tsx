@@ -9,12 +9,7 @@ import {
   RelativeDateTime,
   ListEnter,
 } from "@vvedantb/ui";
-import {
-  IconAlertTriangle,
-  IconCheck,
-  IconListCheck,
-  IconX,
-} from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconListCheck, IconX } from "@vvedantb/ui/icons";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { ScenariosPanel } from "./ScenariosPanel";
 import {

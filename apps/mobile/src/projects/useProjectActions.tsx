@@ -4,26 +4,20 @@ import {
   archiveCopy,
   entityHref,
   projectCompletedFailure,
-  projectCopyActions,
   projectMenuActions,
   readableServerError,
-  type ProjectCopyAction,
   type ProjectMenuAction,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconArrowBackUp,
   IconCheck,
-  IconClipboard,
-  IconCopy,
-  IconGitBranch,
   IconLayoutKanban,
   IconLink,
   IconPencil,
-  IconSparkles,
   IconTrash,
   IconUserPlus,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import {
   Button,
   ConfirmDialog,
@@ -47,6 +41,7 @@ import { Text, type TextInput } from "react-native";
 import { WEB_URL } from "@/config";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
 import { useScheme } from "@/ui/theme";
+import { RegenerateTitleButton } from "@/ui/RegenerateTitleButton";
 import { useBoardAction } from "@/work/useBoardAction";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -59,12 +54,11 @@ export interface ProjectMenuTarget {
   title: string;
   numId?: number;
   projectLead?: Id<"users">;
-  branchName?: string;
   archivedAt?: number;
   completedAt?: number;
 }
 
-type Page = "root" | "lead" | "copy";
+type Page = "root" | "lead";
 
 export function useProjectActions({
   repos,
@@ -88,7 +82,7 @@ export function useProjectActions({
   const unarchiveProject = useMutation(api.projects.unarchive);
   const setCompleted = useMutation(api.projects.setCompleted);
   const { boardActionOf, runBoardAction } = useBoardAction();
-  const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
+  const suggestTitle = useAction(api.textGen.suggestProjectTitle);
   const [renameTarget, setRenameTarget] = useState<ProjectMenuTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [isRenaming, setIsRenaming] = useState(false);
@@ -103,11 +97,9 @@ export function useProjectActions({
     close();
     run().catch(() => toast.error(failure));
   };
-  const copy = (text: string, success?: string) => {
+  const copy = (text: string) => {
     close();
-    void Clipboard.setStringAsync(text).then(() => {
-      if (success) toast.success(success);
-    });
+    void Clipboard.setStringAsync(text);
   };
 
   const unarchive = (projectId: Id<"projects">) => {
@@ -168,31 +160,24 @@ export function useProjectActions({
             }}
           />
         );
-      case "regenerateTitle":
-        return (
-          <SheetRow
-            key={action}
-            icon={IconSparkles}
-            title={labels.regenerateTitle}
-            onPress={() => {
-              close();
-              toast.loading("Regenerating title…", { id: "project-regenerate-title" });
-              regenerateTitle({ projectId: project._id }).then(
-                () => toast.dismiss("project-regenerate-title"),
-                (error: Error) =>
-                  toast.error(readableServerError(error, "Couldn't regenerate title"), { id: "project-regenerate-title" }),
-              );
-            }}
-          />
-        );
       case "projectLead":
         return <SubmenuRow key={action} icon={IconUserPlus} title={labels.projectLead} onPress={() => setPage("lead")} />;
       case "markDone":
         return <SheetRow key={action} icon={IconCheck} title={labels.markDone} onPress={() => setDone(project._id, true)} />;
       case "reopen":
         return <SheetRow key={action} icon={IconArrowBackUp} title={labels.reopen} onPress={() => setDone(project._id, false)} />;
-      case "copy":
-        return <SubmenuRow key={action} icon={IconCopy} title={labels.copy} onPress={() => setPage("copy")} />;
+      case "copyLink":
+        return (
+          <SheetRow
+            key={action}
+            icon={IconLink}
+            title={labels.copyLink}
+            onPress={() => {
+              const repo = repoOf(project);
+              if (repo) copy(`${WEB_URL}${entityHref("project", repo, project.numId)}`);
+            }}
+          />
+        );
       case "addToBoard":
         return <SheetRow key={action} icon={IconLayoutKanban} title={labels.addToBoard} onPress={() => moveProject("add", project._id)} />;
       case "removeFromBoard":
@@ -207,34 +192,6 @@ export function useProjectActions({
               close();
               setArchiveTarget(project);
             }}
-          />
-        );
-    }
-  };
-
-  const copyRow = (action: ProjectCopyAction, project: ProjectMenuTarget) => {
-    switch (action) {
-      case "copyTitle":
-        return <SheetRow key={action} icon={IconClipboard} title={labels.copyTitle} onPress={() => copy(project.title)} />;
-      case "copyLink":
-        return (
-          <SheetRow
-            key={action}
-            icon={IconLink}
-            title={labels.copyLink}
-            onPress={() => {
-              const repo = repoOf(project);
-              if (repo) copy(`${WEB_URL}${entityHref("project", repo, project.numId)}`);
-            }}
-          />
-        );
-      case "copyBranchName":
-        return (
-          <SheetRow
-            key={action}
-            icon={IconGitBranch}
-            title={labels.copyBranchName}
-            onPress={() => copy(project.branchName ?? "", "Branch name copied")}
           />
         );
     }
@@ -286,21 +243,12 @@ export function useProjectActions({
             ))}
           </>
         );
-      case "copy":
-        return (
-          <>
-            {projectCopyActions({ hasLink: repoOf(project) !== undefined, branchName: project.branchName }).map((action) =>
-              copyRow(action, project),
-            )}
-          </>
-        );
     }
   };
 
   const titles: Record<Page, string> = {
     root: target?.title ?? "",
     lead: labels.projectLead,
-    copy: labels.copy,
   };
 
   const dialogs = (
@@ -334,6 +282,13 @@ export function useProjectActions({
             returnKeyType="done"
             selectTextOnFocus
           />
+          {renameTarget ? (
+            <RegenerateTitleButton
+              key={renameTarget._id}
+              onRegenerate={() => suggestTitle({ projectId: renameTarget._id })}
+              onTitle={setRenameValue}
+            />
+          ) : null}
           <DialogFooter>
             <Button variant="ghost" disabled={isRenaming} onPress={() => setRenameTarget(null)}>
               Cancel

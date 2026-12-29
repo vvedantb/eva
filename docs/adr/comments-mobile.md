@@ -32,34 +32,34 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/mobile/app/_layout.tsx, theme restore: the last appearance mode applies before the first screen; reason: the account mode follows once signed in.
 - apps/mobile/app/_layout.tsx, unhandled rejections: rejections are logged first and fatal errors saved before close; reason: a fatal error is shown on the next launch.
 - apps/mobile/app/_layout.tsx, useTimedOut: Clerk load errors reject as promises, so a timeout is used; reason: no error boundary sees them.
-- apps/mobile/app/automation/[automationId].tsx, route params: the automation resolves through the repo's list; reason: the id keeps its table type.
-- apps/mobile/app/automation/[automationId].tsx, run stop handling: the cleanup is chained, not try/finally; reason: React Compiler cannot compile try/finally.
-- apps/mobile/app/chat/[target]/index.tsx, ChatDock bottom padding: the dock is solid; reason: the keyboard lifts the dock over the transcript and the transcript must not show through it.
-- apps/mobile/app/chat/[target]/index.tsx, ChatDock: the dock owns the draft, attachments and model pick; reason: a keystroke redraws only the dock, not the transcript.
-- apps/mobile/app/chat/[target]/index.tsx, ChatMessageRow: a separate component with plain values and id-based handlers; reason: the React Compiler keeps an unchanged message's output when the inverted list draws a new batch.
-- apps/mobile/app/chat/[target]/index.tsx, ChatScreen header: the header carries Copy link, so the session's Copy link is left out; reason: it avoids a duplicate action.
-- apps/mobile/app/chat/[target]/index.tsx, agent page: rows are checked for on-screen visibility, so the WebView mounts only once its row shows; reason: it avoids mounting every agent page at once.
-- apps/mobile/app/chat/[target]/index.tsx, composer draft: the draft is kept on the server; reason: it survives closing the app and follows the user between devices.
-- apps/mobile/app/chat/[target]/index.tsx, composer placeholder: the placeholder is shortened when awake; reason: a native field cannot ellipsise its placeholder and the one-row pill would wrap.
-- apps/mobile/app/chat/[target]/index.tsx, fork: the transcript is built on the server outside the try block; reason: the React Compiler cannot compile a conditional inside a try.
-- apps/mobile/app/chat/[target]/index.tsx, hold countdown: a clock ticks once a minute in this component only; reason: the usage-limit hold lifts at the reset without redrawing the whole chat.
-- apps/mobile/app/chat/[target]/index.tsx, message row props: props are plain values and stable handlers; reason: a message that did not change keeps its output when the inverted list draws a new batch.
-- apps/mobile/app/chat/[target]/index.tsx, message row side padding: padding is set in each row; reason: Android flips an inverted list on both axes, which would swap the padding.
-- apps/mobile/app/chat/[target]/index.tsx, quotes and review comments: each leaves the composer only once the send lands; reason: a retry must still carry them.
-- apps/mobile/app/chat/[target]/index.tsx, waking or sleeping copy: the phone keeps the title when awake; reason: the web line teaches desktop drop, which does not apply on the phone.
+- apps/mobile/app/automation/[automationId]/[tab].tsx, route params: the automation resolves through the repo's list; reason: the id keeps its table type.
+- apps/mobile/app/automation/[automationId]/[tab].tsx, run stop handling: the cleanup is chained, not try/finally; reason: React Compiler cannot compile try/finally.
+- apps/mobile/app/chat/[target]/[tab].tsx, ChatDock bottom padding: the dock is solid; reason: the keyboard lifts the dock over the transcript and the transcript must not show through it.
+- apps/mobile/app/chat/[target]/[tab].tsx, ChatDock: the dock owns the draft, attachments and model pick; reason: a keystroke redraws only the dock, not the transcript.
+- apps/mobile/app/chat/[target]/[tab].tsx, ChatMessageRow: a separate component with plain values and id-based handlers; reason: the React Compiler keeps an unchanged message's output when the inverted list draws a new batch.
+- apps/mobile/app/chat/[target]/[tab].tsx, ChatScreen header: the header carries Copy link, so the session's Copy link is left out; reason: it avoids a duplicate action.
+- apps/mobile/app/chat/[target]/[tab].tsx, agent page: rows are checked for on-screen visibility, so the WebView mounts only once its row shows; reason: it avoids mounting every agent page at once.
+- apps/mobile/app/chat/[target]/[tab].tsx, composer draft: the draft is kept on the server; reason: it survives closing the app and follows the user between devices.
+- apps/mobile/app/chat/[target]/[tab].tsx, composer placeholder: the placeholder is shortened when awake; reason: a native field cannot ellipsise its placeholder and the one-row pill would wrap.
+- apps/mobile/app/chat/[target]/[tab].tsx, fork: the transcript is built on the server outside the try block; reason: the React Compiler cannot compile a conditional inside a try.
+- apps/mobile/app/chat/[target]/[tab].tsx, hold countdown: a clock ticks once a minute in this component only; reason: the usage-limit hold lifts at the reset without redrawing the whole chat.
+- apps/mobile/app/chat/[target]/[tab].tsx, message row props: props are plain values and stable handlers; reason: a message that did not change keeps its output when the inverted list draws a new batch.
+- apps/mobile/app/chat/[target]/[tab].tsx, message row side padding: padding is set in each row; reason: Android flips an inverted list on both axes, which would swap the padding.
+- apps/mobile/app/chat/[target]/[tab].tsx, quotes and review comments: each leaves the composer only once the send lands; reason: a retry must still carry them.
+- apps/mobile/app/chat/[target]/[tab].tsx, waking or sleeping copy: the phone keeps the title when awake; reason: the web line teaches desktop drop, which does not apply on the phone.
 - apps/mobile/app/doc/[docId].tsx, PR recap route: old links are redirected; reason: PR recaps moved to Reviews and old links must keep working.
 - apps/mobile/app/doc/[docId].tsx, route params: the repo and doc resolve through the lists that hold them; reason: the ids keep their table types.
 - apps/mobile/app/doc/comments.tsx, route params: the repo and doc resolve through the lists that hold them; reason: the ids keep their table types.
 - apps/mobile/app/open/index.tsx, route params: the repo resolves through the user's list; reason: the id keeps its table type.
-- apps/mobile/app/project/[projectId].tsx, EMPTY_REPO: the menu hook receives an empty repo that is never shown; reason: the menu hook needs a repo before the screen has one.
+- apps/mobile/app/project/[projectId]/[tab].tsx, EMPTY_REPO: the menu hook receives an empty repo that is never shown; reason: the menu hook needs a repo before the screen has one.
 - apps/mobile/app/quick-task/[taskId].tsx, comment composer state: the box resets during render on a mode change; reason: an edit loads its comment and a new comment loads its last known draft without an effect.
 - apps/mobile/app/quick-task/[taskId].tsx, comment drafts: each comment box keeps its draft on the server; reason: a new comment and each reply keep their own draft, while an edit has none.
 - apps/mobile/app/quick-task/[taskId].tsx, keyboard view: the view takes inline style, not a NativeWind class; reason: the keyboard-controller view does not accept className.
 - apps/mobile/app/quick-task/new.tsx, leaving the screen: the draft saves from an effect; reason: leaving is a navigation event outside React, and Create skips it because saving is set while the task is made.
-- apps/mobile/app/review/[repoId]/[prNumber]/index.tsx, close action: closing a pull request asks for confirmation; reason: closing notifies every reviewer and stops CI.
-- apps/mobile/app/review/[repoId]/[prNumber]/index.tsx, header height: the header action height matches Code's menu button on every tab; reason: the tabs and content do not move when it shows.
-- apps/mobile/app/review/[repoId]/[prNumber]/index.tsx, review tabs: a tab mounts once visited and then stays mounted; reason: the scroll position survives and the diff downloads only once Code is visited.
-- apps/mobile/app/review/[repoId]/[prNumber]/index.tsx, review tabs: the tab is a route param set in place so a switch adds no history; reason: Back still leaves the pull request.
+- apps/mobile/app/review/[repoId]/[prNumber]/[tab].tsx, close action: closing a pull request asks for confirmation; reason: closing notifies every reviewer and stops CI.
+- apps/mobile/app/review/[repoId]/[prNumber]/[tab].tsx, header height: the header action height matches Code's menu button on every tab; reason: the tabs and content do not move when it shows.
+- apps/mobile/app/review/[repoId]/[prNumber]/[tab].tsx, review tabs: a tab mounts once visited and then stays mounted; reason: the scroll position survives and the diff downloads only once Code is visited.
+- apps/mobile/app/review/[repoId]/[prNumber]/[tab].tsx, review tabs: the tab is a route param set in place so a switch adds no history; reason: Back still leaves the pull request.
 - apps/mobile/app/session/new.tsx, base branch: the base branch re-seeds to each repo's default and is kept with the repo it was picked for; reason: the branch belongs to that repo.
 - apps/mobile/app/session/new.tsx, branch change: picking another branch abandons the stack; reason: the session's PR would no longer sit on that pull request.
 - apps/mobile/app/session/new.tsx, keyboard view: the column shrinks above the keyboard and the composer lifts within it; reason: the composer's own lift measures only the column and never sees the keyboard.

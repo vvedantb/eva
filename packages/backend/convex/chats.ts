@@ -3,7 +3,7 @@ import {
   authMutation,
   authQuery,
   hasRepoAccess,
-  isOnSomeoneElsesComputer,
+  isPrivateToSomeoneElse,
 } from "./functions";
 import { stopChat } from "./_sessions/stop";
 import { ensureOwnerChat } from "./_sessions/ownedSession";
@@ -29,6 +29,7 @@ import {
   previewAnnotationValidator,
   reasoningLevelValidator,
 } from "./validators";
+import { computerChoiceValidator } from "./_validators/tableFields";
 
 /** One chat by target, for the chat screen. Null when missing or not allowed. */
 export const get = authQuery({
@@ -47,7 +48,7 @@ async function canOpenChat(
   { entity, repoId }: ResolvedMobileChat,
   userId: Id<"users">,
 ): Promise<boolean> {
-  if (entity.kind === "session" && isOnSomeoneElsesComputer(entity.context.session, userId)) {
+  if (entity.kind === "session" && isPrivateToSomeoneElse(entity.context.session, userId)) {
     return false;
   }
   return hasRepoAccess(db, repoId, userId);
@@ -237,7 +238,7 @@ export const start = authMutation({
     installDependencies: v.optional(v.boolean()),
     fromSessionId: v.optional(v.id("sessions")),
     sentViaOrchestrator: v.optional(v.boolean()),
-    computerId: v.optional(v.id("computers")),
+    computerId: v.optional(computerChoiceValidator),
   },
   returns: v.object({ sessionId: v.id("sessions"), numId: v.number() }),
   handler: async (ctx, { prompt: rawPrompt, ...args }) => {

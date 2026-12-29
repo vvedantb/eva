@@ -19,22 +19,19 @@ import {
 import {
   IconArrowBackUp,
   IconCheck,
-  IconClipboard,
   IconCloudUpload,
   IconEye,
   IconFolder,
   IconFolderPlus,
   IconFolders,
-  IconGitBranch,
   IconGitFork,
   IconGitPullRequest,
   IconLayoutKanban,
   IconLink,
   IconPencil,
-  IconSparkles,
   IconTrash,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import {
   Button,
   ConfirmDialog,
@@ -56,8 +53,10 @@ import { Fragment, useRef, useState, type ComponentType, type ComponentRef } fro
 import { Text, type TextInput } from "react-native";
 import { WEB_URL } from "@/config";
 import { prRowLabel, useOpenPr, useOwnerPullRequests, usePullRequestsSheet } from "@/reviews/PullRequestsSheet";
+import { RegenerateTitleButton } from "@/ui/RegenerateTitleButton";
 import { useBoardAction } from "@/work/useBoardAction";
 import { useScheme } from "@/ui/theme";
+import { chatHref, projectHref } from "@/ui/screenTabs";
 
 export type SessionActionTarget = {
   sessionId: Id<"sessions">;
@@ -71,6 +70,8 @@ export type SessionActionTarget = {
   hasUnpushedWork?: boolean;
   sandboxId?: string;
   isExecuting?: boolean;
+  computerId?: string;
+  controlsComputer?: boolean;
   board?: BoardWork;
 };
 
@@ -79,11 +80,8 @@ export const SESSION_ACTION_ITEMS: Record<
   { label: string; icon: ComponentType<IconProps> }
 > = {
   rename: { label: "Rename", icon: IconPencil },
-  regenerateTitle: { label: "Regenerate title", icon: IconSparkles },
   fork: { label: "Fork session", icon: IconGitFork },
-  copyTitle: { label: "Copy title", icon: IconClipboard },
   copyLink: { label: "Copy link", icon: IconLink },
-  copyBranchName: { label: "Copy branch name", icon: IconGitBranch },
   openPr: { label: "Open PR", icon: IconGitPullRequest },
   sendForReview: { label: "Mark PR ready", icon: IconEye },
   commitPush: { label: "Commit & push", icon: IconCloudUpload },
@@ -109,7 +107,6 @@ export function useSessionActions({
   const deleteSession = useMutation(api.sessions.deleteWork);
   const restoreSession = useMutation(api.sessions.restoreWork);
   const { boardActionOf, runBoardAction } = useBoardAction();
-  const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
   const convex = useConvex();
   const router = useRouter();
@@ -123,6 +120,7 @@ export function useSessionActions({
   const [deleteTarget, setDeleteTarget] = useState<SessionActionTarget | null>(null);
   const [reviewTarget, setReviewTarget] = useState<SessionActionTarget | null>(null);
   const [projectTarget, setProjectTarget] = useState<SessionActionTarget | null>(null);
+  const suggestTitle = useAction(api.textGen.suggestSessionTitle);
   const addToProject = useMutation(api.sessions.addToProject);
   const [groupTarget, setGroupTarget] = useState<SessionActionTarget | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<Id<"sessions">>>(new Set());
@@ -162,9 +160,6 @@ export function useSessionActions({
         setRenameValue(target.title);
         setRenameTarget(target);
         return;
-      case "regenerateTitle":
-        regenerateTitle({ sessionId: target.sessionId }).catch(() => toast.error("Couldn't regenerate title", { id: "session-regenerate-title" }));
-        return;
       case "fork": {
         const blocked = sessionForkBlockedReason(target);
         if (blocked !== null) {
@@ -180,21 +175,13 @@ export function useSessionActions({
               return;
             }
             toast.dismiss("session-fork");
-            router.push({ pathname: "/chat/[target]", params: { target: forked._id } });
+            router.push(chatHref(forked._id));
           })
           .catch((error: Error) => toast.error(error.message || "Couldn't fork session", { id: "session-fork" }));
         return;
       }
-      case "copyTitle":
-        void Clipboard.setStringAsync(target.title);
-        return;
       case "copyLink":
         void Clipboard.setStringAsync(`${WEB_URL}${target.webPath}`);
-        return;
-      case "copyBranchName":
-        if (target.branchName) {
-          void Clipboard.setStringAsync(target.branchName).then(() => toast.success("Branch name copied"));
-        }
         return;
       case "openPr": {
         const prs = prsOf(target);
@@ -346,7 +333,7 @@ export function useSessionActions({
                 addToProject({ sessionId: target.sessionId, projectId: project._id }).then(
                   (added) => {
                     toast.dismiss("session-add-to-project");
-                    router.push({ pathname: "/chat/[target]", params: { target: added.sessionId } });
+                    router.push(chatHref(added.sessionId));
                   },
                   () => toast.error("Couldn't add the session", { id: "session-add-to-project" }),
                 );
@@ -392,7 +379,7 @@ export function useSessionActions({
             groupIntoProject({ sessionIds: [target.sessionId, ...picked] }).then(
               ({ projectId }) => {
                 toast.dismiss("session-group-into-project");
-                router.push({ pathname: "/project/[projectId]", params: { projectId } });
+                router.push(projectHref({ projectId }));
               },
               () => toast.error("Couldn't create the project", { id: "session-group-into-project" }),
             );
@@ -418,6 +405,13 @@ export function useSessionActions({
             returnKeyType="done"
             selectTextOnFocus
           />
+          {renameTarget ? (
+            <RegenerateTitleButton
+              key={renameTarget.sessionId}
+              onRegenerate={() => suggestTitle({ sessionId: renameTarget.sessionId })}
+              onTitle={setRenameValue}
+            />
+          ) : null}
           <DialogFooter>
             <Button variant="ghost" disabled={isRenaming} onPress={() => setRenameTarget(null)}>
               Cancel

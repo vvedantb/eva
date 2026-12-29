@@ -1,10 +1,10 @@
+import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { useState } from "react";
 import type { Id } from "@eva/backend";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
 import { ArchiveTaskDialog, useTaskArchive } from "./ArchiveTaskDialog";
 import { MoveTaskDialog, useMoveAgentTask } from "./MoveTaskDialog";
 import type {
-  GroupedCodebase,
   TaskCardMenuItemsProps,
 } from "./TaskCardMenuItems";
 
@@ -12,27 +12,16 @@ type TaskMenuArgs = Omit<
   TaskCardMenuItemsProps,
   "variant" | "onArchive" | "onMove"
 > & {
+  title: string;
   onRemoved?: () => void;
 };
 
-function moveTargetName(
-  targetId: Id<"githubRepos"> | null,
-  groupedCodebases: GroupedCodebase[] | undefined,
-): string {
-  if (!targetId || !groupedCodebases) return "";
-  for (const codebase of groupedCodebases) {
-    const app = codebase.apps.find((a) => a._id === targetId);
-    if (app) {
-      return codebase.isMonorepo
-        ? `${codebase.displayName}/${app.appName}`
-        : codebase.displayName;
-    }
-  }
-  return "";
-}
-
 export function useTaskMenu({ onRemoved, ...args }: TaskMenuArgs) {
-  const { id, title, groupedCodebases } = args;
+  const { id, title, apps } = args;
+  const movingTo = (targetId: Id<"githubRepos"> | null) => {
+    const app = apps?.find((entry) => entry._id === targetId);
+    return app ? repoDisplayLabel(app) : "";
+  };
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
   const [moveTarget, setMoveTarget] = useState<Id<"githubRepos"> | null>(null);
   const [dialogsUsed, setDialogsUsed] = useState(false);
@@ -80,7 +69,7 @@ export function useTaskMenu({ onRemoved, ...args }: TaskMenuArgs) {
       />
       <MoveTaskDialog
         targetId={moveTarget}
-        targetAppName={moveTargetName(moveTarget, groupedCodebases)}
+        targetAppName={movingTo(moveTarget)}
         onClose={() => setMoveTarget(null)}
         onDone={onRemoved}
         taskId={id}

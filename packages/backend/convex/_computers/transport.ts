@@ -12,7 +12,9 @@ import {
 import { internal } from "../_generated/api";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { decryptValue } from "../encryption";
+import { computerOfflineMessage } from "./offline";
 import {
+  ComputerOfflineError,
   ComputerUnreachableError,
   SandboxProviderError,
   type ComputerTransport,
@@ -23,10 +25,8 @@ const PICK_UP_MS = 20_000;
 const FIRST_POLL_MS = 60;
 const MAX_POLL_MS = 1_000;
 
-function offline(name: string): ComputerUnreachableError {
-  return new ComputerUnreachableError(
-    `${name} is offline. This chat continues when the computer is on and Docker runs.`,
-  );
+function offline(name: string): ComputerOfflineError {
+  return new ComputerOfflineError(computerOfflineMessage(name));
 }
 
 /** Sends one encrypted command to a linked computer and waits for its answer. */
@@ -50,12 +50,13 @@ export class ConvexComputerTransport implements ComputerTransport {
     if (Date.now() - (computer.lastSeenAt ?? 0) > COMPUTER_OFFLINE_MS) {
       throw offline(computer.name);
     }
-    if (request.op === "create" && computer.setup?.kind === "failed") {
+    const makesContainer = request.op === "create" || request.op === "restore";
+    if (makesContainer && computer.setup?.kind === "failed") {
       throw new Error(
         `${computer.name} could not finish its set-up: ${computer.setup.error}`,
       );
     }
-    if (request.op === "create" && computer.setup?.kind !== "ready") {
+    if (makesContainer && computer.setup?.kind !== "ready") {
       const detail = `${computer.name} is still getting ready. This chat starts when it is done.`;
       throw new SandboxProviderError(detail, { detail });
     }

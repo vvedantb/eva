@@ -55,7 +55,7 @@ export function SessionChatFrame({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      {actionsElement
+      {actionsElement && session.deletedAt === undefined
         ? createPortal(
             <div className={CHAT_HEADER_ACTIONS_CLASS}>
               {isPending ? (

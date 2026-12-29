@@ -4,7 +4,7 @@ import { parseAppHref, type AppLinkTarget } from "@eva/shared/appHref";
 import { parseEvaEntityLink } from "@eva/shared";
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Id } from "../_generated/dataModel";
-import { hasRepoAccess, isOnSomeoneElsesComputer, isTaskVisibleTo } from "../functions";
+import { hasRepoAccess, isPrivateToSomeoneElse, isTaskVisibleTo } from "../functions";
 import { entityVisible } from "../numId";
 import { findRepoByPath } from "../_githubRepos/helpers";
 import type { avePageEntityValidator } from "../_validators/tableFields";
@@ -49,7 +49,7 @@ async function findEntity(
           )
           .first(),
       );
-      return row && !isOnSomeoneElsesComputer(row, userId)
+      return row && !isPrivateToSomeoneElse(row, userId)
         ? { kind: "session", title: row.title, status: row.status }
         : null;
     }

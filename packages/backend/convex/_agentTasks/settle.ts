@@ -13,7 +13,7 @@ import { listOwnerPullRequests, taskPrSummary } from "../_pullRequests/store";
 import { taskBranchName } from "../_git/branchNames";
 import { logTaskEvent } from "./taskEvents";
 import { onProjectTasksChanged } from "../functions";
-import { reconcileTaskCloseTimes } from "./closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "./closeTimes";
 import { cancelTaskRunSchedule } from "./runState";
 import { isTrackedWorkflowRunning } from "../workflowManager";
 import { asWorkSession, isProjectSession, loadWorkSession } from "../_sessions/record";
@@ -102,7 +102,7 @@ export async function settleSessionPrs(
   if (prState !== "merged") return false;
   if (await taskRunPending(ctx, sessionId, ownWorkflowId)) return false;
 
-  await ctx.db.patch(sessionId, { workStatus: "done", updatedAt: Date.now() });
+  await patchTaskState(ctx, sessionId, { workStatus: "done", updatedAt: Date.now() });
   await cancelTaskRunSchedule(ctx, sessionId);
   await logTaskEvent(
     ctx,
@@ -118,10 +118,10 @@ export async function settleSessionPrs(
 
 export async function settleTaskOnTurnClose(
   ctx: MutationCtx,
-  sessionId: Id<"sessions">,
+  session: Doc<"sessions">,
 ): Promise<void> {
-  const session = await ctx.db.get(sessionId);
-  if (!session || !isProjectSession(session)) return;
+  if (!isProjectSession(session)) return;
+  const sessionId = session._id;
   if (!(await branchMerged(ctx.db, sessionId, taskBranchName(session)))) return;
   await settleSessionPrs(ctx, sessionId);
 }

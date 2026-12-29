@@ -1,5 +1,5 @@
 import { api, PERSONALISATION_PRESETS } from "@eva/backend";
-import { IconBriefcase, IconBrush, IconCode } from "@tabler/icons-react-native";
+import { IconBriefcase, IconBrush, IconCode } from "@vvedantb/native-ui/icons";
 import { SheetRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";

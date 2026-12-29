@@ -3,8 +3,8 @@ import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
 import {
   archiveCopy,
+  canJoinProject,
   DONE_LABELS,
-  isTitleRegenerating,
   sessionForkBlockedReason,
 } from "@eva/shared";
 import { BOARD_COPY, type BoardWork } from "@eva/shared/boardAction";
@@ -27,11 +27,8 @@ import {
 import {
   IconArrowBackUp,
   IconCheck,
-  IconClipboard,
-  IconCopy,
   IconExternalLink,
   IconEye,
-  IconGitBranch,
   IconGitFork,
   IconLayoutKanban,
   IconLink,
@@ -39,16 +36,13 @@ import {
   IconFolderPlus,
   IconFolders,
   IconPencil,
-  IconSparkles,
   IconTrash,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { useAction, useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
-import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
-import { catchMutationError } from "@/lib/utils/mutationToast";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 import { useBoardAction } from "@/lib/hooks/useBoardAction";
@@ -58,21 +52,15 @@ export interface SessionMenuSession extends BoardWork {
   title: string;
   branchName?: string;
   prUrl?: string;
-  titleRegeneration?: { startedAt: number };
   sandboxId?: string;
   isExecuting?: boolean;
-}
-
-export function useIsRegeneratingTitle(session: SessionMenuSession): boolean {
-  const now = useQuantizedNow(15_000);
-  return isTitleRegenerating(session.titleRegeneration, now);
+  controlsComputer?: boolean;
 }
 
 interface SessionMenuItemsProps {
   variant: "context" | "dropdown";
   session: SessionMenuSession;
   href: string;
-  isRegeneratingTitle: boolean;
   showOpenInNewTab?: boolean;
   onRenameRequest?: () => void;
   onForkNavigate?: (pathSegment: string) => void;
@@ -87,7 +75,6 @@ export function SessionMenuItems({
   variant,
   session,
   href,
-  isRegeneratingTitle,
   showOpenInNewTab = false,
   onRenameRequest,
   onForkNavigate,
@@ -106,10 +93,9 @@ export function SessionMenuItems({
   const SubContent =
     variant === "context" ? ContextMenuSubContent : DropdownMenuSubContent;
   const iconSize = variant === "context" ? 16 : 14;
-  const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
-  const hideGitDetails = useSimpleViewPart("gitDetails");
-  const branchName = hideGitDetails ? undefined : session.branchName;
+  const simpleGitDetails = useSimpleViewPart("gitDetails");
+  const hideGitDetails = simpleGitDetails || session.controlsComputer === true;
   const prUrl = hideGitDetails ? undefined : session.prUrl;
   const prs = useOwnerPullRequests({ kind: "session", sessionId: session._id });
   const { boardAction, run: runBoardAction } = useBoardAction(
@@ -117,6 +103,10 @@ export function SessionMenuItems({
     session,
   );
   const forkBlockedReason = sessionForkBlockedReason(session);
+  const showFork = onForkNavigate !== undefined && session.controlsComputer !== true;
+  const showProject =
+    onGroupIntoProject !== undefined &&
+    canJoinProject({ archived: false, computerId: session.computerId });
 
   const showOpenPr = prs.length === 0 && prUrl !== undefined;
   const showSendForReview = onSendForReview !== undefined && !hideGitDetails;
@@ -135,27 +125,12 @@ export function SessionMenuItems({
         </Item>
       ) : null}
       {onRenameRequest ? (
-        <>
-          <Item onSelect={onRenameRequest}>
-            <IconPencil size={iconSize} />
-            Rename
-          </Item>
-          <Item
-            disabled={isRegeneratingTitle}
-            onSelect={() => {
-              void catchMutationError(
-                regenerateTitle({ sessionId: session._id }),
-                "Couldn't regenerate title",
-                "session-regenerate-title",
-              );
-            }}
-          >
-            <IconSparkles size={iconSize} />
-            Regenerate title
-          </Item>
-        </>
+        <Item onSelect={onRenameRequest}>
+          <IconPencil size={iconSize} />
+          Rename
+        </Item>
       ) : null}
-      {onForkNavigate ? (
+      {showFork ? (
         <Item
           disabled={forkBlockedReason !== null}
           onSelect={() => {
@@ -184,42 +159,14 @@ export function SessionMenuItems({
           )}
         </Item>
       ) : null}
-      <Sub>
-        <SubTrigger>
-          <IconCopy size={iconSize} />
-          Copy
-        </SubTrigger>
-        <SubContent>
-          <Item
-            onSelect={() => {
-              void navigator.clipboard.writeText(session.title);
-            }}
-          >
-            <IconClipboard size={iconSize} />
-            Title
-          </Item>
-          <Item
-            onSelect={() => {
-              void navigator.clipboard.writeText(window.location.origin + href);
-            }}
-          >
-            <IconLink size={iconSize} />
-            Link
-          </Item>
-          {branchName ? (
-            <Item
-              onSelect={() => {
-                void navigator.clipboard.writeText(branchName).then(() => {
-                  toast.success("Branch name copied");
-                });
-              }}
-            >
-              <IconGitBranch size={iconSize} />
-              Branch name
-            </Item>
-          ) : null}
-        </SubContent>
-      </Sub>
+      <Item
+        onSelect={() => {
+          void navigator.clipboard.writeText(window.location.origin + href);
+        }}
+      >
+        <IconLink size={iconSize} />
+        Copy link
+      </Item>
       {hasPrGroup ? <Separator /> : null}
       <PrActionsSubmenus variant={variant} prs={prs} />
       {showOpenPr ? (
@@ -242,7 +189,7 @@ export function SessionMenuItems({
           <ConfirmSkipHint />
         </Item>
       ) : null}
-      {onGroupIntoProject ? (
+      {showProject ? (
         <>
           <Separator />
           <Sub>
@@ -266,7 +213,7 @@ export function SessionMenuItems({
       ) : null}
       {boardAction !== null ? (
         <>
-          {onGroupIntoProject ? null : <Separator />}
+          {showProject ? null : <Separator />}
           <Item onSelect={() => void runBoardAction(boardAction)}>
             <IconLayoutKanban size={iconSize} />
             {BOARD_COPY[boardAction].label}

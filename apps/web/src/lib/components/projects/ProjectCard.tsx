@@ -1,11 +1,11 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { AppTag } from "@/lib/components/AppLogo";
+import { AppCardLogo } from "@/lib/components/AppLogo";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { Id } from "@eva/backend";
 import type { MouseEvent, SyntheticEvent } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { IconDots, IconFolder } from "@tabler/icons-react";
+import { IconDots, IconFolder } from "@vvedantb/ui/icons";
 import {
   cn,
   AvatarStack,
@@ -28,9 +28,9 @@ import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import {
   projectListNeedsYouLabel,
+  projectPeopleIds,
   type ProjectListStatus,
 } from "@eva/shared/projectView";
-import { ProjectProgressBar } from "./ProjectProgressBar";
 import { ProjectCardMenuItems } from "./_components/ProjectCardMenuItems";
 import { useProjectMenu } from "./_components/useProjectMenu";
 import {
@@ -56,13 +56,12 @@ interface ProjectCardProps {
   userId: Id<"users">;
   title: string;
   description?: string;
-  rawInput?: string;
-  branchName?: string;
   numId?: number;
   createdAt: number;
   accentColor: string;
   members?: Array<Id<"users">>;
   projectLead?: Id<"users">;
+  personName?: string;
   status?: ProjectListStatus;
   sandboxStatus?: SandboxStatus;
   hasUnread?: boolean;
@@ -87,13 +86,12 @@ export function ProjectCard({
   userId,
   title,
   description,
-  rawInput,
-  branchName,
   numId,
   createdAt,
   accentColor,
   members,
   projectLead,
+  personName,
   status,
   sandboxStatus,
   hasUnread = false,
@@ -120,23 +118,14 @@ export function ProjectCard({
     projectLead,
     href,
     showOpenInNewTab: true,
-    branchName,
     archived,
     completed,
     onArchive,
   });
-  const memberIds = [
-    ...new Set(
-      [projectLead, ...(members ?? [])].filter(
-        (id): id is Id<"users"> => id !== undefined,
-      ),
-    ),
-  ];
-  const previewText = description ?? rawInput;
   const needsYouLabel = status ? projectListNeedsYouLabel(status) : undefined;
 
   const MAX_AVATARS = 3;
-  const allAvatarIds = memberIds.length > 0 ? memberIds : [userId];
+  const allAvatarIds = projectPeopleIds({ userId, projectLead, members });
   const shownAvatarIds = allAvatarIds.slice(0, MAX_AVATARS);
   const hiddenCount = allAvatarIds.length - MAX_AVATARS;
 
@@ -182,12 +171,8 @@ export function ProjectCard({
           />
         ) : null}
         <div className="min-w-0 flex-1">
-          {app ? (
-            <div className="mb-1">
-              <AppTag repo={app} />
-            </div>
-          ) : null}
           <div className="flex min-w-0 items-baseline gap-1.5">
+            {app ? <AppCardLogo repo={app} /> : null}
             <IconFolder
               size={14}
               aria-label="Project"
@@ -198,18 +183,6 @@ export function ProjectCard({
               {title}
             </MarqueeOnHover>
           </div>
-          {previewText ? (
-            <p
-              className={cn(
-                "mt-1 line-clamp-2 text-xs leading-relaxed text-pretty",
-                description
-                  ? "text-muted-foreground"
-                  : "italic text-muted-foreground/80",
-              )}
-            >
-              {previewText}
-            </p>
-          ) : null}
         </div>
         {isAwaitingAnswer ? (
           <Tooltip>
@@ -248,11 +221,6 @@ export function ProjectCard({
         <UnreadDot show={hasUnread} className="mt-[7px]" />
       </div>
 
-      <ProjectProgressBar
-        status={status}
-        className={cn("h-1", LIST_ROW_CONTROL_CLASS)}
-      />
-
       <div className="mt-0.5 pt-0.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -265,6 +233,11 @@ export function ProjectCard({
               <span className="text-2xs font-medium tabular-nums text-muted-foreground">
                 +{hiddenCount}
               </span>
+            ) : null}
+            {personName ? (
+              <MarqueeOnHover className="min-w-0 text-2xs text-muted-foreground/75">
+                <span data-pii>{personName}</span>
+              </MarqueeOnHover>
             ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">

@@ -1,7 +1,7 @@
 import { api } from "@eva/backend";
 import { getExpoPushToken, useExpoPushRegistration } from "@vvedantb/native-ui/push";
 import { useMutation, useQuery } from "convex/react";
-import { setBadgeCountAsync } from "expo-notifications";
+import { clearLastNotificationResponse, setBadgeCountAsync } from "expo-notifications";
 import { useEffect } from "react";
 import { openAppLink } from "@/push/openLink";
 
@@ -35,4 +35,9 @@ export function useAppBadge() {
 
 export async function clearAppBadge(): Promise<void> {
   await setBadgeCountAsync(0);
+}
+
+/** Stops a remount from replaying the tap that last opened the app. */
+export function forgetNotificationTap(): void {
+  clearLastNotificationResponse();
 }

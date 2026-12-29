@@ -1,3 +1,4 @@
+import { storedPromptKind } from "./turnPrompt";
 import {
   isTurnMaxRuntimeError,
   TURN_CONTINUE_DISPLAY,
@@ -85,7 +86,7 @@ export async function queueAutomaticContinue(
     resume = { kind: "usage_limit", taskRun: turn?.taskRun };
   } else if (isTurnMaxRuntimeError(reply.content)) {
     const continued =
-      prompt.content === TURN_CONTINUE_DISPLAY || turn?.prompt === TURN_CONTINUE_PROMPT;
+      prompt.content === TURN_CONTINUE_DISPLAY || storedPromptKind(turn) === "continue";
     if (continued) return;
     resume = { kind: "runtime" };
   } else {

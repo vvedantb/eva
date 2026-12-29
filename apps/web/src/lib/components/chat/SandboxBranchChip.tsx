@@ -1,5 +1,5 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
-import { IconGitBranch } from "@tabler/icons-react";
+import { IconGitBranch } from "@vvedantb/ui/icons";
 import {
   cn,
   toast,

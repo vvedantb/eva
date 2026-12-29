@@ -8,13 +8,15 @@ export {
   getByOwnerAndName,
   findAccessibleIdByOwnerAndName,
   getTeamIdForRepo,
+  getSandboxSettings,
+  visibleSandboxApps,
+  listWithComputers,
   getLogoUrl,
   listByTeam,
   listSiblingApps,
   getInternal,
   getInstallationAccessState,
   listSiblingRepoIds,
-  listGroupedByCodebase,
   getAppSlug,
 } from "./_githubRepos/queries";
 

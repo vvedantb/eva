@@ -1,5 +1,8 @@
 {
   "typescriptCompiler": "tsc",
+  "aiFiles": {
+    "enabled": false
+  },
   "node": {
     "externalPackages": [
       "octokit",

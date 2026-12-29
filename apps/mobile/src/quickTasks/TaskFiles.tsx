@@ -1,6 +1,6 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconPaperclip } from "@tabler/icons-react-native";
+import { IconPaperclip } from "@vvedantb/native-ui/icons";
 import { ConfirmDialog } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";

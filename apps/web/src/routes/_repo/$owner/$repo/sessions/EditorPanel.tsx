@@ -1,7 +1,7 @@
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { IconCode } from "@tabler/icons-react";
+import { IconCode } from "@vvedantb/ui/icons";
 import { EDITOR_PORT } from "@eva/shared";
 import {
   SandboxIframeService,

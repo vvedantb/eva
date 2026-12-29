@@ -3,6 +3,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useConvex } from "convex/react";
 import { type ReactNode, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
+import { BackToDefaultEnvironment } from "@/env/EnvironmentSwitcher";
 import { useScheme } from "@/ui/theme";
 
 /**
@@ -27,10 +28,10 @@ export function useMaintenanceMode(): boolean | undefined {
 }
 
 export function MaintenanceGate({ children }: { children: ReactNode }) {
-  return useMaintenanceMode() === true ? <MaintenanceScreen /> : children;
+  return useMaintenanceMode() === true ? <MaintenanceScreen footer={<BackToDefaultEnvironment />} /> : children;
 }
 
-export function MaintenanceScreen() {
+export function MaintenanceScreen({ footer }: { footer?: ReactNode }) {
   const scheme = useScheme();
   return (
     <View
@@ -49,6 +50,7 @@ export function MaintenanceScreen() {
           We are updating Eva. The app comes back on its own when we are done.
         </Text>
       </View>
+      {footer}
     </View>
   );
 }

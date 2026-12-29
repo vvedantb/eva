@@ -9,7 +9,7 @@ import {
 } from "@eva/shared/projectStatus";
 import { reviewFromAsks } from "@eva/shared/taskMeta";
 import { projectChatReview } from "../_sessions/review";
-import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ChatSettingsSource } from "../_sessionChats/helpers";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
@@ -153,9 +153,33 @@ export async function projectTaskFacts(
   };
 }
 
+type DisplayTask = WorkSession | (Pick<WorkSession, "_id" | "numId" | "prState" | "review"> & {
+  workStatus: "in_progress";
+});
+
+/** Combine projected active tasks with older rows, which remain readable during backfill. */
+export async function displayTasks(db: DatabaseReader, project: Doc<"projects">): Promise<DisplayTask[]> {
+  if (project.doneTaskCount === undefined) return listProjectTasks(db, project._id);
+  const [active, ...groups] = await Promise.all([
+    readAllPages(cursor => pagedReader(db).query("projectTaskActivity")
+      .withIndex("by_project", q => q.eq("projectId", project._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE })),
+    ...(["draft", "todo", "in_progress"] as const).map(status =>
+      readAllPages(cursor => pagedReader(db).query("sessions")
+        .withIndex("by_project_activity", q => q.eq("projectId", project._id)
+          .eq("workStatus", status).eq("deletedAt", undefined).eq("projectActivityId", undefined))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }))),
+  ] as const);
+  const tasks: DisplayTask[] = asWorkSessions(groups.flat());
+  for (const { sessionId, numId, prState, review } of active) {
+    tasks.push({ _id: sessionId, numId, prState, review, workStatus: "in_progress" });
+  }
+  return tasks.sort((a, b) => (a.numId ?? 0) - (b.numId ?? 0));
+}
+
 export async function projectDisplayFacts(db: DatabaseReader, project: Doc<"projects">) {
   const [sessions, chatReview, activity, asks] = await Promise.all([
-    listProjectTasks(db, project._id),
+    displayTasks(db, project),
     projectChatReview({ db }, project._id),
     ownedSessionActivity(db, { kind: "project", projectId: project._id }),
     readAllPages(cursor => pagedReader(db).query("projectTaskReports")
@@ -212,15 +236,15 @@ export function settledTaskFacts(session: WorkSession, turnOpen: boolean): Proje
   };
 }
 
-function taskOwnFacts(session: WorkSession) {
+function taskOwnFacts(session: DisplayTask) {
   return {
     id: String(session._id),
     numId: session.numId,
     ...sessionStageFacts(session),
-    approved: session.approvedAt !== undefined,
+    approved: "approvedAt" in session && session.approvedAt !== undefined,
     withCoordinator:
       session.workStatus === "todo" && session.handedToCoordinatorAt !== undefined,
-    coordinatorRetries: session.coordinatorRetries,
+    coordinatorRetries: "coordinatorRetries" in session ? session.coordinatorRetries : undefined,
   };
 }
 
@@ -436,7 +460,7 @@ export async function mergeHandedTask(
       "The target task is finished. Pick an open task, or start this one with start_session.",
     );
   }
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session._id, {
     workStatus: "done",
     mergedIntoSessionId: into._id,
     handedToCoordinatorAt: undefined,
@@ -469,6 +493,7 @@ export async function retryFailedTask(
     throw new Error("Only a task whose last run failed can be retried");
   }
   await ctx.db.patch(sessionId, {
+    inboxProjectRepoId: project.repoId,
     coordinatorRetries: (session.coordinatorRetries ?? 0) + 1,
   });
   const trimmed = note.trim();

@@ -50,6 +50,7 @@ export interface SandboxChatPanelProps {
   onOpenDocument?: (docId: string) => void;
   onSandboxToggle?: (action: "start" | "stop") => void;
   isArchived?: boolean;
+  archivedBar?: ReactNode;
   headerLeft?: ReactNode;
   onThreadOpen: (rootId: string) => void;
 }
@@ -71,7 +72,6 @@ interface SandboxChatSlots {
   statusChips?: (state: SandboxChatState) => ReactNode;
   transcriptTail?: (state: SandboxChatState) => ReactNode;
   onForkTranscript?: ChatBodyProps["onForkTranscript"];
-  turnCheckpoint?: ChatBodyProps["turnCheckpoint"];
 }
 
 const OWNER_TITLE: Record<SandboxChatBinding["ownerLabel"], string> = {
@@ -90,6 +90,7 @@ export function SandboxChatPanel({
   onOpenDocument,
   onSandboxToggle,
   isArchived = false,
+  archivedBar,
   headerLeft,
   bubbleChat,
   onThreadOpen,
@@ -100,7 +101,6 @@ export function SandboxChatPanel({
   statusChips,
   transcriptTail,
   onForkTranscript,
-  turnCheckpoint,
 }: SandboxChatPanelProps &
   SandboxChatSlots & {
     binding: SandboxChatBinding;
@@ -284,6 +284,7 @@ export function SandboxChatPanel({
         isExecuting={isExecuting}
         isInputDisabled={composer.isInputDisabled}
         isArchived={isArchived}
+        archivedBar={archivedBar}
         placeholder={
           composer.isInputDisabled
             ? composer.placeholder
@@ -313,7 +314,6 @@ export function SandboxChatPanel({
         onCancel={handleCancel}
         sendsInstantly={sendsInstantly(ownerLabel)}
         onForkTranscript={onForkTranscript}
-        turnCheckpoint={turnCheckpoint}
         preInputContent={
           <>
             {threadTurn ? (
@@ -374,7 +374,6 @@ export function SandboxChatPanel({
         bubbleChat={bubbleChat}
         onOpenThread={onThreadOpen}
         asksChatId={entity?.chatId}
-        sandboxRunning={isSandboxActive}
         transcriptTail={
           transcriptTail?.(state) ??
           sandboxStartupTail(

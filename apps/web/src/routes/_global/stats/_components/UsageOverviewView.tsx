@@ -5,7 +5,7 @@ import {
   SettingsSection,
   SettingsEmptyState,
 } from "@vvedantb/ui";
-import { IconChartBarOff } from "@tabler/icons-react";
+import { IconChartBarOff } from "@vvedantb/ui/icons";
 import {
   DAY_MS,
   HOUR_MS,

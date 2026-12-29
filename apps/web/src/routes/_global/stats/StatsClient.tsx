@@ -1,7 +1,7 @@
+import { getRouteApi } from "@tanstack/react-router";
 import { useQueryState } from "nuqs";
 import {
   searchParser,
-  statsViewParser,
   timeRangeParser,
 } from "@/lib/search-params";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
@@ -29,7 +29,11 @@ import { RunsView } from "./_components/RunsView";
 import {
   STATS_VIEW_ORDER,
   StatsViewTabs,
+  statsViewFromPath,
+  type StatsView,
 } from "./_components/StatsViewTabs";
+
+const route = getRouteApi("/_global/stats/{-$view}");
 
 /**
  * Stats for one app or every app, opened from the rail: Impact (what Eva
@@ -41,7 +45,15 @@ export function StatsClient() {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
   const [timeRange, setTimeRange] = useQueryState("range", timeRangeParser);
-  const [view, setView] = useQueryState("view", statsViewParser);
+  const view = statsViewFromPath(route.useParams().view);
+  const navigate = route.useNavigate();
+  const setView = (next: StatsView) =>
+    void navigate({
+      to: "/stats/{-$view}",
+      params: { view: next === "impact" ? undefined : next },
+      search: true,
+      replace: true,
+    });
   const [searchQuery, setSearchQuery] = useQueryState("q", searchParser);
   const repoIds = appFilter.apps?.map((repo) => repo._id);
 

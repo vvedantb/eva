@@ -26,7 +26,7 @@ import {
   IconPlus,
   IconSearch,
   IconTrash,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { GalleryGroup, GalleryItem } from "./GalleryItem";
 import { DisclosureGroups } from "./ControlsDisclosures";
 

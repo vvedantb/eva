@@ -27,8 +27,5 @@ export {
 
 export {
   getRepo,
-  getStartupCommands,
   getAppRunCommands,
-  getBackgroundCommands,
-  getStopCommands,
 } from "./_repoSnapshots/repoMetadata";

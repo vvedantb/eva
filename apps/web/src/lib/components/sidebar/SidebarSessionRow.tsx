@@ -11,6 +11,8 @@ import {
   useRequestConfirm,
 } from "@vvedantb/ui";
 import { useState } from "react";
+import { useRenamePopover } from "@/lib/components/rename/RenamePopover";
+import { SessionRenamePopover } from "@/lib/components/rename/SessionRenamePopover";
 import { SidebarSessionItem } from "@/lib/components/sidebar/SidebarSessionItem";
 import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
 import type { SandboxStatus } from "@/lib/components/sandbox/sandboxStatusStyles";
@@ -20,7 +22,6 @@ import {
 } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
   SessionMenuItems,
-  useIsRegeneratingTitle,
 } from "@/lib/components/sidebar/SessionMenuItems";
 import { SharedLayoutNavSurface } from "@/lib/components/sidebar/SharedLayoutNav";
 import {
@@ -37,7 +38,6 @@ interface SessionItem {
   _creationTime: number;
   userId: Id<"users">;
   title: string;
-  titleRegeneration?: { startedAt: number };
   status: SandboxStatus;
   sandboxError?: string;
   isExecuting?: boolean;
@@ -54,18 +54,19 @@ interface SessionItem {
   forkedFromSessionId?: Id<"sessions">;
   workStatus?: string;
   scheduledAt?: number;
+  computerId?: Id<"computers">;
+  controlsComputer?: boolean;
 }
 
 interface SidebarSessionRowProps<T extends SessionItem> {
   session: T;
   isSelected: boolean;
-  repo: RepoPathParts;
+  repo: RepoWithLogo;
   onNavigate?: () => void;
   onMarkDoneRequest: (session: T) => void;
   onDeleteRequest: (session: T) => void;
   onForkNavigate: (pathSegment: string) => void;
-  onRenameRequest: (session: T) => void;
-  app?: RepoWithLogo;
+  showApp?: boolean;
 }
 
 export function SidebarSessionRow<T extends SessionItem>({
@@ -76,11 +77,9 @@ export function SidebarSessionRow<T extends SessionItem>({
   onMarkDoneRequest,
   onDeleteRequest,
   onForkNavigate,
-  onRenameRequest,
-  app,
+  showApp,
 }: SidebarSessionRowProps<T>) {
   const href = sessionHrefForRow(repo, session);
-  const isRegeneratingTitle = useIsRegeneratingTitle(session);
   const canSendForReview = canSendSessionForReview(session);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
@@ -88,55 +87,60 @@ export function SidebarSessionRow<T extends SessionItem>({
   const draftMarks = useQuery(api.drafts.listMarks, { repoId: session.repoId });
   const hasDraft = draftMarks?.sessionIds.includes(session._id) ?? false;
   const groupDialog = useGroupIntoProjectDialog(session);
+  const rename = useRenamePopover();
 
   return (
     <>
       <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <m.div
-            {...sidebarRowPresence}
-          >
-            <SharedLayoutNavSurface
-              itemId={session._id}
-              isActive={isSelected}
-              className="group rounded-menu-item"
+        <SessionRenamePopover session={session} rename={rename}>
+          <ContextMenuTrigger asChild>
+            <m.div
+              {...sidebarRowPresence}
             >
-              <SidebarSessionItem
-                href={href}
-                title={session.title}
-                isRegeneratingTitle={isRegeneratingTitle}
-                sessionId={session._id}
-                userId={session.userId}
-                createdAt={session._creationTime}
-                updatedAt={session.updatedAt}
-                status={session.status}
-                sandboxError={session.sandboxError}
-                isExecuting={session.isExecuting === true}
-                isAwaitingAnswer={session.isAwaitingAnswer === true}
-                hasUnread={session.hasUnread === true}
-                hasDraft={hasDraft}
-                isSelected={isSelected}
-                onNavigate={onNavigate}
-                prUrl={session.prUrl}
-                prState={session.prState}
-                baseBranch={session.baseBranch}
-                linkedFrom={session.linkedFrom}
-                linkedRepoCount={session.linkedRepoCount}
-                forkedFromSessionId={session.forkedFromSessionId}
-                app={app}
-                scheduledAt={session.scheduledAt}
-              />
-            </SharedLayoutNavSurface>
-          </m.div>
-        </ContextMenuTrigger>
-        <ContextMenuContent onClick={(e) => e.stopPropagation()}>
+              <SharedLayoutNavSurface
+                itemId={session._id}
+                isActive={isSelected}
+                className="group rounded-menu-item"
+              >
+                <SidebarSessionItem
+                  href={href}
+                  title={session.title}
+                  sessionId={session._id}
+                  userId={session.userId}
+                  createdAt={session._creationTime}
+                  updatedAt={session.updatedAt}
+                  status={session.status}
+                  sandboxError={session.sandboxError}
+                  isExecuting={session.isExecuting === true}
+                  isAwaitingAnswer={session.isAwaitingAnswer === true}
+                  hasUnread={session.hasUnread === true}
+                  hasDraft={hasDraft}
+                  isSelected={isSelected}
+                  onNavigate={onNavigate}
+                  prUrl={session.prUrl}
+                  prState={session.prState}
+                  baseBranch={session.baseBranch}
+                  linkedFrom={session.linkedFrom}
+                  linkedRepoCount={session.linkedRepoCount}
+                  forkedFromSessionId={session.forkedFromSessionId}
+                  repo={repo}
+                  showApp={showApp}
+                  scheduledAt={session.scheduledAt}
+                />
+              </SharedLayoutNavSurface>
+            </m.div>
+          </ContextMenuTrigger>
+        </SessionRenamePopover>
+        <ContextMenuContent
+          onClick={(e) => e.stopPropagation()}
+          onCloseAutoFocus={rename.onMenuCloseAutoFocus}
+        >
           <SessionMenuItems
             variant="context"
             showOpenInNewTab
             session={session}
             href={href}
-            isRegeneratingTitle={isRegeneratingTitle}
-            onRenameRequest={() => onRenameRequest(session)}
+            onRenameRequest={rename.request}
             onForkNavigate={onForkNavigate}
             onSendForReview={
               canSendForReview

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { authQuery } from "./functions";
 import {
-  gatherAccessibleRepos,
+  gatherAppsAndComputers,
   repoBasePath,
   repoDisplayLabel,
 } from "./_githubRepos/helpers";
@@ -188,7 +188,7 @@ export const search = authQuery({
         .query("teamMembers")
         .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
         .take(SMALL_SET_LIMIT),
-      gatherAccessibleRepos(ctx.db, ctx.userId, false),
+      gatherAppsAndComputers(ctx.db, ctx.userId, false),
     ]);
     const simpleNavigation = isSimpleViewPartOn(
       resolveExperimentalFlags(user),
@@ -233,6 +233,7 @@ export const search = authQuery({
     let repoPagesAdded = 0;
 
     for (const repo of repos) {
+      if (repo.computerId !== undefined) continue;
       const label = repoDisplayLabel(repo);
       const base = repoBasePath(repo);
       const repoHaystack = `${label} ${repo.owner} ${repo.name} ${repo.rootDirectory ?? ""}`;

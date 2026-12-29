@@ -1,5 +1,5 @@
 import { useQueries } from "convex/react";
-import { IconRobot } from "@tabler/icons-react";
+import { IconRobot } from "@vvedantb/ui/icons";
 import {
   ActivityTasks,
   CenteredSpinner,

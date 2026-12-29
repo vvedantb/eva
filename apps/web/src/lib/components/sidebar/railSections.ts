@@ -7,7 +7,7 @@ import {
   ReviewIcon,
   type IconProps,
 } from "@vvedantb/ui";
-import { IconSunrise } from "@tabler/icons-react";
+import { IconSunrise } from "@vvedantb/ui/icons";
 import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
 
 type RailTileGroup = "catch-up" | "main";

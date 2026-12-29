@@ -111,6 +111,7 @@ export {
   DEFAULT_SANDBOX_PROVIDER,
   SANDBOX_PROVIDER_OPTIONS,
   type SandboxProviderKind,
+  sandboxProviderLabel,
 } from "./sandboxProvider";
 export {
   DEFAULT_PREVIEW_PORT,
@@ -144,10 +145,6 @@ export {
   selectTagsByProbability,
   type TaskTag,
 } from "./taskTags";
-export {
-  TITLE_REGENERATION_STALE_MS,
-  isTitleRegenerating,
-} from "./sessionTitle";
 export { titleFromPrompt } from "./promptTitle";
 export {
   composerTraitFields,
@@ -168,6 +165,7 @@ export {
   type ForkTranscriptTurn,
 } from "./messageFork";
 export { MESSAGE_LINK_PARAM, messageLinkHref } from "./messageLink";
+export { findModelSwitchLines } from "./modelSwitch";
 export { buildPrecedingUserTurns } from "./precedingUserTurns";
 export {
   chatStreamingEntityId,
@@ -237,6 +235,7 @@ export {
   type PrStateTone,
 } from "./prState";
 export {
+  canJoinProject,
   canSendSessionForReview,
   sessionForkBlockedReason,
   sessionMenuActions,
@@ -246,9 +245,7 @@ export { DONE_LABELS, sessionDoneCopy } from "./sessionDone";
 export {
   PROJECT_MENU_LABELS,
   projectCompletedFailure,
-  projectCopyActions,
   projectMenuActions,
-  type ProjectCopyAction,
   type ProjectMenuAction,
 } from "./projectMenu";
 export {
@@ -256,7 +253,7 @@ export {
   draftPrompt,
   draftsAfterRemove,
 } from "./draftVisibility";
-export { archiveCopy, type ArchivableKind } from "./archive";
+export { archiveCopy, deletedChatFilesLine, type ArchivableKind } from "./archive";
 export {
   asProjectTaskSource,
   chatSourceKindLabel,
@@ -526,9 +523,11 @@ export {
   OLDER_TRANSCRIPT_FIRST_PAGE,
   OLDER_TRANSCRIPT_PAGED_STEPS,
   TRANSCRIPT_TAIL_MESSAGES,
+  newTranscriptRows,
   nextTranscriptFeed,
   olderTranscriptArgs,
   transcriptOpenArgs,
+  transcriptRanges,
   type TranscriptFeed,
 } from "./chatTranscript";
 export {

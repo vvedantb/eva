@@ -19,14 +19,14 @@ import {
   IconChevronDown,
   IconChecklist,
   IconClockBolt,
-  IconClockHour4,
+  IconClock,
   IconGitMerge,
   IconGitPullRequest,
   IconLayoutGrid,
   IconPercentage,
   IconTargetArrow,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import { CenteredSpinner, SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useState, type ComponentType, type ReactNode } from "react";
@@ -198,7 +198,7 @@ function ImpactBody({ repoIds, range, now }: { repoIds: Id<"githubRepos">[]; ran
             />
           </View>
           <Kpi
-            icon={IconClockHour4}
+            icon={IconClock}
             label="Estimated Hours Saved"
             value={`${stats.tasksCompleted * HOURS_SAVED_PER_TASK}h`}
             subtitle={`est. ${HOURS_SAVED_PER_TASK}h saved per completed task · agent worked ${formatDurationCompactMs(stats.agentWorkMs)}`}

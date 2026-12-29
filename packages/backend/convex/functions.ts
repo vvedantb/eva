@@ -1,13 +1,11 @@
-import { sandboxProviderOf } from "./_sandbox/sandboxRef";
 import { hasActiveTaskRun } from "./_agentTasks/taskRunStatus";
-import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
 import {
   customCtx,
   customMutation,
   customQuery,
   customAction,
 } from "convex-helpers/server/customFunctions";
-import { createAuthFunctions } from "@vvedantb/server";
 import type { GenericDatabaseReader } from "convex/server";
 import { makeFunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -20,9 +18,11 @@ import {
   internalMutation,
   internalAction,
 } from "./_generated/server";
-import type { ActionCtx, MutationCtx } from "./_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { api, internal } from "./_generated/api";
-import { requireCurrentUserId } from "./_auth/currentUser";
+import { requireCurrentUserId, userAuth } from "./_auth/currentUser";
+import { isPersonCalling, isSandboxIdentity } from "./_auth/sandboxIdentity";
+import { readerFor, writerFor } from "./_auth/computerControl";
 import { assertNotInMaintenance } from "./maintenance";
 import type {
   DataModel,
@@ -99,15 +99,9 @@ export async function assertActionSandboxAccess(
   sandboxId: string,
 ): Promise<void> {
   await getActionRepoWithAccess(ctx, repoId);
-  const isBound = await ctx.runQuery(internal.sandboxHeal.isBoundToRepo, {
-    repoId,
-    sandboxId,
-  });
-  const allowed =
-    isBound &&
-    (sandboxProviderOf(sandboxId) !== "computer" ||
-      (await ctx.runQuery(api.computers.ownsSandbox, { sandboxId })));
-  if (!allowed) throw new Error("Not authorized to access this sandbox");
+  if (!(await ctx.runQuery(internal.sandboxHeal.canReach, { repoId, sandboxId }))) {
+    throw new Error("Not authorized to access this sandbox");
+  }
 }
 
 /** Throws unless the caller may open the session. */
@@ -172,23 +166,30 @@ export async function requireTeamOwner(
   }
 }
 
-type ComputerFields = Pick<Doc<"sessions">, "computerId" | "userId">;
+type PrivacyFields = Pick<Doc<"sessions">, "computerId" | "aveThreadOf" | "userId">;
 
-/** A chat on a person's own computer is theirs alone: teammates may not list, open or drive it. */
-export function isOnSomeoneElsesComputer(
-  session: ComputerFields,
-  userId: Id<"users">,
-): boolean {
-  return session.computerId !== undefined && session.userId !== userId;
+/**
+ * A chat on a person's own computer, and their Manager Ave, are theirs alone:
+ * teammates may not list, open or drive them.
+ */
+export function isPrivateSession(session: PrivacyFields): boolean {
+  return session.computerId !== undefined || session.aveThreadOf !== undefined;
 }
 
-/** Whether the user may open a session: its repo, and its computer when it runs on one. */
+export function isPrivateToSomeoneElse(
+  session: PrivacyFields,
+  userId: Id<"users">,
+): boolean {
+  return isPrivateSession(session) && session.userId !== userId;
+}
+
+/** Whether the user may open a session: its repo, and its owner when it is private. */
 export async function hasSessionAccess(
   db: GenericDatabaseReader<DataModel>,
-  session: ComputerFields & Pick<Doc<"sessions">, "repoId">,
+  session: PrivacyFields & Pick<Doc<"sessions">, "repoId">,
   userId: Id<"users">,
 ): Promise<boolean> {
-  if (isOnSomeoneElsesComputer(session, userId)) return false;
+  if (isPrivateToSomeoneElse(session, userId)) return false;
   return hasRepoAccess(db, session.repoId, userId);
 }
 
@@ -210,19 +211,19 @@ export async function hasChatParentAccess(
   userId: Id<"users">,
 ): Promise<boolean> {
   if ("sessionId" in parent) return hasSessionChatAccess(db, parent, userId);
-  if ("computerId" in parent && isOnSomeoneElsesComputer(parent, userId)) return false;
+  if (("computerId" in parent || "aveThreadOf" in parent) && isPrivateToSomeoneElse(parent, userId)) return false;
   return hasRepoAccess(db, parent.repoId, userId);
 }
 
-type VisibilityFields = ComputerFields &
+type VisibilityFields = PrivacyFields &
   Pick<Doc<"sessions">, "workStatus" | "createdBy">;
 
-/** A Draft is private to its creator, and a chat on a computer to its owner; other work is shared. */
+/** A Draft is private to its creator, and a private session to its owner; other work is shared. */
 export function isTaskVisibleTo(
   session: VisibilityFields,
   userId: Id<"users">,
 ): boolean {
-  if (isOnSomeoneElsesComputer(session, userId)) return false;
+  if (isPrivateToSomeoneElse(session, userId)) return false;
   return session.workStatus !== "draft" || (session.createdBy ?? session.userId) === userId;
 }
 
@@ -301,6 +302,23 @@ export async function getSessionWithAccess(
   return session;
 }
 
+/** A person's chat reads can use the owner on the chat. Sandbox reads
+ * still load the session through its row-level access rules. */
+export async function assertMessageReadAccess(
+  ctx: QueryCtx & { userId: Id<"users"> },
+  parentId: Id<"sessionChats"> | Id<"sessions"> | Id<"projects">,
+): Promise<void> {
+  const chatId = ctx.db.normalizeId("sessionChats", parentId);
+  if (!chatId || !(await isPersonCalling(ctx))) {
+    return assertMessageParentAccess(ctx.db, parentId, ctx.userId);
+  }
+  const chat = await ctx.db.get(chatId);
+  if (!chat) throw new Error("Chat not found");
+  if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId))) {
+    throw new Error("Not authorized");
+  }
+}
+
 export async function assertMessageParentAccess(
   db: GenericDatabaseReader<DataModel>,
   parentId:
@@ -360,18 +378,25 @@ export function assertProjectNotArchived(project: { archivedAt?: number }): void
 }
 
 /**
- * Refuses an edit to a deleted work session, or to one of an archived project
- * (a project archives as one unit). Every mutation that edits work calls this.
+ * Why a work session is read-only: it is deleted, or its project is archived
+ * (a project archives as one unit). Undefined when it can be edited.
  */
+export async function taskReadOnlyReason(
+  db: GenericDatabaseReader<DataModel>,
+  session: Pick<Doc<"sessions">, "deletedAt" | "projectId">,
+): Promise<string | undefined> {
+  if (session.deletedAt !== undefined) return archiveCopy("task").readOnly;
+  const project = session.projectId ? await db.get(session.projectId) : null;
+  return project && isEntityArchived(project) ? archiveCopy("project").readOnly : undefined;
+}
+
+/** Refuses an edit to a read-only work session. Every mutation that edits work calls this. */
 export async function assertTaskNotArchived(
   db: GenericDatabaseReader<DataModel>,
   session: Pick<Doc<"sessions">, "deletedAt" | "projectId">,
 ): Promise<void> {
-  if (session.deletedAt !== undefined) {
-    throw new ConvexError(archiveCopy("task").readOnly);
-  }
-  const project = session.projectId ? await db.get(session.projectId) : null;
-  if (project) assertProjectNotArchived(project);
+  const reason = await taskReadOnlyReason(db, session);
+  if (reason !== undefined) throw new ConvexError(reason);
 }
 
 export async function getProjectWithAccess(
@@ -410,7 +435,7 @@ export async function archiveAgentTask(
   const session = await loadWorkSession(ctx.db, sessionId);
   if (!session || session.deletedAt !== undefined) return;
   await cancelTaskRunSchedule(ctx, sessionId);
-  await ctx.db.patch(sessionId, { deletedAt: Date.now() });
+  await patchTaskState(ctx, sessionId, { deletedAt: Date.now() });
   await reconcileTaskCloseTimes(ctx, sessionId);
 }
 
@@ -428,38 +453,65 @@ async function resolveActionUserId(ctx: ActionCtx): Promise<Id<"users">> {
   return userId;
 }
 
+const queryCaller = async (ctx: QueryCtx) => {
+  const viewer = await userAuth.requireCurrentUser(ctx);
+  return { db: await readerFor(ctx), userId: viewer._id, viewer };
+};
+const mutationCaller = async (ctx: MutationCtx) => ({
+  db: await writerFor(ctx),
+  userId: await requireCurrentUserId(ctx),
+});
+const actionCaller = async (ctx: ActionCtx) => ({ userId: await resolveActionUserId(ctx) });
+
 /**
  * Authenticated function wrappers — inject `userId` into the handler context,
  * throw if not authenticated, and throw while maintenance mode is on (see
- * `maintenance.ts`). Actions resolve the userId through a query roundtrip.
+ * `maintenance.ts`). `db` holds only what the caller may know of (`readerFor`).
+ * Actions resolve the userId through a query roundtrip.
  */
-export const { authQuery, authMutation, authAction } = createAuthFunctions({
-  customFunctions: { customQuery, customMutation, customAction, customCtx },
-  query,
-  mutation,
-  action,
-  resolveUserId: (ctx) => requireCurrentUserId(ctx),
-  resolveActionUserId: (ctx) => resolveActionUserId(ctx),
-  beforeEach: () => assertNotInMaintenance(),
-});
+export const authQuery = customQuery(query, customCtx(async (ctx) => {
+  assertNotInMaintenance();
+  return await queryCaller(ctx);
+}));
+/** See `authQuery`. */
+export const authMutation = customMutation(mutation, customCtx(async (ctx) => {
+  assertNotInMaintenance();
+  return await mutationCaller(ctx);
+}));
+/** See `authQuery`. */
+export const authAction = customAction(action, customCtx(async (ctx) => {
+  assertNotInMaintenance();
+  return await actionCaller(ctx);
+}));
+
+/**
+ * Keeps live lists independent of unrelated profile changes. Clerk rebindings
+ * synchronously remove the scope row; a missing row falls back to normal auth.
+ */
+export const scopedListQuery = customQuery(query, customCtx(async (ctx) => {
+  assertNotInMaintenance();
+  const identity = await ctx.auth.getUserIdentity();
+  const scope = identity?.subject
+    ? await ctx.db.query("inboxScopes").withIndex("by_clerk", q => q.eq("clerkId", identity.subject)).unique()
+    : null;
+  const userId = scope?.userId ?? await requireCurrentUserId(ctx);
+  const db = await readerFor(ctx);
+  const person = !isSandboxIdentity(identity);
+  const canAccessRepo = async (repoId: Id<"githubRepos">) =>
+    (person && scope?.repoIds.includes(repoId)) || hasRepoAccess(db, repoId, userId);
+  return { db, userId, scope, person, canAccessRepo };
+}));
 
 /**
  * Internal authenticated wrappers — same as the public ones but on the
  * internal builders and with no maintenance gate, so they run during
  * maintenance.
  */
-export const {
-  authQuery: internalAuthQuery,
-  authMutation: internalAuthMutation,
-  authAction: internalAuthAction,
-} = createAuthFunctions({
-  customFunctions: { customQuery, customMutation, customAction, customCtx },
-  query: internalQuery,
-  mutation: internalMutation,
-  action: internalAction,
-  resolveUserId: (ctx) => requireCurrentUserId(ctx),
-  resolveActionUserId: (ctx) => resolveActionUserId(ctx),
-});
+export const internalAuthQuery = customQuery(internalQuery, customCtx(queryCaller));
+/** See `internalAuthQuery`. */
+export const internalAuthMutation = customMutation(internalMutation, customCtx(mutationCaller));
+/** See `internalAuthQuery`. */
+export const internalAuthAction = customAction(internalAction, customCtx(actionCaller));
 
 /**
  * A string id from outside Convex's validators (an MCP tool's argument),

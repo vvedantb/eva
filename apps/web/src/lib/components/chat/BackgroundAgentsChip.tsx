@@ -9,7 +9,7 @@ import {
   ListEnter,
 } from "@vvedantb/ui";
 import type { BackgroundAgentEntry } from "@eva/backend";
-import { IconRobot } from "@tabler/icons-react";
+import { IconRobot } from "@vvedantb/ui/icons";
 import { AnimatePresence, m } from "motion/react";
 import { use, useState } from "react";
 import {

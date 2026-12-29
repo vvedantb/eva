@@ -1,7 +1,7 @@
 import { api, PROVIDER_LABELS, type AIProvider, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { ACCOUNT_PROVIDERS, credentialCountLabel, PROVIDER_CREDENTIAL_FIELDS } from "@eva/shared/providerCredentials";
-import { IconKey, IconPencil, IconTrash } from "@tabler/icons-react-native";
+import { IconKey, IconPencil, IconTrash } from "@vvedantb/native-ui/icons";
 import { ProviderIcon } from "@vvedantb/native-ui/brand";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";

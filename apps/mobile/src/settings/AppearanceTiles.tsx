@@ -1,7 +1,14 @@
 import type { ThemeMode } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { ACCENT_COLOR_KEYS, ACCENT_COLORS } from "@eva/shared/themeTokens";
-import { IconCheck, IconCircleHalf, IconDeviceDesktop, IconMoon, IconSun, type IconProps } from "@tabler/icons-react-native";
+import {
+  IconCheck,
+  IconCircleHalf,
+  IconDeviceDesktop,
+  IconMoon,
+  IconSun,
+  type IconProps,
+} from "@vvedantb/native-ui/icons";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { ComponentType } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";

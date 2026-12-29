@@ -6,20 +6,48 @@ export const COMPUTER_CONTAINER_LABEL = "eva.computer";
 /** Older than this since the last sign of life, a computer shows as offline. */
 export const COMPUTER_OFFLINE_MS = 70_000;
 
+export function isComputerOffline({ lastSeenAt = 0 }: { lastSeenAt?: number }, now: number): boolean {
+  return now - lastSeenAt > COMPUTER_OFFLINE_MS;
+}
+
 export const COMPUTER_HEARTBEAT_MS = 25_000;
 
-const target = { name: z.string().regex(/^eva-[a-z0-9]+$/) };
+/** A computer has this name until its set-up sends the name of the machine. */
+export const NEW_COMPUTER_NAME = "New computer";
 
-/** What Eva can ask a computer to do. Everything happens in one container. */
+/** What the set-up command reports. An empty `problem` means that all is well. */
+export const computerProgressSchema = z.object({
+  name: z.string().transform((name) => name.trim().slice(0, 60)),
+  step: z.enum(["linux", "restart", "docker", "connect"]),
+  problem: z.string().transform((problem) => problem.trim().slice(0, 500)),
+});
+export type ComputerInstallStep = z.infer<typeof computerProgressSchema>["step"];
+
+const target = { name: z.string().regex(/^eva-[a-z0-9]+$/) };
+const newContainer = {
+  ...target,
+  vcpus: z.number(),
+  memoryGb: z.number(),
+  labels: z.record(z.string(), z.string()),
+};
+const snapshot = z.string().regex(/^snap[a-f0-9]+$/);
+
+/**
+ * What Eva can ask a computer to do. Everything happens in one container, which
+ * has no folder of the computer in it, unless its chat `controlsComputer`. `save`
+ * keeps the files of a container as a snapshot, and `restore` makes a container that
+ * starts from one.
+ */
 export const computerRequestSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("create"),
-    ...target,
-    vcpus: z.number(),
-    memoryGb: z.number(),
-    labels: z.record(z.string(), z.string()),
+    ...newContainer,
     copyOf: z.string().optional(),
+    controlsComputer: z.boolean().optional(),
   }),
+  z.object({ op: z.literal("restore"), ...newContainer, snapshot }),
+  z.object({ op: z.literal("save"), ...target, snapshot }),
+  z.object({ op: z.literal("forget"), snapshot }),
   z.object({ op: z.literal("inspect"), ...target }),
   z.object({ op: z.literal("start"), ...target }),
   z.object({ op: z.literal("stop"), ...target }),

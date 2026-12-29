@@ -1,4 +1,4 @@
-import { IconMessages } from "@tabler/icons-react";
+import { IconMessages } from "@vvedantb/ui/icons";
 import { useQueryState } from "nuqs";
 import {
   MESSAGE_LINK_PARAM,
@@ -17,7 +17,7 @@ import { RepliesThread } from "./RepliesThread";
 export const REPLIES_TAB: SandboxTabDescriptor = {
   value: "replies",
   label: "Replies",
-  icon: { kind: "component", Icon: IconMessages },
+  icon: { Icon: IconMessages },
 };
 
 /**

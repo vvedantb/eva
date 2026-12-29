@@ -1,12 +1,11 @@
 import {
   IconCoin,
   IconDatabase,
-  IconPigMoney,
-  IconArrowDownToArc,
-  IconArrowUpFromArc,
+  IconDownload,
+  IconUpload,
   IconStack2,
   IconGitMerge,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { Kpi, KpiGroup } from "@/lib/components/analytics/Kpi";
 import {
   formatCostPerMergedPr,
@@ -64,7 +63,7 @@ export function UsageOverview({
           subtitle={`${prsMerged} PRs merged`}
         />
         <Kpi
-          icon={IconPigMoney}
+          icon={IconCoin}
           label="Cache savings"
           value={formatCost(totals.cacheSavingsUsd)}
           subtitle="Versus paying the input rate on cache reads"
@@ -77,12 +76,12 @@ export function UsageOverview({
           value={totals.completions.toLocaleString("en-GB")}
         />
         <Kpi
-          icon={IconArrowDownToArc}
+          icon={IconDownload}
           label="Input tokens"
           value={formatTokens(totals.inputTokens)}
         />
         <Kpi
-          icon={IconArrowUpFromArc}
+          icon={IconUpload}
           label="Output tokens"
           value={formatTokens(totals.outputTokens)}
         />

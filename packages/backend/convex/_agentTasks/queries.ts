@@ -10,12 +10,14 @@ import {
 } from "../validators";
 import {
   authQuery,
+  scopedListQuery,
   hasRepoAccess,
   hasTaskAccess,
   isTaskVisibleTo,
   listProjectTaskRows,
 } from "../functions";
 import { workSessionValidator } from "./helpers";
+import { repoTaskTags } from "./boardTags";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { sessionStatusValidator } from "../_validators/enums";
 import { resolveStorageEntries } from "../_chat/storageUrls";
@@ -301,11 +303,13 @@ async function listBoardSessions(
 }
 
 /** Every tag on the repo's quick tasks, sorted: the suggestions of the tag pickers. */
-export const listTags = authQuery({
+export const listTags = scopedListQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(v.string()),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
+    const summary = ctx.person ? await repoTaskTags(ctx.db, args.repoId) : null;
+    if (summary) return summary.counts.map(({ tag }) => tag).sort();
     const sessions = await listBoardSessions(ctx, args.repoId, false);
     return [...new Set(sessions.flatMap((session) => session.tags ?? []))].sort();
   },

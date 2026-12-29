@@ -8,7 +8,14 @@ import {
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ProjectStatus } from "@eva/shared/projectStatus";
 import { canSwitchToProjectBranch, PROJECT_STAGE_LABELS, USE_PROJECT_BRANCH_LABEL } from "@eva/shared/projectView";
-import { IconArrowUpRight, IconCalendar, IconGitBranch, IconTag, IconUser, IconUsers } from "@tabler/icons-react-native";
+import {
+  IconArrowUpRight,
+  IconCalendar,
+  IconGitBranch,
+  IconTag,
+  IconUser,
+  IconUsers,
+} from "@vvedantb/native-ui/icons";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { SheetRow, Textarea, UserAvatar } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -21,6 +28,7 @@ import { Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { ProjectChatProvider, renderChatLink } from "@/chat/DocLinkText";
 import { FooterSheet } from "@/chat/ComposerFooter";
+import { MachineRow } from "@/computers/MachineRow";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { ProjectLedger } from "@/projects/ProjectLedger";
 import { ProjectProgressChart } from "@/projects/ProjectProgressChart";
@@ -178,6 +186,7 @@ export function ProjectOverview({
             }}
           />
         ) : null}
+        <MachineRow id={project._id} />
       </FieldGroup>
       <FieldGroup title="Dates">
         <FieldRow label="Dates" icon={<IconCalendar size={16} color={muted} />} value={dateRange || "No dates"} color={dateRange ? undefined : muted} />

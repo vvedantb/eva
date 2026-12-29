@@ -1,5 +1,5 @@
 import { prShortLabel } from "@eva/shared/projectView";
-import { IconGitPullRequest, IconLock } from "@tabler/icons-react";
+import { IconGitPullRequest, IconLock } from "@vvedantb/ui/icons";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import type { ProjectTaskListRow } from "../useProjectStatus";
 

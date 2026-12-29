@@ -14,7 +14,7 @@ import {
   IconGitPullRequest,
   IconGitPullRequestClosed,
   IconMessage,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { PrCommentCard } from "./PrCommentCard";
 import {
   MARKDOWN_CLASS,

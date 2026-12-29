@@ -11,7 +11,7 @@ import { coordinatorProjectId } from "../_sessions/record";
 import { notifyThreadAnswer } from "../_mentions/notifyChatMentions";
 import { bumpThreadRoot } from "../_messages/replies";
 import { isTaskEvent } from "../_messages/taskEvents";
-import { isCoordinatorWakePrompt } from "./coordinatorWakeDelivery";
+import { storedPromptKind } from "../_chat/turnPrompt";
 import { findCommentCaptures, removeFromReports, withCaptures } from "./reportCaptures";
 
 function isQuotablePersonMessage(
@@ -71,7 +71,7 @@ export async function splitCoordinatorTurnReply(
     return;
   }
 
-  const wake = isCoordinatorWakePrompt(turn.prompt);
+  const wake = storedPromptKind(turn) === "wake";
   const quotable = reply.errorType === undefined;
   const quotedIds = quotable
     ? new Set(

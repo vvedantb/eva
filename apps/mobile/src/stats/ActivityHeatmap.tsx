@@ -1,6 +1,6 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { activityStreaks, CHART_SERIES_COLORS, HEATMAP_MAX_LEVEL, heatmapLevels, type HeatmapDay } from "@eva/shared/statsCharts";
-import { IconFlame } from "@tabler/icons-react-native";
+import { IconFlame } from "@vvedantb/native-ui/icons";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";

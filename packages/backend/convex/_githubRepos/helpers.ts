@@ -35,7 +35,13 @@ export async function resolveCodebaseDocsRepoId(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<Id<"githubRepos">> {
-  const siblings = await findSiblingRepos(db, repoId);
+  return docsRepoIdFromSiblings(repoId, await findSiblingRepos(db, repoId));
+}
+
+export function docsRepoIdFromSiblings(
+  repoId: Id<"githubRepos">,
+  siblings: readonly Doc<"githubRepos">[],
+): Id<"githubRepos"> {
   if (siblings.length === 0) return repoId;
 
   const root = siblings.find((repo) => repo.rootDirectory === undefined);
@@ -124,7 +130,18 @@ export async function findAllSiblingRepoIds(
   return siblings.map((s) => s._id);
 }
 
+/** The apps that a user can open. Their computers are not apps: see `gatherAppsAndComputers`. */
 export async function gatherAccessibleRepos(
+  db: GenericDatabaseReader<DataModel>,
+  userId: Id<"users">,
+  includeHidden: boolean,
+): Promise<Array<Doc<"githubRepos">>> {
+  const rows = await gatherAppsAndComputers(db, userId, includeHidden);
+  return rows.filter(({ computerId }) => computerId === undefined);
+}
+
+/** Everything that a user's chats can belong to: their apps, and their computers. */
+export async function gatherAppsAndComputers(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
   includeHidden: boolean,
@@ -141,7 +158,10 @@ export async function gatherAccessibleRepos(
           readAllPages((cursor) =>
             pagedReader(db)
               .query("githubRepos")
-              .withIndex("by_team", (q) => q.eq("teamId", m.teamId))
+              .withIndex("by_team_hidden", (q) => {
+                const team = q.eq("teamId", m.teamId);
+                return includeHidden ? team : team.lt("hidden", true);
+              })
               .paginate({ cursor, numItems: READ_PAGE_SIZE }),
           ),
         ),
@@ -150,7 +170,10 @@ export async function gatherAccessibleRepos(
     readAllPages((cursor) =>
       pagedReader(db)
         .query("githubRepos")
-        .withIndex("by_connected_by", (q) => q.eq("connectedBy", userId))
+        .withIndex("by_connector_hidden", (q) => {
+          const owner = q.eq("connectedBy", userId);
+          return includeHidden ? owner : owner.lt("hidden", true);
+        })
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     ),
   ]);
@@ -160,7 +183,6 @@ export async function gatherAccessibleRepos(
   for (const repo of [...connectedRepos, ...teamRepoResults.flat()]) {
     if (seen.has(String(repo._id))) continue;
     seen.add(String(repo._id));
-    if (!includeHidden && repo.hidden === true) continue;
     repos.push(repo);
   }
   return repos;

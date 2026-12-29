@@ -107,6 +107,15 @@ export async function findPrimaryPullRequest(
   db: DatabaseReader,
   owner: PrOwnerRef,
 ): Promise<Doc<"pullRequests"> | null> {
+  if (owner.kind === "session") {
+    return await db
+      .query("pullRequests")
+      .withIndex("by_session_primary", q =>
+        q.eq("owner.sessionId", owner.sessionId).eq("primary", true),
+      )
+      .order("desc")
+      .first();
+  }
   const rows = await listOwnerPullRequests(db, owner);
   return rows.find((row) => row.primary) ?? null;
 }
@@ -261,6 +270,9 @@ export async function syncOwnerPrSummary(
   }
   if (owner.kind === "session") {
     await ctx.db.patch(owner.sessionId, summary);
+    if ("projectActivityId" in doc && doc.projectActivityId && doc.prState !== summary.prState) {
+      await ctx.db.patch(doc.projectActivityId, { prState: summary.prState });
+    }
     await reconcileTaskCloseTimes(ctx, owner.sessionId);
   } else {
     await ctx.db.patch(owner.projectId, summary);

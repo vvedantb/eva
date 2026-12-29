@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { withChatAgents } from "../_sessions/backgroundAgents";
 import { internal } from "../_generated/api";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
@@ -58,7 +59,7 @@ export const ensureMain = authMutation({
       args.sessionId,
       ctx.userId,
     );
-    return await ensureMainChat(ctx, session);
+    return withChatAgents(ctx.db, await ensureMainChat(ctx, session));
   },
 });
 

@@ -9,7 +9,7 @@ import {
   type ThreadFindDocument,
   type ThreadFindMatch,
 } from "@eva/shared/threadFind";
-import { IconChevronDown, IconChevronUp, IconX, type IconProps } from "@tabler/icons-react-native";
+import { IconChevronDown, IconChevronUp, IconX, type IconProps } from "@vvedantb/native-ui/icons";
 import { useConversation } from "@vvedantb/native-ui/ai";
 import { SearchInput } from "@vvedantb/native-ui/search-input";
 import { useEffect, useState, type ComponentType } from "react";

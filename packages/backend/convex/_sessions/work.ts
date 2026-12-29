@@ -10,6 +10,8 @@ import {
 } from "../validators";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
 import { insertSessionRepos } from "./insertRepos";
+import { syncBoardTags } from "../_agentTasks/boardTags";
+import { projectActivityFor } from "../_agentTasks/closeTimes";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import type { TaskStatus } from "@eva/shared/taskMeta";
 import type { WorkSession } from "./record";
@@ -68,7 +70,13 @@ export async function insertWorkSession(
   work: NewWork,
 ): Promise<WorkSession> {
   const now = Date.now();
+  const { computerId } = work.repo;
+  if (computerId !== undefined && work.workStatus !== "draft") {
+    throw new Error("Only a chat that runs now can use your computer");
+  }
   const sessionId = await ctx.db.insert("sessions", {
+    lastReplyFailedRun: false,
+    ...(computerId === undefined ? {} : { computerId, controlsComputer: true }),
     repoId: work.repo._id,
     userId: work.createdBy,
     createdBy: work.createdBy,
@@ -100,6 +108,11 @@ export async function insertWorkSession(
   await ctx.db.insert("agentTaskRunSummaries", { sessionId, repoId: work.repo._id });
   const session = await ctx.db.get(sessionId);
   if (!session) throw new Error("Session was not created");
+  await syncBoardTags(ctx.db, undefined, session);
+  if (work.workStatus === "in_progress" && work.projectId) {
+    session.projectActivityId = await projectActivityFor(ctx.db, session);
+    await ctx.db.patch(sessionId, { projectActivityId: session.projectActivityId });
+  }
   await ensureMainChat(
     ctx,
     session,

@@ -1,3 +1,4 @@
+import { readStreamContent } from "../streaming";
 import { v, type Infer } from "convex/values";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { withEvaMentionToken } from "@eva/shared/evaMention";
@@ -5,7 +6,8 @@ import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { threadAnswerContent } from "@eva/shared";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { getSessionChatWithAccess } from "../_sessionChats/helpers";
+import { getSessionChatWithAccess, type SessionChatContext } from "../_sessionChats/helpers";
+import { taskReadOnlyReason } from "../functions";
 import { isTaskEvent } from "../_messages/taskEvents";
 import { messageMediaStorageIds } from "../_messages/media";
 import { MAX_THREAD_REPLIES } from "../_messages/replies";
@@ -57,6 +59,7 @@ export const threadValidator = v.union(
       v.object({ kind: v.literal("preview"), comment: postedCommentValidator }),
     ),
     posts: v.array(postValidator),
+    canReply: v.boolean(),
   }),
 );
 
@@ -87,7 +90,7 @@ export const questionAnswerTargetValidator = v.union(
   v.object({ kind: v.literal("reply") }),
 );
 
-type ThreadChat = { root: Doc<"messages">; chat: Doc<"sessionChats"> };
+type ThreadChat = SessionChatContext & { root: Doc<"messages"> };
 
 /** The thread's root and chat, when the caller may read it; `inChat` limits a token caller to its chat. */
 export async function threadChat(
@@ -101,8 +104,7 @@ export async function threadChat(
   if (!root || root.replyTo !== undefined) return null;
   const chatId = ctx.db.normalizeId("sessionChats", root.parentId);
   if (!chatId || (inChat !== undefined && inChat !== chatId)) return null;
-  const { chat } = await getSessionChatWithAccess(ctx.db, chatId, userId);
-  return { root, chat };
+  return { root, ...(await getSessionChatWithAccess(ctx.db, chatId, userId)) };
 }
 
 function withAbsoluteEvaLinks(markdown: string): string {
@@ -140,12 +142,12 @@ async function liveContent(ctx: QueryCtx, chatId: Id<"sessionChats">): Promise<s
     .query("streamingActivity")
     .withIndex("by_entity", (q) => q.eq("entityId", String(chatId)))
     .first();
-  return row?.currentContent || undefined;
+  return row ? (await readStreamContent(ctx.db, row)) || undefined : undefined;
 }
 
 export async function threadOf(
   ctx: QueryCtx,
-  { root, chat }: ThreadChat,
+  { root, chat, session }: ThreadChat,
   userId: Id<"users">,
 ): Promise<Infer<typeof threadValidator>> {
   const rows = await replyRows(ctx, root);
@@ -176,15 +178,16 @@ export async function threadOf(
       ...(row.reactions ? { reactions: row.reactions } : {}),
     };
   };
-  const [rootView, posts] = await Promise.all([
+  const [rootView, posts, readOnlyReason] = await Promise.all([
     isPreviewCommentRoot(root)
       ? usageLimitWait(ctx, chat)
           .then((wait) => postedComments(ctx, [root], userId, wait))
           .then(([comment]) => (comment ? { kind: "preview" as const, comment } : null))
       : postOf(root).then((post) => ({ kind: "chat" as const, post })),
     Promise.all(rows.map(postOf)),
+    taskReadOnlyReason(ctx.db, session),
   ]);
-  return rootView ? { root: rootView, posts } : null;
+  return rootView ? { root: rootView, posts, canReply: readOnlyReason === undefined } : null;
 }
 
 export const latestAnswerValidator = v.union(
@@ -217,8 +220,9 @@ export async function latestAnswerIn(
 
 export async function threadQuestionOf(
   ctx: QueryCtx,
-  { root, chat }: ThreadChat,
+  { root, chat, session }: ThreadChat,
 ): Promise<Infer<typeof threadQuestionValidator>> {
+  if ((await taskReadOnlyReason(ctx.db, session)) !== undefined) return null;
   const rows = await replyRows(ctx, root);
   const pin = chat.pinnedQuestion;
   if (pin) {

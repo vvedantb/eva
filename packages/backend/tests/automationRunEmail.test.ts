@@ -134,7 +134,18 @@ describe("automation run email", () => {
         (await person.query(api.needsYou.list, {})).map((row) => [row.title, row.detail]);
       const draft = [["Nightly audit", "Email draft ready to send"]];
       expect(await waiting()).toEqual(draft);
+      await f.t.run(async ctx => {
+        const run = await ctx.db.get(f.runId);
+        if (!run) throw new Error("Missing run");
+        await ctx.db.patch(run.automationId, { inboxEmail: undefined });
+      });
+      expect(await waiting()).toEqual(draft);
+      expect(await f.t.mutation(internal.migrations.backfillInboxEmails, {})).toBe(true);
+      expect(await waiting()).toEqual(draft);
       expect(await waiting(f.t.withIdentity({ subject: "clerk|teammate" }))).toEqual([]);
+      const userId = await f.owner.query(api.auth.me, {});
+      await f.t.mutation(internal.migrations.refreshInboxScope, { userId });
+      expect(await waiting()).toEqual(draft);
 
       const newerRunId = await f.t.run(async (ctx) => {
         const run = await ctx.db.get(f.runId);
@@ -147,8 +158,11 @@ describe("automation run email", () => {
       expect(await waiting()).toEqual([]);
 
       await f.t.run((ctx) =>
-        ctx.db.patch(newerRunId, { email: { status: "failed", subject: "Nightly audit", body: "All green" } }),
+        ctx.db.patch(newerRunId, { email: { status: "sending", attempt: 1, subject: "Nightly audit", body: "All green" } }),
       );
+      await f.t.mutation(internal.automations.finishRunEmail, {
+        runId: newerRunId, attempt: 1, outcome: { status: "failed" },
+      });
       expect(await waiting()).toEqual([["Nightly audit", "Email failed to send"]]);
     },
     TIMEOUT_MS,
@@ -167,6 +181,46 @@ describe("automation run email", () => {
         "owner@example.com",
         "teammate@example.com",
       ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "the email links to the run's video, but not to one that failed",
+    async () => {
+      const f = await succeededRun();
+      const html = async () =>
+        (await f.owner.query(api.automations.previewRunEmail, { runId: f.runId }))?.html;
+      expect(await html()).not.toContain("Watch the video");
+
+      await f.t.run(async (ctx) => {
+        const run = await ctx.db.get(f.runId);
+        if (!run) throw new Error("The run is missing");
+        await ctx.db.patch(run.automationId, { numId: 7, makeVideo: true });
+      });
+      expect(await html()).toContain("/automations/7/latest");
+
+      await f.t.run((ctx) =>
+        ctx.db.patch(f.runId, { video: { status: "failed", error: "No app" } }),
+      );
+      expect(await html()).not.toContain("Watch the video");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "the changelog email shows the thumbnail only once its video is published",
+    async () => {
+      const f = await succeededRun({ emailAutoSend: true, title: CHANGELOG_AUTOMATION_TITLE });
+      const storageId = await f.t.run((ctx) => ctx.storage.store(new Blob(["mp4"])));
+      const posterId = await f.t.run((ctx) => ctx.storage.store(new Blob(["jpeg"])));
+      const posterUrl = await f.t.run((ctx) => ctx.storage.getUrl(posterId));
+      const videoWhen = async (status: "ready" | "published") => {
+        await f.t.run((ctx) => ctx.db.patch(f.runId, { video: { status, storageId, posterId } }));
+        return (await f.forDelivery())?.video;
+      };
+      expect(await videoWhen("ready")).toBeUndefined();
+      expect(await videoWhen("published")).toEqual({ path: "/whats-new", posterUrl: posterUrl ?? "" });
     },
     TIMEOUT_MS,
   );

@@ -1,5 +1,7 @@
 import { v, type Infer } from "convex/values";
 import { isAutomaticSend } from "@eva/shared";
+import { assertMayInstruct } from "./_auth/computerControl";
+import { isPersonCalling } from "./_auth/sandboxIdentity";
 import { reclaimQueuedAttachments } from "./_queues/attachments";
 import { authMutation, authQuery, hasChatParentAccess } from "./functions";
 import { aiModelValidator, queuedMessageFields } from "./validators";
@@ -82,6 +84,7 @@ export const update = authMutation({
     if (!(await hasChatParentAccess(ctx.db, parent, ctx.userId))) {
       throw new Error("Not authorized");
     }
+    await assertMayInstruct(ctx, parent);
 
     const content = args.content.trim();
     if (!content) {
@@ -92,6 +95,7 @@ export const update = authMutation({
       content,
       displayContent: undefined,
       annotation: undefined,
+      fromPerson: queuedMessage.userId === ctx.userId && (await isPersonCalling(ctx)),
     });
     await ctx.db.patch(queuedMessage.parentId, { updatedAt: Date.now() });
     return null;

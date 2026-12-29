@@ -1,10 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import {
-  IconLayoutDashboard,
-  IconSparkles,
-  IconStack2,
-  IconThumbUp,
-} from "@tabler/icons-react";
+import { IconLayoutDashboard, IconSparkles, IconStack2, IconThumbUp } from "@vvedantb/ui/icons";
 import {
   SharedLayoutNav,
   SharedLayoutNavSurface,

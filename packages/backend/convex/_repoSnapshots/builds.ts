@@ -22,14 +22,9 @@ const snapshotBuildReturnValidator = v.object({
 });
 
 const MAX_CRON_RETRIES = 2;
+const POLL_BATCH_SIZE = 16;
 
-async function resolveBuildKind(
-  ctx: {
-    db: { get: (id: Id<"githubRepos">) => Promise<Doc<"githubRepos"> | null> };
-  },
-  repoId: Id<"githubRepos">,
-): Promise<"base" | "seeded"> {
-  const repo = await ctx.db.get(repoId);
+function buildKind(repo: Doc<"githubRepos"> | null): "base" | "seeded" {
   return (repo?.stopCommands?.length ?? 0) > 0 ? "seeded" : "base";
 }
 
@@ -147,7 +142,7 @@ export const triggerScheduledBuild = internalMutation({
     if (await isBuildWorking(ctx, runningBuild)) return null;
 
     const now = Date.now();
-    const kind = await resolveBuildKind(ctx, config.repoId);
+    const kind = buildKind(repo);
     const buildId = await ctx.db.insert("snapshotBuilds", {
       repoSnapshotId: args.repoSnapshotId,
       status: "running",
@@ -162,6 +157,7 @@ export const triggerScheduledBuild = internalMutation({
       internal.snapshotWorkflow.snapshotBuildWorkflow,
       {
         fencedPublication: true,
+        pollBatchSize: POLL_BATCH_SIZE,
         buildId,
         repoSnapshotId: args.repoSnapshotId,
         forceImageRebuild: args.forceImageRebuild,
@@ -195,9 +191,10 @@ export const listReferencedSandboxIds = internalQuery({
 export async function startManualBuild(
   ctx: MutationCtx,
   sharedConfig: Doc<"repoSnapshots">,
-  appRepoId: Id<"githubRepos">,
+  app: Doc<"githubRepos">,
   whenRunning: "refuse" | "replace",
 ): Promise<Id<"snapshotBuilds">> {
+  const appRepoId = app._id;
   let config = sharedConfig;
   if (appRepoId !== sharedConfig.repoId) {
     const appSpecific = await ctx.db
@@ -240,7 +237,7 @@ export async function startManualBuild(
     repoSnapshotId: config._id,
     status: "running",
     triggeredBy: "manual",
-    kind: await resolveBuildKind(ctx, appRepoId),
+    kind: buildKind(app),
     logs: "",
     startedAt: Date.now(),
   });
@@ -249,6 +246,7 @@ export async function startManualBuild(
     internal.snapshotWorkflow.snapshotBuildWorkflow,
     {
       fencedPublication: true,
+      pollBatchSize: POLL_BATCH_SIZE,
       buildId,
       repoSnapshotId: config._id,
       appRepoId,
@@ -269,10 +267,11 @@ export const startBuild = authMutation({
   handler: async (ctx, args) => {
     const config = await ctx.db.get(args.repoSnapshotId);
     if (!config) throw new Error("Snapshot config not found");
-    await getRepoWithAccess(ctx.db, config.repoId, ctx.userId);
-    const appRepoId = args.appRepoId ?? config.repoId;
-    await getRepoWithAccess(ctx.db, appRepoId, ctx.userId);
-    return await startManualBuild(ctx, config, appRepoId, "refuse");
+    const owner = await getRepoWithAccess(ctx.db, config.repoId, ctx.userId);
+    const app = args.appRepoId && args.appRepoId !== config.repoId
+      ? await getRepoWithAccess(ctx.db, args.appRepoId, ctx.userId)
+      : owner;
+    return await startManualBuild(ctx, config, app, "refuse");
   },
 });
 
@@ -317,6 +316,7 @@ export const completeBuild = internalMutation({
         internal.snapshotWorkflow.snapshotBuildWorkflow,
         {
           fencedPublication: true,
+          pollBatchSize: POLL_BATCH_SIZE,
           buildId: retryBuildId,
           repoSnapshotId: build.repoSnapshotId,
         },

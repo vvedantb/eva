@@ -14,7 +14,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@vvedantb/ui";
-import { IconMoodSmile } from "@tabler/icons-react";
+import { IconMoodSmile } from "@vvedantb/ui/icons";
 
 const REACT_LABEL = "Add reaction";
 
@@ -58,7 +58,7 @@ export function ReactionPicker({
                   variant="ghost"
                   aria-label={label}
                   aria-pressed={mine}
-                  className={cn("text-base leading-none", mine && "bg-accent-soft")}
+                  className={cn("size-10 text-2xl leading-none", mine && "bg-accent-soft")}
                   onClick={() => {
                     reactions.onToggle(key);
                     setOpen(false);

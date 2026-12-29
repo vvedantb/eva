@@ -15,6 +15,7 @@ export function usePrEdit(
   onSaved?: () => void,
 ): {
   save: (fields: { title?: string; body?: string }) => void;
+  saveAsync: (fields: { title?: string; body?: string }) => Promise<unknown>;
   saving: boolean;
   error: string | null;
 } {
@@ -45,6 +46,7 @@ export function usePrEdit(
 
   return {
     save: (fields) => save.mutate(fields),
+    saveAsync: save.mutateAsync,
     saving: save.isPending,
     error: save.isError
       ? prErrorMessage(save.error, "Couldn't save the change")

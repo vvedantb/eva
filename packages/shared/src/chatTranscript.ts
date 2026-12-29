@@ -3,7 +3,7 @@ export const TRANSCRIPT_TAIL_MESSAGES = 10;
 const FAST_DEVICE_CLOCK_SLACK_MS = 60_000;
 
 /**
- * The one subscription an open chat follows: its newest rows as of `now`, and
+ * An open chat follows two adjacent ranges: its newest rows as of `now`, and
  * every row after them. Keep the result while the chat is open; new args are a
  * new subscription.
  */
@@ -13,6 +13,28 @@ export function transcriptOpenArgs<P>(parentId: P, now: number) {
     tail: TRANSCRIPT_TAIL_MESSAGES,
     openedAt: now - FAST_DEVICE_CLOCK_SLACK_MS,
   };
+}
+
+export function transcriptRanges<P>({ parentId, tail, openedAt }: ReturnType<typeof transcriptOpenArgs<P>>) {
+  return {
+    history: { parentId, tail, before: openedAt },
+    live: { parentId, since: openedAt },
+  };
+}
+
+/**
+ * The rows of both ranges, or undefined while one loads or when `shown` already
+ * has them. A hook can so set its state during render without a loop.
+ */
+export function newTranscriptRows<R>(
+  shown: R[] | undefined,
+  history: R[] | undefined,
+  live: R[] | undefined,
+): R[] | undefined {
+  if (!history || !live) return undefined;
+  const rows = [...history, ...live];
+  const same = shown?.length === rows.length && rows.every((row, index) => row === shown[index]);
+  return same ? undefined : rows;
 }
 
 export interface TranscriptFeed<P, R> {

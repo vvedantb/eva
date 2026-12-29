@@ -20,7 +20,7 @@ import { writeSandboxFile } from "./sandboxFiles";
 import { linkedRepoDir, primaryLinkPath } from "./workspaceLayout";
 import { formatEnvFile } from "./envFile";
 import { checkoutLinkedRepoBranch } from "./linkedRepoBranch";
-import { launchLinkedRepoDevServerInVercelConsole } from "../_pty/launchDevServerInVercelConsole";
+import { launchLinkedRepoDevServerInConsole } from "../_pty/launchDevServerInConsole";
 import { resolveEnvVars } from "../envVarResolver";
 import { type ProgressStep, startupProgress } from "./startupProgress";
 import { sandboxOwnerKey, sandboxStartupEntityId } from "@eva/shared";
@@ -185,7 +185,7 @@ export const prepareLinkedRepo = internalAction({
         row.devCommand &&
         row.devPort !== undefined
       ) {
-        await launchLinkedRepoDevServerInVercelConsole(
+        await launchLinkedRepoDevServerInConsole(
           sandbox,
           `${sandboxOwnerKey({ kind: "session", sessionId: args.sessionId })}-${row.name}`,
           row.path,

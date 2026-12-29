@@ -173,23 +173,19 @@ export function buildTools(
       input: {},
       handler: async () => {
         const { userId } = await getContext();
-        const repos = (await getUserRepos(userId)).filter((r) => !r.hidden);
-
-        const [replicaRepoIdList, savedGroups] = await Promise.all([
-          ctx.runQuery(internal.mcp.queries.reposWithEnvVar, {
-            key: POSTGRES_REPLICA_ENV_KEY,
-            repoIds: repos.map((r) => r.id),
+        const [repos, savedGroups] = await Promise.all([
+          ctx.runQuery(internal.mcp.queries.listUserRepos, {
+            userId, envKey: POSTGRES_REPLICA_ENV_KEY, includeHidden: false,
           }),
           ctx.runQuery(internal.repoGroups.listForUserInternal, { userId }),
         ]);
-        const replicaRepoIds = new Set(replicaRepoIdList);
 
         const repoList = repos.map((r) => ({
           id: r.id,
           owner: r.owner,
           name: r.name,
           app: r.rootDirectory,
-          hasPostgresReplica: replicaRepoIds.has(r.id),
+          hasPostgresReplica: r.hasEnvVar === true,
           ...(r.mcpRootPrompt ? { mcpRootPrompt: r.mcpRootPrompt } : {}),
         }));
 
@@ -1972,7 +1968,7 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
     defineTool({
       name: "request_local_computer",
       description:
-        "Wake the user's Grok Bot via their saved webhook when you need their local computer (outside this Vercel sandbox): local files, local apps, or a command on their laptop. Requires Settings → Grok Bot. A 200 only means the Bot started a run — it does not return the result and you must not claim the work finished. The laptop and Grok Bot desktop app must be available if the task needs local execution (default is ask-every-time).",
+        "Wake the user's Grok Bot via their saved webhook when you need their local computer (outside this sandbox): local files, local apps, or a command on their laptop. Requires Settings → Grok Bot. A 200 only means the Bot started a run — it does not return the result and you must not claim the work finished. The laptop and Grok Bot desktop app must be available if the task needs local execution (default is ask-every-time).",
       mutating: true,
       input: {
         task: z

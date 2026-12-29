@@ -13,7 +13,7 @@ import {
 } from "@eva/backend";
 import type { PickerAccount } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconBolt } from "@tabler/icons-react-native";
+import { IconBolt } from "@vvedantb/native-ui/icons";
 import { PROMPT_INPUT_CHIP, PromptInputChip } from "@vvedantb/native-ui/ai";
 import { ProviderIcon, providerLabel } from "@vvedantb/native-ui/brand";
 import { SheetRow } from "@vvedantb/native-ui/primitives";

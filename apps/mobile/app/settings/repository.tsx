@@ -3,7 +3,7 @@ import { FALLBACK_GIT_BASE_BRANCH, appLeafName, repoDisplayLabel, DEFAULT_SANDBO
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useDraftField } from "@eva/shared/draftField";
 import { isAppRepo, withAddedDomain } from "@eva/shared/repoSettings";
-import { IconSettings, IconX } from "@tabler/icons-react-native";
+import { IconSettings, IconX } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsField, SettingsSection } from "@vvedantb/native-ui/layout";
@@ -114,11 +114,6 @@ function RepositorySettings({ repo }: { repo: Repo }) {
         </View>
       </SettingsSection>
       <SettingsSection title="Sandboxes" bodyVariant="list">
-        <SwitchRow
-          title="Usable by other sandboxes"
-          checked={repo.sandboxReadExcluded !== true}
-          onCheckedChange={(on) => commit({ sandboxReadExcluded: !on })}
-        />
         <SwitchRow
           title="Agent memory"
           checked={repo.agentMemoryEnabled === true}

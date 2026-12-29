@@ -1,7 +1,7 @@
 import { count, record, sampled } from "./rum";
 import type { BrowserMetric } from "@eva/shared/performanceMetrics";
 import { pingServer, watchSocket } from "@eva/shared/socketWatch";
-import { getFunctionName, type FunctionArgs, type FunctionReturnType, type ArgsAndOptions, type FunctionReference } from "convex/server";
+import { getFunctionName, type FunctionArgs, type FunctionReturnType, type ArgsAndOptions, type FunctionReference, type FunctionReference_future } from "convex/server";
 import { convexToJson } from "convex/values";
 import { ConvexReactClient, type MutationOptions, type WatchQueryOptions } from "convex/react";
 import { clientEnv } from "@/env/client";
@@ -18,7 +18,7 @@ const mutationMetrics = new Map<string, BrowserMetric>([
 ]);
 
 class MeasuredClient extends ConvexReactClient {
-  override mutation<M extends FunctionReference<"mutation">>(
+  override mutation<M extends FunctionReference<"mutation"> | FunctionReference_future<"mutation">>(
     ref: M, ...args: ArgsAndOptions<M, MutationOptions<FunctionArgs<M>>>
   ): Promise<FunctionReturnType<M>> {
     const metric = mutationMetrics.get(getFunctionName(ref));
@@ -30,7 +30,7 @@ class MeasuredClient extends ConvexReactClient {
 
   private active = new Map<string, number>();
 
-  override watchQuery<Q extends FunctionReference<"query">>(
+  override watchQuery<Q extends FunctionReference<"query"> | FunctionReference_future<"query">>(
     query: Q, ...args: ArgsAndOptions<Q, WatchQueryOptions>
   ) {
     const watch = super.watchQuery(query, ...args);

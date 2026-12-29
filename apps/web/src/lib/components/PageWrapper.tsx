@@ -8,20 +8,12 @@ interface PageWrapperProps extends PageHeaderProps {
   children: React.ReactNode;
 }
 
-function reserveScrollbarGutter(scroller: HTMLDivElement | null) {
-  scroller?.style.setProperty("scrollbar-gutter", "stable");
-  return () => {
-    scroller?.style.removeProperty("scrollbar-gutter");
-  };
-}
-
 export function PageWrapper({
   children,
   ...props
 }: PageWrapperProps) {
   usePageTitleSync(props.title);
   const animated = usePageEntrance();
-  const reservesGutter = !props.fillHeight && props.layout !== "flush";
 
   return (
     <SharedPageWrapper
@@ -30,7 +22,6 @@ export function PageWrapper({
       titleLayout="inline"
       headerColumns="three-at-md"
       bodyScrollbar
-      scrollRef={reservesGutter ? reserveScrollbarGutter : undefined}
     >
       {children}
     </SharedPageWrapper>

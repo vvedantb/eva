@@ -5,6 +5,7 @@ import {
   findTeamEnvVarDoc,
   sandboxEligibleEnvVars,
 } from "./_envVars/documentStore";
+import { teamForKeys } from "./_githubRepos/teamForKeys";
 import { isAccountUsableBy } from "./_userProviderAccounts/sharing";
 import { CODEX_AUTH_ENV_KEYS } from "./_validators/aiModels";
 
@@ -41,9 +42,8 @@ export const read = internalQuery({
     }
     const repo = await ctx.db.get(args.repoId);
     const local = await findRepoEnvVarDoc(ctx.db, args.repoId);
-    const team = repo?.teamId
-      ? await findTeamEnvVarDoc(ctx.db, repo.teamId)
-      : null;
+    const teamId = repo ? await teamForKeys(ctx.db, repo) : undefined;
+    const team = teamId ? await findTeamEnvVarDoc(ctx.db, teamId) : null;
     for (const doc of [local, team]) {
       if (!doc) continue;
       const vars = sandboxEligibleEnvVars(doc.vars);

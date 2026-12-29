@@ -12,3 +12,5 @@ export function usePush() {}
 export function useAppBadge() {}
 
 export async function clearAppBadge(): Promise<void> {}
+
+export function forgetNotificationTap(): void {}

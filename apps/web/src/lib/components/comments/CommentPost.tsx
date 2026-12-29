@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { IconLink, IconMessages, IconTrash } from "@tabler/icons-react";
+import { IconLink, IconMessages, IconTrash } from "@vvedantb/ui/icons";
 import { Tooltip, TooltipContent, TooltipTrigger, UserAvatar, cn } from "@vvedantb/ui";
 import { IconEva } from "@vvedantb/ui/brand";
 import { compactRelativeTime } from "@eva/shared/dates";

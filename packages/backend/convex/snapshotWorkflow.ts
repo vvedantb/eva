@@ -1,4 +1,5 @@
-import { v } from "convex/values";
+import type { WorkflowCtx } from "@convex-dev/workflow";
+import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import { workflow } from "./workflowManager";
 import {
@@ -21,6 +22,96 @@ function formatPollElapsed(pollAttempt: number): string {
   return `${Math.round(totalSeconds / 60)}m`;
 }
 
+const pollTarget = v.union(
+  v.object({
+    kind: v.literal("seed"),
+    buildId: v.id("snapshotBuilds"),
+    label: v.union(v.literal("base image"), v.literal("seed")),
+    repoId: v.id("githubRepos"),
+    sandboxId: v.string(),
+  }),
+  v.object({
+    kind: v.literal("snapshot"),
+    repoId: v.id("githubRepos"),
+    seededName: v.string(),
+  }),
+);
+
+const batch = v.object({
+  target: pollTarget,
+  first: v.number(),
+  last: v.number(),
+  lastStage: v.union(v.string(), v.null()),
+});
+
+const progress = v.object({
+  state: v.string(),
+  lastStage: v.union(v.string(), v.null()),
+});
+
+async function pollBatch(
+  step: WorkflowCtx,
+  { target, first, last, lastStage }: Infer<typeof batch>,
+): Promise<Infer<typeof progress>> {
+  const { repoId } = target;
+  if (target.kind === "snapshot") {
+    let state: SnapshotState = "pending";
+    for (let attempt = first; attempt <= last; attempt++) {
+      state = await step.runAction(
+        internal.snapshotActions.pollSeededSnapshotState,
+        { repoId, seededName: target.seededName },
+        { runAfter: attempt === 1 ? 10_000 : SEED_SNAPSHOT_POLL_DELAY_MS },
+      );
+      if (isTerminalSnapshotState(state)) break;
+    }
+    return { state, lastStage: null };
+  }
+
+  let state = "running";
+  for (let attempt = first; attempt <= last; attempt++) {
+    const poll = await step.runAction(
+      internal.snapshotActions.pollSeedRun,
+      { sandboxId: target.sandboxId, repoId },
+      { runAfter: SEED_RUN_POLL_DELAY_MS },
+    );
+    state = poll.state;
+    if (poll.stage !== null && poll.stage !== lastStage) {
+      lastStage = poll.stage;
+      await step.runMutation(internal.repoSnapshots.appendLogs, {
+        buildId: target.buildId,
+        chunk: `[${target.label}] stage: ${lastStage} (~${formatPollElapsed(attempt)} in)\n`,
+      }, { inline: true });
+    }
+    if (state !== "running") break;
+  }
+  return { state, lastStage };
+}
+
+export const pollSnapshotBatch = workflow.define({
+  args: batch.fields,
+  returns: progress,
+  handler: pollBatch,
+});
+
+async function waitForCompletion(
+  step: WorkflowCtx,
+  target: Infer<typeof pollTarget>,
+  batchSize: number | undefined,
+): Promise<string> {
+  const max = target.kind === "seed" ? MAX_SEED_RUN_POLLS : MAX_SEED_SNAPSHOT_POLLS;
+  const waiting = target.kind === "seed" ? "running" : "pending";
+  let last = batchSize ? 1 : max;
+  let result = await pollBatch(step, { target, first: 1, last, lastStage: null });
+  while (batchSize && last < max && result.state === waiting) {
+    const first = last + 1;
+    last = Math.min(max, last + batchSize);
+    result = await step.runWorkflow(internal.snapshotWorkflow.pollSnapshotBatch, {
+      target, first, last, lastStage: result.lastStage,
+    });
+  }
+  return result.state;
+}
+
 export const snapshotBuildWorkflow = workflow.define({
   args: {
     buildId: v.id("snapshotBuilds"),
@@ -28,12 +119,14 @@ export const snapshotBuildWorkflow = workflow.define({
     appRepoId: v.optional(v.id("githubRepos")),
     forceImageRebuild: v.optional(v.boolean()),
     fencedPublication: v.optional(v.boolean()),
+    pollBatchSize: v.optional(v.number()),
   },
   handler: async (step, args) => {
     const ownership = args.fencedPublication ? { buildId: args.buildId } : {};
     const snapshotOwner = await step.runQuery(
       internal.repoSnapshots.getRepoSnapshotInternal,
       { repoSnapshotId: args.repoSnapshotId },
+      { inline: true },
     );
     if (snapshotOwner) {
       await step.runAction(internal._evaConfig.sync.syncEvaConfig, {
@@ -44,6 +137,7 @@ export const snapshotBuildWorkflow = workflow.define({
     const config = await step.runQuery(
       internal.repoSnapshots.getRepoSnapshotInternal,
       { repoSnapshotId: args.repoSnapshotId },
+      { inline: true },
     );
     if (!config) {
       await step.runMutation(internal.repoSnapshots.completeBuild, {
@@ -51,7 +145,7 @@ export const snapshotBuildWorkflow = workflow.define({
         status: "error",
         logs: "",
         error: "Snapshot config not found",
-      });
+      }, { inline: true });
       return;
     }
     const appRepoId = args.appRepoId ?? config.repoId;
@@ -70,18 +164,18 @@ export const snapshotBuildWorkflow = workflow.define({
         status: "error",
         logs: "",
         error: "Snapshot build no longer owns publication. Start a new build.",
-      });
+      }, { inline: true });
     };
     const repo = await step.runQuery(internal.repoSnapshots.getRepo, {
       repoId: appRepoId,
-    });
+    }, { inline: true });
     if (!repo) {
       await step.runMutation(internal.repoSnapshots.completeBuild, {
         buildId: args.buildId,
         status: "error",
         logs: "",
         error: "GitHub repo not found",
-      });
+      }, { inline: true });
       return;
     }
     const branch = config.branch;
@@ -94,7 +188,7 @@ export const snapshotBuildWorkflow = workflow.define({
         buildId: args.buildId,
         chunk:
           "No Stop Commands configured on this app (add them to enable seeded snapshots). Rebuilding base Image snapshot only.\n",
-      });
+      }, { inline: true });
     }
 
     let rebuiltBaseSnapshotId: string | undefined;
@@ -106,7 +200,7 @@ export const snapshotBuildWorkflow = workflow.define({
         buildId: args.buildId,
         chunk:
           "Base image build: fresh sandbox → toolchain + pnpm install + build commands → snap_* capture...\n",
-      });
+      }, { inline: true });
 
       try {
         const created = await step.runAction(
@@ -120,7 +214,7 @@ export const snapshotBuildWorkflow = workflow.define({
             status: "error",
             logs: "",
             error: created.error,
-          });
+          }, { inline: true });
           return;
         }
         prepSandboxId = created.sandboxId;
@@ -150,27 +244,9 @@ export const snapshotBuildWorkflow = workflow.define({
           { retry: { maxAttempts: 3, initialBackoffMs: 10000, base: 2 } },
         );
 
-        let seedState = "running";
-        let lastStage: string | null = null;
-        for (
-          let pollAttempt = 1;
-          pollAttempt <= MAX_SEED_RUN_POLLS && seedState === "running";
-          pollAttempt++
-        ) {
-          const poll = await step.runAction(
-            internal.snapshotActions.pollSeedRun,
-            { sandboxId: prepSandboxId, repoId: appRepoId },
-            { runAfter: SEED_RUN_POLL_DELAY_MS },
-          );
-          seedState = poll.state;
-          if (poll.stage !== null && poll.stage !== lastStage) {
-            lastStage = poll.stage;
-            await step.runMutation(internal.repoSnapshots.appendLogs, {
-              buildId: args.buildId,
-              chunk: `[base image] stage: ${poll.stage} (~${formatPollElapsed(pollAttempt)} in)\n`,
-            });
-          }
-        }
+        const seedState = await waitForCompletion(step, {
+          kind: "seed", label: "base image", buildId: args.buildId, repoId: appRepoId, sandboxId: prepSandboxId,
+        }, args.pollBatchSize);
         if (seedState !== "done") {
           const diagnostics = await step.runAction(
             internal.snapshotActions.fetchSeedDiagnostics,
@@ -179,7 +255,7 @@ export const snapshotBuildWorkflow = workflow.define({
           await step.runMutation(internal.repoSnapshots.appendLogs, {
             buildId: args.buildId,
             chunk: `[base image] prep FAILED (${seedState}) — diagnostics:\n${diagnostics}\n`,
-          });
+          }, { inline: true });
           await step.runAction(internal.snapshotActions.deleteSeedPrepSandbox, {
             sandboxId: prepSandboxId,
             repoId: appRepoId,
@@ -190,7 +266,7 @@ export const snapshotBuildWorkflow = workflow.define({
             status: "error",
             logs: "",
             error: `Base image prep did not complete (state: ${seedState}) — see logs for diagnostics`,
-          });
+          }, { inline: true });
           return;
         }
 
@@ -198,8 +274,8 @@ export const snapshotBuildWorkflow = workflow.define({
           buildId: args.buildId,
           chunk:
             "[base image] prep complete; capturing the sandbox filesystem into a snapshot (usually ~6m)...\n",
-        });
-        const { snapshotId: effectiveBaseId } = await step.runAction(
+        }, { inline: true });
+        const { snapshotId: effectiveBaseId, contents } = await step.runAction(
           internal.snapshotActions.triggerSeededSnapshot,
           {
             repoId: appRepoId,
@@ -208,22 +284,9 @@ export const snapshotBuildWorkflow = workflow.define({
           },
         );
 
-        let snapState: SnapshotState = "pending";
-        for (
-          let pollAttempt = 1;
-          pollAttempt <= MAX_SEED_SNAPSHOT_POLLS &&
-          !isTerminalSnapshotState(snapState);
-          pollAttempt++
-        ) {
-          snapState = await step.runAction(
-            internal.snapshotActions.pollSeededSnapshotState,
-            { repoId: appRepoId, seededName: effectiveBaseId },
-            {
-              runAfter:
-                pollAttempt === 1 ? 10_000 : SEED_SNAPSHOT_POLL_DELAY_MS,
-            },
-          );
-        }
+        const snapState = await waitForCompletion(step, {
+          kind: "snapshot", repoId: appRepoId, seededName: effectiveBaseId,
+        }, args.pollBatchSize);
         if (snapState !== "ready") {
           await step.runAction(internal.snapshotActions.deleteSeedPrepSandbox, {
             sandboxId: prepSandboxId,
@@ -239,7 +302,7 @@ export const snapshotBuildWorkflow = workflow.define({
             status: "error",
             logs: "",
             error: `Base image did not reach active (last state: ${snapState})`,
-          });
+          }, { inline: true });
           return;
         }
 
@@ -256,6 +319,7 @@ export const snapshotBuildWorkflow = workflow.define({
             ...ownership,
             repoSnapshotId: args.repoSnapshotId,
             baseSnapshotId: effectiveBaseId,
+            ...(hasStopCommands ? {} : { contents }),
           },
         );
         if (publication?.kind === "rejected") {
@@ -292,13 +356,13 @@ export const snapshotBuildWorkflow = workflow.define({
           await step.runMutation(internal.repoSnapshots.appendLogs, {
             buildId: args.buildId,
             chunk: `Base image ${effectiveBaseId} built successfully; seeding next.\n`,
-          });
+          }, { inline: true });
         } else {
           await step.runMutation(internal.repoSnapshots.completeBuild, {
             buildId: args.buildId,
             status: "success",
             logs: `Base image ${effectiveBaseId} built successfully.\n`,
-          });
+          }, { inline: true });
         }
       } catch (e) {
         if (prepSandboxId) {
@@ -315,14 +379,14 @@ export const snapshotBuildWorkflow = workflow.define({
             e instanceof Error
               ? e.message
               : "Base image build failed unexpectedly",
-        });
+        }, { inline: true });
         return;
       }
     } else {
       await step.runMutation(internal.repoSnapshots.appendLogs, {
         buildId: args.buildId,
         chunk: `Seeding snapshot: building fresh sandbox with toolchain + deps + seed commands (branch: ${branch}).\n`,
-      });
+      }, { inline: true });
     }
 
     if (!hasStopCommands) return;
@@ -336,13 +400,13 @@ export const snapshotBuildWorkflow = workflow.define({
         repoId: appRepoId,
         status: "fallback",
         seededSnapshotName: null,
-      });
+      }, { inline: true });
       await step.runMutation(internal.repoSnapshots.completeBuild, {
         buildId: args.buildId,
         status: "error",
         logs: "",
         error,
-      });
+      }, { inline: true });
     };
 
     try {
@@ -351,7 +415,7 @@ export const snapshotBuildWorkflow = workflow.define({
         repoId: appRepoId,
         status: "running",
         seededSnapshotName: null,
-      });
+      }, { inline: true });
 
       const seedImageSnapshot = rebuiltBaseSnapshotId ?? config.baseSnapshotId;
       const created = await step.runAction(
@@ -385,6 +449,7 @@ export const snapshotBuildWorkflow = workflow.define({
       const seededFingerprint = await step.runQuery(
         internal.repoSnapshots.getCurrentSeedFingerprint,
         { repoId: appRepoId },
+        { inline: true },
       );
 
       await step.runAction(
@@ -399,27 +464,9 @@ export const snapshotBuildWorkflow = workflow.define({
         { retry: { maxAttempts: 3, initialBackoffMs: 10000, base: 2 } },
       );
 
-      let seedState = "running";
-      let lastStage: string | null = null;
-      for (
-        let pollAttempt = 1;
-        pollAttempt <= MAX_SEED_RUN_POLLS && seedState === "running";
-        pollAttempt++
-      ) {
-        const poll = await step.runAction(
-          internal.snapshotActions.pollSeedRun,
-          { sandboxId: prepSandboxId, repoId: appRepoId },
-          { runAfter: SEED_RUN_POLL_DELAY_MS },
-        );
-        seedState = poll.state;
-        if (poll.stage !== null && poll.stage !== lastStage) {
-          lastStage = poll.stage;
-          await step.runMutation(internal.repoSnapshots.appendLogs, {
-            buildId: args.buildId,
-            chunk: `[seed] stage: ${poll.stage} (~${formatPollElapsed(pollAttempt)} in)\n`,
-          });
-        }
-      }
+      const seedState = await waitForCompletion(step, {
+        kind: "seed", label: "seed", buildId: args.buildId, repoId: appRepoId, sandboxId: prepSandboxId,
+      }, args.pollBatchSize);
       if (seedState !== "done") {
         const diagnostics = await step.runAction(
           internal.snapshotActions.fetchSeedDiagnostics,
@@ -428,7 +475,7 @@ export const snapshotBuildWorkflow = workflow.define({
         await step.runMutation(internal.repoSnapshots.appendLogs, {
           buildId: args.buildId,
           chunk: `[seed ${appRepoId}] FAILED (${seedState}) — diagnostics:\n${diagnostics}\n`,
-        });
+        }, { inline: true });
         await step.runAction(internal.snapshotActions.deleteSeedPrepSandbox, {
           sandboxId: prepSandboxId,
           repoId: appRepoId,
@@ -444,27 +491,15 @@ export const snapshotBuildWorkflow = workflow.define({
         buildId: args.buildId,
         chunk:
           "[seed] seed run complete; capturing the sandbox filesystem into a snapshot (usually ~6m)...\n",
-      });
-      const { snapshotId: effectiveSeededName } = await step.runAction(
+      }, { inline: true });
+      const { snapshotId: effectiveSeededName, contents } = await step.runAction(
         internal.snapshotActions.triggerSeededSnapshot,
         { repoId: appRepoId, sandboxId: prepSandboxId, seededName },
       );
 
-      let snapState: SnapshotState = "pending";
-      for (
-        let pollAttempt = 1;
-        pollAttempt <= MAX_SEED_SNAPSHOT_POLLS &&
-        !isTerminalSnapshotState(snapState);
-        pollAttempt++
-      ) {
-        snapState = await step.runAction(
-          internal.snapshotActions.pollSeededSnapshotState,
-          { repoId: appRepoId, seededName: effectiveSeededName },
-          {
-            runAfter: pollAttempt === 1 ? 10_000 : SEED_SNAPSHOT_POLL_DELAY_MS,
-          },
-        );
-      }
+      const snapState = await waitForCompletion(step, {
+        kind: "snapshot", repoId: appRepoId, seededName: effectiveSeededName,
+      }, args.pollBatchSize);
       if (snapState !== "ready") {
         await step.runAction(internal.snapshotActions.deleteSeedPrepSandbox, {
           sandboxId: prepSandboxId,
@@ -495,6 +530,7 @@ export const snapshotBuildWorkflow = workflow.define({
           repoId: appRepoId,
           seededSnapshotName: effectiveSeededName,
           ...(seededFingerprint !== null ? { seededFingerprint } : {}),
+          contents,
         },
       );
       if (publication?.kind === "rejected") {
@@ -509,18 +545,19 @@ export const snapshotBuildWorkflow = workflow.define({
         repoId: appRepoId,
         status: "seeded",
         seededSnapshotName: effectiveSeededName,
-      });
+      }, { inline: true });
 
       await step.runMutation(internal.repoSnapshots.completeBuild, {
         buildId: args.buildId,
         status: "success",
         logs: `Seeded snapshot ${effectiveSeededName} built for this app.\n`,
-      });
+      }, { inline: true });
 
       try {
         const groupIdsToRebuild = await step.runQuery(
           internal.repoGroups.listGroupsByPrimaryRepo,
           { primaryRepoId: appRepoId },
+          { inline: true },
         );
         for (const groupId of groupIdsToRebuild) {
           await step.runMutation(internal.repoGroups.scheduleGroupRebuild, {

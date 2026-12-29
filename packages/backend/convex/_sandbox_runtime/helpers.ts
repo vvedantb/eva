@@ -58,6 +58,33 @@ export function backgroundLaunchLine(i: number): string {
   return `rm -f /tmp/bg-${i}.exit; setsid nohup bash -c '${run}' </dev/null > /tmp/bg-${i}.log 2>&1 9>&- & echo $! > /tmp/bg-${i}.pid`;
 }
 
+const STARTUP_TRIES = 3;
+const STARTUP_PAUSE_SECONDS = 30;
+const NO_NEW_TRY_AFTER_SECONDS = 45 * 60;
+
+/**
+ * A startup command in the preparation of a person's own computer. When it fails,
+ * the background commands that failed start again and it gets another try: mostly the
+ * internet let the first one down, such as an image registry with a rate limit.
+ * Only a warning is left after the last try, so the copy is saved without that part.
+ * A preparation that is slow already gets no new try, because its time is limited.
+ */
+export function startupLinesWithRetry(step: string, command: string, daemons: number[]): string[] {
+  return [
+    `for eva_try in $(seq 1 ${STARTUP_TRIES}); do`,
+    `  ( ${command} ) && break`,
+    `  if [ "$eva_try" = ${STARTUP_TRIES} ] || [ "$SECONDS" -gt ${NO_NEW_TRY_AFTER_SECONDS} ]; then echo "SEEDRUN-WARN:${step}"; break; fi`,
+    `  echo "${step}: attempt $eva_try failed"`,
+    `  sleep ${STARTUP_PAUSE_SECONDS}`,
+    ...daemons.map(
+      (i) =>
+        `  if grep -qvx 0 /tmp/bg-${i}.exit 2>/dev/null; then rm -f /tmp/bg-${i}.log; ${backgroundLaunchLine(i)}; fi`,
+    ),
+    `  sleep ${STARTUP_PAUSE_SECONDS}`,
+    "done",
+  ];
+}
+
 export const DEFAULT_SANDBOX_READY_TIMEOUT_SECONDS = 60;
 export const SNAPSHOT_SANDBOX_READY_TIMEOUT_SECONDS = 30;
 export const ARCHIVED_SANDBOX_READY_TIMEOUT_SECONDS = 600;
@@ -104,7 +131,7 @@ export async function ensureDockerDaemon(
   } catch {
   }
 
-  if (await bootstrapVercelDocker(sandbox)) {
+  if (await bootstrapDocker(sandbox)) {
     return true;
   }
 
@@ -140,7 +167,7 @@ export async function ensureDockerDaemon(
   return false;
 }
 
-export async function bootstrapVercelDocker(
+export async function bootstrapDocker(
   sandbox: SandboxHandle,
 ): Promise<boolean> {
   if (sandboxProviderOf(sandbox.id) === "computer") return false;
@@ -175,12 +202,12 @@ export async function bootstrapVercelDocker(
       180,
     );
     console.log(
-      `[sandbox] bootstrapVercelDocker: Docker daemon started on ${sandbox.id}`,
+      `[sandbox] bootstrapDocker: Docker daemon started on ${sandbox.id}`,
     );
     return true;
   } catch (error) {
     console.log(
-      `[sandbox] bootstrapVercelDocker failed on ${sandbox.id}: ${error instanceof Error ? error.message : String(error)}`,
+      `[sandbox] bootstrapDocker failed on ${sandbox.id}: ${error instanceof Error ? error.message : String(error)}`,
     );
     return false;
   }
@@ -603,6 +630,8 @@ export async function signAndLaunchScript(
       readOnlyGit:
         opts.readOnlyGit === true ||
         (launchSession !== null && isReadOnlySandboxOwner(sessionOwner(launchSession))),
+      controlsComputer:
+        launchSession?.controlsComputer === true ? launchSession.computerId : undefined,
       ...(launchSession ? { entityKind: "session" as const } : {}),
     },
   );

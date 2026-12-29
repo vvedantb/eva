@@ -2641,7 +2641,7 @@ function buildClaudeStartupStep() {
     detail: "Launching Claude process..."
   };
 }
-var CONTEXT_LOST_NOTICE = "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Check git status and git log for the work so far, and ask the user if you need context.";
+var CONTEXT_LOST_NOTICE = "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Before you act on the message below, read what was said: call eva MCP \`read_chat_log\`, then \`get_agent_state\` with \`transcriptTail\` 50 and no \`id\`. Check git status and git log for the work so far.";
 var contextLostReason = null;
 function markClaudeContextLost(reason) {
   contextLostReason = reason;
@@ -5206,10 +5206,10 @@ function buildStreamingPayload() {
     callbackState.transientThinkingStep ? [...callbackState.accumulatedSteps, callbackState.transientThinkingStep] : callbackState.accumulatedSteps
   );
 }
-function markHeartbeatSuccess(payload) {
+function markHeartbeatSuccess(payload, shape, content) {
   callbackState.lastSentPayload = payload;
-  lastSentShape = streamingShape();
-  callbackState.lastSentContent = callbackState.currentStreamedContent;
+  lastSentShape = shape;
+  callbackState.lastSentContent = content;
   callbackState.lastStreamingSentAt = Date.now();
   if (callbackState.consecutiveHeartbeatFailures > 0) {
     console.error(
@@ -5248,15 +5248,13 @@ function noteHeartbeatFailure(error) {
 async function sendStreamingHeartbeatUpdate(payload) {
   if (!ownsHeartbeatLease()) return true;
   try {
+    const shape = streamingShape();
+    const content = callbackState.currentStreamedContent;
+    const question = callbackState.pendingQuestionData || void 0;
     await oneAtATime(
-      () => callStreamingHeartbeat(
-        STREAMING_ENTITY_ID ?? "",
-        payload,
-        callbackState.currentStreamedContent,
-        callbackState.pendingQuestionData || void 0
-      )
+      () => callStreamingHeartbeat(STREAMING_ENTITY_ID ?? "", payload, content, question)
     );
-    markHeartbeatSuccess(payload);
+    markHeartbeatSuccess(payload, shape, content);
     return true;
   } catch (error) {
     noteHeartbeatFailure(error instanceof Error ? error : String(error));
@@ -5268,7 +5266,6 @@ async function flushStreamingPass(force) {
     void flushBackgroundShellQueue();
     return;
   }
-  let hasNew = false;
   if (callbackState.rawOutput.length > callbackState.lastProcessed) {
     const pending = callbackState.rawOutput.slice(callbackState.lastProcessed);
     const lastNewline = pending.lastIndexOf("\\n");
@@ -5278,7 +5275,6 @@ async function flushStreamingPass(force) {
         const clean = line.trim();
         if (!clean) continue;
         if (parseStreamEvent(clean)) {
-          hasNew = true;
           callbackState.parsedStreamEventCount++;
         }
       }
@@ -5287,8 +5283,9 @@ async function flushStreamingPass(force) {
   const payload = buildStreamingPayload();
   const contentChanged = callbackState.currentStreamedContent !== callbackState.lastSentContent;
   const activityChanged = payload !== callbackState.lastSentPayload;
-  if (hasNew || contentChanged || activityChanged) {
-    if (force || streamingShape() !== lastSentShape || Date.now() - callbackState.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS) {
+  const shapeChanged = streamingShape() !== lastSentShape;
+  if (shapeChanged || contentChanged || activityChanged) {
+    if (force || shapeChanged || Date.now() - callbackState.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS) {
       await sendStreamingHeartbeatUpdate(payload);
     }
   } else if (callbackState.inFlightToolUses > 0 && Date.now() - callbackState.lastStreamingSentAt > 15e3) {
@@ -5344,12 +5341,13 @@ async function heartbeatPing() {
     if (callbackState.waitingForFirstAssistantEvent) {
       const startupStep = buildClaudeStartupStep();
       updateThinkingStep(startupStep.label, startupStep.detail);
-      await sendStreamingHeartbeatUpdate(buildStreamingPayload());
-      return;
     }
-    if (callbackState.transientThinkingStep) {
-      await sendStreamingHeartbeatUpdate(buildStreamingPayload());
-      return;
+    if (callbackState.waitingForFirstAssistantEvent || callbackState.transientThinkingStep) {
+      const payload = buildStreamingPayload();
+      if (payload !== callbackState.lastSentPayload || callbackState.currentStreamedContent !== callbackState.lastSentContent || streamingShape() !== lastSentShape) {
+        await sendStreamingHeartbeatUpdate(payload);
+        return;
+      }
     }
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (!entityId) return;
@@ -5374,13 +5372,15 @@ async function initialHeartbeat() {
   while (attempt <= 1) {
     try {
       const payload = buildStreamingPayload();
+      const shape = streamingShape();
+      const content = callbackState.currentStreamedContent;
       await callStreamingHeartbeat(
         STREAMING_ENTITY_ID ?? "",
         payload,
         callbackState.currentStreamedContent,
         callbackState.pendingQuestionData || void 0
       );
-      markHeartbeatSuccess(payload);
+      markHeartbeatSuccess(payload, shape, content);
       log(
         "initialHeartbeat succeeded in " + String(Date.now() - startedAt) + "ms attempts=" + String(attempt + 1)
       );
@@ -6862,10 +6862,10 @@ async function materializeTurnAttachments(turn) {
   turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/index.js
-var version = "1.40.0";
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/index.js
+var version = "1.52.0";
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/base64.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/base64.js
 var base64_exports = {};
 __export(base64_exports, {
   byteLength: () => byteLength,
@@ -6972,7 +6972,7 @@ function fromByteArrayUrlSafeNoPadding(uint8) {
   return fromByteArray(uint8).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=/g, "");
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/common/index.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/common/index.js
 function parseArgs(args) {
   if (args === void 0) {
     return {};
@@ -7022,13 +7022,32 @@ function isSimpleObject(value) {
   return isObject && isSimple;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/value.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/value.js
 var LITTLE_ENDIAN = true;
 var MIN_INT64 = BigInt("-9223372036854775808");
 var MAX_INT64 = BigInt("9223372036854775807");
 var ZERO = BigInt("0");
 var EIGHT = BigInt("8");
 var TWOFIFTYSIX = BigInt("256");
+var COMMIT_TS_UNRESOLVED = "This commit timestamp is unresolved: its value is assigned when the mutation commits. Read the document after the mutation completes to get its value.";
+var CommitTsPlaceholder = class {
+  [Symbol.toPrimitive](hint) {
+    if (hint === "string") {
+      return this.toString();
+    }
+    throw new Error(COMMIT_TS_UNRESOLVED);
+  }
+  valueOf() {
+    throw new Error(COMMIT_TS_UNRESOLVED);
+  }
+  toJSON() {
+    throw new Error(COMMIT_TS_UNRESOLVED);
+  }
+  toString() {
+    return "[unresolved commit timestamp]";
+  }
+};
+var commitTsPlaceholder = new CommitTsPlaceholder();
 function isSpecial(n) {
   return Number.isNaN(n) || !Number.isFinite(n) || Object.is(n, -0);
 }
@@ -7156,6 +7175,12 @@ function jsonToConvex(value) {
       }
       return float;
     }
+    if (key === "\$commitTs") {
+      if (value.\$commitTs !== null) {
+        throw new Error(\`Malformed \$commitTs field on \${value}\`);
+      }
+      return commitTsPlaceholder;
+    }
     if (key === "\$set") {
       throw new Error(
         \`Received a Set which is no longer supported as a Convex type.\`
@@ -7179,6 +7204,12 @@ function stringifyValueForError(value) {
   const str = JSON.stringify(value, (_key, value2) => {
     if (value2 === void 0) {
       return "undefined";
+    }
+    if (typeof value2 === "function") {
+      return "[Function]";
+    }
+    if (typeof value2 === "symbol") {
+      return String(value2);
     }
     if (typeof value2 === "bigint") {
       return \`\${value2.toString()}n\`;
@@ -7233,6 +7264,9 @@ function convexToJsonInternal(value, originalValue, context, includeTopLevelUnde
   }
   if (value instanceof ArrayBuffer) {
     return { \$bytes: fromByteArray(new Uint8Array(value)) };
+  }
+  if (value instanceof CommitTsPlaceholder) {
+    return { \$commitTs: null };
   }
   if (Array.isArray(value)) {
     return value.map(
@@ -7305,7 +7339,7 @@ function convexToJson(value) {
   return convexToJsonInternal(value, value, "", false);
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/errors.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/errors.js
 var __defProp2 = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp2(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7322,12 +7356,12 @@ var ConvexError = class extends (_b = Error, _a = IDENTIFYING_FIELD, _b) {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/values/compare_utf8.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/values/compare_utf8.js
 var arr = () => Array.from({ length: 4 }, () => 0);
 var aBytes = arr();
 var bBytes = arr();
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/logging.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/logging.js
 var __defProp3 = Object.defineProperty;
 var __defNormalProp2 = (obj, key, value) => key in obj ? __defProp3(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField2 = (obj, key, value) => __defNormalProp2(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7449,7 +7483,7 @@ function forwardData(result, error) {
   return error;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/udf_path_utils.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/udf_path_utils.js
 function canonicalizeUdfPath(udfPath) {
   const pieces = udfPath.split(":");
   let moduleName;
@@ -7473,7 +7507,7 @@ function serializePathAndArgs(udfPath, args) {
   });
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/local_state.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/local_state.js
 var __defProp4 = Object.defineProperty;
 var __defNormalProp3 = (obj, key, value) => key in obj ? __defProp4(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField3 = (obj, key, value) => __defNormalProp3(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7762,7 +7796,7 @@ var LocalSyncState = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/request_manager.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/request_manager.js
 var __defProp5 = Object.defineProperty;
 var __defNormalProp4 = (obj, key, value) => key in obj ? __defProp5(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField4 = (obj, key, value) => __defNormalProp4(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -7969,10 +8003,10 @@ var RequestManager = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/functionName.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/server/functionName.js
 var functionName = Symbol.for("functionName");
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/components/paths.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/server/components/paths.js
 var toReferencePath = Symbol.for("toReferencePath");
 function extractReferencePath(reference) {
   return reference[toReferencePath] ?? null;
@@ -8000,7 +8034,7 @@ function getFunctionAddress(functionReference) {
   return functionAddress;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/server/api.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/server/api.js
 function getFunctionName(functionReference) {
   const address = getFunctionAddress(functionReference);
   if (address.name === void 0) {
@@ -8055,7 +8089,7 @@ function createApi(pathParts = []) {
 }
 var anyApi = createApi();
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/optimistic_updates_impl.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/optimistic_updates_impl.js
 var __defProp6 = Object.defineProperty;
 var __defNormalProp5 = (obj, key, value) => key in obj ? __defProp6(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField5 = (obj, key, value) => __defNormalProp5(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -8210,7 +8244,7 @@ var OptimisticQueryResults = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/vendor/long.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/vendor/long.js
 var __defProp7 = Object.defineProperty;
 var __defNormalProp6 = (obj, key, value) => key in obj ? __defProp7(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField6 = (obj, key, value) => __defNormalProp6(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -8287,7 +8321,7 @@ var TWO_PWR_32_DBL = TWO_PWR_16_DBL * TWO_PWR_16_DBL;
 var TWO_PWR_64_DBL = TWO_PWR_32_DBL * TWO_PWR_32_DBL;
 var MAX_UNSIGNED_VALUE = new Long(4294967295 | 0, 4294967295 | 0);
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/remote_query_set.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/remote_query_set.js
 var __defProp8 = Object.defineProperty;
 var __defNormalProp7 = (obj, key, value) => key in obj ? __defProp8(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField7 = (obj, key, value) => __defNormalProp7(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -8362,7 +8396,7 @@ var RemoteQuerySet = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/protocol.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/protocol.js
 function u64ToLong(encoded) {
   const integerBytes = base64_exports.toByteArray(encoded);
   return Long.fromBytesLE(Array.from(integerBytes));
@@ -8432,7 +8466,7 @@ function encodeClientMessage(message) {
   return void 0;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/web_socket_manager.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/web_socket_manager.js
 var __defProp9 = Object.defineProperty;
 var __defNormalProp8 = (obj, key, value) => key in obj ? __defProp9(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField8 = (obj, key, value) => __defNormalProp8(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -8470,7 +8504,7 @@ var serverDisconnectErrors = {
   TableSummariesUnavailable: { timeout: 1e3 },
   // More ErrorMetadata::overloaded()
   VectorIndexTooLarge: { timeout: 3e3 },
-  SearchIndexTooLarge: { timeout: 3e3 },
+  TextIndexTooLarge: { timeout: 3e3 },
   TooManyWritesInTimePeriod: { timeout: 3e3 }
 };
 function classifyDisconnectError(s) {
@@ -9072,18 +9106,37 @@ var WebSocketManager = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/session.js
-function newSessionId() {
-  return uuidv4();
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/session.js
+var warnedAboutMathRandomFallback = false;
+function newSessionId(logger) {
+  const bytes = randomBytes(16, logger);
+  bytes[6] = bytes[6] & 15 | 64;
+  bytes[8] = bytes[8] & 63 | 128;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+    ""
+  );
+  return \`\${hex.slice(0, 8)}-\${hex.slice(8, 12)}-\${hex.slice(12, 16)}-\${hex.slice(16, 20)}-\${hex.slice(20)}\`;
 }
-function uuidv4() {
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = Math.random() * 16 | 0, v2 = c === "x" ? r : r & 3 | 8;
-    return v2.toString(16);
-  });
+function randomBytes(length, logger) {
+  const bytes = new Uint8Array(length);
+  const crypto = globalThis.crypto;
+  if (typeof crypto?.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    if (!warnedAboutMathRandomFallback) {
+      warnedAboutMathRandomFallback = true;
+      logger.warn(
+        '\`crypto.getRandomValues\` is not available, so Convex session IDs are generated with \`Math.random()\`. To improve security in React Native, run \`npm install react-native-get-random-values\` and add \`import "react-native-get-random-values";\` at the top of your entry file, before creating the Convex client.'
+      );
+    }
+    for (let i = 0; i < length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return bytes;
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/vendor/jwt-decode/index.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/vendor/jwt-decode/index.js
 var InvalidTokenError = class extends Error {
 };
 InvalidTokenError.prototype.name = "InvalidTokenError";
@@ -9147,7 +9200,7 @@ function jwtDecode(token, options) {
   }
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/authentication_manager.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/authentication_manager.js
 var __defProp10 = Object.defineProperty;
 var __defNormalProp9 = (obj, key, value) => key in obj ? __defProp10(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField9 = (obj, key, value) => __defNormalProp9(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -9166,6 +9219,7 @@ var AuthenticationManager = class {
     __publicField9(this, "clearAuth");
     __publicField9(this, "logger");
     __publicField9(this, "refreshTokenLeewaySeconds");
+    __publicField9(this, "initialAuthTokenReuse");
     __publicField9(this, "lastRefreshChange");
     __publicField9(this, "tokenConfirmationAttempts", 0);
     this.syncState = syncState;
@@ -9177,6 +9231,7 @@ var AuthenticationManager = class {
     this.clearAuth = callbacks.clearAuth;
     this.logger = config.logger;
     this.refreshTokenLeewaySeconds = config.refreshTokenLeewaySeconds;
+    this.initialAuthTokenReuse = config.initialAuthTokenReuse;
     this.lastRefreshChange = false;
   }
   notifyRefreshChange(isRefreshing) {
@@ -9232,7 +9287,12 @@ var AuthenticationManager = class {
     this.syncState.markAuthCompletion();
     if (this.authState.state === "waitingForServerConfirmationOfCachedToken") {
       this._logVerbose("server confirmed auth token is valid");
-      void this.refetchToken();
+      const cachedToken = this.syncState.getAuth()?.value;
+      if (this.initialAuthTokenReuse && cachedToken) {
+        this.scheduleTokenRefetch(cachedToken, serverMessage.clientClockSkew);
+      } else {
+        void this.refetchToken();
+      }
       this.authState.config.onAuthChange(true);
       return;
     }
@@ -9363,7 +9423,7 @@ var AuthenticationManager = class {
     );
     this.tryRestartSocket();
   }
-  scheduleTokenRefetch(token) {
+  scheduleTokenRefetch(token, clientClockSkewMs) {
     if (this.authState.state === "noAuth") {
       return;
     }
@@ -9381,12 +9441,22 @@ var AuthenticationManager = class {
       );
       return;
     }
-    const tokenValiditySeconds = exp - iat;
-    if (tokenValiditySeconds <= 2) {
+    const fullLifetimeSeconds = exp - iat;
+    if (fullLifetimeSeconds <= 2) {
       this.logger.error(
         "Auth token does not live long enough, cannot refetch the token"
       );
       return;
+    }
+    let tokenValiditySeconds;
+    if (clientClockSkewMs !== void 0) {
+      const estimatedServerNowSeconds = (Date.now() - clientClockSkewMs) / 1e3;
+      tokenValiditySeconds = exp - estimatedServerNowSeconds;
+      if (tokenValiditySeconds <= 0) {
+        tokenValiditySeconds = 0;
+      }
+    } else {
+      tokenValiditySeconds = fullLifetimeSeconds;
     }
     let delay = Math.min(
       MAXIMUM_REFRESH_DELAY,
@@ -9486,7 +9556,7 @@ var AuthenticationManager = class {
   }
 };
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/metrics.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/metrics.js
 var markNames = [
   "convexClientConstructed",
   "convexWebSocketOpen",
@@ -9517,7 +9587,7 @@ function getMarksReport(sessionId) {
   return allMarks.map(performanceMarkToJson);
 }
 
-// node_modules/.pnpm/convex@1.40.0_@clerk+clerk-react@5.61.6_react-dom@19.3.0_react@19.3.0__react@19.3.0__@c_2a055abb6ce9f89ebeb229da7f7459ab/node_modules/convex/dist/esm/browser/sync/client.js
+// node_modules/.pnpm/convex@1.52.0_@clerk+react@6.18.7_react-dom@19.3.0_react@19.3.0__react@19.3.0__react@19.3.0/node_modules/convex/dist/esm/browser/sync/client.js
 var __defProp11 = Object.defineProperty;
 var __defNormalProp10 = (obj, key, value) => key in obj ? __defProp11(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField10 = (obj, key, value) => __defNormalProp10(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -9631,7 +9701,8 @@ var BaseConvexClient = class {
       },
       {
         logger: this.logger,
-        refreshTokenLeewaySeconds: authRefreshTokenLeewaySeconds
+        refreshTokenLeewaySeconds: authRefreshTokenLeewaySeconds,
+        initialAuthTokenReuse: options.initialAuthTokenReuse ?? false
       }
     );
     this.optimisticQueryResults = new OptimisticQueryResults();
@@ -9639,7 +9710,7 @@ var BaseConvexClient = class {
       onTransition(transition.queries.map((q) => q.token));
     });
     this._nextRequestId = 0;
-    this._sessionId = newSessionId();
+    this._sessionId = newSessionId(this.logger);
     const { unsavedChangesWarning } = options;
     if (typeof window === "undefined" || typeof window.addEventListener === "undefined") {
       if (unsavedChangesWarning === true) {

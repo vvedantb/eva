@@ -1,3 +1,4 @@
+import { invalidateRepoInboxes } from "../_inboxScope";
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
@@ -9,7 +10,7 @@ import {
   hasTeamAccess,
   requireTeamOwner,
 } from "../functions";
-import { normalizePath } from "../repoUtils";
+import { deleteRepoRow, normalizePath } from "../repoUtils";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   aiModelValidator,
@@ -44,6 +45,7 @@ export const assignToTeam = authMutation({
     }
 
     await ctx.db.patch(args.repoId, { teamId: args.teamId });
+    await invalidateRepoInboxes(ctx, repo, args.teamId);
     return null;
   },
 });
@@ -72,6 +74,7 @@ export const removeFromTeam = authMutation({
     }
 
     await ctx.db.patch(args.repoId, { teamId: undefined });
+    await invalidateRepoInboxes(ctx, repo);
     return null;
   },
 });
@@ -148,7 +151,7 @@ async function insertRepo(
     );
     if (rootEntry) {
       await getRepoWithAccess(ctx.db, rootEntry._id, userId);
-      await ctx.db.delete(rootEntry._id);
+      await deleteRepoRow(ctx, rootEntry);
     }
   }
 
@@ -163,7 +166,9 @@ async function insertRepo(
     defaultBaseBranch: "staging",
     ...(args.hidden === true ? { hidden: true } : {}),
   });
+  await ctx.db.insert("repoTaskTags", { repoId, counts: [] });
   if (args.hidden === true) return repoId;
+  await invalidateRepoInboxes(ctx, { teamId, connectedBy: userId });
   await ctx.scheduler.runAfter(0, internal._evaConfig.sync.syncEvaConfig, {
     repoId,
   });
@@ -201,7 +206,6 @@ export const updateConfig = authMutation({
     defaultFastMode: v.optional(v.boolean()),
     sessionsVncEnabled: v.optional(v.boolean()),
     sessionsVscodeEnabled: v.optional(v.boolean()),
-    sandboxReadExcluded: v.optional(v.boolean()),
     agentMemoryEnabled: v.optional(v.boolean()),
     sandboxSize: v.optional(sandboxSizeValidator),
     deploymentProjectName: v.optional(v.string()),
@@ -230,8 +234,6 @@ export const updateConfig = authMutation({
       sharedPatch.sessionsVncEnabled = args.sessionsVncEnabled;
     if (args.sessionsVscodeEnabled !== undefined)
       sharedPatch.sessionsVscodeEnabled = args.sessionsVscodeEnabled;
-    if (args.sandboxReadExcluded !== undefined)
-      sharedPatch.sandboxReadExcluded = args.sandboxReadExcluded;
     if (args.agentMemoryEnabled !== undefined)
       sharedPatch.agentMemoryEnabled = args.agentMemoryEnabled;
 
@@ -290,11 +292,10 @@ export const toggleHidden = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
-
-    await ctx.db.patch(args.repoId, {
-      hidden: args.hidden || undefined,
-    });
+    const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
+    if (Boolean(repo.hidden) === args.hidden) return null;
+    await ctx.db.patch(args.repoId, { hidden: args.hidden || undefined });
+    await invalidateRepoInboxes(ctx, repo);
     return null;
   },
 });

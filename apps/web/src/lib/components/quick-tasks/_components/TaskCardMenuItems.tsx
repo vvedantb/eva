@@ -14,28 +14,24 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  ContextMenuLabel,
-  DropdownMenuLabel,
   ConfirmSkipHint,
   skipConfirmTitle,
-  toast,
 } from "@vvedantb/ui";
 import { type Id, api } from "@eva/backend";
 import { archiveCopy } from "@eva/shared";
+import { AppLogo } from "@/lib/components/AppLogo";
+import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { BOARD_COPY, type BoardWork } from "@eva/shared/boardAction";
 import type { FunctionReturnType } from "convex/server";
 import {
   IconTrash,
-  IconArrowMoveRight,
-  IconClipboard,
-  IconCopy,
+  IconArrowRight,
   IconExternalLink,
-  IconGitBranch,
   IconGitPullRequest,
   IconLayoutKanban,
   IconLink,
   IconPlayerPlay,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
@@ -49,15 +45,11 @@ import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullReque
 import { useBoardAction } from "@/lib/hooks/useBoardAction";
 import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
-export type GroupedCodebase = FunctionReturnType<
-  typeof api.githubRepos.listGroupedByCodebase
->[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 export interface TaskCardMenuItemsProps {
   variant: "context" | "dropdown";
   id: Id<"sessions">;
-  title: string;
   status: TaskStatus;
   href?: string;
   showOpenInNewTab?: boolean;
@@ -65,7 +57,7 @@ export interface TaskCardMenuItemsProps {
   showRunEva?: boolean;
   projectId?: Id<"projects">;
   repoId?: Id<"githubRepos">;
-  groupedCodebases?: GroupedCodebase[];
+  apps?: RepoWithLogo[];
   projects?: Project[];
   archived?: boolean;
   boardSession?: BoardWork;
@@ -76,7 +68,6 @@ export interface TaskCardMenuItemsProps {
 export function TaskCardMenuItems({
   variant,
   id,
-  title,
   status,
   href,
   showOpenInNewTab = false,
@@ -84,7 +75,7 @@ export function TaskCardMenuItems({
   showRunEva = true,
   projectId,
   repoId,
-  groupedCodebases,
+  apps,
   projects,
   archived = false,
   boardSession,
@@ -107,7 +98,6 @@ export function TaskCardMenuItems({
     taskPrs.length === 0
       ? projects?.find((project) => project._id === projectId)?.prUrl
       : undefined;
-  const branchName = taskPrs[0]?.headBranch;
 
   const canRun = status === "todo" && runFacts?.hasRuns === false;
   const StatusIcon = statusConfig[status].icon;
@@ -124,13 +114,9 @@ export function TaskCardMenuItems({
     variant === "context" ? ContextMenuRadioItem : DropdownMenuRadioItem;
   const MenuSeparator =
     variant === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
-  const MenuLabel =
-    variant === "context" ? ContextMenuLabel : DropdownMenuLabel;
   const iconSize = variant === "context" ? 16 : 14;
 
-  const moveTargets = groupedCodebases?.filter((codebase) =>
-    codebase.apps.some((app) => app._id !== repoId),
-  );
+  const moveTargets = apps?.filter((app) => app._id !== repoId);
   const hasMoveTargets = !archived && moveTargets && moveTargets.length > 0;
   const hasPrGroup = taskPrs.length > 0 || projectPrUrl !== undefined;
 
@@ -210,46 +196,16 @@ export function TaskCardMenuItems({
           Open in new tab
         </Item>
       ) : null}
-      <Sub>
-        <SubTrigger>
-          <IconCopy size={iconSize} />
-          Copy
-        </SubTrigger>
-        <SubContent>
-          <Item
-            onSelect={() => {
-              void navigator.clipboard.writeText(title);
-            }}
-          >
-            <IconClipboard size={iconSize} />
-            Title
-          </Item>
-          {href ? (
-            <Item
-              onSelect={() => {
-                void navigator.clipboard.writeText(
-                  window.location.origin + href,
-                );
-              }}
-            >
-              <IconLink size={iconSize} />
-              Link
-            </Item>
-          ) : null}
-          {branchName ? (
-            <Item
-              onSelect={() => {
-                void navigator.clipboard.writeText(branchName).then(() => {
-                  toast.success("Branch name copied");
-                });
-              }}
-            >
-              <IconGitBranch size={iconSize} />
-              Branch name
-            </Item>
-          ) : null}
-        </SubContent>
-      </Sub>
+      {href ? (
+        <Item
+          onSelect={() => {
+            void navigator.clipboard.writeText(window.location.origin + href);
+          }}
+        >
+          <IconLink size={iconSize} />
+          Copy link
+        </Item>
+      ) : null}
 
       {hasPrGroup ? (
         <>
@@ -273,56 +229,23 @@ export function TaskCardMenuItems({
       {hasMoveTargets && (
         <Sub>
           <SubTrigger>
-            <IconArrowMoveRight size={iconSize} />
-            Move to codebase
+            <IconArrowRight size={iconSize} />
+            Move to
           </SubTrigger>
           <SubContent className="max-h-80 overflow-y-auto">
-            {moveTargets.map((codebase) => {
-              const availableApps = codebase.apps.filter(
-                (app) => app._id !== repoId,
-              );
-              if (availableApps.length === 0) return null;
-
-              if (!codebase.isMonorepo || availableApps.length === 1) {
-                const app = availableApps[0];
-                return (
-                  <Item
-                    key={app._id}
-                    title={skipConfirmTitle("Move")}
-                    onSelect={() => {
-                      onMove(app._id);
-                    }}
-                  >
-                    {codebase.displayName}
-                    <ConfirmSkipHint />
-                  </Item>
-                );
-              }
-
-              return (
-                <Sub key={codebase.codebase}>
-                  <SubTrigger>{codebase.displayName}</SubTrigger>
-                  <SubContent>
-                    <MenuLabel className="text-xs text-muted-foreground">
-                      Apps
-                    </MenuLabel>
-                    {availableApps.map((app) => (
-                      <Item
-                        key={app._id}
-                        title={skipConfirmTitle("Move")}
-                        onSelect={(e) => {
-                          e.preventDefault();
-                          onMove(app._id);
-                        }}
-                      >
-                        {app.appName}
-                        <ConfirmSkipHint />
-                      </Item>
-                    ))}
-                  </SubContent>
-                </Sub>
-              );
-            })}
+            {moveTargets.map((app) => (
+              <Item
+                key={app._id}
+                title={skipConfirmTitle("Move")}
+                onSelect={() => {
+                  onMove(app._id);
+                }}
+              >
+                <AppLogo repo={app} size={iconSize} />
+                {repoDisplayLabel(app)}
+                <ConfirmSkipHint />
+              </Item>
+            ))}
           </SubContent>
         </Sub>
       )}

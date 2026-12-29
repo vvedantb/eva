@@ -5,9 +5,9 @@ import {
   formatModelDisplayLabel,
   Message as AIMessage,
   MessageContent,
+  ProviderIcon,
   toast,
   tokenTransition,
-  ProviderIcon,
   Markdown,
 } from "@vvedantb/ui";
 import type { ReactNode } from "react";
@@ -45,23 +45,13 @@ import {
   type ChatMessageActionItem,
 } from "@/lib/components/chat/ChatMessageContextMenu";
 import {
-  useTurnCheckpointActions,
-  type TurnCheckpointContext,
-} from "@/lib/components/chat/_components/useTurnCheckpointActions";
-import {
   StreamingActivityDisplay,
   ActivityLogDisplay,
 } from "@/lib/components/StreamingActivityDisplay";
 import { SystemAlertMessage } from "@/lib/components/SystemAlertMessage";
 import { UserMessageAttachments } from "@/lib/components/chat/imageAttachments";
 import { IconEva } from "@vvedantb/ui/brand";
-import {
-  IconGitFork,
-  IconMessages,
-  IconLink,
-  IconQuote,
-  IconPlayerStop,
-} from "@tabler/icons-react";
+import { IconGitFork, IconMessages, IconLink, IconQuote, IconPlayerStop } from "@vvedantb/ui/icons";
 import {
   copyMessageLink,
   useShowMessage,
@@ -157,15 +147,12 @@ interface ChatMessageProps {
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
   joinsPrevious?: boolean;
-  isHandoffBoundary?: boolean;
   turnModel?: string;
   turnReasoningLevel?: string;
   turnCredentialSourceLabel?: string;
   streamingActivity?: string;
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
-  sandboxRunning?: boolean;
-  turnCheckpoint?: TurnCheckpointContext;
   citeHighlight?: boolean;
   linkHighlight?: boolean;
   onFork?: (messageId: string) => void;
@@ -198,15 +185,12 @@ export function ChatMessage({
   bubbleChat,
   joinsNext = false,
   joinsPrevious = false,
-  isHandoffBoundary = false,
   turnModel,
   turnReasoningLevel,
   turnCredentialSourceLabel,
   streamingActivity,
   streamingContent,
   onOpenFile,
-  sandboxRunning,
-  turnCheckpoint,
   citeHighlight = false,
   linkHighlight = false,
   onFork,
@@ -225,11 +209,6 @@ export function ChatMessage({
   const reactionsFor = useMessageReactions(viewerId, () =>
     toast.error("Could not save the reaction"),
   );
-  const checkpoint = useTurnCheckpointActions({
-    message,
-    context: turnCheckpoint,
-    sandboxRunning: sandboxRunning === true,
-  });
   if (message.isSystemAlert) {
     return (
       <SystemAlertMessage
@@ -237,6 +216,7 @@ export function ChatMessage({
         errorDetail={message.errorDetail}
         alertTone={message.alertTone}
         timestamp={message.timestamp}
+        handoff={message.handoff}
       />
     );
   }
@@ -249,7 +229,6 @@ export function ChatMessage({
     buildForkAction(onFork, message._id),
     streaming ? undefined : buildQuoteReplyAction(onQuoteReply, message),
     streaming ? undefined : buildReplyAction(onReply, message._id),
-    ...checkpoint.items,
   ].filter((action): action is ChatMessageActionItem => action !== undefined);
   const rating =
     message.role === "assistant" && canRate && !streaming
@@ -313,6 +292,7 @@ export function ChatMessage({
     <>
       <ChatMessageContextMenu
         content={copySource}
+        menuButton={systemSent ? "none" : "floating"}
         extraItems={rowActions}
         rating={rating}
         reactions={reactions}
@@ -355,7 +335,6 @@ export function ChatMessage({
                   senderFirstName={senderFirstName}
                   sender={sender}
                   joinsNext={joinsNext}
-                  isHandoffBoundary={isHandoffBoundary}
                   belowContent={belowContent}
                   artifacts={artifacts}
                   bubble={bubbleChat}
@@ -410,7 +389,6 @@ export function ChatMessage({
           ) : null}
         </m.div>
       </ChatMessageContextMenu>
-      {checkpoint.dialogs}
     </>
   );
 }
@@ -509,7 +487,6 @@ function UserTurn({
   senderFirstName,
   sender,
   joinsNext,
-  isHandoffBoundary,
   belowContent,
   artifacts,
   bubble,
@@ -520,7 +497,6 @@ function UserTurn({
   isOtherUser: boolean;
   senderFirstName?: string;
   sender?: UserInitialsFields;
-  isHandoffBoundary: boolean;
   belowContent?: ReactNode;
   artifacts?: ReactNode;
   bubble: BubbleChat | undefined;
@@ -545,12 +521,6 @@ function UserTurn({
         joinsNext={joinsNext}
         bubble={bubble}
       />
-      {isHandoffBoundary && message.model !== undefined ? (
-        <HandoffModelChip
-          model={message.model}
-          className={isOtherUser ? "ml-8" : undefined}
-        />
-      ) : null}
       {belowContent ? (
         <div className="mt-1 flex w-full flex-col gap-2">{belowContent}</div>
       ) : null}
@@ -750,9 +720,11 @@ function AssistantTurnContent({
       ) : (
         <>
           {message.replyQuote ? <ReplyQuote quote={message.replyQuote} /> : null}
-          {compactionLines(parseActivityLog(message.activityLog)).map((line, index) => (
-            <SystemAlertMessage key={`${index}:${line}`} content={line} />
-          ))}
+          {bubble === "coordinator"
+            ? null
+            : compactionLines(parseActivityLog(message.activityLog)).map((line, index) => (
+                <SystemAlertMessage key={`${index}:${line}`} content={line} />
+              ))}
           {message.activityLog && !bubble && (
             <ActivityLogDisplay
               activityLog={message.activityLog}
@@ -913,29 +885,5 @@ function UserMessageText({ text, repo }: { text: string; repo?: ChatRepo }) {
     <CollapsibleUserMessageBody text={text}>
       <ReviewCommentMessage text={text} repo={repo} />
     </CollapsibleUserMessageBody>
-  );
-}
-
-function HandoffModelChip({
-  model,
-  className,
-}: {
-  model: string;
-  className?: string;
-}) {
-  const option = findAIModelOption(model);
-  return (
-    <m.span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground",
-        className,
-      )}
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={tokenTransition.fast}
-    >
-      <ProviderIcon provider={option.provider} size={10} />
-      {formatModelDisplayLabel(option.provider, option.label)}
-    </m.span>
   );
 }

@@ -6,6 +6,7 @@ export {
   getByNumId,
   getFirstMessagePreview,
   recordStatus,
+  machine,
   getForkLinks,
   canOpen,
   countActive,
@@ -39,6 +40,8 @@ export {
   stagedChatDaemonPrewarms,
   clearSandboxServicesPending,
   sandboxError,
+  expireStuckStart,
+  renewStart,
   sandboxStartupWarning,
 } from "./_sessions/sandbox";
 
@@ -67,11 +70,6 @@ export {
   updateDeploymentStatus,
   applyGeneratedTitle,
   getTitleContext,
-  markTitleRegenerating,
-  applyRegeneratedTitle,
-  getRevertContext,
-  beginRestore,
-  finishRestore,
 } from "./_sessions/internal";
 
 export {

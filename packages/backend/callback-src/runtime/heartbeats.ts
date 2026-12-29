@@ -81,10 +81,10 @@ export function buildStreamingPayload(): string {
   );
 }
 
-function markHeartbeatSuccess(payload: string): void {
+function markHeartbeatSuccess(payload: string, shape: string, content: string): void {
   S.lastSentPayload = payload;
-  lastSentShape = streamingShape();
-  S.lastSentContent = S.currentStreamedContent;
+  lastSentShape = shape;
+  S.lastSentContent = content;
   S.lastStreamingSentAt = Date.now();
   if (S.consecutiveHeartbeatFailures > 0) {
     console.error(
@@ -151,15 +151,13 @@ function noteHeartbeatFailure(error: Error | string): void {
 async function sendStreamingHeartbeatUpdate(payload: string): Promise<boolean> {
   if (!ownsHeartbeatLease()) return true;
   try {
+    const shape = streamingShape();
+    const content = S.currentStreamedContent;
+    const question = S.pendingQuestionData || undefined;
     await oneAtATime(() =>
-      callStreamingHeartbeat(
-        STREAMING_ENTITY_ID ?? "",
-        payload,
-        S.currentStreamedContent,
-        S.pendingQuestionData || undefined,
-      ),
+      callStreamingHeartbeat(STREAMING_ENTITY_ID ?? "", payload, content, question),
     );
-    markHeartbeatSuccess(payload);
+    markHeartbeatSuccess(payload, shape, content);
     return true;
   } catch (error) {
     noteHeartbeatFailure(error instanceof Error ? error : String(error));
@@ -173,7 +171,6 @@ async function flushStreamingPass(force: boolean): Promise<void> {
     return;
   }
 
-  let hasNew = false;
   if (S.rawOutput.length > S.lastProcessed) {
     const pending = S.rawOutput.slice(S.lastProcessed);
     const lastNewline = pending.lastIndexOf("\n");
@@ -183,7 +180,6 @@ async function flushStreamingPass(force: boolean): Promise<void> {
         const clean = line.trim();
         if (!clean) continue;
         if (parseStreamEvent(clean)) {
-          hasNew = true;
           S.parsedStreamEventCount++;
         }
       }
@@ -193,10 +189,11 @@ async function flushStreamingPass(force: boolean): Promise<void> {
   const payload = buildStreamingPayload();
   const contentChanged = S.currentStreamedContent !== S.lastSentContent;
   const activityChanged = payload !== S.lastSentPayload;
-  if (hasNew || contentChanged || activityChanged) {
+  const shapeChanged = streamingShape() !== lastSentShape;
+  if (shapeChanged || contentChanged || activityChanged) {
     if (
       force ||
-      streamingShape() !== lastSentShape ||
+      shapeChanged ||
       Date.now() - S.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS
     ) {
       await sendStreamingHeartbeatUpdate(payload);
@@ -269,12 +266,14 @@ async function heartbeatPing(): Promise<void> {
     if (S.waitingForFirstAssistantEvent) {
       const startupStep = buildClaudeStartupStep();
       updateThinkingStep(startupStep.label, startupStep.detail);
-      await sendStreamingHeartbeatUpdate(buildStreamingPayload());
-      return;
     }
-    if (S.transientThinkingStep) {
-      await sendStreamingHeartbeatUpdate(buildStreamingPayload());
-      return;
+    if (S.waitingForFirstAssistantEvent || S.transientThinkingStep) {
+      const payload = buildStreamingPayload();
+      if (payload !== S.lastSentPayload || S.currentStreamedContent !== S.lastSentContent ||
+          streamingShape() !== lastSentShape) {
+        await sendStreamingHeartbeatUpdate(payload);
+        return;
+      }
     }
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (!entityId) return;
@@ -300,13 +299,15 @@ async function initialHeartbeat(): Promise<void> {
   while (attempt <= 1) {
     try {
       const payload = buildStreamingPayload();
+      const shape = streamingShape();
+      const content = S.currentStreamedContent;
       await callStreamingHeartbeat(
         STREAMING_ENTITY_ID ?? "",
         payload,
         S.currentStreamedContent,
         S.pendingQuestionData || undefined,
       );
-      markHeartbeatSuccess(payload);
+      markHeartbeatSuccess(payload, shape, content);
       log(
         "initialHeartbeat succeeded in " +
           String(Date.now() - startedAt) +

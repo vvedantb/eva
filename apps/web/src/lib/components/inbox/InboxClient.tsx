@@ -3,7 +3,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryState } from "nuqs";
-import { IconInbox } from "@tabler/icons-react";
+import { IconInbox } from "@vvedantb/ui/icons";
 import {
   inboxChatRefFromHref,
   inboxRows,
@@ -39,7 +39,7 @@ export function InboxClient({
     repoId === undefined ? {} : { repoId },
   );
   const rows: InboxRow[] | undefined = waiting && inboxRows(waiting);
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
   const repoById = new Map<Id<"githubRepos">, RepoWithLogo>(
     (repos ?? []).map((repo) => [repo._id, repo]),
   );

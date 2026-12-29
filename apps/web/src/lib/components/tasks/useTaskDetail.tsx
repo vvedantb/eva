@@ -58,6 +58,10 @@ function useTaskDetailQueries(taskId: Id<"sessions">) {
     hasActiveRun,
     hasRuns,
     isArchived,
+    canRestore:
+      task?.deletedAt !== undefined &&
+      project !== undefined &&
+      project?.archivedAt === undefined,
     projects,
     taskSession,
     ...deriveTaskRowFields(task, repoForTask, taskSession.sandbox),
@@ -80,7 +84,12 @@ function deriveRunSummary({
     canEditTaskText: !isArchived && canEditTaskText(status, hasActiveRun),
     latestPrUrl,
     deploymentStatus: runFacts?.deploymentStatus,
-    canCreatePr: taskCanCreatePr({ latestPrUrl, hasRuns, hasActiveRun }),
+    canCreatePr: taskCanCreatePr({
+      latestPrUrl,
+      hasRuns,
+      hasActiveRun,
+      controlsComputer: task?.controlsComputer,
+    }),
   };
 }
 

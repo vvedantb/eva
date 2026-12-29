@@ -1,8 +1,8 @@
 import { api, type Id } from "@eva/backend";
 import { PRD_UPLOAD_EXTENSIONS, prdTitleFromContent, prdTitleFromFileName } from "@eva/shared/docAuthoring";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconUpload } from "@tabler/icons-react-native";
-import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
+import { IconUpload } from "@vvedantb/native-ui/icons";
+import { goBackOrShowSection } from "@/ui/sectionIndex";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, EmptyState, KeyboardAvoidingView, Textarea } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -19,7 +19,7 @@ import { useScheme } from "@/ui/theme";
 export default function NewDocScreen() {
   const router = useRouter();
   const { repos, repo, setRepo } = useRepoParam();
-  const leave = () => goBackOrReplace(router, "/projects?section=docs");
+  const leave = () => goBackOrShowSection(router, { tab: "more", section: "docs" });
   if (repos === undefined) {
     return (
       <Screen onBack={leave}>

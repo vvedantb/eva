@@ -27,7 +27,7 @@ import {
   IconChevronDown,
   IconGitMerge,
   IconGitPullRequest,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import {

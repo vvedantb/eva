@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import { parseProjectTaskHref, repoBasePath, type ProjectTaskLink } from "@eva/shared";
 import { parseAppHref } from "@eva/shared/appHref";
 import { legacyTaskPageHref, needsLegacyTaskLookup, projectHasSession, resolveProjectTaskRoute } from "@eva/shared/workRoute";
-import { IconExternalLink, IconLinkOff } from "@tabler/icons-react-native";
+import { IconExternalLink, IconLinkOff } from "@vvedantb/native-ui/icons";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
@@ -12,6 +12,7 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { View } from "react-native";
 import { openExternalUrl } from "@/openExternalUrl";
 import { WEB_URL } from "@/config";
+import { chatHref, projectHref } from "@/ui/screenTabs";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
@@ -48,7 +49,7 @@ export default function OpenLinkScreen() {
   const href = params.href ?? "";
   const projectTask = parseProjectTaskHref(href);
   const target = projectTask ? null : parseAppHref(href);
-  const repos = useQuery(api.githubRepos.list, {});
+  const repos = useQuery(api.githubRepos.listWithComputers, {});
   const repo = repos?.find((candidate) => candidate._id === params.repo);
   const args = (kind: string) => (repo && target?.kind === kind && "numId" in target ? { repoId: repo._id, numId: target.numId } : "skip");
   const work = useWorkLink(repo, projectTask, target?.kind === "task" ? target.numId : undefined);
@@ -56,10 +57,10 @@ export default function OpenLinkScreen() {
   const session = useQuery(api.sessions.getByNumId, args("session"));
   const doc = useQuery(api.docs.getByNumId, args("doc"));
 
-  if (work?.kind === "chat") return <Redirect href={{ pathname: "/chat/[target]", params: { target: work.target } }} />;
+  if (work?.kind === "chat") return <Redirect href={chatHref(work.target)} />;
   if (repo && work?.kind === "href") return <Redirect href={{ pathname: "/open", params: { href: work.href, repo: repo._id } }} />;
-  if (repo && project) return <Redirect href={{ pathname: "/project/[projectId]", params: { projectId: project._id, repo: repo._id } }} />;
-  if (session) return <Redirect href={{ pathname: "/chat/[target]", params: { target: session._id } }} />;
+  if (repo && project) return <Redirect href={projectHref({ projectId: project._id, repo: repo._id })} />;
+  if (session) return <Redirect href={chatHref(session._id)} />;
   if (repo && doc) return <Redirect href={{ pathname: "/doc/[docId]", params: { docId: doc._id, repo: repo._id } }} />;
 
   const looked =

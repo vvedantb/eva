@@ -9,7 +9,7 @@ import {
 } from "@eva/shared/statsCharts";
 import { DAY_MS, getPreviousStartTime, getStartTime, HOUR_MS, TIME_RANGE_LABELS, type TimeRange } from "@eva/shared/statsRange";
 import { formatCost, formatCostPerMergedPr, formatTokens, sharePercent, usageOverviewNotes } from "@eva/shared/usageFormat";
-import { IconChartBarOff } from "@tabler/icons-react-native";
+import { IconChartBarOff } from "@vvedantb/native-ui/icons";
 import { SettingsEmptyState, SettingsSection } from "@vvedantb/native-ui/layout";
 import { CenteredSpinner } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";

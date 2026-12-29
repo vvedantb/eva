@@ -4,7 +4,9 @@ import type {
   SandboxProviderKind,
   SandboxSnapshotListing,
 } from "../convex/_sandbox/provider";
+import { ComputerSandboxClient } from "../convex/_sandbox/computerProvider";
 import { RoutingSandboxClient } from "../convex/_sandbox/routingClient";
+import { isSandboxGoneError } from "../convex/_sandbox_runtime/sandboxErrors";
 
 function provider(
   kind: SandboxProviderKind,
@@ -54,4 +56,33 @@ test("an existing sandbox goes to the provider in its id, whatever the app uses 
   const noKey = new RoutingSandboxClient("vercel", [provider("vercel", [])]);
   await expect(noKey.get("agent37_x")).rejects.toThrow("AGENT37_API_KEY");
   await expect(noKey.get("boat_bx_x")).rejects.toThrow("BOAT_API_KEY");
+});
+
+test("with no cloud key a person's computer still works, and a sweep fails instead of reading an empty list", async () => {
+  const unset = "VERCEL_TOKEN is not set";
+  const client = new RoutingSandboxClient("vercel", [], provider("agent37", []), unset);
+  await expect(client.get("computer_a_eva-1")).rejects.toThrow("agent37 was asked");
+  await expect(client.get("sbx_x")).rejects.toThrow(unset);
+  await expect(client.create({ envVars: {}, lifecycle: { autoStopMinutes: 1 } })).rejects.toThrow(unset);
+  const read = async () => {
+    for await (const _row of client.list());
+  };
+  await expect(read()).rejects.toThrow(unset);
+  expect(() => client.accountKey).toThrow(unset);
+});
+
+test("a chat that worked in a person's own folder counts as gone, and nothing reaches that folder", async () => {
+  const asked: string[] = [];
+  const client = new ComputerSandboxClient({
+    send: async (_computerId, { op }) => {
+      asked.push(op);
+      return { kind: "container", container: { running: true, labels: {}, vcpus: 4, memoryMb: 8192 } };
+    },
+  });
+  await client.get("computer_a_eva-1");
+  expect(asked).toEqual(["inspect"]);
+  const old = "computer_a_eva-folder-1";
+  const calls = [client.get(old), client.create({ forkFrom: old, envVars: {}, lifecycle: { autoStopMinutes: 1 } })];
+  for (const call of calls) expect(isSandboxGoneError(await call.catch((error) => error))).toBe(true);
+  expect(asked).toEqual(["inspect"]);
 });

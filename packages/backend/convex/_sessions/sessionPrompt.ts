@@ -1,4 +1,5 @@
 import { buildAveTurnPrompt } from "../_ave/prompt";
+import { buildComputerTurnPrompt, COMPUTER_RULES } from "../_computers/prompt";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
@@ -11,6 +12,7 @@ import {
   platformInstructionsHash,
   type ChatRuntimeFacts,
 } from "./prompts";
+import { memoryIsInAnotherSandbox } from "../_chat/turnStore";
 import { resolveMessageTokens } from "../_mentions/resolveMessageTokens";
 import { bareHarnessCommandPrompt } from "../_mentions/bareHarnessCommand";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
@@ -88,6 +90,10 @@ export function workSessionPrompt(
     ),
     taskBriefHash,
   };
+}
+
+function newSandboxNote(lost: string): string {
+  return `Note from Eva: this chat continues in a new sandbox, because the files of the old one were deleted. You have no memory of the earlier messages. ${lost} Before you act on the message below, read what was said: call eva MCP \`read_chat_log\`, then \`get_agent_state\` with \`transcriptTail\` 50 and no \`id\`.`;
 }
 
 export const PROJECT_SUMMARY_PROMPT_MAX_CHARS = 6_000;
@@ -296,6 +302,25 @@ export async function buildSessionPrompt(
 
   const bareCommand = bareHarnessCommandPrompt(resolvedMessage, args.model);
   if (bareCommand !== null) return { prompt: bareCommand, branchName };
+  const message = prefixBlock ? `${prefixBlock}\n\n${resolvedMessage}` : resolvedMessage;
+  const memoryLost = await memoryIsInAnotherSandbox(ctx, chat._id, session.sandboxId);
+  if (session.controlsComputer === true) {
+    const [computer, history] = await Promise.all([
+      session.computerId ? ctx.db.get(session.computerId) : null,
+      readHandoffHistory(ctx, chat._id, { kind: "prompt", incomingModel: args.model }),
+    ]);
+    const prompt = joinBlocks(
+      memoryLost ? newSandboxNote("Your notes and scripts in `/tmp/repo` are gone.") : "",
+      buildComputerTurnPrompt({
+        computer,
+        rules: sessionSystemPrompt(args.model, "computer") === undefined ? COMPUTER_RULES : undefined,
+        user,
+        message,
+      }),
+    );
+    const handoff = detectModelHandoffFromMessages(history, args.model, chat.provider);
+    return { prompt: await prependModelHandoffContext(ctx, chat._id, handoff, prompt), branchName };
+  }
   if (sessionOwner(session).kind === "ave") {
     return {
       prompt: buildAveTurnPrompt({
@@ -309,7 +334,7 @@ export async function buildSessionPrompt(
         },
         role: user?.role ?? undefined,
         customInstructions: user?.customInstructions ?? undefined,
-        message: prefixBlock ? `${prefixBlock}\n\n${resolvedMessage}` : resolvedMessage,
+        message,
       }),
       branchName,
     };
@@ -329,7 +354,7 @@ export async function buildSessionPrompt(
       chat,
       model: args.model,
       message: resolvedMessage,
-      resendContext: args.resendContext === true,
+      resendContext: args.resendContext === true || memoryLost,
       repoSystemPrompt: repo.systemPrompt ?? "",
     }),
     readHandoffHistory(ctx, chat._id, {
@@ -345,7 +370,8 @@ export async function buildSessionPrompt(
     args.model,
     chat.provider,
   );
-  const followUp = handoff.kind === "none" && hasDeliveredTurn(history);
+  const followUp =
+    !memoryLost && handoff.kind === "none" && hasDeliveredTurn(history);
   const instructionsHash = fingerprint(
     `${customInstructionsBlock}\n${repo.systemPrompt ?? ""}\n${rootDirectory}`,
   );
@@ -398,7 +424,14 @@ export async function buildSessionPrompt(
   }
   prompt = joinBlocks(peopleSaid, prompt);
   const publishFailure = lastTurnPublishFailure(history);
-  if (publishFailure !== undefined) {
+  if (memoryLost) {
+    prompt = joinBlocks(
+      newSandboxNote(
+        `Work that was not pushed is gone: \`git log\` on ${branchName} shows what is left.`,
+      ),
+      prompt,
+    );
+  } else if (publishFailure !== undefined) {
     prompt = `Eva could not publish your branch ${branchName} after the last turn, so that work is not on GitHub yet. Fix the sandbox checkout first, then continue. Error: ${publishFailure}\n\n${prompt}`;
   }
   prompt = await prependModelHandoffContext(ctx, chat._id, handoff, prompt);

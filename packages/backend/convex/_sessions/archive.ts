@@ -27,7 +27,7 @@ export async function archiveSession(
     : undefined;
   const archivedAt = session.archive?.archivedAt ?? now;
   await ctx.db.patch(session._id, {
-    archive: { archivedAt, sandboxDeleteAfter },
+    archive: { archivedAt, sandboxDeleteAfter, sandboxDeletedAt: session.archive?.sandboxDeletedAt },
     updatedAt: now,
   });
   await syncSessionWorkArchive(ctx, session._id, true);
@@ -75,14 +75,17 @@ async function reopensOnMessage(
   return project?.archivedAt === undefined && project?.completedAt !== undefined;
 }
 
-export async function clearDeletedSessionSandbox(
+/** Deletes the sandbox of a deleted or done chat with its files. The chat itself stays. */
+export async function deleteSessionSandbox(
   ctx: MutationCtx,
-  session: Doc<"sessions">,
+  { _id, sandboxId, repoId, archive }: Doc<"sessions">,
+  delayMs = 0,
 ): Promise<void> {
-  const { archive } = session;
-  await ctx.db.patch(session._id, {
+  if (!sandboxId) return;
+  await ctx.scheduler.runAfter(delayMs, internal.sandbox.deleteSandbox, { sandboxId, repoId });
+  await ctx.db.patch(_id, {
     sandboxId: undefined,
-    archive: archive && { archivedAt: archive.archivedAt },
+    archive: archive && { archivedAt: archive.archivedAt, sandboxDeletedAt: Date.now() },
   });
 }
 
@@ -127,9 +130,32 @@ export async function listRepoSessionsByArchive(
   return rows;
 }
 
-/** Drops sessions that have not started: To do and Draft work. */
-export function filterStartedSessions(sessions: Doc<"sessions">[]): Doc<"sessions">[] {
-  return sessions.filter(
-    (session) => session.workStatus !== "todo" && session.workStatus !== "draft",
+/** Read only work that belongs in the live Sessions list, including unarchived Done rows. */
+export async function listStartedSessions(
+  db: DatabaseReader,
+  repoId: Id<"githubRepos">,
+  viewerId: Id<"users">,
+) {
+  const groups = await Promise.all(
+    (["in_progress", "done"] as const).flatMap((status) =>
+      (["shared", "created", "legacy"] as const).map((owner) =>
+        db.query("sessions")
+          .withIndex("by_live_work", (q) => {
+            const live = q.eq("repoId", repoId)
+              .eq("projectId", undefined)
+              .eq("deletedAt", undefined)
+              .eq("archive.archivedAt", undefined)
+              .eq("workStatus", status);
+            if (owner === "shared") return live.eq("personal", undefined);
+            const personal = live.eq("personal", true);
+            return owner === "created"
+              ? personal.eq("createdBy", viewerId)
+              : personal.eq("createdBy", undefined).eq("userId", viewerId);
+          })
+          // oxlint-disable-next-line vvedantb/convex-no-collect-in-query -- the index keeps only live rows of one repo and status, and a cap would hide sessions from the list
+          .collect(),
+      ),
+    ),
   );
+  return groups.flat().filter((session) => !isSomeoneElsesPersonal(session, viewerId));
 }

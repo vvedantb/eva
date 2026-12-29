@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { IconPaperclip } from "@tabler/icons-react";
+import { IconPaperclip } from "@vvedantb/ui/icons";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";

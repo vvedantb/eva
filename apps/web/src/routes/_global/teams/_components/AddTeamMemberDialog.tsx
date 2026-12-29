@@ -13,7 +13,7 @@ import {
   Input,
   userFacingErrorMessage,
 } from "@vvedantb/ui";
-import { IconUserPlus } from "@tabler/icons-react";
+import { IconUserPlus } from "@vvedantb/ui/icons";
 
 const NO_SUCH_USER = "User not found";
 const NO_SUCH_USER_COPY =

@@ -72,6 +72,7 @@ export interface SandboxCreateParams {
   snapshot?: string;
   forkFrom?: string;
   computerId?: string;
+  controlsComputer?: boolean;
   image?: string;
   envVars: Record<string, string>;
   lifecycle: SandboxLifecycleParams;
@@ -235,11 +236,13 @@ export interface ComputerTransport {
 /**
  * Keys for every provider an app can reach. New sandboxes go to `newOn`; the
  * other keys serve sandboxes made before the app's setting changed. `newOn`
- * can lack a key: then only existing sandboxes can be reached.
+ * can lack a key: then only existing sandboxes can be reached, and `missing`
+ * says what to set. With no key at all, a person's computers still work.
  */
 export interface SandboxCredentials {
   newOn: SandboxProviderKind;
   available: SandboxProviderCredentials[];
+  missing: string | null;
   computers: ComputerTransport | null;
   vcpus: number;
 }
@@ -292,3 +295,6 @@ export class ComputerUnreachableError extends SandboxProviderError {
     this.name = "ComputerUnreachableError";
   }
 }
+
+/** A computer that is linked but off now: a later try can reach it. */
+export class ComputerOfflineError extends ComputerUnreachableError {}

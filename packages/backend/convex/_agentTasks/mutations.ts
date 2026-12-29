@@ -1,7 +1,7 @@
 import { reopenProject } from "../_projects/completion";
 import { retagTaskLogs } from "../_logs/resolveProjectId";
 import { ConvexError, v, type ObjectType } from "convex/values";
-import { reconcileTaskCloseTimes } from "./closeTimes";
+import { patchTaskState, reconcileTaskCloseTimes } from "./closeTimes";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -34,12 +34,12 @@ import { newWorkChatSeed } from "./taskChatSeed";
 import { cancelTaskRunSchedule } from "./runState";
 import {
   isLiveSandboxStatus,
-  retireOwnedSession,
+  retireSession,
   reviveOwnedSession,
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
 import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
-import { moveSessionIntoProject } from "../_sessions/addToProject";
+import { assertMayJoinProject, moveSessionIntoProject } from "../_sessions/addToProject";
 import { taskLeavesProject } from "../_sessions/leaveProject";
 import { insertWorkSession } from "../_sessions/work";
 import { loadWorkSession, type WorkSession } from "../_sessions/record";
@@ -69,10 +69,14 @@ async function moveWorkToRepo(
   session: WorkSession,
   repoId: Id<"githubRepos">,
 ): Promise<void> {
+  const target = await ctx.db.get(repoId);
+  if (session.computerId !== undefined || target?.computerId !== undefined) {
+    throw new ConvexError("A session on your computer stays there.");
+  }
   if (isLiveSandboxStatus(session.status) || (await taskHasRun(ctx.db, session._id))) {
     throw new ConvexError("A session that has run stays in its repo.");
   }
-  await ctx.db.patch(session._id, {
+  await patchTaskState(ctx, session, {
     repoId,
     numId: await allocateNumId(ctx.db, repoId, "sessions"),
   });
@@ -91,11 +95,16 @@ async function joinProject(
   session: WorkSession,
   project: Doc<"projects">,
 ): Promise<boolean> {
+  assertMayJoinProject(session);
   if (session.workStatus !== "draft") {
     await moveSessionIntoProject(ctx, { session, project });
     return false;
   }
-  await ctx.db.patch(session._id, { projectId: project._id, updatedAt: Date.now() });
+  await ctx.db.patch(session._id, {
+    projectId: project._id,
+    inboxProjectRepoId: session.coordinatorRetries !== undefined ? project.repoId : undefined,
+    updatedAt: Date.now(),
+  });
   await retagTaskLogs(ctx.db, session, project._id);
   return true;
 }
@@ -121,9 +130,8 @@ export const update = authMutation({
         ? await getProjectWithAccess(ctx.db, args.projectId, ctx.userId)
         : null;
     if (targetProject) assertProjectNotArchived(targetProject);
-    await ctx.db.patch(args.id, buildTaskUpdates(args));
+    await patchTaskState(ctx, args.repoId !== undefined ? args.id : session, buildTaskUpdates(args));
     if (args.projectId === null && session.projectId !== undefined) {
-      await ctx.db.patch(args.id, { projectId: undefined });
       await retagTaskLogs(ctx.db, session, undefined);
       await taskLeavesProject(ctx, args.id, session.projectId);
       await onProjectTasksChanged(ctx, session.projectId);
@@ -150,7 +158,7 @@ export const updateStatus = authMutation({
     const session = await editableWork(ctx, args.id);
     if (args.status !== "todo") await cancelTaskRunSchedule(ctx, args.id);
     const previousStatus = session.workStatus;
-    await ctx.db.patch(args.id, {
+    await patchTaskState(ctx, args.id, {
       workStatus: args.status,
       updatedAt: Date.now(),
     });
@@ -245,7 +253,7 @@ export const archive = authMutation({
       await assertCoordinatorMayDelete(ctx.db, args.coordinatorOf, session);
     }
     await archiveAgentTask(ctx, args.id);
-    await retireOwnedSession(ctx, { kind: "work", sessionId: args.id });
+    await retireSession(ctx, args.id);
     if (session.projectId) await onProjectTasksChanged(ctx, session.projectId);
     return null;
   },
@@ -258,7 +266,7 @@ export const unarchive = authMutation({
   handler: async (ctx, args) => {
     const session = await getTaskWithAccess(ctx.db, args.id, ctx.userId);
     if (session.deletedAt === undefined) return null;
-    await ctx.db.patch(args.id, {
+    await patchTaskState(ctx, args.id, {
       deletedAt: undefined,
       updatedAt: Date.now(),
     });

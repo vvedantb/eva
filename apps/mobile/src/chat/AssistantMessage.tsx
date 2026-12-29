@@ -30,7 +30,7 @@ import {
   IconTool,
   IconWorld,
   type IconProps,
-} from "@tabler/icons-react-native";
+} from "@vvedantb/native-ui/icons";
 import {
   ACTIVITY_MAX_VISIBLE_BLOCKS,
   ActivityQuestionCard,
@@ -357,6 +357,7 @@ export function AssistantMessage({
   stepsFolded = false,
   duration,
   hideTrace = false,
+  hideCompaction = false,
   hideOpenQuestion = false,
   media,
   live = false,
@@ -369,6 +370,7 @@ export function AssistantMessage({
   stepsFolded?: boolean;
   duration?: string;
   hideTrace?: boolean;
+  hideCompaction?: boolean;
   hideOpenQuestion?: boolean;
   media?: ResolvedMediaEntry[];
   live?: boolean;
@@ -404,7 +406,7 @@ export function AssistantMessage({
   const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
   return (
     <>
-      {duration === undefined
+      {duration === undefined || hideCompaction
         ? null
         : compactionLines(steps).map((line, index) => <SystemAlertRow key={`${index}:${line}`} content={line} />)}
       {hideTrace ? null : segments.length === 0 && !stepsFolded ? (

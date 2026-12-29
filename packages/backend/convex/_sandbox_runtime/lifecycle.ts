@@ -1,6 +1,11 @@
 "use node";
 
-import { ComputerUnreachableError } from "../_sandbox/provider";
+import {
+  ComputerOfflineError,
+  ComputerUnreachableError,
+  SandboxProviderError,
+} from "../_sandbox/provider";
+import { sandboxProviderOf } from "../_sandbox/sandboxRef";
 import { v } from "convex/values";
 import type { GenericActionCtx } from "convex/server";
 import { redactSecrets } from "@eva/shared/redactSecrets";
@@ -22,6 +27,7 @@ import { errorMessage } from "@vvedantb/server";
 
 const STOP_SANDBOX_BUDGET_MS = 480_000;
 
+const COMPUTER_DELETE_RETRY_MS = 60 * 60_000;
 const REFRESH_BUDGET_MS = 30_000;
 const SWAP_RELEASE_BUDGET_MS = 150_000;
 const AGENT_PROCESS_LIVENESS_COMMAND =
@@ -274,6 +280,10 @@ export const captureStalledTurnDiagnostics = internalAction({
   },
 });
 
+/**
+ * Deletes a sandbox. On a person's computer it tries again each hour, until the files are
+ * gone or the computer is removed from Eva: nothing else would delete them there.
+ */
 export const deleteSandbox = internalAction({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.null(),
@@ -281,7 +291,17 @@ export const deleteSandbox = internalAction({
     try {
       const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
       await sandbox.delete();
-    } catch {
+    } catch (error) {
+      const computerRemoved =
+        error instanceof ComputerUnreachableError && !(error instanceof ComputerOfflineError);
+      if (
+        error instanceof SandboxProviderError &&
+        sandboxProviderOf(args.sandboxId) === "computer" &&
+        !computerRemoved &&
+        !isSandboxGoneError(error)
+      ) {
+        await ctx.scheduler.runAfter(COMPUTER_DELETE_RETRY_MS, internal.sandbox.deleteSandbox, args);
+      }
     }
     await ctx.runMutation(internal.sandboxGitCredentials.deleteBySandboxId, {
       sandboxId: args.sandboxId,

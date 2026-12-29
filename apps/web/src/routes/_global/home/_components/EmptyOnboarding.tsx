@@ -1,6 +1,6 @@
 import { m } from "motion/react";
 import { Button, Card, CardContent, tokenTransition } from "@vvedantb/ui";
-import { IconBrandGithub } from "@tabler/icons-react";
+import { IconBrandGithub } from "@vvedantb/ui/icons";
 import { PLATFORM_SECTIONS } from "@/lib/content/platformSections";
 
 export function EmptyOnboarding({ connectUrl }: { connectUrl: string }) {

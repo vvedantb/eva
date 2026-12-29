@@ -45,7 +45,7 @@ import {
   IconShare,
   IconTrash,
   IconUser,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import { GalleryGroup, GalleryItem } from "./GalleryItem";
 
 const noop = () => {};

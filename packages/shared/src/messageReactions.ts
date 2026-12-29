@@ -59,6 +59,15 @@ export function groupReactions<TUserId extends string>(
   });
 }
 
+/** The order a list of reactors shows: the viewer, then Eva, then everyone else. */
+export function orderedReactors<TUserId extends string>(
+  by: MessageReactionGroup<TUserId>["by"],
+  viewerId: TUserId | null | undefined,
+): MessageReactionGroup<TUserId>["by"] {
+  const rank = (id: TUserId | typeof EVA_REACTOR) => (id === viewerId ? 0 : id === EVA_REACTOR ? 1 : 2);
+  return [...by].sort((a, b) => rank(a) - rank(b));
+}
+
 const ANSWER_TEXT: Partial<Record<MessageReactionKey, string>> = { check: "Yes", cross: "No" };
 
 /** The message a reaction sends when it answers Eva's question: "✅ Yes" or "❌ No". */

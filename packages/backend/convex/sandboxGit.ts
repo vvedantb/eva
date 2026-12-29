@@ -53,6 +53,7 @@ async function patchSandboxGitState(
   branch: string,
   sync: SandboxGitSync | undefined,
 ): Promise<void> {
+  if (owner.controlsComputer === true) return;
   const branchChanged = owner.sandboxBranch !== branch;
   const syncChanged = sync !== undefined && !syncEquals(owner.sandboxGitSync, sync);
   if (!branchChanged && !syncChanged) return;

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { assertMessageParentAccess, authQuery } from "../functions";
+import { assertMessageReadAccess, authQuery } from "../functions";
 import { chatUiPanelFields, messageFields } from "../validators";
 import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
 import { chatEntityKindValidator } from "../_validators/enums";
@@ -47,7 +47,7 @@ export const listByParent = authQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(panelValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     return await ctx.db
       .query("chatUiPanels")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))

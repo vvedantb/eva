@@ -1,5 +1,5 @@
 import { convexTest } from "convex-test";
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { getFunctionName } from "convex/server";
 import type { GenericActionCtx } from "convex/server";
 import { exportJWK, generateKeyPair } from "jose";
@@ -11,11 +11,10 @@ import { launchScript } from "../convex/_sandbox_runtime/launch";
 import { sleep } from "../convex/_shared/async";
 import { modules } from "./_helpers/convexModules";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
+import { spyGlobalFetch } from "./_helpers/spyGlobalFetch";
 
 const RUNTIME_SCRIPT = /^\/dev\/shm\/.*\/launch-.*\.sh$/;
 const PROMPT = "/tmp/design-prompt.txt";
-
-let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, "fetch">>;
 
 beforeEach(async () => {
   const { privateKey } = await generateKeyPair("ES256", { extractable: true });
@@ -23,13 +22,10 @@ beforeEach(async () => {
   stubEnv("MCP_INTERNAL_SECRET", "test-secret");
   stubEnv("CONVEX_CLOUD_URL", "https://example.convex.cloud");
   stubEnv("CONVEX_SITE_URL", "https://example.convex.site");
-  fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(null, { status: 503 }),
-  );
+  spyGlobalFetch().mockResolvedValue(new Response(null, { status: 503 }));
 });
 
 afterEach(() => {
-  fetchSpy.mockRestore();
   unstubAllEnvs();
 });
 

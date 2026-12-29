@@ -1,6 +1,6 @@
 import { api } from "@eva/backend";
 import { canRunByHand } from "@eva/shared/automations";
-import { IconPlayerPause, IconPlayerPlay, IconPower, IconTrash } from "@tabler/icons-react-native";
+import { IconPlayerPause, IconPlayerPlay, IconPower, IconTrash } from "@vvedantb/native-ui/icons";
 import { ConfirmDialog, SheetRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";

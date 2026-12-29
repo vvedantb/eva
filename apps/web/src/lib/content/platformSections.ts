@@ -3,8 +3,8 @@ import {
   IconTerminal2,
   IconCode,
   IconFileText,
-} from "@tabler/icons-react";
-import type { Icon } from "@tabler/icons-react";
+  type Icon,
+} from "@vvedantb/ui/icons";
 import {
   PLATFORM_SECTIONS as SECTIONS,
   type PlatformSectionKey,

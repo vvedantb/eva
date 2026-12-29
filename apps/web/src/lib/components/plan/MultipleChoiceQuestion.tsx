@@ -10,12 +10,7 @@ import {
   Spinner,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import {
-  IconCheck,
-  IconPencil,
-  IconArrowRight,
-  IconArrowLeft,
-} from "@tabler/icons-react";
+import { IconCheck, IconPencil, IconArrowRight, IconArrowLeft } from "@vvedantb/ui/icons";
 import {
   buildStructuredAnswer,
   formatQuestionAnswers,

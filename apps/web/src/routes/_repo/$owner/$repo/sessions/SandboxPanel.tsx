@@ -10,7 +10,7 @@ import {
   sandboxTabIdFromParam,
 } from "@/lib/search-params";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
-import { IconClipboardList } from "@tabler/icons-react";
+import { IconClipboardList } from "@vvedantb/ui/icons";
 import { SandboxTabBar } from "./_components/SandboxTabBar";
 import { SessionPlanCard } from "./_components/SessionPlanCard";
 import { useSessionPlanImplementation } from "./_components/useSessionPlanImplementation";
@@ -29,6 +29,7 @@ import type { TerminalPanelApi } from "@/lib/components/sandbox/SandboxWorkspace
 import { DEFAULT_PREVIEW_PORT } from "@eva/shared";
 import { useSandboxFileList } from "@/lib/components/sandbox/useSandboxFileList";
 import { useSandboxRail } from "@/lib/components/sandbox/useSandboxRail";
+import { isCodeOnlyTab } from "@/lib/components/sandbox/codeOnlyTabs";
 import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { useSandboxChatTranscript } from "@/lib/components/chat/sandboxChatBinding";
@@ -80,7 +81,7 @@ export function SandboxPanel({
   owner,
   panes,
   terminalPanel,
-  activeTab,
+  activeTab: tabFromUrl,
   onTabChange,
   onStartSandbox,
   isSandboxStarting,
@@ -93,6 +94,9 @@ export function SandboxPanel({
   const isHiddenTab = useIsHiddenSandboxTab();
   const sessionId = session._id;
   const { sandboxId, repoId, planContent } = session;
+  const hasCode = session.controlsComputer !== true;
+  const isAppTab = isCodeOnlyTab(tabFromUrl) || tabFromUrl === ROUTINES_TAB;
+  const activeTab = hasCode || !isAppTab ? tabFromUrl : SESSION_PROPERTIES_TAB;
   const binding = useSessionChatBinding({ session, chat, isRouteActive });
   const rail = useSandboxRail({
     owner,
@@ -162,23 +166,27 @@ export function SandboxPanel({
       onTabChange("preview");
     }
   }, [activeTab, allCustomTabs, customTabs, onTabChange]);
-  const enabledTabs = withBrowserTab(panes.enabledTabs);
+  const enabledTabs = hasCode ? withBrowserTab(panes.enabledTabs) : [];
   const previewUrl = rail.preview.previewInfo?.url ?? null;
   return (
     <SandboxPanelFrame
       collapsed={collapsed}
       tabBar={
         <SandboxTabBar
-          previewTarget={isActive && sandboxId ? { sandboxId, repoId, port: rail.preview.effectivePort } : undefined}
+          previewTarget={hasCode && isActive && sandboxId ? { sandboxId, repoId, port: rail.preview.effectivePort } : undefined}
           className="px-2 py-2 sm:px-3 sm:py-3"
           activeTab={activeTab}
           onTabChange={onTabChange}
           collapsed={collapsed}
           onToggle={onToggle}
-          onNewPreview={() => {
-            panes.handleNewPreview();
-            onTabChange("preview");
-          }}
+          onNewPreview={
+            hasCode
+              ? () => {
+                  panes.handleNewPreview();
+                  onTabChange("preview");
+                }
+              : undefined
+          }
           newPreviewDisabled={panes.newPreviewDisabled}
           enabledTabs={enabledTabs}
           showPrdTab={hasPlanContent}
@@ -187,10 +195,10 @@ export function SandboxPanel({
           hasDesignsContent={hasDesignsContent}
           artifactCount={artifactCount}
           documentCount={documentCount}
-          showFilesTab
+          showFilesTab={hasCode}
           customTabs={simpleSandboxTabs ? undefined : customTabs}
           leadingTabs={[PROPERTIES_RAIL_TAB]}
-          trailingTabs={[REPLIES_TAB, ROUTINES_RAIL_TAB]}
+          trailingTabs={hasCode ? [REPLIES_TAB, ROUTINES_RAIL_TAB] : [REPLIES_TAB]}
           agentBrowsingAt={rail.agentBrowsingAt}
           hotkeysEnabled={isRouteActive}
           fileList={fileList}
@@ -217,6 +225,7 @@ export function SandboxPanel({
             <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
               <SessionPlanCard
                 planMarkdown={planContent}
+                isArchived={session.deletedAt !== undefined}
                 onImplement={() => implementPlanContent(planContent, seedDraft)}
                 onImplementInNewSession={() =>
                   void implementInNewSession(planContent)

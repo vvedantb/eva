@@ -25,8 +25,8 @@ import {
   IconGitMerge,
   IconClockBolt,
   IconTargetArrow,
-  IconClockHour4,
-} from "@tabler/icons-react";
+  IconClock,
+} from "@vvedantb/ui/icons";
 import { useLoadedFade } from "@/lib/hooks/useLoadedFade";
 
 interface ImpactViewProps {
@@ -154,7 +154,7 @@ export function ImpactView({ repoIds, range, now }: ImpactViewProps) {
         transition={tokenTransition.base}
       >
         <Kpi
-          icon={IconClockHour4}
+          icon={IconClock}
           label="Estimated Hours Saved"
           value={`${impactStats.tasksCompleted * HOURS_SAVED_PER_TASK}h`}
           subtitle={`est. ${HOURS_SAVED_PER_TASK}h saved per completed task · agent worked ${formatDurationCompactMs(impactStats.agentWorkMs)}`}

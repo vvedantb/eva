@@ -4,7 +4,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useRepoTags } from "@eva/shared/pointInTimeQuery";
 import { isPendingSession } from "@eva/shared/quickTaskSessionPage";
 import { canEditTaskText } from "@eva/shared/taskDetail";
-import { IconFolder, IconTag } from "@tabler/icons-react-native";
+import { IconFolder, IconTag } from "@vvedantb/native-ui/icons";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
@@ -12,7 +12,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ComputerRow } from "@/computers/ComputerRow";
+import { MachineRow } from "@/computers/MachineRow";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import {
   PrioritySheet,
@@ -163,14 +163,16 @@ function TaskProperties({
           color={task.tags && task.tags.length > 0 ? undefined : muted}
           onPress={openField("tags")}
         />
-        <FieldRow
-          label="Project"
-          icon={<IconFolder size={16} color={muted} />}
-          value={project ? project.title : "Project"}
-          color={project ? undefined : muted}
-          onPress={openField("project")}
-        />
-        {task.computerId === undefined ? null : <ComputerRow computerId={task.computerId} />}
+        {task.computerId === undefined ? (
+          <FieldRow
+            label="Project"
+            icon={<IconFolder size={16} color={muted} />}
+            value={project ? project.title : "Project"}
+            color={project ? undefined : muted}
+            onPress={openField("project")}
+          />
+        ) : null}
+        <MachineRow id={task._id} />
       </FieldGroup>
       <FooterSheet
         open={field === "status"}

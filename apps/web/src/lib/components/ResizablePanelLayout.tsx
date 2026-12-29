@@ -15,7 +15,7 @@ import {
   Separator,
   usePanelRef,
 } from "react-resizable-panels";
-import { IconGripVertical } from "@tabler/icons-react";
+import { IconGripVertical } from "@vvedantb/ui/icons";
 import { AnimatePresence, m } from "motion/react";
 import { useLocalStorage } from "usehooks-ts";
 import {

@@ -3,9 +3,8 @@ import { workItemMark, workItemSandbox } from "@eva/shared";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { WorkApp, WorkProject, WorkProjectRow } from "@eva/shared/workRows";
 import { Link } from "@tanstack/react-router";
-import { IconFolder } from "@tabler/icons-react";
+import { IconFolder } from "@vvedantb/ui/icons";
 import { m } from "motion/react";
-import { useState } from "react";
 import {
   cn,
   ContextMenu,
@@ -13,10 +12,12 @@ import {
   ContextMenuTrigger,
   UnreadDot,
 } from "@vvedantb/ui";
-import { AppLogo } from "@/lib/components/AppLogo";
+import { SidebarAppIcon } from "@/lib/components/sidebar/_components/SidebarAppIcon";
+import { MachineLine } from "@/lib/components/computers/MachineLine";
 import { ProjectStageBadge } from "@/lib/components/projects/ProjectPhaseBadge";
 import { ProjectStageCounts } from "@/lib/components/projects/ProjectStageCounts";
-import { ProjectRenameDialog } from "@/lib/components/projects/ProjectRenameDialog";
+import { useRenamePopover } from "@/lib/components/rename/RenamePopover";
+import { ProjectRenamePopover } from "@/lib/components/rename/ProjectRenamePopover";
 import { ProjectCardMenuItems } from "@/lib/components/projects/_components/ProjectCardMenuItems";
 import { useProjectMenu } from "@/lib/components/projects/_components/useProjectMenu";
 import { ProjectArchiveDialog } from "@/routes/_repo/$owner/$repo/projects/_components/ProjectArchiveDialog";
@@ -33,7 +34,6 @@ import {
 import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
 import { repoSubPathMatches } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
-  SESSIONS_LEADING_SLOT,
   SESSIONS_TEXT_INDENT,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { sidebarRowPresence } from "@/lib/components/sidebar/_utils/sidebarRowPresence";
@@ -44,7 +44,6 @@ import {
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import { entityPathSegment } from "@/lib/numId";
 import { repoHref } from "@/lib/utils/repoUrl";
-import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 
 function projectHref(repo: WorkApp, project: WorkProject): string | null {
   const segment = entityPathSegment(project);
@@ -79,7 +78,7 @@ export function SidebarProjectRow({
   const { project, repo, status } = row;
   const href = projectHref(repo, project);
   const { settings } = useSessionsSidebarSettings();
-  const [isRenameOpen, setIsRenameOpen] = useState(false);
+  const rename = useRenamePopover();
   const projectArchive = useProjectArchive(
     () => project.repoId,
     () => {},
@@ -95,11 +94,10 @@ export function SidebarProjectRow({
     href: href ?? undefined,
     showOpenInNewTab: true,
     showPrActions: false,
-    branchName: project.branchName,
     archived: project.archivedAt !== undefined,
     completed: project.completedAt !== undefined,
     onArchive: () => projectArchive.requestSingle(project._id, project.title),
-    onRenameRequest: () => setIsRenameOpen(true),
+    onRenameRequest: rename.request,
   });
   if (href === null) return null;
   const leading = (
@@ -115,74 +113,83 @@ export function SidebarProjectRow({
   return (
     <>
       <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <m.div {...sidebarRowPresence}>
-            <SharedLayoutNavSurface
-              itemId={project._id}
-              isActive={isSelected}
-              className="group"
-            >
-              {settings.layout === "folder" ? (
-                <Link
-                  to={href}
-                  onClick={onNavigate}
-                  className={cn(
-                    sidebarNavLinkClass(isSelected),
-                    "flex-col items-stretch gap-1",
-                  )}
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    {leading}
-                    <span className="min-w-0 flex-1 truncate">
-                      {project.title}
-                    </span>
-                    <UnreadDot show={project.hasUnread} />
-                  </div>
-                  <div
-                    className={cn(
-                      "flex min-w-0 items-center gap-2 opacity-60",
-                      SESSIONS_TEXT_INDENT,
-                    )}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <SessionFolderAuthor
-                        userId={project.projectLead ?? project.userId}
-                      />
-                    </div>
-                    <SidebarRowTime at={projectActivityAt(project)} />
-                  </div>
-                </Link>
-              ) : (
-                <SidebarListHoverCard
-                  title={project.title}
-                  preview={project.description}
-                  createdAt={project._creationTime}
-                  updatedAt={project.updatedAt}
-                  userId={project.projectLead ?? project.userId}
-                  details={
-                    status ? (
-                      <div className="flex flex-col items-start gap-2">
-                        <ProjectStageBadge stage={status.stage} />
-                        <ProjectStageCounts status={status} />
-                      </div>
-                    ) : null
-                  }
-                >
+        <ProjectRenamePopover project={project} rename={rename}>
+          <ContextMenuTrigger asChild>
+            <m.div {...sidebarRowPresence}>
+              <SharedLayoutNavSurface
+                itemId={project._id}
+                isActive={isSelected}
+                className="group"
+              >
+                {settings.layout === "folder" ? (
                   <Link
                     to={href}
                     onClick={onNavigate}
-                    className={sidebarNavLinkClass(isSelected)}
+                    className={cn(
+                      sidebarNavLinkClass(isSelected),
+                      "flex-col items-stretch gap-1",
+                    )}
                   >
-                    {leading}
-                    <span className="min-w-0 flex-1 truncate">{project.title}</span>
-                    <UnreadDot show={project.hasUnread} />
+                    <div className="flex min-w-0 items-center gap-2">
+                      {leading}
+                      <span className="min-w-0 flex-1 truncate">
+                        {project.title}
+                      </span>
+                      <UnreadDot show={project.hasUnread} />
+                    </div>
+                    <div
+                      className={cn(
+                        "flex min-w-0 items-center gap-2 opacity-60",
+                        SESSIONS_TEXT_INDENT,
+                      )}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <SessionFolderAuthor
+                          userId={project.projectLead ?? project.userId}
+                        />
+                      </div>
+                      <SidebarRowTime at={projectActivityAt(project)} />
+                    </div>
                   </Link>
-                </SidebarListHoverCard>
-              )}
-            </SharedLayoutNavSurface>
-          </m.div>
-        </ContextMenuTrigger>
-        <ContextMenuContent onClick={(event) => event.stopPropagation()}>
+                ) : (
+                  <SidebarListHoverCard
+                    app={repo}
+                    title={project.title}
+                    preview={project.description}
+                    createdAt={project._creationTime}
+                    updatedAt={project.updatedAt}
+                    userId={project.projectLead ?? project.userId}
+                    details={
+                      <div className="flex flex-col items-start gap-2">
+                        {status ? (
+                          <>
+                            <ProjectStageBadge stage={status.stage} />
+                            <ProjectStageCounts status={status} />
+                          </>
+                        ) : null}
+                        <MachineLine id={project._id} />
+                      </div>
+                    }
+                  >
+                    <Link
+                      to={href}
+                      onClick={onNavigate}
+                      className={sidebarNavLinkClass(isSelected)}
+                    >
+                      {leading}
+                      <span className="min-w-0 flex-1 truncate">{project.title}</span>
+                      <UnreadDot show={project.hasUnread} />
+                    </Link>
+                  </SidebarListHoverCard>
+                )}
+              </SharedLayoutNavSurface>
+            </m.div>
+          </ContextMenuTrigger>
+        </ProjectRenamePopover>
+        <ContextMenuContent
+          onClick={(event) => event.stopPropagation()}
+          onCloseAutoFocus={rename.onMenuCloseAutoFocus}
+        >
           <ProjectCardMenuItems
             variant="context"
             {...menuProps}
@@ -190,11 +197,6 @@ export function SidebarProjectRow({
           />
         </ContextMenuContent>
       </ContextMenu>
-      <ProjectRenameDialog
-        project={project}
-        open={isRenameOpen}
-        onClose={() => setIsRenameOpen(false)}
-      />
       <ProjectArchiveDialog
         target={projectArchive.target}
         onClose={projectArchive.close}
@@ -216,12 +218,7 @@ function ProjectStatusLeading({
   const mark = workItemMark(row);
   if (mark === undefined && showApp) {
     return (
-      <span
-        className={SESSIONS_LEADING_SLOT}
-        title={repoDisplayLabel(row.repo)}
-      >
-        <AppLogo repo={row.repo} size={14} />
-      </span>
+      <SidebarAppIcon repo={row.repo} />
     );
   }
   const display = workItemSandbox(row);

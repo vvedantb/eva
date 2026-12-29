@@ -1,12 +1,12 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconDots, IconRefresh, IconSpaceOff } from "@tabler/icons-react-native";
+import { IconDots, IconRefresh, IconSpaceOff } from "@vvedantb/native-ui/icons";
 import { HeaderIconButton, SheetRow, Spinner, MenuSheet } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useState } from "react";
 import { useScheme } from "@/ui/theme";
-import { useIgnoreWhitespace, usePendingLineComments, type DiffRef } from "./prDiffStore";
+import { useIgnoreWhitespace, usePendingLineComments, type PrRef } from "./prDiffStore";
 
-export function DiffOptions({ pr, refreshing, onRefresh }: { pr: DiffRef; refreshing: boolean; onRefresh: () => void }) {
+export function DiffOptions({ pr, refreshing, onRefresh }: { pr: PrRef; refreshing: boolean; onRefresh: () => void }) {
   const scheme = useScheme();
   const [open, setOpen] = useState(false);
   const [ignoreWhitespace, setIgnoreWhitespace] = useIgnoreWhitespace();

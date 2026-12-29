@@ -19,6 +19,7 @@ import {
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { ASK_TEAMMATE_TOOL_NAMES, buildVisibleTools } from "./tools";
+import { withoutHiddenChats } from "./privateChats";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
   SUPABASE_PREFIX,
@@ -713,12 +714,13 @@ export const orchestratorGetAgentState = internalAction({
     clerkUserId: v.string(),
     kind: mcpEntityKindValidator,
     id: v.string(),
+    chatId: v.optional(v.string()),
     transcriptTail: v.number(),
   },
   returns: orchestratorAgentStateValidator,
   handler: async (
     ctx,
-    { clerkUserId, kind, id, transcriptTail },
+    { clerkUserId, kind, id, chatId, transcriptTail },
   ): Promise<Infer<typeof orchestratorAgentStateValidator>> => {
     const rawDoc = await readChatDocAsUser(clerkUserId, kind, id);
 
@@ -735,7 +737,7 @@ export const orchestratorGetAgentState = internalAction({
       ctx.runQuery(internal.mcp.queries.chatPullRequests, { kind, id }),
     ]);
     const transcriptParentId =
-      kind === "session" ? (ownChat?._id ?? id) : owned?.chatId;
+      chatId ?? (kind === "session" ? (ownChat?._id ?? id) : owned?.chatId);
 
     const [rawStreaming, rawMessages, queued] =
       transcriptParentId === undefined
@@ -1139,6 +1141,7 @@ export const orchestratorCreateSession = internalAction({
     installDependencies: v.optional(v.boolean()),
     fromSessionId: v.optional(v.string()),
     providerAccountId: v.optional(v.union(v.string(), v.null())),
+    computerId: v.optional(v.string()),
   },
   returns: v.object({
     sessionId: v.string(),
@@ -1159,6 +1162,7 @@ export const orchestratorCreateSession = internalAction({
       installDependencies,
       fromSessionId,
       providerAccountId,
+      computerId,
     },
   ) => {
     const createArgs: Record<string, JsonValue> = {
@@ -1179,6 +1183,7 @@ export const orchestratorCreateSession = internalAction({
     if (providerAccountId !== undefined) {
       createArgs.providerAccountId = providerAccountId;
     }
+    if (computerId) createArgs.computerId = computerId;
 
     const created = createdSessionSchema.parse(
       await runAsUser(
@@ -1278,13 +1283,16 @@ export const handleMcpRequest = internalAction({
         const catalog =
           !handshake && (name === undefined || name === "execute" || name === "search_tools");
         const discover = catalog || name?.startsWith(SUPABASE_PREFIX);
-        const [owner, user] = await Promise.all([
+        const [owner, user, seesPrivate] = await Promise.all([
           !handshake && (entityId !== undefined || chatId !== undefined)
             ? ctx.runQuery(internal.mcp.projectQueries.resolveCallerOwner, { entityId, chatId })
             : null,
           catalog || (name !== undefined && ASK_TEAMMATE_TOOL_NAMES.has(name))
             ? ctx.runQuery(internal.auth.getUserByClerkId, { clerkId: clerkUserId })
             : null,
+          scopedRepoId === undefined ||
+            (!handshake &&
+              ctx.runQuery(internal.mcp.privateChats.worksForUser, { sessionId: entityId, chatId, clerkUserId })),
         ]);
         const aveThreadId = owner?.kind === "ave" ? owner.threadId : undefined;
         const credentials: McpCredentials = {
@@ -1293,6 +1301,7 @@ export const handleMcpRequest = internalAction({
           entityId,
           entityKind,
           chatId,
+          seesPrivate,
           ...(client !== undefined ? { client } : {}),
           ...(aveThreadId !== undefined ? { aveThreadId } : {}),
           ...(owner !== null && owner.kind !== "ave" ? { owner } : {}),
@@ -1316,7 +1325,12 @@ export const handleMcpRequest = internalAction({
           server.server.registerCapabilities({ tools: { listChanged: true } });
           return server;
         }
-        const tools = buildVisibleTools(credentials, ctx, resolveExperimentalFlags(user).askTeammates);
+        const visible = buildVisibleTools(credentials, ctx, resolveExperimentalFlags(user).askTeammates);
+        const tools = withoutHiddenChats(visible, ctx, {
+          seesPrivate,
+          ownSessionId: entityId,
+          ownRepoId: scopedRepoId,
+        });
         const allTools = [...tools, ...supabase];
         if (catalog) {
           mountFlat(server, [...allTools, ...codeModeTools(allTools)]);

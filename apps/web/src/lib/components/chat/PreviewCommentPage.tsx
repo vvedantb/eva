@@ -1,4 +1,4 @@
-import { IconArrowUpRight, IconWorld } from "@tabler/icons-react";
+import { IconArrowUpRight, IconWorld } from "@vvedantb/ui/icons";
 import { cn } from "@vvedantb/ui";
 import { useOpenPreviewPage } from "@/lib/contexts/OpenPreviewPageContext";
 

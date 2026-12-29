@@ -1,9 +1,9 @@
 import { api } from "@eva/backend";
 import { useAuth } from "@clerk/expo";
-import { IconAlertTriangle } from "@tabler/icons-react-native";
+import { IconAlertTriangle } from "@vvedantb/native-ui/icons";
 import { Button } from "@vvedantb/native-ui/button";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
-import { useConvexAuth, useMutation } from "convex/react";
+import { type ConvexReactClient, useConvex, useConvexAuth, useMutation } from "convex/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { CustomThemeSync } from "@/settings/customTheme";
 import { NativePerformance } from "./NativePerformance";
@@ -13,7 +13,7 @@ const ENSURE_USER_TIMEOUT_MS = 20_000;
 
 type State = { kind: "pending" } | { kind: "ready" } | { kind: "error"; code: string; message: string };
 
-let ensured: Promise<void> | null = null;
+const ensuredByClient = new WeakMap<ConvexReactClient, Promise<void>>();
 let convexAuthSeen = false;
 
 function timeoutAfter(ms: number): { promise: Promise<never>; clear: () => void } {
@@ -32,6 +32,7 @@ function describe<Caught>(caught: Caught): { code: string; message: string } {
 }
 
 export function EnsureUser({ children }: { children: ReactNode }) {
+  const convex = useConvex();
   const ensureUserExists = useMutation(api.auth.ensureUserExists);
   const { isAuthenticated } = useConvexAuth();
   const { signOut } = useAuth();
@@ -45,16 +46,18 @@ export function EnsureUser({ children }: { children: ReactNode }) {
   }, [isAuthenticated]);
 
   useEffect(() => {
+    let ensured = ensuredByClient.get(convex);
     if (!ensured) {
       const timeout = timeoutAfter(ENSURE_USER_TIMEOUT_MS);
       ensured = Promise.race([ensureUserExists({}).then(() => undefined), timeout.promise])
         .finally(timeout.clear)
         .catch((error) => {
-          ensured = null;
+          ensuredByClient.delete(convex);
           const { code, message } = describe(error);
           console.error("[ensure-user] failure", { stage: "ensureUser", code, message, convexAuthSeen });
           throw error;
         });
+      ensuredByClient.set(convex, ensured);
     }
     let live = true;
     ensured.then(
@@ -64,7 +67,7 @@ export function EnsureUser({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, [ensureUserExists, attempt]);
+  }, [convex, ensureUserExists, attempt]);
 
   if (state.kind === "ready")
     return (

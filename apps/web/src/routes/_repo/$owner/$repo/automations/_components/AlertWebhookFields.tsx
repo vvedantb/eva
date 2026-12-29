@@ -9,7 +9,7 @@ import {
   SettingsField,
   toast,
 } from "@vvedantb/ui";
-import { IconCheck, IconCopy } from "@tabler/icons-react";
+import { IconCheck, IconCopy } from "@vvedantb/ui/icons";
 
 export function AlertWebhookFields({
   automationId,

@@ -6,7 +6,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@vvedantb/ui";
-import { IconChevronDown } from "@tabler/icons-react";
+import { IconChevronDown } from "@vvedantb/ui/icons";
 import { AppLogo } from "@/lib/components/AppLogo";
 import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";

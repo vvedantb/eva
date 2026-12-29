@@ -1,13 +1,19 @@
-import { api, type Id } from "@eva/backend";
-import { CLOUD_LABEL, computerStatus } from "@eva/shared/computers";
+import { api } from "@eva/backend";
+import {
+  ANY_COMPUTER_LABEL,
+  anyComputerRoom,
+  CLOUD_LABEL,
+  computerRoom,
+  COMPUTER_CLOCK_MS,
+  type ComputerChoice,
+} from "@eva/shared/computers";
 import { useNow } from "@eva/shared/clock";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconCloud, IconDeviceLaptop } from "@tabler/icons-react-native";
+import { IconCloud, IconDeviceLaptop, IconDevices } from "@vvedantb/native-ui/icons";
 import { SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useState } from "react";
 import { FooterSheet } from "@/chat/ComposerFooter";
-import { COMPUTER_CLOCK_MS } from "@/computers/clock";
 import { OptionPill } from "@/quickTasks/OptionChips";
 import { useScheme } from "@/ui/theme";
 
@@ -16,8 +22,8 @@ export function ComputerChip({
   value,
   onChange,
 }: {
-  value: Id<"computers"> | null;
-  onChange: (computerId: Id<"computers"> | null) => void;
+  value: ComputerChoice;
+  onChange: (choice: ComputerChoice) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
   const computers = useQuery(api.computers.list, {});
@@ -25,8 +31,10 @@ export function ComputerChip({
   const [open, setOpen] = useState(false);
   if (!computers || computers.length === 0) return null;
   const picked = computers.find((computer) => computer._id === value);
-  const PickedIcon = picked ? IconDeviceLaptop : IconCloud;
-  const pick = (next: Id<"computers"> | null) => {
+  const PickedIcon = picked ? IconDeviceLaptop : value === "any" ? IconDevices : IconCloud;
+  const pickedLabel = picked?.name ?? (value === "any" ? ANY_COMPUTER_LABEL : CLOUD_LABEL);
+  const any = anyComputerRoom(computers, now);
+  const pick = (next: ComputerChoice) => {
     onChange(next);
     setOpen(false);
   };
@@ -34,24 +42,34 @@ export function ComputerChip({
     <>
       <OptionPill
         icon={<PickedIcon size={14} color={theme.foreground} />}
-        label={picked?.name ?? CLOUD_LABEL}
+        label={pickedLabel}
         set
-        accessibilityLabel={`Runs on: ${picked?.name ?? CLOUD_LABEL}`}
+        accessibilityLabel={`Runs on: ${pickedLabel}`}
         expanded={open}
         onPress={() => setOpen(true)}
       />
       <FooterSheet open={open} onOpenChange={setOpen} title="Run on">
-        <SheetRow icon={IconCloud} title={CLOUD_LABEL} active={picked === undefined} onPress={() => pick(null)} />
+        <SheetRow icon={IconCloud} title={CLOUD_LABEL} active={value === null} onPress={() => pick(null)} />
+        {computers.length > 1 || value === "any" ? (
+          <SheetRow
+            icon={IconDevices}
+            title={ANY_COMPUTER_LABEL}
+            detail={any.label || undefined}
+            active={value === "any"}
+            disabled={!any.open}
+            onPress={() => pick("any")}
+          />
+        ) : null}
         {computers.map((computer) => {
-          const status = computerStatus(computer, now);
+          const room = computerRoom(computer, now);
           return (
             <SheetRow
               key={computer._id}
               icon={IconDeviceLaptop}
               title={computer.name}
-              detail={status.label}
+              detail={room.label}
               active={value === computer._id}
-              disabled={status.kind !== "ready"}
+              disabled={room.kind !== "open"}
               onPress={() => pick(computer._id)}
             />
           );

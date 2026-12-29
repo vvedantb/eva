@@ -7,26 +7,19 @@ import type { Id } from "@eva/backend";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
 import {
   Button,
-  Input,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
   CenteredSpinner,
   useRequestConfirm,
   ListEnter,
-  userFacingErrorMessage,
   EmptyState,
 } from "@vvedantb/ui";
-import { IconPlus, IconUsers } from "@tabler/icons-react";
+import { IconPlus, IconUsers } from "@vvedantb/ui/icons";
 import { TeamDeleteDialog } from "./_components/TeamDeleteDialog";
+import { CreateTeamPopover } from "./_components/CreateTeamPopover";
 import { TeamCard } from "./_components/TeamCard";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
 export function TeamsClient() {
   const teams = useQuery(api.teams.list);
-  const createTeam = useMutation(api.teams.create);
   const deleteTeam = useMutation(api.teams.remove).withOptimisticUpdate(
     (localStore, args) => {
       patchLoadedQuery(localStore, api.teams.list, {}, (teams) =>
@@ -60,66 +53,17 @@ export function TeamsClient() {
     setIsDeleting(false);
   };
 
-  const [createDialog, setCreateDialog] = useState({
-    open: false,
-    name: "",
-    error: "",
-    isSubmitting: false,
-  });
-
-  const handleCreate = async () => {
-    if (!createDialog.name.trim()) {
-      setCreateDialog((prev) => ({ ...prev, error: "Team name is required" }));
-      return;
-    }
-
-    setCreateDialog((prev) => ({ ...prev, error: "", isSubmitting: true }));
-
-    try {
-      await createTeam({ name: createDialog.name });
-      setCreateDialog({
-        open: false,
-        name: "",
-        error: "",
-        isSubmitting: false,
-      });
-    } catch (err) {
-      setCreateDialog((prev) => ({
-        ...prev,
-        error: userFacingErrorMessage(
-          err instanceof Error ? err : null,
-          "Couldn't create the team.",
-        ),
-        isSubmitting: false,
-      }));
-    }
-  };
-
-  const handleOpenChange = (open: boolean) => {
-    if (createDialog.isSubmitting) return;
-    if (!open) {
-      setCreateDialog({
-        open: false,
-        name: "",
-        error: "",
-        isSubmitting: false,
-      });
-    } else {
-      setCreateDialog((prev) => ({ ...prev, open: true }));
-    }
-  };
-
-  const openCreate = () => handleOpenChange(true);
-
   return (
     <SettingsPage
       title="Teams"
       stack={false}
       headerRight={
-        <Button size="sm" onClick={openCreate}>
-          <IconPlus size={16} />
-          New Team
-        </Button>
+        <CreateTeamPopover align="end">
+          <Button size="sm">
+            <IconPlus size={16} />
+            New Team
+          </Button>
+        </CreateTeamPopover>
       }
     >
       {teams === undefined ? (
@@ -132,10 +76,12 @@ export function TeamsClient() {
             Create a team to collaborate on codebases.
           </EmptyState.Description>
           <EmptyState.Actions>
-            <Button size="sm" onClick={openCreate} className="mt-6">
-              <IconPlus size={16} />
-              Create Team
-            </Button>
+            <CreateTeamPopover>
+              <Button size="sm" className="mt-6">
+                <IconPlus size={16} />
+                Create Team
+              </Button>
+            </CreateTeamPopover>
           </EmptyState.Actions>
         </EmptyState.Root>
       ) : (
@@ -157,46 +103,6 @@ export function TeamsClient() {
           ))}
         </div>
       )}
-
-      <Dialog open={createDialog.open} onOpenChange={handleOpenChange}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Create Team</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <Input
-              value={createDialog.name}
-              onChange={(e) =>
-                setCreateDialog((prev) => ({
-                  ...prev,
-                  name: e.target.value,
-                  error: "",
-                }))
-              }
-              placeholder="Team name"
-              disabled={createDialog.isSubmitting}
-              onKeyDown={(e) => e.key === "Enter" && handleCreate()}
-            />
-            {createDialog.error ? (
-              <div className="rounded-surface border border-destructive/50 bg-destructive/10 p-3">
-                <p className="text-sm text-destructive">{createDialog.error}</p>
-              </div>
-            ) : null}
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => handleOpenChange(false)}
-              disabled={createDialog.isSubmitting}
-            >
-              Cancel
-            </Button>
-            <Button onClick={handleCreate} disabled={createDialog.isSubmitting}>
-              {createDialog.isSubmitting ? "Creating..." : "Create"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <TeamDeleteDialog
         team={deleteTarget}

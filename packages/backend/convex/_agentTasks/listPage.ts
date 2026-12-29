@@ -16,7 +16,7 @@ import {
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
-import { authQuery, hasRepoAccess } from "../functions";
+import { scopedListQuery, isPrivateToSomeoneElse } from "../functions";
 import { literalUnion } from "../_validators/enums";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { POINT_READ_LIMIT } from "../chatReads";
@@ -62,16 +62,15 @@ type ColumnArgs = QuickTaskQueryFilters & {
   repoIds: Id<"githubRepos">[];
   now: number;
   column: BoardColumn;
+  viewerId: Id<"users">;
 };
 
 async function accessibleRepoIds(
-  ctx: QueryCtx & { userId: Id<"users"> },
+  ctx: { canAccessRepo: (repoId: Id<"githubRepos">) => Promise<boolean> },
   repoIds: readonly Id<"githubRepos">[],
 ): Promise<Id<"githubRepos">[]> {
   const unique = [...new Set(repoIds)].slice(0, MAX_REPOS);
-  const allowed = await Promise.all(
-    unique.map((repoId) => hasRepoAccess(ctx.db, repoId, ctx.userId)),
-  );
+  const allowed = await Promise.all(unique.map(ctx.canAccessRepo));
   return unique.filter((_, i) => allowed[i]);
 }
 
@@ -84,8 +83,12 @@ function filterable(session: Task, lastRunStartedAt?: number) {
   };
 }
 
+function onViewersBoard(session: Task, args: ColumnArgs): boolean {
+  return session.computerId === undefined || (args.column === "done" && !isPrivateToSomeoneElse(session, args.viewerId));
+}
+
 function shows(session: Task, args: ColumnArgs, now: number): boolean {
-  if (session.computerId !== undefined) return false;
+  if (!onViewersBoard(session, args)) return false;
   return quickTaskMatches(filterable(session), { ...args, statuses: [args.column] }, now);
 }
 
@@ -199,7 +202,7 @@ async function columnInMemory(
   opts: PaginationOptions,
   now: number,
 ): Promise<PaginationResult<Task>> {
-  const candidates = await readColumn(ctx, repoIds, column);
+  const candidates = (await readColumn(ctx, repoIds, column)).filter((task) => onViewersBoard(task, args));
   const starts =
     args.sortField === "lastRun"
       ? await lastRunStarts(ctx, candidates)
@@ -235,13 +238,14 @@ async function readBoardPage(
 
 /**
  * One page of a Board column: the team's work sessions outside any project,
- * searched and filtered. Personal sessions (`isSomeoneElsesPersonal`) stay out. In Review comes as one large page, longest wait first, so its
+ * searched and filtered. Personal sessions (`isSomeoneElsesPersonal`) stay out, and a chat on a computer shows as `onViewersBoard` says. In Review comes as one large page, longest wait first, so its
  * per-person groups are whole.
  */
-export const listBoardPage = authQuery({
+export const listBoardPage = scopedListQuery({
   args: { ...filterArgs, paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(boardPageRowValidator),
-  handler: async (ctx, { paginationOpts, ...args }) => {
+  handler: async (ctx, { paginationOpts, ...filters }) => {
+    const args = { ...filters, viewerId: ctx.userId };
     const repoIds = await accessibleRepoIds(ctx, args.repoIds);
     if (repoIds.length === 0) {
       return { page: [], isDone: true, continueCursor: "" };
@@ -275,10 +279,11 @@ export const listBoardPage = authQuery({
  * A sparse filter stops at `MAX_ROWS_READ` rows read; then `capped` is true
  * and `count` is a lower bound.
  */
-export const countBoard = authQuery({
+export const countBoard = scopedListQuery({
   args: filterArgs,
   returns: v.object({ count: v.number(), capped: v.boolean() }),
-  handler: async (ctx, args) => {
+  handler: async (ctx, filters) => {
+    const args = { ...filters, viewerId: ctx.userId };
     const repoIds = await accessibleRepoIds(ctx, args.repoIds);
     if (repoIds.length === 0) return { count: 0, capped: false };
     if (args.column === "in_review") {

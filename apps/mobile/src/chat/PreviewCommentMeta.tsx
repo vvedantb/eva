@@ -1,7 +1,7 @@
 import { previewCommentAttachments } from "@eva/shared/attachmentLabels";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { PreviewCommentStatus } from "@eva/shared/previewComments";
-import { IconWorld } from "@tabler/icons-react-native";
+import { IconWorld } from "@vvedantb/native-ui/icons";
 import { toast } from "@vvedantb/native-ui/toast";
 import { Pressable, Text, View } from "react-native";
 import { UserAttachments } from "@/chat/media/UserAttachments";

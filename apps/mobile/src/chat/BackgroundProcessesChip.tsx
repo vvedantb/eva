@@ -2,7 +2,7 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Doc, type Id } from "@eva/backend";
 import { formatDurationMs } from "@eva/shared/duration";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconPlayerStop, IconTerminal2 } from "@tabler/icons-react-native";
+import { IconPlayerStop, IconTerminal2 } from "@vvedantb/native-ui/icons";
 import { MONO_FONT } from "@vvedantb/native-ui/ai";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";

@@ -1,5 +1,5 @@
 import { VercelLogo } from "@/lib/components/ui/providerLogos";
-import { IconServer as ServerLogo } from "@tabler/icons-react";
+import { IconServer as ServerLogo } from "@vvedantb/ui/icons";
 import type { EnvVarSlotEntry } from "./envVarSlotTypes";
 
 export const INFRA_ENV_VARS: ReadonlyArray<EnvVarSlotEntry> = [

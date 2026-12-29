@@ -372,3 +372,32 @@ export const showDoneSessionsOnBoard = dataMigrations.define({
   migrateOne: (_ctx, session) =>
     session.workStatus === "done" && session.personal ? { personal: undefined } : undefined,
 });
+
+export const dropSessionOwnFolder = dataMigrations.define({
+  table: "sessions",
+  customRange: (q) =>
+    q.withIndex("by_computer_and_status", (range) => range.gt("computerId", undefined)),
+  migrateOne: (_ctx, { ownFolder }) => (ownFolder === undefined ? undefined : { ownFolder: undefined }),
+});
+
+export const dropComputerFolders = dataMigrations.define({
+  table: "computers",
+  migrateOne: (_ctx, { folders }) => (folders === undefined ? undefined : { folders: undefined }),
+});
+
+export const dropRepoComputerCommands = dataMigrations.define({
+  table: "githubRepos",
+  migrateOne: (_ctx, { computerCommands }) =>
+    computerCommands === undefined ? undefined : { computerCommands: undefined },
+});
+
+/**
+ * Chats can no longer work in a person's own folder, and computers run the same
+ * commands as the cloud. A cron runs this, so that it happens by itself on every
+ * Eva. Then remove the three fields, this and the cron.
+ */
+export const dropUnusedComputerFields = dataMigrations.runner([
+  internal.dataMigrations.dropSessionOwnFolder,
+  internal.dataMigrations.dropComputerFolders,
+  internal.dataMigrations.dropRepoComputerCommands,
+]);

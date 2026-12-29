@@ -1,5 +1,14 @@
-import { COMPUTER_RUNNER_SCRIPT } from "./_computers/runnerScript.generated";
-import { ANSWER_PATH, RUNNER_PATH } from "./_computers/runnerPath";
+import { COMPUTER_RUNNER_LOADER, COMPUTER_RUNNER_SCRIPT } from "./_computers/runnerScript.generated";
+import {
+  ANSWER_PATH,
+  PROGRESS_PATH,
+  RUNNER_CODE_PATH,
+  RUNNER_PATH,
+  SETUP_PATH_PREFIX,
+} from "./_computers/runnerPath";
+import { computerServer } from "./_computers/server";
+import { expiredSetupScript, setupScript } from "./_computers/setupScript";
+import { computerProgressSchema } from "@eva/shared/computerProtocol";
 import { httpRouter } from "convex/server";
 import {
   extractBearerToken,
@@ -145,15 +154,51 @@ http.route({
   }),
 });
 
+for (const [path, script] of [
+  [RUNNER_PATH, COMPUTER_RUNNER_LOADER],
+  [RUNNER_CODE_PATH, COMPUTER_RUNNER_SCRIPT],
+] as const) {
+  http.route({
+    path,
+    method: "GET",
+    handler: httpAction(
+      async () =>
+        new Response(script, {
+          headers: { "content-type": "text/javascript; charset=utf-8" },
+        }),
+    ),
+  });
+}
+
 http.route({
-  path: RUNNER_PATH,
+  pathPrefix: SETUP_PATH_PREFIX,
   method: "GET",
-  handler: httpAction(
-    async () =>
-      new Response(COMPUTER_RUNNER_SCRIPT, {
-        headers: { "content-type": "text/javascript; charset=utf-8" },
-      }),
-  ),
+  handler: httpAction(async (ctx, request) => {
+    const name = new URL(request.url).pathname.slice(SETUP_PATH_PREFIX.length);
+    const token = extractBearerToken(request.headers.get("Authorization")) ?? "";
+    const linked = await ctx.runQuery(internal.computers.isLinked, { token });
+    const script = linked
+      ? setupScript(name, { ...computerServer(), token })
+      : expiredSetupScript(name);
+    return new Response(script, {
+      status: script === null ? 404 : 200,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    });
+  }),
+});
+
+http.route({
+  path: PROGRESS_PATH,
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const progress = computerProgressSchema.safeParse(await request.json().catch(() => null));
+    if (!progress.success) return new Response("Unknown step", { status: 400 });
+    await ctx.runMutation(internal.computers.reportInstall, {
+      token: extractBearerToken(request.headers.get("Authorization")) ?? "",
+      ...progress.data,
+    });
+    return new Response(null, { status: 204 });
+  }),
 });
 
 http.route({

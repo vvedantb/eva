@@ -1,10 +1,5 @@
 import { ContextMenuItem, DropdownMenuItem, ConfirmSkipHint, skipConfirmTitle } from "@vvedantb/ui";
-import {
-  IconExternalLink,
-  IconLayoutDashboard,
-  IconMessage,
-  IconTrash,
-} from "@tabler/icons-react";
+import { IconExternalLink, IconLayoutDashboard, IconMessage, IconTrash } from "@vvedantb/ui/icons";
 
 export interface ArtifactCardMenuItemsProps {
   variant: "context" | "dropdown";

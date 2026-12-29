@@ -1,6 +1,6 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconLayoutDashboard, IconTrash, IconUpload } from "@tabler/icons-react-native";
+import { IconLayoutDashboard, IconTrash, IconUpload } from "@vvedantb/native-ui/icons";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer } from "@vvedantb/native-ui/layout";
 import { CenteredSpinner, ConfirmDialog, EmptyState, HeaderIconButton } from "@vvedantb/native-ui/primitives";

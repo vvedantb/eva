@@ -7,7 +7,7 @@ import {
   IconSparkles,
   IconStack2,
   IconUsers,
-} from "@tabler/icons-react";
+} from "@vvedantb/ui/icons";
 import {
   AutomationIcon,
   BarChartIcon,

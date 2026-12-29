@@ -17,7 +17,7 @@ import { listSelectableAccountsFor } from "./_userProviderAccounts/listing";
 import {
   findUsageLimitRow,
   parseUsageLimitRowKey,
-  presentReading,
+  usageReading,
   usageLimitRowIdentity,
   type UsageLimitProvider,
   type UsageLimitRowKey,
@@ -250,14 +250,15 @@ async function sharedClaudeTokenSource(
   const hasKey = (row: Doc<"teamEnvVars"> | Doc<"repoEnvVars"> | null) =>
     row?.vars.some((entry) => entry.key === key) === true;
   if (hasKey(await findTeamEnvVarDoc(db, teamId))) return {};
-  const repos = await db
+  const repos = db
     .query("githubRepos")
-    .withIndex("by_team", (q) => q.eq("teamId", teamId))
-    .take(MAX_TEAM_REPOS_CHECKED);
-  for (const repo of repos) {
+    .withIndex("by_team", (q) => q.eq("teamId", teamId));
+  let checked = 0;
+  for await (const repo of repos) {
     if (hasKey(await findRepoEnvVarDoc(db, repo._id))) {
       return { tokenRepoId: repo._id };
     }
+    if (++checked >= MAX_TEAM_REPOS_CHECKED) break;
   }
   return null;
 }
@@ -267,7 +268,7 @@ async function listUsageLimitCredentials(
   userId: Id<"users">,
 ): Promise<UsageLimitCredential[]> {
   const [accounts, memberships] = await Promise.all([
-    listSelectableAccountsFor(ctx, userId),
+    listSelectableAccountsFor(ctx, userId, USAGE_LIMIT_PROVIDER),
     ctx.db
       .query("teamMembers")
       .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -305,9 +306,7 @@ async function listUsageLimitCredentials(
  * a rename shows up without rewriting rows.
  */
 export const getForViewer = authQuery({
-  args: {
-    now: v.number(),
-  },
+  args: {},
   returns: v.array(
     v.object({
       providerAccountId: v.optional(v.id("userProviderAccounts")),
@@ -315,7 +314,7 @@ export const getForViewer = authQuery({
       reading: v.union(v.null(), v.object(usageLimitReadingFields)),
     }),
   ),
-  handler: async (ctx, args) => {
+  handler: async (ctx) => {
     const credentials = await listUsageLimitCredentials(ctx, ctx.userId);
     return await Promise.all(
       credentials.map(async (credential) => {
@@ -332,7 +331,7 @@ export const getForViewer = authQuery({
             ? {}
             : { providerAccountId: credential.providerAccountId }),
           accountLabel: credential.accountLabel,
-          reading: presentReading(row, args.now),
+          reading: usageReading(row),
         };
       }),
     );

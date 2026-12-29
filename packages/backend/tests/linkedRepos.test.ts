@@ -6,7 +6,6 @@ import { formatEnvFile } from "../convex/_sandbox_runtime/envFile";
 import { dependenciesInstalledCommand } from "../convex/_sandbox_runtime/git";
 import { checkoutLinkedRepoBranch } from "../convex/_sandbox_runtime/linkedRepoBranch";
 import { git, localGitSandboxHandle } from "./_helpers/localGitSandbox";
-import { revertTargets } from "../convex/_sandbox_runtime/turnRevert";
 
 describe("formatEnvFile", () => {
   test("returns an empty string for no vars", () => {
@@ -92,38 +91,4 @@ test("a dependency install that was cut off is not taken for a finished one", as
   expect(await installed()).toBe("no");
   writeFileSync(join(dir, "node_modules", ".modules.yaml"), "");
   expect(await installed()).toBe("yes");
-});
-
-describe("revertTargets", () => {
-  test("uses every repo the turn checkpointed when beforeShas exists", () => {
-    expect(
-      revertTargets({
-        beforeSha: "primaryonly",
-        beforeShas: [
-          { path: "/tmp/repo", sha: "aaa" },
-          { path: "/tmp/workspace/carepulse-api", sha: "bbb" },
-        ],
-      }),
-    ).toEqual([
-      { path: "/tmp/repo", sha: "aaa" },
-      { path: "/tmp/workspace/carepulse-api", sha: "bbb" },
-    ]);
-  });
-
-  test("falls back to the scalar beforeSha for the primary repo", () => {
-    expect(revertTargets({ beforeSha: "aaa" })).toEqual([
-      { path: undefined, sha: "aaa" },
-    ]);
-  });
-
-  test("ignores an empty beforeShas array in favour of the scalar", () => {
-    expect(revertTargets({ beforeSha: "aaa", beforeShas: [] })).toEqual([
-      { path: undefined, sha: "aaa" },
-    ]);
-  });
-
-  test("returns nothing when the turn recorded no sha at all", () => {
-    expect(revertTargets({})).toEqual([]);
-    expect(revertTargets({ beforeShas: [] })).toEqual([]);
-  });
 });

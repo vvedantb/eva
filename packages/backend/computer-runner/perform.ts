@@ -22,6 +22,14 @@ async function run(request: ComputerRequest): Promise<ComputerReply> {
   switch (request.op) {
     case "create":
       return { kind: "container", container: await docker.create(request) };
+    case "restore":
+      return { kind: "container", container: await docker.restore(request) };
+    case "save":
+      await docker.saveSnapshot(request.name, request.snapshot);
+      return { kind: "done" };
+    case "forget":
+      await docker.forgetSnapshot(request.snapshot);
+      return { kind: "done" };
     case "inspect":
       return { kind: "container", container: await docker.inspect(request.name) };
     case "start":
