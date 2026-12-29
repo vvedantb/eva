@@ -165,7 +165,8 @@ export {
   type ForkTranscriptTurn,
 } from "./messageFork";
 export { MESSAGE_LINK_PARAM, messageLinkHref } from "./messageLink";
-export { findModelSwitchLines } from "./modelSwitch";
+export { findChatSwitchLines } from "./modelSwitch";
+export type { ChatSwitchLine } from "./modelSwitch";
 export { buildPrecedingUserTurns } from "./precedingUserTurns";
 export {
   chatStreamingEntityId,

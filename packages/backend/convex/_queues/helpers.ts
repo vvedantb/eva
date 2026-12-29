@@ -457,6 +457,11 @@ export async function insertQueuedUserMessage(
     )),
     model: params.model,
     reasoningLevel: next.reasoningLevel,
+    runTraits: {
+      thinkingEnabled: next.thinkingEnabled ?? true,
+      use1mContext: next.use1mContext ?? false,
+      fastMode: next.fastMode ?? false,
+    },
     sentViaOrchestrator: next.sentViaOrchestrator,
     systemSender: next.systemSender,
     coordinatorLink: next.coordinatorLink,

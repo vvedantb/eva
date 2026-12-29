@@ -1,6 +1,7 @@
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { Infer } from "convex/values";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
+import { logPrEvent } from "../_agentTasks/taskEvents";
 import {
   combineRepoPrStates,
   isLivePrState,
@@ -345,6 +346,9 @@ export async function recordPullRequest(
       createdAt: now,
       updatedAt: now,
     });
+    if (isLivePrState(args.state)) {
+      await logPrEvent(ctx, args.owner, prNumber, "opened");
+    }
     if (
       isLivePrState(args.state) &&
       (await activePrChat(ctx, args.owner)) !== null
@@ -412,6 +416,12 @@ export async function setPullRequestState(
     ...(isLivePrState(patch.state) ? {} : { watch: undefined }),
     updatedAt: Date.now(),
   });
+  const wasLive = isLivePrState(row.state);
+  if (!isLivePrState(patch.state) && patch.state !== row.state) {
+    await logPrEvent(ctx, row.owner, row.prNumber, patch.state);
+  } else if (!wasLive && isLivePrState(patch.state)) {
+    await logPrEvent(ctx, row.owner, row.prNumber, "reopened");
+  }
   await syncRowOwnerPrSummary(ctx, row.owner);
 }
 

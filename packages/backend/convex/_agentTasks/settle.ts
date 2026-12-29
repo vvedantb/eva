@@ -11,7 +11,6 @@ import { findMainChat } from "../_sessionChats/helpers";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
 import { listOwnerPullRequests, taskPrSummary } from "../_pullRequests/store";
 import { taskBranchName } from "../_git/branchNames";
-import { logTaskEvent } from "./taskEvents";
 import { onProjectTasksChanged } from "../functions";
 import { patchTaskState, reconcileTaskCloseTimes } from "./closeTimes";
 import { cancelTaskRunSchedule } from "./runState";
@@ -104,12 +103,6 @@ export async function settleSessionPrs(
 
   await patchTaskState(ctx, sessionId, { workStatus: "done", updatedAt: Date.now() });
   await cancelTaskRunSchedule(ctx, sessionId);
-  await logTaskEvent(
-    ctx,
-    sessionId,
-    { kind: "pr" },
-    { field: "pr", oldValue: undefined, newValue: "merged" },
-  );
   await syncOwnedSessionWithTaskStatus(ctx, session, session.workStatus, "done");
   await reconcileTaskCloseTimes(ctx, sessionId);
   await onProjectTasksChanged(ctx, projectId);
