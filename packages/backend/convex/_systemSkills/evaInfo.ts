@@ -249,7 +249,7 @@ Open them from the avatar menu. App settings are behind the gear in the left rai
 - Instructions for one app's agents: [App](${appSettings}/app). It also shows the app's commands.
 - Agent memory (per repo, in [Repository](${appSettings}/config)): agents keep notes in \`.eva/memory\`.
 
-Eva also has an Android app. Chats, projects, reviews, documents, automations and settings are in it.
+Eva also has an Android app. Chats, projects, reviews, documents, automations and settings are in it. Environment, in the app's Settings, switches between two Eva installs. Each keeps its own sign-in and its own data, so chats from one do not show in the other.
 
 ## Default shortcuts
 \`Mod\` is Cmd on a Mac and Ctrl elsewhere. \`Alt\` is Option on a Mac. The user can change each one in [Shortcuts](/settings/shortcuts).
