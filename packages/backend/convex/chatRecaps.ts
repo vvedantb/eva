@@ -10,8 +10,9 @@ import {
 } from "./_generated/server";
 import {
   assertMessageParentAccess,
+  assertMessageReadAccess,
   authMutation,
-  authQuery,
+  scopedListQuery,
 } from "./functions";
 import {
   chatParentIdValidator,
@@ -23,8 +24,7 @@ import {
   chatSourceFieldsForEntityId,
   listRowsForChatSource,
 } from "./_chatSource/helpers";
-import { listProjectTasks } from "./_projects/scheduler";
-import { coordinatorProjectId } from "./_sessions/record";
+import { isWorkSession } from "./_sessions/record";
 import { findMainChat } from "./_sessionChats/helpers";
 import { isTaskEvent } from "./_messages/taskEvents";
 
@@ -162,11 +162,11 @@ export const requestFull = authMutation({
 });
 
 /** The open chat's recap for the caller, or null. Text unset while it is written. */
-export const forChat = authQuery({
+export const forChat = scopedListQuery({
   args: { parentId: chatParentIdValidator },
   returns: v.union(v.null(), recapRowValidator),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    await assertMessageReadAccess(ctx, args.parentId);
     const row = await getRecapRow(ctx.db, ctx.userId, args.parentId);
     if (!row) return null;
     return {
@@ -194,37 +194,35 @@ interface RecapChat {
   label: string;
 }
 
-async function recapChats(
-  ctx: QueryCtx,
-  parentId: ChatParentId,
+export async function recentProjectChats(
+  db: QueryCtx["db"],
+  projectId: Id<"projects">,
   since: number,
-): Promise<{ chats: RecapChat[]; sessionIds: Id<"sessions">[] }> {
-  const chatId = ctx.db.normalizeId("sessionChats", parentId);
-  const chat = chatId ? await ctx.db.get(chatId) : null;
-  const session = chat ? await ctx.db.get(chat.sessionId) : null;
-  const projectId = session ? coordinatorProjectId(session) : undefined;
-  if (!chat || projectId === undefined) {
-    return { chats: [{ parentId, label: "This chat" }], sessionIds: [] };
+) {
+  const children = db
+    .query("sessions")
+    .withIndex("by_project_last_turn", (q) =>
+      q.eq("projectId", projectId).eq("deletedAt", undefined).gt("lastTurnFinishedAt", since),
+    )
+    .order("desc");
+  const recent: Doc<"sessions">[] = [];
+  for await (const child of children) {
+    if (!isWorkSession(child)) continue;
+    if (recent.length >= TASK_CHATS_MAX &&
+        child.lastTurnFinishedAt !== recent[TASK_CHATS_MAX - 1].lastTurnFinishedAt) break;
+    recent.push(child);
   }
-  const chats: RecapChat[] = [{ parentId: chat._id, label: "Project chat" }];
-  const sessionIds: Id<"sessions">[] = [];
-  const childSessions = (await listProjectTasks(ctx.db, projectId))
-    .filter((child) => (child.lastTurnFinishedAt ?? 0) > since)
-    .sort((a, b) => (b.lastTurnFinishedAt ?? 0) - (a.lastTurnFinishedAt ?? 0))
+  const childSessions = recent
+    .sort((a, b) => (b.lastTurnFinishedAt ?? 0) - (a.lastTurnFinishedAt ?? 0)
+      || (a.numId ?? 0) - (b.numId ?? 0))
     .slice(0, TASK_CHATS_MAX);
   const childChats = await Promise.all(
-    childSessions.map((child) => findMainChat(ctx.db, child._id)),
+    childSessions.map((child) => findMainChat(db, child._id)),
   );
-  for (const [index, child] of childSessions.entries()) {
-    const childChat = childChats[index];
-    if (!childChat) continue;
-    sessionIds.push(child._id);
-    chats.push({
-      parentId: childChat._id,
-      label: formatChipToken("hash", child.title, child._id),
-    });
-  }
-  return { chats, sessionIds };
+  return childSessions.flatMap((child, index) => {
+    const chat = childChats[index];
+    return chat ? [{ parentId: chat._id, sessionId: child._id, title: child.title }] : [];
+  });
 }
 
 function clip(text: string, limit: number): string {
@@ -252,11 +250,17 @@ export const recapContext = internalQuery({
   handler: async (ctx, args) => {
     const recap = await ctx.db.get(args.recapId);
     if (!recap) return null;
-    const { chats, sessionIds } = await recapChats(
-      ctx,
-      recap.parentId,
-      recap.since,
-    );
+    const fields = await chatSourceFieldsForEntityId(ctx.db, recap.parentId);
+    const children = fields?.sourceProjectId && ctx.db.normalizeId("sessionChats", recap.parentId)
+      ? await recentProjectChats(ctx.db, fields.sourceProjectId, recap.since)
+      : [];
+    const chats: RecapChat[] = [
+      { parentId: recap.parentId, label: children.length ? "Project chat" : "This chat" },
+      ...children.map(({ parentId, sessionId, title }) => ({
+        parentId,
+        label: formatChipToken("hash", title, sessionId),
+      })),
+    ];
     const lines: { at: number; text: string }[] = [];
     const createdAfter = recap.since - MESSAGE_START_MARGIN_MS;
     const chatRows = await Promise.all(
@@ -294,7 +298,6 @@ export const recapContext = internalQuery({
     }
     kept.reverse();
 
-    const fields = await chatSourceFieldsForEntityId(ctx.db, recap.parentId);
     const source = fields ? chatSourceArgFromFields(fields) : null;
     const logRows = source
       ? await listRowsForChatSource(
@@ -315,7 +318,7 @@ export const recapContext = internalQuery({
       awayMs: recap.createdAt - recap.since,
       transcript: kept.join("\n\n"),
       log,
-      allowedIds: sessionIds.map(String),
+      allowedIds: children.map(child => String(child.sessionId)),
     };
   },
 });

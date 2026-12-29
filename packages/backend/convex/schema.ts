@@ -320,6 +320,7 @@ const schema = defineSchema({
     ])
     .index("by_project_retries", ["projectId", "coordinatorRetries"])
     .index("by_project_activity", ["projectId", "workStatus", "deletedAt", "projectActivityId"])
+    .index("by_project_last_turn", ["projectId", "deletedAt", "lastTurnFinishedAt"])
     .index("by_project_workStatus_deleted_retries", [
       "projectId",
       "workStatus",

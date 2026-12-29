@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { assertMessageReadAccess, authQuery } from "../functions";
+import { assertMessageReadAccess, scopedListQuery } from "../functions";
 import { chatHtmlRenderFields, messageFields } from "../validators";
 import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
 import { chatEntityKindValidator } from "../_validators/enums";
@@ -44,7 +44,7 @@ export const create = internalMutation({
   },
 });
 
-export const listByParent = authQuery({
+export const listByParent = scopedListQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(renderValidator),
   handler: async (ctx, args) => {
@@ -56,7 +56,7 @@ export const listByParent = authQuery({
   },
 });
 
-export const getHtml = authQuery({
+export const getHtml = scopedListQuery({
   args: { renderId: v.id("chatHtmlRenders") },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {

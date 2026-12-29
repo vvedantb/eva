@@ -11,7 +11,7 @@ import {
   internalAuthMutation,
   getRepoWithAccess,
   hasTeamAccess,
-  authQuery,
+  scopedListQuery,
 } from "../functions";
 import { envVarRequestFields, messageFields } from "../validators";
 import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
@@ -52,7 +52,7 @@ export const create = internalMutation({
   },
 });
 
-export const listByParent = authQuery({
+export const listByParent = scopedListQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(requestValidator),
   handler: async (ctx, args) => {

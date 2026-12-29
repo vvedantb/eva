@@ -3,7 +3,7 @@ import { v, type Infer } from "convex/values";
 import type { StorageReader } from "convex/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
-import { authQuery, hasTeamAccess, userCanAccessRepo } from "../functions";
+import { authQuery, hasTeamAccess, scopedListQuery, userCanAccessRepo } from "../functions";
 import {
   findReposByOwnerAndName,
   findSiblingRepos,
@@ -68,7 +68,7 @@ export const listWithComputers = authQuery({
     await attachLogoUrls(ctx.storage, await gatherAppsAndComputers(ctx.db, ctx.userId, false)),
 });
 
-export const listActiveSessionStarters = authQuery({
+export const listActiveSessionStarters = scopedListQuery({
   args: {},
   returns: v.array(
     v.object({
@@ -77,10 +77,12 @@ export const listActiveSessionStarters = authQuery({
     }),
   ),
   handler: async (ctx) => {
-    const repos = await gatherAppsAndComputers(ctx.db, ctx.userId, false);
+    const repoIds = ctx.person && ctx.scope
+      ? ctx.scope.repoIds
+      : (await gatherAppsAndComputers(ctx.db, ctx.userId, false)).map(repo => repo._id);
     const perRepo = await Promise.all(
-      repos.map(async (repo) => {
-        const sessions = await activeStandaloneSessions(ctx.db, repo._id).take(64);
+      repoIds.map(async repoId => {
+        const sessions = await activeStandaloneSessions(ctx.db, repoId).take(64);
         return sessions.map(({ userId, createdBy }) => ({ userId, createdBy }));
       }),
     );

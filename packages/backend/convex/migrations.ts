@@ -1,9 +1,10 @@
 import { internal } from "./_generated/api";
-import { pagedReader } from "./_shared/readLimits";
+import { pagedReader, WIDE_LIMIT } from "./_shared/readLimits";
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { storeRunActivity } from "./_automations/helpers";
 import { storeActivity } from "./_messages/activityLog";
+import { recentProjectChats } from "./chatRecaps";
 import { repoTaskTags, seedRepoTaskTags } from "./_agentTasks/boardTags";
 import { projectActivityFor } from "./_agentTasks/closeTimes";
 import { latestAutomationRun, runBadge, unreadRun } from "./_automations/runStatus";
@@ -133,14 +134,42 @@ export const foldRecentRunActivity = internalMutation({
   },
 });
 
-/** One bounded page for chats still open at rollout. Cold history stays inline. */
+/** A recent visit can reopen an old conversation whose replies predate activity folding. */
+export const foldVisitedChats = internalMutation({
+  args: { since: v.number() },
+  returns: v.number(),
+  handler: async (ctx, { since }) => {
+    const reads = await ctx.db.query("chatReads").order("desc").take(WIDE_LIMIT);
+    const visited = reads
+      .filter(row => Math.max(row.lastReadAt, row.lastVisitedAt ?? 0) >= since)
+      .map(row => ctx.db.normalizeId("sessionChats", row.parentId))
+      .filter(id => id !== null);
+    const direct = [...new Set(visited)].slice(0, 200);
+    const projects = await Promise.all(direct.map(async id => {
+      const chat = await ctx.db.get(id);
+      return chat ? (await ctx.db.get(chat.sessionId))?.coordinatorOf : undefined;
+    }));
+    const projectIds = [...new Set(projects.filter(id => id !== undefined))].slice(0, 10);
+    const children = await Promise.all(projectIds.map(id => recentProjectChats(ctx.db, id, 0)));
+    const chats = [...new Set([...direct, ...children.flat().map(chat => chat.parentId)])].slice(0, 200);
+    await Promise.all(chats.map((parentId, i) =>
+      ctx.scheduler.runAfter(i * 150, internal.migrations.foldRecentActivity, { parentId }),
+    ));
+    return chats.length;
+  },
+});
+
+/** One bounded page per chat, or the newest messages across the deployment. */
 export const foldRecentActivity = internalMutation({
-  args: {},
+  args: { parentId: v.optional(v.id("sessionChats")) },
   returns: v.object({ scanned: v.number(), folded: v.number() }),
-  handler: async ({ db }) => {
-    const { page } = await db.query("messages").order("desc").paginate({
+  handler: async ({ db }, { parentId }) => {
+    const rows = parentId
+      ? db.query("messages").withIndex("by_parent_and_role", q => q.eq("parentId", parentId).eq("role", "assistant"))
+      : db.query("messages");
+    const { page } = await rows.order("desc").paginate({
       cursor: null,
-      numItems: 250,
+      numItems: parentId ? 20 : 250,
       maximumBytesRead: 4_000_000,
     });
     let folded = 0;

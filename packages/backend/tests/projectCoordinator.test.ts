@@ -83,6 +83,27 @@ const ask = (f: Fixture, sessionId: Id<"sessions">, text: string) =>
 const reports = (f: Fixture) =>
   f.asUser.query(api.projects.listTaskReports, { projectId: f.projectId });
 
+test("reports follow current task visibility and project membership", async () => {
+  const f = await fixture();
+  const other = await f.t.run(async ({ db }) => {
+    const other = await db.insert("users", { clerkId: "other" });
+    for (const sessionId of [f.a, f.b, f.a]) {
+      await db.insert("projectTaskReports", {
+        projectId: f.projectId, sessionId, kind: "ask", state: "open", text: "Question", createdAt: 10,
+      });
+    }
+    return other;
+  });
+  expect((await reports(f)).map(row => row.sessionId)).toEqual([f.a, f.b, f.a]);
+  await f.t.run(async ({ db }) => {
+    await db.patch(f.b, { deletedAt: 20 });
+    await db.patch(f.a, { workStatus: "draft", createdBy: other });
+  });
+  expect(await reports(f)).toEqual([]);
+  await f.t.run(({ db }) => db.patch(f.a, { workStatus: "in_progress", projectId: undefined }));
+  expect(await reports(f)).toEqual([]);
+}, TIMEOUT_MS);
+
 const wakes = (f: Fixture) =>
   f.t.run((ctx) =>
     ctx.db

@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import {
   assertMessageParentAccess,
   assertMessageReadAccess,
-  authQuery,
+  scopedListQuery,
   authMutation,
 } from "./functions";
 import { messageFields, variationValidator } from "./validators";
@@ -269,7 +269,7 @@ async function resolveMessageUrls(
  * Task event lines (`taskEvent`) are not here: `listTaskEvents` serves them.
  * See `useChatTranscript` in the web app.
  */
-export const listByParent = authQuery({
+export const listByParent = scopedListQuery({
   args: {
     parentId: parentIdValidator,
     tail: v.optional(v.number()),
@@ -281,7 +281,8 @@ export const listByParent = authQuery({
   handler: async (ctx, args) => {
     await assertMessageReadAccess(ctx, args.parentId);
     const messages = await resolveMessageUrls(ctx, args.parentId, messageRange(args));
-    const showsSteps = resolveExperimentalFlags(ctx.viewer).claudeStyleActivity;
+    const showsSteps = messages.some(message => message.activityLog || message.foldedActivity)
+      && resolveExperimentalFlags(await ctx.db.get(ctx.userId)).claudeStyleActivity;
     return Promise.all(messages.map(async ({ foldedActivity, ...message }) => ({
       ...message,
       ...await transcriptActivity(ctx.db, { ...message, foldedActivity }, showsSteps),
@@ -297,7 +298,7 @@ export const listByParent = authQuery({
  * (`@eva/shared/taskEvents`). A migrated event keeps its original time while
  * its row is new, so this is the only order that puts it where it happened.
  */
-export const listTaskEvents = authQuery({
+export const listTaskEvents = scopedListQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(taskEventRowValidator),
   handler: async (ctx, args) => {
@@ -311,7 +312,7 @@ export const listTaskEvents = authQuery({
  * A chat's thread roots in transcript order, for the thread panel's previous
  * and next: only roots carry `lastReplyAt`, so the index skips every other row.
  */
-export const listThreadRoots = authQuery({
+export const listThreadRoots = scopedListQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(v.id("messages")),
   handler: async (ctx, args) => {
@@ -445,7 +446,7 @@ async function commentsOfRoots(
  * The chat's messages that have replies, latest reply first. A preview
  * comment comes with its full comment, so it shows as in the drawer.
  */
-export const listThreadSummaries = authQuery({
+export const listThreadSummaries = scopedListQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(threadSummaryValidator),
   handler: async (ctx, args) => {
@@ -501,7 +502,7 @@ export const listThreadSummaries = authQuery({
  * thread" (or "has a question") with the root's first words instead of a
  * running bubble, and her question card moves to the thread.
  */
-export const openThreadTurn = authQuery({
+export const openThreadTurn = scopedListQuery({
   args: { parentId: parentIdValidator },
   returns: v.union(
     v.null(),
@@ -542,7 +543,7 @@ export const openThreadTurn = authQuery({
  * if history sits above its live rows. Reads one row plus any task event
  * lines above it, which `listByParent` leaves out too.
  */
-export const hasMessagesBefore = authQuery({
+export const hasMessagesBefore = scopedListQuery({
   args: { parentId: parentIdValidator, before: v.number() },
   returns: v.boolean(),
   handler: async (ctx, args) => {
@@ -567,7 +568,7 @@ const SEARCH_HIT_LIMIT = 50;
  * finds "authentication"; "thenticat" finds nothing). Hits come by
  * relevance, so the oldest of the top `SEARCH_HIT_LIMIT` is returned.
  */
-export const searchOlderByParent = authQuery({
+export const searchOlderByParent = scopedListQuery({
   args: { parentId: parentIdValidator, query: v.string(), before: v.number() },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
@@ -602,7 +603,7 @@ export const searchOlderByParent = authQuery({
  * history. Null when the id is unknown (an optimistic row), belongs to another
  * chat, or cannot be forked (`collectForkPrefix`).
  */
-export const forkPrefixByParent = authQuery({
+export const forkPrefixByParent = scopedListQuery({
   args: { parentId: parentIdValidator, throughMessageId: v.string() },
   returns: v.union(
     v.object({
@@ -656,7 +657,7 @@ export const forkPrefixByParent = authQuery({
  * composer's up-arrow recall. Reads through `by_parent_and_role`, so it never
  * touches the assistant rows that carry the heavy activity logs.
  */
-export const listUserMessagesByParent = authQuery({
+export const listUserMessagesByParent = scopedListQuery({
   args: { parentId: parentIdValidator },
   returns: v.array(
     v.object({
@@ -697,7 +698,7 @@ export const listUserMessagesByParent = authQuery({
  * client-minted ids; `normalizeId` rejects those the same way it rejects a
  * deleted row, so the caller gets `null` rather than an argument error.
  */
-export const activityLogById = authQuery({
+export const activityLogById = scopedListQuery({
   args: { messageId: v.string() },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {

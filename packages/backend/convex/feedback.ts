@@ -1,7 +1,7 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type QueryCtx } from "./_generated/server";
-import { assertMessageParentAccess, assertMessageReadAccess, authMutation, authQuery } from "./functions";
+import { assertMessageParentAccess, assertMessageReadAccess, authMutation, authQuery, scopedListQuery } from "./functions";
 import {
   feedbackChatFields,
   feedbackSentimentValidator,
@@ -63,7 +63,7 @@ function cleanComment(comment: string | undefined): string | undefined {
 }
 
 /** Every feedback row in one chat, for the transcript to place under its turn. */
-export const listForChat = authQuery({
+export const listForChat = scopedListQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(feedbackChatRowValidator),
   handler: async (ctx, args) => {

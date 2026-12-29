@@ -225,7 +225,7 @@ export const anchorToChat = internalMutation({
  * The docs the agent made in one chat thread, for its inline cards. Light rows
  * only: a card loads the body when the user opens it.
  */
-export const listForChat = authQuery({
+export const listForChat = scopedListQuery({
   args: { parentId: messageFields.parentId },
   returns: v.array(
     v.object({

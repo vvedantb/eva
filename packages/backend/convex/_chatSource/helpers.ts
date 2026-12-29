@@ -47,16 +47,9 @@ export async function chatSourceFieldsForEntityId(
   entityId: string,
 ): Promise<ChatSourceStoredFields | null> {
   const sessionChatId = db.normalizeId("sessionChats", entityId);
-  if (sessionChatId) {
-    const chat = await db.get(sessionChatId);
-    const session = chat ? await db.get(chat.sessionId) : null;
-    if (!chat || !session) return null;
-    return chatSourceFieldsForEntityId(
-      db,
-      String(coordinatorProjectId(session) ?? session._id),
-    );
-  }
-  const sessionId = db.normalizeId("sessions", entityId);
+  const sessionId = sessionChatId
+    ? (await db.get(sessionChatId))?.sessionId
+    : db.normalizeId("sessions", entityId);
   if (sessionId) {
     const session = await db.get(sessionId);
     if (!session) return null;

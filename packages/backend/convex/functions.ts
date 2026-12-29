@@ -21,7 +21,7 @@ import {
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { requireCurrentUserId, userAuth } from "./_auth/currentUser";
-import { isPersonCalling, isSandboxIdentity } from "./_auth/sandboxIdentity";
+import { isSandboxIdentity } from "./_auth/sandboxIdentity";
 import { readerFor, writerFor } from "./_auth/computerControl";
 import { assertNotInMaintenance } from "./maintenance";
 import type {
@@ -35,6 +35,7 @@ import { cancelTaskRunSchedule } from "./_agentTasks/runState";
 import { readProjectWorkSessions } from "./_agentTasks/workSessions";
 import {
   loadWorkSession,
+  loadWorkSessions,
   type WorkSession,
 } from "./_sessions/record";
 
@@ -188,9 +189,10 @@ export async function hasSessionAccess(
   db: GenericDatabaseReader<DataModel>,
   session: PrivacyFields & Pick<Doc<"sessions">, "repoId">,
   userId: Id<"users">,
+  canAccessRepo = (repoId: Id<"githubRepos">) => hasRepoAccess(db, repoId, userId),
 ): Promise<boolean> {
   if (isPrivateToSomeoneElse(session, userId)) return false;
-  return hasRepoAccess(db, session.repoId, userId);
+  return canAccessRepo(session.repoId);
 }
 
 /** `hasSessionAccess` from a chat. The chat's own user started its session, so only others need the session read. */
@@ -198,10 +200,11 @@ export async function hasSessionChatAccess(
   db: GenericDatabaseReader<DataModel>,
   chat: Pick<Doc<"sessionChats">, "sessionId" | "repoId" | "userId">,
   userId: Id<"users">,
+  canAccessRepo = (repoId: Id<"githubRepos">) => hasRepoAccess(db, repoId, userId),
 ): Promise<boolean> {
-  if (chat.userId === userId) return hasRepoAccess(db, chat.repoId, userId);
+  if (chat.userId === userId) return canAccessRepo(chat.repoId);
   const session = await db.get(chat.sessionId);
-  return session !== null && (await hasSessionAccess(db, session, userId));
+  return session !== null && (await hasSessionAccess(db, session, userId, canAccessRepo));
 }
 
 /** Whether the user may act in a chat, from any row that a message or question hangs on. */
@@ -248,9 +251,14 @@ export async function listProjectTaskRows(
   projectId: Id<"projects">,
   userId: Id<"users">,
   deleted: boolean | "all" = false,
+  sessionIds?: readonly Id<"sessions">[],
 ): Promise<Array<{ session: WorkSession; canAccess: boolean }>> {
-  const sessions = (await readProjectWorkSessions(db, projectId)).filter(
+  const candidates = sessionIds
+    ? await loadWorkSessions(db, [...new Set(sessionIds)])
+    : await readProjectWorkSessions(db, projectId);
+  const sessions = candidates.filter(
     (session) =>
+      session.projectId === projectId &&
       (deleted === "all" || (session.deletedAt !== undefined) === deleted) &&
       isTaskVisibleTo(session, userId),
   );
@@ -305,16 +313,16 @@ export async function getSessionWithAccess(
 /** A person's chat reads can use the owner on the chat. Sandbox reads
  * still load the session through its row-level access rules. */
 export async function assertMessageReadAccess(
-  ctx: QueryCtx & { userId: Id<"users"> },
+  ctx: ScopedListCtx,
   parentId: Id<"sessionChats"> | Id<"sessions"> | Id<"projects">,
 ): Promise<void> {
   const chatId = ctx.db.normalizeId("sessionChats", parentId);
-  if (!chatId || !(await isPersonCalling(ctx))) {
+  if (!chatId || !ctx.person) {
     return assertMessageParentAccess(ctx.db, parentId, ctx.userId);
   }
   const chat = await ctx.db.get(chatId);
   if (!chat) throw new Error("Chat not found");
-  if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId))) {
+  if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId, ctx.canAccessRepo))) {
     throw new Error("Not authorized");
   }
 }
@@ -484,11 +492,7 @@ export const authAction = customAction(action, customCtx(async (ctx) => {
   return await actionCaller(ctx);
 }));
 
-/**
- * Keeps live lists independent of unrelated profile changes. Clerk rebindings
- * synchronously remove the scope row; a missing row falls back to normal auth.
- */
-export const scopedListQuery = customQuery(query, customCtx(async (ctx) => {
+async function listCaller(ctx: QueryCtx) {
   assertNotInMaintenance();
   const identity = await ctx.auth.getUserIdentity();
   const scope = identity?.subject
@@ -500,7 +504,12 @@ export const scopedListQuery = customQuery(query, customCtx(async (ctx) => {
   const canAccessRepo = async (repoId: Id<"githubRepos">) =>
     (person && scope?.repoIds.includes(repoId)) || hasRepoAccess(db, repoId, userId);
   return { db, userId, scope, person, canAccessRepo };
-}));
+}
+
+export type ScopedListCtx = QueryCtx & Awaited<ReturnType<typeof listCaller>>;
+
+/** Clerk rebindings and permission changes remove the scope synchronously. Missing scopes use live authorization. */
+export const scopedListQuery = customQuery(query, customCtx(listCaller));
 
 /**
  * Internal authenticated wrappers — same as the public ones but on the

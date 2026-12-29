@@ -7,7 +7,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { authQuery, hasRepoAccess, hasSessionChatAccess, scopedListQuery } from "./functions";
+import { hasSessionChatAccess, scopedListQuery, type ScopedListCtx } from "./functions";
 import { storeActivity } from "./_messages/activityLog";
 import { cancelledMessageOutcome } from "./_chat/cancelledMessage";
 import {
@@ -289,8 +289,7 @@ function parseStreamOwner(
 }
 
 async function canReadStream(
-  db: QueryCtx["db"],
-  userId: Id<"users">,
+  { db, userId, canAccessRepo }: ScopedListCtx,
   entityId: string,
 ): Promise<boolean> {
   const owner = parseStreamOwner(db, entityId);
@@ -302,18 +301,18 @@ async function canReadStream(
       );
     case "sessionChat": {
       const chat = await db.get(owner.chatId);
-      return chat !== null && (await hasSessionChatAccess(db, chat, userId));
+      return chat !== null && (await hasSessionChatAccess(db, chat, userId, canAccessRepo));
     }
     case "doc":
       return (await findDocWithAccess(db, owner.docId, userId)) !== null;
     case "report": {
       const report = await db.get(owner.reportId);
       const doc = report ? await db.get(report.docId) : null;
-      return doc !== null && (await hasRepoAccess(db, doc.repoId, userId));
+      return doc !== null && (await canAccessRepo(doc.repoId));
     }
     case "automationRun": {
       const run = await db.get(owner.runId);
-      return run !== null && (await hasRepoAccess(db, run.repoId, userId));
+      return run !== null && (await canAccessRepo(run.repoId));
     }
   }
 }
@@ -324,11 +323,11 @@ async function canReadStream(
  * stays open subscribes through `live` and `steps` instead: this one sends the
  * whole turn again on every change.
  */
-export const get = authQuery({
+export const get = scopedListQuery({
   args: { entityId: v.string() },
   returns: activityStateValidator,
   handler: async (ctx, args) =>
-    (await canReadStream(ctx.db, ctx.userId, args.entityId))
+    (await canReadStream(ctx, args.entityId))
       ? readStreamingActivity(ctx, args.entityId)
       : null,
 });
@@ -351,7 +350,7 @@ export const live = scopedListQuery({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    if (!(await canReadStream(ctx.db, ctx.userId, args.entityId))) return null;
+    if (!(await canReadStream(ctx, args.entityId))) return null;
     const streaming = await findStreamingRow(ctx.db, args.entityId);
     if (!streaming) return null;
     const chunks = await activityChunkRefs(ctx.db, streaming);
@@ -371,7 +370,7 @@ export const steps = scopedListQuery({
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const chunk = await ctx.db.get(args.chunkId);
-    if (!chunk || !(await canReadStream(ctx.db, ctx.userId, chunk.entityId))) {
+    if (!chunk || !(await canReadStream(ctx, chunk.entityId))) {
       return null;
     }
     return chunk.steps;

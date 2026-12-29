@@ -74,6 +74,58 @@ async function fixture() {
 }
 
 describe("session reads go through its chats", () => {
+  test("a project recap picks the most recent live tasks, breaking ties by task number", async () => {
+    const { t, userId, repoId, sessionId, mainChatId } = await fixture();
+    const { recapId, ids } = await t.run(async ({ db }) => {
+      const projectId = await db.insert("projects", { repoId, userId, title: "Project", rawInput: "" });
+      await db.patch(sessionId, { coordinatorOf: projectId, workStatus: undefined });
+      const ids = [];
+      for (let numId = 1; numId <= 23; numId++) {
+        const childId = await db.insert("sessions", {
+          repoId, userId, projectId, title: "Task", numId, status: "closed", workStatus: "done",
+          lastTurnFinishedAt: numId <= 3 ? 100 : 200,
+          deletedAt: numId === 23 ? 300 : undefined,
+        });
+        await db.insert("sessionChats", { sessionId: childId, userId, repoId });
+        ids.push(childId);
+      }
+      const recapId = await db.insert("chatRecaps", {
+        parentId: mainChatId, userId, kind: "full", since: 0, createdAt: 400,
+      });
+      return { recapId, ids };
+    });
+    const context = () => t.query(internal.chatRecaps.recapContext, { recapId });
+    expect((await context())?.allowedIds).toEqual([...ids.slice(3, 22), ids[0]]);
+    await t.run(({ db }) => db.patch(recapId, { kind: "away", since: 100 }));
+    expect((await context())?.allowedIds).toEqual(ids.slice(3, 22));
+  }, TIMEOUT_MS);
+
+  test("folding an old reply preserves its transcript, expanded log and access checks", async () => {
+    const f = await fixture();
+    const parentId = f.mainChatId;
+    const activityLog = JSON.stringify([{ type: "bash", output: { text: "result".repeat(2000) } }]);
+    const messageId = await f.t.run(async ({ db }) => {
+      await db.insert("inboxScopes", { clerkId: CLERK_ID, userId: f.userId, repoIds: [f.repoId], emails: [] });
+      return db.insert("messages", {
+        parentId, role: "assistant", content: "Ran tests", timestamp: 5000, finishedAt: 6000, activityLog,
+      });
+    });
+    const list = () => f.asUser.query(api.messages.listByParent, { parentId });
+    const before = await list();
+    const fold = () => f.t.mutation(internal.migrations.foldRecentActivity, { parentId });
+    expect((await fold()).folded).toBe(1);
+    expect((await fold()).folded).toBe(0);
+    expect(await list()).toEqual(before);
+    expect(await f.asUser.query(api.messages.activityLogById, { messageId })).toBe(activityLog);
+    await f.t.run(async ({ db }) => {
+      const userId = await db.insert("users", { clerkId: "outsider" });
+      await db.insert("inboxScopes", { clerkId: "outsider", userId, repoIds: [], emails: [] });
+    });
+    const outsider = f.t.withIdentity({ subject: "outsider" });
+    await expect(outsider.query(api.messages.listByParent, { parentId })).rejects.toThrow("Not authorized");
+    await expect(outsider.query(api.messages.activityLogById, { messageId })).rejects.toThrow("Not authorized");
+  }, TIMEOUT_MS);
+
   test(
     "title regeneration reads the Main chat",
     async () => {

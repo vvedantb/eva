@@ -10,7 +10,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
   authQuery,
   getProjectWithAccess,
-  listProjectTasksForUser,
+  listProjectTaskRows,
   normalizeIdOrThrow,
 } from "../functions";
 import { projectTaskReportFields } from "../validators";
@@ -320,18 +320,16 @@ export const listTaskReports = authQuery({
   returns: v.array(reportValidator),
   handler: async (ctx, args) => {
     await getProjectWithAccess(ctx.db, args.projectId, ctx.userId);
-    const visible = new Set(
-      (await listProjectTasksForUser(ctx.db, args.projectId, ctx.userId)).map(
-        (session) => String(session._id),
-      ),
-    );
     const rows = await ctx.db
       .query("projectTaskReports")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
       .order("desc")
       .take(LIST_LIMIT);
+    const sessionIds = rows.flatMap(row => row.sessionId ? [row.sessionId] : []);
+    const tasks = await listProjectTaskRows(ctx.db, args.projectId, ctx.userId, false, sessionIds);
+    const visible = new Set(tasks.filter(task => task.canAccess).map(task => task.session._id));
     return rows.filter(
-      (row) => row.sessionId !== undefined && visible.has(String(row.sessionId)),
+      (row) => row.sessionId !== undefined && visible.has(row.sessionId),
     );
   },
 });
