@@ -47,7 +47,7 @@ export function toDocListItem(doc: Doc<"docs">) {
 
 export function documentEntry(doc: Doc<"docs">) {
   const { sourceKind, sourceSessionId, sourceProjectId } = doc;
-  return { item: toDocListItem(doc), sourceKind, sourceSessionId, sourceProjectId };
+  return { documentCreatedAt: doc._creationTime, item: toDocListItem(doc), sourceKind, sourceSessionId, sourceProjectId };
 }
 
 export async function syncDocumentEntry(db: DatabaseWriter, doc: Doc<"docs">) {

@@ -445,9 +445,10 @@ const schema = defineSchema({
     .index("by_entity_answered_created", ["entityId", "answeredAt", "createdAt"])
     .index("by_entity_tool", ["entityId", "toolUseId"]),
   documentListEntries: defineTable({
+    documentCreatedAt: v.number(),
     item: v.object(docListItemFields),
     ...chatSourceFields,
-  }).index("by_repo_created", ["item.repoId", "item._creationTime"]),
+  }).index("by_repo_created", ["item.repoId", "documentCreatedAt"]),
   docs: defineTable(docFields)
     .index("by_kind_deleted_entry", ["kind", "deletedAt", "listEntryId"])
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })

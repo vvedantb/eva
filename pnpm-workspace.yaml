@@ -7,10 +7,6 @@ minimumReleaseAgeExclude:
   # permanent: first-party packages
   - "@vvedantb/*"
 
-  # oxlint 1.99.0 published 2026-12-21. drop after 2026-12-28
-  - oxlint
-  - "@oxlint/*"
-
   # vgpu 0.7.1 published 2026-12-22. drop after 2026-12-29
   - vgpu
   - "@vgpu/*"

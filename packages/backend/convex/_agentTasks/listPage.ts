@@ -83,7 +83,6 @@ function filterable(session: Task, lastRunStartedAt?: number) {
   };
 }
 
-/** A chat on a computer is on the Board only once Done, and only for its owner. */
 function onViewersBoard(session: Task, args: ColumnArgs): boolean {
   return session.computerId === undefined || (args.column === "done" && !isPrivateToSomeoneElse(session, args.viewerId));
 }
