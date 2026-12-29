@@ -1250,6 +1250,9 @@ export const messageFields = {
   credentialAccountId: v.optional(v.id("userProviderAccounts")),
   model: v.optional(aiModelValidator),
   reasoningLevel: v.optional(reasoningLevelValidator),
+  runTraits: v.optional(
+    v.object({ thinkingEnabled: v.boolean(), use1mContext: v.boolean(), fastMode: v.boolean() }),
+  ),
   sentViaOrchestrator: v.optional(v.boolean()),
   systemSender: v.optional(systemSenderValidator),
   coordinatorLink: v.optional(coordinatorLinkValidator),

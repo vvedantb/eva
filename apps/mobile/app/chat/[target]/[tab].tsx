@@ -27,7 +27,8 @@ import {
   visibleChatMessages,
   findBubbleGroups,
   findUpdateFolds,
-  findModelSwitchLines,
+  findChatSwitchLines,
+  type ChatSwitchLine,
   foldDividerRow,
   type TaskThread,
   isSystemSentMessage,
@@ -294,11 +295,11 @@ export default function ChatScreen() {
   const updateFolds = findUpdateFolds(visible);
   const shownRows = visible.filter((message) => !updateFolds.hidden.has(message._id));
   const taskEvents = placeTaskEvents(shownRows, taskEventRows ?? [], transcript.hasOlder);
-  const modelSwitchLines = simpleChatActivity ? new Map<string, string>() : findModelSwitchLines(visible);
+  const switchLines = simpleChatActivity ? new Map<string, ChatSwitchLine[]>() : findChatSwitchLines(visible);
   const bubbleGroups = findBubbleGroups(visible, {
     currentUserId: me ?? undefined,
     assistantBubbles: chat.project !== undefined,
-    breaksBefore: new Set([...dividerIds, ...taskEvents.breaksBefore, ...modelSwitchLines.keys()]),
+    breaksBefore: new Set([...dividerIds, ...taskEvents.breaksBefore, ...switchLines.keys()]),
   });
   const newestFirst = [...visible].reverse();
   const transcriptLoading = parentId !== undefined && (messages === undefined || cardsLoading || feedbackRows === undefined || teammates.loading);
@@ -610,7 +611,7 @@ export default function ChatScreen() {
                 teammate={fromTeammate && message.userId ? teammates.byId.get(message.userId) : undefined}
                 live={message._id === liveReplyId ? streamingEntityId : undefined}
                 turn={message.role === "assistant" ? precedingUserTurns.get(message._id) : undefined}
-                modelSwitchLine={modelSwitchLines.get(message._id)}
+                switchLines={switchLines.get(message._id)}
                 menuFor={menuFor}
                 reactions={reactionsFor(message)}
                 cards={cards.byMessageId.get(message._id)}
@@ -1046,7 +1047,7 @@ function ChatMessageRow({
   teammate,
   live,
   turn,
-  modelSwitchLine,
+  switchLines,
   menuFor,
   reactions,
   cards,
@@ -1074,7 +1075,7 @@ function ChatMessageRow({
   live: string | undefined;
   onRetryTurn?: () => void;
   turn: ComponentProps<typeof MessageDetails>["turn"];
-  modelSwitchLine: string | undefined;
+  switchLines: ChatSwitchLine[] | undefined;
   menuFor: (messageId: string) => MessageMenu;
   reactions: MessageReactionControl | undefined;
   cards: readonly InlineCard[] | undefined;
@@ -1193,7 +1194,7 @@ function ChatMessageRow({
     >
       {dayRow ? <DayDivider timestamp={dayRow.timestamp} /> : null}
       {newStart ? <NewDivider /> : null}
-      {modelSwitchLine ? <SystemAlertRow content={modelSwitchLine} timestamp={message.timestamp} /> : null}
+      {switchLines?.map((line) => <SystemAlertRow key={line.text} content={line.text} timestamp={message.timestamp} />)}
       <Message
         from={message.role}
         className={message.role === "user" || evaTeammate ? (evaBubble ? "max-w-[70%] gap-0.5" : "gap-0.5") : "max-w-full gap-0.5"}

@@ -21,6 +21,7 @@ interface SystemAlertMessageProps {
   alertTone?: "warning";
   timestamp?: number;
   handoff?: Doc<"messages">["handoff"];
+  pii?: boolean;
 }
 
 const TONES = {
@@ -56,6 +57,7 @@ export function SystemAlertMessage({
   alertTone,
   timestamp,
   handoff,
+  pii,
 }: SystemAlertMessageProps) {
   const [showError, setShowError] = useState(false);
   const tone =
@@ -80,7 +82,7 @@ export function SystemAlertMessage({
             className={cn("-mr-1.5 shrink-0", tone.color)}
           />
         )}
-        <span className="text-xs font-medium text-muted-foreground min-w-0 truncate">
+        <span data-pii={pii || undefined} className="text-xs font-medium text-muted-foreground min-w-0 truncate">
           {handoff ? (
             <>
               Handed off from <HandoffModel model={handoff.from} /> to{" "}

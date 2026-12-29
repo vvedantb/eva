@@ -1,15 +1,17 @@
 import type { Infer } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
-import type { taskEventValidator } from "../validators";
+import type { prOwnerValidator, taskEventValidator } from "../validators";
+import type { ChatParentId } from "../_validators/tableFields";
+import { resolveChatParent } from "../_chat/chatParent";
 import { findMainChat } from "../_sessionChats/helpers";
 import { shouldCoalesceTaskEvent } from "./taskEventCoalesce";
 
 type TaskEvent = Infer<typeof taskEventValidator>;
+type PrOwner = Infer<typeof prOwnerValidator>;
 
 export type TaskEventSource =
   | { kind: "person"; userId: Id<"users"> }
-  | { kind: "pr" }
   | { kind: "auto" };
 
 export type TaskFieldChange = {
@@ -39,7 +41,7 @@ function taskEventOf(
 
 async function insertTaskEvent(
   ctx: MutationCtx,
-  chatId: Id<"sessionChats">,
+  chatId: ChatParentId,
   taskEvent: TaskEvent,
   timestamp: number,
 ): Promise<void> {
@@ -50,6 +52,22 @@ async function insertTaskEvent(
     timestamp,
     taskEvent,
   });
+}
+
+/** Writes "PR #12 merged" into the chat that owns the PR. Each step keeps its own line. */
+export async function logPrEvent(
+  ctx: MutationCtx,
+  owner: PrOwner,
+  prNumber: number,
+  change: "opened" | "reopened" | "merged" | "closed",
+): Promise<void> {
+  const chatId = await resolveChatParent(
+    ctx.db,
+    owner.kind,
+    owner.kind === "session" ? owner.sessionId : owner.projectId,
+  );
+  if (chatId === null) return;
+  await insertTaskEvent(ctx, chatId, { field: "pr", oldValue: `#${prNumber}`, newValue: change }, Date.now());
 }
 
 /** Writes a record change into the session's main chat, folding quick repeats by one person. */

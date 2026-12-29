@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { findModelSwitchLines } from "./modelSwitch";
+import { findChatSwitchLines } from "./modelSwitch";
 
-type Sent = Parameters<typeof findModelSwitchLines>[0][number];
+type Sent = Parameters<typeof findChatSwitchLines>[0][number];
 
 const sent = (_id: string, model?: Sent["model"], reasoningLevel?: Sent["reasoningLevel"]): Sent => ({
   _id,
@@ -10,9 +10,11 @@ const sent = (_id: string, model?: Sent["model"], reasoningLevel?: Sent["reasoni
   reasoningLevel,
 });
 const linesOf = (messages: Sent[]) =>
-  Object.fromEntries(findModelSwitchLines(messages));
+  Object.fromEntries(
+    [...findChatSwitchLines(messages)].map(([id, lines]) => [id, lines.map((line) => line.text).join("; ")]),
+  );
 
-describe("findModelSwitchLines", () => {
+describe("findChatSwitchLines", () => {
   test("names only what changed", () => {
     expect(
       linesOf([
@@ -72,5 +74,46 @@ describe("findModelSwitchLines", () => {
         sent("after", "claude:sonnet", "high"),
       ]),
     ).toEqual({ after: "Model changed from Opus to Sonnet" });
+  });
+
+  test("names a toggle only when both models offer it and both rows recorded it", () => {
+    const off = { thinkingEnabled: true, use1mContext: false, fastMode: false };
+    const run = (id: string, model: Sent["model"], runTraits?: Sent["runTraits"]) => ({
+      ...sent(id, model, "high"),
+      runTraits,
+    });
+    expect(
+      linesOf([
+        run("legacy", "claude:sonnet"),
+        run("first", "claude:sonnet", off),
+        run("big", "claude:sonnet", { ...off, use1mContext: true }),
+        run("haiku", "claude:haiku", off),
+        run("quiet", "claude:haiku", { ...off, thinkingEnabled: false }),
+      ]),
+    ).toEqual({
+      big: "1M context turned on",
+      haiku: "Model changed from Sonnet to Haiku",
+      quiet: "Thinking turned off",
+    });
+  });
+
+  test("names an AI account switch", () => {
+    const run = (id: string, credentialAccountId: string | undefined, credentialSourceLabel: string) => ({
+      ...sent(id, "claude:opus"),
+      credentialAccountId,
+      credentialSourceLabel,
+    });
+    expect(
+      linesOf([
+        run("team", undefined, "Team"),
+        run("own", "a1", "Priya"),
+        run("same", "a1", "Priya"),
+        run("older-row", undefined, "Priya"),
+        run("second", "a2", "Priya"),
+      ]),
+    ).toEqual({
+      own: "AI account changed from Team to Priya",
+      second: "Switched to another of Priya's AI accounts",
+    });
   });
 });

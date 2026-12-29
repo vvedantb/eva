@@ -14,6 +14,7 @@ import type * as _agentJobs_owner from "../_agentJobs/owner.js";
 import type * as _agentJobs_runOneShotAgent from "../_agentJobs/runOneShotAgent.js";
 import type * as _agentJobs_slot from "../_agentJobs/slot.js";
 import type * as _agentJobs_staleDoc from "../_agentJobs/staleDoc.js";
+import type * as _agentTasks_boardCounts from "../_agentTasks/boardCounts.js";
 import type * as _agentTasks_boardTags from "../_agentTasks/boardTags.js";
 import type * as _agentTasks_closeTimes from "../_agentTasks/closeTimes.js";
 import type * as _agentTasks_drafts from "../_agentTasks/drafts.js";
@@ -738,6 +739,7 @@ declare const fullApi: ApiFromModules<{
   "_agentJobs/runOneShotAgent": typeof _agentJobs_runOneShotAgent;
   "_agentJobs/slot": typeof _agentJobs_slot;
   "_agentJobs/staleDoc": typeof _agentJobs_staleDoc;
+  "_agentTasks/boardCounts": typeof _agentTasks_boardCounts;
   "_agentTasks/boardTags": typeof _agentTasks_boardTags;
   "_agentTasks/closeTimes": typeof _agentTasks_closeTimes;
   "_agentTasks/drafts": typeof _agentTasks_drafts;

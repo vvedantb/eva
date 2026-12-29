@@ -57,7 +57,8 @@ import {
   hasInlineRetry,
   placeChatUiPanels,
   SANDBOX_CHAT_COPY,
-  findModelSwitchLines,
+  findChatSwitchLines,
+  type ChatSwitchLine,
 } from "@eva/shared";
 import { tokenizedToDisplayText } from "@/lib/components/mentions";
 import {
@@ -477,9 +478,9 @@ function ChatBodyInner({
 
   const lastUserMessageIndex = findLastUserMessageIndex(displayMessages);
 
-  const modelSwitchLines = simpleChatActivity
-    ? new Map<string, string>()
-    : findModelSwitchLines(displayMessages);
+  const switchLines = simpleChatActivity
+    ? new Map<string, ChatSwitchLine[]>()
+    : findChatSwitchLines(displayMessages);
   const dayBoundaryIds = findDayBoundaryIds(displayMessages);
   const findDocuments = collectThreadFindDocuments(
     displayMessages.map((message) => ({
@@ -553,7 +554,7 @@ function ChatBodyInner({
     breaksBefore: new Set([
       ...dividerIds,
       ...taskEvents.breaksBefore,
-      ...modelSwitchLines.keys(),
+      ...switchLines.keys(),
     ]),
   });
   const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
@@ -953,7 +954,7 @@ function ChatBodyInner({
         ? teammates.firstNames.get(message.userId)
         : undefined;
     const precedingUser = precedingUserTurns.get(message._id);
-    const modelSwitchLine = modelSwitchLines.get(message._id);
+    const messageSwitchLines = switchLines.get(message._id) ?? [];
     const leadingEvents =
       message._id === shownRows[0]?._id ? taskEvents.leading : [];
 
@@ -970,12 +971,14 @@ function ChatBodyInner({
           <ChatNewDivider ref={newDivider.ref} />
         ) : null}
         <TaskEventLines events={leadingEvents} />
-        {modelSwitchLine ? (
+        {messageSwitchLines.map((line) => (
           <SystemAlertMessage
-            content={modelSwitchLine}
+            key={line.text}
+            content={line.text}
+            pii={line.pii}
             timestamp={message.timestamp}
           />
-        ) : null}
+        ))}
         <OpenQuestionShownElsewhereContext
           value={message._id === openQuestionRowId}
         >
