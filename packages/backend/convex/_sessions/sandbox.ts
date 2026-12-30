@@ -74,8 +74,13 @@ import {
 } from "../_agentTasks/previewGate";
 
 const SANDBOX_ERROR_MAX_LENGTH = 200;
+const VERCEL_PROJECT_PAUSED = /The project (\S+) is paused/;
 
 export function toUserFacingSandboxError(raw: string): string {
+  const pausedProject = VERCEL_PROJECT_PAUSED.exec(raw)?.[1];
+  if (pausedProject !== undefined) {
+    return `Vercel project ${pausedProject} is paused. Unpause it in Vercel, then try again.`;
+  }
   const cleaned = (raw.split("\n")[0] ?? "")
     .replace(/\[Request ID:[^\]]*\]/g, "")
     .replace(/\[CONVEX[^\]]*\]/g, "")
