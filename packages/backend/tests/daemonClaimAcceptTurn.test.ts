@@ -14,6 +14,19 @@ const STRANGER_CLERK_ID = "clerk|stranger";
 const MODEL = "claude:sonnet";
 const PROMPT = "list the 38 task names";
 
+test("a claim uses the current Clerk binding without reading the whole profile", async () => {
+  const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 999 } });
+  const chatId = await t.run(async ({ db }) => {
+    const userId = await db.insert("users", { clerkId: CLERK_ID, fullName: "x".repeat(1500) });
+    const repoId = await db.insert("githubRepos", { owner: "eva", name: "claims", installationId: 1, connectedBy: userId });
+    await db.insert("inboxScopes", { clerkId: CLERK_ID, userId, repoIds: [repoId], emails: [] });
+    const sessionId = await insertStandaloneSession(db, { repoId, userId, title: "Test", status: "active" });
+    return db.insert("sessionChats", { userId, repoId, sessionId });
+  });
+  const owner = t.withIdentity({ subject: CLERK_ID });
+  expect((await owner.mutation(api.sessionWorkflow.claimPendingTurn, { chatId })).prompt).toBeNull();
+}, TIMEOUT_MS);
+
 test("idle polls stay below 1 KB with fifty agent reports", async () => {
   const t = convexTest({ schema, modules, transactionLimits: { bytesRead: 999 } });
   const chatId = await t.run(async ({ db }) => {

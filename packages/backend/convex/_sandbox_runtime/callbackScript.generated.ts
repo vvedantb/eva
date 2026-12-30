@@ -5486,9 +5486,7 @@ var DAEMON_CLAIM_POLL_TIMING = {
   fastPollIntervalMs: 50,
   busyPollIntervalMs: 250,
   idlePollIntervalMs: 1e3,
-  fastPollWindowMs: 3e4,
-  quietBusyClaimMs: 5e3,
-  quietIdleClaimMs: 15e3
+  fastPollWindowMs: 3e4
 };
 function selectClaimPollIntervalMs(params) {
   if (params.busy) return DAEMON_CLAIM_POLL_TIMING.busyPollIntervalMs;
@@ -10297,6 +10295,23 @@ var BaseConvexClient = class {
   }
 };
 
+// packages/backend/callback-src/runtime/turnClaim.ts
+import { randomUUID } from "crypto";
+var claimId;
+function hasUnconfirmedClaim() {
+  return claimId !== void 0;
+}
+async function requestTurnClaim(fields) {
+  claimId ??= randomUUID();
+  const reply = await callConvexWithRetry(
+    "mutation",
+    CLAIM_MUTATION ?? "",
+    entityMutationArgs({ ...fields, claimId })
+  );
+  claimId = void 0;
+  return reply;
+}
+
 // packages/backend/callback-src/runtime/claimGate.ts
 var HAS_PENDING_CLAIM = "sessionWorkflow:hasPendingClaim";
 var RECOVERY_CHECK_MS = 3e4;
@@ -10306,36 +10321,29 @@ var ClaimGate = class {
     this.isConnected = isConnected;
   }
   signal = "unknown";
-  lastClaimAtMs = 0;
-  wakePending = false;
-  wakeSleeper = null;
+  wakeState = { kind: "idle" };
   receive(signal) {
     this.signal = signal;
     if (signal !== "pending") return;
-    if (this.wakeSleeper) this.wakeSleeper();
-    else this.wakePending = true;
+    if (this.wakeState.kind === "sleeping") this.wakeState.wake();
+    else this.wakeState = { kind: "notified" };
   }
-  takeClaimSlot(params) {
-    const now = params.now ?? Date.now();
-    const safetyMs = params.busy ? DAEMON_CLAIM_POLL_TIMING.quietBusyClaimMs : DAEMON_CLAIM_POLL_TIMING.quietIdleClaimMs;
-    const skip = this.signal === "quiet" && !params.hasSteerAcks && now - this.lastClaimAtMs < safetyMs && this.isConnected();
-    if (skip) return false;
-    this.lastClaimAtMs = now;
-    return true;
+  shouldClaim(hasSteerAcks = false) {
+    return this.signal !== "quiet" || hasSteerAcks || hasUnconfirmedClaim() || !this.isConnected();
   }
   sleep(ms) {
-    if (this.wakePending) {
-      this.wakePending = false;
+    if (this.wakeState.kind === "notified") {
+      this.wakeState = { kind: "idle" };
       return Promise.resolve();
     }
     return new Promise((resolve) => {
       const wake = () => {
         clearTimeout(timer);
-        this.wakeSleeper = null;
+        this.wakeState = { kind: "idle" };
         resolve();
       };
       const timer = setTimeout(wake, ms);
-      this.wakeSleeper = wake;
+      this.wakeState = { kind: "sleeping", wake };
     });
   }
 };
@@ -10364,14 +10372,11 @@ function openClaimGate() {
     client2.subscribe(HAS_PENDING_CLAIM, target2);
     return client2;
   };
-  const gate = new ClaimGate(
-    () => client.connectionState().isWebSocketConnected
-  );
+  const isLive = () => client.connectionState().isWebSocketConnected && Number(client.getCurrentAuthClaims()?.decoded.exp) * 1e3 > Date.now();
+  const gate = new ClaimGate(isLive);
   let client = connect();
   setInterval(async () => {
-    const auth = client.getCurrentAuthClaims();
-    const isLive = client.connectionState().isWebSocketConnected && Number(auth?.decoded.exp) * 1e3 > Date.now();
-    if (isLive) return;
+    if (isLive()) return;
     const token = await currentVmToken();
     if (token === client.getCurrentAuthClaims()?.token) return;
     void client.close();
@@ -10514,19 +10519,6 @@ var DaemonSupervisor = class {
     return { action: "exit" };
   }
 };
-
-// packages/backend/callback-src/runtime/turnClaim.ts
-import { randomUUID } from "crypto";
-var claimId = randomUUID();
-async function requestTurnClaim(fields) {
-  const reply = await callConvexWithRetry(
-    "mutation",
-    CLAIM_MUTATION ?? "",
-    entityMutationArgs({ ...fields, claimId })
-  );
-  claimId = randomUUID();
-  return reply;
-}
 
 // packages/backend/callback-src/parse/claudeGoal.ts
 var GOAL_SET_PREFIX = "Goal set: ";
@@ -11395,10 +11387,7 @@ function startClaimWatcher(agentRunner) {
         process.exit(0);
       }
       const steerArgs = steerClaimArgs(canTakeSteer());
-      const claimIsDue = claimGate.takeClaimSlot({
-        busy: supervisor.hasWork,
-        hasSteerAcks: steerArgs.steerAcks !== void 0
-      });
+      const claimIsDue = claimGate.shouldClaim(steerArgs.steerAcks !== void 0);
       try {
         if (claimIsDue) {
           await supervisor.whileClaiming(
@@ -12710,11 +12699,7 @@ async function runCodexAppServerDaemon() {
         busy: supervisor2.hasWork,
         lastIdleActivityAtMs: lastIdleActivityAt,
         now: claimNow
-      }) && claimGate.takeClaimSlot({
-        busy: supervisor2.hasWork,
-        hasSteerAcks: steerArgs.steerAcks !== void 0,
-        now: claimNow
-      })) {
+      }) && claimGate.shouldClaim(steerArgs.steerAcks !== void 0)) {
         lastClaimAt = claimNow;
         await supervisor2.whileClaiming(async () => {
           const acceptTurn = supervisor2.phase === "idle" && supervisor2.pendingClaim === null;
@@ -13779,10 +13764,7 @@ function startClaimWatcher2() {
         supervisor3.stop();
         return;
       }
-      const claimIsDue = claimGate.takeClaimSlot({
-        busy: supervisor3.hasWork,
-        hasSteerAcks: false
-      });
+      const claimIsDue = claimGate.shouldClaim();
       try {
         if (claimIsDue) await supervisor3.whileClaiming(claimAndRoute2);
       } catch {

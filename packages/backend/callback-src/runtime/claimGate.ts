@@ -2,10 +2,8 @@ import { BaseConvexClient } from "convex/browser";
 import { CONVEX_URL } from "../config.js";
 import { currentVmToken } from "../http/convexClient.js";
 import { log } from "../utils.js";
-import {
-  DAEMON_CLAIM_POLL_TIMING,
-  entityMutationArgs,
-} from "./daemonProcess.js";
+import { entityMutationArgs } from "./daemonProcess.js";
+import { hasUnconfirmedClaim } from "./turnClaim.js";
 
 const HAS_PENDING_CLAIM = "sessionWorkflow:hasPendingClaim";
 const RECOVERY_CHECK_MS = 30_000;
@@ -14,58 +12,39 @@ const REFRESH_LEEWAY_SECONDS = 4 * 60;
 /** What the backend last said about this chat. Only `quiet` lets a daemon skip a claim. */
 export type ClaimSignal = "unknown" | "quiet" | "pending";
 
-/**
- * Decides which claim polls reach the backend. A live subscription says when the
- * chat has work, so a quiet daemon sends only a rare safety claim. Without a
- * live answer every poll goes out. `sleep` ends early when work arrives.
- */
+type WakeState = { kind: "idle" } | { kind: "notified" } | { kind: "sleeping"; wake: () => void };
+
+/** Only a live, quiet subscription can suppress a claim. A lost reply still needs its receipt. */
 export class ClaimGate {
   private signal: ClaimSignal = "unknown";
-  private lastClaimAtMs = 0;
-  private wakePending = false;
-  private wakeSleeper: (() => void) | null = null;
+  private wakeState: WakeState = { kind: "idle" };
 
   constructor(private readonly isConnected: () => boolean) {}
 
   receive(signal: ClaimSignal): void {
     this.signal = signal;
     if (signal !== "pending") return;
-    if (this.wakeSleeper) this.wakeSleeper();
-    else this.wakePending = true;
+    if (this.wakeState.kind === "sleeping") this.wakeState.wake();
+    else this.wakeState = { kind: "notified" };
   }
 
-  takeClaimSlot(params: {
-    busy: boolean;
-    hasSteerAcks: boolean;
-    now?: number;
-  }): boolean {
-    const now = params.now ?? Date.now();
-    const safetyMs = params.busy
-      ? DAEMON_CLAIM_POLL_TIMING.quietBusyClaimMs
-      : DAEMON_CLAIM_POLL_TIMING.quietIdleClaimMs;
-    const skip =
-      this.signal === "quiet" &&
-      !params.hasSteerAcks &&
-      now - this.lastClaimAtMs < safetyMs &&
-      this.isConnected();
-    if (skip) return false;
-    this.lastClaimAtMs = now;
-    return true;
+  shouldClaim(hasSteerAcks = false): boolean {
+    return this.signal !== "quiet" || hasSteerAcks || hasUnconfirmedClaim() || !this.isConnected();
   }
 
   sleep(ms: number): Promise<void> {
-    if (this.wakePending) {
-      this.wakePending = false;
+    if (this.wakeState.kind === "notified") {
+      this.wakeState = { kind: "idle" };
       return Promise.resolve();
     }
     return new Promise((resolve) => {
       const wake = () => {
         clearTimeout(timer);
-        this.wakeSleeper = null;
+        this.wakeState = { kind: "idle" };
         resolve();
       };
       const timer = setTimeout(wake, ms);
-      this.wakeSleeper = wake;
+      this.wakeState = { kind: "sleeping", wake };
     });
   }
 }
@@ -107,16 +86,13 @@ export function openClaimGate(): ClaimGate {
     client.subscribe(HAS_PENDING_CLAIM, target);
     return client;
   };
-  const gate = new ClaimGate(
-    () => client.connectionState().isWebSocketConnected,
-  );
+  const isLive = () =>
+    client.connectionState().isWebSocketConnected &&
+    Number(client.getCurrentAuthClaims()?.decoded.exp) * 1000 > Date.now();
+  const gate = new ClaimGate(isLive);
   let client = connect();
   setInterval(async () => {
-    const auth = client.getCurrentAuthClaims();
-    const isLive =
-      client.connectionState().isWebSocketConnected &&
-      Number(auth?.decoded.exp) * 1000 > Date.now();
-    if (isLive) return;
+    if (isLive()) return;
     const token = await currentVmToken();
     if (token === client.getCurrentAuthClaims()?.token) return;
     void client.close();

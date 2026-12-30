@@ -498,15 +498,25 @@ export const authAction = customAction(action, customCtx(async (ctx) => {
   return await actionCaller(ctx);
 }));
 
-async function listCaller(ctx: QueryCtx) {
+/** A missing scope always falls back to the current user record, including during a Clerk rebind. */
+export async function scopedCaller(ctx: QueryCtx) {
   assertNotInMaintenance();
   const identity = await ctx.auth.getUserIdentity();
   const scope = identity?.subject
     ? await ctx.db.query("inboxScopes").withIndex("by_clerk", q => q.eq("clerkId", identity.subject)).unique()
     : null;
   const userId = scope?.userId ?? await requireCurrentUserId(ctx);
+  return { userId, scope, person: !isSandboxIdentity(identity) };
+}
+
+export const scopedMutation = customMutation(mutation, customCtx(async (ctx) => {
+  const { userId } = await scopedCaller(ctx);
+  return { db: await writerFor(ctx), userId };
+}));
+
+async function listCaller(ctx: QueryCtx) {
+  const { userId, scope, person } = await scopedCaller(ctx);
   const db = await readerFor(ctx);
-  const person = !isSandboxIdentity(identity);
   const canAccessRepo = async (repoId: Id<"githubRepos">) =>
     (person && scope?.repoIds.includes(repoId)) || hasRepoAccess(db, repoId, userId);
   return { db, userId, scope, person, canAccessRepo };

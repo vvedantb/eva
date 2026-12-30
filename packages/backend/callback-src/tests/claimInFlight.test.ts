@@ -35,6 +35,8 @@ mock.module("../runtime/daemonProcess.js", () => ({
 }));
 
 const { runCursorDaemon } = await import("../providers/cursorSdkDaemon.js");
+const { ClaimGate } = await import("../runtime/claimGate.js");
+const { requestTurnClaim } = await import("../runtime/turnClaim.js");
 const EMPTY_CLAIM = { prompt: null, turnLifecycle: "legacy" };
 
 async function until(done: () => boolean): Promise<void> {
@@ -46,6 +48,22 @@ async function until(done: () => boolean): Promise<void> {
 
 afterEach(() => {
   setSystemTime();
+  claims.length = 0;
+});
+
+test("a quiet signal after a lost response still replays the same claim once", async () => {
+  const gate = new ClaimGate(() => true);
+  gate.receive("pending");
+  const first = requestTurnClaim({});
+  gate.receive("quiet");
+  claims[0]?.lose();
+  await expect(first).rejects.toThrow("timeout");
+  expect(gate.shouldClaim()).toBe(true);
+  const retry = requestTurnClaim({});
+  expect(claims[1]?.args.claimId).toBe(claims[0]?.args.claimId);
+  claims[1]?.reply(EMPTY_CLAIM);
+  await retry;
+  expect(gate.shouldClaim()).toBe(false);
 });
 
 test("a daemon stays up while its claim is in flight and repeats a lost claim", async () => {

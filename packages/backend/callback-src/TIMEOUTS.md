@@ -32,8 +32,8 @@ Watchdog interval: `NO_OUTPUT_CHECK_INTERVAL_MS` = 5000 (fixed in `config.ts`).
 
 Daemon claim poll (`runtime/daemonProcess.ts`, fixed constants): a daemon looks for work every 250ms while a turn is in flight, every 50ms within 30s of the last activity, and every 1000ms when idle. `runtime/claimGate.ts` decides which of those looks reach Convex. The gate subscribes to `sessionWorkflow:hasPendingClaim` over a WebSocket:
 
-- Quiet chat, socket up: only a safety claim goes out, every 5s mid-turn and every 15s when idle. New work wakes the daemon at once.
-- Work pending, steer acknowledgements to report, socket down, or no answer yet: every look sends a claim.
+- A quiet chat with a connected, authenticated subscription makes no periodic claims. New work wakes the daemon at once.
+- Pending work, an unconfirmed claim, steer acknowledgements, a disconnected socket, expired credentials or a missing subscription answer all enable polling. The daemon retries an unconfirmed claim with the same ID.
 
 While a tool is in flight, idle checks are skipped — a tool call emits nothing between its start and its result, so silence there means work, not a hang. Only max runtime applies until the result lands. There is no per-tool stall kill.
 

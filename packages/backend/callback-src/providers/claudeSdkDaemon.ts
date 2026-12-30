@@ -903,10 +903,7 @@ function startClaimWatcher(agentRunner: WarmRunner): void {
         process.exit(0);
       }
       const steerArgs = steerClaimArgs(canTakeSteer());
-      const claimIsDue = claimGate.takeClaimSlot({
-        busy: supervisor.hasWork,
-        hasSteerAcks: steerArgs.steerAcks !== undefined,
-      });
+      const claimIsDue = claimGate.shouldClaim(steerArgs.steerAcks !== undefined);
       try {
         if (claimIsDue) {
           await supervisor.whileClaiming(() =>

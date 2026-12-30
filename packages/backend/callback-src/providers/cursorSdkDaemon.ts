@@ -300,10 +300,7 @@ function startClaimWatcher(): void {
         supervisor.stop();
         return;
       }
-      const claimIsDue = claimGate.takeClaimSlot({
-        busy: supervisor.hasWork,
-        hasSteerAcks: false,
-      });
+      const claimIsDue = claimGate.shouldClaim();
       try {
         if (claimIsDue) await supervisor.whileClaiming(claimAndRoute);
       } catch {

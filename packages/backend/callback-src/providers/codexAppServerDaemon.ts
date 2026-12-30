@@ -359,11 +359,7 @@ export async function runCodexAppServerDaemon(): Promise<void> {
           lastIdleActivityAtMs: lastIdleActivityAt,
           now: claimNow,
         }) &&
-        claimGate.takeClaimSlot({
-          busy: supervisor.hasWork,
-          hasSteerAcks: steerArgs.steerAcks !== undefined,
-          now: claimNow,
-        })
+        claimGate.shouldClaim(steerArgs.steerAcks !== undefined)
       ) {
         lastClaimAt = claimNow;
         await supervisor.whileClaiming(async () => {

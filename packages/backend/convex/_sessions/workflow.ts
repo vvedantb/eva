@@ -21,6 +21,7 @@ import {
 import {
   authMutation,
   scopedListQuery,
+  scopedMutation,
   hasSessionAccess,
   hasSessionChatAccess,
 } from "../functions";
@@ -1162,7 +1163,7 @@ export const hasPendingClaim = scopedListQuery({
  * One chat write retires the previous receipt, drains the signals and
  * transfers the pending turn. An unchanged replay needs no write at all.
  */
-export const claimPendingTurn = authMutation({
+export const claimPendingTurn = scopedMutation({
   args: {
     ...daemonChatTargetArgs,
     model: v.optional(aiModelValidator),

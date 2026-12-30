@@ -2,7 +2,8 @@ import { components } from "./_generated/api";
 import { v } from "convex/values";
 import { mutation, type QueryCtx } from "./_generated/server";
 import { Presence } from "@convex-dev/presence";
-import { authQuery, authMutation } from "./functions";
+import { authMutation, scopedCaller, scopedListQuery, scopedMutation } from "./functions";
+import { assertNotInMaintenance } from "./maintenance";
 import { cursorData, cursorFields } from "./_presence/cursor";
 import { getCurrentUserId } from "./_auth/currentUser";
 import { recordVisit } from "./_users/lastSeen";
@@ -32,7 +33,7 @@ function isAppInternalPath(path: string): boolean {
   return true;
 }
 
-export const heartbeat = authMutation({
+export const heartbeat = mutation({
   args: {
     roomId: v.string(),
     userId: v.string(),
@@ -40,20 +41,21 @@ export const heartbeat = authMutation({
     interval: v.number(),
   },
   handler: async (ctx, { roomId, userId, sessionId, interval }) => {
-    if (userId !== ctx.userId) {
+    if (roomId === "platform" || !userId) {
+      assertNotInMaintenance();
+      if (!(await ctx.auth.getUserIdentity())) throw new Error("Not authenticated");
+      return { roomToken: "", sessionToken: "" };
+    }
+    const caller = await scopedCaller(ctx);
+    if (userId !== caller.userId) {
       throw new Error("Cannot send heartbeat for another user");
     }
-    return presence.heartbeat(
-      ctx,
-      roomId,
-      userId,
-      sessionId,
-      interval,
-    );
+    const tokens = await presence.heartbeat(ctx, roomId, userId, sessionId, interval);
+    return roomId.startsWith("sandbox:") ? { ...tokens, roomToken: "" } : tokens;
   },
 });
 
-export const visit = authMutation({
+export const visit = scopedMutation({
   args: { path: v.optional(v.string()) },
   returns: v.number(),
   handler: async (ctx, { path }) => {
@@ -62,7 +64,7 @@ export const visit = authMutation({
   },
 });
 
-export const list = authQuery({
+export const list = scopedListQuery({
   args: { roomToken: v.string() },
   handler: async (ctx, { roomToken }) => {
     return await presence.list(ctx, roomToken);
