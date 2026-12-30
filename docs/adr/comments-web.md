@@ -1047,7 +1047,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/routes/_global/setup/_components/RepoSetupList.tsx | filter threshold | The filter is hidden below a fixed row count, because it costs more attention than the scrolling it saves.
 - apps/web/src/routes/_global/teams/$teamId/$teamTab.tsx | route | /teams/:id/repos redirects to /codebases because old bookmarks still point at it.
 - apps/web/src/routes/_global/teams/TeamDetailClient.tsx | team lookup | Only `null` means not found. `undefined` means the query is still loading, so a single `!team` check flashed "Team not found" on cold load.
-- apps/web/src/routes/_global/teams/_components/AddTeamMemberDialog.tsx | NO_SUCH_USER | The "User not found" error is rewritten to an invite message, because it reads as an Eva bug rather than an invite problem.
+- apps/web/src/routes/_global/teams/_components/AddTeamMemberPopover.tsx | NO_SUCH_USER | The "User not found" error is rewritten to an invite message, because it reads as an Eva bug rather than an invite problem.
 - apps/web/src/routes/_global/teams/_components/TeamActivityTab.tsx | presence window | The window constant is shared with the sidebar avatars so that both always agree.
 - apps/web/src/routes/_global/teams/_components/TeamActivityTab.tsx | presence | Presence is computed on the client, not in the query. The server returns a raw lastSeenAt, and only the client can re-evaluate the window as time passes.
 - apps/web/src/routes/_global/teams/_components/TeamMembersTab.tsx | remove member | The dialog closes after an error too, because the optimistic list has already rolled back.
