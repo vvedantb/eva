@@ -119,7 +119,6 @@ export function ProjectDetailClient({
       to: evaHref(projectPathSegment, "browser"),
       search: true,
     });
-    setExpandRightSignal((n) => n + 1);
   });
 
   const openDocument = (docId: string) => {

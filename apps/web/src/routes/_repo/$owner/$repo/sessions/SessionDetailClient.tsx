@@ -132,10 +132,7 @@ export function SessionDetailClient({
 
   useAgentBrowsingAutoSwitch(
     session?.agentBrowsingAt,
-    () => {
-      onSandboxTabChange("browser");
-      setExpandRightSignal((n) => n + 1);
-    },
+    () => onSandboxTabChange("browser"),
     isRouteActive && session?.controlsComputer !== true,
   );
 
@@ -245,7 +242,6 @@ export function SessionDetailClient({
             leftDefaultSize="40%"
             leftMinWidthPx={350}
             rightMinWidthPx={300}
-            defaultRightCollapsed={!awaitsStart}
             rightCollapsedSizePx={sandboxRailWidthPx}
             seamlessSeparator
             storageKey="sandbox-collapsed"
