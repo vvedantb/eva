@@ -5,11 +5,7 @@ import { Presence } from "@convex-dev/presence";
 import { authQuery, authMutation } from "./functions";
 import { cursorData, cursorFields } from "./_presence/cursor";
 import { getCurrentUserId } from "./_auth/currentUser";
-import {
-  getUserPresenceRow,
-  shouldWriteLastSeenAt,
-  upsertUserPresence,
-} from "./_users/lastSeen";
+import { recordVisit } from "./_users/lastSeen";
 
 const presence = new Presence(components.presence);
 
@@ -25,8 +21,6 @@ export async function firstPresentUserInRoom(
   const members = await presence.listRoom(ctx, roomId, true, 1);
   return members[0]?.userId ?? null;
 }
-
-const LAST_SEEN_ROOM_ID = "platform";
 
 function isAppInternalPath(path: string): boolean {
   if (!path.startsWith("/") || path.startsWith("//")) return false;
@@ -49,35 +43,22 @@ export const heartbeat = authMutation({
     if (userId !== ctx.userId) {
       throw new Error("Cannot send heartbeat for another user");
     }
-    const result = await presence.heartbeat(
+    return presence.heartbeat(
       ctx,
       roomId,
       userId,
       sessionId,
       interval,
     );
-    if (roomId === LAST_SEEN_ROOM_ID) {
-      const row = await getUserPresenceRow(ctx.db, ctx.userId);
-      if (shouldWriteLastSeenAt(row?.lastSeenAt, Date.now())) {
-        await upsertUserPresence(ctx.db, ctx.userId, {
-          lastSeenAt: Date.now(),
-        });
-      }
-    }
-    return result;
   },
 });
 
-export const updatePath = authMutation({
-  args: { path: v.string() },
-  returns: v.null(),
+export const visit = authMutation({
+  args: { path: v.optional(v.string()) },
+  returns: v.number(),
   handler: async (ctx, { path }) => {
-    if (!isAppInternalPath(path)) throw new Error("Invalid path");
-    const row = await getUserPresenceRow(ctx.db, ctx.userId);
-    if (row?.lastSeenPath !== path) {
-      await upsertUserPresence(ctx.db, ctx.userId, { lastSeenPath: path });
-    }
-    return null;
+    if (path !== undefined && !isAppInternalPath(path)) throw new Error("Invalid path");
+    return recordVisit(ctx.db, ctx.userId, path);
   },
 });
 

@@ -4,6 +4,7 @@ import type { SandboxIdlePauseMode } from "@eva/shared";
 import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { getUserPresenceRow, LAST_SEEN_MIN_INTERVAL_MS } from "../convex/_users/lastSeen";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -215,10 +216,32 @@ describe("app-wide sandbox settings", () => {
 
 describe("presence", () => {
   test(
-    "updatePath accepts app paths and refuses anything a follower could be sent off-app by",
+    "visits record the current path once and keep the same last-seen deadline across navigation",
     async () => {
       const f = await fixture();
-      await f.asBen.mutation(api.presence.updatePath, {
+      const read = () => f.t.run(ctx => getUserPresenceRow(ctx.db, f.ben));
+      const first = await f.asBen.mutation(api.presence.visit, { path: "/a/app" });
+      expect(first).toBe(LAST_SEEN_MIN_INTERVAL_MS + 1);
+      const initial = await read();
+      if (!initial) throw new Error("First visit did not create a presence row");
+      expect(initial.lastSeenAt).toBeNumber();
+      const next = await f.asBen.mutation(api.presence.visit, { path: "/a/app/docs" });
+      expect(next).toBeGreaterThan(0);
+      expect(next).toBeLessThanOrEqual(first);
+      expect(await read()).toEqual({ ...initial, lastSeenPath: "/a/app/docs" });
+      await f.t.run(ctx => ctx.db.patch(initial._id, { lastSeenAt: 0 }));
+      expect(await f.asBen.mutation(api.presence.visit, {})).toBe(first);
+      const fresh = await read();
+      expect(fresh?.lastSeenPath).toBe("/a/app/docs");
+      expect(fresh?.lastSeenAt).toBeGreaterThan(0);
+    },
+    TIMEOUT_MS,
+  );
+  test(
+    "visits accept app paths and refuse anything a follower could be sent off-app by",
+    async () => {
+      const f = await fixture();
+      await f.asBen.mutation(api.presence.visit, {
         path: "/a/app/docs/3",
       });
       for (const path of [
@@ -229,7 +252,7 @@ describe("presence", () => {
         "/a\nb",
       ]) {
         await expect(
-          f.asBen.mutation(api.presence.updatePath, { path }),
+          f.asBen.mutation(api.presence.visit, { path }),
           path,
         ).rejects.toThrow("Invalid path");
       }
