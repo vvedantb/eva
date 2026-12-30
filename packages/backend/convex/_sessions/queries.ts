@@ -1,4 +1,3 @@
-import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { computerWithReport } from "../_computers/access";
 import { DEFAULT_SANDBOX_PROVIDER } from "@eva/shared";
 import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
@@ -29,7 +28,9 @@ import {
 } from "../validators";
 import { sessionValidator } from "./helpers";
 import {
+  isOutsideReach,
   listStartedSessions,
+  type SessionListReach,
   isSessionArchived,
   listRepoSessionsByArchive,
 } from "./archive";
@@ -157,6 +158,7 @@ async function gatherLinkedSessions(
   viewerId: Id<"users">,
   archived: boolean,
   alreadyListed: ReadonlySet<string>,
+  reach: SessionListReach,
 ): Promise<LinkedSession[]> {
   const links = await readAllPages((cursor) =>
     pagedReader(db)
@@ -178,7 +180,7 @@ async function gatherLinkedSessions(
       session !== null &&
       isStandaloneSession(session) &&
       session.deletedAt === undefined &&
-      !isSomeoneElsesPersonal(session, viewerId) &&
+      !isOutsideReach(session, viewerId, reach) &&
       isSessionArchived(session) === archived,
   );
   const primaryRepoIds = [...new Set(sessions.map((s) => s.repoId))];
@@ -212,6 +214,7 @@ async function toSessionListItems(
   repoId: Id<"githubRepos">,
   sessions: Doc<"sessions">[],
   archived: boolean,
+  reach: SessionListReach,
 ) {
   const [linked, hasUnread] = await Promise.all([
     gatherLinkedSessions(
@@ -220,6 +223,7 @@ async function toSessionListItems(
       userId,
       archived,
       new Set(sessions.map((session) => String(session._id))),
+      reach,
     ),
     unreadLookupForList(db, userId, repoId, sessions.length),
   ]);
@@ -251,8 +255,19 @@ export const list = scopedListQuery({
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
     if (!(await ctx.canAccessRepo(args.repoId))) return [];
-    const sessions = await listStartedSessions(ctx.db, args.repoId, ctx.userId);
-    return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
+    const sessions = await listStartedSessions(ctx.db, args.repoId, ctx.userId, "viewer");
+    return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false, "viewer");
+  },
+});
+
+/** `list` plus teammates' personal sessions, for "Show everyone's work" in the Work list. */
+export const listEveryone = scopedListQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.array(sessionListItemValidator),
+  handler: async (ctx, args) => {
+    if (!(await ctx.canAccessRepo(args.repoId))) return [];
+    const sessions = await listStartedSessions(ctx.db, args.repoId, ctx.userId, "everyone");
+    return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false, "everyone");
   },
 });
 
@@ -298,7 +313,7 @@ export const listArchived = scopedListQuery({
   handler: async (ctx, args) => {
     if (!(await ctx.canAccessRepo(args.repoId))) return [];
     const sessions = await listRepoSessionsByArchive(ctx.db, args.repoId, ctx.userId, true);
-    return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, true);
+    return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, true, "viewer");
   },
 });
 

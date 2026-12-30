@@ -216,6 +216,8 @@ describe("chats on a person's own computer", () => {
     expect(await teammate.query(api.sessionChats.get, { chatId })).toBeNull();
     const listed = await teammate.query(api.sessions.list, { repoId });
     expect(listed.map((row) => row.title)).toEqual(["Cloud"]);
+    const everyones = await teammate.query(api.sessions.listEveryone, { repoId });
+    expect(everyones.map((row) => row.title)).toEqual(["Cloud"]);
     await expect(teammate.mutation(api.sessions.startSandbox, { sessionId: onComputer })).rejects.toThrow(
       "Not authorized",
     );

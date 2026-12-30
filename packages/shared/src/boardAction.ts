@@ -39,12 +39,18 @@ export function boardAction(
 
 /**
  * True for personal work that is not the viewer's. The Board shows no personal
- * work at all; lists and search leave out only this. It is no access rule: the
+ * work at all; search and most lists leave out only this, and "Show everyone's
+ * work" in the Work list includes it. It is no access rule: the
  * link opens for everyone with repo access, except for a chat on a computer.
  */
 export function isSomeoneElsesPersonal(work: BoardWork, viewerId: string | undefined): boolean {
-  if (work.computerId !== undefined && !ownsWork(work, viewerId)) return true;
+  if (isSomeoneElsesComputerChat(work, viewerId)) return true;
   return work.personal === true && !ownsWork(work, viewerId);
+}
+
+/** True for a chat on another person's computer, which only its owner may see or open. */
+export function isSomeoneElsesComputerChat(work: BoardWork, viewerId: string | undefined): boolean {
+  return work.computerId !== undefined && !ownsWork(work, viewerId);
 }
 
 export const BOARD_COPY: Record<BoardAction, { label: string; success: string; failure: string }> = {
