@@ -3,9 +3,9 @@ import type { FunctionReturnType } from "convex/server";
 import { GroupTasksModal } from "@/lib/components/quick-tasks/GroupTasksModal";
 import { ArchiveTasksModal } from "@/lib/components/quick-tasks/ArchiveTasksModal";
 import { AddLabelsModal } from "@/lib/components/quick-tasks/AddLabelsModal";
-import { ChangeStatusModal } from "@/lib/components/quick-tasks/ChangeStatusModal";
 import { RunTasksModal } from "@/lib/components/quick-tasks/RunTasksModal";
 import { ScheduleTasksModal } from "@/lib/components/quick-tasks/ScheduleTasksModal";
+import { ChangeStatusMenu } from "./ChangeStatusMenu";
 import type { BulkAction } from "./BoardBulkBar";
 
 type Task = FunctionReturnType<typeof api.sessions.listBoardPage>["page"][number];
@@ -45,8 +45,8 @@ export function BoardBulkModals({
         selectedTasks={selectedTasks}
         onSuccess={onSuccess}
       />
-      <ChangeStatusModal
-        isOpen={activeBulkAction === "changeStatus"}
+      <ChangeStatusMenu
+        open={activeBulkAction === "changeStatus"}
         onClose={onCloseBulkAction}
         selectedTaskIds={selectedTaskIds}
         onSuccess={onSuccess}
