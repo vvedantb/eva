@@ -90,6 +90,8 @@ describe("personal sessions", () => {
       expect(await f.boardIds()).toEqual([]);
       expect(await seenBy(f.starter, f.repoId)).toEqual({ listed: 1, picker: 1, spotlight: 1 });
       expect(await seenBy(f.teammate, f.repoId)).toEqual({ listed: 0, picker: 0, spotlight: 0 });
+      const everyones = await f.teammate.query(api.sessions.listEveryone, { repoId: f.repoId });
+      expect(everyones.map((row) => row._id)).toEqual([sessionId]);
       expect((await f.teammate.query(api.sessions.getWork, { id: sessionId }))?._id).toBe(sessionId);
     },
     TIMEOUT_MS,

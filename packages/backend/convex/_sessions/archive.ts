@@ -1,4 +1,4 @@
-import { isSomeoneElsesPersonal } from "@eva/shared/boardAction";
+import { isSomeoneElsesComputerChat, isSomeoneElsesPersonal } from "@eva/shared/boardAction";
 import { reopenProject } from "../_projects/completion";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -130,15 +130,33 @@ export async function listRepoSessionsByArchive(
   return rows;
 }
 
+/** Whose personal sessions a list includes. A chat on a teammate's computer is in neither. */
+export type SessionListReach = "viewer" | "everyone";
+
+export function isOutsideReach(
+  session: Doc<"sessions">,
+  viewerId: Id<"users">,
+  reach: SessionListReach,
+): boolean {
+  return reach === "everyone"
+    ? isSomeoneElsesComputerChat(session, viewerId)
+    : isSomeoneElsesPersonal(session, viewerId);
+}
+
 /** Read only work that belongs in the live Sessions list, including unarchived Done rows. */
 export async function listStartedSessions(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
   viewerId: Id<"users">,
+  reach: SessionListReach,
 ) {
+  const owners =
+    reach === "everyone"
+      ? (["shared", "personal"] as const)
+      : (["shared", "created", "legacy"] as const);
   const groups = await Promise.all(
     (["in_progress", "done"] as const).flatMap((status) =>
-      (["shared", "created", "legacy"] as const).map((owner) =>
+      owners.map((owner) =>
         db.query("sessions")
           .withIndex("by_live_work", (q) => {
             const live = q.eq("repoId", repoId)
@@ -148,6 +166,7 @@ export async function listStartedSessions(
               .eq("workStatus", status);
             if (owner === "shared") return live.eq("personal", undefined);
             const personal = live.eq("personal", true);
+            if (owner === "personal") return personal;
             return owner === "created"
               ? personal.eq("createdBy", viewerId)
               : personal.eq("createdBy", undefined).eq("userId", viewerId);
@@ -157,5 +176,5 @@ export async function listStartedSessions(
       ),
     ),
   );
-  return groups.flat().filter((session) => !isSomeoneElsesPersonal(session, viewerId));
+  return groups.flat().filter((session) => !isOutsideReach(session, viewerId, reach));
 }

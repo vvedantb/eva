@@ -2,7 +2,6 @@ import { api, type Id } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionReturnType } from "convex/server";
 import { usePerAppLists, usePerAppRows } from "./appFilter";
-import { isSomeoneElsesPersonal } from "./boardAction";
 import { filterProjectsOwnedBy, PROJECT_LIST_STAGES, projectListStage } from "./projectView";
 import { filterSessionsStartedBy } from "./sessionList";
 import type { WorkItem } from "./workList";
@@ -29,14 +28,18 @@ export function useAppProjectRows(repoIds: readonly Id<"githubRepos">[] | undefi
 
 /**
  * Every open project and standalone session of `repos`, for the Work list:
- * only the viewer's own unless `showAll`, plus the viewer's personal To Do
+ * only the viewer's own unless `showAll`, which includes personal work, plus the viewer's personal To Do
  * sessions. Done work is left out, and a
  * project's sessions are not listed. `undefined` until every app has loaded,
  * so rows do not jump between sections while the project statuses arrive.
  */
 export function useWorkRows(repos: readonly WorkApp[] | undefined, showAll: boolean): WorkRow[] | undefined {
   const repoIds = repos?.map((repo) => repo._id);
-  const sessionLists = usePerAppLists<WorkSession>(api.sessions.list, "sessions", repoIds);
+  const sessionLists = usePerAppLists<WorkSession>(
+    showAll ? api.sessions.listEveryone : api.sessions.list,
+    showAll ? "everyones-sessions" : "sessions",
+    repoIds,
+  );
   const todoLists = usePerAppLists<WorkSession>(api.sessions.listTodo, "todo-sessions", repoIds);
   const projects = useAppProjectRows(repoIds);
   const viewerId = useQuery(api.auth.me, {});
@@ -49,7 +52,6 @@ export function useWorkRows(repos: readonly WorkApp[] | undefined, showAll: bool
     : new Set<string>(filterProjectsOwnedBy(projects.map((row) => row.project), viewerId ?? undefined)?.map((project) => project._id));
   const projectRows = projects.flatMap(({ project, status }): WorkRow[] => {
     if (ownIds !== undefined && !ownIds.has(project._id)) return [];
-    if (isSomeoneElsesPersonal(project, viewerId ?? undefined)) return [];
     const repo = repos.find((app) => app._id === project.repoId);
     if (repo === undefined || !PROJECT_LIST_STAGES.includes(projectListStage(project, status))) return [];
     return [{ kind: "project", _id: project._id, project, status, repo }];
