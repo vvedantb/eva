@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { insertProject } from "../_chatSource/projectSessions";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -39,7 +40,7 @@ export async function createProjectForSessions(
   const title = params.name?.trim() || home.title;
   const rawInput = params.sessions.map((session) => session.title).join("\n");
   const numId = await allocateNumId(ctx.db, home.repoId, "projects");
-  const projectId = await ctx.db.insert("projects", {
+  const projectId = await insertProject(ctx.db, {
     repoId: home.repoId,
     userId: params.userId,
     personal: params.personal,

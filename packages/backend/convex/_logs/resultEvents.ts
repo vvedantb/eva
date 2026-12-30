@@ -1,6 +1,8 @@
-import type { DatabaseReader, DatabaseWriter } from "../_generated/server";
+import { tryParseResultEvent } from "@eva/shared/resultEvent";
+import type { DatabaseWriter, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { deriveLogUsage } from "./usage";
+import { logUsageFromEvent } from "./usage";
+import { addProjectRun, invalidateProjectMeter } from "./projectMeter";
 import { projectIdForLog } from "./resolveProjectId";
 
 /**
@@ -21,11 +23,14 @@ export async function insertLog(
 ): Promise<Id<"logs">> {
   const { rawResultEvent, ...fields } = params;
   const projectId = fields.projectId ?? (await projectIdForLog(db, fields));
+  const event = tryParseResultEvent(rawResultEvent);
+  const createdAt = Date.now();
+  if (projectId) await addProjectRun(db, projectId, createdAt, event);
   const logId = await db.insert("logs", {
     ...fields,
     projectId,
-    createdAt: Date.now(),
-    ...deriveLogUsage(rawResultEvent),
+    createdAt,
+    ...logUsageFromEvent(event),
   });
   if (rawResultEvent !== undefined) {
     await db.insert("logResultEvents", { logId, rawResultEvent });
@@ -33,24 +38,13 @@ export async function insertLog(
   return logId;
 }
 
-/** A log's raw result JSON: the side table, else the legacy column. */
-export async function readResultEvent(
-  db: DatabaseReader,
-  entry: Doc<"logs">,
-): Promise<string | undefined> {
-  const row = await db
-    .query("logResultEvents")
-    .withIndex("by_log", (q) => q.eq("logId", entry._id))
-    .unique();
-  return row?.rawResultEvent ?? entry.rawResultEvent;
-}
-
 /** Deletes a log and its raw result row. */
-export async function deleteLog(db: DatabaseWriter, logId: Id<"logs">) {
-  const row = await db
+export async function deleteLog(ctx: MutationCtx, log: Doc<"logs">) {
+  const row = await ctx.db
     .query("logResultEvents")
-    .withIndex("by_log", (q) => q.eq("logId", logId))
+    .withIndex("by_log", (q) => q.eq("logId", log._id))
     .unique();
-  if (row) await db.delete(row._id);
-  await db.delete(logId);
+  if (row) await ctx.db.delete(row._id);
+  await ctx.db.delete(log._id);
+  if (log.projectId) await invalidateProjectMeter(ctx, log.projectId);
 }

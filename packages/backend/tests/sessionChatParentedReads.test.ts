@@ -1,5 +1,5 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
@@ -74,6 +74,29 @@ async function fixture() {
 }
 
 describe("session reads go through its chats", () => {
+  test("reopening a legacy chat moves hidden details once and preserves unread state", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      const { t, asUser, mainChatId: parentId } = await fixture();
+      const activityLog = JSON.stringify([{ type: "bash", output: { text: "output".repeat(1000) } }]);
+      const messageId = await t.run(({ db }) => db.insert("messages", {
+        parentId, role: "assistant", content: "Done", timestamp: 5000, finishedAt: 5100, activityLog,
+      }));
+      const open = () => asUser.mutation(api.chatReads.markRead, { parentId, opened: true });
+      await open();
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect((await t.run(({ db }) => db.get(parentId)))?.activityHistoryChecked).toBe(true);
+      expect((await t.run(({ db }) => db.get(messageId)))?.foldedActivity).toBeDefined();
+      await open();
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect((await t.run(({ db }) => db.query("messageActivityLogs").collect()))).toHaveLength(1);
+      expect((await asUser.query(api.chatReads.isUnread, { parentId })).hasUnread).toBe(false);
+      expect(await asUser.query(api.messages.activityLogById, { messageId })).toBe(activityLog);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, TIMEOUT_MS);
+
   test("a project recap picks the most recent live tasks, breaking ties by task number", async () => {
     const { t, userId, repoId, sessionId, mainChatId } = await fixture();
     const { recapId, ids } = await t.run(async ({ db }) => {

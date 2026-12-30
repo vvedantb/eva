@@ -5,6 +5,8 @@ import { internalMutation } from "./_generated/server";
 import { storeRunActivity } from "./_automations/helpers";
 import { storeActivity } from "./_messages/activityLog";
 import { recentProjectChats } from "./chatRecaps";
+import { seedProjectMeter } from "./_logs/projectMeter";
+import { seedProjectSources } from "./_chatSource/projectSessions";
 import { repoTaskTags, seedRepoTaskTags } from "./_agentTasks/boardTags";
 import { boardCounts, seedBoardCounts } from "./_agentTasks/boardCounts";
 import { projectActivityFor } from "./_agentTasks/closeTimes";
@@ -31,6 +33,40 @@ export { backfillExperimentalFlags } from "./_migrations/backfillExperimentalFla
 export { moveProjectsOffSeededTeam } from "./_migrations/projectPersonalAccounts";
 export { backfillTaskFailures } from "./_migrations/taskFailures";
 export { backfillInboxEmails, backfillInboxProjects, backfillInboxScopes, refreshInboxScope } from "./_migrations/inbox";
+
+export const rebuildProjectMeter = internalMutation({
+  args: { projectId: v.id("projects") },
+  returns: v.null(),
+  handler: async ({ db }, { projectId }) => {
+    if (await db.get(projectId)) await seedProjectMeter(db, projectId);
+    return null;
+  },
+});
+
+export const indexProjectSources = internalMutation({
+  args: { projectId: v.id("projects") },
+  returns: v.null(),
+  handler: async ({ db }, { projectId }) => {
+    if (await db.get(projectId)) await seedProjectSources(db, projectId);
+    return null;
+  },
+});
+
+export const backfillProjectReads = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, { cursor }) => {
+    const projects = await ctx.db.query("projects").paginate({ cursor: cursor ?? null, numItems: 20 });
+    await Promise.all(projects.page.flatMap(({ _id: projectId }, i) => [
+      ctx.scheduler.runAfter(150 * i, internal.migrations.rebuildProjectMeter, { projectId }),
+      ctx.scheduler.runAfter(150 * i + 75, internal.migrations.indexProjectSources, { projectId }),
+    ]));
+    if (!projects.isDone) {
+      await ctx.scheduler.runAfter(3000, internal.migrations.backfillProjectReads, { cursor: projects.continueCursor });
+    }
+    return null;
+  },
+});
 
 export const backfillDocumentEntries = internalMutation({
   args: { kind: v.optional(v.literal("document")), cursor: v.optional(v.string()) },
@@ -170,17 +206,25 @@ export const foldVisitedChats = internalMutation({
   },
 });
 
-/** One bounded page per chat, or the newest messages across the deployment. */
+/** Inspect up to 60 recent assistant replies per legacy chat, in bounded transactions. */
 export const foldRecentActivity = internalMutation({
-  args: { parentId: v.optional(v.id("sessionChats")) },
+  args: {
+    parentId: v.optional(v.id("sessionChats")),
+    continuation: v.optional(v.object({ cursor: v.string(), remaining: v.number() })),
+  },
   returns: v.object({ scanned: v.number(), folded: v.number() }),
-  handler: async ({ db }, { parentId }) => {
+  handler: async ({ db, scheduler }, { parentId, continuation }) => {
+    if (parentId) {
+      const chat = await db.get(parentId);
+      if (!chat || chat.activityHistoryChecked) return { scanned: 0, folded: 0 };
+    }
     const rows = parentId
       ? db.query("messages").withIndex("by_parent_and_role", q => q.eq("parentId", parentId).eq("role", "assistant"))
       : db.query("messages");
-    const { page } = await rows.order("desc").paginate({
-      cursor: null,
-      numItems: parentId ? 20 : 250,
+    const limit = continuation?.remaining ?? (parentId ? 60 : 250);
+    const { page, isDone, continueCursor } = await rows.order("desc").paginate({
+      cursor: continuation?.cursor ?? null,
+      numItems: limit,
       maximumBytesRead: 4_000_000,
     });
     let folded = 0;
@@ -190,6 +234,15 @@ export const foldRecentActivity = internalMutation({
       if (!patch.foldedActivity) continue;
       await db.patch(message._id, patch);
       folded++;
+    }
+    if (parentId) {
+      if (!isDone && page.length > 0 && page.length < limit) {
+        await scheduler.runAfter(150, internal.migrations.foldRecentActivity, {
+          parentId, continuation: { cursor: continueCursor, remaining: limit - page.length },
+        });
+      } else {
+        await db.patch(parentId, { activityHistoryChecked: true });
+      }
     }
     return { scanned: page.length, folded };
   },

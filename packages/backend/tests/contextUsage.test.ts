@@ -1,8 +1,10 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { insertLog } from "../convex/_logs/resultEvents";
+import { deleteLog, insertLog } from "../convex/_logs/resultEvents";
+import { retagTaskLogs } from "../convex/_logs/resolveProjectId";
+import { projectMeter } from "../convex/_logs/projectMeter";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
@@ -50,7 +52,7 @@ async function fixture() {
       numId: 1,
       updatedAt: Date.now(),
     });
-    return { repoId, projectId };
+    return { repoId, projectId, userId };
   });
   const run = (rawResultEvent: string | undefined, entityId = CHAT, inProject = false) =>
     t.run((ctx) =>
@@ -65,10 +67,46 @@ async function fixture() {
     );
   const usage = (scope: { kind: "chat"; entityId: string } | { kind: "project"; projectId: typeof ids.projectId }, clerkId = CLERK_ID) =>
     t.withIdentity({ subject: clerkId }).query(api.logs.contextUsage, { repoId: ids.repoId, scope });
-  return { ...ids, run, usage, chat: { kind: "chat" as const, entityId: CHAT } };
+  return { t, ...ids, run, usage, chat: { kind: "chat" as const, entityId: CHAT } };
 }
 
 describe("logs.contextUsage", () => {
+  test("the saved meter matches history after missing models, a move, a rebuild and a deletion", async () => {
+    const { t, userId, repoId, projectId, usage, run } = await fixture();
+    const scope = { kind: "project" as const, projectId };
+    const stored = () => t.run(({ db }) => projectMeter(db, projectId));
+    const rebuild = () => t.mutation(internal.migrations.rebuildProjectMeter, { projectId });
+    const sessionId = await t.run(({ db }) => db.insert("sessions", {
+      repoId, userId, title: "Moved", status: "closed", workStatus: "done",
+    }));
+    const id = await run(resultEvent(1, "claude-opus-5", tokens(1, 1, 1, 1)), CHAT, true);
+    await run(undefined, CHAT, true);
+    expect((await stored())?.reading.usedTokens).toBe(4);
+    expect(await usage(scope, "clerk|outsider")).toBeNull();
+    await run(resultEvent(2, "claude-opus-5", tokens(2, 2, 2, 2)), sessionId);
+    const move = (to: typeof projectId | undefined) =>
+      t.run(ctx => retagTaskLogs(ctx, { _id: sessionId, repoId }, to));
+    await move(projectId);
+    const live = await usage(scope);
+    expect(live?.usedTokens).toBe(8);
+    expect(live?.costs.totalUSD).toBe(3);
+    await rebuild();
+    await rebuild();
+    expect((await stored())?.totalUSD).toBe(3);
+    expect(await usage(scope)).toEqual(live);
+    await move(undefined);
+    await rebuild();
+    expect((await usage(scope))?.costs.totalUSD).toBe(1);
+    await t.run(async ctx => {
+      const log = await ctx.db.get(id);
+      if (!log) throw new Error("Missing log");
+      await deleteLog(ctx, log);
+    });
+    await rebuild();
+    expect((await usage(scope))?.costs.totalUSD).toBe(0);
+    expect((await usage(scope))?.usedTokens).toBe(0);
+  }, TIMEOUT_MS);
+
   test(
     "shows the latest run's window, not summed cache reads, and the cost of every run",
     async () => {

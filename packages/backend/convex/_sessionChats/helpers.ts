@@ -250,6 +250,7 @@ export async function insertMainChat(
   settings: ChatSettingsSource,
 ): Promise<Doc<"sessionChats">> {
   const chatId = await ctx.db.insert("sessionChats", {
+    activityHistoryChecked: true,
     sessionId: session._id,
     repoId: session.repoId,
     userId: session.userId,

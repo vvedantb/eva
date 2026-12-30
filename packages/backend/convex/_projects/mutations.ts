@@ -1,6 +1,7 @@
 import { reopenProject } from "./completion";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import { ConvexError, v } from "convex/values";
+import { insertProject } from "../_chatSource/projectSessions";
 import { tokenizedToDisplayText } from "@eva/shared";
 import { boardAction } from "@eva/shared/boardAction";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
@@ -42,7 +43,7 @@ export const create = authMutation({
     const prompt = args.rawInput.trim();
     const { title } = initialTitle(undefined, prompt);
     const numId = await allocateNumId(ctx.db, args.repoId, "projects");
-    const projectId = await ctx.db.insert("projects", {
+    const projectId = await insertProject(ctx.db, {
       inboxIndexed: true,
       doneTaskCount: 0,
       repoId: args.repoId,

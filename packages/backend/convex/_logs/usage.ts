@@ -1,13 +1,16 @@
 import type { Infer } from "convex/values";
 import { v } from "convex/values";
-import { tryParseResultEvent } from "@eva/shared/resultEvent";
+import { tryParseResultEvent, type ParsedResultEvent } from "@eva/shared/resultEvent";
 import { logUsageFields } from "../_validators/tableFields";
 
 const logUsageValidator = v.object(logUsageFields);
 export type LogUsage = Infer<typeof logUsageValidator>;
 
 export function deriveLogUsage(rawResultEvent: string | undefined): LogUsage {
-  const parsed = tryParseResultEvent(rawResultEvent);
+  return logUsageFromEvent(tryParseResultEvent(rawResultEvent));
+}
+
+export function logUsageFromEvent(parsed: ParsedResultEvent | null): LogUsage {
   if (!parsed) return {};
   return {
     costUsd: parsed.costUsd,

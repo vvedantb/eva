@@ -1,12 +1,14 @@
 import { v, type Infer } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
+import type { DatabaseWriter, QueryCtx } from "../_generated/server";
+import { projectSources, rememberSource } from "./projectSessions";
 import {
   hasRepoAccess,
   hasTaskAccess,
-  listProjectTasksForUser,
+  listProjectTaskRows,
   hasSessionAccess,
+  type ScopedListCtx,
 } from "../functions";
 import { isEntityDeleted } from "../numId";
 import { coordinatorProjectId, asWorkSession } from "../_sessions/record";
@@ -91,12 +93,17 @@ export function chatSourceArgFromFields(
   return null;
 }
 
-export type RepoCache = Map<string, Doc<"githubRepos"> | null>;
+export type RepoCache = Map<string, Promise<Doc<"githubRepos"> | null>>;
+
+type SourceReader = QueryCtx & {
+  userId: Id<"users">;
+  canAccessRepo?: ScopedListCtx["canAccessRepo"];
+};
 
 export async function chatSourceFieldsFromArg(
-  ctx: { db: GenericDatabaseReader<DataModel>; userId: Id<"users"> },
+  ctx: { db: DatabaseWriter; userId: Id<"users"> },
   source: ChatSourceArg | undefined,
-  noun: string,
+  noun: "document" | "artifact",
 ): Promise<ChatSourceStoredFields> {
   if (source === undefined) return {};
   const denied = () =>
@@ -109,6 +116,7 @@ export async function chatSourceFieldsFromArg(
     if (!(await canSeeSession(ctx.db, session, ctx.userId))) throw denied();
     const projectId = coordinatorProjectId(session);
     if (projectId) return chatSourceFieldsFromArg(ctx, { kind: "project", projectId }, noun);
+    await rememberSource(ctx.db, session, noun === "document" ? "docs" : "artifacts");
     return { sourceKind: "session", sourceSessionId: sessionId };
   }
   const projectId = ctx.db.normalizeId("projects", String(source.projectId));
@@ -125,25 +133,25 @@ async function canSeeSession(
   db: GenericDatabaseReader<DataModel>,
   session: Doc<"sessions">,
   userId: Id<"users">,
+  canAccessRepo?: ScopedListCtx["canAccessRepo"],
 ): Promise<boolean> {
   const work = asWorkSession(session);
   return work
-    ? await hasTaskAccess(db, work, userId)
-    : await hasSessionAccess(db, session, userId);
+    ? await hasTaskAccess(db, work, userId, canAccessRepo)
+    : await hasSessionAccess(db, session, userId, canAccessRepo);
 }
 
 export async function callerCanSeeChatSource(
-  ctx: QueryCtx & { userId: Id<"users"> },
+  ctx: SourceReader,
   source: ChatSourceArg,
 ): Promise<boolean> {
   if (source.kind === "session") {
     const session = await ctx.db.get(source.sessionId);
-    return session ? await canSeeSession(ctx.db, session, ctx.userId) : false;
+    return session ? await canSeeSession(ctx.db, session, ctx.userId, ctx.canAccessRepo) : false;
   }
   const project = await ctx.db.get(source.projectId);
-  return project
-    ? await hasRepoAccess(ctx.db, project.repoId, ctx.userId)
-    : false;
+  if (!project) return false;
+  return ctx.canAccessRepo?.(project.repoId) ?? hasRepoAccess(ctx.db, project.repoId, ctx.userId);
 }
 
 export async function repoFromCache(
@@ -154,7 +162,7 @@ export async function repoFromCache(
   const key = String(repoId);
   const cached = cache.get(key);
   if (cached !== undefined) return cached;
-  const repo = await ctx.db.get(repoId);
+  const repo = ctx.db.get(repoId);
   cache.set(key, repo);
   return repo;
 }
@@ -288,21 +296,24 @@ export function listRowsForChatRollUp(
   source: ChatSourceArg,
 ): Promise<Doc<"chatLogEntries">[]>;
 export async function listRowsForChatRollUp(
-  ctx: QueryCtx & { userId: Id<"users"> },
+  ctx: SourceReader,
   table: ChatSourceTable,
   source: ChatSourceArg,
 ): Promise<Doc<ChatSourceTable>[]> {
   if (source.kind !== "project") return sourceRows(ctx, table, source);
-  const sessions = await listProjectTasksForUser(
-    ctx.db,
-    source.projectId,
-    ctx.userId,
-  );
-  const groups = await Promise.all([
+  const [direct, sources] = await Promise.all([
     sourceRows(ctx, table, source),
-    ...sessions.map((session) =>
+    table === "chatLogEntries" ? null : projectSources(ctx.db, source.projectId),
+  ]);
+  const sessionIds = table === "chatLogEntries" ? undefined : sources?.[table];
+  const tasks = await listProjectTaskRows(ctx.db, source.projectId, ctx.userId, {
+    sessionIds, canAccessRepo: ctx.canAccessRepo,
+  });
+  const sessions = tasks.filter(task => task.canAccess).map(task => task.session);
+  const groups = await Promise.all(
+    sessions.map((session) =>
       sourceRows(ctx, table, { kind: "session", sessionId: session._id }),
     ),
-  ]);
-  return groups.flat().sort((a, b) => b._creationTime - a._creationTime);
+  );
+  return direct.concat(groups.flat()).sort((a, b) => b._creationTime - a._creationTime);
 }

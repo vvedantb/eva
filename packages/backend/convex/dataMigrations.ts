@@ -4,6 +4,7 @@ import type { DataModel, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { deriveLogUsage } from "./_logs/usage";
 import { projectIdForLog } from "./_logs/resolveProjectId";
+import { invalidateProjectMeter } from "./_logs/projectMeter";
 import { pruneSettledBackgroundAgents } from "./_sessions/backgroundAgents";
 import type { BackgroundAgentEntry } from "./_validators/tableFields";
 import { bumpThreadRoot, MAX_THREAD_REPLIES } from "./_messages/replies";
@@ -49,10 +50,11 @@ export const splitRepoSkillContent = dataMigrations.define({
 
 export const backfillLogUsageFields = dataMigrations.define({
   table: "logs",
-  migrateOne: async (_ctx, entry) => {
+  migrateOne: async (ctx, entry) => {
     if (entry.costUsd !== undefined || !entry.rawResultEvent) return;
     const usage = deriveLogUsage(entry.rawResultEvent);
     if (usage.costUsd === undefined) return;
+    if (entry.projectId) await invalidateProjectMeter(ctx, entry.projectId);
     return usage;
   },
 });
@@ -68,6 +70,7 @@ export const splitLogResultEvents = dataMigrations.define({
   migrateOne: async (ctx, entry) => {
     const raw = entry.rawResultEvent;
     if (raw === undefined) return;
+    if (entry.projectId) await invalidateProjectMeter(ctx, entry.projectId);
     const existing = await ctx.db
       .query("logResultEvents")
       .withIndex("by_log", (q) => q.eq("logId", entry._id))
@@ -88,7 +91,9 @@ export const tagTaskLogProjects = dataMigrations.define({
   migrateOne: async (ctx, entry) => {
     if (entry.projectId !== undefined) return;
     const projectId = await projectIdForLog(ctx.db, entry);
-    if (projectId !== undefined) return { projectId };
+    if (projectId === undefined) return;
+    await invalidateProjectMeter(ctx, projectId);
+    return { projectId };
   },
 });
 

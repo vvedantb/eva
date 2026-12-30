@@ -13,6 +13,7 @@ import {
   authMutation,
   authAction,
   hasTeamAccess,
+  scopedListQuery,
 } from "./functions";
 import { artifactFields, messageFields } from "./validators";
 import { chatTurnAnchor } from "./_chat/chatParent";
@@ -185,7 +186,7 @@ export const listAll = authQuery({
  * Artifacts created from one session, quick task, or project sandbox. A
  * project rolls up its child tasks' artifacts (`listRowsForChatRollUp`).
  */
-export const listForSource = authQuery({
+export const listForSource = scopedListQuery({
   args: { source: chatSourceArgValidator },
   returns: v.array(artifactDoc),
   handler: async (ctx, args) => {

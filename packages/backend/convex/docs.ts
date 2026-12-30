@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { rememberSource } from "./_chatSource/projectSessions";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   assertMessageReadAccess,
@@ -109,7 +110,6 @@ export const listDocuments = scopedListQuery({
     const rows = [...entries, ...legacy.flat().map(documentEntry)]
       .sort((a, b) => b.item._creationTime - a.item._creationTime).slice(0, LIST_LIMIT);
     const repos: RepoCache = new Map();
-    if (rows.some(row => row.sourceKind || row.item.sessionId)) repos.set(repoId, await ctx.db.get(repoId));
     const sources = new Map<string, ReturnType<typeof resolveChatSource>>();
     return Promise.all(rows.map(async row => {
       const key = (row.sourceKind === "project" ? row.sourceProjectId : row.sourceSessionId) ?? row.item.sessionId;
@@ -184,7 +184,7 @@ export const list = authQuery({
  * rolls up its child tasks' docs (`listRowsForChatRollUp`); each row's
  * `source` names the task that made it.
  */
-export const listForSource = authQuery({
+export const listForSource = scopedListQuery({
   args: { source: chatSourceArgValidator },
   returns: v.array(docListItemValidator),
   handler: async (ctx, args) => {
@@ -516,6 +516,7 @@ export const createFromSession = authMutation({
       updatedAt: now,
       numId: await allocateNumId(ctx.db, session.repoId, "docs"),
     });
+    await rememberSource(ctx.db, session, "docs");
     await prosemirrorSync.create(ctx, docId, planJson);
     await refreshDocumentEntry(ctx.db, docId);
     return docId;

@@ -1,4 +1,4 @@
-import { backgroundAgentEntryValidator, chatSourceFields, docListItemFields } from "./_validators/tableFields";
+import { backgroundAgentEntryValidator, chatSourceFields, docListItemFields, projectRunMeterFields } from "./_validators/tableFields";
 import { defineSchema, defineTable } from "convex/server";
 import { preparedContentsFields } from "./_repoSnapshots/contents";
 import { v } from "convex/values";
@@ -127,6 +127,11 @@ const schema = defineSchema({
     ["artifactId", "ownerId", "key"],
   ),
 
+  projectSourceSessions: defineTable({
+    projectId: v.id("projects"),
+    docs: v.array(v.id("sessions")),
+    artifacts: v.array(v.id("sessions")),
+  }).index("by_project", ["projectId"]),
   projects: defineTable(projectFields)
     .searchIndex("search_title", { searchField: "title", filterFields: ["repoId"] })
     .index("by_repo", ["repoId"])
@@ -650,6 +655,7 @@ const schema = defineSchema({
     ["runId", "userId", "itemIndex"],
   ),
 
+  projectRunMeters: defineTable(projectRunMeterFields).index("by_project", ["projectId"]),
   logs: defineTable(logFields)
     .index("by_repo", ["repoId"])
     .index("by_repo_and_created", ["repoId", "createdAt"])

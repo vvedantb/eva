@@ -1,12 +1,34 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|artifact-source";
 const STRANGER_CLERK_ID = "clerk|artifact-source-stranger";
+
+test("project artifacts include existing uploads and later uploads on another task", async () => {
+  const { t, asUser, projectId, sessionId, quickSessionId, teamId, sessionArtifactId } = await fixture();
+  const source = { kind: "project" as const, projectId };
+  const list = () => asUser.query(api.artifacts.listForSource, { source });
+  const htmlStorageId = await t.run(async ({ db }) => {
+    await db.patch(sessionId, { projectId });
+    await db.patch(quickSessionId, { projectId });
+    const artifact = await db.get(sessionArtifactId);
+    if (!artifact) throw new Error("Missing artifact");
+    return artifact.htmlStorageId;
+  });
+  const before = await list();
+  expect(before.map(row => row._id)).toEqual([sessionArtifactId]);
+  await t.mutation(internal.migrations.indexProjectSources, { projectId });
+  expect(await list()).toEqual(before);
+  const created = await asUser.mutation(api.artifacts.create, {
+    name: "Second", htmlStorageId, boundTeamId: teamId, declaredTools: [],
+    source: { kind: "session", sessionId: quickSessionId },
+  });
+  expect((await list()).map(row => row._id)).toEqual([created, sessionArtifactId]);
+}, TIMEOUT_MS);
 
 async function fixture() {
   const t = convexTest(schema, modules);

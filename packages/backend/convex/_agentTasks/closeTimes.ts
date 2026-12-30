@@ -2,6 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseWriter, MutationCtx } from "../_generated/server";
 import { syncSessionReview } from "../_sessions/review";
 import { syncBoardMembership } from "./boardTags";
+import { sourceSessionMoved } from "../_chatSource/projectSessions";
 
 type CloseState = Pick<
   Doc<"sessions">,
@@ -92,7 +93,7 @@ export async function patchTaskState(
   const after = doneProject(next);
   const projectActivityId = await projectActivityFor(ctx.db, next, session);
   await ctx.db.patch(session._id, { ...patch, projectActivityId });
-  await syncBoardMembership(ctx.db, session, next);
+  await Promise.all([syncBoardMembership(ctx.db, session, next), sourceSessionMoved(ctx.db, session, next)]);
   if (before === after) return;
   await Promise.all([before, after].map(async projectId => {
     if (!projectId) return;

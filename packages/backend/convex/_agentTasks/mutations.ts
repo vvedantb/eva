@@ -1,6 +1,7 @@
 import { reopenProject } from "../_projects/completion";
 import { retagTaskLogs } from "../_logs/resolveProjectId";
 import { ConvexError, v, type ObjectType } from "convex/values";
+import { insertProject } from "../_chatSource/projectSessions";
 import { patchTaskState, reconcileTaskCloseTimes } from "./closeTimes";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
@@ -105,7 +106,7 @@ async function joinProject(
     inboxProjectRepoId: session.coordinatorRetries !== undefined ? project.repoId : undefined,
     updatedAt: Date.now(),
   });
-  await retagTaskLogs(ctx.db, session, project._id);
+  await retagTaskLogs(ctx, session, project._id);
   return true;
 }
 
@@ -132,7 +133,7 @@ export const update = authMutation({
     if (targetProject) assertProjectNotArchived(targetProject);
     await patchTaskState(ctx, args.repoId !== undefined ? args.id : session, buildTaskUpdates(args));
     if (args.projectId === null && session.projectId !== undefined) {
-      await retagTaskLogs(ctx.db, session, undefined);
+      await retagTaskLogs(ctx, session, undefined);
       await taskLeavesProject(ctx, args.id, session.projectId);
       await onProjectTasksChanged(ctx, session.projectId);
     }
@@ -524,7 +525,7 @@ export const createTasksBatch = authMutation({
     const baseBranch = args.baseBranch ?? repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
 
     const projectId = args.projectTitle
-      ? await ctx.db.insert("projects", {
+      ? await insertProject(ctx.db, {
           repoId: args.repoId,
           userId: ctx.userId,
           personal: true,

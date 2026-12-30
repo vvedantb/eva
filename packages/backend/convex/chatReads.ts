@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import type { DatabaseReader, MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { assertMessageParentAccess, authMutation, authQuery } from "./functions";
+import { assertMessageParentAccess, assertMessageReadAccess, authMutation, getSessionWithAccess, scopedListQuery } from "./functions";
+import { internal } from "./_generated/api";
 import { chatParentIdValidator } from "./validators";
 import type { ChatParentId } from "./_validators/tableFields";
 import { coordinatorProjectId } from "./_sessions/record";
@@ -151,15 +152,15 @@ export async function hasUnreadByPointRead(
 }
 
 /** Unread state of the open chat, plus the read time the "NEW" divider anchors on. */
-export const isUnread = authQuery({
+export const isUnread = scopedListQuery({
   args: { parentId: chatParentIdValidator },
   returns: v.object({
     hasUnread: v.boolean(),
     lastReadAt: v.optional(v.number()),
   }),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const entity = await ctx.db.get(args.parentId);
+    const chat = await assertMessageReadAccess(ctx, args.parentId);
+    const entity = chat ?? await ctx.db.get(args.parentId);
     if (!entity) return { hasUnread: false };
     const row = await getReadRow(ctx.db, ctx.userId, args.parentId);
     return {
@@ -175,9 +176,10 @@ async function upsertReadRow(
   ctx: MutationCtx,
   userId: Id<"users">,
   entity: ChatEntity,
+  existing?: Doc<"chatReads"> | null,
 ): Promise<void> {
   if (entity.repoId === undefined) return;
-  const row = await getReadRow(ctx.db, userId, entity._id);
+  const row = existing === undefined ? await getReadRow(ctx.db, userId, entity._id) : existing;
   const lastReadAt = Date.now();
   const activityAt = lastChatActivityAt(entity);
   if (!row) {
@@ -199,12 +201,17 @@ async function upsertReadRow(
 async function loadChatChain(
   db: DatabaseReader,
   parentId: ChatParentId,
+  readerId?: Id<"users">,
 ): Promise<ChatEntity[]> {
   const chatId = db.normalizeId("sessionChats", parentId);
   const chat = chatId ? await db.get(chatId) : null;
-  if (chatId && !chat) return [];
+  if (chatId && !chat) {
+    if (readerId) throw new Error("Chat not found");
+    return [];
+  }
   const sessionId = chat ? chat.sessionId : db.normalizeId("sessions", parentId);
-  const session = sessionId ? await db.get(sessionId) : null;
+  if (!sessionId) return [];
+  const session = readerId ? await getSessionWithAccess(db, sessionId, readerId) : await db.get(sessionId);
   const projectId = session ? coordinatorProjectId(session) : undefined;
   const owner = projectId ? await db.get(projectId) : null;
   const chain: ChatEntity[] = [];
@@ -302,15 +309,19 @@ export const markRead = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const chain = await loadChatChain(ctx.db, args.parentId);
+    const [chain, row] = await Promise.all([
+      loadChatChain(ctx.db, args.parentId, ctx.userId),
+      getReadRow(ctx.db, ctx.userId, args.parentId),
+    ]);
     const [entity] = chain;
     if (!entity) return null;
     const now = Date.now();
-    const row = await getReadRow(ctx.db, ctx.userId, args.parentId);
     await Promise.all(
-      chain.map((link) => upsertReadRow(ctx, ctx.userId, link)),
+      chain.map(link => upsertReadRow(ctx, ctx.userId, link, link._id === args.parentId ? row : undefined)),
     );
+    if (args.opened && "sessionId" in entity && !entity.activityHistoryChecked) {
+      await ctx.scheduler.runAfter(0, internal.migrations.foldRecentActivity, { parentId: entity._id });
+    }
     if (args.opened === true) await expireRecap(ctx, ctx.userId, args.parentId, now);
     if (row && args.opened === true) {
       await maybeStartRecap(ctx, {

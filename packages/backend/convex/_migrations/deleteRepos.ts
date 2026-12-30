@@ -10,6 +10,8 @@ import { deleteProjectEstimates } from "../_projects/ledger";
 import { listSessionChats } from "../_sessionChats/helpers";
 import { deleteChatRows } from "../_sessionChats/purge";
 import { deleteLog } from "../_logs/resultEvents";
+import { projectMeter } from "../_logs/projectMeter";
+import { projectSources } from "../_chatSource/projectSessions";
 import {
   pagedReader,
   READ_PAGE_SIZE,
@@ -81,6 +83,12 @@ export const deleteRepoStep = internalMutation({
             projectId: project._id,
           });
           deleted += await deleteProjectEstimates(ctx, project._id);
+          const [meter, sources] = await Promise.all([
+            projectMeter(ctx.db, project._id),
+            projectSources(ctx.db, project._id),
+          ]);
+          if (meter) await ctx.db.delete(meter._id);
+          if (sources) await ctx.db.delete(sources._id);
           await ctx.db.delete(project._id);
           deleted++;
         }
@@ -328,7 +336,7 @@ export const deleteRepoStep = internalMutation({
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         );
         for (const row of logs) {
-          await deleteLog(ctx.db, row._id);
+          await deleteLog(ctx, row);
           deleted++;
         }
         break;

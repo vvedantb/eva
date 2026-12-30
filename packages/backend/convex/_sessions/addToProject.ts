@@ -121,7 +121,7 @@ export async function moveSessionIntoProject(
   });
   await reconcileTaskCloseTimes(ctx, session._id);
   await reopenProject(ctx, project._id);
-  await retagTaskLogs(ctx.db, session, project._id);
+  await retagTaskLogs(ctx, session, project._id);
   await requestCoordinatorWake(ctx, {
     projectId: project._id,
     reason: "ask",

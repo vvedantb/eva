@@ -235,9 +235,10 @@ export async function hasTaskAccess(
   db: GenericDatabaseReader<DataModel>,
   session: VisibilityFields & Pick<Doc<"sessions">, "repoId">,
   userId: Id<"users">,
+  canAccessRepo = (repoId: Id<"githubRepos">) => hasRepoAccess(db, repoId, userId),
 ): Promise<boolean> {
   if (!isTaskVisibleTo(session, userId)) return false;
-  return hasRepoAccess(db, session.repoId, userId);
+  return canAccessRepo(session.repoId);
 }
 
 /**
@@ -318,16 +319,18 @@ export async function getSessionWithAccess(
 export async function assertMessageReadAccess(
   ctx: ScopedListCtx,
   parentId: Id<"sessionChats"> | Id<"sessions"> | Id<"projects">,
-): Promise<void> {
+): Promise<Doc<"sessionChats"> | undefined> {
   const chatId = ctx.db.normalizeId("sessionChats", parentId);
   if (!chatId || !ctx.person) {
-    return assertMessageParentAccess(ctx.db, parentId, ctx.userId);
+    await assertMessageParentAccess(ctx.db, parentId, ctx.userId);
+    return;
   }
   const chat = await ctx.db.get(chatId);
   if (!chat) throw new Error("Chat not found");
   if (!(await hasSessionChatAccess(ctx.db, chat, ctx.userId, ctx.canAccessRepo))) {
     throw new Error("Not authorized");
   }
+  return chat;
 }
 
 export async function assertMessageParentAccess(

@@ -1,5 +1,6 @@
 import { patchTaskState } from "../_agentTasks/closeTimes";
 import { v } from "convex/values";
+import { insertProject } from "../_chatSource/projectSessions";
 import {
   authMutation,
   getRepoWithAccess,
@@ -28,7 +29,7 @@ export const createFromTasks = authMutation({
       throw new Error("Tasks must belong to this repository");
     }
     const projectNumId = await allocateNumId(ctx.db, args.repoId, "projects");
-    const projectId = await ctx.db.insert("projects", {
+    const projectId = await insertProject(ctx.db, {
       inboxIndexed: true,
       doneTaskCount: 0,
       repoId: args.repoId,

@@ -1,6 +1,7 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
+import { patchTaskState } from "../convex/_agentTasks/closeTimes";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 
@@ -186,6 +187,21 @@ describe("doc source linkage", () => {
     TIMEOUT_MS,
   );
 });
+
+test("project documents follow task moves and check current draft visibility", async () => {
+  const { t, asUser, asStranger, projectId, sessionId, strangerUserId, mcpDocId } = await fixture();
+  const source = { kind: "project" as const, projectId };
+  const list = () => asUser.query(api.docs.listForSource, { source });
+  await t.mutation(internal.migrations.indexProjectSources, { projectId });
+  expect(await list()).toEqual([]);
+  await t.run(ctx => patchTaskState(ctx, sessionId, { projectId }));
+  expect((await list()).map(row => row._id)).toEqual([mcpDocId]);
+  expect(await asStranger.query(api.docs.listForSource, { source })).toEqual([]);
+  await t.run(ctx => patchTaskState(ctx, sessionId, { workStatus: "draft", createdBy: strangerUserId }));
+  expect(await list()).toEqual([]);
+  await t.run(ctx => patchTaskState(ctx, sessionId, { workStatus: "todo", projectId: undefined }));
+  expect(await list()).toEqual([]);
+}, TIMEOUT_MS);
 
 test("Documents includes both document kinds and skips PR recaps and deleted docs", async () => {
   const { t, repoId, asUser, asStranger } = await fixture();

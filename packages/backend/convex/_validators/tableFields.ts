@@ -603,6 +603,7 @@ export const pinnedQuestionValidator = v.object({
 });
 
 export const sessionChatFields = {
+  activityHistoryChecked: v.optional(v.literal(true)),
   agentRosterId: v.optional(v.id("chatAgentRosters")),
   sessionId: v.id("sessions"),
   repoId: v.id("githubRepos"),
@@ -1162,6 +1163,26 @@ export const changelogVoteFields = {
     v.literal("meh"),
   ),
   updatedAt: v.number(),
+};
+
+export const meterTokenFields = {
+  inputTokens: v.number(),
+  outputTokens: v.number(),
+  cachedInputReadTokens: v.number(),
+  cachedInputWriteTokens: v.number(),
+};
+
+export const projectRunMeterFields = {
+  projectId: v.id("projects"),
+  totalUSD: v.number(),
+  latestAt: v.number(),
+  knownModel: v.boolean(),
+  reading: v.object({
+    model: v.string(),
+    usedTokens: v.number(),
+    contextWindow: v.number(),
+    usage: v.object(meterTokenFields),
+  }),
 };
 
 export const logUsageFields = {
